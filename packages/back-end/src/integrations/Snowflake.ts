@@ -34,19 +34,13 @@ export default class Snowflake extends SqlIntegration {
     setExternalId: ExternalIdCallback | undefined,
     queryMetadata: RunQueryMetadata,
   ): Promise<QueryResponse> {
-    return runSnowflakeQuery(
-      this.params,
-      sql,
-      setExternalId,
-      queryMetadata,
-      this.datasource,
-    );
+    return runSnowflakeQuery(this.params, sql, setExternalId, queryMetadata);
   }
   async cancelQuery(externalId: string): Promise<void> {
-    await cancelSnowflakeQuery(this.params, externalId, this.datasource);
+    await cancelSnowflakeQuery(this.params, externalId);
   }
   getExternalQueryStatus(externalId: string): Promise<ExternalQueryStatus> {
-    return getSnowflakeQueryStatus(this.params, externalId, this.datasource);
+    return getSnowflakeQueryStatus(this.params, externalId);
   }
   supportsLimitZeroColumnValidation(): boolean {
     return true;

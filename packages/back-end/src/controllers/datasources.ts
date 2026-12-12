@@ -872,7 +872,6 @@ export async function postDetectEventForwarderRegion(
   }
 
   const detected = await detectEventForwarderWarehouseRegion({
-    organization: context.org.id,
     type,
     params: parsed.data.params,
     location,

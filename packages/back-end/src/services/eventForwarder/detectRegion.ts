@@ -12,7 +12,6 @@ import { getErrorMessage } from "back-end/src/util/errors";
 import { logger } from "back-end/src/util/logger";
 
 type DetectRegionInput = {
-  organization: string;
   type: "bigquery" | "snowflake" | "databricks";
   params: Record<string, unknown>;
   location: string;
@@ -53,8 +52,6 @@ async function detectWarehouseRegionId(
     "SELECT CURRENT_REGION() AS region",
     undefined,
     { queryType: "informationSchema" },
-    // The Data Source has not been created yet
-    { type: "snowflake", organization: input.organization },
   );
   const raw = result.rows[0]?.region;
   if (typeof raw !== "string") return null;

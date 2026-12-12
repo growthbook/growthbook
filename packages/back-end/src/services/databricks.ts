@@ -10,14 +10,9 @@ import {
 } from "shared/types/integrations";
 import { FactTableColumnType } from "shared/types/fact-table";
 import { DatabricksConnectionParams } from "shared/types/integrations/databricks";
-import {
-  EgressGuard,
-  GuardedDataSource,
-  getEgressGuard,
-  getEgressProxy,
-} from "back-end/src/util/egressGuard";
+import { getEgressProxy } from "back-end/src/util/egressGuard";
 import { logger } from "back-end/src/util/logger";
-import { ENVIRONMENT } from "back-end/src/util/secrets";
+import { ENVIRONMENT, IS_CLOUD } from "back-end/src/util/secrets";
 
 type ConnectionOptions = Parameters<DBSQLClient["connect"]>[0];
 
@@ -33,10 +28,9 @@ const SQL_WAREHOUSE_PATH = /^\/?sql\/1\.0\/(warehouses|endpoints)\/\w+\/?$/;
 // path, so all three are checked.
 function getProxyOptions(
   conn: DatabricksConnectionParams,
-  guard: EgressGuard | undefined,
 ): Pick<ConnectionOptions, "proxy"> {
   if (
-    !guard ||
+    !IS_CLOUD ||
     (WORKSPACE_HOST.test(conn.host) &&
       SQL_WAREHOUSE_PATH.test(conn.path) &&
       /^\d+$/.test(String(conn.port || 443)))
@@ -57,14 +51,13 @@ function getProxyOptions(
 
 export function buildDatabricksConnectionOptions(
   conn: DatabricksConnectionParams,
-  datasource?: GuardedDataSource,
 ): ConnectionOptions {
   const shared = {
     host: conn.host,
     port: conn.port || 443,
     path: conn.path,
     userAgentEntry: conn.clientId || "GrowthBook",
-    ...getProxyOptions(conn, getEgressGuard(datasource)),
+    ...getProxyOptions(conn),
   };
 
   if (conn.authType === "oauth-m2m") {
@@ -163,7 +156,6 @@ export function getDatabricksResultColumns(
 export async function runDatabricksQuery<T>(
   conn: DatabricksConnectionParams,
   sql: string,
-  datasource: GuardedDataSource,
 ): Promise<QueryResponse<T[]>> {
   // Because of how Databrick's SDK is written, it may reject or resolve multiple times
   // So we have a quick boolean check to make sure we only do it the first time
@@ -191,7 +183,7 @@ export async function runDatabricksQuery<T>(
             reject(error);
           }
         })
-        .connect(buildDatabricksConnectionOptions(conn, datasource))
+        .connect(buildDatabricksConnectionOptions(conn))
         .then(async () => {
           const session = await client.openSession();
           const queryOperation = await session.executeStatement(sql, {

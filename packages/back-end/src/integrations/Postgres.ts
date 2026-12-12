@@ -30,7 +30,6 @@ export default class Postgres extends SqlIntegration {
       [],
       getFactTableTypeFromPostgresOid,
       getServerCertCheck(this.datasource),
-      this.datasource,
     );
   }
   getInformationSchemaWhereClause(): string {

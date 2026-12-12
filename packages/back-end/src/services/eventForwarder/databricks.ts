@@ -5,7 +5,6 @@ import {
   resolveDatabricksEventForwarderTableNames,
 } from "shared/util";
 import { runDatabricksQuery } from "back-end/src/services/databricks";
-import { GuardedDataSource } from "back-end/src/util/egressGuard";
 import { logger } from "back-end/src/util/logger";
 
 // All three tables share one schema; the consumer sends the same envelope to each.
@@ -53,7 +52,6 @@ export function buildDatabricksEventForwarderCreateTableSql(
 export async function ensureEventForwarderDatabricksTables(
   params: DatabricksConnectionParams,
   destination: { catalog: string; schema: string; tablePrefix: string },
-  datasource: GuardedDataSource,
 ): Promise<void> {
   const tableNames = resolveDatabricksEventForwarderTableNames(
     destination.tablePrefix,
@@ -68,13 +66,11 @@ export async function ensureEventForwarderDatabricksTables(
     await runDatabricksQuery(
       params,
       buildDatabricksEventForwarderCreateTableSql(tableRef),
-      datasource,
     );
     try {
       await runDatabricksQuery(
         params,
         buildDatabricksEventForwarderColumnCheckSql(tableRef),
-        datasource,
       );
     } catch (e) {
       throw new Error(

@@ -32,14 +32,7 @@ export default class AdobeExperiencePlatformQueryService extends SqlIntegration 
   }
   // Query Service OIDs are unverified, so leave column types undetected.
   runQuery(sql: string): Promise<QueryResponse> {
-    return runPostgresQuery(
-      toPostgresConnectionParams(this.params),
-      sql,
-      [],
-      undefined,
-      undefined,
-      this.datasource,
-    );
+    return runPostgresQuery(toPostgresConnectionParams(this.params), sql);
   }
   // Query Service documents SHOW TABLES / psql metacommands, not information_schema.
   supportsInformationSchema(): boolean {

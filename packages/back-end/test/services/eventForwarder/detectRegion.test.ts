@@ -92,19 +92,16 @@ describe("detectEventForwarderWarehouseRegion", () => {
     } as never);
 
     const detected = await detectEventForwarderWarehouseRegion({
-      organization: "org_1",
       type: "snowflake",
       params: { account: "xy12345.us-west-2" },
       location: "EVENTS",
     });
 
-    // The organization is what the egress guard's rollout is targeted by
     expect(mockedRunSnowflakeQuery).toHaveBeenCalledWith(
       { account: "xy12345.us-west-2" },
       "SELECT CURRENT_REGION() AS region",
       undefined,
       { queryType: "informationSchema" },
-      { type: "snowflake", organization: "org_1" },
     );
     expect(detected).toEqual({
       warehouseRegionId: "us-west-2",

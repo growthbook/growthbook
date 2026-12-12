@@ -34,7 +34,7 @@ export default class Databricks extends SqlIntegration {
     );
   }
   runQuery(sql: string): Promise<QueryResponse> {
-    return runDatabricksQuery(this.params, sql, this.datasource);
+    return runDatabricksQuery(this.params, sql);
   }
   getDefaultDatabase(): string {
     return this.params.catalog;

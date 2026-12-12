@@ -9,13 +9,6 @@ jest.mock("back-end/src/util/secrets", () => ({
   WEBHOOK_PROXY: "",
 }));
 
-// The flag that rolls the egress guard out
-let mockMode = "enforce";
-jest.mock("back-end/src/services/growthbook", () => ({
-  getBackendFeatureValue: () => mockMode,
-  hashOrganizationId: (id: string) => id,
-}));
-
 const mockSecrets = jest.requireMock<{
   IS_CLOUD: boolean;
   WEBHOOK_PROXY: string;
@@ -33,7 +26,6 @@ describe("buildDatabricksConnectionOptions", () => {
   afterEach(() => {
     mockSecrets.IS_CLOUD = false;
     mockSecrets.WEBHOOK_PROXY = "";
-    mockMode = "enforce";
   });
 
   describe("on GrowthBook Cloud", () => {
@@ -79,12 +71,6 @@ describe("buildDatabricksConnectionOptions", () => {
       expect(() => proxyFor({ host: "databricks.example.com" })).toThrow(
         "requires WEBHOOK_PROXY",
       );
-    });
-
-    it("connects directly to any host while the flag is off", () => {
-      mockMode = "off";
-      mockSecrets.WEBHOOK_PROXY = "";
-      expect(proxyFor({ host: "databricks.example.com" })).toBeUndefined();
     });
   });
 

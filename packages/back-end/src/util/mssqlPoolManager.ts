@@ -1,32 +1,18 @@
 import { createHash } from "crypto";
 import mssql from "mssql";
 import { MssqlConnectionParams } from "shared/types/integrations/mssql";
-import {
-  EgressGuard,
-  GuardedDataSource,
-  connectGuarded,
-  getEgressGuard,
-  logRefusal,
-} from "back-end/src/util/egressGuard";
+import { connectGuarded } from "back-end/src/util/egressGuard";
 import { logger } from "back-end/src/util/logger";
+import { IS_CLOUD } from "back-end/src/util/secrets";
 
 // tedious types the connector without arguments, but calls it with the address
 // to dial (the configured server, or one the server redirected it to) and the
 // signal for its connect timeout.
-const getConnector = (guard: EgressGuard) =>
-  ((
-    ...[target, , signal]: [
-      { host: string; port: number },
-      unknown,
-      AbortSignal,
-    ]
-  ) =>
-    connectGuarded(
-      guard,
-      target.port,
-      target.host,
-      signal,
-    )) as () => ReturnType<typeof connectGuarded>;
+const connector = ((
+  ...[target, , signal]: [{ host: string; port: number }, unknown, AbortSignal]
+) => connectGuarded(target.port, target.host, signal)) as () => ReturnType<
+  typeof connectGuarded
+>;
 
 type PoolEntry = {
   configKey: string;
@@ -39,15 +25,11 @@ const pools = new Map<string, PoolEntry>();
 export function findOrCreateConnection(
   datasourceId: string,
   config: MssqlConnectionParams,
-  datasource?: GuardedDataSource,
 ): Promise<mssql.ConnectionPool> {
-  const guard = getEgressGuard(datasource);
-
   // tedious finds a named instance by asking the server's UDP port 1434, which
   // the connector can't guard
   const options: mssql.config["options"] = config.options;
-  if (guard && (/\\/.test(config.server) || options?.instanceName)) {
-    logRefusal(guard, "a SQL Server named instance");
+  if (IS_CLOUD && (/\\/.test(config.server) || options?.instanceName)) {
     return Promise.reject(
       new Error(
         "Named instances are not supported on GrowthBook Cloud. Enter the server's hostname and the instance's TCP port.",
@@ -71,12 +53,8 @@ export function findOrCreateConnection(
 
   const pool = new mssql.ConnectionPool({
     ...config,
-    // Last, so stored options can't replace the connector. A pool keeps the
-    // guard it was created with until it is replaced or the server restarts.
-    options: {
-      ...config.options,
-      ...(guard && { connector: getConnector(guard) }),
-    },
+    // Last, so stored options can't replace the connector
+    options: { ...config.options, ...(IS_CLOUD && { connector }) },
   });
   pool.on("error", (err) => {
     logger.warn(err, `MSSQL pool error for datasource ${datasourceId}`);

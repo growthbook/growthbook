@@ -31,7 +31,6 @@ export default class Redshift extends SqlIntegration {
       [],
       getFactTableTypeFromPostgresOid,
       getServerCertCheck(this.datasource),
-      this.datasource,
     );
   }
   getInformationSchemaTable(): string {

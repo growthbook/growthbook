@@ -23,7 +23,6 @@ export type AppFeatures = {
   "cdn-usage-data": boolean;
   chatwoot: Record<string, unknown>;
   "contextual-bandits": boolean;
-  "data-source-egress-guard": string;
   "datasource-first": boolean;
   "datasource-pipeline-mode": boolean;
   "decision-framework-criteria": boolean;

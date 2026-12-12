@@ -4,11 +4,9 @@ import { QueryResponse } from "shared/types/integrations";
 import { MysqlConnectionParams } from "shared/types/integrations/mysql";
 import { decryptDataSourceParams } from "back-end/src/services/datasource";
 import { getFactTableTypeFromMysqlTypeCode } from "back-end/src/util/warehouseColumnTypes";
-import {
-  createGuardedSocket,
-  getEgressGuard,
-} from "back-end/src/util/egressGuard";
+import { createGuardedSocket } from "back-end/src/util/egressGuard";
 import { logger } from "back-end/src/util/logger";
+import { IS_CLOUD } from "back-end/src/util/secrets";
 import SqlIntegration from "./SqlIntegration";
 
 export default class Mysql extends SqlIntegration {
@@ -20,7 +18,6 @@ export default class Mysql extends SqlIntegration {
       decryptDataSourceParams<MysqlConnectionParams>(encryptedParams);
   }
   async runQuery(sql: string): Promise<QueryResponse> {
-    const guard = getEgressGuard(this.datasource);
     const config: ConnectionOptions = {
       host: this.params.host,
       port: this.params.port,
@@ -28,9 +25,9 @@ export default class Mysql extends SqlIntegration {
       password: this.params.password,
       database: this.params.database,
       // mysql2 skips its own socket setup when given a stream, so its defaults are applied here
-      ...(guard && {
+      ...(IS_CLOUD && {
         stream: ({ config }: { config: ConnectionOptions }) =>
-          createGuardedSocket(guard)
+          createGuardedSocket()
             .connect({ port: config.port ?? 3306, host: config.host })
             .setNoDelay()
             .setKeepAlive(true, config.keepAliveInitialDelay),

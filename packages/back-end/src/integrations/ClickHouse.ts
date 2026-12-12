@@ -30,11 +30,7 @@ import {
 } from "shared/util";
 import { QueryStatistics, RunQueryMetadata } from "shared/types/query";
 import { decryptDataSourceParams } from "back-end/src/services/datasource";
-import {
-  EgressGuard,
-  createGuardedAgent,
-  getEgressGuard,
-} from "back-end/src/util/egressGuard";
+import { createGuardedAgent } from "back-end/src/util/egressGuard";
 import { getHost } from "back-end/src/util/sql";
 import { getFactTableTypeFromClickHouseType } from "back-end/src/util/warehouseColumnTypes";
 import { logger } from "back-end/src/util/logger";
@@ -107,14 +103,13 @@ function isClickHouseCloud(url: string | undefined): boolean {
 // The client applies `tls` only to the agent it builds itself, so with our own
 // agent the certificates and the certificate auth headers are set here instead.
 function getGuardedClientOptions(
-  guard: EgressGuard,
   url: string | undefined,
   tls: ClickHouseClientConfigOptions["tls"],
   username: string | undefined,
 ): ClickHouseClientConfigOptions {
   const clientCert = tls && "cert" in tls ? tls : undefined;
   return {
-    http_agent: createGuardedAgent(guard, !!url?.startsWith("https:"), {
+    http_agent: createGuardedAgent(!!url?.startsWith("https:"), {
       keepAlive: true,
       ca: tls?.ca_cert,
       cert: clientCert?.cert,
@@ -362,13 +357,12 @@ export default class ClickHouse extends SqlIntegration {
     }
     const tls = await getClickHouseTLSOptions(this.params);
     const url = getClickHouseUrl(this.params);
-    const guard = getEgressGuard(this.datasource);
     return createClient({
       url,
       ...(tls ? { tls } : {}),
-      ...(guard &&
+      ...(IS_CLOUD &&
         !isClickHouseCloud(url) &&
-        getGuardedClientOptions(guard, url, tls, this.params.username)),
+        getGuardedClientOptions(url, tls, this.params.username)),
       username: this.params.username,
       // ClickHouse rejects a password sent alongside certificate auth
       password: tls && "cert" in tls ? undefined : this.params.password,

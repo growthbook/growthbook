@@ -12,7 +12,7 @@ jest.mock("back-end/src/integrations/SqlIntegration", () => ({
 type SnowflakeModule = typeof import("back-end/src/services/snowflake");
 
 // IS_CLOUD is captured at module load, so each case builds its own module instance.
-const loadModule = (isCloud: boolean, webhookProxy = "", mode = "enforce") => {
+const loadModule = (isCloud: boolean, webhookProxy = "") => {
   let buildSnowflakeConnection:
     | SnowflakeModule["buildSnowflakeConnection"]
     | undefined;
@@ -22,11 +22,6 @@ const loadModule = (isCloud: boolean, webhookProxy = "", mode = "enforce") => {
       ...jest.requireActual("back-end/src/util/secrets"),
       IS_CLOUD: isCloud,
       WEBHOOK_PROXY: webhookProxy,
-    }));
-    // The flag that rolls the egress guard out
-    jest.doMock("back-end/src/services/growthbook", () => ({
-      getBackendFeatureValue: () => mode,
-      hashOrganizationId: (id: string) => id,
     }));
     ({ buildSnowflakeConnection } = jest.requireActual<SnowflakeModule>(
       "back-end/src/services/snowflake",
@@ -144,16 +139,6 @@ describe("buildSnowflakeConnection auth methods", () => {
       }),
     ).toThrow("requires WEBHOOK_PROXY");
     expect(cloud.createConnection).not.toHaveBeenCalled();
-  });
-
-  it("connects to a custom access URL directly while the flag is off", () => {
-    const cloud = loadModule(true, "", "off");
-
-    cloud.buildSnowflakeConnection({
-      ...baseParams,
-      accessUrl: "https://snowflake.example.com",
-    });
-    expect(cloud.createConnection.mock.calls[0][0].proxyHost).toBeUndefined();
   });
 
   it("defaults to password auth when authMethod is unset", () => {

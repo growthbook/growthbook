@@ -2,14 +2,8 @@ import http from "http";
 import https from "https";
 import net from "net";
 import tls from "tls";
-import { DataSourceInterface } from "shared/types/datasource";
-import {
-  getBackendFeatureValue,
-  hashOrganizationId,
-} from "back-end/src/services/growthbook";
 import { logger } from "back-end/src/util/logger";
-import { metrics } from "back-end/src/util/metrics";
-import { IS_CLOUD, WEBHOOK_PROXY } from "back-end/src/util/secrets";
+import { WEBHOOK_PROXY } from "back-end/src/util/secrets";
 
 // This machine, private networks, and the link-local range that serves cloud
 // metadata (169.254.169.254, 169.254.170.2): nothing a customer's database
@@ -31,59 +25,16 @@ internalAddresses.addSubnet("fc00::", 7, "ipv6");
 internalAddresses.addSubnet("fe80::", 10, "ipv6");
 internalAddresses.addSubnet("ff00::", 8, "ipv6");
 
-// A Data Source that is still being set up has no id yet
-export type GuardedDataSource = Pick<
-  DataSourceInterface,
-  "type" | "organization"
-> & { id?: string };
-
-export type EgressGuard = { datasource?: GuardedDataSource };
-
-// Rolled out with the `data-source-egress-guard` flag, and off until that is
-// set. A caller with no data source gets the flag's default value.
-export function getEgressGuard(
-  datasource?: GuardedDataSource,
-): EgressGuard | undefined {
-  if (!IS_CLOUD) return undefined;
-  const mode = getBackendFeatureValue(
-    "data-source-egress-guard",
-    "off",
-    datasource
-      ? {
-          cloudOrgId: datasource.organization,
-          organizationId: hashOrganizationId(datasource.organization),
-        }
-      : {},
-  );
-  return mode === "enforce" ? { datasource } : undefined;
-}
-
-export function logRefusal({ datasource }: EgressGuard, target: string) {
-  logger.warn(
-    {
-      target,
-      datasource: datasource?.id,
-      datasourceType: datasource?.type,
-      organization: datasource?.organization,
-    },
-    "Refused a data source connection to an internal address",
-  );
-  metrics
-    .getCounter("datasource.internal_address_connections")
-    .increment({ datasourceType: datasource?.type ?? "unknown" });
-}
-
 // @types/node 22 predates the `blockList` socket option (Node 22.13)
 type SocketOptions = net.SocketConstructorOpts & { blockList?: net.BlockList };
 
 type AgentConnectOptions = net.TcpSocketConnectOpts & tls.ConnectionOptions;
 
+// Node checks the address it is about to dial, after DNS, so no hostname can
+// resolve its way past the block list. Unix socket paths are not checked.
 export function createGuardedSocket(
-  guard: EgressGuard,
   options?: net.SocketConstructorOpts | AgentConnectOptions,
 ): net.Socket {
-  // Node checks the address it is about to dial, after DNS, so no hostname can
-  // resolve its way past the block list. Unix socket paths are not checked.
   const socketOptions: SocketOptions = {
     ...options,
     blockList: internalAddresses,
@@ -99,7 +50,10 @@ export function createGuardedSocket(
         .map(({ message }) => /IP\((.+)\)/.exec(message)?.[1])
         .filter(Boolean)
         .join(", ");
-      logRefusal(guard, blocked);
+      logger.warn(
+        { target: blocked },
+        "Refused a data source connection to an internal address",
+      );
       // This listener was added before the driver's own, so they get this message
       e.message = `GrowthBook Cloud does not connect to internal addresses, and this Data Source's host resolves to ${blocked || "one"}.`;
     },
@@ -107,14 +61,13 @@ export function createGuardedSocket(
 }
 
 export function connectGuarded(
-  guard: EgressGuard,
   port: number,
   host: string,
   signal?: AbortSignal,
 ): Promise<net.Socket> {
   return new Promise((resolve, reject) => {
     signal?.throwIfAborted();
-    const socket = createGuardedSocket(guard);
+    const socket = createGuardedSocket();
     const fail = (e: unknown) => {
       signal?.removeEventListener("abort", onAbort);
       socket.destroy();
@@ -131,32 +84,32 @@ export function connectGuarded(
   });
 }
 
+// The agent's options carry its keep-alive and no-delay settings, which a
+// socket only reads in its constructor.
+function connectForAgent(options: AgentConnectOptions): net.Socket {
+  return createGuardedSocket(options).connect(options);
+}
+
+class GuardedHttpAgent extends http.Agent {
+  createConnection(options: AgentConnectOptions) {
+    return connectForAgent(options);
+  }
+}
+
+// Node ignores `blockList` on TLS connections, so TLS runs over a guarded socket
+class GuardedHttpsAgent extends https.Agent {
+  createConnection(options: AgentConnectOptions) {
+    return tls.connect({ ...options, socket: connectForAgent(options) });
+  }
+}
+
 export function createGuardedAgent(
-  guard: EgressGuard,
   secure: boolean,
   options?: https.AgentOptions,
 ): http.Agent {
-  // The agent's options carry its keep-alive and no-delay settings, which a
-  // socket only reads in its constructor.
-  const connect = (connectOptions: AgentConnectOptions) =>
-    createGuardedSocket(guard, connectOptions).connect(connectOptions);
-
-  if (!secure) {
-    return new (class extends http.Agent {
-      createConnection(connectOptions: AgentConnectOptions) {
-        return connect(connectOptions);
-      }
-    })(options);
-  }
-  // Node ignores `blockList` on TLS connections, so TLS runs over a guarded socket
-  return new (class extends https.Agent {
-    createConnection(connectOptions: AgentConnectOptions) {
-      return tls.connect({
-        ...connectOptions,
-        socket: connect(connectOptions),
-      });
-    }
-  })(options);
+  return secure
+    ? new GuardedHttpsAgent(options)
+    : new GuardedHttpAgent(options);
 }
 
 export function parseProxyUrl(uri: string) {

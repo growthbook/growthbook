@@ -4,7 +4,6 @@ import {
   resolveSnowflakeEventForwarderTableNames,
 } from "shared/util";
 import { runSnowflakeQuery } from "back-end/src/services/snowflake";
-import { GuardedDataSource } from "back-end/src/util/egressGuard";
 import { logger } from "back-end/src/util/logger";
 
 // All three tables share one schema; the consumer sends the same envelope to each.
@@ -62,7 +61,6 @@ export async function ensureEventForwarderSnowflakeTables(
     role?: string;
     warehouse?: string;
   },
-  datasource: GuardedDataSource,
 ): Promise<void> {
   const params = {
     ...datasourceParams,
@@ -82,17 +80,11 @@ export async function ensureEventForwarderSnowflakeTables(
     await runSnowflakeQuery(
       params,
       buildSnowflakeEventForwarderCreateTableSql(tableRef),
-      undefined,
-      undefined,
-      datasource,
     );
     try {
       await runSnowflakeQuery(
         params,
         buildSnowflakeEventForwarderColumnCheckSql(tableRef),
-        undefined,
-        undefined,
-        datasource,
       );
     } catch (e) {
       throw new Error(

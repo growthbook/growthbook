@@ -299,7 +299,6 @@ export async function provisionEventForwarderThroughLicenseServer(
           await ensureEventForwarderSnowflakeTables(
             datasourceParams as SnowflakeConnectionParams,
             decrypted,
-            datasource,
           );
         }
 
@@ -334,7 +333,6 @@ export async function provisionEventForwarderThroughLicenseServer(
         await ensureEventForwarderDatabricksTables(
           databricksConnectionParams,
           decrypted,
-          datasource,
         );
 
         // The license server just acks and the consumer picks the config up.
