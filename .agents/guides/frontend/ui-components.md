@@ -1,6 +1,6 @@
 # Front-end UI Components & React Patterns
 
-This guide covers which code to write when you build UI from the design system. To add or change a component in `packages/front-end/ui/` itself, also read [design-system-authoring.md](design-system-authoring.md). For the intent behind the UI rules (hierarchy, density, states, accessibility), read [design-principles.md](design-principles.md). To review a UI change, use [ui-review.md](ui-review.md).
+This guide covers which code to write when you build UI from the design system. To add or change a component in `packages/front-end/ui/` itself, also read [design-system-authoring.md](design-system-authoring.md). For the intent behind the UI rules (hierarchy, density, states, accessibility), read [design-principles.md](design-principles.md). To review a UI change, use [ui-review.md](ui-review.md). For phones and narrow windows, read [narrow-screens.md](narrow-screens.md).
 
 ## Component Structure
 
