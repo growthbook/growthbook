@@ -96,10 +96,21 @@ class GuardedHttpAgent extends http.Agent {
   }
 }
 
-// Node ignores `blockList` on TLS connections, so TLS runs over a guarded socket
+// Node ignores `blockList` on TLS connections, so TLS runs over a guarded socket.
+// It starts once TCP has connected: while Node works through a hostname's
+// addresses it swaps the socket's handle, and wrapping it before then crashes
+// the process.
 class GuardedHttpsAgent extends https.Agent {
-  createConnection(options: AgentConnectOptions) {
-    return tls.connect({ ...options, socket: connectForAgent(options) });
+  createConnection(
+    options: AgentConnectOptions,
+    callback: (e: Error | null, socket?: tls.TLSSocket) => void,
+  ) {
+    const socket = connectForAgent(options);
+    socket.once("error", callback);
+    socket.once("connect", () => {
+      socket.off("error", callback);
+      callback(null, tls.connect({ ...options, socket }));
+    });
   }
 }
 

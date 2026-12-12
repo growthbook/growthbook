@@ -1,6 +1,8 @@
+import { readFileSync } from "fs";
 import http from "http";
 import https from "https";
 import net from "net";
+import path from "path";
 
 let mockIsCloud = true;
 jest.mock("back-end/src/util/secrets", () => ({
@@ -98,6 +100,56 @@ describe("internalAddresses", () => {
 
   it.each(["2606:4700::1111", "::ffff:8.8.8.8"])("allows %s", (address) => {
     expect(internalAddresses.check(address, "ipv6")).toBe(false);
+  });
+});
+
+describe("a guarded HTTPS agent", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  // Node tries a hostname's addresses in turn, on a fresh handle each time.
+  // TLS that had already wrapped the first handle crashed the process here.
+  it("connects when a hostname's first address fails", async () => {
+    // The only server this test can reach is on loopback
+    jest.spyOn(internalAddresses, "check").mockReturnValue(false);
+    const pem = readFileSync(
+      path.join(__dirname, "../fixtures/bigqueryTransport.pem"),
+    );
+    const server = https.createServer({ key: pem, cert: pem }, (req, res) =>
+      res.end(),
+    );
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", resolve),
+    );
+    const agent = createGuardedAgent(true);
+    // Nothing listens on ::1, so the first attempt is refused
+    const lookup = ((
+      hostname: string,
+      options: unknown,
+      callback: (e: null, addresses: net.LookupAddress[]) => void,
+    ) =>
+      callback(null, [
+        { address: "::1", family: 6 },
+        { address: "127.0.0.1", family: 4 },
+      ])) as net.LookupFunction;
+
+    const status = await new Promise((resolve, reject) =>
+      https
+        .get(
+          {
+            host: "customer-proxy.invalid",
+            port: (server.address() as net.AddressInfo).port,
+            agent,
+            ca: pem,
+            lookup,
+          },
+          (res) => resolve(res.statusCode),
+        )
+        .on("error", reject),
+    );
+
+    expect(status).toBe(200);
+    agent.destroy();
+    await new Promise((resolve) => server.close(resolve));
   });
 });
 
