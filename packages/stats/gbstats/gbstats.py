@@ -310,16 +310,18 @@ def reduce_dimensionality(
             dimension.data["dimension"] = "(other)"
             current.total_units += dimension.total_units
             current.total_sub_units += dimension.total_sub_units
-            for v in range(num_variations):
-                prefix = f"v{v}" if v > 0 else "baseline"
-                if combine_strata:
+            if combine_strata:
+                for v in range(num_variations):
+                    prefix = f"v{v}" if v > 0 else "baseline"
                     for row in dimension.data.itertuples(index=False):
                         for col in SUM_COLS:
                             current.data[f"{prefix}_{col}"] += getattr(
                                 row, f"{prefix}_{col}", 0
                             )
-                else:
-                    current.data = pd.concat([current.data, dimension.data])
+            else:
+                # Each row already holds every variation's columns, so the
+                # strata rows are appended once, not once per variation.
+                current.data = pd.concat([current.data, dimension.data])
     # TODO: test that dimension with 21 values collapses correctly
     return new_metric_data
 

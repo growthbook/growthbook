@@ -856,6 +856,48 @@ class TestReduceDimensionality(TestCase):
         self.assertEqual(reduced_2[1].data.at[0, "baseline_main_sum"], 1010)
         self.assertEqual(reduced_2[1].data.at[0, "baseline_main_sum_squares"], 4464.38)
 
+    def test_reduce_dimensionality_keeps_strata_once(self):
+        # Post-stratified dimensions keep one row per stratum. Merging a
+        # dimension into "(other)" must add its strata rows once, however many
+        # variations there are.
+        rows = pd.DataFrame(
+            [
+                {
+                    "variation": variation,
+                    "dim_exp_country": country,
+                    "dim_exp_device": device,
+                    "users": users,
+                    "count": users,
+                    "main_sum": users,
+                    "main_sum_squares": 2 * users,
+                }
+                for country, users in [("US", 400), ("UK", 300), ("DE", 200)]
+                for device in ["mobile", "desktop"]
+                for variation in ["zero", "one", "two"]
+            ]
+        )
+        df = get_metric_dfs(
+            rows,
+            {"zero": 0, "one": 1, "two": 2},
+            ["zero", "one", "two"],
+            dimension="exp:country",
+            post_stratify=True,
+        )
+        reduced = reduce_dimensionality(
+            df, num_variations=3, max=2, combine_strata=False
+        )
+
+        self.assertEqual(len(reduced), 2)
+        other = reduced[1]
+        self.assertEqual(other.dimension, "(other)")
+        # UK and DE, two strata each
+        self.assertEqual(len(other.data), 4)
+        self.assertEqual(sorted(other.data["dimension"].unique()), ["(other)"])
+        for prefix in ["baseline", "v1", "v2"]:
+            self.assertEqual(other.data[f"{prefix}_users"].sum(), 1000)
+            self.assertEqual(other.data[f"{prefix}_main_sum"].sum(), 1000)
+        self.assertEqual(other.total_units, 3000)
+
     def test_reduce_dimensionality_ratio(self):
         rows = pd.concat(
             [RATIO_STATISTICS_DF, RATIO_STATISTICS_ADDITIONAL_DIMENSION_DF]
