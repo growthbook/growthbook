@@ -56,6 +56,16 @@ import {
 } from "shared/validators";
 import { date as formatDate } from "shared/dates";
 import {
+  ExperimentMetricDefinition,
+  expandMetricGroups,
+  isFactMetric,
+  isFactMetricJoinable,
+  isMetricJoinable,
+} from "shared/experiments";
+import type { DataSourceSettings } from "shared/types/datasource";
+import type { FactTableDefinition } from "shared/types/fact-table";
+import type { MetricGroupInterface } from "shared/types/metric-groups";
+import {
   resolveAnalysisIdentifierType,
   parsePlainJSONObject,
   getHashAttributeIdentifierTypeMap,
@@ -693,6 +703,46 @@ function matchesTemplateStructure(
   );
 }
 
+// A template's metrics were picked for its own identifier, and one that can't
+// join a rule's identifier is skipped at analysis time without an error.
+export function getUnjoinableMetricNames({
+  metricIds,
+  identifierType,
+  datasourceSettings,
+  metricGroups,
+  getExperimentMetricById,
+  getFactTableById,
+}: {
+  metricIds: string[];
+  identifierType: string | null | undefined;
+  datasourceSettings: DataSourceSettings | undefined;
+  metricGroups: MetricGroupInterface[];
+  getExperimentMetricById: (id: string) => ExperimentMetricDefinition | null;
+  getFactTableById: (id: string) => FactTableDefinition | null;
+}): string[] {
+  if (!identifierType || !datasourceSettings) return [];
+  const names: string[] = [];
+  for (const id of new Set(expandMetricGroups(metricIds, metricGroups))) {
+    const metric = getExperimentMetricById(id);
+    if (!metric) continue;
+    const joinable = isFactMetric(metric)
+      ? isFactMetricJoinable(
+          metric,
+          identifierType,
+          getFactTableById,
+          datasourceSettings,
+        )
+      : !metric.userIdTypes?.length ||
+        isMetricJoinable(
+          metric.userIdTypes,
+          identifierType,
+          datasourceSettings,
+        );
+    if (!joinable) names.push(metric.name);
+  }
+  return names;
+}
+
 export function findMatchingTemplate(
   state: RampSectionState,
   templates: RampScheduleTemplateInterface[],
@@ -1112,8 +1162,13 @@ export default function RampScheduleSection({
   const { apiCall } = useAuth();
   const { hasCommercialFeature } = useUser();
   const hasRampSchedulesFeature = hasCommercialFeature("ramp-schedules");
-  const { datasources, getDatasourceById, getExperimentMetricById } =
-    useDefinitions();
+  const {
+    datasources,
+    getDatasourceById,
+    getExperimentMetricById,
+    getFactTableById,
+    metricGroups,
+  } = useDefinitions();
   const settings = useOrgSettings();
 
   const selectedDatasource = useMemo(
@@ -3287,6 +3342,17 @@ export default function RampScheduleSection({
   const dsName =
     selectedDatasource?.name ??
     (datasources.length === 0 ? "No data sources" : "Select data source");
+  const unjoinableMetricNames = getUnjoinableMetricNames({
+    metricIds: [
+      ...state.monitoring.guardrailMetricIds,
+      ...(state.monitoring.signalMetricIds ?? []),
+    ],
+    identifierType: assignmentQuerySelection.identifierType,
+    datasourceSettings: selectedDatasource?.settings,
+    metricGroups,
+    getExperimentMetricById,
+    getFactTableById,
+  });
   const eqName =
     assignmentQuerySelection.exposureQueryOptions.find(
       (o) => o.value === state.monitoring.exposureQueryId,
@@ -3600,6 +3666,18 @@ export default function RampScheduleSection({
         {analysisCollapsed && !matchesEachRule ? null : (
           <AssignmentQueryDriftWarning selection={assignmentQuerySelection} />
         )}
+
+        {unjoinableMetricNames.length > 0 ? (
+          <Callout status="error" size="sm" mt="4">
+            {new Intl.ListFormat("en").format(unjoinableMetricNames)} can&apos;t
+            be analyzed by{" "}
+            <IdentifierCode>
+              {assignmentQuerySelection.identifierType}
+            </IdentifierCode>
+            , so {unjoinableMetricNames.length === 1 ? "it" : "they"} won&apos;t
+            trigger a rollback or pause
+          </Callout>
+        ) : null}
 
         <Box mt="4">
           <Text as="label" weight="medium" mb="1">

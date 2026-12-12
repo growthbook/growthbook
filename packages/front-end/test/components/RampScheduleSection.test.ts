@@ -23,6 +23,7 @@ import {
   defaultRampSectionState,
   buildPatch,
   reconstructUIPatch,
+  getUnjoinableMetricNames,
   type RampSectionState,
 } from "@/components/Features/RuleModal/RampScheduleSection";
 
@@ -543,5 +544,53 @@ describe("reconstructUIPatch — backend→UI coverage conversion", () => {
       });
       expect(restored.coverage).toBe(uiInput);
     }
+  });
+});
+
+describe("getUnjoinableMetricNames", () => {
+  const factTables = {
+    ft_users: { id: "ft_users", userIdTypes: ["user_id"] },
+    ft_both: { id: "ft_both", userIdTypes: ["user_id", "anonymous_id"] },
+  };
+  const metrics = {
+    fact_revenue: {
+      id: "fact_revenue",
+      name: "Revenue",
+      metricType: "mean",
+      numerator: { factTableId: "ft_users", column: "amount" },
+    },
+    fact_clicks: {
+      id: "fact_clicks",
+      name: "Clicks",
+      metricType: "proportion",
+      numerator: { factTableId: "ft_both", column: "$$distinctUsers" },
+    },
+  };
+  const lookups = {
+    datasourceSettings: {},
+    metricGroups: [
+      { id: "mg_core", metrics: ["fact_revenue", "fact_clicks"] },
+    ] as never,
+    getExperimentMetricById: (id: string) =>
+      (metrics[id as keyof typeof metrics] ?? null) as never,
+    getFactTableById: (id: string) =>
+      (factTables[id as keyof typeof factTables] ?? null) as never,
+  };
+
+  it("names the metrics, including in groups, that can't join the identifier", () => {
+    expect(
+      getUnjoinableMetricNames({
+        ...lookups,
+        metricIds: ["mg_core", "fact_clicks"],
+        identifierType: "anonymous_id",
+      }),
+    ).toEqual(["Revenue"]);
+    expect(
+      getUnjoinableMetricNames({
+        ...lookups,
+        metricIds: ["mg_core"],
+        identifierType: "user_id",
+      }),
+    ).toEqual([]);
   });
 });

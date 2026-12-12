@@ -364,6 +364,7 @@ export default function SDKConnectionFields({
           {/* Older connections can have several languages: keep them editable */}
           {value.languages.length > 1 ? (
             <MultiSelectField
+              aria-label="SDK languages"
               value={value.languages}
               options={typeLanguageGroups({ includeOther: true }).map((g) => ({
                 label: g.label,
