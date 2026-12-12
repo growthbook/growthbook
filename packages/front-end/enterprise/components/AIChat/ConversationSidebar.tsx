@@ -232,7 +232,7 @@ export default function ConversationSidebar({
                       <Button
                         variant="ghost"
                         size="sm"
-                        aria-label="Delete conversation"
+                        aria-label={`Delete ${conv.title || "Untitled"}`}
                         stopPropagation
                         onClick={() => setConfirmDeleteId(conv.conversationId)}
                       >

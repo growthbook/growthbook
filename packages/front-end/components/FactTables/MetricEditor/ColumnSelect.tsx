@@ -13,17 +13,20 @@ import {
 } from "./metricFormTranslation";
 import { Muted, WIDE_FIELD_WIDTH } from "./cardLayout";
 
-// A column read back, with how it's aggregated per user.
+// A column read back, with how it's aggregated per user. Without a shape
+// (HLL or KLL merge), the stored aggregation is shown as is.
 export function ColumnValue({
   shape,
+  aggregation,
   column,
   factTable,
 }: {
-  shape: RatioShape;
+  shape: RatioShape | null;
+  aggregation?: string;
   column: string;
   factTable: FactTableDefinition | null;
 }) {
-  const agg = aggregationForShape(shape);
+  const agg = shape ? aggregationForShape(shape) : aggregation;
   return (
     <Text>
       {columnValueLabel(column, factTable)}

@@ -803,7 +803,7 @@ export default function CustomHookModal({
             <Box>
               <CodeTextArea
                 language="javascript"
-                label="JavaScript Code"
+                label="JavaScript code"
                 required
                 value={form.watch("code")}
                 setValue={(value) => form.setValue("code", value)}

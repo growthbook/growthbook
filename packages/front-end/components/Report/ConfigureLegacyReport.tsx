@@ -646,7 +646,14 @@ export default function ConfigureLegacyReport({
         </Callout>
       ) : null}
       <Flex justify="end">
-        <Button type="submit" onClick={save} setError={setError}>
+        <Button
+          type="submit"
+          onClick={async (e) => {
+            if (e?.currentTarget.form?.reportValidity() === false) return;
+            await save();
+          }}
+          setError={setError}
+        >
           Save and Run
         </Button>
       </Flex>

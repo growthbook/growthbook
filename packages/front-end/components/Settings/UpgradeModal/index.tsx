@@ -12,7 +12,6 @@ import { getGrowthBookBuild, isCloud } from "@/services/env";
 import track from "@/services/track";
 import { redirectWithTimeout, useAuth } from "@/services/auth";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
-import { StopSubmit } from "@/ui/Modal/StopSubmit";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import CloudProUpgradeModal from "@/enterprise/components/Billing/CloudProUpgradeModal";
@@ -710,11 +709,9 @@ export default function UpgradeModal({
           ctaIconPosition="right"
           ctaDisabledReason="Contact your admin to upgrade"
           ctaEnabled={permissionsUtil.canManageBilling()}
-          submit={async () => {
-            await onSubmit();
-            // Stays open on an error, or while a child modal takes over.
-            throw new StopSubmit();
-          }}
+          // Stays open on an error, or while a child modal takes over.
+          autoCloseOnSubmit={false}
+          submit={onSubmit}
         >
           <Flex direction="column" gap="5" className={styles.upgradeModal}>
             {error && <Callout status="error">{error}</Callout>}

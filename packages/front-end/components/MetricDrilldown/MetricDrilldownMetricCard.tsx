@@ -94,7 +94,8 @@ function buildNumeratorData(
       label: "Value",
       value: perUser ? (
         <ColumnValue
-          shape={shapeFromColumnRef(numerator) ?? "sum"}
+          shape={shapeFromColumnRef(numerator)}
+          aggregation={numerator.aggregation}
           column={numerator.column}
           factTable={factTable}
         />
@@ -162,7 +163,8 @@ function buildDenominatorData(
     label: "Value",
     value: (
       <ColumnValue
-        shape={shapeFromColumnRef(denominator) ?? "sum"}
+        shape={shapeFromColumnRef(denominator)}
+        aggregation={denominator.aggregation}
         column={denominator.column}
         factTable={denominatorFactTable}
       />
