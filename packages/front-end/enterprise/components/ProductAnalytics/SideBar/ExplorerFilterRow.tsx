@@ -1,9 +1,9 @@
 import { Box, Flex } from "@radix-ui/themes";
 import { RowFilter } from "shared/types/fact-table";
 import { PiCaretDown, PiCaretUp, PiX } from "react-icons/pi";
-import Collapsible from "react-collapsible";
 import TruncatedText from "@/ui/TruncatedText";
 import Button from "@/ui/Button";
+import Collapse from "@/ui/Collapse";
 import Switch from "@/ui/Switch";
 import { type FilterColumnSource } from "@/components/FactTables/rowFilterUtils";
 import { RowFilterFields } from "@/components/FactTables/RowFilterFields";
@@ -76,6 +76,7 @@ export function ExplorerFilterRow({
         />
         <Flex align="center" gap="1" style={{ flexShrink: 0 }}>
           <Switch
+            ariaLabel="Apply filter"
             value={!filter.disabled}
             onChange={(v) => onUpdate({ disabled: !v }, true)}
           />
@@ -84,6 +85,9 @@ export function ExplorerFilterRow({
             variant="ghost"
             onClick={() => onUpdate({ collapsed: !filter.collapsed }, false)}
             style={{ padding: 2 }}
+            aria-label={filter.collapsed ? "Expand filter" : "Collapse filter"}
+            title={filter.collapsed ? "Expand filter" : "Collapse filter"}
+            aria-expanded={!filter.collapsed}
           >
             {filter.collapsed ? (
               <PiCaretDown size={14} />
@@ -91,17 +95,18 @@ export function ExplorerFilterRow({
               <PiCaretUp size={14} />
             )}
           </Button>
-          <Button size="sm" variant="ghost" onClick={onDelete}>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={onDelete}
+            aria-label="Remove filter"
+            title="Remove filter"
+          >
             <PiX size={14} />
           </Button>
         </Flex>
       </Flex>
-      <Collapsible
-        open={!filter.collapsed}
-        trigger=""
-        triggerDisabled
-        transitionTime={100}
-      >
+      <Collapse open={!filter.collapsed} duration={100}>
         {/* A disabled fieldset disables every nested input (react-select and Radix Select) for keyboard and assistive tech; pointer-events stops mouse clicks */}
         <fieldset
           disabled={filter.disabled}
@@ -143,7 +148,7 @@ export function ExplorerFilterRow({
             </RowFilterFields>
           </Flex>
         </fieldset>
-      </Collapsible>
+      </Collapse>
     </Flex>
   );
 }

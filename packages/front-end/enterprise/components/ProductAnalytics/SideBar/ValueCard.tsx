@@ -8,12 +8,12 @@ import {
   PiCaretUp,
   PiUserFill,
 } from "react-icons/pi";
-import Collapsible from "react-collapsible";
 import { z } from "zod";
 import { rowFilterValidator } from "shared/validators";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import useFullFactTable from "@/hooks/useFullFactTable";
 import Button from "@/ui/Button";
+import Collapse from "@/ui/Collapse";
 import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
 import { useExplorerContext } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
 import Text from "@/ui/Text";
@@ -231,18 +231,15 @@ export default function ValueCard({
               disabled={dataset.values.length === 1}
               size="sm"
               onClick={() => deleteValueFromDataset(index)}
+              aria-label={`Remove ${displayName || "value"}`}
+              title={`Remove ${displayName || "value"}`}
             >
               <PiX size={14} />
             </Button>
           }
         </Flex>
       </Flex>
-      <Collapsible
-        open={!isCollapsed}
-        trigger=""
-        triggerDisabled
-        transitionTime={100}
-      >
+      <Collapse open={!isCollapsed} duration={100}>
         <Box mt="2">
           {children}
           {columnSource && (
@@ -283,7 +280,7 @@ export default function ValueCard({
             </Box>
           )}
         </Box>
-      </Collapsible>
+      </Collapse>
     </Box>
   );
 }

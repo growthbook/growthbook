@@ -1,7 +1,6 @@
 import { Flex } from "@radix-ui/themes";
 import { PiCaretDown, PiCaretRight, PiPlus, PiX } from "react-icons/pi";
 import { useEffect, useMemo, useRef, useState } from "react";
-import Collapsible from "react-collapsible";
 import type {
   ProductAnalyticsDimension,
   ProductAnalyticsDynamicDimension,
@@ -9,6 +8,7 @@ import type {
 } from "shared/validators";
 import { configHasPopulation } from "shared/enterprise";
 import Button from "@/ui/Button";
+import Collapse from "@/ui/Collapse";
 import {
   getMaxDimensions,
   getColumnTopValues,
@@ -334,6 +334,8 @@ export default function GroupBySection() {
                 size="sm"
                 variant="ghost"
                 onClick={() => handleRemoveDimension(i)}
+                aria-label="Remove group by"
+                title="Remove group by"
               >
                 <PiX size={14} />
               </Button>
@@ -363,12 +365,7 @@ export default function GroupBySection() {
                 </Flex>
               </Button>
             </Flex>
-            <Collapsible
-              transitionTime={100}
-              open={advancedSettingsOpen[i]}
-              trigger=""
-              triggerDisabled
-            >
+            <Collapse open={advancedSettingsOpen[i]} duration={100}>
               <Flex direction="column" gap="2" mt="1">
                 <Tooltip enabled={!dim.column} content="Select a column first.">
                   <Flex direction="column" gap="2">
@@ -450,7 +447,7 @@ export default function GroupBySection() {
                   />
                 )}
               </Flex>
-            </Collapsible>
+            </Collapse>
           </Flex>
         );
       })}
