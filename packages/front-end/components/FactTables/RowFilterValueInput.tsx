@@ -55,6 +55,7 @@ export function RowFilterValueInput({
     return useValueOptions ? (
       <MultiSelectField
         size="md"
+        aria-label="Filter value"
         value={values || []}
         onChange={(v) => onChange(v, true)}
         options={state.valueOptions}
@@ -84,6 +85,7 @@ export function RowFilterValueInput({
     return (
       <SelectField
         size="md"
+        aria-label="Filter value"
         value={values?.[0] || ""}
         onChange={(v) => onChange([v], true)}
         options={state.valueOptions}
@@ -101,6 +103,7 @@ export function RowFilterValueInput({
   return (
     <Field
       size="md"
+      aria-label={isSqlExpr ? "SQL filter" : "Filter value"}
       value={values?.[0] || ""}
       onChange={(e) => {
         const v = e.target.value;

@@ -350,6 +350,7 @@ export default function FunnelStepCard({
                 Fact Table
               </Text>
               <SelectField
+                aria-label="Fact table"
                 value={step.factTableId}
                 onChange={handleFactTableChange}
                 options={availableFactTables.map((ft) => ({
