@@ -761,6 +761,22 @@ describe("Data Source dimension settings REST endpoints", () => {
     expect((await storedSettings())?.exposureDimensionSettings).toBeUndefined();
   });
 
+  it("rejects an unknown exposure dimension that asks for no change", async () => {
+    contextFor("u_admin");
+
+    const res = await api.post(settingsPath, {
+      dimensions: [{ type: "exposure", column: "contry" }],
+    });
+
+    expect(res.status).toBe(400);
+    expect(res.body.details.errors).toEqual([
+      {
+        path: "dimensions[0].column",
+        message: "Unknown exposure dimension: contry",
+      },
+    ]);
+  });
+
   it("lets API keys change pre-compute on API-managed SQL dimensions only", async () => {
     contextFor("u_admin");
     await insertDimension("dim_api", { managedBy: "api" });

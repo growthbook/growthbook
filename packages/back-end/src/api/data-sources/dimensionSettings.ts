@@ -92,9 +92,13 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
   const keyOf = (d: (typeof dimensions)[number]) =>
     d.type === "exposure" ? getExperimentDimensionKey(d.column) : d.dimensionId;
 
-  // Entries refused before planning, which then never sees them. Planning
-  // tells the two types apart by key, so an exposure dimension's key sent as
-  // a SQL dimension would otherwise be saved as the exposure dimension.
+  const exposureQueries = datasource.settings.queries?.exposure ?? [];
+  const exposureKeys = new Set(
+    exposureQueries.flatMap((q) =>
+      (q.dimensions ?? []).map(getExperimentDimensionKey),
+    ),
+  );
+  // Planning would read an exposure key sent as `sql` as the exposure dimension
   const requestProblems = new Map<DimensionChangeProblem, string>();
   const refused = new Set<number>();
   const seen = new Set<string>();
@@ -107,6 +111,8 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
       parseDimensionId(d.dimensionId).kind === "experiment"
     ) {
       message = `Unknown SQL dimension: ${name}`;
+    } else if (d.type === "exposure" && !exposureKeys.has(keyOf(d))) {
+      message = `Unknown exposure dimension: ${name}`;
     } else if (seen.has(keyOf(d))) {
       message = `${name} is listed more than once. List each dimension once, with all of its changes.`;
     }
@@ -120,7 +126,6 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
   });
   const settable = [...dimensions.entries()].filter(([i]) => !refused.has(i));
 
-  // Problems come back by key and values update, and are reported by field
   const indexByKey = new Map(settable.map(([i, d]) => [keyOf(d), i]));
   const precompute: DimensionConfigSetting[] = settable.flatMap(([, d]) =>
     d.precompute === undefined
@@ -130,9 +135,7 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
   const valuesPaths: string[] = [];
   const values: DimensionValuesUpdate[] = [];
   const latestRuns = new Map<string, string | undefined>();
-  const queryIds = new Set(
-    (datasource.settings.queries?.exposure ?? []).map((q) => q.id),
-  );
+  const queryIds = new Set(exposureQueries.map((q) => q.id));
   for (const [i, c] of settable) {
     if (c.type !== "exposure") continue;
     for (const [j, q] of (c.assignmentQueries ?? []).entries()) {
@@ -203,8 +206,7 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
       await getDimensionValues(req.context, updated, {}),
     ),
     dryRun,
-    // The assignment query a warning is about is often not in the request, so
-    // it comes by id beside the request entry
+    // The request often doesn't list the assignment query a warning is about
     warnings: plan.warnings
       .map((w) => {
         const i = indexByKey.get(getExperimentDimensionKey(w.column));
@@ -259,8 +261,7 @@ export const postTopValuesRefresh = createApiRequestHandler(
       pin: null,
     });
   }
-  // One that fails to start comes back as a failed run, so the ones already
-  // started aren't lost behind an error
+  // A failed start comes back as a failed run so the started ones aren't lost
   const topValuesRuns: ApiTopValuesRun[] = [];
   for (const id of queryIds) {
     const run = await startDimensionValuesRun(req.context, datasource, id, {
