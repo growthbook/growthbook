@@ -1,4 +1,4 @@
-import { Agenda, Job } from "agenda";
+import { Agenda, InMemoryNotificationChannel, Job } from "agenda";
 import { MongoBackend } from "@agendajs/mongo-backend";
 import { parseEnvInt } from "shared/util";
 import { getMongoDb } from "back-end/src/util/mongo.util";
@@ -38,6 +38,8 @@ export const getAgendaInstance = (): Agenda => {
 
     agendaInstance = new Agenda({
       backend,
+      // Like agenda 5, run a job this process saves now without waiting for the next poll
+      notificationChannel: new InMemoryNotificationChannel(),
       defaultLockLimit: parseEnvInt(
         process.env.GB_AGENDA_DEFAULT_LOCK_LIMIT,
         5,
