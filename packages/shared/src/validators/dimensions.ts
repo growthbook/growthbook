@@ -537,7 +537,7 @@ export const postDataSourceDimensionSettingsValidator = {
             .strict(),
         )
         .describe(
-          "Things this change does that the caller may not expect, such as a pre-computed exposure dimension that has no values on an assignment query. Nothing is blocked; empty when there's none",
+          "Effects of this change worth checking, such as an exposure dimension that won't be pre-computed or post-stratified on an assignment query because it has no values there. The change is still saved. Empty when there are none",
         ),
     })
     .strict(),
