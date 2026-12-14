@@ -166,6 +166,7 @@ NON_SUMMABLE_COLS = [
     *SWITCHBACK_RATIO_COLS,
     *SWITCHBACK_UNCAPPED_COLS,
     "n_clusters",
+    "n_periods",
 ]
 
 ROW_COLS = SUM_COLS + NON_SUMMABLE_COLS
@@ -858,6 +859,7 @@ def variation_statistic_from_metric_row(
         return SwitchbackMeanStatistic(
             n=int(row[f"{prefix}_users"]),
             n_users=int(row[f"{prefix}_n_clusters"]),
+            n_periods=float(row[f"{prefix}_n_periods"]),
             is_baseline=prefix == "baseline",
             control_mean=row[f"{prefix}_control_mean"],
             treatment_mean=row[f"{prefix}_treatment_mean"],
@@ -871,6 +873,7 @@ def variation_statistic_from_metric_row(
         return SwitchbackRatioStatistic(
             n=int(row[f"{prefix}_users"]),
             n_users=int(row[f"{prefix}_n_clusters"]),
+            n_periods=float(row[f"{prefix}_n_periods"]),
             is_baseline=prefix == "baseline",
             numerator_control_mean=row[f"{prefix}_numerator_control_mean"],
             numerator_treatment_mean=row[f"{prefix}_numerator_treatment_mean"],

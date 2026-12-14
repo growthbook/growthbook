@@ -839,6 +839,34 @@ export function selectAnalysisQueryData(
   return filterParentQueryMap(queryData);
 }
 
+export function getClusterSwitchbackAnalysisParams(
+  snapshotSettings: ExperimentSnapshotSettings,
+): Pick<
+  ExperimentMetricAnalysisParams,
+  | "isClusterExperiment"
+  | "isSwitchback"
+  | "switchbackBurnInProp"
+  | "switchbackBurnOutProp"
+  | "switchbackPeriodLengthDays"
+> {
+  const switchbackSettings = snapshotSettings.switchbackSettings;
+  return {
+    isClusterExperiment: !!snapshotSettings.isClusterExperiment,
+    isSwitchback: !!switchbackSettings,
+    switchbackBurnInProp:
+      switchbackSettings && switchbackSettings.periodHours > 0
+        ? switchbackSettings.burnInHours / switchbackSettings.periodHours
+        : 0,
+    switchbackBurnOutProp:
+      switchbackSettings && switchbackSettings.periodHours > 0
+        ? switchbackSettings.burnOutHours / switchbackSettings.periodHours
+        : 0,
+    switchbackPeriodLengthDays: switchbackSettings
+      ? switchbackSettings.periodHours / 24
+      : 0,
+  };
+}
+
 export async function analyzeExperimentResults({
   queryData,
   analysisSettings,
@@ -874,23 +902,7 @@ export async function analyzeExperimentResults({
   const params: ExperimentMetricAnalysisParams = {
     id: snapshotSettings.experimentId,
     coverage: snapshotSettings.coverage ?? 1,
-    isClusterExperiment: !!snapshotSettings.isClusterExperiment,
-    isSwitchback: !!snapshotSettings.switchbackSettings,
-    switchbackBurnInProp:
-      snapshotSettings.switchbackSettings &&
-      snapshotSettings.switchbackSettings.periodHours > 0
-        ? snapshotSettings.switchbackSettings.burnInHours /
-          snapshotSettings.switchbackSettings.periodHours
-        : 0,
-    switchbackBurnOutProp:
-      snapshotSettings.switchbackSettings &&
-      snapshotSettings.switchbackSettings.periodHours > 0
-        ? snapshotSettings.switchbackSettings.burnOutHours /
-          snapshotSettings.switchbackSettings.periodHours
-        : 0,
-    switchbackPeriodLengthDays: snapshotSettings.switchbackSettings
-      ? snapshotSettings.switchbackSettings.periodHours / 24
-      : 0,
+    ...getClusterSwitchbackAnalysisParams(snapshotSettings),
     phaseLengthHours: Math.max(
       hoursBetween(snapshotSettings.startDate, snapshotSettings.endDate),
       1,

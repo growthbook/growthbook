@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 from dataclasses import replace
-from typing import Optional, Union, List, Tuple
+from typing import Optional, Sequence, Union, List, Tuple
 
 import numpy as np
 import scipy.stats
@@ -687,6 +687,30 @@ def combine_independent_switchback_covariance(
     return np.tensordot(w_norm**2, np.asarray(covariances, dtype=float), axes=(0, 0))
 
 
+def combine_switchback_n_periods(
+    *, observations: Sequence[float], n_periods: Sequence[float]
+) -> float:
+    """Pool the valid-period count T across disjoint, concurrent strata so the
+    observations-per-period identity is preserved:
+
+        (sum_k n_k) / T_pooled == sum_k (n_k / T_k)
+
+    i.e. the strata's per-period populations add. Returns T_pooled; falls back to
+    the first positive T if no stratum carries usable (n, T).
+    """
+    pairs = [
+        (float(n), float(t))
+        for n, t in zip(observations, n_periods)
+        if float(n) > 0 and float(t) > 0
+    ]
+    if not pairs:
+        positive_t = [float(t) for t in n_periods if float(t) > 0]
+        return positive_t[0] if positive_t else 0.0
+    total_obs = sum(n for n, _ in pairs)
+    obs_per_period = sum(n / t for n, t in pairs)
+    return total_obs / obs_per_period
+
+
 @dataclass(frozen=True)
 class SwitchbackMeanStatistic(Statistic):
     """Mean-type switchback estimator carried straight from SQL."""
@@ -695,6 +719,7 @@ class SwitchbackMeanStatistic(Statistic):
     # `n` (inherited) is the number of (unit, period) observations in this arm.
     # `n_users` is the number of distinct clustering units.
     n_users: int
+    n_periods: float
     control_mean: float
     treatment_mean: float
     effect: float
@@ -773,10 +798,15 @@ class SwitchbackMeanStatistic(Statistic):
         treatment_mean_cov = float(joint_cov[1, 1])
         effect_cov = float(joint_cov[2, 2])
         effect_control_mean_cov = float(joint_cov[0, 2])
+        n_periods = combine_switchback_n_periods(
+            observations=[self.n, other.n],
+            n_periods=[self.n_periods, other.n_periods],
+        )
         return SwitchbackMeanStatistic(
             is_baseline=self.is_baseline,
             n=self.n + other.n,
             n_users=self.n_users + other.n_users,
+            n_periods=n_periods,
             control_mean=control_mean,
             treatment_mean=treatment_mean,
             effect=effect,
@@ -843,6 +873,8 @@ class SwitchbackRatioStatistic(Statistic):
     # `n` (inherited) is the number of (unit, period) observations in this arm;
     # `n_users` is the number of distinct clustering units.
     n_users: int
+    # Number of valid switchback periods T (see SwitchbackMeanStatistic).
+    n_periods: float
     numerator_control_mean: float
     numerator_treatment_mean: float
     numerator_effect: float  # numerator (treatment - control)
@@ -997,10 +1029,15 @@ class SwitchbackRatioStatistic(Statistic):
                 weights=users_array,
             )
         )
+        n_periods = combine_switchback_n_periods(
+            observations=[self.n, other.n],
+            n_periods=[self.n_periods, other.n_periods],
+        )
         return SwitchbackRatioStatistic(
             is_baseline=self.is_baseline,
             n=self.n + other.n,
             n_users=self.n_users + other.n_users,
+            n_periods=n_periods,
             numerator_control_mean=numerator_control_mean,
             numerator_treatment_mean=numerator_treatment_mean,
             numerator_effect=numerator_effect,

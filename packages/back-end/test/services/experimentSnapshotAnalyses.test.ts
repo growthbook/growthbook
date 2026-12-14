@@ -10,18 +10,25 @@ import {
   ExperimentInterface,
 } from "shared/types/experiment";
 import { ExperimentMetricInterface } from "shared/experiments";
-import { analyzeExperimentResults } from "back-end/src/services/stats";
+import {
+  analyzeExperimentResults,
+  getClusterSwitchbackAnalysisParams,
+  getMetricsAndQueryDataForStatsEngine,
+  runSnapshotAnalyses,
+} from "back-end/src/services/stats";
 import {
   addOrUpdateSnapshotAnalysis,
   addOrUpdateSnapshotMultipleAnalysis,
 } from "back-end/src/models/ExperimentSnapshotModel";
 import { getQueryMap } from "back-end/src/queryRunners/QueryExecutor";
 import {
+  createSnapshotAnalyses,
   createSnapshotAnalysesBatched,
   createSnapshotAnalysis,
   toSnapshotApiInterface,
   safeFloatOrNull,
 } from "back-end/src/services/experiments";
+import { getFactTableMap } from "back-end/src/models/FactTableModel";
 import {
   buildExperimentBulkResultId,
   toApiResultAnalysis,
@@ -30,9 +37,14 @@ import {
 
 jest.mock("back-end/src/services/stats", () => ({
   analyzeExperimentResults: jest.fn(),
+  getClusterSwitchbackAnalysisParams: jest.fn(),
   getMetricsAndQueryDataForStatsEngine: jest.fn(),
   runSnapshotAnalyses: jest.fn(),
   writeSnapshotAnalyses: jest.fn(),
+}));
+
+jest.mock("back-end/src/models/FactTableModel", () => ({
+  getFactTableMap: jest.fn(),
 }));
 
 jest.mock("back-end/src/queryRunners/QueryRunner", () => ({
@@ -1014,5 +1026,75 @@ describe("createSnapshotAnalysis", () => {
     ]);
     expect(queryData.get("met_1")).toBe(parentQuery);
     expect(queryData.get("unitdim:dim_country:met_1")).toBe(unitQuery);
+  });
+});
+
+describe("createSnapshotAnalyses (bulk)", () => {
+  // The bulk builder derives its cluster/switchback stats-engine arguments the
+  // same way as analyzeExperimentResults; both must route through
+  // getClusterSwitchbackAnalysisParams. If the bulk builder omitted them, a
+  // switchback snapshot would reach the engine with a zero period length and
+  // zero burn proportions and its scaled results would fail.
+  const switchbackParams = {
+    isClusterExperiment: true,
+    isSwitchback: true,
+    switchbackBurnInProp: 1 / 24,
+    switchbackBurnOutProp: 1 / 24,
+    switchbackPeriodLengthDays: 1,
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (getQueryMap as jest.Mock).mockResolvedValue(new Map());
+    (getFactTableMap as jest.Mock).mockResolvedValue(new Map());
+    (getMetricsAndQueryDataForStatsEngine as jest.Mock).mockReturnValue({
+      queryResults: [],
+      metricSettings: [],
+      unknownVariations: [],
+    });
+    (getClusterSwitchbackAnalysisParams as jest.Mock).mockReturnValue(
+      switchbackParams,
+    );
+    (runSnapshotAnalyses as jest.Mock).mockResolvedValue([]);
+  });
+
+  it("forwards the snapshot's cluster/switchback params to the stats engine", async () => {
+    const snapshot = makeSnapshot();
+    snapshot.settings = {
+      ...snapshot.settings,
+      isClusterExperiment: true,
+      switchbackSettings: {
+        periodHours: 24,
+        burnInHours: 1,
+        burnOutHours: 1,
+      },
+    } as ExperimentSnapshotInterface["settings"];
+
+    const context = {
+      org: { id: "org_1" },
+      models: { metricGroups: { getAll: jest.fn().mockResolvedValue([]) } },
+    } as never;
+
+    await createSnapshotAnalyses(
+      [
+        {
+          experiment: makeExperiment(),
+          snapshot,
+          analysisSettings: makeAnalysisSettings(),
+          metricMap: new Map(),
+        },
+      ],
+      context,
+    );
+
+    // The builder must derive the params from the snapshot's own settings.
+    expect(getClusterSwitchbackAnalysisParams).toHaveBeenCalledWith(
+      snapshot.settings,
+    );
+
+    // ...and forward them to the stats engine request.
+    const engineParams = (runSnapshotAnalyses as jest.Mock).mock.calls[0][0];
+    expect(engineParams).toHaveLength(1);
+    expect(engineParams[0]).toEqual(expect.objectContaining(switchbackParams));
   });
 });

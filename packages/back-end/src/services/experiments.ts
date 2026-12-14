@@ -327,6 +327,7 @@ import {
 import { getExposureQueriesForDatasource } from "./assignmentQuerySelection";
 import {
   analyzeExperimentResults,
+  getClusterSwitchbackAnalysisParams,
   getMetricsAndQueryDataForStatsEngine,
   runSnapshotAnalyses,
   writeSnapshotAnalyses,
@@ -3968,6 +3969,7 @@ async function getSnapshotAnalyses(
       params: {
         id,
         coverage: snapshot.settings.coverage ?? 1,
+        ...getClusterSwitchbackAnalysisParams(snapshot.settings),
         phaseLengthHours: Math.max(
           hoursBetween(snapshot.settings.startDate, snapshot.settings.endDate),
           1,

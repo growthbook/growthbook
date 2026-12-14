@@ -80,18 +80,40 @@ RATIO_BLOCK = dict(
 )
 
 
-def mean_stats(n=100, n_users=80):
+def mean_stats(n=100, n_users=80, n_periods=10.0):
     return (
-        SwitchbackMeanStatistic(n=n, n_users=n_users, is_baseline=True, **MEAN_BLOCK),
-        SwitchbackMeanStatistic(n=n, n_users=n_users, is_baseline=False, **MEAN_BLOCK),
+        SwitchbackMeanStatistic(
+            n=n,
+            n_users=n_users,
+            n_periods=n_periods,
+            is_baseline=True,
+            **MEAN_BLOCK,
+        ),
+        SwitchbackMeanStatistic(
+            n=n,
+            n_users=n_users,
+            n_periods=n_periods,
+            is_baseline=False,
+            **MEAN_BLOCK,
+        ),
     )
 
 
-def ratio_stats(n=100, n_users=80):
+def ratio_stats(n=100, n_users=80, n_periods=10.0):
     return (
-        SwitchbackRatioStatistic(n=n, n_users=n_users, is_baseline=True, **RATIO_BLOCK),
         SwitchbackRatioStatistic(
-            n=n, n_users=n_users, is_baseline=False, **RATIO_BLOCK
+            n=n,
+            n_users=n_users,
+            n_periods=n_periods,
+            is_baseline=True,
+            **RATIO_BLOCK,
+        ),
+        SwitchbackRatioStatistic(
+            n=n,
+            n_users=n_users,
+            n_periods=n_periods,
+            is_baseline=False,
+            **RATIO_BLOCK,
         ),
     )
 
@@ -465,6 +487,7 @@ class TestSwitchbackFromMetricRow(TestCase):
             {
                 "baseline_users": 100,
                 "baseline_n_clusters": 73,
+                "baseline_n_periods": 12.0,
                 "baseline_control_mean": 10.0,
                 "baseline_treatment_mean": 12.0,
                 "baseline_effect": 2.0,
@@ -481,6 +504,7 @@ class TestSwitchbackFromMetricRow(TestCase):
         self.assertTrue(stat.is_baseline)
         self.assertEqual(stat.n, 100)
         self.assertEqual(stat.n_users, 73)
+        self.assertAlmostEqual(stat.n_periods, 12.0, places=DECIMALS)
         self.assertAlmostEqual(stat.effect, 2.0, places=DECIMALS)
         self.assertAlmostEqual(stat.unadjusted_mean, 10.0, places=DECIMALS)
 
@@ -490,6 +514,7 @@ class TestSwitchbackFromMetricRow(TestCase):
         row = pd.Series({f"v1_{k}": v for k, v in RATIO_BLOCK.items()})
         row["v1_users"] = 100
         row["v1_n_clusters"] = 73
+        row["v1_n_periods"] = 12.0
         stat = variation_statistic_from_metric_row(
             row, "v1", self._metric("switchback_ratio")
         )
@@ -497,6 +522,7 @@ class TestSwitchbackFromMetricRow(TestCase):
         self.assertFalse(stat.is_baseline)
         self.assertEqual(stat.n, 100)
         self.assertEqual(stat.n_users, 73)
+        self.assertAlmostEqual(stat.n_periods, 12.0, places=DECIMALS)
         self.assertAlmostEqual(stat.unadjusted_mean, 6.0 / 9.0, places=DECIMALS)
 
 
@@ -526,10 +552,11 @@ MEAN_STRATA = [
 ]
 
 
-def _mean_stratum_stat(block, is_baseline):
+def _mean_stratum_stat(block, is_baseline, n_periods=10.0):
     return SwitchbackMeanStatistic(
         n=block["n_users"],
         n_users=block["n_users"],
+        n_periods=n_periods,
         is_baseline=is_baseline,
         control_mean=block["control_mean"],
         treatment_mean=block["treatment_mean"],
@@ -660,6 +687,7 @@ def _mean_rows(dim_col):
                 dim_col: region,
                 "users": block["n_users"],
                 "n_clusters": block["n_users"],
+                "n_periods": 10.0,
                 "main_sum": block["control_mean"] * block["n_users"],
                 "control_mean": block["control_mean"],
                 "treatment_mean": block["treatment_mean"],
@@ -738,6 +766,7 @@ class TestSwitchbackOverallGuard(TestCase):
                 "variation": variation,
                 "users": MEAN_STRATA[0]["n_users"],
                 "n_clusters": MEAN_STRATA[0]["n_users"],
+                "n_periods": 10.0,
                 "main_sum": MEAN_STRATA[0]["control_mean"] * MEAN_STRATA[0]["n_users"],
                 "control_mean": MEAN_STRATA[0]["control_mean"],
                 "treatment_mean": MEAN_STRATA[0]["treatment_mean"],
@@ -796,6 +825,7 @@ class TestSwitchbackUncappedSupplemental(TestCase):
                 "variation": variation,
                 "users": block["n_users"],
                 "n_clusters": block["n_users"],
+                "n_periods": 10.0,
                 "main_sum": block["control_mean"] * block["n_users"],
                 "control_mean": block["control_mean"],
                 "treatment_mean": block["treatment_mean"],
@@ -914,6 +944,7 @@ class TestSwitchbackIndependentStratumCombine(TestCase):
             SwitchbackRatioStatistic(
                 n=int(b["n_users"]),
                 n_users=int(b["n_users"]),
+                n_periods=10.0,
                 is_baseline=False,
                 **RATIO_BLOCK,
             )
@@ -985,25 +1016,37 @@ class TestSwitchbackMidExperimentPowerDisabled(TestCase):
         self.assertIsNone(variation.power)
 
 
-# Scaled-impact fixtures: 1000 distinct units, 50% traffic, half-day (12h)
-# switchback periods. The intrinsic half-time absolute-impact factor is 2.
-SCALED_TOTAL_USERS = 1000
+# Scaled-impact fixtures: a switchback observed over SCALED_N_PERIODS periods.
+# The raw (unit, period) observation count per arm (SCALED_ARM_OBS = SQL `users`)
+# grows with the number of periods, so it must NOT be used directly as the
+# population. The scaled daily impact instead uses observations PER PERIOD,
+# n / n_periods, summed across arms -- a per-observation count that is robust to
+# observations-per-user varying. 50% traffic, half-day (12h) periods; the
+# intrinsic half-time absolute-impact factor is 2.
+SCALED_N_PERIODS = 12.0
+SCALED_ARM_OBS = 12000  # per arm, summed over all periods -> 1000 per period
+SCALED_OBS_PER_PERIOD = 2 * (SCALED_ARM_OBS / SCALED_N_PERIODS)  # both arms = 2000
 SCALED_TRAFFIC = 0.5
 SCALED_PERIOD_DAYS = 0.5
 
 
-def _scaled_adjustment(
-    burn_in_prop=0.0, burn_out_prop=0.0, period_length_days=SCALED_PERIOD_DAYS
-):
-    active_fraction = 1.0 - burn_in_prop - burn_out_prop
-    return SCALED_TOTAL_USERS / (SCALED_TRAFFIC * period_length_days * active_fraction)
+def _scaled_mean_stats(n_periods=SCALED_N_PERIODS):
+    # n = (unit, period) observations per arm (grows with the number of
+    # periods); n / n_periods is the per-period population the effect applies to.
+    return mean_stats(n=SCALED_ARM_OBS, n_users=1000, n_periods=n_periods)
+
+
+def _scaled_adjustment(period_length_days=SCALED_PERIOD_DAYS):
+    # Daily rate = (observations per period) / (traffic * period length). Burn
+    # trimming lives on the effect estimate, not here, so no active_fraction.
+    return SCALED_OBS_PER_PERIOD / (SCALED_TRAFFIC * period_length_days)
 
 
 def _scaled_freq_config(
     burn_in_prop=0.0,
     burn_out_prop=0.0,
     period_length_days=SCALED_PERIOD_DAYS,
-    total_users=SCALED_TOTAL_USERS,
+    total_users=SCALED_ARM_OBS * 2,
 ):
     return FrequentistConfig(
         difference_type="scaled",
@@ -1036,10 +1079,13 @@ def _scaled_bayes(stats, **kwargs):
 
 class TestSwitchbackScaledImpact(TestCase):
     def test_scaled_mean_uses_raw_effect_and_daily_adjustment(self):
-        res = TwoSidedTTest([mean_stats()], _scaled_freq_config()).compute_result()
+        res = TwoSidedTTest(
+            [_scaled_mean_stats()], _scaled_freq_config()
+        ).compute_result()
         self.assertIsNone(res.errorMessage)
         # Raw per-period effect (NOT the 2/active_fraction-scaled absolute
-        # effect) turned into a per-day population total.
+        # effect) turned into a per-day population total, scaled by the distinct
+        # unit count rather than the (far larger) observation count.
         self.assertAlmostEqual(
             res.expected,
             MEAN_BLOCK["effect"] * _scaled_adjustment(),
@@ -1052,7 +1098,9 @@ class TestSwitchbackScaledImpact(TestCase):
         absolute = TwoSidedTTest(
             [mean_stats()], FrequentistConfig(difference_type="absolute")
         ).compute_result()
-        scaled = TwoSidedTTest([mean_stats()], _scaled_freq_config()).compute_result()
+        scaled = TwoSidedTTest(
+            [_scaled_mean_stats()], _scaled_freq_config()
+        ).compute_result()
         factor = switchback_absolute_impact_factor(0.0, 0.0)
         self.assertAlmostEqual(
             scaled.expected / _scaled_adjustment(),
@@ -1061,10 +1109,14 @@ class TestSwitchbackScaledImpact(TestCase):
         )
 
     def test_scaled_mean_ci_scales_like_the_point(self):
-        res = TwoSidedTTest([mean_stats()], _scaled_freq_config()).compute_result()
+        res = TwoSidedTTest(
+            [_scaled_mean_stats()], _scaled_freq_config()
+        ).compute_result()
         factor = switchback_absolute_impact_factor(0.0, 0.0)
+        # Same stats (same distinct-unit count) so the t-interval degrees of
+        # freedom match and the only difference is the scaled vs absolute scale.
         base = TwoSidedTTest(
-            [mean_stats()], FrequentistConfig(difference_type="absolute")
+            [_scaled_mean_stats()], FrequentistConfig(difference_type="absolute")
         ).compute_result()
         adjustment = _scaled_adjustment()
         res_lower, res_upper = res.ci
@@ -1081,9 +1133,10 @@ class TestSwitchbackScaledImpact(TestCase):
         )
 
     def test_scaled_mean_burn_correction_lives_on_effect_estimate(self):
-        no_burn = TwoSidedTTest([mean_stats()], _scaled_freq_config())
+        no_burn = TwoSidedTTest([_scaled_mean_stats()], _scaled_freq_config())
         burned = TwoSidedTTest(
-            [mean_stats()], _scaled_freq_config(burn_in_prop=0.1, burn_out_prop=0.1)
+            [_scaled_mean_stats()],
+            _scaled_freq_config(burn_in_prop=0.1, burn_out_prop=0.1),
         )
         # The burn correction (1 / active_fraction) is applied to the effect
         # estimate, not the per-day adjustment. The scaled moments point is the
@@ -1108,11 +1161,12 @@ class TestSwitchbackScaledImpact(TestCase):
             burned_adjustment,
             places=DECIMALS,
         )
-        # End-to-end the scaled impact matches folding active_fraction into the
-        # adjustment, and burn trimming inflates it by 1 / active_fraction.
+        # End-to-end the scaled impact is the burn-corrected per-period effect
+        # times the (burn-independent) daily adjustment; trimming inflates it by
+        # 1 / active_fraction.
         self.assertAlmostEqual(
             burned.compute_result().expected,
-            MEAN_BLOCK["effect"] * _scaled_adjustment(0.1, 0.1),
+            (MEAN_BLOCK["effect"] / 0.8) * _scaled_adjustment(),
             places=DECIMALS,
         )
         self.assertAlmostEqual(
@@ -1128,12 +1182,13 @@ class TestSwitchbackScaledImpact(TestCase):
         self.assertIn("switchback mean", error_message)
         self.assertEqual(res.expected, 0)
 
-    def test_scaled_mean_cluster_subunit_metric_uses_total_users(self):
+    def test_scaled_mean_cluster_subunit_metric_uses_observations_per_period(self):
         # A cluster switchback flags its mean metrics as scalable cluster
         # sub-unit metrics (scale_by_sub_unit_count=True), but the switchback
         # query emits no sub_count, so total_sub_units is 0. Scaled impact must
-        # fall back to total_users rather than erroring with "no units".
-        test = TwoSidedTTest([mean_stats()], _scaled_freq_config())
+        # still use observations per period (n / n_periods), never total_users /
+        # the raw observation count, rather than erroring with "no units".
+        test = TwoSidedTTest([_scaled_mean_stats()], _scaled_freq_config())
         test.scale_by_sub_unit_count = True
         test.total_sub_units = 0
         res = test.compute_result()
@@ -1146,19 +1201,74 @@ class TestSwitchbackScaledImpact(TestCase):
 
     def test_scaled_mean_missing_period_length_errors(self):
         res = TwoSidedTTest(
-            [mean_stats()], _scaled_freq_config(period_length_days=0.0)
+            [_scaled_mean_stats()], _scaled_freq_config(period_length_days=0.0)
         ).compute_result()
         self.assertEqual(res.errorMessage, NO_UNITS_IN_VARIATION_MESSAGE)
 
-    def test_scaled_mean_missing_total_users_errors(self):
-        res = TwoSidedTTest(
-            [mean_stats()], _scaled_freq_config(total_users=0)
+    def test_scaled_mean_ignores_total_users_observation_count(self):
+        # `total_users` counts (unit, period) observations, which grow with the
+        # number of switchback periods; the scaled daily impact must depend only
+        # on observations per period (n / n_periods), not on total_users.
+        # Changing total_users by an order of magnitude must not move the result
+        # (the old code scaled by it and would fail this).
+        small = TwoSidedTTest(
+            [_scaled_mean_stats()],
+            _scaled_freq_config(total_users=1000),
         ).compute_result()
-        self.assertEqual(res.errorMessage, NO_UNITS_IN_VARIATION_MESSAGE)
+        large = TwoSidedTTest(
+            [_scaled_mean_stats()],
+            _scaled_freq_config(total_users=SCALED_ARM_OBS * 20),
+        ).compute_result()
+        self.assertAlmostEqual(small.expected, large.expected, places=DECIMALS)
+        self.assertAlmostEqual(
+            small.expected,
+            MEAN_BLOCK["effect"] * _scaled_adjustment(),
+            places=DECIMALS,
+        )
+
+    def test_scaled_daily_impact_is_invariant_to_period_count(self):
+        # The core fix: a T-period experiment and the same balanced experiment
+        # run for a single period (same per-period population) must report the
+        # same daily impact. Here both have 1000 observations per period per
+        # arm; the long run just accumulates T times as many observations.
+        one_period = TwoSidedTTest(
+            [mean_stats(n=1000, n_periods=1.0)], _scaled_freq_config()
+        ).compute_result()
+        ten_periods = TwoSidedTTest(
+            [mean_stats(n=10000, n_periods=10.0)], _scaled_freq_config()
+        ).compute_result()
+        self.assertIsNone(one_period.errorMessage)
+        self.assertIsNone(ten_periods.errorMessage)
+        self.assertAlmostEqual(
+            one_period.expected, ten_periods.expected, places=DECIMALS
+        )
+        # And it equals the raw effect times (obs per period / traffic / period
+        # length): 1000 obs/period/arm x 2 arms = 2000, / 0.5 / 0.5.
+        expected_adjustment = 2000.0 / (SCALED_TRAFFIC * SCALED_PERIOD_DAYS)
+        self.assertAlmostEqual(
+            one_period.expected,
+            MEAN_BLOCK["effect"] * expected_adjustment,
+            places=DECIMALS,
+        )
+        # Conversely, holding the observation count fixed but spreading it over
+        # MORE periods lowers the per-period population and so the daily impact.
+        # The old formulas (scale by total_users or by distinct n_users, both
+        # n_periods-independent) would report the SAME value here and fail.
+        fewer_periods = TwoSidedTTest(
+            [mean_stats(n=10000, n_periods=5.0)], _scaled_freq_config()
+        ).compute_result()
+        more_periods = TwoSidedTTest(
+            [mean_stats(n=10000, n_periods=20.0)], _scaled_freq_config()
+        ).compute_result()
+        self.assertAlmostEqual(
+            fewer_periods.expected / more_periods.expected, 4.0, places=DECIMALS
+        )
 
     def test_bayesian_scaled_mean_matches_frequentist_point(self):
-        freq = TwoSidedTTest([mean_stats()], _scaled_freq_config()).compute_result()
-        bayes = _scaled_bayes(mean_stats()).compute_result()
+        freq = TwoSidedTTest(
+            [_scaled_mean_stats()], _scaled_freq_config()
+        ).compute_result()
+        bayes = _scaled_bayes(_scaled_mean_stats()).compute_result()
         self.assertIsNone(bayes.errorMessage)
         self.assertAlmostEqual(
             bayes.expected,
@@ -1174,7 +1284,7 @@ class TestSwitchbackReversedStatistic(TestCase):
 
     def test_mean_reversed_swaps_means_and_negates_effect(self):
         stat = SwitchbackMeanStatistic(
-            n=100, n_users=80, is_baseline=False, **MEAN_BLOCK
+            n=100, n_users=80, n_periods=10.0, is_baseline=False, **MEAN_BLOCK
         )
         rev = stat.reversed()
         # control/treatment swap, effect negates.
@@ -1208,7 +1318,9 @@ class TestSwitchbackReversedStatistic(TestCase):
             + 2 * block["effect_control_mean_cov"]
             + block["effect_cov"]
         )
-        stat = SwitchbackMeanStatistic(n=100, n_users=80, is_baseline=False, **block)
+        stat = SwitchbackMeanStatistic(
+            n=100, n_users=80, n_periods=10.0, is_baseline=False, **block
+        )
         rr = stat.reversed().reversed()
         for attr in block:
             self.assertAlmostEqual(
@@ -1220,7 +1332,7 @@ class TestSwitchbackReversedStatistic(TestCase):
         # round-trip exactly; only the derived component treatment means are
         # re-derived from the (control, effect) basis on each reversal.
         stat = SwitchbackRatioStatistic(
-            n=100, n_users=80, is_baseline=False, **RATIO_BLOCK
+            n=100, n_users=80, n_periods=10.0, is_baseline=False, **RATIO_BLOCK
         )
         rr = stat.reversed().reversed()
         contrast_fields = [k for k in RATIO_BLOCK if not k.endswith("_treatment_mean")]
@@ -1238,7 +1350,7 @@ class TestSwitchbackReversedStatistic(TestCase):
 
     def test_ratio_reversed_swaps_component_means_and_negates_effects(self):
         stat = SwitchbackRatioStatistic(
-            n=100, n_users=80, is_baseline=False, **RATIO_BLOCK
+            n=100, n_users=80, n_periods=10.0, is_baseline=False, **RATIO_BLOCK
         )
         rev = stat.reversed()
         self.assertAlmostEqual(

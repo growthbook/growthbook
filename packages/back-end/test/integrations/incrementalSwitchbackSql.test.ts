@@ -213,7 +213,7 @@ describe("incremental refresh switchback - user level", () => {
     expect(sql).toContain("__sbCell AS");
     expect(sql).toContain("__sbPeriodArm AS");
     expect(sql).toContain("__sbUnitScore AS");
-    expect(sql).toContain("__sbCov AS");
+    expect(sql).toContain("__sbMeat AS");
 
     // A mean metric emits mean outputs, and there is no sub-unit rollup.
     expect(sql).toContain("AS m0_control_mean");
@@ -300,7 +300,7 @@ describe("incremental refresh switchback - cluster (region) level", () => {
 
     const sbScoreSection = sql.substring(
       sql.indexOf("__sbUnitScore AS"),
-      sql.indexOf("__sbCov AS"),
+      sql.indexOf("__sbMeat AS"),
     );
     expect(sbScoreSection).toContain("GROUP BY c.region_id");
     expect(sbScoreSection).not.toContain("GROUP BY c.user_id");

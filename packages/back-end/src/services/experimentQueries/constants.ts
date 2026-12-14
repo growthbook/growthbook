@@ -85,6 +85,7 @@ export const SWITCHBACK_METRIC_ESTIMATOR_FLOAT_COLS = [
 
 export const SWITCHBACK_METRIC_FLOAT_COLS = [
   "n_clusters",
+  "n_periods",
   ...SWITCHBACK_METRIC_ESTIMATOR_FLOAT_COLS,
 ];
 

@@ -32,6 +32,7 @@ from gbstats.models.statistics import (
     SwitchbackRatioStatistic,
     SwitchbackStatistic,
     TestStatistic,
+    combine_switchback_n_periods,
     create_theta_adjusted_statistics,
     switchback_ratio_covariance_matrix,
 )
@@ -387,10 +388,19 @@ def pool_switchback_for_display(
     def pooled_cov(attr: str) -> float:
         return float(sum(wi * wi * getattr(s, attr) for wi, s in zip(w, stats)))
 
+    # Pool the period count so (sum_k n_k) / pooled == sum_k n_k / n_periods_k:
+    # the strata's per-period populations add (disjoint sub-populations running
+    # concurrently).
+    pooled_n_periods = combine_switchback_n_periods(
+        observations=[int(s.n) for s in stats],
+        n_periods=[s.n_periods for s in stats],
+    )
+
     if isinstance(base, SwitchbackRatioStatistic):
         return SwitchbackRatioStatistic(
             n=total_n,
             n_users=total_users,
+            n_periods=pooled_n_periods,
             is_baseline=is_baseline,
             numerator_control_mean=pooled("numerator_control_mean"),
             numerator_treatment_mean=pooled("numerator_treatment_mean"),
@@ -424,6 +434,7 @@ def pool_switchback_for_display(
     return SwitchbackMeanStatistic(
         n=total_n,
         n_users=total_users,
+        n_periods=pooled_n_periods,
         is_baseline=is_baseline,
         control_mean=pooled("control_mean"),
         treatment_mean=pooled("treatment_mean"),
@@ -554,29 +565,48 @@ class BaseABTest(ABC):
         ) and isinstance_union(self.stat_b, ScaledImpactStatistic)
 
     @property
+    def switchback_observations_per_period(self) -> Optional[float]:
+        """Average observations exposed per switchback period, across arms."""
+        if not (
+            isinstance(self.stat_a, (SwitchbackMeanStatistic, SwitchbackRatioStatistic))
+            and isinstance(
+                self.stat_b, (SwitchbackMeanStatistic, SwitchbackRatioStatistic)
+            )
+        ):
+            return None
+        per_period = 0.0
+        for stat in (self.stat_a, self.stat_b):
+            if stat.n_periods > 0:
+                per_period += stat.n / stat.n_periods
+        return per_period if per_period > 0 else None
+
+    @property
     def scaled_impact_count(self) -> Optional[int]:
         if self.is_switchback:
-            count = self.total_users
-        else:
-            count = (
-                self.total_sub_units
-                if self.scale_by_sub_unit_count
-                else self.total_users
-            )
+            per_period = self.switchback_observations_per_period
+            if per_period is None:
+                return None
+            return int(round(per_period)) or None
+        count = (
+            self.total_sub_units if self.scale_by_sub_unit_count else self.total_users
+        )
         if not count:
             return None
         return count
 
     @property
     def scaled_impact_adjustment(self) -> Optional[float]:
-        count = self.scaled_impact_count
-        if count is None:
-            return None
         if self.is_switchback:
+            per_period = self.switchback_observations_per_period
+            if per_period is None:
+                return None
             period_length_days = self.config.switchback_period_length_days
             if period_length_days <= 0:
                 return None
-            return count / (self.traffic_percentage * period_length_days)
+            return per_period / (self.traffic_percentage * period_length_days)
+        count = self.scaled_impact_count
+        if count is None:
+            return None
         return count / (self.traffic_percentage * self.phase_length_days)
 
     @abstractmethod

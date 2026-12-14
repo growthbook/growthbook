@@ -2697,7 +2697,7 @@ describe("switchback experiment mean analysis - bigquery", () => {
     expect(sql).toContain("__sbPeriod AS");
     expect(sql).toContain("__sbEstimate AS");
     expect(sql).toContain("__sbUnitScore AS");
-    expect(sql).toContain("__sbCov AS");
+    expect(sql).toContain("__sbMeat AS");
     expect(sql).toContain("__sbDisplay AS");
 
     // Control / treatment arms identified by variation id (index 0 vs 1).
@@ -2719,18 +2719,29 @@ describe("switchback experiment mean analysis - bigquery", () => {
     // Distinct clustering-unit count (independent sample size) alongside the
     // (unit, period) observation count carried by `users`.
     expect(sql).toContain("AS m0_n_clusters");
+    // Valid-period count (T), carried so the stats engine can turn the
+    // per-observation effect into a per-day total over the full observed
+    // duration (scaled impact).
+    expect(sql).toContain("est.n_periods AS m0_n_periods");
 
     // Point estimate averages over the periods where both arms are present.
-    expect(sql).toContain("NULLIF(est.t_periods, 0)");
+    expect(sql).toContain("NULLIF(est.n_periods, 0)");
 
     // The three estimates are linearly dependent for this estimator: the effect
     // is built from the per-period arm-mean difference (effect = treatment -
-    // control) and the effect score b_c from -residual(control)/residual(
-    // treatment), so the emitted 3x3 is self-consistent.
+    // control) and the per-cluster effect score (effect_score = st - sc), so the
+    // emitted 3x3 is self-consistent.
     expect(sql).toContain("m0_s_t / n_t - m0_s_c / n_c");
-    expect(sql).toContain("AS m0_a");
-    expect(sql).toContain("AS m0_d");
-    expect(sql).toContain("AS m0_b");
+    expect(sql).toContain("AS m0_sc");
+    expect(sql).toContain("AS m0_st");
+    expect(sql).toContain("AS m0_effect_score");
+
+    // Schedule is derived in the query, and arm means divide by the fixed
+    // per-schedule denominators N0/N1 rather than the observed period count.
+    expect(sql).toContain("__sbUnitSchedule AS");
+    expect(sql).toContain("AS n0");
+    expect(sql).toContain("AS n1");
+    expect(sql).toContain("sch.schedule = 0");
 
     // The normal and bandit statistics CTEs are not used on this path.
     expect(sql).not.toContain("__banditPeriodStatistics");
@@ -3104,7 +3115,7 @@ describe("switchback experiment ratio analysis - bigquery", () => {
 
     // Same estimator CTE chain as the mean case.
     expect(sql).toContain("__sbCell AS");
-    expect(sql).toContain("__sbCov AS");
+    expect(sql).toContain("__sbMeat AS");
     expect(sql).toContain("__sbDisplay AS");
 
     // Per-cell numerator and denominator values carried through.
@@ -3147,6 +3158,8 @@ describe("switchback experiment ratio analysis - bigquery", () => {
     expect(sql).toContain("AS m0_denominator_sum");
     // Distinct clustering-unit count (independent sample size).
     expect(sql).toContain("AS m0_n_clusters");
+    // Valid-period count (T), for the per-day scaled-impact adjustment.
+    expect(sql).toContain("est.n_periods AS m0_n_periods");
 
     // Per-cluster arm-mean scores used to build the 4x4.
     expect(sql).toContain("AS m0_snc");
@@ -3301,7 +3314,7 @@ describe("cluster switchback experiment - bigquery", () => {
     // Liang-Zeger meat clusters on region_id, NOT the sub-unit (user_id).
     const sbScoreSection = normalized.substring(
       normalized.indexOf("__sbUnitScore AS"),
-      normalized.indexOf("__sbCov AS"),
+      normalized.indexOf("__sbMeat AS"),
     );
     expect(sbScoreSection).toContain("GROUP BY c.region_id");
     expect(sbScoreSection).not.toContain("GROUP BY c.user_id");
@@ -3356,7 +3369,7 @@ describe("cluster switchback experiment - bigquery", () => {
     expect(sbCellSection).toContain("m.region_id AS region_id");
     const sbScoreSection = normalized.substring(
       normalized.indexOf("__sbUnitScore AS"),
-      normalized.indexOf("__sbCov AS"),
+      normalized.indexOf("__sbMeat AS"),
     );
     expect(sbScoreSection).toContain("GROUP BY c.region_id");
 
