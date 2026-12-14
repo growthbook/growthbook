@@ -70,6 +70,7 @@ export function RowFilterValueInput({
     ) : (
       <StringArrayField
         size="md"
+        aria-label="Filter value"
         value={values || []}
         onChange={(v) => onChange(v, true)}
         delimiters={["Enter", "Tab"]}
