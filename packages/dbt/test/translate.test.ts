@@ -81,9 +81,11 @@ describe("translate (legacy spec)", () => {
     ]);
   });
 
-  it("maps a semantic model onto SELECT * with remapped id and timestamp columns", () => {
+  it("maps a semantic model onto SELECT * bounded by startDate, with remapped id and timestamp columns", () => {
     const orders = table("orders");
-    expect(orders.sql).toBe('SELECT * FROM "analytics"."jaffle"."orders"');
+    expect(orders.sql).toBe(
+      'SELECT * FROM "analytics"."jaffle"."orders" WHERE ordered_at >= \'{{ startDate }}\'',
+    );
     expect(orders.userIdTypes).toEqual(["user_id"]);
     expect(orders.userIdColumns).toEqual({ user_id: "customer_id" });
     expect(orders.timestampColumn).toBe("ordered_at");
@@ -117,7 +119,7 @@ describe("translate (legacy spec)", () => {
     const joined = table("orders__customer");
     expect(joined.sql).toBe(
       // A dimension named "key" would collide with the join key alias, so the alias gets a suffix.
-      'SELECT t.*, j_customer.customer__country, j_customer.customer__key, j_customer.customer__region FROM "analytics"."jaffle"."orders" t LEFT JOIN (SELECT customer_id AS customer__key_, upper(country_code) AS customer__country, account_key AS customer__key, region AS customer__region FROM "analytics"."jaffle"."customers") j_customer ON t.customer_id = j_customer.customer__key_',
+      'SELECT t.*, j_customer.customer__country, j_customer.customer__key, j_customer.customer__region FROM "analytics"."jaffle"."orders" t LEFT JOIN (SELECT customer_id AS customer__key_, upper(country_code) AS customer__country, account_key AS customer__key, region AS customer__region FROM "analytics"."jaffle"."customers") j_customer ON t.customer_id = j_customer.customer__key_ WHERE t.ordered_at >= \'{{ startDate }}\'',
     );
     expect(joined.name).toBe("Orders + customer");
     expect(metric("keyed_revenue").numerator?.rowFilters).toEqual([
@@ -130,6 +132,20 @@ describe("translate (legacy spec)", () => {
       { operator: "=", column: "customer__region", values: ["west"] },
       { operator: "is_true", column: "is_food_order" },
     ]);
+  });
+
+  it("lets meta.growthbook.sql replace the bounded SQL", () => {
+    const key = "semantic_model.jaffle.orders";
+    const orders = legacy.semantic_models[key];
+    const sql = 'SELECT * FROM "analytics"."jaffle"."orders"';
+    const { payload } = run({
+      ...legacy,
+      semantic_models: {
+        ...legacy.semantic_models,
+        [key]: { ...orders, config: { meta: { growthbook: { sql } } } },
+      },
+    });
+    expect(byId(payload.factTables, "orders").sql).toBe(sql);
   });
 
   it("parses simple comparisons into structured row filters", () => {
@@ -247,6 +263,9 @@ describe("translate (legacy spec)", () => {
       "orders__delivered_at",
     );
     expect(table("orders__delivered_at").timestampColumn).toBe("delivered_at");
+    expect(table("orders__delivered_at").sql).toBe(
+      'SELECT * FROM "analytics"."jaffle"."orders" WHERE delivered_at >= \'{{ startDate }}\'',
+    );
   });
 
   it("maps ratio, cumulative, conversion and a/b derived metrics", () => {

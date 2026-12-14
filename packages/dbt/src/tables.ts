@@ -154,7 +154,9 @@ export function planTables(
           .map((c) => c.toLowerCase()),
       );
 
-      let sql = `SELECT * FROM ${rel}`;
+      // For warehouses that can't push GrowthBook's outer date filter into views or joins.
+      const since = (col: string) => `WHERE ${col} >= '{{ startDate }}'`;
+      let sql = `SELECT * FROM ${rel} ${since(tsCol)}`;
       const joined = [...t.joins.keys()].sort();
       if (joined.length) {
         const selects = ["t.*"];
@@ -190,7 +192,7 @@ export function planTables(
             `LEFT JOIN (SELECT ${inner.join(", ")} FROM ${rel2}) ${alias} ON ${qualify("t", j.fk.expr ?? j.fk.name)} = ${alias}.${key}`,
           );
         }
-        sql = `SELECT ${selects.join(", ")} FROM ${rel} t ${joins.join(" ")}`;
+        sql = `SELECT ${selects.join(", ")} FROM ${rel} t ${joins.join(" ")} ${since(qualify("t", tsCol))}`;
       }
 
       const label = model.label ?? model.name;
