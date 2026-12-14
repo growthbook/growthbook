@@ -22,7 +22,6 @@ import {
   getPastExperimentsById,
   updatePastExperiments,
 } from "back-end/src/models/PastExperimentsModel";
-import { checkSrm } from "back-end/src/util/stats";
 import { QueryRunner } from "./QueryRunner";
 import { QueryMap } from "./QueryExecutor";
 
@@ -202,10 +201,14 @@ function aggregatePastExperiments(
     identifierType: string | undefined,
   ) => `${trackingKey}::${exposureQueryId}::${identifierType ?? ""}`;
 
+  // Rows whose earlier counts were rebuilt from rounded weights. Their
+  // observed split is unknown until a full refresh recounts them.
+  const roundedBase = new Set<string>();
   base.forEach((e) => {
     const key = getKey(e.trackingKey, e.exposureQueryId, e.identifierType);
     const mergeBase = cloneDeep(e);
     mergeBase.weights = getMergeReadyWeights(e);
+    if (e.observedWeights?.length !== e.weights?.length) roundedBase.add(key);
     experimentMap.set(key, mergeBase);
   });
 
@@ -262,7 +265,7 @@ function aggregatePastExperiments(
     1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 16, 20, 25, 30, 33, 40, 45, 50, 55,
     60, 67, 70, 75, 80, 85, 90, 95, 96, 97, 98, 99,
   ];
-  experimentMap.forEach((exp) => {
+  experimentMap.forEach((exp, key) => {
     const counts = [...exp.weights];
     const totalWeight = counts.reduce((sum, weight) => sum + weight, 0);
     exp.weights = exp.weights.map((w) => {
@@ -297,9 +300,10 @@ function aggregatePastExperiments(
     exp.weights = exp.weights.map((w) => w / 100);
 
     // Lets the UI flag a split the snap can't represent (e.g. 1.2/98.8).
-    if (totalWeight > 0) {
+    if (totalWeight > 0 && !roundedBase.has(key)) {
       exp.observedWeights = counts.map((c) => c / totalWeight);
-      exp.srmPValue = checkSrm(counts, exp.weights);
+    } else {
+      delete exp.observedWeights;
     }
   });
 

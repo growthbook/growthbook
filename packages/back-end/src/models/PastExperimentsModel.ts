@@ -26,7 +26,6 @@ const pastExperimentsSchema = new mongoose.Schema({
       variationKeys: [String],
       weights: [Number],
       observedWeights: [Number],
-      srmPValue: Number,
       users: Number,
       startDate: Date,
       endDate: Date,
