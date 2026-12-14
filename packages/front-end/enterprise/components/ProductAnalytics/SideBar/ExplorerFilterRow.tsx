@@ -58,6 +58,9 @@ export function ExplorerFilterRow({
     const colName = colOption?.label || filter.column;
     return `${colName} ${filter.operator} ${filter.values?.join(", ") || ""}`;
   };
+  const summary = getFilterSummary();
+  const editLabel = `Edit ${summary}`;
+  const removeLabel = `Remove ${summary}`;
 
   return (
     <Flex
@@ -71,27 +74,23 @@ export function ExplorerFilterRow({
     >
       <Flex justify="between" align="center" width="100%" gap="2">
         <TruncatedText
-          text={getFilterSummary()}
+          text={summary}
           size="sm"
           color={filter.disabled ? "text-disabled" : undefined}
         />
         <Flex align="center" gap="1" style={{ flexShrink: 0 }}>
           <Switch
-            ariaLabel="Apply filter"
+            ariaLabel={`Apply ${summary}`}
             value={!filter.disabled}
             onChange={(v) => onUpdate({ disabled: !v }, true)}
           />
-          <Tooltip
-            content={filter.collapsed ? "Expand filter" : "Collapse filter"}
-          >
+          <Tooltip content={editLabel}>
             <Button
               size="sm"
               variant="ghost"
               onClick={() => onUpdate({ collapsed: !filter.collapsed }, false)}
               style={{ padding: 2 }}
-              aria-label={
-                filter.collapsed ? "Expand filter" : "Collapse filter"
-              }
+              aria-label={editLabel}
               aria-expanded={!filter.collapsed}
             >
               {filter.collapsed ? (
@@ -101,12 +100,12 @@ export function ExplorerFilterRow({
               )}
             </Button>
           </Tooltip>
-          <Tooltip content="Remove filter">
+          <Tooltip content={removeLabel}>
             <Button
               size="sm"
               variant="ghost"
               onClick={onDelete}
-              aria-label="Remove filter"
+              aria-label={removeLabel}
             >
               <PiX size={14} />
             </Button>

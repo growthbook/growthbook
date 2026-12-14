@@ -306,6 +306,13 @@ export default function GroupBySection() {
           getFullFactTableById,
           getFactMetricById,
         ).map((v) => ({ label: v, value: v }));
+        const groupByName = dim.column
+          ? commonColumns.find((c) => c.column === dim.column)?.name ||
+            dim.column
+          : draftExploreState.dimensions
+              .slice(0, i + 1)
+              .filter(isGroupByDimension).length;
+        const removeLabel = `Remove group by ${groupByName}`;
 
         return (
           <Flex
@@ -330,12 +337,12 @@ export default function GroupBySection() {
                 sort={false}
                 forceUndefinedValueToNull
               />
-              <Tooltip content="Remove group by">
+              <Tooltip content={removeLabel}>
                 <Button
                   size="sm"
                   variant="ghost"
                   onClick={() => handleRemoveDimension(i)}
-                  aria-label="Remove group by"
+                  aria-label={removeLabel}
                 >
                   <PiX size={14} />
                 </Button>
