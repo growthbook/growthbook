@@ -1852,7 +1852,11 @@ function hasIncrementalRefresh(
   );
 }
 
-export type DimensionCostWarning = { dimension: string; message: string };
+export type DimensionCostWarning = {
+  column: string;
+  exposureQueryId: string;
+  message: string;
+};
 
 // Incremental refresh runs a pre-computed column as its own query wherever it
 // has no values to group by. Only what the change adds is reported, so saving
@@ -1890,7 +1894,8 @@ function getDimensionCostWarnings(
     (q.dimensions ?? [])
       .filter((c) => after.has(`${q.id}/${c}`) && !before.has(`${q.id}/${c}`))
       .map((c) => ({
-        dimension: getExperimentDimensionKey(c),
+        column: c,
+        exposureQueryId: q.id,
         message: `${c} has no values in the ${q.name} assignment query, so it runs as a separate warehouse query on every experiment update. Refresh its Top Values or set custom values on that assignment query to run it in the main results query instead.`,
       })),
   );

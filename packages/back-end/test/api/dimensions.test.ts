@@ -1,3 +1,4 @@
+import { get } from "lodash";
 import mongoose from "mongoose";
 import request from "supertest";
 import { Response } from "express";
@@ -875,12 +876,18 @@ describe("Data Source dimension settings REST endpoints", () => {
     expect(early.status).toBe(200);
     expect(early.body.warnings).toEqual([
       {
-        path: "dimensions[0]",
+        path: expect.any(String),
         message: expect.stringContaining(
           "browser has no values in the Users assignment query",
         ),
       },
     ]);
+    // The path leads to the assignment query's entry in the settings returned
+    const { path } = early.body.warnings[0];
+    expect(get(early.body, path)).toMatchObject({ id: "eq_users" });
+    expect(
+      get(early.body, path.replace(/\.assignmentQueries\[\d+\]$/, "")),
+    ).toMatchObject({ type: "exposure", column: "browser" });
     // Already running separately, so saving it again doesn't repeat it
     expect((await api.post(settingsPath, browser())).body.warnings).toEqual([]);
 
