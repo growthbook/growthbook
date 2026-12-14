@@ -2790,6 +2790,9 @@ export default abstract class SqlIntegration
                         return [];
                       }
                       const col = compoundComponentColumn(data.alias, k);
+                      if (useSwitchbackPeriods) {
+                        return [`, m.${col} AS ${col}`];
+                      }
                       return [
                         `, ${addCaseWhenTimeFilter(this.getSqlDialect(), {
                           col: `m.${col}`,

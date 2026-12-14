@@ -185,6 +185,45 @@ describe("incremental refresh switchback - user level", () => {
     expect(sql).toContain(`< ${ACTIVE_END_MS}`);
   });
 
+  it("counts compound component events anywhere in the active period", () => {
+    const compoundMetric = factMetricFactory.build({
+      id: "fact_compound",
+      metricType: "compound",
+      numerator: null,
+      regressionAdjustmentEnabled: false,
+      compoundSettings: {
+        components: [
+          { factTableId: "orders", rowFilters: [] },
+          { factTableId: "orders", rowFilters: [] },
+        ],
+      },
+    });
+    const sql = integration
+      .getInsertMetricSourceDataQuery({
+        settings,
+        exposureQuery: resolvedExposureQuery,
+        activationMetric: null,
+        factTableMap,
+        factTableId: "orders",
+        metricSourceTableFullName: "proj.ds.metric_source",
+        unitsSourceTableFullName: "proj.ds.units",
+        metrics: [compoundMetric],
+        lastMaxTimestamp: null,
+      })
+      .replace(/\s+/g, " ")
+      .trim();
+
+    // The period join still keeps only the active window.
+    expect(sql).toContain(`>= ${BURN_IN_MS}`);
+    expect(sql).toContain(`< ${ACTIVE_END_MS}`);
+    // Components pass through. Requiring the event to follow this period's
+    // first recorded exposure would drop an earlier in-window event that the
+    // full-refresh path counts.
+    expect(sql).toContain("m.m0_c0 AS m0_c0");
+    expect(sql).toContain("m.m0_c1 AS m0_c1");
+    expect(sql).not.toContain("first_exposure_timestamp");
+  });
+
   it("carries period_index through the statistics query and emits the switchback estimator", () => {
     const sql = integration
       .getIncrementalRefreshStatisticsQuery({
