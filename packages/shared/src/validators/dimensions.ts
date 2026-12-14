@@ -16,8 +16,7 @@ export const dimensionTimingValidator = z.enum([
 ]);
 export type DimensionTiming = z.infer<typeof dimensionTimingValidator>;
 
-// A pre-compute flag from the Dimensions list: `exp:<column>` for an
-// exposure dimension, or a SQL dimension's id.
+// `exp:<column>` for an exposure dimension, or a SQL dimension's id
 export const dimensionConfigSettingValidator = z
   .object({ dimension: z.string(), precompute: z.boolean() })
   .strict();
@@ -29,8 +28,7 @@ export const putDimensionConfigBodyValidator = z
   .object({ dimensionSettings: z.array(dimensionConfigSettingValidator) })
   .strict();
 
-// Names where a dimension's values live, so another kind of dimension source
-// can reuse the values endpoints.
+// Lets another kind of dimension source reuse the values endpoints
 export const dimensionValuesSourceValidator = z
   .object({ type: z.literal("exposureQuery"), id: z.string() })
   .strict();
@@ -44,8 +42,7 @@ export const MAX_DIMENSION_VALUES = 20;
 export const dimensionValuesModeValidator = z.enum(["topValues", "custom"]);
 export type DimensionValuesMode = z.infer<typeof dimensionValuesModeValidator>;
 
-// A finished refresh to save to the query's Top Values dimensions along with
-// the update. Refreshes are only saved this way.
+// Refreshes are only saved through a values update
 const dimensionValuesRunIdValidator = z.string();
 
 export const dimensionValuesUpdateValidator = z.discriminatedUnion("mode", [

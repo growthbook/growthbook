@@ -35,10 +35,6 @@ type PutDimensionConfigRequest = AuthRequest<
   { id: string }
 >;
 
-/**
- * PUT /datasource/:id/dimension-config
- * Saves pre-compute flags from the Dimensions list.
- */
 export const putDimensionConfig = async (
   req: PutDimensionConfigRequest,
   res: Response<{ status: 200 }>,
@@ -49,10 +45,6 @@ export const putDimensionConfig = async (
   res.status(200).json({ status: 200 });
 };
 
-/**
- * GET /datasource/:id/dimension-values
- * Values per assignment query and dimension, with the traffic they came from.
- */
 export const getDimensionValuesForDataSource = async (
   req: AuthRequest<
     null,
@@ -70,10 +62,6 @@ export const getDimensionValuesForDataSource = async (
   res.status(200).json({ status: 200, queries });
 };
 
-/**
- * PUT /datasource/:id/dimension-values
- * Saves values for several assignment queries at once.
- */
 export const putDimensionValues = async (
   req: AuthRequest<
     z.infer<typeof putDimensionValuesBodyValidator>,
@@ -87,11 +75,6 @@ export const putDimensionValues = async (
   res.status(200).json({ status: 200 });
 };
 
-/**
- * POST /datasource/:id/dimension-values/refresh
- * Starts a values run for one assignment query. Its values are saved only
- * with PUT /datasource/:id/dimension-values.
- */
 export const postDimensionValuesRefresh = async (
   req: AuthRequest<
     z.infer<typeof postDimensionValuesRefreshBodyValidator>,
@@ -109,10 +92,6 @@ export const postDimensionValuesRefresh = async (
   res.status(200).json({ status: 200, run });
 };
 
-/**
- * POST /datasource/:id/dimension-values/cancel
- * Stops the query's running values refresh, if any.
- */
 export const postDimensionValuesCancel = async (
   req: AuthRequest<
     z.infer<typeof postDimensionValuesRefreshBodyValidator>,
@@ -136,8 +115,7 @@ export const postDimensionValuesCancel = async (
     (await getDimensionValuesRunStatuses(context, [latest])).get(latest.id) ===
       "running"
   ) {
-    // Marked first, so a run still starting either sees it and stops itself,
-    // or has saved its queries by the time they're read below
+    // Marked first so a run still starting sees it or has saved its queries
     await updateDimensionSlices(latest, { cancelledAt: new Date() });
     const integration = await getIntegrationFromDatasourceId(
       context,
@@ -152,8 +130,7 @@ export const postDimensionValuesCancel = async (
       integration,
     );
     await runner.cancelQueries();
-    // A cancelled run keeps no queries, like one that just started, so
-    // cancelledAt is what marks it as stopped
+    // A cancelled run keeps no queries, so cancelledAt marks it stopped
     await updateDimensionSlices(current, {
       queries: [],
       error: DIMENSION_VALUES_CANCELLED,

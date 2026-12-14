@@ -79,8 +79,6 @@ export async function getDimensionSlicesById(
   return doc ? toInterface(doc) : null;
 }
 
-// The newest run per assignment query, from either the Dimensions page or the
-// data source page
 export async function getLatestDimensionSlicesByQuery(
   organization: string,
   datasource: string,

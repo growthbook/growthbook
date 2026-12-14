@@ -110,8 +110,7 @@ export function countDimensionLevels(
   return nLevels.reduce((acc, n) => acc * n, 1) * nVariations;
 }
 
-// Dimensions in `beingTurnedOff` are kept but take none of the budget, so the
-// ones that stay are derived as if they were already off
+// Dimensions being turned off keep their place but use none of the budget
 function getDimensionsWithSlicesUnderBudget(
   exposureQuery: ExposureQuery,
   beingTurnedOff?: Set<string>,
@@ -240,10 +239,7 @@ export function getColumnsWithValues(
   );
 }
 
-// For save paths that only write values: an exposure dimension that gets its
-// first values joins the query's post-stratification list if it's pre-computed.
-// One with no setting yet becomes pre-computed, as it would have before the
-// settings were explicit; one turned off stays off.
+// One with no setting yet becomes pre-computed, as before settings existed
 export function syncExposureDimensionSettingsWithSavedValues({
   settings,
   previous,
@@ -388,14 +384,10 @@ export function getEffectivePrecomputedSqlDimensionIds<
 export type DimensionConfigChange = {
   dimension: string;
   precompute: boolean;
-  // Assignment queries whose post-stratification list gains (precompute on)
-  // or loses (precompute off) the dimension
+  // Assignment queries whose post-stratification list gains or loses it
   postStratificationExposureQueryIds: string[];
 };
 
-// Applies pre-compute flags from the Dimensions list and returns confirmed
-// settings, plus what each flag change does to post-stratification. Flags that
-// match the stored settings are dropped.
 export function applyDimensionConfigChanges(
   current: DataSourceSettings,
   columnSettings: ExposureDimensionSetting[],
@@ -412,9 +404,7 @@ export function applyDimensionConfigChanges(
       .filter((s) => s.precompute)
       .map((s) => s.dimension),
   );
-  // Derived settings are off for every exposure dimension without values,
-  // which nobody chose, so only the derived "on" flags are kept when first
-  // confirming. One with no setting gets pre-computed when it gets values.
+  // Nobody chose the derived "off" flags, so confirming keeps only "on" ones
   const stored = (settings.exposureDimensionSettings ?? []).filter(
     (s) => settings.exposureDimensionSettingsConfirmed || s.precompute,
   );
@@ -425,8 +415,7 @@ export function applyDimensionConfigChanges(
       throw new Error(`Unknown dimension: ${dimension}`);
     }
     const index = stored.findIndex((s) => s.dimension === dimension);
-    // An off flag with nothing stored is still saved, so the exposure
-    // dimension's first values don't turn it on
+    // Saved even with nothing stored, so first values don't turn it on
     if (flags.has(dimension) === precompute && (precompute || index !== -1)) {
       continue;
     }
@@ -441,8 +430,7 @@ export function applyDimensionConfigChanges(
         q.postStratificationDimensions = list.filter((d) => d !== dimension);
         return [q.id];
       }
-      // Pre-computed exposure dimensions are still post-stratified until they
-      // can be chosen apart, so the list follows the flag.
+      // Post-stratification follows pre-compute until they can be chosen apart
       if (list.includes(dimension) || !getColumnsWithValues(q).has(column))
         return [];
       q.postStratificationDimensions = [...list, dimension];

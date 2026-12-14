@@ -1054,8 +1054,7 @@ export function assertNoDimensionProblems(
   }
 }
 
-// For sorting the dimension settings errors and warnings by the request entry
-// they're about. Plain string order would put [10] before [2].
+// Plain string order would put [10] before [2]
 export function compareByRequestPath(
   a: { path: string },
   b: { path: string },
@@ -1084,17 +1083,14 @@ export async function getEditableDataSource(
 export type DimensionConfigPlan = DimensionChangeChecks & {
   settings: DataSourceSettings;
   changes: DimensionConfigChange[];
-  // An explicit flag on settings never saved stores them, even one that
-  // matches the derived flag, so a later derivation can't undo it
+  // Any explicit flag saves settings never saved, so derivation can't undo it
   confirms: boolean;
   sqlUpdates: { dimension: DimensionInterface; precompute: boolean }[];
   // The Data Source's SQL dimensions the user can read, as they'd be saved
   sqlDimensions: DimensionInterface[];
 };
 
-// Checks pre-compute flags from the Dimensions list and works out what saving
-// them would store, without writing. Keys are `exp:<column>` for exposure
-// dimensions and the id for SQL dimensions.
+// Keys are `exp:<column>` for exposure dimensions, else a SQL dimension's id
 export async function planDimensionConfig(
   context: ReqContext,
   datasource: DataSourceInterface,
@@ -1177,10 +1173,7 @@ export async function planDimensionConfig(
       }),
     );
   } else {
-    // Counted on the result of the whole save, so turning on several at once
-    // can't pass the cap. Turning dimensions off never fails, even where an
-    // identifier type is already over it. Dimensions the user can't read count
-    // as stored, and the message leaves out the total, so neither reveals them.
+    // Counted on the whole save; hidden ones count, so the message omits totals
     const updated = new Map(
       sqlUpdates.map(({ dimension, precompute }) => [dimension.id, precompute]),
     );
@@ -1236,8 +1229,7 @@ export async function planDimensionConfig(
     ) {
       forbidden = true;
     }
-    // Without incremental refresh, only the queries with values pre-compute
-    // an exposure dimension, so one with no values anywhere would never run
+    // Without incremental refresh, one with no values anywhere would never run
     const incremental = hasIncrementalRefresh(context, datasource);
     changes.forEach((c) => {
       const parsed = parseDimensionId(c.dimension);
@@ -1278,8 +1270,6 @@ export async function planDimensionConfig(
   };
 }
 
-// Everything is checked before anything is written, so a rejected save leaves
-// both collections as they were.
 export async function saveDimensionConfig(
   context: ReqContext,
   datasource: DataSourceInterface,
@@ -1294,8 +1284,7 @@ export async function saveDimensionConfig(
   await writeDimensionSettings(context, datasource, plan);
 }
 
-// The save runs as whoever started the refresh, once it has finished, so the
-// access it needs is checked when it's asked for
+// The save runs later as whoever started the refresh, so check access now
 export function assertCanApplyDimensionValuesRun(
   context: ReqContext,
   datasource: DataSourceInterface,
@@ -1320,10 +1309,7 @@ function canUpdateExposureQueryById(
   ).every((q) => context.permissions.canUpdateExposureQuery(q, datasource));
 }
 
-// For save paths that write values. Once a Data Source's settings are
-// confirmed, an exposure dimension that gets its first values is
-// post-stratified if it's pre-computed, and pre-computed if it has no setting
-// yet. Mutates `settings`, which holds the query as updated.
+// Mutates `settings`, which holds the query as updated
 export function syncDimensionSettingsWithSavedValues({
   context,
   datasource,
@@ -1380,9 +1366,7 @@ function getDimensionValuesRunStatus(
   return "succeeded";
 }
 
-// A run's stored statuses only move while the runner that started it is
-// alive, so a run whose server stopped would read as running forever. Its
-// queries are failed by the stale-query job, so those decide instead.
+// Stored statuses freeze if the runner's server stops, so its queries decide
 export async function getDimensionValuesRunStatuses(
   context: ReqContext,
   runs: DimensionSlicesInterface[],
@@ -1571,9 +1555,6 @@ export type DimensionValuesPlan = DimensionChangeChecks & {
   changed: boolean;
 };
 
-// Works out what saving the updates would store, without writing. Top Values
-// takes the values from the update's finished refresh when it has one, else
-// from the run saved before.
 export async function planDimensionValues(
   context: ReqContext,
   datasource: DataSourceInterface,
@@ -1599,8 +1580,7 @@ export async function planDimensionValues(
           `${column} isn't an exposure dimension of ${query.name}`,
         );
       }
-      // A refresh is saved to every exposure dimension of its query, so a
-      // second run would replace the first one's values
+      // One refresh per query, as each saves to all its exposure dimensions
       if (update.run) {
         const requested = requestedRuns.get(query.id);
         if (requested && requested !== update.run) {
@@ -1735,8 +1715,7 @@ export function assertCanStartDimensionValuesRun(
 
 export const DIMENSION_VALUES_CANCELLED = "Cancelled";
 
-// Only recent refreshes are looked at, so a long run of failed ones means the
-// saved values are kept
+// Only recent refreshes are checked, so many failures keep the saved values
 const LATEST_FINISHED_RUN_LOOKBACK = 20;
 
 export async function getLatestFinishedDimensionValuesRun(
@@ -1757,8 +1736,6 @@ export async function getLatestFinishedDimensionValuesRun(
 // Values runs from the Dimensions page look back 14 days, like Auto Slices
 const DIMENSION_VALUES_LOOKBACK_DAYS = 14;
 
-// The query's refresh that is still running, which a new request joins
-// rather than starting another
 export async function getJoinableDimensionValuesRun(
   context: ReqContext,
   datasource: DataSourceInterface,
@@ -1778,8 +1755,7 @@ export async function getJoinableDimensionValuesRun(
   ) {
     return null;
   }
-  // Turning the save on for a run already going could miss its finish, and
-  // the save would run as whoever started it
+  // Turning the save on mid-run could miss its finish and run as its starter
   if (applyWhenFinished && !latest.applyWhenFinished) {
     throw new ConflictError(
       `A refresh of assignment query ${exposureQueryId} is already running without \`applyWhenFinished\`, which can't be turned on once a refresh has started. Wait for it to finish, then save it with a \`topValues\` update that names its \`runId\`.`,
@@ -1845,8 +1821,7 @@ export async function startDimensionValuesRun(
     if (returnFailedStart) return failed;
     throw e;
   }
-  // A cancel that came in while the run was starting had no queries to stop
-  // yet, so stop them now
+  // A cancel during start had no queries to stop yet
   const latestState = await getDimensionSlicesById(context.org.id, run.id);
   if (latestState?.cancelledAt) {
     await runner.cancelQueries();
@@ -1874,10 +1849,7 @@ export type DimensionSettingsWarning = {
   message: string;
 };
 
-// A pre-computed exposure dimension with no values on an assignment query
-// isn't post-stratified there. Incremental refresh runs it as its own query;
-// otherwise it isn't pre-computed there at all. Only what the change adds is
-// reported, so saving the same settings again doesn't repeat it.
+// Only what the change adds, so saving the same settings doesn't repeat it
 function getDimensionSettingsWarnings(
   context: ReqContext,
   datasource: DataSourceInterface,
@@ -1930,9 +1902,6 @@ export type DimensionSettingsPlan = DimensionChangeChecks & {
   valuesChanged: boolean;
 };
 
-// Values are applied first, so a request can turn pre-compute on for an
-// exposure dimension it gives its first values, which needs values without
-// incremental refresh
 export async function planDimensionSettings(
   context: ReqContext,
   datasource: DataSourceInterface,
@@ -1942,10 +1911,7 @@ export async function planDimensionSettings(
   }: { precompute: DimensionConfigSetting[]; values: DimensionValuesUpdate[] },
 ): Promise<DimensionSettingsPlan> {
   const valuesPlan = await planDimensionValues(context, datasource, values);
-  // Unconfirmed settings are derived from saved values, so derive them again
-  // from the new ones before any explicit flag confirms them. The budget is
-  // spent on the dimensions the request leaves on, so one it turns off can't
-  // push another out.
+  // Re-derive from the new values; only dimensions left on use the budget
   const settings = cloneDeep(valuesPlan.settings);
   applyDerivedExposureDimensionSettings(
     settings,
@@ -1997,11 +1963,7 @@ export async function writeDimensionSettings(
 
 const pendingDimensionValuesApplies = new Map<string, Promise<void>>();
 
-// Saves a refresh started with applyWhenFinished to its query's Top Values
-// exposure dimensions. It runs once the refresh has finished, so nothing is
-// left to tell the caller that it couldn't save. Each save writes the whole
-// settings it read, so refreshes finishing together on one Data Source save in
-// turn.
+// Each save writes the whole settings it read, so saves run one at a time
 export async function applyFinishedDimensionValuesRun(
   context: ReqContext,
   run: DimensionSlicesInterface,
@@ -2105,8 +2067,6 @@ export function getDimensionValuesRunColumns(run: DimensionSlicesInterface): {
   }));
 }
 
-// Saves a finished run's values to the query's Top Values dimensions and
-// returns the keys of the ones that changed.
 function applyRunToQuery(
   query: ExposureQuery,
   run: DimensionSlicesInterface,
