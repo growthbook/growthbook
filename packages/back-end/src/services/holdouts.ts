@@ -1319,7 +1319,7 @@ export function getHoldoutSizesChangeError(
     return null;
   }
   if (experiment.status !== "draft") {
-    return "The holdout size and measurement group size cannot change after the Holdout has started.";
+    return "The holdout size and measurement group size cannot change after the holdout has started.";
   }
   return getHoldoutSizesError(sizes);
 }
