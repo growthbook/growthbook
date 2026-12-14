@@ -7,7 +7,7 @@ import { logger } from "./logger";
 export function applyMetricOverrides(
   metric: ExperimentMetricInterface,
   settings: Pick<ExperimentSnapshotSettings, "metricSettings">,
-): void {
+) {
   if (!metric) return;
 
   const computed = settings.metricSettings.find(
@@ -28,7 +28,7 @@ export function applyMetricOverrides(
   if (metric.regressionAdjustmentDays < 0) {
     metric.regressionAdjustmentDays = 0;
   }
-  return;
+  return computed;
 }
 
 // Warehouse stats are often strings or missing; Number(undefined) would record NaN

@@ -1,4 +1,6 @@
-from typing import Any, Dict, List, Literal, Optional, Union
+from math import isclose
+from typing import Annotated, Any, Dict, List, Literal, Optional, Union
+from pydantic import Field, FiniteFloat
 from pydantic.dataclasses import dataclass
 
 # Types
@@ -70,6 +72,28 @@ class QueryResultsForStatsEngine:
 
 
 @dataclass
+class NormalComponent:
+    mean: FiniteFloat
+    stddev: Annotated[FiniteFloat, Field(gt=0)]
+    weight: Annotated[FiniteFloat, Field(ge=0, le=1)]
+
+
+@dataclass
+class NormalMixturePrior:
+    type: Literal["normalMixture"]
+    version: Annotated[str, Field(min_length=1)]
+    components: Annotated[List[NormalComponent], Field(min_length=1, max_length=64)]
+    minUsersPerVariation: Annotated[int, Field(ge=0)] = 0
+    maxStandardError: Optional[Annotated[FiniteFloat, Field(gt=0)]] = None
+
+    def __post_init__(self):
+        if not isclose(
+            sum(c.weight for c in self.components), 1, rel_tol=0, abs_tol=1e-6
+        ):
+            raise ValueError("Normal mixture weights must sum to one")
+
+
+@dataclass
 class MetricSettingsForStatsEngine:
     id: str
     name: str
@@ -87,6 +111,7 @@ class MetricSettingsForStatsEngine:
     target_mde: float = 0.01
     compute_uncapped_metric: bool = False
     scale_by_sub_unit_count: bool = False
+    custom_prior: Optional[NormalMixturePrior] = None
 
 
 @dataclass

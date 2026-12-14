@@ -82,7 +82,19 @@ $$
 
 where $\mu_{prior, a}$ is the prior mean and $\sigma_{prior,a}^{2}$ is the prior variance on the absolute scale.
 
-From the posterior, we can compute the following quantities of interest
+### Normal Mixture Priors
+
+If you use a [fitted mixture prior](/app/metrics#fitted-mixture-priors), we apply equations (5) and (6) to each normal distribution in the mixture. Suppose component $k$ has prior mean $\mu_k$, standard deviation $\tau_k > 0$, and weight $w_k$. We update its weight according to how likely the observed effect $\hat\Delta$ is under that component.
+
+$$
+w'_k \propto w_k \, \mathcal{N}\!\left(\hat\Delta \,;\, \mu_k,\; \hat\sigma_\Delta^2 + \tau_k^2\right).
+$$
+
+We normalize the posterior weights to sum to one. The posterior mean, Chance to Win, and risk are weighted averages of the values for each component. For a 95% credible interval, we find the lift values where the posterior mixture's CDF reaches 0.025 and 0.975.
+
+A narrow component centered at zero represents effects very close to zero. When the data tell us little about the direction of effects that small, about half of that component's posterior weight counts toward Chance to Win.
+
+For absolute effects, we rescale each component using the control mean as above. If you set a maximum standard error, we compare it with the standard error of relative lift in both views. When we apply the mixture, you can compare the adjusted lift with the flat-prior estimate in the metric drilldown.
 
 ### Chance To Win
 

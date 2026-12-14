@@ -210,6 +210,7 @@ class EffectMoments:
 
         return EffectMomentsResult(
             point_estimate=self.point_estimate,
+            control_mean=self.stat_a.unadjusted_mean,
             standard_error=np.sqrt(self.variance),
             pairwise_sample_size=self.stat_a.n + self.stat_b.n,
             error_message=None,
@@ -263,9 +264,12 @@ class BaseABTest(ABC):
             postStratificationApplied=self.moments_result.post_stratification_applied,
         )
 
-    def compute_moments_result(self) -> EffectMomentsResult:
+    def compute_moments_result(
+        self, difference_type: Optional[Literal["relative", "absolute"]] = None
+    ) -> EffectMomentsResult:
         moments_config = EffectMomentsConfig(
-            difference_type="relative" if self.relative else "absolute"
+            difference_type=difference_type
+            or ("relative" if self.relative else "absolute")
         )
         if self.config.post_stratify:
             summable_stats: List[Tuple[SummableStatistic, SummableStatistic]] = []
@@ -1224,6 +1228,7 @@ class PostStratificationSummary:
             return self._default_output(error_message=BASELINE_VARIATION_ZERO_MESSAGE)
         return EffectMomentsResult(
             point_estimate=self.point_estimate,
+            control_mean=self.unadjusted_baseline_mean,
             standard_error=np.sqrt(self.estimated_variance),
             pairwise_sample_size=self.n_total,
             error_message=None,

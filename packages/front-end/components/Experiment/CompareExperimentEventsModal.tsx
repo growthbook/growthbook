@@ -133,6 +133,7 @@ const PHASE_SUB_KEYS: Record<
   lookbackStartDate: "phase-info",
   // false = excluded from rendered sections; shown only in the companion raw diff
   banditEvents: false,
+  priorPhaseKey: false,
 };
 function phaseKeys(section: "targeting-phases" | "phase-info"): string[] {
   return Object.entries(PHASE_SUB_KEYS)

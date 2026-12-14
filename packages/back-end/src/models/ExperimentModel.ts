@@ -1,3 +1,4 @@
+import type { PriorDecision, SnapshotPriorSelection } from "shared/validators";
 import { each, isEqual, omit, pick, uniqBy, uniqWith } from "lodash";
 import mongoose, { FilterQuery } from "mongoose";
 import uniqid from "uniqid";
@@ -31,6 +32,7 @@ import {
 import {
   Changeset,
   ExperimentInterface,
+  ExperimentPhase,
   ExperimentType,
   ExperimentNotification,
   LegacyExperimentInterface,
@@ -44,6 +46,10 @@ import {
   isAnalysisSettingUnset,
   SETTLED_ANALYSIS_SETTINGS,
 } from "shared/settings";
+import type {
+  LegacyExperimentSnapshotInterface,
+  ExperimentSnapshotAnalysis,
+} from "shared/types/experiment-snapshot";
 import { getExperimentReminderResets } from "back-end/src/services/experimentReminderState";
 import { ReqContext } from "back-end/types/request";
 import {
@@ -59,7 +65,11 @@ import {
   orgHasAutoExperimentFeature,
 } from "back-end/src/services/autoExperiments";
 import { logger } from "back-end/src/util/logger";
-import { upgradeExperimentDoc } from "back-end/src/util/migrations";
+import { SnapshotPriorConflictError } from "back-end/src/util/errors";
+import {
+  migrateSnapshot,
+  upgradeExperimentDoc,
+} from "back-end/src/util/migrations";
 import { assertNoLegacyInjectedJs } from "back-end/src/util/visualChanges";
 import {
   experimentAllocatesTrafficInNamespace,
@@ -325,9 +335,14 @@ const experimentSchema = new mongoose.Schema({
       ],
     },
   ],
+  metricPriorDecisions: {
+    type: [mongoose.Schema.Types.Mixed],
+    default: undefined,
+  },
   phases: [
     {
       _id: false,
+      priorPhaseKey: String,
       dateStarted: Date,
       dateEnded: Date,
       phase: String,
@@ -511,11 +526,214 @@ export const ExperimentModel = mongoose.model<ExperimentInterface>(
  * @param doc
  */
 const toInterface: ToInterface<ExperimentInterface> = (doc) => {
-  const experiment = removeMongooseFields(doc);
+  const experiment = removeMongooseFields<Record<string, unknown>>(doc);
+  delete experiment.metricPriorDecisions;
   return upgradeExperimentDoc(
     experiment as unknown as LegacyExperimentInterface,
   );
 };
+
+type PhaseTime = Pick<ExperimentPhase, "dateStarted" | "priorPhaseKey">;
+type StoredPriorDecision = PriorDecision & { phaseKey: string; metric: string };
+
+type ExperimentPriorDocument = {
+  id: string;
+  organization: string;
+  metricPriorDecisions?: StoredPriorDecision[];
+};
+
+function phaseKey(phase: PhaseTime, index: number): string {
+  return (
+    phase.priorPhaseKey ?? `legacy:${index}:${phase.dateStarted?.getTime()}`
+  );
+}
+
+// REST clients replace the phase list without sending its internal keys.
+function reconcilePriorPhaseKeys(
+  existing: ExperimentPhase[],
+  incoming: ExperimentPhase[],
+): ExperimentPhase[] {
+  const sanitized = incoming.map((p) => omit(p, "priorPhaseKey"));
+  const original = existing.map((p) => omit(p, "priorPhaseKey"));
+  if (isEqual(original, sanitized)) return existing;
+  const matching = (phases: typeof original, p: ExperimentPhase) =>
+    phases.filter(
+      (other) => other.dateStarted?.getTime() === p.dateStarted?.getTime(),
+    );
+  return sanitized.map((phase, i) => {
+    const before = matching(original, phase);
+    const after = matching(sanitized, phase);
+    let match;
+    if (before.length === 1 && after.length === 1) {
+      match = before[0];
+    } else {
+      // If two phases started together, only reuse a key when we can tell them apart.
+      for (const matches of [
+        (p: ExperimentPhase) => isEqual(p, phase),
+        (p: ExperimentPhase) => p.name === phase.name,
+      ]) {
+        const candidates = before.filter(matches);
+        if (candidates.length === 1 && after.filter(matches).length === 1) {
+          match = candidates[0];
+          break;
+        }
+      }
+    }
+    const previousIndex = match ? original.indexOf(match) : -1;
+    if (previousIndex < 0) return { ...phase, priorPhaseKey: uuidv4() };
+    const previous = existing[previousIndex];
+    return previousIndex === i && !previous.priorPhaseKey
+      ? phase
+      : { ...phase, priorPhaseKey: phaseKey(previous, previousIndex) };
+  });
+}
+
+function hasSuccessfulMetricComparison(
+  analysis: ExperimentSnapshotAnalysis,
+  metricId: string,
+): boolean {
+  if (analysis.status !== "success" || analysis.settings.dimensions?.length)
+    return false;
+  return analysis.results.some(({ variations }) =>
+    variations.some(({ metrics }, index) => {
+      const result = metrics[metricId];
+      return (
+        index !== (analysis.settings.baselineVariationIndex ?? 0) &&
+        !!result &&
+        !result.computeFailed &&
+        !result.errorMessage
+      );
+    }),
+  );
+}
+
+export async function getPhasePriorDecisions(
+  context: ReqContext | ApiReqContext,
+  experiment: string,
+  index: number,
+  metricIds: string[],
+  phase: PhaseTime,
+) {
+  const organization = context.org.id;
+  const key = phaseKey(phase, index);
+  const doc = await getCollection<ExperimentPriorDocument>(COLLECTION).findOne(
+    { organization, id: experiment },
+    { projection: { metricPriorDecisions: 1 } },
+  );
+  const decisions = new Map<string, PriorDecision>(
+    (doc?.metricPriorDecisions ?? [])
+      .filter((p) => p.phaseKey === key)
+      .map((p) => [
+        p.metric,
+        "version" in p ? { version: p.version } : { skipped: p.skipped },
+      ]),
+  );
+  const unpinned = metricIds.filter((id) => !decisions.has(id));
+  if (unpinned.length) {
+    const legacy = /^legacy:(\d+):/.exec(key);
+    const identity = [
+      { "settings.priorPhaseKey": key },
+      ...(legacy
+        ? [
+            {
+              "settings.priorPhaseKey": { $exists: false },
+              $or: [
+                { "settings.phase.index": legacy[1] },
+                {
+                  "settings.phase.index": { $exists: false },
+                  phase: Number(legacy[1]),
+                },
+              ],
+            },
+          ]
+        : []),
+    ];
+    const candidates = getCollection("experimentsnapshots")
+      .find<LegacyExperimentSnapshotInterface>({
+        organization,
+        experiment,
+        "settings.startDate": phase.dateStarted,
+        $or: identity,
+        dimension: null,
+        type: { $in: ["standard", null] },
+        status: { $in: ["success", null] },
+        "settings.metricSettings.id": { $in: unpinned },
+      })
+      .sort({ dateCreated: -1 });
+    const remaining = new Set(unpinned);
+    for await (const candidate of candidates) {
+      const snapshot = migrateSnapshot(candidate);
+      if (snapshot.status !== "success") continue;
+      const requested = snapshot.settings.metricSettings
+        .map(({ id }) => id)
+        .filter((id) => remaining.has(id));
+      if (!requested.length) continue;
+      if (snapshot.hasChunkedAnalyses) {
+        await context.models.experimentSnapshotAnalysisChunks.populateChunkedAnalyses(
+          [snapshot],
+          requested,
+        );
+      }
+      for (const id of requested) {
+        if (
+          snapshot.analyses.some((analysis) =>
+            hasSuccessfulMetricComparison(analysis, id),
+          )
+        ) {
+          decisions.set(id, { skipped: "previouslyUnadjusted" });
+          remaining.delete(id);
+        }
+      }
+      if (!remaining.size) break;
+    }
+  }
+  return decisions;
+}
+
+export async function pinSnapshotPriors(
+  organization: string,
+  experiment: string,
+  index: number,
+  start: Date,
+  selections: { metric: string; selection: SnapshotPriorSelection }[],
+  priorPhaseKey?: string,
+) {
+  if (!selections.length) return;
+  const key = phaseKey({ dateStarted: start, priorPhaseKey }, index);
+  const path = `phases.${index}.priorPhaseKey`;
+  const decisions = selections.map(
+    ({ metric, selection }): StoredPriorDecision => {
+      if ("prior" in selection)
+        return { phaseKey: key, metric, version: selection.prior.version };
+      if (selection.version)
+        return { phaseKey: key, metric, version: selection.version };
+      return { phaseKey: key, metric, skipped: selection.skipped };
+    },
+  );
+  const result = await getCollection<ExperimentPriorDocument>(
+    COLLECTION,
+  ).updateOne(
+    {
+      organization,
+      id: experiment,
+      [`phases.${index}.dateStarted`]: start,
+      [path]: priorPhaseKey ? key : { $in: [null, key] },
+      $nor: decisions.map((p) => ({
+        metricPriorDecisions: {
+          $elemMatch: {
+            phaseKey: key,
+            metric: p.metric,
+            ...("version" in p
+              ? { version: { $ne: p.version } }
+              : { skipped: { $ne: p.skipped } }),
+          },
+        },
+      })),
+    },
+    { $addToSet: { metricPriorDecisions: { $each: decisions } } },
+  );
+  if (!result.matchedCount) throw new SnapshotPriorConflictError();
+}
 
 async function findExperiments(
   context: ReqContext | ApiReqContext,
@@ -1026,7 +1244,7 @@ export async function createExperiment({
     phases: data.phases
       ? data.phases.map(({ ...phase }) => {
           return {
-            ...phase,
+            ...omit(phase, "priorPhaseKey"),
             seed: phase.seed || uuidv4(),
           };
         })
@@ -1148,6 +1366,12 @@ export async function updateExperiment({
   // no longer there.
   guard?: Record<string, unknown>;
 }): Promise<ExperimentInterface> {
+  if (changes.phases) {
+    changes = {
+      ...changes,
+      phases: reconcilePriorPhaseKeys(experiment.phases, changes.phases),
+    };
+  }
   // If no actual changes, return the experiment as-is
   if (!hasActualChanges(experiment, changes)) {
     return experiment;
@@ -1155,7 +1379,7 @@ export async function updateExperiment({
 
   const allChanges = {
     // The public share uid belongs to the server: a caller can never set it.
-    ...omit(changes, "uid"),
+    ...omit(changes, ["uid", "metricPriorDecisions"]),
     // Experiments from before uids existed get one the first time they go public.
     ...(changes.shareLevel === "public" && !experiment.uid
       ? { uid: uuidv4().replace(/-/g, "") }
@@ -1209,10 +1433,33 @@ export async function updateExperiment({
   const unsetIdentifierType =
     "exposureQueryIdentifierType" in allChanges &&
     allChanges.exposureQueryIdentifierType === undefined;
+  const nextPhaseKeys = allChanges.phases?.map(phaseKey);
+  const removesPriorPhase =
+    nextPhaseKeys &&
+    experiment.phases.some(
+      (phase, i) => !nextPhaseKeys.includes(phaseKey(phase, i)),
+    );
+  const pull = {
+    ...(remindersToReset.length && allChanges.pastNotifications === undefined
+      ? { pastNotifications: { $in: remindersToReset } }
+      : {}),
+    ...(removesPriorPhase
+      ? { metricPriorDecisions: { phaseKey: { $nin: nextPhaseKeys } } }
+      : {}),
+  };
+  const phaseGuard: Record<string, unknown> = {};
+  if (allChanges.phases) {
+    phaseGuard[`phases.${experiment.phases.length}`] = { $exists: false };
+    experiment.phases.forEach((phase, i) => {
+      phaseGuard[`phases.${i}.dateStarted`] = phase.dateStarted;
+      phaseGuard[`phases.${i}.priorPhaseKey`] = phase.priorPhaseKey ?? null;
+    });
+  }
   const writeResult = await ExperimentModel.updateOne(
     {
       id: experiment.id,
       organization: context.org.id,
+      ...phaseGuard,
       ...(guard ?? {}),
     },
     {
@@ -1222,12 +1469,10 @@ export async function updateExperiment({
       ...(unsetIdentifierType
         ? { $unset: { exposureQueryIdentifierType: "" } }
         : {}),
-      ...(remindersToReset.length && allChanges.pastNotifications === undefined
-        ? { $pull: { pastNotifications: { $in: remindersToReset } } }
-        : {}),
+      ...(Object.keys(pull).length ? { $pull: pull } : {}),
     },
   );
-  if (guard && writeResult.matchedCount === 0) {
+  if ((guard || allChanges.phases) && writeResult.matchedCount === 0) {
     throw new CasConflictError();
   }
 

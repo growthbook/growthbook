@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { MAX_DESCRIPTION_LENGTH } from "shared/constants";
 import { MAX_FUNNEL_STEPS } from "shared/funnels";
+import { customPriorValidator } from "./custom-prior";
 import { ownerEmailField, ownerField, ownerInputField } from "./owner-field";
 import { apiPaginationFieldsValidator, paginationQueryFields } from "./shared";
 import {
@@ -393,6 +394,7 @@ export const apiFactMetricValidator = namedSchema(
       lowerCappingSettings: apiLowerCappingSettings.nullable().optional(),
       windowSettings: apiWindowSettings,
       priorSettings: apiPriorSettings,
+      customPrior: customPriorValidator.optional(),
       regressionAdjustmentSettings: apiRegressionAdjustmentSettings,
       riskThresholdSuccess: retiredRiskDefault(),
       riskThresholdDanger: retiredRiskDefault(),
@@ -723,6 +725,7 @@ export const postFactMetricBodyFields = z.object({
     ),
   windowSettings: postWindowSettings.optional(),
   priorSettings: postPriorSettings.optional(),
+  customPrior: customPriorValidator.optional(),
   regressionAdjustmentSettings: postRegressionAdjustmentSettings.optional(),
   riskThresholdSuccess: retiredRiskInput(),
   riskThresholdDanger: retiredRiskInput(),

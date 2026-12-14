@@ -1,5 +1,9 @@
 import { MidExperimentPowerCalculationResult } from "shared/enterprise";
-import { BanditResult, ExposureDimensionsForSnapshot } from "shared/validators";
+import {
+  BanditResult,
+  ExposureDimensionsForSnapshot,
+  SnapshotPriorSelection,
+} from "shared/validators";
 import { CovariateImbalanceResult } from "shared/health";
 import {
   AnalysisKeyType,
@@ -11,6 +15,7 @@ import {
   DifferenceType,
   RiskType,
   StatsEngine,
+  BayesianTestResult,
   MetricPowerResponseFromStatsEngine,
   RealizedSettings,
   SupplementalResults,
@@ -63,6 +68,7 @@ export interface SnapshotMetric {
     x: number;
     y: number;
   }[];
+  posteriorComponents?: BayesianTestResult["posteriorComponents"];
   chanceToWin?: number;
   errorMessage?: string;
   computeFailed?: boolean;
@@ -121,6 +127,7 @@ export interface MetricForSnapshot {
     regressionAdjustmentAvailable: boolean;
     regressionAdjustmentDays: number;
     regressionAdjustmentReason: string;
+    customPrior?: SnapshotPriorSelection;
     properPrior: boolean;
     properPriorMean: number;
     properPriorStdDev: number;
@@ -203,7 +210,20 @@ export interface SnapshotBanditSettings {
   periodWeighting?: boolean;
 }
 
+export type ReportPriorSource = Pick<
+  ExperimentSnapshotSettings,
+  | "experimentId"
+  | "activationMetric"
+  | "datasourceId"
+  | "exposureQueryId"
+  | "exposureQueryIdentifierType"
+  | "segment"
+  | "queryFilter"
+> & { metricPriors: { id: string; selection: SnapshotPriorSelection }[] };
+
 export interface ExperimentSnapshotSettings {
+  priorPhaseKey?: string;
+  reportPriorSource?: ReportPriorSource;
   // Contains the dimensions to compute results for. For an "overall result"
   // this should just contain the post-stratification dimensions from the
   // exposure query; for exploratory snapshots, it will contain the desired

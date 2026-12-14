@@ -1,3 +1,4 @@
+import type { SnapshotPriorSelection } from "shared/validators";
 import omit from "lodash/omit";
 import { MetricGroupInterface } from "shared/types/metric-groups";
 import {
@@ -366,6 +367,92 @@ describe("stats engine inputs", () => {
       });
     const computedOf = (settings: ReturnType<typeof planned>, id = "met_a") =>
       settings.metricSettings.find((m) => m.id === id)?.computedSettings;
+
+    it.each<SnapshotPriorSelection>([
+      {
+        prior: {
+          type: "normalMixture",
+          version: "2026-11-02",
+          components: [{ mean: 0, stddev: 0.01, weight: 1 }],
+        },
+      },
+      { skipped: "previouslyUnadjusted" },
+    ])(
+      "keeps the saved fitted-prior selection for copied results (%j)",
+      (selection) => {
+        const original = planned({});
+        const parent = {
+          ...original,
+          metricSettings: [
+            {
+              id: "met_a",
+              computedSettings: {
+                ...computedOf(original)!,
+                customPrior: selection,
+              },
+            },
+          ],
+        };
+        const prediction = planned({ parentSettings: parent });
+        expect(
+          getNewMetricsUpdatePlanRefusal({
+            parent: {
+              settings: parent,
+              analyses: [{ settings: { pValueCorrection: null } }],
+            },
+            outdatedReasons: ["metrics_changed"],
+            planned: { runnerKind: "results", settings: prediction },
+          }),
+        ).toBeNull();
+        expect(computedOf(prediction)?.customPrior).toEqual(selection);
+      },
+    );
+
+    it("requires a full update when an experiment override replaces a pinned fit or is removed", () => {
+      const version = "2026-11-02";
+      const fit: SnapshotPriorSelection = {
+        prior: {
+          type: "normalMixture",
+          version,
+          components: [{ mean: 0, stddev: 0.01, weight: 1 }],
+        },
+      };
+      const original = planned({});
+      for (const [customPrior, enableOverride] of [
+        [fit, true],
+        [{ skipped: "experimentOverride", version }, false],
+      ] as const) {
+        const parent = {
+          ...original,
+          metricSettings: [
+            {
+              id: "met_a",
+              computedSettings: { ...computedOf(original)!, customPrior },
+            },
+          ],
+        };
+        const prediction = planned({
+          parentSettings: parent,
+          experiment: {
+            ...experiment,
+            metricOverrides: [
+              {
+                id: "met_a",
+                properPriorOverride: enableOverride,
+                properPriorEnabled: false,
+              },
+            ],
+          },
+        });
+        expect(
+          haveStatsEngineInputsChanged({
+            parent,
+            planned: prediction,
+            metricIds: ["met_a"],
+          }),
+        ).toBe(true);
+      }
+    });
 
     it("expands metric groups and gives a slice its metric's priors", () => {
       const settings = planned({

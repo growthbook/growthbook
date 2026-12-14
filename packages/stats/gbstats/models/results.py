@@ -3,6 +3,8 @@ from typing import List, Literal, Optional, Tuple, Union
 from pydantic.dataclasses import dataclass
 import pandas as pd
 
+from gbstats.models.settings import NormalComponent
+
 
 # Internal results classes
 @dataclass
@@ -12,6 +14,7 @@ class EffectMomentsResult:
     pairwise_sample_size: int
     error_message: Optional[str]
     post_stratification_applied: bool
+    control_mean: float = 0.0
 
 
 @dataclass
@@ -50,6 +53,11 @@ class BayesianTestResult(TestResult):
     riskType: RiskType
 
 
+@dataclass
+class NormalMixtureBayesianTestResult(BayesianTestResult):
+    posteriorComponents: List[NormalComponent]
+
+
 PValueErrorMessage = Literal[
     "NUMERICAL_PVALUE_NOT_CONVERGED",
     "ALPHA_GREATER_THAN_0.5_FOR_SEQUENTIAL_ONE_SIDED_TEST",
@@ -66,6 +74,16 @@ class PValueResult:
 @dataclass
 class RealizedSettings:
     postStratificationApplied: bool
+
+
+@dataclass
+class AppliedCustomPriorSettings(RealizedSettings):
+    customPriorVersion: str
+
+
+@dataclass
+class SkippedCustomPriorSettings(RealizedSettings):
+    customPriorSkipped: str
 
 
 @dataclass
@@ -134,12 +152,18 @@ class BayesianVariationResponseIndividual(BayesianTestResult, BaselineResponse):
 
 
 @dataclass
+class NormalMixtureVariationResponseIndividual(BayesianVariationResponseIndividual):
+    posteriorComponents: List[NormalComponent]
+
+
+@dataclass
 class FrequentistVariationResponseIndividual(FrequentistTestResult, BaselineResponse):
     realizedSettings: RealizedSettings
     power: Optional[PowerResponse] = None
 
 
 VariationResponseIndividual = Union[
+    NormalMixtureVariationResponseIndividual,
     BayesianVariationResponseIndividual,
     FrequentistVariationResponseIndividual,
     BaselineResponse,
@@ -161,6 +185,11 @@ class BayesianVariationResponse(BayesianVariationResponseIndividual):
 
 
 @dataclass
+class NormalMixtureVariationResponse(NormalMixtureVariationResponseIndividual):
+    supplementalResults: Optional[SupplementalResults] = None
+
+
+@dataclass
 class FrequentistVariationResponse(FrequentistVariationResponseIndividual):
     supplementalResults: Optional[SupplementalResults] = None
 
@@ -171,6 +200,7 @@ class BaselineResponseWithSupplementalResults(BaselineResponse):
 
 
 VariationResponse = Union[
+    NormalMixtureVariationResponse,
     BayesianVariationResponse,
     FrequentistVariationResponse,
     BaselineResponseWithSupplementalResults,

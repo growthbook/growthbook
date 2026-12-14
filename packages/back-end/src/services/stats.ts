@@ -296,7 +296,7 @@ export function getMetricSettingsForStatsEngine(
   optimizedFactMetric: boolean = false,
 ): MetricSettingsForStatsEngine {
   const metric = cloneDeep<ExperimentMetricInterface>(metricDoc);
-  applyMetricOverrides(metric, settings);
+  const computed = applyMetricOverrides(metric, settings);
 
   const denominatorDoc =
     metric.denominator && !isFactMetric(metric)
@@ -340,6 +340,7 @@ export function getMetricSettingsForStatsEngine(
   const inputs = getMetricStatsEngineInputs(
     metric.id,
     {
+      customPrior: computed?.customPrior,
       properPrior: metric.priorSettings.proper,
       properPriorMean: metric.priorSettings.mean,
       properPriorStdDev: metric.priorSettings.stddev,
@@ -376,6 +377,9 @@ export function getMetricSettingsForStatsEngine(
     }),
     ...(!!quantileMetric && isFactMetric(metric)
       ? { quantile_value: metric.quantileSettings?.quantile ?? 0 }
+      : {}),
+    ...(inputs.customPrior && "prior" in inputs.customPrior
+      ? { custom_prior: inputs.customPrior.prior }
       : {}),
     prior_proper: inputs.properPrior,
     prior_mean: inputs.properPriorMean,
@@ -568,11 +572,20 @@ export function parseStatsEngineResult({
   snapshotSettings: Pick<
     ExperimentSnapshotSettings,
     "variations" | "goalMetrics"
-  >;
+  > &
+    Partial<Pick<ExperimentSnapshotSettings, "metricSettings">>;
   queryResults: QueryResultsForStatsEngine[];
   unknownVariations: string[];
   result: ExperimentMetricAnalysis;
 }): ExperimentReportResults[] {
+  const skippedPriors = new Map(
+    snapshotSettings.metricSettings?.flatMap(({ id, computedSettings }) => {
+      const selection = computedSettings?.customPrior;
+      return selection && "skipped" in selection
+        ? [[id, selection.skipped] as const]
+        : [];
+    }),
+  );
   let unknownVariationsCopy = [...unknownVariations];
   const compoundComponentUnits = sumCompoundComponentUnits(
     queryResults,
@@ -671,8 +684,17 @@ export function parseStatsEngineResult({
               );
             }
 
+            const skipped = skippedPriors.get(metric);
             data.metrics[metric] = {
               ...v,
+              ...(skipped && "realizedSettings" in v && v.realizedSettings
+                ? {
+                    realizedSettings: {
+                      ...v.realizedSettings,
+                      customPriorSkipped: skipped,
+                    },
+                  }
+                : {}),
               buckets: [],
             };
             dim.variations[variationIndex] = data;

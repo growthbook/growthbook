@@ -1,6 +1,6 @@
 export { StatsEngine } from "shared/validators";
 
-import { BanditResult } from "shared/validators";
+import { BanditResult, SelectedMetricPrior } from "shared/validators";
 import {
   ExperimentFactMetricsQueryResponseRows,
   ExperimentMetricQueryResponseRows,
@@ -74,6 +74,7 @@ interface TestResult {
 }
 
 export interface BayesianTestResult extends TestResult {
+  posteriorComponents?: { mean: number; stddev: number; weight: number }[];
   chanceToWin?: number;
   risk?: [number, number];
   riskType?: RiskType;
@@ -167,6 +168,8 @@ type StatsEngineDimensionResponse =
 
 export type RealizedSettings = {
   postStratificationApplied: boolean;
+  customPriorVersion?: string;
+  customPriorSkipped?: string;
 };
 
 export type ExperimentMetricAnalysis = {
@@ -359,6 +362,7 @@ export interface MetricSettingsForStatsEngine {
   covariate_metric_type?: "count" | "binomial" | "quantile";
   keep_theta?: boolean;
   quantile_value?: number;
+  custom_prior?: SelectedMetricPrior;
   prior_proper?: boolean;
   prior_mean?: number;
   prior_stddev?: number;

@@ -8,6 +8,7 @@ import {
 import { IndexedPValue } from "shared/types/stats";
 import { MetricGroupInterface } from "shared/types/metric-groups";
 import {
+  selectMetricPrior,
   getColumnRefWhereClause,
   canInlineFilterColumn,
   getInlineFilterPromptColumns,
@@ -3469,5 +3470,66 @@ describe("getDefaultRegressionAdjustmentDays", () => {
         { regressionAdjustmentEnabled: true, regressionAdjustmentDays: 7 },
       ),
     ).toBe(21);
+  });
+});
+
+describe("selectMetricPrior", () => {
+  const november = {
+    effectiveFrom: "2026-11-02",
+    fitCutoff: "2026-11-01",
+    components: [{ weight: 1, mean: 0, stddev: 0.02 }],
+    appliesTo: { exposureQueryIds: ["assigned"], minUsersPerVariation: 100 },
+  };
+  const december = {
+    ...november,
+    effectiveFrom: "2026-12-02",
+    fitCutoff: "2026-12-01",
+    appliesTo: { exposureQueryIds: ["triggered"], minUsersPerVariation: 300 },
+  };
+  const catalog = {
+    type: "normalMixture" as const,
+    versions: [
+      december,
+      { effectiveFrom: "2027-01-02", withdrawn: true as const },
+      november,
+    ],
+  };
+  const context = {
+    phaseStart: new Date("2026-11-02T00:00:00Z"),
+    exposureQueryId: "assigned",
+    experimentType: "standard" as const,
+  };
+  it("uses the selected version's components and population through later refits", () => {
+    const result = selectMetricPrior(catalog, context);
+    expect(result).toEqual({
+      prior: {
+        type: "normalMixture",
+        version: november.effectiveFrom,
+        components: november.components,
+        minUsersPerVariation: 100,
+      },
+    });
+    const later = { ...context, phaseStart: new Date("2027-02-01") };
+    expect(selectMetricPrior(catalog, later)).toEqual({ skipped: "withdrawn" });
+    expect(
+      selectMetricPrior(catalog, later, { version: november.effectiveFrom }),
+    ).toEqual(result);
+    expect(
+      selectMetricPrior(
+        catalog,
+        { ...later, exposureQueryId: "other" },
+        { version: november.effectiveFrom },
+      ),
+    ).toMatchObject({ skipped: "population" });
+  });
+  it("retains a decision that no version applied", () => {
+    const skipped = selectMetricPrior(catalog, {
+      ...context,
+      phaseStart: new Date("2026-11-01"),
+    });
+    expect(skipped).toEqual({ skipped: "noVersion" });
+    expect(
+      selectMetricPrior(catalog, context, { skipped: "noVersion" }),
+    ).toEqual(skipped);
   });
 });

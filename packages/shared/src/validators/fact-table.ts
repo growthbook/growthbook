@@ -4,6 +4,7 @@ import omit from "lodash/omit";
 import { MAX_DESCRIPTION_LENGTH } from "shared/constants";
 import { MAX_FUNNEL_STEPS } from "shared/funnels";
 import type { FactMetricInterface } from "shared/types/fact-table";
+import { customPriorValidator } from "./custom-prior";
 import { ownerEmailField, ownerField, ownerInputField } from "./owner-field";
 import { apiPaginationFieldsValidator, paginationQueryFields } from "./shared";
 
@@ -930,6 +931,7 @@ const factMetricObjectValidator = z
     lowerCappingSettings: cappingSettingsValidator.optional().nullable(),
     windowSettings: windowSettingsValidator,
     priorSettings: priorSettingsValidator,
+    customPrior: customPriorValidator.optional(),
 
     maxPercentChange: z.number(),
     minPercentChange: z.number(),

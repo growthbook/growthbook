@@ -45,6 +45,7 @@ const statsEngineInputs = (
       regressionAdjustmentEnabled: false,
     } as unknown as ExperimentSnapshotSettings),
     [
+      "custom_prior",
       "inverse",
       "prior_proper",
       "prior_mean",
@@ -55,6 +56,37 @@ const statsEngineInputs = (
   );
 
 describe("the stats engine's priors, target MDE and roles for a metric", () => {
+  it("only sends the mixture frozen in this snapshot", () => {
+    const prior = {
+      type: "normalMixture" as const,
+      version: "2026-11-02",
+      components: [{ mean: 0, stddev: 0.01, weight: 1 }],
+    };
+    const definition = {
+      ...metric,
+      customPrior: {
+        type: "normalMixture" as const,
+        versions: [
+          {
+            effectiveFrom: "2026-12-02",
+            fitCutoff: "2026-12-01",
+            components: [{ mean: 0, stddev: 0.3, weight: 1 }],
+          },
+        ],
+      },
+    };
+    expect(
+      statsEngineInputs(definition, [computed({ customPrior: { prior } })])
+        .custom_prior,
+    ).toEqual(prior);
+    expect(statsEngineInputs(definition, []).custom_prior).toBeUndefined();
+    expect(
+      statsEngineInputs(definition, [
+        computed({ customPrior: { skipped: "withdrawn" } }),
+      ]).custom_prior,
+    ).toBeUndefined();
+  });
+
   it("reads the snapshot's computed settings over the definition", () => {
     expect(statsEngineInputs(metric, [computed({ targetMDE: 0.2 })])).toEqual({
       inverse: true,
