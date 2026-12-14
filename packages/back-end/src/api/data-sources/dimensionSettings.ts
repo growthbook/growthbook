@@ -145,7 +145,7 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
   });
 
   const actions = [
-    ...(plan.valuesChanged || plan.changes.length
+    ...(plan.valuesChanged || plan.changes.length || plan.confirms
       ? (["settings.dataSources"] as const)
       : []),
     ...(plan.sqlUpdates.length ? (["dimension.edit"] as const) : []),

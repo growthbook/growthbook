@@ -539,6 +539,7 @@ export const postDataSourceDimensionSettingsValidator = {
   description: [
     "Sets pre-compute for exposure and SQL dimensions, and the values of exposure dimensions per assignment query, in one call. Everything merges: anything not listed keeps its current value.",
     "Values are applied before pre-compute. An exposure dimension's first values on an assignment query turn its pre-compute on, unless it was turned off, so an explicit `precompute: false` in the same request wins.",
+    "Setting `precompute` on an exposure dimension saves the Data Source's settings if they never were, even when it matches the current flag. From then on, pre-compute flags are no longer derived from saved values.",
     "For now, post-stratification follows pre-compute and values: an exposure dimension is post-stratified on an assignment query when it's pre-computed and has values there. Results of running experiments change at their next update.",
     "Every problem is checked before anything is saved. If any change can't be made, nothing is saved and one 400 lists each problem by field.",
   ].join("\n\n"),

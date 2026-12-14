@@ -460,6 +460,20 @@ describe("Data Source dimension settings REST endpoints", () => {
     });
   });
 
+  it("stores an explicit flag that matches the derived one", async () => {
+    contextFor("u_admin");
+
+    const res = await api.post(settingsPath, {
+      dimensions: [{ type: "exposure", column: "country", precompute: true }],
+    });
+
+    expect(res.status).toBe(200);
+    expect((await storedSettings())?.exposureDimensionSettings).toEqual([
+      { dimension: "exp:country", precompute: true },
+      { dimension: "exp:device", precompute: true },
+    ]);
+  });
+
   it("lists every problem by field in one error and saves nothing", async () => {
     contextFor("u_admin");
     for (const id of ["dim_1", "dim_2", "dim_3"]) {
