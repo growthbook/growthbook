@@ -69,6 +69,29 @@ export default function SegmentedControlStories() {
           ]}
         />
       </Flex>
+      <Flex direction="column" gap="2" align="start">
+        &rarr; Narrow, cycling: tighter segments for icons, and a click anywhere
+        moves to the next
+        <SegmentedControl
+          narrow
+          cycle
+          aria-label="Chart type (narrow)"
+          value={chart}
+          setValue={setChart}
+          options={[
+            {
+              value: "area",
+              ariaLabel: "Area",
+              label: <TbChartAreaLineFilled size={18} />,
+            },
+            {
+              value: "line",
+              ariaLabel: "Line",
+              label: <LiaChartLineSolid size={18} />,
+            },
+          ]}
+        />
+      </Flex>
       <Flex direction="column" gap="2">
         &rarr; Wrap: long labels take more lines in a narrow container
         <Box style={{ width: 280 }}>

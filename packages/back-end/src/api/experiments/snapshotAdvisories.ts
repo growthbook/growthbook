@@ -254,7 +254,8 @@ function toDimensionFindingAdvisory(
     subject: {
       metricId: row.metricId,
       variationId: variation.id,
-      // The id as `?dimension=` takes it, so a caller can fetch the breakdown.
+      // A unit dimension's id is what `?dimension=` takes. A pre-computed
+      // exposure dimension (`precomputed:`) is only in the bulk results.
       dimensionId: row.dimensionId,
       dimensionValue: row.value,
     },

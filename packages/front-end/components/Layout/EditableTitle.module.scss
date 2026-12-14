@@ -88,8 +88,3 @@
     box-shadow: none;
   }
 }
-
-// On what holds the title, so a long name wraps in the room its row leaves.
-.slot:has(> .container) {
-  min-width: 0;
-}

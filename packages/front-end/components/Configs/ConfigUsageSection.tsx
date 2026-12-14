@@ -79,6 +79,7 @@ export default function ConfigUsageSection({
         title="Usage"
         description="Feature Flag rules and default values that override this Config's keys."
         mb="4"
+        flushOnPhone
         stickyTop={stickyTop}
         tabs={
           <TabsList>

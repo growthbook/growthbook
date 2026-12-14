@@ -6,6 +6,7 @@ import { Box, Flex, Heading, Text } from "@radix-ui/themes";
 import Link from "next/link";
 import { getValidDate } from "shared/dates";
 import { getAllMetricIdsFromExperiment } from "shared/experiments";
+import { PiCaretDownFill } from "react-icons/pi";
 import { useAuth } from "@/services/auth";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -20,8 +21,23 @@ import Switch from "@/ui/Switch";
 import { ExperimentDot } from "@/components/Experiment/TabbedPage/ExperimentStatusIndicator";
 import Callout from "@/ui/Callout";
 import Button from "@/ui/Button";
-import SelectField from "@/components/Forms/SelectField";
+import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
+import Table, {
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHeader,
+  TableRow,
+  TableViewportCell,
+} from "@/ui/Table";
 import DSTooltip from "@/ui/Tooltip";
+
+const EXPERIMENT_FILTERS: Record<string, string> = {
+  all: "All experiments",
+  won: "Top winning experiments",
+  lost: "Top loss-avoided experiments",
+  other: "Other experiments",
+};
 
 interface ExperimentSummaryType {
   experiment: ExperimentInterfaceStringDates;
@@ -318,7 +334,7 @@ export default function ExecExperimentImpact({
   return (
     <>
       {!embedded && (
-        <Flex justify="between" align="start" mb="2">
+        <Flex justify="between" align="start" mb="2" gap="3" wrap="wrap">
           <Box>
             <Heading as="h3" size="3">
               Scaled Impact{" "}
@@ -334,7 +350,13 @@ export default function ExecExperimentImpact({
                 : "All Projects"}
             </Heading>
           </Box>
-          <Flex align="center" gap="3" width="30%">
+          <Flex
+            align="center"
+            gap="3"
+            flexBasis="280px"
+            flexShrink="1"
+            minWidth="0"
+          >
             <label className="mb-1">Metric</label>
             <MetricSelector
               value={metric}
@@ -360,13 +382,14 @@ export default function ExecExperimentImpact({
           </Flex>
         </Flex>
       )}
-      <Flex gap="5" align="start" mb="0" mt="0">
+      <Flex gap="5" align="start" mb="0" mt="0" wrap="wrap">
         {metric && startDate && endDate ? (
           <>
             <Box
-              flexBasis="31%"
-              flexShrink="1"
-              mt="8"
+              flexBasis="240px"
+              flexGrow="1"
+              minWidth="0"
+              mt={{ initial: "0", md: "8" }}
               style={{ position: "relative" }}
             >
               <Box>
@@ -597,53 +620,40 @@ export default function ExecExperimentImpact({
                 )}
               </Box>
             </Box>
-            <Box flexGrow="1">
-              <table className="table gbtable w-100">
-                <thead>
-                  <tr>
-                    <th>
-                      <Flex>
-                        <SelectField
-                          size="legacy"
-                          containerClassName={"select-dropdown-underline"}
-                          options={[
-                            {
-                              label: "All Experiments ",
-                              value: "all",
-                            },
-                            {
-                              label: "Top Winning Experiments ",
-                              value: "won",
-                            },
-                            {
-                              label: "Top Loss Avoided Experiments ",
-                              value: "lost",
-                            },
-                            {
-                              label: "Other Experiments ",
-                              value: "other",
-                            },
-                          ]}
-                          sort={false}
-                          value={experimentsToShow}
-                          onChange={(v) => {
-                            setExperimentsToShow(v);
-                          }}
-                          style={{
-                            borderBottom: "0",
-                          }}
-                        />
-                      </Flex>
-                    </th>
-                    <th>Scaled Impact</th>
-                    <th
-                      className="text-right"
-                      style={{
-                        paddingTop: 0,
-                        paddingBottom: 0,
-                        paddingRight: "0.0rem",
-                      }}
-                    >
+            <Box flexBasis="360px" flexGrow="3" minWidth="0">
+              <Table variant="list" roundedCorners scrollX>
+                <TableHeader>
+                  <TableRow>
+                    <TableColumnHeader>
+                      <DropdownMenu
+                        trigger={
+                          <Flex
+                            align="center"
+                            gap="1"
+                            style={{ cursor: "pointer" }}
+                          >
+                            {EXPERIMENT_FILTERS[experimentsToShow] ??
+                              EXPERIMENT_FILTERS.all}
+                            <PiCaretDownFill style={{ fontSize: "12px" }} />
+                          </Flex>
+                        }
+                        menuPlacement="start"
+                        variant="soft"
+                      >
+                        {Object.entries(EXPERIMENT_FILTERS).map(
+                          ([value, label]) => (
+                            <DropdownMenuItem
+                              key={value}
+                              onClick={() => setExperimentsToShow(value)}
+                            >
+                              {label}
+                            </DropdownMenuItem>
+                          ),
+                        )}
+                      </DropdownMenu>
+                    </TableColumnHeader>
+                    <TableColumnHeader>Scaled Impact</TableColumnHeader>
+                    <TableColumnHeader justify="end">
                       <Flex direction="column">
                         <Box>
                           Annual Scaled Impact{" "}
@@ -664,17 +674,25 @@ export default function ExecExperimentImpact({
                           </span>
                         </Box>
                       </Flex>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
+                    </TableColumnHeader>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {trimmedExperimentList.length === 0 && (
+                    <TableRow>
+                      <TableViewportCell colSpan={3}>
+                        <Text color="gray">
+                          {experimentsToShow === "all"
+                            ? "No experiments have scaled impact for this metric and date range"
+                            : "No experiments match this filter"}
+                        </Text>
+                      </TableViewportCell>
+                    </TableRow>
+                  )}
                   {trimmedExperimentList.map((obj) => {
                     return (
-                      <tr key={obj.experiment.id}>
-                        <td
-                          className="text-left"
-                          style={{ padding: "0.5rem 0.2rem" }}
-                        >
+                      <TableRow key={obj.experiment.id}>
+                        <TableCell>
                           <Link
                             href={`/experiment/${obj.experiment.id}`}
                             className="d-block"
@@ -692,8 +710,8 @@ export default function ExecExperimentImpact({
                               {obj.experiment.name}
                             </Flex>
                           </Link>
-                        </td>
-                        <td style={{ padding: "0.4rem" }}>
+                        </TableCell>
+                        <TableCell>
                           {obj.type === "other" ? (
                             <span className="text-muted">{`N/A ${
                               obj.experiment.results === "dnf"
@@ -717,11 +735,8 @@ export default function ExecExperimentImpact({
                           ) : (
                             <span className="text-muted">N/A</span>
                           )}
-                        </td>
-                        <td
-                          className="text-right"
-                          style={{ padding: "0.4rem" }}
-                        >
+                        </TableCell>
+                        <TableCell justify="end">
                           <Flex gap="2" align="center" justify="end">
                             <Box>
                               {obj?.scaledImpact?.scaledImpact ? (
@@ -758,12 +773,12 @@ export default function ExecExperimentImpact({
                               )}
                             </Box>
                           </Flex>
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     );
                   })}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
               {showMoreExperiments && (
                 <Box mb="4" mt="2">
                   <Flex justify="center">
@@ -781,16 +796,6 @@ export default function ExecExperimentImpact({
                   </Flex>
                 </Box>
               )}
-              {summaryObj &&
-              summaryObj.losers.experiments.length +
-                summaryObj.winners.experiments.length +
-                summaryObj.others.experiments.length ===
-                0 ? (
-                <Callout status="info" mb="3" mt="3">
-                  There are no experiments for which we could compute scaled
-                  impact for this metric and date range.
-                </Callout>
-              ) : null}
             </Box>
           </>
         ) : (

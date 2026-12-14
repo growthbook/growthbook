@@ -118,9 +118,14 @@ export const EditIdentifierType: FC<EditIdentifierTypeProps> = ({
           {...form.register("idType")}
           pattern={USER_ID_TYPE_NAME_PATTERN.source}
           readOnly={mode === "edit"}
+          tabIndex={mode === "edit" ? -1 : undefined}
           required
           error={fieldError}
-          helpText={USER_ID_TYPE_NAME_RULE}
+          helpText={
+            mode === "edit"
+              ? "Identifier types can't be renamed"
+              : USER_ID_TYPE_NAME_RULE
+          }
         />
         <Field
           size="legacy"
@@ -136,7 +141,7 @@ export const EditIdentifierType: FC<EditIdentifierTypeProps> = ({
             legacyHeight
             label="Hash Attributes"
             value={form.watch("attributes")}
-            helpText="Select the hash attributes that map to this identifier type."
+            helpText="Select the hash attributes that map to this identifier type"
             onChange={(value) => {
               form.setValue("attributes", value);
             }}
