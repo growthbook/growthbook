@@ -483,6 +483,7 @@ const experimentSchema = new mongoose.Schema({
     },
   ],
   precomputedUnitDimensionIds: [String],
+  overridePrecomputedUnitDimensions: Boolean,
 });
 
 // Compound indexes for API list filtering
@@ -1167,6 +1168,21 @@ export async function updateExperiment({
       (!!changes.status && changes.status !== experiment.status)) &&
     !("scheduledStatusUpdateFailure" in changes)
       ? { scheduledStatusUpdateFailure: null }
+      : {}),
+    // An experiment saved before the override flag existed has it derived on
+    // read from a non-empty list. Store it when the list changes, so emptying
+    // the list doesn't turn the override off.
+    ...("precomputedUnitDimensionIds" in changes &&
+    !("overridePrecomputedUnitDimensions" in changes)
+      ? {
+          overridePrecomputedUnitDimensions:
+            !!experiment.overridePrecomputedUnitDimensions,
+        }
+      : {}),
+    // The list only applies while the override is on, so turning it off
+    // clears it rather than keeping one that would come back unchecked
+    ...(changes.overridePrecomputedUnitDimensions === false
+      ? { precomputedUnitDimensionIds: [] }
       : {}),
     dateUpdated: new Date(),
   };

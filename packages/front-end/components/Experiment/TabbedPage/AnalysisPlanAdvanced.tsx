@@ -3,6 +3,7 @@ import { Box, Flex, Separator } from "@radix-ui/themes";
 import { getExposureQueryIdentifierTypes } from "shared/util";
 import {
   expandMetricGroups,
+  getDatasourcePrecomputedSqlDimensions,
   isDimensionOfferedForProject,
   precomputedDimensionsEnabled,
 } from "shared/experiments";
@@ -35,7 +36,7 @@ import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
 import ActivationMetricRow from "@/components/Experiment/ActivationMetricRow";
 import MetricAnalysisWindowSelector from "@/components/Experiment/MetricAnalysisWindowSelector";
 import CustomMetricSlicesSelector from "@/components/Experiment/CustomMetricSlicesSelector";
-import MultiSelectField from "@/ui/MultiSelectField";
+import PrecomputedSqlDimensionsField from "@/components/Experiment/PrecomputedSqlDimensionsField";
 import AdvancedSection from "@/components/AdvancedSection";
 import Frame from "@/ui/Frame";
 import Heading from "@/ui/Heading";
@@ -229,13 +230,18 @@ export default function AnalysisPlanAdvanced({
     !!experiment.skipPartialData ||
       (experiment.attributionModel || defaultAttributionModel) !==
         defaultAttributionModel ||
-      !!experiment.precomputedUnitDimensionIds?.length ||
       !!experiment.customMetricSlices?.length,
     {
       skipPartialData: false,
       attributionModel: defaultAttributionModel,
-      precomputedUnitDimensionIds: [],
       customMetricSlices: [],
+    },
+  );
+  const resetDimensions = resetIf(
+    !!experiment.overridePrecomputedUnitDimensions,
+    {
+      precomputedUnitDimensionIds: [],
+      overridePrecomputedUnitDimensions: false,
     },
   );
 
@@ -273,10 +279,11 @@ export default function AnalysisPlanAdvanced({
 
   const unitDimensionOptions = useMemo(
     () =>
+      // Under the Incremental Pipeline each one runs as its own breakdown
       datasourceHasWritableEphemeralPipeline(
         datasource,
         hasCommercialFeature("pipeline-mode"),
-      )
+      ) || incrementalRefresh
         ? dimensions
             .filter(
               (d) =>
@@ -298,9 +305,17 @@ export default function AnalysisPlanAdvanced({
       experiment.project,
       experiment.precomputedUnitDimensionIds,
       savedUnitDimensionIds,
+      incrementalRefresh,
     ],
   );
-  const unitDimensionIds = experiment.precomputedUnitDimensionIds || [];
+  const datasourceSqlDimensions =
+    precomputedDimensionsEnabled(orgSettings) && identifierType
+      ? getDatasourcePrecomputedSqlDimensions(dimensions, {
+          datasourceId,
+          userIdType: identifierType,
+          project: experiment.project,
+        })
+      : [];
   const datasourceSegments = segments.filter(
     (s) => s.datasource === datasourceId,
   );
@@ -541,32 +556,6 @@ export default function AnalysisPlanAdvanced({
                 </SetupFieldRow>
               </>
             ) : null}
-            {unitDimensionOptions.length > 0 ? (
-              <SetupFieldRow
-                label="Unit dimensions"
-                tooltip={`Always computed on every refresh, like precomputed dimensions. Up to ${MAX_PRECOMPUTED_UNIT_DIMENSIONS}.`}
-              >
-                <MultiSelectField
-                  value={unitDimensionIds}
-                  options={unitDimensionOptions}
-                  isOptionDisabled={(option) =>
-                    "value" in option &&
-                    unitDimensionIds.length >=
-                      MAX_PRECOMPUTED_UNIT_DIMENSIONS &&
-                    !unitDimensionIds.includes(option.value)
-                  }
-                  onChange={(value) =>
-                    stage({
-                      precomputedUnitDimensionIds: value.slice(
-                        0,
-                        MAX_PRECOMPUTED_UNIT_DIMENSIONS,
-                      ),
-                    })
-                  }
-                  disabled={disabled}
-                />
-              </SetupFieldRow>
-            ) : null}
             <CustomMetricSlicesSelector
               asRow
               disabled={disabled}
@@ -599,6 +588,26 @@ export default function AnalysisPlanAdvanced({
                 </QuickEditRow>
               </SetupFieldRow>
             ) : null}
+          </SettingsCard>
+        ) : null}
+
+        {datasource && unitDimensionOptions.length > 0 ? (
+          <SettingsCard title="Dimensions" reset={resetDimensions}>
+            <SetupFieldRow
+              label="Pre-computed SQL dimensions"
+              tooltip={`Computed on every update, so their breakdowns are ready without a refresh. Up to ${MAX_PRECOMPUTED_UNIT_DIMENSIONS}.`}
+              content="text"
+            >
+              <PrecomputedSqlDimensionsField
+                override={!!experiment.overridePrecomputedUnitDimensions}
+                dimensionIds={experiment.precomputedUnitDimensionIds ?? []}
+                options={unitDimensionOptions}
+                datasourceDimensions={datasourceSqlDimensions}
+                orgPrecomputeOff={!precomputedDimensionsEnabled(orgSettings)}
+                onChange={stage}
+                disabled={disabled}
+              />
+            </SetupFieldRow>
           </SettingsCard>
         ) : null}
       </AdvancedSection>
