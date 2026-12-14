@@ -1896,7 +1896,7 @@ function getDimensionCostWarnings(
       .map((c) => ({
         column: c,
         exposureQueryId: q.id,
-        message: `${c} has no values in the ${q.name} assignment query, so it runs as a separate warehouse query on every experiment update. Refresh its Top Values or set custom values on that assignment query to run it in the main results query instead.`,
+        message: `${c} has no values in the ${q.name} assignment query, so it runs as a separate warehouse query on every experiment update. Refresh its Top Values or set custom values on that assignment query to make it available for post-stratification and, in some cases, reduce query load.`,
       })),
   );
 }
