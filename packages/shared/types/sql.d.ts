@@ -99,6 +99,9 @@ export interface SqlStringRules {
   lineComments?: readonly string[];
   // `--` opens a comment only before whitespace, so `1--1` is arithmetic (MySQL).
   dashCommentNeedsSpace?: boolean;
+  // Quotes whose identifiers take backslash escapes like a string: `` ` `` and
+  // `"` (ClickHouse), `` ` `` (BigQuery).
+  escapedIdentifierQuotes?: readonly string[];
 }
 
 export interface SqlDialect {
@@ -113,6 +116,7 @@ export interface SqlDialect {
   // `--` needs whitespace after it. Read when parsing user SQL.
   lineComments?: readonly string[];
   dashCommentNeedsSpace?: boolean;
+  escapedIdentifierQuotes?: readonly string[];
   unquotedIdentifierFold?: UnquotedIdentifierFold;
   escapeStringLiteral: (s: string) => string;
   stringMatch: StringMatchFn;

@@ -16,6 +16,7 @@ import {
 } from "../src/sql";
 import {
   bigQueryDialect,
+  clickHouseDialect,
   mssqlDialect,
   mysqlDialect,
   postgresDialect,
@@ -54,6 +55,8 @@ const MYSQL: SqlStringRules = {
   lineComments: ["#"],
   dashCommentNeedsSpace: true,
 };
+const CLICKHOUSE = getSqlStringRules(clickHouseDialect);
+const BIGQUERY = getSqlStringRules(bigQueryDialect);
 const ALL_RULES: { name: string; rules: SqlStringRules }[] = [
   { name: "backslash", rules: BACKSLASH },
   { name: "standard", rules: STANDARD },
@@ -744,7 +747,11 @@ describe("getSqlStringRules", () => {
     ["vertica", verticaDialect, POSTGRES],
     ["presto", prestoDialect, STANDARD],
     ["mssql", mssqlDialect, TSQL],
-    ["bigquery", bigQueryDialect, { ...BACKSLASH, lineComments: ["#"] }],
+    [
+      "bigquery",
+      bigQueryDialect,
+      { ...BACKSLASH, lineComments: ["#"], escapedIdentifierQuotes: ["`"] },
+    ],
     ["mysql", mysqlDialect, MYSQL],
   ])("%s", (_name, dialect, expected) => {
     expect(getSqlStringRules(dialect)).toEqual(expected);
@@ -1356,6 +1363,14 @@ describe("assertSafeReadOnlySQL", () => {
     ["SELECT 1 BEGIN TRAN", TSQL],
     ["SELECT * FROM EXTERNAL_QUERY('conn', 'DELETE FROM t')", BACKSLASH],
     ["SELECT reflect('java.lang.System', 'getenv', 'X')", BACKSLASH],
+    ['SELECT "a\\x62" FROM t', CLICKHOUSE],
+    ["SELECT `a\\x62` FROM t", CLICKHOUSE],
+    ["SELECT 1 AS `a\\``, 2 AS `b\\``", CLICKHOUSE],
+    ["SELECT `a\\x62` FROM t", BIGQUERY],
+    ["SELECT 1 AS x RECEIVE TOP(1) * FROM dbo.q", TSQL],
+    ["SELECT 1 AS x RECEIVE * FROM dbo.q", TSQL],
+    ["SELECT 1 AS x WRITETEXT t.c 0x01 'x'", TSQL],
+    ["SELECT 1 AS x END CONVERSATION 'h'", TSQL],
   ])("rejects %s", (sql, rules) => {
     expect(() => assertSafeReadOnlySQL(sql, rules)).toThrow();
   });
@@ -1372,6 +1387,9 @@ describe("assertSafeReadOnlySQL", () => {
       "SELECT a FROM t OPTION (USE HINT ('ENABLE_PARALLEL_PLAN_PREFERENCE'))",
       TSQL,
     ],
+    ["SELECT 'a\\x73' AS s, \"col\" FROM `t`", CLICKHOUSE],
+    ['SELECT "a\\nb" AS s FROM `proj.ds.t`', BIGQUERY],
+    ["SELECT send, receive FROM messages WHERE receive = 1", TSQL],
   ])("allows %s", (sql, rules) => {
     expect(() => assertSafeReadOnlySQL(sql, rules)).not.toThrow();
   });

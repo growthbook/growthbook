@@ -367,9 +367,10 @@ const DENIED_FUNCTIONS = new RegExp(
 );
 
 // T-SQL runs statements one after another with no `;` between them, so a
-// statement that neither writes nor reads can follow the SELECT.
+// statement the DML list doesn't name can follow the SELECT. `RECEIVE` isn't
+// reserved, so only its statement form counts, not a column named `receive`.
 const TSQL_BATCH_STATEMENTS =
-  /\b(BACKUP|RESTORE|SHUTDOWN|KILL|DBCC|DENY|WAITFOR|BULK|RECONFIGURE|(?:DISABLE|ENABLE)\s+TRIGGER|USE(?!\s+(?:HINT|PLAN)\b)|SET|BEGIN|SAVE|COMMIT|ROLLBACK|SETUSER|REVERT|CHECKPOINT|DECLARE|OPEN|DEALLOCATE)\b/i;
+  /\b(?:(BACKUP|RESTORE|SHUTDOWN|KILL|DBCC|DENY|WAITFOR|BULK|RECONFIGURE|(?:DISABLE|ENABLE)\s+TRIGGER|USE(?!\s+(?:HINT|PLAN)\b)|SET|BEGIN|SAVE|COMMIT|ROLLBACK|SETUSER|REVERT|CHECKPOINT|DECLARE|OPEN|DEALLOCATE|WRITETEXT|UPDATETEXT|(?:SEND\s+ON|END|MOVE|GET)\s+CONVERSATION)\b|RECEIVE\s+(?:TOP\b|[*@]|\w+\s*[,=]|\w+\s+FROM\b))/i;
 
 // Postgres `U&"d\0061ta"`: an identifier whose name is written in escapes
 const UNICODE_ESCAPED_IDENTIFIER = /(?<![\w$])U&"/i;
@@ -409,6 +410,7 @@ export function assertSafeReadOnlySQL(
     sqlWithIdentifiers,
     executableComment,
     nestedComment,
+    escapedIdentifier,
     parseError,
   } = stripCommentsAndStrings(sql, rules);
 
@@ -432,6 +434,10 @@ export function assertSafeReadOnlySQL(
 
   if (nestedComment) {
     throw new Error("Nested block comments are not allowed");
+  }
+
+  if (escapedIdentifier) {
+    throw new Error("Backslash escapes in quoted names are not allowed");
   }
 
   if (UNICODE_ESCAPED_IDENTIFIER.test(strippedSql)) {
@@ -502,6 +508,7 @@ export function getSqlStringRules(
     | "eStrings"
     | "lineComments"
     | "dashCommentNeedsSpace"
+    | "escapedIdentifierQuotes"
   >,
 ): SqlStringRules {
   return {
@@ -510,6 +517,7 @@ export function getSqlStringRules(
     eStrings: dialect.eStrings,
     lineComments: dialect.lineComments,
     dashCommentNeedsSpace: dialect.dashCommentNeedsSpace,
+    escapedIdentifierQuotes: dialect.escapedIdentifierQuotes,
   };
 }
 
@@ -559,9 +567,12 @@ function quotedSpanEnd(
   else if (open === "[" && rules.bracketIdentifiers) close = "]";
   else return null;
   const eString = rules.eStrings && open === "'" && opensEString(sql, i);
-  // A backslash escapes only inside strings, never inside identifiers
+  // A backslash escapes inside strings, and inside identifiers only where the
+  // dialect says so
   const backslash =
-    (rules.backslashEscapes && (open === "'" || open === '"')) || eString;
+    (rules.backslashEscapes && (open === "'" || open === '"')) ||
+    eString ||
+    !!rules.escapedIdentifierQuotes?.includes(open);
   let j = i + 1;
   while (j < sql.length) {
     if (backslash && sql[j] === "\\") {
@@ -628,12 +639,14 @@ function stripCommentsAndStrings(
   sqlWithIdentifiers: string;
   executableComment: boolean;
   nestedComment: boolean;
+  escapedIdentifier: boolean;
   parseError: boolean;
 } {
   const n = sql.length;
   let strippedSql = "";
   let sqlWithIdentifiers = "";
   let executableComment = false;
+  let escapedIdentifier = false;
   let nestedComment = false;
   let parseError = false;
   const keep = (text: string) => {
@@ -655,6 +668,8 @@ function stripCommentsAndStrings(
       strippedSql += char + sql[quoteEnd];
       // Only a plain name can be called, and anything else may hold a `(`
       const name = sql.slice(i + 1, quoteEnd);
+      if (rules.escapedIdentifierQuotes?.includes(char) && name.includes("\\"))
+        escapedIdentifier = true;
       sqlWithIdentifiers +=
         char !== "'" && /^[\w$]+$/.test(name)
           ? ` ${name} `
@@ -694,6 +709,7 @@ function stripCommentsAndStrings(
     sqlWithIdentifiers,
     executableComment,
     nestedComment,
+    escapedIdentifier,
     parseError,
   };
 }
