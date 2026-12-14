@@ -13,7 +13,9 @@
 Keep comments sparse — only write ones that are necessary.
 
 - Do NOT narrate what the code does (e.g. `// loop over items`, `// GET /configs — ...`, `// Create the modal`). The code and signatures already say this.
-- Only comment non-obvious intent, trade-offs, or constraints the code can't convey (e.g. why a workaround exists, a subtle ordering requirement).
+- Only comment what the code can't convey: non-obvious intent, a subtle ordering requirement, or a rule set outside our code (a vendor, warehouse, browser or protocol quirk).
+- A comment that explains or justifies confusing code of ours is a signal to change the code: rename, extract, type or refactor. If that is out of scope, note the follow-up in the PR and leave one line at most.
+- Don't record change history (`previously`, `no longer`, `fix for`); that belongs in the commit or PR.
 - Prefer one short line over a multi-line block. Cut rationale down to the load-bearing sentence.
 - Don't add header/banner comments summarizing a component or function; let the name and types speak.
 
@@ -22,6 +24,10 @@ Keep comments sparse — only write ones that are necessary.
 // GET /configs/:id/references — features, constants, and configs that
 // reference this config via `@const:key`. Scoped to the project + globals.
 router.get("/:id/references", ...)
+
+// ❌ BAD — history and a justification instead of a fix
+// This pre-check used to demand nothing because the scoped list is empty for
+// a base Config; the engine backstopped it, so we now check both here.
 
 // ✅ GOOD — only the non-obvious caveat survives
 // Spans both collections: configs and constants share the @const: namespace.
@@ -32,7 +38,7 @@ router.get("/:id/references", ...)
 
 - TypeScript: Use strict types. Never use `any`. If you don't know the type, use `unknown`.
 - If data is coming from an untrusted source (like the request body or JSON.parse), it should start out as `unknown` until you validate it (usually with zod).
-- Avoid unused variables whenever possible. If you absolutely must use them, prefix with `_`.
+- Remove unused variables, params and imports. Do not prefix them with `_` to silence the lint rule.
 - Console logging: Avoid `console.log` in production code (ESLint warns). On the back-end, you can import from `util/logger` instead.
 
 ## Common Patterns
