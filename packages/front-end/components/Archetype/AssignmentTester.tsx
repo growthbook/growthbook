@@ -41,6 +41,7 @@ export default function AssignmentTester({
 }: Props) {
   const [open, setOpen] = useState(startOpen);
   const [formValues, setFormValues] = useState({});
+  const [hashSecureAttributes, setHashSecureAttributes] = useState(false);
   const [results, setResults] = useState<null | FeatureTestResult[]>(null);
   const [expandResults, setExpandResults] = useState<number[]>([]);
   const [openArchetypeModal, setOpenArchetypeModal] =
@@ -61,6 +62,7 @@ export default function AssignmentTester({
     version,
     project,
     skipRulesWithPrerequisites,
+    hashSecureAttributes,
   });
 
   const { apiCall } = useAuth();
@@ -81,6 +83,7 @@ export default function AssignmentTester({
   const hasArchetypeAccess = hasCommercialFeature("archetypes");
 
   useEffect(() => {
+    let cancelled = false;
     apiCall<{
       results: FeatureTestResult[];
     }>(`/feature/${feature.id}/${version}/eval`, {
@@ -88,19 +91,24 @@ export default function AssignmentTester({
       body: JSON.stringify({
         attributes: formValues,
         skipRulesWithPrerequisites,
+        hashSecureAttributes,
         evalDate: evalDate?.toISOString() ?? new Date().toISOString(),
       }),
     })
       .then((data) => {
-        setResults(data.results);
+        if (!cancelled) setResults(data.results);
       })
       .catch((e) => console.error(e));
+    return () => {
+      cancelled = true;
+    };
   }, [
     formValues,
     apiCall,
     feature,
     version,
     skipRulesWithPrerequisites,
+    hashSecureAttributes,
     evalDate,
   ]);
 
@@ -360,6 +368,13 @@ export default function AssignmentTester({
         )}
       </Flex>
 
+      <Switch
+        mb="4"
+        label="Simulate secure attribute hashing"
+        description="Enter secure attributes exactly as your SDK receives them, including any hashes."
+        value={hashSecureAttributes}
+        onChange={setHashSecureAttributes}
+      />
       <div>
         {data && data?.archetype.length > 0 && (
           <ArchetypeResults

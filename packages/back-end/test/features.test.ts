@@ -20,6 +20,7 @@ import {
 import { ExperimentInterface } from "shared/types/experiment";
 import { SafeRolloutInterface } from "shared/types/safe-rollout";
 import { ConstantInterface } from "shared/types/constant";
+import { FeatureRevisionInterface } from "shared/types/feature-revision";
 import { logger } from "back-end/src/util/logger";
 import {
   buildFeatureRulesFromApiEnvSettings,
@@ -31,6 +32,8 @@ import {
   hashStrings,
   sha256,
   generateFeaturesPayload,
+  getHashedSimulationGroups,
+  evaluateFeature,
   validateFeatureRuleValues,
 } from "back-end/src/services/features";
 import { getCurrentEnabledState } from "back-end/src/util/scheduleRules";
@@ -602,6 +605,123 @@ describe("Hashing secureString types", () => {
   ];
 
   const secureAttributeSalt = "fa37ffz";
+
+  it("evaluates secure inputs against the selected payload mode", async () => {
+    const feature = cloneDeep(baseFeature);
+    feature.defaultValue = "false";
+    feature.environmentSettings.dev.rules = [
+      {
+        id: "r1",
+        type: "force",
+        description: "",
+        enabled: true,
+        condition: JSON.stringify({ id: "alice" }),
+        value: "true",
+      },
+    ];
+    const args = {
+      feature,
+      revision: { defaultValue: "false" } as FeatureRevisionInterface,
+      environments: [{ id: "dev" }] as Parameters<
+        typeof evaluateFeature
+      >[0]["environments"],
+      groupMap: new Map(),
+      experimentMap: new Map(),
+      safeRolloutMap: new Map(),
+      organization: {
+        ...baseOrganization,
+        settings: { attributeSchema: attributes, secureAttributeSalt },
+      } as OrganizationInterface,
+    };
+    const hashed = { id: sha256("alice", secureAttributeSalt) };
+    const plain = evaluateFeature({ ...args, attributes: { id: "alice" } })[0];
+    const sdkPayload = await getFeatureDefinitionsResponse({
+      features: { [feature.id]: plain.featureDefinition! },
+      dateUpdated: null,
+      attributes,
+      secureAttributeSalt,
+      capabilities: [],
+      usedSavedGroups: [],
+      organization: args.organization,
+    });
+    const secure = evaluateFeature({
+      ...args,
+      attributes: hashed,
+      hashSecureAttributes: true,
+    })[0];
+    expect(secure.featureDefinition).toEqual(sdkPayload.features[feature.id]);
+    expect(
+      evaluateFeature({ ...args, attributes: { id: "alice" } })[0].result
+        ?.value,
+    ).toBe(true);
+    expect(
+      evaluateFeature({
+        ...args,
+        attributes: hashed,
+        hashSecureAttributes: true,
+      })[0].result?.value,
+    ).toBe(true);
+    expect(
+      evaluateFeature({
+        ...args,
+        attributes: { id: "alice" },
+        hashSecureAttributes: true,
+      })[0].result?.value,
+    ).toBe(false);
+    expect(
+      evaluateFeature({
+        ...args,
+        organization: {
+          ...baseOrganization,
+          settings: { attributeSchema: attributes },
+        } as OrganizationInterface,
+        attributes: { id: "alice" },
+        hashSecureAttributes: true,
+      })[0].result?.value,
+    ).toBe(true);
+
+    feature.environmentSettings.dev.rules[0].condition = JSON.stringify({
+      ids: { $elemMatch: { $eq: "alice" } },
+      company: "Acme",
+    });
+    expect(
+      evaluateFeature({
+        ...args,
+        attributes: { ids: [hashed.id], company: "Acme" },
+        hashSecureAttributes: true,
+      })[0].result?.value,
+    ).toBe(true);
+
+    feature.environmentSettings.dev.rules[0].condition = JSON.stringify({
+      id: { $inGroup: "secure" },
+    });
+    args.groupMap.set("secure", {
+      type: "list",
+      attributeKey: "id",
+      values: ["alice"],
+    });
+    expect(
+      evaluateFeature({
+        ...args,
+        attributes: hashed,
+        hashSecureAttributes: true,
+      })[0].result?.value,
+    ).toBe(true);
+  });
+
+  it("hashes secure simulation saved groups without changing regular groups", () => {
+    const groups: GroupMap = new Map([
+      ["secure", { type: "list", attributeKey: "id", values: ["alice"] }],
+      ["regular", { type: "list", attributeKey: "company", values: ["Acme"] }],
+    ]);
+
+    expect(
+      getHashedSimulationGroups(groups, attributes, secureAttributeSalt),
+    ).toEqual({
+      secure: [sha256("alice", secureAttributeSalt)],
+      regular: ["Acme"],
+    });
+  });
 
   it("should selectively hash secureString types for simple conditions", () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

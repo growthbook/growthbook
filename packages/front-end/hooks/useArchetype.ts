@@ -7,11 +7,13 @@ export const useArchetype = ({
   version,
   project,
   skipRulesWithPrerequisites = false,
+  hashSecureAttributes = false,
 }: {
   feature: FeatureInterface;
   version: number;
   project?: string;
   skipRulesWithPrerequisites?: boolean;
+  hashSecureAttributes?: boolean;
 }) =>
   useApi<{
     status: number;
@@ -20,7 +22,7 @@ export const useArchetype = ({
   }>(
     `/archetype/eval/${feature.id}/${version}?skipRulesWithPrerequisites=${
       skipRulesWithPrerequisites ? 1 : 0
-    }&project=${project ?? ""}`,
+    }&project=${project ?? ""}&hashSecureAttributes=${hashSecureAttributes ? 1 : 0}`,
   );
 
 export const parseFeatureResult = (
