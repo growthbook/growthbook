@@ -15,6 +15,7 @@ export const databricksDialect: SqlDialect = {
   ...baseDialect,
   concatStrings: (parts: string[]) => parts.join(" || "),
   identifierQuote: "`",
+  rawStrings: true,
   formatDialect: "spark",
   toTimestamp: (date: Date) => `TIMESTAMP'${date.toISOString()}'`,
   addTime: (

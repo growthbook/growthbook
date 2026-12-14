@@ -1,3 +1,7 @@
+import {
+  getInclusiveUtcCalendarDayCount,
+  getPrimaryUtcDayBounds,
+} from "shared/enterprise";
 import { dateRangePredefined, lookbackUnit } from "shared/validators";
 import type { ComparisonMode, ExplorationDateRange } from "shared/validators";
 
@@ -83,4 +87,79 @@ export function formatExplorationDateRange(
       return exhaustiveCheck;
     }
   }
+}
+
+const WINDOW_UNIT_ABBREVIATIONS: Record<(typeof lookbackUnit)[number], string> =
+  { hour: "h", day: "d", week: "wk", month: "mo" };
+
+// Month-based windows keep their months: the previous period repeats the
+// same number of days, which is the same calendar length.
+function getWindowMonths(dateRange: ExplorationDateRange): number | null {
+  if (dateRange.predefined === "last12Months") return 12;
+  if (
+    dateRange.predefined === "customLookback" &&
+    dateRange.lookbackUnit === "month" &&
+    (dateRange.lookbackValue ?? 0) > 0
+  ) {
+    return dateRange.lookbackValue ?? null;
+  }
+  return null;
+}
+
+const same = (text: string) => ({ short: text, long: text });
+
+function priorWindowText(
+  value: number,
+  unit: (typeof lookbackUnit)[number],
+): { short: string; long: string } {
+  if (value === 1) return same(`vs prior ${unit}`);
+  return {
+    short: `vs prior ${value} ${WINDOW_UNIT_ABBREVIATIONS[unit]}`,
+    long: `vs prior ${value} ${formatLookbackUnit(unit, value)}`,
+  };
+}
+
+/**
+ * What a Big Numbers tile's change is measured against, e.g. "vs prior 8 wk", with
+ * the units written out in `long` for screen readers. Built from the UTC days
+ * the comparison actually covers (see buildComparisonDateRangeForMode), and
+ * "vs previous period" when no short label would be exact.
+ */
+export function getBigNumberComparisonText(
+  dateRange: ExplorationDateRange,
+  mode: ComparisonMode,
+): { short: string; long: string } {
+  if (mode === "previousYear" || mode === "previousYearMatchDayOfWeek") {
+    return same("vs previous year");
+  }
+  if (mode === "custom") return same("vs custom range");
+  const fallback = same("vs previous period");
+  if (
+    dateRange.predefined === "lastCalendarYear" ||
+    (dateRange.predefined === "customDateRange" &&
+      (!dateRange.startDate || !dateRange.endDate))
+  ) {
+    return fallback;
+  }
+
+  const bounds = getPrimaryUtcDayBounds(dateRange);
+  const days = getInclusiveUtcCalendarDayCount(
+    bounds.startDate,
+    bounds.endDate,
+  );
+  if (days < 1) return fallback;
+
+  // Matching day of week shifts back by whole weeks, so only a whole-week
+  // window still compares with the window right before it.
+  if (mode === "previousPeriodMatchDayOfWeek" && days % 7 !== 0) {
+    if (days === 1) return same("vs same day last week");
+    if (days < 7) return same("vs same period last week");
+    return fallback;
+  }
+
+  const months = getWindowMonths(dateRange);
+  if (months !== null) return priorWindowText(months, "month");
+  return days >= 14 && days % 7 === 0
+    ? priorWindowText(days / 7, "week")
+    : priorWindowText(days, "day");
 }

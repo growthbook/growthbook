@@ -10,6 +10,7 @@ import {
   SavedGroupForPayload,
   SavedGroupsValues,
   SavedGroupInterface,
+  SavedGroupEnvironmentOverrides,
 } from "shared/types/saved-group";
 
 function getTimestamp(date: Date | string): number {
@@ -354,3 +355,101 @@ export function savedGroupMergeResultHasChanges(
 
 /** How much of each end of an uploaded CSV is checked. */
 export const REMOTE_SAVED_GROUP_SAMPLE_BYTES = 64 * 1024;
+
+type RemoteGroupUploads = Pick<
+  SavedGroupInterface,
+  "currentUploadVersion" | "environmentOverrides"
+>;
+
+/**
+ * The upload an environment loads: its override, otherwise the default. `null`
+ * when it loads no IDs.
+ */
+export function getEnvironmentUploadVersion(
+  group: RemoteGroupUploads,
+  environment: string,
+): number | null {
+  const override = group.environmentOverrides?.[environment];
+  if (override) return override.uploadVersion;
+  return group.currentUploadVersion ?? null;
+}
+
+/**
+ * Every upload the group uses: the default and each environment's.
+ * @param environments When given, only overrides for these environments
+ * count, so one left on a deleted environment is ignored.
+ */
+export function getUsedUploadVersions(
+  group: RemoteGroupUploads,
+  environments?: string[],
+): number[] {
+  const versions = new Set<number>();
+  if (group.currentUploadVersion !== undefined) {
+    versions.add(group.currentUploadVersion);
+  }
+  for (const [environment, override] of Object.entries(
+    group.environmentOverrides ?? {},
+  )) {
+    if (environments && !environments.includes(environment)) continue;
+    if (override.uploadVersion !== null) versions.add(override.uploadVersion);
+  }
+  return [...versions];
+}
+
+/** The environments with an override that uses this upload. */
+export function getEnvironmentsUsingUpload(
+  group: RemoteGroupUploads,
+  version: number,
+): string[] {
+  return Object.entries(group.environmentOverrides ?? {})
+    .filter(([, override]) => override.uploadVersion === version)
+    .map(([environment]) => environment);
+}
+
+/**
+ * The overrides with one environment's set, or removed (`null`) so it uses
+ * the default again. Other environments' overrides are kept.
+ */
+export function withEnvironmentOverride(
+  overrides: SavedGroupEnvironmentOverrides | undefined,
+  environment: string,
+  override: SavedGroupEnvironmentOverrides[string] | null,
+): SavedGroupEnvironmentOverrides {
+  const next = { ...overrides };
+  if (override) {
+    next[environment] = override;
+  } else {
+    delete next[environment];
+  }
+  return next;
+}
+
+/**
+ * The group's uploads after using `version` as the default, or for the given
+ * environments only. Other environments keep what they use.
+ */
+export function withUploadVersion(
+  group: RemoteGroupUploads,
+  version: number,
+  environments: string[] | null,
+): Required<Pick<RemoteGroupUploads, "environmentOverrides">> &
+  Pick<RemoteGroupUploads, "currentUploadVersion"> {
+  if (!environments) {
+    return {
+      currentUploadVersion: version,
+      environmentOverrides: { ...group.environmentOverrides },
+    };
+  }
+  let environmentOverrides = { ...group.environmentOverrides };
+  for (const environment of environments) {
+    environmentOverrides = withEnvironmentOverride(
+      environmentOverrides,
+      environment,
+      { uploadVersion: version },
+    );
+  }
+  return {
+    currentUploadVersion: group.currentUploadVersion,
+    environmentOverrides,
+  };
+}

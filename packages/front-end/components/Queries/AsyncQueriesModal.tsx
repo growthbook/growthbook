@@ -7,7 +7,7 @@ import {
   isManagedWarehousePendingQueryError,
 } from "shared/util";
 import useApi from "@/hooks/useApi";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import Code from "@/components/SyntaxHighlighting/Code";
@@ -199,24 +199,30 @@ const AsyncQueriesModal: FC<{
   }
 
   return (
-    <Modal
+    <ModalStandard
       trackingEventModalType="async-queries"
       close={close}
       header="Queries"
       open={true}
-      size="max"
+      size="fill"
       closeCta="Close"
     >
       {((!data && !apiError && queries.length > 0) ||
         (shouldFetchSavedQueries() && !savedQueryData && !savedQueryError)) && (
         <LoadingOverlay />
       )}
-      {apiError && <Callout status="error">{apiError.message}</Callout>}
+      {apiError && (
+        <Callout status="error" mb="4">
+          {apiError.message}
+        </Callout>
+      )}
       {savedQueryError && (
-        <Callout status="error">{savedQueryError.message}</Callout>
+        <Callout status="error" mb="4">
+          {savedQueryError.message}
+        </Callout>
       )}
       {contents}
-    </Modal>
+    </ModalStandard>
   );
 };
 
