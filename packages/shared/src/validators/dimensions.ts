@@ -366,7 +366,7 @@ const apiDimensionSettingsExposureValidator = z
             postStratified: z
               .boolean()
               .describe(
-                "Read-only for now. True when the dimension is pre-computed and has values on this assignment query",
+                "Read-only for now. True when the dimension is pre-computed and has values on this assignment query. Experiments on the assignment query then try to post-stratify on it, and one that is over its cell limit can still drop it",
               ),
             valuesSource: dimensionValuesModeValidator.describe(
               "`topValues`: the most common values from a refresh. `custom`: a list someone set",
@@ -537,7 +537,7 @@ export const postDataSourceDimensionSettingsValidator = {
             .strict(),
         )
         .describe(
-          "Extra warehouse cost this change adds, such as a pre-computed exposure dimension running as a separate query where it has no values. Nothing is blocked; empty when there's none",
+          "Things this change does that the caller may not expect, such as a pre-computed exposure dimension that has no values on an assignment query. Nothing is blocked; empty when there's none",
         ),
     })
     .strict(),

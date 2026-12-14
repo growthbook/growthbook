@@ -25743,9 +25743,9 @@ paths:
                     items:
                       $ref: '#/components/schemas/warnings'
                     description: >-
-                      Extra warehouse cost this change adds, such as a
-                      pre-computed exposure dimension running as a separate
-                      query where it has no values. Nothing is blocked; empty
+                      Things this change does that the caller may not expect,
+                      such as a pre-computed exposure dimension that has no
+                      values on an assignment query. Nothing is blocked; empty
                       when there's none
                 required:
                   - dimensionSettings
@@ -80958,7 +80958,10 @@ components:
                           type: boolean
                           description: >-
                             Read-only for now. True when the dimension is
-                            pre-computed and has values on this assignment query
+                            pre-computed and has values on this assignment
+                            query. Experiments on the assignment query then try
+                            to post-stratify on it, and one that is over its
+                            cell limit can still drop it
                         valuesSource:
                           type: string
                           enum:

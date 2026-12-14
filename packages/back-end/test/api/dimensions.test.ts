@@ -898,6 +898,50 @@ describe("Data Source dimension settings REST endpoints", () => {
     expect(withValues.body.warnings).toEqual([]);
   });
 
+  it("warns where a pre-computed exposure dimension has no values", async () => {
+    contextFor("u_admin");
+    await mongoose.connection.db!.collection("datasources").updateOne(
+      { id: "ds_shared" },
+      {
+        $push: {
+          "settings.queries.exposure": {
+            ...query,
+            id: "eq_anon",
+            name: "Anonymous",
+            dimensionMetadata: [],
+          },
+        },
+      },
+    );
+
+    const res = await api.post(settingsPath, {
+      dimensions: [
+        {
+          type: "exposure",
+          column: "browser",
+          precompute: true,
+          assignmentQueries: [
+            { id: "eq_users", valuesSource: "custom", values: ["chrome"] },
+          ],
+        },
+      ],
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body.warnings).toEqual([
+      {
+        path: expect.any(String),
+        message: expect.stringContaining(
+          "browser has no values in the Anonymous assignment query, so it won't be pre-computed",
+        ),
+      },
+    ]);
+    expect(get(res.body, res.body.warnings[0].path)).toMatchObject({
+      id: "eq_anon",
+      postStratified: false,
+    });
+  });
+
   it("lists every assignment query that can't be refreshed and starts none", async () => {
     contextFor("u_admin");
 

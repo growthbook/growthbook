@@ -1852,22 +1852,23 @@ function hasIncrementalRefresh(
   );
 }
 
-export type DimensionCostWarning = {
+export type DimensionSettingsWarning = {
   column: string;
   exposureQueryId: string;
   message: string;
 };
 
-// Incremental refresh runs a pre-computed column as its own query wherever it
-// has no values to group by. Only what the change adds is reported, so saving
-// the same settings again doesn't repeat it.
-function getDimensionCostWarnings(
+// A pre-computed exposure dimension with no values on an assignment query
+// isn't post-stratified there. Incremental refresh runs it as its own query;
+// otherwise it isn't pre-computed there at all. Only what the change adds is
+// reported, so saving the same settings again doesn't repeat it.
+function getDimensionSettingsWarnings(
   context: ReqContext,
   datasource: DataSourceInterface,
   updated: DataSourceSettings,
-): DimensionCostWarning[] {
-  if (!hasIncrementalRefresh(context, datasource)) return [];
-  const runsSeparately = (settings: DataSourceSettings) => {
+): DimensionSettingsWarning[] {
+  const incremental = hasIncrementalRefresh(context, datasource);
+  const withoutValues = (settings: DataSourceSettings) => {
     const precomputed = new Set(
       (settings.exposureDimensionSettings ?? [])
         .filter((s) => s.precompute)
@@ -1888,22 +1889,24 @@ function getDimensionCostWarnings(
   };
   const current = cloneDeep(datasource.settings);
   applyDerivedExposureDimensionSettings(current);
-  const before = runsSeparately(current);
-  const after = runsSeparately(updated);
+  const before = withoutValues(current);
+  const after = withoutValues(updated);
   return (updated.queries?.exposure ?? []).flatMap((q) =>
     (q.dimensions ?? [])
       .filter((c) => after.has(`${q.id}/${c}`) && !before.has(`${q.id}/${c}`))
       .map((c) => ({
         column: c,
         exposureQueryId: q.id,
-        message: `${c} has no values in the ${q.name} assignment query, so it runs as a separate warehouse query on every experiment update. Refresh its Top Values or set custom values on that assignment query to make it available for post-stratification and, in some cases, reduce query load.`,
+        message: incremental
+          ? `${c} has no values in the ${q.name} assignment query, so it runs as a separate warehouse query on every experiment update and won't be used for post-stratification in experiments using that query. Refresh its Top Values or set custom values on that assignment query to make it available for post-stratification and, in some cases, reduce query load.`
+          : `${c} has no values in the ${q.name} assignment query, so it won't be pre-computed or used for post-stratification in experiments using that query. Refresh its Top Values or set custom values on that assignment query to pre-compute it and make it available for post-stratification.`,
       })),
   );
 }
 
 export type DimensionSettingsPlan = DimensionChangeChecks & {
   settings: DataSourceSettings;
-  warnings: DimensionCostWarning[];
+  warnings: DimensionSettingsWarning[];
   changes: DimensionConfigChange[];
   confirms: boolean;
   sqlUpdates: DimensionConfigPlan["sqlUpdates"];
@@ -1940,7 +1943,7 @@ export async function planDimensionSettings(
     problems: [...valuesPlan.problems, ...configPlan.problems],
     forbidden: valuesPlan.forbidden || configPlan.forbidden,
     settings: configPlan.settings,
-    warnings: getDimensionCostWarnings(
+    warnings: getDimensionSettingsWarnings(
       context,
       datasource,
       configPlan.settings,
