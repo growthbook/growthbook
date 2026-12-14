@@ -1761,9 +1761,12 @@ export async function getJoinableDimensionValuesRun(
   exposureQueryId: string,
   applyWhenFinished: boolean,
 ): Promise<DimensionSlicesInterface | null> {
-  const latest = (
-    await getLatestDimensionSlicesByQuery(context.org.id, datasource.id)
-  ).get(exposureQueryId);
+  const [latest] = await getRecentDimensionSlicesForQuery(
+    context.org.id,
+    datasource.id,
+    exposureQueryId,
+    1,
+  );
   if (
     !latest ||
     (await getDimensionValuesRunStatuses(context, [latest])).get(latest.id) !==
