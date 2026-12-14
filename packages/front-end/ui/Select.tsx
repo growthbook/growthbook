@@ -4,6 +4,7 @@ import { forwardRef, ReactNode, useId } from "react";
 import clsx from "clsx";
 import { radixSize, Size } from "@/ui/sizes";
 import HelperText from "./HelperText";
+import styles from "./Select.module.scss";
 import Text, { TextSizes, TextWeights } from "./Text";
 
 export type SelectSize = Size<"sm" | "md" | "lg">;
@@ -103,6 +104,8 @@ export const Select = forwardRef<HTMLDivElement, SelectProps>(function Select(
           variant="soft"
           position="popper"
           align={align}
+          collisionPadding={8}
+          className={styles.content}
           container={container ?? undefined}
         >
           {children}

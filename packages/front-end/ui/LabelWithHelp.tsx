@@ -29,6 +29,7 @@ export default function LabelWithHelp({
             <Flex display="inline-flex" asChild>
               <span
                 tabIndex={0}
+                role="img"
                 onClick={guardClick}
                 aria-label={
                   typeof label === "string"

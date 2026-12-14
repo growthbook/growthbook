@@ -2,11 +2,13 @@ import React, { FC } from "react";
 import { MAX_DESCRIPTION_LENGTH } from "shared/constants";
 import { useForm } from "react-hook-form";
 import { ArchetypeInterface } from "shared/types/archetype";
+import { Flex } from "@radix-ui/themes";
 import Field from "@/components/Forms/Field";
 import AttributeForm from "@/components/Archetype/AttributeForm";
 import { useAuth } from "@/services/auth";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import MultiSelectField from "@/ui/MultiSelectField";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import useProjectOptions from "@/hooks/useProjectOptions";
@@ -65,18 +67,18 @@ const ArchetypeAttributesModal: FC<{
     form.watch("projects") || [],
   );
 
+  const flush = { marginBottom: 0 };
   return (
-    <Modal
+    <ModalStandard
       trackingEventModalType="add-edit-archetype"
       trackingEventModalSource={source}
       open={true}
-      autoCloseOnSubmit={false}
       close={close}
+      closeCta={hasPermissionToAddEditArchetypes ? undefined : "Close"}
       cta="Save Archetype"
-      successMessage="Archetype saved successfully"
       submit={
         hasPermissionToAddEditArchetypes
-          ? form.handleSubmit(async (data) => {
+          ? validatedSubmit(form, async (data) => {
               if (initialValues?.id) {
                 await apiCall(`/archetype/${initialValues.id}`, {
                   method: "PUT",
@@ -99,26 +101,22 @@ const ArchetypeAttributesModal: FC<{
           your account administrator.
         </div>
       ) : (
-        <>
-          <div>
+        <Flex direction="column" gap="6">
+          <Flex direction="column" gap="4">
             <Field
-              size="legacy"
               label={"Name"}
               required={true}
               {...form.register("name")}
+              containerStyle={flush}
             />
-          </div>
-          <div>
             <Field
-              size="legacy"
               label={"Description"}
               maxLength={MAX_DESCRIPTION_LENGTH}
               {...form.register("description")}
               textarea
+              containerStyle={flush}
             />
-          </div>
-          {projects?.length > 0 && (
-            <div className="form-group">
+            {projects?.length > 0 && (
               <MultiSelectField
                 legacyHeight
                 label={<>Projects </>}
@@ -128,11 +126,10 @@ const ArchetypeAttributesModal: FC<{
                 onChange={(v) => form.setValue("projects", v)}
                 customClassName="label-overflow-ellipsis"
                 helpText="Assign this archetype to specific projects"
+                containerStyle={flush}
               />
-            </div>
-          )}
-          {environments.length > 0 && (
-            <div className="form-group">
+            )}
+            {environments.length > 0 && (
               <MultiSelectField
                 label="Environments"
                 placeholder="All environments"
@@ -143,34 +140,31 @@ const ArchetypeAttributesModal: FC<{
                 }))}
                 onChange={(v) => form.setValue("environments", v)}
                 helpText="Limit this archetype to specific environments. Leave empty to show it in all environments."
+                containerStyle={flush}
               />
-            </div>
-          )}
-          <div className="mb-3">
-            <Checkbox
-              id="public"
-              label="Make archetype public"
-              description="Allow other team members to see this archetypal user for testing"
-              value={form.watch("isPublic")}
-              setValue={(v) => form.setValue("isPublic", v)}
-            />
-          </div>
-          <div>
-            <AttributeForm
-              attributeValues={
-                form.watch("attributes")
-                  ? JSON.parse(form.watch("attributes"))
-                  : {}
-              }
-              useJSONButton={false}
-              onChange={(v) => {
-                form.setValue("attributes", JSON.stringify(v));
-              }}
-            />
-          </div>
-        </>
+            )}
+          </Flex>
+          <Checkbox
+            id="public"
+            label="Make archetype public"
+            description="Allow other team members to see this archetypal user for testing"
+            value={form.watch("isPublic")}
+            setValue={(v) => form.setValue("isPublic", v)}
+          />
+          <AttributeForm
+            attributeValues={
+              form.watch("attributes")
+                ? JSON.parse(form.watch("attributes"))
+                : {}
+            }
+            useJSONButton={false}
+            onChange={(v) => {
+              form.setValue("attributes", JSON.stringify(v));
+            }}
+          />
+        </Flex>
       )}
-    </Modal>
+    </ModalStandard>
   );
 };
 
