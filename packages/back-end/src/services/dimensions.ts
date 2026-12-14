@@ -1047,18 +1047,23 @@ export function assertNoDimensionProblems(
   if (forbidden) context.permissions.throwPermissionError();
   if (problems.length) {
     throw new InvalidDimensionChangesError(
-      sortByPath(
+      sortDimensionSettingsMessages(
         problems.map((p) => ({ path: getPath(p), message: p.message })),
       ),
     );
   }
 }
 
-// In request order: plain string order would put [10] before [2]
-export function sortByPath<T extends { path: string }>(errors: T[]): T[] {
+type DimensionSettingsMessage = { path: string; message: string };
+
+// The dimension settings errors and warnings, in path order. Plain string
+// order would put [10] before [2].
+export function sortDimensionSettingsMessages(
+  messages: DimensionSettingsMessage[],
+): DimensionSettingsMessage[] {
   const key = (path: string) =>
     path.replace(/\[(\d+)\]/g, (_, n: string) => `[${n.padStart(6, "0")}]`);
-  return [...errors].sort((a, b) => key(a.path).localeCompare(key(b.path)));
+  return [...messages].sort((a, b) => key(a.path).localeCompare(key(b.path)));
 }
 
 export async function getEditableDataSource(

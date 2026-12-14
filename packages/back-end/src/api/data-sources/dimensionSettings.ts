@@ -27,7 +27,7 @@ import {
   getJoinableDimensionValuesRun,
   getLatestFinishedDimensionValuesRun,
   planDimensionSettings,
-  sortByPath,
+  sortDimensionSettingsMessages,
   startDimensionValuesRun,
   toDimensionSettingsApiInterface,
   writeDimensionSettings,
@@ -206,7 +206,7 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
     dryRun,
     // The assignment query a warning is about is often not in the request,
     // so the path points at its entry in the settings returned
-    warnings: sortByPath(
+    warnings: sortDimensionSettingsMessages(
       plan.warnings.map((w) => {
         const i = dimensionSettings.dimensions.findIndex(
           (d) => d.type === "exposure" && d.column === w.column,
