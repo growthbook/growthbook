@@ -6,6 +6,7 @@ import type {
   ProductAnalyticsExploration,
 } from "shared/validators";
 import type { FactTableDefinition, RowFilter } from "shared/types/fact-table";
+import { isSavedGroupAvailableForProjects } from "shared/util";
 import { getRowFilterDescription } from "@/components/FactTables/rowFilterUtils";
 import { getDailyBuckets } from "@/components/QueryPreview/activityChart";
 
@@ -156,5 +157,33 @@ export function toStep(values: PopulationFormValues): PopulationStep {
       aggregateFilter: values.aggregateFilter.trim(),
       aggregateFilterColumn: values.aggregateFilterColumn || "$$count",
     }),
+  };
+}
+
+type ProjectScoped = { id: string; projects?: string[] };
+
+// The server refuses sources outside the Population's Projects, by the rule a
+// Feature Flag uses to reference a Saved Group.
+export function getPopulationSourceOptions<
+  D extends ProjectScoped,
+  F extends ProjectScoped & { datasource: string },
+>({
+  datasources,
+  factTables,
+  projects,
+}: {
+  datasources: D[];
+  factTables: F[];
+  projects: string[];
+}): { datasources: D[]; factTables: F[] } {
+  const inProjects = (source: ProjectScoped) =>
+    isSavedGroupAvailableForProjects(source, projects);
+  const usableFactTables = factTables.filter(inProjects);
+  return {
+    datasources: datasources.filter(
+      (d) =>
+        inProjects(d) && usableFactTables.some((ft) => ft.datasource === d.id),
+    ),
+    factTables: usableFactTables,
   };
 }

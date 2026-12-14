@@ -1,0 +1,181 @@
+import mongoose from "mongoose";
+import { OrganizationInterface } from "shared/types/organization";
+import { ReqContextClass } from "back-end/src/services/context";
+import { factTableFactory } from "back-end/test/factories/FactTable.factory";
+import { setupApp } from "./api.setup";
+
+const org = {
+  id: "org_populations",
+  name: "Populations",
+  ownerEmail: "owner@example.com",
+  url: "",
+  dateCreated: new Date("2026-01-01"),
+  invites: [],
+  members: [
+    {
+      id: "u_admin",
+      role: "admin",
+      limitAccessByEnvironment: false,
+      environments: [],
+    },
+  ],
+  settings: {},
+} as unknown as OrganizationInterface;
+
+const { setReqContext } = setupApp();
+
+function adminContext() {
+  const context = new ReqContextClass({
+    org,
+    auditUser: { type: "api_key", apiKey: "key_admin" },
+    user: { id: "u_admin", email: "u_admin@example.com", name: "Admin" },
+    role: "admin",
+  });
+  setReqContext(context);
+  return context;
+}
+
+const collection = (name: string) => mongoose.connection.db!.collection(name);
+
+beforeEach(async () => {
+  const now = new Date();
+  await collection("projects").insertMany(
+    ["prj_a", "prj_b"].map((id) => ({
+      id,
+      organization: org.id,
+      name: id,
+      dateCreated: now,
+      dateUpdated: now,
+    })),
+  );
+  await collection("datasources").insertMany([
+    {
+      id: "ds_all",
+      organization: org.id,
+      name: "Shared warehouse",
+      type: "postgres",
+      params: "",
+      projects: [],
+      settings: {},
+      dateCreated: now,
+      dateUpdated: now,
+    },
+    {
+      id: "ds_b",
+      organization: org.id,
+      name: "B warehouse",
+      type: "postgres",
+      params: "",
+      projects: ["prj_b"],
+      settings: {},
+      dateCreated: now,
+      dateUpdated: now,
+    },
+  ]);
+  await collection("facttables").insertMany([
+    factTableFactory.build({
+      id: "ft_a",
+      organization: org.id,
+      name: "A events",
+      datasource: "ds_all",
+      projects: ["prj_a"],
+    }),
+    factTableFactory.build({
+      id: "ft_b",
+      organization: org.id,
+      name: "B events",
+      datasource: "ds_all",
+      projects: ["prj_b"],
+    }),
+    factTableFactory.build({
+      id: "ft_on_b",
+      organization: org.id,
+      name: "Events on B",
+      datasource: "ds_b",
+      projects: [],
+    }),
+  ]);
+});
+
+afterEach(async () => {
+  await Promise.all(
+    ["projects", "datasources", "facttables", "populations"].map((name) =>
+      collection(name).deleteMany({}),
+    ),
+  );
+});
+
+const population = (
+  projects: string[],
+  factTableId: string,
+  datasource = "ds_all",
+) => ({
+  name: "Buyers",
+  description: "",
+  owner: "u_admin",
+  projects,
+  datasource,
+  userIdTypes: ["user_id"],
+  steps: [
+    { source: { type: "factTable" as const, factTableId }, rowFilters: [] },
+  ],
+});
+
+describe("Population Projects", () => {
+  it("creates a Population whose sources are in every one of its Projects", async () => {
+    const created = await adminContext().models.populations.create(
+      population(["prj_a"], "ft_a"),
+    );
+    expect(created.projects).toEqual(["prj_a"]);
+  });
+
+  it("refuses a fact table outside the Population's Projects", async () => {
+    await expect(
+      adminContext().models.populations.create(population(["prj_a"], "ft_b")),
+    ).rejects.toThrow(
+      'Fact table "B events" must be in every Project this Population is in.',
+    );
+  });
+
+  it("refuses a Data Source outside the Population's Projects", async () => {
+    await expect(
+      adminContext().models.populations.create(
+        population(["prj_a"], "ft_on_b", "ds_b"),
+      ),
+    ).rejects.toThrow(
+      'Data Source "B warehouse" must be in every Project this Population is in.',
+    );
+  });
+
+  it("refuses moving a Population into a Project its fact table isn't in", async () => {
+    const context = adminContext();
+    const created = await context.models.populations.create(
+      population(["prj_a"], "ft_a"),
+    );
+    await expect(
+      context.models.populations.update(created, {
+        projects: ["prj_a", "prj_b"],
+      }),
+    ).rejects.toThrow(
+      'Fact table "A events" must be in every Project this Population is in.',
+    );
+  });
+
+  it("keeps an existing Population editable when its scope doesn't change", async () => {
+    // Saved before the rule existed
+    await collection("populations").insertOne({
+      id: "pop_legacy",
+      organization: org.id,
+      ...population(["prj_a"], "ft_b"),
+      dateCreated: new Date(),
+      dateUpdated: new Date(),
+    });
+    const context = adminContext();
+    const legacy = await context.models.populations.getById("pop_legacy");
+
+    const updated = await context.models.populations.update(legacy!, {
+      name: "Renamed",
+    });
+    expect(updated.name).toBe("Renamed");
+  });
+});

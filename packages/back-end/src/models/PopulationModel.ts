@@ -1,3 +1,4 @@
+import { isEqual, upperFirst } from "lodash";
 import { z } from "zod";
 import {
   ApiPopulation,
@@ -9,6 +10,7 @@ import {
   populationValidator,
 } from "shared/validators";
 import { CreateProps, UpdateProps } from "shared/types/base-model";
+import { isSavedGroupAvailableForProjects } from "shared/util";
 import {
   getPopulationFactTableIds,
   getPopulationRuleViolations,
@@ -99,7 +101,10 @@ export class PopulationModel extends BaseClass {
     return this.context.permissions.canDeletePopulation(doc);
   }
 
-  protected async customValidation(doc: PopulationInterface): Promise<void> {
+  protected async customValidation(
+    doc: PopulationInterface,
+    previousDoc?: PopulationInterface,
+  ): Promise<void> {
     const datasource = await getDataSourceById(this.context, doc.datasource);
     if (!datasource) {
       this.context.throwBadRequestError(
@@ -107,10 +112,8 @@ export class PopulationModel extends BaseClass {
       );
     }
 
-    const factTables = await getFactTablesByIds(
-      this.context,
-      getPopulationFactTableIds(doc.steps),
-    );
+    const factTableIds = getPopulationFactTableIds(doc.steps);
+    const factTables = await getFactTablesByIds(this.context, factTableIds);
     const violations = getPopulationRuleViolations({
       datasource: doc.datasource,
       userIdTypes: doc.userIdTypes,
@@ -119,6 +122,30 @@ export class PopulationModel extends BaseClass {
     });
     if (violations.length) {
       this.context.throwBadRequestError(violations.join(" "));
+    }
+
+    // Like Dimensions, an unchanged scope is left alone so existing
+    // Populations stay editable.
+    const scopeChanged =
+      !previousDoc ||
+      !isEqual(previousDoc.projects ?? [], doc.projects ?? []) ||
+      !isEqual(getPopulationFactTableIds(previousDoc.steps), factTableIds);
+    if (!scopeChanged) return;
+    // The rule a Feature Flag uses to reference a Saved Group
+    const outside = [
+      ...(isSavedGroupAvailableForProjects(datasource, doc.projects ?? [])
+        ? []
+        : [`Data Source "${datasource.name}"`]),
+      ...factTables
+        .filter(
+          (ft) => !isSavedGroupAvailableForProjects(ft, doc.projects ?? []),
+        )
+        .map((ft) => `fact table "${ft.name}"`),
+    ];
+    if (outside.length) {
+      this.context.throwBadRequestError(
+        `${upperFirst(outside.join(" and "))} must be in every Project this Population is in.`,
+      );
     }
   }
 

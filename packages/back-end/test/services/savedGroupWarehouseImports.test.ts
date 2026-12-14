@@ -317,6 +317,31 @@ describe("startWarehouseImport", () => {
     ).toBe(0);
   });
 
+  it("refuses a Population that isn't in every Project the group is in", async () => {
+    await getCollection("savedgroups").updateOne(
+      { id: "grp_1" },
+      { $set: { projects: ["prj_a", "prj_b"] } },
+    );
+    await getCollection("populations").updateOne(
+      { id: "pop_1" },
+      { $set: { projects: ["prj_a"] } },
+    );
+
+    await expect(
+      startWarehouseImport(makeContext(), "grp_1", {
+        type: "population",
+        populationId: "pop_1",
+        unit: "user_id",
+        dateRange: { predefined: "last30Days" },
+      }),
+    ).rejects.toThrow(
+      "This Population isn't in every Project this Saved Group is in.",
+    );
+    expect(
+      await getCollection("savedgroupwarehouseimports").countDocuments(),
+    ).toBe(0);
+  });
+
   it("refuses a unit that isn't linked to the group's attribute", async () => {
     const now = new Date();
     // user_id is an identifier type here, but no attribute is linked to it
