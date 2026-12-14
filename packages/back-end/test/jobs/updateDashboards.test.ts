@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import type { OrganizationInterface } from "shared/types/organization";
+import { ReqContextClass } from "back-end/src/services/context";
 import { getContextForAgendaJobByOrgObject } from "back-end/src/services/organizations";
 import { DashboardModel } from "back-end/src/enterprise/models/DashboardModel";
 import { refreshDashboardOnSchedule } from "back-end/src/jobs/updateDashboards";
@@ -8,6 +9,9 @@ import { setupApp } from "../api/api.setup";
 const ORG_ID = "org_dashboard_auto_refresh";
 const DASH_ID = "dash_auto_refresh";
 const OWNER = "u_dashboard_owner";
+const VIEWER = "u_dashboard_viewer";
+const DATASOURCE_ID = "ds_dashboard_auto_refresh";
+const SAVED_QUERY_ID = "sq_dashboard_auto_refresh";
 const OTHER_ORG_ID = "org_dashboard_auto_refresh_other";
 
 const org = {
@@ -18,13 +22,13 @@ const org = {
   dateCreated: new Date(),
   settings: {},
   members: [
-    {
-      id: OWNER,
-      role: "admin",
-      limitAccessByEnvironment: false,
-      environments: [],
-    },
-  ],
+    { id: OWNER, role: "admin" },
+    { id: VIEWER, role: "readonly" },
+  ].map((member) => ({
+    ...member,
+    limitAccessByEnvironment: false,
+    environments: [],
+  })),
 } as unknown as OrganizationInterface;
 
 const dashboards = () => mongoose.connection.collection("dashboards");
@@ -58,8 +62,14 @@ describe("scheduled dashboard refresh", () => {
     await dashboards().deleteMany({
       organization: { $in: [ORG_ID, OTHER_ORG_ID] },
     });
-    await users().deleteMany({ id: OWNER });
-    await users().insertOne({ id: OWNER, email: "owner@test.com", name: "" });
+    await users().deleteMany({ id: { $in: [OWNER, VIEWER] } });
+    await users().insertMany(
+      [OWNER, VIEWER].map((id) => ({ id, email: `${id}@test.com`, name: "" })),
+    );
+    // The job builds the owner's context itself, so the plan is set for all of them.
+    jest
+      .spyOn(ReqContextClass.prototype, "hasPremiumFeature")
+      .mockReturnValue(true);
   });
 
   it("refreshes a private dashboard, which the job reads as no user", async () => {
@@ -67,7 +77,6 @@ describe("scheduled dashboard refresh", () => {
       dueDashboard(DASH_ID, { shareLevel: "private", editLevel: "private" }),
     );
     const context = getContextForAgendaJobByOrgObject(org);
-    context.hasPremiumFeature = () => true;
 
     await refreshDashboardOnSchedule(context, DASH_ID);
 
@@ -85,13 +94,69 @@ describe("scheduled dashboard refresh", () => {
       }),
     );
     const context = getContextForAgendaJobByOrgObject(org);
-    context.hasPremiumFeature = () => true;
 
     await refreshDashboardOnSchedule(context, DASH_ID);
 
     const saved = await dashboards().findOne({ id: DASH_ID });
     expect(saved?.enableAutoUpdates).toBe(false);
     expect(saved?.lastUpdated).toBeUndefined();
+  });
+
+  it("runs a private dashboard's queries with the access its owner holds now", async () => {
+    const db = mongoose.connection;
+    await db.collection("datasources").deleteMany({ id: DATASOURCE_ID });
+    await db.collection("savedqueries").deleteMany({ id: SAVED_QUERY_ID });
+    await db.collection("datasources").insertOne({
+      id: DATASOURCE_ID,
+      organization: ORG_ID,
+      name: DATASOURCE_ID,
+      type: "snowflake",
+      params: "",
+      projects: [],
+      settings: {},
+      dateCreated: new Date(),
+      dateUpdated: new Date(),
+    });
+    await db.collection("savedqueries").insertOne({
+      id: SAVED_QUERY_ID,
+      organization: ORG_ID,
+      datasourceId: DATASOURCE_ID,
+      name: "Query",
+      // Refused as not read-only, so no run reaches a warehouse.
+      sql: "DROP TABLE events",
+      dateLastRan: new Date(),
+      results: { results: [] },
+      dateCreated: new Date(),
+      dateUpdated: new Date(),
+    });
+    await dashboards().insertOne(
+      dueDashboard(DASH_ID, {
+        shareLevel: "private",
+        editLevel: "private",
+        // A read-only member may not run SQL explorer queries.
+        userId: VIEWER,
+        blocks: [
+          {
+            organization: ORG_ID,
+            id: "blk_sql",
+            uid: "blk_sql",
+            type: "sql-explorer",
+            title: "",
+            description: "",
+            savedQueryId: SAVED_QUERY_ID,
+            blockConfig: [],
+          },
+        ],
+      }),
+    );
+
+    await refreshDashboardOnSchedule(
+      getContextForAgendaJobByOrgObject(org),
+      DASH_ID,
+    );
+
+    const saved = await dashboards().findOne({ id: DASH_ID });
+    expect(saved?.enableAutoUpdates).toBe(false);
   });
 
   it("refreshes a private dashboard made by an API key, which has no owner", async () => {
@@ -103,7 +168,6 @@ describe("scheduled dashboard refresh", () => {
       }),
     );
     const context = getContextForAgendaJobByOrgObject(org);
-    context.hasPremiumFeature = () => true;
 
     await refreshDashboardOnSchedule(context, DASH_ID);
 
