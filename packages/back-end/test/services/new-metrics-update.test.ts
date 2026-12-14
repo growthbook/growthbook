@@ -1926,7 +1926,7 @@ describe("starting a new-metrics update's queries", () => {
         supportsWritingTables: true,
         dropUnitsTable: true,
       }),
-      generateTablePath: (name: string, dataset?: string) =>
+      getPipelineTablePath: (name: string, dataset?: string) =>
         `${dataset}.${name}`,
       getExperimentUnitsTableQuery,
       getExperimentFactMetricsQuery,

@@ -434,12 +434,11 @@ export const startExperimentIncrementalRefreshQueries = async (
     : `${INCREMENTAL_UNITS_TABLE_PREFIX}_${experimentId}_${getRandomTableSuffix()}`;
   const unitsTableFullName =
     persistedUnitsTableFullName ??
-    (integration.generateTablePath &&
-      integration.generateTablePath(
+    (integration.getPipelineTablePath &&
+      integration.getPipelineTablePath(
         unitsTableName,
         settings.pipelineSettings?.writeDataset,
         settings.pipelineSettings?.writeDatabase,
-        true,
       ));
   if (!unitsTableFullName) {
     throw new Error(
@@ -448,12 +447,11 @@ export const startExperimentIncrementalRefreshQueries = async (
   }
 
   const unitsTempTableFullName =
-    integration.generateTablePath &&
-    integration.generateTablePath(
+    integration.getPipelineTablePath &&
+    integration.getPipelineTablePath(
       `${INCREMENTAL_UNITS_TABLE_PREFIX}_${experimentId}_temp_${getRandomTableSuffix()}`,
       settings.pipelineSettings?.writeDataset,
       settings.pipelineSettings?.writeDatabase,
-      true,
     );
   if (!unitsTempTableFullName) {
     throw new Error(
@@ -832,12 +830,11 @@ export const startExperimentIncrementalRefreshQueries = async (
 
     const metricSourceTableFullName: string | undefined =
       existingSource?.tableFullName ??
-      (integration.generateTablePath &&
-        integration.generateTablePath(
+      (integration.getPipelineTablePath &&
+        integration.getPipelineTablePath(
           `${INCREMENTAL_METRICS_TABLE_PREFIX}_${experimentId}_${group.groupId}`,
           settings.pipelineSettings?.writeDataset,
           settings.pipelineSettings?.writeDatabase,
-          true,
         ));
 
     if (!metricSourceTableFullName) {
@@ -935,12 +932,11 @@ export const startExperimentIncrementalRefreshQueries = async (
     // RA-eligible subset below so non-RA metrics don't bloat the schema.
     const metricSourceCovariateTableFullName: string | undefined =
       existingCovariateSource?.tableFullName ??
-      (integration.generateTablePath &&
-        integration.generateTablePath(
+      (integration.getPipelineTablePath &&
+        integration.getPipelineTablePath(
           `${INCREMENTAL_METRICS_TABLE_PREFIX}_${experimentId}_${group.groupId}_covariate`,
           settings.pipelineSettings?.writeDataset,
           settings.pipelineSettings?.writeDatabase,
-          true,
         ));
     if (!metricSourceCovariateTableFullName) {
       throw new Error(

@@ -335,7 +335,7 @@ describe("AggregatedFactTableQueryRunner scan window", () => {
     const integration = {
       datasource: { id: "test-ds", type: "bigquery", settings: {} },
       context: { org: { id: "test-org" } },
-      generateTablePath: () => "`proj.ds.gb_aggregated_ft_1_user_id`",
+      getPipelineTablePath: () => "`proj.ds.gb_aggregated_ft_1_user_id`",
       getDropAggregatedFactTableQuery: () => "DROP",
       getCreateAggregatedFactTableQuery: () => "CREATE",
       getInsertAggregatedFactTableDataQuery,

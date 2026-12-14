@@ -277,7 +277,7 @@ function fakeIntegration(maxColumns: number): {
       },
     },
     getSourceProperties: () => ({ maxColumns }),
-    generateTablePath: (name: string, dataset?: string, database?: string) =>
+    getPipelineTablePath: (name: string, dataset?: string, database?: string) =>
       `${database}.${dataset}.${name}`,
   };
   const integration = new Proxy(base, {

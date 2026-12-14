@@ -1435,7 +1435,7 @@ export default abstract class SqlIntegration
     schema?: string,
     database?: string,
     queryRequiresSchema = false,
-    mode: "raw" | "preview" | "metadata" = "raw",
+    mode: "raw" | "quoted" | "metadata" = "raw",
   ) {
     const dialect = mode === "raw" ? null : this.getSqlDialect();
     const renderName = (name: string) =>
@@ -1465,10 +1465,32 @@ export default abstract class SqlIntegration
       path += renderName(schema) + ".";
     }
 
-    path += mode === "preview" ? renderName(tableNameOrPath) : tableNameOrPath;
+    path += mode === "quoted" ? renderName(tableNameOrPath) : tableNameOrPath;
     return this.escapePathCharacter
       ? `${this.escapePathCharacter}${path}${this.escapePathCharacter}`
       : path;
+  }
+
+  protected configuredIdentifier(name: string): string {
+    const quote = this.getSqlDialect().identifierQuote;
+    if (name.length >= 2 && name.startsWith(quote) && name.endsWith(quote)) {
+      return name
+        .slice(1, -1)
+        .split(quote + quote)
+        .join(quote);
+    }
+    return name;
+  }
+
+  getPipelineTablePath(tableName: string, schema?: string, database?: string) {
+    const catalog = database || this.getDefaultDatabase();
+    return this.generateTablePath(
+      this.configuredIdentifier(tableName),
+      schema && this.configuredIdentifier(schema),
+      catalog && this.configuredIdentifier(catalog),
+      true,
+      "quoted",
+    );
   }
 
   getPreviewTablePath(tableName: string, schema: string, database: string) {
@@ -1477,7 +1499,7 @@ export default abstract class SqlIntegration
       schema,
       database,
       !!schema,
-      "preview",
+      "quoted",
     );
   }
 

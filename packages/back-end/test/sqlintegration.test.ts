@@ -31,6 +31,8 @@ import { getInformationSchemaColumns } from "back-end/src/services/informationSc
 import Snowflake from "back-end/src/integrations/Snowflake";
 import BigQuery from "back-end/src/integrations/BigQuery";
 import ClickHouse from "back-end/src/integrations/ClickHouse";
+import Databricks from "back-end/src/integrations/Databricks";
+import Presto from "back-end/src/integrations/Presto";
 import { addCaseWhenTimeFilter } from "back-end/src/integrations/sql/clauses/add-case-when-time-filter";
 import { getAggregateMetricColumnLegacyMetrics } from "back-end/src/integrations/sql/columns/aggregate-metric-column-legacy-metrics";
 import { getMaxHoursToConvert } from "back-end/src/integrations/sql/dates/max-hours-to-convert";
@@ -3655,6 +3657,40 @@ describe("getTableData", () => {
   });
 });
 
+describe("pipeline table paths", () => {
+  it("quotes configured destinations while preserving Snowflake folding", () => {
+    const sf = new Snowflake(createMockContext(), warehouse("snowflake"));
+    sf.params.database = "analytics";
+    expect(sf.getPipelineTablePath("gb_units", "work", "")).toBe(
+      '"ANALYTICS"."WORK"."GB_UNITS"',
+    );
+    expect(sf.getPipelineTablePath("gb_units", '"Sales.EU"', 'a"b')).toBe(
+      '"a""b"."Sales.EU"."GB_UNITS"',
+    );
+  });
+
+  it("keeps each destination name inside its dialect's quotes", () => {
+    const presto = new Presto(createMockContext(), warehouse("presto"));
+    const db = new Databricks(createMockContext(), warehouse("databricks"));
+    expect(presto.getPipelineTablePath("gb_units", 'a";b', "sales.eu")).toBe(
+      '"sales.eu"."a"";b"."gb_units"',
+    );
+    expect(db.getPipelineTablePath("gb_units", "a`b", "sales.eu")).toBe(
+      "`sales.eu`.`a``b`.`gb_units`",
+    );
+  });
+
+  it("validates BigQuery names inside the single path wrapper", () => {
+    const bq = new BigQuery(createMockContext(), warehouse("bigquery"));
+    expect(bq.getPipelineTablePath("gb_units", "work", "my-project")).toBe(
+      "`my-project.work.gb_units`",
+    );
+    expect(() =>
+      bq.getPipelineTablePath("gb_units", "a`b", "my-project"),
+    ).toThrow();
+  });
+});
+
 describe("getPreviewTablePath", () => {
   class SnowflakeWithDefault extends Snowflake {
     getDefaultDatabase() {
@@ -3700,6 +3736,28 @@ describe("getPreviewTablePath", () => {
     );
   });
 
+  it.each([
+    ["analytics", "ANALYTICS"],
+    ["Sales$Data", "SALES$DATA"],
+    ['"SalesData"', "SalesData"],
+    ['"Sales""Data"', 'Sales""Data'],
+  ])(
+    "resolves configured Snowflake schema %s without folding discovered names",
+    (schema, expected) => {
+      const configured = new Snowflake(
+        createMockContext(),
+        warehouse("snowflake"),
+      );
+      configured.params.schema = schema;
+      expect(configured.getPreviewTablePath("events", "", "db")).toBe(
+        `"db"."${expected}"."events"`,
+      );
+      expect(configured.getPreviewTablePath("events", "sales", "db")).toBe(
+        '"db"."sales"."events"',
+      );
+    },
+  );
+
   it("uses the configured Snowflake schema only when the request omits it", () => {
     const configured = new SnowflakeWithDefault(
       createMockContext(),
@@ -3707,7 +3765,7 @@ describe("getPreviewTablePath", () => {
     );
     configured.params.schema = "Sales.EU";
     expect(configured.getPreviewTablePath("t", "", "")).toBe(
-      'DEFAULT_DB."Sales.EU"."t"',
+      '"DEFAULT_DB"."Sales.EU"."t"',
     );
     expect(configured.getPreviewTablePath("t", "OTHER", "DB")).toBe(
       '"DB"."OTHER"."t"',
