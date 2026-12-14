@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Flex } from "@radix-ui/themes";
 import { PiInfo } from "react-icons/pi";
+import { docUrl } from "@/components/DocLink";
 import Button from "./Button";
 import Checkbox from "./Checkbox";
 import Link from "./Link";
@@ -43,9 +44,7 @@ export default function TooltipStories() {
           }
         />
         <Tooltip content="Opens the docs">
-          <Link href="https://docs.growthbook.io">
-            A link, which a tap follows instead
-          </Link>
+          <Link href={docUrl("home")}>A link, which a tap follows instead</Link>
         </Tooltip>
       </Flex>
     </Flex>
