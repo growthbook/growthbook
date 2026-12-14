@@ -19,10 +19,10 @@ type UpdateSingleDashJob = Job<{
 
 export default async function (agenda: Agenda) {
   agenda.define(QUEUE_DASHBOARD_UPDATES, async () => {
-    const dashboards = await DashboardModel.getDashboardsToUpdate();
-
-    for (let i = 0; i < dashboards.length; i++) {
-      await queueDashboardUpdate(dashboards[i].organization, dashboards[i].id);
+    for await (const dashboards of DashboardModel.getDashboardsToUpdate()) {
+      for (const { organization, id } of dashboards) {
+        await queueDashboardUpdate(organization, id);
+      }
     }
   });
 

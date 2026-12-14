@@ -314,42 +314,38 @@ export class DashboardModel extends BaseClass {
     return dashboard ?? null;
   }
 
-  public static async getDashboardsToUpdate(): Promise<
-    Array<{
-      id: string;
-      organization: string;
-    }>
-  > {
-    const dashboards = await getCollection(COLLECTION_NAME)
-      .find({
-        isDeleted: false,
-        isDefault: false,
-        enableAutoUpdates: true,
-        experimentId: null,
-        // A draft is unpublished work, refreshed by hand.
-        isDraft: { $ne: true },
-        $or: [
-          {
-            nextUpdate: {
-              $exists: true,
-              $lte: new Date(),
-            },
-          },
-          {
-            nextUpdate: {
-              $exists: false,
-            },
-          },
-        ],
-      })
-      .project({
-        id: true,
-        organization: true,
-      })
-      .limit(100)
-      .sort({ nextUpdate: 1 })
-      .toArray();
-    return dashboards.map(({ id, organization }) => ({ id, organization }));
+  // Every dashboard due a refresh, a page at a time. Paged by _id because a
+  // dashboard stays due until its refresh lands, so a fixed first page would
+  // keep returning the same ones and never reach the rest.
+  public static async *getDashboardsToUpdate(
+    pageSize = 100,
+  ): AsyncGenerator<Array<{ id: string; organization: string }>> {
+    const now = new Date();
+    let after: unknown = null;
+    for (;;) {
+      const page = await getCollection(COLLECTION_NAME)
+        .find({
+          isDeleted: false,
+          isDefault: false,
+          enableAutoUpdates: true,
+          experimentId: null,
+          // A draft is unpublished work, refreshed by hand.
+          isDraft: { $ne: true },
+          $or: [
+            { nextUpdate: { $exists: true, $lte: now } },
+            { nextUpdate: { $exists: false } },
+          ],
+          ...(after === null ? {} : { _id: { $gt: after } }),
+        })
+        .project({ id: true, organization: true })
+        .sort({ _id: 1 })
+        .limit(pageSize)
+        .toArray();
+      if (!page.length) return;
+      yield page.map(({ id, organization }) => ({ id, organization }));
+      if (page.length < pageSize) return;
+      after = page[page.length - 1]._id;
+    }
   }
 
   protected canCreate(doc: DashboardInterface): boolean {

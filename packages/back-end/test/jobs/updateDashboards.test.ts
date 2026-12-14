@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import type { OrganizationInterface } from "shared/types/organization";
 import { getContextForAgendaJobByOrgObject } from "back-end/src/services/organizations";
+import { DashboardModel } from "back-end/src/enterprise/models/DashboardModel";
 import { refreshDashboardOnSchedule } from "back-end/src/jobs/updateDashboards";
 import { setupApp } from "../api/api.setup";
 
@@ -88,5 +89,25 @@ describe("scheduled dashboard refresh", () => {
     const saved = await dashboards().findOne({ id: DASH_ID });
     expect(saved?.enableAutoUpdates).toBe(false);
     expect(saved?.lastUpdated).toBeUndefined();
+  });
+
+  it("finds every due dashboard, however many are waiting", async () => {
+    await dashboards().insertMany(
+      Array.from({ length: 5 }, (_, i) => dueDashboard(`dash_due_${i}`)),
+    );
+    await dashboards().insertOne(
+      dueDashboard("dash_not_due", {
+        nextUpdate: new Date(Date.now() + 60 * 60 * 1000),
+      }),
+    );
+
+    const found: string[] = [];
+    for await (const page of DashboardModel.getDashboardsToUpdate(2)) {
+      found.push(...page.map((d) => d.id));
+    }
+
+    expect(found.sort()).toEqual(
+      Array.from({ length: 5 }, (_, i) => `dash_due_${i}`),
+    );
   });
 });
