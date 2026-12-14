@@ -383,7 +383,10 @@ const AnalysisForm: FC<{
     setExposureQueryId,
     setIdentifierType: setExposureQueryIdentifierType,
     autoRepair: false,
-    keepCurrentSelection: true,
+    savedSelection: {
+      datasource: experiment.datasource,
+      exposureQueryId: experiment.exposureQueryId,
+    },
   });
 
   const type = form.watch("type");

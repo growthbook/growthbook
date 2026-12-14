@@ -80,8 +80,12 @@ export default function AnalysisSettings({
     (e) => e.id === experiment.exposureQueryId,
   );
   const assignmentQueryUnavailable = isExposureQueryUnavailable(
-    datasource?.settings,
+    datasource,
     experiment.exposureQueryId,
+    {
+      datasource: experiment.datasource,
+      exposureQueryId: experiment.exposureQueryId,
+    },
   );
   const identifierType = resolveAnalysisIdentifierType(
     assignmentQuery,

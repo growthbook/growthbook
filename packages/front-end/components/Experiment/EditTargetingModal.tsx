@@ -161,8 +161,12 @@ export default function EditTargetingModal({
           exposureQueryId: experiment.exposureQueryId ?? "",
           identifierType: experiment.exposureQueryIdentifierType ?? "",
           unavailable: isExposureQueryUnavailable(
-            datasource.settings,
+            datasource,
             experiment.exposureQueryId,
+            {
+              datasource: experiment.datasource,
+              exposureQueryId: experiment.exposureQueryId,
+            },
           ),
         })
       : null;

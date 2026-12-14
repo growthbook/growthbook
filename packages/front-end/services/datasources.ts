@@ -1273,19 +1273,36 @@ export function getExposureQuery(
 export const UNAVAILABLE_ASSIGNMENT_QUERY_LABEL =
   "Unavailable assignment query";
 
+/** The Data Source and assignment query a record was saved with. */
+export type SavedAssignmentSelection = {
+  datasource: string | undefined;
+  exposureQueryId: string | undefined;
+};
+
 /**
  * A saved query missing from the Data Source the user is shown: hidden by
  * its Projects, or deleted. Its id is kept, since the user can't see its SQL
- * and shouldn't clear it by saving other settings.
+ * and shouldn't clear it by saving other settings. Only the saved query on
+ * the saved Data Source counts: an id left over from another Data Source is
+ * just invalid, and the user must choose a query.
  */
 export function isExposureQueryUnavailable(
-  settings: DataSourceSettings | undefined,
+  datasource:
+    | Pick<DataSourceInterfaceWithParams, "id" | "settings">
+    | null
+    | undefined,
   exposureQueryId: string | undefined,
+  saved: SavedAssignmentSelection | null | undefined,
 ): boolean {
   return (
-    !!settings &&
+    !!datasource &&
     !!exposureQueryId &&
-    !(settings.queries?.exposure ?? []).some((q) => q.id === exposureQueryId)
+    !!saved &&
+    datasource.id === saved.datasource &&
+    exposureQueryId === saved.exposureQueryId &&
+    !(datasource.settings?.queries?.exposure ?? []).some(
+      (q) => q.id === exposureQueryId,
+    )
   );
 }
 

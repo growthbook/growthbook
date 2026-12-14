@@ -208,7 +208,10 @@ export default function ConfigureReport({
     setExposureQueryId,
     setIdentifierType: setExposureQueryIdentifierType,
     autoRepair: false,
-    keepCurrentSelection: true,
+    savedSelection: {
+      datasource: report.experimentAnalysisSettings?.datasource,
+      exposureQueryId: report.experimentAnalysisSettings?.exposureQueryId,
+    },
   });
 
   const hasRegressionAdjustmentFeature = hasCommercialFeature(

@@ -1080,17 +1080,26 @@ describe("saved assignment queries the user can't see", () => {
       ],
     },
   };
+  const datasource = { id: "ds_a", settings };
+  const saved = (exposureQueryId: string) => ({
+    datasource: "ds_a",
+    exposureQueryId,
+  });
 
   it("keeps a saved id that isn't in the visible list", () => {
     expect(getSavedExposureQueryId(settings, "hidden", "user_id")).toBe(
       "hidden",
     );
-    expect(isExposureQueryUnavailable(settings, "hidden")).toBe(true);
+    expect(
+      isExposureQueryUnavailable(datasource, "hidden", saved("hidden")),
+    ).toBe(true);
   });
 
   it("keeps a visible saved id", () => {
     expect(getSavedExposureQueryId(settings, "anon", "user_id")).toBe("anon");
-    expect(isExposureQueryUnavailable(settings, "anon")).toBe(false);
+    expect(isExposureQueryUnavailable(datasource, "anon", saved("anon"))).toBe(
+      false,
+    );
   });
 
   it("matches a legacy record without an id on its identifier", () => {
@@ -1101,8 +1110,26 @@ describe("saved assignment queries the user can't see", () => {
   });
 
   it("isn't unavailable without an id or before the Data Source loads", () => {
-    expect(isExposureQueryUnavailable(settings, "")).toBe(false);
-    expect(isExposureQueryUnavailable(undefined, "hidden")).toBe(false);
+    expect(isExposureQueryUnavailable(datasource, "", saved(""))).toBe(false);
+    expect(
+      isExposureQueryUnavailable(undefined, "hidden", saved("hidden")),
+    ).toBe(false);
+  });
+
+  it("isn't unavailable for an id left from another Data Source", () => {
+    // Switched from ds_b, whose saved query stayed selected
+    expect(
+      isExposureQueryUnavailable(datasource, "hidden", {
+        datasource: "ds_b",
+        exposureQueryId: "hidden",
+      }),
+    ).toBe(false);
+    // Back on the saved Data Source with another one's query
+    expect(
+      isExposureQueryUnavailable(datasource, "ds_b_query", saved("hidden")),
+    ).toBe(false);
+    // Nothing saved: a new record
+    expect(isExposureQueryUnavailable(datasource, "hidden", null)).toBe(false);
   });
 });
 

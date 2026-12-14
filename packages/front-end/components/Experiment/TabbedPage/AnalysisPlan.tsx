@@ -548,8 +548,12 @@ export default function AnalysisPlan({
         exposureQueryId,
         identifierType,
         unavailable: isExposureQueryUnavailable(
-          selectedDatasource?.settings,
+          selectedDatasource,
           exposureQueryId,
+          {
+            datasource: experiment.datasource,
+            exposureQueryId: experiment.exposureQueryId,
+          },
         ),
       }),
     [
@@ -558,7 +562,9 @@ export default function AnalysisPlan({
       hashAttributeIdentifierTypeMap,
       exposureQueryId,
       identifierType,
-      selectedDatasource?.settings,
+      selectedDatasource,
+      experiment.datasource,
+      experiment.exposureQueryId,
     ],
   );
   // Before it runs, an empty selection fills in and a new assignment attribute
@@ -931,7 +937,7 @@ function DataSourceModal({
     setIdentifierType,
     // A new source starts from its defaults; the saved one shows as it is.
     autoRepair: !sameSource,
-    keepCurrentSelection: sameSource,
+    savedSelection: sameSource ? value : null,
   });
   const resolution = resolveSelection(
     selected,

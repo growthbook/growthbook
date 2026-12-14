@@ -217,7 +217,10 @@ export default function ConfigureLegacyReport({
     setExposureQueryId,
     setIdentifierType: setExposureQueryIdentifierType,
     autoRepair: false,
-    keepCurrentSelection: true,
+    savedSelection: {
+      datasource: report.args.datasource,
+      exposureQueryId: report.args.exposureQueryId,
+    },
   });
 
   const save = form.handleSubmit(async (value) => {

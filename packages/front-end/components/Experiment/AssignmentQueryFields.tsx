@@ -21,6 +21,7 @@ import {
   getIdentifierTypeForHashAttribute,
   isExposureQueryUnavailable,
   isIdentifierUndeclared,
+  SavedAssignmentSelection,
   UNAVAILABLE_ASSIGNMENT_QUERY_LABEL,
 } from "@/services/datasources";
 import SelectField, {
@@ -65,7 +66,7 @@ export function useAssignmentQuerySelection({
   setExposureQueryId,
   setIdentifierType,
   autoRepair = true,
-  keepCurrentSelection = false,
+  savedSelection = null,
   copiedIdentifierType,
   useHashAttribute = true,
 }: {
@@ -83,8 +84,12 @@ export function useAssignmentQuerySelection({
    * must not have saved settings rewritten on load.
    */
   autoRepair?: boolean;
-  /** Keep a drifted selection listed so existing records show what they use. */
-  keepCurrentSelection?: boolean;
+  /**
+   * An existing record's saved selection. Keeps a drifted selection listed so
+   * the record shows what it uses, and lets its saved query stay while the
+   * user can't see it, as long as the saved Data Source is still selected.
+   */
+  savedSelection?: SavedAssignmentSelection | null;
   /**
    * Group and follow the hash attribute. Off when that control isn't shown,
    * so the list isn't split into "Matches hash attribute".
@@ -97,6 +102,7 @@ export function useAssignmentQuerySelection({
    */
   copiedIdentifierType?: string;
 }): Selection {
+  const keepCurrentSelection = !!savedSelection;
   const keptQueryId = keepCurrentSelection ? exposureQueryId : undefined;
   const scopedQueries = useMemo(
     () =>
@@ -115,8 +121,9 @@ export function useAssignmentQuerySelection({
     identifierType,
   );
   const unavailable = isExposureQueryUnavailable(
-    datasource?.settings,
+    datasource,
     keptQueryId,
+    savedSelection,
   );
   const exposureQueries = useMemo(
     () =>
