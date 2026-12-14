@@ -236,7 +236,7 @@ function trailingSemicolonIndex(
     } else if (
       rules ? lineCommentLength(sql, i, rules) : sql.startsWith("--", i)
     ) {
-      i += 2;
+      i += rules ? lineCommentLength(sql, i, rules) : 2;
       while (i < sql.length && sql[i] !== "\n" && sql[i] !== "\r") i++;
     } else if (ch === "/" && sql[i + 1] === "*" && !noMoreBlockCommentEnds) {
       const end = sql.indexOf("*/", i + 2);
@@ -337,7 +337,11 @@ const DML_DDL_DENY_LIST =
 // Snowflake, Trino, BigQuery, hstore) and `MERGE JOIN` is a T-SQL hint. No
 // statement form looks like either.
 const KEYWORD_AS_FUNCTION_OR_HINT =
-  /^(?:(?:INSERT|TRUNCATE|MERGE|DELETE)\s*\(|MERGE\s+(?:JOIN|UNION)\b)/i;
+  /(?:(?:INSERT|TRUNCATE|MERGE|DELETE)\s*\(|MERGE\s+(?:JOIN|UNION)\b)/iy;
+
+// A number runs straight into the next word on some engines: `1FROM t`
+const NUMBER_BEFORE_WORD =
+  /(?<![\w$])((?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)(?=[A-Za-z_])/gi;
 
 // `SHOW CREATE TABLE t` prints a definition
 const SHOW_CREATE = /^\s*SHOW\s+CREATE$/i;
@@ -367,7 +371,7 @@ const DOLLAR_QUOTE_OPENER =
   /(?<![\w$\u0080-\uffff])\$(?:[A-Za-z_\u0080-\uffff][\w\u0080-\uffff]*)?\$/;
 
 const DIALECT_ESCAPE_HATCHES =
-  /\b(INTO\s+OUTFILE|INTO\s+DUMPFILE|COPY\s+.{1,200}\s+TO|EXECUTE\s+IMMEDIATE)\b/i;
+  /\b(INTO\s+OUTFILE|INTO\s+DUMPFILE|COPY\s.{0,200}?\sTO|EXECUTE\s+IMMEDIATE)\b/i;
 
 // Functions that read or write files, open a network connection, run SQL
 // passed as a string, or change server state.
@@ -383,7 +387,7 @@ const DENIED_FUNCTIONS = new RegExp(
       "pg_logical_slot_\\w+|pg_create_\\w+|pg_drop_replication_slot",
       "pg_replication_\\w+|pg_switch_wal|pg_switch_xlog|pg_promote",
       "pg_rotate_logfile|pg_wal_replay_\\w+|pg_backup_\\w+|pg_start_backup",
-      "pg_stop_backup",
+      "pg_stop_backup|ts_stat",
       // MySQL
       "LOAD_FILE|sleep|sleepEachRow|benchmark|get_lock|sys_exec|sys_eval",
       // ClickHouse table functions
@@ -396,8 +400,8 @@ const DENIED_FUNCTIONS = new RegExp(
       "OPENROWSET|OPENQUERY|OPENDATASOURCE|fn_get_audit_file|fn_dblog",
       "fn_xe_file_target_read_file|fn_trace_gettable|fn_dump_dblog",
       // Snowflake system functions that change something or wait
-      "SYSTEM\\$(?:WAIT|CANCEL|ABORT|GENERATE|SET|UNSET|ENABLE|DISABLE|TASK" +
-        "|USER_TASK|PIPE_FORCE|SEND|GLOBAL_ACCOUNT_SET|MIGRATE|START|STOP" +
+      "SYSTEM\\$(?:WAIT|CANCEL|ABORT|GENERATE|SET|UNSET|ENABLE|DISABLE" +
+        "|TASK_DEPENDENTS_ENABLE|USER_TASK_CANCEL|PIPE_FORCE|SEND|GLOBAL_ACCOUNT_SET|MIGRATE|START|STOP" +
         "|TRIGGER|REVOKE|AUTHORIZE|DEPROVISION|PROVISION|COMMIT|FINISH" +
         "|INITIATE|BLOCK|UNBLOCK|DROP|ADD|REMOVE|REGISTER|LINK|UNLINK" +
         "|CONVERT|CREATE|DELETE|PURGE|RESUME|SUSPEND)\\w*",
@@ -412,10 +416,10 @@ const DENIED_FUNCTIONS = new RegExp(
 
 // Spark and Hive `TRANSFORM (...) USING 'script'`, also spelled MAP and REDUCE
 const SCRIPT_TRANSFORM_KEYWORD = /\b(?:TRANSFORM|MAP|REDUCE)\b/i;
-const USING_STRING = /\bUSING\s*['"]/i;
+const USING_STRING = /\bUSING\s*R?['"]/i;
 
 const LOCKING_CLAUSE =
-  /\bFOR\s+(?:NO\s+KEY\s+|KEY\s+)?SHARE\b|\bLOCK\s+IN\s+SHARE\s+MODE\b/i;
+  /\bFOR\s+(?:NO\s+KEY\s+|KEY\s+)?SHARE\b(?!\s+IN\b)|\bLOCK\s+IN\s+SHARE\s+MODE\b/i;
 
 // Spark reads a file named as a table: json.`/path/to/file`. A Delta table
 // named by its path is a table.
@@ -448,7 +452,7 @@ function callsFunctionNamedByString(sql: string): boolean {
 // `RECEIVE` isn't reserved, so only its statement form counts, not a column
 // named `receive`.
 const TSQL_BATCH_STATEMENTS =
-  /\b(?:(BACKUP|RESTORE|SHUTDOWN|KILL|DBCC|DENY|WAITFOR|BULK|RECONFIGURE|(?:DISABLE|ENABLE)\s+TRIGGER|USE(?!\s+(?:HINT|PLAN)\b)|SET|BEGIN|SAVE|COMMIT|ROLLBACK|SETUSER|REVERT|CHECKPOINT|DECLARE|OPEN|DEALLOCATE|WRITETEXT|UPDATETEXT|(?:SEND\s+ON|END|MOVE|GET)\s+CONVERSATION)\b|RECEIVE\s+(?:TOP\b|[*@]|\w+\s*[,=]|\w+\s+FROM\b))/i;
+  /\b(?:(BACKUP|RESTORE|SHUTDOWN|KILL|DBCC|DENY|WAITFOR|BULK|RECONFIGURE|(?:DISABLE|ENABLE)\s+TRIGGER|USE(?!\s+(?:HINT|PLAN)\b)|SET|BEGIN|SAVE|COMMIT|ROLLBACK|SETUSER|REVERT|CHECKPOINT|DECLARE|OPEN|DEALLOCATE|WRITETEXT|UPDATETEXT|(?:SEND\s+ON|END|MOVE|GET)\s+CONVERSATION)\b|RECEIVE\s+(?:TOP\b|[*@]|\w+\s*[,=]|\w+\s+FROM\b))/gi;
 
 // Postgres `U&"d\0061ta"`: an identifier whose name is written in escapes
 const UNICODE_ESCAPED_IDENTIFIER = /(?<![\w$])U&"/i;
@@ -483,14 +487,18 @@ export function assertSafeReadOnlySQL(
   }
 
   const {
-    strippedSql,
-    sqlWithIdentifiers,
     executableComment,
     nestedComment,
     escapedIdentifier,
-    separatorInComment,
+    ambiguousLineComment,
     parseError,
+    ...stripped
   } = stripCommentsAndStrings(sql, rules);
+  const strippedSql = stripped.strippedSql.replace(NUMBER_BEFORE_WORD, "$1 ");
+  const sqlWithIdentifiers = stripped.sqlWithIdentifiers.replace(
+    NUMBER_BEFORE_WORD,
+    "$1 ",
+  );
 
   // Looking at the stripped SQL leaves a `$$` inside a string or comment
   // alone.
@@ -518,9 +526,9 @@ export function assertSafeReadOnlySQL(
     throw new Error("Backslash escapes in quoted names are not allowed");
   }
 
-  if (separatorInComment) {
+  if (ambiguousLineComment) {
     throw new Error(
-      "Unicode line separators are not allowed in a line comment",
+      "A line comment can't end with a backslash or hold a bare carriage return or a Unicode line separator",
     );
   }
 
@@ -565,9 +573,10 @@ export function assertSafeReadOnlySQL(
       `Reading a file by its path is not allowed. ${OUTSIDE_DATA_HINT}`,
     );
   }
+  const scriptKeyword = strippedSql.search(SCRIPT_TRANSFORM_KEYWORD);
   if (
-    USING_STRING.test(strippedSql) &&
-    SCRIPT_TRANSFORM_KEYWORD.test(strippedSql)
+    scriptKeyword !== -1 &&
+    USING_STRING.test(strippedSql.slice(scriptKeyword))
   ) {
     throw new Error("TRANSFORM ... USING a script is not allowed");
   }
@@ -580,8 +589,9 @@ export function assertSafeReadOnlySQL(
   for (const match of strippedSql.matchAll(DML_DDL_DENY_LIST)) {
     const at = match.index ?? 0;
     const keyword = match[0].toUpperCase();
+    KEYWORD_AS_FUNCTION_OR_HINT.lastIndex = at;
     if (
-      KEYWORD_AS_FUNCTION_OR_HINT.test(strippedSql.slice(at, at + 64)) ||
+      KEYWORD_AS_FUNCTION_OR_HINT.test(strippedSql) ||
       isFieldName(strippedSql, at, rules) ||
       (keyword === "CREATE" && SHOW_CREATE.test(strippedSql.slice(0, at + 6)))
     ) {
@@ -593,9 +603,9 @@ export function assertSafeReadOnlySQL(
   }
 
   if (rules.bracketIdentifiers) {
-    const batchMatch = strippedSql.match(TSQL_BATCH_STATEMENTS);
-    if (batchMatch) {
-      throw new Error(`Disallowed keyword: ${batchMatch[0].toUpperCase()}`);
+    for (const match of strippedSql.matchAll(TSQL_BATCH_STATEMENTS)) {
+      if (isFieldName(strippedSql, match.index ?? 0, rules)) continue;
+      throw new Error(`Disallowed keyword: ${match[0].toUpperCase()}`);
     }
   }
 
@@ -789,7 +799,7 @@ function stripCommentsAndStrings(
   executableComment: boolean;
   nestedComment: boolean;
   escapedIdentifier: boolean;
-  separatorInComment: boolean;
+  ambiguousLineComment: boolean;
   parseError: boolean;
 } {
   const n = sql.length;
@@ -797,7 +807,7 @@ function stripCommentsAndStrings(
   let sqlWithIdentifiers = "";
   let executableComment = false;
   let escapedIdentifier = false;
-  let separatorInComment = false;
+  let ambiguousLineComment = false;
   let nestedComment = false;
   let parseError = false;
   const keep = (text: string) => {
@@ -832,7 +842,7 @@ function stripCommentsAndStrings(
           char !== "'" && /^[\w$]+$/.test(name)
             ? ` ${name} `
             : char +
-              (char === "`" && name.includes("/") ? "/" : "") +
+              (char === "`" && /[/.]/.test(name) ? "/" : "") +
               sql[quoteEnd];
       }
       i = quoteEnd + 1;
@@ -841,13 +851,18 @@ function stripCommentsAndStrings(
       // `INTO/**/t` must still read as `INTO t`, not `INTOt`.
       keep(" ");
       i += lineCommentLength(sql, i, rules);
-      // Formatters and engines disagree on whether a Unicode line separator
-      // ends the comment
+      // Formatters and engines disagree on whether a Unicode line separator,
+      // a bare `\r` or a `\` before the line break ends the comment
       while (i < n && sql[i] !== "\n" && sql[i] !== "\r") {
         if (sql[i] === "\u2028" || sql[i] === "\u2029")
-          separatorInComment = true;
+          ambiguousLineComment = true;
         i++;
       }
+      if (
+        (sql[i] === "\r" && sql[i + 1] !== "\n") ||
+        (sql[i] === "\n" && sql[i - 1] === "\\")
+      )
+        ambiguousLineComment = true;
       i++; // Skip the line break that ends the comment
     } else if (char === "/" && nextChar === "*") {
       keep(" ");
@@ -876,7 +891,7 @@ function stripCommentsAndStrings(
     executableComment,
     nestedComment,
     escapedIdentifier,
-    separatorInComment,
+    ambiguousLineComment,
     parseError,
   };
 }

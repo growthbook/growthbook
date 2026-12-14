@@ -787,8 +787,15 @@ describe("isMultiStatementSQL — each warehouse's comments and quoted names", (
   it.each([
     ["SELECT 1; # note", MYSQL],
     ["SELECT 1; // note", SNOWFLAKE],
+    ["SELECT 1; #\n-- note", MYSQL],
   ])("limits %s as one statement", (sql, rules) => {
     expect(ensureLimit(sql, 10, rules)).toBe("SELECT 1\nLIMIT 10");
+  });
+
+  it("keeps a statement that follows an empty comment line", () => {
+    expect(stripTrailingSemicolon("SELECT 1;\n#\nSELECT 2", MYSQL)).toBe(
+      "SELECT 1;\n#\nSELECT 2",
+    );
   });
 });
 
@@ -1454,6 +1461,11 @@ describe("assertSafeReadOnlySQL", () => {
     ["SELECT $tag$a$tag$ AS s", SNOWFLAKE],
     ["SELECT 1 -- note\u2028FROM t", POSTGRES],
     ["SELECT 1 #; SELECT 2", CLICKHOUSE],
+    ["SELECT 1DELETE FROM t", TSQL],
+    ["SELECT 1INTO t2 FROM t", POSTGRES],
+    ["SELECT TRANSFORM (a) USING r'cat' AS (x) FROM t", DATABRICKS],
+    ["SELECT 1 -- a\\\nFROM t", DATABRICKS],
+    ["SELECT 1 -- a\rFROM t", MYSQL],
   ])("rejects %s", (sql, rules) => {
     expect(() => assertSafeReadOnlySQL(sql, rules)).toThrow();
   });
@@ -1484,7 +1496,10 @@ describe("assertSafeReadOnlySQL", () => {
     ],
     ["SELECT HLL_COUNT.MERGE(sketch) AS users FROM `p.d.daily`", BIGQUERY],
     ["SELECT count() FROM cluster('main', db.events)", CLICKHOUSE],
-    ["SELECT CONVERT(name USING 'utf8mb4') FROM t", MYSQL],
+    ["SELECT CONVERT(name USING 'utf8mb4') AS map FROM t", MYSQL],
+    ["SELECT * FROM t PIVOT (SUM(v) FOR share IN ('a', 'b'))", SNOWFLAKE],
+    ["SELECT t.set, t.open FROM t", TSQL],
+    ["SELECT 1e5 AS n, 0x1F AS h, t1.update_count FROM t1", STANDARD],
     ["SELECT * FROM delta.`/mnt/events`", DATABRICKS],
     ["SELECT delete(attrs, 'k') FROM t", POSTGRES],
     ["SELECT a.id FROM a INNER MERGE JOIN b ON a.id = b.id", TSQL],
@@ -1529,6 +1544,13 @@ describe("assertSafeReadOnlySQL", () => {
     ],
   ])("allows the ordinary query %s", (sql, rules) => {
     expect(() => assertSafeReadOnlySQL(sql, rules)).not.toThrow();
+  });
+
+  it("reads a long query in linear time", () => {
+    const sql = `SELECT copy${" ".repeat(20_000)}FROM t`;
+    const start = Date.now();
+    expect(() => assertSafeReadOnlySQL(sql, STANDARD)).not.toThrow();
+    expect(Date.now() - start).toBeLessThan(2_000);
   });
 
   it("takes a longer query when the caller raises the limit", () => {
