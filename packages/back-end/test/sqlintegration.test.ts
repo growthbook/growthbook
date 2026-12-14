@@ -3667,22 +3667,34 @@ describe("getTableData", () => {
     },
   );
 
-  it.each(warehouses)(
-    "%s rejects a single quote or a backslash in any name",
+  async function expectRejectedInAnyName(type: DataSourceType, bad: string) {
+    const { integration, runQuery } = setup(type);
+    await expect(integration.getTableData(bad, "sch", "tbl")).rejects.toThrow();
+    await expect(integration.getTableData("db", bad, "tbl")).rejects.toThrow();
+    await expect(integration.getTableData("db", "sch", bad)).rejects.toThrow();
+    expect(runQuery).not.toHaveBeenCalled();
+  }
+
+  // These read a backslash inside a string as a backslash.
+  const literalBackslashWarehouses: DataSourceType[] = ["mssql", "presto"];
+
+  it.each(warehouses)("%s rejects a single quote in any name", async (type) => {
+    await expectRejectedInAnyName(type, "a'b");
+  });
+
+  it.each(
+    warehouses.filter(([type]) => !literalBackslashWarehouses.includes(type)),
+  )("%s rejects a backslash in any name", async (type) => {
+    await expectRejectedInAnyName(type, "a\\b");
+    await expectRejectedInAnyName(type, "a\\");
+  });
+
+  it.each(literalBackslashWarehouses)(
+    "%s puts a backslash in a schema into the query as given",
     async (type) => {
-      const { integration, runQuery } = setup(type);
-      for (const bad of ["a'b", "a\\b", "a\\"]) {
-        await expect(
-          integration.getTableData(bad, "sch", "tbl"),
-        ).rejects.toThrow();
-        await expect(
-          integration.getTableData("db", bad, "tbl"),
-        ).rejects.toThrow();
-        await expect(
-          integration.getTableData("db", "sch", bad),
-        ).rejects.toThrow();
-      }
-      expect(runQuery).not.toHaveBeenCalled();
+      expect(await lookupSql(type, "db", "CORP\\alice", "tbl")).toContain(
+        "table_name = 'tbl' AND table_schema = 'CORP\\alice' AND table_catalog = 'db'",
+      );
     },
   );
 

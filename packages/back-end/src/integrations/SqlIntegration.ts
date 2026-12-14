@@ -637,6 +637,9 @@ export default abstract class SqlIntegration
   // Characters, besides letters, digits and underscores, that this warehouse
   // reads as part of a name written without quotes.
   protected unquotedNameCharacters = "";
+  // True when this warehouse reads a backslash inside a string as a backslash,
+  // whatever its settings.
+  protected backslashIsLiteralInStrings = false;
   columnNamesAreCaseSensitive = false;
 
   ensureMaxLimit(sql: string, limit: number): string {
@@ -1539,14 +1542,17 @@ export default abstract class SqlIntegration
     tableSchema: string,
     tableName: string,
   ): Promise<{ tableData: null | unknown[] }> {
-    // Each name is written into a string. A quote would end that string, and
-    // whether a backslash escapes the next character depends on the warehouse
-    // and its settings.
+    // Each name is written into a string, and a quote would end that string.
+    // On most warehouses a backslash can escape the next character, and
+    // whether it does can depend on settings.
+    const unsafe = this.backslashIsLiteralInStrings ? /'/ : /['\\]/;
     if (
-      [databaseName, tableSchema, tableName].some((name) => /['\\]/.test(name))
+      [databaseName, tableSchema, tableName].some((name) => unsafe.test(name))
     ) {
       throw new Error(
-        "Table, schema, and database names cannot contain a single quote or a backslash",
+        this.backslashIsLiteralInStrings
+          ? "Table, schema, and database names cannot contain a single quote"
+          : "Table, schema, and database names cannot contain a single quote or a backslash",
       );
     }
     const partitionCondition = this.getPartitionColumnCondition();
