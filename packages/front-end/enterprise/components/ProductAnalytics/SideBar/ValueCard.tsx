@@ -226,16 +226,17 @@ export default function ValueCard({
             {isCollapsed ? <PiCaretDown size={14} /> : <PiCaretUp size={14} />}
           </Button>
           {
-            <Button
-              variant="ghost"
-              disabled={dataset.values.length === 1}
-              size="sm"
-              onClick={() => deleteValueFromDataset(index)}
-              aria-label={`Remove ${displayName || "value"}`}
-              title={`Remove ${displayName || "value"}`}
-            >
-              <PiX size={14} />
-            </Button>
+            <Tooltip content={`Remove ${displayName || "value"}`}>
+              <Button
+                variant="ghost"
+                disabled={dataset.values.length === 1}
+                size="sm"
+                onClick={() => deleteValueFromDataset(index)}
+                aria-label={`Remove ${displayName || "value"}`}
+              >
+                <PiX size={14} />
+              </Button>
+            </Tooltip>
           }
         </Flex>
       </Flex>

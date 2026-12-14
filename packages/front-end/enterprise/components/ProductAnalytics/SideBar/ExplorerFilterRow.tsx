@@ -5,6 +5,7 @@ import TruncatedText from "@/ui/TruncatedText";
 import Button from "@/ui/Button";
 import Collapse from "@/ui/Collapse";
 import Switch from "@/ui/Switch";
+import Tooltip from "@/ui/Tooltip";
 import { type FilterColumnSource } from "@/components/FactTables/rowFilterUtils";
 import { RowFilterFields } from "@/components/FactTables/RowFilterFields";
 
@@ -80,30 +81,36 @@ export function ExplorerFilterRow({
             value={!filter.disabled}
             onChange={(v) => onUpdate({ disabled: !v }, true)}
           />
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => onUpdate({ collapsed: !filter.collapsed }, false)}
-            style={{ padding: 2 }}
-            aria-label={filter.collapsed ? "Expand filter" : "Collapse filter"}
-            title={filter.collapsed ? "Expand filter" : "Collapse filter"}
-            aria-expanded={!filter.collapsed}
+          <Tooltip
+            content={filter.collapsed ? "Expand filter" : "Collapse filter"}
           >
-            {filter.collapsed ? (
-              <PiCaretDown size={14} />
-            ) : (
-              <PiCaretUp size={14} />
-            )}
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={onDelete}
-            aria-label="Remove filter"
-            title="Remove filter"
-          >
-            <PiX size={14} />
-          </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => onUpdate({ collapsed: !filter.collapsed }, false)}
+              style={{ padding: 2 }}
+              aria-label={
+                filter.collapsed ? "Expand filter" : "Collapse filter"
+              }
+              aria-expanded={!filter.collapsed}
+            >
+              {filter.collapsed ? (
+                <PiCaretDown size={14} />
+              ) : (
+                <PiCaretUp size={14} />
+              )}
+            </Button>
+          </Tooltip>
+          <Tooltip content="Remove filter">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={onDelete}
+              aria-label="Remove filter"
+            >
+              <PiX size={14} />
+            </Button>
+          </Tooltip>
         </Flex>
       </Flex>
       <Collapse open={!filter.collapsed} duration={100}>

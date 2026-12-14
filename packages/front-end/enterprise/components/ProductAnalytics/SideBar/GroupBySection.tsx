@@ -330,15 +330,16 @@ export default function GroupBySection() {
                 sort={false}
                 forceUndefinedValueToNull
               />
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => handleRemoveDimension(i)}
-                aria-label="Remove group by"
-                title="Remove group by"
-              >
-                <PiX size={14} />
-              </Button>
+              <Tooltip content="Remove group by">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => handleRemoveDimension(i)}
+                  aria-label="Remove group by"
+                >
+                  <PiX size={14} />
+                </Button>
+              </Tooltip>
             </Flex>
 
             <Flex direction="row" gap="2" mt="2">
