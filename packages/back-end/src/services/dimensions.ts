@@ -1089,8 +1089,8 @@ export type DimensionConfigPlan = DimensionChangeChecks & {
 };
 
 // Checks pre-compute flags from the Dimensions list and works out what saving
-// them would store, without writing. Keys are `exp:<column>` for assignment
-// query columns and the id for SQL dimensions.
+// them would store, without writing. Keys are `exp:<column>` for exposure
+// dimensions and the id for SQL dimensions.
 export async function planDimensionConfig(
   context: ReqContext,
   datasource: DataSourceInterface,
@@ -1233,7 +1233,7 @@ export async function planDimensionConfig(
       forbidden = true;
     }
     // Without incremental refresh, only the queries with values pre-compute
-    // a column, so one with no values anywhere would never run
+    // an exposure dimension, so one with no values anywhere would never run
     const incremental = hasIncrementalRefresh(context, datasource);
     changes.forEach((c) => {
       const parsed = parseDimensionId(c.dimension);
@@ -1317,9 +1317,9 @@ function canUpdateExposureQueryById(
 }
 
 // For save paths that write values. Once a Data Source's settings are
-// confirmed, a column that gets its first values is post-stratified if it's
-// pre-computed, and pre-computed if it has no setting yet. Mutates
-// `settings`, which holds the query as updated.
+// confirmed, an exposure dimension that gets its first values is
+// post-stratified if it's pre-computed, and pre-computed if it has no setting
+// yet. Mutates `settings`, which holds the query as updated.
 export function syncDimensionSettingsWithSavedValues({
   context,
   datasource,
@@ -1595,8 +1595,8 @@ export async function planDimensionValues(
           `${column} isn't an exposure dimension of ${query.name}`,
         );
       }
-      // A refresh is saved to every column of its query, so a second run
-      // would replace the first one's values
+      // A refresh is saved to every exposure dimension of its query, so a
+      // second run would replace the first one's values
       if (update.run) {
         const requested = requestedRuns.get(query.id);
         if (requested && requested !== update.run) {
@@ -1926,8 +1926,9 @@ export type DimensionSettingsPlan = DimensionChangeChecks & {
   valuesChanged: boolean;
 };
 
-// Values are applied first, so a request can turn pre-compute on for a column
-// it gives its first values, which needs values without incremental refresh
+// Values are applied first, so a request can turn pre-compute on for an
+// exposure dimension it gives its first values, which needs values without
+// incremental refresh
 export async function planDimensionSettings(
   context: ReqContext,
   datasource: DataSourceInterface,
@@ -1993,9 +1994,10 @@ export async function writeDimensionSettings(
 const pendingDimensionValuesApplies = new Map<string, Promise<void>>();
 
 // Saves a refresh started with applyWhenFinished to its query's Top Values
-// columns. It runs once the refresh has finished, so nothing is left to tell
-// the caller that it couldn't save. Each save writes the whole settings it
-// read, so refreshes finishing together on one Data Source save in turn.
+// exposure dimensions. It runs once the refresh has finished, so nothing is
+// left to tell the caller that it couldn't save. Each save writes the whole
+// settings it read, so refreshes finishing together on one Data Source save in
+// turn.
 export async function applyFinishedDimensionValuesRun(
   context: ReqContext,
   run: DimensionSlicesInterface,

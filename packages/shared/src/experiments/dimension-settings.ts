@@ -240,9 +240,9 @@ export function getColumnsWithValues(
   );
 }
 
-// For save paths that only write values: a column that gets its first values
-// joins the query's post-stratification list if it's pre-computed. A column
-// with no setting yet becomes pre-computed, as it would have before the
+// For save paths that only write values: an exposure dimension that gets its
+// first values joins the query's post-stratification list if it's pre-computed.
+// One with no setting yet becomes pre-computed, as it would have before the
 // settings were explicit; one turned off stays off.
 export function syncExposureDimensionSettingsWithSavedValues({
   settings,
@@ -412,9 +412,9 @@ export function applyDimensionConfigChanges(
       .filter((s) => s.precompute)
       .map((s) => s.dimension),
   );
-  // Derived settings are off for every column without values, which nobody
-  // chose, so only the derived "on" flags are kept when first confirming. A
-  // column with no setting gets pre-computed when it gets values.
+  // Derived settings are off for every exposure dimension without values,
+  // which nobody chose, so only the derived "on" flags are kept when first
+  // confirming. One with no setting gets pre-computed when it gets values.
   const stored = (settings.exposureDimensionSettings ?? []).filter(
     (s) => settings.exposureDimensionSettingsConfirmed || s.precompute,
   );
@@ -425,8 +425,8 @@ export function applyDimensionConfigChanges(
       throw new Error(`Unknown dimension: ${dimension}`);
     }
     const index = stored.findIndex((s) => s.dimension === dimension);
-    // An off flag with nothing stored is still saved, so the column's first
-    // values don't turn it on
+    // An off flag with nothing stored is still saved, so the exposure
+    // dimension's first values don't turn it on
     if (flags.has(dimension) === precompute && (precompute || index !== -1)) {
       continue;
     }
@@ -441,8 +441,8 @@ export function applyDimensionConfigChanges(
         q.postStratificationDimensions = list.filter((d) => d !== dimension);
         return [q.id];
       }
-      // Pre-computed columns are still post-stratified until they can be
-      // chosen apart, so the list follows the flag.
+      // Pre-computed exposure dimensions are still post-stratified until they
+      // can be chosen apart, so the list follows the flag.
       if (list.includes(dimension) || !getColumnsWithValues(q).has(column))
         return [];
       q.postStratificationDimensions = [...list, dimension];

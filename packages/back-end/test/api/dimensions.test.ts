@@ -440,7 +440,7 @@ describe("Data Source dimension settings REST endpoints", () => {
     expect((await precomputeByName())["country"]).toBe(true);
   });
 
-  it("stores settings, and columns not listed keep their derived flags", async () => {
+  it("stores settings, and exposure dimensions not listed keep their derived flags", async () => {
     contextFor("u_admin");
     expect(await precomputeByName()).toEqual({
       country: true,
@@ -661,7 +661,7 @@ describe("Data Source dimension settings REST endpoints", () => {
     ).toEqual(["dimslice_done", "dimslice_other"]);
   });
 
-  it("derives a column's first values before confirming other flags", async () => {
+  it("derives an exposure dimension's first values before confirming other flags", async () => {
     contextFor("u_admin");
 
     const res = await api.post(settingsPath, {
@@ -873,7 +873,7 @@ describe("Data Source dimension settings REST endpoints", () => {
     ]);
   });
 
-  it("warns when incremental refresh runs a pre-computed column as its own query", async () => {
+  it("warns when incremental refresh runs a pre-computed exposure dimension as its own query", async () => {
     contextFor("u_admin");
     await mongoose.connection
       .db!.collection("datasources")

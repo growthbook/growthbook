@@ -248,7 +248,7 @@ describe("deriving dimension settings", () => {
 });
 
 describe("syncExposureDimensionSettingsWithSavedValues", () => {
-  it("post-stratifies first values without overriding a column turned off", () => {
+  it("post-stratifies first values without overriding an exposure dimension turned off", () => {
     const previous = makeQuery(
       "q",
       [
@@ -377,7 +377,7 @@ describe("applyDimensionConfigChanges", () => {
     ]);
   });
 
-  it("stores an explicit off flag for a column with no stored setting", () => {
+  it("stores an explicit off flag for an exposure dimension with no stored setting", () => {
     const { settings, changes } = applyDimensionConfigChanges(
       { ...current, exposureDimensionSettings: [] },
       [{ dimension: "exp:off", precompute: false }],

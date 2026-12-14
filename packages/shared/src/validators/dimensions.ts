@@ -17,7 +17,7 @@ export const dimensionTimingValidator = z.enum([
 export type DimensionTiming = z.infer<typeof dimensionTimingValidator>;
 
 // A pre-compute flag from the Dimensions list: `exp:<column>` for an
-// assignment query column, or a SQL dimension's id.
+// exposure dimension, or a SQL dimension's id.
 export const dimensionConfigSettingValidator = z
   .object({ dimension: z.string(), precompute: z.boolean() })
   .strict();
@@ -93,7 +93,7 @@ export type DimensionValuesRunStatus = z.infer<
   typeof dimensionValuesRunStatusValidator
 >;
 
-// A column's traffic from one values run
+// An exposure dimension's traffic from one values run
 export type DimensionValuesTraffic = {
   topValues: { value: string; share: number }[];
 };
