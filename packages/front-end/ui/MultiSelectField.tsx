@@ -19,6 +19,7 @@ import ReactSelect, {
   FormatOptionLabelMeta,
   ClearIndicatorProps,
   DropdownIndicatorProps,
+  MultiValueRemoveProps,
   FilterOptionOption,
   ActionMeta,
 } from "react-select";
@@ -228,7 +229,7 @@ function CustomClearIndicator(props: ClearIndicatorProps<ColorOption, true>) {
 }
 
 function CustomMultiValueRemove(
-  props: React.ComponentProps<typeof components.MultiValueRemove>,
+  props: MultiValueRemoveProps<SingleValue, true, GroupBase<SingleValue>>,
 ) {
   // Nothing to remove from a field that can't change.
   if (props.selectProps.isDisabled) return null;
@@ -238,6 +239,9 @@ function CustomMultiValueRemove(
         {...props}
         innerProps={{
           ...props.innerProps,
+          // react-select names it from the rendered chip, which reads
+          // "[object Object]" when formatOptionLabel returns a node.
+          "aria-label": `Remove ${props.data.label}`,
           style: {
             alignSelf: "stretch",
             display: "flex",
