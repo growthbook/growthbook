@@ -1,6 +1,6 @@
 import { FC } from "react";
 import { QueryLanguage } from "shared/types/datasource";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Code from "@/components/SyntaxHighlighting/Code";
 
 const QueryModal: FC<{
@@ -9,18 +9,18 @@ const QueryModal: FC<{
   close: () => void;
 }> = ({ queries, language, close }) => {
   return (
-    <Modal
+    <ModalStandard
       trackingEventModalType=""
       close={close}
       header="View Query"
       open={true}
-      size="max"
+      size="fill"
       closeCta="Close"
     >
       {queries.map((query, i) => (
         <Code language={language} key={i} code={query} />
       ))}
-    </Modal>
+    </ModalStandard>
   );
 };
 

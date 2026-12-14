@@ -1,4 +1,4 @@
-import { Fragment, ReactNode } from "react";
+import { CSSProperties, Fragment, ReactNode } from "react";
 import clsx from "clsx";
 import { useRouter } from "next/router";
 import { PiCaretRightBold } from "react-icons/pi";
@@ -107,6 +107,10 @@ export default function HeaderBreadcrumb({
         className={styles.currentCrumb}
         aria-current="page"
         title={object.display}
+        // A short name keeps its own width, not the floor's.
+        style={
+          { "--crumb-chars": `${object.display.length}ch` } as CSSProperties
+        }
       >
         {object.display}
       </span>,
