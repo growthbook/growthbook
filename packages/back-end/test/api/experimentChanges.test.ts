@@ -1224,7 +1224,7 @@ describe("applyExperimentChanges", () => {
 
       await setExperiment({ status: "running" });
       await expect(resize({ coverage: 0.5 })).rejects.toThrow(
-        "cannot change after the Holdout has started",
+        "cannot change after the holdout has started",
       );
       expect((await storedExperiment()).phases[0]).toMatchObject({
         coverage: 0.4,

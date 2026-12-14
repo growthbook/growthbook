@@ -612,10 +612,10 @@ describe("rollbackExperimentAfterHoldoutFailure", () => {
         });
 
       await expect(update({ measurementSize: 0.1 })).rejects.toThrow(
-        "cannot change after the Holdout has started",
+        "cannot change after the holdout has started",
       );
       await expect(update({ holdoutSize: 0.1 })).rejects.toThrow(
-        "cannot change after the Holdout has started",
+        "cannot change after the holdout has started",
       );
       expect(mockUpdateExperiment).not.toHaveBeenCalled();
 
