@@ -1049,17 +1049,20 @@ export function assertNoDimensionProblems(
     throw new InvalidDimensionChangesError(
       problems
         .map((p) => ({ path: getPath(p), message: p.message }))
-        .sort((a, b) => compareDimensionSettingsPaths(a.path, b.path)),
+        .sort(compareByRequestPath),
     );
   }
 }
 
-// Orders the dimension settings errors and warnings by the request entry
+// For sorting the dimension settings errors and warnings by the request entry
 // they're about. Plain string order would put [10] before [2].
-export function compareDimensionSettingsPaths(a: string, b: string): number {
+export function compareByRequestPath(
+  a: { path: string },
+  b: { path: string },
+): number {
   const key = (path: string) =>
     path.replace(/\[(\d+)\]/g, (_, n: string) => `[${n.padStart(6, "0")}]`);
-  return key(a).localeCompare(key(b));
+  return key(a.path).localeCompare(key(b.path));
 }
 
 export async function getEditableDataSource(

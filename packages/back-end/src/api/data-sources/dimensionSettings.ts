@@ -19,7 +19,7 @@ import {
   assertCanApplyDimensionValuesRun,
   assertCanStartDimensionValuesRun,
   assertNoDimensionProblems,
-  compareDimensionSettingsPaths,
+  compareByRequestPath,
   DimensionChangeProblem,
   getDimensionValues,
   getDimensionValuesRunColumns,
@@ -214,7 +214,7 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
           message: w.message,
         };
       })
-      .sort((a, b) => compareDimensionSettingsPaths(a.path, b.path)),
+      .sort(compareByRequestPath),
   };
 });
 
