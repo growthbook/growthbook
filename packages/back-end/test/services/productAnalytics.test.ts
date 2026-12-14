@@ -5,7 +5,10 @@ import {
   internalExplorationConfigValidator,
 } from "shared/validators";
 import { FactTableInterface } from "shared/types/fact-table";
+import { DataSourceInterface } from "shared/types/datasource";
 import { ReqContext } from "back-end/types/request";
+import { getSourceIntegrationObject } from "back-end/src/services/datasource";
+import SqlIntegration from "back-end/src/integrations/SqlIntegration";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getFactTablesByIds } from "back-end/src/models/FactTableModel";
 import { FactMetricModel } from "back-end/src/models/FactMetricModel";
@@ -179,6 +182,32 @@ describe("runProductAnalyticsExploration funnel validation", () => {
       expect(create).not.toHaveBeenCalled();
     },
   );
+
+  it("checks a SQL dataset again when it builds the query", () => {
+    const integration = getSourceIntegrationObject(context, {
+      id: "ds_1",
+      type: "postgres",
+    } as DataSourceInterface);
+    const config: ExplorationConfig = {
+      ...makeConfig(),
+      type: "sql",
+      dataset: {
+        type: "sql",
+        sql: "SELECT 1 AS n IN{{! a }}TO t",
+        timestampColumn: null,
+        columnTypes: {},
+        values: [],
+      },
+    };
+
+    expect(() =>
+      (integration as SqlIntegration).getProductAnalyticsQuery(config, {
+        factTableMap: new Map(),
+        metricMap: new Map(),
+        population: null,
+      }),
+    ).toThrow("INTO");
+  });
 
   it("records an error on the exploration when its queries fail to start", async () => {
     const exploration = {

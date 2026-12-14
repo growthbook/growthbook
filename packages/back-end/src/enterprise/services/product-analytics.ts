@@ -27,12 +27,6 @@ import {
   withRequestedDisplayConfig,
 } from "shared/enterprise";
 import {
-  assertSafeReadOnlySQL,
-  format,
-  getSqlStringRules,
-  MAX_USER_SQL_LENGTH,
-} from "shared/sql";
-import {
   journeyMinUnusedLookahead,
   validateJourneyDataset,
   validateJourneyStepColumns,
@@ -59,7 +53,7 @@ import {
   getSourceIntegrationObject,
 } from "back-end/src/services/datasource";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
-import { compileSqlTemplate } from "back-end/src/util/sql";
+import { assertReadOnlySqlTemplate } from "back-end/src/util/sql";
 import { ProductAnalyticsExplorationQueryRunner } from "back-end/src/queryRunners/ProductAnalyticsExplorationQueryRunner";
 import { ApiReqContext } from "back-end/types/api";
 import { ReqContext } from "back-end/types/request";
@@ -359,22 +353,11 @@ export async function runProductAnalyticsExploration(
       );
     }
     try {
-      // The query is formatted and compiled as a template before it runs,
-      // and both rewrite the text
-      const now = new Date();
-      for (const text of [
+      assertReadOnlySqlTemplate(
         dataset.sql,
-        format(dataset.sql, dialect.formatDialect),
-        compileSqlTemplate(
-          dataset.sql,
-          { startDate: now, endDate: now },
-          dialect,
-        ),
-      ]) {
-        assertSafeReadOnlySQL(text, getSqlStringRules(dialect), {
-          maxLength: MAX_USER_SQL_LENGTH,
-        });
-      }
+        calculateProductAnalyticsDateRange(config.dateRange),
+        dialect,
+      );
     } catch (e) {
       throw new BadRequestError(getErrorMessage(e));
     }

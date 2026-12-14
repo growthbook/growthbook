@@ -341,7 +341,7 @@ const KEYWORD_AS_FUNCTION_OR_HINT =
 
 // A number runs straight into the next word on some engines: `1FROM t`
 const NUMBER_BEFORE_WORD =
-  /(?<![\w$])((?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)(?=[A-Za-z_])/gi;
+  /(?<![\w$])(?=(0x[0-9a-f]*|0b[01]*|(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?))\1(?=[A-Za-z_])/gi;
 
 // `SHOW CREATE TABLE t` prints a definition
 const SHOW_CREATE = /^\s*SHOW\s+CREATE$/i;
@@ -351,18 +351,20 @@ const SHOW_CREATE = /^\s*SHOW\s+CREATE$/i;
 // doesn't count (`1.DELETE`), and in T-SQL neither does `:`, which ends a
 // label there.
 function isFieldName(sql: string, at: number, rules: SqlStringRules): boolean {
-  const owner = sql[at - 2];
-  if (owner === undefined) return false;
   if (sql[at - 1] === ":") {
-    return !rules.bracketIdentifiers && /[\w$\]"`)]/.test(owner);
+    return !rules.bracketIdentifiers && /[\w$\]"`)]/.test(sql[at - 2] ?? "");
   }
-  if (sql[at - 1] !== ".") return false;
+  // Whitespace may sit on either side of the dot
+  let dot = at - 1;
+  while (dot >= 0 && /\s/.test(sql[dot])) dot--;
+  if (sql[dot] !== ".") return false;
+  let end = dot - 1;
+  while (end >= 0 && /\s/.test(sql[end])) end--;
+  const owner = sql[end] ?? "";
   if (owner === "]" || owner === '"' || owner === "`") return true;
-  let start = at - 2;
+  let start = end;
   while (start >= 0 && /[\w$]/.test(sql[start])) start--;
-  return (
-    start < at - 2 && /[A-Za-z_]/.test(sql[start + 1]) && sql[start] !== "@"
-  );
+  return start < end && /[A-Za-z_]/.test(sql[start + 1]) && sql[start] !== "@";
 }
 
 // `$$` or `$tag$`, not preceded by an identifier character (`a$b$` is a name).
@@ -401,7 +403,7 @@ const DENIED_FUNCTIONS = new RegExp(
       "fn_xe_file_target_read_file|fn_trace_gettable|fn_dump_dblog",
       // Snowflake system functions that change something or wait
       "SYSTEM\\$(?:WAIT|CANCEL|ABORT|GENERATE|SET|UNSET|ENABLE|DISABLE" +
-        "|TASK_DEPENDENTS_ENABLE|USER_TASK_CANCEL|PIPE_FORCE|SEND|GLOBAL_ACCOUNT_SET|MIGRATE|START|STOP" +
+        "|TASK_DEPENDENTS_ENABLE|USER_TASK|PIPE_FORCE|SEND|GLOBAL_ACCOUNT_SET|MIGRATE|START|STOP" +
         "|TRIGGER|REVOKE|AUTHORIZE|DEPROVISION|PROVISION|COMMIT|FINISH" +
         "|INITIATE|BLOCK|UNBLOCK|DROP|ADD|REMOVE|REGISTER|LINK|UNLINK" +
         "|CONVERT|CREATE|DELETE|PURGE|RESUME|SUSPEND)\\w*",
