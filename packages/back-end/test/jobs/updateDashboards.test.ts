@@ -134,24 +134,29 @@ describe("scheduled dashboard refresh", () => {
     );
   });
 
-  it("queues no more than the cap for one organization in a pass", async () => {
+  it("gives an organization's capped slots to the dashboards waiting longest", async () => {
+    const hoursAgo = (hours: number) =>
+      new Date(Date.now() - hours * 60 * 60 * 1000);
+    // Inserted newest-due first, so insertion order alone would pick the wrong ones.
     await dashboards().insertMany([
-      ...Array.from({ length: 5 }, (_, i) => dueDashboard(`dash_due_${i}`)),
+      dueDashboard("dash_due_1h", { nextUpdate: hoursAgo(1) }),
+      dueDashboard("dash_due_2h", { nextUpdate: hoursAgo(2) }),
+      dueDashboard("dash_due_3h", { nextUpdate: hoursAgo(3) }),
+      dueDashboard("dash_due_4h", { nextUpdate: hoursAgo(4) }),
       dueDashboard("dash_other_org", { organization: OTHER_ORG_ID }),
     ]);
 
     const found: string[] = [];
     for await (const page of DashboardModel.getDashboardsToUpdate({
       pageSize: 2,
-      maxPerOrganization: 3,
+      maxPerOrganization: 2,
     })) {
       found.push(...page.map((d) => d.id));
     }
 
     expect(found.sort()).toEqual([
-      "dash_due_0",
-      "dash_due_1",
-      "dash_due_2",
+      "dash_due_3h",
+      "dash_due_4h",
       "dash_other_org",
     ]);
   });

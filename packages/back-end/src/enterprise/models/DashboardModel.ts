@@ -314,11 +314,12 @@ export class DashboardModel extends BaseClass {
     return dashboard ?? null;
   }
 
-  // Every dashboard due a refresh, a page at a time. Paged by _id because a
-  // dashboard stays due until its refresh lands, so a fixed first page would
-  // keep returning the same ones and never reach the rest. Capped per
-  // organization so one with a large backlog can't fill the shared job queue;
-  // the rest of its backlog follows on later passes.
+  // Every dashboard due a refresh, in pages. Read by _id because a dashboard
+  // stays due until its refresh lands, so a fixed first page would keep
+  // returning the same ones and never reach the rest. Capped per organization
+  // so one with a large backlog can't fill the shared job queue; it gives its
+  // slots to the dashboards that have waited longest, so none is passed over
+  // by ones that come due again.
   public static async *getDashboardsToUpdate({
     pageSize = 100,
     maxPerOrganization = 100,
@@ -326,7 +327,10 @@ export class DashboardModel extends BaseClass {
     Array<{ id: string; organization: string }>
   > {
     const now = new Date();
-    const taken = new Map<string, number>();
+    const dueByOrganization = new Map<
+      string,
+      Array<{ id: string; organization: string; dueSince: number }>
+    >();
     let after: unknown = null;
     for (;;) {
       const page = await getCollection(COLLECTION_NAME)
@@ -343,21 +347,29 @@ export class DashboardModel extends BaseClass {
           ],
           ...(after === null ? {} : { _id: { $gt: after } }),
         })
-        .project({ id: true, organization: true })
+        .project({ id: true, organization: true, nextUpdate: true })
         .sort({ _id: 1 })
         .limit(pageSize)
         .toArray();
-      if (!page.length) return;
-      const toQueue: Array<{ id: string; organization: string }> = [];
-      for (const { id, organization } of page) {
-        const count = taken.get(organization) ?? 0;
-        if (count >= maxPerOrganization) continue;
-        taken.set(organization, count + 1);
-        toQueue.push({ id, organization });
+      for (const { id, organization, nextUpdate } of page) {
+        const due = dueByOrganization.get(organization) ?? [];
+        // Never scheduled counts as waiting longest.
+        const dueSince = nextUpdate instanceof Date ? nextUpdate.getTime() : 0;
+        due.push({ id, organization, dueSince });
+        dueByOrganization.set(organization, due);
       }
-      if (toQueue.length) yield toQueue;
-      if (page.length < pageSize) return;
+      if (page.length < pageSize) break;
       after = page[page.length - 1]._id;
+    }
+
+    const toQueue = [...dueByOrganization.values()].flatMap((due) =>
+      due
+        .sort((a, b) => a.dueSince - b.dueSince)
+        .slice(0, maxPerOrganization)
+        .map(({ id, organization }) => ({ id, organization })),
+    );
+    for (let i = 0; i < toQueue.length; i += pageSize) {
+      yield toQueue.slice(i, i + pageSize);
     }
   }
 
