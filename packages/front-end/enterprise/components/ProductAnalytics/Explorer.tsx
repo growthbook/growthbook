@@ -476,13 +476,15 @@ function ExplorerInner({
   const datasourceId =
     lockedDatasourceId ?? getQueryParam(router.query.datasourceId);
   const funnelMetricId = getQueryParam(router.query.funnelMetricId);
+  // Funnels get no seed id: the explorer writes ?funnelMetricId= itself, so
+  // keying the provider on it would remount it and drop the results on save.
   const seedId =
     type === "metric"
       ? metricId
       : type === "fact_table"
         ? factTableId
         : type === "funnel"
-          ? funnelMetricId
+          ? null
           : datasourceId;
 
   const configError = deriveConfigError(
