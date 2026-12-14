@@ -137,18 +137,45 @@ export function quoteColumnIdentifier(
   return quoteIdentifier(folded, dialect.identifierQuote);
 }
 
-// Use the exact spelling from the warehouse. BigQuery wraps the whole path
-// in backticks, so its segments only need validation.
+type WarehouseIdentifierDialect = Pick<
+  SqlDialect,
+  "identifierQuote" | "unquotableIdentifierChars"
+>;
+
+function validateWarehouseIdentifier(
+  name: string,
+  dialect: WarehouseIdentifierDialect,
+  label: string,
+) {
+  if (/\p{Cc}/u.test(name)) {
+    throw new Error(`${label} cannot contain control characters.`);
+  }
+  const invalid = dialect.unquotableIdentifierChars?.exec(name);
+  if (invalid) {
+    const character = invalid[0] === "\\" ? "a backslash" : invalid[0];
+    throw new Error(`${label} cannot contain ${character}.`);
+  }
+}
+
+export function quoteWarehouseColumn(
+  name: string,
+  dialect: WarehouseIdentifierDialect,
+): string {
+  validateWarehouseIdentifier(name, dialect, "Column names");
+  return quoteIdentifier(name, dialect.identifierQuote);
+}
+
+// BigQuery wraps the whole path in backticks, so its segments only need validation.
 export function quoteTablePathName(
   name: string,
-  dialect: Pick<SqlDialect, "identifierQuote" | "unquotableIdentifierChars">,
+  dialect: WarehouseIdentifierDialect,
   pathQuote: string | null = null,
 ): string {
-  if (/\p{Cc}/u.test(name) || dialect.unquotableIdentifierChars?.test(name)) {
-    throw new Error(
-      "A table, schema, or database name contains a character that cannot be used in a query.",
-    );
-  }
+  validateWarehouseIdentifier(
+    name,
+    dialect,
+    "Table, schema, and database names",
+  );
   return pathQuote ? name : quoteIdentifier(name, dialect.identifierQuote);
 }
 

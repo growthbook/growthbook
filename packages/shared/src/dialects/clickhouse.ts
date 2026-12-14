@@ -37,7 +37,7 @@ export const clickHouseDialect: SqlDialect = {
   ...baseDialect,
   concatStrings: (parts: string[]) => parts.join(" || "),
   formatDialect: "clickhouse",
-  unquotableIdentifierChars: /[\\\p{Cc}]/u,
+  unquotableIdentifierChars: /\\/u,
   escapeStringLiteral: clickHouseEscapeStringLiteral,
   ...createLikeMatchFns({
     escapeStringLiteral: clickHouseEscapeStringLiteral,

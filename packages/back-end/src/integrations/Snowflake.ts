@@ -51,6 +51,14 @@ export default class Snowflake extends SqlIntegration {
   getInformationSchemaWhereClause(): string {
     return "table_schema NOT IN ('INFORMATION_SCHEMA')";
   }
+  getPreviewTablePath(tableName: string, schema: string, database: string) {
+    // Snowflake interprets two-part names as schema.table.
+    return super.getPreviewTablePath(
+      tableName,
+      schema || this.params.schema || "PUBLIC",
+      database,
+    );
+  }
   getDefaultDatabase() {
     return this.params.database || "";
   }

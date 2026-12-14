@@ -2,7 +2,7 @@ import type { DataSourceInterface } from "shared/types/datasource";
 import type { FactTableInterface } from "shared/types/fact-table";
 import type { ExplorationConfig } from "shared/validators";
 import { calculateProductAnalyticsDateRange } from "shared/enterprise";
-import { quoteIdentifier } from "shared/sql";
+import { quoteWarehouseColumn } from "shared/sql";
 import type { ReqContext } from "back-end/types/request";
 import { createCompletedQuery } from "back-end/src/models/QueryModel";
 import {
@@ -223,13 +223,9 @@ export async function previewWarehouseColumnValues(
   if (!dialect || !integration.getPreviewTablePath) {
     throw new Error("This Data Source does not support column previews.");
   }
-  const { identifierQuote: q, unquotableIdentifierChars: unquotable } = dialect;
-  if (unquotable && input.columns.some((name) => unquotable.test(name))) {
-    throw new Error(
-      `Column names cannot contain ${unquotable.test(q) ? `${q}, ` : ""}a backslash, or a control character.`,
-    );
-  }
-  const colList = input.columns.map((c) => quoteIdentifier(c, q)).join(", ");
+  const colList = input.columns
+    .map((name) => quoteWarehouseColumn(name, dialect))
+    .join(", ");
 
   const tablePath = integration.getPreviewTablePath(
     input.tableName,

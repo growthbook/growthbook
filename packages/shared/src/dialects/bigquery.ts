@@ -121,7 +121,7 @@ export const bigQueryDialect: SqlDialect = {
   ...baseDialect,
   concatStrings: (parts: string[]) => parts.join(" || "),
   identifierQuote: "`",
-  unquotableIdentifierChars: /[`\\\p{Cc}]/u,
+  unquotableIdentifierChars: /[`\\]/u,
   formatDialect: "bigquery",
   addTime: (
     col: string,

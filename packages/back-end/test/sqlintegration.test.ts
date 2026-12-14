@@ -3686,7 +3686,7 @@ describe("getPreviewTablePath", () => {
 
   it("quotes the table as one name with or without a schema", () => {
     expect(sf.getPreviewTablePath("Order Events", "", "DB")).toBe(
-      '"DB"."Order Events"',
+      '"DB"."PUBLIC"."Order Events"',
     );
     expect(sf.getPreviewTablePath("Order.Events", "PUBLIC", "DB")).toBe(
       '"DB"."PUBLIC"."Order.Events"',
@@ -3700,7 +3700,17 @@ describe("getPreviewTablePath", () => {
     );
   });
 
-  it("uses the connection default when the database is absent", () => {
-    expect(sf.getPreviewTablePath("t", "", "")).toBe('DEFAULT_DB."t"');
+  it("uses the configured Snowflake schema only when the request omits it", () => {
+    const configured = new SnowflakeWithDefault(
+      createMockContext(),
+      warehouse("snowflake"),
+    );
+    configured.params.schema = "Sales.EU";
+    expect(configured.getPreviewTablePath("t", "", "")).toBe(
+      'DEFAULT_DB."Sales.EU"."t"',
+    );
+    expect(configured.getPreviewTablePath("t", "OTHER", "DB")).toBe(
+      '"DB"."OTHER"."t"',
+    );
   });
 });

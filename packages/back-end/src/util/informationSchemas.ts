@@ -29,8 +29,7 @@ export function formatInformationSchema(
       databases.set(dbKey, database);
     }
 
-    // Use schema name as key since paths are deprecated
-    const schemaKey = `${row.table_catalog}.${row.table_schema}`;
+    const schemaKey = JSON.stringify([row.table_catalog, row.table_schema]);
     let schema = schemas.get(schemaKey);
     if (!schema) {
       schema = {
@@ -43,7 +42,11 @@ export function formatInformationSchema(
       database.schemas.push(schema);
     }
 
-    const tableKey = `${row.table_catalog}.${row.table_schema}.${row.table_name}`;
+    const tableKey = JSON.stringify([
+      row.table_catalog,
+      row.table_schema,
+      row.table_name,
+    ]);
     let table = tables.get(tableKey);
     if (!table) {
       table = {
@@ -54,10 +57,7 @@ export function formatInformationSchema(
         dateUpdated: date,
       };
       tables.set(tableKey, table);
-      const schemaIndex = database.schemas.findIndex(
-        (schema) => schema.schemaName === row.table_schema,
-      );
-      database.schemas[schemaIndex].tables.push(table);
+      schema.tables.push(table);
     }
   });
   return Array.from(databases.values());

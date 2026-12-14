@@ -1,4 +1,5 @@
 import type { DataSourceInterface } from "shared/types/datasource";
+import { previewWarehouseColumnValues } from "back-end/src/agent/ask-data-tools";
 import Postgres from "back-end/src/integrations/Postgres";
 import type { ReqContext } from "back-end/types/request";
 import {
@@ -15,6 +16,24 @@ jest.mock("pg", () => ({
     end: async () => {},
   })),
 }));
+
+it("rejects control characters in preview columns even without dialect restrictions", async () => {
+  await expect(
+    previewWarehouseColumnValues(
+      {
+        permissions: { canRunSqlExplorerQueries: () => true },
+      } as unknown as ReqContext,
+      { type: "postgres", settings: {} } as DataSourceInterface,
+      {
+        databaseName: "warehouse",
+        tableSchema: "public",
+        tableName: "events",
+        columns: ["order\nid"],
+        limit: 5,
+      },
+    ),
+  ).rejects.toThrow(/column names cannot contain control characters/i);
+});
 
 it("binds PostgreSQL schema lookup values when calling the driver", async () => {
   const integration = new Postgres(
