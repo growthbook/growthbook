@@ -227,6 +227,9 @@ function App({
       <Head>
         <title>GrowthBook</title>
         <meta name="robots" content="noindex, nofollow" />
+        {/* At its own scale on a phone: iOS otherwise zooms out to fit
+            anything wider than the screen. */}
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
       </Head>
       <AppearanceUIThemeProvider>
         <RadixTheme>

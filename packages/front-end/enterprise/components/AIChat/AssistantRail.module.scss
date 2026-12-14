@@ -5,8 +5,7 @@
   flex-direction: column;
   min-height: 0;
   border-left: 1px solid var(--slate-a5);
-  // As the global AI Assistant panel.
-  background: var(--color-panel-solid);
+  background: var(--agent-panel-bg);
 }
 
 // Full height over the header, as the global AI Assistant panel (AgentPanel.module.scss).
@@ -34,7 +33,7 @@
 .railHeader,
 .railFooter {
   flex-shrink: 0;
-  background: var(--color-panel-solid);
+  background: var(--agent-panel-bg);
 }
 
 .railHeader {
@@ -52,7 +51,7 @@
     right: 0;
     bottom: 100%;
     height: var(--space-6);
-    background: linear-gradient(transparent, var(--color-panel-solid));
+    background: linear-gradient(transparent, var(--agent-panel-bg));
     pointer-events: none;
   }
 }

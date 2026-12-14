@@ -204,7 +204,7 @@ export default function ExecReport() {
 
   return (
     <Box>
-      <Flex justify="between" mb="4" gap="3">
+      <Flex justify="between" mb="4" gap="3" wrap="wrap">
         <Box>
           <Heading as="h1" size="5" mb="4">
             Completed Experiments
@@ -237,7 +237,7 @@ export default function ExecReport() {
                   setDateRange(e);
                 }}
                 value={dateRange}
-                style={{ width: "250px" }}
+                style={{ width: "250px", maxWidth: "100%" }}
               />
             </label>
           </Box>
@@ -280,8 +280,8 @@ export default function ExecReport() {
         </Flex>
       )}
       <Flex gap="4" align="start" justify="between" mb="4" wrap="wrap">
-        <Flex align="center" gap="3">
-          <Box flexBasis="300px" flexShrink="0">
+        <Flex align="center" gap="3" minWidth="0">
+          <Box flexBasis="300px" flexShrink="1" minWidth="0">
             <Field
               placeholder="Search..."
               type="search"
@@ -348,6 +348,7 @@ export default function ExecReport() {
               flexBasis={
                 !selectedProjects?.length && projects.length ? "580px" : "380px"
               }
+              minWidth="0"
             >
               <ExperimentWinRate
                 selectedProjects={selectedProjects ?? []}
@@ -417,21 +418,17 @@ export default function ExecReport() {
         </Frame>
       )}
       <Box mt="6" mb="6">
-        <Flex justify="between">
+        <Flex justify="between" align="center" mb="3">
           <Heading size="5">Running Experiments</Heading>
-          <Link href={`/experiments`} className="float-right h6">
-            View all
-          </Link>
+          <Link href="/experiments">View all</Link>
         </Flex>
-        <Box className="appbox" p="4" px="4" overflowX="auto">
-          <ExperimentList
-            num={5}
-            status={"running"}
-            experiments={allExpInProject}
-            localStorageKey="exec-report-running-experiments"
-            as="table"
-          />
-        </Box>
+        <ExperimentList
+          num={5}
+          status={"running"}
+          experiments={allExpInProject}
+          localStorageKey="exec-report-running-experiments"
+          as="table"
+        />
       </Box>
     </Box>
   );

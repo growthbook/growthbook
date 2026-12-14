@@ -3,6 +3,7 @@ import { Box, Flex } from "@radix-ui/themes";
 import Button from "@/ui/Button";
 import Modal, { Size, TrackingEventModalProps } from "@/ui/Modal";
 import Tooltip from "@/ui/Tooltip";
+import { PHONE_QUERY } from "@/components/Layout/constants";
 import ModalForm, { useModalForm } from "../ModalForm";
 
 export type CtaColor = "red" | "violet";
@@ -17,6 +18,12 @@ export const focusFirstField: NonNullable<
 > = (e) => {
   const content = e.currentTarget as HTMLElement;
   e.preventDefault();
+  // On a phone the modal is a sheet: focusing a field would raise the
+  // keyboard over it.
+  if (window.matchMedia(PHONE_QUERY).matches) {
+    content.focus({ preventScroll: true });
+    return;
+  }
   const fields = content.querySelectorAll<HTMLElement>(
     "input:not([type='hidden']):not([type='checkbox']):not([type='radio']):not([disabled]), textarea:not([disabled]), [contenteditable='true']",
   );
@@ -89,11 +96,16 @@ function CloseButton({
 export type ModalBaseProps = TrackingEventModalProps & {
   open: boolean;
   close: () => void;
-  closeCta?: string;
+  // An edge-to-edge body whose children lay out and scroll their own panes.
+  flushBody?: boolean;
+  // null leaves the footer without a Close button, e.g. when the CTA moves on.
+  closeCta?: string | null;
   header: ReactNode;
   headerAction?: ReactNode;
   subheader?: ReactNode;
   size?: Size;
+  // With size "max": as tall as its content, up to 95vh.
+  fitHeight?: boolean;
   // Changing it eases the modal to its new size; null never animates.
   resizeKey?: string | null;
   dismissible?: boolean;
@@ -122,12 +134,14 @@ export default function ModalBase({
   headerAction,
   subheader,
   size = "md",
+  fitHeight = false,
   resizeKey = null,
   dismissible,
   onOpenAutoFocus = focusFirstField,
   aboveBody,
   aboveFooterContent,
   footerStart,
+  flushBody = false,
   onSubmit,
   trackOnSubmit = true,
   cta = "Save",
@@ -148,16 +162,20 @@ export default function ModalBase({
       </Modal.Header>
       {subheader && <Modal.Description>{subheader}</Modal.Description>}
       {aboveBody ? (
-        <Box flexShrink="0" px="7" pt="5">
+        <Box
+          flexShrink="0"
+          pt="5"
+          style={{ paddingInline: "var(--modal-gutter)" }}
+        >
           {aboveBody}
         </Box>
       ) : null}
-      <Modal.Body>{children}</Modal.Body>
+      <Modal.Body flush={flushBody}>{children}</Modal.Body>
       {aboveFooterContent ? (
         <Box
           style={
             {
-              "--modal-warning-banner-inset": "var(--space-7)",
+              "--modal-warning-banner-inset": "var(--modal-gutter)",
             } as CSSProperties
           }
         >
@@ -170,7 +188,9 @@ export default function ModalBase({
       >
         {footerStart}
         <Flex gap="3" align="center" flexShrink="0">
-          <CloseButton closeCta={closeCta} close={close} />
+          {closeCta !== null && (
+            <CloseButton closeCta={closeCta} close={close} />
+          )}
           {onSubmit && (
             <SubmitButton
               cta={cta}
@@ -192,6 +212,7 @@ export default function ModalBase({
         if (!nextOpen) close();
       }}
       size={size}
+      fitHeight={fitHeight}
       resizeKey={resizeKey}
       dismissible={dismissible ?? !onSubmit}
       hasDescription={!!subheader}

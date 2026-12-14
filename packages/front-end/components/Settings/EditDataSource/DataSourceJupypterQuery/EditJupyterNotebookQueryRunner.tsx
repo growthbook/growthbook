@@ -2,10 +2,15 @@ import { FC } from "react";
 import { useForm } from "react-hook-form";
 import cloneDeep from "lodash/cloneDeep";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
+import { Box, Flex, Grid } from "@radix-ui/themes";
+import useMediaQuery from "@/hooks/useMediaQuery";
 import CodeTextArea from "@/components/Forms/CodeTextArea";
 import Code from "@/components/SyntaxHighlighting/Code";
-import Modal from "@/components/Modal";
+import { IdentifierCode } from "@/components/Experiment/AssignmentQueryFields";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import { DataSourceQueryEditingModalBaseProps } from "@/components/Settings/EditDataSource/types";
+import styles from "./EditJupyterNotebookQueryRunner.module.scss";
 
 type EditJupyterNotebookQueryRunnerProps = DataSourceQueryEditingModalBaseProps;
 
@@ -16,57 +21,60 @@ export const EditJupyterNotebookQueryRunner: FC<
     throw new Error("ImplementationError: dataSource cannot be null");
   }
 
+  // Two columns from Radix's md breakpoint, where the editor fills the height.
+  const wide = useMediaQuery("(min-width: 1024px)");
   const form = useForm({
     defaultValues: {
       query: dataSource.settings.notebookRunQuery || "",
     },
   });
 
-  const handleSubmit = form.handleSubmit(async (value) => {
+  const handleSubmit = validatedSubmit(form, async (value) => {
     const copy = cloneDeep<DataSourceInterfaceWithParams>(dataSource);
     copy.settings.notebookRunQuery = value.query;
     await onSave(copy);
   });
 
   return (
-    <Modal
+    <ModalStandard
       trackingEventModalType=""
       open={true}
       submit={handleSubmit}
       close={onCancel}
-      size="max"
+      size="fill"
       header="Edit Jupyter Notebook Query Runner"
+      subheader="Used when exporting experiment results to a Jupyter notebook"
       cta="Save"
     >
-      <h4>Jupyter Notebook Query Runner (optional)</h4>
-      <div className="bg-light border my-2 p-3 ml-3">
-        <div className="row mb-3">
-          <div className="col">
+      <Flex direction="column" gap="4">
+        <Grid
+          columns={{ initial: "1", md: "minmax(0, 3fr) minmax(0, 2fr)" }}
+          gap="4"
+        >
+          <Box height={wide ? "calc(100dvh - 232px)" : undefined}>
             <CodeTextArea
               label="Python runQuery definition"
               language="python"
               placeholder="def runQuery(sql):"
               value={form.watch("query")}
               setValue={(python) => form.setValue("query", python)}
-              helpText="Used when exporting experiment results to a Jupyter notebook"
+              helpText={
+                <>
+                  Define <IdentifierCode>runQuery(sql)</IdentifierCode>, taking
+                  a SQL string and returning a pandas data frame
+                </>
+              }
+              minLines={20}
+              fullHeight={wide}
+              matchValueDisplay
+              printMargin
             />
-          </div>
-          <div className="col-md-5 col-lg-4">
-            <div className="pt-md-4">
-              Function definition:
-              <ul>
-                <li>
-                  Function name: <code>runQuery</code>
-                </li>
-                <li>
-                  Arguments: <code>sql</code> (string)
-                </li>
-                <li>
-                  Return: <code>df</code> (pandas data frame)
-                </li>
-              </ul>
-              <p>Example for postgres/redshift:</p>
+          </Box>
+          <Flex direction="column" minWidth="0">
+            <Box>
+              <label>Example for Postgres or Redshift</label>
               <Code
+                containerClassName={styles.flushTop}
                 language="python"
                 code={`import os
 import psycopg2
@@ -81,10 +89,10 @@ dbConnection = create_engine(connStr).connect();
 def runQuery(sql):
   return pd.read_sql(text(sql), dbConnection)`}
               />
-            </div>
-          </div>
-        </div>
-      </div>
-    </Modal>
+            </Box>
+          </Flex>
+        </Grid>
+      </Flex>
+    </ModalStandard>
   );
 };
