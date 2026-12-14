@@ -8,7 +8,7 @@ import type {
 } from "shared/validators";
 import { QueryInterface } from "shared/types/query";
 import { useAuth } from "@/services/auth";
-import { isNotFoundError } from "@/services/apiCallError";
+import { useIsExpiredResultError } from "./useIsExpiredResultError";
 
 export type CacheOption = "preferred" | "required" | "never";
 
@@ -21,6 +21,7 @@ export type ProductAnalyticsRunComparisonResponse =
 
 export function useExploreData() {
   const { apiCall } = useAuth();
+  const isExpiredResultError = useIsExpiredResultError();
   const [loading, setLoading] = useState(false);
 
   const fetchData = useCallback(
@@ -111,7 +112,7 @@ export function useExploreData() {
       data: ProductAnalyticsExploration | null;
       query: QueryInterface | null;
       error: string | null;
-      // Results are removed after the retention window, so a stored id can 404
+      // The stored result was removed for being past retention
       notFound: boolean;
     }> => {
       try {
@@ -131,11 +132,11 @@ export function useExploreData() {
           data: null,
           query: null,
           error: err.message,
-          notFound: isNotFoundError(e),
+          notFound: isExpiredResultError(e),
         };
       }
     },
-    [apiCall],
+    [apiCall, isExpiredResultError],
   );
 
   return {

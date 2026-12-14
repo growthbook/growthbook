@@ -374,7 +374,7 @@ describe("expireRetainedData", () => {
     expect(updates[0].details).not.toContain("other@example.com");
   });
 
-  it("sweeps stored audit entries once, keeping its place between runs", async () => {
+  it("sweeps an org's stored audit entries only once", async () => {
     await collection("audits").insertOne({
       id: "aud_legacy_once",
       organization: org.id,
@@ -448,6 +448,57 @@ describe("expireRetainedData", () => {
       "person@example.com",
     );
     expect(job.attrs.data.auditSweptOrgs).toEqual([org.id, otherOrg.id]);
+  });
+
+  it("gives an org that opted out mid-sweep a full pass when it opts back in", async () => {
+    const legacyEntry = (id: string, organization: string, date: Date) => ({
+      id,
+      organization,
+      event: "savedQuery.update",
+      entity: { object: "savedQuery", id: `sq_${id}` },
+      details: JSON.stringify({
+        post: { results: { results: [{ email: "person@example.com" }] } },
+      }),
+      dateCreated: date,
+    });
+    // A full batch for the opted-in org, so the first run leaves the pass
+    // open with its cursor past the other org's older entry
+    const recent = RECENT();
+    await collection("audits").insertMany([
+      legacyEntry("aud_rejoins", otherOrg.id, OLD()),
+      ...Array.from({ length: BATCH_SIZE }, (_, i) =>
+        legacyEntry(`aud_bulk_${i}`, org.id, recent),
+      ),
+    ]);
+    const job = {
+      attrs: {
+        data: {
+          auditSweep: { orgs: [org.id, otherOrg.id], cursor: null },
+        } as RetentionJobData,
+      },
+      save: jest.fn(),
+    } as unknown as Job<RetentionJobData>;
+    setFlags({ "data-retention-job-max-batches": 1 });
+
+    await run(job);
+
+    await collection("organizations").updateOne(
+      { id: otherOrg.id },
+      { $set: { "settings.productAnalyticsResultRetentionEnabled": true } },
+    );
+    try {
+      setFlags({});
+      await run(job);
+      await run(job);
+    } finally {
+      await collection("organizations").updateOne(
+        { id: otherOrg.id },
+        { $set: { settings: {} } },
+      );
+    }
+
+    const rejoined = await collection("audits").findOne({ id: "aud_rejoins" });
+    expect(rejoined?.details).not.toContain("person@example.com");
   });
 
   it("removes result rows from saved query audit entries stored before the change", async () => {

@@ -37,7 +37,7 @@ export class SavedQueryDataModel extends BaseClass {
     organizations: string[],
     cutoff: Date,
     limit: number,
-  ): Promise<number> {
+  ): Promise<{ found: number; cleared: number }> {
     const collection = getCollection(COLLECTION_NAME);
     const filter = {
       organization: { $in: organizations },
@@ -47,12 +47,12 @@ export class SavedQueryDataModel extends BaseClass {
     const docs = await collection
       .find(filter, { projection: { _id: 1 }, limit })
       .toArray();
-    if (!docs.length) return 0;
+    if (!docs.length) return { found: 0, cleared: 0 };
     const res = await collection.updateMany(
       { ...filter, _id: { $in: docs.map((d) => d._id) } },
       { $set: { "results.results": [], resultsExpiredAt: new Date() } },
     );
-    return res.modifiedCount;
+    return { found: docs.length, cleared: res.modifiedCount };
   }
 
   protected migrate(legacyDoc: unknown): SavedQuery {

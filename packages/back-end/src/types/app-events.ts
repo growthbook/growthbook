@@ -16,7 +16,6 @@ export type AppEvents = {
     usedOwnKey: boolean;
     outcome: string;
   };
-  // The num*Flagged counts are metrics where that adjustment's impact is large
   // An org admin turned a data retention policy on or off
   "Data Retention Policy Changed": {
     policy: string;

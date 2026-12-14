@@ -620,7 +620,7 @@ export async function getOrganizationIdsWithProductAnalyticsRetention(): Promise
 > {
   const fromConfig =
     getConfigOrganizationSettings().productAnalyticsResultRetentionEnabled;
-  if ((fromConfig ?? null) !== null && !fromConfig) return [];
+  if (fromConfig === false) return [];
   const docs = await OrganizationModel.find(
     fromConfig
       ? {}

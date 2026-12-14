@@ -83,7 +83,10 @@ import {
   assertProjectRulesReferenceProjects,
   getContextForAgendaJobByOrgObject,
 } from "back-end/src/services/organizations";
-import { trackDataRetentionPolicyChanges } from "back-end/src/services/dataRetentionTracking";
+import {
+  isDataRetentionOptInBlocked,
+  trackDataRetentionPolicyChanges,
+} from "back-end/src/services/dataRetentionTracking";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import { updatePassword } from "back-end/src/services/users";
 import {
@@ -1810,6 +1813,11 @@ export async function putOrganization(
         assertTargetingRulesDisjoint(pruned.targetingReviewMode);
       }
       updates.settings = { ...org.settings, ...pruned };
+      if (isDataRetentionOptInBlocked(org, updates.settings)) {
+        context.throwBadRequestError(
+          "Data retention isn't available for your organization yet.",
+        );
+      }
       orig.settings = org.settings;
     }
 

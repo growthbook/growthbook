@@ -69,7 +69,8 @@ export type TileRequest = {
 type Loaded = {
   primary: ExplorationPoll;
   comparison: ExplorationPoll | null;
-  expired?: boolean;
+  // The stored result was removed for being past retention
+  expired: boolean;
 };
 
 const noResult: ExplorationPoll = { data: null, query: null, error: null };
@@ -156,7 +157,7 @@ export function useTileResult(request: TileRequest) {
       const commit = (
         primary: ExplorationPoll,
         comparison: ComparisonOutcome,
-        expired = false,
+        expired: boolean,
       ) => {
         if (!primary.data) {
           if (primary.error) fail(primary.error);
@@ -202,7 +203,9 @@ export function useTileResult(request: TileRequest) {
       if (isRunning(loaded.primary) || isRunning(loaded.comparison)) {
         // A run that outlasts the server's wait comes back "running". An
         // Update leaves the current chart up until it finishes.
-        if (!isUpdate) commit(loaded.primary, toComparison(loaded.comparison));
+        if (!isUpdate) {
+          commit(loaded.primary, toComparison(loaded.comparison), false);
+        }
         const runStarted = loaded.primary.data?.runStarted;
         const outcome = await run.pollUntilDone(
           [loaded.primary, loaded.comparison],
@@ -210,7 +213,11 @@ export function useTileResult(request: TileRequest) {
         );
         if (!outcome) return;
         const [primary, comparison] = outcome.results;
-        loaded = { primary: primary ?? loaded.primary, comparison };
+        loaded = {
+          primary: primary ?? loaded.primary,
+          comparison,
+          expired: false,
+        };
         // Polling stopped, not the query: it isn't a failure
         if (outcome.timedOut) {
           if (isRunning(loaded.primary)) {
@@ -220,7 +227,7 @@ export function useTileResult(request: TileRequest) {
             );
           }
           if (isRunning(loaded.comparison)) {
-            return commit(loaded.primary, { status: "stillRunning" });
+            return commit(loaded.primary, { status: "stillRunning" }, false);
           }
         }
       }
@@ -246,7 +253,9 @@ export function useTileResult(request: TileRequest) {
     settle(async () => {
       const { stored, storedComparison, config, previousTimeFrame } = request;
       const loadStored = async (): Promise<Loaded> => {
-        if (!stored) return { primary: noResult, comparison: null };
+        if (!stored) {
+          return { primary: noResult, comparison: null, expired: false };
+        }
         const [primary, comparison] = await Promise.all([
           fetchExplorationById(stored),
           storedComparison ? fetchExplorationById(storedComparison) : null,
@@ -272,7 +281,9 @@ export function useTileResult(request: TileRequest) {
             ).catch((e: Error) => ({ ...noResult, error: e.message }))
           : null,
       ]);
-      return primary.data || !stored ? { primary, comparison } : loadStored();
+      return primary.data || !stored
+        ? { primary, comparison, expired: false }
+        : loadStored();
     }, false);
   }, [key, settle]);
 
@@ -298,6 +309,7 @@ export function useTileResult(request: TileRequest) {
           query: null,
           error: result.comparison.error ?? null,
         },
+        expired: false,
       };
     }, true);
   }, [settle]);

@@ -205,7 +205,7 @@ export class AnalyticsExplorationModel extends BaseClass {
     organizations: string[],
     cutoff: Date,
     limit: number,
-  ): Promise<number> {
+  ): Promise<{ found: number; deleted: number }> {
     const collection = getCollection(COLLECTION_NAME);
     const docs = await collection
       .find(
@@ -213,11 +213,11 @@ export class AnalyticsExplorationModel extends BaseClass {
         { projection: { _id: 1 }, limit },
       )
       .toArray();
-    if (!docs.length) return 0;
+    if (!docs.length) return { found: 0, deleted: 0 };
     const res = await collection.deleteMany({
       _id: { $in: docs.map((d) => d._id) },
     });
-    return res.deletedCount;
+    return { found: docs.length, deleted: res.deletedCount };
   }
 
   // Cached results on one datasource, newest first, without their result rows

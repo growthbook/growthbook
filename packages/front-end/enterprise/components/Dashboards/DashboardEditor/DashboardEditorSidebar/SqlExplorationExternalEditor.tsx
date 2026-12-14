@@ -25,7 +25,7 @@ import Tooltip from "@/components/Tooltip/Tooltip";
 import useApi from "@/hooks/useApi";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useDefinitions } from "@/services/DefinitionsContext";
-import { isNotFoundError } from "@/services/apiCallError";
+import { useIsExpiredResultError } from "@/enterprise/components/ProductAnalytics/useIsExpiredResultError";
 import {
   ExplorerProvider,
   useExplorerContext,
@@ -178,6 +178,7 @@ function SqlExplorationModal({
   close: () => void;
 }) {
   const updateRequestedRef = useRef(false);
+  const isExpiredResultError = useIsExpiredResultError();
   const submittedConfigRef = useRef<ExplorationConfig | null>(null);
   const { data, error } = useApi<{
     status: number;
@@ -208,8 +209,8 @@ function SqlExplorationModal({
 
   // A result past retention is deleted; the block's own config still applies
   if (
-    (error && !isNotFoundError(error)) ||
-    (comparisonError && !isNotFoundError(comparisonError))
+    (error && !isExpiredResultError(error)) ||
+    (comparisonError && !isExpiredResultError(comparisonError))
   ) {
     return (
       <SqlExplorationEditorModal close={close}>

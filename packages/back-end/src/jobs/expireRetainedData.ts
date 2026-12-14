@@ -192,13 +192,13 @@ function getSteps(
       getOldest: () =>
         AnalyticsExplorationModel.dangerousGetOldestDateCreatedForOrgs(orgs),
       runBatch: async () => {
-        const deleted =
+        const { found, deleted } =
           await AnalyticsExplorationModel.dangerousDeleteExpiredForOrgs(
             orgs,
             cutoff,
             BATCH_SIZE,
           );
-        return { seen: deleted, counts: { explorations: deleted } };
+        return { seen: found, counts: { explorations: deleted } };
       },
     },
     {
@@ -231,13 +231,13 @@ function getSteps(
       name: "savedQueries",
       deletedKey: "savedQueries",
       runBatch: async () => {
-        const cleared =
+        const { found, cleared } =
           await SavedQueryDataModel.dangerousClearExpiredResultsForOrgs(
             orgs,
             cutoff,
             BATCH_SIZE,
           );
-        return { seen: cleared, counts: { savedQueries: cleared } };
+        return { seen: found, counts: { savedQueries: cleared } };
       },
     },
   ];
@@ -249,12 +249,14 @@ function getSteps(
   }
   const sweep = data.auditSweep;
   if (sweep) {
+    // An org that opted out mid-pass keeps its entries. It leaves the pass
+    // for good, so opting back in gets it a full pass of its own.
+    sweep.orgs = sweep.orgs.filter((o) => orgs.includes(o));
     steps.push({
       name: "savedQueryAudits",
       deletedKey: "auditsScrubbed",
       runBatch: async () => {
-        // An org that opted out mid-pass keeps its entries
-        const sweepOrgs = sweep.orgs.filter((o) => orgs.includes(o));
+        const sweepOrgs = sweep.orgs;
         const res = await dangerousScrubStoredSavedQueryAuditResults(
           sweepOrgs,
           BATCH_SIZE,
