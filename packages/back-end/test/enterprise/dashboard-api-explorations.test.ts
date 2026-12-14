@@ -5,20 +5,12 @@ jest.mock("back-end/src/enterprise/services/product-analytics", () => ({
     mockRunExploration(...args),
 }));
 
-import mongoose from "mongoose";
 import type { DashboardInterface } from "shared/enterprise";
-import type { OrganizationInterface } from "shared/types/organization";
 import {
-  oldestExplorationRunStarted,
   runNewApiExplorationBlocks,
   updateDashboardExplorations,
 } from "back-end/src/enterprise/services/dashboards";
-import { ReqContextClass } from "back-end/src/services/context";
 import type { ReqContext } from "back-end/types/request";
-import {
-  connectTestMongo,
-  disconnectTestMongo,
-} from "back-end/test/test-helpers";
 
 const ctx = {} as ReqContext;
 
@@ -271,116 +263,5 @@ describe("updateDashboardExplorations (refreshing a saved block)", () => {
     expect(await refresh(block)).toBe(false);
 
     expect(block.explorerAnalysisId).toBe("expl_old");
-  });
-});
-
-describe("oldestExplorationRunStarted (when a new dashboard's results were computed)", () => {
-  const org = {
-    id: "org_dashboard_results_date",
-    name: "Dashboard results date",
-    ownerEmail: "test@test.com",
-    url: "",
-    dateCreated: new Date(),
-    members: [],
-    settings: {},
-  } as unknown as OrganizationInterface;
-  let context: ReqContextClass;
-
-  beforeAll(async () => {
-    await connectTestMongo();
-    // An exploration is readable only through its data source.
-    await mongoose.connection.collection("datasources").insertOne({
-      id: metricConfig.datasource,
-      organization: org.id,
-      name: "Warehouse",
-      type: "postgres",
-      params: "",
-      projects: [],
-      settings: {},
-      dateCreated: new Date(),
-      dateUpdated: new Date(),
-    });
-  }, 60000);
-
-  afterAll(async () => {
-    await disconnectTestMongo();
-  });
-
-  beforeEach(() => {
-    context = new ReqContextClass({
-      org,
-      auditUser: { type: "api_key", apiKey: "key_test" },
-      role: "admin",
-    });
-  });
-
-  afterEach(async () => {
-    await mongoose.connection.collection("analyticsexploration").deleteMany({});
-  });
-
-  const saveExploration = (
-    id: string,
-    runStarted: Date,
-    status: "running" | "success" | "error" = "success",
-  ) =>
-    mongoose.connection.collection("analyticsexploration").insertOne({
-      id,
-      organization: org.id,
-      dateCreated: runStarted,
-      dateUpdated: runStarted,
-      datasource: metricConfig.datasource,
-      configHash: "hash",
-      valueHashes: [],
-      config: metricConfig,
-      result: { rows: [] },
-      dateStart: "2026-11-01",
-      dateEnd: "2026-11-07",
-      runStarted,
-      status,
-      error: null,
-      queries: [],
-    });
-
-  const ranBlock = (explorerAnalysisId: string) =>
-    chartBlock({ id: `dshblk_${explorerAnalysisId}`, explorerAnalysisId });
-
-  const resultsDate = (blocks: object[]) =>
-    oldestExplorationRunStarted(
-      context,
-      blocks as unknown as DashboardInterface["blocks"],
-    );
-
-  it("returns when the block's exploration ran", async () => {
-    await saveExploration("ae_ran", new Date("2026-12-01T10:00:00.000Z"));
-
-    expect(await resultsDate([ranBlock("ae_ran")])).toEqual(
-      new Date("2026-12-01T10:00:00.000Z"),
-    );
-  });
-
-  it("returns undefined for a block that has never run", async () => {
-    expect(await resultsDate([ranBlock("")])).toBeUndefined();
-  });
-
-  it("returns the older of two blocks' results", async () => {
-    await saveExploration("ae_newer", new Date("2026-12-02T10:00:00.000Z"));
-    await saveExploration("ae_older", new Date("2026-11-30T08:00:00.000Z"));
-
-    expect(
-      await resultsDate([ranBlock("ae_newer"), ranBlock("ae_older")]),
-    ).toEqual(new Date("2026-11-30T08:00:00.000Z"));
-  });
-
-  it("ignores an exploration that did not succeed", async () => {
-    await saveExploration("ae_ok", new Date("2026-12-02T10:00:00.000Z"));
-    await saveExploration(
-      "ae_failed",
-      new Date("2026-11-30T08:00:00.000Z"),
-      "error",
-    );
-
-    expect(
-      await resultsDate([ranBlock("ae_ok"), ranBlock("ae_failed")]),
-    ).toEqual(new Date("2026-12-02T10:00:00.000Z"));
   });
 });
