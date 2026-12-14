@@ -116,3 +116,22 @@ export function normalizeDimensionsForChartType(
     } as Partial<DataVizConfig>;
   }
 }
+
+// Kept values are sorted by name, not size, so each keeps its series position
+// (and so its color) across charts of the same data.
+export function pickDimensionValues(
+  sizes: { dimensionValue: string; value: number }[],
+  maxValues: number,
+): { values: string[]; hasOther: boolean } {
+  const bySize = [...sizes]
+    .sort((a, b) => b.value - a.value)
+    .map(({ dimensionValue }) => dimensionValue);
+  const hasOther = bySize.length > maxValues + 1;
+  const kept = hasOther ? bySize.slice(0, maxValues) : bySize;
+  return {
+    values: kept.sort((a, b) =>
+      a.localeCompare(b, undefined, { numeric: true }),
+    ),
+    hasOther,
+  };
+}

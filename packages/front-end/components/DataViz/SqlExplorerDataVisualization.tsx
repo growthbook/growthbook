@@ -17,7 +17,10 @@ import {
   getChartThemeColors,
 } from "@/components/DataViz/chart-theme";
 import { supportsDimension } from "@/services/dataVizTypeGuards";
-import { getXAxisConfig } from "@/services/dataVizConfigUtilities";
+import {
+  getXAxisConfig,
+  pickDimensionValues,
+} from "@/services/dataVizConfigUtilities";
 import { formatNumber } from "@/services/metrics";
 import {
   Panel,
@@ -405,29 +408,16 @@ export function DataVisualizationDisplay({
         }
       });
 
-      // Sort the dimension values by their aggregate y-value descending
-      const sortedDimensionValues = Array.from(dimensionValueCounts.entries())
-        .map(([dimensionValue, values]) => ({
-          dimensionValue,
-          value: aggregate(values, aggregation),
-        }))
-        .sort((a, b) => b.value - a.value)
-        .map(({ dimensionValue }) => dimensionValue);
-
-      // If there are at least 2 overflow values, add an "(other)" group
-      if (sortedDimensionValues.length > maxValues + 1) {
-        result.set(dimensionField, {
-          values: sortedDimensionValues.slice(0, maxValues),
-          hasOther: true,
-          maxValues,
-        });
-      } else {
-        result.set(dimensionField, {
-          values: sortedDimensionValues,
-          hasOther: false,
-          maxValues,
-        });
-      }
+      const { values, hasOther } = pickDimensionValues(
+        Array.from(dimensionValueCounts.entries()).map(
+          ([dimensionValue, yValues]) => ({
+            dimensionValue,
+            value: aggregate(yValues, aggregation),
+          }),
+        ),
+        maxValues,
+      );
+      result.set(dimensionField, { values, hasOther, maxValues });
     });
 
     return result;
