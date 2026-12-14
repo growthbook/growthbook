@@ -10,7 +10,8 @@
 }
 
 // Full height over the header, as the global AI Assistant panel (AgentPanel.module.scss).
-.docked {
+// Doubled to win over a panel's own in-page position.
+.docked.docked {
   position: fixed;
   top: 0;
   right: 0;

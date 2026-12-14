@@ -10,6 +10,7 @@ import {
 } from "back-end/src/jobs/runDags";
 import { DagModel } from "back-end/src/models/DagModel";
 import { DimensionFindingsModel } from "back-end/src/enterprise/models/DimensionFindingsModel";
+import { computeMissingDimensionFindingsForExposureDimensions } from "back-end/src/enterprise/services/exposureDimensionFindings";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import { DagNodeState } from "back-end/src/services/dags";
 import {
@@ -59,6 +60,10 @@ jest.mock("back-end/src/enterprise/models/DimensionFindingsModel", () => ({
     dangerousFindCompletionByIds: jest.fn().mockResolvedValue([]),
     dangerousMarkComplete: jest.fn(),
   },
+}));
+
+jest.mock("back-end/src/enterprise/services/exposureDimensionFindings", () => ({
+  computeMissingDimensionFindingsForExposureDimensions: jest.fn(),
 }));
 
 jest.mock("back-end/src/models/ExperimentSnapshotModel", () => ({
@@ -422,6 +427,27 @@ describe("runDagTick", () => {
       );
       expect(markComplete).toHaveBeenCalledWith("dfnd_1");
     });
+
+    it.each([
+      ["finished", new Date()],
+      ["expired", new Date(0)],
+    ])(
+      "computes the missing exposure dimensions of a %s update before completing its findings",
+      async (_label, dateCreated) => {
+        mockDag(dateCreated);
+        mockStates({ status: "success" }, null);
+
+        await tick();
+
+        expect(
+          computeMissingDimensionFindingsForExposureDimensions,
+        ).toHaveBeenCalledWith(expect.anything(), "dfnd_1");
+        expect(
+          jest.mocked(computeMissingDimensionFindingsForExposureDimensions).mock
+            .invocationCallOrder[0],
+        ).toBeLessThan(markComplete.mock.invocationCallOrder[0]);
+      },
+    );
 
     it("leaves a prepared entry alone when its breakdown did not succeed", async () => {
       mockStates({ status: "error", error: "Query timed out" }, null);

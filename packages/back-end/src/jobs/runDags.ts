@@ -2,6 +2,7 @@ import Agenda, { Job } from "agenda";
 import { DagInterface, DagNode } from "shared/validators";
 import { DagModel } from "back-end/src/models/DagModel";
 import { DimensionFindingsModel } from "back-end/src/enterprise/models/DimensionFindingsModel";
+import { computeMissingDimensionFindingsForExposureDimensions } from "back-end/src/enterprise/services/exposureDimensionFindings";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import {
   cloneSnapshotAsQueued,
@@ -416,6 +417,10 @@ async function applyDimensionFindingsCleanupNodeAction(
     // drop: cleanup still runs for a DAG that is closed as it stands
     case "start":
     case "drop":
+      await computeMissingDimensionFindingsForExposureDimensions(
+        context,
+        node.targetId,
+      );
       await publishWonDimensionFindings(context, node.targetId);
       await context.models.dimensionFindings.markComplete(node.targetId);
       return;

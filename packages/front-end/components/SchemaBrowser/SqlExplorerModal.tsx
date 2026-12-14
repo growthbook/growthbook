@@ -90,6 +90,8 @@ export interface Props {
     allVisualizationIds: string[];
   }) => Promise<void>;
   projects?: string[];
+  // Saves an edit as a new query, leaving the existing one as it is.
+  saveAsCopy?: boolean;
 }
 
 export default function SqlExplorerModal({
@@ -104,6 +106,7 @@ export default function SqlExplorerModal({
   trackingEventModalSource = "",
   onSave,
   projects = [],
+  saveAsCopy = false,
 }: Props) {
   const [showSidePanel, setSidePanel] = useState(true);
   const [dirty, setDirty] = useState(id ? false : true);
@@ -506,9 +509,12 @@ export default function SqlExplorerModal({
       const { savedQuery: updatedSavedQuery } = await apiCall<{
         status: number;
         savedQuery: SavedQuery;
-      }>(`/saved-queries/${id}`, {
-        method: "PUT",
+      }>(saveAsCopy ? "/saved-queries" : `/saved-queries/${id}`, {
+        method: saveAsCopy ? "POST" : "PUT",
         body: JSON.stringify({
+          ...(saveAsCopy && dashboardId && dashboardId !== "new"
+            ? { linkedDashboardIds: [dashboardId] }
+            : {}),
           name: currentName,
           sql: form.watch("sql"),
           datasourceId: form.watch("datasourceId"),
@@ -538,7 +544,7 @@ export default function SqlExplorerModal({
       );
       if (onSave) {
         await onSave({
-          savedQueryId: id,
+          savedQueryId: saveAsCopy ? updatedSavedQuery.id : id,
           name: currentName,
           newVisualizationIds: newlyAddedVizIds,
           allVisualizationIds: allCurrentVizIds,
@@ -655,7 +661,7 @@ export default function SqlExplorerModal({
           close={close}
           loading={loading}
           closeCta="Close"
-          cta="Save & Close"
+          cta={saveAsCopy ? "Save copy & close" : "Save & Close"}
           ctaEnabled={canSave}
           hideCta={disableSave}
           disabledMessage={
@@ -667,7 +673,12 @@ export default function SqlExplorerModal({
                   ? "Run the query first before saving."
                   : undefined
           }
-          header={header || `${id ? "Update" : "Create"} SQL Query`}
+          header={
+            header ||
+            (saveAsCopy
+              ? "Save SQL Query as a Copy"
+              : `${id ? "Update" : "Create"} SQL Query`)
+          }
           open={showModal}
           showHeaderCloseButton={true}
           size="max"

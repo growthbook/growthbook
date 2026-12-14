@@ -13,6 +13,10 @@ import {
 } from "shared/enterprise";
 import type { BlockComparison } from "shared/enterprise";
 import { isEqual } from "lodash";
+import { useFeatureIsOn } from "@growthbook/growthbook-react";
+import type { AppFeatures } from "shared/types/app-features";
+import TextField from "@/ui/TextField";
+import { BLOCK_TYPE_INFO } from "@/enterprise/components/Dashboards/DashboardEditor/dashboardBlockTypes";
 import ExplorerSideBar from "@/enterprise/components/ProductAnalytics/SideBar/ExplorerSideBar";
 import { useExplorerContext } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
 import { stripExplorerDraftFields } from "@/enterprise/components/ProductAnalytics/util";
@@ -58,6 +62,7 @@ export default function ProductAnalyticsExplorerSideBarWrapper({
     comparisonMode,
     linkedFunnelMetricId,
   } = useExplorerContext();
+  const builderOn = useFeatureIsOn<AppFeatures>("new-dashboard-builder");
   const explorerAnalysisId =
     "explorerAnalysisId" in block ? block.explorerAnalysisId : undefined;
   const dateControlledBlock = blockUsesDashboardDateControl(block)
@@ -179,6 +184,31 @@ export default function ProductAnalyticsExplorerSideBarWrapper({
         hideDataSourceSelector={hideDataSourceSelector}
         sqlExploreConfigOnly={sqlExploreConfigOnly}
         dashboardHeaderLeadingContent={dashboardHeaderLeadingContent}
+        chartSettingsLeadingContent={
+          builderOn ? (
+            <>
+              <TextField
+                label="Title"
+                value={block.title}
+                placeholder={BLOCK_TYPE_INFO[block.type].name}
+                onChange={(e) =>
+                  setBlock({ ...block, title: e.target.value } as typeof block)
+                }
+              />
+              <TextField
+                label="Description"
+                value={block.description}
+                placeholder="Add a description"
+                onChange={(e) =>
+                  setBlock({
+                    ...block,
+                    description: e.target.value,
+                  } as typeof block)
+                }
+              />
+            </>
+          ) : undefined
+        }
         dashboardDateRange={dashboardGlobalControls?.dateRange}
         useDashboardDateControl={usesDashboardDateRange}
         onSubmit={() =>

@@ -77,11 +77,14 @@ interface Props {
   onConsumeInitialEditBlockIndex?: () => void;
   // Opens with a block of this type being added.
   initialBlockType?: DashboardBlockType;
+  // Where edits go, when not straight to the dashboard.
+  savedNote?: string;
   updateTemporaryDashboard?: (update: {
     blocks?: DashboardBlockInterfaceOrData<DashboardBlockInterface>[];
     globalControls?: DashboardInterface["globalControls"];
     comparison?: DashboardInterface["comparison"];
   }) => void;
+  publishedSavedQueryIds?: string[];
 }
 export default function DashboardWorkspace({
   isTabActive,
@@ -95,6 +98,8 @@ export default function DashboardWorkspace({
   onConsumeInitialEditBlockIndex,
   initialBlockType,
   updateTemporaryDashboard,
+  publishedSavedQueryIds,
+  savedNote = "Edits are saved automatically",
 }: Props) {
   // Determine if this is a general dashboard (no experiment linked)
   const isGeneralDashboard = !experiment || dashboard.experimentId === "";
@@ -534,7 +539,7 @@ export default function DashboardWorkspace({
             ) : (
               <>
                 <PiCheckCircle style={{ color: "var(--violet-11)" }} />
-                <Text size="sm">Edits are saved automatically</Text>
+                <Text size="sm">{savedNote}</Text>
               </>
             )}
           </Flex>
@@ -758,6 +763,7 @@ export default function DashboardWorkspace({
 
             <DashboardEditorSidebar
               dashboardId={dashboard.id}
+              publishedSavedQueryIds={publishedSavedQueryIds}
               experiment={experiment}
               projects={dashboard.projects || []}
               isGeneralDashboard={isGeneralDashboard}

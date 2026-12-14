@@ -157,7 +157,6 @@ import { experimentQaOverrideRouter } from "./routers/experiment-qa-overrides/ex
 import { metricAnalysisRouter } from "./routers/metric-analysis/metric-analysis.router";
 import { queryLogsRouter } from "./routers/query-logs/query-logs.router";
 import { metricGroupRouter } from "./routers/metric-group/metric-group.router";
-import { findOrCreateGeneratedHypothesis } from "./models/GeneratedHypothesis";
 import {
   getAISettingsForOrg,
   getContextFromReq,
@@ -1316,19 +1315,6 @@ app.post(
   licenseController.postResendEmailVerificationEmail,
 );
 app.post("/license/verify-email", licenseController.postVerifyEmail);
-
-app.get(
-  "/generated-hypothesis/:uuid",
-  asyncHandler(async (req, res) => {
-    const authReq = req as AuthRequest<null, { uuid: string }>;
-    const context = getContextFromReq(authReq);
-    const generatedHypothesis = await findOrCreateGeneratedHypothesis(
-      context,
-      authReq.params.uuid,
-    );
-    res.json({ generatedHypothesis });
-  }),
-);
 
 // Dashboards
 app.use("/dashboards", dashboardsRouter);
