@@ -13,9 +13,10 @@ import { OrganizationSettings } from "shared/types/organization";
 import {
   capitalizeFirstCharacter,
   resolveAnalysisIdentifierType,
+  getExposureQueriesForProject,
   getExposureQueryIdentifierTypes,
   getExposureQueryProjects,
-  getManagedWarehouseAttributeIdentifierMap,
+  getLinkedIdentifierTypes,
   isExposureQueryAvailableForProjects,
   isProjectListValidForProject,
 } from "shared/util";
@@ -1318,20 +1319,6 @@ export function getImportIdentifierTypes(
   return { identifierTypes, initialIdentifierType };
 }
 
-/** Of `exposureQueries`, those usable by a record in `project`. */
-export function getExposureQueriesForProject(
-  exposureQueries: ExposureQuery[],
-  project: string | undefined,
-  datasourceProjects: string[] | undefined,
-): ExposureQuery[] {
-  return exposureQueries.filter((q) =>
-    isProjectListValidForProject(
-      getExposureQueryProjects(q, datasourceProjects),
-      project,
-    ),
-  );
-}
-
 /**
  * A data source's queries usable by a record in `project`, or, for a holdout,
  * by every one of `holdoutProjects` (which takes precedence).
@@ -1446,50 +1433,6 @@ export function getCopiedAssignmentQueryNotice(
 }
 
 /**
- * Hash attribute -> identifier types linked to it in the data source's
- * identifier settings. An empty map means the org has configured no linkages,
- * which callers use to suppress hash-attribute grouping entirely. Managed
- * warehouses link by their fixed attribute -> identifier mapping instead.
- */
-export function getHashAttributeIdentifierTypeMap(
-  datasource: DataSourceInterfaceWithParams | null | undefined,
-): Map<string, string[]> {
-  if (datasource?.type === "growthbook_clickhouse") {
-    return new Map(
-      [...getManagedWarehouseAttributeIdentifierMap(datasource.settings)].map(
-        ([attribute, identifier]) => [attribute, [identifier]],
-      ),
-    );
-  }
-  const map = new Map<string, string[]>();
-  for (const userIdType of datasource?.settings?.userIdTypes ?? []) {
-    for (const attribute of userIdType.attributes ?? []) {
-      map.set(attribute, [
-        ...(map.get(attribute) ?? []),
-        userIdType.userIdType,
-      ]);
-    }
-  }
-  return map;
-}
-
-/**
- * Derived from the queries rather than the data source's identifier list so
- * every option has a query behind it.
- */
-export function getSelectableIdentifierTypes(
-  exposureQueries: ExposureQuery[],
-): string[] {
-  const identifierTypes = new Set<string>();
-  for (const query of exposureQueries) {
-    for (const identifierType of getExposureQueryIdentifierTypes(query)) {
-      identifierTypes.add(identifierType);
-    }
-  }
-  return [...identifierTypes];
-}
-
-/**
  * Identifier options, split into those linked to `hashAttribute` and those not.
  * Grouping is suppressed until the data source has at least one linkage, since
  * before that every identifier would land in "Does not match".
@@ -1537,11 +1480,37 @@ export function getDefaultIdentifierType({
   if (storedIdentifierType && identifierTypes.includes(storedIdentifierType)) {
     return storedIdentifierType;
   }
-  const linked = (
-    hashAttributeIdentifierTypeMap.get(hashAttribute ?? "") ?? []
-  ).filter((identifierType) => identifierTypes.includes(identifierType));
-  if (linked.length === 1) return linked[0];
-  return identifierTypes[0];
+  const linked = getLinkedIdentifierTypes({
+    identifierTypes,
+    hashAttributeIdentifierTypeMap,
+    hashAttribute,
+  });
+  return linked[0] ?? identifierTypes[0];
+}
+
+export type HashAttributeLink = {
+  attribute: string;
+  identifierTypes: string[];
+};
+
+/** Each attribute's links to identifiers some assignment query declares. */
+export function getHashAttributeLinks({
+  identifierTypes,
+  hashAttributeIdentifierTypeMap,
+}: {
+  identifierTypes: string[];
+  hashAttributeIdentifierTypeMap: Map<string, string[]>;
+}): HashAttributeLink[] {
+  return [...hashAttributeIdentifierTypeMap.keys()]
+    .map((attribute) => ({
+      attribute,
+      identifierTypes: getLinkedIdentifierTypes({
+        identifierTypes,
+        hashAttributeIdentifierTypeMap,
+        hashAttribute: attribute,
+      }),
+    }))
+    .filter((link) => link.identifierTypes.length > 0);
 }
 
 /**

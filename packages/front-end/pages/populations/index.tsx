@@ -31,6 +31,7 @@ import { useAddComputedFields, useSearch } from "@/services/search";
 import { usePopulations, useRefreshPopulations } from "@/hooks/usePopulations";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import PopulationMoreMenu from "@/components/Populations/PopulationMoreMenu";
+import { ROW_MENU_COLUMN_WIDTH } from "@/ui/DropdownMenu";
 import Custom404 from "@/pages/404";
 
 const CREATE_POPULATION_DOCS =
@@ -217,7 +218,7 @@ export default function PopulationsPage() {
                 <SortableTableColumnHeader field="ownerName">
                   Owner
                 </SortableTableColumnHeader>
-                <TableColumnHeader />
+                <TableColumnHeader width={`${ROW_MENU_COLUMN_WIDTH}px`} />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -286,11 +287,9 @@ export default function PopulationsPage() {
                     <TableCell>
                       <Owner ownerId={p.owner} />
                     </TableCell>
-                    <TableCell
-                      style={{ width: 40 }}
-                      onClick={(e) => e.stopPropagation()}
-                    >
+                    <TableCell onClick={(e) => e.stopPropagation()}>
                       <PopulationMoreMenu
+                        inTable
                         population={p}
                         onDuplicated={() => refreshPopulations()}
                         onDeleted={() => refreshPopulations()}
