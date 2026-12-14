@@ -32,6 +32,7 @@ export type AppEvents = {
     chunksDeleted?: number;
     oldestAgeDays?: number;
   };
+  // The num*Flagged counts are metrics where that adjustment's impact is large
   "Experiment Adjustment Impact": {
     numMetrics: number;
     numPostStratificationFlagged: number;
