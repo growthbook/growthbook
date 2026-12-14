@@ -137,48 +137,6 @@ export function quoteColumnIdentifier(
   return quoteIdentifier(folded, dialect.identifierQuote);
 }
 
-type WarehouseIdentifierDialect = Pick<
-  SqlDialect,
-  "identifierQuote" | "unquotableIdentifierChars"
->;
-
-function validateWarehouseIdentifier(
-  name: string,
-  dialect: WarehouseIdentifierDialect,
-  label: string,
-) {
-  if (/\p{Cc}/u.test(name)) {
-    throw new Error(`${label} cannot contain control characters.`);
-  }
-  const invalid = dialect.unquotableIdentifierChars?.exec(name);
-  if (invalid) {
-    const character = invalid[0] === "\\" ? "a backslash" : invalid[0];
-    throw new Error(`${label} cannot contain ${character}.`);
-  }
-}
-
-export function quoteWarehouseColumn(
-  name: string,
-  dialect: WarehouseIdentifierDialect,
-): string {
-  validateWarehouseIdentifier(name, dialect, "Column names");
-  return quoteIdentifier(name, dialect.identifierQuote);
-}
-
-// BigQuery wraps the whole path in backticks, so its segments only need validation.
-export function quoteTablePathName(
-  name: string,
-  dialect: WarehouseIdentifierDialect,
-  pathQuote: string | null = null,
-): string {
-  validateWarehouseIdentifier(
-    name,
-    dialect,
-    "Table, schema, and database names",
-  );
-  return pathQuote ? name : quoteIdentifier(name, dialect.identifierQuote);
-}
-
 export const SQL_ROW_LIMIT = 1000;
 export const ASK_ROW_LIMIT = 500;
 

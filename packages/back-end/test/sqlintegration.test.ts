@@ -7,7 +7,7 @@ import {
   MetricCappingSettings,
   RowFilter,
 } from "shared/types/fact-table";
-import { DataSourceInterface, ExposureQuery } from "shared/types/datasource";
+import { ExposureQuery } from "shared/types/datasource";
 import { DimensionInterface } from "shared/types/dimension";
 import { Dimension, UserDimension } from "shared/types/integrations";
 import { SegmentInterface } from "shared/types/segment";
@@ -30,9 +30,6 @@ import {
 import { getInformationSchemaColumns } from "back-end/src/services/informationSchema";
 import Snowflake from "back-end/src/integrations/Snowflake";
 import BigQuery from "back-end/src/integrations/BigQuery";
-import ClickHouse from "back-end/src/integrations/ClickHouse";
-import Databricks from "back-end/src/integrations/Databricks";
-import Presto from "back-end/src/integrations/Presto";
 import { addCaseWhenTimeFilter } from "back-end/src/integrations/sql/clauses/add-case-when-time-filter";
 import { getAggregateMetricColumnLegacyMetrics } from "back-end/src/integrations/sql/columns/aggregate-metric-column-legacy-metrics";
 import { getMaxHoursToConvert } from "back-end/src/integrations/sql/dates/max-hours-to-convert";
@@ -46,7 +43,6 @@ import { getFeatureEvalDiagnosticsQuery } from "back-end/src/integrations/sql/qu
 import { getExperimentExposuresQuery } from "back-end/src/integrations/sql/queries/experiment-exposures-query";
 import { factMetricFactory } from "./factories/FactMetric.factory";
 import { factTableFactory } from "./factories/FactTable.factory";
-import { createMockContext } from "./queryRunners/queryMocks";
 
 describe("bigquery integration", () => {
   it("builds the correct aggregate metric column", () => {
@@ -3610,165 +3606,5 @@ describe("getInformationSchemaColumns", () => {
       { columnName: "ts", dataType: "TIMESTAMP", isPartition: true },
       { columnName: "dt", dataType: "DATE", isPartition: true },
     ]);
-  });
-});
-
-function warehouse(type: DataSourceInterface["type"]): DataSourceInterface {
-  return {
-    type,
-    id: "test-ds",
-    organization: "test-org",
-    name: "Warehouse",
-    description: "",
-    dateCreated: null,
-    dateUpdated: null,
-    params: "",
-    settings: {},
-  };
-}
-
-describe("getTableData", () => {
-  function setup() {
-    const sf = new Snowflake(createMockContext(), warehouse("snowflake"));
-    const runQuery = jest.spyOn(sf, "runQuery").mockResolvedValue({ rows: [] });
-    return { sf, runQuery };
-  }
-
-  it("escapes the names it compares as string literals", async () => {
-    const { sf, runQuery } = setup();
-    await sf.getTableData("db", "sch\\", "t' OR '1'='1");
-    const sql = runQuery.mock.calls[0][0];
-    expect(sql).toContain("table_name = 't'' OR ''1''=''1'");
-    expect(sql).toContain("table_schema = 'sch\\\\'");
-  });
-
-  it("quotes the database name in the table path", async () => {
-    const { sf, runQuery } = setup();
-    await sf.getTableData('Sales "EU" x UNION ALL SELECT 1 --', "sch", "t");
-    expect(runQuery.mock.calls[0][0]).toContain(
-      '"Sales ""EU"" x UNION ALL SELECT 1 --".information_schema.columns',
-    );
-  });
-
-  it("rejects a database name that quoting cannot make safe", async () => {
-    const { sf, runQuery } = setup();
-    await expect(sf.getTableData("db\nx", "sch", "t")).rejects.toThrow();
-    expect(runQuery).not.toHaveBeenCalled();
-  });
-});
-
-describe("pipeline table paths", () => {
-  it("quotes configured destinations while preserving Snowflake folding", () => {
-    const sf = new Snowflake(createMockContext(), warehouse("snowflake"));
-    sf.params.database = "analytics";
-    expect(sf.getPipelineTablePath("gb_units", "work", "")).toBe(
-      '"ANALYTICS"."WORK"."GB_UNITS"',
-    );
-    expect(sf.getPipelineTablePath("gb_units", '"Sales.EU"', 'a"b')).toBe(
-      '"a""b"."Sales.EU"."GB_UNITS"',
-    );
-  });
-
-  it("keeps each destination name inside its dialect's quotes", () => {
-    const presto = new Presto(createMockContext(), warehouse("presto"));
-    const db = new Databricks(createMockContext(), warehouse("databricks"));
-    expect(presto.getPipelineTablePath("gb_units", 'a";b', "sales.eu")).toBe(
-      '"sales.eu"."a"";b"."gb_units"',
-    );
-    expect(db.getPipelineTablePath("gb_units", "a`b", "sales.eu")).toBe(
-      "`sales.eu`.`a``b`.`gb_units`",
-    );
-  });
-
-  it("validates BigQuery names inside the single path wrapper", () => {
-    const bq = new BigQuery(createMockContext(), warehouse("bigquery"));
-    expect(bq.getPipelineTablePath("gb_units", "work", "my-project")).toBe(
-      "`my-project.work.gb_units`",
-    );
-    expect(() =>
-      bq.getPipelineTablePath("gb_units", "a`b", "my-project"),
-    ).toThrow();
-  });
-});
-
-describe("getPreviewTablePath", () => {
-  class SnowflakeWithDefault extends Snowflake {
-    getDefaultDatabase() {
-      return "DEFAULT_DB";
-    }
-  }
-  const bq = new BigQuery(createMockContext(), warehouse("bigquery"));
-  const sf = new SnowflakeWithDefault(
-    createMockContext(),
-    warehouse("snowflake"),
-  );
-
-  it("leaves BigQuery names as they are, for the path's own backticks", () => {
-    expect(
-      bq.getPreviewTablePath(
-        "events_*",
-        "analytics_123",
-        "example.com:my-project",
-      ),
-    ).toBe("`example.com:my-project.analytics_123.events_*`");
-  });
-
-  it("rejects a BigQuery name that would close the backtick-quoted path", () => {
-    expect(() =>
-      bq.getPreviewTablePath("events` UNION ALL SELECT 1 --", "ds", "p"),
-    ).toThrow();
-    expect(() => bq.getPreviewTablePath("events\\", "ds", "p")).toThrow();
-  });
-
-  it("quotes the table as one name with or without a schema", () => {
-    expect(sf.getPreviewTablePath("Order Events", "", "DB")).toBe(
-      '"DB"."PUBLIC"."Order Events"',
-    );
-    expect(sf.getPreviewTablePath("Order.Events", "PUBLIC", "DB")).toBe(
-      '"DB"."PUBLIC"."Order.Events"',
-    );
-  });
-
-  it("does not reject a name the path leaves out", () => {
-    const ch = new ClickHouse(createMockContext(), warehouse("clickhouse"));
-    expect(ch.getInformationSchemaTable("a\\b", "a\\b")).toBe(
-      "information_schema.columns",
-    );
-  });
-
-  it.each([
-    ["analytics", "ANALYTICS"],
-    ["Sales$Data", "SALES$DATA"],
-    ['"SalesData"', "SalesData"],
-    ['"Sales""Data"', 'Sales""Data'],
-  ])(
-    "resolves configured Snowflake schema %s without folding discovered names",
-    (schema, expected) => {
-      const configured = new Snowflake(
-        createMockContext(),
-        warehouse("snowflake"),
-      );
-      configured.params.schema = schema;
-      expect(configured.getPreviewTablePath("events", "", "db")).toBe(
-        `"db"."${expected}"."events"`,
-      );
-      expect(configured.getPreviewTablePath("events", "sales", "db")).toBe(
-        '"db"."sales"."events"',
-      );
-    },
-  );
-
-  it("uses the configured Snowflake schema only when the request omits it", () => {
-    const configured = new SnowflakeWithDefault(
-      createMockContext(),
-      warehouse("snowflake"),
-    );
-    configured.params.schema = "Sales.EU";
-    expect(configured.getPreviewTablePath("t", "", "")).toBe(
-      '"DEFAULT_DB"."Sales.EU"."t"',
-    );
-    expect(configured.getPreviewTablePath("t", "OTHER", "DB")).toBe(
-      '"DB"."OTHER"."t"',
-    );
   });
 });

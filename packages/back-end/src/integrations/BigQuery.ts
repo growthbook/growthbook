@@ -218,8 +218,13 @@ export default class BigQuery extends SqlIntegration {
   getDefaultDatabase() {
     return this.params.projectId || "";
   }
-  protected informationSchemaTablePath = "INFORMATION_SCHEMA.COLUMNS";
-
+  getInformationSchemaTable(schema?: string, database?: string): string {
+    return this.generateTablePath(
+      "INFORMATION_SCHEMA.COLUMNS",
+      schema,
+      database,
+    );
+  }
   getPartitionColumnCondition(): string {
     return "is_partitioning_column = 'YES'";
   }

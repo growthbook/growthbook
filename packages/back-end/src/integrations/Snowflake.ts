@@ -51,20 +51,6 @@ export default class Snowflake extends SqlIntegration {
   getInformationSchemaWhereClause(): string {
     return "table_schema NOT IN ('INFORMATION_SCHEMA')";
   }
-  protected configuredIdentifier(name: string): string {
-    // Only bare connection and pipeline settings follow Snowflake's case folding.
-    return /^[a-zA-Z_][a-zA-Z0-9_$]*$/.test(name)
-      ? name.toUpperCase()
-      : super.configuredIdentifier(name);
-  }
-  getPreviewTablePath(tableName: string, schema: string, database: string) {
-    // Snowflake interprets two-part names as schema.table.
-    return super.getPreviewTablePath(
-      tableName,
-      schema || this.configuredIdentifier(this.params.schema || "PUBLIC"),
-      database || this.configuredIdentifier(this.getDefaultDatabase()),
-    );
-  }
   getDefaultDatabase() {
     return this.params.database || "";
   }

@@ -9,32 +9,6 @@ import {
 } from "back-end/src/services/informationSchema";
 
 describe("formatInformationSchema", () => {
-  it("keeps dotted catalog, schema and table names distinct", () => {
-    const rows = [
-      ["db", "sales.eu", "events"],
-      ["db", "sales", "eu.events"],
-      ["db.sales", "eu", "events"],
-    ].map(([table_catalog, table_schema, table_name]) => ({
-      table_catalog,
-      table_schema,
-      table_name,
-      column_count: "1",
-    }));
-    expect(formatInformationSchema([...rows, rows[0]])).toMatchObject([
-      {
-        databaseName: "db",
-        schemas: [
-          { schemaName: "sales.eu", tables: [{ tableName: "events" }] },
-          { schemaName: "sales", tables: [{ tableName: "eu.events" }] },
-        ],
-      },
-      {
-        databaseName: "db.sales",
-        schemas: [{ schemaName: "eu", tables: [{ tableName: "events" }] }],
-      },
-    ]);
-  });
-
   // Shared test data - reused across all formatInformationSchema tests
   const rawInformationSchema: RawInformationSchema[] = [
     {

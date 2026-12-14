@@ -2,11 +2,11 @@ import type { DataSourceInterface } from "shared/types/datasource";
 import type { FactTableInterface } from "shared/types/fact-table";
 import type { ExplorationConfig } from "shared/validators";
 import { calculateProductAnalyticsDateRange } from "shared/enterprise";
-import { quoteWarehouseColumn } from "shared/sql";
+import { quoteIdentifier } from "shared/sql";
 import type { ReqContext } from "back-end/types/request";
 import { createCompletedQuery } from "back-end/src/models/QueryModel";
 import {
-  getIntegrationSqlDialect,
+  getIntegrationIdentifierQuote,
   getSourceIntegrationObject,
   runFreeFormQuery,
 } from "back-end/src/services/datasource";
@@ -219,19 +219,16 @@ export async function previewWarehouseColumnValues(
   },
 ): Promise<unknown> {
   const integration = getSourceIntegrationObject(ctx, datasource);
-  const dialect = getIntegrationSqlDialect(integration);
-  if (!dialect || !integration.getPreviewTablePath) {
-    throw new Error("This Data Source does not support column previews.");
-  }
-  const colList = input.columns
-    .map((name) => quoteWarehouseColumn(name, dialect))
-    .join(", ");
+  const q = getIntegrationIdentifierQuote(integration);
+  const colList = input.columns.map((c) => quoteIdentifier(c, q)).join(", ");
 
-  const tablePath = integration.getPreviewTablePath(
-    input.tableName,
-    input.tableSchema,
-    input.databaseName,
-  );
+  const tablePath = integration.generateTablePath
+    ? integration.generateTablePath(
+        input.tableName,
+        input.tableSchema,
+        input.databaseName,
+      )
+    : input.tableName;
 
   const sql = `SELECT DISTINCT ${colList} FROM ${tablePath} LIMIT ${input.limit}`;
 
@@ -278,7 +275,7 @@ async function buildTableSchemaResult(
   }> = [];
 
   for (const t of input.tables) {
-    const key = JSON.stringify([t.databaseName, t.tableSchema, t.tableName]);
+    const key = `${t.databaseName}.${t.tableSchema}.${t.tableName}`;
     let data = cache.get(key);
     if (!data) {
       data = await integration.getTableData!(

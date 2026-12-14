@@ -134,11 +134,6 @@ export interface SqlDialect {
   rawStrings?: boolean;
   dollarQuotedStrings?: boolean;
   unquotedIdentifierFold?: UnquotedIdentifierFold;
-  // Characters that `quoteIdentifier` cannot make safe inside this engine's
-  // quoted identifiers: a backslash where the engine reads it as an escape,
-  // and the quote itself where doubling it is not an escape (BigQuery). A
-  // name containing one must be rejected, not quoted.
-  unquotableIdentifierChars?: RegExp;
   escapeStringLiteral: (s: string) => string;
   stringMatch: StringMatchFn;
   globMatch: GlobMatchFn;

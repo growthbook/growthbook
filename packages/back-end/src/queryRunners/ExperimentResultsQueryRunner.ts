@@ -213,11 +213,12 @@ export const startExperimentResultQueries = async (
   ).filter((d): d is Dimension => d !== null);
   let unitQuery: QueryPointer | null = null;
   const unitsTableFullName =
-    useUnitsTable && !!integration.getPipelineTablePath
-      ? integration.getPipelineTablePath(
+    useUnitsTable && !!integration.generateTablePath
+      ? integration.generateTablePath(
           `${UNITS_TABLE_PREFIX}_${queryParentId}`,
           settings.pipelineSettings?.writeDataset,
           settings.pipelineSettings?.writeDatabase,
+          true,
         )
       : "";
 
@@ -251,7 +252,7 @@ export const startExperimentResultQueries = async (
 
   if (useUnitsTable) {
     // The Mixpanel integration does not support writing tables
-    if (!integration.getPipelineTablePath) {
+    if (!integration.generateTablePath) {
       throw new Error(
         "Unable to generate table; table path generator not specified.",
       );

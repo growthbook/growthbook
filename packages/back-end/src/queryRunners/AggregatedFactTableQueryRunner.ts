@@ -263,7 +263,7 @@ export class AggregatedFactTableQueryRunner extends QueryRunner<
     } = params;
     const integration = this.integration;
 
-    if (!integration.getPipelineTablePath) {
+    if (!integration.generateTablePath) {
       throw new Error(
         "Data source does not support generating table paths for aggregated fact tables.",
       );
@@ -273,10 +273,11 @@ export class AggregatedFactTableQueryRunner extends QueryRunner<
 
     const tableFullName =
       aggregatedFactTable.tableFullName ??
-      integration.getPipelineTablePath(
+      integration.generateTablePath(
         `${AGGREGATED_FACT_TABLE_PREFIX}_${factTable.id}_${idType}`,
         pipelineSettings?.writeDataset,
         pipelineSettings?.writeDatabase,
+        true,
       );
     this.materializedTableFullName = tableFullName;
 

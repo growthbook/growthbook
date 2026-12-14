@@ -1259,10 +1259,11 @@ export async function postValidatePipelineSettings(
   const randomSuffix = Math.random().toString(36).substring(2, 7);
   const testTableName = `${UNITS_TABLE_PREFIX}_validation_${randomSuffix}`;
 
-  const fullTestTablePath = integration.getPipelineTablePath(
+  const fullTestTablePath = integration.generateTablePath(
     testTableName,
     pipelineSettings.writeDataset,
     pipelineSettings.writeDatabase,
+    true,
   );
 
   const results: PipelineValidationResults = {

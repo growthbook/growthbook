@@ -362,7 +362,7 @@ export async function runAggregatedFactTableUpdate(
   }
 
   const integration = getSourceIntegrationObject(context, datasource, true);
-  if (!integration.getPipelineTablePath) {
+  if (!integration.generateTablePath) {
     logger.warn(
       `Skipping aggregated fact table update for ${factTable.id}/${idType}: data source ${datasource.id} does not support writing tables`,
     );

@@ -346,15 +346,11 @@ export interface SourceIntegrationInterface<
     schemaFormat: SchemaFormat,
     type: MetricType,
   ): string;
-  getPipelineTablePath?(
+  generateTablePath?(
     tableName: string,
     schema?: string,
     database?: string,
-  ): string;
-  getPreviewTablePath?(
-    tableName: string,
-    schema: string,
-    database: string,
+    requireSchema?: boolean,
   ): string;
   cancelQuery?(
     externalId: string,
