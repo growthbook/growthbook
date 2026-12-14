@@ -18,6 +18,7 @@ import {
 } from "@/components/DataViz/chart-theme";
 import { supportsDimension } from "@/services/dataVizTypeGuards";
 import {
+  getDimensionColorIndex,
   getXAxisConfig,
   pickDimensionValues,
 } from "@/services/dataVizConfigUtilities";
@@ -36,6 +37,10 @@ import PivotTable from "./PivotTable";
 // We need to use any here because the rows are defined only in runtime
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Rows = any[];
+
+type DimensionValues = ReturnType<typeof pickDimensionValues> & {
+  maxValues: number;
+};
 
 function parseYValue(
   row: Rows[number],
@@ -346,12 +351,7 @@ export function DataVisualizationDisplay({
 
   // Helper: Generate all combinations of dimension values across all dimensions
   const generateAllDimensionCombinations = useCallback(
-    (
-      dimensionValuesByField: Map<
-        string,
-        { values: string[]; hasOther: boolean; maxValues: number }
-      >,
-    ): string[][] => {
+    (dimensionValuesByField: Map<string, DimensionValues>): string[][] => {
       if (dimensionFields.length === 0) return [];
 
       let combinations: string[][] = [[]];
@@ -382,10 +382,7 @@ export function DataVisualizationDisplay({
 
   // If using dimensions, get top X dimension values for each dimension
   const dimensionValuesByField = useMemo(() => {
-    const result: Map<
-      string,
-      { values: string[]; hasOther: boolean; maxValues: number }
-    > = new Map();
+    const result: Map<string, DimensionValues> = new Map();
 
     if (dimensionFields.length === 0) {
       return result;
@@ -408,7 +405,7 @@ export function DataVisualizationDisplay({
         }
       });
 
-      const { values, hasOther } = pickDimensionValues(
+      const { values, allValues, hasOther } = pickDimensionValues(
         Array.from(dimensionValueCounts.entries()).map(
           ([dimensionValue, yValues]) => ({
             dimensionValue,
@@ -417,7 +414,7 @@ export function DataVisualizationDisplay({
         ),
         maxValues,
       );
-      result.set(dimensionField, { values, hasOther, maxValues });
+      result.set(dimensionField, { values, allValues, hasOther, maxValues });
     });
 
     return result;
@@ -698,10 +695,19 @@ export function DataVisualizationDisplay({
     // Use the first dimension's display setting for stacking
     const shouldStack = dimensionConfigs[0]?.display === "stacked";
 
+    const allValuesByDimension = dimensionFields.map(
+      (field) => dimensionValuesByField.get(field)?.allValues ?? [],
+    );
+
     return dimensionCombinations.map((combination) => {
       const dimensionKey = combination.join(", ");
       return {
         name: dimensionKey,
+        color:
+          SQL_EXPLORER_COLORS[
+            getDimensionColorIndex(combination, allValuesByDimension) %
+              SQL_EXPLORER_COLORS.length
+          ],
         ...CHART_ANIMATION_CONFIG,
         type:
           dataVizConfig.chartType === "area" ? "line" : dataVizConfig.chartType,
