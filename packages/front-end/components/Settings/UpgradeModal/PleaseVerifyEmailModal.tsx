@@ -1,12 +1,14 @@
-import clsx from "clsx";
 import { useEffect, useState } from "react";
 import { FaCheckCircle } from "react-icons/fa";
+import { Box, Flex } from "@radix-ui/themes";
+import Text from "@/ui/Text";
 import { useUser } from "@/services/UserContext";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import Callout from "@/ui/Callout";
+import Link from "@/ui/Link";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { useAuth } from "@/services/auth";
 import track from "@/services/track";
-import styles from "./index.module.scss";
 
 interface Props {
   close: () => void;
@@ -60,58 +62,44 @@ export default function PleaseVerifyEmailModal({
   };
 
   return (
-    <Modal
+    <ModalStandard
       trackingEventModalType=""
       open={true}
-      cta="Close"
-      includeCloseCta={false}
+      closeCta="Close"
       close={close}
       size="md"
-      header={<h3 className="mb-0">Verify your email address</h3>}
-      submit={close}
-      error={error}
-      fullWidthSubmit={true}
-      tertiaryCTA={
-        <div className="text-center w-100 my-3">
+      header="Verify your email address"
+    >
+      <Flex direction="column" gap="4">
+        {error ? <Callout status="error">{error}</Callout> : null}
+        <Box>
+          <Box>
+            <b>Thanks for signing up!</b>
+          </Box>
+          <Box>
+            Check your email for a verification link. Clicking the link will
+            activate your{" "}
+            {isTrial
+              ? `free 14-day ${plan} plan trial`
+              : `${plan} subscription`}
+            .
+          </Box>
+        </Box>
+        <Text as="div" color="text-mid">
           Don&apos;t see an email in the inbox of {license?.email}? Check your
           spam folder, {loading && <LoadingSpinner />}{" "}
           {success && <FaCheckCircle size={18} className="text-success" />}{" "}
-          {(loading && (
-            <a
-              onClick={resendVerificationEmail}
-              className={clsx(styles.unclickable)}
-            >
-              sending
-            </a>
-          )) || (
-            <a onClick={resendVerificationEmail} className={""}>
-              resend
-            </a>
-          )}{" "}
-          email,{" "}
-          <a onClick={reenterEmail} className={""}>
-            re-enter
-          </a>{" "}
-          your email address, or{" "}
-          <a
-            href="mailto: support@growthbook.io"
-            target="_blank"
-            rel="noreferrer"
-          >
+          <Link onClick={resendVerificationEmail} disabled={loading}>
+            {loading ? "sending" : "resend"}
+          </Link>{" "}
+          email, <Link onClick={reenterEmail}>re-enter</Link> your email
+          address, or{" "}
+          <Link href="mailto:support@growthbook.io" external>
             contact&nbsp;support
-          </a>
+          </Link>
           .
-        </div>
-      }
-    >
-      <div className="my-2">
-        <b>Thanks for signing up!</b>
-      </div>
-      <div>
-        Check your email for a verification link. Clicking the link will
-        activate your{" "}
-        {isTrial ? `free 14-day ${plan} plan trial` : `${plan} subscription`}.
-      </div>
-    </Modal>
+        </Text>
+      </Flex>
+    </ModalStandard>
   );
 }

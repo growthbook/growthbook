@@ -87,7 +87,7 @@ export class InvalidTrackingKeyError extends ApiError<"invalid_tracking_key"> {
 }
 
 // "A", "A and B", "A, B, and C", as Intl.ListFormat joins them.
-const joinList = (names: string[]) =>
+export const joinList = (names: string[]) =>
   names.length < 3
     ? names.join(" and ")
     : `${names.slice(0, -1).join(", ")}, and ${names[names.length - 1]}`;
