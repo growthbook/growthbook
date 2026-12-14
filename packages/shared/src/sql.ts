@@ -339,9 +339,22 @@ const DML_DDL_DENY_LIST =
 const KEYWORD_AS_FUNCTION_OR_HINT =
   /(?:(?:INSERT|TRUNCATE|MERGE|DELETE)\s*\(|MERGE\s+(?:JOIN|UNION)\b)/iy;
 
-// A number runs straight into the next word on some engines: `1FROM t`
+// A number runs straight into the next word on some engines: `1FROM t`,
+// `$1FROM t`
 const NUMBER_BEFORE_WORD =
-  /(?<![\w$])(?=(0x[0-9a-f]*|0b[01]*|(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?))\1(?=[A-Za-z_])/gi;
+  /(?<![\w$])(?=(\$?(?:0x[0-9a-f]*|0b[01]*|(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)))\1(?=[A-Za-z_])/gi;
+
+// Engines differ on whether a bare `e` belongs to the number (`1eFROM t`)
+const BARE_EXPONENT_BEFORE_WORD =
+  /(?<![\w$])(\$?(?:\d+(?:\.\d*)?|\.\d+))e([A-Za-z_]\w*)/gi;
+
+// Puts a space between a number and the word after it, keeping both readings
+// of a bare exponent
+function separateNumbers(sql: string): string {
+  return sql
+    .replace(BARE_EXPONENT_BEFORE_WORD, "$1 e$2 $1e $2")
+    .replace(NUMBER_BEFORE_WORD, "$1 ");
+}
 
 // `SHOW CREATE TABLE t` prints a definition
 const SHOW_CREATE = /^\s*SHOW\s+CREATE$/i;
@@ -496,11 +509,8 @@ export function assertSafeReadOnlySQL(
     parseError,
     ...stripped
   } = stripCommentsAndStrings(sql, rules);
-  const strippedSql = stripped.strippedSql.replace(NUMBER_BEFORE_WORD, "$1 ");
-  const sqlWithIdentifiers = stripped.sqlWithIdentifiers.replace(
-    NUMBER_BEFORE_WORD,
-    "$1 ",
-  );
+  const strippedSql = separateNumbers(stripped.strippedSql);
+  const sqlWithIdentifiers = separateNumbers(stripped.sqlWithIdentifiers);
 
   // Looking at the stripped SQL leaves a `$$` inside a string or comment
   // alone.
