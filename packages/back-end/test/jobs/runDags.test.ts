@@ -279,7 +279,7 @@ describe("runDagTick", () => {
       ],
     };
     jest.mocked(getContextForAgendaJobByOrgId).mockResolvedValue({
-      models: { dags: { getById: async () => dag, markDone } },
+      models: { dags: { getActiveById: async () => dag, markDone } },
     } as unknown as Awaited<ReturnType<typeof getContextForAgendaJobByOrgId>>);
     jest
       .mocked(dangerousFindSnapshotStatusesByIds)
@@ -315,7 +315,7 @@ describe("runDagTick", () => {
       jest.mocked(getContextForAgendaJobByOrgId).mockResolvedValue({
         models: {
           dags: {
-            getById: async () => ({
+            getActiveById: async () => ({
               id: "dag_1",
               status: "active",
               dateCreated,
@@ -482,7 +482,7 @@ describe("runDagTick", () => {
       jest.mocked(getContextForAgendaJobByOrgId).mockResolvedValue({
         models: {
           dags: {
-            getById: async () => ({
+            getActiveById: async () => ({
               id: "dag_1",
               status: "active",
               dateCreated: new Date(),
@@ -550,7 +550,7 @@ describe("runDagTick", () => {
       jest.mocked(getContextForAgendaJobByOrgId).mockResolvedValue({
         models: {
           dags: {
-            getById: async () => ({
+            getActiveById: async () => ({
               id: "dag_1",
               status: "active",
               dateCreated: new Date(),

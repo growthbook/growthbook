@@ -1,5 +1,5 @@
 import Agenda, { Job } from "agenda";
-import { DagInterface, DagNode, dagValidator } from "shared/validators";
+import { DagInterface, DagNode } from "shared/validators";
 import { DagModel } from "back-end/src/models/DagModel";
 import {
   DagAction,
@@ -13,7 +13,6 @@ import { experimentSnapshotDagNodeHandler } from "back-end/src/services/experime
 import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizations";
 import { getAgendaInstance } from "back-end/src/services/queueing";
 import { logger } from "back-end/src/util/logger";
-import { errorStringFromZodResult } from "back-end/src/util/validation";
 
 const QUEUE_DAG_TICKS = "queueDagTicks";
 const RUN_DAG_TICK = "runDagTick";
@@ -123,19 +122,8 @@ export async function runDagTick(job: RunDagTickJob) {
   if (!organization || !dagId) return;
 
   const context = await getContextForAgendaJobByOrgId(organization);
-  const stored = await context.models.dags.getById(dagId);
-  if (!stored || stored.status !== "active") return;
-  // A model read is not checked against the schema, and a newer version can
-  // have written a node type this one has no handler for.
-  const parsed = dagValidator.safeParse(stored);
-  if (!parsed.success) {
-    logger.warn(
-      { dagId, organization, error: errorStringFromZodResult(parsed) },
-      "Skipping an active DAG that does not match the schema",
-    );
-    return;
-  }
-  const dag = parsed.data;
+  const dag = await context.models.dags.getActiveById(dagId);
+  if (!dag) return;
 
   const actions = getActions(dag, await readNodeStates(dag.nodes), new Date());
   let failed = false;

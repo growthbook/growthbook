@@ -70,7 +70,20 @@ async function tick(dagId: string) {
 async function createBreakdownDag(status: "queued" | "success") {
   const snapshot = await createExperimentSnapshotModel({
     context,
-    data: snapshotFactory.build({ organization, status }),
+    data: snapshotFactory.build({
+      organization,
+      status,
+      runnerKind: "incremental-exploratory",
+    }),
+  });
+  // An accidental start must error on the missing datasource instead of
+  // deleting the snapshot because its experiment or runner is missing.
+  await getCollection("experiments").insertOne({
+    id: snapshot.experiment,
+    organization,
+    datasource: snapshot.settings.datasourceId,
+    variations: [],
+    phases: [],
   });
   const dag = await context.models.dags.create({
     status: "active",
