@@ -39,6 +39,16 @@ describe("isDataRetentionOptInBlocked", () => {
     expect(isDataRetentionOptInBlocked(org(true), on, true)).toBe(false);
   });
 
+  it("blocks turning on the AI chats policy too while the flag is off", () => {
+    flagMock.mockReturnValue(false);
+    const aiChatsOn = { aiChatRetentionEnabled: true };
+    expect(isDataRetentionOptInBlocked(org(false), aiChatsOn, true)).toBe(true);
+    flagMock.mockReturnValue(true);
+    expect(isDataRetentionOptInBlocked(org(false), aiChatsOn, true)).toBe(
+      false,
+    );
+  });
+
   it("never blocks a self-hosted install", () => {
     flagMock.mockReturnValue(false);
     expect(isDataRetentionOptInBlocked(org(false), on, false)).toBe(false);

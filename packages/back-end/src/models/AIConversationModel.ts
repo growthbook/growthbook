@@ -105,12 +105,13 @@ export class AIConversationModel extends BaseClass {
   }
 
   // For the retention job. The filter is re-applied on delete, so a chat
-  // that became active again since the read is kept.
+  // that became active again since the read is kept. `found` is what the
+  // batch read, so a chat kept that way still counts toward a full batch.
   public static async dangerousDeleteInactiveForOrgs(
     organizations: string[],
     cutoff: Date,
     limit: number,
-  ): Promise<number> {
+  ): Promise<{ found: number; deleted: number }> {
     const collection = getCollection(COLLECTION_NAME);
     const filter = inactiveFilter(organizations, cutoff);
     const docs = await collection
@@ -120,12 +121,12 @@ export class AIConversationModel extends BaseClass {
         limit,
       })
       .toArray();
-    if (!docs.length) return 0;
+    if (!docs.length) return { found: 0, deleted: 0 };
     const res = await collection.deleteMany({
       ...filter,
       _id: { $in: docs.map((d) => d._id) },
     });
-    return res.deletedCount;
+    return { found: docs.length, deleted: res.deletedCount };
   }
 
   // For the retention job, which has no request context. Raw writes on

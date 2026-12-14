@@ -300,13 +300,13 @@ function getSteps(
       getOldest: () =>
         AIConversationModel.dangerousGetOldestActivityForOrgs(aiChatOrgs),
       runBatch: async () => {
-        const deleted =
+        const { found, deleted } =
           await AIConversationModel.dangerousDeleteInactiveForOrgs(
             aiChatOrgs,
             cutoff,
             BATCH_SIZE,
           );
-        return { seen: deleted, counts: { conversationsDeleted: deleted } };
+        return { seen: found, counts: { conversationsDeleted: deleted } };
       },
     },
     // Product analytics policy: the result rows chats copied into tool results
