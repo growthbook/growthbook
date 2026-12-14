@@ -17,6 +17,11 @@ const openCors = cors({
 });
 
 const urlencoded = bodyParser.urlencoded({ extended: false });
+// Matches the 64kb JSON cap app.ts applies to this route.
+const registerUrlencoded = bodyParser.urlencoded({
+  extended: false,
+  limit: "64kb",
+});
 
 // Registration needs no credentials, so cap it per IP. A client registers once
 // per install, so this is far above real use. Per replica: MemoryStore isn't shared.
@@ -50,7 +55,7 @@ oauthAsPublicRouter.post(
   "/oauth/register",
   openCors,
   registerRateLimit,
-  urlencoded,
+  registerUrlencoded,
   controller.postRegister,
 );
 oauthAsPublicRouter.options("/oauth/token", openCors);
