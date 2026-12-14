@@ -151,7 +151,10 @@ import { logger } from "back-end/src/util/logger";
 import { getWarehouseErrorCode } from "back-end/src/util/integration";
 import { ReqContext } from "back-end/types/request";
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
-import { compileSqlTemplate } from "back-end/src/util/sql";
+import {
+  assertReadOnlySqlTemplate,
+  compileSqlTemplate,
+} from "back-end/src/util/sql";
 import { formatInformationSchema } from "back-end/src/util/informationSchemas";
 import { FactTableMap } from "back-end/src/models/FactTableModel";
 import { ReqContextClass } from "back-end/src/services/context";
@@ -4047,6 +4050,10 @@ export default abstract class SqlIntegration
     const dialect = this.getSqlDialect();
 
     const dateRange = calculateProductAnalyticsDateRange(config.dateRange);
+
+    if (config.dataset.type === "sql") {
+      assertReadOnlySqlTemplate(config.dataset.sql, dateRange, dialect);
+    }
 
     const resolvedFactTableMap = this.compileFactTableTemplates(
       factTableMap,
