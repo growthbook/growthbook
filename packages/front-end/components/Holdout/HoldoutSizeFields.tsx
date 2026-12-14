@@ -10,6 +10,7 @@ import {
 import Text from "@/ui/Text";
 import TextField from "@/ui/TextField";
 import HelperText from "@/ui/HelperText";
+import LabelWithHelp from "@/ui/LabelWithHelp";
 import { coverageToPercent, typedPercentToCoverage } from "@/services/utils";
 
 export default function HoldoutSizeFields({
@@ -49,7 +50,7 @@ export default function HoldoutSizeFields({
       key: "measurementSize",
       label: "Measurement group size",
       helpText:
-        "Percent of traffic outside the holdout that is compared against it. A larger group adds some precision but sends more tracking events.",
+        "Percent of traffic used for the measurement group. More traffic only slightly increases precision while increasing SQL warehouse usage.",
       invalid: measurementEmpty || bothInvalid,
     },
   ];
@@ -58,18 +59,18 @@ export default function HoldoutSizeFields({
     <Flex direction="column" gap="3">
       {fields.map(({ key, label, helpText, invalid }) => (
         <Flex key={key} direction="column" gap="1">
-          <Text as="label" htmlFor={`${id}-${key}`} weight="medium">
-            {label}
-          </Text>
-          <Text as="div" color="text-mid">
-            <span id={`${id}-${key}-help`}>{helpText}</span>
-          </Text>
+          <LabelWithHelp
+            label={
+              <Text as="label" htmlFor={`${id}-${key}`} weight="medium" mb="0">
+                {label}
+              </Text>
+            }
+            help={helpText}
+          />
           <Box width="95px">
             <TextField
               id={`${id}-${key}`}
-              aria-describedby={
-                error ? `${id}-${key}-help ${id}-error` : `${id}-${key}-help`
-              }
+              aria-describedby={error ? `${id}-error` : undefined}
               invalid={!!error && invalid}
               value={blank === key ? "" : coverageToPercent(sizes[key])}
               onChange={(e) => {
@@ -87,6 +88,18 @@ export default function HoldoutSizeFields({
           </Box>
         </Flex>
       ))}
+      {!error && (
+        <Text as="div" color="text-mid">
+          <Text as="span" weight="semibold">
+            Traffic breakdown:
+          </Text>{" "}
+          {coverageToPercent(sizes.holdoutSize)}% in holdout,{" "}
+          {coverageToPercent(1 - sizes.holdoutSize)}% not in holdout (
+          {coverageToPercent(sizes.measurementSize)}% used for measurement,{" "}
+          {coverageToPercent(1 - sizes.holdoutSize - sizes.measurementSize)}%
+          ignored)
+        </Text>
+      )}
       {error && (
         <Box id={`${id}-error`}>
           <HelperText status="error">{error}</HelperText>
