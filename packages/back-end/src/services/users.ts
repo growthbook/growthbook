@@ -25,11 +25,17 @@ export async function hash(password: string): Promise<string> {
   return salt + ":" + derivedKey.toString("hex");
 }
 
+const DUMMY_SALT = crypto.randomBytes(SALT_LEN).toString("hex");
+
 export async function verifyPassword(
-  user: UserInterface,
+  user: UserInterface | null,
   password: string,
 ): Promise<boolean> {
-  if (!user.passwordHash) return false;
+  if (!user?.passwordHash) {
+    // Same work as a real check, so the reply time doesn't depend on the account
+    await scrypt(password, DUMMY_SALT, HASH_LEN);
+    return false;
+  }
   const [salt, key] = user.passwordHash.split(":");
   const keyBuffer = Buffer.from(key, "hex");
   const derivedKey = await (scrypt(
