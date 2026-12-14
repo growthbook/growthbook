@@ -21,7 +21,7 @@ function throwIfUnrecoverable(e: unknown) {
   if (e.message.includes("cannot be provided when using MONGODB-AWS")) {
     logger.error(
       e,
-      "MONGODB_URI can no longer contain AWS credentials. Remove them from the URI and set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, or use an instance role, then restart GrowthBook.",
+      "MONGODB_URI can no longer contain AWS credentials. Remove them from the URI and set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY (plus AWS_SESSION_TOKEN for temporary credentials), or use an instance role, then restart GrowthBook.",
     );
     throw new Error("AWS credentials in MONGODB_URI are not supported.");
   }

@@ -135,7 +135,7 @@ export const getConnectionStringWithDeprecatedKeysMigrated = (
         const lower = key.toLowerCase();
         if (lower === "readpreferencetags") return true;
         if (seen.has(lower)) {
-          dropped.push(key);
+          dropped.push(`${key} (repeated)`);
           return false;
         }
         seen.add(lower);

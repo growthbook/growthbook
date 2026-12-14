@@ -272,7 +272,7 @@ describe("mongo utils", () => {
         expect(url).toEqual(
           `${base}&w=1&readPreference=secondary&readPreferenceTags=dc%3Any&readPreferenceTags=dc%3Asf`,
         );
-        expect(dropped).toEqual(["W", "promiseLibrary"]);
+        expect(dropped).toEqual(["W (repeated)", "promiseLibrary"]);
         expectDriverAccepts(url);
       });
 
