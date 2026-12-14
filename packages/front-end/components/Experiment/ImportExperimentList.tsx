@@ -4,6 +4,8 @@ import {
   PastExperimentsInterface,
 } from "shared/types/past-experiments";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
+import { DEFAULT_SRM_THRESHOLD } from "shared/constants";
+import { PiWarningFill } from "react-icons/pi";
 import { getValidDate, ago, date, datetime, daysBetween } from "shared/dates";
 import {
   getExposureQueryIdentifierTypes,
@@ -42,6 +44,10 @@ import Text from "@/ui/Text";
 import UITooltip from "@/ui/Tooltip";
 
 const numberFormatter = new Intl.NumberFormat();
+
+function formatSplitPercent(weight: number): string {
+  return `${Number((weight * 100).toFixed(1))}`;
+}
 
 function QueryNames({ queries }: { queries: { id: string; name: string }[] }) {
   return (
@@ -89,7 +95,8 @@ const ImportExperimentList: FC<{
     }),
     [datasource],
   );
-  const { pastExperimentsMinLength, defaultDataSource } = useOrgSettings();
+  const { pastExperimentsMinLength, defaultDataSource, srmThreshold } =
+    useOrgSettings();
 
   const [minUsersFilter, setMinUsersFilter] = useLocalStorage(
     "pastImportNumUsersFilter",
@@ -728,6 +735,27 @@ const ImportExperimentList: FC<{
                     <td>{numberFormatter.format(e.users)}</td>
                     <td style={{ maxWidth: 180 }}>
                       {e.weights.map((w) => Math.round(w * 100)).join(" / ")}
+                      {e.observedWeights &&
+                      (e.srmPValue ?? 1) <
+                        (srmThreshold ?? DEFAULT_SRM_THRESHOLD) ? (
+                        <UITooltip
+                          content={`Observed split is ${e.observedWeights
+                            .map((w) => formatSplitPercent(w))
+                            .join(
+                              " / ",
+                            )}, which doesn't fit this rounded guess. Set the planned split when you import, or the experiment will show a sample ratio mismatch.`}
+                        >
+                          <span
+                            tabIndex={0}
+                            aria-label="Observed split doesn't match the rounded split"
+                            style={{ marginLeft: 6 }}
+                          >
+                            <PiWarningFill
+                              style={{ color: "var(--amber-11)" }}
+                            />
+                          </span>
+                        </UITooltip>
+                      ) : null}
                     </td>
                     <td>
                       {existingId ? (

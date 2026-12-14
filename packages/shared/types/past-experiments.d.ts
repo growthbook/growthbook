@@ -9,7 +9,12 @@ export interface PastExperiment {
   variationNames?: string[];
   numVariations: number;
   variationKeys: string[];
+  /** Guessed planned split: the observed split snapped to a common value (e.g. 50/50, 90/10). */
   weights: number[];
+  /** The observed split, unrounded (each variation's share of `users`). */
+  observedWeights?: number[];
+  /** SRM p-value of the observed counts against `weights`. Low means the guess doesn't fit the counts. */
+  srmPValue?: number;
   users: number;
   startDate: Date;
   endDate: Date;

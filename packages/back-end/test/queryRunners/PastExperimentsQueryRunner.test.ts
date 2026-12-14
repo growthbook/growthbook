@@ -344,3 +344,76 @@ describe("rollupPastExperimentQueryStatus", () => {
     ).toBe("running");
   });
 });
+
+describe("past experiment weights", () => {
+  function splitResult(
+    users: number[],
+    mergeResults = false,
+  ): PastExperimentResult {
+    return {
+      ...result("eq_1", "exp_1", mergeResults),
+      experiments: users.map((u, i) => ({
+        exposureQueryId: "eq_1",
+        identifierType: "anonymous_id",
+        experiment_id: "exp_1",
+        experiment_name: "exp_1",
+        variation_id: `${i}`,
+        variation_name: i === 0 ? "Control" : "Treatment",
+        users: u,
+        start_date: new Date("2024-01-11"),
+        end_date: new Date("2024-01-20"),
+        latest_data: new Date("2024-01-20"),
+        start_of_range: false,
+      })),
+    };
+  }
+
+  it("flags an observed split the rounded guess can't represent", () => {
+    const { experiments } = mergePastExperimentResults({
+      previous: {},
+      results: [splitResult([98_800, 1_200])],
+      exposureQueries: queries("eq_1"),
+      runStarted,
+    });
+
+    expect(experiments[0].weights).toEqual([0.99, 0.01]);
+    expect(experiments[0].observedWeights?.[0]).toBeCloseTo(0.988, 6);
+    expect(experiments[0].observedWeights?.[1]).toBeCloseTo(0.012, 6);
+    expect(experiments[0].srmPValue).toBeLessThan(0.001);
+  });
+
+  it("does not flag a split that fits its rounded guess", () => {
+    const { experiments } = mergePastExperimentResults({
+      previous: {},
+      results: [splitResult([5_020, 4_980])],
+      exposureQueries: queries("eq_1"),
+      runStarted,
+    });
+
+    expect(experiments[0].weights).toEqual([0.5, 0.5]);
+    expect(experiments[0].srmPValue).toBeGreaterThan(0.001);
+  });
+
+  it("merges new users into the observed split, not the rounded one", () => {
+    const { experiments } = mergePastExperimentResults({
+      previous: {
+        experiments: [
+          row({
+            trackingKey: "exp_1",
+            exposureQueryId: "eq_1",
+            users: 100_000,
+            weights: [0.99, 0.01],
+            observedWeights: [0.988, 0.012],
+          }),
+        ],
+      },
+      results: [splitResult([0, 1_000], true)],
+      exposureQueries: queries("eq_1"),
+      runStarted,
+    });
+
+    // [98,800, 1,200] + [0, 1,000]; the rounded weights would give [99,000, 2,000].
+    expect(experiments[0].users).toBe(101_000);
+    expect(experiments[0].observedWeights?.[1]).toBeCloseTo(2_200 / 101_000, 6);
+  });
+});

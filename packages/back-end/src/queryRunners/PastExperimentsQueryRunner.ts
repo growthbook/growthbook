@@ -22,6 +22,7 @@ import {
   getPastExperimentsById,
   updatePastExperiments,
 } from "back-end/src/models/PastExperimentsModel";
+import { checkSrm } from "back-end/src/util/stats";
 import { QueryRunner } from "./QueryRunner";
 import { QueryMap } from "./QueryExecutor";
 
@@ -179,6 +180,10 @@ function getMergeReadyWeights(exp: PastExperiment): number[] {
   // Stored weights are normalized fractions (e.g. [0.5, 0.5]) after each run.
   // Convert those back to count-space before merging in new user counts.
   if (!exp.weights?.length) return [];
+  // Rounded weights would lose the real counts.
+  if (exp.observedWeights?.length === exp.weights.length) {
+    return exp.observedWeights.map((w) => w * exp.users);
+  }
   const maxWeight = Math.max(...exp.weights);
   if (maxWeight <= 1) {
     return exp.weights.map((w) => w * exp.users);
@@ -258,7 +263,8 @@ function aggregatePastExperiments(
     60, 67, 70, 75, 80, 85, 90, 95, 96, 97, 98, 99,
   ];
   experimentMap.forEach((exp) => {
-    const totalWeight = exp.weights.reduce((sum, weight) => sum + weight, 0);
+    const counts = [...exp.weights];
+    const totalWeight = counts.reduce((sum, weight) => sum + weight, 0);
     exp.weights = exp.weights.map((w) => {
       // Map the observed percentage traffic to the closest reasonable number
       const p = Math.round((w / totalWeight) * 100);
@@ -289,6 +295,12 @@ function aggregatePastExperiments(
       exp.weights[0] += 100 - newTotalWeight;
     }
     exp.weights = exp.weights.map((w) => w / 100);
+
+    // Lets the UI flag a split the snap can't represent (e.g. 1.2/98.8).
+    if (totalWeight > 0) {
+      exp.observedWeights = counts.map((c) => c / totalWeight);
+      exp.srmPValue = checkSrm(counts, exp.weights);
+    }
   });
 
   return Array.from(experimentMap.values());
