@@ -43,13 +43,14 @@ import { useAuth } from "@/services/auth";
 import SavedGroupForm from "@/components/SavedGroups/SavedGroupForm";
 import SavedGroupArchiveModal from "@/components/SavedGroups/SavedGroupArchiveModal";
 import SavedGroupDeleteModal from "@/components/SavedGroups/SavedGroupDeleteModal";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import { IdListItemInput } from "@/components/SavedGroups/IdListItemInput";
 import LargeSavedGroupPerformanceWarning, {
   useLargeSavedGroupSupport,
 } from "@/components/SavedGroups/LargeSavedGroupSupportWarning";
 import RemoteSavedGroupUploads from "@/components/SavedGroups/RemoteSavedGroupUploads";
+import RemoteGroupEnvironments from "@/components/SavedGroups/RemoteGroupEnvironments";
 import RemoteSavedGroupSetupCallout from "@/components/SavedGroups/RemoteSavedGroupSetupCallout";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import AuditHistoryExplorerModal from "@/components/AuditHistoryExplorer/AuditHistoryExplorerModal";
@@ -122,6 +123,8 @@ import {
   TabCount,
 } from "@/components/Layout/DetailsPageHeader";
 import { useTabsBottom } from "@/components/Layout/pageTopOffset";
+import { PHONE_QUERY } from "@/components/Layout/constants";
+import useMediaQuery from "@/hooks/useMediaQuery";
 import { draftModeCta } from "@/components/DraftSelector";
 
 const NUM_PER_PAGE = 10;
@@ -425,10 +428,15 @@ export default function EditSavedGroupPage() {
     version: number;
     current: Partial<SavedGroupInterface>;
   }>(null);
+  const [environmentUploadModal, setEnvironmentUploadModal] = useState<null | {
+    environment: string;
+    current: Partial<SavedGroupInterface>;
+  }>(null);
   const [showArchiveModal, setShowArchiveModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const phone = useMediaQuery(PHONE_QUERY);
 
   const attr = (attributeSchema || []).find(
     (attr) => attr.property === savedGroup?.attributeKey,
@@ -748,15 +756,15 @@ export default function EditSavedGroupPage() {
         />
       )}
       {deleteItemsModal && (
-        <Modal
+        <ModalStandard
           trackingEventModalType="delete-saved-group-items"
           close={() => setDeleteItemsModal(false)}
           open={deleteItemsModal}
           header={`Remove ${selected.size} Item${selected.size !== 1 ? "s" : ""}`}
           cta={removeCta.label}
-          submitColor={removeCta.bypass ? "danger" : "primary"}
+          ctaColor={removeCta.bypass ? "red" : "violet"}
           ctaEnabled={!deleteConflict.hasConflict}
-          disabledMessage={
+          ctaDisabledReason={
             deleteConflict.hasConflict
               ? "Reload to remove items from the current list."
               : undefined
@@ -858,10 +866,10 @@ export default function EditSavedGroupPage() {
               }
             />
           )}
-        </Modal>
+        </ModalStandard>
       )}
       {addItems && (
-        <Modal
+        <ModalStandard
           trackingEventModalType={`edit-saved-group-${importOperation}-items`}
           close={() => {
             setAddItems(false);
@@ -875,7 +883,7 @@ export default function EditSavedGroupPage() {
               : "Overwrite List Contents"
           }
           cta={addCta.label}
-          submitColor={addCta.bypass ? "danger" : "primary"}
+          ctaColor={addCta.bypass ? "red" : "violet"}
           ctaEnabled={
             itemsToAdd.length > 0 &&
             (!listAboveSizeLimit || adminBypassSizeLimit) &&
@@ -971,7 +979,7 @@ export default function EditSavedGroupPage() {
             />
             <ConflictCallout field="values" />
           </ConflictProvider>
-        </Modal>
+        </ModalStandard>
       )}
       {savedGroupForm && (
         <SavedGroupForm
@@ -1039,10 +1047,34 @@ export default function EditSavedGroupPage() {
           onRevisionCreated={onRevisionCreated}
           openRevisions={openRevisions}
           allRevisions={allRevisions}
-          selectedRevision={selectedRevision}
+          // Seeds from the draft it writes to, which the page may not be viewing.
+          selectedRevision={editTarget}
           onSelectRevision={selectFlow}
           liveVersion={savedGroup}
           useUploadVersion={useUploadModal.version}
+          mutate={async () => {
+            await Promise.all([mutateRevisions(), mutate()]);
+          }}
+        />
+      )}
+      {environmentUploadModal && (
+        <SavedGroupForm
+          close={() => {
+            setEnvironmentUploadModal(null);
+            mutate();
+          }}
+          current={environmentUploadModal.current}
+          type={savedGroup.type}
+          approvalFlowRequired={approvalRequired}
+          metadataReviewRequired={metadataReviewRequired}
+          onRevisionCreated={onRevisionCreated}
+          openRevisions={openRevisions}
+          allRevisions={allRevisions}
+          // Seeds from the draft it writes to, which the page may not be viewing.
+          selectedRevision={editTarget}
+          onSelectRevision={selectFlow}
+          liveVersion={savedGroup}
+          editEnvironment={environmentUploadModal.environment}
           mutate={async () => {
             await Promise.all([mutateRevisions(), mutate()]);
           }}
@@ -1162,7 +1194,7 @@ export default function EditSavedGroupPage() {
         }
         // A draft's way to review is on the status bar under the tabs;
         // other tabs aren't about a revision.
-        newDraft={tab === "overview" && !isDraft ? newDraft : null}
+        actions={tab === "overview" && !isDraft ? newDraft : null}
         menu={menu}
       >
         <ArchiveStateCallout
@@ -1459,6 +1491,20 @@ export default function EditSavedGroupPage() {
                     }
                   />
                 )}
+                {savedGroup.type === "remote" && displayedSavedGroup && (
+                  <RemoteGroupEnvironments
+                    savedGroup={displayedSavedGroup}
+                    changeDisabledReason={
+                      remoteLocked ? REMOTE_LOCKED_REASON : editBlockedReason
+                    }
+                    onChange={(environment) =>
+                      setEnvironmentUploadModal({
+                        environment,
+                        current: stateOf(editTarget),
+                      })
+                    }
+                  />
+                )}
                 {savedGroup.type === "remote" ? (
                   <RemoteSavedGroupUploads
                     savedGroup={savedGroup}
@@ -1525,7 +1571,7 @@ export default function EditSavedGroupPage() {
                       <>
                         <TabCount count={displayedValues.length} />
                         {canEditView && selected.size > 0 ? (
-                          <Flex align="center" gap="4" ml="2">
+                          <Flex align="center" gap="4">
                             <Text color="text-mid">
                               {selected.size} selected
                             </Text>
@@ -1574,7 +1620,7 @@ export default function EditSavedGroupPage() {
                               disabled={!!editLockReason}
                               onClick={() => openItemsModal("replace")}
                             >
-                              Overwrite list
+                              {phone ? "Overwrite" : "Overwrite list"}
                             </Button>
                             <Button
                               variant="outline"
@@ -1582,7 +1628,7 @@ export default function EditSavedGroupPage() {
                               icon={<PiPlus />}
                               onClick={() => openItemsModal("append")}
                             >
-                              Add items
+                              {phone ? "Add" : "Add items"}
                             </Button>
                           </Flex>
                         </Tooltip>
@@ -1630,7 +1676,10 @@ export default function EditSavedGroupPage() {
                           <TableColumnHeader>
                             <Flex justify="between" align="center" gap="3">
                               <span>{savedGroup.attributeKey}</span>
-                              <Box style={{ width: 240 }}>
+                              <Box
+                                flexGrow="1"
+                                style={{ maxWidth: 240, minWidth: 100 }}
+                              >
                                 <Field
                                   size="sm"
                                   placeholder="Search..."

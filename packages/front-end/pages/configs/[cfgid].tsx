@@ -73,8 +73,11 @@ import {
   PiCheck,
   PiCopy,
   PiLockSimple,
+  PiTable,
+  PiBracketsCurly,
 } from "react-icons/pi";
 import useApi from "@/hooks/useApi";
+import useMediaQuery from "@/hooks/useMediaQuery";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import Button from "@/ui/Button";
 import SegmentedControl from "@/ui/SegmentedControl";
@@ -205,6 +208,7 @@ import {
   configRelation,
   SCHEMA_LANG_LABEL,
 } from "@/components/Configs/fieldSchema";
+import { SMALL_PHONE_QUERY } from "@/components/Layout/constants";
 
 type ResolvedResponse = {
   status: number;
@@ -434,6 +438,8 @@ export default function ConfigDetailPage(): React.ReactElement {
   );
   // Inner content view shown under the Overview tab.
   const [activeTab, setActiveTab] = useState<"form" | "json">("form");
+  // On a phone, the view switch is slim icons that cycle.
+  const phone = useMediaQuery(SMALL_PHONE_QUERY);
   const [editKey, setEditKey] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
   const [editError, setEditError] = useState<string | null>(null);
@@ -2152,7 +2158,7 @@ export default function ConfigDetailPage(): React.ReactElement {
         }
         // A draft's way to review is on the status bar under the tabs;
         // other tabs aren't about a revision.
-        newDraft={tab === "overview" && !isDraft ? newDraft : null}
+        actions={tab === "overview" && !isDraft ? newDraft : null}
         menu={menu}
       >
         <ArchiveStateCallout
@@ -2309,6 +2315,7 @@ export default function ConfigDetailPage(): React.ReactElement {
                   title="Fields"
                   description={liveDraftNote}
                   mb="4"
+                  flushOnPhone
                   stickyTop={stickyTop}
                   tabs={
                     <ConfigEnvTabs
@@ -2332,12 +2339,29 @@ export default function ConfigDetailPage(): React.ReactElement {
                     <>
                       <SegmentedControl
                         aria-label="View"
+                        narrow={phone}
+                        cycle={phone}
                         value={activeTab}
                         setValue={(v) => discardThen(() => setActiveTab(v))}
-                        options={[
-                          { value: "form", label: "Form" },
-                          { value: "json", label: "JSON" },
-                        ]}
+                        options={
+                          phone
+                            ? [
+                                {
+                                  value: "form",
+                                  ariaLabel: "Form",
+                                  label: <PiTable size={16} />,
+                                },
+                                {
+                                  value: "json",
+                                  ariaLabel: "JSON",
+                                  label: <PiBracketsCurly size={16} />,
+                                },
+                              ]
+                            : [
+                                { value: "form", label: "Form" },
+                                { value: "json", label: "JSON" },
+                              ]
+                        }
                       />
                       <ConfigExportMenu
                         payloads={exportPayloads}

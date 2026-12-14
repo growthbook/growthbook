@@ -1,5 +1,5 @@
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
-import React, { FC, useState, useEffect } from "react";
+import React, { FC, useState, useEffect, useMemo } from "react";
 import dynamic from "next/dynamic";
 import {
   DifferenceType,
@@ -33,6 +33,7 @@ import {
   SNAPSHOT_QUEUED_MESSAGE,
   useSnapshot,
 } from "@/components/Experiment/SnapshotProvider";
+import { useResultsRedesign } from "@/components/Experiment/ResultsRedesign";
 import DateResults from "@/components/Experiment/DateResults";
 import VariationIdWarning from "@/components/Experiment/VariationIdWarning";
 import useOrgSettings from "@/hooks/useOrgSettings";
@@ -78,12 +79,15 @@ const Results: FC<{
   metricTagFilter?: string[];
   metricsFilter?: string[];
   sliceTagsFilter?: string[];
+  dimensionValuesFilter?: string[];
+  setDimensionValuesFilter?: (dimensionValuesFilter: string[]) => void;
   isTabActive?: boolean;
   setTab?: (tab: ExperimentTab) => void;
   sortBy?: "significance" | "change" | null;
   setSortBy?: (s: "significance" | "change" | null) => void;
   sortDirection?: "asc" | "desc" | null;
   setSortDirection?: (d: "asc" | "desc" | null) => void;
+  showValue?: boolean;
 }> = ({
   experiment,
   mutateExperiment,
@@ -95,14 +99,22 @@ const Results: FC<{
   metricTagFilter,
   metricsFilter,
   sliceTagsFilter,
+  dimensionValuesFilter,
+  setDimensionValuesFilter,
   isTabActive = true,
   setTab,
   sortBy,
   setSortBy,
   sortDirection,
   setSortDirection,
+  showValue = true,
 }) => {
   const { apiCall } = useAuth();
+  const resultsRedesign = useResultsRedesign();
+  const redesign = useMemo(
+    () => (resultsRedesign ? { showValue } : undefined),
+    [resultsRedesign, showValue],
+  );
 
   const [queriesModalOpen, setQueriesModalOpen] = useState(false);
 
@@ -218,7 +230,7 @@ const Results: FC<{
 
   if (error) {
     return (
-      <Callout status="error" mx="3" my="4">
+      <Callout status="error" my="4">
         {error.message}
       </Callout>
     );
@@ -284,7 +296,6 @@ const Results: FC<{
         <Callout
           status="info"
           contentAlign="center"
-          mx="3"
           my="3"
           action={
             editMetrics && (
@@ -302,7 +313,6 @@ const Results: FC<{
         <Callout
           status="error"
           contentAlign="center"
-          mx="3"
           my="3"
           action={
             hasQueries ? (
@@ -317,7 +327,7 @@ const Results: FC<{
       ) : null}
 
       {status === "queued" && hasMetrics && (
-        <Callout status="info" contentAlign="center" mx="3" my="3">
+        <Callout status="info" contentAlign="center" my="3">
           {SNAPSHOT_QUEUED_MESSAGE}
         </Callout>
       )}
@@ -330,7 +340,7 @@ const Results: FC<{
         hasMetrics &&
         !dimensionNeedsOverallResultsFirst &&
         !snapshotLoading && (
-          <Callout status="info" contentAlign="center" mx="3" my="3">
+          <Callout status="info" contentAlign="center" my="3">
             No data yet. {noDataHint()}
           </Callout>
         )}
@@ -464,6 +474,8 @@ const Results: FC<{
               dimensionId={
                 analysis?.settings?.dimensions?.[0] ?? snapshot.dimension ?? ""
               }
+              dimensionValuesFilter={dimensionValuesFilter}
+              setDimensionValuesFilter={setDimensionValuesFilter}
               showErrorsOnQuantileMetrics={showErrorsOnQuantileMetrics}
               isLatestPhase={phase === experiment.phases.length - 1}
               phase={phase}
@@ -494,6 +506,8 @@ const Results: FC<{
               setSortDirection={setSortDirection}
               analysisBarSettings={analysisBarSettings}
               customMetricSlices={experiment.customMetricSlices}
+              redesign={redesign}
+              editMetrics={editMetrics}
             />
           ) : showCompactResults ? (
             <CompactResults
@@ -574,6 +588,7 @@ const Results: FC<{
               sortDirection={sortDirection}
               setSortDirection={setSortDirection}
               analysisBarSettings={analysisBarSettings}
+              redesign={redesign}
             />
           ) : null}
         </MetricDrilldownProvider>

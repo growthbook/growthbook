@@ -428,6 +428,7 @@ export const simpleCompletion = async ({
   maxOutputTokens,
   lowEffort,
   abortSignal,
+  rejectCutOff,
 }: {
   context: ReqContext | ApiReqContext;
   instructions?: string;
@@ -449,6 +450,8 @@ export const simpleCompletion = async ({
   lowEffort?: boolean;
   /** Cancels the model call, e.g. when the client went away. */
   abortSignal?: AbortSignal;
+  /** Throw, after metering, when the reply stopped at maxOutputTokens. */
+  rejectCutOff?: boolean;
 }) => {
   const { defaultAIModel, keySource } = await getAISettingsForOrg(
     context,
@@ -498,6 +501,7 @@ export const simpleCompletion = async ({
   let numTokensUsed: number | undefined;
   let sdkUsage: Parameters<typeof completionUsageFromSdk>[0];
   let result: string;
+  let cutOff = false;
 
   try {
     if (returnType === "json" && jsonSchema) {
@@ -515,6 +519,7 @@ export const simpleCompletion = async ({
       numTokensUsed = textResponse.usage?.totalTokens;
       result = textResponse.text;
       sdkUsage = textResponse.usage;
+      cutOff = textResponse.finishReason === "length";
     }
   } catch (e) {
     if (!abortSignal?.aborted) throw e;
@@ -541,6 +546,7 @@ export const simpleCompletion = async ({
     outcome: "success",
   });
 
+  if (rejectCutOff && cutOff) throw new Error("Reply hit maxOutputTokens");
   return result;
 };
 

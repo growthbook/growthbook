@@ -12,8 +12,7 @@ import { isActiveDraftStatus, HoldoutInterface } from "shared/validators";
 import { MinimalFeatureRevisionInterface } from "shared/types/feature-revision";
 import { useUser } from "@/services/UserContext";
 import useApi from "@/hooks/useApi";
-// eslint-disable-next-line no-restricted-imports -- legacy Modal still backs the watchers modal; migrate to @/ui/Modal in a follow-up
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Callout from "@/ui/Callout";
 import FeatureStatusBadge from "@/components/Features/FeatureStatusBadge";
 import { getEnabledEnvironments, useEnvironments } from "@/services/features";
@@ -217,7 +216,7 @@ export default function FeaturesHeader({
         }
         // A draft's way to review is on the status bar under the tabs; other
         // tabs aren't about a revision.
-        newDraft={
+        actions={
           tab === "overview" && !viewingDraft && canEditDrafts ? (
             <NewDraftButton
               feature={baseFeature}
@@ -456,7 +455,7 @@ export default function FeaturesHeader({
         />
       )}
       {watchersModal && (
-        <Modal
+        <ModalStandard
           trackingEventModalType=""
           open={true}
           header="Feature Watchers"
@@ -468,7 +467,7 @@ export default function FeaturesHeader({
               <li key={i}>{u}</li>
             ))}
           </ul>
-        </Modal>
+        </ModalStandard>
       )}
       {duplicateModal && (
         <FeatureModal

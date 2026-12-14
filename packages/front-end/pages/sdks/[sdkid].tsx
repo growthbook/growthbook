@@ -639,7 +639,7 @@ export default function SDKConnectionPage() {
         // A draft's way to review is on the status bar under the tabs,
         // and staged edits have their own way to a draft. Only the tabs
         // that edit a revision offer one.
-        newDraft={
+        actions={
           (tab === "overview" || tab === "webhooks") &&
           !viewingDraft &&
           !hasUnsavedEdits

@@ -14,7 +14,10 @@ import {
   publishBypassedGatesField,
   revisionScheduleResponseFields,
 } from "./shared";
-import { apiSavedGroupValidator } from "./saved-group";
+import {
+  apiSavedGroupValidator,
+  savedGroupEnvironmentOverrideValidator,
+} from "./saved-group";
 import {
   jsonPatchOperationValidator,
   reviewDecision,
@@ -575,19 +578,34 @@ export const putSavedGroupRevisionUploadVersionValidator = {
   operationId: "putSavedGroupRevisionUploadVersion",
   summary: "Set the upload a remote saved group draft revision uses",
   description:
-    'Stages which upload the group uses. Only valid for `remote` saved groups, and the upload must be valid. Pass `version: "new"` to auto-create a draft.',
+    'Stages which upload the group uses by default (`currentUploadVersion`), or in one environment (`environment` and `override`). Only valid for `remote` saved groups, and the upload must be valid. Pass `version: "new"` to auto-create a draft.',
   tags: ["saved-group-revisions"],
   paramsSchema: revisionParams,
-  bodySchema: z
-    .object({
-      ...newDraftMetadataFields,
-      currentUploadVersion: z
-        .number()
-        .int()
-        .positive()
-        .describe("The version of the upload the group uses"),
-    })
-    .strict(),
+  bodySchema: z.union([
+    z
+      .object({
+        ...newDraftMetadataFields,
+        currentUploadVersion: z
+          .number()
+          .int()
+          .positive()
+          .describe(
+            "The version of the upload the group uses in environments without an override",
+          ),
+      })
+      .strict(),
+    z
+      .object({
+        ...newDraftMetadataFields,
+        environment: z.string().describe("The environment ID"),
+        override: savedGroupEnvironmentOverrideValidator
+          .nullable()
+          .describe(
+            "The upload this environment uses (`uploadVersion: null` for no IDs), or null to use the group's default upload again",
+          ),
+      })
+      .strict(),
+  ]),
   querySchema: z.never(),
   responseSchema: revisionResponse,
 };

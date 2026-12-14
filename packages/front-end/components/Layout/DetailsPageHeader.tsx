@@ -4,6 +4,7 @@ import { Box, Flex, IconButton } from "@radix-ui/themes";
 import { PiClockCounterClockwise } from "react-icons/pi";
 import { REVIEW_REQUESTED_STATUSES } from "shared/validators";
 import useStackedTitleBar from "@/hooks/useStackedTitleBar";
+import useMediaQuery from "@/hooks/useMediaQuery";
 import Badge from "@/ui/Badge";
 import Tooltip from "@/ui/Tooltip";
 import { DropdownMenu, MoreMenuTrigger } from "@/ui/DropdownMenu";
@@ -18,6 +19,7 @@ import { revisionStatusLabel } from "@/components/Reviews/RevisionStatusBadge";
 import { useTabsRow } from "@/components/Layout/pageTopOffset";
 import { revealsQuickEdit } from "@/components/Experiment/TabbedPage/QuickEditButton";
 import EditableTitle, { TitleBadges } from "@/components/Layout/EditableTitle";
+import { SMALL_PHONE_QUERY } from "@/components/Layout/constants";
 import styles from "./DetailsPageHeader.module.scss";
 
 // The header and tab row of a page built on the details panel.
@@ -44,7 +46,8 @@ export function DetailsPageTitleBar({
   nameChanged = false,
   onRenamingChange,
   badges,
-  newDraft,
+  actions,
+  aside,
   menu,
   children,
 }: {
@@ -61,16 +64,23 @@ export function DetailsPageTitleBar({
   stagesRename?: boolean;
   nameChanged?: boolean;
   onRenamingChange?: (renaming: boolean) => void;
-  // Beside the title.
+  // Beside the title; on a phone, on a line of their own above the actions.
   badges?: ReactNode;
-  // After the title, or under it when they don't fit side by side.
-  newDraft?: ReactNode;
-  // At the row's top-right end, wherever the title and new draft wrap.
+  // The page's buttons, e.g. New draft: after the title, or under it when
+  // they don't fit side by side or on a phone.
+  actions?: ReactNode;
+  // Before the actions, or short of room, on a row of its own above them
+  // and the menu, e.g. the experiment page's dates.
+  aside?: ReactNode;
+  // After the actions, or at the top right once they wrap under the title.
   menu?: ReactNode;
   // Under the title row, e.g. an archived notice.
   children?: ReactNode;
 }) {
   const titleBarRef = useStackedTitleBar();
+  // A phone's own layout; wider, even narrow, the title lays out as on desktop.
+  const phone = useMediaQuery(SMALL_PHONE_QUERY);
+  const lineBadges = phone && badges ? badges : null;
   return (
     <PageBleed
       // Its background, which the app header over it takes too (global.scss).
@@ -90,8 +100,8 @@ export function DetailsPageTitleBar({
         className="details-title-bar"
         ref={titleBarRef}
       >
-        {/* Narrow, the new draft takes a row of its own: the title sits
-            nearer the header, and further from it. */}
+        {/* Narrow, the actions take a row of their own: the title sits
+            nearer the header, and further from them. */}
         <Flex
           direction="row"
           align="start"
@@ -106,12 +116,9 @@ export function DetailsPageTitleBar({
           <Flex
             align="center"
             mt="-3px"
-            flexGrow="1"
+            flexGrow={aside ? "0" : "1"}
             minWidth="0"
-            className={clsx(
-              "details-title",
-              onRename ? revealsQuickEdit : undefined,
-            )}
+            className={clsx("details-title", onRename && revealsQuickEdit)}
           >
             <EditableTitle
               key={renameTarget}
@@ -123,19 +130,84 @@ export function DetailsPageTitleBar({
               changed={nameChanged}
               onRenamingChange={onRenamingChange}
             >
-              {badges ? <TitleBadges>{badges}</TitleBadges> : null}
+              {badges && !phone ? <TitleBadges>{badges}</TitleBadges> : null}
             </EditableTitle>
           </Flex>
-          {newDraft ? (
-            // Ends over the revision picker: into the menu button's gap, then
-            // back by a border as wide as a card's, which zoom rounds the same way.
+          {actions || aside || lineBadges ? (
             <Flex
+              direction="row-reverse"
+              wrap="wrap-reverse"
               align="center"
-              height="var(--space-6)"
-              flexShrink="0"
-              style={{ marginRight: -9, borderRight: "1px solid transparent" }}
+              gapX="4"
+              gapY={lineBadges ? "3" : "2"}
+              className="details-title-side"
+              minHeight={lineBadges ? undefined : "var(--space-6)"}
+              {...(lineBadges || (phone && actions)
+                ? // Always under the title on a phone, the badges' line above
+                  // the buttons, which span it.
+                  { flexBasis: "100%", minWidth: "0" }
+                : aside
+                  ? // Takes what the title leaves; narrow, as much as it'd like,
+                    // so it takes a row of its own rather than wrap beside it.
+                    {
+                      flexGrow: "1",
+                      flexBasis: { initial: "auto", sm: "0" },
+                      minWidth: "0",
+                    }
+                  : { flexShrink: "0" })}
             >
-              {newDraft}
+              {actions ? (
+                // Ends over the revision picker: into the menu button's gap,
+                // then back by a border as wide as a card's, which zoom rounds
+                // the same way.
+                <Flex
+                  align="center"
+                  className="details-title-buttons phone-full-width-buttons"
+                  style={{
+                    marginRight: -9,
+                    borderRight: "1px solid transparent",
+                  }}
+                >
+                  {actions}
+                </Flex>
+              ) : null}
+              {lineBadges ? (
+                // Close under the title; any aside at its other end.
+                <Flex
+                  align="center"
+                  justify="between"
+                  wrap="wrap"
+                  gapX="3"
+                  gapY="2"
+                  flexBasis="100%"
+                  minWidth="0"
+                  mt="-1"
+                  className="details-badge-line"
+                >
+                  <Flex
+                    align="center"
+                    gap="2"
+                    wrap="wrap"
+                    className="details-badges"
+                  >
+                    {lineBadges}
+                  </Flex>
+                  {aside ? (
+                    <Flex
+                      align="center"
+                      minWidth="0"
+                      ml="auto"
+                      className="details-aside"
+                    >
+                      {aside}
+                    </Flex>
+                  ) : null}
+                </Flex>
+              ) : aside ? (
+                <Flex align="center" minWidth="0" className="details-aside">
+                  {aside}
+                </Flex>
+              ) : null}
             </Flex>
           ) : null}
         </Flex>

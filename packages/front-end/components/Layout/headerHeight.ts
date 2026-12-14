@@ -5,8 +5,8 @@ import { hasRootClass, ROOT_CLASS } from "./rootState";
 const LEGACY_HEADER_HEIGHT_PX = 56;
 const HEADER_HEIGHT_PX = 44;
 
-// Module scope: a new function each render makes React resubscribe and
-// re-read the snapshot after every commit.
+// Nothing to listen for: it changes only with the shell's class, which each
+// render reads again.
 function subscribe() {
   return () => {};
 }

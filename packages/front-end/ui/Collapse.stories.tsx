@@ -37,7 +37,7 @@ export default function CollapseStories() {
           Open, caret after the label
         </Text>
         <CollapseTrigger open={after} onOpenChange={setAfter} caret="after">
-          <Text weight="medium">Reviewers</Text>
+          <Text weight="medium">Details</Text>
         </CollapseTrigger>
         <Collapse open={after}>
           <Text as="p">Close to the words it opens.</Text>

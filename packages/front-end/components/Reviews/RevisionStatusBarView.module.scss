@@ -68,20 +68,62 @@
 }
 
 // Short of room, the message takes a line of its own under the status and
-// actions, rather than a narrow column between them.
+// any link to switch revisions.
 @container (max-width: 760px) {
-  .row {
+  .row:not(.bareIcon) {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
       "status actions"
       "message message";
+
+    &.withError {
+      grid-template-areas:
+        "status actions"
+        "message message"
+        "error error";
+    }
   }
 
-  .row.withError {
+  // Buttons don't fit beside the status, so they take the last line.
+  .row:not(.bareIcon):has(.actions :global(.rt-BaseButton)) {
+    grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
-      "status actions"
-      "message message"
-      "error error";
+      "status"
+      "message"
+      "actions";
+
+    &.withError {
+      grid-template-areas:
+        "status"
+        "message"
+        "actions"
+        "error";
+    }
+
+    .actions {
+      padding-left: 0;
+      margin-top: var(--space-1);
+    }
+  }
+}
+
+// On a phone the revision picker, on its own row just above, already shows
+// the badge, and the content starts where the title's does.
+@media (max-width: 767px) {
+  .badge {
+    display: none;
+  }
+
+  .row {
+    padding-inline: 0;
+    border-inline: none;
+  }
+}
+
+// On their own line on a phone, the actions span it.
+@media (max-width: 479px) {
+  .row:not(.bareIcon):has(.actions :global(.rt-BaseButton)) .actions {
+    justify-self: stretch;
   }
 }
 

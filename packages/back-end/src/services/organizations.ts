@@ -336,8 +336,9 @@ function confidenceLevelsFromScopedSettings(
   return {
     ciUpper,
     ciLower: 1 - ciUpper,
-    ciUpperDisplay: Math.round(ciUpper * 100) + "%",
-    ciLowerDisplay: Math.round((1 - ciUpper) * 100) + "%",
+    // toFixed(4) keeps thresholds like 97.5% from rounding to 98%.
+    ciUpperDisplay: Number((ciUpper * 100).toFixed(4)) + "%",
+    ciLowerDisplay: Number(((1 - ciUpper) * 100).toFixed(4)) + "%",
   };
 }
 

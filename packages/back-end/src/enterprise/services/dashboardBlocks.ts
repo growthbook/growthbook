@@ -8,7 +8,7 @@ import {
   DASHBOARD_GRID_COLS,
   DashboardBlockInterface,
   DashboardBlockWithAnalysisId,
-  getBlockSizeBounds,
+  getBlockSizeBoundsForBlock,
 } from "shared/enterprise";
 import { getValidDate } from "shared/dates";
 import {
@@ -146,7 +146,7 @@ export function normalizeLayouts<
 
   return clampedExisting.map((block) => {
     if (block.layout) return block;
-    const defaults = getBlockSizeBounds(block.type);
+    const defaults = getBlockSizeBoundsForBlock(block);
     const w = clamp(defaults.w, 1, cols);
     const h = Math.max(1, defaults.h);
     const layout: BlockLayout = {

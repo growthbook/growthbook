@@ -565,7 +565,7 @@ export default function ConstantDetailPage(): React.ReactElement {
         }
         // A draft's way to review is on the status bar under the tabs;
         // other tabs aren't about a revision.
-        newDraft={tab === "overview" && !isDraft ? newDraft : null}
+        actions={tab === "overview" && !isDraft ? newDraft : null}
         menu={menu}
       >
         <ArchiveStateCallout

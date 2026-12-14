@@ -12,14 +12,14 @@ export interface VariationLabelProps {
   number: number;
   name: string;
   size?: Size<"sm" | "md" | "lg">;
+  // Defaults to semibold, or medium at size "lg".
+  weight?: TextWeights;
   // Constrain the label width; the name truncates (with tooltip) to fit.
   maxWidth?: Responsive<string>;
   // Set when rendered inside an element that already has a tooltip, to avoid nesting.
   disableTooltip?: boolean;
   // A truncated name fades out instead of ending in an ellipsis.
   fadeOverflow?: boolean;
-  // The name's weight; by default it stands out from what's beside it.
-  weight?: TextWeights;
 }
 
 // Hide truncated names below this width, but keep shorter names that fully fit.
@@ -31,10 +31,10 @@ export default function VariationLabel({
   number,
   name,
   size = "md",
+  weight = size === "lg" ? "medium" : "semibold",
   maxWidth,
   disableTooltip = false,
   fadeOverflow = false,
-  weight,
 }: VariationLabelProps) {
   // Root always fills the available width so the ResizeObserver re-measures on grow.
   const rootRef = useRef<HTMLDivElement>(null);
@@ -86,7 +86,7 @@ export default function VariationLabel({
           ref={textRef}
           as="div"
           size={size}
-          weight={weight ?? (size === "lg" ? "medium" : "semibold")}
+          weight={weight}
           color="text-mid"
           truncate
         >

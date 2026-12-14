@@ -1,15 +1,19 @@
-import { ReactNode, useRef } from "react";
+import { cloneElement, isValidElement, ReactNode, useRef } from "react";
+import clsx from "clsx";
 import { Dialog, VisuallyHidden } from "@radix-ui/themes";
 import useVisibleViewport from "@/hooks/useVisibleViewport";
+import Button, { Props as ButtonProps } from "@/ui/Button";
 import styles from "./BottomSheet.module.scss";
 
 // A dialog across the bottom of a phone's screen, over a dimmed page. It rises
-// with the on-screen keyboard.
+// with the on-screen keyboard. side="left" makes it a panel down the left edge
+// instead, for a list that would sit beside the page on a wider screen.
 export default function BottomSheet({
   open,
   onOpenChange,
   title,
   trigger,
+  side = "bottom",
   children,
 }: {
   open: boolean;
@@ -17,21 +21,24 @@ export default function BottomSheet({
   // Names the sheet for screen readers; a visible heading goes in children.
   title: string;
   trigger?: ReactNode;
+  side?: "bottom" | "left";
   children: ReactNode;
 }) {
   const viewport = useVisibleViewport(open);
   const sheet = useRef<HTMLDivElement>(null);
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      {/* Opened here rather than by Dialog.Trigger: @/ui/Button prevents
-          the default its handler checks. */}
-      {trigger && (
-        <span className={styles.trigger} onClick={() => onOpenChange(true)}>
-          {trigger}
-        </span>
-      )}
+      {/* @/ui/Button prevents the default by default, which would stop the
+          trigger opening the sheet. */}
+      {isValidElement<ButtonProps>(trigger) ? (
+        <Dialog.Trigger>
+          {trigger.type === Button
+            ? cloneElement(trigger, { preventDefault: false })
+            : trigger}
+        </Dialog.Trigger>
+      ) : null}
       <Dialog.Content
-        className={styles.sheet}
+        className={clsx(styles.sheet, side === "left" && styles.left)}
         aria-describedby={undefined}
         ref={sheet}
         // The sheet itself, not a field whose keyboard would cover it, nor a

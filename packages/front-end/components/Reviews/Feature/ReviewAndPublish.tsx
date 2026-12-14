@@ -1370,6 +1370,30 @@ export default function ReviewAndPublish({
       <Box className="contents container-fluid pagecontents">{children}</Box>
     );
 
+  // Narrow, the actions column goes above the changes.
+  const columns = (main: React.ReactNode, actions: React.ReactNode) => (
+    <Flex
+      gap="5"
+      align="start"
+      direction={{ initial: "column-reverse", md: "row" }}
+    >
+      <Box
+        width={{ initial: "100%", md: "auto" }}
+        flexGrow={{ initial: "0", md: "1" }}
+        style={{ minWidth: 0 }}
+      >
+        {main}
+      </Box>
+      <Box
+        width={{ initial: "100%", md: "360px" }}
+        minWidth={{ initial: "0", md: "360px" }}
+        flexShrink="0"
+      >
+        {actions}
+      </Box>
+    </Flex>
+  );
+
   // After a reviewer chooses "Approve and publish", go on to the pre-launch
   // checklist or the publish once the revision is approved: at once if it
   // already was, since re-approving changes no status to wait for.
@@ -1811,17 +1835,13 @@ export default function ReviewAndPublish({
           </ModalStandard>
         )}
         {readonlyHeader}
-        <Flex gap="5" align="start">
-          <Box style={{ flex: 1, minWidth: 0 }}>
-            {renderLeftColumn(readonlyDiffs, {
-              before: readonlyBeforeInput,
-              after: readonlyAfterInput,
-            })}
-          </Box>
-          <Box style={{ width: 360, minWidth: 360, flexShrink: 0 }}>
-            {readonlyActionsColumn}
-          </Box>
-        </Flex>
+        {columns(
+          renderLeftColumn(readonlyDiffs, {
+            before: readonlyBeforeInput,
+            after: readonlyAfterInput,
+          }),
+          readonlyActionsColumn,
+        )}
       </>,
     );
   }
@@ -3580,12 +3600,7 @@ export default function ReviewAndPublish({
           ReviewHeader hides the sub-tabs (hideSubTabs) so the step reads as a
           focused flow. */}
       {mergeHeader}
-      <Flex gap="5" align="start">
-        <Box style={{ flex: 1, minWidth: 0 }}>{changesColumn}</Box>
-        <Box style={{ width: 360, minWidth: 360, flexShrink: 0 }}>
-          {actionsColumn}
-        </Box>
-      </Flex>
+      {columns(changesColumn, actionsColumn)}
     </>,
   );
 }

@@ -17,6 +17,16 @@
 
     .stickyHead {
       background: var(--page-bg);
+
+      // Its ground reaches the page's sides, so the rule cards' colored edges
+      // don't show beside it as they scroll under.
+      &::before {
+        content: "";
+        position: absolute;
+        inset: 0 calc(-1 * var(--page-padding));
+        z-index: -1;
+        background: var(--page-bg);
+      }
     }
   }
 }

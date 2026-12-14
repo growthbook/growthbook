@@ -277,10 +277,6 @@ pre {
   }
 }
 
-.power-analysis-params {
-  background-color: var(--background-primary-light);
-}
-
 .power-analysis-row {
   cursor: pointer;
   &.selected {
@@ -707,11 +703,27 @@ pre {
   // The app header's alone. It follows the page's unless a rule below says
   // otherwise.
   --header-bg: var(--page-bg);
+  --agent-panel-bg: var(--color-panel-solid);
+  // The dashboard editor's canvas and top bar
+  // (DashboardWorkspace.module.scss), which cover the app.
+  --workspace-canvas-bg: var(--color-background);
+  --workspace-bar-bg: var(--surface-background-color);
   // Experiment and metric pages are the panel color (white, dark in dark mode)
   // from top to bottom, so the header is too.
   &:has(> .main:is(.experiment, .bandit, .holdout, .fact-metrics, .metric)),
   &:has(.public:is(.experiment, .bandit, .holdout)) {
     --page-bg: var(--color-panel-solid);
+  }
+  // So is every page in the new app shell.
+  html.app-shell-new & {
+    --page-bg: var(--color-panel-solid);
+    --agent-panel-bg: var(--slate-2);
+    --workspace-canvas-bg: var(--slate-2);
+    --workspace-bar-bg: var(--color-panel-solid);
+  }
+  html.app-shell-new.dark-theme & {
+    --agent-panel-bg: var(--color-background);
+    --workspace-canvas-bg: var(--color-background);
   }
   // A page that keeps its own background but starts with a panel-colored bar
   // running up under the header (DetailsPageHeader.tsx): only the header
@@ -723,6 +735,11 @@ pre {
 // The bar itself, painted by the same attribute that sets the header's color.
 [data-header-bg="panel"] {
   background-color: var(--color-panel-solid);
+}
+
+// The root Radix theme already fills the viewport on short pages.
+html.app-shell-new .radix-themes[data-is-root-theme="true"] {
+  background-color: var(--page-bg);
 }
 
 // Same reason as above, but interleaving keeps the default content width: it
@@ -855,12 +872,12 @@ pre {
       margin-left: auto;
     }
   }
-  // Once the buttons don't fit beside the name and menu (useStackedTitleBar),
-  // they go under both, ending on the content's edge.
+  // Once the buttons don't fit beside the name (useStackedTitleBar), they
+  // take the full width under it; the menu stays at the top right.
   .details-title-bar[data-stacked] {
     display: grid !important;
     grid-template-columns: minmax(0, 1fr) auto;
-    row-gap: var(--space-3) !important;
+    row-gap: var(--space-2) !important;
     > .details-title-row {
       display: contents;
     }
@@ -869,11 +886,52 @@ pre {
     }
     .details-title-row > :not(.details-title) {
       grid-area: 2 / 1 / 3 / -1;
-      margin-right: 0 !important;
-      border-right: none !important;
+      margin-left: 0;
     }
+    // Hangs from the title's row without heightening it, so what's under the
+    // name sits close.
     > .details-title-menu {
       grid-area: 1 / 2;
+      align-items: flex-start !important;
+      height: 0 !important;
+    }
+  }
+  // Badges can render nothing; then their line takes no room, nor does the
+  // row under the name if nothing else is on it.
+  .details-badge-line:not(:has(.details-badges *)):not(:has(.details-aside)),
+  .details-title-side:not(:has(.details-badges *)):not(
+      :has(.details-title-buttons)
+    ):not(:has(.details-aside)) {
+    display: none !important;
+  }
+  // On a phone, buttons span their row, sharing it evenly; links, text-only
+  // ghost buttons and a split button's menu or icon segment keep their size.
+  // Each wrapper on the way to a button grows too. Wider, they keep their
+  // size, the title's beside the name.
+  @media (max-width: 479px) {
+    .details-title-buttons {
+      flex: 1 1 100%;
+      margin-right: 0 !important;
+      border-right: 0 !important;
+    }
+    .phone-full-width-buttons {
+      :has(.rt-BaseButton:not(.rt-variant-ghost)) {
+        display: flex;
+        flex: 1 1 0;
+        min-width: 0;
+        margin-left: 0;
+      }
+      .rt-BaseButton:not(.rt-variant-ghost) {
+        flex: 1 1 0;
+      }
+      .rt-SplitButton > .rt-SplitButtonMiddle,
+      .rt-SplitButton > .rt-SplitButtonRight {
+        flex: 0 0 auto;
+        .rt-BaseButton {
+          flex: 0 0 auto;
+          min-width: 44px;
+        }
+      }
     }
   }
   // The buttons at either end put their icons on the content's edges, as the
@@ -1340,20 +1398,6 @@ main.main {
     td,
     th {
       vertical-align: top;
-    }
-  }
-
-  .dark-theme &.decision-criteria-table {
-    tbody {
-      tr {
-        background-color: #1b2339;
-        td {
-          color: var(--text-color-main);
-        }
-      }
-    }
-    .hover-highlight:hover {
-      background-color: rgba(124, 69, 234, 0.06);
     }
   }
 }
@@ -3125,49 +3169,6 @@ html {
   }
 }
 
-.new-share {
-  .scrolly {
-    max-height: 40vh;
-    overflow-y: auto;
-  }
-  .selected-area {
-    background-color: rgba(27, 103, 235, 0.036);
-  }
-  .shared-exp-div {
-    border: 1px solid var(--border-color-300);
-    background-color: var(--surface-background-color);
-
-    &:hover {
-      .delete-exp {
-        visibility: visible;
-      }
-    }
-  }
-  .drag-handle {
-    color: rgb(194, 194, 194);
-    svg path {
-      stroke: #bbb;
-    }
-  }
-  .checkmark {
-    color: #fff;
-    visibility: hidden;
-  }
-  .delete-exp {
-    visibility: hidden;
-  }
-  tr {
-    transition: all 0.5s cubic-bezier(0.685, 0.0473, 0.346, 1);
-  }
-  .selected {
-    background-color: rgba(30, 181, 98, 0.139);
-    .checkmark {
-      color: rgb(30, 181, 98);
-      visibility: visible;
-    }
-  }
-}
-
 .new-presentations {
   .metainfo {
     font-size: 0.8em;
@@ -3970,12 +3971,6 @@ input:disabled {
 }
 
 // Ace Editor theme overrides
-.ace_editor {
-  background-color: var(--color-background) !important;
-}
-.ace_editor .ace_gutter {
-  background: var(--color-panel-solid) !important;
-}
 // Ace's "…" edit menu for touch screens, over the code beside the cursor.
 // Important over the display Ace sets inline.
 .ace_mobile-menu {
@@ -4297,3 +4292,17 @@ input:disabled {
 }
 
 @import "../components/Layout/legacy/shell-globals";
+
+// The new-dashboard input glides between its Build and Ask places while the rest cross-fades.
+::view-transition-group(dashboard-composer),
+::view-transition-old(dashboard-composer),
+::view-transition-new(dashboard-composer) {
+  animation-duration: 450ms;
+  animation-timing-function: ease-in-out;
+}
+
+// A drag handle (dnd-kit's sortable attributes) keeps the touch for its drag;
+// otherwise a phone scrolls the page instead and cancels the drag.
+[aria-roledescription="sortable"] {
+  touch-action: none;
+}

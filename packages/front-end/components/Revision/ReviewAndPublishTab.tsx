@@ -1933,7 +1933,7 @@ function ReviewAndPublishRevision<T>({
           <Flex
             gap="5"
             align="start"
-            direction={{ initial: "column", md: "row" }}
+            direction={{ initial: "column-reverse", md: "row" }}
           >
             <Box
               width={{ initial: "100%", md: "auto" }}

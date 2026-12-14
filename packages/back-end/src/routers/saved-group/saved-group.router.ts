@@ -113,6 +113,10 @@ router.get(
         versions: z
           .string()
           .regex(/^\d+(,\d+)*$/)
+          // All of them are returned, so the list has the usual page cap
+          .refine((v) => v.split(",").length <= 100, {
+            message: "Too many versions. Request 100 or fewer.",
+          })
           .optional(),
       })
       .strict(),

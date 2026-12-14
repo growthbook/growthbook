@@ -1492,7 +1492,7 @@ export function RevisionCompareLabel({
         <Flex align="center" gap="4">
           <Flex align="center" gap="1">
             {revAFailed && (
-              <Tooltip body="Could not load revision">
+              <Tooltip usePortal body="Could not load revision">
                 <PiWarningBold
                   style={{ color: "var(--red-9)", flexShrink: 0 }}
                 />
@@ -1555,7 +1555,7 @@ export function RevisionCompareLabel({
         <Flex align="center" gap="4">
           <Flex align="center" gap="1">
             {revBFailed && (
-              <Tooltip body="Could not load revision">
+              <Tooltip usePortal body="Could not load revision">
                 <PiWarningBold
                   style={{ color: "var(--red-9)", flexShrink: 0 }}
                 />

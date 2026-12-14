@@ -16,6 +16,7 @@ import {
   blockComparisonValidator,
   dashboardBlockInterface,
   DASHBOARD_GRID_COLS,
+  DASHBOARD_GRID_ROW_HEIGHT_DEFAULT,
 } from "./dashboard-block";
 
 export const dashboardEditLevel = z.enum(["published", "private"]);
@@ -35,7 +36,6 @@ export const dashboardUpdateSchedule = z.discriminatedUnion("type", [
     .strict(),
 ]);
 
-export const DASHBOARD_GRID_ROW_HEIGHT_DEFAULT = 40;
 export const dashboardGridConfig = z
   .object({
     cols: z

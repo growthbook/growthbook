@@ -329,6 +329,7 @@ export default function FeaturePage() {
                 feature={feature}
                 revision={revision}
                 version={version}
+                experiments={experiments}
               />
             )}
 

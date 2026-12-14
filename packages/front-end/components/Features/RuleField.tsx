@@ -1,9 +1,11 @@
 import { createContext, ReactNode, useContext } from "react";
 import { Box, Flex } from "@radix-ui/themes";
+import clsx from "clsx";
 import { hasTargetingConfigured } from "shared/experiments";
 import { FeaturePrerequisite, SavedGroupTargeting } from "shared/types/feature";
 import Text from "@/ui/Text";
 import TruncatedConditionDisplay from "@/components/SavedGroups/TruncatedConditionDisplay";
+import styles from "./RuleField.module.scss";
 import { AttributeBadge } from "./AttributeBadge";
 
 // Wide enough for the longest label, so values share a left edge.
@@ -26,7 +28,7 @@ export default function RuleField({
   children: ReactNode;
   mb?: "0" | "3" | "4";
   // "start" where the value is a framed table, whose first line baseline
-  // alignment can't find.
+  // alignment can't find. A narrow rule card stacks its label above it.
   align?: "baseline" | "start";
 }) {
   const changed = useContext(ChangedRuleFields);
@@ -37,10 +39,14 @@ export default function RuleField({
       gap="3"
       mb={mb}
       minHeight="22px"
-      className={changed?.labels.has(label) ? changed.className : undefined}
+      className={clsx(
+        align === "start" && styles.block,
+        changed?.labels.has(label) && changed.className,
+      )}
     >
       {/* Centered in a row's height, where a top-aligned label sits too. */}
       <Flex
+        className={styles.label}
         flexShrink="0"
         // A narrow rule card shortens it.
         width={`var(--rule-label-width, ${LABEL_WIDTH}px)`}

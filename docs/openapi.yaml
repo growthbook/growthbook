@@ -724,6 +724,9 @@ tags:
       <SchemaDefinition
       schemaRef="#/components/schemas/AdobeExperiencePlatformQueryServiceConnection"
       />
+  - name: Advisories_model
+    x-displayName: Advisories
+    description: <SchemaDefinition schemaRef="#/components/schemas/Advisories" />
   - name: Advisory_model
     x-displayName: Advisory
     description: <SchemaDefinition schemaRef="#/components/schemas/Advisory" />
@@ -2839,7 +2842,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -4499,7 +4503,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -4733,7 +4738,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -5017,7 +5023,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -5333,7 +5340,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -5415,7 +5423,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -5533,7 +5542,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -5627,7 +5637,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -5709,7 +5720,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -5793,7 +5805,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -6750,7 +6763,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -7475,7 +7489,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -7582,7 +7597,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -7670,7 +7686,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -8230,7 +8247,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -8319,7 +8337,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -8607,7 +8626,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -8685,7 +8705,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -8837,7 +8858,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -9858,7 +9880,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -10840,7 +10863,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -11087,7 +11111,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -11440,7 +11465,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -11906,7 +11932,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -12000,7 +12027,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -12120,7 +12148,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -12210,7 +12239,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -12289,7 +12319,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -12370,7 +12401,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -12982,7 +13014,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -13758,7 +13791,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -13891,7 +13925,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -13974,7 +14009,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -14656,7 +14692,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -14743,7 +14780,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -14951,7 +14989,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -15503,7 +15542,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -15672,7 +15712,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -15754,7 +15795,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -15929,7 +15971,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -16897,9 +16940,19 @@ paths:
                   items:
                     type: string
                   description: >-
-                    A list of unit dimension ids that will be calculated every
-                    update and generate timeseries data. Requires the datasource
-                    to have pipeline mode enabled.
+                    SQL dimension IDs pre-computed on every update, with
+                    timeseries data. Requires the datasource to have pipeline
+                    mode enabled. Used instead of the Data Source's pre-computed
+                    SQL dimensions while `overridePrecomputedUnitDimensions` is
+                    true. If a request leaves
+                    `overridePrecomputedUnitDimensions` out, a non-empty list
+                    sets it to true.
+                overridePrecomputedUnitDimensions:
+                  description: >-
+                    Whether `precomputedUnitDimensionIds` replaces the SQL
+                    dimensions the Data Source pre-computes for every
+                    experiment. When false, the Data Source's are used.
+                  type: boolean
                 statusUpdateSchedule:
                   type: object
                   properties:
@@ -16952,7 +17005,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -17784,14 +17838,25 @@ paths:
                   items:
                     type: string
                   description: >-
-                    A list of unit dimension ids that will be calculated every
-                    update and generate timeseries data. Requires the datasource
-                    to have pipeline mode enabled.
+                    SQL dimension IDs pre-computed on every update, with
+                    timeseries data. Requires the datasource to have pipeline
+                    mode enabled. Used instead of the Data Source's pre-computed
+                    SQL dimensions while `overridePrecomputedUnitDimensions` is
+                    true. If a request leaves
+                    `overridePrecomputedUnitDimensions` out, a non-empty list
+                    sets it to true.
+                overridePrecomputedUnitDimensions:
+                  description: >-
+                    Whether `precomputedUnitDimensionIds` replaces the SQL
+                    dimensions the Data Source pre-computes for every
+                    experiment. When false, the Data Source's are used.
+                  type: boolean
                 ignoreWarnings:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -18021,13 +18086,9 @@ paths:
                     $ref: '#/components/schemas/ExperimentWithEnhancedStatus'
                   advisories:
                     description: >-
-                      Interesting findings about these results that are worth a
-                      look, most important first. At most 10 are returned, so
-                      less important findings may be left out. An empty list
-                      means there is nothing to surface.
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Advisory'
+                      Interesting findings about these results, and whether the
+                      list is complete. Absent when there was nothing to check.
+                    $ref: '#/components/schemas/Advisories'
                   result:
                     $ref: '#/components/schemas/ExperimentResults'
                 required:
@@ -18174,7 +18235,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -18445,7 +18507,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -18641,7 +18704,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -18768,7 +18832,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -26546,6 +26611,29 @@ paths:
                   description: >-
                     When type = 'remote', the upload whose IDs the group uses.
                     Must be a valid upload of this group.
+                environmentOverrides:
+                  type: object
+                  propertyNames:
+                    type: string
+                  additionalProperties:
+                    anyOf:
+                      - type: object
+                        properties:
+                          uploadVersion:
+                            anyOf:
+                              - type: integer
+                                exclusiveMinimum: 0
+                              - type: 'null'
+                        required:
+                          - uploadVersion
+                        additionalProperties: false
+                      - type: 'null'
+                  description: >-
+                    When type = 'remote', changes the upload some environments
+                    use. Each key is an environment ID: `{ uploadVersion: 13 }`
+                    uses that upload there, `{ uploadVersion: null }` loads no
+                    IDs there, and `null` goes back to the default upload.
+                    Environments not listed keep their current upload.
                 bypassApproval:
                   type: boolean
                   description: >-
@@ -26640,7 +26728,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -26951,6 +27040,13 @@ paths:
                     The data store's ID, such as `redis-us-east`, set in the
                     loader's config. Loaders sharing a store (such as one Redis)
                     use the same ID. Shown in the UI.
+                environment:
+                  description: >-
+                    The environment ID the store serves, set in the loader's
+                    config. Omitted when the loader isn't set to an environment.
+                  type: string
+                  minLength: 1
+                  maxLength: 100
                 status:
                   oneOf:
                     - type: object
@@ -27590,9 +27686,10 @@ paths:
       operationId: putSavedGroupRevisionUploadVersion
       summary: Set the upload a remote saved group draft revision uses
       description: >-
-        Stages which upload the group uses. Only valid for `remote` saved
-        groups, and the upload must be valid. Pass `version: "new"` to
-        auto-create a draft.
+        Stages which upload the group uses by default (`currentUploadVersion`),
+        or in one environment (`environment` and `override`). Only valid for
+        `remote` saved groups, and the upload must be valid. Pass `version:
+        "new"` to auto-create a draft.
       tags:
         - saved-group-revisions
       parameters:
@@ -27616,25 +27713,66 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                revisionTitle:
-                  type: string
-                  description: >-
-                    Short draft title (e.g. `Enable for beta testers`). Only
-                    used when `version` is "new"; ignored for existing drafts.
-                revisionComment:
-                  type: string
-                  description: >-
-                    Markdown. What changed and why, for reviewers. Only used
-                    when `version` is "new"; ignored for existing drafts.
-                currentUploadVersion:
-                  type: integer
-                  exclusiveMinimum: 0
-                  description: The version of the upload the group uses
-              required:
-                - currentUploadVersion
-              additionalProperties: false
+              anyOf:
+                - type: object
+                  properties:
+                    revisionTitle:
+                      type: string
+                      description: >-
+                        Short draft title (e.g. `Enable for beta testers`). Only
+                        used when `version` is "new"; ignored for existing
+                        drafts.
+                    revisionComment:
+                      type: string
+                      description: >-
+                        Markdown. What changed and why, for reviewers. Only used
+                        when `version` is "new"; ignored for existing drafts.
+                    currentUploadVersion:
+                      type: integer
+                      exclusiveMinimum: 0
+                      description: >-
+                        The version of the upload the group uses in environments
+                        without an override
+                  required:
+                    - currentUploadVersion
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    revisionTitle:
+                      type: string
+                      description: >-
+                        Short draft title (e.g. `Enable for beta testers`). Only
+                        used when `version` is "new"; ignored for existing
+                        drafts.
+                    revisionComment:
+                      type: string
+                      description: >-
+                        Markdown. What changed and why, for reviewers. Only used
+                        when `version` is "new"; ignored for existing drafts.
+                    environment:
+                      type: string
+                      description: The environment ID
+                    override:
+                      anyOf:
+                        - type: object
+                          properties:
+                            uploadVersion:
+                              anyOf:
+                                - type: integer
+                                  exclusiveMinimum: 0
+                                - type: 'null'
+                          required:
+                            - uploadVersion
+                          additionalProperties: false
+                        - type: 'null'
+                      description: >-
+                        The upload this environment uses (`uploadVersion: null`
+                        for no IDs), or null to use the group's default upload
+                        again
+                  required:
+                    - environment
+                    - override
+                  additionalProperties: false
       responses:
         '200':
           description: Resource updated
@@ -27706,7 +27844,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -27921,7 +28060,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -28154,7 +28294,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -28402,7 +28543,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -28536,7 +28678,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -28904,7 +29047,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -29027,7 +29171,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -29115,7 +29260,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -29610,7 +29756,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -29703,7 +29850,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -29959,7 +30107,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -30217,7 +30366,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -30374,7 +30524,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -30640,7 +30791,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -31191,7 +31343,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -31336,7 +31489,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -31423,7 +31577,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -31884,7 +32039,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -32035,7 +32191,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -32160,7 +32317,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -32376,7 +32534,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -32512,7 +32671,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -32677,7 +32837,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -32770,7 +32931,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -33070,7 +33232,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -33301,7 +33464,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -33466,7 +33630,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -39552,6 +39717,15 @@ paths:
                     - warn
                 templateId:
                   type: string
+                ignoreWarnings:
+                  description: >-
+                    Set to true to create the schedule even though some of the
+                    template's guardrail or signal metrics can't be analyzed by
+                    the identifier the rule's hash attribute links to. Those
+                    metrics won't trigger a rollback or pause. Only set this
+                    when a person has explicitly asked you to. If a check blocks
+                    you, stop and ask a person instead of working around it.
+                  type: boolean
               additionalProperties: false
       responses:
         '200':
@@ -44593,6 +44767,16 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
+                                      bigNumberStyle:
+                                        description: >-
+                                          Big Numbers only: `cards` (default)
+                                          shows separate cards; `tiles` shows
+                                          joined tiles, up to 4 per row, each with
+                                          its change from the comparison period.
+                                        type: string
+                                        enum:
+                                          - cards
+                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -45044,6 +45228,16 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
+                                      bigNumberStyle:
+                                        description: >-
+                                          Big Numbers only: `cards` (default)
+                                          shows separate cards; `tiles` shows
+                                          joined tiles, up to 4 per row, each with
+                                          its change from the comparison period.
+                                        type: string
+                                        enum:
+                                          - cards
+                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -45466,6 +45660,16 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
+                                      bigNumberStyle:
+                                        description: >-
+                                          Big Numbers only: `cards` (default)
+                                          shows separate cards; `tiles` shows
+                                          joined tiles, up to 4 per row, each with
+                                          its change from the comparison period.
+                                        type: string
+                                        enum:
+                                          - cards
+                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -45905,6 +46109,16 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
+                                      bigNumberStyle:
+                                        description: >-
+                                          Big Numbers only: `cards` (default)
+                                          shows separate cards; `tiles` shows
+                                          joined tiles, up to 4 per row, each with
+                                          its change from the comparison period.
+                                        type: string
+                                        enum:
+                                          - cards
+                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -46344,6 +46558,16 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
+                                      bigNumberStyle:
+                                        description: >-
+                                          Big Numbers only: `cards` (default)
+                                          shows separate cards; `tiles` shows
+                                          joined tiles, up to 4 per row, each with
+                                          its change from the comparison period.
+                                        type: string
+                                        enum:
+                                          - cards
+                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -48088,6 +48312,16 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
+                                      bigNumberStyle:
+                                        description: >-
+                                          Big Numbers only: `cards` (default)
+                                          shows separate cards; `tiles` shows
+                                          joined tiles, up to 4 per row, each with
+                                          its change from the comparison period.
+                                        type: string
+                                        enum:
+                                          - cards
+                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -48531,6 +48765,16 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
+                                      bigNumberStyle:
+                                        description: >-
+                                          Big Numbers only: `cards` (default)
+                                          shows separate cards; `tiles` shows
+                                          joined tiles, up to 4 per row, each with
+                                          its change from the comparison period.
+                                        type: string
+                                        enum:
+                                          - cards
+                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -48945,6 +49189,16 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
+                                      bigNumberStyle:
+                                        description: >-
+                                          Big Numbers only: `cards` (default)
+                                          shows separate cards; `tiles` shows
+                                          joined tiles, up to 4 per row, each with
+                                          its change from the comparison period.
+                                        type: string
+                                        enum:
+                                          - cards
+                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -49376,6 +49630,16 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
+                                      bigNumberStyle:
+                                        description: >-
+                                          Big Numbers only: `cards` (default)
+                                          shows separate cards; `tiles` shows
+                                          joined tiles, up to 4 per row, each with
+                                          its change from the comparison period.
+                                        type: string
+                                        enum:
+                                          - cards
+                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -49807,6 +50071,16 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
+                                      bigNumberStyle:
+                                        description: >-
+                                          Big Numbers only: `cards` (default)
+                                          shows separate cards; `tiles` shows
+                                          joined tiles, up to 4 per row, each with
+                                          its change from the comparison period.
+                                        type: string
+                                        enum:
+                                          - cards
+                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -51778,6 +52052,16 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
+                                  bigNumberStyle:
+                                    description: >-
+                                      Big Numbers only: `cards` (default) shows
+                                      separate cards; `tiles` shows joined
+                                      tiles, up to 4 per row, each with its
+                                      change from the comparison period.
+                                    type: string
+                                    enum:
+                                      - cards
+                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -52218,6 +52502,16 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
+                                  bigNumberStyle:
+                                    description: >-
+                                      Big Numbers only: `cards` (default) shows
+                                      separate cards; `tiles` shows joined
+                                      tiles, up to 4 per row, each with its
+                                      change from the comparison period.
+                                    type: string
+                                    enum:
+                                      - cards
+                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -52630,6 +52924,16 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
+                                  bigNumberStyle:
+                                    description: >-
+                                      Big Numbers only: `cards` (default) shows
+                                      separate cards; `tiles` shows joined
+                                      tiles, up to 4 per row, each with its
+                                      change from the comparison period.
+                                    type: string
+                                    enum:
+                                      - cards
+                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -53059,6 +53363,16 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
+                                  bigNumberStyle:
+                                    description: >-
+                                      Big Numbers only: `cards` (default) shows
+                                      separate cards; `tiles` shows joined
+                                      tiles, up to 4 per row, each with its
+                                      change from the comparison period.
+                                    type: string
+                                    enum:
+                                      - cards
+                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -53488,6 +53802,16 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
+                                  bigNumberStyle:
+                                    description: >-
+                                      Big Numbers only: `cards` (default) shows
+                                      separate cards; `tiles` shows joined
+                                      tiles, up to 4 per row, each with its
+                                      change from the comparison period.
+                                    type: string
+                                    enum:
+                                      - cards
+                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -55470,6 +55794,16 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
+                                  bigNumberStyle:
+                                    description: >-
+                                      Big Numbers only: `cards` (default) shows
+                                      separate cards; `tiles` shows joined
+                                      tiles, up to 4 per row, each with its
+                                      change from the comparison period.
+                                    type: string
+                                    enum:
+                                      - cards
+                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -55910,6 +56244,16 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
+                                  bigNumberStyle:
+                                    description: >-
+                                      Big Numbers only: `cards` (default) shows
+                                      separate cards; `tiles` shows joined
+                                      tiles, up to 4 per row, each with its
+                                      change from the comparison period.
+                                    type: string
+                                    enum:
+                                      - cards
+                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -56322,6 +56666,16 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
+                                  bigNumberStyle:
+                                    description: >-
+                                      Big Numbers only: `cards` (default) shows
+                                      separate cards; `tiles` shows joined
+                                      tiles, up to 4 per row, each with its
+                                      change from the comparison period.
+                                    type: string
+                                    enum:
+                                      - cards
+                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -56751,6 +57105,16 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
+                                  bigNumberStyle:
+                                    description: >-
+                                      Big Numbers only: `cards` (default) shows
+                                      separate cards; `tiles` shows joined
+                                      tiles, up to 4 per row, each with its
+                                      change from the comparison period.
+                                    type: string
+                                    enum:
+                                      - cards
+                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -57180,6 +57544,16 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
+                                  bigNumberStyle:
+                                    description: >-
+                                      Big Numbers only: `cards` (default) shows
+                                      separate cards; `tiles` shows joined
+                                      tiles, up to 4 per row, each with its
+                                      change from the comparison period.
+                                    type: string
+                                    enum:
+                                      - cards
+                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -61945,6 +62319,15 @@ paths:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
+                    bigNumberStyle:
+                      description: >-
+                        Big Numbers only: `cards` (default) shows separate
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
+                      type: string
+                      enum:
+                        - cards
+                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -62430,6 +62813,16 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
+                                  bigNumberStyle:
+                                    description: >-
+                                      Big Numbers only: `cards` (default) shows
+                                      separate cards; `tiles` shows joined
+                                      tiles, up to 4 per row, each with its
+                                      change from the comparison period.
+                                    type: string
+                                    enum:
+                                      - cards
+                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -62808,6 +63201,15 @@ paths:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
+                    bigNumberStyle:
+                      description: >-
+                        Big Numbers only: `cards` (default) shows separate
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
+                      type: string
+                      enum:
+                        - cards
+                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -63272,6 +63674,16 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
+                                  bigNumberStyle:
+                                    description: >-
+                                      Big Numbers only: `cards` (default) shows
+                                      separate cards; `tiles` shows joined
+                                      tiles, up to 4 per row, each with its
+                                      change from the comparison period.
+                                    type: string
+                                    enum:
+                                      - cards
+                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -63622,6 +64034,15 @@ paths:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
+                    bigNumberStyle:
+                      description: >-
+                        Big Numbers only: `cards` (default) shows separate
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
+                      type: string
+                      enum:
+                        - cards
+                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -64103,6 +64524,16 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
+                                  bigNumberStyle:
+                                    description: >-
+                                      Big Numbers only: `cards` (default) shows
+                                      separate cards; `tiles` shows joined
+                                      tiles, up to 4 per row, each with its
+                                      change from the comparison period.
+                                    type: string
+                                    enum:
+                                      - cards
+                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -64470,6 +64901,15 @@ paths:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
+                    bigNumberStyle:
+                      description: >-
+                        Big Numbers only: `cards` (default) shows separate
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
+                      type: string
+                      enum:
+                        - cards
+                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -64954,6 +65394,16 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
+                                  bigNumberStyle:
+                                    description: >-
+                                      Big Numbers only: `cards` (default) shows
+                                      separate cards; `tiles` shows joined
+                                      tiles, up to 4 per row, each with its
+                                      change from the comparison period.
+                                    type: string
+                                    enum:
+                                      - cards
+                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -65324,6 +65774,15 @@ paths:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
+                    bigNumberStyle:
+                      description: >-
+                        Big Numbers only: `cards` (default) shows separate
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
+                      type: string
+                      enum:
+                        - cards
+                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -65801,6 +66260,16 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
+                                  bigNumberStyle:
+                                    description: >-
+                                      Big Numbers only: `cards` (default) shows
+                                      separate cards; `tiles` shows joined
+                                      tiles, up to 4 per row, each with its
+                                      change from the comparison period.
+                                    type: string
+                                    enum:
+                                      - cards
+                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -66164,6 +66633,15 @@ paths:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
+                    bigNumberStyle:
+                      description: >-
+                        Big Numbers only: `cards` (default) shows separate
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
+                      type: string
+                      enum:
+                        - cards
+                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -66663,6 +67141,16 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
+                                  bigNumberStyle:
+                                    description: >-
+                                      Big Numbers only: `cards` (default) shows
+                                      separate cards; `tiles` shows joined
+                                      tiles, up to 4 per row, each with its
+                                      change from the comparison period.
+                                    type: string
+                                    enum:
+                                      - cards
+                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -67506,6 +67994,13 @@ paths:
                             selecting a different assignment query that declares
                             several identifier types; set
                             `exposureQuery.identifierType` instead.
+                        identifierFromHashAttribute:
+                          description: >-
+                            Analyze each rule by the identifier linked to its
+                            hash attribute. The stored assignment query and
+                            identifier are used when the link is missing or
+                            unclear.
+                          type: boolean
                       required:
                         - datasourceId
                         - guardrailMetricIds
@@ -67844,6 +68339,13 @@ paths:
                             selecting a different assignment query that declares
                             several identifier types; set
                             `exposureQuery.identifierType` instead.
+                        identifierFromHashAttribute:
+                          description: >-
+                            Analyze each rule by the identifier linked to its
+                            hash attribute. The stored assignment query and
+                            identifier are used when the link is missing or
+                            unclear.
+                          type: boolean
                       required:
                         - datasourceId
                         - guardrailMetricIds
@@ -69516,6 +70018,7 @@ paths:
                     - cli-wizard
                     - skill
                     - eppo-import
+                    - optimizely-import
                 agent:
                   type: string
                   maxLength: 50
@@ -76284,6 +76787,11 @@ components:
           type: array
           items:
             type: string
+        overridePrecomputedUnitDimensions:
+          description: >-
+            Whether `precomputedUnitDimensionIds` replaces the SQL dimensions
+            the Data Source pre-computes for every experiment.
+          type: boolean
         defaultDashboardId:
           type: string
           description: ID of the default dashboard for this experiment.
@@ -77445,6 +77953,11 @@ components:
           type: array
           items:
             type: string
+        overridePrecomputedUnitDimensions:
+          description: >-
+            Whether `precomputedUnitDimensionIds` replaces the SQL dimensions
+            the Data Source pre-computes for every experiment.
+          type: boolean
         defaultDashboardId:
           type: string
           description: ID of the default dashboard for this experiment.
@@ -77666,6 +78179,31 @@ components:
         - variations
         - phases
         - settings
+      additionalProperties: false
+    Advisories:
+      type: object
+      properties:
+        status:
+          description: >-
+            Whether everything behind `items` has finished computing.
+            `analyzing` means more advisories may still appear for this
+            snapshot, so it is worth asking again; `done` means the list is
+            complete. Absent when nothing beyond the results themselves was
+            checked.
+          type: string
+          enum:
+            - analyzing
+            - done
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Advisory'
+          description: >-
+            Interesting findings about these results that are worth a look, most
+            important first. At most 20 are returned, so less important findings
+            may be left out. An empty list means there is nothing to surface.
+      required:
+        - items
       additionalProperties: false
     Advisory:
       type: object
@@ -80229,7 +80767,54 @@ components:
             - type: 'null'
           description: >-
             When type = 'remote', the upload whose IDs the group uses, or null
-            if it has none. Loaders load this version.
+            if it has none. Loaders load this version unless their environment
+            has an override.
+        environmentOverrides:
+          type: object
+          propertyNames:
+            type: string
+          additionalProperties:
+            type: object
+            properties:
+              uploadVersion:
+                description: >-
+                  The upload this environment uses, or null for no IDs (the
+                  group matches nobody there).
+                type:
+                  - integer
+                  - 'null'
+              upload:
+                anyOf:
+                  - type: object
+                    properties:
+                      version:
+                        type: integer
+                      dateCreated:
+                        type: string
+                        format: date-time
+                      numeric:
+                        type: boolean
+                        description: >-
+                          Whether the group's attribute is a number. Loaders
+                          store number IDs in their shortest form,
+                          String(Number(id)).
+                    required:
+                      - version
+                      - dateCreated
+                      - numeric
+                    additionalProperties: false
+                  - type: 'null'
+                description: >-
+                  The upload this environment uses, or null for no IDs. Loaders
+                  serving this environment load this version. Included by the
+                  saved group endpoints, not in webhook events.
+            required:
+              - uploadVersion
+            additionalProperties: false
+          description: >-
+            When type = 'remote', what each environment uses instead of
+            `currentUpload`, keyed by environment ID. Environments not listed
+            use `currentUpload`.
       required:
         - id
         - type
@@ -80857,6 +81442,13 @@ components:
                   The data store's ID, such as `redis-us-east`, set in the
                   loader's config. Loaders sharing a store (such as one Redis)
                   use the same ID. Shown in the UI.
+              environment:
+                description: >-
+                  The environment ID the store serves, set in the loader's
+                  config. Omitted when the loader isn't set to an environment.
+                type: string
+                minLength: 1
+                maxLength: 100
               status:
                 oneOf:
                   - type: object
@@ -80928,6 +81520,23 @@ components:
               - dateUpdated
             additionalProperties: false
           description: Each data store's latest report on loading this upload
+        source:
+          anyOf:
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: warehouseImport
+                warehouseImportId:
+                  type: string
+              required:
+                - type
+                - warehouseImportId
+              additionalProperties: false
+            - type: 'null'
+          description: >-
+            The warehouse import that created this version. Null for a CSV
+            upload.
       required:
         - savedGroupId
         - version
@@ -80938,6 +81547,7 @@ components:
         - createdBy
         - status
         - loads
+        - source
       additionalProperties: false
     Constant:
       type: object
@@ -88467,6 +89077,16 @@ components:
                               draw one chart per value, each with its own
                               y-axis.
                             type: boolean
+                          bigNumberStyle:
+                            description: >-
+                              Big Numbers only: `cards` (default) shows separate
+                              cards; `tiles` shows joined tiles, up to 4 per
+                              row, each with its change from the comparison
+                              period.
+                            type: string
+                            enum:
+                              - cards
+                              - tiles
                         additionalProperties: false
                       type:
                         type: string
@@ -88910,6 +89530,16 @@ components:
                               draw one chart per value, each with its own
                               y-axis.
                             type: boolean
+                          bigNumberStyle:
+                            description: >-
+                              Big Numbers only: `cards` (default) shows separate
+                              cards; `tiles` shows joined tiles, up to 4 per
+                              row, each with its change from the comparison
+                              period.
+                            type: string
+                            enum:
+                              - cards
+                              - tiles
                         additionalProperties: false
                       type:
                         type: string
@@ -89328,6 +89958,16 @@ components:
                               draw one chart per value, each with its own
                               y-axis.
                             type: boolean
+                          bigNumberStyle:
+                            description: >-
+                              Big Numbers only: `cards` (default) shows separate
+                              cards; `tiles` shows joined tiles, up to 4 per
+                              row, each with its change from the comparison
+                              period.
+                            type: string
+                            enum:
+                              - cards
+                              - tiles
                         additionalProperties: false
                       type:
                         type: string
@@ -89763,6 +90403,16 @@ components:
                               draw one chart per value, each with its own
                               y-axis.
                             type: boolean
+                          bigNumberStyle:
+                            description: >-
+                              Big Numbers only: `cards` (default) shows separate
+                              cards; `tiles` shows joined tiles, up to 4 per
+                              row, each with its change from the comparison
+                              period.
+                            type: string
+                            enum:
+                              - cards
+                              - tiles
                         additionalProperties: false
                       type:
                         type: string
@@ -90201,6 +90851,16 @@ components:
                               draw one chart per value, each with its own
                               y-axis.
                             type: boolean
+                          bigNumberStyle:
+                            description: >-
+                              Big Numbers only: `cards` (default) shows separate
+                              cards; `tiles` shows joined tiles, up to 4 per
+                              row, each with its change from the comparison
+                              period.
+                            type: string
+                            enum:
+                              - cards
+                              - tiles
                         additionalProperties: false
                       type:
                         type: string
@@ -92170,6 +92830,15 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
+                    bigNumberStyle:
+                      description: >-
+                        Big Numbers only: `cards` (default) shows separate
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
+                      type: string
+                      enum:
+                        - cards
+                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -92608,6 +93277,15 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
+                    bigNumberStyle:
+                      description: >-
+                        Big Numbers only: `cards` (default) shows separate
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
+                      type: string
+                      enum:
+                        - cards
+                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -93025,6 +93703,15 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
+                    bigNumberStyle:
+                      description: >-
+                        Big Numbers only: `cards` (default) shows separate
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
+                      type: string
+                      enum:
+                        - cards
+                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -93459,6 +94146,15 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
+                    bigNumberStyle:
+                      description: >-
+                        Big Numbers only: `cards` (default) shows separate
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
+                      type: string
+                      enum:
+                        - cards
+                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -93896,6 +94592,15 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
+                    bigNumberStyle:
+                      description: >-
+                        Big Numbers only: `cards` (default) shows separate
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
+                      type: string
+                      enum:
+                        - cards
+                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -95625,6 +96330,15 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
+                    bigNumberStyle:
+                      description: >-
+                        Big Numbers only: `cards` (default) shows separate
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
+                      type: string
+                      enum:
+                        - cards
+                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -96056,6 +96770,15 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
+                    bigNumberStyle:
+                      description: >-
+                        Big Numbers only: `cards` (default) shows separate
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
+                      type: string
+                      enum:
+                        - cards
+                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -96466,6 +97189,15 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
+                    bigNumberStyle:
+                      description: >-
+                        Big Numbers only: `cards` (default) shows separate
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
+                      type: string
+                      enum:
+                        - cards
+                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -96893,6 +97625,15 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
+                    bigNumberStyle:
+                      description: >-
+                        Big Numbers only: `cards` (default) shows separate
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
+                      type: string
+                      enum:
+                        - cards
+                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -97320,6 +98061,15 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
+                    bigNumberStyle:
+                      description: >-
+                        Big Numbers only: `cards` (default) shows separate
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
+                      type: string
+                      enum:
+                        - cards
+                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -99259,6 +100009,15 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
+                    bigNumberStyle:
+                      description: >-
+                        Big Numbers only: `cards` (default) shows separate
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
+                      type: string
+                      enum:
+                        - cards
+                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -99579,6 +100338,15 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
+                    bigNumberStyle:
+                      description: >-
+                        Big Numbers only: `cards` (default) shows separate
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
+                      type: string
+                      enum:
+                        - cards
+                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -99878,6 +100646,15 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
+                    bigNumberStyle:
+                      description: >-
+                        Big Numbers only: `cards` (default) shows separate
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
+                      type: string
+                      enum:
+                        - cards
+                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -100194,6 +100971,15 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
+                    bigNumberStyle:
+                      description: >-
+                        Big Numbers only: `cards` (default) shows separate
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
+                      type: string
+                      enum:
+                        - cards
+                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -100513,6 +101299,15 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
+                    bigNumberStyle:
+                      description: >-
+                        Big Numbers only: `cards` (default) shows separate
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
+                      type: string
+                      enum:
+                        - cards
+                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -100825,6 +101620,15 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
+                    bigNumberStyle:
+                      description: >-
+                        Big Numbers only: `cards` (default) shows separate
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
+                      type: string
+                      enum:
+                        - cards
+                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -101252,6 +102056,12 @@ components:
                   type: string
                   description: 'Deprecated: use `exposureQuery`.'
                   deprecated: true
+                identifierFromHashAttribute:
+                  description: >-
+                    Analyze each rule by the identifier linked to its hash
+                    attribute. The stored assignment query and identifier are
+                    used when the link is missing or unclear.
+                  type: boolean
               required:
                 - datasourceId
                 - guardrailMetricIds
@@ -101431,6 +102241,38 @@ components:
         hashAttribute:
           type: string
           description: Attribute used to assign users to the Holdout.
+        seed:
+          type: string
+          description: Seed for the hash function. Defaults to the tracking key.
+        hashVersion:
+          anyOf:
+            - type: number
+              const: 1
+            - type: number
+              const: 2
+          description: Hash algorithm version for bucketing.
+        coverage:
+          type: number
+          description: >-
+            Proportion of traffic included in the Holdout experiment: the
+            holdout group plus the equally sized comparison group, so 2×
+            `holdoutSize`.
+        trafficSplit:
+          type: array
+          items:
+            type: object
+            properties:
+              variationId:
+                type: string
+              weight:
+                type: number
+            required:
+              - variationId
+              - weight
+            additionalProperties: false
+          description: >-
+            Per-variation weights, in the same order as `variations`. The first
+            variation is the holdout group.
         targetingCondition:
           type: string
           description: Targeting condition as a JSON string.
@@ -101639,6 +102481,10 @@ components:
         - skipAsDefaultHoldout
         - holdoutSize
         - hashAttribute
+        - seed
+        - hashVersion
+        - coverage
+        - trafficSplit
         - targetingCondition
         - datasourceId
         - assignmentQuery
@@ -101667,6 +102513,7 @@ components:
             - cli-wizard
             - skill
             - eppo-import
+            - optimizely-import
         agent:
           type:
             - string
@@ -104323,6 +105170,7 @@ x-tagGroups:
   - name: Models
     tags:
       - AdobeExperiencePlatformQueryServiceConnection_model
+      - Advisories_model
       - Advisory_model
       - AggregatedFactTable_model
       - AnalyticsExploration_model

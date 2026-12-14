@@ -364,9 +364,12 @@ const ProjectPage: FC = () => {
                                     helpTextAppend={
                                       <span className="ml-2">
                                         (
-                                        {Math.round(
-                                          (parentSettings.confidenceLevel
-                                            .value ?? 0.95) * 100,
+                                        {Number(
+                                          (
+                                            (parentSettings.confidenceLevel
+                                              .value ??
+                                              DEFAULT_CONFIDENCE_LEVEL) * 100
+                                          ).toFixed(4),
                                         )}
                                         % is your organization default)
                                       </span>

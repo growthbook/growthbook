@@ -207,47 +207,41 @@ export function TestQueryResultsTable({
   }
 
   const renderedSqlContent = (
-    <div
-      style={{
-        overflowY: "auto",
-        height: "100%",
-        paddingLeft: "12px",
-        paddingRight: "12px",
-      }}
-      className="mt-3"
-    >
-      {closeButton ? (
-        <Flex justify="end" mb="2">
-          {closeButton}
-        </Flex>
-      ) : null}
-      {error ? (
-        isManagedWarehousePendingQueryError(error) ? (
-          <div className="mb-3 mr-auto" style={{ maxWidth: 720 }}>
-            <ManagedWarehouseNoEventsCallout size={compact ? "sm" : "md"} />
-          </div>
+    <ScrollArea style={{ flexGrow: 1, minHeight: 0 }}>
+      <div style={{ padding: "16px 12px 0" }}>
+        {closeButton ? (
+          <Flex justify="end" mb="2">
+            {closeButton}
+          </Flex>
+        ) : null}
+        {error ? (
+          isManagedWarehousePendingQueryError(error) ? (
+            <div className="mb-3 mr-auto" style={{ maxWidth: 720 }}>
+              <ManagedWarehouseNoEventsCallout size={compact ? "sm" : "md"} />
+            </div>
+          ) : (
+            <Callout status="error" size={compact ? "sm" : "md"} mr="auto">
+              {error}
+            </Callout>
+          )
         ) : (
-          <Callout status="error" size={compact ? "sm" : "md"} mr="auto">
-            {error}
-          </Callout>
-        )
-      ) : (
-        showNoRowsWarning &&
-        !results.length && (
-          <Callout status="warning" size={compact ? "sm" : "md"} mr="auto">
-            No rows returned, could not verify result
-          </Callout>
-        )
-      )}
-      <Code
-        code={sql}
-        language="sql"
-        errorLine={errorLine}
-        expandable={expandable}
-        style={sqlStyle}
-        maxHeight={sqlMaxHeight}
-      />
-    </div>
+          showNoRowsWarning &&
+          !results.length && (
+            <Callout status="warning" size={compact ? "sm" : "md"} mr="auto">
+              No rows returned, could not verify result
+            </Callout>
+          )
+        )}
+        <Code
+          code={sql}
+          language="sql"
+          errorLine={errorLine}
+          expandable={expandable}
+          style={sqlStyle}
+          maxHeight={sqlMaxHeight}
+        />
+      </div>
+    </ScrollArea>
   );
 
   return (
