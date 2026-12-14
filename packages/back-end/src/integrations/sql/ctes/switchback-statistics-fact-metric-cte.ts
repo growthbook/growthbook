@@ -249,13 +249,37 @@ export function getSwitchbackStatisticsFactMetricCTE(
       `COALESCE(con.${c1Name(ch)}, 0)`,
     )} + COALESCE(prs.${pName(ch)}, 0))`;
 
+  const schedConstSelectItems = [
+    ...dimensionCols.map((d) => `${d.alias} AS ${d.alias}`),
+    ...channels.flatMap((ch) => [
+      `SUM(${dialect.ifElse(
+        constOnEven(ch, 0) ? "even_offset = 1" : "even_offset = 0",
+        ybarOverN(ch),
+        "0",
+      )}) AS ${c0Name(ch)}`,
+      `SUM(${dialect.ifElse(
+        constOnEven(ch, 1) ? "even_offset = 1" : "even_offset = 0",
+        ybarOverN(ch),
+        "0",
+      )}) AS ${c1Name(ch)}`,
+    ]),
+  ];
+  const schedConstSelect =
+    schedConstSelectItems.length > 0
+      ? schedConstSelectItems.join("\n        , ")
+      : "COUNT(*) AS _sb_one";
+  const schedConstGroupBy = dimensionCols.length
+    ? `\n      ${dimGroupBy()}`
+    : "";
+
   return `
     -- Switchback estimator. Per-period arm means divide by the fixed schedule
-    -- denominators N0/N1 (observed rows on each alternating schedule, per
-    -- scored period). The Liang-Zeger sandwich clusters on scoreKey and imputes
-    -- a zero outcome for every (cluster, period) the schedule includes but the
-    -- panel is missing. Schedule is the arm at the cluster's first scored
-    -- period, normalized to the first scored period. Mean metrics emit
+    -- denominators N0/N1 (distinct units on each alternating schedule). The
+    -- Liang-Zeger sandwich clusters on scoreKey and imputes a zero outcome for
+    -- every (cluster, period) the schedule includes but the panel is missing.
+    -- A row on neither arm is dropped, so it does not set the schedule.
+    -- Schedule is the arm at the cluster's first scored period, normalized to
+    -- the first scored period. Mean metrics emit
     -- (control_mean, treatment_mean, effect) + 3x3; ratio metrics emit each
     -- component's means and effect + the joint 4x4. Output names mirror the
     -- StrataResult{Count,Ratio} fields they feed.
@@ -286,6 +310,7 @@ export function getSwitchbackStatisticsFactMetricCTE(
           .join("")}
       FROM __userMetricAgg m
       ${sourceJoins}
+      WHERE m.variation IN (${control}, ${treatment})
     )
     , __sbPeriodArm AS (
       -- Arm size and metric sum per (period, variation[, dimension]).
@@ -381,25 +406,18 @@ export function getSwitchbackStatisticsFactMetricCTE(
         ${dimensionCols.map((d) => `, r.${d.alias}`).join("")}
     )
     , __sbSchedN AS (
-      -- N0 / N1: observed rows on each schedule, divided by the scored-period
-      -- count, so the denominator is the per-period exposure count.
+      -- N0 / N1: distinct units on each alternating schedule. A missing period
+      -- contributes 0 and stays in this denominator.
       SELECT
         ${dialect.castToFloat(
           `SUM(${dialect.ifElse("sch.schedule = 0", "1", "0")})`,
-        )} / NULLIF(MAX(sp.n_periods), 0) AS n0
+        )} AS n0
         , ${dialect.castToFloat(
           `SUM(${dialect.ifElse("sch.schedule = 1", "1", "0")})`,
-        )} / NULLIF(MAX(sp.n_periods), 0) AS n1
-        ${dimSelect("c")}
-      FROM __sbCell c
-      JOIN __sbScoredPeriod sc ON (
-        c.period_index = sc.period_index AND ${dimJoinOn("c", "sc")}
-      )
-      JOIN __sbUnitSchedule sch ON (
-        c.${scoreKey} = sch.${scoreKey} AND ${dimJoinOn("c", "sch")}
-      )
-      JOIN __sbPeriodSpan sp ON (${dimJoinOn("c", "sp")})
-      ${dimGroupQualified("c")}
+        )} AS n1
+        ${dimSelect("sch")}
+      FROM __sbUnitSchedule sch
+      ${dimGroupQualified("sch")}
     )
     , __sbPeriod AS (
       -- Fixed N^C_t / N^T_t by schedule parity, with observed arm sums. A missing
@@ -534,26 +552,10 @@ export function getSwitchbackStatisticsFactMetricCTE(
     )
     , __sbSchedConst AS (
       -- C_schedule: sum of ybar / N over the periods that schedule assigns to
-      -- this arm. One row per dimension.
+      -- this arm. One row per dimension; with no dimension, one ungrouped row.
       SELECT
-        ${dimensionCols.length ? dimensionCols.map((d) => `${d.alias} AS ${d.alias}`).join(", ") : "1 AS _sb_one"}
-        ${channels
-          .map(
-            (ch) => `
-        , SUM(${dialect.ifElse(
-          constOnEven(ch, 0) ? "even_offset = 1" : "even_offset = 0",
-          ybarOverN(ch),
-          "0",
-        )}) AS ${c0Name(ch)}
-        , SUM(${dialect.ifElse(
-          constOnEven(ch, 1) ? "even_offset = 1" : "even_offset = 0",
-          ybarOverN(ch),
-          "0",
-        )}) AS ${c1Name(ch)}`,
-          )
-          .join("")}
-      FROM __sbPeriod
-      ${dimensionCols.length ? dimGroupBy() : "GROUP BY 1"}
+        ${schedConstSelect}
+      FROM __sbPeriod${schedConstGroupBy}
     )
     , __sbUnitScore AS (
       -- Observed folded scores, summed within the cluster. Missing (cluster, period)

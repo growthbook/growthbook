@@ -2700,6 +2700,16 @@ describe("switchback experiment mean analysis - bigquery", () => {
     expect(sql).toContain("__sbMeat AS");
     expect(sql).toContain("__sbDisplay AS");
 
+    // No dimension: the schedule constants are one ungrouped aggregate. SQL
+    // Server rejects `GROUP BY 1`, so there is no dummy column and no group key.
+    const schedConst = sql.substring(
+      sql.indexOf("__sbSchedConst AS"),
+      sql.indexOf("__sbUnitScore AS"),
+    );
+    expect(schedConst).toContain("SUM(");
+    expect(schedConst).not.toContain("GROUP BY");
+    expect(schedConst).not.toContain("_sb_one");
+
     // Control / treatment arms identified by variation id (index 0 vs 1).
     expect(sql).toContain("variation = '0'");
     expect(sql).toContain("variation = '1'");
@@ -2736,12 +2746,22 @@ describe("switchback experiment mean analysis - bigquery", () => {
     expect(sql).toContain("AS m0_st");
     expect(sql).toContain("AS m0_effect_score");
 
-    // Schedule is derived in the query, and arm means divide by the fixed
-    // per-schedule denominators N0/N1 rather than the observed period count.
+    // Schedule is derived in the query, and arm means divide by the schedule
+    // size (distinct units on each schedule), not by the average number of
+    // rows present per period. The latter would leave imputed zeros with a
+    // residual of -ybar/N and the interval would stop narrowing.
     expect(sql).toContain("__sbUnitSchedule AS");
+    expect(sql).toContain("FROM __sbUnitSchedule sch");
     expect(sql).toContain("AS n0");
     expect(sql).toContain("AS n1");
+    expect(sql).not.toContain("NULLIF(MAX(sp.n_periods), 0) AS n0");
+    expect(sql).not.toContain("NULLIF(MAX(sp.n_periods), 0) AS n1");
     expect(sql).toContain("sch.schedule = 0");
+
+    // A unit seen in both arms in one period collapses to '__multiple__'.
+    // Those rows are not cells: they must not set the schedule or count as a
+    // present zero on either arm.
+    expect(sql).toContain("WHERE m.variation IN ('0', '1')");
 
     // The normal and bandit statistics CTEs are not used on this path.
     expect(sql).not.toContain("__banditPeriodStatistics");
@@ -2851,6 +2871,14 @@ describe("switchback experiment mean analysis - bigquery", () => {
     // The per-metric estimator outputs are still emitted (now per value).
     expect(sql).toContain("AS m0_control_mean");
     expect(sql).toContain("AS m0_effect");
+    // A breakdown still groups the schedule constants by the dimension, and
+    // does not fall back to a positional group key.
+    const schedConst = sql.substring(
+      sql.indexOf("__sbSchedConst AS"),
+      sql.indexOf("__sbUnitScore AS"),
+    );
+    expect(schedConst).toContain("GROUP BY dim_unit_dim_region");
+    expect(schedConst).not.toContain("GROUP BY 1");
   });
 
   it("broadcasts an exposure-query dimension to the unit's global first exposure", () => {

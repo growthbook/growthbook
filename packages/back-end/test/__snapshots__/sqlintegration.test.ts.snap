@@ -6879,11 +6879,12 @@ WITH
       umj.user_id
   )
   -- Switchback estimator. Per-period arm means divide by the fixed schedule
-  -- denominators N0/N1 (observed rows on each alternating schedule, per
-  -- scored period). The Liang-Zeger sandwich clusters on scoreKey and imputes
-  -- a zero outcome for every (cluster, period) the schedule includes but the
-  -- panel is missing. Schedule is the arm at the cluster's first scored
-  -- period, normalized to the first scored period. Mean metrics emit
+  -- denominators N0/N1 (distinct units on each alternating schedule). The
+  -- Liang-Zeger sandwich clusters on scoreKey and imputes a zero outcome for
+  -- every (cluster, period) the schedule includes but the panel is missing.
+  -- A row on neither arm is dropped, so it does not set the schedule.
+  -- Schedule is the arm at the cluster's first scored period, normalized to
+  -- the first scored period. Mean metrics emit
   -- (control_mean, treatment_mean, effect) + 3x3; ratio metrics emit each
   -- component's means and effect + the joint 4x4. Output names mirror the
   -- StrataResult{Count,Ratio} fields they feed.
@@ -6896,6 +6897,8 @@ WITH
       CAST(COALESCE(m.m0_value, 0) AS FLOAT64) AS m0_v
     FROM
       __userMetricAgg m
+    WHERE
+      m.variation IN ('0', '1')
   ),
   __sbPeriodArm AS (
     -- Arm size and metric sum per (period, variation[, dimension]).
@@ -6993,8 +6996,8 @@ WITH
       sp.first_period
   ),
   __sbSchedN AS (
-    -- N0 / N1: observed rows on each schedule, divided by the scored-period
-    -- count, so the denominator is the per-period exposure count.
+    -- N0 / N1: distinct units on each alternating schedule. A missing period
+    -- contributes 0 and stays in this denominator.
     SELECT
       CAST(
         SUM(
@@ -7005,7 +7008,7 @@ WITH
             END
           )
         ) AS FLOAT64
-      ) / NULLIF(MAX(sp.n_periods), 0) AS n0,
+      ) AS n0,
       CAST(
         SUM(
           (
@@ -7015,18 +7018,9 @@ WITH
             END
           )
         ) AS FLOAT64
-      ) / NULLIF(MAX(sp.n_periods), 0) AS n1
+      ) AS n1
     FROM
-      __sbCell c
-      JOIN __sbScoredPeriod sc ON (
-        c.period_index = sc.period_index
-        AND 1 = 1
-      )
-      JOIN __sbUnitSchedule sch ON (
-        c.user_id = sch.user_id
-        AND 1 = 1
-      )
-      JOIN __sbPeriodSpan sp ON (1 = 1)
+      __sbUnitSchedule sch
   ),
   __sbPeriod AS (
     -- Fixed N^C_t / N^T_t by schedule parity, with observed arm sums. A missing
@@ -7129,9 +7123,8 @@ WITH
   ),
   __sbSchedConst AS (
     -- C_schedule: sum of ybar / N over the periods that schedule assigns to
-    -- this arm. One row per dimension.
+    -- this arm. One row per dimension; with no dimension, one ungrouped row.
     SELECT
-      1 AS _sb_one,
       SUM(
         (
           CASE
@@ -7186,8 +7179,6 @@ WITH
       ) AS m0_st_c1
     FROM
       __sbPeriod
-    GROUP BY
-      1
   ),
   __sbUnitScore AS (
     -- Observed folded scores, summed within the cluster. Missing (cluster, period)
@@ -7322,10 +7313,10 @@ WITH
   ),
   __sbMeat AS (
     -- Cluster-robust meat: per-cluster outer-product sums. Mean: the six
-    -- distinct entries of the (a, d, b) 3x3. Ratio: the ten distinct entries
+    -- distinct entries of the (sc, st, effect_score) 3x3. Ratio: the ten distinct entries
     -- of the (num_control, num_effect, den_control, den_effect) 4x4, where the
     -- per-cluster effect scores are num_effect = snt - snc, den_effect =
-    -- sdt - sdc (the b = d - a trick applied per component).
+    -- sdt - sdc (effect_score = st - sc, applied per component).
     SELECT
       CAST(COUNT(*) AS FLOAT64) AS n_clusters,
       CAST(SUM(POWER(m0_sc, 2)) AS FLOAT64) AS m0_vaa,
@@ -7507,11 +7498,12 @@ exports[`switchback experiment ratio analysis - bigquery matches the switchback 
     
     
     -- Switchback estimator. Per-period arm means divide by the fixed schedule
-    -- denominators N0/N1 (observed rows on each alternating schedule, per
-    -- scored period). The Liang-Zeger sandwich clusters on scoreKey and imputes
-    -- a zero outcome for every (cluster, period) the schedule includes but the
-    -- panel is missing. Schedule is the arm at the cluster's first scored
-    -- period, normalized to the first scored period. Mean metrics emit
+    -- denominators N0/N1 (distinct units on each alternating schedule). The
+    -- Liang-Zeger sandwich clusters on scoreKey and imputes a zero outcome for
+    -- every (cluster, period) the schedule includes but the panel is missing.
+    -- A row on neither arm is dropped, so it does not set the schedule.
+    -- Schedule is the arm at the cluster's first scored period, normalized to
+    -- the first scored period. Mean metrics emit
     -- (control_mean, treatment_mean, effect) + 3x3; ratio metrics emit each
     -- component's means and effect + the joint 4x4. Output names mirror the
     -- StrataResult{Count,Ratio} fields they feed.
@@ -7530,6 +7522,7 @@ exports[`switchback experiment ratio analysis - bigquery matches the switchback 
       
         
         
+      WHERE m.variation IN ('0', '1')
     )
     , __sbPeriodArm AS (
       -- Arm size and metric sum per (period, variation[, dimension]).
@@ -7604,20 +7597,13 @@ exports[`switchback experiment ratio analysis - bigquery matches the switchback 
         
     )
     , __sbSchedN AS (
-      -- N0 / N1: observed rows on each schedule, divided by the scored-period
-      -- count, so the denominator is the per-period exposure count.
+      -- N0 / N1: distinct units on each alternating schedule. A missing period
+      -- contributes 0 and stays in this denominator.
       SELECT
-        CAST(SUM((CASE WHEN sch.schedule = 0 THEN 1 ELSE 0 END)) AS FLOAT64) / NULLIF(MAX(sp.n_periods), 0) AS n0
-        , CAST(SUM((CASE WHEN sch.schedule = 1 THEN 1 ELSE 0 END)) AS FLOAT64) / NULLIF(MAX(sp.n_periods), 0) AS n1
+        CAST(SUM((CASE WHEN sch.schedule = 0 THEN 1 ELSE 0 END)) AS FLOAT64) AS n0
+        , CAST(SUM((CASE WHEN sch.schedule = 1 THEN 1 ELSE 0 END)) AS FLOAT64) AS n1
         
-      FROM __sbCell c
-      JOIN __sbScoredPeriod sc ON (
-        c.period_index = sc.period_index AND 1 = 1
-      )
-      JOIN __sbUnitSchedule sch ON (
-        c.user_id = sch.user_id AND 1 = 1
-      )
-      JOIN __sbPeriodSpan sp ON (1 = 1)
+      FROM __sbUnitSchedule sch
       
     )
     , __sbPeriod AS (
@@ -7674,11 +7660,9 @@ exports[`switchback experiment ratio analysis - bigquery matches the switchback 
     )
     , __sbSchedConst AS (
       -- C_schedule: sum of ybar / N over the periods that schedule assigns to
-      -- this arm. One row per dimension.
+      -- this arm. One row per dimension; with no dimension, one ungrouped row.
       SELECT
-        1 AS _sb_one
-        
-        , SUM((CASE WHEN even_offset = 1 THEN (CASE WHEN n_c > 0 THEN (m0_num_c / n_c) / n_c ELSE 0 END) ELSE 0 END)) AS m0_snc_c0
+        SUM((CASE WHEN even_offset = 1 THEN (CASE WHEN n_c > 0 THEN (m0_num_c / n_c) / n_c ELSE 0 END) ELSE 0 END)) AS m0_snc_c0
         , SUM((CASE WHEN even_offset = 0 THEN (CASE WHEN n_c > 0 THEN (m0_num_c / n_c) / n_c ELSE 0 END) ELSE 0 END)) AS m0_snc_c1
         , SUM((CASE WHEN even_offset = 0 THEN (CASE WHEN n_t > 0 THEN (m0_num_t / n_t) / n_t ELSE 0 END) ELSE 0 END)) AS m0_snt_c0
         , SUM((CASE WHEN even_offset = 1 THEN (CASE WHEN n_t > 0 THEN (m0_num_t / n_t) / n_t ELSE 0 END) ELSE 0 END)) AS m0_snt_c1
@@ -7687,7 +7671,6 @@ exports[`switchback experiment ratio analysis - bigquery matches the switchback 
         , SUM((CASE WHEN even_offset = 0 THEN (CASE WHEN n_t > 0 THEN (m0_den_t / n_t) / n_t ELSE 0 END) ELSE 0 END)) AS m0_sdt_c0
         , SUM((CASE WHEN even_offset = 1 THEN (CASE WHEN n_t > 0 THEN (m0_den_t / n_t) / n_t ELSE 0 END) ELSE 0 END)) AS m0_sdt_c1
       FROM __sbPeriod
-      GROUP BY 1
     )
     , __sbUnitScore AS (
       -- Observed folded scores, summed within the cluster. Missing (cluster, period)
@@ -7762,10 +7745,10 @@ exports[`switchback experiment ratio analysis - bigquery matches the switchback 
     )
     , __sbMeat AS (
       -- Cluster-robust meat: per-cluster outer-product sums. Mean: the six
-      -- distinct entries of the (a, d, b) 3x3. Ratio: the ten distinct entries
+      -- distinct entries of the (sc, st, effect_score) 3x3. Ratio: the ten distinct entries
       -- of the (num_control, num_effect, den_control, den_effect) 4x4, where the
       -- per-cluster effect scores are num_effect = snt - snc, den_effect =
-      -- sdt - sdc (the b = d - a trick applied per component).
+      -- sdt - sdc (effect_score = st - sc, applied per component).
       SELECT
         CAST(COUNT(*) AS FLOAT64) AS n_clusters
         
