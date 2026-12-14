@@ -14,12 +14,15 @@ import {
 import {
   resolveAnalysisIdentifierType,
   isProjectListValidForProject,
+  getHashAttributeIdentifierTypeMap,
+  getSelectableIdentifierTypes,
 } from "shared/util";
 import { getScopedSettings, getUnsetAnalysisSettings } from "shared/settings";
 import {
   getClusterSubUnit,
   getLatestPhaseVariations,
   isDimensionOfferedForProject,
+  precomputedDimensionsEnabled,
 } from "shared/experiments";
 import { Box, Flex, Separator } from "@radix-ui/themes";
 import { useAuth } from "@/services/auth";
@@ -28,8 +31,6 @@ import {
   getDefaultIdentifierType,
   getExposureQueriesInScope,
   getExposureQuery,
-  getHashAttributeIdentifierTypeMap,
-  getSelectableIdentifierTypes,
 } from "@/services/datasources";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import AssignmentQueryFields, {
@@ -955,7 +956,7 @@ const AnalysisForm: FC<{
                   (isBandit && experiment.status !== "draft")
                 }
               />
-              {!orgSettings.disablePrecomputedDimensions ? (
+              {precomputedDimensionsEnabled(orgSettings) ? (
                 <Checkbox
                   label={
                     // Upgrading wouldn't enable it, so only the cluster reason shows.

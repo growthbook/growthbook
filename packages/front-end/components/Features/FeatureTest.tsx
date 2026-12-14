@@ -1,5 +1,6 @@
 import { FeatureInterface } from "shared/types/feature";
 import { FeatureRevisionInterface } from "shared/types/feature-revision";
+import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import React from "react";
 import { Box } from "@radix-ui/themes";
 import LoadingOverlay from "@/components/LoadingOverlay";
@@ -13,11 +14,13 @@ export default function FeatureTest({
   feature,
   revision,
   version,
+  experiments,
 }: {
   baseFeature: FeatureInterface;
   feature: FeatureInterface;
   revision: FeatureRevisionInterface | null;
   version: number | null;
+  experiments?: ExperimentInterfaceStringDates[];
 }) {
   const { hasCommercialFeature } = useUser();
 
@@ -50,6 +53,7 @@ export default function FeatureTest({
           feature={feature}
           version={currentVersion}
           project={feature.project}
+          experiments={experiments}
         />
       </Box>
     </>

@@ -2563,7 +2563,16 @@ describe("planUpdateSnapshots", () => {
 
     expect(update.main.snapshot.id).toBe("snp_main");
     expect(update.queuedBreakdowns).toEqual([]);
-    expect(update.dag).toBeNull();
+    expect(update.dag.nodes).toEqual([
+      {
+        id: "main",
+        dependsOn: [],
+        type: "experiment-snapshot",
+        targetId: "snp_main",
+        previousTargetIds: [],
+        maxAttempts: 1,
+      },
+    ]);
   });
 
   it("plans each queued breakdown in full, behind a DAG the main snapshot starts", () => {

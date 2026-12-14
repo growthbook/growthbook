@@ -1,11 +1,10 @@
-import { Box, IconButton } from "@radix-ui/themes";
+import { Box } from "@radix-ui/themes";
 import { date } from "shared/dates";
 import { ExperimentTemplateInterface } from "shared/types/experiment";
 import React, { useState } from "react";
 import { omit } from "lodash";
 import { useRouter } from "next/router";
 import { isProjectListValidForProject } from "shared/util";
-import { BsThreeDotsVertical } from "react-icons/bs";
 import Link from "@/ui/Link";
 import Button from "@/ui/Button";
 import LinkButton from "@/ui/LinkButton";
@@ -18,6 +17,8 @@ import {
   DropdownMenu,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  RowMenuTrigger,
+  ROW_MENU_COLUMN_WIDTH,
 } from "@/ui/DropdownMenu";
 import { useAuth } from "@/services/auth";
 import LoadingOverlay from "@/components/LoadingOverlay";
@@ -36,6 +37,7 @@ import { docUrl } from "@/components/DocLink";
 
 function TemplateRowMenu({
   templateId,
+  templateName,
   canEdit,
   canCreate,
   canDelete,
@@ -43,6 +45,7 @@ function TemplateRowMenu({
   onDuplicate,
 }: {
   templateId: string;
+  templateName: string;
   canEdit: boolean;
   canCreate: boolean;
   canDelete: boolean;
@@ -54,17 +57,7 @@ function TemplateRowMenu({
   const { mutateTemplates } = useTemplates();
   return (
     <DropdownMenu
-      trigger={
-        <IconButton
-          variant="ghost"
-          color="gray"
-          radius="full"
-          size="2"
-          highContrast
-        >
-          <BsThreeDotsVertical size={18} />
-        </IconButton>
-      }
+      trigger={<RowMenuTrigger label={`Actions for ${templateName}`} />}
       open={menuOpen}
       onOpenChange={setMenuOpen}
       menuPlacement="end"
@@ -228,7 +221,7 @@ export const TemplatesPage = ({
             >
               Usage
             </SortableTableColumnHeader>
-            <TableColumnHeader style={{ width: 40 }} />
+            <TableColumnHeader width={`${ROW_MENU_COLUMN_WIDTH}px`} />
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -241,6 +234,7 @@ export const TemplatesPage = ({
                   e.preventDefault();
                   router.push(`/experiments/template/${t.id}`);
                 }}
+                align="start"
                 style={{ cursor: "pointer" }}
               >
                 <TableCell style={{ padding: "var(--space-0)" }}>
@@ -275,6 +269,7 @@ export const TemplatesPage = ({
                 <TableCell onClick={(e) => e.stopPropagation()}>
                   <TemplateRowMenu
                     templateId={t.id}
+                    templateName={t.templateName}
                     canEdit={canEdit(t)}
                     canCreate={canCreate}
                     canDelete={canDelete(t)}
