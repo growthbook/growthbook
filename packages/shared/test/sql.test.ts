@@ -1371,6 +1371,8 @@ describe("assertSafeReadOnlySQL", () => {
     ["SELECT 1 AS x RECEIVE * FROM dbo.q", TSQL],
     ["SELECT 1 AS x WRITETEXT t.c 0x01 'x'", TSQL],
     ["SELECT 1 AS x END CONVERSATION 'h'", TSQL],
+    ["SELECT 1 --\x7f'\n, LOAD_FILE('/etc/passwd') --\x7f'", MYSQL],
+    ["SELECT 1 /* /*/ */ */", POSTGRES],
   ])("rejects %s", (sql, rules) => {
     expect(() => assertSafeReadOnlySQL(sql, rules)).toThrow();
   });
@@ -1390,6 +1392,7 @@ describe("assertSafeReadOnlySQL", () => {
     ["SELECT 'a\\x73' AS s, \"col\" FROM `t`", CLICKHOUSE],
     ['SELECT "a\\nb" AS s FROM `proj.ds.t`', BIGQUERY],
     ["SELECT send, receive FROM messages WHERE receive = 1", TSQL],
+    ["SELECT 1 /*/ note */ FROM t", POSTGRES],
   ])("allows %s", (sql, rules) => {
     expect(() => assertSafeReadOnlySQL(sql, rules)).not.toThrow();
   });

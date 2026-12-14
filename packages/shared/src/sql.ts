@@ -617,8 +617,11 @@ function lineCommentLength(
 ): number {
   if (sql.startsWith("--", i)) {
     const after = sql[i + 2];
-    // A space or any control character
-    return !rules.dashCommentNeedsSpace || after === undefined || after <= " "
+    // A space or any control character, DEL included
+    return !rules.dashCommentNeedsSpace ||
+      after === undefined ||
+      after <= " " ||
+      after === "\x7f"
       ? 2
       : 0;
   }
@@ -692,8 +695,8 @@ function stripCommentsAndStrings(
         break;
       }
       // Engines disagree on whether the first `*/` ends a comment that holds
-      // another `/*`
-      if (sql.slice(i + 2, end).includes("/*")) nestedComment = true;
+      // another `/*`, including one that shares its `*` (`/*/`)
+      if (sql.slice(i + 2, end + 1).includes("/*")) nestedComment = true;
       i = end + 2;
     } else {
       keep(char);
