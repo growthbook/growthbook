@@ -4,6 +4,7 @@ import { parsePlainJSONObject } from "shared/util";
 import Callout from "@/ui/Callout";
 import {
   ColumnHeaderRow,
+  overrideTableClass,
   OverrideRow,
   seedValue,
 } from "@/components/Features/ConfigOverrideEditor";
@@ -48,6 +49,7 @@ export default function SchemaValueForm({
   return (
     <Box
       p="3"
+      className={overrideTableClass}
       style={{
         background: "var(--color-panel-solid)",
         borderRadius: "var(--radius-2)",

@@ -20,6 +20,7 @@ import {
   hasPendingScheduledStart,
   isProjectListValidForProject,
   resolveAnalysisIdentifierType,
+  getHashAttributeIdentifierTypeMap,
 } from "shared/util";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
@@ -39,7 +40,6 @@ import {
   followAssignmentAttribute,
   getExposureQueriesInScope,
   isExposureQueryUnavailable,
-  getHashAttributeIdentifierTypeMap,
   resolveAssignmentIdentifier,
 } from "@/services/datasources";
 import { useTargetingDefaults } from "@/components/Experiment/useExperimentTargetingForm";

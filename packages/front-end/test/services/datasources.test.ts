@@ -4,23 +4,26 @@ import {
 } from "shared/types/datasource";
 import { describe, expect, it } from "vitest";
 import {
+  getExposureQueriesForProject,
+  getHashAttributeIdentifierTypeMap,
+  getSelectableIdentifierTypes,
+} from "shared/util";
+import {
   followAssignmentAttribute,
   getDefaultIdentifierType,
   getIdentifierTypeForHashAttribute,
   isIdentifierUndeclared,
   getCopiedAssignmentQueryNotice,
-  getExposureQueriesForProject,
   getExposureQueriesInScope,
   getCopySourceIdentifierType,
   getDefaultIdentifierTypeForQuery,
   getGroupedIdentifierTypeOptions,
-  getHashAttributeIdentifierTypeMap,
   getImportIdentifierTypes,
   getInitialExposureQuery,
   getInitialSettings,
   getNewExperimentDatasourceDefaults,
+  getHashAttributeLinks,
   getSavedExposureQueryId,
-  getSelectableIdentifierTypes,
   isExposureQueryUnavailable,
   resolveAssignmentIdentifier,
   validateSQL,
@@ -544,16 +547,16 @@ describe("getDefaultIdentifierType", () => {
     ).toBe("anonymous_id");
   });
 
-  it("falls back to the first identifier when the hash attribute is ambiguous", () => {
+  it("prefers a linked identifier when the hash attribute links to several", () => {
     expect(
       getDefaultIdentifierType({
-        identifierTypes,
+        identifierTypes: ["user_id", "anonymous_id", "device_id"],
         hashAttributeIdentifierTypeMap: new Map([
-          ["id", ["user_id", "anonymous_id"]],
+          ["id", ["anonymous_id", "device_id"]],
         ]),
         hashAttribute: "id",
       }),
-    ).toBe("user_id");
+    ).toBe("anonymous_id");
   });
 
   it("ignores a stored identifier that is no longer selectable", () => {
@@ -1100,5 +1103,23 @@ describe("saved assignment queries the user can't see", () => {
   it("isn't unavailable without an id or before the Data Source loads", () => {
     expect(isExposureQueryUnavailable(settings, "")).toBe(false);
     expect(isExposureQueryUnavailable(undefined, "hidden")).toBe(false);
+  });
+});
+
+describe("getHashAttributeLinks", () => {
+  it("lists each attribute's selectable links and drops the rest", () => {
+    expect(
+      getHashAttributeLinks({
+        identifierTypes: ["user_id", "anonymous_id"],
+        hashAttributeIdentifierTypeMap: new Map([
+          ["id", ["anonymous_id"]],
+          ["company", ["org_id", "user_id"]],
+          ["device", ["device_id"]],
+        ]),
+      }),
+    ).toEqual([
+      { attribute: "id", identifierTypes: ["anonymous_id"] },
+      { attribute: "company", identifierTypes: ["user_id"] },
+    ]);
   });
 });

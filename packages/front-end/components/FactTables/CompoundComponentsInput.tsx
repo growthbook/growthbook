@@ -16,7 +16,7 @@ import RowFilterRow from "@/components/FactTables/MetricEditor/RowFilterRow";
 import { useUnsavedChanges } from "@/components/FactTables/MetricEditor/metricChanges";
 import {
   FIELD_WIDTH,
-  PART_CARD_INSET,
+  PartInset,
   PartCard,
   PartDivider,
   PartGap,
@@ -192,7 +192,7 @@ export default function CompoundComponentsInput({
           />
         </Fragment>
       ))}
-      <Box pb="2" style={{ paddingLeft: PART_CARD_INSET }}>
+      <PartInset pb="2">
         <Button
           variant="ghost"
           disabled={value.components.length >= MAX_COMPOUND_COMPONENTS}
@@ -200,7 +200,7 @@ export default function CompoundComponentsInput({
         >
           <PiPlus /> Add component
         </Button>
-      </Box>
+      </PartInset>
     </>
   );
 }

@@ -14,6 +14,8 @@ import {
 import {
   resolveAnalysisIdentifierType,
   isProjectListValidForProject,
+  getHashAttributeIdentifierTypeMap,
+  getSelectableIdentifierTypes,
 } from "shared/util";
 import { getScopedSettings, getUnsetAnalysisSettings } from "shared/settings";
 import {
@@ -29,9 +31,7 @@ import {
   getDefaultIdentifierType,
   getExposureQueriesInScope,
   getExposureQuery,
-  getHashAttributeIdentifierTypeMap,
   getSavedExposureQueryId,
-  getSelectableIdentifierTypes,
   UNAVAILABLE_ASSIGNMENT_QUERY_LABEL,
 } from "@/services/datasources";
 import useOrgSettings from "@/hooks/useOrgSettings";

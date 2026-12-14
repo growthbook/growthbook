@@ -1,5 +1,6 @@
 import { HoldoutInterfaceStringDates } from "shared/validators";
-import React, { useCallback, useMemo } from "react";
+import React, { useCallback, useMemo, useState } from "react";
+import { Flex } from "@radix-ui/themes";
 import { useFieldArray, useForm } from "react-hook-form";
 import {
   ExperimentReportInterface,
@@ -41,7 +42,6 @@ import StatsEngineSelect from "@/components/Settings/forms/StatsEngineSelect";
 import { trackReport } from "@/services/track";
 import { MetricsSelectorTooltip } from "@/components/Experiment/MetricsSelector";
 import Field from "@/components/Forms/Field";
-import Modal from "@/components/Modal";
 import SelectField from "@/components/Forms/SelectField";
 import DimensionChooser from "@/components/Dimensions/DimensionChooser";
 import { AttributionModelTooltip } from "@/components/Experiment/AttributionModelTooltip";
@@ -52,6 +52,8 @@ import AssignmentQueryFields, {
 } from "@/components/Experiment/AssignmentQueryFields";
 import ExperimentMetricsSelector from "@/components/Experiment/ExperimentMetricsSelector";
 import DatePicker from "@/components/DatePicker";
+import Button from "@/ui/Button";
+import Callout from "@/ui/Callout";
 
 export default function ConfigureLegacyReport({
   report,
@@ -64,6 +66,7 @@ export default function ConfigureLegacyReport({
 }) {
   const orgSettings = useOrgSettings();
   const { apiCall } = useAuth();
+  const [error, setError] = useState<string | null>(null);
   const { organization, hasCommercialFeature } = useUser();
   const {
     segments,
@@ -217,44 +220,36 @@ export default function ConfigureLegacyReport({
     keepCurrentSelection: true,
   });
 
+  const save = form.handleSubmit(async (value) => {
+    const args = {
+      ...value,
+      skipPartialData: !!value.skipPartialData,
+    };
+
+    args.settingsForSnapshotMetrics = settingsForSnapshotMetrics;
+
+    const res = await apiCall<{ updatedReport: ExperimentReportInterface }>(
+      `/report/${report.id}`,
+      {
+        method: "PUT",
+        body: JSON.stringify({
+          args,
+        }),
+      },
+    );
+    trackReport(
+      "update",
+      "SaveAndRunButton",
+      datasource?.type || null,
+      res.updatedReport,
+    );
+    mutate();
+    viewResults();
+  });
+
   return (
-    <Modal
-      trackingEventModalType=""
-      inline={true}
-      header=""
-      size="fill"
-      open={true}
-      className="border-0 bg-transparent"
-      submit={form.handleSubmit(async (value) => {
-        const args = {
-          ...value,
-          skipPartialData: !!value.skipPartialData,
-        };
-
-        args.settingsForSnapshotMetrics = settingsForSnapshotMetrics;
-
-        const res = await apiCall<{ updatedReport: ExperimentReportInterface }>(
-          `/report/${report.id}`,
-          {
-            method: "PUT",
-            body: JSON.stringify({
-              args,
-            }),
-          },
-        );
-        trackReport(
-          "update",
-          "SaveAndRunButton",
-          datasource?.type || null,
-          res.updatedReport,
-        );
-        mutate();
-        viewResults();
-      })}
-      cta="Save and Run"
-    >
+    <form onSubmit={(e) => e.preventDefault()}>
       <Field
-        size="legacy"
         label="Tracking Key"
         labelClassName="font-weight-bold"
         {...form.register("trackingKey")}
@@ -272,7 +267,6 @@ export default function ConfigureLegacyReport({
               key={i}
             >
               <Field
-                size="legacy"
                 label={v.name}
                 labelClassName="mb-0"
                 containerClassName="mb-1"
@@ -298,7 +292,6 @@ export default function ConfigureLegacyReport({
               key={i}
             >
               <Field
-                size="legacy"
                 label={v.name}
                 labelClassName="mb-0"
                 containerClassName="mb-1"
@@ -315,10 +308,7 @@ export default function ConfigureLegacyReport({
         </small>
       </div>
       {datasource?.properties?.userIds && (
-        <AssignmentQueryFields
-          selection={assignmentQuerySelection}
-          size="legacy"
-        />
+        <AssignmentQueryFields selection={assignmentQuerySelection} />
       )}
 
       <div className="row">
@@ -395,7 +385,6 @@ export default function ConfigureLegacyReport({
         enableCustomDimensions={false}
       />
       <SelectField
-        size="legacy"
         label="Difference Type"
         labelClassName="font-weight-bold"
         value={form.watch("differenceType")}
@@ -442,7 +431,6 @@ export default function ConfigureLegacyReport({
       />
       {datasourceProperties?.experimentSegments && (
         <SelectField
-          size="legacy"
           label="Segment"
           labelClassName="font-weight-bold"
           // @ts-expect-error TS(2322) If you come across this, please fix it!: Type 'string | undefined' is not assignable to typ... Remove this comment to see the full error message
@@ -460,7 +448,6 @@ export default function ConfigureLegacyReport({
       )}
       {datasourceProperties?.separateExperimentResultQueries && (
         <SelectField
-          size="legacy"
           label="Handling In-Progress Conversions"
           labelClassName="font-weight-bold"
           value={form.watch("skipPartialData") ? "strict" : "loose"}
@@ -482,7 +469,6 @@ export default function ConfigureLegacyReport({
       )}
       {datasourceProperties?.separateExperimentResultQueries && (
         <SelectField
-          size="legacy"
           label={
             <AttributionModelTooltip>
               <strong>Conversion Window Override</strong> <FaQuestionCircle />
@@ -519,7 +505,6 @@ export default function ConfigureLegacyReport({
         <div className="d-flex flex-row no-gutters align-items-top ml-1">
           <div className="col-3">
             <SelectField
-              size="legacy"
               label={
                 <PremiumTooltip commercialFeature="sequential-testing">
                   <GBSequential /> Use Sequential Testing
@@ -551,7 +536,6 @@ export default function ConfigureLegacyReport({
             }}
           >
             <Field
-              size="legacy"
               label="Tuning parameter"
               type="number"
               containerClassName="mb-0"
@@ -592,7 +576,6 @@ export default function ConfigureLegacyReport({
       <div className="d-flex flex-row no-gutters align-items-center mb-3 ml-1">
         <div className="col-3">
           <SelectField
-            size="legacy"
             label={
               <PremiumTooltip commercialFeature="regression-adjustment">
                 <GBCuped /> Use Regression Adjustment (CUPED)
@@ -622,7 +605,6 @@ export default function ConfigureLegacyReport({
         <div className="row">
           <div className="col">
             <Field
-              size="legacy"
               label="Custom SQL Filter"
               labelClassName="font-weight-bold"
               {...form.register("queryFilter")}
@@ -656,6 +638,24 @@ export default function ConfigureLegacyReport({
           </div>
         </div>
       )}
-    </Modal>
+
+      {error ? (
+        <Callout status="error" mb="3">
+          {error}
+        </Callout>
+      ) : null}
+      <Flex justify="end">
+        <Button
+          type="submit"
+          onClick={async (e) => {
+            if (e?.currentTarget.form?.reportValidity() === false) return;
+            await save();
+          }}
+          setError={setError}
+        >
+          Save and Run
+        </Button>
+      </Flex>
+    </form>
   );
 }
