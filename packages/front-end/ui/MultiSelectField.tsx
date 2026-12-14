@@ -239,8 +239,7 @@ function CustomMultiValueRemove(
         {...props}
         innerProps={{
           ...props.innerProps,
-          // react-select names it from the rendered chip, which reads
-          // "[object Object]" when formatOptionLabel returns a node.
+          // react-select's default label stringifies a formatOptionLabel node.
           "aria-label": `Remove ${props.data.label}`,
           style: {
             alignSelf: "stretch",
