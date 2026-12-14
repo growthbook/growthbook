@@ -1,0 +1,79 @@
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-4);
+  max-width: 1280px;
+  margin: 0 auto;
+
+  @media (max-width: 1180px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.full {
+  grid-column: 1 / -1;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.cardHeader {
+  padding: var(--space-3) var(--space-3) var(--space-2);
+  border-bottom: 1px solid var(--gray-a4);
+}
+
+$row-height: 46px;
+
+.row {
+  display: flex;
+  align-items: center;
+  min-height: $row-height;
+  padding: var(--space-1) var(--space-3);
+  border-bottom: 1px solid var(--gray-a4);
+}
+
+.rows {
+  flex: 1;
+
+  &.paged {
+    min-height: calc(var(--page-size) * #{$row-height});
+  }
+}
+
+.naRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-2);
+
+  &:hover,
+  :focus-visible > & {
+    background: var(--gray-a2);
+  }
+
+  &.withProject {
+    grid-template-columns: auto minmax(0, 1fr) 56px auto;
+  }
+}
+
+.typeIcon {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  color: var(--color-text-mid);
+}
+
+.pager {
+  padding: var(--space-2) var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.caughtUpIcon {
+  width: 24px;
+  height: 24px;
+  color: var(--green-11);
+}
