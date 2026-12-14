@@ -101,6 +101,8 @@ export default function ValueCard({
   if (!dataset || !value) return null;
 
   const displayName = name.trim();
+  const removeLabel = `Remove ${displayName || "value"}`;
+  const isOnlyValue = dataset.values.length === 1;
 
   const handleStartEdit = () => {
     setEditValue(name);
@@ -226,16 +228,24 @@ export default function ValueCard({
             {isCollapsed ? <PiCaretDown size={14} /> : <PiCaretUp size={14} />}
           </Button>
           {
-            <Tooltip content={`Remove ${displayName || "value"}`}>
-              <Button
-                variant="ghost"
-                disabled={dataset.values.length === 1}
-                size="sm"
-                onClick={() => deleteValueFromDataset(index)}
-                aria-label={`Remove ${displayName || "value"}`}
-              >
-                <PiX size={14} />
-              </Button>
+            <Tooltip
+              content={
+                isOnlyValue ? "At least one value is required" : removeLabel
+              }
+            >
+              {/* A disabled button takes no focus or hover, so its wrapper does */}
+              <Flex as="span" tabIndex={isOnlyValue ? 0 : undefined}>
+                <Button
+                  variant="ghost"
+                  disabled={isOnlyValue}
+                  size="sm"
+                  onClick={() => deleteValueFromDataset(index)}
+                  aria-label={removeLabel}
+                  style={isOnlyValue ? { pointerEvents: "none" } : undefined}
+                >
+                  <PiX size={14} />
+                </Button>
+              </Flex>
             </Tooltip>
           }
         </Flex>
