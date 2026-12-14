@@ -257,6 +257,7 @@ export default defineConfig([
                 "Dialog",
                 "DropdownMenu",
                 "Heading",
+                "HoverCard",
                 "Link",
                 "RadioCards",
                 "RadioGroup",
