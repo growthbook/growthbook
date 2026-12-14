@@ -61,6 +61,7 @@ import {
 import { determineNextDate } from "back-end/src/services/experiments";
 import {
   explorationAnalysisId,
+  oldestExplorationRunStarted,
   runNewApiExplorationBlocks,
   shouldRecalculateNextUpdate,
   updateDashboardExplorations,
@@ -628,6 +629,13 @@ export class DashboardModel extends BaseClass {
       }),
       doc.grid?.cols,
     );
+    // Blocks can arrive already showing results, often cached ones; date the dashboard by the oldest.
+    if (!doc.experimentId && !doc.lastUpdated) {
+      doc.lastUpdated = await oldestExplorationRunStarted(
+        this.context,
+        doc.blocks,
+      );
+    }
   }
 
   protected async beforeUpdate(

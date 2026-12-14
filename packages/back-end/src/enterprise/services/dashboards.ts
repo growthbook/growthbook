@@ -417,6 +417,25 @@ function isProductAnalyticsExplorationBlock(
   return isExplorationBlockWithConfig(block) && !!explorationAnalysisId(block);
 }
 
+/** When the oldest result the blocks show was computed, or undefined if none has one. */
+export async function oldestExplorationRunStarted(
+  context: ReqContext | ApiReqContext,
+  blocks: DashboardInterface["blocks"],
+): Promise<Date | undefined> {
+  const ids = blocks
+    .filter(isProductAnalyticsExplorationBlock)
+    .flatMap((block) => [
+      block.explorerAnalysisId,
+      block.comparisonExplorerAnalysisId ?? "",
+    ])
+    .filter(Boolean);
+  const explorations = await context.models.analyticsExplorations.getByIds(ids);
+  const times = explorations.flatMap(({ status, runStarted }) =>
+    status === "success" && runStarted ? [runStarted.getTime()] : [],
+  );
+  return times.length ? new Date(Math.min(...times)) : undefined;
+}
+
 /** Narrowed to what `getEffectiveExplorationConfig` reads. */
 type EffectiveConfigInput = Parameters<typeof getEffectiveExplorationConfig>[0];
 
