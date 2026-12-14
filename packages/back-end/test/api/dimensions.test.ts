@@ -433,9 +433,7 @@ describe("Data Source dimension settings REST endpoints", () => {
       precompute: false,
       assignmentQueries: [{ id: "eq_users", postStratified: false }],
     });
-    expect(
-      (await storedSettings())?.exposureDimensionSettingsConfirmed,
-    ).toBeUndefined();
+    expect((await storedSettings())?.exposureDimensionSettings).toBeUndefined();
     expect((await precomputeByName())["country"]).toBe(true);
   });
 
@@ -452,9 +450,7 @@ describe("Data Source dimension settings REST endpoints", () => {
     });
 
     expect(res.status).toBe(200);
-    expect((await storedSettings())?.exposureDimensionSettingsConfirmed).toBe(
-      true,
-    );
+    expect((await storedSettings())?.exposureDimensionSettings).toBeDefined();
     expect(await precomputeByName()).toEqual({
       country: false,
       device: true,
@@ -489,9 +485,7 @@ describe("Data Source dimension settings REST endpoints", () => {
         message: expect.stringContaining("A maximum of 3"),
       },
     ]);
-    expect(
-      (await storedSettings())?.exposureDimensionSettingsConfirmed,
-    ).toBeUndefined();
+    expect((await storedSettings())?.exposureDimensionSettings).toBeUndefined();
     expect((await precomputeByName())["dim_4"]).toBe(false);
   });
 
@@ -825,9 +819,7 @@ describe("Data Source dimension settings REST endpoints", () => {
     });
 
     expect(res.status).toBe(403);
-    expect(
-      (await storedSettings())?.exposureDimensionSettingsConfirmed,
-    ).toBeUndefined();
+    expect((await storedSettings())?.exposureDimensionSettings).toBeUndefined();
   });
 
   it("refuses changes the caller can't edit", async () => {

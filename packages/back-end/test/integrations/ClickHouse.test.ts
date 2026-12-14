@@ -1,6 +1,7 @@
 import { execFileSync } from "child_process";
 import { readFileSync } from "fs";
 import { mkdtemp, readFile, rm, writeFile } from "fs/promises";
+import https from "https";
 import os from "os";
 import path from "path";
 import { createClient } from "@clickhouse/client";
@@ -356,7 +357,7 @@ describe("ClickHouse password with TLS", () => {
     caCert: CA,
   };
 
-  async function sentPassword(params: Partial<ClickHouseConnectionParams>) {
+  async function sentOptions(params: Partial<ClickHouseConnectionParams>) {
     mockCreateClient.mockReturnValue({
       query: jest.fn().mockResolvedValue({ json: async () => ({ data: [] }) }),
       close: jest.fn().mockResolvedValue(undefined),
@@ -367,10 +368,16 @@ describe("ClickHouse password with TLS", () => {
     await integration.runQuery("SELECT 1", undefined, {
       queryType: "connectionTest",
     });
-    return mockCreateClient.mock.lastCall?.[0]?.password;
+    return mockCreateClient.mock.lastCall?.[0];
   }
 
-  afterEach(() => jest.clearAllMocks());
+  const sentPassword = async (params: Partial<ClickHouseConnectionParams>) =>
+    (await sentOptions(params))?.password;
+
+  afterEach(() => {
+    jest.clearAllMocks();
+    mockSecrets.IS_CLOUD = false;
+  });
 
   it("keeps the password with only a CA cert", async () => {
     expect(await sentPassword({})).toBe("secret");
@@ -380,6 +387,82 @@ describe("ClickHouse password with TLS", () => {
     expect(
       await sentPassword({ clientCert: CERT, clientKey: KEY }),
     ).toBeUndefined();
+  });
+
+  it("sets up certificate auth itself on Cloud, where its own agent replaces the client's TLS handling", async () => {
+    mockSecrets.IS_CLOUD = true;
+
+    const options = await sentOptions({ clientCert: CERT, clientKey: KEY });
+
+    expect(options).toMatchObject({
+      set_basic_auth_header: false,
+      http_headers: {
+        "X-ClickHouse-User": "growthbook",
+        "X-ClickHouse-Key": "",
+        "X-ClickHouse-SSL-Certificate-Auth": "on",
+      },
+    });
+    expect((options?.http_agent as https.Agent).options).toMatchObject({
+      ca: Buffer.from(CA),
+      cert: Buffer.from(CERT),
+      key: Buffer.from(KEY),
+    });
+  });
+
+  it("keeps password auth on Cloud with only a CA cert", async () => {
+    mockSecrets.IS_CLOUD = true;
+
+    const options = await sentOptions({});
+
+    // The headers the client's own HTTPS connection sends with a CA cert set
+    expect(options).toMatchObject({
+      password: "secret",
+      set_basic_auth_header: false,
+      http_headers: {
+        "X-ClickHouse-User": "growthbook",
+        "X-ClickHouse-Key": "secret",
+      },
+    });
+    expect(options?.http_headers).not.toHaveProperty(
+      "X-ClickHouse-SSL-Certificate-Auth",
+    );
+    expect((options?.http_agent as https.Agent).options.ca).toEqual(
+      Buffer.from(CA),
+    );
+  });
+
+  it("leaves the client's basic auth in place on Cloud without TLS options", async () => {
+    mockSecrets.IS_CLOUD = true;
+
+    for (const params of [
+      { caCert: undefined },
+      { url: "http://clickhouse.example.com", ssl: false },
+    ]) {
+      const options = await sentOptions(params);
+      expect(options?.http_agent).toBeDefined();
+      expect(options?.set_basic_auth_header).toBeUndefined();
+      expect(options?.http_headers).toBeUndefined();
+    }
+  });
+
+  it("guards every host on Cloud except those on ClickHouse Cloud's domain", async () => {
+    mockSecrets.IS_CLOUD = true;
+
+    const agentFor = async (url: string) =>
+      (await sentOptions({ url }))?.http_agent;
+
+    expect(
+      await agentFor("https://abc123.us-east-1.aws.clickhouse.cloud"),
+    ).toBeUndefined();
+    // Names that only look like the domain
+    expect(
+      await agentFor("https://clickhouse.cloud.example.com"),
+    ).toBeDefined();
+    expect(await agentFor("https://notclickhouse.cloud")).toBeDefined();
+    // The domain as a username, in front of an internal address
+    await expect(
+      agentFor("https://x.clickhouse.cloud@10.0.0.5"),
+    ).rejects.toThrow("host resolves to 10.0.0.5");
   });
 });
 

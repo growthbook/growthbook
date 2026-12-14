@@ -1,5 +1,6 @@
 import type { Response } from "express";
 import { filterEnvironmentsByFeature, namespacesToMap } from "shared/util";
+import { REMOTE_GROUP_IDS_ATTRIBUTE } from "shared/constants";
 import {
   ArchetypeAttributeValues,
   ArchetypeInterface,
@@ -72,6 +73,7 @@ export const getArchetypeAndEval = async (
       scrubPrerequisites?: string;
       skipRulesWithPrerequisites?: string;
       project?: string;
+      remoteGroupIds?: string;
     }
   >,
   res: Response<GetArchetypeAndEvalResponse | PrivateApiErrorResponse>,
@@ -83,7 +85,13 @@ export const getArchetypeAndEval = async (
     scrubPrerequisites: scrubPrerequisitesStr,
     skipRulesWithPrerequisites: skipRulesWithPrerequisitesStr,
     project,
+    remoteGroupIds: remoteGroupIdsStr,
   } = req.query;
+  // The remote groups the archetypes are in, which can't be looked up here
+  const remoteGroupIds =
+    typeof remoteGroupIdsStr === "string"
+      ? remoteGroupIdsStr.split(",").filter(Boolean)
+      : null;
   const feature = await getFeature(context, id);
 
   const scrubPrerequisites =
@@ -141,6 +149,9 @@ export const getArchetypeAndEval = async (
         const attributes = arch.attributes
           ? (JSON.parse(arch.attributes) as ArchetypeAttributeValues)
           : ({} as ArchetypeAttributeValues);
+        if (remoteGroupIds) {
+          attributes[REMOTE_GROUP_IDS_ATTRIBUTE] = remoteGroupIds;
+        }
         const archEnvironments =
           arch.environments && arch.environments.length
             ? environments.filter((e) => arch.environments?.includes(e.id))

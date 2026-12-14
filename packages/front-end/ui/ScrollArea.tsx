@@ -19,6 +19,8 @@ type Edge = "top" | "bottom" | "left" | "right";
 const WHEEL_DEADSPACE_PX = 100;
 // A trackpad swipe carries some sideways movement; a mouse wheel's never does.
 const TRACKPAD_MEMORY_MS = 600;
+// How long the scrollbars stay after a touch scroll, momentum included, stops.
+const TOUCH_SCROLLBAR_LINGER_MS = 600;
 
 function sidewaysWheelDelta(e: WheelEvent, el: HTMLElement): number {
   const unit =
@@ -84,12 +86,19 @@ const ScrollArea = forwardRef<
   const sidewaysGutter = gutter && sideways;
   const [more, setMore] = useState<Edge[]>([]);
   const [overflowsSideways, setOverflowsSideways] = useState(false);
+  const [pinnedLeftWidth, setPinnedLeftWidth] = useState(0);
   useEffect(() => {
     const el = viewport.current;
     if ((!edgeCue && !sidewaysGutter && !pinScrollbar) || !el) return;
     const update = () => {
       // Radix's own test for showing the sideways bar.
       setOverflowsSideways(el.offsetWidth < el.scrollWidth);
+      if (sidewaysGutter) {
+        const pinnedLeft = el.querySelector(
+          `.${styles.pinnedLeft}:not(.${styles.gutter})`,
+        );
+        setPinnedLeftWidth(pinnedLeft?.getBoundingClientRect().width ?? 0);
+      }
       if (!edgeCue) return;
       const past: Record<Edge, boolean> = {
         top: vertical && el.scrollTop > 0,
@@ -112,6 +121,49 @@ const ScrollArea = forwardRef<
       observer.disconnect();
     };
   }, [edgeCue, sidewaysGutter, pinScrollbar, vertical, sideways]);
+
+  // A touch pan cancels the pointer that hovering shows the scrollbars for,
+  // so they stay from the touch's start until its scroll settles.
+  const [touchScrolling, setTouchScrolling] = useState(false);
+  const hidesScrollbars = !pinScrollbar && type !== "always";
+  useEffect(() => {
+    const el = viewport.current;
+    if (!hidesScrollbars || !el) return;
+    let touching = false;
+    let timer: number | null = null;
+    const hideLater = () => {
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        timer = null;
+        setTouchScrolling(false);
+      }, TOUCH_SCROLLBAR_LINGER_MS);
+    };
+    const onTouchStart = () => {
+      touching = true;
+      if (timer !== null) window.clearTimeout(timer);
+      timer = null;
+      setTouchScrolling(true);
+    };
+    const onTouchEnd = () => {
+      touching = false;
+      hideLater();
+    };
+    // Momentum carries the scroll on past the finger lifting.
+    const onScroll = () => {
+      if (!touching && timer !== null) hideLater();
+    };
+    el.addEventListener("touchstart", onTouchStart, { passive: true });
+    el.addEventListener("touchend", onTouchEnd, { passive: true });
+    el.addEventListener("touchcancel", onTouchEnd, { passive: true });
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      el.removeEventListener("touchstart", onTouchStart);
+      el.removeEventListener("touchend", onTouchEnd);
+      el.removeEventListener("touchcancel", onTouchEnd);
+      el.removeEventListener("scroll", onScroll);
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [hidesScrollbars]);
 
   useEffect(() => {
     const el = viewport.current;
@@ -205,7 +257,7 @@ const ScrollArea = forwardRef<
   const scrollArea = (
     <RadixScrollArea
       ref={viewport}
-      type={pinScrollbar ? "auto" : type}
+      type={pinScrollbar || touchScrolling ? "auto" : type}
       size={radixSize(size)}
       scrollbars={direction}
       onScroll={onScroll}
@@ -231,12 +283,6 @@ const ScrollArea = forwardRef<
         style={{
           width: "100%",
           ...(gutter && vertical && { paddingRight: "var(--space-3)" }),
-          // A pinned scrollbar takes its own room.
-          ...(sidewaysGutter &&
-            !pinScrollbar &&
-            overflowsSideways && {
-              paddingBottom: `calc(var(--space-${radixSize(size)}) + var(--space-1))`,
-            }),
           ...(fill && {
             display: "flex",
             flexDirection: "column",
@@ -246,6 +292,18 @@ const ScrollArea = forwardRef<
         }}
       >
         {children}
+        {/* A pinned scrollbar takes its own room. Under a pinned column, the
+            gutter carries on its edge's shadow. */}
+        {sidewaysGutter && !pinScrollbar && overflowsSideways ? (
+          <div
+            aria-hidden
+            className={clsx(styles.gutter, styles.pinnedLeft)}
+            style={{
+              width: pinnedLeftWidth,
+              height: `calc(var(--space-${radixSize(size)}) + var(--space-1))`,
+            }}
+          />
+        ) : null}
       </div>
     </RadixScrollArea>
   );

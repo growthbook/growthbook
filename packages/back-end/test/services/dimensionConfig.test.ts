@@ -153,7 +153,7 @@ describe("saveDimensionConfig", () => {
     ]);
 
     const { datasource, precomputed, read } = await stored();
-    expect(datasource?.exposureDimensionSettingsConfirmed).toBe(true);
+    expect(datasource?.exposureDimensionSettings).toBeDefined();
     // browser had no values, so its derived "off" isn't stored as a choice
     expect(read?.exposureDimensionSettings).toEqual([
       { dimension: "exp:country", precompute: false },
@@ -176,7 +176,7 @@ describe("saveDimensionConfig", () => {
     ).rejects.toThrow("A maximum of 3 dimensions");
 
     const { datasource, precomputed } = await stored();
-    expect(datasource?.exposureDimensionSettingsConfirmed).toBeUndefined();
+    expect(datasource?.exposureDimensionSettings).toBeUndefined();
     expect(precomputed).toEqual(["a", "b"]);
   });
 
@@ -203,9 +203,9 @@ describe("saveDimensionConfig", () => {
       save("engineer", [{ dimension: "exp:country", precompute: false }]),
     ).rejects.toThrow("You do not have permission");
 
-    expect(
-      (await stored()).datasource?.exposureDimensionSettingsConfirmed,
-    ).toBe(undefined);
+    expect((await stored()).datasource?.exposureDimensionSettings).toBe(
+      undefined,
+    );
   });
 
   it("needs permission on the assignment queries whose post-stratification changes", async () => {
@@ -219,9 +219,9 @@ describe("saveDimensionConfig", () => {
       ),
     ).rejects.toThrow("You do not have permission");
 
-    expect(
-      (await stored()).datasource?.exposureDimensionSettingsConfirmed,
-    ).toBe(undefined);
+    expect((await stored()).datasource?.exposureDimensionSettings).toBe(
+      undefined,
+    );
   });
 
   it("treats SQL dimensions the user can't read as unknown", async () => {
@@ -237,9 +237,9 @@ describe("saveDimensionConfig", () => {
     await expect(
       save("admin", [{ dimension: "exp:browser", precompute: true }]),
     ).rejects.toThrow("without values requires");
-    expect(
-      (await stored()).datasource?.exposureDimensionSettingsConfirmed,
-    ).toBe(undefined);
+    expect((await stored()).datasource?.exposureDimensionSettings).toBe(
+      undefined,
+    );
 
     await datasources().deleteMany({});
     await dimensions().deleteMany({});
