@@ -332,6 +332,7 @@ export function getExperimentFactMetricsQuery(
     // the units query stores the cluster key as a string
     stringIds: true,
     castExposure: false,
+    switchback: useSwitchbackPeriods,
   });
 
   const computeOnActivatedUsersOnly =

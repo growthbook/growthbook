@@ -1,5 +1,7 @@
 import { ExposureQuery } from "shared/types/datasource";
+import { DimensionInterface } from "shared/types/dimension";
 import { ExperimentSnapshotSettings } from "shared/types/experiment-snapshot";
+import { Dimension } from "shared/types/integrations";
 import { buildUnitsQuerySettingsFromSnapshot } from "shared/util";
 import BigQuery from "back-end/src/integrations/BigQuery";
 import { factTableFactory } from "back-end/test/factories/FactTable.factory";
@@ -400,6 +402,57 @@ describe("incremental refresh switchback - cluster-level metric", () => {
     // Still a region-clustered switchback estimator, with no sub-unit rollup.
     expect(sql).toContain("__sbCell AS");
     expect(sql).not.toContain("__clusterRollup");
+  });
+
+  it("resolves a cluster-keyed timed dimension at the cluster's global first exposure", () => {
+    // __experimentUnitsCluster is one row per (region, period), so its
+    // first_exposure_timestamp is that period's MIN. Matching a timed region
+    // dimension against it would put one region in several breakdown groups
+    // when the value changes between periods.
+    const regionTier: DimensionInterface = {
+      id: "dim_region_tier",
+      organization: "org1",
+      owner: "",
+      datasource: "ds1",
+      userIdType: "region_id",
+      name: "Region tier",
+      sql: "SELECT region_id, tier AS value, changed_at AS timestamp FROM region_tiers",
+      timing: "rowTimestamp",
+      nullLabel: "No tier",
+      dateCreated: null,
+      dateUpdated: null,
+    };
+    const dimensions: Dimension[] = [{ type: "user", dimension: regionTier }];
+    const sql = integration
+      .getIncrementalRefreshStatisticsQuery({
+        settings: { ...settings, dimensions },
+        exposureQuery: resolvedExposureQuery,
+        activationMetric: null,
+        dimensionsForPrecomputation: [],
+        dimensionsForAnalysis: dimensions,
+        factTableMap,
+        metricSources: [
+          { factTableId: "regions", tableFullName: "proj.ds.metric_source" },
+        ],
+        unitsSourceTableFullName: "proj.ds.units",
+        metrics: [clusterLevelMetric],
+        lastMaxTimestamp: null,
+      })
+      .replace(/\s+/g, " ")
+      .trim();
+
+    const chainStart = sql.indexOf("__experimentUnitsClusterDims");
+    const chain = sql.substring(chainStart, sql.indexOf("__joinedData"));
+    expect(chainStart).toBeGreaterThan(-1);
+    expect(chain).toMatch(
+      /MIN\(u\.first_exposure_timestamp\) OVER \(\s*PARTITION BY u\.region_id\s*\) AS global_first_exposure_timestamp/,
+    );
+    expect(chain).toMatch(
+      /__dim_unit_dim_region_tier\.timestamp <= CAST\(u\.global_first_exposure_timestamp as DATETIME\)/,
+    );
+    expect(chain).not.toMatch(
+      /__dim_unit_dim_region_tier\.timestamp <= (?:CAST\()?u\.first_exposure_timestamp/,
+    );
   });
 
   it("full refresh: collapses sub-units per (region, period) and surfaces a user sub_count", () => {

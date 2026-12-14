@@ -3377,6 +3377,80 @@ describe("cluster switchback experiment - bigquery", () => {
     expect(normalized).toContain("AS m0_effect");
   });
 
+  it("resolves a cluster-keyed timed dimension at the cluster's global first exposure", () => {
+    // The cluster collapse is one row per (region, period), and that row's
+    // first_exposure_timestamp is the period's own MIN. A timed dimension
+    // keyed on the region must instead resolve at the region's first exposure
+    // across periods, or one region lands in several breakdown groups.
+    const regionTier: DimensionInterface = {
+      id: "dim_region_tier",
+      organization: "org1",
+      owner: "",
+      datasource: "ds1",
+      userIdType: "region_id",
+      name: "Region tier",
+      sql: "SELECT region_id, tier AS value, changed_at AS timestamp FROM region_tiers",
+      timing: "rowTimestamp",
+      nullLabel: "No tier",
+      dateCreated: null,
+      dateUpdated: null,
+    };
+    const dimensions: Dimension[] = [{ type: "user", dimension: regionTier }];
+    const metric = factMetricFactory.build({
+      id: "fact_region_sb_spend",
+      metricType: "mean",
+      numerator: {
+        factTableId: "region_spend",
+        column: "amount",
+        aggregation: "sum",
+      },
+      regressionAdjustmentEnabled: false,
+    });
+    const sql = getExperimentFactMetricsQuery(
+      bigQueryDialect,
+      datasourceIntegration.datasource,
+      {
+        settings: {
+          ...baseSettings,
+          dimensions,
+          clusterLevelMetricIds: ["fact_region_sb_spend"],
+        },
+        unitsSource: "exposureQuery",
+        unitsSettings: buildUnitsQuerySettingsFromSnapshot(
+          {
+            ...baseSettings,
+            dimensions,
+            clusterLevelMetricIds: ["fact_region_sb_spend"],
+          },
+          {
+            query: clusterExposureQuery.query,
+            identifierType: "region_id",
+          },
+        ),
+        activationMetric: null,
+        dimensions,
+        segment: null,
+        metrics: [metric],
+        factTableMap,
+      },
+    )
+      .replace(/\s+/g, " ")
+      .trim();
+
+    const collapseAt = sql.indexOf("__clusterUnits AS");
+    const chain = sql.substring(collapseAt, sql.indexOf("__factTable"));
+    expect(collapseAt).toBeGreaterThan(-1);
+    expect(chain).toMatch(
+      /MIN\(u\.first_exposure_timestamp\) OVER \(\s*PARTITION BY u\.region_id\s*\) AS global_first_exposure_timestamp/,
+    );
+    expect(chain).toMatch(
+      /__dim_unit_dim_region_tier\.timestamp <= u\.global_first_exposure_timestamp/,
+    );
+    expect(chain).not.toMatch(
+      /__dim_unit_dim_region_tier\.timestamp <= u\.first_exposure_timestamp/,
+    );
+  });
+
   const buildSwitchbackTrafficSql = (): string =>
     datasourceIntegration.getExperimentAggregateUnitsQuery({
       settings: baseSettings,

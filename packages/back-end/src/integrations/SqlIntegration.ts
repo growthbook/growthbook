@@ -3437,6 +3437,7 @@ export default abstract class SqlIntegration
         "first_exposure_timestamp",
         ...collapsedDimensionCols.map((c) => c.alias),
       ],
+      switchback: useSwitchbackPeriods,
     });
     const resolvedUnitsCteName = isClusterLevelQuery
       ? clusterDimensionChain.cteName
