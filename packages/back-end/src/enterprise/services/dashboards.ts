@@ -417,7 +417,6 @@ function isProductAnalyticsExplorationBlock(
   return isExplorationBlockWithConfig(block) && !!explorationAnalysisId(block);
 }
 
-/** When the oldest result the blocks show was computed, or undefined if none has one. */
 export async function oldestExplorationRunStarted(
   context: ReqContext | ApiReqContext,
   blocks: DashboardInterface["blocks"],
