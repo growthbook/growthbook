@@ -306,6 +306,17 @@ describe("incremental refresh switchback - cluster (region) level", () => {
     );
     expect(sbScoreSection).toContain("GROUP BY c.region_id");
     expect(sbScoreSection).not.toContain("GROUP BY c.user_id");
+
+    // N0/N1 count users on the region's schedule. The schedule constant is
+    // applied per user, and each present user-period keeps its own ybar/N.
+    expect(sql).toContain("__sbSubUnit");
+    expect(sql).toContain("AS n_units");
+    expect(sql).toContain("cu.n_units, 0) *");
+    const presentPeriod = sql.substring(
+      sql.indexOf("__sbPresentPeriod AS"),
+      sql.indexOf("__sbPresentFold AS"),
+    );
+    expect(presentPeriod).toContain("c.user_id AS user_id");
   });
 });
 

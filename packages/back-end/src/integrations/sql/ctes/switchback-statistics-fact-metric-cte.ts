@@ -61,6 +61,7 @@ export function getSwitchbackStatisticsFactMetricCTE(
   };
 
   const scoreKey = scoreClusterColumn ?? baseIdType;
+  const subUnitCol = scoreKey !== baseIdType ? baseIdType : null;
 
   // Variation ids are user-controlled strings compared against the `variation`
   // column; escape them per-dialect.
@@ -242,12 +243,19 @@ export function getSwitchbackStatisticsFactMetricCTE(
       "0",
     );
   };
-  const adjusted = (ch: ScoreChannel) =>
-    `(COALESCE(obs.${obsName(ch)}, 0) - ${dialect.ifElse(
+  const adjusted = (ch: ScoreChannel) => {
+    const scheduleConst = dialect.ifElse(
       "sch.schedule = 0",
       `COALESCE(con.${c0Name(ch)}, 0)`,
       `COALESCE(con.${c1Name(ch)}, 0)`,
-    )} + COALESCE(prs.${pName(ch)}, 0))`;
+    );
+    // ybar/N is the per-user schedule constant. On a sub-unit cluster it is
+    // multiplied by the users in the region; otherwise the row is that unit.
+    const cAdjust = subUnitCol
+      ? `COALESCE(cu.n_units, 0) * (${scheduleConst})`
+      : scheduleConst;
+    return `(COALESCE(obs.${obsName(ch)}, 0) - ${cAdjust} + COALESCE(prs.${pName(ch)}, 0))`;
+  };
 
   const schedConstSelectItems = [
     ...dimensionCols.map((d) => `${d.alias} AS ${d.alias}`),
@@ -287,7 +295,7 @@ export function getSwitchbackStatisticsFactMetricCTE(
       SELECT
         m.variation AS variation
         , m.period_index AS period_index
-        , m.${scoreKey} AS ${scoreKey}
+        , m.${scoreKey} AS ${scoreKey}${subUnitCol ? `\n        , m.${subUnitCol} AS ${subUnitCol}` : ""}
         ${includeSubCount ? `, m.sub_count AS sub_count` : ""}
         ${dimSelect("m")}
         ${meanMetrics
@@ -405,7 +413,52 @@ export function getSwitchbackStatisticsFactMetricCTE(
         , sp.first_period
         ${dimensionCols.map((d) => `, r.${d.alias}`).join("")}
     )
+    ${
+      subUnitCol
+        ? `, __sbSubUnit AS (
+      -- One sub-unit seen in a scored period, on its cluster's schedule.
+      SELECT
+        c.${subUnitCol} AS ${subUnitCol}
+        , c.${scoreKey} AS ${scoreKey}
+        ${dimSelect("c")}
+        , MAX(sch.schedule) AS schedule
+      FROM __sbCell c
+      JOIN __sbScoredPeriod sc ON (
+        c.period_index = sc.period_index AND ${dimJoinOn("c", "sc")}
+      )
+      JOIN __sbUnitSchedule sch ON (
+        c.${scoreKey} = sch.${scoreKey} AND ${dimJoinOn("c", "sch")}
+      )
+      GROUP BY
+        c.${subUnitCol}
+        , c.${scoreKey}
+        ${dimensionCols.map((d) => `, c.${d.alias}`).join("")}
+    )
+    , __sbClusterUnits AS (
+      SELECT
+        ${scoreKey} AS ${scoreKey}
+        ${dimBareSelect()}
+        , ${dialect.castToFloat("COUNT(*)")} AS n_units
+      FROM __sbSubUnit
+      GROUP BY
+        ${scoreKey}
+        ${dimBareGroup()}
+    )
     , __sbSchedN AS (
+      -- N0 / N1: distinct sub-units whose cluster is on each schedule. The
+      -- arm sum adds sub-unit rows, so the denominator counts those sub-units.
+      SELECT
+        ${dialect.castToFloat(
+          `SUM(${dialect.ifElse("u.schedule = 0", "1", "0")})`,
+        )} AS n0
+        , ${dialect.castToFloat(
+          `SUM(${dialect.ifElse("u.schedule = 1", "1", "0")})`,
+        )} AS n1
+        ${dimSelect("u")}
+      FROM __sbSubUnit u
+      ${dimGroupQualified("u")}
+    )`
+        : `, __sbSchedN AS (
       -- N0 / N1: distinct units on each alternating schedule. A missing period
       -- contributes 0 and stays in this denominator.
       SELECT
@@ -418,7 +471,8 @@ export function getSwitchbackStatisticsFactMetricCTE(
         ${dimSelect("sch")}
       FROM __sbUnitSchedule sch
       ${dimGroupQualified("sch")}
-    )
+    )`
+    }
     , __sbPeriod AS (
       -- Fixed N^C_t / N^T_t by schedule parity, with observed arm sums. A missing
       -- row contributes 0 to the sum and stays in the denominator via N.
@@ -580,7 +634,9 @@ export function getSwitchbackStatisticsFactMetricCTE(
     )
     , __sbPresentPeriod AS (
       SELECT
-        c.${scoreKey} AS ${scoreKey}
+        c.${scoreKey} AS ${scoreKey}${
+          subUnitCol ? `\n        , c.${subUnitCol} AS ${subUnitCol}` : ""
+        }
         ${dimSelect("c")}
         , c.period_index AS period_index
         , MAX(c.variation) AS variation
@@ -589,7 +645,7 @@ export function getSwitchbackStatisticsFactMetricCTE(
         c.period_index = sc.period_index AND ${dimJoinOn("c", "sc")}
       )
       GROUP BY
-        c.${scoreKey}
+        c.${scoreKey}${subUnitCol ? `\n        , c.${subUnitCol}` : ""}
         , c.period_index
         ${dimensionCols.map((d) => `, c.${d.alias}`).join("")}
     )
@@ -643,7 +699,14 @@ export function getSwitchbackStatisticsFactMetricCTE(
         LEFT JOIN __sbPresentFold prs ON (
           sch.${scoreKey} = prs.${scoreKey} AND ${dimJoinOn("sch", "prs")}
         )
-        LEFT JOIN __sbSchedConst con ON (${dimJoinOn("sch", "con")})
+        LEFT JOIN __sbSchedConst con ON (${dimJoinOn("sch", "con")})${
+          subUnitCol
+            ? `
+        JOIN __sbClusterUnits cu ON (
+          sch.${scoreKey} = cu.${scoreKey} AND ${dimJoinOn("sch", "cu")}
+        )`
+            : ""
+        }
       ) q
     )
     , __sbMeat AS (

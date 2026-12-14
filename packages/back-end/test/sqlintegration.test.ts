@@ -3347,6 +3347,20 @@ describe("cluster switchback experiment - bigquery", () => {
     expect(sbScoreSection).toContain("GROUP BY c.region_id");
     expect(sbScoreSection).not.toContain("GROUP BY c.user_id");
 
+    // The arm sum adds one row per user, so N0/N1 count distinct users on each
+    // cluster schedule, not regions. ybar/N stays per user: P_present keeps a
+    // row per user-period, and the schedule constant is multiplied by the
+    // users in the region before the region score is formed.
+    expect(normalized).toContain("__sbSubUnit");
+    expect(normalized).toContain("AS n_units");
+    expect(normalized).toContain("cu.n_units, 0) *");
+    const presentPeriod = normalized.substring(
+      normalized.indexOf("__sbPresentPeriod AS"),
+      normalized.indexOf("__sbPresentFold AS"),
+    );
+    expect(presentPeriod).toContain("c.user_id AS user_id");
+    expect(presentPeriod).toContain("c.user_id");
+
     // A sub-unit cluster mean is a plain user-level mean (Section 7.3), so the
     // estimator emits mean outputs, not ratio-of-sums outputs.
     expect(normalized).toContain("AS m0_control_mean");
@@ -3354,6 +3368,30 @@ describe("cluster switchback experiment - bigquery", () => {
     expect(normalized).toContain("AS m0_n_clusters");
     expect(normalized).not.toContain("AS m0_numerator_control_mean");
     expect(normalized).not.toContain("AS m0_denominator_control_mean");
+  });
+
+  it("keeps a cluster-level switchback denominator on the region", () => {
+    const metric = factMetricFactory.build({
+      id: "fact_region_sb_spend",
+      metricType: "mean",
+      numerator: {
+        factTableId: "region_spend",
+        column: "amount",
+        aggregation: "sum",
+      },
+      regressionAdjustmentEnabled: false,
+    });
+    const normalized = buildClusterSwitchbackSql(metric, {
+      ...baseSettings,
+      clusterLevelMetricIds: ["fact_region_sb_spend"],
+    })
+      .replace(/\s+/g, " ")
+      .trim();
+
+    // The row is already the region, so N0/N1 stay the region schedule size.
+    expect(normalized).not.toContain("__sbSubUnit");
+    expect(normalized).not.toContain("n_units");
+    expect(normalized).toContain("FROM __sbUnitSchedule sch");
   });
 
   it("runs cluster-level metrics directly on the cluster id with no rollup", () => {
