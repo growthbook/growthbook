@@ -237,6 +237,7 @@ export function getIncrementalRefreshMetricSources({
         snapshotSettings.regressionAdjustmentEnabled,
       isBandit: !!snapshotSettings.banditSettings,
       efficientQuantileGrid: !!sourceProps.hasArrayQuantileGrid,
+      isSwitchback: !!snapshotSettings.switchbackSettings,
     }),
   });
 

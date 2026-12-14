@@ -223,6 +223,57 @@ describe("experimentQueries", () => {
         expect(regularCols - sliceCols).toBe(5);
       });
     });
+
+    describe("switchback metrics", () => {
+      it("budgets a mean at the ratio width", () => {
+        const metric = factMetricFactory.build({
+          metricType: "mean",
+          numerator: { factTableId: "ft_1" },
+        });
+        // 1 id + main_sum + denominator_sum + n_clusters + n_periods + 16
+        expect(
+          maxColumnsNeededForMetric({
+            metric,
+            regressionAdjusted: false,
+            isBandit: false,
+            isSwitchback: true,
+          }),
+        ).toBe(21);
+      });
+
+      it("budgets a capped ratio with the uncapped estimator block", () => {
+        const metric = factMetricFactory.build({
+          metricType: "ratio",
+          numerator: { factTableId: "ft_1" },
+          denominator: { factTableId: "ft_1" },
+          cappingSettings: { type: "absolute", value: 100 },
+        });
+        // 21 + a second copy of the 16 estimator columns
+        expect(
+          maxColumnsNeededForMetric({
+            metric,
+            regressionAdjusted: true,
+            isBandit: true,
+            isSwitchback: true,
+          }),
+        ).toBe(37);
+      });
+
+      it("budgets a quantile at the id column only", () => {
+        const metric = factMetricFactory.build({
+          metricType: "quantile",
+          numerator: { factTableId: "ft_1" },
+        });
+        expect(
+          maxColumnsNeededForMetric({
+            metric,
+            regressionAdjusted: false,
+            isBandit: false,
+            isSwitchback: true,
+          }),
+        ).toBe(1);
+      });
+    });
   });
 
   describe("chunkMetrics", () => {
@@ -234,6 +285,24 @@ describe("experimentQueries", () => {
       metrics: FactMetricInterface[],
       regressionAdjusted: boolean,
     ) => metrics.map((metric) => ({ metric, regressionAdjusted }));
+
+    it("splits capped switchback ratios that fit in one standard chunk", () => {
+      const metric = factMetricFactory.build({
+        metricType: "ratio",
+        numerator: { factTableId: "ft_1" },
+        denominator: { factTableId: "ft_1" },
+        cappingSettings: { type: "absolute", value: 100 },
+      });
+      const metrics = Array.from({ length: 30 }, () => metric);
+      const chunks = chunkMetrics({
+        metrics: wrapMetrics(metrics, false),
+        maxColumnsPerQuery: 1000,
+        isBandit: false,
+        isSwitchback: true,
+      });
+      // 30 * 11 standard columns fit under 1000. At 37 each, a chunk holds 24.
+      expect(chunks.map((chunk) => chunk.length)).toEqual([24, 6]);
+    });
 
     describe("quantile metrics chunking", () => {
       it("should chunk 100 quantile metrics into appropriate number of chunks given 1000 column limit", () => {

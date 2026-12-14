@@ -55,7 +55,8 @@ export const RATIO_METRIC_CUPED_FLOAT_COLS_UNCAPPED =
 
 export const BANDIT_CUPED_FLOAT_COLS = ["theta"];
 
-export const SWITCHBACK_METRIC_ESTIMATOR_FLOAT_COLS = [
+// A switchback metric emits one of these blocks, never both.
+export const SWITCHBACK_MEAN_ESTIMATOR_FLOAT_COLS = [
   "control_mean",
   "treatment_mean",
   "effect",
@@ -65,6 +66,9 @@ export const SWITCHBACK_METRIC_ESTIMATOR_FLOAT_COLS = [
   "control_treatment_cov",
   "effect_control_mean_cov",
   "treatment_effect_cov",
+];
+
+export const SWITCHBACK_RATIO_ESTIMATOR_FLOAT_COLS = [
   "numerator_control_mean",
   "numerator_treatment_mean",
   "numerator_effect",
@@ -81,6 +85,11 @@ export const SWITCHBACK_METRIC_ESTIMATOR_FLOAT_COLS = [
   "numerator_effect_denominator_control_mean_cov",
   "numerator_effect_denominator_effect_cov",
   "denominator_effect_denominator_control_mean_cov",
+];
+
+export const SWITCHBACK_METRIC_ESTIMATOR_FLOAT_COLS = [
+  ...SWITCHBACK_MEAN_ESTIMATOR_FLOAT_COLS,
+  ...SWITCHBACK_RATIO_ESTIMATOR_FLOAT_COLS,
 ];
 
 export const SWITCHBACK_METRIC_FLOAT_COLS = [
