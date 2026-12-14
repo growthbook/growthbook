@@ -356,7 +356,7 @@ const apiDimensionSettingsExposureValidator = z
     precompute: z
       .boolean()
       .describe(
-        "Whether every experiment on the Data Source gets this dimension's breakdown with each results update. An exposure dimension only runs on an assignment query where it has values.",
+        "Whether every experiment on the Data Source gets this dimension's breakdown with each results update. Without incremental refresh, the breakdown only runs on assignment queries where the dimension has values.",
       ),
     assignmentQueries: z
       .array(
@@ -379,7 +379,7 @@ const apiDimensionSettingsExposureValidator = z
             traffic: dimensionTrafficValidator
               .nullable()
               .describe(
-                "Read-only. The dimension's most common values in the refresh its values come from, or null if none",
+                "Read-only. The dimension's most common values and their share of units, from the saved refresh. Null when no refresh has been saved",
               ),
           })
           .strict(),
@@ -392,8 +392,10 @@ const apiDimensionSettingsSqlValidator = z
   .object({
     type: z.literal("sql").describe("A SQL dimension"),
     dimensionId: z.string().describe("The SQL dimension's id"),
-    name: z.string().describe("Read-only"),
-    identifierType: z.string().describe("Read-only"),
+    name: z.string().describe("The SQL dimension's name. Read-only"),
+    identifierType: z
+      .string()
+      .describe("The identifier type the SQL dimension is keyed on. Read-only"),
     precompute: z
       .boolean()
       .describe(
@@ -432,7 +434,7 @@ export const getDataSourceDimensionSettingsValidator = {
     .strict(),
   summary: "Get a Data Source's dimension settings",
   description:
-    "Lists every exposure dimension and SQL dimension on the Data Source, with which are pre-computed, each exposure dimension's values per assignment query, and where it's post-stratified. Until the settings are first saved, exposure dimensions follow their saved values: one with values is pre-computed and post-stratified, within the Data Source's breakdown budget.",
+    "Lists every exposure dimension and SQL dimension on the Data Source and whether each is pre-computed. For exposure dimensions it also lists the values and post-stratification on each assignment query. Until the settings are first saved, they are derived from saved values: an exposure dimension with values is pre-computed and post-stratified, unless the Data Source has too many dimension values to pre-compute them all.",
   operationId: "getDataSourceDimensionSettings",
   tags: ["dimensions"],
   method: "get" as const,
@@ -516,16 +518,20 @@ export const postDataSourceDimensionSettingsValidator = {
   responseSchema: z
     .object({
       dimensionSettings: apiDimensionSettingsValidator.describe(
-        "The settings after the change",
+        "The settings after the change, or what they would be on a dry run",
       ),
-      dryRun: z.boolean(),
+      dryRun: z
+        .boolean()
+        .describe("True when this was a dry run and nothing was saved"),
       warnings: z
         .array(
           z
             .object({
               path: z
                 .string()
-                .describe("The request entry the warning is about"),
+                .describe(
+                  "The request entry the warning is about, such as `dimensions[0]`",
+                ),
               message: z.string(),
             })
             .strict(),
@@ -539,7 +545,7 @@ export const postDataSourceDimensionSettingsValidator = {
   description: [
     "Sets pre-compute for exposure and SQL dimensions, and the values of exposure dimensions per assignment query, in one call. Everything merges: anything not listed keeps its current value.",
     "Values are applied before pre-compute. An exposure dimension's first values on an assignment query turn its pre-compute on, unless it was turned off, so an explicit `precompute: false` in the same request wins.",
-    "Setting `precompute` on an exposure dimension saves the Data Source's settings if they never were, even when it matches the current flag. From then on, pre-compute flags are no longer derived from saved values.",
+    "The first request that sets `precompute` on an exposure dimension saves the Data Source's settings, even when the flag matches the current one. After that, pre-compute flags are no longer derived from saved values.",
     "For now, post-stratification follows pre-compute and values: an exposure dimension is post-stratified on an assignment query when it's pre-computed and has values there. Results of running experiments change at their next update.",
     "Every problem is checked before anything is saved. If any change can't be made, nothing is saved and one 400 lists each problem by field.",
   ].join("\n\n"),
@@ -586,14 +592,20 @@ export const apiTopValuesRunValidator = namedSchema(
     .object({
       runId: z
         .string()
-        .describe("Poll it, or save it with a `topValues` update"),
-      assignmentQueryId: z.string(),
+        .describe(
+          "The refresh's id. Use it to poll the refresh, or name it in a `topValues` update to save its values",
+        ),
+      assignmentQueryId: z
+        .string()
+        .describe("The assignment query the refresh is for"),
       status: dimensionValuesRunStatusValidator.describe(
         "Poll until it's no longer `running`",
       ),
       error: z
         .string()
-        .describe("Why the refresh failed or was cancelled, if it did"),
+        .describe(
+          "Why the refresh failed or was cancelled. Empty when it didn't",
+        ),
       applyWhenFinished: z
         .boolean()
         .describe("Whether the refresh saves its values once it succeeds"),
@@ -631,7 +643,7 @@ export const postTopValuesRefreshValidator = {
       applyWhenFinished: z
         .boolean()
         .describe(
-          "Save each refresh's values to the `topValues` exposure dimensions of its assignment query when it succeeds. Ones with `custom` values are left alone. Defaults to false, which saves nothing",
+          "Save each refresh's values to the `topValues` exposure dimensions of its assignment query when it succeeds. Exposure dimensions with `custom` values are left alone. Defaults to false, which saves nothing",
         )
         .optional(),
     })
@@ -646,8 +658,11 @@ export const postTopValuesRefreshValidator = {
     })
     .strict(),
   summary: "Start Top Values refreshes",
-  description:
-    "Runs a warehouse query per assignment query for the most common values of every exposure dimension on it, looking back 14 days. If a refresh of an assignment query is already running, that run is returned instead. Every assignment query is checked first: if any can't be refreshed, none are, and one 400 lists each problem by field. A refresh that then fails to start is returned with status `failed` and its `error`; the others still run.",
+  description: [
+    "Starts one warehouse query per assignment query. Each finds the most common values of every exposure dimension on that assignment query over the last 14 days. Poll each returned refresh until it finishes.",
+    "If a refresh of an assignment query is already running, that refresh is returned instead of starting another.",
+    "Every assignment query is checked first. If any can't be refreshed, none are started, and one 400 lists each problem by field. A refresh that passes the checks but fails to start is returned with status `failed` and its `error`; the others still run.",
+  ].join("\n\n"),
   confirmation: ["settings.dataSources"] as const,
   confirmationInHandler: true,
   possibleErrors: ["invalid_dimension_changes"] as const,
@@ -674,6 +689,8 @@ export const getTopValuesRunValidator = {
     .strict(),
   responseSchema: topValuesRunResponse,
   summary: "Get a Top Values refresh",
+  description:
+    "Returns a refresh's status and, once it has succeeded, the most common values it found for each exposure dimension. Poll until `status` is no longer `running`.",
   operationId: "getTopValuesRun",
   tags: ["dimensions"],
   method: "get" as const,

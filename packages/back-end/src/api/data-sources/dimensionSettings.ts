@@ -209,13 +209,11 @@ export const postTopValuesRefresh = createApiRequestHandler(
       "These refreshes can't be started, so none were:",
     );
   }
-  // A conflict found while starting would leave earlier refreshes saving
   if (applyWhenFinished) {
+    // A conflict found while starting would leave earlier refreshes saving
     for (const id of queryIds) {
       await getJoinableDimensionValuesRun(req.context, datasource, id, true);
     }
-  }
-  if (applyWhenFinished) {
     await requireConfirmation(req.context, {
       actions: ["settings.dataSources"],
       summary: `Refresh and save Top Values on ${datasource.name}`,

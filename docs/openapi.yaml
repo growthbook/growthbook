@@ -25541,12 +25541,13 @@ paths:
       operationId: getDataSourceDimensionSettings
       summary: Get a Data Source's dimension settings
       description: >-
-        Lists every exposure dimension and SQL dimension on the Data Source,
-        with which are pre-computed, each exposure dimension's values per
-        assignment query, and where it's post-stratified. Until the settings are
-        first saved, exposure dimensions follow their saved values: one with
-        values is pre-computed and post-stratified, within the Data Source's
-        breakdown budget.
+        Lists every exposure dimension and SQL dimension on the Data Source and
+        whether each is pre-computed. For exposure dimensions it also lists the
+        values and post-stratification on each assignment query. Until the
+        settings are first saved, they are derived from saved values: an
+        exposure dimension with values is pre-computed and post-stratified,
+        unless the Data Source has too many dimension values to pre-compute them
+        all.
       tags:
         - dimensions
       parameters:
@@ -25591,9 +25592,9 @@ paths:
         turned off, so an explicit `precompute: false` in the same request wins.
 
 
-        Setting `precompute` on an exposure dimension saves the Data Source's
-        settings if they never were, even when it matches the current flag. From
-        then on, pre-compute flags are no longer derived from saved values.
+        The first request that sets `precompute` on an exposure dimension saves
+        the Data Source's settings, even when the flag matches the current one.
+        After that, pre-compute flags are no longer derived from saved values.
 
 
         For now, post-stratification follows pre-compute and values: an exposure
@@ -25730,10 +25731,13 @@ paths:
                 type: object
                 properties:
                   dimensionSettings:
-                    description: The settings after the change
+                    description: >-
+                      The settings after the change, or what they would be on a
+                      dry run
                     $ref: '#/components/schemas/DimensionSettings'
                   dryRun:
                     type: boolean
+                    description: True when this was a dry run and nothing was saved
                   warnings:
                     type: array
                     items:
@@ -25787,13 +25791,19 @@ paths:
       operationId: postTopValuesRefresh
       summary: Start Top Values refreshes
       description: >-
-        Runs a warehouse query per assignment query for the most common values
-        of every exposure dimension on it, looking back 14 days. If a refresh of
-        an assignment query is already running, that run is returned instead.
-        Every assignment query is checked first: if any can't be refreshed, none
-        are, and one 400 lists each problem by field. A refresh that then fails
-        to start is returned with status `failed` and its `error`; the others
-        still run.
+        Starts one warehouse query per assignment query. Each finds the most
+        common values of every exposure dimension on that assignment query over
+        the last 14 days. Poll each returned refresh until it finishes.
+
+
+        If a refresh of an assignment query is already running, that refresh is
+        returned instead of starting another.
+
+
+        Every assignment query is checked first. If any can't be refreshed, none
+        are started, and one 400 lists each problem by field. A refresh that
+        passes the checks but fails to start is returned with status `failed`
+        and its `error`; the others still run.
       tags:
         - dimensions
       parameters:
@@ -25822,9 +25832,9 @@ paths:
                   type: boolean
                   description: >-
                     Save each refresh's values to the `topValues` exposure
-                    dimensions of its assignment query when it succeeds. Ones
-                    with `custom` values are left alone. Defaults to false,
-                    which saves nothing
+                    dimensions of its assignment query when it succeeds.
+                    Exposure dimensions with `custom` values are left alone.
+                    Defaults to false, which saves nothing
               required:
                 - assignmentQueryIds
               additionalProperties: false
@@ -25882,6 +25892,10 @@ paths:
     get:
       operationId: getTopValuesRun
       summary: Get a Top Values refresh
+      description: >-
+        Returns a refresh's status and, once it has succeeded, the most common
+        values it found for each exposure dimension. Poll until `status` is no
+        longer `running`.
       tags:
         - dimensions
       parameters:
@@ -80929,9 +80943,9 @@ components:
                     type: boolean
                     description: >-
                       Whether every experiment on the Data Source gets this
-                      dimension's breakdown with each results update. An
-                      exposure dimension only runs on an assignment query where
-                      it has values.
+                      dimension's breakdown with each results update. Without
+                      incremental refresh, the breakdown only runs on assignment
+                      queries where the dimension has values.
                   assignmentQueries:
                     type: array
                     items:
@@ -80981,8 +80995,9 @@ components:
                               description: The most common values, most common first
                             - type: 'null'
                           description: >-
-                            Read-only. The dimension's most common values in the
-                            refresh its values come from, or null if none
+                            Read-only. The dimension's most common values and
+                            their share of units, from the saved refresh. Null
+                            when no refresh has been saved
                       required:
                         - id
                         - postStratified
@@ -81008,10 +81023,12 @@ components:
                     description: The SQL dimension's id
                   name:
                     type: string
-                    description: Read-only
+                    description: The SQL dimension's name. Read-only
                   identifierType:
                     type: string
-                    description: Read-only
+                    description: >-
+                      The identifier type the SQL dimension is keyed on.
+                      Read-only
                   precompute:
                     type: boolean
                     description: >-
@@ -81037,9 +81054,12 @@ components:
       properties:
         runId:
           type: string
-          description: Poll it, or save it with a `topValues` update
+          description: >-
+            The refresh's id. Use it to poll the refresh, or name it in a
+            `topValues` update to save its values
         assignmentQueryId:
           type: string
+          description: The assignment query the refresh is for
         status:
           type: string
           enum:
@@ -81049,7 +81069,7 @@ components:
           description: Poll until it's no longer `running`
         error:
           type: string
-          description: Why the refresh failed or was cancelled, if it did
+          description: Why the refresh failed or was cancelled. Empty when it didn't
         applyWhenFinished:
           type: boolean
           description: Whether the refresh saves its values once it succeeds
@@ -104843,7 +104863,7 @@ components:
       properties:
         path:
           type: string
-          description: The request entry the warning is about
+          description: The request entry the warning is about, such as `dimensions[0]`
         message:
           type: string
       required:

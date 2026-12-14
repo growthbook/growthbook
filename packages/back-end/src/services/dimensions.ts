@@ -1121,7 +1121,7 @@ export async function planDimensionConfig(
     if (!dimension) {
       problems.push({
         key: id,
-        message: `Unknown dimension: ${id}`,
+        message: `Unknown SQL dimension: ${id}`,
         unknown: true,
       });
       return;
@@ -1134,7 +1134,10 @@ export async function planDimensionConfig(
     ) {
       problems.push({
         key: id,
-        message: `${dimension.name} is managed by ${dimension.managedBy === "config" ? "config.yml" : "the API"} and can't be changed here`,
+        message:
+          dimension.managedBy === "config"
+            ? `${dimension.name} is managed by config.yml, so its pre-compute can't be changed`
+            : `${dimension.name} is managed by the API, so only an API key can change its pre-compute`,
       });
       return;
     }
@@ -1229,8 +1232,7 @@ export async function planDimensionConfig(
       ) {
         problems.push({
           key: c.dimension,
-          message:
-            "Pre-computing a dimension without values requires a Data Source with incremental refresh enabled",
+          message: `${parsed.column} has no values on any assignment query. Set its values first, or in the same request. Only a Data Source with incremental refresh can pre-compute an exposure dimension without values.`,
         });
       }
       if (
@@ -1259,28 +1261,6 @@ export async function planDimensionConfig(
   };
 }
 
-export async function writeDimensionConfig(
-  context: ReqContext,
-  datasource: DataSourceInterface,
-  plan: DimensionConfigPlan,
-): Promise<void> {
-  if (plan.changes.length || plan.confirms) {
-    await updateDataSource(
-      context,
-      datasource,
-      { settings: plan.settings, dateUpdated: new Date() },
-      // Only dimension settings change, never the queries' SQL
-      { skipExposureQueryValidation: true },
-    );
-  }
-  for (const { dimension, precompute } of plan.sqlUpdates) {
-    await updateDimension(context, dimension, {
-      precompute,
-      dateUpdated: new Date(),
-    });
-  }
-}
-
 // Everything is checked before anything is written, so a rejected save leaves
 // both collections as they were.
 export async function saveDimensionConfig(
@@ -1294,7 +1274,7 @@ export async function saveDimensionConfig(
     dimensionSettings,
   );
   throwFirstDimensionProblem(context, plan);
-  await writeDimensionConfig(context, datasource, plan);
+  await writeDimensionSettings(context, datasource, plan);
 }
 
 // The save runs as whoever started the refresh, once it has finished, so the
@@ -1609,7 +1589,7 @@ export async function planDimensionValues(
         const requested = requestedRuns.get(query.id);
         if (requested && requested !== update.run) {
           throw new BadRequestError(
-            `${query.name} can only be saved from one refresh at a time`,
+            `This request names two different refreshes for ${query.name}. Saving a refresh updates every Top Values exposure dimension of its assignment query, so use the same refresh for all of them.`,
           );
         }
         requestedRuns.set(query.id, update.run);
@@ -1634,7 +1614,9 @@ export async function planDimensionValues(
           );
         }
         if (getDimensionValuesRunStatus(run) !== "succeeded") {
-          throw new BadRequestError("Only a finished refresh can be saved");
+          throw new BadRequestError(
+            `${update.run} can't be saved because it hasn't succeeded. It's still running, or it failed or was cancelled.`,
+          );
         }
         applyRunToQuery(query, run);
         savedRun = true;
@@ -1725,7 +1707,9 @@ export function assertCanStartDimensionValuesRun(
 ): ExposureQuery {
   const query = findEditableExposureQuery(datasource.settings, exposureQueryId);
   if (!query.dimensions?.length) {
-    throw new BadRequestError(`${query.name} has no exposure dimensions`);
+    throw new BadRequestError(
+      `${query.name} has no exposure dimensions to refresh`,
+    );
   }
   if (!context.permissions.canRunHealthQueries(datasource)) {
     context.permissions.throwPermissionError();
@@ -1757,8 +1741,6 @@ export async function getLatestFinishedDimensionValuesRun(
 // Values runs from the Dimensions page look back 14 days, like Auto Slices
 const DIMENSION_VALUES_LOOKBACK_DAYS = 14;
 
-// Saves nothing unless applyWhenFinished is set; otherwise a values save
-// applies the run once it has finished
 // The query's refresh that is still running, which a new request joins
 // rather than starting another
 export async function getJoinableDimensionValuesRun(
@@ -1784,7 +1766,7 @@ export async function getJoinableDimensionValuesRun(
   // the save would run as whoever started it
   if (applyWhenFinished && !latest.applyWhenFinished) {
     throw new ConflictError(
-      "A refresh of this assignment query is already running. Once it finishes, save it with a `topValues` update that names its `runId`.",
+      `A refresh of assignment query ${exposureQueryId} is already running without \`applyWhenFinished\`, which can't be turned on once a refresh has started. Wait for it to finish, then save it with a \`topValues\` update that names its \`runId\`.`,
     );
   }
   return latest;
@@ -1964,7 +1946,7 @@ export async function planDimensionSettings(
 export async function writeDimensionSettings(
   context: ReqContext,
   datasource: DataSourceInterface,
-  plan: DimensionSettingsPlan,
+  plan: DimensionConfigPlan & { valuesChanged?: boolean },
 ): Promise<void> {
   if (plan.valuesChanged || plan.changes.length || plan.confirms) {
     await updateDataSource(

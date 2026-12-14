@@ -229,14 +229,14 @@ describe("saveDimensionConfig", () => {
 
     await expect(
       save("admin", [{ dimension: "a", precompute: false }], "noaccess"),
-    ).rejects.toThrow("Unknown dimension: a");
+    ).rejects.toThrow("Unknown SQL dimension: a");
   });
 
   it("pre-computes columns without values only on incremental refresh", async () => {
     await seed({ sqlPrecomputed: [] });
     await expect(
       save("admin", [{ dimension: "exp:browser", precompute: true }]),
-    ).rejects.toThrow("without values requires");
+    ).rejects.toThrow("has no values on any assignment query");
     expect((await stored()).datasource?.exposureDimensionSettings).toBe(
       undefined,
     );
