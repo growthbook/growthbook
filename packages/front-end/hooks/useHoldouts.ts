@@ -24,7 +24,7 @@ export function holdoutSizeTip({
   measurementSize,
 }: HoldoutSizes): string {
   const pct = (n: number) => coveragePercentFormatter.format(n);
-  return `Of users the holdout targets, ${pct(holdoutSize)} are held out and never reach this experiment. Another ${pct(measurementSize)} reach it as the holdout's comparison group, and the other ${pct(1 - holdoutSize - measurementSize)} reach it unmeasured.`;
+  return `Of users the holdout targets, ${pct(holdoutSize)} are held out and never reach this experiment. Another ${pct(measurementSize)} reach it as the holdout's measurement group, and the other ${pct(1 - holdoutSize - measurementSize)} reach it unmeasured.`;
 }
 
 // True when a holdout is enabled in at least one env — i.e. when it actually

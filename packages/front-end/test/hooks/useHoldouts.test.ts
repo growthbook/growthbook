@@ -19,7 +19,7 @@ describe("holdoutStatusLabel", () => {
 describe("holdoutSizeTip", () => {
   it("splits held out, comparison and unmeasured", () => {
     expect(holdoutSizeTip({ holdoutSize: 0.05, measurementSize: 0.2 })).toBe(
-      "Of users the holdout targets, 5% are held out and never reach this experiment. Another 20% reach it as the holdout's comparison group, and the other 75% reach it unmeasured.",
+      "Of users the holdout targets, 5% are held out and never reach this experiment. Another 20% reach it as the holdout's measurement group, and the other 75% reach it unmeasured.",
     );
   });
 

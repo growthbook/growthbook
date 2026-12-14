@@ -272,12 +272,6 @@ const NewHoldoutForm: FC<NewHoldoutFormProps> = ({
 
     const phase = value.phases?.[0];
 
-    const sizesError = phase && getHoldoutSizesError(getHoldoutSizes(phase));
-    if (sizesError) {
-      setPage("traffic");
-      throw new Error(sizesError);
-    }
-
     validateSavedGroupTargeting(phase?.savedGroups);
 
     validateAndFixCondition(phase?.condition, (condition) => {
@@ -401,6 +395,13 @@ const NewHoldoutForm: FC<NewHoldoutFormProps> = ({
   const prerequisiteBlock =
     !hasSDKWithPrerequisites &&
     "Add an SDK Connection that supports Prerequisites";
+
+  const sizesError = getHoldoutSizesError(
+    getHoldoutSizes({
+      coverage: form.watch("phases.0.coverage") ?? 0,
+      variationWeights: form.watch("phases.0.variationWeights"),
+    }),
+  );
 
   const remoteEvalAlert = hasSDKWithRemoteEval ? (
     <Callout status="info" mb="4">
@@ -536,6 +537,7 @@ const NewHoldoutForm: FC<NewHoldoutFormProps> = ({
           {
             id: "traffic",
             label: "Traffic",
+            blocked: sizesError ?? undefined,
             content: (
               <div className="px-2">
                 {prerequisiteAlert}
