@@ -302,6 +302,18 @@ export class DashboardModel extends BaseClass {
     }));
   }
 
+  // A private dashboard is readable only by its owner, and the refresh job
+  // runs as no user. Only for refreshing results; never return this to a caller.
+  public async dangerousGetByIdForRefresh(
+    id: string,
+  ): Promise<DashboardInterface | null> {
+    const [dashboard] = await this._find(
+      { id },
+      { bypassReadPermissionChecks: true, limit: 1 },
+    );
+    return dashboard ?? null;
+  }
+
   public static async getDashboardsToUpdate(): Promise<
     Array<{
       id: string;
@@ -314,7 +326,7 @@ export class DashboardModel extends BaseClass {
         isDefault: false,
         enableAutoUpdates: true,
         experimentId: null,
-        // Only its owner can load one, so the worker never could.
+        // A draft is unpublished work, refreshed by hand.
         isDraft: { $ne: true },
         $or: [
           {

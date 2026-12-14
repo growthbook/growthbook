@@ -1,5 +1,9 @@
 import Agenda, { Job } from "agenda";
-import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizations";
+import {
+  getContextForAgendaJobByOrgId,
+  getContextForUserIdInOrg,
+} from "back-end/src/services/organizations";
+import type { ApiReqContext } from "back-end/types/api";
 import { logger } from "back-end/src/util/logger";
 import { DashboardModel } from "back-end/src/enterprise/models/DashboardModel";
 import { updateNonExperimentDashboard } from "back-end/src/enterprise/services/dashboards";
@@ -58,9 +62,32 @@ const updateSingleDashboard = async (job: UpdateSingleDashJob) => {
   if (!dashboardId || !orgId) return;
 
   const context = await getContextForAgendaJobByOrgId(orgId);
+  await refreshDashboardOnSchedule(context, dashboardId);
+};
 
-  const dashboard = await context.models.dashboards.getById(dashboardId);
+export async function refreshDashboardOnSchedule(
+  context: ApiReqContext,
+  dashboardId: string,
+) {
+  const dashboard =
+    await context.models.dashboards.dangerousGetByIdForRefresh(dashboardId);
   if (!dashboard) return;
+
+  // Only its owner can open a private dashboard, so with the owner gone a
+  // refresh would run queries for a dashboard nobody can see.
+  if (
+    dashboard.shareLevel === "private" &&
+    !(await getContextForUserIdInOrg(context.org, dashboard.userId))
+  ) {
+    logger.info(
+      { dashboardId },
+      "Turning off auto-updates for a private dashboard whose owner is no longer an active member",
+    );
+    await context.models.dashboards.dangerousUpdateBypassPermission(dashboard, {
+      enableAutoUpdates: false,
+    });
+    return;
+  }
 
   try {
     logger.info("Start Refreshing Results for dashboard " + dashboardId);
@@ -77,8 +104,8 @@ const updateSingleDashboard = async (job: UpdateSingleDashJob) => {
     logger.error(e, "Failed to update dashboard: " + dashboardId);
     // If we failed to update the dashboard, turn off auto-updating for the future
     try {
-      await context.models.dashboards.dangerousUpdateByIdBypassPermission(
-        dashboardId,
+      await context.models.dashboards.dangerousUpdateBypassPermission(
+        dashboard,
         {
           enableAutoUpdates: false,
         },
@@ -87,4 +114,4 @@ const updateSingleDashboard = async (job: UpdateSingleDashJob) => {
       logger.error(e, "Failed to turn off dashboard updates: " + dashboardId);
     }
   }
-};
+}

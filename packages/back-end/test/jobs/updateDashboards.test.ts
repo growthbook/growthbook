@@ -1,0 +1,92 @@
+import mongoose from "mongoose";
+import type { OrganizationInterface } from "shared/types/organization";
+import { getContextForAgendaJobByOrgObject } from "back-end/src/services/organizations";
+import { refreshDashboardOnSchedule } from "back-end/src/jobs/updateDashboards";
+import { setupApp } from "../api/api.setup";
+
+const ORG_ID = "org_dashboard_auto_refresh";
+const DASH_ID = "dash_auto_refresh";
+const OWNER = "u_dashboard_owner";
+
+const org = {
+  id: ORG_ID,
+  name: "Dashboard Auto Refresh",
+  ownerEmail: "test@test.com",
+  url: "",
+  dateCreated: new Date(),
+  settings: {},
+  members: [
+    {
+      id: OWNER,
+      role: "admin",
+      limitAccessByEnvironment: false,
+      environments: [],
+    },
+  ],
+} as unknown as OrganizationInterface;
+
+const dashboards = () => mongoose.connection.collection("dashboards");
+const users = () => mongoose.connection.collection("users");
+
+const dueDashboard = (id: string, overrides: Record<string, unknown> = {}) => ({
+  id,
+  uid: id,
+  organization: ORG_ID,
+  isDefault: false,
+  isDeleted: false,
+  experimentId: null,
+  userId: OWNER,
+  editLevel: "published",
+  shareLevel: "published",
+  enableAutoUpdates: true,
+  updateSchedule: { type: "stale", hours: 6 },
+  nextUpdate: new Date(Date.now() - 60 * 60 * 1000),
+  title: "Dash",
+  projects: [],
+  blocks: [],
+  dateCreated: new Date(),
+  dateUpdated: new Date(),
+  ...overrides,
+});
+
+describe("scheduled dashboard refresh", () => {
+  setupApp();
+
+  beforeEach(async () => {
+    await dashboards().deleteMany({ organization: ORG_ID });
+    await users().deleteMany({ id: OWNER });
+    await users().insertOne({ id: OWNER, email: "owner@test.com", name: "" });
+  });
+
+  it("refreshes a private dashboard, which the job reads as no user", async () => {
+    await dashboards().insertOne(
+      dueDashboard(DASH_ID, { shareLevel: "private", editLevel: "private" }),
+    );
+    const context = getContextForAgendaJobByOrgObject(org);
+    context.hasPremiumFeature = () => true;
+
+    await refreshDashboardOnSchedule(context, DASH_ID);
+
+    const saved = await dashboards().findOne({ id: DASH_ID });
+    expect(saved?.enableAutoUpdates).toBe(true);
+    expect(saved?.nextUpdate.getTime()).toBeGreaterThan(Date.now());
+  });
+
+  it("turns auto-updates off for a private dashboard whose owner has left", async () => {
+    await dashboards().insertOne(
+      dueDashboard(DASH_ID, {
+        shareLevel: "private",
+        editLevel: "private",
+        userId: "u_departed",
+      }),
+    );
+    const context = getContextForAgendaJobByOrgObject(org);
+    context.hasPremiumFeature = () => true;
+
+    await refreshDashboardOnSchedule(context, DASH_ID);
+
+    const saved = await dashboards().findOne({ id: DASH_ID });
+    expect(saved?.enableAutoUpdates).toBe(false);
+    expect(saved?.lastUpdated).toBeUndefined();
+  });
+});
