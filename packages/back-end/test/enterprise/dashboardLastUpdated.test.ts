@@ -44,6 +44,10 @@ const config: MetricExplorationConfig = {
 
 const block = (
   explorerAnalysisId: string,
+  comparison?: Pick<
+    MetricExplorationBlockInterface,
+    "comparison" | "comparisonExplorerAnalysisId"
+  >,
 ): MetricExplorationBlockInterface => ({
   organization: ORG.id,
   id: `dshblk_${explorerAnalysisId}`,
@@ -53,6 +57,7 @@ const block = (
   description: "",
   explorerAnalysisId,
   config,
+  ...comparison,
 });
 
 describe("oldestExplorationRunStarted (when a new dashboard's results were computed)", () => {
@@ -109,14 +114,14 @@ describe("oldestExplorationRunStarted (when a new dashboard's results were compu
   it("returns when the block's exploration ran", async () => {
     const id = await ranExploration(new Date("2026-12-01T10:00:00.000Z"));
 
-    expect(await oldestExplorationRunStarted(context, [block(id)])).toEqual(
+    expect(await oldestExplorationRunStarted(context, [block(id)], {})).toEqual(
       new Date("2026-12-01T10:00:00.000Z"),
     );
   });
 
   it("returns undefined for a block that has never run", async () => {
     expect(
-      await oldestExplorationRunStarted(context, [block("")]),
+      await oldestExplorationRunStarted(context, [block("")], {}),
     ).toBeUndefined();
   });
 
@@ -125,7 +130,11 @@ describe("oldestExplorationRunStarted (when a new dashboard's results were compu
     const older = await ranExploration(new Date("2026-11-30T08:00:00.000Z"));
 
     expect(
-      await oldestExplorationRunStarted(context, [block(newer), block(older)]),
+      await oldestExplorationRunStarted(
+        context,
+        [block(newer), block(older)],
+        {},
+      ),
     ).toEqual(new Date("2026-11-30T08:00:00.000Z"));
   });
 
@@ -137,7 +146,51 @@ describe("oldestExplorationRunStarted (when a new dashboard's results were compu
     );
 
     expect(
-      await oldestExplorationRunStarted(context, [block(ok), block(failed)]),
+      await oldestExplorationRunStarted(
+        context,
+        [block(ok), block(failed)],
+        {},
+      ),
+    ).toEqual(new Date("2026-12-02T10:00:00.000Z"));
+  });
+
+  it("returns the comparison's result when it is older", async () => {
+    const primary = await ranExploration(new Date("2026-12-02T10:00:00.000Z"));
+    const comparison = await ranExploration(
+      new Date("2026-11-30T08:00:00.000Z"),
+    );
+
+    expect(
+      await oldestExplorationRunStarted(
+        context,
+        [
+          block(primary, {
+            comparison: { enabled: true },
+            comparisonExplorerAnalysisId: comparison,
+          }),
+        ],
+        {},
+      ),
+    ).toEqual(new Date("2026-11-30T08:00:00.000Z"));
+  });
+
+  it("ignores the comparison's result when comparison is off", async () => {
+    const primary = await ranExploration(new Date("2026-12-02T10:00:00.000Z"));
+    const comparison = await ranExploration(
+      new Date("2026-11-30T08:00:00.000Z"),
+    );
+
+    expect(
+      await oldestExplorationRunStarted(
+        context,
+        [
+          block(primary, {
+            comparison: { enabled: false },
+            comparisonExplorerAnalysisId: comparison,
+          }),
+        ],
+        {},
+      ),
     ).toEqual(new Date("2026-12-02T10:00:00.000Z"));
   });
 });

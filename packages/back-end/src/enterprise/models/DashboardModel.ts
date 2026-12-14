@@ -634,6 +634,7 @@ export class DashboardModel extends BaseClass {
       doc.lastUpdated = await oldestExplorationRunStarted(
         this.context,
         doc.blocks,
+        doc,
       );
     }
   }

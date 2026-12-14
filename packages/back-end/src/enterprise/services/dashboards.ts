@@ -420,12 +420,15 @@ function isProductAnalyticsExplorationBlock(
 export async function oldestExplorationRunStarted(
   context: ReqContext | ApiReqContext,
   blocks: DashboardInterface["blocks"],
+  dashboard: Pick<DashboardInterface, "comparison">,
 ): Promise<Date | undefined> {
   const ids = blocks
     .filter(isProductAnalyticsExplorationBlock)
     .flatMap((block) => [
       block.explorerAnalysisId,
-      block.comparisonExplorerAnalysisId ?? "",
+      resolveBlockComparison(block, dashboard)
+        ? (block.comparisonExplorerAnalysisId ?? "")
+        : "",
     ])
     .filter(Boolean);
   const explorations = await context.models.analyticsExplorations.getByIds(ids);
