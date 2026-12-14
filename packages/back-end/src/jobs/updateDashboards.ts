@@ -77,6 +77,8 @@ export async function refreshDashboardOnSchedule(
   // refresh would run queries for a dashboard nobody can see.
   if (
     dashboard.shareLevel === "private" &&
+    // No owner means it was made with an API key, which can still read it.
+    dashboard.userId &&
     !(await getContextForUserIdInOrg(context.org, dashboard.userId))
   ) {
     logger.info(

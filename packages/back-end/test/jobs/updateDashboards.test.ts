@@ -94,6 +94,24 @@ describe("scheduled dashboard refresh", () => {
     expect(saved?.lastUpdated).toBeUndefined();
   });
 
+  it("refreshes a private dashboard made by an API key, which has no owner", async () => {
+    await dashboards().insertOne(
+      dueDashboard(DASH_ID, {
+        shareLevel: "private",
+        editLevel: "private",
+        userId: "",
+      }),
+    );
+    const context = getContextForAgendaJobByOrgObject(org);
+    context.hasPremiumFeature = () => true;
+
+    await refreshDashboardOnSchedule(context, DASH_ID);
+
+    const saved = await dashboards().findOne({ id: DASH_ID });
+    expect(saved?.enableAutoUpdates).toBe(true);
+    expect(saved?.nextUpdate.getTime()).toBeGreaterThan(Date.now());
+  });
+
   it("finds every due dashboard, however many are waiting", async () => {
     await dashboards().insertMany(
       Array.from({ length: 5 }, (_, i) => dueDashboard(`dash_due_${i}`)),
