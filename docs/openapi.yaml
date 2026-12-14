@@ -25786,7 +25786,9 @@ paths:
         of every exposure dimension on it, looking back 14 days. If a refresh of
         an assignment query is already running, that run is returned instead.
         Every assignment query is checked first: if any can't be refreshed, none
-        are, and one 400 lists each problem by field.
+        are, and one 400 lists each problem by field. A refresh that then fails
+        to start is returned with status `failed` and its `error`; the others
+        still run.
       tags:
         - dimensions
       parameters:

@@ -11,6 +11,8 @@ import {
   assertDimensionWriteAllowed,
 } from "back-end/src/services/dimensions";
 import { getDimensionSlicesById } from "back-end/src/models/DimensionSlicesModel";
+import { encryptParams } from "back-end/src/services/datasource";
+import { DimensionSlicesQueryRunner } from "back-end/src/queryRunners/DimensionSlicesQueryRunner";
 import { updateExposureQuery } from "back-end/src/controllers/datasources";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { setupApp } from "./api.setup";
@@ -735,6 +737,48 @@ describe("Data Source dimension settings REST endpoints", () => {
         .db!.collection("dimensionslices")
         .countDocuments({ exposureQueryId: "eq_other" }),
     ).toBe(0);
+  });
+
+  it("returns a refresh that fails to start as failed and keeps the ones started", async () => {
+    contextFor("u_admin");
+    await mongoose.connection.db!.collection("datasources").updateOne(
+      { id: "ds_shared" },
+      {
+        $push: { "settings.queries.exposure": { ...query, id: "eq_other" } },
+      },
+    );
+    await mongoose.connection
+      .db!.collection("datasources")
+      .updateOne({ id: "ds_shared" }, { $set: { params: encryptParams({}) } });
+    // The warehouse is external: the first refresh starts, the second can't
+    const startAnalysis = jest
+      .spyOn(DimensionSlicesQueryRunner.prototype, "startAnalysis")
+      .mockImplementationOnce(async function (
+        this: DimensionSlicesQueryRunner,
+      ) {
+        return this.model;
+      })
+      .mockRejectedValueOnce(new Error("warehouse is down"));
+
+    const res = await api.post(
+      "/api/v1/data-sources/ds_shared/dimension-settings/top-values/refresh",
+      { assignmentQueryIds: ["eq_users", "eq_other"] },
+    );
+    startAnalysis.mockRestore();
+
+    expect(res.status).toBe(200);
+    expect(
+      (
+        res.body.topValuesRuns as {
+          assignmentQueryId: string;
+          status: string;
+          error: string;
+        }[]
+      ).map((r) => [r.assignmentQueryId, r.status, r.error]),
+    ).toEqual([
+      ["eq_users", "running", ""],
+      ["eq_other", "failed", "warehouse is down"],
+    ]);
   });
 
   it("warns when incremental refresh runs a pre-computed column as its own query", async () => {

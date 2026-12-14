@@ -1785,7 +1785,14 @@ export async function startDimensionValuesRun(
   context: ReqContext,
   datasource: DataSourceInterface,
   exposureQueryId: string,
-  { applyWhenFinished = false }: { applyWhenFinished?: boolean } = {},
+  {
+    applyWhenFinished = false,
+    returnFailedStart = false,
+  }: {
+    applyWhenFinished?: boolean;
+    // Return a refresh that failed to start as a failed run rather than throw
+    returnFailedStart?: boolean;
+  } = {},
 ): Promise<DimensionSlicesInterface> {
   const query = assertCanStartDimensionValuesRun(
     context,
@@ -1825,9 +1832,10 @@ export async function startDimensionValuesRun(
     });
   } catch (e) {
     // Without an error the run would read as still starting
-    await updateDimensionSlices(model, {
+    const failed = await updateDimensionSlices(model, {
       error: e.message || "Failed to start the refresh",
     });
+    if (returnFailedStart) return failed;
     throw e;
   }
   // A cancel that came in while the run was starting had no queries to stop

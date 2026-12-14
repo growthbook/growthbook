@@ -223,10 +223,13 @@ export const postTopValuesRefresh = createApiRequestHandler(
       pin: null,
     });
   }
+  // One that fails to start comes back as a failed run, so the ones already
+  // started aren't lost behind an error
   const topValuesRuns: ApiTopValuesRun[] = [];
   for (const id of queryIds) {
     const run = await startDimensionValuesRun(req.context, datasource, id, {
       applyWhenFinished,
+      returnFailedStart: true,
     });
     topValuesRuns.push(await toTopValuesRunApiInterface(req.context, run));
   }
