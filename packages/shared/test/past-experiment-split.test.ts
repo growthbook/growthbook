@@ -34,6 +34,11 @@ describe("observedSplitDiffers", () => {
     );
   });
 
+  it("flags traffic on a 0% arm", () => {
+    expect(observedSplitDiffers([1, 0], [0.95, 0.05])).toBe(true);
+    expect(observedSplitDiffers([1, 0], [1, 0])).toBe(false);
+  });
+
   it("skips rows without a matching observed split", () => {
     expect(observedSplitDiffers([0.99, 0.01], undefined)).toBe(false);
     expect(observedSplitDiffers([0.99, 0.01], [0.75])).toBe(false);
