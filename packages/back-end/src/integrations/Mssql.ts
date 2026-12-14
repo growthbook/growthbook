@@ -41,6 +41,7 @@ function getRecordsetColumns(
 export default class Mssql extends SqlIntegration {
   params!: MssqlConnectionParams;
   requiresSchema = false;
+  protected unquotedNameCharacters = "$#@";
   setParams(encryptedParams: string) {
     this.params =
       decryptDataSourceParams<MssqlConnectionParams>(encryptedParams);
