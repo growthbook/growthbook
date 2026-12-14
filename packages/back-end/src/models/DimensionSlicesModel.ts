@@ -28,7 +28,6 @@ const dimensionSlicesSchema = new mongoose.Schema({
           percent: Number,
         },
       ],
-      totalValues: Number,
     },
   ],
   error: String,

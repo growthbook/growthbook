@@ -1559,7 +1559,6 @@ function getColumnTraffic(
       value: s.name,
       share: s.percent / 100,
     })),
-    totalValues: result?.totalValues ?? null,
   };
 }
 
