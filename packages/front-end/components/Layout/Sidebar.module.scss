@@ -1,5 +1,5 @@
 .sidebar {
-  --sidebar-bg: var(--color-panel-solid);
+  --sidebar-bg: var(--slate-2);
   --sidebar-border: var(--slate-4);
   --sidebar-divider: var(--slate-5);
   --sidebar-keycap: var(--slate-4);
@@ -153,6 +153,8 @@
 }
 
 :global(.dark-theme) .sidebar {
+  // Darker than a list page's panel color, as the gray is in light mode.
+  --sidebar-bg: var(--color-background);
   --sidebar-border: var(--slate-a4);
   --sidebar-divider: var(--slate-a5);
   --sidebar-keycap: var(--slate-a4);

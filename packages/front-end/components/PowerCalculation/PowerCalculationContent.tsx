@@ -6,7 +6,7 @@ import {
   PowerCalculationResults,
   PowerCalculationSuccessResults,
 } from "shared/power";
-import { Box } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import { LinePath } from "@visx/shape";
 import { scaleLinear } from "@visx/scale";
 import { AxisBottom, AxisLeft } from "@visx/axis";
@@ -20,6 +20,7 @@ import {
   defaultStyles,
 } from "@visx/tooltip";
 import { ParentSize } from "@visx/responsive";
+import Text from "@/ui/Text";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
@@ -99,9 +100,9 @@ const AnalysisSettings = ({
           }}
         />
       )}
-      <Frame>
-        <div className="row">
-          <div className="col-7">
+      <Frame flushOnPhone>
+        <Flex wrap="wrap" align="end" gapX="6" gapY="3">
+          <Box flexGrow="1" minWidth="0" style={{ flexBasis: "320px" }}>
             <h2>Analysis Settings</h2>
             <p>
               {engineType[params.statsEngineSettings.type]}
@@ -123,9 +124,8 @@ const AnalysisSettings = ({
                 Edit
               </Link>
             </p>
-          </div>
-          <div className="vr"></div>
-          <div className="col-4 align-self-end">
+          </Box>
+          <Box>
             <div className="font-weight-bold mb-2"># of Variations</div>
             <div className="form-group d-flex mb-0 flex-row">
               <input
@@ -155,15 +155,13 @@ const AnalysisSettings = ({
                 Enter a value between {MIN_VARIATIONS} - {MAX_VARIATIONS}
               </div>
             </small>
-          </div>
-        </div>
+          </Box>
+        </Flex>
 
         {results.type === "error" ? (
-          <div className="row p-4">
-            <Callout status="error">
-              Computation failed: {results.description}
-            </Callout>
-          </div>
+          <Callout status="error" mt="4">
+            Computation failed: {results.description}
+          </Callout>
         ) : null}
       </Frame>
     </>
@@ -207,7 +205,7 @@ const SampleSizeAndRuntime = ({
   }, [params.metrics, selectedRow, sampleSizeAndRuntime, setSelectedRow]);
 
   return (
-    <Frame>
+    <Frame flushOnPhone>
       <div>
         <h2>Calculated Sample Size & Runtime</h2>
         <p>
@@ -216,9 +214,9 @@ const SampleSizeAndRuntime = ({
         </p>
       </div>
 
-      <div className="row">
-        <div className="col-7">
-          <table className="table appbox">
+      <Flex direction={{ initial: "column", md: "row" }} align="start" gap="4">
+        <Box flexGrow="1" minWidth="0" width={{ initial: "100%", md: "auto" }}>
+          <table className="table appbox mb-0">
             <thead>
               <tr>
                 <th>Metric</th>
@@ -263,8 +261,8 @@ const SampleSizeAndRuntime = ({
               })}
             </tbody>
           </table>
-        </div>
-        <div className="col-5">
+        </Box>
+        <Box width={{ initial: "100%", md: "40%" }} flexShrink="0">
           <Callout status="info">
             <h4>{selectedName}</h4>
             <p>
@@ -294,8 +292,8 @@ const SampleSizeAndRuntime = ({
               )}
             </p>
           </Callout>
-        </div>
-      </div>
+        </Box>
+      </Flex>
     </Frame>
   );
 };
@@ -334,7 +332,7 @@ const MinimumDetectableEffect = ({
   params: PowerCalculationParams;
 }) => {
   return (
-    <Frame>
+    <Frame flushOnPhone>
       <div className="w-100">
         <h2>Minimum Detectable Effect Over Time</h2>
       </div>
@@ -344,7 +342,142 @@ const MinimumDetectableEffect = ({
         targetPower={params.targetPower}
       />
 
-      <table className="table appbox">
+      {/* A column per week: scrolls sideways when narrow. */}
+      <Box style={{ overflowX: "auto" }} mb="3">
+        <table className="table appbox mb-0">
+          <thead>
+            <tr>
+              <th>Metric</th>
+              {results.weeks.map(({ users }, idx) => (
+                <th
+                  key={idx}
+                  className={clsx(
+                    results.weekThreshold === idx + 1 &&
+                      "power-analysis-cell-threshold power-analysis-overall-header-threshold",
+                  )}
+                >
+                  {(() => {
+                    const content = (
+                      <>
+                        <div className="font-weight-bold">
+                          Week{` `}
+                          {idx + 1}
+                        </div>
+                        <span className="small">
+                          {numberFormatter(users)} Users
+                        </span>
+                      </>
+                    );
+
+                    if (results.weekThreshold === idx + 1)
+                      return (
+                        <Tooltip
+                          popperClassName="text-top"
+                          body={`Week ${
+                            idx + 1
+                          } is the first week when all your metrics meet their expected effect size.`}
+                          tipPosition="top"
+                        >
+                          {content}
+                        </Tooltip>
+                      );
+
+                    return content;
+                  })()}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {Object.keys(results.weeks[0]?.metrics).map((id, pos) => (
+              <tr key={id}>
+                <td>
+                  <MetricLabel {...ensureAndReturn(params.metrics[id])} />
+                </td>
+                {results.weeks.map(({ metrics }, idx) => (
+                  <td
+                    key={`${id}-${idx}`}
+                    className={clsx(
+                      ensureAndReturn(metrics[id]).isThreshold &&
+                        "power-analysis-cell-threshold",
+                      results.weekThreshold === idx + 1 &&
+                        "power-analysis-overall-cell-threshold",
+                      Object.keys(results.weeks[0]?.metrics).length ==
+                        pos + 1 &&
+                        results.weekThreshold === idx + 1 &&
+                        "power-analysis-overall-bottom-threshold",
+                    )}
+                  >
+                    {(() => {
+                      const content = percentFormatter(
+                        ensureAndReturn(metrics[id]).effectSize,
+                        {
+                          digits: 1,
+                        },
+                      );
+
+                      if (ensureAndReturn(metrics[id]).isThreshold) {
+                        const { effectSize, name } = ensureAndReturn(
+                          params.metrics[id],
+                        );
+                        return (
+                          <Tooltip
+                            popperClassName="text-top"
+                            body={`Week ${
+                              idx + 1
+                            } is the first week where the minimum detectable effect over time dropped below your target effect size of ${percentFormatter(
+                              effectSize,
+                              { digits: 1 },
+                            )} for ${name}.`}
+                            tipPosition="top"
+                          >
+                            {content}
+                          </Tooltip>
+                        );
+                      }
+
+                      return content;
+                    })()}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Box>
+      <Box className="appbox p-3">
+        <PowerLineGraph
+          weeks={results.weeks}
+          metrics={params.metrics}
+          target={params.metrics[Object.keys(params.metrics)[0]].effectSize}
+          targetLabel={"Target Effect Size"}
+          dataType="effectSize"
+        />
+      </Box>
+    </Frame>
+  );
+};
+
+const PowerOverTime = ({
+  params,
+  results,
+}: {
+  params: PowerCalculationParams;
+  results: PowerCalculationSuccessResults;
+}) => (
+  <Frame flushOnPhone>
+    <div className="w-100">
+      <h2>Power Over Time</h2>
+    </div>
+    <WeeksThreshold
+      nWeeks={params.nWeeks}
+      weekThreshold={results.weekThreshold}
+      targetPower={params.targetPower}
+    />
+
+    {/* A column per week: scrolls sideways when narrow. */}
+    <Box style={{ overflowX: "auto" }} mb="3">
+      <table className="table appbox mb-0">
         <thead>
           <tr>
             <th>Metric</th>
@@ -409,13 +542,11 @@ const MinimumDetectableEffect = ({
                 >
                   {(() => {
                     const content = percentFormatter(
-                      ensureAndReturn(metrics[id]).effectSize,
-                      {
-                        digits: 1,
-                      },
+                      ensureAndReturn(metrics[id]).power,
                     );
 
                     if (ensureAndReturn(metrics[id]).isThreshold) {
+                      const { targetPower } = params;
                       const { effectSize, name } = ensureAndReturn(
                         params.metrics[id],
                       );
@@ -424,7 +555,9 @@ const MinimumDetectableEffect = ({
                           popperClassName="text-top"
                           body={`Week ${
                             idx + 1
-                          } is the first week where the minimum detectable effect over time dropped below your target effect size of ${percentFormatter(
+                          } is the first week with at least ${percentFormatter(
+                            targetPower,
+                          )} power to detect an effect size of ${percentFormatter(
                             effectSize,
                             { digits: 1 },
                           )} for ${name}.`}
@@ -443,135 +576,7 @@ const MinimumDetectableEffect = ({
           ))}
         </tbody>
       </table>
-      <Box className="appbox p-3">
-        <PowerLineGraph
-          weeks={results.weeks}
-          metrics={params.metrics}
-          target={params.metrics[Object.keys(params.metrics)[0]].effectSize}
-          targetLabel={"Target Effect Size"}
-          dataType="effectSize"
-        />
-      </Box>
-    </Frame>
-  );
-};
-
-const PowerOverTime = ({
-  params,
-  results,
-}: {
-  params: PowerCalculationParams;
-  results: PowerCalculationSuccessResults;
-}) => (
-  <Frame>
-    <div className="w-100">
-      <h2>Power Over Time</h2>
-    </div>
-    <WeeksThreshold
-      nWeeks={params.nWeeks}
-      weekThreshold={results.weekThreshold}
-      targetPower={params.targetPower}
-    />
-
-    <table className="table appbox">
-      <thead>
-        <tr>
-          <th>Metric</th>
-          {results.weeks.map(({ users }, idx) => (
-            <th
-              key={idx}
-              className={clsx(
-                results.weekThreshold === idx + 1 &&
-                  "power-analysis-cell-threshold power-analysis-overall-header-threshold",
-              )}
-            >
-              {(() => {
-                const content = (
-                  <>
-                    <div className="font-weight-bold">
-                      Week{` `}
-                      {idx + 1}
-                    </div>
-                    <span className="small">
-                      {numberFormatter(users)} Users
-                    </span>
-                  </>
-                );
-
-                if (results.weekThreshold === idx + 1)
-                  return (
-                    <Tooltip
-                      popperClassName="text-top"
-                      body={`Week ${
-                        idx + 1
-                      } is the first week when all your metrics meet their expected effect size.`}
-                      tipPosition="top"
-                    >
-                      {content}
-                    </Tooltip>
-                  );
-
-                return content;
-              })()}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {Object.keys(results.weeks[0]?.metrics).map((id, pos) => (
-          <tr key={id}>
-            <td>
-              <MetricLabel {...ensureAndReturn(params.metrics[id])} />
-            </td>
-            {results.weeks.map(({ metrics }, idx) => (
-              <td
-                key={`${id}-${idx}`}
-                className={clsx(
-                  ensureAndReturn(metrics[id]).isThreshold &&
-                    "power-analysis-cell-threshold",
-                  results.weekThreshold === idx + 1 &&
-                    "power-analysis-overall-cell-threshold",
-                  Object.keys(results.weeks[0]?.metrics).length == pos + 1 &&
-                    results.weekThreshold === idx + 1 &&
-                    "power-analysis-overall-bottom-threshold",
-                )}
-              >
-                {(() => {
-                  const content = percentFormatter(
-                    ensureAndReturn(metrics[id]).power,
-                  );
-
-                  if (ensureAndReturn(metrics[id]).isThreshold) {
-                    const { targetPower } = params;
-                    const { effectSize, name } = ensureAndReturn(
-                      params.metrics[id],
-                    );
-                    return (
-                      <Tooltip
-                        popperClassName="text-top"
-                        body={`Week ${
-                          idx + 1
-                        } is the first week with at least ${percentFormatter(
-                          targetPower,
-                        )} power to detect an effect size of ${percentFormatter(
-                          effectSize,
-                          { digits: 1 },
-                        )} for ${name}.`}
-                        tipPosition="top"
-                      >
-                        {content}
-                      </Tooltip>
-                    );
-                  }
-
-                  return content;
-                })()}
-              </td>
-            ))}
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    </Box>
     <Box className="appbox p-3">
       <PowerLineGraph
         weeks={results.weeks}
@@ -608,26 +613,31 @@ export default function PowerCalculationContent({
           </div>
         </div>
       </div>
-      <div className="row mb-4">
-        <div className="col">
+      {/* Narrow, the buttons wrap under the text. */}
+      <Flex
+        align="center"
+        justify="between"
+        wrap="wrap"
+        gapX="5"
+        gapY="3"
+        mb="4"
+      >
+        <Box flexGrow="1" minWidth="0" style={{ flexBasis: "320px" }}>
           Select key metrics and hypothesized effect size to determine ideal
           experiment duration.
-        </div>
-        <div className="col-auto pr-0">
+        </Box>
+        <Flex gap="3" flexShrink="0">
           <Button variant={"outline"} onClick={edit}>
             Edit
           </Button>
-        </div>
-        <div className="col-auto">
           <Button
             onClick={() => newCalculation()}
             icon={<GBHeadingArrowLeft />}
-            ml={"1"}
           >
             New Calculation
           </Button>
-        </div>
-      </div>
+        </Flex>
+      </Flex>
       <AnalysisSettings
         params={params}
         results={results}
@@ -691,7 +701,14 @@ const ResponsivePowerLineGraph = ({
   targetLabel: string;
   dataType: "power" | "effectSize";
 }) => {
-  const margin = { top: 20, right: 160, bottom: 40, left: 60 };
+  // Narrow, the legend goes under the chart rather than beside it.
+  const narrowLegend = width < 480;
+  const margin = {
+    top: 20,
+    right: narrowLegend ? 20 : 160,
+    bottom: 40,
+    left: 60,
+  };
   const legendWidth = 140;
   const legendItemHeight = 20;
   const maxLegendTextWidth = 80;
@@ -873,81 +890,116 @@ const ResponsivePowerLineGraph = ({
             />
           ))}
 
-          <rect
-            x={xMax + 20}
-            y={-2}
-            width={legendWidth}
-            height={data
-              .map(
-                (m) =>
-                  (Math.max(Math.ceil(m.name.length / 15), 1) + 1) *
-                  legendItemHeight,
-              )
-              .reduce((ps, a) => ps + a, 0)}
-            fill="var(--slate-a2)"
-            stroke="var(--slate-a6)"
-            strokeWidth={1}
-            rx={4}
-          />
-
-          <g transform={`translate(0, ${legendItemHeight / 2})`}>
-            <line
-              x1={xMax + 30}
-              x2={xMax + 50}
-              y1={0}
-              y2={0}
-              stroke="var(--slate-11)"
-              strokeWidth={1}
-              strokeDasharray="4,4"
-            />
-            <text
-              x={xMax + 60}
-              y={0}
-              fill="var(--slate-11)"
-              fontSize={11}
-              dy=".3em"
-            >
-              {targetLabel}
-            </text>
-          </g>
-
-          {data.map((metric, i) => (
-            <g
-              key={metric.id}
-              transform={`translate(0, ${(i + 1) * legendItemHeight + 5})`}
-            >
-              <line
-                x1={xMax + 30}
-                x2={xMax + 50}
-                y1={legendItemHeight / 3}
-                y2={legendItemHeight / 3}
-                stroke={colors[i % colors.length]}
-                strokeWidth={2}
+          {narrowLegend ? null : (
+            <>
+              <rect
+                x={xMax + 20}
+                y={-2}
+                width={legendWidth}
+                height={data
+                  .map(
+                    (m) =>
+                      (Math.max(Math.ceil(m.name.length / 15), 1) + 1) *
+                      legendItemHeight,
+                  )
+                  .reduce((ps, a) => ps + a, 0)}
+                fill="var(--slate-a2)"
+                stroke="var(--slate-a6)"
+                strokeWidth={1}
+                rx={4}
               />
-              <foreignObject
-                x={xMax + 60}
-                y={0}
-                width={maxLegendTextWidth}
-                height={
-                  Math.max(Math.ceil(metric.name.length / 15), 1) *
-                  legendItemHeight
-                }
-              >
-                <div
-                  style={{
-                    color: colors[i % colors.length],
-                    fontSize: "11px",
-                    lineHeight: "1.2",
-                    wordWrap: "break-word",
-                  }}
+
+              <g transform={`translate(0, ${legendItemHeight / 2})`}>
+                <line
+                  x1={xMax + 30}
+                  x2={xMax + 50}
+                  y1={0}
+                  y2={0}
+                  stroke="var(--slate-11)"
+                  strokeWidth={1}
+                  strokeDasharray="4,4"
+                />
+                <text
+                  x={xMax + 60}
+                  y={0}
+                  fill="var(--slate-11)"
+                  fontSize={11}
+                  dy=".3em"
                 >
-                  {metric.name}
-                </div>
-              </foreignObject>
-            </g>
-          ))}
+                  {targetLabel}
+                </text>
+              </g>
+
+              {data.map((metric, i) => (
+                <g
+                  key={metric.id}
+                  transform={`translate(0, ${(i + 1) * legendItemHeight + 5})`}
+                >
+                  <line
+                    x1={xMax + 30}
+                    x2={xMax + 50}
+                    y1={legendItemHeight / 3}
+                    y2={legendItemHeight / 3}
+                    stroke={colors[i % colors.length]}
+                    strokeWidth={2}
+                  />
+                  <foreignObject
+                    x={xMax + 60}
+                    y={0}
+                    width={maxLegendTextWidth}
+                    height={
+                      Math.max(Math.ceil(metric.name.length / 15), 1) *
+                      legendItemHeight
+                    }
+                  >
+                    <div
+                      style={{
+                        color: colors[i % colors.length],
+                        fontSize: "11px",
+                        lineHeight: "1.2",
+                        wordWrap: "break-word",
+                      }}
+                    >
+                      {metric.name}
+                    </div>
+                  </foreignObject>
+                </g>
+              ))}
+            </>
+          )}
         </Group>
       </svg>
+      {narrowLegend ? (
+        <Flex wrap="wrap" gapX="4" gapY="1" ml={`${margin.left}px`}>
+          <Flex align="center" gap="2">
+            <svg width={20} height={2}>
+              <line
+                x1={0}
+                x2={20}
+                y1={1}
+                y2={1}
+                stroke="var(--slate-11)"
+                strokeDasharray="4,4"
+              />
+            </svg>
+            <Text size="sm" color="text-mid">
+              {targetLabel}
+            </Text>
+          </Flex>
+          {data.map((metric, i) => (
+            <Flex key={metric.id} align="center" gap="2">
+              <Box
+                width="20px"
+                height="2px"
+                style={{ backgroundColor: colors[i % colors.length] }}
+              />
+              <span style={{ color: colors[i % colors.length] }}>
+                <Text size="sm">{metric.name}</Text>
+              </span>
+            </Flex>
+          ))}
+        </Flex>
+      ) : null}
 
       {tooltipData && (
         <VisxTooltip

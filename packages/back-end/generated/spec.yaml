@@ -2842,7 +2842,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -4502,7 +4503,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -4736,7 +4738,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -5020,7 +5023,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -5336,7 +5340,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -5418,7 +5423,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -5536,7 +5542,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -5630,7 +5637,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -5712,7 +5720,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -5796,7 +5805,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -6753,7 +6763,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -7478,7 +7489,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -7585,7 +7597,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -7673,7 +7686,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -8233,7 +8247,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -8322,7 +8337,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -8610,7 +8626,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -8688,7 +8705,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -8840,7 +8858,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -9861,7 +9880,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -10843,7 +10863,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -11090,7 +11111,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -11443,7 +11465,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -11909,7 +11932,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -12003,7 +12027,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -12123,7 +12148,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -12213,7 +12239,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -12292,7 +12319,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -12373,7 +12401,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -12985,7 +13014,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -13761,7 +13791,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -13894,7 +13925,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -13977,7 +14009,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -14659,7 +14692,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -14746,7 +14780,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -14915,7 +14950,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -15467,7 +15503,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -15636,7 +15673,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -15718,7 +15756,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -15893,7 +15932,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -16861,9 +16901,19 @@ paths:
                   items:
                     type: string
                   description: >-
-                    A list of unit dimension ids that will be calculated every
-                    update and generate timeseries data. Requires the datasource
-                    to have pipeline mode enabled.
+                    SQL dimension IDs pre-computed on every update, with
+                    timeseries data. Requires the datasource to have pipeline
+                    mode enabled. Used instead of the Data Source's pre-computed
+                    SQL dimensions while `overridePrecomputedUnitDimensions` is
+                    true. If a request leaves
+                    `overridePrecomputedUnitDimensions` out, a non-empty list
+                    sets it to true.
+                overridePrecomputedUnitDimensions:
+                  description: >-
+                    Whether `precomputedUnitDimensionIds` replaces the SQL
+                    dimensions the Data Source pre-computes for every
+                    experiment. When false, the Data Source's are used.
+                  type: boolean
                 statusUpdateSchedule:
                   type: object
                   properties:
@@ -16916,7 +16966,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -17748,14 +17799,25 @@ paths:
                   items:
                     type: string
                   description: >-
-                    A list of unit dimension ids that will be calculated every
-                    update and generate timeseries data. Requires the datasource
-                    to have pipeline mode enabled.
+                    SQL dimension IDs pre-computed on every update, with
+                    timeseries data. Requires the datasource to have pipeline
+                    mode enabled. Used instead of the Data Source's pre-computed
+                    SQL dimensions while `overridePrecomputedUnitDimensions` is
+                    true. If a request leaves
+                    `overridePrecomputedUnitDimensions` out, a non-empty list
+                    sets it to true.
+                overridePrecomputedUnitDimensions:
+                  description: >-
+                    Whether `precomputedUnitDimensionIds` replaces the SQL
+                    dimensions the Data Source pre-computes for every
+                    experiment. When false, the Data Source's are used.
+                  type: boolean
                 ignoreWarnings:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -18134,7 +18196,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -18405,7 +18468,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -18601,7 +18665,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -18728,7 +18793,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -26623,7 +26689,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -27738,7 +27805,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -27953,7 +28021,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -28186,7 +28255,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -28434,7 +28504,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -28568,7 +28639,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -28936,7 +29008,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -29059,7 +29132,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -29147,7 +29221,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -29642,7 +29717,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -29735,7 +29811,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -29991,7 +30068,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -30249,7 +30327,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -30406,7 +30485,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -30672,7 +30752,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -31223,7 +31304,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -31368,7 +31450,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -31455,7 +31538,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -31916,7 +32000,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -32067,7 +32152,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -32192,7 +32278,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -32408,7 +32495,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -32544,7 +32632,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -32709,7 +32798,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -32802,7 +32892,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -33102,7 +33193,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -33333,7 +33425,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -33498,7 +33591,8 @@ paths:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
                     response and continue. This covers experiment guards, locked
-                    dependents, and references affected by an archive. When the
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
                     organization treats schema failures as warnings, it also
                     covers schema and invariant warnings. It never bypasses a
                     rejected Custom Hook. On revision publish endpoints, it can
@@ -39584,6 +39678,15 @@ paths:
                     - warn
                 templateId:
                   type: string
+                ignoreWarnings:
+                  description: >-
+                    Set to true to create the schedule even though some of the
+                    template's guardrail or signal metrics can't be analyzed by
+                    the identifier the rule's hash attribute links to. Those
+                    metrics won't trigger a rollback or pause. Only set this
+                    when a person has explicitly asked you to. If a check blocks
+                    you, stop and ask a person instead of working around it.
+                  type: boolean
               additionalProperties: false
       responses:
         '200':
@@ -67852,6 +67955,13 @@ paths:
                             selecting a different assignment query that declares
                             several identifier types; set
                             `exposureQuery.identifierType` instead.
+                        identifierFromHashAttribute:
+                          description: >-
+                            Analyze each rule by the identifier linked to its
+                            hash attribute. The stored assignment query and
+                            identifier are used when the link is missing or
+                            unclear.
+                          type: boolean
                       required:
                         - datasourceId
                         - guardrailMetricIds
@@ -68190,6 +68300,13 @@ paths:
                             selecting a different assignment query that declares
                             several identifier types; set
                             `exposureQuery.identifierType` instead.
+                        identifierFromHashAttribute:
+                          description: >-
+                            Analyze each rule by the identifier linked to its
+                            hash attribute. The stored assignment query and
+                            identifier are used when the link is missing or
+                            unclear.
+                          type: boolean
                       required:
                         - datasourceId
                         - guardrailMetricIds
@@ -76631,6 +76748,11 @@ components:
           type: array
           items:
             type: string
+        overridePrecomputedUnitDimensions:
+          description: >-
+            Whether `precomputedUnitDimensionIds` replaces the SQL dimensions
+            the Data Source pre-computes for every experiment.
+          type: boolean
         defaultDashboardId:
           type: string
           description: ID of the default dashboard for this experiment.
@@ -77792,6 +77914,11 @@ components:
           type: array
           items:
             type: string
+        overridePrecomputedUnitDimensions:
+          description: >-
+            Whether `precomputedUnitDimensionIds` replaces the SQL dimensions
+            the Data Source pre-computes for every experiment.
+          type: boolean
         defaultDashboardId:
           type: string
           description: ID of the default dashboard for this experiment.
@@ -101610,6 +101737,12 @@ components:
                   type: string
                   description: 'Deprecated: use `exposureQuery`.'
                   deprecated: true
+                identifierFromHashAttribute:
+                  description: >-
+                    Analyze each rule by the identifier linked to its hash
+                    attribute. The stored assignment query and identifier are
+                    used when the link is missing or unclear.
+                  type: boolean
               required:
                 - datasourceId
                 - guardrailMetricIds

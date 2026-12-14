@@ -195,6 +195,7 @@ const EXPERIMENT_SECTION_KEYS: Record<
   attributionModel: "analysis",
   customMetricSlices: "analysis",
   precomputedUnitDimensionIds: "analysis",
+  overridePrecomputedUnitDimensions: "analysis",
   banditBurnInUnit: "analysis",
   banditBurnInValue: "analysis",
   banditScheduleUnit: "analysis",

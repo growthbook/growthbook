@@ -24,8 +24,7 @@ import { Flex, Box } from "@radix-ui/themes";
 import { useFeatureRevisions } from "@/hooks/useFeatureRevisions";
 import { useEnvironments } from "@/services/features";
 import { useAuth } from "@/services/auth";
-// eslint-disable-next-line no-restricted-imports
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Field from "@/components/Forms/Field";
 import {
   useFeatureRevisionDiff,
@@ -249,7 +248,7 @@ export default function RevertModal({
   const canSubmit = mode === "new" ? canCreateDraft : canAutoPublish;
 
   return (
-    <Modal
+    <ModalStandard
       trackingEventModalType=""
       open={true}
       header="Revert"
@@ -299,48 +298,49 @@ export default function RevertModal({
         defaultExpanded
       />
 
-      <Heading as="h4" size="md" mb="3">
-        Review Changes
-      </Heading>
-      <Flex align="center" gap="2" mb="3" wrap="wrap">
-        <Text weight="medium">Reverting to:</Text>
-        <Box style={{ flex: 1, minWidth: 200, maxWidth: 480 }}>
-          <RevisionDropdown
-            feature={feature}
-            revisions={publishedRevisions}
-            version={targetVersion}
-            setVersion={setTargetVersion}
-            publishedOnly={true}
-            menuPlacement="start"
-          />
+      <Flex direction="column" gap="4">
+        <Heading as="h4" size="md" mb="0">
+          Review Changes
+        </Heading>
+        <Flex align="center" gap="2" wrap="wrap">
+          <Text weight="medium">Reverting to:</Text>
+          <Box style={{ flex: 1, minWidth: 200, maxWidth: 480 }}>
+            <RevisionDropdown
+              feature={feature}
+              revisions={publishedRevisions}
+              version={targetVersion}
+              setVersion={setTargetVersion}
+              publishedOnly={true}
+              menuPlacement="start"
+            />
+          </Box>
+        </Flex>
+        <Box>
+          {isLoadingRevision ? (
+            <Text color="text-low">Loading revision…</Text>
+          ) : (
+            diffs
+              .filter((d) => d.a !== d.b)
+              .map((diff) => (
+                <ExpandableDiff key={diff.key ?? diff.title} {...diff} />
+              ))
+          )}
         </Box>
-      </Flex>
-      <div className="list-group mb-4">
-        {isLoadingRevision ? (
-          <div className="text-muted">Loading revision…</div>
-        ) : (
-          diffs
-            .filter((d) => d.a !== d.b)
-            .map((diff) => (
-              <ExpandableDiff key={diff.key ?? diff.title} {...diff} />
-            ))
+        <Field
+          label="Add a Comment (optional)"
+          textarea
+          value={comment}
+          onChange={(e) => {
+            setComment(e.target.value);
+          }}
+          containerStyle={{ marginBottom: 0 }}
+        />
+        {rampStopWarning && (
+          <Callout status="warning" size="sm">
+            {rampStopWarning}
+          </Callout>
         )}
-      </div>
-
-      <Field
-        size="legacy"
-        label="Add a Comment (optional)"
-        textarea
-        value={comment}
-        onChange={(e) => {
-          setComment(e.target.value);
-        }}
-      />
-      {rampStopWarning && (
-        <Callout status="warning" size="sm" mt="3">
-          {rampStopWarning}
-        </Callout>
-      )}
-    </Modal>
+      </Flex>
+    </ModalStandard>
   );
 }

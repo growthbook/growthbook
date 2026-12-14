@@ -26,7 +26,7 @@ export default function FeatureValidationTab({
     <div className="contents container-fluid pagecontents">
       {/* JSON / simple schema validation (not applicable to boolean flags) */}
       {feature.valueType !== "boolean" && (
-        <Frame mb="4" px="6" py="4">
+        <Frame mb="4" px={{ initial: "4", sm: "6" }} py="4">
           <JSONValidation
             feature={feature}
             mutate={mutate}
