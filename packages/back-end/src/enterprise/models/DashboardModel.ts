@@ -316,11 +316,17 @@ export class DashboardModel extends BaseClass {
 
   // Every dashboard due a refresh, a page at a time. Paged by _id because a
   // dashboard stays due until its refresh lands, so a fixed first page would
-  // keep returning the same ones and never reach the rest.
-  public static async *getDashboardsToUpdate(
+  // keep returning the same ones and never reach the rest. Capped per
+  // organization so one with a large backlog can't fill the shared job queue;
+  // the rest of its backlog follows on later passes.
+  public static async *getDashboardsToUpdate({
     pageSize = 100,
-  ): AsyncGenerator<Array<{ id: string; organization: string }>> {
+    maxPerOrganization = 100,
+  }: { pageSize?: number; maxPerOrganization?: number } = {}): AsyncGenerator<
+    Array<{ id: string; organization: string }>
+  > {
     const now = new Date();
+    const taken = new Map<string, number>();
     let after: unknown = null;
     for (;;) {
       const page = await getCollection(COLLECTION_NAME)
@@ -342,7 +348,14 @@ export class DashboardModel extends BaseClass {
         .limit(pageSize)
         .toArray();
       if (!page.length) return;
-      yield page.map(({ id, organization }) => ({ id, organization }));
+      const toQueue: Array<{ id: string; organization: string }> = [];
+      for (const { id, organization } of page) {
+        const count = taken.get(organization) ?? 0;
+        if (count >= maxPerOrganization) continue;
+        taken.set(organization, count + 1);
+        toQueue.push({ id, organization });
+      }
+      if (toQueue.length) yield toQueue;
       if (page.length < pageSize) return;
       after = page[page.length - 1]._id;
     }

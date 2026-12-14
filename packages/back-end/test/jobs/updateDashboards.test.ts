@@ -8,6 +8,7 @@ import { setupApp } from "../api/api.setup";
 const ORG_ID = "org_dashboard_auto_refresh";
 const DASH_ID = "dash_auto_refresh";
 const OWNER = "u_dashboard_owner";
+const OTHER_ORG_ID = "org_dashboard_auto_refresh_other";
 
 const org = {
   id: ORG_ID,
@@ -54,7 +55,9 @@ describe("scheduled dashboard refresh", () => {
   setupApp();
 
   beforeEach(async () => {
-    await dashboards().deleteMany({ organization: ORG_ID });
+    await dashboards().deleteMany({
+      organization: { $in: [ORG_ID, OTHER_ORG_ID] },
+    });
     await users().deleteMany({ id: OWNER });
     await users().insertOne({ id: OWNER, email: "owner@test.com", name: "" });
   });
@@ -102,12 +105,36 @@ describe("scheduled dashboard refresh", () => {
     );
 
     const found: string[] = [];
-    for await (const page of DashboardModel.getDashboardsToUpdate(2)) {
+    for await (const page of DashboardModel.getDashboardsToUpdate({
+      pageSize: 2,
+    })) {
       found.push(...page.map((d) => d.id));
     }
 
     expect(found.sort()).toEqual(
       Array.from({ length: 5 }, (_, i) => `dash_due_${i}`),
     );
+  });
+
+  it("queues no more than the cap for one organization in a pass", async () => {
+    await dashboards().insertMany([
+      ...Array.from({ length: 5 }, (_, i) => dueDashboard(`dash_due_${i}`)),
+      dueDashboard("dash_other_org", { organization: OTHER_ORG_ID }),
+    ]);
+
+    const found: string[] = [];
+    for await (const page of DashboardModel.getDashboardsToUpdate({
+      pageSize: 2,
+      maxPerOrganization: 3,
+    })) {
+      found.push(...page.map((d) => d.id));
+    }
+
+    expect(found.sort()).toEqual([
+      "dash_due_0",
+      "dash_due_1",
+      "dash_due_2",
+      "dash_other_org",
+    ]);
   });
 });
