@@ -21,6 +21,7 @@ export function ExplorerFilterRow({
   index,
   localFilters,
   columnSource,
+  autoFocus,
   onUpdate,
   onDelete,
 }: {
@@ -28,6 +29,7 @@ export function ExplorerFilterRow({
   index: number;
   localFilters: ExplorerRowFilter[];
   columnSource: FilterColumnSource;
+  autoFocus: boolean;
   onUpdate: (
     updates: Partial<ExplorerRowFilter>,
     shouldCommit?: boolean,
@@ -56,8 +58,6 @@ export function ExplorerFilterRow({
     const colName = colOption?.label || filter.column;
     return `${colName} ${filter.operator} ${filter.values?.join(", ") || ""}`;
   };
-
-  const autoFocus = index === localFilters.length - 1;
 
   return (
     <Flex
