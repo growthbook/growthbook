@@ -222,7 +222,7 @@ describe("SQL dimension write rules", () => {
 
     await expect(
       assertDimensionWriteAllowed(context, datasource, fields({ id: "dim_4" })),
-    ).rejects.toThrow("A maximum of 3 dimensions");
+    ).rejects.toThrow("A maximum of 3 SQL dimensions");
     // Another identifier type has its own budget, and the three can be edited
     await expect(
       assertDimensionWriteAllowed(
@@ -721,6 +721,26 @@ describe("Data Source dimension settings REST endpoints", () => {
       device: false,
       browser: true,
     });
+  });
+
+  it("refuses a dimension listed more than once", async () => {
+    contextFor("u_admin");
+
+    const res = await api.post(settingsPath, {
+      dimensions: [
+        { type: "exposure", column: "country", precompute: true },
+        { type: "exposure", column: "country", precompute: false },
+      ],
+    });
+
+    expect(res.status).toBe(400);
+    expect(res.body.details.errors).toEqual([
+      {
+        path: "dimensions[1].column",
+        message: expect.stringContaining("country is listed more than once"),
+      },
+    ]);
+    expect((await storedSettings())?.exposureDimensionSettings).toBeUndefined();
   });
 
   it("rejects an exposure dimension's key sent as a SQL dimension", async () => {

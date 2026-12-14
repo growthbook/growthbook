@@ -335,7 +335,6 @@ describe("applyDimensionConfigChanges", () => {
     const { settings, changes } = applyDimensionConfigChanges(current, [
       { dimension: "exp:on", precompute: false },
       { dimension: "exp:off", precompute: true },
-      { dimension: "exp:off", precompute: true },
     ]);
 
     expect(current).toEqual(before);

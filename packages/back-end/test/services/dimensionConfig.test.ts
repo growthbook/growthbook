@@ -173,7 +173,7 @@ describe("saveDimensionConfig", () => {
         { dimension: "c", precompute: true },
         { dimension: "d", precompute: true },
       ]),
-    ).rejects.toThrow("A maximum of 3 dimensions");
+    ).rejects.toThrow("A maximum of 3 SQL dimensions");
 
     const { datasource, precomputed } = await stored();
     expect(datasource?.exposureDimensionSettings).toBeUndefined();

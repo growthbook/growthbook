@@ -461,7 +461,7 @@ export async function assertDimensionWriteAllowed(
   // Pipeline runs each one as a breakdown after the Overall Results update.
   if (!datasourceHasWritablePipeline({ context, datasource })) {
     throw new Error(
-      "Pre-computing a dimension requires a Data Source with Pipeline Mode enabled",
+      "Pre-computing a SQL dimension requires a Data Source with Pipeline Mode enabled",
     );
   }
   const precomputed = (
@@ -475,7 +475,7 @@ export async function assertDimensionWriteAllowed(
   );
   if (precomputed.length >= MAX_PRECOMPUTED_UNIT_DIMENSIONS) {
     throw new Error(
-      `A maximum of ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} dimensions per identifier type can be pre-computed`,
+      `A maximum of ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} SQL dimensions per identifier type can be pre-computed`,
     );
   }
 }
@@ -1094,10 +1094,23 @@ export type DimensionConfigPlan = DimensionChangeChecks & {
 export async function planDimensionConfig(
   context: ReqContext,
   datasource: DataSourceInterface,
-  dimensionSettings: DimensionConfigSetting[],
+  requested: DimensionConfigSetting[],
 ): Promise<DimensionConfigPlan> {
   const problems: DimensionChangeProblem[] = [];
   let forbidden = false;
+  const seen = new Set<string>();
+  const dimensionSettings = requested.filter(({ dimension }) => {
+    if (!seen.has(dimension)) {
+      seen.add(dimension);
+      return true;
+    }
+    const parsed = parseDimensionId(dimension);
+    problems.push({
+      key: dimension,
+      message: `${parsed.kind === "experiment" ? parsed.column : dimension} is listed more than once. List each dimension once, with all of its changes.`,
+    });
+    return false;
+  });
   const isExposureDimension = (s: DimensionConfigSetting) =>
     parseDimensionId(s.dimension).kind === "experiment";
   const sqlSettings = new Map(
@@ -1156,7 +1169,7 @@ export async function planDimensionConfig(
       problems.push({
         key: dimension.id,
         message:
-          "Pre-computing a dimension requires a Data Source with Pipeline Mode enabled",
+          "Pre-computing a SQL dimension requires a Data Source with Pipeline Mode enabled",
       }),
     );
   } else {
@@ -1182,7 +1195,7 @@ export async function planDimensionConfig(
       .forEach(({ dimension }) =>
         problems.push({
           key: dimension.id,
-          message: `A maximum of ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} dimensions per identifier type can be pre-computed`,
+          message: `A maximum of ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} SQL dimensions per identifier type can be pre-computed`,
         }),
       );
   }
@@ -1444,7 +1457,7 @@ function setDimensionValues(
 function getColumnFromKey(dimension: string): string {
   const parsed = parseDimensionId(dimension);
   if (parsed.kind !== "experiment" || parsed.precomputed) {
-    throw new BadRequestError(`Unknown dimension: ${dimension}`);
+    throw new BadRequestError(`Unknown exposure dimension: ${dimension}`);
   }
   return parsed.column;
 }

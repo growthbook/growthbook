@@ -420,46 +420,40 @@ export function applyDimensionConfigChanges(
   );
   const changes: DimensionConfigChange[] = [];
 
-  new Map(columnSettings.map((s) => [s.dimension, s.precompute])).forEach(
-    (precompute, dimension) => {
-      if (!keys.has(dimension)) {
-        throw new Error(`Unknown dimension: ${dimension}`);
-      }
-      const index = stored.findIndex((s) => s.dimension === dimension);
-      // An off flag with nothing stored is still saved, so the column's first
-      // values don't turn it on
-      if (flags.has(dimension) === precompute && (precompute || index !== -1)) {
-        return;
-      }
-      if (index === -1) stored.push({ dimension, precompute });
-      else stored[index] = { dimension, precompute };
+  for (const { dimension, precompute } of columnSettings) {
+    if (!keys.has(dimension)) {
+      throw new Error(`Unknown dimension: ${dimension}`);
+    }
+    const index = stored.findIndex((s) => s.dimension === dimension);
+    // An off flag with nothing stored is still saved, so the column's first
+    // values don't turn it on
+    if (flags.has(dimension) === precompute && (precompute || index !== -1)) {
+      continue;
+    }
+    if (index === -1) stored.push({ dimension, precompute });
+    else stored[index] = { dimension, precompute };
 
-      const column = dimension.slice(EXPERIMENT_DIMENSION_KEY_PREFIX.length);
-      const postStratificationExposureQueryIds = exposureQueries.flatMap(
-        (q) => {
-          const list = q.postStratificationDimensions ?? [];
-          if (!precompute) {
-            if (!list.includes(dimension)) return [];
-            q.postStratificationDimensions = list.filter(
-              (d) => d !== dimension,
-            );
-            return [q.id];
-          }
-          // Pre-computed columns are still post-stratified until they can be
-          // chosen apart, so the list follows the flag.
-          if (list.includes(dimension) || !getColumnsWithValues(q).has(column))
-            return [];
-          q.postStratificationDimensions = [...list, dimension];
-          return [q.id];
-        },
-      );
-      changes.push({
-        dimension,
-        precompute,
-        postStratificationExposureQueryIds,
-      });
-    },
-  );
+    const column = dimension.slice(EXPERIMENT_DIMENSION_KEY_PREFIX.length);
+    const postStratificationExposureQueryIds = exposureQueries.flatMap((q) => {
+      const list = q.postStratificationDimensions ?? [];
+      if (!precompute) {
+        if (!list.includes(dimension)) return [];
+        q.postStratificationDimensions = list.filter((d) => d !== dimension);
+        return [q.id];
+      }
+      // Pre-computed columns are still post-stratified until they can be
+      // chosen apart, so the list follows the flag.
+      if (list.includes(dimension) || !getColumnsWithValues(q).has(column))
+        return [];
+      q.postStratificationDimensions = [...list, dimension];
+      return [q.id];
+    });
+    changes.push({
+      dimension,
+      precompute,
+      postStratificationExposureQueryIds,
+    });
+  }
 
   settings.exposureDimensionSettings = stored;
   settings.exposureDimensionSettingsConfirmed = true;

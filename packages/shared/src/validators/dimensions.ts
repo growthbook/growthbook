@@ -399,7 +399,7 @@ const apiDimensionSettingsSqlValidator = z
     precompute: z
       .boolean()
       .describe(
-        "Whether every experiment on the Data Source gets this dimension's breakdown with each results update. Requires a Data Source with Pipeline Mode, and at most 3 dimensions per identifier type can be pre-computed.",
+        "Whether every experiment on the Data Source gets this dimension's breakdown with each results update. Requires a Data Source with Pipeline Mode, and at most 3 SQL dimensions per identifier type can be pre-computed.",
       ),
   })
   .strict();

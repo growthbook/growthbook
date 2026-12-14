@@ -92,27 +92,33 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
   const keyOf = (d: (typeof dimensions)[number]) =>
     d.type === "exposure" ? getExperimentDimensionKey(d.column) : d.dimensionId;
 
-  // Planning tells the two types apart by key, so an exposure dimension's key
-  // sent as a SQL dimension would be saved as the exposure dimension
-  const mistyped = new Map<DimensionChangeProblem, string>();
+  // Entries refused before planning, which then never sees them. Planning
+  // tells the two types apart by key, so an exposure dimension's key sent as
+  // a SQL dimension would otherwise be saved as the exposure dimension.
+  const requestProblems = new Map<DimensionChangeProblem, string>();
+  const refused = new Set<number>();
+  const seen = new Set<string>();
   dimensions.forEach((d, i) => {
+    const name = d.type === "exposure" ? d.column : d.dimensionId;
+    const field = d.type === "exposure" ? "column" : "dimensionId";
+    let message: string | null = null;
     if (
       d.type === "sql" &&
       parseDimensionId(d.dimensionId).kind === "experiment"
     ) {
-      mistyped.set(
-        {
-          key: d.dimensionId,
-          message: `Unknown SQL dimension: ${d.dimensionId}`,
-        },
-        `dimensions[${i}].dimensionId`,
-      );
+      message = `Unknown SQL dimension: ${name}`;
+    } else if (seen.has(keyOf(d))) {
+      message = `${name} is listed more than once. List each dimension once, with all of its changes.`;
     }
+    seen.add(keyOf(d));
+    if (message === null) return;
+    refused.add(i);
+    requestProblems.set(
+      { key: keyOf(d), message },
+      `dimensions[${i}].${field}`,
+    );
   });
-  const mistypedPaths = new Set(mistyped.values());
-  const settable = [...dimensions.entries()].filter(
-    ([i]) => !mistypedPaths.has(`dimensions[${i}].dimensionId`),
-  );
+  const settable = [...dimensions.entries()].filter(([i]) => !refused.has(i));
 
   // Problems come back by key and values update, and are reported by field
   const indexByKey = new Map(settable.map(([i, d]) => [keyOf(d), i]));
@@ -127,7 +133,7 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
   const queryIds = new Set(
     (datasource.settings.queries?.exposure ?? []).map((q) => q.id),
   );
-  for (const [i, c] of dimensions.entries()) {
+  for (const [i, c] of settable) {
     if (c.type !== "exposure") continue;
     for (const [j, q] of (c.assignmentQueries ?? []).entries()) {
       const target = {
@@ -159,10 +165,10 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
     precompute,
     values,
   });
-  plan.problems.push(...mistyped.keys());
+  plan.problems.push(...requestProblems.keys());
   assertNoDimensionProblems(req.context, plan, (p) => {
-    const mistypedPath = mistyped.get(p);
-    if (mistypedPath) return mistypedPath;
+    const requestPath = requestProblems.get(p);
+    if (requestPath) return requestPath;
     if (p.index !== undefined) return valuesPaths[p.index];
     const i = indexByKey.get(p.key) ?? 0;
     const field = p.unknown
