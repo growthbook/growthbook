@@ -14,6 +14,7 @@ import {
 } from "shared/validators";
 import { QueryInterface } from "shared/types/query";
 import { useAuth } from "@/services/auth";
+import { useUser } from "@/services/UserContext";
 import { useExploreData } from "@/enterprise/components/ProductAnalytics/useExploreData";
 import useExplorationRunner, {
   ExplorationPoll,
@@ -91,6 +92,8 @@ const finishedResults = new Map<string, TileResult>();
 
 export function useTileResult(request: TileRequest) {
   const { apiCall } = useAuth();
+  const { settings } = useUser();
+  const retentionOn = !!settings?.productAnalyticsResultRetentionEnabled;
   const { fetchData, fetchExplorationById } = useExploreData();
   const { begin } = useExplorationRunner();
 
@@ -109,6 +112,7 @@ export function useTileResult(request: TileRequest) {
     fetchData,
     fetchExplorationById,
     begin,
+    retentionOn,
   });
   // A layout effect runs before the load effect below and any click
   useLayoutEffect(() => {
@@ -119,6 +123,7 @@ export function useTileResult(request: TileRequest) {
       fetchData,
       fetchExplorationById,
       begin,
+      retentionOn,
     };
   });
 
@@ -237,7 +242,8 @@ export function useTileResult(request: TileRequest) {
   );
 
   useEffect(() => {
-    const { request, apiCall, fetchExplorationById } = latest.current;
+    const { request, apiCall, fetchExplorationById, retentionOn } =
+      latest.current;
     const readCached = (config: ExplorationConfig) =>
       apiCall<{
         exploration: ProductAnalyticsExploration | null;
@@ -260,11 +266,13 @@ export function useTileResult(request: TileRequest) {
           fetchExplorationById(stored),
           storedComparison ? fetchExplorationById(storedComparison) : null,
         ]);
-        // A stored result past retention is gone: show the miss, not an error
+        // A missing stored result shows the miss, so the block can be updated.
+        // It stays missing after an org turns retention off, but only an org
+        // with retention on is told that's why.
         return {
           primary: primary.notFound ? noResult : primary,
           comparison: comparison?.notFound ? null : comparison,
-          expired: primary.notFound,
+          expired: primary.notFound && retentionOn,
         };
       };
       if (!request.readCache || !config) return loadStored();

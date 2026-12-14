@@ -22,7 +22,7 @@ import type {
   ProductAnalyticsExploration,
 } from "shared/validators";
 import useApi from "@/hooks/useApi";
-import { useIsExpiredResultError } from "@/enterprise/components/ProductAnalytics/useIsExpiredResultError";
+import { isNotFoundError } from "@/services/apiCallError";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import Callout from "@/ui/Callout";
 import { ExplorerProvider } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
@@ -64,7 +64,6 @@ export default function ProductAnalyticsExplorerSettings({
   sqlExploreConfigOnly,
   dashboardHeaderLeadingContent,
 }: Props) {
-  const isExpiredResultError = useIsExpiredResultError();
   const { data, error } = useApi<{
     status: number;
     exploration: ProductAnalyticsExploration;
@@ -116,7 +115,7 @@ export default function ProductAnalyticsExplorerSettings({
   }
 
   // A result past retention is deleted; the block's own config still applies
-  if (block.explorerAnalysisId && error && !isExpiredResultError(error)) {
+  if (block.explorerAnalysisId && error && !isNotFoundError(error)) {
     return (
       <Callout status="error">
         Failed to load explorer analysis: {error.message}
