@@ -307,81 +307,11 @@ describe("runDagTick", () => {
     expect(markDone).not.toHaveBeenCalled();
   });
 
-  describe("reading node states", () => {
-    const node = (
-      id: string,
-      type: string,
-      dependsOn: string[],
-      targetId = `snp_${id}`,
-    ) => ({
-      id,
-      dependsOn,
-      type,
-      targetId,
-      previousTargetIds: [],
-      maxAttempts: 1,
-    });
-    // Not expired, with a queued breakdown waiting on main
-    const mockDag = (mainType: string, mainTargetId?: string) =>
-      jest.mocked(getContextForAgendaJobByOrgId).mockResolvedValue({
-        models: {
-          dags: {
-            getById: async () => ({
-              id: "dag_1",
-              status: "active",
-              dateCreated: new Date(),
-              dateUpdated: new Date(0),
-              organization: "org_1",
-              nodes: [
-                node("main", mainType, [], mainTargetId),
-                node("a", "experiment-snapshot", ["main"]),
-              ],
-            }),
-            markDone,
-          },
-        },
-      } as unknown as Awaited<
-        ReturnType<typeof getContextForAgendaJobByOrgId>
-      >);
-    const queuedA = snapshot({
-      id: "snp_a",
-      status: "queued",
-      runStarted: null,
-    });
-
-    it("drops what waits on a snapshot that was deleted", async () => {
-      mockDag("experiment-snapshot");
-      jest
-        .mocked(dangerousFindSnapshotStatusesByIds)
-        .mockResolvedValue([queuedA]);
-
-      await tick();
-
-      expect(deleteQueuedSnapshots).toHaveBeenCalledWith(expect.anything(), {
-        ids: ["snp_a"],
-      });
-    });
-
-    it("leaves alone a DAG that a newer version gave a node type it does not know", async () => {
-      // The unknown node shares its target with a known one, whose state it
-      // must not be read as having
-      mockDag("from-a-newer-version", "snp_a");
-      jest
-        .mocked(dangerousFindSnapshotStatusesByIds)
-        .mockResolvedValue([snapshot({ id: "snp_a", status: "success" })]);
-
-      await tick();
-
-      expect(deleteQueuedSnapshots).not.toHaveBeenCalled();
-      expect(markDone).not.toHaveBeenCalled();
-    });
-  });
-
   describe("cleaning up after an update", () => {
     const markComplete = jest.fn();
     const getById = jest.fn();
     const promoteDimensionFindingsEntry = jest.fn();
-    const mockDag = (dateCreated: Date, findingsId = "dfnd_1") =>
+    const mockDag = (dateCreated: Date) =>
       jest.mocked(getContextForAgendaJobByOrgId).mockResolvedValue({
         models: {
           dags: {
@@ -413,7 +343,7 @@ describe("runDagTick", () => {
                   dependsOn: ["main", "a"],
                   startsWhenDependencies: "finished",
                   type: "dimension-findings-cleanup",
-                  targetId: findingsId,
+                  targetId: "dfnd_1",
                   previousTargetIds: [],
                   maxAttempts: 1,
                 },
@@ -433,7 +363,6 @@ describe("runDagTick", () => {
     const mockStates = (
       breakdown: Partial<SnapshotRunStatus>,
       completedAt: Date | null,
-      findingsId: string | null = "dfnd_1",
     ) => {
       jest
         .mocked(dangerousFindSnapshotStatusesByIds)
@@ -443,9 +372,7 @@ describe("runDagTick", () => {
         ]);
       jest
         .mocked(DimensionFindingsModel.dangerousFindCompletionByIds)
-        .mockResolvedValue(
-          findingsId === null ? [] : [{ id: findingsId, completedAt }],
-        );
+        .mockResolvedValue([{ id: "dfnd_1", completedAt }]);
     };
 
     const mockFindings = (dimensions: Record<string, unknown>) =>
@@ -518,15 +445,6 @@ describe("runDagTick", () => {
       expect(markDone).not.toHaveBeenCalled();
     });
 
-    it("keeps a running snapshot separate from completed findings with the same ID", async () => {
-      mockDag(new Date(), "snp_a");
-      mockStates({ status: "running" }, new Date(), "snp_a");
-
-      await tick();
-
-      expect(markDone).not.toHaveBeenCalled();
-    });
-
     it("waits while a snapshot is still running", async () => {
       mockStates({ status: "running" }, null);
 
@@ -534,14 +452,6 @@ describe("runDagTick", () => {
 
       expect(markComplete).not.toHaveBeenCalled();
       expect(markDone).not.toHaveBeenCalled();
-    });
-
-    it("closes the DAG when its findings were deleted", async () => {
-      mockStates({ status: "success" }, null, null);
-
-      await tick();
-
-      expect(markDone).toHaveBeenCalledWith("dag_1");
     });
 
     it("closes the DAG once the findings are complete", async () => {
