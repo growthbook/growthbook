@@ -128,20 +128,16 @@ export const getConnectionStringWithDeprecatedKeysMigrated = (
     const dropped: string[] = [];
     const [originalUrl, queryString] = uri.split("?");
 
-    // Driver 4 used the first of a repeated option; newer drivers reject repeats
-    const seen = new Set<string>();
-    const searchParams = new URLSearchParams(
-      [...new URLSearchParams(queryString)].filter(([key]) => {
-        const lower = key.toLowerCase();
-        if (lower === "readpreferencetags") return true;
-        if (seen.has(lower)) {
-          dropped.push(`${key} (repeated)`);
-          return false;
-        }
-        seen.add(lower);
-        return true;
-      }),
-    );
+    // Driver 4 used the first of a repeated option, or merged compressors; newer drivers reject repeats
+    const params: [string, string][] = [];
+    for (const [key, value] of new URLSearchParams(queryString)) {
+      const lower = key.toLowerCase();
+      const first = params.find(([k]) => k.toLowerCase() === lower);
+      if (!first || lower === "readpreferencetags") params.push([key, value]);
+      else if (lower === "compressors") first[1] += "," + value;
+      else dropped.push(`${key} (repeated)`);
+    }
+    const searchParams = new URLSearchParams(params);
     // The key as written in the URI, matched case-insensitively like the driver does
     const keyOf = (name: string) =>
       [...searchParams.keys()].find(
@@ -222,6 +218,35 @@ export const getConnectionStringWithDeprecatedKeysMigrated = (
       searchParams.set(newKey, value);
     });
 
+    // The driver refuses MONGODB-AWS keys in the URI but takes them from a credential provider
+    let awsCredentials: ResultDeprecatedKeysMigration["awsCredentials"];
+    let baseUrl = originalUrl;
+    const userinfo = /^([^:]+:\/\/)([^/]*)@/.exec(originalUrl);
+    if (get("authMechanism")?.toUpperCase() === "MONGODB-AWS" && userinfo) {
+      const colon = userinfo[2].indexOf(":");
+      const props = (get("authMechanismProperties") ?? "")
+        .split(",")
+        .filter(Boolean);
+      const token = props.find((p) => p.startsWith("AWS_SESSION_TOKEN:"));
+      awsCredentials = {
+        accessKeyId: decodeURIComponent(
+          colon < 0 ? userinfo[2] : userinfo[2].slice(0, colon),
+        ),
+        secretAccessKey: decodeURIComponent(
+          colon < 0 ? "" : userinfo[2].slice(colon + 1),
+        ),
+        ...(token && {
+          sessionToken: token.slice("AWS_SESSION_TOKEN:".length),
+        }),
+      };
+      remapped.push("AWS credentials");
+      baseUrl = userinfo[1] + originalUrl.slice(userinfo[0].length);
+      const rest = props.filter((p) => p !== token);
+      remove("authMechanismProperties");
+      if (rest.length)
+        searchParams.set("authMechanismProperties", rest.join(","));
+    }
+
     // Validation
     const unsupported: string[] = [];
     unsupportedKeys.forEach((oldKey) => {
@@ -231,7 +256,7 @@ export const getConnectionStringWithDeprecatedKeysMigrated = (
     });
 
     const modifiedParams = searchParams.toString();
-    let modifiedUrl = originalUrl;
+    let modifiedUrl = baseUrl;
     if (modifiedParams) {
       modifiedUrl += "?" + modifiedParams;
     }
@@ -242,6 +267,7 @@ export const getConnectionStringWithDeprecatedKeysMigrated = (
       remapped,
       dropped,
       tlsFiles,
+      awsCredentials,
       unsupported,
     };
   } catch (e) {
@@ -284,6 +310,15 @@ type ResultDeprecatedKeysMigration = {
    * Separate client cert and key files, to pass as the driver's cert/key connect options
    */
   tlsFiles?: { cert: string; key: string; passphrase?: string };
+
+  /**
+   * MONGODB-AWS keys taken out of the URI, for a credential provider
+   */
+  awsCredentials?: {
+    accessKeyId: string;
+    secretAccessKey: string;
+    sessionToken?: string;
+  };
 
   /**
    * Old keys that do not have a suitable equivalent and/or require manual remapping.

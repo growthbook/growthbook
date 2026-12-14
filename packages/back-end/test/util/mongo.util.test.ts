@@ -266,14 +266,38 @@ describe("mongo utils", () => {
 
       it("keeps the first of a repeated option, as driver 4 did, and drops promiseLibrary", () => {
         const { url, dropped } = getConnectionStringWithDeprecatedKeysMigrated(
-          `${base}&w=1&W=majority&readPreference=secondary&readPreferenceTags=dc:ny&readPreferenceTags=dc:sf&promiseLibrary=bluebird`,
+          `${base}&w=1&W=majority&compressors=zlib&compressors=snappy&readPreference=secondary&readPreferenceTags=dc:ny&readPreferenceTags=dc:sf&promiseLibrary=bluebird`,
         );
 
         expect(url).toEqual(
-          `${base}&w=1&readPreference=secondary&readPreferenceTags=dc%3Any&readPreferenceTags=dc%3Asf`,
+          `${base}&w=1&compressors=zlib%2Csnappy&readPreference=secondary&readPreferenceTags=dc%3Any&readPreferenceTags=dc%3Asf`,
         );
         expect(dropped).toEqual(["W (repeated)", "promiseLibrary"]);
         expectDriverAccepts(url);
+      });
+
+      it("moves MONGODB-AWS keys out of the URI for a credential provider", () => {
+        const { url, awsCredentials } =
+          getConnectionStringWithDeprecatedKeysMigrated(
+            "mongodb://AKID:se%2Fcret@h1:27017/growthbook?authMechanism=MONGODB-AWS&authMechanismProperties=AWS_SESSION_TOKEN:tok",
+          );
+
+        expect(url).toEqual(
+          "mongodb://h1:27017/growthbook?authMechanism=MONGODB-AWS",
+        );
+        expect(awsCredentials).toEqual({
+          accessKeyId: "AKID",
+          secretAccessKey: "se/cret",
+          sessionToken: "tok",
+        });
+        expect(
+          () =>
+            new MongoClient(url, {
+              authMechanismProperties: {
+                AWS_CREDENTIAL_PROVIDER: async () => awsCredentials!,
+              },
+            }),
+        ).not.toThrow();
       });
 
       it("removes no-op options the driver now rejects", () => {

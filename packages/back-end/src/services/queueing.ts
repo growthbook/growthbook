@@ -8,13 +8,18 @@ import { runAsRequestSource } from "./growthbook";
 
 export const AGENDA_COLLECTION = "agendaJobs";
 
-let agendaInstance: Agenda;
+let agendaInstance: Agenda | undefined;
 let agendaConnection: Promise<void> | null = null;
 
 // Rejects when agenda can't connect, e.g. no permission to build its job index.
 export async function agendaConnected(): Promise<void> {
   getAgendaInstance();
   await agendaConnection;
+}
+
+// Shutdown can come before MongoDB connects, when no instance can be built yet.
+export async function stopAgenda(): Promise<void> {
+  await agendaInstance?.stop();
 }
 
 // What a job logs, the system did.
