@@ -233,7 +233,9 @@ function trailingSemicolonIndex(
       i++;
     } else if (/\s/.test(ch)) {
       i++;
-    } else if (ch === "-" && sql[i + 1] === "-") {
+    } else if (
+      rules ? lineCommentLength(sql, i, rules) : sql.startsWith("--", i)
+    ) {
       i += 2;
       while (i < sql.length && sql[i] !== "\n" && sql[i] !== "\r") i++;
     } else if (ch === "/" && sql[i + 1] === "*" && !noMoreBlockCommentEnds) {
@@ -325,9 +327,39 @@ export function isReadOnlySQL(sql: string) {
 }
 
 const MAX_AGENT_SQL_LENGTH = 100_000;
+// For SQL a person wrote, which may hold a long pasted list
+export const MAX_USER_SQL_LENGTH = 1_000_000;
 
 const DML_DDL_DENY_LIST =
-  /\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|TRUNCATE|MERGE|GRANT|REVOKE|CALL|EXEC|EXECUTE)\b/i;
+  /\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|TRUNCATE|MERGE|GRANT|REVOKE|CALL|EXEC|EXECUTE)\b/gi;
+
+// `INSERT(`, `TRUNCATE(`, `MERGE(` and `DELETE(` call a function (MySQL,
+// Snowflake, Trino, BigQuery, hstore) and `MERGE JOIN` is a T-SQL hint. No
+// statement form looks like either.
+const KEYWORD_AS_FUNCTION_OR_HINT =
+  /^(?:(?:INSERT|TRUNCATE|MERGE|DELETE)\s*\(|MERGE\s+(?:JOIN|UNION)\b)/i;
+
+// `SHOW CREATE TABLE t` prints a definition
+const SHOW_CREATE = /^\s*SHOW\s+CREATE$/i;
+
+// Whether the word at `sql[at]` names a field: it follows `name.` or a quoted
+// name's `.` (`p.update`), or a `:` path (`payload:update`). A number's dot
+// doesn't count (`1.DELETE`), and in T-SQL neither does `:`, which ends a
+// label there.
+function isFieldName(sql: string, at: number, rules: SqlStringRules): boolean {
+  const owner = sql[at - 2];
+  if (owner === undefined) return false;
+  if (sql[at - 1] === ":") {
+    return !rules.bracketIdentifiers && /[\w$\]"`)]/.test(owner);
+  }
+  if (sql[at - 1] !== ".") return false;
+  if (owner === "]" || owner === '"' || owner === "`") return true;
+  let start = at - 2;
+  while (start >= 0 && /[\w$]/.test(sql[start])) start--;
+  return (
+    start < at - 2 && /[A-Za-z_]/.test(sql[start + 1]) && sql[start] !== "@"
+  );
+}
 
 // `$$` or `$tag$`, not preceded by an identifier character (`a$b$` is a name).
 // Postgres counts every non-ASCII character as an identifier character.
@@ -347,16 +379,28 @@ const DENIED_FUNCTIONS = new RegExp(
       "lo_\\w+|lowrite|loread|dblink\\w*|query_to_xml\\w*|cursor_to_xml\\w*",
       "set_config|setval|nextval|pg_notify|pg_logical_emit_message",
       "pg_terminate_backend|pg_cancel_backend|pg_reload_conf",
+      "pg_sleep\\w*|pg_advisory_\\w+|pg_try_advisory_\\w+|pg_stat_reset\\w*",
+      "pg_logical_slot_\\w+|pg_create_\\w+|pg_drop_replication_slot",
+      "pg_replication_\\w+|pg_switch_wal|pg_switch_xlog|pg_promote",
+      "pg_rotate_logfile|pg_wal_replay_\\w+|pg_backup_\\w+|pg_start_backup",
+      "pg_stop_backup",
       // MySQL
-      "LOAD_FILE",
+      "LOAD_FILE|sleep|sleepEachRow|benchmark|get_lock|sys_exec|sys_eval",
       // ClickHouse table functions
       "url|urlCluster|s3|s3Cluster|s3Queue|gcs|azureBlobStorage\\w*|hdfs|hdfsCluster",
-      "file|fileCluster|remote|remoteSecure|cluster|clusterAllReplicas",
+      "file|fileCluster|remote|remoteSecure",
       "mysql|postgresql|mongodb|redis|sqlite|jdbc|odbc|executable\\w*",
       "oss|cosn|kafka|rabbitmq|nats",
       "deltaLake\\w*|iceberg\\w*|hudi\\w*|paimon\\w*|hive|arrowFlight|ytsaurus",
       // SQL Server
-      "OPENROWSET|OPENQUERY|OPENDATASOURCE",
+      "OPENROWSET|OPENQUERY|OPENDATASOURCE|fn_get_audit_file|fn_dblog",
+      "fn_xe_file_target_read_file|fn_trace_gettable|fn_dump_dblog",
+      // Snowflake system functions that change something or wait
+      "SYSTEM\\$(?:WAIT|CANCEL|ABORT|GENERATE|SET|UNSET|ENABLE|DISABLE|TASK" +
+        "|USER_TASK|PIPE_FORCE|SEND|GLOBAL_ACCOUNT_SET|MIGRATE|START|STOP" +
+        "|TRIGGER|REVOKE|AUTHORIZE|DEPROVISION|PROVISION|COMMIT|FINISH" +
+        "|INITIATE|BLOCK|UNBLOCK|DROP|ADD|REMOVE|REGISTER|LINK|UNLINK" +
+        "|CONVERT|CREATE|DELETE|PURGE|RESUME|SUSPEND)\\w*",
       // BigQuery, Spark, Databricks
       "EXTERNAL_QUERY|reflect|try_reflect|java_method|invoke|try_invoke",
       "read_files|read_kafka|read_kinesis|read_pulsar|read_pubsub|http_request",
@@ -366,9 +410,43 @@ const DENIED_FUNCTIONS = new RegExp(
   "i",
 );
 
-// T-SQL runs statements one after another with no `;` between them, so a
-// statement the DML list doesn't name can follow the SELECT. `RECEIVE` isn't
-// reserved, so only its statement form counts, not a column named `receive`.
+// Spark and Hive `TRANSFORM (...) USING 'script'`, also spelled MAP and REDUCE
+const SCRIPT_TRANSFORM_KEYWORD = /\b(?:TRANSFORM|MAP|REDUCE)\b/i;
+const USING_STRING = /\bUSING\s*['"]/i;
+
+const LOCKING_CLAUSE =
+  /\bFOR\s+(?:NO\s+KEY\s+|KEY\s+)?SHARE\b|\bLOCK\s+IN\s+SHARE\s+MODE\b/i;
+
+// Spark reads a file named as a table: json.`/path/to/file`. A Delta table
+// named by its path is a table.
+const FILE_FORMAT_PATH =
+  /(?<![\w$.])(?:text|csv|json|parquet|orc|avro|binaryFile|xml)\s*\.\s*`\/`/i;
+
+const OUTSIDE_DATA_HINT =
+  "To query data from outside the warehouse's tables, ask a warehouse admin to expose it as a table or view.";
+
+// Whether IDENTIFIER(...) is called as a function (Spark, Snowflake)
+function callsFunctionNamedByString(sql: string): boolean {
+  const openedByIdentifier: boolean[] = [];
+  for (let i = 0; i < sql.length; i++) {
+    if (sql[i] === "(") {
+      let end = i;
+      while (end > 0 && /\s/.test(sql[end - 1])) end--;
+      openedByIdentifier.push(
+        /(?<![\w$])IDENTIFIER$/i.test(sql.slice(Math.max(0, end - 11), end)),
+      );
+    } else if (sql[i] === ")" && openedByIdentifier.pop()) {
+      let next = i + 1;
+      while (next < sql.length && /\s/.test(sql[next])) next++;
+      if (sql[next] === "(") return true;
+    }
+  }
+  return false;
+}
+
+// Other statements a T-SQL batch can hold, which needs no `;` between them.
+// `RECEIVE` isn't reserved, so only its statement form counts, not a column
+// named `receive`.
 const TSQL_BATCH_STATEMENTS =
   /\b(?:(BACKUP|RESTORE|SHUTDOWN|KILL|DBCC|DENY|WAITFOR|BULK|RECONFIGURE|(?:DISABLE|ENABLE)\s+TRIGGER|USE(?!\s+(?:HINT|PLAN)\b)|SET|BEGIN|SAVE|COMMIT|ROLLBACK|SETUSER|REVERT|CHECKPOINT|DECLARE|OPEN|DEALLOCATE|WRITETEXT|UPDATETEXT|(?:SEND\s+ON|END|MOVE|GET)\s+CONVERSATION)\b|RECEIVE\s+(?:TOP\b|[*@]|\w+\s*[,=]|\w+\s+FROM\b))/i;
 
@@ -397,12 +475,11 @@ export function assertSafeReadOnlySQL(
   rules: SqlStringRules,
   {
     allowMetadataStatements = false,
-  }: { allowMetadataStatements?: boolean } = {},
+    maxLength = MAX_AGENT_SQL_LENGTH,
+  }: { allowMetadataStatements?: boolean; maxLength?: number } = {},
 ): void {
-  if (sql.length > MAX_AGENT_SQL_LENGTH) {
-    throw new Error(
-      `Query exceeds the ${MAX_AGENT_SQL_LENGTH}-character safety limit`,
-    );
+  if (sql.length > maxLength) {
+    throw new Error(`Query exceeds the ${maxLength}-character safety limit`);
   }
 
   const {
@@ -411,6 +488,7 @@ export function assertSafeReadOnlySQL(
     executableComment,
     nestedComment,
     escapedIdentifier,
+    separatorInComment,
     parseError,
   } = stripCommentsAndStrings(sql, rules);
 
@@ -440,6 +518,12 @@ export function assertSafeReadOnlySQL(
     throw new Error("Backslash escapes in quoted names are not allowed");
   }
 
+  if (separatorInComment) {
+    throw new Error(
+      "Unicode line separators are not allowed in a line comment",
+    );
+  }
+
   if (UNICODE_ESCAPED_IDENTIFIER.test(strippedSql)) {
     throw new Error('Unicode-escaped identifiers (U&"...") are not allowed');
   }
@@ -466,17 +550,46 @@ export function assertSafeReadOnlySQL(
     throw new Error(`Disallowed expression: ${escapeMatch[0].trim()}`);
   }
 
-  // Read with quoted names kept, so `"pg_read_file"(...)` is seen too
+  // Quoted function names count
   const functionMatch = sqlWithIdentifiers.match(DENIED_FUNCTIONS);
   if (functionMatch) {
-    throw new Error(`Disallowed expression: ${functionMatch[0].trim()}`);
+    throw new Error(
+      `The function ${functionMatch[1]} is not allowed. ${OUTSIDE_DATA_HINT}`,
+    );
+  }
+  if (callsFunctionNamedByString(strippedSql)) {
+    throw new Error("Calling a function through IDENTIFIER() is not allowed");
+  }
+  if (FILE_FORMAT_PATH.test(sqlWithIdentifiers)) {
+    throw new Error(
+      `Reading a file by its path is not allowed. ${OUTSIDE_DATA_HINT}`,
+    );
+  }
+  if (
+    USING_STRING.test(strippedSql) &&
+    SCRIPT_TRANSFORM_KEYWORD.test(strippedSql)
+  ) {
+    throw new Error("TRANSFORM ... USING a script is not allowed");
+  }
+  if (LOCKING_CLAUSE.test(strippedSql)) {
+    throw new Error("Locking clauses are not allowed");
   }
 
   // DML/DDL deny-list anywhere in the stripped SQL. Checked before INTO so
   // INSERT INTO and MERGE INTO report the statement, not SELECT INTO.
-  const dmlMatch = strippedSql.match(DML_DDL_DENY_LIST);
-  if (dmlMatch) {
-    throw new Error(`Disallowed keyword: ${dmlMatch[0].toUpperCase()}`);
+  for (const match of strippedSql.matchAll(DML_DDL_DENY_LIST)) {
+    const at = match.index ?? 0;
+    const keyword = match[0].toUpperCase();
+    if (
+      KEYWORD_AS_FUNCTION_OR_HINT.test(strippedSql.slice(at, at + 64)) ||
+      isFieldName(strippedSql, at, rules) ||
+      (keyword === "CREATE" && SHOW_CREATE.test(strippedSql.slice(0, at + 6)))
+    ) {
+      continue;
+    }
+    throw new Error(
+      `Disallowed keyword: ${keyword}. If ${keyword} is a column or table name, quote it as an identifier.`,
+    );
   }
 
   if (rules.bracketIdentifiers) {
@@ -509,6 +622,10 @@ export function getSqlStringRules(
     | "lineComments"
     | "dashCommentNeedsSpace"
     | "escapedIdentifierQuotes"
+    | "tripleQuotedStrings"
+    | "rawStrings"
+    | "dollarQuotedStrings"
+    | "identifierQuote"
   >,
 ): SqlStringRules {
   return {
@@ -518,14 +635,18 @@ export function getSqlStringRules(
     lineComments: dialect.lineComments,
     dashCommentNeedsSpace: dialect.dashCommentNeedsSpace,
     escapedIdentifierQuotes: dialect.escapedIdentifierQuotes,
+    tripleQuotedStrings: dialect.tripleQuotedStrings,
+    rawStrings: dialect.rawStrings,
+    dollarQuotedStrings: dialect.dollarQuotedStrings,
+    doubleQuoteIdentifiers: dialect.identifierQuote === '"' || undefined,
   };
 }
 
-// Whether the `'` at `sql[i]` opens an `E'...'` string: the `e` before it must
-// be a word of its own, not the end of a longer one (`date'2026-01-01'`).
-function opensEString(sql: string, i: number): boolean {
-  const prefix = sql[i - 1];
-  if (prefix !== "e" && prefix !== "E") return false;
+// Whether the quote at `sql[i]` follows a one-letter string prefix (`E'...'`,
+// `r'...'`): the letter must be a word of its own, not the end of a longer one
+// (`date'2026-01-01'`).
+function hasStringPrefix(sql: string, i: number, letter: string): boolean {
+  if (sql[i - 1]?.toLowerCase() !== letter) return false;
   const before = sql[i - 2];
   return before === undefined || !/[\w$\u0080-\uffff]/.test(before);
 }
@@ -562,24 +683,49 @@ function quotedSpanEnd(
   rules: SqlStringRules,
 ): number | null {
   const open = sql[i];
+  // `$$...$$` has no escapes. After an identifier character, `$$` is part of
+  // the name.
+  if (
+    open === "$" &&
+    rules.dollarQuotedStrings &&
+    sql[i + 1] === "$" &&
+    !/[\w$\u0080-\uffff]/.test(sql[i - 1] ?? "")
+  ) {
+    const end = sql.indexOf("$$", i + 2);
+    return end === -1 ? -1 : end + 1;
+  }
   let close: string;
   if (open === "'" || open === '"' || open === "`") close = open;
   else if (open === "[" && rules.bracketIdentifiers) close = "]";
   else return null;
-  const eString = rules.eStrings && open === "'" && opensEString(sql, i);
+  const isString = open === "'" || open === '"';
+  // A raw string has no escapes of any kind: the next quote ends it
+  if (rules.rawStrings && isString && hasStringPrefix(sql, i, "r")) {
+    return sql.indexOf(close, i + 1);
+  }
+  const eString =
+    rules.eStrings && open === "'" && hasStringPrefix(sql, i, "e");
   // A backslash escapes inside strings, and inside identifiers only where the
   // dialect says so
   const backslash =
-    (rules.backslashEscapes && (open === "'" || open === '"')) ||
+    (rules.backslashEscapes &&
+      (open === "'" || (open === '"' && !rules.doubleQuoteIdentifiers))) ||
     eString ||
     !!rules.escapedIdentifierQuotes?.includes(open);
-  let j = i + 1;
+  // Where three quotes open a string, two never escape one, and a
+  // triple-quoted string ends only at the next three
+  const noDoubledQuote = !!rules.tripleQuotedStrings && isString;
+  const triple = noDoubledQuote && sql.startsWith(open.repeat(3), i);
+  let j = triple ? i + 3 : i + 1;
   while (j < sql.length) {
     if (backslash && sql[j] === "\\") {
       j += 2;
     } else if (sql[j] !== close) {
       j++;
-    } else if (sql[j + 1] === close) {
+    } else if (triple) {
+      if (sql.startsWith(open.repeat(3), j)) return j + 2;
+      j++;
+    } else if (!noDoubledQuote && sql[j + 1] === close) {
       // A doubled closing character (`''`, `""`, `]]`) is an escaped one. The
       // span must not end here: an `E'...'` string that reopened after `''`
       // would lose its backslash escapes.
@@ -643,6 +789,7 @@ function stripCommentsAndStrings(
   executableComment: boolean;
   nestedComment: boolean;
   escapedIdentifier: boolean;
+  separatorInComment: boolean;
   parseError: boolean;
 } {
   const n = sql.length;
@@ -650,6 +797,7 @@ function stripCommentsAndStrings(
   let sqlWithIdentifiers = "";
   let executableComment = false;
   let escapedIdentifier = false;
+  let separatorInComment = false;
   let nestedComment = false;
   let parseError = false;
   const keep = (text: string) => {
@@ -668,22 +816,38 @@ function stripCommentsAndStrings(
         parseError = true;
         break;
       }
-      strippedSql += char + sql[quoteEnd];
-      // Only a plain name can be called, and anything else may hold a `(`
       const name = sql.slice(i + 1, quoteEnd);
-      if (rules.escapedIdentifierQuotes?.includes(char) && name.includes("\\"))
-        escapedIdentifier = true;
-      sqlWithIdentifiers +=
-        char !== "'" && /^[\w$]+$/.test(name)
-          ? ` ${name} `
-          : char + sql[quoteEnd];
+      if (char === "$") {
+        keep("''");
+      } else {
+        strippedSql += char + sql[quoteEnd];
+        if (
+          rules.escapedIdentifierQuotes?.includes(char) &&
+          name.includes("\\")
+        )
+          escapedIdentifier = true;
+        // Only a plain name can be called, and anything else may hold a `(`.
+        // A name that looks like a path keeps a `/` to show it.
+        sqlWithIdentifiers +=
+          char !== "'" && /^[\w$]+$/.test(name)
+            ? ` ${name} `
+            : char +
+              (char === "`" && name.includes("/") ? "/" : "") +
+              sql[quoteEnd];
+      }
       i = quoteEnd + 1;
     } else if (lineCommentLength(sql, i, rules)) {
       // A comment separates tokens like whitespace, so keep a space:
       // `INTO/**/t` must still read as `INTO t`, not `INTOt`.
       keep(" ");
       i += lineCommentLength(sql, i, rules);
-      while (i < n && sql[i] !== "\n" && sql[i] !== "\r") i++;
+      // Formatters and engines disagree on whether a Unicode line separator
+      // ends the comment
+      while (i < n && sql[i] !== "\n" && sql[i] !== "\r") {
+        if (sql[i] === "\u2028" || sql[i] === "\u2029")
+          separatorInComment = true;
+        i++;
+      }
       i++; // Skip the line break that ends the comment
     } else if (char === "/" && nextChar === "*") {
       keep(" ");
@@ -694,8 +858,7 @@ function stripCommentsAndStrings(
         parseError = true;
         break;
       }
-      // Engines disagree on whether the first `*/` ends a comment that holds
-      // another `/*`, including one that shares its `*` (`/*/`)
+      // Engines disagree on nested comments, `/*/` included
       if (sql.slice(i + 2, end + 1).includes("/*")) nestedComment = true;
       i = end + 2;
     } else {
@@ -713,6 +876,7 @@ function stripCommentsAndStrings(
     executableComment,
     nestedComment,
     escapedIdentifier,
+    separatorInComment,
     parseError,
   };
 }

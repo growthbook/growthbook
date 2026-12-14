@@ -123,6 +123,7 @@ export const bigQueryDialect: SqlDialect = {
   identifierQuote: "`",
   lineComments: ["#"],
   escapedIdentifierQuotes: ["`"],
+  tripleQuotedStrings: true,
   formatDialect: "bigquery",
   addTime: (
     col: string,

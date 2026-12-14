@@ -26,7 +26,12 @@ import {
   resolveSavedPopulation,
   withRequestedDisplayConfig,
 } from "shared/enterprise";
-import { assertSafeReadOnlySQL, getSqlStringRules } from "shared/sql";
+import {
+  assertSafeReadOnlySQL,
+  format,
+  getSqlStringRules,
+  MAX_USER_SQL_LENGTH,
+} from "shared/sql";
 import {
   journeyMinUnusedLookahead,
   validateJourneyDataset,
@@ -353,7 +358,15 @@ export async function runProductAnalyticsExploration(
       );
     }
     try {
-      assertSafeReadOnlySQL(dataset.sql, getSqlStringRules(dialect));
+      // The query is formatted before it runs, which rewrites the text
+      for (const text of [
+        dataset.sql,
+        format(dataset.sql, dialect.formatDialect),
+      ]) {
+        assertSafeReadOnlySQL(text, getSqlStringRules(dialect), {
+          maxLength: MAX_USER_SQL_LENGTH,
+        });
+      }
     } catch (e) {
       throw new BadRequestError(getErrorMessage(e));
     }

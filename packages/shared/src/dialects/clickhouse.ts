@@ -35,7 +35,7 @@ const clickHouseStringJsonExtract = (
 
 export const clickHouseDialect: SqlDialect = {
   ...baseDialect,
-  lineComments: ["#"],
+  lineComments: ["# ", "#!"],
   escapedIdentifierQuotes: ["`", '"'],
   concatStrings: (parts: string[]) => parts.join(" || "),
   formatDialect: "clickhouse",

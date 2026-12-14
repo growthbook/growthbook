@@ -158,6 +158,25 @@ describe("runProductAnalyticsExploration funnel validation", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  it("rejects a SQL dataset that isn't read-only before creating an exploration", async () => {
+    const config: ExplorationConfig = {
+      ...makeConfig(),
+      type: "sql",
+      dataset: {
+        type: "sql",
+        sql: "SELECT 1 AS n INTO t",
+        timestampColumn: null,
+        columnTypes: {},
+        values: [],
+      },
+    };
+
+    await expect(
+      runProductAnalyticsExploration(context, config, { cache: "never" }),
+    ).rejects.toThrow("INTO");
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it("records an error on the exploration when its queries fail to start", async () => {
     const exploration = {
       id: "ae_1",

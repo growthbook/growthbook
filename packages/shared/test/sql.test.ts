@@ -1,4 +1,5 @@
 import {
+  MAX_USER_SQL_LENGTH,
   assertSafeReadOnlySQL,
   getSqlStringRules,
   buildMinimalOrCondition,
@@ -17,10 +18,12 @@ import {
 import {
   bigQueryDialect,
   clickHouseDialect,
+  databricksDialect,
   mssqlDialect,
   mysqlDialect,
   postgresDialect,
   prestoDialect,
+  snowflakeDialect,
   verticaDialect,
 } from "../src/dialects";
 import type { SqlStringRules } from "../types/sql";
@@ -57,6 +60,8 @@ const MYSQL: SqlStringRules = {
 };
 const CLICKHOUSE = getSqlStringRules(clickHouseDialect);
 const BIGQUERY = getSqlStringRules(bigQueryDialect);
+const DATABRICKS = getSqlStringRules(databricksDialect);
+const SNOWFLAKE = getSqlStringRules(snowflakeDialect);
 const ALL_RULES: { name: string; rules: SqlStringRules }[] = [
   { name: "backslash", rules: BACKSLASH },
   { name: "standard", rules: STANDARD },
@@ -741,18 +746,84 @@ SELECT timestamp, user_id FROM __rawExperiment;`;
   });
 });
 
+describe("isMultiStatementSQL — BigQuery triple-quoted strings", () => {
+  it.each([
+    ["SELECT '''it's; fine''' AS s", false],
+    ['SELECT """say "hi"; ok""" AS s', false],
+    ["SELECT '''a\\'''; b''' AS s", false],
+    ["SELECT '' AS a, '''b; c''' AS d", false],
+    ["SELECT '''it's''' AS a; SELECT '''it's''' AS b", true],
+    ['SELECT """a"b""" AS a; SELECT """a"b""" AS b', true],
+  ])("%s", (sql, expected) => {
+    expect(isMultiStatementSQL(sql, BIGQUERY)).toBe(expected);
+  });
+});
+
+describe("isMultiStatementSQL — Databricks raw strings", () => {
+  it.each([
+    ["SELECT r'C:\\' AS dir, 'a; b' AS s", false],
+    ['SELECT R"C:\\" AS dir, "a; b" AS s', false],
+    // The `r` that ends a word is not a prefix
+    ["SELECT * FROM t WHERE a = 1 OR'it\\'s; ok' = b", false],
+    ["SELECT r'C:\\' AS dir; SELECT 'it\\'s' AS s", true],
+  ])("%s", (sql, expected) => {
+    expect(isMultiStatementSQL(sql, DATABRICKS)).toBe(expected);
+  });
+});
+
+describe("isMultiStatementSQL — each warehouse's comments and quoted names", () => {
+  it.each([
+    ["SELECT 1 # a; b\nFROM t", MYSQL, false],
+    ["SELECT 2--1; SELECT 3", MYSQL, true],
+    ["SELECT 1 # a; b\nFROM t", CLICKHOUSE, false],
+    ["SELECT 1 #a; SELECT 2", CLICKHOUSE, true],
+    ["SELECT 1 // a; b\nFROM t", SNOWFLAKE, false],
+    ["SELECT $$a; b$$ AS s", SNOWFLAKE, false],
+    ['SELECT 1 AS "a\\"; SELECT 2', SNOWFLAKE, true],
+  ])("%s", (sql, rules, expected) => {
+    expect(isMultiStatementSQL(sql, rules)).toBe(expected);
+  });
+
+  it.each([
+    ["SELECT 1; # note", MYSQL],
+    ["SELECT 1; // note", SNOWFLAKE],
+  ])("limits %s as one statement", (sql, rules) => {
+    expect(ensureLimit(sql, 10, rules)).toBe("SELECT 1\nLIMIT 10");
+  });
+});
+
 describe("getSqlStringRules", () => {
   it.each([
-    ["postgres", postgresDialect, POSTGRES],
-    ["vertica", verticaDialect, POSTGRES],
-    ["presto", prestoDialect, STANDARD],
-    ["mssql", mssqlDialect, TSQL],
+    [
+      "postgres",
+      postgresDialect,
+      { ...POSTGRES, doubleQuoteIdentifiers: true },
+    ],
+    ["vertica", verticaDialect, { ...POSTGRES, doubleQuoteIdentifiers: true }],
+    ["presto", prestoDialect, { ...STANDARD, doubleQuoteIdentifiers: true }],
+    ["mssql", mssqlDialect, { ...TSQL, doubleQuoteIdentifiers: true }],
     [
       "bigquery",
       bigQueryDialect,
-      { ...BACKSLASH, lineComments: ["#"], escapedIdentifierQuotes: ["`"] },
+      {
+        ...BACKSLASH,
+        lineComments: ["#"],
+        escapedIdentifierQuotes: ["`"],
+        tripleQuotedStrings: true,
+      },
     ],
     ["mysql", mysqlDialect, MYSQL],
+    ["databricks", databricksDialect, { ...BACKSLASH, rawStrings: true }],
+    [
+      "snowflake",
+      snowflakeDialect,
+      {
+        ...BACKSLASH,
+        lineComments: ["//"],
+        dollarQuotedStrings: true,
+        doubleQuoteIdentifiers: true,
+      },
+    ],
   ])("%s", (_name, dialect, expected) => {
     expect(getSqlStringRules(dialect)).toEqual(expected);
   });
@@ -1256,7 +1327,7 @@ describe("assertSafeReadOnlySQL", () => {
         "SELECT * FROM file('/path/to/data.csv')",
         BACKSLASH,
       ),
-    ).toThrow("file(");
+    ).toThrow("The function file is not allowed");
   });
 
   it("rejects ClickHouse url() function", () => {
@@ -1265,13 +1336,13 @@ describe("assertSafeReadOnlySQL", () => {
         "SELECT * FROM url('http://evil.com/data')",
         BACKSLASH,
       ),
-    ).toThrow("url(");
+    ).toThrow("The function url is not allowed");
   });
 
   it("rejects ClickHouse s3() function", () => {
     expect(() =>
       assertSafeReadOnlySQL("SELECT * FROM s3('s3://bucket/key')", BACKSLASH),
-    ).toThrow("s3(");
+    ).toThrow("The function s3 is not allowed");
   });
 
   // --- Unterminated strings/comments ---
@@ -1330,39 +1401,33 @@ describe("assertSafeReadOnlySQL", () => {
   });
 
   it.each([
-    ["SELECT * FROM users /*!INTO OUTFILE '/tmp/x'*/", BACKSLASH],
-    ["SELECT 1 /*M! INTO OUTFILE '/tmp/x' */", BACKSLASH],
-    ["SELECT `LOAD_FILE`('/etc/passwd')", BACKSLASH],
-    ["SELECT pg_catalog.\"pg_read_file\"('/etc/passwd')", POSTGRES],
-    ["SELECT U&\"pg_r\\0065ad_file\"('/etc/passwd')", POSTGRES],
-    ["SELECT lo_export(1234, '/tmp/x')", POSTGRES],
-    ["SELECT dblink_exec('dbname=postgres', 'DROP TABLE t')", POSTGRES],
-    [
-      "SELECT query_to_xml('select pg_ls_dir(''.'')', true, true, '')",
-      POSTGRES,
-    ],
-    ["SELECT * FROM `url`('http://10.0.0.1/', CSV, 'a String')", BACKSLASH],
-    ["SELECT * FROM remote('10.0.0.1:9000', system.one)", BACKSLASH],
-    ["SELECT * FROM s3Cluster('c', 'http://10.0.0.1/b/k', CSV)", BACKSLASH],
-    ["SELECT * FROM mysql('10.0.0.1:3306', 'db', 't', 'u', 'p')", BACKSLASH],
-    ["SELECT * FROM OPENROWSET(BULK 'C:\\secrets.txt', SINGLE_CLOB) x", TSQL],
-    ["SELECT * FROM OPENQUERY(linked, 'DROP TABLE t')", TSQL],
+    ["SELECT 1 /*! a */", BACKSLASH],
+    ["SELECT 1 /*M! a */", BACKSLASH],
+    ["SELECT `LOAD_FILE`('a')", BACKSLASH],
+    ["SELECT pg_catalog.\"pg_read_file\"('a')", POSTGRES],
+    ['SELECT U&"a" FROM t', POSTGRES],
+    ["SELECT lo_export(1, 'a')", POSTGRES],
+    ["SELECT dblink_exec('a', 'b')", POSTGRES],
+    ["SELECT query_to_xml('a', true, true, '')", POSTGRES],
+    ["SELECT * FROM `url`('a', CSV, 'b String')", BACKSLASH],
+    ["SELECT * FROM remote('a', t)", BACKSLASH],
+    ["SELECT * FROM s3Cluster('a', 'b', CSV)", BACKSLASH],
+    ["SELECT * FROM mysql('a', 'b', 'c', 'd', 'e')", BACKSLASH],
+    ["SELECT * FROM OPENROWSET('a', 'b', t) x", TSQL],
+    ["SELECT * FROM OPENQUERY(a, 'b')", TSQL],
     ["SELECT 1 BACKUP DATABASE x TO DISK = 'x'", TSQL],
     ["SELECT 1 SHUTDOWN WITH NOWAIT", TSQL],
     ["SELECT 1\nDISABLE TRIGGER audit ON dbo.events", TSQL],
-    ["SELECT * FROM executablePool('script', TSV, 'a String')", BACKSLASH],
-    [
-      "SELECT * FROM kafka('10.0.0.1:9092', 'topic', 'g', 'JSONEachRow')",
-      BACKSLASH,
-    ],
-    ["SELECT try_invoke('java.lang.System', 'getenv', 'X')", BACKSLASH],
-    ["SELECT 1--1, LOAD_FILE('/etc/passwd')", MYSQL],
-    ["SELECT 1 #'\n, LOAD_FILE('/etc/passwd') #'", MYSQL],
+    ["SELECT * FROM executablePool('a', TSV, 'b String')", BACKSLASH],
+    ["SELECT * FROM kafka('a', 'b', 'c', 'd')", BACKSLASH],
+    ["SELECT try_invoke('a', 'b')", BACKSLASH],
+    ["SELECT 2--1; SELECT 3", MYSQL],
+    ["SELECT 1 #'\n; SELECT 2 #'", MYSQL],
     ["SELECT 1 /* a /* b */ c */", POSTGRES],
     ["SELECT 1 USE master", TSQL],
     ["SELECT 1 BEGIN TRAN", TSQL],
-    ["SELECT * FROM EXTERNAL_QUERY('conn', 'DELETE FROM t')", BACKSLASH],
-    ["SELECT reflect('java.lang.System', 'getenv', 'X')", BACKSLASH],
+    ["SELECT * FROM EXTERNAL_QUERY('a', 'b')", BACKSLASH],
+    ["SELECT reflect('a', 'b')", BACKSLASH],
     ['SELECT "a\\x62" FROM t', CLICKHOUSE],
     ["SELECT `a\\x62` FROM t", CLICKHOUSE],
     ["SELECT 1 AS `a\\``, 2 AS `b\\``", CLICKHOUSE],
@@ -1371,8 +1436,24 @@ describe("assertSafeReadOnlySQL", () => {
     ["SELECT 1 AS x RECEIVE * FROM dbo.q", TSQL],
     ["SELECT 1 AS x WRITETEXT t.c 0x01 'x'", TSQL],
     ["SELECT 1 AS x END CONVERSATION 'h'", TSQL],
-    ["SELECT 1 --\x7f'\n, LOAD_FILE('/etc/passwd') --\x7f'", MYSQL],
+    ["SELECT 1 --\x7f'\n; SELECT 2 --\x7f'", MYSQL],
     ["SELECT 1 /* /*/ */ */", POSTGRES],
+    ["SELECT 1 AS x TRUNCATE TABLE t", TSQL],
+    ["SELECT 1 AS x INSERT t (a) VALUES (1)", TSQL],
+    ["SELECT 1 AS x INSERT [t] (a) VALUES (1)", TSQL],
+    ["SELECT 1.DELETE FROM t", TSQL],
+    ["SELECT 1 AS x done:DELETE FROM t", TSQL],
+    ["SELECT IDENTIFIER('abs')(-1)", DATABRICKS],
+    ["SELECT * FROM json.`/data/events.json`", DATABRICKS],
+    ["SELECT TRANSFORM (a) USING 'cat' AS (x) FROM t", DATABRICKS],
+    ["SELECT id FROM t FOR SHARE", POSTGRES],
+    ["SELECT pg_sleep(10)", POSTGRES],
+    ["SELECT SLEEP(10)", MYSQL],
+    ["SELECT SYSTEM$WAIT(10)", SNOWFLAKE],
+    ["SELECT $$a$$ AS s; SELECT 2", SNOWFLAKE],
+    ["SELECT $tag$a$tag$ AS s", SNOWFLAKE],
+    ["SELECT 1 -- note\u2028FROM t", POSTGRES],
+    ["SELECT 1 #; SELECT 2", CLICKHOUSE],
   ])("rejects %s", (sql, rules) => {
     expect(() => assertSafeReadOnlySQL(sql, rules)).toThrow();
   });
@@ -1381,7 +1462,7 @@ describe("assertSafeReadOnlySQL", () => {
     ['SELECT "MyUdf"(a), "url" FROM t', POSTGRES],
     ["SELECT kill, deny FROM matches", BACKSLASH],
     ["SELECT parse_url(u), profile(x) FROM t /* url( */", BACKSLASH],
-    ["SELECT '/*! INTO OUTFILE */' AS note", BACKSLASH],
+    ["SELECT '/*! a */' AS note", BACKSLASH],
     ['SELECT "url(" AS note', BACKSLASH],
     ['SELECT "URL (raw)", 1 AS "file(x)" FROM t', POSTGRES],
     ["SELECT 1 # don't drop this\nFROM t", MYSQL],
@@ -1393,12 +1474,78 @@ describe("assertSafeReadOnlySQL", () => {
     ['SELECT "a\\nb" AS s FROM `proj.ds.t`', BIGQUERY],
     ["SELECT send, receive FROM messages WHERE receive = 1", TSQL],
     ["SELECT 1 /*/ note */ FROM t", POSTGRES],
+    ["SELECT '''it's''' AS s FROM t", BIGQUERY],
+    ["SELECT r'C:\\' AS dir FROM t", DATABRICKS],
+    ["SELECT TRUNCATE(revenue, 2) FROM orders", MYSQL],
+    ["SELECT INSERT(name, 1, 1, 'x') FROM t", MYSQL],
+    [
+      "SELECT cardinality(merge(cast(hll AS HyperLogLog))) AS users FROM daily",
+      STANDARD,
+    ],
+    ["SELECT HLL_COUNT.MERGE(sketch) AS users FROM `p.d.daily`", BIGQUERY],
+    ["SELECT count() FROM cluster('main', db.events)", CLICKHOUSE],
+    ["SELECT CONVERT(name USING 'utf8mb4') FROM t", MYSQL],
+    ["SELECT * FROM delta.`/mnt/events`", DATABRICKS],
+    ["SELECT delete(attrs, 'k') FROM t", POSTGRES],
+    ["SELECT a.id FROM a INNER MERGE JOIN b ON a.id = b.id", TSQL],
+    ['SELECT p.insert, p.update, "p".delete FROM permissions p', POSTGRES],
+    ["SELECT p.[create], p.drop FROM permissions p", TSQL],
+    ["SELECT payload:update:id::string, payload:delete FROM audit", SNOWFLAKE],
+    [
+      "SELECT REGEXP_SUBSTR(path, $$^/(\\w+)/$$, 1, 1, 'e') AS section FROM events",
+      SNOWFLAKE,
+    ],
+    ["SELECT $$a; b's$$ AS s FROM t", SNOWFLAKE],
+    ['SELECT 1 AS "a\\", 2 AS "b" FROM t', SNOWFLAKE],
+    ["SELECT SYSTEM$TYPEOF(v) FROM t", SNOWFLAKE],
+    ["SELECT * FROM IDENTIFIER('t')", DATABRICKS],
+    ["SELECT j.`a/b`, json.id FROM json AS j", DATABRICKS],
+    ["SELECT quantile(0.5)(x), topK(10)(y) FROM t", CLICKHOUSE],
   ])("allows %s", (sql, rules) => {
     expect(() => assertSafeReadOnlySQL(sql, rules)).not.toThrow();
   });
 
+  it.each([
+    [
+      "SELECT data #>> '{a,b}' AS v, payload->>'type' AS t FROM events WHERE created_at > now() - interval '1 day'",
+      POSTGRES,
+    ],
+    [
+      "SELECT last_update, is_deleted, insert_id, \"delete\" FROM t WHERE action = 'drop'",
+      POSTGRES,
+    ],
+    [
+      "SELECT v:items[0]::string AS item // the first item's name\nFROM t",
+      SNOWFLAKE,
+    ],
+    ["SELECT a--1 AS b, 'it''s' AS c FROM t # don't sum\nWHERE a > 0", MYSQL],
+    [
+      "SELECT * EXCEPT (email) FROM `proj.ds.events_*` WHERE _TABLE_SUFFIX > '20260101' # it's partitioned",
+      BIGQUERY,
+    ],
+    [
+      "SELECT regexp_extract(path, r'^/(\\w+)', 1) AS section FROM `main`.web.events",
+      DATABRICKS,
+    ],
+  ])("allows the ordinary query %s", (sql, rules) => {
+    expect(() => assertSafeReadOnlySQL(sql, rules)).not.toThrow();
+  });
+
+  it("takes a longer query when the caller raises the limit", () => {
+    const sql = `SELECT 1 FROM t WHERE id IN (${"1,".repeat(60_000)}1)`;
+    expect(() => assertSafeReadOnlySQL(sql, STANDARD)).toThrow("limit");
+    expect(() =>
+      assertSafeReadOnlySQL(sql, STANDARD, { maxLength: MAX_USER_SQL_LENGTH }),
+    ).not.toThrow();
+  });
+
   it("allows metadata statements only when asked to", () => {
-    for (const sql of ["SHOW TABLES", "DESCRIBE t", "EXPLAIN SELECT 1"]) {
+    for (const sql of [
+      "SHOW TABLES",
+      "SHOW CREATE TABLE t",
+      "DESCRIBE t",
+      "EXPLAIN SELECT 1",
+    ]) {
       expect(() => assertSafeReadOnlySQL(sql, BACKSLASH)).toThrow(
         "Only SELECT and WITH",
       );
