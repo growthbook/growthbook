@@ -30,8 +30,8 @@ const registerRateLimit = rateLimit({
   max: 100,
   standardHeaders: true,
   legacyHeaders: false,
-  // Without trust proxy, req.ip may be a load balancer shared by every caller.
-  skip: () => !EXPRESS_TRUST_PROXY_OPTS,
+  // Unset: req.ip may be a shared load balancer. `true`: req.ip is caller-chosen.
+  skip: () => !EXPRESS_TRUST_PROXY_OPTS || EXPRESS_TRUST_PROXY_OPTS === true,
   message: {
     error: "too_many_requests",
     error_description: "Too many client registrations. Try again later.",
