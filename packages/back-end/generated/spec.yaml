@@ -104866,15 +104866,17 @@ components:
       properties:
         path:
           type: string
+          description: The request entry the warning is about, such as `dimensions[0]`
+        assignmentQueryId:
+          type: string
           description: >-
-            Where the warning applies in the `dimensionSettings` of this
-            response, such as
-            `dimensionSettings.dimensions[0].assignmentQueries[1]`. Unlike the
-            `path` of an error, it doesn't point into the request
+            The assignment query the warning is about. It may not be listed in
+            the request
         message:
           type: string
       required:
         - path
+        - assignmentQueryId
         - message
       additionalProperties: false
     tables:

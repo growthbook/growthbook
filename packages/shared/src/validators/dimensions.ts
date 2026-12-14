@@ -528,7 +528,12 @@ export const postDataSourceDimensionSettingsValidator = {
               path: z
                 .string()
                 .describe(
-                  "Where the warning applies in the `dimensionSettings` of this response, such as `dimensionSettings.dimensions[0].assignmentQueries[1]`. Unlike the `path` of an error, it doesn't point into the request",
+                  "The request entry the warning is about, such as `dimensions[0]`",
+                ),
+              assignmentQueryId: z
+                .string()
+                .describe(
+                  "The assignment query the warning is about. It may not be listed in the request",
                 ),
               message: z.string(),
             })

@@ -19,6 +19,7 @@ import {
   assertCanApplyDimensionValuesRun,
   assertCanStartDimensionValuesRun,
   assertNoDimensionProblems,
+  compareDimensionSettingsPaths,
   DimensionChangeProblem,
   getDimensionValues,
   getDimensionValuesRunColumns,
@@ -27,7 +28,6 @@ import {
   getJoinableDimensionValuesRun,
   getLatestFinishedDimensionValuesRun,
   planDimensionSettings,
-  sortDimensionSettingsMessages,
   startDimensionValuesRun,
   toDimensionSettingsApiInterface,
   writeDimensionSettings,
@@ -196,34 +196,25 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
   }
 
   const updated = { ...datasource, settings: plan.settings };
-  const dimensionSettings = toDimensionSettingsApiInterface(
-    plan.settings,
-    plan.sqlDimensions,
-    await getDimensionValues(req.context, updated, {}),
-  );
   return {
-    dimensionSettings,
+    dimensionSettings: toDimensionSettingsApiInterface(
+      plan.settings,
+      plan.sqlDimensions,
+      await getDimensionValues(req.context, updated, {}),
+    ),
     dryRun,
-    // The assignment query a warning is about is often not in the request,
-    // so the path points at its entry in the settings returned
-    warnings: sortDimensionSettingsMessages(
-      plan.warnings.map((w) => {
-        const i = dimensionSettings.dimensions.findIndex(
-          (d) => d.type === "exposure" && d.column === w.column,
-        );
-        const dimension = dimensionSettings.dimensions[i];
-        const j =
-          dimension?.type === "exposure"
-            ? dimension.assignmentQueries.findIndex(
-                (q) => q.id === w.exposureQueryId,
-              )
-            : -1;
+    // The assignment query a warning is about is often not in the request, so
+    // it comes by id beside the request entry
+    warnings: plan.warnings
+      .map((w) => {
+        const i = indexByKey.get(getExperimentDimensionKey(w.column));
         return {
-          path: `dimensionSettings.dimensions[${i}].assignmentQueries[${j}]`,
+          path: i === undefined ? "dimensions" : `dimensions[${i}]`,
+          assignmentQueryId: w.exposureQueryId,
           message: w.message,
         };
-      }),
-    ),
+      })
+      .sort((a, b) => compareDimensionSettingsPaths(a.path, b.path)),
   };
 });
 

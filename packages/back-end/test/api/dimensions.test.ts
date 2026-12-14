@@ -1,4 +1,3 @@
-import { get } from "lodash";
 import mongoose from "mongoose";
 import request from "supertest";
 import { Response } from "express";
@@ -896,18 +895,13 @@ describe("Data Source dimension settings REST endpoints", () => {
     expect(early.status).toBe(200);
     expect(early.body.warnings).toEqual([
       {
-        path: expect.any(String),
+        path: "dimensions[0]",
+        assignmentQueryId: "eq_users",
         message: expect.stringContaining(
           "browser has no values in the Users assignment query",
         ),
       },
     ]);
-    // The path leads to the assignment query's entry in the settings returned
-    const { path } = early.body.warnings[0];
-    expect(get(early.body, path)).toMatchObject({ id: "eq_users" });
-    expect(
-      get(early.body, path.replace(/\.assignmentQueries\[\d+\]$/, "")),
-    ).toMatchObject({ type: "exposure", column: "browser" });
     // Already running separately, so saving it again doesn't repeat it
     expect((await api.post(settingsPath, browser())).body.warnings).toEqual([]);
 
@@ -950,16 +944,13 @@ describe("Data Source dimension settings REST endpoints", () => {
     expect(res.status).toBe(200);
     expect(res.body.warnings).toEqual([
       {
-        path: expect.any(String),
+        path: "dimensions[0]",
+        assignmentQueryId: "eq_anon",
         message: expect.stringContaining(
           "browser has no values in the Anonymous assignment query, so it won't be pre-computed",
         ),
       },
     ]);
-    expect(get(res.body, res.body.warnings[0].path)).toMatchObject({
-      id: "eq_anon",
-      postStratified: false,
-    });
   });
 
   it("lists every assignment query that can't be refreshed and starts none", async () => {
