@@ -712,9 +712,7 @@ pre {
   &:has(.public:is(.experiment, .bandit, .holdout)) {
     --page-bg: var(--color-panel-solid);
   }
-  // So is every page in the new app shell. This rule and the one that paints
-  // it (html.app-shell-new .main, below) are all that set a page's color
-  // there.
+  // So is every page in the new app shell.
   html.app-shell-new & {
     --page-bg: var(--color-panel-solid);
     --agent-panel-bg: var(--slate-2);
@@ -737,8 +735,8 @@ pre {
   background-color: var(--color-panel-solid);
 }
 
-html.app-shell-new .main {
-  min-height: 100vh;
+// The root Radix theme already fills the viewport on short pages.
+html.app-shell-new .radix-themes[data-is-root-theme="true"] {
   background-color: var(--page-bg);
 }
 
