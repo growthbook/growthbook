@@ -189,6 +189,8 @@ function isBlockIncomplete(
 interface Props {
   projects: string[];
   dashboardId: string;
+  // Queries a published version uses: an edit saves a copy for the draft.
+  publishedSavedQueryIds?: string[];
   experiment: ExperimentInterfaceStringDates | null;
   dashboardGlobalControls?: DashboardInterface["globalControls"];
   cancel: () => void;
@@ -289,6 +291,7 @@ function toggleBlockConfigItem(
 
 export default function EditSingleBlock({
   dashboardId,
+  publishedSavedQueryIds,
   experiment,
   dashboardGlobalControls,
   cancel,
@@ -835,6 +838,10 @@ export default function EditSingleBlock({
           initial={sqlExplorerModalProps.initial}
           projects={projects}
           id={sqlExplorerModalProps.savedQueryId}
+          saveAsCopy={
+            !!sqlExplorerModalProps.savedQueryId &&
+            publishedSavedQueryIds?.includes(sqlExplorerModalProps.savedQueryId)
+          }
           dashboardId={dashboardId}
           onSave={async ({
             savedQueryId,

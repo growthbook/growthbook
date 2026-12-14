@@ -2218,6 +2218,7 @@ export async function deleteExperimentPhase(
     });
 
     await updateSnapshotsOnPhaseDelete(context, id, phaseIndex);
+    await context.models.dimensionFindings.updateOnPhaseDelete(id, phaseIndex);
 
     await context.models.incrementalRefresh.deleteByExperimentIdAndPhase(
       id,

@@ -285,9 +285,16 @@ export class DashboardModel extends BaseClass {
       this._find({}, { bypassReadPermissionChecks: true }),
       this.context.models.dashboardVersions.getAllDrafts(),
     ]);
-    // A draft's blocks go live on publish, so what they reference counts too.
+    // A draft's blocks go live on publish, and undo can bring earlier ones back.
+    // ponytail: earlier published versions are not counted, or one would block a column for good; restore does not check columns yet.
     const draftBlocks = new Map(
-      drafts.map((d) => [d.dashboardId, d.content.blocks]),
+      drafts.map((d) => [
+        d.dashboardId,
+        [
+          ...d.content.blocks,
+          ...(d.undo ?? []).flatMap((content) => content.blocks),
+        ],
+      ]),
     );
     return dashboards.map((d) => ({
       ...d,

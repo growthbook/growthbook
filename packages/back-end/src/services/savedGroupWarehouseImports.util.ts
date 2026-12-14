@@ -7,13 +7,9 @@ import type { UpdateProps } from "shared/types/base-model";
 import type { Context } from "back-end/src/models/BaseModel";
 import { deleteStagedFile } from "back-end/src/services/remoteSavedGroups";
 
-// Warehouses without streamQuery hold the whole result in memory, so their
-// imports are capped low.
-export const MAX_IN_MEMORY_IMPORT_MEMBERS = 10_000;
-
-// Imports streamed to storage stop at whichever limit comes first. The byte
-// limit is the export's own: CSV uploads keep REMOTE_SAVED_GROUP_MAX_UPLOAD_MB.
-export const MAX_STREAMED_IMPORT_MEMBERS = 10_000_000;
+// Imports streamed to storage stop at whichever limit comes first: this or
+// the member limit in shared/saved-group-warehouse-imports. The byte limit is
+// the export's own: CSV uploads keep REMOTE_SAVED_GROUP_MAX_UPLOAD_MB.
 export const MAX_STREAMED_IMPORT_BYTES = 500 * 1024 * 1024;
 
 // Ids are cast to text in SQL, and SQL Server's cast (varchar(256)) silently
@@ -97,6 +93,7 @@ export function toSavedGroupWarehouseImportResponse(
       dateEnd: source.dateEnd,
     },
     fileName: warehouseImport.fileName,
+    runStarted: warehouseImport.runStarted,
     status: warehouseImport.status,
     error: warehouseImport.error,
     memberCount: warehouseImport.memberCount,

@@ -381,6 +381,8 @@ function CollapsedSection({
       align="start"
       // 8px past the sidebar's edge: the icon sits 8px inside it.
       sideOffset={16}
+      // Up by the heading's height, so the first page sits level with the icon.
+      alignOffset={-36}
       showArrow={false}
       contentClassName={clsx(styles.popover, styles.sectionPopover)}
       // The padding is on the list inside (.popoverBody), so the whole
