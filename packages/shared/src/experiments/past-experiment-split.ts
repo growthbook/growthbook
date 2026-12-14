@@ -3,7 +3,7 @@
 // purpose: the import scan sums daily unit counts, so a significance test
 // would flag healthy splits on long experiments. An advisory heuristic, not
 // an allocation health check.
-export const PAST_EXPERIMENT_SPLIT_TOLERANCE = 0.1;
+export const PAST_EXPERIMENT_SPLIT_TOLERANCE = 0.05;
 
 // Keeps a gap of exactly the tolerance unflagged on both sides.
 const EPSILON = 1e-9;

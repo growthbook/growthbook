@@ -13,16 +13,21 @@ describe("observedSplitDiffers", () => {
     expect(observedSplitDiffers([0.5, 0.5], [0.508, 0.492])).toBe(false);
   });
 
-  it("treats a gap of exactly 10% the same on both sides", () => {
-    expect(observedSplitDiffers([0.99, 0.01], [0.991, 0.009])).toBe(false);
-    expect(observedSplitDiffers([0.99, 0.01], [0.989, 0.011])).toBe(false);
-    expect(observedSplitDiffers([0.99, 0.01], [0.9911, 0.0089])).toBe(true);
-    expect(observedSplitDiffers([0.99, 0.01], [0.9889, 0.0111])).toBe(true);
+  it("treats a gap of exactly 5% the same on both sides", () => {
+    expect(observedSplitDiffers([0.99, 0.01], [0.9905, 0.0095])).toBe(false);
+    expect(observedSplitDiffers([0.99, 0.01], [0.9895, 0.0105])).toBe(false);
+    expect(observedSplitDiffers([0.99, 0.01], [0.9906, 0.0094])).toBe(true);
+    expect(observedSplitDiffers([0.99, 0.01], [0.9894, 0.0106])).toBe(true);
+  });
+
+  it("flags a mid-range split snapped to a nearby value", () => {
+    // 35 / 65 snaps to 33 / 67: the first arm is 6% off.
+    expect(observedSplitDiffers([0.33, 0.67], [0.35, 0.65])).toBe(true);
   });
 
   it("checks every arm, not just the first two", () => {
-    // [95k, 3.8k, 1.2k] snaps to 95 / 4 / 1; only the last arm is off.
-    expect(observedSplitDiffers([0.95, 0.04, 0.01], [0.95, 0.038, 0.012])).toBe(
+    // [95k, 3.9k, 1.1k] snaps to 95 / 4 / 1; only the last arm is off.
+    expect(observedSplitDiffers([0.95, 0.04, 0.01], [0.95, 0.039, 0.011])).toBe(
       true,
     );
   });
