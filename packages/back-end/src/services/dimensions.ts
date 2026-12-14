@@ -1015,7 +1015,7 @@ export async function validateDimensionBeforeSave(
   }
 }
 
-type DimensionChangeProblem = {
+export type DimensionChangeProblem = {
   key: string;
   message: string;
   // The values update it's about, for values problems
@@ -1918,9 +1918,14 @@ export async function planDimensionSettings(
 ): Promise<DimensionSettingsPlan> {
   const valuesPlan = await planDimensionValues(context, datasource, values);
   // Unconfirmed settings are derived from saved values, so derive them again
-  // from the new ones before any explicit flag confirms them
+  // from the new ones before any explicit flag confirms them. The budget is
+  // spent on the dimensions the request leaves on, so one it turns off can't
+  // push another out.
   const settings = cloneDeep(valuesPlan.settings);
-  applyDerivedExposureDimensionSettings(settings);
+  applyDerivedExposureDimensionSettings(
+    settings,
+    new Set(precompute.filter((s) => !s.precompute).map((s) => s.dimension)),
+  );
   const configPlan = await planDimensionConfig(
     context,
     { ...datasource, settings },

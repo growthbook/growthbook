@@ -684,6 +684,63 @@ describe("Data Source dimension settings REST endpoints", () => {
     });
   });
 
+  it("spends the budget on the dimensions a request leaves on", async () => {
+    contextFor("u_admin");
+    const custom = (n: number) => ({
+      id: "eq_users",
+      valuesSource: "custom",
+      values: Array.from({ length: n }, (_, i) => `v${i}`),
+    });
+
+    // All three with these values are over the budget, but not without device
+    const res = await api.post(settingsPath, {
+      dimensions: [
+        {
+          type: "exposure",
+          column: "country",
+          assignmentQueries: [custom(20)],
+        },
+        {
+          type: "exposure",
+          column: "device",
+          precompute: false,
+          assignmentQueries: [custom(4)],
+        },
+        {
+          type: "exposure",
+          column: "browser",
+          assignmentQueries: [custom(20)],
+        },
+      ],
+    });
+
+    expect(res.status).toBe(200);
+    expect(await precomputeByName()).toEqual({
+      country: true,
+      device: false,
+      browser: true,
+    });
+  });
+
+  it("rejects an exposure dimension's key sent as a SQL dimension", async () => {
+    contextFor("u_admin");
+
+    const res = await api.post(settingsPath, {
+      dimensions: [
+        { type: "sql", dimensionId: "exp:country", precompute: false },
+      ],
+    });
+
+    expect(res.status).toBe(400);
+    expect(res.body.details.errors).toEqual([
+      {
+        path: "dimensions[0].dimensionId",
+        message: "Unknown SQL dimension: exp:country",
+      },
+    ]);
+    expect((await storedSettings())?.exposureDimensionSettings).toBeUndefined();
+  });
+
   it("lets API keys change pre-compute on API-managed SQL dimensions only", async () => {
     contextFor("u_admin");
     await insertDimension("dim_api", { managedBy: "api" });

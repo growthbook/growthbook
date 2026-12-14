@@ -1,4 +1,4 @@
-import { cloneDeep, omit } from "lodash";
+import { cloneDeep, omit, partition } from "lodash";
 import { MAX_PRECOMPUTED_UNIT_DIMENSIONS } from "shared/constants";
 import {
   ExperimentDimension,
@@ -110,25 +110,36 @@ export function countDimensionLevels(
   return nLevels.reduce((acc, n) => acc * n, 1) * nVariations;
 }
 
+// Dimensions in `beingTurnedOff` are kept but take none of the budget, so the
+// ones that stay are derived as if they were already off
 function getDimensionsWithSlicesUnderBudget(
   exposureQuery: ExposureQuery,
+  beingTurnedOff?: Set<string>,
 ): ExperimentDimensionWithSpecifiedSlices[] {
-  return trimPrecomputedDimensionsToMaxCells(
-    getDimensionsWithSpecifiedSlices({
-      dimensions: getExposureQueryDimensions({ exposureQuery }),
-      exposureQuery,
-    }),
-    DIMENSION_SETTINGS_BUDGET_VARIATIONS,
+  const dimensions = getDimensionsWithSpecifiedSlices({
+    dimensions: getExposureQueryDimensions({ exposureQuery }),
+    exposureQuery,
+  });
+  const [leaving, staying] = partition(dimensions, (d) =>
+    beingTurnedOff?.has(getExperimentDimensionKey(d.id)),
   );
+  return [
+    ...trimPrecomputedDimensionsToMaxCells(
+      staying,
+      DIMENSION_SETTINGS_BUDGET_VARIATIONS,
+    ),
+    ...leaving,
+  ];
 }
 
 export function derivePostStratificationDimensions(
   exposureQuery: ExposureQuery,
+  beingTurnedOff?: Set<string>,
 ): string[] {
   // In the order a save stores them, so an unchanged query reads as unchanged
   return orderByExposureQueryColumns(
     exposureQuery,
-    getDimensionsWithSlicesUnderBudget(exposureQuery).map((d) =>
+    getDimensionsWithSlicesUnderBudget(exposureQuery, beingTurnedOff).map((d) =>
       getExperimentDimensionKey(d.id),
     ),
   );
@@ -136,9 +147,12 @@ export function derivePostStratificationDimensions(
 
 export function deriveExposureDimensionSettings(
   exposureQueries: ExposureQuery[],
+  beingTurnedOff?: Set<string>,
 ): ExposureDimensionSetting[] {
   const precomputed = new Set(
-    exposureQueries.flatMap(derivePostStratificationDimensions),
+    exposureQueries.flatMap((q) =>
+      derivePostStratificationDimensions(q, beingTurnedOff),
+    ),
   );
   const keys = new Set(
     exposureQueries.flatMap((q) =>
@@ -155,13 +169,19 @@ export function deriveExposureDimensionSettings(
 // `false` is kept.
 export function applyDerivedExposureDimensionSettings(
   settings: DataSourceSettings,
+  beingTurnedOff?: Set<string>,
 ): void {
   if (settings.exposureDimensionSettingsConfirmed) return;
   const exposureQueries = settings.queries?.exposure ?? [];
-  settings.exposureDimensionSettings =
-    deriveExposureDimensionSettings(exposureQueries);
+  settings.exposureDimensionSettings = deriveExposureDimensionSettings(
+    exposureQueries,
+    beingTurnedOff,
+  );
   exposureQueries.forEach((q) => {
-    q.postStratificationDimensions = derivePostStratificationDimensions(q);
+    q.postStratificationDimensions = derivePostStratificationDimensions(
+      q,
+      beingTurnedOff,
+    );
   });
 }
 

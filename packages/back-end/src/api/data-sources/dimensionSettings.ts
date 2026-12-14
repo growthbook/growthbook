@@ -7,7 +7,10 @@ import {
   postDataSourceDimensionSettingsValidator,
   postTopValuesRefreshValidator,
 } from "shared/validators";
-import { getExperimentDimensionKey } from "shared/experiments";
+import {
+  getExperimentDimensionKey,
+  parseDimensionId,
+} from "shared/experiments";
 import { DimensionSlicesInterface } from "shared/types/dimension";
 import { createApiRequestHandler } from "back-end/src/util/handler";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
@@ -16,6 +19,7 @@ import {
   assertCanApplyDimensionValuesRun,
   assertCanStartDimensionValuesRun,
   assertNoDimensionProblems,
+  DimensionChangeProblem,
   getDimensionValues,
   getDimensionValuesRunColumns,
   getDimensionValuesRunStatuses,
@@ -88,9 +92,31 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
   const keyOf = (d: (typeof dimensions)[number]) =>
     d.type === "exposure" ? getExperimentDimensionKey(d.column) : d.dimensionId;
 
+  // Planning tells the two types apart by key, so an exposure dimension's key
+  // sent as a SQL dimension would be saved as the exposure dimension
+  const mistyped = new Map<DimensionChangeProblem, string>();
+  dimensions.forEach((d, i) => {
+    if (
+      d.type === "sql" &&
+      parseDimensionId(d.dimensionId).kind === "experiment"
+    ) {
+      mistyped.set(
+        {
+          key: d.dimensionId,
+          message: `Unknown SQL dimension: ${d.dimensionId}`,
+        },
+        `dimensions[${i}].dimensionId`,
+      );
+    }
+  });
+  const mistypedPaths = new Set(mistyped.values());
+  const settable = [...dimensions.entries()].filter(
+    ([i]) => !mistypedPaths.has(`dimensions[${i}].dimensionId`),
+  );
+
   // Problems come back by key and values update, and are reported by field
-  const indexByKey = new Map(dimensions.map((d, i) => [keyOf(d), i]));
-  const precompute: DimensionConfigSetting[] = dimensions.flatMap((d) =>
+  const indexByKey = new Map(settable.map(([i, d]) => [keyOf(d), i]));
+  const precompute: DimensionConfigSetting[] = settable.flatMap(([, d]) =>
     d.precompute === undefined
       ? []
       : [{ dimension: keyOf(d), precompute: d.precompute }],
@@ -133,7 +159,10 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
     precompute,
     values,
   });
+  plan.problems.push(...mistyped.keys());
   assertNoDimensionProblems(req.context, plan, (p) => {
+    const mistypedPath = mistyped.get(p);
+    if (mistypedPath) return mistypedPath;
     if (p.index !== undefined) return valuesPaths[p.index];
     const i = indexByKey.get(p.key) ?? 0;
     const field = p.unknown
