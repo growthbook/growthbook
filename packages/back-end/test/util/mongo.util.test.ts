@@ -264,6 +264,18 @@ describe("mongo utils", () => {
         expectDriverAccepts(url);
       });
 
+      it("keeps the first of a repeated option, as driver 4 did, and drops promiseLibrary", () => {
+        const { url, dropped } = getConnectionStringWithDeprecatedKeysMigrated(
+          `${base}&w=1&W=majority&readPreference=secondary&readPreferenceTags=dc:ny&readPreferenceTags=dc:sf&promiseLibrary=bluebird`,
+        );
+
+        expect(url).toEqual(
+          `${base}&w=1&readPreference=secondary&readPreferenceTags=dc%3Any&readPreferenceTags=dc%3Asf`,
+        );
+        expect(dropped).toEqual(["W", "promiseLibrary"]);
+        expectDriverAccepts(url);
+      });
+
       it("removes no-op options the driver now rejects", () => {
         const { url, dropped, remapped } =
           getConnectionStringWithDeprecatedKeysMigrated(

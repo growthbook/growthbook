@@ -37,10 +37,9 @@ import { promiseAllChunks } from "./promise";
  *  - w: still exists but is marked as deprecated -> writeConcern (incompatible types)
  *  - domainsEnabled: is no longer documented
  *  - bufferMaxEntries: is no longer documented
- *  - promiseLibrary: still exists but is marked as deprecated.
  *
  * Drivers 6 and 7 reject URIs that driver 4 accepted: the ssl* aliases, the legacy logger options,
- * some no-ops, and boolean values other than an exact `true`/`false`. Option names match in any case,
+ * some no-ops, repeated options, and boolean values other than an exact `true`/`false`. Option names match in any case,
  * as the driver reads them. The ssl* options map to their tls* names. Separate sslCert and sslKey files
  * come back as `tlsFiles` for the caller to pass as connect options, since tlsCertificateKeyFile takes
  * one PEM holding both.
@@ -91,6 +90,7 @@ export const getConnectionStringWithDeprecatedKeysMigrated = (
     "useUnifiedTopology",
     "loggerLevel",
     "logger",
+    "promiseLibrary",
   ];
   // Options driver 4 parsed as booleans, accepting t/1/y/yes and f/0/n/no/-1 in any case
   const booleanKeys = [
@@ -128,7 +128,20 @@ export const getConnectionStringWithDeprecatedKeysMigrated = (
     const dropped: string[] = [];
     const [originalUrl, queryString] = uri.split("?");
 
-    const searchParams = new URLSearchParams(queryString);
+    // Driver 4 used the first of a repeated option; newer drivers reject repeats
+    const seen = new Set<string>();
+    const searchParams = new URLSearchParams(
+      [...new URLSearchParams(queryString)].filter(([key]) => {
+        const lower = key.toLowerCase();
+        if (lower === "readpreferencetags") return true;
+        if (seen.has(lower)) {
+          dropped.push(key);
+          return false;
+        }
+        seen.add(lower);
+        return true;
+      }),
+    );
     // The key as written in the URI, matched case-insensitively like the driver does
     const keyOf = (name: string) =>
       [...searchParams.keys()].find(

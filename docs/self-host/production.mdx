@@ -116,6 +116,8 @@ All application state is stored in MongoDB. A small GrowthBook deployment can ru
 
 GrowthBook requires MongoDB 4.4 or later. A MongoDB-compatible service must report compatibility with MongoDB 4.4 or later; for AWS DocumentDB, use version 5.0 or later. GrowthBook won't start against an older server and logs the version it found.
 
+If you authenticate with AWS IAM (`authMechanism=MONGODB-AWS`), don't put the access keys in `MONGODB_URI`. Set `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, or use an instance role. File uploads to S3 use the same credentials.
+
 The easiest option in production is to use a managed service:
 
 - [MongoDB Atlas](https://www.mongodb.com/) (recommended)
