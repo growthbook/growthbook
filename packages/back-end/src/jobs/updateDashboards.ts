@@ -1,9 +1,11 @@
 import Agenda, { Job } from "agenda";
+import type { DashboardInterface } from "shared/enterprise";
 import {
   getContextForAgendaJobByOrgId,
   getContextForUserIdInOrg,
 } from "back-end/src/services/organizations";
 import type { ApiReqContext } from "back-end/types/api";
+import { getUserById } from "back-end/src/models/UserModel";
 import { logger } from "back-end/src/util/logger";
 import { DashboardModel } from "back-end/src/enterprise/models/DashboardModel";
 import { updateNonExperimentDashboard } from "back-end/src/enterprise/services/dashboards";
@@ -19,10 +21,9 @@ type UpdateSingleDashJob = Job<{
 
 export default async function (agenda: Agenda) {
   agenda.define(QUEUE_DASHBOARD_UPDATES, async () => {
-    for await (const dashboards of DashboardModel.getDashboardsToUpdate()) {
-      for (const { organization, id } of dashboards) {
-        await queueDashboardUpdate(organization, id);
-      }
+    const dashboards = await DashboardModel.getDashboardsToUpdate();
+    for (const { organization, id } of dashboards) {
+      await queueDashboardUpdate(organization, id);
     }
   });
 
@@ -65,6 +66,43 @@ const updateSingleDashboard = async (job: UpdateSingleDashJob) => {
   await refreshDashboardOnSchedule(context, dashboardId);
 };
 
+// Who a scheduled refresh runs as, or null when nobody can open the dashboard.
+// A private dashboard runs as its owner, so its queries run only with the
+// access the owner holds now. One with no owner was made with an API key and
+// runs as the job, like a shared dashboard.
+async function getRefreshContext(
+  jobContext: ApiReqContext,
+  dashboard: DashboardInterface,
+): Promise<ApiReqContext | null> {
+  if (dashboard.shareLevel !== "private" || !dashboard.userId) {
+    return jobContext;
+  }
+  const dashboardId = dashboard.id;
+
+  const ownerContext = await getContextForUserIdInOrg(
+    jobContext.org,
+    dashboard.userId,
+  );
+  if (!ownerContext) {
+    const owner = await getUserById(dashboard.userId);
+    logger.info(
+      { dashboardId },
+      owner?.suspended
+        ? "Turning off auto-updates for a private dashboard whose owner is suspended"
+        : "Turning off auto-updates for a private dashboard whose owner is no longer a member",
+    );
+    return null;
+  }
+  if (!(await ownerContext.models.dashboards.getById(dashboardId))) {
+    logger.info(
+      { dashboardId },
+      "Turning off auto-updates for a private dashboard whose owner can no longer read it",
+    );
+    return null;
+  }
+  return ownerContext;
+}
+
 export async function refreshDashboardOnSchedule(
   jobContext: ApiReqContext,
   dashboardId: string,
@@ -78,24 +116,17 @@ export async function refreshDashboardOnSchedule(
       enableAutoUpdates: false,
     });
 
-  // A private dashboard refreshes as its owner, so its queries run only with
-  // the access the owner holds now. One with no owner was made with an API
-  // key and runs as the job, like a shared dashboard.
-  let context = jobContext;
-  if (dashboard.shareLevel === "private" && dashboard.userId) {
-    const ownerContext = await getContextForUserIdInOrg(
-      jobContext.org,
-      dashboard.userId,
-    );
-    if (!ownerContext) {
-      logger.info(
-        { dashboardId },
-        "Turning off auto-updates for a private dashboard whose owner is no longer an active member",
-      );
-      await turnOffAutoUpdates();
-      return;
-    }
-    context = ownerContext;
+  let context: ApiReqContext | null;
+  try {
+    context = await getRefreshContext(jobContext, dashboard);
+  } catch (e) {
+    // Not the dashboard's fault, so it stays due and the next pass retries.
+    logger.error(e, "Failed to load the owner of dashboard: " + dashboardId);
+    return;
+  }
+  if (!context) {
+    await turnOffAutoUpdates();
+    return;
   }
 
   try {

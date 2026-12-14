@@ -865,10 +865,7 @@ export async function refreshDashboardDraft(
   before: DashboardInterface,
   draft: DashboardVersionInterface,
 ): Promise<DashboardVersionInterface | null> {
-  // The caller already holds the dashboard; the refresh job can't re-read a private one.
-  const live = await context.models.dashboards.dangerousGetByIdForRefresh(
-    before.id,
-  );
+  const live = await context.models.dashboards.getById(before.id);
   const was = new Map(before.blocks.map((b) => [b.id, b]));
   const now = new Map((live?.blocks ?? []).map((b) => [b.id, b]));
   // A result depends on the controls too, so live results only fit a draft that shares them.

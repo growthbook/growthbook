@@ -10,6 +10,7 @@ const ORG_ID = "org_dashboard_auto_refresh";
 const DASH_ID = "dash_auto_refresh";
 const OWNER = "u_dashboard_owner";
 const VIEWER = "u_dashboard_viewer";
+const NO_ACCESS = "u_dashboard_no_access";
 const DATASOURCE_ID = "ds_dashboard_auto_refresh";
 const SAVED_QUERY_ID = "sq_dashboard_auto_refresh";
 const OTHER_ORG_ID = "org_dashboard_auto_refresh_other";
@@ -24,6 +25,7 @@ const org = {
   members: [
     { id: OWNER, role: "admin" },
     { id: VIEWER, role: "readonly" },
+    { id: NO_ACCESS, role: "noaccess" },
   ].map((member) => ({
     ...member,
     limitAccessByEnvironment: false,
@@ -62,14 +64,19 @@ describe("scheduled dashboard refresh", () => {
     await dashboards().deleteMany({
       organization: { $in: [ORG_ID, OTHER_ORG_ID] },
     });
-    await users().deleteMany({ id: { $in: [OWNER, VIEWER] } });
+    const members = [OWNER, VIEWER, NO_ACCESS];
+    await users().deleteMany({ id: { $in: members } });
     await users().insertMany(
-      [OWNER, VIEWER].map((id) => ({ id, email: `${id}@test.com`, name: "" })),
+      members.map((id) => ({ id, email: `${id}@test.com`, name: "" })),
     );
     // The job builds the owner's context itself, so the plan is set for all of them.
     jest
       .spyOn(ReqContextClass.prototype, "hasPremiumFeature")
       .mockReturnValue(true);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   it("refreshes a private dashboard, which the job reads as no user", async () => {
@@ -96,6 +103,25 @@ describe("scheduled dashboard refresh", () => {
     const context = getContextForAgendaJobByOrgObject(org);
 
     await refreshDashboardOnSchedule(context, DASH_ID);
+
+    const saved = await dashboards().findOne({ id: DASH_ID });
+    expect(saved?.enableAutoUpdates).toBe(false);
+    expect(saved?.lastUpdated).toBeUndefined();
+  });
+
+  it("turns auto-updates off for a private dashboard its owner can no longer read", async () => {
+    await dashboards().insertOne(
+      dueDashboard(DASH_ID, {
+        shareLevel: "private",
+        editLevel: "private",
+        userId: NO_ACCESS,
+      }),
+    );
+
+    await refreshDashboardOnSchedule(
+      getContextForAgendaJobByOrgObject(org),
+      DASH_ID,
+    );
 
     const saved = await dashboards().findOne({ id: DASH_ID });
     expect(saved?.enableAutoUpdates).toBe(false);
@@ -177,25 +203,19 @@ describe("scheduled dashboard refresh", () => {
   });
 
   it("finds every due dashboard, however many are waiting", async () => {
-    await dashboards().insertMany(
-      Array.from({ length: 5 }, (_, i) => dueDashboard(`dash_due_${i}`)),
-    );
+    const due = Array.from({ length: 101 }, (_, i) => `dash_due_${i}`);
+    await dashboards().insertMany(due.map((id) => dueDashboard(id)));
     await dashboards().insertOne(
       dueDashboard("dash_not_due", {
         nextUpdate: new Date(Date.now() + 60 * 60 * 1000),
       }),
     );
 
-    const found: string[] = [];
-    for await (const page of DashboardModel.getDashboardsToUpdate({
-      pageSize: 2,
-    })) {
-      found.push(...page.map((d) => d.id));
-    }
+    const found = await DashboardModel.getDashboardsToUpdate({
+      maxPerOrganization: 200,
+    });
 
-    expect(found.sort()).toEqual(
-      Array.from({ length: 5 }, (_, i) => `dash_due_${i}`),
-    );
+    expect(found.map((d) => d.id).sort()).toEqual(due.sort());
   });
 
   it("gives an organization's capped slots to the dashboards waiting longest", async () => {
@@ -210,15 +230,11 @@ describe("scheduled dashboard refresh", () => {
       dueDashboard("dash_other_org", { organization: OTHER_ORG_ID }),
     ]);
 
-    const found: string[] = [];
-    for await (const page of DashboardModel.getDashboardsToUpdate({
-      pageSize: 2,
+    const found = await DashboardModel.getDashboardsToUpdate({
       maxPerOrganization: 2,
-    })) {
-      found.push(...page.map((d) => d.id));
-    }
+    });
 
-    expect(found.sort()).toEqual([
+    expect(found.map((d) => d.id).sort()).toEqual([
       "dash_due_3h",
       "dash_due_4h",
       "dash_other_org",

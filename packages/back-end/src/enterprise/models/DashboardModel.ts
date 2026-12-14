@@ -303,7 +303,7 @@ export class DashboardModel extends BaseClass {
   }
 
   // A private dashboard is readable only by its owner, and the refresh job
-  // runs as no user. Only for refreshing results; never return this to a caller.
+  // runs as no user. Only for the job's first load; never return this to a caller.
   public async dangerousGetByIdForRefresh(
     id: string,
   ): Promise<DashboardInterface | null> {
@@ -314,63 +314,40 @@ export class DashboardModel extends BaseClass {
     return dashboard ?? null;
   }
 
-  // Every dashboard due a refresh, in pages. Read by _id because a dashboard
-  // stays due until its refresh lands, so a fixed first page would keep
-  // returning the same ones and never reach the rest. Capped per organization
-  // so one with a large backlog can't fill the shared job queue; it gives its
-  // slots to the dashboards that have waited longest, so none is passed over
-  // by ones that come due again.
-  public static async *getDashboardsToUpdate({
-    pageSize = 100,
+  // The dashboards to refresh this pass, longest-waiting first. Capped per
+  // organization so one with a large backlog can't fill the shared job queue;
+  // a cap across all of them would let that backlog hold back everyone else's.
+  public static async getDashboardsToUpdate({
     maxPerOrganization = 100,
-  }: { pageSize?: number; maxPerOrganization?: number } = {}): AsyncGenerator<
+  }: { maxPerOrganization?: number } = {}): Promise<
     Array<{ id: string; organization: string }>
   > {
-    const now = new Date();
-    const dueByOrganization = new Map<
-      string,
-      Array<{ id: string; organization: string; dueSince: number }>
-    >();
-    let after: unknown = null;
-    for (;;) {
-      const page = await getCollection(COLLECTION_NAME)
-        .find({
-          isDeleted: false,
-          isDefault: false,
-          enableAutoUpdates: true,
-          experimentId: null,
-          // A draft is unpublished work, refreshed by hand.
-          isDraft: { $ne: true },
-          $or: [
-            { nextUpdate: { $exists: true, $lte: now } },
-            { nextUpdate: { $exists: false } },
-          ],
-          ...(after === null ? {} : { _id: { $gt: after } }),
-        })
-        .project({ id: true, organization: true, nextUpdate: true })
-        .sort({ _id: 1 })
-        .limit(pageSize)
-        .toArray();
-      for (const { id, organization, nextUpdate } of page) {
-        const due = dueByOrganization.get(organization) ?? [];
-        // Never scheduled counts as waiting longest.
-        const dueSince = nextUpdate instanceof Date ? nextUpdate.getTime() : 0;
-        due.push({ id, organization, dueSince });
-        dueByOrganization.set(organization, due);
-      }
-      if (page.length < pageSize) break;
-      after = page[page.length - 1]._id;
-    }
+    const due = getCollection(COLLECTION_NAME)
+      .find({
+        isDeleted: false,
+        isDefault: false,
+        enableAutoUpdates: true,
+        experimentId: null,
+        // A draft is unpublished work, refreshed by hand.
+        isDraft: { $ne: true },
+        $or: [
+          { nextUpdate: { $exists: true, $lte: new Date() } },
+          { nextUpdate: { $exists: false } },
+        ],
+      })
+      .project({ id: true, organization: true })
+      // Never scheduled sorts first: Mongo orders a missing field before any date.
+      .sort({ nextUpdate: 1 });
 
-    const toQueue = [...dueByOrganization.values()].flatMap((due) =>
-      due
-        .sort((a, b) => a.dueSince - b.dueSince)
-        .slice(0, maxPerOrganization)
-        .map(({ id, organization }) => ({ id, organization })),
-    );
-    for (let i = 0; i < toQueue.length; i += pageSize) {
-      yield toQueue.slice(i, i + pageSize);
+    const queuedByOrganization = new Map<string, number>();
+    const toQueue: Array<{ id: string; organization: string }> = [];
+    for await (const { id, organization } of due) {
+      const queued = queuedByOrganization.get(organization) ?? 0;
+      if (queued >= maxPerOrganization) continue;
+      queuedByOrganization.set(organization, queued + 1);
+      toQueue.push({ id, organization });
     }
+    return toQueue;
   }
 
   protected canCreate(doc: DashboardInterface): boolean {
