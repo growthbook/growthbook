@@ -734,6 +734,17 @@ export function getSnapshotMetricEligibility({
     return { allowed: true, clusterLevel: null };
   }
 
+  if (isSwitchback) {
+    const switchbackEligibility = getSwitchbackMetricEligibility(metric);
+    if (!switchbackEligibility.allowed) {
+      return {
+        allowed: false,
+        reason: switchbackEligibility.reason,
+        clusterLevel: null,
+      };
+    }
+  }
+
   const eligibility = getClusterExperimentMetricEligibility(metric, {
     clusterIdentifier: exposureQueryIdentifierType,
     clusterSubUnitIdentifier,

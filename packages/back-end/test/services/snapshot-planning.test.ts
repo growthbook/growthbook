@@ -43,6 +43,7 @@ import {
   getAdditionalExperimentAnalysisSettings,
   getDefaultExperimentAnalysisSettings,
   getSettingsForSnapshotMetrics,
+  getSnapshotMetricEligibility,
   getSnapshotSettings,
   planExperimentResultsUpdate,
   planResultsUpdate,
@@ -1151,6 +1152,72 @@ describe("snapshot planning", () => {
     expect(snapshotSettings.metricSettings.map((m) => m.id)).not.toContain(
       "m_quantile",
     );
+  });
+
+  it("scrubs a retention metric from a switchback snapshot", () => {
+    const { datasource, factTableMap, metricMap, settingsForSnapshotMetrics } =
+      makeJoinabilityFixture();
+    const retentionMetric = factMetricFactory.build({
+      id: "m_retention",
+      numerator: { factTableId: "ft_joinable", column: "value" },
+      metricType: "retention",
+    });
+    metricMap.set(retentionMetric.id, retentionMetric);
+
+    const experiment = makeExperiment({
+      exposureQueryId: "exposure_user",
+      goalMetrics: ["m_joinable", "m_retention"],
+      metricOverrides: [],
+      isSwitchback: true,
+      switchbackScheduleValue: 24,
+      switchbackScheduleUnit: "hours",
+      switchbackBurnInValue: 1,
+      switchbackBurnInUnit: "hours",
+      switchbackBurnOutValue: 1,
+      switchbackBurnOutUnit: "hours",
+    });
+
+    const snapshotSettings = getSnapshotSettings({
+      experiment,
+      phaseIndex: 0,
+      dimension: null,
+      regressionAdjustmentEnabled: false,
+      orgPriorSettings: undefined,
+      settingsForSnapshotMetrics,
+      metricMap,
+      factTableMap,
+      metricGroups: [],
+      datasource,
+    });
+
+    expect(snapshotSettings.goalMetrics).toEqual(["m_joinable"]);
+    expect(snapshotSettings.metricSettings.map((m) => m.id)).not.toContain(
+      "m_retention",
+    );
+  });
+
+  it("rejects a retention metric on a cluster switchback", () => {
+    const factTable = factTableFactory.build({
+      id: "ft_user",
+      userIdTypes: ["user_id", "region_id"],
+    });
+    const metric = factMetricFactory.build({
+      id: "m_retention",
+      metricType: "retention",
+      numerator: { factTableId: "ft_user", column: "value" },
+    });
+
+    const result = getSnapshotMetricEligibility({
+      metricId: metric.id,
+      metricMap: new Map([[metric.id, metric]]),
+      factTableMap: new Map([[factTable.id, factTable]]),
+      clusterSubUnitIdentifier: "user_id",
+      exposureQueryIdentifierType: "region_id",
+      isSwitchback: true,
+    });
+
+    expect(result.allowed).toBe(false);
+    expect(result.reason).toMatch(/Retention metrics are not supported/);
   });
 
   it("keeps the same metric for a non-switchback snapshot", () => {

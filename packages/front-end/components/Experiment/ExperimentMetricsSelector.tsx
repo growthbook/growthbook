@@ -10,6 +10,7 @@ import {
   getUserIdTypes,
   getClusterExperimentMetricEligibility,
   getClusterSubUnit,
+  getSwitchbackMetricEligibility,
 } from "shared/experiments";
 import {
   FactMetricType,
@@ -143,6 +144,28 @@ export function useMetricDisabledInfo(
         }
       }
 
+      if (isSwitchback) {
+        const ids = isGroup
+          ? expandMetricGroups(
+              metricGroups.find((mg) => mg.id === metricId)?.metrics ?? [],
+              metricGroups,
+            )
+          : [metricId];
+        for (const id of ids) {
+          const metric = getExperimentMetricById(id);
+          if (!metric) continue;
+          const eligibility = getSwitchbackMetricEligibility(metric);
+          if (!eligibility.allowed) {
+            return {
+              disabled: true,
+              reason: isGroup
+                ? `"${metric.name}" can't be used in switchback experiments. ${eligibility.reason}`
+                : eligibility.reason,
+            };
+          }
+        }
+      }
+
       if (clusterSubUnit && clusterIdentifier) {
         const ids = isGroup
           ? expandMetricGroups(
@@ -245,6 +268,7 @@ export function useMetricDisabledInfo(
       datasourceObj,
       incrementalRefresh,
       experimentType,
+      isSwitchback,
       clusterSubUnit,
       clusterIdentifier,
       getFactTableById,

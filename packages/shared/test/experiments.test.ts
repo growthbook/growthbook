@@ -34,6 +34,7 @@ import {
   isAutoSnapshotScheduled,
   getClusterMetricAnalysisLevel,
   getClusterExperimentMetricEligibility,
+  getSwitchbackMetricEligibility,
   isScalableClusterSubUnitMetric,
   ExperimentMetricInterface,
   withScheduledBy,
@@ -2994,6 +2995,28 @@ describe("isAutoSnapshotScheduled", () => {
   it("treats a missing user override as not disabled", () => {
     expect(
       isAutoSnapshotScheduled({ autoSnapshots: true, archived: false }),
+    ).toBe(true);
+  });
+});
+
+describe("getSwitchbackMetricEligibility", () => {
+  const factMetric = (metricType: string) =>
+    ({
+      metricType,
+      numerator: { factTableId: "ft", column: "value", aggregation: "sum" },
+    }) as unknown as ExperimentMetricInterface;
+
+  it("rejects a retention metric", () => {
+    const result = getSwitchbackMetricEligibility(factMetric("retention"));
+    expect(result.allowed).toBe(false);
+    if (!result.allowed) {
+      expect(result.reason).toMatch(/Retention metrics are not supported/);
+    }
+  });
+
+  it("allows a proportion fact metric", () => {
+    expect(
+      getSwitchbackMetricEligibility(factMetric("proportion")).allowed,
     ).toBe(true);
   });
 });

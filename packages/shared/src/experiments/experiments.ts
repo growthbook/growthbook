@@ -1404,7 +1404,12 @@ type SwitchbackMetricEligibility =
 export function getSwitchbackMetricEligibility(
   metric: ExperimentMetricDefinition,
 ): SwitchbackMetricEligibility {
-  //currently cluster and switchback experiments support the same metrics.
+  if (isRetentionMetric(metric)) {
+    return {
+      allowed: false,
+      reason: "Retention metrics are not supported in switchback experiments.",
+    };
+  }
   const eligibility = getClusterExperimentMetricEligibility(metric, {
     clusterSubUnitIdentifier: undefined,
     getFactTable: () => undefined,
@@ -1413,7 +1418,7 @@ export function getSwitchbackMetricEligibility(
     return {
       allowed: false,
       reason:
-        "Switchback experiments support only non-quantile Fact Metrics of type proportion, retention, mean, compound, or ratio.",
+        "Switchback experiments support only non-quantile Fact Metrics of type proportion, mean, compound, or ratio.",
     };
   }
   return { allowed: true };
