@@ -261,7 +261,7 @@ export default function RevisionStatusBar({
               showArrow={false}
               maxHeight="70vh"
               contentClassName={scrollStyles.publishPopover}
-              contentStyle={{ padding: 0, width: 400 }}
+              contentStyle={{ padding: 0, width: 350 }}
               trigger={publishTrigger}
               content={publishContent(false)}
             />
