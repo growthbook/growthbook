@@ -119,7 +119,7 @@ export function EventForwarderEnvironmentSelect({
     <SelectField
       size="md"
       legacyLabelFormatting={false}
-      label="Environment"
+      label="Forward events from"
       value={value}
       onChange={onChange}
       disabled={disabled}
@@ -337,7 +337,7 @@ export function EventForwarderEnvironmentField({
   if (locked) {
     return (
       <EventForwarderLockedField
-        label={saved.length > 1 ? "Environments" : "Environment"}
+        label="Forward events from"
         value={saved.join(", ")}
         helpText={`Only events from ${saved.join(", ")} are forwarded. Set at creation.`}
       />
@@ -462,7 +462,8 @@ export default function EventForwarderDestinationFields({
   environment?: string;
   /** Data region of the forwarder; the environment rules apply within it. */
   region?: DataRegion | null;
-  onEnvironmentChange: (value: string) => void;
+  /** Omit to render the environment field elsewhere. */
+  onEnvironmentChange?: (value: string) => void;
   /** Absent while the Data Source is still being created. */
   datasourceId?: string;
   disabled?: boolean;
@@ -549,20 +550,22 @@ export default function EventForwarderDestinationFields({
           />
         </Box>
       ) : null}
-      <Box mt="3">
-        <EventForwarderAllTakenCallout
-          region={region}
-          datasourceId={datasourceId}
-          mb="3"
-        />
-        <EventForwarderEnvironmentField
-          value={environment}
-          onChange={onEnvironmentChange}
-          region={region}
-          datasourceId={datasourceId}
-          disabled={disabled}
-        />
-      </Box>
+      {onEnvironmentChange ? (
+        <Box mt="3">
+          <EventForwarderAllTakenCallout
+            region={region}
+            datasourceId={datasourceId}
+            mb="3"
+          />
+          <EventForwarderEnvironmentField
+            value={environment}
+            onChange={onEnvironmentChange}
+            region={region}
+            datasourceId={datasourceId}
+            disabled={disabled}
+          />
+        </Box>
+      ) : null}
     </>
   );
 

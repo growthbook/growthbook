@@ -49,6 +49,7 @@ export const showAsValidator = z.enum([
   "total",
   "per_unit",
   "percent_of_population",
+  "per_population_member",
 ]);
 export type ShowAs = z.infer<typeof showAsValidator>;
 
@@ -61,7 +62,7 @@ const metricValueValidator = baseValueValidator.extend({
   showAs: showAsValidator
     .optional()
     .describe(
-      "How a metric renders: `total` sums the numerator, `per_unit` divides it by the unit count (mean metrics only), and `percent_of_population` divides it by the population's member count as a percentage (proportion metrics with a population only). Ignored for other metric types. Omit to use the default (`per_unit` for mean metrics with `max` and `count distinct` aggregations, `percent_of_population` for proportion metrics with a population, otherwise `total`).",
+      "How a metric renders: `total` sums the numerator, `per_unit` divides it by the unit count (mean metrics only), `percent_of_population` divides it by the population's member count as a percentage (proportion metrics with a population only), and `per_population_member` divides it by the population's member count (mean metrics with a population only). Ignored for other metric types. Omit to use the default (`percent_of_population` for proportion metrics and `per_population_member` for mean metrics with a population, otherwise `per_unit` for mean metrics with `max` and `count distinct` aggregations, otherwise `total`).",
     ),
 });
 // Internal only (metric editor live preview): an unsaved metric definition to
@@ -415,6 +416,8 @@ export type ExplorationDateRange = z.infer<
   typeof explorationDateRangeValidator
 >;
 
+export const bigNumberStyleValidator = z.enum(["cards", "tiles"]);
+
 const chartSettingsValidator = z.object({
   categoryAxisLabel: z.string().optional(),
   valueAxisLabel: z.string().optional(),
@@ -424,6 +427,18 @@ const chartSettingsValidator = z.object({
     .optional()
     .describe(
       "Line charts only: whether the y-axis starts at 0. Defaults to true.",
+    ),
+  separateValueCharts: z
+    .boolean()
+    .optional()
+    .describe(
+      "Charts with axes and more than one value only: draw one chart per value, each with its own y-axis.",
+    ),
+  // Big Numbers only. Absent means "cards".
+  bigNumberStyle: bigNumberStyleValidator
+    .optional()
+    .describe(
+      "Big Numbers only: `cards` (default) shows separate cards; `tiles` shows joined tiles, up to 4 per row, each with its change from the comparison period.",
     ),
 });
 export type ProductAnalyticsChartSettings = z.infer<
@@ -719,6 +734,18 @@ export function datasetTypeHasValues(
   type: DatasetType,
 ): type is ValuesDataset["type"] {
   return type !== "funnel" && type !== "journey";
+}
+
+/** Big Numbers drawn as joined tiles. A Tiles style on any other chart type is kept but ignored. */
+export function isBigNumberTiles(
+  config:
+    | Pick<Partial<BaseExplorationConfig>, "chartType" | "chartSettings">
+    | undefined,
+): boolean {
+  return (
+    config?.chartType === "bigNumber" &&
+    config.chartSettings?.bigNumberStyle === "tiles"
+  );
 }
 
 /** Value fields that change only how results render, never the query. */

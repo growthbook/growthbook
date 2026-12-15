@@ -42,8 +42,10 @@ import {
   getMetricResultStatus,
   hasEnoughData,
   getDefaultRegressionAdjustmentDays,
+  getUnjoinableMetricNames,
 } from "../src/experiments";
 import { createLikeStringMatchFn } from "../src/sql";
+import { athenaDialect, prestoDialect } from "../src/dialects";
 import { LookbackOverride } from "../src/validators/experiments";
 
 describe("Experiments", () => {
@@ -657,6 +659,26 @@ describe("Experiments", () => {
               stringMatch,
             }),
           ).toStrictEqual(`(${boolColumn.column} IS FALSE)`);
+        });
+        it("uses equality for boolean filters on Presto and Athena", () => {
+          for (const dialect of [prestoDialect, athenaDialect]) {
+            for (const value of ["true", "false"]) {
+              expect(
+                getRowFilterSQL({
+                  factTable,
+                  rowFilter: {
+                    column: boolColumn.column,
+                    operator: "=",
+                    values: [value],
+                  },
+                  escapeStringLiteral,
+                  jsonExtract,
+                  evalBoolean: dialect.evalBoolean,
+                  stringMatch,
+                }),
+              ).toStrictEqual(`(${boolColumn.column} = ${value})`);
+            }
+          }
         });
         it("can detect column types for JSON fields", () => {
           expect(
@@ -3448,5 +3470,53 @@ describe("getDefaultRegressionAdjustmentDays", () => {
         { regressionAdjustmentEnabled: true, regressionAdjustmentDays: 7 },
       ),
     ).toBe(21);
+  });
+});
+
+describe("getUnjoinableMetricNames", () => {
+  const factTables = {
+    ft_users: { id: "ft_users", userIdTypes: ["user_id"] },
+    ft_both: { id: "ft_both", userIdTypes: ["user_id", "anonymous_id"] },
+  };
+  const metrics = {
+    fact_revenue: {
+      id: "fact_revenue",
+      name: "Revenue",
+      metricType: "mean",
+      numerator: { factTableId: "ft_users", column: "amount" },
+    },
+    fact_clicks: {
+      id: "fact_clicks",
+      name: "Clicks",
+      metricType: "proportion",
+      numerator: { factTableId: "ft_both", column: "$$distinctUsers" },
+    },
+  };
+  const lookups = {
+    datasourceSettings: {},
+    metricGroups: [
+      { id: "mg_core", metrics: ["fact_revenue", "fact_clicks"] },
+    ] as never,
+    getMetricById: (id: string) =>
+      (metrics[id as keyof typeof metrics] ?? null) as never,
+    getFactTableById: (id: string) =>
+      (factTables[id as keyof typeof factTables] ?? null) as never,
+  };
+
+  it("names the metrics, including in groups, that can't join the identifier", () => {
+    expect(
+      getUnjoinableMetricNames({
+        ...lookups,
+        metricIds: ["mg_core", "fact_clicks"],
+        identifierType: "anonymous_id",
+      }),
+    ).toEqual(["Revenue"]);
+    expect(
+      getUnjoinableMetricNames({
+        ...lookups,
+        metricIds: ["mg_core"],
+        identifierType: "user_id",
+      }),
+    ).toEqual([]);
   });
 });

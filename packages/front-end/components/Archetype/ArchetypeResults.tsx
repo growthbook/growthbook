@@ -2,12 +2,27 @@ import React, { FC, Fragment, useState } from "react";
 import { ArchetypeInterface } from "shared/types/archetype";
 import { FeatureInterface, FeatureTestResult } from "shared/types/feature";
 import { filterEnvironmentsByFeature } from "shared/util";
+import { Box, Flex, IconButton } from "@radix-ui/themes";
+import { PiMagnifyingGlass } from "react-icons/pi";
 import Link from "@/ui/Link";
+import Text from "@/ui/Text";
+import Collapse, { CollapseTrigger } from "@/ui/Collapse";
+import Table, {
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHeader,
+  TableRow,
+} from "@/ui/Table";
 import styles from "@/components/Archetype/ArchetypeResults.module.scss";
 import { ArchetypeValueDisplay } from "@/components/Features/ValueDisplay";
 import Code from "@/components/SyntaxHighlighting/Code";
-import Tooltip from "@/components/Tooltip/Tooltip";
+import Tooltip from "@/ui/Tooltip";
+import { Popover } from "@/ui/Popover";
+import ScrollArea from "@/ui/ScrollArea";
+import InlineCode from "@/components/SyntaxHighlighting/InlineCode";
 import ArchetypeAttributesModal from "@/components/Archetype/ArchetypeAttributesModal";
+import ArchetypeDetailsToggle from "@/components/Archetype/ArchetypeDetailsToggle";
 import { useEnvironments } from "@/services/features";
 import { parseFeatureResult } from "@/hooks/useArchetype";
 
@@ -16,10 +31,20 @@ const ArchetypeResults: FC<{
   archetype: ArchetypeInterface[];
   featureResults: Record<string, FeatureTestResult[]>;
   onChange: () => void;
-}> = ({ feature, archetype, featureResults, onChange }) => {
+  // Only these environment columns; null for all of them.
+  environmentIds?: string[] | null;
+}> = ({
+  feature,
+  archetype,
+  featureResults,
+  onChange,
+  environmentIds = null,
+}) => {
   const enableAdvDebug = false;
   const [showExpandedResults, setShowExpandedResults] =
     useState<boolean>(false);
+  const [showDetails, setShowDetails] = useState(false);
+  const [expanded, setExpanded] = useState(true);
   const [showExpandedResultsId, setShowExpandedResultsId] = useState<
     string | null
   >(null);
@@ -30,7 +55,10 @@ const ArchetypeResults: FC<{
     useState<Partial<ArchetypeInterface> | null>(null);
 
   const allEnvironments = useEnvironments();
-  const environments = filterEnvironmentsByFeature(allEnvironments, feature);
+  const environments = filterEnvironmentsByFeature(
+    allEnvironments,
+    feature,
+  ).filter((e) => !environmentIds || environmentIds.includes(e.id));
 
   if (archetype.length === 0) {
     return null;
@@ -187,128 +215,160 @@ const ArchetypeResults: FC<{
   };
 
   return (
-    <div className={`mb-3`} style={{ overflowX: "auto" }}>
-      <table className="table gbtable appbox">
-        <thead>
-          <tr>
-            <th>
-              <Link href="/archetypes">Archetype</Link>
-            </th>
-            {environments.map((env) => (
-              <th key={env.id} title={env.description}>
-                {env.id}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {archetype.map((archetype: ArchetypeInterface) => {
-            if (!archetype.attributes) {
-              archetype.attributes = "{}";
-            }
-            let attrDisplay = "";
-            try {
-              const attrsObj = JSON.parse(archetype.attributes);
-              attrDisplay = JSON.stringify(attrsObj, null, 2);
-            } catch (e) {
-              console.error("Error parsing archetype attributes", e);
-            }
-            return (
-              <Fragment key={archetype.id}>
-                <tr
-                  key={archetype.id}
-                  className={`${
-                    showExpandedResultsId === archetype.id
-                      ? styles.rowExpanded
-                      : ""
-                  }`}
-                >
-                  <td>
-                    <Tooltip
-                      body={
-                        <>
-                          <Code code={attrDisplay} language="json" />
-                        </>
-                      }
-                      flipTheme={false}
+    <Box mt="6" mb="5">
+      <Flex align="center" justify="between" gap="3" wrap="wrap">
+        <CollapseTrigger
+          caret="start"
+          open={expanded}
+          onOpenChange={setExpanded}
+        >
+          <Text size="lg" weight="semibold">
+            Archetypes
+          </Text>
+        </CollapseTrigger>
+        {expanded && (
+          <Box ml="auto">
+            <ArchetypeDetailsToggle
+              showDetails={showDetails}
+              setShowDetails={setShowDetails}
+            />
+          </Box>
+        )}
+      </Flex>
+      <Collapse open={expanded}>
+        <Box pt="3">
+          <Table
+            variant="list"
+            roundedCorners
+            scrollX
+            stickyHeader={false}
+            stickyFirstColumn
+          >
+            <TableHeader>
+              <TableRow>
+                <TableColumnHeader style={{ minWidth: 160 }}>
+                  <Link href="/archetypes">Archetype</Link>
+                </TableColumnHeader>
+                {environments.map((env) => (
+                  <TableColumnHeader key={env.id} style={{ minWidth: 130 }}>
+                    {env.id}
+                  </TableColumnHeader>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {archetype.map((archetype: ArchetypeInterface) => {
+                if (!archetype.attributes) {
+                  archetype.attributes = "{}";
+                }
+                let attrDisplay = "";
+                try {
+                  const attrsObj = JSON.parse(archetype.attributes);
+                  attrDisplay = JSON.stringify(attrsObj, null, 2);
+                } catch (e) {
+                  console.error("Error parsing archetype attributes", e);
+                }
+                return (
+                  <Fragment key={archetype.id}>
+                    <TableRow
+                      key={archetype.id}
+                      className={`${
+                        showExpandedResultsId === archetype.id
+                          ? styles.rowExpanded
+                          : ""
+                      }`}
                     >
-                      {archetype.name}
-                      {archetype.description && (
-                        <>
-                          <br />
-                          <span className="small text-muted">
-                            {archetype.description}
-                          </span>
-                        </>
-                      )}
-                    </Tooltip>
-                  </td>
-                  {environments.map((env) => {
-                    const result = featureResults[archetype.id]?.find(
-                      (r) => r.env === env.id,
-                    );
-                    if (!result) {
-                      return (
-                        <td
-                          key={env.id}
-                          className={styles.valueCell}
-                          title="Archetype not evaluated for this environment"
-                        >
-                          <span className="text-muted">—</span>
-                        </td>
-                      );
-                    }
-                    return (
-                      <td
-                        key={result.env}
-                        className={`${styles.valueCell} cursor-pointer ${
-                          showExpandedResultsId === archetype.id &&
-                          showExpandedResultsEnv === result.env
-                            ? styles.cellExpanded
-                            : ""
-                        }`}
-                        onClick={() => {
-                          if (enableAdvDebug) {
-                            if (
-                              showExpandedResults &&
+                      <TableCell>
+                        <Flex align="start" gap="2">
+                          <Box minWidth="0">
+                            {archetype.name}
+                            {archetype.description && (
+                              <Text as="div" size="sm" color="text-mid">
+                                {archetype.description}
+                              </Text>
+                            )}
+                          </Box>
+                          {attrDisplay && (
+                            <AttributesPopover
+                              attributes={attrDisplay}
+                              name={archetype.name}
+                            />
+                          )}
+                        </Flex>
+                      </TableCell>
+                      {environments.map((env) => {
+                        const result = featureResults[archetype.id]?.find(
+                          (r) => r.env === env.id,
+                        );
+                        if (!result) {
+                          return (
+                            <TableCell
+                              key={env.id}
+                              className={styles.valueCell}
+                            >
+                              <Text color="text-low">—</Text>
+                            </TableCell>
+                          );
+                        }
+                        return (
+                          <TableCell
+                            key={result.env}
+                            className={`${styles.valueCell} cursor-pointer ${
                               showExpandedResultsId === archetype.id &&
                               showExpandedResultsEnv === result.env
-                            ) {
-                              setShowExpandedResults(false);
-                              setShowExpandedResultsId(null);
-                              setShowExpandedResultsEnv(null);
-                            } else {
-                              setShowExpandedResults(true);
-                              setShowExpandedResultsId(archetype.id);
-                              setShowExpandedResultsEnv(result.env);
-                            }
-                          }
-                        }}
-                      >
-                        {result.enabled ? (
-                          <>{ArchetypeValueDisplay({ result, feature })}</>
-                        ) : (
-                          <span className="text-muted">disabled</span>
-                        )}
-                      </td>
-                    );
-                  })}
-                </tr>
-                {showExpandedResults &&
-                  showExpandedResultsId === archetype.id && (
-                    <>
-                      {expandedResults(
-                        detailsMap.get(
-                          showExpandedResultsId + showExpandedResultsEnv,
-                        ),
+                                ? styles.cellExpanded
+                                : ""
+                            }`}
+                            onClick={() => {
+                              if (enableAdvDebug) {
+                                if (
+                                  showExpandedResults &&
+                                  showExpandedResultsId === archetype.id &&
+                                  showExpandedResultsEnv === result.env
+                                ) {
+                                  setShowExpandedResults(false);
+                                  setShowExpandedResultsId(null);
+                                  setShowExpandedResultsEnv(null);
+                                } else {
+                                  setShowExpandedResults(true);
+                                  setShowExpandedResultsId(archetype.id);
+                                  setShowExpandedResultsEnv(result.env);
+                                }
+                              }
+                            }}
+                          >
+                            {result.enabled ? (
+                              <>
+                                {ArchetypeValueDisplay({
+                                  result,
+                                  feature,
+                                  showDetails,
+                                })}
+                              </>
+                            ) : (
+                              <Text color="text-low">disabled</Text>
+                            )}
+                          </TableCell>
+                        );
+                      })}
+                    </TableRow>
+                    {showExpandedResults &&
+                      showExpandedResultsId === archetype.id && (
+                        <>
+                          {expandedResults(
+                            detailsMap.get(
+                              showExpandedResultsId + showExpandedResultsEnv,
+                            ),
+                          )}
+                        </>
                       )}
-                    </>
-                  )}
-              </Fragment>
-            );
-          })}
-        </tbody>
-      </table>
+                  </Fragment>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </Box>
+      </Collapse>
       {editArchetype && (
         <ArchetypeAttributesModal
           close={() => {
@@ -323,8 +383,75 @@ const ArchetypeResults: FC<{
           }
         />
       )}
-    </div>
+    </Box>
   );
 };
 
 export default ArchetypeResults;
+
+function AttributesPopover({
+  attributes,
+  name,
+}: {
+  attributes: string;
+  name: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    // Off while the popover is open, so it can't show on top of it.
+    <Tooltip content="View attributes" enabled={!open}>
+      <span className={styles.revealOnHover} data-open={open || undefined}>
+        <Popover
+          open={open}
+          onOpenChange={setOpen}
+          side="right"
+          align="start"
+          showCloseButton
+          triggerAsChild
+          trigger={
+            <IconButton
+              type="button"
+              variant="ghost"
+              color="gray"
+              size="1"
+              radius="full"
+              highContrast
+              aria-label={`View attributes of ${name}`}
+              // Centered on the name's first line rather than lifted by
+              // ghost's negative margin.
+              style={{ marginBlock: -1 }}
+            >
+              <PiMagnifyingGlass />
+            </IconButton>
+          }
+          content={
+            <Box style={{ maxWidth: "min(92vw, 440px)" }}>
+              <Box mb="2">
+                <Text size="sm" weight="medium" color="text-mid">
+                  Attributes
+                </Text>
+              </Box>
+              <ScrollArea
+                direction="both"
+                edgeCue="fade"
+                style={{
+                  maxHeight: 360,
+                  background: "var(--slate-a2)",
+                  borderRadius: 6,
+                }}
+              >
+                <Box style={{ padding: "8px 10px" }}>
+                  <InlineCode
+                    language="json"
+                    code={attributes}
+                    fontSize="12px"
+                  />
+                </Box>
+              </ScrollArea>
+            </Box>
+          }
+        />
+      </span>
+    </Tooltip>
+  );
+}

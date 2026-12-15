@@ -3,6 +3,7 @@ import {
   SuperAdmin,
   SuperAdminPermission,
 } from "../validators/users";
+import { SuperAdminTokenPermission } from "../validators/super-admin-token";
 
 function isSuperAdminPermission(p: unknown): p is SuperAdminPermission {
   return SUPER_ADMIN_PERMISSIONS.includes(p as SuperAdminPermission);
@@ -33,6 +34,14 @@ export function holdsAllSuperAdminPermissions(
   return target.every(
     (p) => isSuperAdminPermission(p) && hasSuperAdminPermission(actor, p),
   );
+}
+
+// What a super admin must hold to give a token these permissions. `proxy`
+// reads every org's SDK keys and payloads, which `impersonate` covers.
+export function superAdminTokenGrantPermissions(
+  permissions: readonly SuperAdminTokenPermission[],
+): SuperAdminPermission[] {
+  return permissions.map((p) => (p === "proxy" ? "impersonate" : p));
 }
 
 // Granting is capped by what the granter holds, before and after, so `grant`

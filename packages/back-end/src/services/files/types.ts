@@ -54,6 +54,13 @@ export interface FileStorage {
   /** Throws when the file doesn't exist. */
   getInfo(key: string, cfg: DestinationConfig): Promise<StoredFileInfo>;
   readStream(key: string, cfg: DestinationConfig): AsyncIterable<Uint8Array>;
+  /** Stores `body` as it arrives. If `body` throws, no file is stored. */
+  writeStream(
+    key: string,
+    contentType: string,
+    body: AsyncIterable<Uint8Array>,
+    cfg: DestinationConfig,
+  ): Promise<void>;
   /** Bytes `start` to `end`, inclusive. */
   readRange(
     key: string,

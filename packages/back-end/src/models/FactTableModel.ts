@@ -73,6 +73,7 @@ const factTableSchema = new mongoose.Schema({
   organization: String,
   dateCreated: Date,
   dateUpdated: Date,
+  sqlUpdated: Date,
   name: String,
   description: String,
   owner: String,
@@ -239,6 +240,7 @@ export function createPropsToInterface(
     description: props.description,
     dateCreated: new Date(),
     dateUpdated: new Date(),
+    sqlUpdated: new Date(),
     datasource: props.datasource,
     filters: [],
     owner: props.owner,
@@ -472,7 +474,7 @@ export async function updateFactTable(
   const { columns, ...rest } = changes;
   await persistColumns(factTable, columns, {
     ...rest,
-    dateUpdated: new Date(),
+    ...updateTimestamps(factTable, changes),
   });
 
   await audit.logUpdate(context, factTable, { ...factTable, ...changes });
@@ -605,6 +607,17 @@ export async function updateFactTableColumns(
   }
 }
 
+// Every write that can change sql spreads this into its $set, so a SQL edit
+// always moves sqlUpdated and the Rows Per Day staleness warning stays correct.
+function updateTimestamps(
+  factTable: Pick<FactTableInterface, "sql">,
+  changes: Pick<UpdateFactTableProps, "sql">,
+): Pick<FactTableInterface, "dateUpdated" | "sqlUpdated"> {
+  const now = new Date();
+  const sqlChanged = changes.sql !== undefined && changes.sql !== factTable.sql;
+  return { dateUpdated: now, ...(sqlChanged && { sqlUpdated: now }) };
+}
+
 // System-driven update of the managed-warehouse events fact table (managedBy "api").
 // Unlike updateFactTable, this is allowed from internal (non-API) requests because
 // GrowthBook itself owns this table's sql/columns/userIdTypes. Used when the org's
@@ -627,7 +640,7 @@ export async function dangerouslySyncManagedWarehouseFactTable(
   const { columns, ...rest } = changes;
   await persistColumns(factTable, columns, {
     ...rest,
-    dateUpdated: new Date(),
+    ...updateTimestamps(factTable, changes),
   });
   await touchDefinitionsVersion(
     factTable.organization,
@@ -872,81 +885,21 @@ function columnRefReferencesColumn(
   return false;
 }
 
-// Saved explorations and dashboard blocks that still reference `columnName` on
-// this fact table. Scanned on demand so no dependency state is persisted.
+// Dashboard blocks that still reference `columnName` on this fact table.
+// Scanned on demand so no dependency state is persisted.
+//
+// Cached explorations don't block: `analyticsexploration` rows are a result
+// cache written on every run, with no name or page, so the user could never
+// clear them. The delete modal warns about them instead; see
+// `getColumnCachedExplorations` in the product-analytics service.
 //
 // The scan is org-wide and deliberately ignores the caller's read permissions:
 // deleting a column is destructive and cross-cutting, so a dependent the caller
 // happens to not be able to read must still block the delete. Using a
 // read-filtered `getAll()` here would under-report and let the delete through,
-// leaving that exploration or dashboard generating SQL for a column that no
-// longer exists. A dependent the caller cannot read still blocks the delete but
-// must not be named in the error, so those are counted in `hiddenCount` instead.
-async function getDependentExplorationsAndDashboards(
-  context: ReqContext | ApiReqContext,
-  factTable: FactTableInterface,
-  columnName: string,
-  identifierQuote: SqlIdentifierQuote,
-): Promise<{
-  explorations: Array<{ id: string; name?: string }>;
-  dashboards: Array<{ id: string; name?: string }>;
-  hiddenCount: number;
-}> {
-  const [
-    allExplorations,
-    allDashboards,
-    visibleExplorations,
-    visibleDashboards,
-  ] = await Promise.all([
-    context.models.analyticsExplorations.dangerousGetAllForDependencyScan(),
-    context.models.dashboards.dangerousGetAllForDependencyScan(),
-    context.models.analyticsExplorations.getAll(),
-    context.models.dashboards.getAll(),
-  ]);
-
-  const visibleExplorationIds = new Set(visibleExplorations.map((e) => e.id));
-  const visibleDashboardIds = new Set(visibleDashboards.map((d) => d.id));
-
-  const dependentExplorations = allExplorations.filter((e) =>
-    explorationConfigReferencesColumn(
-      e.config,
-      factTable.id,
-      columnName,
-      identifierQuote,
-      factTable.filters,
-    ),
-  );
-
-  const dependentDashboards = allDashboards.filter((d) =>
-    d.blocks.some(
-      (block) =>
-        "config" in block &&
-        explorationConfigReferencesColumn(
-          block.config,
-          factTable.id,
-          columnName,
-          identifierQuote,
-          factTable.filters,
-        ),
-    ),
-  );
-
-  const explorations = dependentExplorations
-    .filter((e) => visibleExplorationIds.has(e.id))
-    .map((e) => ({ id: e.id }));
-
-  const dashboards = dependentDashboards
-    .filter((d) => visibleDashboardIds.has(d.id))
-    .map((d) => ({ id: d.id, name: d.title }));
-
-  const hiddenCount =
-    dependentExplorations.length -
-    explorations.length +
-    (dependentDashboards.length - dashboards.length);
-
-  return { explorations, dashboards, hiddenCount };
-}
-
+// leaving that dashboard generating SQL for a column that no longer exists. A
+// dependent the caller cannot read still blocks the delete but must not be
+// named in the error, so those are counted in `hiddenCount` instead.
 export async function deleteColumn(
   context: ReqContext | ApiReqContext,
   factTable: FactTableInterface,
@@ -980,18 +933,22 @@ export async function deleteColumn(
   const dependentFilters = factTable.filters.filter((f) =>
     sqlReferencesColumn(f.value, columnName, identifierQuote),
   );
-  // Org-wide for the same reason as explorations/dashboards below: a metric in a
-  // project the caller cannot read must still block the delete.
+  // Org-wide: a dependent in a project the caller cannot read must still block
+  // the delete.
   const [
     allFactMetrics,
     visibleFactMetrics,
     allPopulations,
     visiblePopulations,
+    allDashboards,
+    visibleDashboards,
   ] = await Promise.all([
     context.models.factMetrics.dangerousGetAllForDependencyScan(),
     context.models.factMetrics.getAll(),
     context.models.populations.dangerousGetAllForDependencyScan(),
     context.models.populations.getAll(),
+    context.models.dashboards.dangerousGetAllForDependencyScan(),
+    context.models.dashboards.getAll(),
   ]);
   const visibleFactMetricIds = new Set(visibleFactMetrics.map((m) => m.id));
   const allDependentMetrics = allFactMetrics.filter((metric) =>
@@ -1028,20 +985,28 @@ export async function deleteColumn(
   const hiddenPopulationCount =
     allDependentPopulations.length - dependentPopulations.length;
 
-  // Explorations and dashboard blocks persist column references (valueColumn,
-  // dimensions, row filters) that resolve through the same query-time
-  // chokepoint, so a virtual column they use must not be deleted out from
-  // under them.
-  const {
-    explorations: dependentExplorations,
-    dashboards: dependentDashboards,
-    hiddenCount,
-  } = await getDependentExplorationsAndDashboards(
-    context,
-    factTable,
-    columnName,
-    identifierQuote,
+  // Dashboard blocks persist column references (valueColumn, dimensions, row
+  // filters) that resolve through the same query-time chokepoint, so a virtual
+  // column they use must not be deleted out from under them.
+  const visibleDashboardIds = new Set(visibleDashboards.map((d) => d.id));
+  const allDependentDashboards = allDashboards.filter((d) =>
+    d.blocks.some(
+      (block) =>
+        "config" in block &&
+        explorationConfigReferencesColumn(
+          block.config,
+          factTable.id,
+          columnName,
+          identifierQuote,
+          factTable.filters,
+        ),
+    ),
   );
+  const dependentDashboards = allDependentDashboards.filter((d) =>
+    visibleDashboardIds.has(d.id),
+  );
+  const hiddenDashboardCount =
+    allDependentDashboards.length - dependentDashboards.length;
 
   const lines: string[] = [
     ...dependentIdentifierTypes.map(
@@ -1053,12 +1018,12 @@ export async function deleteColumn(
     ...dependentFilters.map((f) => `\n - Filter: ${f.name || f.id}`),
     ...dependentMetrics.map((m) => `\n - Fact Metric: ${m.name || m.id}`),
     ...dependentPopulations.map((p) => `\n - Population: ${p.name || p.id}`),
-    ...dependentExplorations.map((e) => `\n - Exploration: ${e.name || e.id}`),
-    ...dependentDashboards.map((d) => `\n - Dashboard: ${d.name || d.id}`),
+    ...dependentDashboards.map((d) => `\n - Dashboard: ${d.title || d.id}`),
   ];
   // Counted, not named, so the error never reveals resources the caller cannot
   // read — while still blocking the delete.
-  const totalHidden = hiddenCount + hiddenMetricCount + hiddenPopulationCount;
+  const totalHidden =
+    hiddenDashboardCount + hiddenMetricCount + hiddenPopulationCount;
   if (totalHidden > 0) {
     lines.push(
       `\n - ${totalHidden} other resource(s) you do not have access to`,
@@ -1240,11 +1205,13 @@ export async function updateFactFilter(
   const existingFilter = filters[filterIndex];
 
   if (
-    factTable.managedBy === "api" &&
-    existingFilter?.managedBy === "api" &&
+    isExternallyManaged(factTable.managedBy) &&
+    isExternallyManaged(existingFilter?.managedBy) &&
     context.auditUser?.type !== "api_key"
   ) {
-    throw new Error("This fact filter is managed by the API");
+    throw new Error(
+      externallyManagedError("update", "fact filter", factTable.managedBy),
+    );
   }
 
   // Bail on a no-op save before writing — see updateFactTable. Returning here
@@ -1366,11 +1333,13 @@ export async function deleteFactFilter(
   const filter = factTable.filters.find((f) => f.id === filterId);
 
   if (
-    factTable.managedBy === "api" &&
-    filter?.managedBy === "api" &&
+    isExternallyManaged(factTable.managedBy) &&
+    isExternallyManaged(filter?.managedBy) &&
     context.auditUser?.type !== "api_key"
   ) {
-    throw new Error("This filter is managed by the API");
+    throw new Error(
+      externallyManagedError("delete", "fact filter", factTable.managedBy),
+    );
   }
 
   const newFilters = factTable.filters.filter((f) => f.id !== filterId);

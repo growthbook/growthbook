@@ -4,6 +4,7 @@ import { forwardRef, ReactNode, useId } from "react";
 import clsx from "clsx";
 import { radixSize, Size } from "@/ui/sizes";
 import HelperText from "./HelperText";
+import styles from "./Select.module.scss";
 import Text, { TextSizes, TextWeights } from "./Text";
 
 export type SelectSize = Size<"sm" | "md" | "lg">;
@@ -28,6 +29,8 @@ type SelectProps = {
   align?: "start" | "center" | "end";
   /** Portal container — use to render the dropdown inside a parent portal (e.g. Popover). */
   container?: HTMLElement | null;
+  /** The trigger's id, for a label rendered outside the Select. */
+  id?: string;
   /** Names the trigger when the control has no visible `label` of its own. */
   "aria-label"?: string;
 } & MarginProps;
@@ -51,12 +54,14 @@ export const Select = forwardRef<HTMLDivElement, SelectProps>(function Select(
     triggerClassName,
     align = "start",
     container,
+    id,
     "aria-label": ariaLabel,
     ...containerProps
   }: SelectProps,
   ref,
 ) {
-  const triggerId = useId();
+  const generatedId = useId();
+  const triggerId = id ?? generatedId;
   return (
     <Flex
       direction="column"
@@ -99,6 +104,8 @@ export const Select = forwardRef<HTMLDivElement, SelectProps>(function Select(
           variant="soft"
           position="popper"
           align={align}
+          collisionPadding={8}
+          className={styles.content}
           container={container ?? undefined}
         >
           {children}

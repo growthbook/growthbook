@@ -20,10 +20,12 @@ import {
   SDKLanguage,
 } from "shared/types/sdk-connection";
 import { WEBHOOK_CONSECUTIVE_FAILURES_THRESHOLD } from "shared/constants";
+import { connectionServesAutoExperimentFeature } from "shared/util";
 import {
   savedGroupFormatFromConnection,
   withLegacySavedGroupFlag,
 } from "shared/sdk-versioning";
+import { assertConnectionAutoExperimentsAllowed } from "back-end/src/services/autoExperiments";
 import {
   cancellableFetch,
   trimTrailingSlashes,
@@ -39,6 +41,7 @@ import { ApiReqContext } from "back-end/types/api";
 import { ReqContext } from "back-end/types/request";
 import { addCloudSDKMapping } from "back-end/src/services/licenseServerManagedClickhouse";
 import { logger } from "back-end/src/util/logger";
+import type { EmbeddedFeatureMetadata } from "back-end/src/util/features";
 import { purgeCDNCache } from "back-end/src/util/cdn.util";
 import { getSDKPayloadCacheLocation } from "back-end/src/models/SdkConnectionCacheModel";
 import { queueSDKPayloadRefresh } from "back-end/src/services/features";
@@ -87,6 +90,8 @@ const sdkConnectionSchema = new mongoose.Schema({
   includeDraftExperimentRefs: Boolean,
   includeExperimentNames: Boolean,
   includeRedirectExperiments: Boolean,
+  allowCustomJs: Boolean,
+  allowCrossOriginRedirects: Boolean,
   includeRuleIds: Boolean,
   includeProjectIdInMetadata: Boolean,
   includeCustomFieldsInMetadata: Boolean,
@@ -222,6 +227,35 @@ function readableConnections(
     );
 }
 
+// Not filtered by read access: decides which payloads a feature change alters.
+export async function getEmbeddedFeatureMetadata(
+  context: ReqContext | ApiReqContext,
+): Promise<EmbeddedFeatureMetadata> {
+  const docs = await SDKConnectionModel.find(
+    {
+      organization: context.org.id,
+      archived: { $ne: true },
+      $or: [
+        { includeTagsInMetadata: true },
+        { includeCustomFieldsInMetadata: true },
+      ],
+    },
+    {
+      environment: 1,
+      includeTagsInMetadata: 1,
+      includeCustomFieldsInMetadata: 1,
+      allowedCustomFieldsInMetadata: 1,
+    },
+  ).lean();
+  return docs.map((d) => ({
+    environment: d.environment,
+    tags: !!d.includeTagsInMetadata,
+    customFields: d.includeCustomFieldsInMetadata
+      ? (d.allowedCustomFieldsInMetadata ?? [])
+      : [],
+  }));
+}
+
 // For super admin views of another org, which have no ReqContext for it
 export async function _dangerousCountSDKConnectionsByOrganization(
   organization: string,
@@ -326,6 +360,8 @@ export const createSDKConnectionValidator = z
     includeDraftExperimentRefs: z.boolean().optional(),
     includeExperimentNames: z.boolean().optional(),
     includeRedirectExperiments: z.boolean().optional(),
+    allowCustomJs: z.boolean().optional(),
+    allowCrossOriginRedirects: z.boolean().optional(),
     includeRuleIds: z.boolean().optional(),
     includeProjectIdInMetadata: z.boolean().optional(),
     includeCustomFieldsInMetadata: z.boolean().optional(),
@@ -370,6 +406,7 @@ export async function createSDKConnection(
   const { proxyEnabled, proxyHost, languages, ...otherParams } =
     withNewSdkConnectionDefaults(createSDKConnectionValidator.parse(params));
   if (otherParams.tracesEnabled) assertCanEnableTraces(context);
+  assertConnectionAutoExperimentsAllowed(context, otherParams);
 
   // TODO: if using a proxy, try to validate the connection
   const connection: SDKConnectionInterface = {
@@ -454,6 +491,8 @@ export const editSDKConnectionValidator = z
     includeDraftExperimentRefs: z.boolean().optional(),
     includeExperimentNames: z.boolean().optional(),
     includeRedirectExperiments: z.boolean().optional(),
+    allowCustomJs: z.boolean().optional(),
+    allowCrossOriginRedirects: z.boolean().optional(),
     includeRuleIds: z.boolean().optional(),
     includeProjectIdInMetadata: z.boolean().optional(),
     includeCustomFieldsInMetadata: z.boolean().optional(),
@@ -485,6 +524,12 @@ export async function editSDKConnection(
   if (rest.tracesEnabled && !connection.tracesEnabled) {
     assertCanEnableTraces(context);
   }
+
+  assertConnectionAutoExperimentsAllowed(
+    context,
+    { ...connection, ...omitBy(rest, isUndefined) },
+    connection,
+  );
 
   // Keep only the fields that were sent. A field that was left out comes
   // through as `undefined`, and the payload rebuild below would use that
@@ -546,6 +591,8 @@ export async function editSDKConnection(
     "includeDraftExperimentRefs",
     "includeExperimentNames",
     "includeRedirectExperiments",
+    "allowCustomJs",
+    "allowCrossOriginRedirects",
     "includeRuleIds",
     "includeProjectIdInMetadata",
     "includeCustomFieldsInMetadata",
@@ -934,6 +981,14 @@ export function toApiSDKConnectionInterface(
     includeDraftExperimentRefs: !!connection.includeDraftExperimentRefs,
     includeExperimentNames: !!connection.includeExperimentNames,
     includeRedirectExperiments: !!connection.includeRedirectExperiments,
+    allowCustomJs: connectionServesAutoExperimentFeature(
+      connection,
+      "customJs",
+    ),
+    allowCrossOriginRedirects: connectionServesAutoExperimentFeature(
+      connection,
+      "crossOriginRedirects",
+    ),
     includeRuleIds: !!connection.includeRuleIds,
     includeProjectIdInMetadata: !!connection.includeProjectIdInMetadata,
     includeCustomFieldsInMetadata: !!connection.includeCustomFieldsInMetadata,

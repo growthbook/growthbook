@@ -16,7 +16,7 @@ import type {
   QueryMap,
   RowsType,
   StartQueryParams,
-} from "back-end/src/queryRunners/QueryRunner";
+} from "back-end/src/queryRunners/QueryExecutor";
 import {
   getIndexAfterLastGroup,
   isCarriedNewMetricsUpdateQuery,

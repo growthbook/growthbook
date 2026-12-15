@@ -181,6 +181,8 @@ Every experiment automatically checks for a Sample Ratio Mismatch (SRM) and will
 
 <Frame>![SRM Warning](/static/images/srm.png)</Frame>
 
+To trace a warning with your coding agent, [investigate a sample ratio mismatch](/guides-for-agents/investigate-sample-ratio-mismatch). The guide compares the expected split with distinct units at each step from assignment to analysis.
+
 Like the warning says, you shouldn't trust the results since they are likely misleading. Instead, find and fix the source of the bug and restart the experiment. You can find more information about potential sources of the problems in our [troubleshooting guide](/kb/experiments/troubleshooting-experiments).
 
 Under the hood, we are conducting a standard chi-squared test for Sample Ratio Mismatch, which compares the distribution of observed units to the expected units and computes a p-value for the probability of observing this traffic split if the traffic split were truly unbiased.

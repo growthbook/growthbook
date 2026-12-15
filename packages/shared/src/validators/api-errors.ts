@@ -109,7 +109,7 @@ export const apiErrorRegistry = {
       snapshotId: z
         .string()
         .describe(
-          "The running update's snapshot. Poll it until it finishes. Absent when it isn't known",
+          "The snapshot of the update. Poll it to know its status. Absent when it isn't known",
         )
         .optional(),
     }),
@@ -153,6 +153,23 @@ export const apiErrorRegistry = {
     description:
       "A custom validation hook rejected the change or failed to run",
     detailsSchema: z.object({ hooks: z.array(customHookErrorSchema) }),
+  },
+  invalid_dimension_changes: {
+    status: 400,
+    description:
+      "One or more of the requested dimension changes or refreshes can't be made. Nothing was saved or started",
+    detailsSchema: z.object({
+      errors: z.array(
+        z.object({
+          path: z
+            .string()
+            .describe(
+              "The request field the problem is about, e.g. `dimensions[0].assignmentQueries[1]`",
+            ),
+          message: z.string(),
+        }),
+      ),
+    }),
   },
 } satisfies Record<
   string,

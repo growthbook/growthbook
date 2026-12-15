@@ -16,6 +16,7 @@ import { getExposureQueriesForDatasource } from "back-end/src/services/assignmen
 import { resolveOwnerEmail } from "back-end/src/services/owner";
 import { toEnhancedExperimentApiResponse } from "./enhancedExperimentResponse";
 import { toApiResultHealth } from "./resultHealth";
+import { getSnapshotAdvisories } from "./snapshotAdvisories";
 
 export const getExperimentResults = createApiRequestHandler(
   getExperimentResultsValidator,
@@ -61,8 +62,17 @@ export const getExperimentResults = createApiRequestHandler(
     exposureQueries,
   );
 
+  const advisories = await getSnapshotAdvisories({
+    context: req.context,
+    experiment,
+    snapshot,
+    metricMap: metricsById,
+  });
+
   return {
     experiment: apiExperiment,
+    // NB: intentionally ahead of the much larger result, for agents
+    ...(advisories ?? {}),
     result: {
       ...result,
       health: toApiResultHealth({

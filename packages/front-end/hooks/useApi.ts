@@ -8,6 +8,10 @@ export interface UseApiOptions<Response = unknown> {
   // Number of ms between background refreshes, or a function of the latest
   // data returning the next interval (0 disables it). SWR supports both.
   refreshInterval?: number | ((latestData: Response | undefined) => number);
+  shouldRetryOnError?: SWRConfiguration["shouldRetryOnError"];
+  // Called after every successful fetch, including a revalidation whose data
+  // didn't change.
+  onSuccess?: (data: Response) => void;
 }
 
 export default function useApi<Response = unknown>(
@@ -17,6 +21,8 @@ export default function useApi<Response = unknown>(
     autoRevalidate = true,
     orgScoped = true,
     refreshInterval,
+    shouldRetryOnError,
+    onSuccess,
   }: UseApiOptions<Response> = {},
 ) {
   const { apiCall, orgId } = useAuth();
@@ -35,6 +41,14 @@ export default function useApi<Response = unknown>(
 
   if (refreshInterval !== undefined) {
     config.refreshInterval = refreshInterval;
+  }
+
+  if (shouldRetryOnError !== undefined) {
+    config.shouldRetryOnError = shouldRetryOnError;
+  }
+
+  if (onSuccess) {
+    config.onSuccess = onSuccess;
   }
 
   return useSWR<Response, Error>(

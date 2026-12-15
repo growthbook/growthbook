@@ -7,7 +7,8 @@ import {
 } from "shared/types/stats";
 import {
   AdjustmentEffectSize,
-  AdjustmentImpact,
+  formatAdjustmentChange,
+  formatAdjustmentQualifiers,
   getAdjustmentImpactSummaries,
   SupplementalField,
 } from "shared/experiments";
@@ -42,26 +43,6 @@ const EFFECT_SIZE_DISPLAY: Record<
   moderate: { label: "Moderate effect", color: "amber" },
   large: { label: "Large effect", color: "amber" },
 };
-
-function formatAdjustmentChange({
-  relativeChange,
-  standardErrorShift,
-}: Pick<AdjustmentImpact, "relativeChange" | "standardErrorShift">): string {
-  if (standardErrorShift !== null) {
-    return `Estimate shifted by ${standardErrorShift.toFixed(2)} standard errors`;
-  }
-  return `${(relativeChange * 100).toFixed(1)}% change in estimate`;
-}
-
-function formatAdjustmentQualifiers({
-  significanceChanged,
-  signFlipped,
-}: Pick<AdjustmentImpact, "significanceChanged" | "signFlipped">): string {
-  const parts: string[] = [];
-  if (signFlipped) parts.push("sign flip");
-  if (significanceChanged) parts.push("significance change");
-  return parts.join(" · ");
-}
 
 const MetricDrilldownAdjustmentSummary: FC<
   MetricDrilldownAdjustmentSummaryProps
@@ -111,7 +92,7 @@ const MetricDrilldownAdjustmentSummary: FC<
   return (
     <Box mb="5">
       <Heading as="h4" size="md" weight="medium" mb="3">
-        Impact Summary
+        Adjustment Summary
       </Heading>
       <Flex direction="row" gap="8" wrap="wrap">
         {summary.map(

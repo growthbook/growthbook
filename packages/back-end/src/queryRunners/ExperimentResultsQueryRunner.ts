@@ -15,7 +15,6 @@ import {
 import { SegmentInterface } from "shared/types/segment";
 import {
   Dimension,
-  ExperimentDimensionWithSpecifiedSlices,
   ExperimentFactMetricsQueryParams,
   ExperimentMetricQueryParams,
   ExperimentMetricStats,
@@ -46,7 +45,10 @@ import {
   findSnapshotById,
   updateSnapshot,
 } from "back-end/src/models/ExperimentSnapshotModel";
-import { getExposureQueryEligibleDimensions } from "back-end/src/services/dimensions";
+import {
+  assertResultsRunnerPostStratification,
+  getExperimentDimensionsWithSlices,
+} from "back-end/src/services/dimensions";
 import { getExposureQuery } from "back-end/src/integrations/sql/queries/exposure-query";
 import {
   getFactMetricGroups,
@@ -64,14 +66,13 @@ import {
   getNewMetricsUpdateQueryStatus,
   startNewMetricsUpdateResultQueries,
 } from "back-end/src/services/experimentResults/query/newMetricsUpdateQueries";
+import { QueryRunner } from "./QueryRunner";
 import {
-  QueryRunner,
   QueryMap,
   ProcessedRowsType,
   RowsType,
   StartQueryParams,
-} from "./QueryRunner";
-import { shouldRunHealthTrafficQuery } from "./snapshotQueryHelpers";
+} from "./QueryExecutor";
 import { getUnitDimQueryName } from "./unitDimensionQueryNaming";
 import {
   CLUSTER_HEALTH_QUERY_NAME,
@@ -143,10 +144,6 @@ export const startExperimentResultQueries = async (
 
   const settings = integration.datasource.settings;
 
-  const exposureQuery = (settings?.queries?.exposure || []).find(
-    (q) => q.id === snapshotSettings.exposureQueryId,
-  );
-
   // Resolve the exposure query the same way the SQL builders used to internally:
   // an empty exposureQueryId falls back to the auto-generated anonymous_id/user_id
   // exposure query, and an unknown id throws a clear error rather than generating
@@ -177,6 +174,14 @@ export const startExperimentResultQueries = async (
   const parentSnapshotDimensions: Dimension[] = parsedSnapshotDimensions
     .filter((d) => !isolatedDimensionIds.has(d.id))
     .map((d) => d.dimension);
+  // Only Overall Results are post-stratified. Any other snapshot is grouped
+  // by the breakdown it was asked for.
+  if (snapshotType === "standard") {
+    assertResultsRunnerPostStratification(
+      snapshotSettings.exposureDimensions?.postStratification,
+      parentSnapshotDimensions,
+    );
+  }
   const isolatedSnapshotDimensions = parsedSnapshotDimensions.filter((d) =>
     isolatedDimensionIds.has(d.id),
   );
@@ -218,23 +223,12 @@ export const startExperimentResultQueries = async (
       : "";
 
   // Settings for health query
-  const runTrafficQuery =
-    !scope &&
-    shouldRunHealthTrafficQuery({
-      snapshotType,
-      snapshotDimensions: snapshotSettings.dimensions,
-      runHealthTrafficQuery: org.settings?.runHealthTrafficQuery,
-    });
-
-  const { eligibleDimensionsWithSlices: dimensionsForTraffic } = exposureQuery
-    ? getExposureQueryEligibleDimensions({
-        exposureQuery,
-        incrementalRefreshModel: null,
-        nVariations: snapshotSettings.variations.length,
-      })
-    : {
-        eligibleDimensionsWithSlices: [],
-      };
+  const healthQueryDimensions =
+    snapshotSettings.exposureDimensions?.healthQuery ?? null;
+  const runTrafficQuery = !scope && healthQueryDimensions !== null;
+  const dimensionsForTraffic = getExperimentDimensionsWithSlices(
+    healthQueryDimensions ?? [],
+  );
 
   const unitsSettings = buildUnitsQuerySettingsFromSnapshot(
     snapshotSettings,
@@ -243,9 +237,12 @@ export const startExperimentResultQueries = async (
 
   const unitQueryParams: ExperimentUnitsQueryParams = {
     activationMetric: activationMetric,
-    dimensions: snapshotDimensions.length
-      ? snapshotDimensions
-      : dimensionsForTraffic,
+    dimensions: [
+      ...snapshotDimensions,
+      ...getExperimentDimensionsWithSlices(
+        snapshotSettings.exposureDimensions?.unitsQuery,
+      ),
+    ],
     segment: segmentObj,
     unitsSettings,
     unitsTableFullName: unitsTableFullName,
@@ -495,28 +492,12 @@ export const startExperimentResultQueries = async (
 
   let trafficQuery: QueryPointer | null = null;
   if (runTrafficQuery) {
-    // the basic traffic query should only use experiment dimensions with specified slices
-    // and if there are snapshot dimensions, it should be a subset of those that
-    // have specified slices
-    const snapshotDimensionsForTraffic: ExperimentDimensionWithSpecifiedSlices[] =
-      [];
-    snapshotDimensions.forEach((d) => {
-      if (d.type === "experiment" && d.specifiedSlices?.length) {
-        snapshotDimensionsForTraffic.push({
-          ...d,
-          specifiedSlices: d.specifiedSlices,
-        });
-      }
-    });
-
     trafficQuery = await startQuery({
       name: TRAFFIC_QUERY_NAME,
       query: integration.getExperimentAggregateUnitsQuery({
         ...unitQueryParams,
         settings: snapshotSettings,
-        dimensions: snapshotDimensionsForTraffic.length
-          ? snapshotDimensionsForTraffic
-          : dimensionsForTraffic,
+        dimensions: dimensionsForTraffic,
         useUnitsTable: !!unitQuery,
       }),
       dependencies: unitQuery ? [unitQuery.query] : [],
@@ -538,9 +519,7 @@ export const startExperimentResultQueries = async (
         query: integration.getExperimentAggregateUnitsQuery({
           ...unitQueryParams,
           settings: snapshotSettings,
-          dimensions: snapshotDimensionsForTraffic.length
-            ? snapshotDimensionsForTraffic
-            : dimensionsForTraffic,
+          dimensions: dimensionsForTraffic,
           useUnitsTable: !!unitQuery,
           clusterGrain: true,
         }),
@@ -560,9 +539,7 @@ export const startExperimentResultQueries = async (
         query: integration.getExperimentClusterHealthQuery({
           ...unitQueryParams,
           settings: snapshotSettings,
-          dimensions: snapshotDimensionsForTraffic.length
-            ? snapshotDimensionsForTraffic
-            : dimensionsForTraffic,
+          dimensions: dimensionsForTraffic,
           useUnitsTable: !!unitQuery,
         }),
         dependencies: unitQuery ? [unitQuery.query] : [],

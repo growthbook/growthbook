@@ -239,6 +239,16 @@ const OP_NOT_LIVE: OperatorOption = {
   value: "$notExists",
 };
 
+// Plain number comparisons, such as a threshold on a unit's total.
+export const COMPARISON_OPERATORS: OperatorOption[] = [
+  OP_EQ,
+  OP_NE,
+  OP_GT,
+  OP_GTE,
+  OP_LT,
+  OP_LTE,
+];
+
 export const SAVED_GROUP_OPERATORS: OperatorOption[] = [
   OP_IN_GROUP,
   OP_NOT_IN_GROUP,

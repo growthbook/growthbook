@@ -10,6 +10,7 @@ import Dropdown from "@/components/Dropdown/Dropdown";
 import { useAuth } from "@/services/auth";
 import track from "@/services/track";
 import LoadingSpinner from "@/components/LoadingSpinner";
+import Text from "@/ui/Text";
 import { analysisUpdate } from "@/services/snapshots";
 
 export interface Props {
@@ -57,6 +58,14 @@ export default function DifferenceTypeChooser({
   useEffect(() => {
     setDesiredDifferenceType(differenceType);
   }, [differenceType]);
+
+  if (disabled) {
+    return (
+      <Text size="sm" color="text-low" whiteSpace="nowrap">
+        Difference <Text color="text-high">{selectedDifferenceName}</Text>
+      </Text>
+    );
+  }
 
   const title = (
     <div className="d-inline-flex align-items-center">

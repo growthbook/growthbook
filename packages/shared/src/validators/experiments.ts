@@ -340,6 +340,7 @@ export const experimentAnalysisSettingsDraft = experimentAnalysisSettings
       .array(z.string())
       .max(MAX_PRECOMPUTED_UNIT_DIMENSIONS, maxPrecomputedUnitDimensionsError)
       .optional(),
+    overridePrecomputedUnitDimensions: z.boolean().optional(),
   })
   .strip();
 export type ExperimentAnalysisSettingsDraft = z.infer<
@@ -655,6 +656,7 @@ export const experimentInterface = z
       .array(z.string())
       .max(MAX_PRECOMPUTED_UNIT_DIMENSIONS, maxPrecomputedUnitDimensionsError)
       .optional(),
+    overridePrecomputedUnitDimensions: z.boolean().optional(),
   })
   .strict()
   .merge(experimentAnalysisSettings);
@@ -1115,6 +1117,12 @@ const apiExperimentShape = z.object({
     .array(z.string())
     .max(MAX_PRECOMPUTED_UNIT_DIMENSIONS, maxPrecomputedUnitDimensionsError)
     .optional(),
+  overridePrecomputedUnitDimensions: z
+    .boolean()
+    .optional()
+    .describe(
+      "Whether `precomputedUnitDimensionIds` replaces the SQL dimensions the Data Source pre-computes for every experiment.",
+    ),
   defaultDashboardId: z
     .string()
     .describe("ID of the default dashboard for this experiment.")
@@ -1242,9 +1250,9 @@ const apiExperimentSnapshotShape = z.object({
   id: z.string(),
   experiment: z.string(),
   status: z
-    .enum(["running", "success", "error"])
+    .enum(["queued", "running", "success", "error"])
     .describe(
-      '"running" while the update is in progress, then "success" or "error"',
+      '"queued" until the update starts, "running" while it is in progress, then "success" or "error"',
     ),
   error: z
     .string()
@@ -1958,10 +1966,16 @@ const postExperimentBody = z
     precomputedUnitDimensionIds: z
       .array(z.string())
       .describe(
-        "A list of unit dimension ids that will be calculated every update and generate timeseries data. Requires the datasource to have pipeline mode enabled.",
+        "SQL dimension IDs pre-computed on every update, with timeseries data. Requires the datasource to have pipeline mode enabled. Used instead of the Data Source's pre-computed SQL dimensions while `overridePrecomputedUnitDimensions` is true. If a request leaves `overridePrecomputedUnitDimensions` out, a non-empty list sets it to true.",
       )
       .max(MAX_PRECOMPUTED_UNIT_DIMENSIONS, maxPrecomputedUnitDimensionsError)
       .optional(),
+    overridePrecomputedUnitDimensions: z
+      .boolean()
+      .optional()
+      .describe(
+        "Whether `precomputedUnitDimensionIds` replaces the SQL dimensions the Data Source pre-computes for every experiment. When false, the Data Source's are used.",
+      ),
     statusUpdateSchedule: apiStatusUpdateScheduleInput.optional(),
     ignoreWarnings: ignoreWarningsBodyField,
   })
@@ -2215,10 +2229,16 @@ const updateExperimentBody = z
     precomputedUnitDimensionIds: z
       .array(z.string())
       .describe(
-        "A list of unit dimension ids that will be calculated every update and generate timeseries data. Requires the datasource to have pipeline mode enabled.",
+        "SQL dimension IDs pre-computed on every update, with timeseries data. Requires the datasource to have pipeline mode enabled. Used instead of the Data Source's pre-computed SQL dimensions while `overridePrecomputedUnitDimensions` is true. If a request leaves `overridePrecomputedUnitDimensions` out, a non-empty list sets it to true.",
       )
       .max(MAX_PRECOMPUTED_UNIT_DIMENSIONS, maxPrecomputedUnitDimensionsError)
       .optional(),
+    overridePrecomputedUnitDimensions: z
+      .boolean()
+      .optional()
+      .describe(
+        "Whether `precomputedUnitDimensionIds` replaces the SQL dimensions the Data Source pre-computes for every experiment. When false, the Data Source's are used.",
+      ),
     ignoreWarnings: ignoreWarningsBodyField,
     skipChecklist: z
       .boolean()
@@ -3098,6 +3118,44 @@ export const deleteVariationScreenshotValidator = {
   },
 };
 
+export const MAX_API_ADVISORIES = 20;
+
+export const advisoryKinds = ["caution", "insight"] as const;
+
+export const apiAdvisoryValidator = namedSchema(
+  "Advisory",
+  z
+    .object({
+      type: z
+        .string()
+        .describe(
+          "Identifies the finding. The shape of `subject` and `evidence` depends on it.",
+        ),
+      kind: z
+        .enum(advisoryKinds)
+        .describe(
+          "How to read the finding: `caution` is something to keep in mind when reading a result, and `insight` is something worth knowing. More kinds may be added, so handle values that are not listed here.",
+        ),
+      message: z.string().describe("A readable summary of the finding."),
+      subject: z
+        .record(z.string(), z.unknown())
+        .optional()
+        .describe("What the finding relates to. Its shape depends on `type`."),
+      evidence: z
+        .record(z.string(), z.unknown())
+        .optional()
+        .describe(
+          "The data that supports the message. Its shape depends on `type`.",
+        ),
+    })
+    .describe(
+      "An interesting finding about the results, with supporting data.",
+    ),
+);
+
+export type ApiAdvisory = z.infer<typeof apiAdvisoryValidator>;
+export type AdvisoryKind = ApiAdvisory["kind"];
+
 export const getExperimentResultsValidator = {
   bodySchema: z.never(),
   querySchema: z
@@ -3115,6 +3173,26 @@ export const getExperimentResultsValidator = {
   responseSchema: z
     .object({
       experiment: apiExperimentWithEnhancedStatus,
+      advisories: namedSchema(
+        "Advisories",
+        z.object({
+          status: z
+            .enum(["analyzing", "done"])
+            .optional()
+            .describe(
+              "Whether everything behind `items` has finished computing. `analyzing` means more advisories may still appear for this snapshot, so it is worth asking again; `done` means the list is complete. Absent when nothing beyond the results themselves was checked.",
+            ),
+          items: z
+            .array(apiAdvisoryValidator)
+            .describe(
+              `Interesting findings about these results that are worth a look, most important first. At most ${MAX_API_ADVISORIES} are returned, so less important findings may be left out. An empty list means there is nothing to surface.`,
+            ),
+        }),
+      )
+        .optional()
+        .describe(
+          "Interesting findings about these results, and whether the list is complete. Absent when there was nothing to check.",
+        ),
       result: apiExperimentResultsValidator,
     })
     .strict(),

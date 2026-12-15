@@ -6,7 +6,7 @@ import type {
 import type { ExperimentMetricAnalysis } from "shared/types/stats";
 import type { ExperimentReportVariation } from "shared/types/report";
 import type { QueryInterface } from "shared/types/query";
-import type { QueryMap } from "back-end/src/queryRunners/QueryRunner";
+import type { QueryMap } from "back-end/src/queryRunners/QueryExecutor";
 import { getUnitDimQueryName } from "back-end/src/queryRunners/unitDimensionQueryNaming";
 import {
   analyzeExperimentClusterHealth,

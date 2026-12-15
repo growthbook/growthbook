@@ -3,6 +3,7 @@ import React, { type ReactNode } from "react";
 import { BigValueFormat } from "shared/validators";
 import { useCurrency } from "@/hooks/useCurrency";
 import Text from "@/ui/Text";
+import TruncatedText from "@/ui/TruncatedText";
 import { formatCurrency } from "@/services/metrics";
 
 type Props = {
@@ -110,23 +111,16 @@ export default function BigValueChart({
       )}
       {label &&
         (fillContainer ? (
-          <Box
+          <TruncatedText
+            text={label}
+            color="text-mid"
             style={{
               fontSize: FILL_FONT_SIZE.label,
               lineHeight: 1.2,
               width: "100%",
+              textAlign: "center",
             }}
-          >
-            <Text
-              as="div"
-              size="inherit"
-              color="text-mid"
-              truncate
-              align="center"
-            >
-              {label}
-            </Text>
-          </Box>
+          />
         ) : (
           <Text as="div" size="lg" color="text-mid">
             {label}
