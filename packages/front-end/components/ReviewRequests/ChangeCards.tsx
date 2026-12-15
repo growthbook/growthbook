@@ -1665,7 +1665,13 @@ function ServeItemRows({
             muted={removed}
             {...bubble(`${item.valueField}${k.path}`, `${k.label} of ${name}`)}
           >
-            <div className={clsx(styles.valueKey, removed && styles.struck)}>
+            <div
+              className={clsx(
+                styles.valueKey,
+                styles.fieldPair,
+                removed && styles.struck,
+              )}
+            >
               <span className={styles.inline}>
                 <span className={styles.fieldName}>{k.label}</span>
                 {moved ? (
