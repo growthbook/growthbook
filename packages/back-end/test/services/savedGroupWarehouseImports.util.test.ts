@@ -3,6 +3,7 @@ import {
   importStatusForQuery,
   streamMembersCsv,
   toSavedGroupWarehouseImportResponse,
+  untilEnded,
 } from "back-end/src/services/savedGroupWarehouseImports.util";
 
 async function parseIds(csv: string, attributeKey: string, numeric = false) {
@@ -205,5 +206,34 @@ describe("toSavedGroupWarehouseImportResponse", () => {
       "uploadVersion",
     ]);
     expect(response.source).not.toHaveProperty("populationSnapshot");
+  });
+});
+
+describe("untilEnded", () => {
+  it("stops reading once the import has ended, and ends the stream", async () => {
+    let ended = false;
+    const read: number[] = [];
+    let finished = false;
+    async function* rows() {
+      try {
+        for (let i = 1; i <= 3; i++) {
+          read.push(i);
+          yield [{ unit_id: i }];
+        }
+        return undefined;
+      } finally {
+        finished = true;
+      }
+    }
+
+    const iter = untilEnded(rows(), () => ended);
+    expect((await iter.next()).value).toEqual([{ unit_id: 1 }]);
+    ended = true;
+
+    await expect(iter.next()).rejects.toThrow(
+      "The warehouse import stopped before it finished.",
+    );
+    expect(read).toEqual([1, 2]);
+    expect(finished).toBe(true);
   });
 });

@@ -21,6 +21,7 @@ import {
 import { SavedGroupWarehouseImportQueryRunner } from "back-end/src/queryRunners/SavedGroupWarehouseImportQueryRunner";
 import type { QueryMap } from "back-end/src/queryRunners/QueryExecutor";
 import type { SourceIntegrationInterface } from "back-end/src/types/Integration";
+import Snowflake from "back-end/src/integrations/Snowflake";
 
 jest.mock("back-end/src/services/files", () => ({
   deleteFile: jest.fn(async () => undefined),
@@ -103,6 +104,7 @@ afterEach(async () => {
       "savedgroupuploads",
       "datasources",
       "organizations",
+      "queries",
     ].map((name) => getCollection(name).deleteMany({})),
   );
 });
@@ -304,6 +306,70 @@ describe("expireIfStale", () => {
       status: "error",
       error: "The warehouse import stopped before it finished.",
     });
+  });
+});
+
+describe("cancelling an expired import's query", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it("cancels the warehouse query of an import that ran too long", async () => {
+    const now = new Date();
+    await getCollection("datasources").insertOne({
+      id: "ds_1",
+      organization: "org_1",
+      name: "Warehouse",
+      type: "snowflake",
+      params: encryptParams({}),
+      projects: [],
+      settings: {},
+      dateCreated: now,
+      dateUpdated: now,
+    });
+    await getCollection("queries").insertOne({
+      id: "qry_1",
+      organization: "org_1",
+      datasource: "ds_1",
+      language: "sql",
+      query: "SELECT 1",
+      status: "running",
+      externalId: "sf_query_1",
+      dependencies: [],
+      createdAt: now,
+      startedAt: now,
+      heartbeat: now,
+      queryType: "populationImport",
+    });
+    // Its process is alive, but its query hasn't returned in over an hour
+    await insertImport(
+      "sgwimp_1",
+      "grp_1",
+      new Date(now.getTime() - MAX_WAREHOUSE_IMPORT_RUN_MS - 1000),
+      0,
+    );
+    await getCollection("savedgroupwarehouseimports").updateOne(
+      { id: "sgwimp_1" },
+      {
+        $set: {
+          queries: [
+            { name: "populationMembers", query: "qry_1", status: "running" },
+          ],
+        },
+      },
+    );
+    const cancelQuery = jest
+      .spyOn(Snowflake.prototype, "cancelQuery")
+      .mockResolvedValue(undefined);
+    jest
+      .spyOn(Snowflake.prototype, "getExternalQueryStatus")
+      .mockResolvedValue({ state: "failed", error: "cancelled" });
+
+    const result = await getWarehouseImport(makeContext(), "grp_1", "sgwimp_1");
+
+    expect(result.status).toBe("error");
+    expect(cancelQuery).toHaveBeenCalledWith("sf_query_1", undefined);
+    expect(
+      await getCollection("queries").findOne({ id: "qry_1" }),
+    ).toMatchObject({ status: "failed" });
   });
 });
 

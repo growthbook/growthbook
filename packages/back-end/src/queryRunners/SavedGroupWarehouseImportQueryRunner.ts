@@ -28,6 +28,7 @@ import {
   logUnrecordedImportVersion,
   MAX_STREAMED_IMPORT_BYTES,
   streamMembersCsv,
+  untilEnded,
 } from "back-end/src/services/savedGroupWarehouseImports.util";
 import { QueryRunner } from "./QueryRunner";
 import { QueryMap } from "./QueryExecutor";
@@ -60,11 +61,17 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
   SavedGroupWarehouseImportParams,
   SavedGroupWarehouseImportResult
 > {
+  // Set once the heartbeat finds the import ended elsewhere, e.g. expired.
+  private ended = false;
+
   // Runs every 30 seconds from start until the import's final status is saved,
   // so the hand-off after the query keeps the lock too.
   protected override onHeartbeat(): void {
     this.context.models.savedGroupWarehouseImports
       .touchHeartbeat(this.model.id)
+      .then((running) => {
+        if (!running) this.ended = true;
+      })
       .catch((e) =>
         this.context.logger.warn(
           e,
@@ -147,11 +154,12 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     queryMetadata: RunQueryMetadata,
   ): Promise<QueryResponse<WrittenMembers[]>> {
     let statistics: QueryResponse["statistics"];
-    const stream = integration.streamQuery?.(
+    const streamed = integration.streamQuery?.(
       query,
       queryMetadata,
       setExternalId,
     );
+    const stream = streamed && untilEnded(streamed, () => this.ended);
     const rowChunks = (async function* () {
       if (stream) {
         statistics = yield* stream;

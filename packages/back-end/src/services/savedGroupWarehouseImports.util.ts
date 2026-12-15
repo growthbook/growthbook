@@ -2,7 +2,7 @@ import type {
   SavedGroupWarehouseImportInterface,
   SavedGroupWarehouseImportResponse,
 } from "shared/validators";
-import type { QueryStatus } from "shared/types/query";
+import type { QueryStatistics, QueryStatus } from "shared/types/query";
 import type { UpdateProps } from "shared/types/base-model";
 import type { Context } from "back-end/src/models/BaseModel";
 import { deleteStagedFile } from "back-end/src/services/remoteSavedGroups";
@@ -24,6 +24,26 @@ export const MAX_RUNNING_WAREHOUSE_IMPORTS_PER_ORG = 3;
 // field. The first line is the attribute name, which the parser reads as a
 // header, so an id equal to it isn't dropped.
 const csvLine = (value: unknown) => `"${String(value).replace(/"/g, '""')}"\n`;
+
+// Stops reading, which ends the download, once the import has ended.
+export async function* untilEnded(
+  rows: AsyncGenerator<Record<string, unknown>[], QueryStatistics | undefined>,
+  ended: () => boolean,
+): AsyncGenerator<Record<string, unknown>[], QueryStatistics | undefined> {
+  try {
+    let next = await rows.next();
+    while (!next.done) {
+      if (ended()) {
+        throw new Error("The warehouse import stopped before it finished.");
+      }
+      yield next.value;
+      next = await rows.next();
+    }
+    return next.value;
+  } finally {
+    await rows.return(undefined);
+  }
+}
 
 /**
  * The CSV of streamed rows, chunk by chunk, counting into `written` as it goes.

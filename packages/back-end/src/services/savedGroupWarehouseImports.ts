@@ -8,7 +8,15 @@ import { getPopulationFactTableIds } from "shared/populations";
 import { ReqContext } from "back-end/types/request";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getFactTablesByIds } from "back-end/src/models/FactTableModel";
-import { getSourceIntegrationObject } from "back-end/src/services/datasource";
+import {
+  getIntegrationFromDatasourceId,
+  getSourceIntegrationObject,
+} from "back-end/src/services/datasource";
+import {
+  getQueriesByIds,
+  markPendingQueriesAsFailed,
+} from "back-end/src/models/QueryModel";
+import { cancelExternalJobsForQueries } from "back-end/src/services/queryCancellation";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
 import { SavedGroupWarehouseImportQueryRunner } from "back-end/src/queryRunners/SavedGroupWarehouseImportQueryRunner";
 import {
@@ -323,9 +331,47 @@ async function expireIfDead(
     await context.models.savedGroupWarehouseImports.expireIfStale(importId);
   if (!expired) return null;
   logImportEnded(context, expired, "expired");
+  await cancelUnfinishedQueries(context, expired);
   await deleteStagedFile(expired.stagingKey);
   await logIfVersionPublishedUnrecorded(context, expired);
   return expired;
+}
+
+/**
+ * Cancels an expired import's warehouse query, which would otherwise run on
+ * after its slot is freed. A failure is only logged: the import has ended.
+ */
+async function cancelUnfinishedQueries(
+  context: ReqContext,
+  warehouseImport: SavedGroupWarehouseImportInterface,
+): Promise<void> {
+  const ids = warehouseImport.queries
+    .filter((q) => q.status === "running" || q.status === "queued")
+    .map((q) => q.query);
+  if (!ids.length) return;
+  try {
+    // Failed first, so a live runner can't start a new warehouse job meanwhile.
+    await markPendingQueriesAsFailed(
+      context,
+      ids,
+      warehouseImport.error ??
+        "The warehouse import stopped before it finished.",
+    );
+    const [query] = await getQueriesByIds(context, ids, false);
+    if (!query) return;
+    const integration = await getIntegrationFromDatasourceId(
+      context,
+      query.datasource,
+    );
+    await cancelExternalJobsForQueries(context, integration, ids, {
+      modelId: warehouseImport.id,
+    });
+  } catch (e) {
+    context.logger.error(
+      e,
+      "Failed to cancel an expired warehouse import's warehouse query",
+    );
+  }
 }
 
 /**
