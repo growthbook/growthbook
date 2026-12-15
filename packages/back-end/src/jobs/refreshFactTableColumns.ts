@@ -227,11 +227,13 @@ function refreshAtWrite(
     },
   };
   if (!pending) return [insert];
-  // A refresh that already ran becomes the sweep's
+  // A refresh that already ran becomes the sweep's. One running now is this
+  // cycle's refresh: agenda saves it when it finishes, which would wipe a
+  // schedule written meanwhile.
   return [
     {
       updateOne: {
-        filter: { _id: pending._id, nextRunAt: null },
+        filter: { _id: pending._id, nextRunAt: null, lockedAt: null },
         update: {
           $set: {
             nextRunAt: runAt,

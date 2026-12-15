@@ -176,6 +176,36 @@ describe("queueScheduledFactTableColumnsRefreshes", () => {
     expect(last - first).toBeLessThan(7 * DAY_MS);
   });
 
+  it("schedules nothing that a refresh running during the sweep overwrites when it finishes", async () => {
+    await mongoose.connection
+      .db!.collection("facttables")
+      .insertOne(factTableFactory.build({ id: "ftb_running" }));
+    await queueFactTableColumnsRefresh({
+      id: "ftb_running",
+      organization: "org_1",
+    });
+    await agenda._collection.updateMany(
+      { name: "refreshFactTableColumns" },
+      { $set: { lockedAt: new Date() } },
+    );
+    const [job] = await agenda.jobs({ name: "refreshFactTableColumns" });
+    const stored = async () => {
+      const j = await agenda._collection.findOne({
+        name: "refreshFactTableColumns",
+      });
+      return { nextRunAt: j!.nextRunAt, scheduled: j!.data.scheduled };
+    };
+    let afterSweep: Awaited<ReturnType<typeof stored>> | null = null;
+    agenda.define("refreshFactTableColumns", async () => {
+      await queueScheduledFactTableColumnsRefreshes();
+      afterSweep = await stored();
+    });
+
+    await job.run();
+
+    expect(await stored()).toEqual(afterSweep);
+  });
+
   it("recreates a refresh that was cleaned up after it ran", async () => {
     await mongoose.connection
       .db!.collection("facttables")
