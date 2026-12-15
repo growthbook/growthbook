@@ -4,6 +4,7 @@ import http from "http";
 import https from "https";
 import net from "net";
 import path from "path";
+import { DEMO_DATASOURCE_HOST } from "shared/demo-datasource";
 
 let mockIsCloud = true;
 jest.mock("back-end/src/util/secrets", () => ({
@@ -311,6 +312,25 @@ describe("connections to an internal address", () => {
       await expect(postgres("127.0.0.1")).rejects.toMatchObject(blocked);
       await expect(postgres("localhost")).rejects.toMatchObject(blocked);
       expect(connections).toBe(0);
+    });
+
+    it("are allowed for the Sample Data host, which is internal from GrowthBook Cloud", async () => {
+      jest
+        .spyOn(dns, "lookup")
+        .mockImplementation(((
+          hostname: string,
+          options: unknown,
+          callback: (e: null, addresses: dns.LookupAddress[]) => void,
+        ) =>
+          callback(null, [
+            { address: "127.0.0.1", family: 4 },
+          ])) as unknown as typeof dns.lookup);
+
+      // The test server hangs up, so the query fails, but only after connecting
+      await expect(postgres(DEMO_DATASOURCE_HOST)).rejects.not.toMatchObject(
+        blocked,
+      );
+      expect(connections).toBe(1);
     });
 
     it("are refused by Postgres when the host is a Unix socket path", async () => {
