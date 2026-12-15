@@ -10,9 +10,6 @@ export interface SwitchbackPeriodClauses {
   activeWindowClause: (tsCol: string) => string;
 }
 
-// Single source of truth for switchback period bucketing and burn-in/out
-// trimming, shared by the full-refresh units/fact-metrics queries and the
-// incremental pipeline so they bucket and trim identically.
 export function getSwitchbackPeriodClauses(
   dialect: SqlDialect,
   {
