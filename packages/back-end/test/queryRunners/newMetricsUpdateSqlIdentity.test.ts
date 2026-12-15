@@ -1,4 +1,8 @@
-import type { ExposureQuery } from "shared/types/datasource";
+import type {
+  DataSourceInterface,
+  ExposureQuery,
+} from "shared/types/datasource";
+import type { ExperimentInterface } from "shared/types/experiment";
 import type { ExperimentSnapshotSettings } from "shared/types/experiment-snapshot";
 import type { ExposureDimensionsForSnapshot } from "shared/validators";
 import type { FactMetricInterface } from "shared/types/fact-table";
@@ -15,6 +19,7 @@ import {
   replayNewMetricsUpdateLineage,
   type NewMetricsUpdateReplayLevel,
 } from "back-end/src/services/experimentResults/plan/newMetricsUpdateSqlIdentity";
+import { getSnapshotSettings } from "back-end/src/services/experiments";
 import { factMetricFactory } from "back-end/test/factories/FactMetric.factory";
 import { factTableFactory } from "back-end/test/factories/FactTable.factory";
 
@@ -535,4 +540,88 @@ describe("a lineage with a metric removed from the experiment since", () => {
       expect(await changedQueries(metrics)).toEqual(["group_0"]);
     },
   );
+});
+
+describe("a legacy experiment with no assignment query id", () => {
+  it("generates its units table from the default query of its user id type", async () => {
+    const datasource = {
+      id: "ds_1",
+      type: "bigquery",
+      settings: {
+        queries: {
+          exposure: [
+            { ...exposureQuery, query: "SELECT * FROM user_exposures" },
+            {
+              ...exposureQuery,
+              id: "anonymous_id",
+              userIdType: "anonymous_id",
+              query: "SELECT * FROM anonymous_exposures",
+            },
+          ],
+        },
+        pipelineSettings: {
+          allowWriting: true,
+          mode: "ephemeral",
+          writeDataset: "gb_tmp",
+          writeDatabase: "gb_project",
+          unitsTableDeletion: true,
+        },
+      },
+    } as unknown as DataSourceInterface;
+    const experiment = {
+      id: "exp_1",
+      datasource: "ds_1",
+      exposureQueryId: "",
+      userIdType: "user",
+      goalMetrics: [revenue.id],
+      secondaryMetrics: [],
+      guardrailMetrics: [],
+      variations: [
+        { id: "0", key: "0", name: "Control" },
+        { id: "1", key: "1", name: "Treatment" },
+      ],
+      phases: [
+        {
+          dateStarted: settings.startDate,
+          variations: [
+            { id: "0", status: "active" },
+            { id: "1", status: "active" },
+          ],
+          variationWeights: [0.5, 0.5],
+          coverage: 1,
+        },
+      ],
+    } as unknown as ExperimentInterface;
+    const snapshotSettings = getSnapshotSettings({
+      experiment,
+      phaseIndex: 0,
+      dimension: null,
+      regressionAdjustmentEnabled: false,
+      orgPriorSettings: undefined,
+      settingsForSnapshotMetrics: [],
+      metricMap: new Map([[revenue.id, revenue]]),
+      factTableMap,
+      metricGroups: [],
+      datasource,
+    });
+    const sql = await generateExperimentResultQuerySql(
+      {
+        org: { id: "org_1", settings: {} },
+        models: { segments: { getById: async () => null } },
+      } as unknown as ApiReqContext,
+      {
+        snapshotType: "standard",
+        snapshotSettings,
+        variationNames: ["Control", "Treatment"],
+        metricMap: new Map([[revenue.id, revenue]]),
+        factTableMap,
+        queryParentId: "snp_legacy",
+        experimentQueryMetadata: null,
+      },
+      // @ts-expect-error -- the integration only reads `.datasource` here
+      new BigQuery("", datasource),
+    );
+    expect(sql.get("snp_legacy")).toContain("user_exposures");
+    expect(sql.get("snp_legacy")).not.toContain("anonymous_exposures");
+  });
 });

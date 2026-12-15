@@ -43,7 +43,7 @@ const SavedGroupSearchFilters: FC<
   }, [groups, getOwnerDisplay]);
 
   return (
-    <Flex gap="5" align="center">
+    <Flex gapX="5" gapY="2" align="center" wrap="wrap">
       {!project && (
         <FilterDropdown
           filter="project"
@@ -70,7 +70,7 @@ const SavedGroupSearchFilters: FC<
       />
       <DropdownMenu
         trigger={FilterHeading({
-          heading: "more",
+          heading: "More",
           open: dropdownFilterOpen === "more",
         })}
         open={dropdownFilterOpen === "more"}

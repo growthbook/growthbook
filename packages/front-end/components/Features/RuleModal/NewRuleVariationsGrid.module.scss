@@ -8,3 +8,10 @@
     opacity: 1;
   }
 }
+
+// Touch screens have no hover, so it would never show.
+@media (hover: none) {
+  .remove {
+    opacity: 1;
+  }
+}

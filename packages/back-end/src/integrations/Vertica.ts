@@ -18,6 +18,7 @@ export default class Vertica extends SqlIntegration {
   params!: PostgresConnectionParams;
   requiresDatabase = true;
   requiresSchema = false;
+  protected unquotedNameCharacters = "$";
   setParams(encryptedParams: string) {
     this.params =
       decryptDataSourceParams<PostgresConnectionParams>(encryptedParams);
@@ -42,9 +43,7 @@ export default class Vertica extends SqlIntegration {
     return this.params.database;
   }
 
-  getInformationSchemaTable(schema?: string, database?: string): string {
-    return this.generateTablePath("v_catalog.columns", schema, database);
-  }
+  protected informationSchemaTablePath = "v_catalog.columns";
   getInformationSchemaWhereClause(): string {
     return "table_schema NOT IN ('v_catalog', 'v_monitor', 'v_license') AND NOT is_system_table";
   }
