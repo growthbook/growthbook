@@ -2621,6 +2621,15 @@ export default function ReviewAndPublish({
   // step block or the publish section. When neither shows, the read-only card
   // falls back to the summary block above.
   const armingRendersBelow = isStepAction || showPublishSection;
+  // The poller gave up on this draft's scheduled publish (cleared on cancel or
+  // re-arm): shown with the controls that would retry it, or alone without them.
+  const publishFailure =
+    isActiveDraft && revision?.scheduledPublishGaveUpAt ? (
+      <ScheduledPublishFailure
+        error={revision.scheduledPublishLastError}
+        mb="3"
+      />
+    ) : null;
   // In actionsOnly the host draws the section heading and divider, so the
   // publish section only needs its own divider below the approval band.
   const publishDivider = (!actionsOnly || showApprovalBand) && !reviewTodo;
@@ -3004,15 +3013,7 @@ export default function ReviewAndPublish({
           !!secondaryError ||
           !!armedPublishNotice) && (
           <Box mt={showApprovalBand || actionsOnly ? "0" : "6"}>
-            {/* The poller gave up on this draft's scheduled publish (cleared on
-              cancel/re-arm). Shown to every viewer — matches the generic
-              ScheduledPublishControl notice. */}
-            {isActiveDraft && revision?.scheduledPublishGaveUpAt && (
-              <ScheduledPublishFailure
-                error={revision.scheduledPublishLastError}
-                mb="3"
-              />
-            )}
+            {!armingRendersBelow && publishFailure}
 
             {/* Read-only arming summary for reviewers / non-managers. The dated
               schedule card renders with the arming control below the rebase
@@ -3374,6 +3375,7 @@ export default function ReviewAndPublish({
                   control renders here for drafts (no publish section yet). */}
                   {isStepAction && (
                     <Box mt="4">
+                      {!showPublishSection && publishFailure}
                       {!showPublishSection && autoPublishArming}
                       <Button
                         variant="soft"
@@ -3472,6 +3474,7 @@ export default function ReviewAndPublish({
 
                       {/* Arming control sits below the separator so it reads as
                     related to the Publish button. */}
+                      {publishFailure}
                       {autoPublishArming}
 
                       {/* Merge conflicts are never admin-overridable — hide the
