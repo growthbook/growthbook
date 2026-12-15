@@ -715,9 +715,26 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 }
 
-// Inside the line, past the box's padding.
+// Inside the line, past the box's padding, and the line's own height.
 :global(td.gb-diff-line-cell) .lineSpot {
   right: calc(var(--space-3) + var(--space-1));
+}
+
+:global(td.gb-diff-line-cell),
+:global([data-diff-row]) {
+  .lineSpot {
+    margin-top: 0;
+  }
+
+  .bub {
+    width: 20px;
+    height: 18px;
+  }
+
+  .bubIcon svg {
+    width: 16px;
+    height: 16px;
+  }
 }
 
 // Shown once there are comments, or while pointing at its own row.
