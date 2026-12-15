@@ -66,7 +66,7 @@ export async function startWarehouseImport(
   // shortcut: counted before the insert, so two requests at once can both
   // pass; fine for a fairness limit.
   if (
-    (await expireDeadImportsAndCount(context)) >=
+    (await failDeadImportsAndCount(context)) >=
     MAX_RUNNING_WAREHOUSE_IMPORTS_PER_ORG
   ) {
     logImportRefused(context, group.id, datasource.type);
@@ -77,7 +77,7 @@ export async function startWarehouseImport(
 
   // Fixed now, so the import keeps the dates it was requested for.
   const dateRange = calculateProductAnalyticsDateRange(source.dateRange);
-  // The count above has just expired the organization's dead imports, so a
+  // The count above has just failed the organization's dead imports, so a
   // running import found now is a live one.
   const record = await imports.createIfNoneRunning({
     savedGroupId: group.id,
@@ -92,7 +92,7 @@ export async function startWarehouseImport(
     fileName: `${savedPopulation.name}.csv`,
     queries: [],
     runStarted: null,
-    publishStarted: null,
+    timeLimitDisabled: false,
     status: "running",
     heartbeat: new Date(),
     error: null,
@@ -134,10 +134,10 @@ export async function runWarehouseImport(
   if (!record) return;
   // Waited in the queue past its limit, e.g. while no job process ran, or a
   // job that runs again finds the run its process started has died.
-  if (await expireIfDead(systemContext, record.id)) return;
+  if (await failImportIfDead(systemContext, record.id)) return;
   // Only a queued import is claimed, in one write, so of two jobs for this
   // import only one runs it. From here a process that dies leaves a running
-  // import, which expires in minutes, not a queued one, which takes an hour.
+  // import, which counts as dead in minutes, not a queued one, which takes an hour.
   const claimed =
     await systemContext.models.savedGroupWarehouseImports.claimQueued(
       record.id,
@@ -265,15 +265,15 @@ async function loadImportInputs(
 
 /**
  * Fails the organization's running imports whose process died, and counts
- * the rest. Nothing else expires an import nobody polls, so without this dead
+ * the rest. Nothing else fails a dead import nobody polls, so without this dead
  * imports would hold the org's slots for good. Exported for tests.
  */
-export async function expireDeadImportsAndCount(
+export async function failDeadImportsAndCount(
   context: ReqContext,
 ): Promise<number> {
   let live = 0;
   for (const running of await context.models.savedGroupWarehouseImports.getAllRunning()) {
-    if (!(await expireIfDead(context, running.id))) live++;
+    if (!(await failImportIfDead(context, running.id))) live++;
   }
   return live;
 }
@@ -306,24 +306,21 @@ export async function getWarehouseImport(
   }
   await getImportPopulation(context, found.source.populationId);
   if (found.status !== "running") return found;
-  return (await expireIfDead(context, found.id)) ?? found;
+  return (await failImportIfDead(context, found.id)) ?? found;
 }
 
 /**
- * Expires a running import whose process died or that ran too long, and
- * cleans up after it. For anyone but its runner, which never renews its
- * heartbeat. Returns the expired import, or null if it's alive or had ended.
+ * Fails a running import whose process died, and cleans up after it. For
+ * anyone but its runner. Returns the failed import, or null if it's alive or
+ * had ended.
  */
-async function expireIfDead(
+async function failImportIfDead(
   context: ReqContext,
   importId: string,
 ): Promise<SavedGroupWarehouseImportInterface | null> {
-  const expired =
-    await context.models.savedGroupWarehouseImports.expireOrHeartbeat(
-      importId,
-      null,
-    );
-  if (!expired) return null;
-  await cleanUpExpiredImport(context, expired);
-  return expired;
+  const failed =
+    await context.models.savedGroupWarehouseImports.failIfDead(importId);
+  if (!failed) return null;
+  await cleanUpExpiredImport(context, failed);
+  return failed;
 }

@@ -212,8 +212,8 @@ export function logImportEnded(
 }
 
 /**
- * Cleans up after an import that `expireOrHeartbeat` just expired, whether
- * its own runner or anyone else noticed.
+ * Cleans up after an import that just expired: one its runner failed for its
+ * time limit, or one anyone else failed because its process died.
  */
 export async function cleanUpExpiredImport(
   context: Context,

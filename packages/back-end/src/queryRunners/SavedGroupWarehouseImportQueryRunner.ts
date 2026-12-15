@@ -61,9 +61,14 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
   SavedGroupWarehouseImportResult
 > {
   // Every 30 seconds from start until the import's final status is saved, so
-  // the hand-off after the query keeps the lock too.
+  // the hand-off after the query keeps the heartbeat too.
   protected override onHeartbeat(): void {
-    this.heartbeat().catch((e) =>
+    (async () => {
+      await this.context.models.savedGroupWarehouseImports.renewHeartbeat(
+        this.model.id,
+      );
+      await this.enforceTimeLimit();
+    })().catch((e) =>
       this.context.logger.warn(
         e,
         "Failed to renew the warehouse import heartbeat",
@@ -71,28 +76,18 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     );
   }
 
-  /**
-   * Renews this import's heartbeat, or expires it once it has expired, since
-   * nothing else may be polling to. False once the import is no longer running.
-   */
-  private async heartbeat(publishing = false): Promise<boolean> {
-    const latest =
-      await this.context.models.savedGroupWarehouseImports.expireOrHeartbeat(
+  // The runner enforces the time limit itself, since nobody may be polling.
+  private async enforceTimeLimit() {
+    const failed =
+      await this.context.models.savedGroupWarehouseImports.failIfOverTimeLimit(
         this.model.id,
-        { publishing },
       );
-    if (latest?.status === "running") return true;
-    if (latest) await cleanUpExpiredImport(this.context, latest);
-    return false;
+    if (failed) await cleanUpExpiredImport(this.context, failed);
   }
 
-  /**
-   * Where the run must stop once its import has ended: after writing the file,
-   * and before publishing. Whatever ended it may have cleaned up before this
-   * run wrote its file, so the run deletes it too.
-   */
-  private async stopIfEnded({ publishing }: { publishing: boolean }) {
-    if (await this.heartbeat(publishing)) return;
+  // Whatever failed the import may have cleaned up before this runner wrote
+  // its file, so the runner deletes the file too.
+  private async discardStagedFileAndThrow(): Promise<never> {
     await deleteStagedFile(this.model.stagingKey);
     throw new Error("The warehouse import stopped before it finished.");
   }
@@ -182,7 +177,13 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
       "text/csv",
       streamMembersCsv(rowChunks, params.attributeKey, written, memberCap),
     );
-    await this.stopIfEnded({ publishing: false });
+    if (
+      !(await this.context.models.savedGroupWarehouseImports.renewHeartbeat(
+        this.model.id,
+      ))
+    ) {
+      await this.discardStagedFileAndThrow();
+    }
     return {
       rows: [{ memberCount: written.members, bytes: written.bytes }],
       ...(statistics ? { statistics } : {}),
@@ -198,8 +199,15 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     if (!rows?.length) {
       throw new Error("Warehouse import query result not found");
     }
-    // From here the one-hour limit can't fail the import mid-publish.
-    await this.stopIfEnded({ publishing: true });
+    // The time limit must not fail the import partway through publishing.
+    await this.enforceTimeLimit();
+    if (
+      !(await this.context.models.savedGroupWarehouseImports.disableTimeLimit(
+        this.model.id,
+      ))
+    ) {
+      await this.discardStagedFileAndThrow();
+    }
     // Safe to repeat: the same staged file always returns the same upload.
     const upload = await createRemoteSavedGroupUpload(
       this.context,

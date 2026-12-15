@@ -10,24 +10,32 @@ import {
 import { MakeModelClass } from "./BaseModel";
 
 /*
- * An import's lifecycle, and the function behind each step:
+ * An import's lifecycle:
  *
  * 1. Queued: `createIfNoneRunning` inserts it with status "running" and no
  *    runStarted. A Saved Group has at most one running import.
- * 2. Running: the job's `claimQueued` sets runStarted. The query runner then
- *    renews its heartbeat every 30 seconds with `expireOrHeartbeat`.
- * 3. Publishing: the runner's last heartbeat sets publishStarted, and the
- *    one-hour limit stops applying, so a publish isn't cut off halfway.
- * 4. Ended: `endImport` saves success or error. An import that has expired
- *    is failed instead by `expireOrHeartbeat`, called by its own runner or by
- *    `expireIfDead` from anyone else, and `cleanUpExpiredImport` cleans up.
+ * 2. Running: the job's `claimQueued` sets runStarted, and the query runner
+ *    starts the warehouse query.
+ * 3. Publishing: the runner calls `disableTimeLimit`, then turns the members
+ *    file into a new version of the Saved Group.
+ * 4. Ended: `endImport` saves success or error, or one of two rules fails it
+ *    first:
  *
- * Expired: its heartbeat is older than WAREHOUSE_IMPORT_STALE_MS (its process
- * died), or it has run past MAX_WAREHOUSE_IMPORT_RUN_MS without publishing.
+ * - The time limit, checked by the import's own runner every 30 seconds
+ *   (`failIfOverTimeLimit`): an import running longer than
+ *   WAREHOUSE_IMPORT_TIME_LIMIT_MS is failed, unless its time limit was
+ *   disabled. Disabling it is one atomic update, so the time limit can't fail
+ *   an import partway through publishing.
+ * - A dead process, checked by anyone else (`failIfDead`): the runner renews
+ *   the heartbeat every 30 seconds (`renewHeartbeat`), so an import whose
+ *   heartbeat is older than WAREHOUSE_IMPORT_STALE_MS has lost its process.
+ *
+ * An import failed by either rule is "expired". The Agenda job that runs it
+ * and the warehouse query have lifetimes of their own; neither ends the import.
  */
 
-// The query runner renews an import's heartbeat every 30 seconds, so this
-// allows a few missed renewals before the import counts as dead.
+// The runner renews an import's heartbeat every 30 seconds, so this allows a
+// few missed renewals before its process counts as dead.
 export const WAREHOUSE_IMPORT_STALE_MS = 2 * 60 * 1000; // 2 minutes
 
 // A queued import (no runStarted yet) has no heartbeat while it waits for a
@@ -35,27 +43,8 @@ export const WAREHOUSE_IMPORT_STALE_MS = 2 * 60 * 1000; // 2 minutes
 export const QUEUED_WAREHOUSE_IMPORT_STALE_MS = 60 * 60 * 1000; // 1 hour
 
 // A live heartbeat doesn't end an import whose warehouse query never returns,
-// so a running import is given up on after this long whatever its heartbeat.
-export const MAX_WAREHOUSE_IMPORT_RUN_MS = 60 * 60 * 1000; // 1 hour
-
-/** The error to fail a running import with if it has expired, else null. */
-function expiryError(existing: SavedGroupWarehouseImportInterface) {
-  const staleAfterMs = existing.runStarted
-    ? WAREHOUSE_IMPORT_STALE_MS
-    : QUEUED_WAREHOUSE_IMPORT_STALE_MS;
-  // A dead run first, so one that died early isn't told it ran too long.
-  if (existing.heartbeat.getTime() < Date.now() - staleAfterMs) {
-    return "The warehouse import stopped before it finished.";
-  }
-  if (
-    !existing.publishStarted &&
-    existing.runStarted &&
-    existing.runStarted.getTime() < Date.now() - MAX_WAREHOUSE_IMPORT_RUN_MS
-  ) {
-    return "The warehouse import ran for over an hour, so it was stopped. Try a shorter date range.";
-  }
-  return null;
-}
+// so its runner fails it after this long.
+export const WAREHOUSE_IMPORT_TIME_LIMIT_MS = 60 * 60 * 1000; // 1 hour
 
 // At most one running import per group. Starting one is inserting into this.
 const RUNNING_IMPORT_INDEX = "organization_1_savedGroupId_1_running";
@@ -137,7 +126,7 @@ export class SavedGroupWarehouseImportModel extends BaseClass {
 
   /**
    * Starts running a queued import: sets runStarted and a fresh heartbeat, so
-   * from now on it expires after WAREHOUSE_IMPORT_STALE_MS. Returns it, or null
+   * from now on it is dead after WAREHOUSE_IMPORT_STALE_MS. Returns it, or null
    * if it isn't queued, because another job started it or it has ended.
    */
   public claimQueued(id: string) {
@@ -148,35 +137,71 @@ export class SavedGroupWarehouseImportModel extends BaseClass {
     );
   }
 
+  /** Renews a running import's heartbeat. False once it's no longer running. */
+  public async renewHeartbeat(id: string): Promise<boolean> {
+    const { matchedCount } = await this._dangerousGetCollection().updateOne(
+      { organization: this.context.org.id, id, status: "running" },
+      { $set: { heartbeat: new Date() } },
+    );
+    return matchedCount > 0;
+  }
+
   /**
-   * Fails a running import that has expired. Otherwise renews its heartbeat,
-   * with `publishing` also setting publishStarted; only its runner passes a
-   * heartbeat, since anyone else renewing it would keep a dead import alive.
-   * Returns the import (status "error" if this expired it), or null if it had
-   * already ended.
+   * Fails a running import that has run past WAREHOUSE_IMPORT_TIME_LIMIT_MS,
+   * unless its time limit was disabled. Returns it if this failed it.
    */
-  public expireOrHeartbeat(
-    id: string,
-    heartbeat: { publishing: boolean } | null,
-  ) {
+  public failIfOverTimeLimit(id: string) {
+    return this.updateWithCas(
+      id,
+      ["status", "runStarted", "timeLimitDisabled"],
+      (existing) =>
+        existing.status === "running" &&
+        existing.runStarted &&
+        !existing.timeLimitDisabled &&
+        existing.runStarted.getTime() <
+          Date.now() - WAREHOUSE_IMPORT_TIME_LIMIT_MS
+          ? {
+              status: "error",
+              error:
+                "The warehouse import ran for over an hour, so it was stopped. Try a shorter date range.",
+            }
+          : null,
+    );
+  }
+
+  /**
+   * Stops the time limit applying to a running import. False if the import
+   * was already failed, by the time limit or anything else.
+   */
+  public async disableTimeLimit(id: string): Promise<boolean> {
+    const disabled = await this.updateWithCas(id, ["status"], (existing) =>
+      existing.status === "running" ? { timeLimitDisabled: true } : null,
+    );
+    return disabled !== null;
+  }
+
+  /**
+   * Fails a running import whose heartbeat is stale, because its process
+   * died. Returns it if this failed it.
+   */
+  public failIfDead(id: string) {
     // runStarted too: a queued import that starts running gets the shorter limit.
-    const guard: (keyof SavedGroupWarehouseImportInterface)[] = [
-      "status",
-      "heartbeat",
-      "runStarted",
-      "publishStarted",
-    ];
-    return this.updateWithCas(id, guard, (existing) => {
-      if (existing.status !== "running") return null;
-      const error = expiryError(existing);
-      if (error) return { status: "error", error };
-      if (!heartbeat) return null;
-      return {
-        heartbeat: new Date(),
-        ...(heartbeat.publishing && !existing.publishStarted
-          ? { publishStarted: new Date() }
-          : {}),
-      };
-    });
+    return this.updateWithCas(
+      id,
+      ["status", "heartbeat", "runStarted"],
+      (existing) => {
+        if (existing.status !== "running") return null;
+        const staleAfterMs = existing.runStarted
+          ? WAREHOUSE_IMPORT_STALE_MS
+          : QUEUED_WAREHOUSE_IMPORT_STALE_MS;
+        if (existing.heartbeat.getTime() >= Date.now() - staleAfterMs) {
+          return null;
+        }
+        return {
+          status: "error",
+          error: "The warehouse import stopped before it finished.",
+        };
+      },
+    );
   }
 }
