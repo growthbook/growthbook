@@ -241,22 +241,21 @@ export function getQueryStringOverride(
     return null;
   }
 
-  const search = url.split("?")[1];
-  if (!search) {
-    return null;
-  }
+  const [beforeHash] = url.split("#", 1);
+  const queryStart = beforeHash.indexOf("?");
+  if (queryStart === -1) return null;
 
-  const match = search
-    .replace(/#.*/, "") // Get rid of anchor
-    .split("&") // Split into key/value pairs
-    .map((kv) => kv.split("=", 2))
-    .filter(([k]) => k === id) // Look for key that matches the experiment id
-    .map(([, v]) => parseInt(v)); // Parse the value into an integer
+  const prefix = id + "=";
+  const match = beforeHash
+    .slice(queryStart + 1)
+    .split("&")
+    .find((part) => part === id || part.startsWith(prefix));
 
-  if (match.length > 0 && match[0] >= 0 && match[0] < numVariations)
-    return match[0];
+  const value = match?.slice(prefix.length);
+  if (!value || !/^\d+$/.test(value)) return null;
 
-  return null;
+  const variation = Number(value);
+  return variation < numVariations ? variation : null;
 }
 
 export function isIncluded(include: () => boolean) {
