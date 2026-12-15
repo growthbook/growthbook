@@ -1006,6 +1006,7 @@ export function getSnapshotSettings({
     experimentId: experiment.trackingKey || experiment.id,
     phase: {
       index: phaseIndex + "",
+      customFields: phase.customFields ?? {},
     },
     customFields: experiment.customFields,
     goalMetrics,
@@ -4221,6 +4222,7 @@ export async function toExperimentApiInterface(
         matchType: s.match,
         savedGroups: s.ids,
       })),
+      ...(p.customFields && { customFields: p.customFields }),
       namespace: p.namespace?.enabled
         ? (() => {
             const ranges = getNamespaceRanges(p.namespace);
@@ -5971,6 +5973,8 @@ function resolveExperimentUpdateVariationsAndPhases(
         namespace: toPhaseNamespaceValue(p.namespace, orgNamespaces),
         variationWeights,
         variations: phaseVariations,
+        customFields:
+          p.customFields ?? experiment.phases[phaseIndex]?.customFields,
       };
     });
   } else if (hasVariationPayload) {

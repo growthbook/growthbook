@@ -1,5 +1,6 @@
 import { CustomField } from "shared/types/custom-fields";
 import {
+  getPhaseSectionError,
   shouldValidateCustomFieldsOnUpdate,
   validateCustomFieldsForSection,
   validateCustomFieldsForSectionAndProjects,
@@ -789,5 +790,43 @@ describe("custom fields validation", () => {
         }),
       ).toBe(true);
     });
+  });
+});
+
+describe("getPhaseSectionError", () => {
+  it("rejects a required phase field", () => {
+    expect(
+      getPhaseSectionError(
+        { sections: ["phase"], previousSections: [], required: true },
+        true,
+      ),
+    ).toBe("Phase custom fields can't be required.");
+  });
+
+  it("rejects adding the phase section when the flag is off", () => {
+    expect(
+      getPhaseSectionError(
+        { sections: ["phase"], previousSections: [], required: false },
+        false,
+      ),
+    ).toBe("Phase custom fields aren't available for this organization.");
+  });
+
+  it("allows editing an existing phase field when the flag is off", () => {
+    expect(
+      getPhaseSectionError(
+        { sections: ["phase"], previousSections: ["phase"], required: false },
+        false,
+      ),
+    ).toBeNull();
+  });
+
+  it("allows required fields in other sections", () => {
+    expect(
+      getPhaseSectionError(
+        { sections: ["experiment"], previousSections: [], required: true },
+        false,
+      ),
+    ).toBeNull();
   });
 });

@@ -74,7 +74,10 @@ import { createApiRequestHandler } from "back-end/src/util/handler";
 import { BadRequestError } from "back-end/src/util/errors";
 import { getHoldoutAvailableForProject } from "back-end/src/services/holdout-availability";
 import { assertExperimentPrecomputedUnitDimensionIdsAreValid } from "back-end/src/services/dimensions";
-import { shouldValidateCustomFieldsOnUpdate } from "back-end/src/util/custom-fields";
+import {
+  shouldValidateCustomFieldsOnUpdate,
+  validatePhaseCustomFields,
+} from "back-end/src/util/custom-fields";
 import { getMetricMap } from "back-end/src/models/MetricModel";
 import {
   experimentChangeActions,
@@ -607,6 +610,12 @@ export const updateExperiment = createApiRequestHandler(
       experiment.phases,
       req.context,
     );
+    await validatePhaseCustomFields({
+      phases: changes.phases,
+      existingPhases: experiment.phases,
+      project: payload.project ?? experiment.project,
+      customFieldsModel: req.context.models.customFields,
+    });
     await assertValidExperimentPrerequisites(
       req.context,
       changes.phases[changes.phases.length - 1]?.prerequisites,

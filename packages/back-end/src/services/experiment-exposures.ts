@@ -56,6 +56,9 @@ export function getExposuresCacheKey(params: ExposuresCacheKeyParams): string {
         params.phase?.index ?? "",
         params.customFields ?? {},
         // Only when set, so existing cache keys stay unchanged
+        ...(Object.keys(params.phase?.customFields ?? {}).length > 0
+          ? [params.phase?.customFields]
+          : []),
         ...(params.multipleExposuresWindow
           ? [
               params.multipleExposuresWindow.startDate.toISOString(),

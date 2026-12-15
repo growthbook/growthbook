@@ -772,6 +772,7 @@ export function getReportSnapshotSettings({
     experimentId: report.experimentAnalysisSettings.trackingKey,
     phase: {
       index: phaseIndex + "",
+      customFields: experiment?.phases[phaseIndex]?.customFields ?? {},
     },
     customFields: experiment?.customFields,
     goalMetrics,

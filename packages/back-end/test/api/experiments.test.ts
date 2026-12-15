@@ -2871,6 +2871,43 @@ describe("experiments API", () => {
       ]);
     });
 
+    it("keeps a phase's custom fields when the update omits them", async () => {
+      (getExperimentById as jest.Mock).mockResolvedValue({
+        ...experiment,
+        phases: [
+          {
+            name: "Main",
+            dateStarted: new Date("2026-01-01"),
+            reason: "",
+            coverage: 1,
+            variationWeights: [1],
+            condition: "{}",
+            variations: [{ id: "0", status: "active" }],
+            customFields: { releaseId: "r-482" },
+          },
+        ],
+      });
+      (updateExperiment as jest.Mock).mockImplementation(
+        ({ experiment, changes }) => ({
+          ...experiment,
+          ...changes,
+        }),
+      );
+
+      const res = await request(app)
+        .post("/api/v1/experiments/exp_123")
+        .send({
+          phases: [{ name: "Main", dateStarted: "2026-02-01T00:00:00.000Z" }],
+        })
+        .set("Authorization", "Bearer foo");
+
+      expect(res.status).toBe(200);
+      const updateCall = (updateExperiment as jest.Mock).mock.calls[0][0];
+      expect(updateCall.changes.phases[0].customFields).toEqual({
+        releaseId: "r-482",
+      });
+    });
+
     it("re-checks phase targeting only where it differs from the stored phases", async () => {
       // Stored phase names a group that no longer exists.
       const stale = {

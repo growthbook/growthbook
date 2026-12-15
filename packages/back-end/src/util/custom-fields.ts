@@ -1,6 +1,31 @@
 import isEqual from "lodash/isEqual";
 import { CustomField, CustomFieldSection } from "shared/types/custom-fields";
-import { CustomFieldModel } from "back-end/src/models/CustomFieldModel";
+import type { CustomFieldModel } from "back-end/src/models/CustomFieldModel";
+
+/**
+ * Why a field's sections are not allowed, or null when they are.
+ * Phases are also created with no user input (starting an experiment, bandits,
+ * holdouts), so a required phase field would block those.
+ */
+export function getPhaseSectionError(
+  {
+    sections,
+    previousSections,
+    required,
+  }: {
+    sections: CustomFieldSection[];
+    previousSections: CustomFieldSection[];
+    required: boolean;
+  },
+  phaseFieldsEnabled: boolean,
+): string | null {
+  if (!sections.includes("phase")) return null;
+  if (!previousSections.includes("phase") && !phaseFieldsEnabled) {
+    return "Phase custom fields aren't available for this organization.";
+  }
+  if (required) return "Phase custom fields can't be required.";
+  return null;
+}
 
 function isEmptyValue(value: unknown, type: CustomField["type"]): boolean {
   if (type === "enum" || type === "multiselect") {
@@ -253,4 +278,36 @@ export async function validateCustomFieldsForSectionAndProjects({
     })) ?? [];
 
   validateCustomFieldValues(applicableCustomFields, customFieldValues ?? {});
+}
+
+/** Validates the custom fields of each phase whose values changed, matching existing phases by index. */
+export async function validatePhaseCustomFields({
+  phases,
+  existingPhases,
+  project,
+  customFieldsModel,
+}: {
+  phases: { customFields?: Record<string, unknown> }[];
+  existingPhases: { customFields?: Record<string, unknown> }[];
+  project: string | undefined;
+  customFieldsModel: CustomFieldModel;
+}): Promise<void> {
+  for (const [i, phase] of phases.entries()) {
+    const existingCustomFieldValues = existingPhases[i]?.customFields;
+    if (
+      !shouldValidateCustomFieldsOnUpdate({
+        existingCustomFieldValues,
+        updatedCustomFieldValues: phase.customFields,
+      })
+    ) {
+      continue;
+    }
+    await validateCustomFieldsForSection({
+      customFieldValues: phase.customFields,
+      existingCustomFieldValues,
+      project,
+      section: "phase",
+      customFieldsModel,
+    });
+  }
 }

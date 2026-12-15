@@ -16741,6 +16741,13 @@ paths:
                             - weight
                           additionalProperties: false
                         description: Per-variation weights. Mirrors the GET response.
+                      customFields:
+                        type: object
+                        propertyNames:
+                          type: string
+                        additionalProperties:
+                          type: string
+                        description: Values for custom fields that apply to phases.
                     required:
                       - name
                       - dateStarted
@@ -17585,6 +17592,15 @@ paths:
                             - weight
                           additionalProperties: false
                         description: Per-variation weights. Mirrors the GET response.
+                      customFields:
+                        type: object
+                        propertyNames:
+                          type: string
+                        additionalProperties:
+                          type: string
+                        description: >-
+                          Values for custom fields that apply to phases. Omit to
+                          keep the phase's existing values.
                     required:
                       - name
                       - dateStarted
@@ -60804,9 +60820,11 @@ paths:
                       - feature
                       - experiment
                       - attribute
+                      - phase
                   description: >-
                     What types of objects this custom field is applicable to
-                    (feature, experiment, attribute)
+                    (feature, experiment, attribute, phase). Phase fields can't
+                    be required.
               required:
                 - id
                 - name
@@ -61002,9 +61020,11 @@ paths:
                       - feature
                       - experiment
                       - attribute
+                      - phase
                   description: >-
                     What types of objects this custom field is applicable to
-                    (feature, experiment, attribute)
+                    (feature, experiment, attribute, phase). Phase fields can't
+                    be required.
                 active:
                   type: boolean
               additionalProperties: false
@@ -77049,6 +77069,11 @@ components:
                     - matchType
                     - savedGroups
                   additionalProperties: false
+              customFields:
+                type: object
+                propertyNames:
+                  type: string
+                additionalProperties: {}
             required:
               - name
               - dateStarted
@@ -78215,6 +78240,11 @@ components:
                     - matchType
                     - savedGroups
                   additionalProperties: false
+              customFields:
+                type: object
+                propertyNames:
+                  type: string
+                additionalProperties: {}
             required:
               - name
               - dateStarted
@@ -99562,6 +99592,7 @@ components:
               - feature
               - experiment
               - attribute
+              - phase
         active:
           type: boolean
       required:

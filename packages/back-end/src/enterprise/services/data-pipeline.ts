@@ -186,6 +186,16 @@ export function getExperimentSettingsHashForIncrementalRefresh(
     settingsForHash.exposureQueryIdentifierType = identifierType;
   }
 
+  // Only when set, so existing pipelines keep their hash.
+  const phaseCustomFields = Object.entries(
+    snapshotSettings.phase?.customFields ?? {},
+  )
+    .filter(([, value]) => (value ?? "") !== "")
+    .sort(([a], [b]) => a.localeCompare(b));
+  if (phaseCustomFields.length > 0) {
+    settingsForHash.phaseCustomFields = phaseCustomFields;
+  }
+
   if (snapshotSettings.isClusterExperiment) {
     settingsForHash.isClusterExperiment = true;
     settingsForHash.clusterSubUnitIdentifier =
