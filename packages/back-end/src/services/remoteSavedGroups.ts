@@ -44,7 +44,6 @@ import {
 } from "back-end/src/services/audit";
 import {
   assertRemoteSavedGroupAttribute,
-  assertRemoteSavedGroupsEnabled,
   assertRemoteSavedGroupsLicensed,
   assertRemoteSavedGroupStorage,
 } from "back-end/src/services/savedGroups";
@@ -111,12 +110,11 @@ export function newStagingKey(context: Context, savedGroupId: string) {
   return `${stagingPrefix(context, savedGroupId)}${uuidv4()}.csv`;
 }
 
-/** Also checks the flag is on and the group is remote; 404 if it can't be read. */
+/** Also checks the group is remote; 404 if it can't be read. */
 export async function getRemoteSavedGroup(
   context: Context,
   id: string,
 ): Promise<SavedGroupInterface> {
-  assertRemoteSavedGroupsEnabled(context.org);
   const group = await context.models.savedGroups.getById(id);
   if (!group) throw new NotFoundError("Could not find Saved Group");
   if (group.type !== "remote") {
@@ -623,7 +621,7 @@ export async function assertUsableUploadVersion(
  * Checks a remote group about to be written. Every write path runs this
  * (APIs, revisions, bulk publish plans), unlike request validators.
  * Compensation restores a state that was valid when it was written, so it
- * skips the flag, plan and upload checks.
+ * skips the plan and upload checks.
  */
 export async function assertValidRemoteSavedGroupWrite(
   context: Context,
@@ -631,8 +629,7 @@ export async function assertValidRemoteSavedGroupWrite(
   previousDoc?: SavedGroupInterface,
   isCompensation = false,
 ): Promise<void> {
-  // Archiving stays possible after the flag or the plan is turned off, for
-  // cleanup.
+  // Archiving stays possible after the plan lapses, for cleanup.
   const onlyArchiving =
     !!previousDoc &&
     isEqual(
@@ -640,7 +637,6 @@ export async function assertValidRemoteSavedGroupWrite(
       omit(previousDoc, ["archived", "dateUpdated"]),
     );
   if (!onlyArchiving && !isCompensation) {
-    assertRemoteSavedGroupsEnabled(context.org);
     assertRemoteSavedGroupsLicensed(context);
   }
   if (doc.values?.length || doc.condition) {

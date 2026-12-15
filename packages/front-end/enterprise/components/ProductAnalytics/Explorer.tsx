@@ -25,6 +25,8 @@ import { Tabs, TabsList, TabsTrigger } from "@/ui/Tabs";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import ManagedWarehouseNoEventsCallout from "@/components/ManagedWarehouse/ManagedWarehouseNoEventsCallout";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import useMediaQuery from "@/hooks/useMediaQuery";
+import { PHONE_QUERY } from "@/components/Layout/constants";
 import EmptyState from "./EmptyState";
 import ExplorerSideBar from "./SideBar/ExplorerSideBar";
 import SaveFunnelMetricAction from "./SideBar/SaveFunnelMetricAction";
@@ -127,6 +129,9 @@ export function ExplorerContent({
   // Page-level actions sit in a header above the resizable panels, not in the
   // sidebar, so they keep their size however narrow the sidebar is dragged.
   const pageActions = hideHeaderActions ? null : <ExplorerPageActions />;
+  // Too narrow for side-by-side panels: the chart, then its settings, and the
+  // page scrolls.
+  const isPhone = useMediaQuery(PHONE_QUERY);
 
   // The Data Source row both explorer layouts share. SQL puts its page actions
   // in the tab bar instead, so it renders this row without them.
@@ -152,7 +157,33 @@ export function ExplorerContent({
       </Flex>
     ) : null;
 
-  const explorerBody = (
+  const sidebarFooter = isFunnel ? (
+    <Box
+      p="2"
+      style={{
+        borderTop: "1px solid var(--gray-a3)",
+      }}
+    >
+      <SaveFunnelMetricAction />
+    </Box>
+  ) : null;
+
+  const explorerBody = isPhone ? (
+    <Flex direction="column" gap="4">
+      <Flex direction="column" height="70dvh">
+        <ExplorerMainSection />
+      </Flex>
+      <Box
+        pt="2"
+        // SQL's schema browser fills whatever height it's given.
+        height={isSql ? "60dvh" : undefined}
+        style={{ borderTop: "1px solid var(--gray-a5)" }}
+      >
+        <ExplorerSideBar />
+        {sidebarFooter}
+      </Box>
+    </Flex>
+  ) : (
     <PanelGroup direction="horizontal">
       <Panel
         id="main-section"
@@ -205,23 +236,14 @@ export function ExplorerContent({
               <ExplorerSideBar />
             </ShadowedScrollArea>
           </Box>
-          {isFunnel && (
-            <Box
-              p="2"
-              style={{
-                borderTop: "1px solid var(--gray-a3)",
-              }}
-            >
-              <SaveFunnelMetricAction />
-            </Box>
-          )}
+          {sidebarFooter}
         </Flex>
       </Panel>
     </PanelGroup>
   );
 
   return (
-    <Flex direction="column" gap="3" height={height}>
+    <Flex direction="column" gap="3" height={isPhone ? undefined : height}>
       {managedWarehouseUnavailable ? (
         <Box px="2">
           <ManagedWarehouseNoEventsCallout />
@@ -229,7 +251,8 @@ export function ExplorerContent({
       ) : null}
       {isSql && sqlEditorContext ? (
         <>
-          {headerRow(null)}
+          {/* No room beside the tabs on a phone. */}
+          {headerRow(isPhone ? pageActions : null)}
           <Tabs
             value={sqlEditorContext.viewMode}
             onValueChange={(value) => {
@@ -290,9 +313,11 @@ export function ExplorerContent({
                   </span>
                 </Tooltip>
               </TabsList>
-              <Flex align="center" gap="2">
-                {pageActions}
-              </Flex>
+              {isPhone ? null : (
+                <Flex align="center" gap="2">
+                  {pageActions}
+                </Flex>
+              )}
             </Flex>
             <Box style={{ flex: 1, minHeight: 0 }}>{explorerBody}</Box>
           </Tabs>

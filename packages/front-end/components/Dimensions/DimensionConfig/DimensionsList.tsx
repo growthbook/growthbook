@@ -5,6 +5,7 @@ import { PiCheck } from "react-icons/pi";
 import {
   MAX_PRECOMPUTED_DIMENSION_CELLS,
   getColumnsWithValues,
+  precomputedDimensionsEnabled,
 } from "shared/experiments";
 import { DimensionInterface } from "shared/types/dimension";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
@@ -165,10 +166,8 @@ export default function DimensionsList() {
   const isManagedWarehouse = datasource.type === "growthbook_clickhouse";
 
   const hasPrecomputeFeature = hasCommercialFeature("precomputed-dimensions");
-  // A missing setting counts as off, to match the snapshot code
   const precomputeOffForOrg =
-    !hasPrecomputeFeature ||
-    orgSettings?.disablePrecomputedDimensions !== false;
+    !hasPrecomputeFeature || !precomputedDimensionsEnabled(orgSettings);
   const canEditPrecompute =
     !hasFileConfig() && !precomputeOffForOrg && rows.length > 0;
   const canEditExposureDimensions =

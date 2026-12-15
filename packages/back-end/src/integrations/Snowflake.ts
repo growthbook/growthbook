@@ -14,6 +14,7 @@ import SqlIntegration from "./SqlIntegration";
 export default class Snowflake extends SqlIntegration {
   params!: SnowflakeConnectionParams;
   requiresSchema = false;
+  protected unquotedNameCharacters = "$";
   setParams(encryptedParams: string) {
     this.params =
       decryptDataSourceParams<SnowflakeConnectionParams>(encryptedParams);

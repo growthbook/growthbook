@@ -18,7 +18,7 @@ import {
   toHookReviewerVerdicts,
 } from "shared/enterprise";
 import { teamsForMember } from "shared/permissions";
-import { Box, Flex, Kbd, Separator } from "@radix-ui/themes";
+import { Box, Flex, Grid, Kbd } from "@radix-ui/themes";
 import stringify from "json-stringify-pretty-compact";
 import { FeatureInterface } from "shared/types/feature";
 import { FeatureRevisionInterface } from "shared/types/feature-revision";
@@ -29,7 +29,8 @@ import {
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import { useFeaturesList } from "@/services/features";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import Field from "@/components/Forms/Field";
 import SelectField from "@/components/Forms/SelectField";
 import useProjectOptions from "@/hooks/useProjectOptions";
@@ -39,6 +40,7 @@ import Checkbox from "@/ui/Checkbox";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Text from "@/ui/Text";
+import Heading from "@/ui/Heading";
 import { DocLink, DocSection } from "@/components/DocLink";
 import InlineCode from "@/components/SyntaxHighlighting/InlineCode";
 import MarkdownLinks from "@/components/Markdown/MarkdownLinks";
@@ -691,14 +693,19 @@ export default function CustomHookModal({
     typeof navigator !== "undefined" && navigator.userAgent.includes("Mac");
   const modKey = isMac ? "⌘" : "Ctrl";
 
+  const flush = { marginBottom: 0 };
+  const preStyle = {
+    padding: "var(--space-3)",
+    marginBottom: 0,
+  };
   return (
-    <Modal
+    <ModalStandard
       header={current?.id ? "Edit Custom Hook" : "Add Custom Hook"}
       close={close}
       open={true}
-      size="max"
+      size="fill"
       trackingEventModalType="custom-hooks"
-      submit={form.handleSubmit(async (value) => {
+      submit={validatedSubmit(form, async (value) => {
         const body = {
           ...value,
           enabled: current?.enabled ?? true,
@@ -719,85 +726,102 @@ export default function CustomHookModal({
         if (onSave) onSave();
       })}
     >
-      <Flex align="start" gap="5">
-        <div style={{ width: "50%" }} className="border-right pr-4">
-          <Field label="Name" required {...form.register("name")} />
-          <SelectField
-            label="Hook Type"
-            required
-            options={hookTypeOptions}
-            value={hookType}
-            onChange={(value) => {
-              form.setValue("hook", value as CustomHookType);
-              setTestValues(initialTestValues(value as CustomHookType));
-              setPriorTestValues(initialTestValues(value as CustomHookType));
-              setPrefillFeatureId("");
-            }}
-          />
-          {!scope && (
-            <MultiSelectField
-              label={"Projects"}
-              placeholder="All Projects"
-              value={form.watch("projects") || []}
-              options={projectOptions}
-              onChange={(v) => form.setValue("projects", v)}
-              customClassName="label-overflow-ellipsis"
-              helpText="Only run this hook for selected projects"
+      <Grid columns={{ initial: "1", md: "2" }} gapX="7" gapY="6" align="start">
+        <Flex direction="column" gap="6">
+          <Flex direction="column" gap="4">
+            <Field
+              label="Name"
+              required
+              {...form.register("name")}
+              containerStyle={flush}
             />
-          )}
-          {scope === "config" && (
-            <Callout status="info" mb="3">
-              This hook applies to {config?.key} and all of its descendant
-              configs.
-            </Callout>
-          )}
-          <Separator size="4" mb="4" my="2" />
-
-          <strong>Available Variables</strong>
-          <ul>
-            {Object.entries(hookTypeData?.availableArguments).map(
-              ([arg, { description }]) => (
-                <li key={arg}>
-                  <strong>{arg}</strong>: {description}
-                </li>
-              ),
+            <SelectField
+              label="Hook Type"
+              required
+              options={hookTypeOptions}
+              value={hookType}
+              onChange={(value) => {
+                form.setValue("hook", value as CustomHookType);
+                setTestValues(initialTestValues(value as CustomHookType));
+                setPriorTestValues(initialTestValues(value as CustomHookType));
+                setPrefillFeatureId("");
+              }}
+              containerStyle={flush}
+            />
+            {!scope && (
+              <MultiSelectField
+                label={"Projects"}
+                placeholder="All Projects"
+                value={form.watch("projects") || []}
+                options={projectOptions}
+                onChange={(v) => form.setValue("projects", v)}
+                customClassName="label-overflow-ellipsis"
+                helpText="Only run this hook for selected projects"
+                containerStyle={flush}
+              />
             )}
-          </ul>
+            {scope === "config" && (
+              <Callout status="info">
+                This hook applies to {config?.key} and all of its descendant
+                configs.
+              </Callout>
+            )}
+          </Flex>
 
-          <Callout status="info" mb="4">
-            <Flex align="baseline" wrap="wrap" gapX="2">
-              <Text as="span">Call</Text>
-              <InlineCode
+          <Flex direction="column" gap="4">
+            <Box>
+              <strong>Available Variables</strong>
+              <ul style={flush}>
+                {Object.entries(hookTypeData?.availableArguments).map(
+                  ([arg, { description }]) => (
+                    <li key={arg}>
+                      <strong>{arg}</strong>: {description}
+                    </li>
+                  ),
+                )}
+              </ul>
+            </Box>
+
+            <Callout status="info">
+              <Flex align="baseline" wrap="wrap" gapX="2">
+                <Text as="span">Call</Text>
+                <InlineCode
+                  language="javascript"
+                  code="throw new Error('...')"
+                />{" "}
+                <Text>to block the action, or</Text>
+                <InlineCode
+                  language="javascript"
+                  code="addWarning('...')"
+                />{" "}
+                <Text>
+                  for a soft warning the user can acknowledge and override.
+                </Text>
+              </Flex>
+            </Callout>
+
+            <Box>
+              <CodeTextArea
                 language="javascript"
-                code="throw new Error('...')"
-              />{" "}
-              <Text>to block the action, or</Text>
-              <InlineCode language="javascript" code="addWarning('...')" />{" "}
-              <Text>
-                for a soft warning the user can acknowledge and override.
+                label="JavaScript code"
+                required
+                value={form.watch("code")}
+                setValue={(value) => form.setValue("code", value)}
+                placeholder="// Your validation logic (throw to block, addWarning to warn)"
+                onCtrlEnter={runTest}
+                containerStyle={flush}
+                showCopyButton
+                showFullscreenButton
+              />
+              <Text as="div" size="sm" color="text-low" mt="1">
+                Need a starting point? See an{" "}
+                <DocLink docSection={exampleDocSection}>
+                  example {customHookEntityNoun[hookEntityType[hookType]]} hook
+                </DocLink>
+                .
               </Text>
-            </Flex>
-          </Callout>
-
-          <CodeTextArea
-            language="javascript"
-            label="Javascript Code"
-            required
-            value={form.watch("code")}
-            setValue={(value) => form.setValue("code", value)}
-            placeholder="// Your validation logic (throw to block, addWarning to warn)"
-            onCtrlEnter={runTest}
-            containerClassName="mb-0"
-            showCopyButton
-            showFullscreenButton
-          />
-          <Text as="div" size="sm" color="text-low" mt="1" mb="5">
-            Need a starting point? See an{" "}
-            <DocLink docSection={exampleDocSection}>
-              example {customHookEntityNoun[hookEntityType[hookType]]} hook
-            </DocLink>
-            .
-          </Text>
+            </Box>
+          </Flex>
 
           <Checkbox
             label="Incremental Changes Only"
@@ -805,9 +829,11 @@ export default function CustomHookModal({
             setValue={(value) => form.setValue("incrementalChangesOnly", value)}
             description="Ignore this hook if the same error was already present before attempting to save."
           />
-        </div>
-        <div style={{ width: "50%" }}>
-          <h3>Test Your Hook</h3>
+        </Flex>
+        <Flex direction="column" gap="4">
+          <Heading as="h3" size="lg" mb="0">
+            Test Your Hook
+          </Heading>
           {showFeaturePicker && (
             <SelectField
               label="Prefill from a Feature Flag"
@@ -815,6 +841,7 @@ export default function CustomHookModal({
               value={prefillFeatureId}
               onChange={prefillFromFeature}
               options={featuresList.map((f) => ({ label: f.id, value: f.id }))}
+              containerStyle={flush}
             />
           )}
           {Object.keys(hookTypeData?.availableArguments).map((arg) => (
@@ -834,11 +861,12 @@ export default function CustomHookModal({
               maxLines={8}
               showCopyButton
               showFullscreenButton
+              containerStyle={flush}
             />
           ))}
           {incrementalChangesOnly && (
             <>
-              <Text as="div" size="sm" color="text-low" mb="2">
+              <Text as="div" size="sm" color="text-low">
                 Incremental Changes Only also runs the hook against the state
                 before the change. Edit the values above to represent the
                 change; anything this hook reports for both states is suppressed
@@ -861,42 +889,41 @@ export default function CustomHookModal({
                   maxLines={8}
                   showCopyButton
                   showFullscreenButton
+                  containerStyle={flush}
                 />
               ))}
             </>
           )}
-          <Button
-            onClick={runTest}
-            disabled={!form.watch("code")}
-            variant="outline"
-          >
-            <Flex align="center" gap="3">
-              <Text>Run Test</Text>
-              <Kbd size="1">{modKey} + Enter</Kbd>
-            </Flex>
-          </Button>
+          <Box>
+            <Button
+              onClick={runTest}
+              disabled={!form.watch("code")}
+              variant="outline"
+            >
+              <Flex align="center" gap="3">
+                <Text>Run Test</Text>
+                <Kbd size="1">{modKey} + Enter</Kbd>
+              </Flex>
+            </Button>
+          </Box>
           {testResult.status === "success" && !testResult.warnings?.length && (
-            <Callout mt="3" status="success">
-              Success!
-            </Callout>
+            <Callout status="success">Success!</Callout>
           )}
           {testResult.status === "error" && (
-            <Callout mt="3" status="error">
-              Error!
-            </Callout>
+            <Callout status="error">Error!</Callout>
           )}
           {testResult.warnings && testResult.warnings.length > 0 && (
-            <div className="mt-3">
+            <Flex direction="column" gap="2">
               <strong>Warnings:</strong>
               {testResult.warnings.map((w, i) => (
-                <Callout key={i} status="warning" mt="2">
+                <Callout key={i} status="warning">
                   <MarkdownLinks text={w} />
                 </Callout>
               ))}
-            </div>
+            </Flex>
           )}
           {testResult.suppressed && (
-            <Box mt="3">
+            <Flex direction="column" gap="2">
               <strong>Suppressed by Incremental Changes Only:</strong>
               {[
                 ...(testResult.suppressed.error
@@ -904,32 +931,35 @@ export default function CustomHookModal({
                   : []),
                 ...(testResult.suppressed.warnings ?? []),
               ].map((m, i) => (
-                <Callout key={i} status="info" mt="2">
+                <Callout key={i} status="info">
                   <MarkdownLinks text={m} />
                 </Callout>
               ))}
-            </Box>
+            </Flex>
           )}
           {testResult.returnVal && (
-            <div className="mt-3">
+            <Box>
               <strong>Return Value:</strong>
-              <pre className="p-3 bg-light">{testResult.returnVal}</pre>
-            </div>
+              <pre className="bg-light" style={preStyle}>
+                {testResult.returnVal}
+              </pre>
+            </Box>
           )}
           {testResult.error && (
-            <div className="mt-3">
+            <Box>
               <strong>Error:</strong>
-              <pre className="p-3 bg-light">
+              <pre className="bg-light" style={preStyle}>
                 <MarkdownLinks text={testResult.error} />
               </pre>
-            </div>
+            </Box>
           )}
           {testResult.log && (
-            <div className="mt-3">
+            <Box>
               <strong>Log:</strong>
               <pre
-                className="p-3 bg-light"
+                className="bg-light"
                 style={{
+                  ...preStyle,
                   whiteSpace: "pre-wrap",
                   maxHeight: 200,
                   overflowY: "auto",
@@ -937,10 +967,10 @@ export default function CustomHookModal({
               >
                 {testResult.log}
               </pre>
-            </div>
+            </Box>
           )}
-        </div>
-      </Flex>
-    </Modal>
+        </Flex>
+      </Grid>
+    </ModalStandard>
   );
 }
