@@ -5,10 +5,11 @@ import {
   featureUsageQueryReturnsColumn,
   getActiveFeatureUsageQuery,
   getDataSourceEnvironments,
+  getDataSourceServedEnvironments,
   getDefaultFeatureUsageSelection,
-  getEnvironmentDataSources,
   getFeatureUsageDataSources,
   isManagedWarehouse,
+  isManagedWarehouseAwaitingProvisioning,
   isProjectListValidForProject,
 } from "shared/util";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -50,29 +51,35 @@ export default function useFeatureUsageSource(
     [datasources, feature.project],
   );
 
-  // Deleted environments are left out, since the server rejects them
-  const homes = useMemo(
-    () =>
-      getEnvironmentDataSources(
-        candidates,
-        orgEnvironments.map((e) => e.id),
-        settings.defaultDataSource,
-      ),
-    [candidates, orgEnvironments, settings.defaultDataSource],
-  );
-
   // Remembered, so Overview, Diagnostics and results kept between tabs agree
   const [saved, setSaved] = useLocalStorage<{
     datasourceId: string;
     environments: string[];
   } | null>("feature-usage-selection", null);
+  const orgEnvironmentIds = useMemo(
+    () => orgEnvironments.map((e) => e.id),
+    [orgEnvironments],
+  );
+  // Each Data Source that can be read now, with the environments it serves
+  const served = useMemo(() => {
+    const ready = candidates.filter(
+      (d) => !isManagedWarehouseAwaitingProvisioning(d),
+    );
+    const pool = ready.length ? ready : candidates;
+    return new Map(
+      pool.map((d) => [
+        d.id,
+        getDataSourceServedEnvironments(d, candidates, orgEnvironmentIds),
+      ]),
+    );
+  }, [candidates, orgEnvironmentIds]);
   const savedDatasource = candidates.find((d) => d.id === saved?.datasourceId);
-  // A saved choice only counts while its environments still live in its Data
-  // Source; otherwise the production default applies
+  // A saved choice only counts while its Data Source still serves its
+  // environments; otherwise the production default applies
   const selection =
     savedDatasource &&
     saved?.environments.length &&
-    saved.environments.every((e) => homes.get(e)?.id === savedDatasource.id)
+    saved.environments.every((e) => served.get(savedDatasource.id)?.includes(e))
       ? { datasource: savedDatasource, environments: saved.environments }
       : getDefaultFeatureUsageSelection(
           candidates,
@@ -89,9 +96,7 @@ export default function useFeatureUsageSource(
   const environmentGroups = candidates
     .map((d) => ({
       datasource: d,
-      environments: orgEnvironments
-        .map((e) => e.id)
-        .filter((id) => homes.get(id)?.id === d.id),
+      environments: served.get(d.id) ?? [],
       canFilterEnvironments: filtersEnvironments(d),
     }))
     .filter((g) => g.environments.length);
@@ -106,11 +111,10 @@ export default function useFeatureUsageSource(
 
   // Environments combine within one Data Source; one from another Data Source
   // starts a new choice, since a graph reads a single Data Source
-  const toggleEnvironment = (env: string) => {
-    const home = homes.get(env);
-    if (!home || !datasource) return;
-    if (home.id !== datasource.id) {
-      setSaved({ datasourceId: home.id, environments: [env] });
+  const toggleEnvironment = (env: string, datasourceId: string) => {
+    if (!datasource || !served.get(datasourceId)?.includes(env)) return;
+    if (datasourceId !== datasource.id) {
+      setSaved({ datasourceId, environments: [env] });
       return;
     }
     const next = environments.includes(env)
@@ -118,7 +122,7 @@ export default function useFeatureUsageSource(
       : [...environments, env];
     // At least one environment stays picked
     if (!next.length) return;
-    setSaved({ datasourceId: home.id, environments: next });
+    setSaved({ datasourceId, environments: next });
   };
 
   // The Managed Warehouse holds every environment, so it needs no list

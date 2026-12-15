@@ -84,7 +84,7 @@ export default function FeatureUsageEnvironmentPicker({
                       value={checked}
                       // At least one environment stays picked
                       disabled={checked && environments.length === 1}
-                      setValue={() => toggleEnvironment(env)}
+                      setValue={() => toggleEnvironment(env, g.datasource.id)}
                     />
                   );
                 })

@@ -2,6 +2,7 @@ import { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import {
   dataSourceEnvironmentsFromForwarder,
   getDataSourceEnvironments,
+  getDataSourceServedEnvironments,
   getDefaultFeatureUsageDataSource,
   getDefaultFeatureUsageSelection,
   getEnvironmentDataSources,
@@ -137,6 +138,30 @@ describe("getDataSourceEnvironments", () => {
 const holding = (id: string, environments: string[]) => ({
   ...withQuery(id),
   environments,
+});
+
+describe("getDataSourceServedEnvironments", () => {
+  const envs = ["production", "staging", "dev"];
+
+  it("serves every environment from each Data Source that lists none", () => {
+    const candidates = [holding("a", []), holding("b", [])];
+    expect(
+      getDataSourceServedEnvironments(candidates[0], candidates, envs),
+    ).toEqual(envs);
+    expect(
+      getDataSourceServedEnvironments(candidates[1], candidates, envs),
+    ).toEqual(envs);
+  });
+
+  it("leaves environments another Data Source lists to that one", () => {
+    const candidates = [holding("prod_ds", ["production"]), holding("any", [])];
+    expect(
+      getDataSourceServedEnvironments(candidates[0], candidates, envs),
+    ).toEqual(["production"]);
+    expect(
+      getDataSourceServedEnvironments(candidates[1], candidates, envs),
+    ).toEqual(["staging", "dev"]);
+  });
 });
 
 describe("getEnvironmentDataSources", () => {

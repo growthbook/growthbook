@@ -115,6 +115,23 @@ export function getEnvironmentDataSources<T extends EnvironmentDataSource>(
 }
 
 /**
+ * The environments a Data Source can be read for: the ones it lists, or, when
+ * it lists none, every environment no other Data Source lists. Unlike
+ * getEnvironmentDataSources, an environment can belong to several Data
+ * Sources here, so each one stays reachable.
+ */
+export function getDataSourceServedEnvironments<
+  T extends EnvironmentDataSource,
+>(datasource: T, candidates: T[], environmentIds: string[]): string[] {
+  const listed = getDataSourceEnvironments(datasource);
+  if (listed.length) return environmentIds.filter((e) => listed.includes(e));
+  const listedElsewhere = new Set(
+    candidates.flatMap(getDataSourceEnvironments),
+  );
+  return environmentIds.filter((e) => !listedElsewhere.has(e));
+}
+
+/**
  * What the graph shows before anyone picks: the production environments, from
  * the Data Source that holds the most of them. Without a production
  * environment, every environment of the default Data Source.
