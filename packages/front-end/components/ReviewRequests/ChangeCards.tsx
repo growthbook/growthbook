@@ -2677,26 +2677,29 @@ function PrerequisitesCard({
       ),
     };
   };
-  // When all of them go the same way, the card's tag says so once.
-  const mixed =
-    [removed.length, added.length, changed.length].filter(Boolean).length > 1;
-  const single = (p: FeaturePrerequisite, status: string) => (
-    <Row
-      key={`${status}:${p.id}`}
-      label={mixed ? status : ""}
-      wide={!mixed}
-      {...spot(p.id)}
-    >
-      <ConditionDisplay prerequisites={[p]} />
+  // Each marked as a diff's line is; the card's tag says what they share.
+  const single = (p: FeaturePrerequisite, added: boolean) => (
+    <Row key={`${added}:${p.id}`} label="" wide {...spot(p.id)}>
+      <span className={styles.markedLine}>
+        <span
+          className={clsx(
+            styles.mark,
+            added ? styles.markAdded : styles.markRemoved,
+          )}
+          aria-label={added ? "Added" : "Removed"}
+        >
+          {added ? "+" : "−"}
+        </span>
+        <ConditionDisplay prerequisites={[p]} />
+      </span>
     </Row>
   );
   const rows: ReactNode[] = [
-    ...removed.map((p) => single(p, "Removed")),
-    ...added.map((p) => single(p, "Added")),
+    ...removed.map((p) => single(p, false)),
+    ...added.map((p) => single(p, true)),
     ...changed.map(({ prev, next }) => (
       <BeforeAfter
         key={`c:${next.id}`}
-        label={mixed ? "Changed" : undefined}
         {...spot(next.id)}
         versions={versions}
         before={<ConditionDisplay prerequisites={[prev]} />}
@@ -2711,13 +2714,7 @@ function PrerequisitesCard({
     <Card
       head={
         <>
-          <b>
-            {onlyRemoved
-              ? `Removes ${n(removed.length)}`
-              : onlyAdded
-                ? `Adds ${n(added.length)}`
-                : `${n(was.length)} → ${now.length}`}
-          </b>
+          <b>{n(new Set([...was, ...now].map((p) => p.id)).size)}</b>
           {onlyRemoved ? (
             <Tag tone="removed">Removed</Tag>
           ) : onlyAdded ? (
