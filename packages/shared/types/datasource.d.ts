@@ -143,6 +143,8 @@ export interface DataSourceProperties {
   hasQuantileSketch?: boolean;
   hasIncrementalRefresh?: boolean;
   hasArrayQuantileGrid?: boolean;
+  // Implements streamQuery, so a result doesn't have to fit in memory
+  streamsQueryResults?: boolean;
   maxColumns: number;
 }
 
@@ -384,9 +386,10 @@ export type DataSourceSettings = {
   /** Derived from saved values until `exposureDimensionSettingsConfirmed` is set. */
   exposureDimensionSettings?: ExposureDimensionSetting[];
   /**
-   * Set when someone saves the dimension settings explicitly. Until then
-   * `exposureDimensionSettings` and each query's `postStratificationDimensions` are
-   * re-derived on every read and experiment queries don't read them.
+   * Not stored. Set on read when `exposureDimensionSettings` is stored, and by a
+   * save that confirms the settings. Until then `exposureDimensionSettings` and
+   * each query's `postStratificationDimensions` are re-derived on every read,
+   * never stored, and experiment queries don't read them.
    */
   exposureDimensionSettingsConfirmed?: boolean;
   maxConcurrentQueries?: string;

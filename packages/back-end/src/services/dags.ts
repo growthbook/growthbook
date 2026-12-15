@@ -1,19 +1,48 @@
 import { DagInterface, DagNode } from "shared/validators";
+import { ApiReqContext } from "back-end/types/api";
 
-export type DagNodeState =
-  | { status: "missing" | "queued" | "success" }
-  // stalled: started, but nothing recorded for 10 minutes
+/** The state of a node whose target exists. */
+export type DagNodeFoundState =
+  | { status: "queued" }
+  | { status: "success" }
+  // stalled: started, but its handler judges it will never progress
   | { status: "running"; stalled: boolean }
   | { status: "error"; retryable: boolean };
 
+export type DagNodeState =
+  | DagNodeFoundState
+  // missing: the node's target was looked up and no longer exists
+  | { status: "missing" };
+
 export type DagAction =
-  // start: run a queued node whose dependencies all succeeded
+  // start: run a queued node once its dependency condition is met
   // drop: delete a queued node that can no longer start
   // retry: queue a new attempt of a node that failed
   // fail-stalled: mark a stalled running node as failed
   | { type: "start" | "drop" | "retry" | "fail-stalled"; nodeId: string }
   // done: every node is finished (success or not), so the DAG can be closed
   | { type: "done" };
+
+export type DagNodeAction = Exclude<DagAction["type"], "done">;
+
+/** What a node type supplies so the DAG job can run its nodes. */
+export type DagNodeHandler = {
+  // Takes no organization context: the sweep reads every active DAG.
+  // Must return every target that exists, keyed by its ID: the job reads one
+  // that is left out as missing, which ends what depends on it.
+  dangerousGetFoundStates: (
+    targetIds: string[],
+  ) => Promise<Map<string, DagNodeFoundState>>;
+  dangerousDropQueued: (targetId: string) => Promise<void>;
+  actions: Record<
+    DagNodeAction,
+    (args: {
+      context: ApiReqContext;
+      dag: DagInterface;
+      node: DagNode;
+    }) => Promise<void>
+  >;
+};
 
 /**
  * Throws unless node IDs are unique, every dependency is a node of the DAG,
@@ -43,20 +72,15 @@ export function assertValidDagNodes(nodes: DagNode[]): void {
   }
 }
 
-/**
- * What a DAG needs done next, given the state of each node's current attempt
- * (keyed by node ID; a node with no state is treated as missing).
- */
+/** What a DAG needs done next, given the state of each node's current attempt. */
 export function getDagActions(
   dag: Pick<DagInterface, "nodes">,
-  states: Map<string, DagNodeState>,
+  stateOf: (node: DagNode) => DagNodeState,
 ): DagAction[] {
-  const stateOf = (nodeId: string): DagNodeState =>
-    states.get(nodeId) ?? { status: "missing" };
   const nodesById = new Map(dag.nodes.map((node) => [node.id, node]));
 
   const canRetry = (node: DagNode): boolean => {
-    const state = stateOf(node.id);
+    const state = stateOf(node);
     return (
       state.status === "error" &&
       state.retryable &&
@@ -67,32 +91,58 @@ export function getDagActions(
   const isFinished = (nodeId: string): boolean => {
     const node = nodesById.get(nodeId);
     if (!node) return true;
-    const { status } = stateOf(nodeId);
-    return (
-      status === "success" ||
-      status === "missing" ||
-      (status === "error" && !canRetry(node))
-    );
+    const state = stateOf(node);
+    switch (state.status) {
+      case "success":
+      case "missing":
+        return true;
+      case "error":
+        return !canRetry(node);
+      case "queued":
+      case "running":
+        return false;
+      default:
+        state satisfies never;
+        throw new Error(`Unknown DAG node state: ${JSON.stringify(state)}`);
+    }
   };
 
   const actions: DagAction[] = [];
   for (const node of dag.nodes) {
-    const state = stateOf(node.id);
-    if (state.status === "queued") {
-      const succeeded = (id: string) => stateOf(id).status === "success";
-      if (node.dependsOn.every(succeeded)) {
-        actions.push({ type: "start", nodeId: node.id });
-      } else if (
-        node.dependsOn.some((id) => isFinished(id) && !succeeded(id))
-      ) {
-        // A dependency ended without succeeding, so this can never start
-        actions.push({ type: "drop", nodeId: node.id });
+    const state = stateOf(node);
+    switch (state.status) {
+      case "queued": {
+        const succeeded = (id: string) => {
+          const dependency = nodesById.get(id);
+          return !!dependency && stateOf(dependency).status === "success";
+        };
+        const startsWhenFinished = node.startsWhenDependencies === "finished";
+        if (node.dependsOn.every(startsWhenFinished ? isFinished : succeeded)) {
+          actions.push({ type: "start", nodeId: node.id });
+        } else if (
+          !startsWhenFinished &&
+          node.dependsOn.some((id) => isFinished(id) && !succeeded(id))
+        ) {
+          // A dependency ended without succeeding, so this can never start
+          actions.push({ type: "drop", nodeId: node.id });
+        }
+        break;
       }
-    } else if (state.status === "error" && canRetry(node)) {
-      actions.push({ type: "retry", nodeId: node.id });
-    } else if (state.status === "running" && state.stalled) {
-      // Whoever started it: nothing else ends a run that never got going
-      actions.push({ type: "fail-stalled", nodeId: node.id });
+      case "error":
+        if (canRetry(node)) actions.push({ type: "retry", nodeId: node.id });
+        break;
+      case "running":
+        // Whoever started it: nothing else ends a run that never got going
+        if (state.stalled) {
+          actions.push({ type: "fail-stalled", nodeId: node.id });
+        }
+        break;
+      case "success":
+      case "missing":
+        break;
+      default:
+        state satisfies never;
+        throw new Error(`Unknown DAG node state: ${JSON.stringify(state)}`);
     }
   }
 

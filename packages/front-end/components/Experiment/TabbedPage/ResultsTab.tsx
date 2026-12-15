@@ -6,8 +6,11 @@ import {
   isDimensionPrecomputed,
   getEffectiveLookbackOverride,
   getComputableNewMetricIds,
+  getEffectivePrecomputedSqlDimensionIds,
+  precomputedDimensionsEnabled,
 } from "shared/experiments";
-import React, { useState, useCallback, useMemo } from "react";
+import React, { useState, useCallback, useEffect, useMemo } from "react";
+import { useGrowthBook } from "@growthbook/growthbook-react";
 import {
   ExperimentSnapshotReportArgs,
   ReportInterface,
@@ -18,6 +21,8 @@ import { DEFAULT_STATS_ENGINE } from "shared/constants";
 import { Box, Flex, Text } from "@radix-ui/themes";
 import { date } from "shared/dates";
 import { getDemoDatasourceProjectIdForOrganization } from "shared/demo-datasource";
+import Heading from "@/ui/Heading";
+import UIText from "@/ui/Text";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
 import { useAuth } from "@/services/auth";
@@ -38,6 +43,7 @@ import Metadata from "@/ui/Metadata";
 import Link from "@/ui/Link";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import AnalysisSettingInfo from "@/components/AnalysisSettingInfo";
+import { useResultsRedesign } from "@/components/Experiment/ResultsRedesign";
 import AnalysisSettingsSummary from "./AnalysisSettingsSummary";
 import { ExperimentTab } from ".";
 
@@ -75,6 +81,57 @@ export interface Props {
   setSortBy: (s: "significance" | "change" | null) => void;
   sortDirection: "asc" | "desc" | null;
   setSortDirection: (d: "asc" | "desc" | null) => void;
+  showValue: boolean;
+  setShowValue: (show: boolean) => void;
+}
+
+const MAX_TRACKED_ERRORS = 5;
+
+// Counts the errors thrown while the results are on screen, in the redesign
+// and out of it, so the two can be compared.
+function useTrackFrontEndErrors(active: boolean, redesign: boolean) {
+  useEffect(() => {
+    if (!active) return;
+    let tracked = 0;
+    const report = (
+      errorType: "error" | "unhandledrejection",
+      error: unknown,
+    ) => {
+      if (tracked >= MAX_TRACKED_ERRORS) return;
+      tracked++;
+      track("Experiment Results: front-end error", {
+        errorType,
+        errorName: error instanceof Error ? error.name : "",
+        redesign,
+      });
+    };
+    const onError = (e: ErrorEvent) => {
+      // The browser's notice that a resize observer deferred work; not a fault.
+      if (e.message.startsWith("ResizeObserver loop")) return;
+      report("error", e.error);
+    };
+    const onRejection = (e: PromiseRejectionEvent) =>
+      report("unhandledrejection", e.reason);
+    window.addEventListener("error", onError);
+    window.addEventListener("unhandledrejection", onRejection);
+    return () => {
+      window.removeEventListener("error", onError);
+      window.removeEventListener("unhandledrejection", onRejection);
+    };
+  }, [active, redesign]);
+}
+
+// Waits for the flags, so a visit is counted once and with the design it got.
+function useTrackResultsView(
+  active: boolean,
+  experimentId: string,
+  redesign: boolean,
+) {
+  const flagsReady = useGrowthBook()?.ready ?? false;
+  useEffect(() => {
+    if (!active || !flagsReady) return;
+    track("Experiment Results: view", { redesign });
+  }, [active, flagsReady, experimentId, redesign]);
 }
 
 export default function ResultsTab({
@@ -100,6 +157,8 @@ export default function ResultsTab({
   sortDirection,
   setSortDirection,
   holdoutProjects,
+  showValue,
+  setShowValue,
 }: Props) {
   const {
     getDatasourceById,
@@ -109,13 +168,29 @@ export default function ResultsTab({
     getSegmentById,
     getFactTableById,
     metricGroups,
+    dimensions,
   } = useDefinitions();
 
   const { apiCall } = useAuth();
 
   const [analysisSettingsOpen, setAnalysisSettingsOpen] = useState(false);
 
+  const [dimensionValuesChoice, setDimensionValuesFilter] = useState<string[]>(
+    [],
+  );
+  // Another dimension has other values.
+  const [filteredDimension, setFilteredDimension] = useState(
+    analysisBarSettings.dimension,
+  );
+  if (filteredDimension !== analysisBarSettings.dimension) {
+    setFilteredDimension(analysisBarSettings.dimension);
+    setDimensionValuesFilter([]);
+  }
+
   const router = useRouter();
+  const resultsRedesign = useResultsRedesign();
+  useTrackFrontEndErrors(isTabActive, resultsRedesign);
+  useTrackResultsView(isTabActive, experiment.id, resultsRedesign);
 
   const {
     snapshot,
@@ -126,6 +201,13 @@ export default function ResultsTab({
     setAnalysisSettings,
   } = useSnapshot();
 
+  // Another phase, or results updated elsewhere, can lack a value picked
+  // here; filtering to it alone would leave nothing to show.
+  const dimensionValuesFilter = useMemo(() => {
+    const values = new Set(analysis?.results?.map((r) => r.name));
+    return dimensionValuesChoice.filter((v) => values.has(v));
+  }, [dimensionValuesChoice, analysis?.results]);
+
   const permissionsUtil = usePermissionsUtil();
   const { organization, hasCommercialFeature } = useUser();
   const project = getProjectById(experiment.project || "");
@@ -133,12 +215,18 @@ export default function ResultsTab({
     !!experiment.project &&
     experiment.project ===
       getDemoDatasourceProjectIdForOrganization(organization.id);
+  const experimentDatasource = experiment.datasource
+    ? getDatasourceById(experiment.datasource)
+    : undefined;
   const honoredPrecomputedUnitDimensionIds =
     getHonoredPrecomputedUnitDimensionIds(
-      experiment.precomputedUnitDimensionIds,
-      experiment.datasource
-        ? getDatasourceById(experiment.datasource)
-        : undefined,
+      getEffectivePrecomputedSqlDimensionIds(
+        experiment,
+        experimentDatasource,
+        dimensions,
+        organization?.settings,
+      ),
+      experimentDatasource,
       hasCommercialFeature("pipeline-mode"),
     );
 
@@ -224,6 +312,7 @@ export default function ResultsTab({
   const onSnapshotSuccessfulUpdate = useCallback(() => {
     // Reset analysis settings to default
     setAnalysisSettings(null);
+    setDimensionValuesFilter([]);
     setAnalysisBarSettings((prev) => ({
       ...prev,
       dimension: isDimensionPrecomputed(
@@ -256,7 +345,74 @@ export default function ResultsTab({
   const postStratificationUsed =
     hasData &&
     !!analysis?.settings?.postStratificationEnabled &&
-    !organization?.settings?.disablePrecomputedDimensions;
+    precomputedDimensionsEnabled(organization?.settings);
+
+  const toolbar = (
+    <AnalysisSettingsSummary
+      experiment={experiment}
+      newMetricIds={newMetricIds}
+      mutate={mutate}
+      statsEngine={statsEngine}
+      editMetrics={editMetrics ?? undefined}
+      variationFilter={analysisBarSettings.variationFilter}
+      baselineRow={analysisBarSettings.baselineRow}
+      differenceType={analysisBarSettings.differenceType}
+      dimension={analysisBarSettings.dimension}
+      setDimension={(d: string, resetOtherSettings?: boolean) =>
+        setAnalysisBarSettings({
+          ...analysisBarSettings,
+          dimension: d,
+          ...(resetOtherSettings
+            ? {
+                baselineRow: 0,
+                differenceType: "relative",
+                variationFilter: [],
+              }
+            : {}),
+        })
+      }
+      metricTagFilter={metricTagFilter}
+      setMetricTagFilter={setMetricTagFilter}
+      metricsFilter={metricsFilter}
+      setMetricsFilter={setMetricsFilter}
+      availableMetricsFilters={availableMetricsFilters}
+      availableMetricTags={availableMetricTags}
+      availableSliceTags={availableSliceTags}
+      sliceTagsFilter={sliceTagsFilter}
+      setSliceTagsFilter={setSliceTagsFilter}
+      sortBy={sortBy}
+      sortDirection={sortDirection}
+      onSnapshotSuccessfulUpdate={onSnapshotSuccessfulUpdate}
+      showValue={showValue}
+      setShowValue={setShowValue}
+      setBaselineRow={(baselineRow) =>
+        setAnalysisBarSettings((prev) => ({ ...prev, baselineRow }))
+      }
+      setDifferenceType={(differenceType) =>
+        setAnalysisBarSettings((prev) => ({ ...prev, differenceType }))
+      }
+      setVariationFilter={(variationFilter) =>
+        setAnalysisBarSettings((prev) => ({ ...prev, variationFilter }))
+      }
+      dimensionValuesFilter={dimensionValuesFilter}
+      setDimensionValuesFilter={setDimensionValuesFilter}
+    />
+  );
+
+  const editSettingsLink =
+    !(
+      experiment.type === "multi-armed-bandit" &&
+      experiment.status === "running"
+    ) && permissionsUtil.canUpdateExperiment(experiment, {}) ? (
+      <Link
+        type="button"
+        onClick={() => setAnalysisSettingsOpen(true)}
+        mr="2"
+        aria-label="Edit analysis settings"
+      >
+        {resultsRedesign ? "Edit" : "Edit Settings"}
+      </Link>
+    ) : null;
 
   return (
     <div>
@@ -269,18 +425,7 @@ export default function ResultsTab({
 
       <Box>
         <Flex direction="row" align="start" gap="3" mx="1" mb="4">
-          {!(
-            experiment.type === "multi-armed-bandit" &&
-            experiment.status === "running"
-          ) && permissionsUtil.canUpdateExperiment(experiment, {}) ? (
-            <Link
-              type="button"
-              onClick={() => setAnalysisSettingsOpen(true)}
-              mr="2"
-            >
-              Edit Settings
-            </Link>
-          ) : null}
+          {resultsRedesign ? null : editSettingsLink}
           {hasData && (
             <>
               <Flex align="center" gap="1">
@@ -317,7 +462,7 @@ export default function ResultsTab({
                   />
                 ) : null}
               </Flex>
-              {!organization?.settings?.disablePrecomputedDimensions ? (
+              {precomputedDimensionsEnabled(organization?.settings) ? (
                 <Flex align="center" gap="1">
                   <Metadata
                     label="Post-Stratification"
@@ -421,10 +566,12 @@ export default function ResultsTab({
               ) : null}
             </>
           )}
+          {resultsRedesign ? editSettingsLink : null}
         </Flex>
       </Box>
 
-      <div className="appbox">
+      {resultsRedesign ? toolbar : null}
+      <div className={resultsRedesign ? undefined : "appbox"}>
         {analysisSettingsOpen ? (
           <AnalysisForm
             cancel={() => setAnalysisSettingsOpen(false)}
@@ -440,42 +587,7 @@ export default function ResultsTab({
           />
         ) : null}
         <div style={{ overflowX: "initial" }}>
-          <AnalysisSettingsSummary
-            experiment={experiment}
-            newMetricIds={newMetricIds}
-            mutate={mutate}
-            statsEngine={statsEngine}
-            editMetrics={editMetrics ?? undefined}
-            variationFilter={analysisBarSettings.variationFilter}
-            baselineRow={analysisBarSettings.baselineRow}
-            differenceType={analysisBarSettings.differenceType}
-            dimension={analysisBarSettings.dimension}
-            setDimension={(d: string, resetOtherSettings?: boolean) =>
-              setAnalysisBarSettings({
-                ...analysisBarSettings,
-                dimension: d,
-                ...(resetOtherSettings
-                  ? {
-                      baselineRow: 0,
-                      differenceType: "relative",
-                      variationFilter: [],
-                    }
-                  : {}),
-              })
-            }
-            metricTagFilter={metricTagFilter}
-            setMetricTagFilter={setMetricTagFilter}
-            metricsFilter={metricsFilter}
-            setMetricsFilter={setMetricsFilter}
-            availableMetricsFilters={availableMetricsFilters}
-            availableMetricTags={availableMetricTags}
-            availableSliceTags={availableSliceTags}
-            sliceTagsFilter={sliceTagsFilter}
-            setSliceTagsFilter={setSliceTagsFilter}
-            sortBy={sortBy}
-            sortDirection={sortDirection}
-            onSnapshotSuccessfulUpdate={onSnapshotSuccessfulUpdate}
-          />
+          {resultsRedesign ? null : toolbar}
           {experiment.status === "draft" ? (
             <Callout status="info" contentAlign="center" mx="3" my="3">
               This experiment is still a draft. Start it to see results.
@@ -528,11 +640,14 @@ export default function ResultsTab({
                   metricTagFilter={metricTagFilter}
                   metricsFilter={metricsFilter}
                   sliceTagsFilter={sliceTagsFilter}
+                  dimensionValuesFilter={dimensionValuesFilter}
+                  setDimensionValuesFilter={setDimensionValuesFilter}
                   setTab={setTab}
                   sortBy={sortBy}
                   setSortBy={setSortBy}
                   sortDirection={sortDirection}
                   setSortDirection={setSortDirection}
+                  showValue={showValue}
                 />
               )}
             </>
@@ -541,15 +656,24 @@ export default function ResultsTab({
       </div>
       {snapshot && !isDemoExperiment && (
         <Box className="appbox" mt="7">
-          <div className="row mx-2 py-3 d-flex align-items-center">
-            <div className="col ml-2">
-              <div className="h3">Custom Reports</div>
-              <div>
+          <Flex
+            align="center"
+            justify="between"
+            gapX="5"
+            gapY="3"
+            wrap="wrap"
+            p="4"
+          >
+            <Box flexGrow="1" flexBasis="280px">
+              <Heading as="h3" size="md" mb="1">
+                Custom Reports
+              </Heading>
+              <UIText as="p">
                 Create and share a stand-alone ad-hoc analysis without affecting
-                this {isBandit ? "Bandit" : "Experiment"}.
-              </div>
-            </div>
-            <div className="col-auto mr-2">
+                this {isBandit ? "Bandit" : "Experiment"}
+              </UIText>
+            </Box>
+            <Box flexShrink="0">
               {permissionsUtil.canCreateReport(experiment) ? (
                 <Button
                   onClick={async () => {
@@ -574,8 +698,8 @@ export default function ResultsTab({
                   New Custom Report
                 </Button>
               ) : null}
-            </div>
-          </div>
+            </Box>
+          </Flex>
           <ExperimentReportsList experiment={experiment} />
         </Box>
       )}

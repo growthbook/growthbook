@@ -1,6 +1,9 @@
 import { ReactElement, ReactNode, useRef, useState } from "react";
+import { Flex } from "@radix-ui/themes";
+import Text from "@/ui/Text";
 import Field from "@/components/Forms/Field";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { StopSubmit } from "@/ui/Modal/StopSubmit";
 import track from "@/services/track";
 import { useUser } from "@/services/UserContext";
 
@@ -9,8 +12,8 @@ interface Props {
   close: () => void;
   submitCallback?: () => void | Promise<void>;
   header: string | ReactElement;
-  cta?: string | ReactElement;
-  sentCta?: string | ReactElement;
+  cta?: string;
+  sentCta?: string;
   prompt?: string | ReactElement;
   followUpEmail?: boolean;
   children?: ReactNode;
@@ -29,15 +32,17 @@ export default function FeedbackModal({
   children = null,
   source = "feedback",
 }: Props) {
-  const formRef = useRef<HTMLFormElement>(null);
+  const fieldsRef = useRef<HTMLDivElement>(null);
   const [formState, setFormState] = useState<"initial" | "submitted">(
     "initial",
   );
   const ctaEnabled = formState === "initial";
   const { email } = useUser();
 
+  const flush = { marginBottom: 0 };
+
   return (
-    <Modal
+    <ModalStandard
       trackingEventModalType=""
       open={open}
       header={header}
@@ -45,46 +50,46 @@ export default function FeedbackModal({
       closeCta="Close"
       close={close}
       submit={() => {
-        if (!formRef.current) return;
-        const formData = new FormData(formRef.current);
-        const data = Object.fromEntries(formData.entries());
-        track("feedback", { source, ...data });
-        setFormState("submitted");
-        submitCallback?.();
+        const form = fieldsRef.current?.closest("form");
+        if (form) {
+          const data = Object.fromEntries(new FormData(form).entries());
+          track("feedback", { source, ...data });
+          setFormState("submitted");
+          submitCallback?.();
+        }
+        throw new StopSubmit();
       }}
-      formRef={formRef}
-      autoCloseOnSubmit={false}
       ctaEnabled={ctaEnabled}
     >
       {formState === "initial" ? (
-        <>
+        <Flex direction="column" gap="4" ref={fieldsRef}>
           {prompt ? (
             <Field
-              size="legacy"
               label={prompt}
               required
               textarea
               minRows={3}
               name="feedback"
+              containerStyle={flush}
             />
           ) : null}
           {followUpEmail ? (
             <Field
-              size="legacy"
               label="Email (optional)"
               helpText="We may reach out to you with follow up questions. (We promise not to spam you)"
               name="email"
               type="email"
               defaultValue={email}
+              containerStyle={flush}
             />
           ) : null}
           {children}
-        </>
+        </Flex>
       ) : (
-        <div className="text-center">
-          <p>Thank you for your feedback!</p>
-        </div>
+        <Text as="p" align="center">
+          Thank you for your feedback!
+        </Text>
       )}
-    </Modal>
+    </ModalStandard>
   );
 }

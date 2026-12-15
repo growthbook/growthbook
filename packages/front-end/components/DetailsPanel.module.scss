@@ -39,6 +39,14 @@
   }
 }
 
+// A phone's panel opens over the content, so both sides take the page's
+// padding.
+@media (max-width: 767px) {
+  .column {
+    --column-end: var(--page-padding-step);
+  }
+}
+
 // Docked, the working area runs to the panel.
 :global([data-panel-docked]) .column {
   --column-end: var(--space-5);

@@ -74,7 +74,9 @@ import {
   buildCompareChartLegendModel,
   type CompareCategoryAxisKey,
   compareBarFramePx,
+  buildBigNumberTiles,
 } from "@/enterprise/components/ProductAnalytics/comparison-chart";
+import { getBigNumberComparisonText } from "@/enterprise/components/ProductAnalytics/dateRangeLabels";
 import {
   formatExplorerAxisTick,
   formatExplorerValue,
@@ -90,6 +92,7 @@ import {
   getChartThemeColors,
 } from "@/components/DataViz/chart-theme";
 import FunnelChart from "./FunnelChart";
+import BigNumberTiles from "./BigNumberTiles";
 import JourneyChart from "./JourneyChart";
 
 // ECharts 6 treats these as a minimum around the plot, then shrinks the grid
@@ -282,6 +285,35 @@ function ExplorerChartPanel({
       return { value, label: opts.seriesName };
     });
   }, [exploration?.result?.rows, submittedExploreState, renderOpts]);
+
+  const tiles = useMemo(
+    () =>
+      buildBigNumberTiles({
+        config: submittedExploreState,
+        cards: bigNumberCards,
+        renderOpts,
+        valueFormats,
+        formatValue: (value, format) =>
+          formatExplorerValue(value, format, {
+            currency: displayCurrency,
+            compact: true,
+            formatPlain: formatNumber,
+          }),
+        compareEnabled,
+        comparisonExploration,
+        getFactMetricById,
+      }),
+    [
+      bigNumberCards,
+      comparisonExploration,
+      compareEnabled,
+      displayCurrency,
+      getFactMetricById,
+      renderOpts,
+      submittedExploreState,
+      valueFormats,
+    ],
+  );
 
   // Compare is on and the previous-period query finished, but returned no rows
   // (e.g. a grouped breakdown with no prior data that densification can't fill).
@@ -1097,6 +1129,9 @@ function ExplorerChartPanel({
     );
   }
 
+  // Big Numbers tiles draw their own rounded border, so they skip this frame.
+  const shownTiles = !error && !hasEmptyData && tiles?.length ? tiles : null;
+
   return (
     <Flex
       direction="column"
@@ -1104,8 +1139,12 @@ function ExplorerChartPanel({
       // Set by its container (the AI Assistant panel, AgentPanel.tsx); as before
       // otherwise.
       style={{
-        border: "var(--ai-artifact-inner-border, 1px solid var(--gray-a3))",
-        background: "var(--ai-artifact-inner-bg, transparent)",
+        border: shownTiles
+          ? "none"
+          : "var(--ai-artifact-inner-border, 1px solid var(--gray-a3))",
+        background: shownTiles
+          ? "transparent"
+          : "var(--ai-artifact-inner-bg, transparent)",
         borderRadius: "var(--radius-4)",
         flex: 1,
         minHeight: 0,
@@ -1143,6 +1182,14 @@ function ExplorerChartPanel({
             The query ran successfully, but no data was returned.
           </Text>
         </Flex>
+      ) : shownTiles ? (
+        <BigNumberTiles
+          tiles={shownTiles}
+          comparisonText={getBigNumberComparisonText(
+            submittedExploreState.dateRange,
+            submittedComparisonMode ?? "previousPeriod",
+          )}
+        />
       ) : bigNumberCards && bigNumberCards.length > 0 ? (
         <Flex
           direction="column"

@@ -6221,8 +6221,7 @@ export async function getFeatureById(
     );
   }
 
-  // If feature doesn't have any revisions, add revision 1 automatically
-  // We haven't always created revisions when creating a feature, so this lets us backfill
+  // We haven't always created revisions when creating a feature
   if (!fullRevisions.length) {
     try {
       fullRevisions.push(

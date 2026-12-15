@@ -2,7 +2,6 @@ import { hasSuperAdminPermission } from "shared/permissions";
 import { Response } from "express";
 import cloneDeep from "lodash/cloneDeep";
 import pick from "lodash/pick";
-import isEqual from "lodash/isEqual";
 import { z } from "zod";
 import { SQL_ROW_LIMIT } from "shared/sql";
 import {
@@ -13,8 +12,8 @@ import {
   getManagedWarehouseTypedAttributeColumns,
   getSavedQueriesSharingId,
   MANAGED_WAREHOUSE_RECREATABLE_TABLES,
+  knownDataSourceParams,
 } from "shared/util";
-import { syncExposureDimensionSettingsWithSavedValues } from "shared/experiments";
 import {
   PIPELINE_MODE_SUPPORTED_DATA_SOURCE_TYPES,
   getPipelineValidationCreateTableQuery,
@@ -109,8 +108,10 @@ import { getUserById } from "back-end/src/models/UserModel";
 import {
   createDimensionSlices,
   getDimensionSlicesById,
+  updateDimensionSlices,
 } from "back-end/src/models/DimensionSlicesModel";
 import { DimensionSlicesQueryRunner } from "back-end/src/queryRunners/DimensionSlicesQueryRunner";
+import { syncDimensionSettingsWithSavedValues } from "back-end/src/services/dimensions";
 import { logger } from "back-end/src/util/logger";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import { errorStringFromZodResult } from "back-end/src/util/validation";
@@ -217,6 +218,12 @@ export async function postDataSources(
 
   if (!context.permissions.canCreateDataSource({ projects, type })) {
     context.permissions.throwPermissionError();
+  }
+  if (type === "growthbook_clickhouse") {
+    return res.status(400).json({
+      status: 400,
+      message: "A Managed Warehouse cannot be added as a Data Source.",
+    });
   }
 
   let datasource;
@@ -469,7 +476,9 @@ export async function postTestDataSourceConnection(
       dateCreated: null,
       dateUpdated: null,
       type,
-      params: encryptParams(params as DataSourceParams),
+      params: encryptParams(
+        knownDataSourceParams(type, params) as DataSourceParams,
+      ),
       projects,
       settings: {},
       verifyServerCert: getNextVerifyServerCert(type, {}, params, null),
@@ -1419,28 +1428,12 @@ export async function updateExposureQuery(
     ...pick(updates, ["dimensions", "dimensionSlicesId", "dimensionMetadata"]),
   };
   copy.settings.queries.exposure[exposureQueryIndex] = updatedExposureQuery;
-  // Unconfirmed settings follow saved values on their own
-  if (copy.settings.exposureDimensionSettingsConfirmed) {
-    const synced = syncExposureDimensionSettingsWithSavedValues({
-      settings: copy.settings,
-      previous: exposureQuery,
-      updated: updatedExposureQuery,
-    });
-    // The flags apply to every query on the data source, so changing them
-    // needs more than access to this query.
-    if (
-      !isEqual(
-        synced.exposureDimensionSettings,
-        copy.settings.exposureDimensionSettings ?? [],
-      ) &&
-      !context.permissions.canUpdateDataSourceSettings(dataSource)
-    ) {
-      context.permissions.throwPermissionError();
-    }
-    copy.settings.exposureDimensionSettings = synced.exposureDimensionSettings;
-    updatedExposureQuery.postStratificationDimensions =
-      synced.postStratificationDimensions;
-  }
+  syncDimensionSettingsWithSavedValues({
+    context,
+    datasource: dataSource,
+    settings: copy.settings,
+    previous: exposureQuery,
+  });
 
   try {
     const updates: Partial<DataSourceInterface> = {
@@ -1863,6 +1856,8 @@ export async function cancelDimensionSlices(
     integration,
   );
   await queryRunner.cancelQueries();
+  // cancelQueries leaves no queries and no error, which reads as still starting
+  await updateDimensionSlices(dimensionSlices, { cancelledAt: new Date() });
 
   res.status(200).json({
     status: 200,

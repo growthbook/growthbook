@@ -44,7 +44,7 @@ import { useUser } from "@/services/UserContext";
 import ManagedWarehouseNoEventsCallout from "@/components/ManagedWarehouse/ManagedWarehouseNoEventsCallout";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/Tabs";
 import OverflowText from "@/components/Experiment/TabbedPage/OverflowText";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { Select, SelectItem } from "@/ui/Select";
 import Badge from "@/ui/Badge";
 import Text from "@/ui/Text";
@@ -1246,7 +1246,7 @@ export function FeatureUsageSparkline({
 
   return (
     <>
-      <Tooltip content="Usage analytics (15 minutes, live)">
+      <Tooltip content="Usage analytics (15 minutes, live)" touchReveal={false}>
         <Flex
           align="center"
           gap="1"
@@ -1384,13 +1384,13 @@ export function FeatureUsageSparkline({
         </Flex>
       </Tooltip>
       {modalOpen && (
-        <Modal
+        <ModalStandard
           trackingEventModalType="feature-usage-sparkline"
           open={true}
           close={() => setModalOpen(false)}
           header={
             useDummyData ? (
-              <Flex align="center" gap="2">
+              <Flex as="span" align="center" gap="2">
                 Usage Analytics
                 <Badge
                   label="Using dummy data"
@@ -1403,7 +1403,6 @@ export function FeatureUsageSparkline({
               "Usage Analytics"
             )
           }
-          submit={undefined}
           closeCta="Close"
           size="lg"
         >
@@ -1412,7 +1411,7 @@ export function FeatureUsageSparkline({
             revision={revision}
             initialTab={valueType === "boolean" ? "value" : "source"}
           />
-        </Modal>
+        </ModalStandard>
       )}
     </>
   );
