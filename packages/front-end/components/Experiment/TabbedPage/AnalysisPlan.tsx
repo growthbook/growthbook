@@ -752,7 +752,10 @@ export default function AnalysisPlan({
           stagesAttribute={!!stageHashAttribute}
           value={{ datasource, exposureQueryId, identifierType }}
           cluster={{ isClusterExperiment, clusterSubUnitIdentifier }}
-          suggested={!experiment.datasource}
+          suggested={
+            !experiment.datasource ||
+            (!experiment.exposureQueryId && !touched.has("exposureQueryId"))
+          }
           options={datasourceOptions}
           close={() => setEditingDatasource(false)}
           change={(selection, cluster) => {

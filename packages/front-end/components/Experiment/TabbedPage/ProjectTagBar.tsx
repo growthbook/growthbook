@@ -78,14 +78,27 @@ export function ExperimentDataFields({
     "analysis-plan:datasource",
     experiment.datasource || "",
   );
-  const [exposureQueryId] = useStagedState(
+  const [stagedExposureQueryId] = useStagedState(
     "analysis-plan:exposureQueryId",
     experiment.exposureQueryId || "",
   );
-  const [identifierType] = useStagedState(
+  const [stagedIdentifierType] = useStagedState(
     "analysis-plan:exposureQueryIdentifierType",
     experiment.exposureQueryIdentifierType || "",
   );
+  // The plan pre-fills a query where none is saved; that shows only once
+  // someone chooses it.
+  const [touchedPlanFields] = useStagedState<string[]>(
+    "analysis-plan:touched",
+    [],
+  );
+  const exposureQueryChosen = touchedPlanFields.includes("exposureQueryId");
+  const exposureQueryId = exposureQueryChosen
+    ? stagedExposureQueryId
+    : experiment.exposureQueryId || "";
+  const identifierType = exposureQueryChosen
+    ? stagedIdentifierType
+    : experiment.exposureQueryIdentifierType || "";
   const [isClusterExperiment] = useStagedState(
     "analysis-plan:isClusterExperiment",
     !!experiment.isClusterExperiment,
