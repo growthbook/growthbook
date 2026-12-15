@@ -2291,9 +2291,12 @@ function GeneralValue({
   before: unknown;
   after: unknown;
 }) {
+  // Words are marked within text; a single word or a timestamp reads as
+  // old → new.
   if (
     typeof before === "string" &&
     typeof after === "string" &&
+    /\s/.test(`${before}${after}`) &&
     field !== "owner" &&
     !isReferenceField(field)
   ) {

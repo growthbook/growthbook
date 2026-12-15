@@ -1,6 +1,7 @@
 import { ReactNode } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import startCase from "lodash/startCase";
+import { datetime } from "shared/dates";
 import type { FeatureInterface } from "shared/types/feature";
 import Metadata from "@/ui/Metadata";
 import Text from "@/ui/Text";
@@ -97,6 +98,8 @@ function ReferenceNames({ field, ids }: { field: string; ids: string[] }) {
 
 // A field's value as a reviewer reads it. Only a value that is itself JSON,
 // below an object's first level, keeps the JSON frame.
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+
 export function ReadableValue({
   field,
   value,
@@ -118,6 +121,7 @@ export function ReadableValue({
         </Plain>
       );
     }
+    if (ISO_TIME.test(value)) return <Plain>{datetime(value)}</Plain>;
     return <Plain>{value}</Plain>;
   }
   if (typeof value === "boolean") return <Plain>{value ? "Yes" : "No"}</Plain>;
