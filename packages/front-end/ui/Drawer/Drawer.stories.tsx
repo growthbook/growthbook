@@ -9,6 +9,7 @@ import {
   MoreMenuTrigger,
 } from "../DropdownMenu";
 import { Select, SelectItem } from "../Select";
+import Text from "../Text";
 import TextField from "../TextField";
 
 const SIDES: Side[] = ["right", "left", "top", "bottom"];
@@ -29,6 +30,7 @@ export default function DrawerStories() {
   const [focusSave, setFocusSave] = useState(false);
   const [headerMenu, setHeaderMenu] = useState(false);
   const [footerJustify, setFooterJustify] = useState<FooterJustify>("end");
+  const [manyActions, setManyActions] = useState(false);
   const saveRef = useRef<HTMLButtonElement>(null);
 
   return (
@@ -94,6 +96,16 @@ export default function DrawerStories() {
           <Button variant="ghost" onClick={() => setOpen(false)}>
             Cancel
           </Button>
+          {manyActions ? (
+            <>
+              <Button variant="outline" onClick={() => setOpen(false)}>
+                Save as draft
+              </Button>
+              <Button variant="outline" onClick={() => setOpen(false)}>
+                Preview
+              </Button>
+            </>
+          ) : null}
           <Button ref={saveRef} onClick={() => setOpen(false)}>
             Save
           </Button>
@@ -101,6 +113,11 @@ export default function DrawerStories() {
       </Drawer.Root>
 
       <Flex direction="column" gap="4">
+        <Text as="p" color="text-mid">
+          On a phone (767px and below) every drawer rises from the bottom,
+          whatever its side: sm and md as a sheet, lg and up over the whole
+          screen. The close button always shows there.
+        </Text>
         <Flex gap="4" align="end" wrap="wrap">
           <Select
             label="Size"
@@ -128,6 +145,11 @@ export default function DrawerStories() {
             label="Menu in the header"
             value={headerMenu}
             setValue={setHeaderMenu}
+          />
+          <Checkbox
+            label="More footer actions (to see them wrap)"
+            value={manyActions}
+            setValue={setManyActions}
           />
           <Checkbox
             label="Scrolling content"
