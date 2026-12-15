@@ -1,4 +1,4 @@
-import { omit } from "lodash";
+import { cloneDeep, omit, partition } from "lodash";
 import { MAX_PRECOMPUTED_UNIT_DIMENSIONS } from "shared/constants";
 import {
   ExperimentDimension,
@@ -110,25 +110,35 @@ export function countDimensionLevels(
   return nLevels.reduce((acc, n) => acc * n, 1) * nVariations;
 }
 
+// Dimensions being turned off keep their place but use none of the budget
 function getDimensionsWithSlicesUnderBudget(
   exposureQuery: ExposureQuery,
+  beingTurnedOff?: Set<string>,
 ): ExperimentDimensionWithSpecifiedSlices[] {
-  return trimPrecomputedDimensionsToMaxCells(
-    getDimensionsWithSpecifiedSlices({
-      dimensions: getExposureQueryDimensions({ exposureQuery }),
-      exposureQuery,
-    }),
-    DIMENSION_SETTINGS_BUDGET_VARIATIONS,
+  const dimensions = getDimensionsWithSpecifiedSlices({
+    dimensions: getExposureQueryDimensions({ exposureQuery }),
+    exposureQuery,
+  });
+  const [leaving, staying] = partition(dimensions, (d) =>
+    beingTurnedOff?.has(getExperimentDimensionKey(d.id)),
   );
+  return [
+    ...trimPrecomputedDimensionsToMaxCells(
+      staying,
+      DIMENSION_SETTINGS_BUDGET_VARIATIONS,
+    ),
+    ...leaving,
+  ];
 }
 
 export function derivePostStratificationDimensions(
   exposureQuery: ExposureQuery,
+  beingTurnedOff?: Set<string>,
 ): string[] {
   // In the order a save stores them, so an unchanged query reads as unchanged
   return orderByExposureQueryColumns(
     exposureQuery,
-    getDimensionsWithSlicesUnderBudget(exposureQuery).map((d) =>
+    getDimensionsWithSlicesUnderBudget(exposureQuery, beingTurnedOff).map((d) =>
       getExperimentDimensionKey(d.id),
     ),
   );
@@ -136,9 +146,12 @@ export function derivePostStratificationDimensions(
 
 export function deriveExposureDimensionSettings(
   exposureQueries: ExposureQuery[],
+  beingTurnedOff?: Set<string>,
 ): ExposureDimensionSetting[] {
   const precomputed = new Set(
-    exposureQueries.flatMap(derivePostStratificationDimensions),
+    exposureQueries.flatMap((q) =>
+      derivePostStratificationDimensions(q, beingTurnedOff),
+    ),
   );
   const keys = new Set(
     exposureQueries.flatMap((q) =>
@@ -155,13 +168,19 @@ export function deriveExposureDimensionSettings(
 // `false` is kept.
 export function applyDerivedExposureDimensionSettings(
   settings: DataSourceSettings,
+  beingTurnedOff?: Set<string>,
 ): void {
   if (settings.exposureDimensionSettingsConfirmed) return;
   const exposureQueries = settings.queries?.exposure ?? [];
-  settings.exposureDimensionSettings =
-    deriveExposureDimensionSettings(exposureQueries);
+  settings.exposureDimensionSettings = deriveExposureDimensionSettings(
+    exposureQueries,
+    beingTurnedOff,
+  );
   exposureQueries.forEach((q) => {
-    q.postStratificationDimensions = derivePostStratificationDimensions(q);
+    q.postStratificationDimensions = derivePostStratificationDimensions(
+      q,
+      beingTurnedOff,
+    );
   });
 }
 
@@ -210,7 +229,9 @@ export function orderByExposureQueryColumns(
   );
 }
 
-function getColumnsWithValues(exposureQuery: ExposureQuery): Set<string> {
+export function getColumnsWithValues(
+  exposureQuery: ExposureQuery,
+): Set<string> {
   return new Set(
     (exposureQuery.dimensionMetadata ?? [])
       .filter((m) => m.specifiedSlices?.length)
@@ -218,9 +239,7 @@ function getColumnsWithValues(exposureQuery: ExposureQuery): Set<string> {
   );
 }
 
-// For save paths that only write values: a column that gets its first values
-// becomes pre-computed and joins the query's post-stratification list, as it
-// would have before the settings were explicit.
+// One with no setting yet becomes pre-computed, as before settings existed
 export function syncExposureDimensionSettingsWithSavedValues({
   settings,
   previous,
@@ -244,13 +263,12 @@ export function syncExposureDimensionSettingsWithSavedValues({
     .filter((column) => !hadValues.has(column))
     .forEach((column) => {
       const dimension = getExperimentDimensionKey(column);
-      const index = exposureDimensionSettings.findIndex(
+      const setting = exposureDimensionSettings.find(
         (s) => s.dimension === dimension,
       );
-      if (index === -1) {
+      if (setting && !setting.precompute) return;
+      if (!setting) {
         exposureDimensionSettings.push({ dimension, precompute: true });
-      } else {
-        exposureDimensionSettings[index] = { dimension, precompute: true };
       }
       if (!postStratificationDimensions.includes(dimension)) {
         postStratificationDimensions.push(dimension);
@@ -361,6 +379,86 @@ export function getEffectivePrecomputedSqlDimensionIds<
     ),
     project: experiment.project,
   }).map((d) => d.id);
+}
+
+export type DimensionConfigChange = {
+  dimension: string;
+  precompute: boolean;
+  // Assignment queries whose post-stratification list gains or loses it
+  postStratificationExposureQueryIds: string[];
+};
+
+export function applyDimensionConfigChanges(
+  current: DataSourceSettings,
+  columnSettings: ExposureDimensionSetting[],
+): { settings: DataSourceSettings; changes: DimensionConfigChange[] } {
+  const settings = cloneDeep(current);
+  const exposureQueries = settings.queries?.exposure ?? [];
+  const keys = new Set(
+    exposureQueries.flatMap((q) =>
+      (q.dimensions ?? []).map(getExperimentDimensionKey),
+    ),
+  );
+  const flags = new Set(
+    (settings.exposureDimensionSettings ?? [])
+      .filter((s) => s.precompute)
+      .map((s) => s.dimension),
+  );
+  // Nobody chose the derived "off" flags, so confirming keeps only "on" ones
+  const stored = (settings.exposureDimensionSettings ?? []).filter(
+    (s) => settings.exposureDimensionSettingsConfirmed || s.precompute,
+  );
+  const changes: DimensionConfigChange[] = [];
+
+  for (const { dimension, precompute } of columnSettings) {
+    if (!keys.has(dimension)) {
+      throw new Error(`Unknown dimension: ${dimension}`);
+    }
+    const index = stored.findIndex((s) => s.dimension === dimension);
+    // Saved even with nothing stored, so first values don't turn it on
+    if (flags.has(dimension) === precompute && (precompute || index !== -1)) {
+      continue;
+    }
+    if (index === -1) stored.push({ dimension, precompute });
+    else stored[index] = { dimension, precompute };
+
+    const column = dimension.slice(EXPERIMENT_DIMENSION_KEY_PREFIX.length);
+    const postStratificationExposureQueryIds = exposureQueries.flatMap((q) => {
+      const list = q.postStratificationDimensions ?? [];
+      if (!precompute) {
+        if (!list.includes(dimension)) return [];
+        q.postStratificationDimensions = list.filter((d) => d !== dimension);
+        return [q.id];
+      }
+      // Post-stratification follows pre-compute until they can be chosen apart
+      if (list.includes(dimension) || !getColumnsWithValues(q).has(column))
+        return [];
+      q.postStratificationDimensions = [...list, dimension];
+      return [q.id];
+    });
+    changes.push({
+      dimension,
+      precompute,
+      postStratificationExposureQueryIds,
+    });
+  }
+
+  settings.exposureDimensionSettings = stored;
+  settings.exposureDimensionSettingsConfirmed = true;
+  return { settings, changes };
+}
+
+// Per identifier type, for the MAX_PRECOMPUTED_UNIT_DIMENSIONS cap
+export function countPrecomputedSqlDimensions(
+  dimensions: Pick<DimensionInterface, "userIdType" | "precompute">[],
+): Map<string, number> {
+  const counts = new Map<string, number>();
+  dimensions
+    .filter((d) => d.precompute)
+    .forEach((d) =>
+      counts.set(d.userIdType, (counts.get(d.userIdType) ?? 0) + 1),
+    );
+  return counts;
 }
 
 // Orgs created before the setting existed have it unset, which reads as on,

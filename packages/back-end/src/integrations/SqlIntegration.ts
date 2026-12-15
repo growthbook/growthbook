@@ -642,6 +642,12 @@ export default abstract class SqlIntegration
   requiresDatabase = true;
   requiresSchema = true;
   escapePathCharacter: string | null = null;
+  // Characters, besides letters, digits and underscores, that this warehouse
+  // reads as part of a name written without quotes.
+  protected unquotedNameCharacters = "";
+  // True when this warehouse reads a backslash inside a string as a backslash,
+  // whatever its settings.
+  protected backslashIsLiteralInStrings = false;
   columnNamesAreCaseSensitive = false;
 
   ensureMaxLimit(sql: string, limit: number): string {
@@ -1469,9 +1475,33 @@ export default abstract class SqlIntegration
       : path;
   }
 
+  protected informationSchemaTablePath = "information_schema.columns";
+
+  // generateTablePath puts the database and schema into the path as given, so
+  // a name that could end the path is rejected here.
   getInformationSchemaTable(schema?: string, database?: string): string {
+    const quote = this.escapePathCharacter;
+    const unquotedName = new RegExp(
+      `^[\\p{L}\\p{N}_][\\p{L}\\p{M}\\p{N}_${this.unquotedNameCharacters}]*$`,
+      "u",
+    );
+    const isSafe = (name: string) =>
+      quote
+        ? !name.includes(quote) && !name.includes("\\")
+        : unquotedName.test(name);
+    const inPath = [
+      this.requiresDatabase && database,
+      this.requiresSchema && schema,
+    ];
+    if (inPath.some((name) => name && !isSafe(name))) {
+      throw new Error(
+        quote
+          ? `Database and schema names cannot contain ${quote} or a backslash`
+          : "Database and schema names cannot contain spaces, quotes, or other special characters",
+      );
+    }
     return this.generateTablePath(
-      "information_schema.columns",
+      this.informationSchemaTablePath,
       schema,
       database,
     );
@@ -1520,6 +1550,19 @@ export default abstract class SqlIntegration
     tableSchema: string,
     tableName: string,
   ): Promise<{ tableData: null | unknown[] }> {
+    // Each name is written into a string, and a quote would end that string.
+    // On most warehouses a backslash can escape the next character, and
+    // whether it does can depend on settings.
+    const unsafe = this.backslashIsLiteralInStrings ? /'/ : /['\\]/;
+    if (
+      [databaseName, tableSchema, tableName].some((name) => unsafe.test(name))
+    ) {
+      throw new Error(
+        this.backslashIsLiteralInStrings
+          ? "Table, schema, and database names cannot contain a single quote"
+          : "Table, schema, and database names cannot contain a single quote or a backslash",
+      );
+    }
     const partitionCondition = this.getPartitionColumnCondition();
     const sql = `
   SELECT

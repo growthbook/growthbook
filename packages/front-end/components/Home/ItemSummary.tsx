@@ -10,22 +10,24 @@ import styles from "./Home.module.scss";
 export default function ItemSummary({
   type,
   name,
-  badge,
-  summary,
+  status,
   meta,
   descriptionId,
   children,
 }: {
   type: ItemType;
   name: string;
-  badge: { label: string; color: RadixColor };
-  summary: string;
+  // Needs Attention rows have one; Jump Back In rows don't.
+  status?: {
+    badge: { label: string; color: RadixColor };
+    summary: string;
+  };
   meta?: string;
   descriptionId: string;
   children: ReactNode;
 }): ReactElement {
   const { Icon, mono } = ITEM_TYPES[type];
-  const description = [summary, meta].filter(Boolean).join(" ");
+  const description = [status?.summary, meta].filter(Boolean).join(" ");
 
   return (
     <HoverCard
@@ -53,11 +55,19 @@ export default function ItemSummary({
                 {name}
               </Text>
             </Flex>
-            <Badge label={badge.label} color={badge.color} variant="soft" />
+            {status ? (
+              <Badge
+                label={status.badge.label}
+                color={status.badge.color}
+                variant="soft"
+              />
+            ) : null}
           </Flex>
-          <Text size="md" weight="medium" color="text-high">
-            {summary}
-          </Text>
+          {status ? (
+            <Text size="md" weight="medium" color="text-high">
+              {status.summary}
+            </Text>
+          ) : null}
           {meta ? (
             <Text size="sm" color="text-low">
               {meta}
