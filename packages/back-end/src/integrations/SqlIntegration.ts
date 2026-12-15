@@ -388,7 +388,7 @@ export default abstract class SqlIntegration
   ): Promise<QueryResponse>;
   // Chunks of rows as they arrive, then returns the query's statistics if the
   // warehouse reports them. The caller stopping this iterator ends the query.
-  // Warehouses whose queries outlive the request (such as BigQuery jobs)
+  // Warehouses whose queries outlive the request (BigQuery, Snowflake)
   // register an external id through setExternalId so a cancel can stop them.
   // Rows are raw: unlike runQuery, nothing normalizes their values (such as
   // Managed Warehouse datetimes).
