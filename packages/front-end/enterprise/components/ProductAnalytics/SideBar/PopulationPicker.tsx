@@ -6,6 +6,7 @@ import type { AppFeatures } from "shared/types/app-features";
 import {
   isSavedExplorationPopulation,
   type ExperimentExposurePopulationSource,
+  type ExperimentExposurePopulationStep,
   type ExplorationPopulation,
   type MetricValue,
 } from "shared/validators";
@@ -285,7 +286,7 @@ export default function PopulationPicker({
                   steps: [
                     {
                       source: { type: "experimentExposure", experimentId: "" },
-                    },
+                    } satisfies ExperimentExposurePopulationStep,
                   ],
                   unit: nextUnit,
                 }
@@ -316,7 +317,7 @@ export default function PopulationPicker({
           population: {
             ...prevPopulation,
             unit: nextUnit ?? prevPopulation.unit,
-            steps: [{ source, rowFilters: [] }],
+            steps: [{ source } satisfies ExperimentExposurePopulationStep],
           },
           // The metrics are counted by the same identifier type.
           values: nextUnit
