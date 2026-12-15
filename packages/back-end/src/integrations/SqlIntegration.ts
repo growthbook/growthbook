@@ -241,7 +241,10 @@ import { getQuantileBoundsFromQueryResponse } from "back-end/src/integrations/sq
 import { getSampleUnitsCTE } from "back-end/src/integrations/sql/ctes/sample-units-cte";
 import { getSegmentCTE } from "back-end/src/integrations/sql/ctes/segment-cte";
 import { toTimestampWithMs } from "back-end/src/integrations/sql/primitives/to-timestamp-with-ms";
-import { afterWatermark } from "back-end/src/integrations/sql/primitives/watermark";
+import {
+  afterWatermark,
+  beforeWatermark,
+} from "back-end/src/integrations/sql/primitives/watermark";
 import { getUserExperimentExposuresQuery as getUserExperimentExposuresQueryFromSql } from "back-end/src/integrations/sql/queries/user-experiment-exposures-query";
 export { MAX_ROWS_UNIT_AGGREGATE_QUERY } from "back-end/src/services/experimentQueries/constants";
 export { MAX_ROWS_PAST_EXPERIMENTS_QUERY } from "back-end/src/integrations/sql/queries/past-experiment-query";
@@ -2226,16 +2229,35 @@ export default abstract class SqlIntegration
             }
           )
         )
+        ${
+          clusterIdColumn && useSwitchbackPeriods
+            ? `, __switchbackUnitCluster AS (
+          -- One cluster per user across the phase, before rows are split into periods.
+          SELECT
+            e.${baseIdType} AS ${baseIdType}
+            , ${this.getSqlDialect().ifElse(
+              `COUNT(DISTINCT e.${clusterIdColumn}) > 1`,
+              `'${MULTIPLE_CLUSTER_SENTINEL}'`,
+              `MAX(e.${clusterIdColumn})`,
+            )} AS ${clusterIdColumn}
+          FROM __jointExposures e
+          GROUP BY
+            e.${baseIdType}
+        )`
+            : ""
+        }
         , __experimentUnits AS (
           SELECT
             e.${baseIdType} AS ${baseIdType}
             ${
               clusterIdColumn
-                ? `, ${this.getSqlDialect().ifElse(
-                    `COUNT(DISTINCT e.${clusterIdColumn}) > 1`,
-                    `'${MULTIPLE_CLUSTER_SENTINEL}'`,
-                    `MAX(e.${clusterIdColumn})`,
-                  )} AS ${clusterIdColumn}`
+                ? useSwitchbackPeriods
+                  ? `, MAX(uc.${clusterIdColumn}) AS ${clusterIdColumn}`
+                  : `, ${this.getSqlDialect().ifElse(
+                      `COUNT(DISTINCT e.${clusterIdColumn}) > 1`,
+                      `'${MULTIPLE_CLUSTER_SENTINEL}'`,
+                      `MAX(e.${clusterIdColumn})`,
+                    )} AS ${clusterIdColumn}`
                 : ""
             }
             ${useSwitchbackPeriods ? `, e.period_index AS period_index` : ""}
@@ -2252,7 +2274,11 @@ export default abstract class SqlIntegration
               , ${getDimensionValuePerUnit(this.getSqlDialect(), d, "dim_exp_")} AS dim_exp_${d.id}`,
               )
               .join("\n")}
-          FROM __jointExposures e
+          FROM __jointExposures e${
+            clusterIdColumn && useSwitchbackPeriods
+              ? `\n          JOIN __switchbackUnitCluster uc ON (uc.${baseIdType} = e.${baseIdType})`
+              : ""
+          }
           GROUP BY
             ${baseIdType}${useSwitchbackPeriods ? `\n            , e.period_index` : ""}
         )
@@ -2699,6 +2725,81 @@ export default abstract class SqlIntegration
         ? params.incrementalRefreshStartTime
         : source.metricEnd;
 
+    // A parallel insert scans __factTable only. A switchback may also re-read
+    // events the watermark already passed, for periods first seen this run.
+    let switchbackBackfillCte = "";
+    let factSource = "__factTable";
+    let backfillWhere = "";
+    if (switchbackClauses) {
+      const metricWatermark = source.bindingLastMaxTimestamp
+        ? params.lastMaxTimestamp
+        : null;
+      const unitsWatermark = params.unitsLastMaxTimestamp ?? null;
+      if (metricWatermark && unitsWatermark) {
+        const backfillStart = new Date(
+          Math.max(
+            params.settings.startDate.getTime(),
+            unitsWatermark.getTime() - switchbackClauses.periodMs,
+          ),
+        );
+        // Once the metric watermark has reached the scan end, the forward
+        // scan is empty and the backfill has to cover through that end.
+        const backfillThroughWatermark = metricWatermark < metricEnd;
+        const backfillRangeEnd = backfillThroughWatermark
+          ? metricWatermark
+          : metricEnd;
+        if (backfillStart < backfillRangeEnd) {
+          const backfillEnd = backfillThroughWatermark
+            ? new Date(metricWatermark.getTime() + 1)
+            : metricEnd;
+          switchbackBackfillCte = `
+        , __backfillFactTable AS (${getFactMetricCTE(this.getSqlDialect(), {
+          baseIdType,
+          idJoinMap,
+          metricsWithIndices: metricData.map((m) => ({
+            metric: m.metric,
+            index: m.metricIndex,
+          })),
+          factTable: source.factTable,
+          startDate: backfillStart,
+          endDate: backfillEnd,
+          experimentId: params.settings.experimentId,
+          phase: params.settings.phase,
+          customFields: params.settings.customFields,
+          castIdToString: true,
+          addFiltersToWhere: true,
+          exclusiveEndDateFilter: backfillThroughWatermark,
+        })})
+        , __metricFacts AS (
+          SELECT
+            *
+            , 0 AS __sb_backfill
+          FROM __factTable
+          UNION ALL
+          SELECT
+            *
+            , 1 AS __sb_backfill
+          FROM __backfillFactTable
+        )`;
+          factSource = "__metricFacts";
+          backfillWhere = `WHERE m.__sb_backfill = 0 OR (
+            ${beforeWatermark(
+              this.getSqlDialect(),
+              "m.timestamp",
+              metricWatermark,
+              source.lastMaxTimestampRaw,
+            )}
+            AND ${afterWatermark(
+              this.getSqlDialect(),
+              "d.first_exposure_timestamp",
+              unitsWatermark,
+              params.unitsLastMaxTimestampRaw,
+            )}
+          )`;
+        }
+      }
+    }
+
     return format(
       `
     INSERT INTO ${params.metricSourceTableFullName}
@@ -2729,7 +2830,7 @@ export default abstract class SqlIntegration
         })})
         , __maxTimestamp AS (
           SELECT ${castToTimestamp("MAX(timestamp)")} AS max_timestamp FROM __factTable
-        )
+        )${switchbackBackfillCte}
         , __newMetricRows AS (
           SELECT
             m.${baseIdType} AS ${baseIdType}
@@ -2872,7 +2973,7 @@ export default abstract class SqlIntegration
                 return `${numeratorCol}${denominatorCol}${nEventsCol}`;
               })
               .join("\n")}
-          FROM __factTable m
+          FROM ${factSource} m
           INNER JOIN ${unitsJoinSource} d
             ON (d.${baseIdType} = m.${baseIdType}${
               switchbackClauses
@@ -2881,6 +2982,7 @@ export default abstract class SqlIntegration
                   )} AND ${switchbackClauses.activeWindowClause("m.timestamp")}`
                 : ""
             })
+          ${backfillWhere}
         )
         , __newDailyValues AS (
           SELECT

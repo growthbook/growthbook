@@ -902,6 +902,9 @@ export const startExperimentIncrementalRefreshQueries = async (
         metrics: group.metrics,
         lastMaxTimestamp: existingSource?.maxTimestamp || null,
         lastMaxTimestampRaw: existingSource?.maxTimestampRaw ?? null,
+        unitsLastMaxTimestamp: lastMaxTimestamp || null,
+        unitsLastMaxTimestampRaw:
+          incrementalRefreshModel?.unitsMaxTimestampRaw ?? null,
         incrementalRefreshStartTime: params.incrementalRefreshStartTime,
       };
 

@@ -183,6 +183,46 @@ describe("incremental refresh switchback - user level", () => {
     // (non-burn) window contributes: offset in [burnInMs, periodMs - burnOutMs).
     expect(sql).toContain(`>= ${BURN_IN_MS}`);
     expect(sql).toContain(`< ${ACTIVE_END_MS}`);
+    expect(sql).not.toContain("__sb_backfill");
+  });
+
+  it("backfills a newly discovered period up to the metric watermark", () => {
+    // needed in the case when a user is exposed on day 1, then has a metric event at 10 am on day 2, then has an exposure at 11 am on day 2.
+    // without the backfill the metric event would be dropped because it's before the metric watermark.
+    const metricWatermark = new Date("2024-01-12T00:00:00.000Z");
+    const unitsWatermark = new Date("2024-01-10T00:00:00.000Z");
+    const sql = integration
+      .getInsertMetricSourceDataQuery({
+        settings,
+        exposureQuery: resolvedExposureQuery,
+        activationMetric: null,
+        factTableMap,
+        factTableId: "orders",
+        metricSourceTableFullName: "proj.ds.metric_source",
+        unitsSourceTableFullName: "proj.ds.units",
+        metrics: [meanMetric],
+        lastMaxTimestamp: metricWatermark,
+        lastMaxTimestampRaw: "2024-01-12 00:00:00.000000",
+        unitsLastMaxTimestamp: unitsWatermark,
+        unitsLastMaxTimestampRaw: "2024-01-10 00:00:00.000000",
+        incrementalRefreshStartTime: new Date("2024-01-15T00:00:00.000Z"),
+      })
+      .replace(/\s+/g, " ")
+      .trim();
+
+    // Events already passed by the metric watermark are scanned again, but
+    // only for periods whose first exposure is newer than the units watermark.
+    // The watermark itself still comes from the forward scan.
+    expect(sql).toContain("__backfillFactTable");
+    expect(sql).toContain("FROM __factTable");
+    expect(sql).toContain("AS max_timestamp FROM __factTable");
+    expect(sql).not.toContain("AS max_timestamp FROM __metricFacts");
+    expect(sql).toContain("'2024-01-09 00:00:00'");
+    expect(sql).toContain("m.__sb_backfill = 0");
+    expect(sql).toContain("m.timestamp <= '2024-01-12 00:00:00.000000'");
+    expect(sql).toContain(
+      "d.first_exposure_timestamp > '2024-01-10 00:00:00.000000'",
+    );
   });
 
   it("counts compound component events anywhere in the active period", () => {
@@ -312,6 +352,42 @@ describe("incremental refresh switchback - cluster (region) level", () => {
       type: "bigquery",
       settings: { queries: { exposure: [exposureQuery] } },
     });
+  });
+
+  it("marks a user mapped to more than one cluster before splitting periods", () => {
+    const sql = integration
+      .getUpdateExperimentIncrementalUnitsQuery({
+        settings,
+        exposureQuery: resolvedExposureQuery,
+        activationMetric: null,
+        dimensions: [],
+        factTableMap,
+        segment: null,
+        unitsTableFullName: "proj.ds.units",
+        unitsTempTableFullName: "proj.ds.units_tmp",
+        incrementalRefreshStartTime: new Date("2024-01-15"),
+        lastMaxTimestamp: null,
+      })
+      .replace(/\s+/g, " ")
+      .trim();
+
+    const clusterCte = sql.slice(
+      sql.indexOf("__switchbackUnitCluster"),
+      sql.indexOf("__experimentUnits"),
+    );
+    const periodUnits = sql.slice(sql.indexOf("__experimentUnits"));
+
+    expect(clusterCte).toMatch(
+      /COUNT\s*\(\s*DISTINCT\s+e\.region_id\s*\)\s*>\s*1/,
+    );
+    expect(clusterCte).toMatch(/GROUP BY e\.user_id/);
+    expect(clusterCte).not.toContain("period_index");
+
+    expect(periodUnits).toMatch(/MAX\s*\(\s*uc\.region_id\s*\)/);
+    expect(periodUnits).not.toMatch(
+      /COUNT\s*\(\s*DISTINCT\s+e\.region_id\s*\)/,
+    );
+    expect(periodUnits).toMatch(/GROUP BY[\s\S]*period_index/);
   });
 
   it("clusters the sandwich on the region while modeling at the sub-unit grain", () => {

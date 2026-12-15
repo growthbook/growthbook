@@ -3548,17 +3548,22 @@ describe("cluster switchback experiment - bigquery", () => {
       unitsTableFullName: "proj.ds.units",
     });
 
-  it("collapses balance traffic per (cluster, period) so a switching cluster is not washed out", () => {
+  it("counts each switchback cluster once per arm it reached", () => {
     const normalized = buildSwitchbackTrafficSql().replace(/\s+/g, " ").trim();
 
-    // A switchback cluster flips arm every period. Collapsing to one row per
-    // cluster would make COUNT(DISTINCT variation) > 1 for every cluster and
-    // bucket it to '__multiple__'; grouping by period keeps one real variation
-    // per (cluster, period) cell (the randomization unit) instead.
+    // A switchback cluster flips arm every period. One row per (cluster,
+    // variation) counts it once on each arm. Grouping by period would make two
+    // regions over many periods look like many regions and clear the
+    // few-clusters warning. Collapsing across periods would label every
+    // switching cluster '__multiple__' and drop it from both arms.
     expect(normalized).toContain("__clusterCollapsedUnits");
-    expect(normalized).toMatch(
-      /__clusterCollapsedUnits AS \([\s\S]*GROUP BY region_id\s*,\s*period_index/,
+    const collapsed = normalized.slice(
+      normalized.indexOf("__clusterCollapsedUnits"),
+      normalized.indexOf("__distinctUnits"),
     );
+    expect(collapsed).toMatch(/GROUP BY region_id\s*,\s*variation\s*\)/);
+    expect(collapsed).not.toMatch(/GROUP BY region_id\s*,\s*period_index\s*\)/);
+    expect(collapsed).not.toContain("COUNT(DISTINCT variation)");
     // Consistency is enforced by a portable, uncorrelated semi-join keyed on
     // (region_id, period_index): a switchback cluster that flips arm BETWEEN
     // periods stays (different (region, period) groups), while a cluster that
@@ -3590,6 +3595,19 @@ describe("cluster switchback experiment - bigquery", () => {
     );
     expect(normalized).not.toMatch(
       /'assignment' AS kind[\s\S]*min_variation <> max_variation[\s\S]*FROM __clusterAgg/,
+    );
+  });
+
+  it("keeps a cluster that switches arms in the size check", () => {
+    const normalized = buildSwitchbackHealthSql().replace(/\s+/g, " ").trim();
+
+    // min = max across every period would drop a cluster that alternates on
+    // schedule, so the size check would only see clusters that never switched.
+    expect(normalized).toMatch(
+      /__realClusters AS \([\s\S]*WHERE cluster_id <> '__multiple__'[\s\S]*\( min_variation <> max_variation OR max_variation <> '__multiple__' \)/,
+    );
+    expect(normalized).not.toMatch(
+      /__realClusters AS \([\s\S]*AND min_variation = max_variation/,
     );
   });
 

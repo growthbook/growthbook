@@ -9,6 +9,7 @@ import {
 import BigQuery from "back-end/src/integrations/BigQuery";
 import {
   afterWatermark,
+  beforeWatermark,
   rawWatermark,
 } from "back-end/src/integrations/sql/primitives/watermark";
 import { getAggregatedFactTableMaxTimestampQuery } from "back-end/src/integrations/sql/queries/aggregated-fact-table-max-timestamp-query";
@@ -195,6 +196,20 @@ describe("afterWatermark", () => {
         afterWatermark(bigQueryDialect, "m.timestamp", watermark, bad),
       ).toBe(`m.timestamp >= ${NEXT_MS}`);
     }
+  });
+});
+
+describe("beforeWatermark", () => {
+  it("is the complement of an exact watermark", () => {
+    expect(
+      beforeWatermark(bigQueryDialect, "m.timestamp", watermark, RAW),
+    ).toBe(`m.timestamp <= '${RAW}'`);
+  });
+
+  it("stops at the next millisecond when the exact value is unknown", () => {
+    expect(beforeWatermark(bigQueryDialect, "m.timestamp", watermark)).toBe(
+      `m.timestamp < ${NEXT_MS}`,
+    );
   });
 });
 

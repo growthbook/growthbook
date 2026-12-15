@@ -190,6 +190,9 @@ export function getExperimentUnitsQuery(
     ? `${coreCteName}Predim`
     : coreCteName;
 
+  const wholePhaseClusterColumn =
+    clusterIdColumn && switchbackPeriodIndexExpr ? clusterIdColumn : null;
+
   // Single source of truth for the per-unit columns: the core SELECT, the
   // timed-dimension wrapper and the contextual bandit CTEs all derive from it
   const coreColumns: { alias: string; expr: string }[] = [
@@ -206,11 +209,13 @@ export function getExperimentUnitsQuery(
       ? [
           {
             alias: clusterIdColumn,
-            expr: dialect.ifElse(
-              `count(distinct e.${clusterIdColumn}) > 1`,
-              `'${MULTIPLE_CLUSTER_SENTINEL}'`,
-              dialect.castToString(`max(e.${clusterIdColumn})`),
-            ),
+            expr: wholePhaseClusterColumn
+              ? `MAX(uc.${wholePhaseClusterColumn})`
+              : dialect.ifElse(
+                  `count(distinct e.${clusterIdColumn}) > 1`,
+                  `'${MULTIPLE_CLUSTER_SENTINEL}'`,
+                  dialect.castToString(`max(e.${clusterIdColumn})`),
+                ),
           },
         ]
       : []),
@@ -298,6 +303,49 @@ export function getExperimentUnitsQuery(
           .map((alias) => `u.${alias}`)
           .join("\n,"),
       })
+    : "";
+
+  const segmentJoinSql = segment
+    ? `JOIN __segment s ON (s.${segmentJoinIdType} = e.${segmentJoinIdType})`
+    : "";
+  const staticUnitDimensionJoinSql = staticUnitDimensions
+    .map((d) => {
+      const joinIdType = getUnitDimensionJoinIdType(d);
+      return `
+            LEFT JOIN __dim_unit_${d.dimension.id} __dim_unit_${d.dimension.id} ON (
+              __dim_unit_${d.dimension.id}.${joinIdType} = e.${joinIdType}
+            )
+          `;
+    })
+    .join("\n");
+  const activationJoinSql = activationMetric
+    ? `LEFT JOIN __activationMetric a ON (a.${baseIdType} = e.${baseIdType})`
+    : "";
+  const segmentWhereSql = segment ? `WHERE s.date <= e.timestamp` : "";
+  const switchbackUnitClusterJoinSql = wholePhaseClusterColumn
+    ? `\n        JOIN __switchbackUnitCluster uc ON (uc.${baseIdType} = e.${baseIdType})`
+    : "";
+  // Same exposure rows as the period aggregate, collapsed to one cluster per
+  // user. The period query then copies that cluster onto every period row.
+  const switchbackUnitClusterCte = wholePhaseClusterColumn
+    ? `
+    , __switchbackUnitCluster AS (
+      SELECT
+        e.${baseIdType} AS ${baseIdType}
+        , ${dialect.ifElse(
+          `count(distinct e.${wholePhaseClusterColumn}) > 1`,
+          `'${MULTIPLE_CLUSTER_SENTINEL}'`,
+          dialect.castToString(`max(e.${wholePhaseClusterColumn})`),
+        )} AS ${wholePhaseClusterColumn}
+      FROM
+        __experimentExposures e
+        ${segmentJoinSql}
+        ${staticUnitDimensionJoinSql}
+        ${activationJoinSql}
+      ${segmentWhereSql}
+      GROUP BY
+        e.${baseIdType}
+    )`
     : "";
 
   return `
@@ -415,34 +463,17 @@ export function getExperimentUnitsQuery(
             dialect,
           )})`,
       )
-      .join("\n")}
+      .join("\n")}${switchbackUnitClusterCte}
     , ${preBroadcastCoreCteName} AS (
       -- One row per user
       SELECT
         ${coreColumns.map((c) => `${c.expr} AS ${c.alias}`).join("\n        , ")}
       FROM
         __experimentExposures e
-        ${
-          segment
-            ? `JOIN __segment s ON (s.${segmentJoinIdType} = e.${segmentJoinIdType})`
-            : ""
-        }
-        ${staticUnitDimensions
-          .map((d) => {
-            const joinIdType = getUnitDimensionJoinIdType(d);
-            return `
-            LEFT JOIN __dim_unit_${d.dimension.id} __dim_unit_${d.dimension.id} ON (
-              __dim_unit_${d.dimension.id}.${joinIdType} = e.${joinIdType}
-            )
-          `;
-          })
-          .join("\n")}
-        ${
-          activationMetric
-            ? `LEFT JOIN __activationMetric a ON (a.${baseIdType} = e.${baseIdType})`
-            : ""
-        }
-      ${segment ? `WHERE s.date <= e.timestamp` : ""}
+        ${segmentJoinSql}
+        ${staticUnitDimensionJoinSql}
+        ${activationJoinSql}${switchbackUnitClusterJoinSql}
+      ${segmentWhereSql}
       GROUP BY
         e.${baseIdType}${
           switchbackPeriodIndexExpr
