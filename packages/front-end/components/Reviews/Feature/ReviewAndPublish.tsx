@@ -3104,8 +3104,9 @@ export default function ReviewAndPublish({
               }
               const autoPublishArming = showAutoPublishEditable ? (
                 // Extra bottom margin separates the schedule widget from the admin
-                // bypass checkbox + Publish CTA group that follows.
-                <Box mb="5">
+                // bypass checkbox + Publish CTA group that follows; from a
+                // summary it sits with its button.
+                <Box mb={dateOnly ? "3" : "5"}>
                   <Flex align="center" gap="1">
                     <Checkbox
                       label="Automatically publish"
