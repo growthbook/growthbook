@@ -278,6 +278,12 @@ export function envToggleField(env: string): string {
   return `${ENV_TOGGLE}${env}`;
 }
 
+const PREREQUISITE = "prerequisites.";
+
+export function prerequisiteField(featureId: string): string {
+  return `${PREREQUISITE}${featureId}`;
+}
+
 // Metadata is the General card's, as the changes title it.
 export function fieldName(field: string): string {
   return field === "metadata" ? "General" : humanizeField(field);
@@ -287,6 +293,9 @@ export function anchorFieldLabel(
   anchor: { type: "field"; field: string } | { type: "path"; path: string },
 ): string {
   if (anchor.type === "field") {
+    if (anchor.field.startsWith(PREREQUISITE)) {
+      return `${anchor.field.slice(PREREQUISITE.length)} prerequisite`;
+    }
     return anchor.field.startsWith(ENV_TOGGLE)
       ? `${anchor.field.slice(ENV_TOGGLE.length)} environment`
       : fieldName(anchor.field);

@@ -93,7 +93,13 @@ import {
   type RuleRow,
 } from "./ruleDiff";
 import { listDiff, orderChange, planRules, wordDiff } from "./changePlan";
-import { envToggleField, joinNames, keyPath, splitFeatureRef } from "./utils";
+import {
+  envToggleField,
+  joinNames,
+  keyPath,
+  prerequisiteField,
+  splitFeatureRef,
+} from "./utils";
 import { keyChanges, valueKeys, type KeyChange } from "./valueKeys";
 import styles from "./ChangeCards.module.scss";
 
@@ -2631,12 +2637,92 @@ function prerequisiteList(v: unknown): FeaturePrerequisite[] {
   );
 }
 
-function PrerequisiteSet({ value }: { value: unknown }) {
-  const list = prerequisiteList(value);
-  return list.length ? (
-    <ConditionDisplay prerequisites={list} />
-  ) : (
-    <EmptyValue />
+// Prerequisites one by one: those removed, those added, and those whose
+// condition changed.
+function PrerequisitesCard({
+  before,
+  after,
+  ctx,
+  versions,
+}: {
+  before: unknown;
+  after: unknown;
+  ctx: CardContext;
+  versions: { before: string; after: string };
+}) {
+  const was = prerequisiteList(before);
+  const now = prerequisiteList(after);
+  const ids = (l: FeaturePrerequisite[]) => new Set(l.map((p) => p.id));
+  const removed = was.filter((p) => !ids(now).has(p.id));
+  const added = now.filter((p) => !ids(was).has(p.id));
+  const changed = now.flatMap((p) => {
+    const prev = was.find((q) => q.id === p.id);
+    return prev && prev.condition !== p.condition ? [{ prev, next: p }] : [];
+  });
+  // Each its own row, with its own comments.
+  const spot = (id: string) => {
+    const field = prerequisiteField(id);
+    return {
+      target: `field:${field}`,
+      aside: (
+        <Bubble
+          ctx={ctx}
+          anchor={{ type: "field", field }}
+          on={`the ${id} prerequisite`}
+        />
+      ),
+    };
+  };
+  const rows: ReactNode[] = [
+    ...removed.map((p) => (
+      <Row key={`r:${p.id}`} label="Removed" {...spot(p.id)}>
+        <div className={styles.struck}>
+          <ConditionDisplay prerequisites={[p]} />
+        </div>
+      </Row>
+    )),
+    ...added.map((p) => (
+      <Row key={`a:${p.id}`} label="Added" {...spot(p.id)}>
+        <ConditionDisplay prerequisites={[p]} />
+      </Row>
+    )),
+    ...changed.map(({ prev, next }) => (
+      <BeforeAfter
+        key={`c:${next.id}`}
+        label="Changed"
+        {...spot(next.id)}
+        versions={versions}
+        before={<ConditionDisplay prerequisites={[prev]} />}
+        after={<ConditionDisplay prerequisites={[next]} />}
+      />
+    )),
+  ];
+  const n = (k: number) => `${k} prerequisite${k === 1 ? "" : "s"}`;
+  const onlyRemoved = !added.length && !changed.length;
+  const onlyAdded = !removed.length && !changed.length;
+  return (
+    <Card
+      head={
+        <>
+          <b>
+            {onlyRemoved
+              ? `Removes ${n(removed.length)}`
+              : onlyAdded
+                ? `Adds ${n(added.length)}`
+                : `${n(was.length)} → ${now.length}`}
+          </b>
+          {onlyRemoved ? (
+            <Tag tone="removed">Removed</Tag>
+          ) : onlyAdded ? (
+            <Tag tone="new">Added</Tag>
+          ) : (
+            <Tag tone="changed">Changed</Tag>
+          )}
+        </>
+      }
+    >
+      {rows}
+    </Card>
   );
 }
 
@@ -2918,16 +3004,9 @@ export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
         label="Prerequisites"
         anchor={{ type: "field", field: "prerequisites" }}
       >
-        <FieldCard
-          field="prerequisites"
-          title={countSummary(
-            prerequisiteList(prerequisites.before).length,
-            prerequisiteList(prerequisites.after).length,
-            "prerequisite",
-          )}
-          on="the prerequisites"
-          before={<PrerequisiteSet value={prerequisites.before} />}
-          after={<PrerequisiteSet value={prerequisites.after} />}
+        <PrerequisitesCard
+          before={prerequisites.before}
+          after={prerequisites.after}
           ctx={ctx}
           versions={versions}
         />
