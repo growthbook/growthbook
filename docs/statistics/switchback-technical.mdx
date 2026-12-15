@@ -295,6 +295,8 @@ At any given period a switchback places the entire network on a single variation
 
 Carryover between variations is strongest right after a switch, so the beginning (burn-in) and end (burn-out) of each period are excluded from scoring: a metric event contributes to a period's estimate only if its timestamp falls in the period's **active** window, a fraction $a$ of the period. The contrast $\Delta$ is therefore estimated from only the active fraction of each period. Dividing by $a$ rescales that active-window estimate back to a whole period.
 
+A compound metric uses that same window in place of its conversion window. For unit $i$ at period $t$, the outcome is $1$ only when every component has a matching event inside the active window, and that pass is attributed to $W_{it}$. Component events from a control period and a treatment period are separate observations and are not combined, so a unit that splits the components across arms has $Y_{it} = 0$ in both periods.
+
 ## Choosing the baseline variation
 
 The SQL that feeds the statistics engine computes a single estimator block with a **fixed** orientation: the first variation is always treated as control and the second as treatment, so it emits $\mu_C$, $\mu_T$, and $\Delta = \mu_T - \mu_C$ together with their joint covariance. That block is computed once and shared by every analysis of the snapshot. An analysis may, however, choose the second variation as its baseline, which requires the opposite contrast $\mu_C - \mu_T$ denominated by the second variation's mean. Rather than recompute the SQL per baseline, the engine reverses the stored block in place (the `reversed` method on the switchback statistics).
