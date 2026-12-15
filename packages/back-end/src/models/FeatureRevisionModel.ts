@@ -87,6 +87,7 @@ import {
 } from "back-end/src/util/featureContextualBanditSync";
 import {
   createWithVersionRetry,
+  isDuplicateKeyError,
   isDuplicateKeyErrorForIndex,
 } from "back-end/src/util/mongo.util";
 import { runValidateFeatureRevisionHooks } from "back-end/src/enterprise/sandbox/sandbox-eval";
@@ -1133,6 +1134,8 @@ export async function ensureLiveRevision(
       feature.dateCreated,
     );
   } catch (e) {
+    // Another read stored it first
+    if (isDuplicateKeyError(e)) return;
     logger.warn(
       { err: e, featureId: feature.id, orgId: feature.organization },
       "Could not store the live revision of a flag older than revisions",

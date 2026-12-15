@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import type { Request, Response } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
 import { ReqContextClass } from "back-end/src/services/context";
+import { getFeature } from "back-end/src/models/FeatureModel";
 import { getFeatureById } from "back-end/src/controllers/features";
 import { setupApp } from "../api.setup";
 
@@ -152,15 +153,27 @@ describe("a flag older than revisions", () => {
     expect(await storedVersions()).toEqual([1, 5]);
   });
 
+  const apiContext = () =>
+    new ReqContextClass({
+      org,
+      auditUser: { type: "api_key", apiKey: "key_admin" },
+      role: "admin",
+      req: { query: {}, headers: {}, body: {} } as unknown as Request,
+    });
+
+  it("stores one live revision when two reads find it missing at once", async () => {
+    const context = apiContext();
+    const read = await Promise.all([
+      getFeature(context, FLAG),
+      getFeature(context, FLAG),
+    ]);
+
+    expect(read.map((f) => f?.version)).toEqual([5, 5]);
+    expect(await storedVersions()).toEqual([5]);
+  });
+
   it("takes a write before its page was ever opened", async () => {
-    setReqContext(
-      new ReqContextClass({
-        org,
-        auditUser: { type: "api_key", apiKey: "key_admin" },
-        role: "admin",
-        req: { query: {}, headers: {}, body: {} } as unknown as Request,
-      }),
-    );
+    setReqContext(apiContext());
 
     const res = await request(app)
       .post(`/api/v1/features/${FLAG}/toggle`)
