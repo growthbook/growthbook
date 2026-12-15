@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       branch:
-        description: "The git branch name to build and deploy to Docker"
+        description: "Branch to build and push as growthbook/growthbook:branch-<name>. Keep 'Use workflow from' on main."
         required: true
         type: string
 # Read-only by default; a job that needs more asks for it.
@@ -16,17 +16,31 @@ jobs:
   docker:
     runs-on: ubuntu-latest
     if: ${{ github.repository == 'growthbook/growthbook' }}
+    # docker-publish only admits main and release tags: run this workflow from main and name the branch in the input.
+    # The job holds the Docker Hub push token, so the branch is build input only. No action or script from it runs here.
+    environment: docker-publish
     permissions:
       contents: read
       id-token: write
     steps:
-      - name: Checkout code
+      # Local actions come from the ref this workflow runs on, not from the branch being built.
+      - name: Checkout workflow actions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
+
+      - name: Checkout branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.branch }}
+          path: src
+          persist-credentials: false
 
       - name: Checkout agent skills
         uses: ./.github/actions/checkout-agent-skills
+        with:
+          path: src
 
       - name: Login to Docker Hub
         uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
@@ -48,19 +62,24 @@ jobs:
 
       - name: Prepare build metadata
         id: metadata
+        working-directory: src
+        env:
+          BRANCH: ${{ inputs.branch }}
         run: |
-          # Store current git hash and date in files
-          mkdir -p buildinfo
+          # Store current git hash and date in files, in a directory this step creates rather than one the branch supplies
+          rm -rf buildinfo
+          mkdir buildinfo
           echo $(git rev-parse HEAD) > buildinfo/SHA
           printf '%(%Y-%m-%dT%H:%M:%SZ)T' > buildinfo/DATE
-          # Clean up branch name (replace slash with underscore) and store in output
-          echo "tag=${{ inputs.branch }}" | sed 's#/#_#g' > $GITHUB_OUTPUT
+          # Docker tags allow only these characters, so a slash (or anything else) becomes an underscore
+          echo "tag=${BRANCH//[^A-Za-z0-9_.-]/_}" >> "$GITHUB_OUTPUT"
 
       - name: Build, tag, and push image to Docker Hub
         uses: depot/build-push-action@98e78adca7817480b8185f474a400b451d74e287 # v1.18.0
         with:
           push: true
-          context: .
+          context: src
+          file: src/Dockerfile
           project: vmp2ssvj9r
           tags: |
             growthbook/growthbook:branch-${{ steps.metadata.outputs.tag }}

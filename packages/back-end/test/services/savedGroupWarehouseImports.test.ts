@@ -4,6 +4,7 @@ import { ReqContextClass } from "back-end/src/services/context";
 import { waitForIndexes } from "back-end/src/models/BaseModel";
 import { getCollection } from "back-end/src/util/mongo.util";
 import { deleteFile } from "back-end/src/services/files";
+import { encryptParams } from "back-end/src/services/datasource";
 import {
   expireDeadImportsAndCount,
   getWarehouseImport,
@@ -18,6 +19,11 @@ import {
 jest.mock("back-end/src/services/files", () => ({
   deleteFile: jest.fn(async () => undefined),
 }));
+// Remote groups need S3 or Google Cloud Storage; tests otherwise run with local
+jest.mock("back-end/src/util/secrets", () => ({
+  ...jest.requireActual("back-end/src/util/secrets"),
+  UPLOAD_METHOD: "s3",
+}));
 
 let mongo: MongoMemoryServer;
 const makeContext = () =>
@@ -28,18 +34,28 @@ const makeContext = () =>
       ownerEmail: "admin@example.com",
       url: "",
       dateCreated: new Date(),
+      // Remote groups need an Enterprise plan
+      enterprise: true,
       members: [{ id: "u_1", role: "admin" }],
+      settings: {
+        attributeSchema: [{ property: "user_id", datatype: "string" }],
+      },
     },
     user: { id: "u_1", email: "admin@example.com" },
     auditUser: { id: "u_1", email: "admin@example.com", name: "Admin" },
   });
 const stagingKey = "org_1/remote-saved-groups/grp_1/staging/abc.csv";
 
+// An enterprise org gets the Enterprise plan on Cloud
+const isCloud = process.env.IS_CLOUD;
 beforeAll(async () => {
+  process.env.IS_CLOUD = "true";
   mongo = await MongoMemoryServer.create();
   await mongoose.connect(mongo.getUri());
 }, 30000);
 afterAll(async () => {
+  if (isCloud === undefined) delete process.env.IS_CLOUD;
+  else process.env.IS_CLOUD = isCloud;
   await waitForIndexes();
   await mongoose.disconnect();
   await mongo?.stop();
@@ -65,7 +81,9 @@ beforeEach(async () => {
     owner: "u_1",
     datasource: "ds_1",
     userIdTypes: ["user_id"],
-    steps: [],
+    steps: [
+      { source: { type: "factTable", factTableId: "ft_1" }, rowFilters: [] },
+    ],
     dateCreated: now,
     dateUpdated: now,
   });
@@ -77,6 +95,7 @@ afterEach(async () => {
       "populations",
       "savedgroupwarehouseimports",
       "savedgroupuploads",
+      "datasources",
       "organizations",
     ].map((name) => getCollection(name).deleteMany({})),
   );
@@ -231,8 +250,7 @@ describe("runWarehouseImport", () => {
     });
     expect(record).toMatchObject({
       status: "error",
-      error:
-        "The warehouse import stopped before it finished. Start a new one.",
+      error: "The warehouse import stopped before it finished.",
       runStarted: null,
     });
     expect(deleteFile).toHaveBeenCalledWith(
@@ -294,6 +312,36 @@ describe("startWarehouseImport", () => {
         dateRange: { predefined: "last30Days" },
       }),
     ).rejects.toThrow("Only members of this organization");
+    expect(
+      await getCollection("savedgroupwarehouseimports").countDocuments(),
+    ).toBe(0);
+  });
+
+  it("refuses a unit that isn't linked to the group's attribute", async () => {
+    const now = new Date();
+    // user_id is an identifier type here, but no attribute is linked to it
+    await getCollection("datasources").insertOne({
+      id: "ds_1",
+      organization: "org_1",
+      name: "Warehouse",
+      type: "postgres",
+      params: encryptParams({}),
+      projects: [],
+      settings: { userIdTypes: [{ userIdType: "user_id", attributes: [] }] },
+      dateCreated: now,
+      dateUpdated: now,
+    });
+
+    await expect(
+      startWarehouseImport(makeContext(), "grp_1", {
+        type: "population",
+        populationId: "pop_1",
+        unit: "user_id",
+        dateRange: { predefined: "last30Days" },
+      }),
+    ).rejects.toThrow(
+      'The identifier type "user_id" isn\'t linked to the "user_id" attribute on this Data Source.',
+    );
     expect(
       await getCollection("savedgroupwarehouseimports").countDocuments(),
     ).toBe(0);

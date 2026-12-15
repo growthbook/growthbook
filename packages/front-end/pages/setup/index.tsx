@@ -18,20 +18,17 @@ import { useAuth } from "@/services/auth";
 import VerifyConnectionPage from "@/components/InitialSetup/VerifyConnectionPage";
 import PageHead from "@/components/Layout/PageHead";
 import SetupCompletedPage from "@/components/InitialSetup/SetupCompletedPage";
-import {
-  getConnectionLanguageFilter,
-  LanguageFilter,
-  languageMapping,
-} from "@/components/Features/SDKConnections/SDKLanguageLogo";
+import { languageMapping } from "@/components/Features/SDKConnections/SDKLanguageLogo";
 import { useEnvironments } from "@/services/features";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import useSDKConnections from "@/hooks/useSDKConnections";
-import SDKLanguageSelector from "@/components/Features/SDKConnections/SDKLanguageSelector";
 import SetupAbandonedPage from "@/components/InitialSetup/SetupAbandonedPage";
 import Callout from "@/ui/Callout";
 import Button from "@/ui/Button";
 import ErrorDisplay from "@/ui/ErrorDisplay";
+import { typeLanguageGroups } from "@/components/SyntaxHighlighting/Snippets/CodeImplementation";
+import SDKLanguageGrid from "@/components/Features/SDKConnections/SDKLanguageGrid";
 
 export type SdkFormValues = {
   languages: SDKLanguage[];
@@ -76,9 +73,6 @@ export default function SetupFlow() {
   const { organization, refreshOrganization } = useUser();
   const { datasources, mutateDefinitions, project } = useDefinitions();
   const environments = useEnvironments();
-  const [languageFilter, setLanguageFilter] = useState<LanguageFilter>(
-    getConnectionLanguageFilter([]),
-  );
 
   const sdkConnectionForm = useForm<SdkFormValues>({
     defaultValues: {
@@ -222,17 +216,14 @@ export default function SetupFlow() {
         {step === 0 ? (
           <div style={{ padding: "0px 49px" }}>
             <h2>Select your SDK Language</h2>
-            <SDKLanguageSelector
-              value={[sdkConnectionForm.watch("languages")[0]]}
-              setValue={([language]) => {
+            <SDKLanguageGrid
+              value={sdkConnectionForm.watch("languages")[0]}
+              setValue={(language) => {
                 const version = getLatestSDKVersion(language);
                 sdkConnectionForm.setValue("sdkVersion", version);
                 sdkConnectionForm.setValue("languages", [language]);
               }}
-              multiple={false}
-              includeOther={false}
-              languageFilter={languageFilter}
-              setLanguageFilter={setLanguageFilter}
+              groups={typeLanguageGroups()}
             />
           </div>
         ) : step === 1 ? (

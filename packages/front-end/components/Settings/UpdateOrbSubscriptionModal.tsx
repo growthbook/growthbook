@@ -12,7 +12,9 @@ import { SubscriptionInfo } from "shared/enterprise";
 import { useStripeContext } from "@/hooks/useStripeContext";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { StopSubmit } from "@/ui/Modal/StopSubmit";
+import LoadingSpinner from "@/components/LoadingSpinner";
 import Field from "@/components/Forms/Field";
 import SelectField from "@/components/Forms/SelectField";
 import Tooltip from "@/components/Tooltip/Tooltip";
@@ -127,105 +129,89 @@ export default function UpdateOrbSubscriptionModal({
   }, [apiCall, organization.name, email, form, subscription]);
 
   const handleSubmit = async () => {
-    if (!stripe || !elements || !clientSecret) return;
+    if (!stripe || !elements || !clientSecret) throw new StopSubmit();
 
-    setLoading(true);
-    try {
-      // Validate inputs
-      const { error: submitError } = await elements.submit();
-      if (submitError) {
-        throw new Error(
-          submitError.message || "Unable to validate address inputs",
-        );
-      }
-
-      // A billing address is required: sales tax and VAT are worked out from it
-      const addressElement = elements.getElement("address");
-      if (!addressElement) {
-        throw new Error(
-          "The billing address form didn't load. Refresh the page and try again.",
-        );
-      }
-      const { complete, value } = await addressElement.getValue();
-      if (!complete || !value) {
-        throw new Error("Please enter your full billing address.");
-      }
-      form.setValue("address", value.address);
-      form.setValue("name", value.name);
-
-      // Submit all customer data to our backend to update the subscription
-      await apiCall("/subscription/update-customer-data", {
-        method: "POST",
-        body: JSON.stringify({
-          name: form.watch("name"),
-          email: form.watch("email"),
-          address: form.watch("address"),
-          taxConfig: {
-            type: form.watch("taxIdType"),
-            value: form.watch("taxIdValue"),
-          },
-        }),
-      });
-
-      // Hide the missing billing address banner without refetching: another
-      // server may still hold the old answer for a few minutes
-      await mutate(
-        `${orgId}::${BILLING_ADDRESS_STATUS_PATH}`,
-        { needsBillingAddress: false },
-        { revalidate: false },
+    // Validate inputs
+    const { error: submitError } = await elements.submit();
+    if (submitError) {
+      throw new Error(
+        submitError.message || "Unable to validate address inputs",
       );
-
-      setLoading(false);
-      close();
-    } catch (e) {
-      setLoading(false);
-      throw new Error(e.message);
     }
+
+    // A billing address is required: sales tax and VAT are worked out from it
+    const addressElement = elements.getElement("address");
+    if (!addressElement) {
+      throw new Error(
+        "The billing address form didn't load. Refresh the page and try again.",
+      );
+    }
+    const { complete, value } = await addressElement.getValue();
+    if (!complete || !value) {
+      throw new Error("Please enter your full billing address.");
+    }
+    form.setValue("address", value.address);
+    form.setValue("name", value.name);
+
+    // Submit all customer data to our backend to update the subscription
+    await apiCall("/subscription/update-customer-data", {
+      method: "POST",
+      body: JSON.stringify({
+        name: form.watch("name"),
+        email: form.watch("email"),
+        address: form.watch("address"),
+        taxConfig: {
+          type: form.watch("taxIdType"),
+          value: form.watch("taxIdValue"),
+        },
+      }),
+    });
+
+    // Hide the missing billing address banner without refetching: another
+    // server may still hold the old answer for a few minutes
+    await mutate(
+      `${orgId}::${BILLING_ADDRESS_STATUS_PATH}`,
+      { needsBillingAddress: false },
+      { revalidate: false },
+    );
   };
 
+  const flush = { marginBottom: 0 };
+
   return (
-    <Modal
+    <ModalStandard
       trackingEventModalType="update-orb-subscription"
       open={true}
       close={close}
       size="lg"
       cta="Update Details"
-      header={null}
+      header="Update Invoice Details"
       submit={handleSubmit}
-      showHeaderCloseButton={false}
-      loading={loading}
-      autoCloseOnSubmit={false}
+      ctaEnabled={!loading}
     >
-      <div className="container-fluid dashboard p-3 ">
-        <h3
-          className="mb-1"
-          style={{ color: "var(--color-text-high)", fontSize: "20px" }}
-        >
-          Update Invoice Details
-        </h3>
-        {customerDataError ? (
-          <div className="my-4">
-            <Callout status="error">{customerDataError}</Callout>
-          </div>
-        ) : (
-          <>
-            <div className="py-4">
+      {loading ? (
+        <LoadingSpinner />
+      ) : customerDataError ? (
+        <Callout status="error">{customerDataError}</Callout>
+      ) : (
+        <Flex direction="column" gap="6">
+          <Flex direction="column" gap="4">
+            <Box>
               <label>Billing Email</label>
               <Text as="p" mb="2">
                 Monthly invoices will be sent to this address
               </Text>
               <Field
-                size="legacy"
                 type="email"
                 required={true}
                 {...form.register("email")}
                 defaultValue={form.watch("email")}
+                containerStyle={flush}
               />
-            </div>
-            <Flex align="center" width="100%" gap="4">
-              <Box style={{ width: "50%" }}>
+            </Box>
+            <Flex gap="4" wrap="wrap">
+              <Box flexGrow="1" flexBasis="200px">
                 <SelectField
-                  size="legacy"
                   label="Tax ID type"
                   placeholder="(optional)"
                   options={taxIdTypeOptions}
@@ -234,11 +220,11 @@ export default function UpdateOrbSubscriptionModal({
                     form.setValue("taxIdType", value as TaxIdType);
                   }}
                   isClearable={true}
+                  containerStyle={flush}
                 />
               </Box>
-              <Box style={{ width: "50%" }}>
+              <Box flexGrow="1" flexBasis="200px">
                 <Field
-                  size="legacy"
                   type="text"
                   placeholder="(optional)"
                   {...form.register("taxIdValue")}
@@ -250,11 +236,13 @@ export default function UpdateOrbSubscriptionModal({
                       </Tooltip>
                     </span>
                   }
+                  containerStyle={flush}
                 />
               </Box>
             </Flex>
-            <hr />
-            <Box mb="3">
+          </Flex>
+          <Flex direction="column" gap="4">
+            <Box>
               <Heading as="h4" size="sm" mb="1">
                 Billing Address
               </Heading>
@@ -265,7 +253,6 @@ export default function UpdateOrbSubscriptionModal({
             </Box>
             {customerDataLoaded && (
               <AddressElement
-                className="pb-2"
                 options={{
                   mode: "billing",
                   fields: {
@@ -288,9 +275,9 @@ export default function UpdateOrbSubscriptionModal({
                 }}
               />
             )}
-          </>
-        )}
-      </div>
-    </Modal>
+          </Flex>
+        </Flex>
+      )}
+    </ModalStandard>
   );
 }

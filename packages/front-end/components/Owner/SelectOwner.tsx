@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { CSSProperties, useMemo } from "react";
 import Owner from "@/components/Avatar/Owner";
 import SelectField from "@/components/Forms/SelectField";
 import { useUser } from "@/services/UserContext";
@@ -8,6 +8,7 @@ interface Props {
   onChange: (v: string) => void;
   placeholder?: string;
   disabled?: boolean;
+  containerStyle?: CSSProperties;
 }
 
 export default function SelectOwner({
@@ -15,6 +16,7 @@ export default function SelectOwner({
   onChange,
   placeholder = "",
   disabled = false,
+  containerStyle,
 }: Props) {
   const { users } = useUser();
 
@@ -46,6 +48,7 @@ export default function SelectOwner({
       options={options}
       value={value}
       disabled={disabled}
+      containerStyle={containerStyle}
       placeholder={placeholder}
       onChange={onChange}
       formatOptionLabel={(option) => (

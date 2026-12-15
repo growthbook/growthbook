@@ -88,7 +88,13 @@ export default function RuleCard({
 }: Props) {
   // Its values' copy and fullscreen buttons show while it's hovered.
   return (
-    <Card className={clsx(cornerStyles.hoverActions, styles.card)}>
+    <Card
+      className={clsx(
+        cornerStyles.hoverActions,
+        styles.card,
+        index === undefined && styles.noIndex,
+      )}
+    >
       <div className={clsx(styles.sideBar, styles[sideColor])} />
       <Box px="2" pt="2" pb="4">
         <Flex align="start" gap="2" mb="2">
@@ -98,7 +104,10 @@ export default function RuleCard({
               className={clsx(cornerStyles.actions, styles.handle)}
             >
               {dragHandleProps ? (
-                <Tooltip content="Drag and drop to re-order rules">
+                <Tooltip
+                  content="Drag and drop to re-order rules"
+                  touchReveal={false}
+                >
                   <div {...dragHandleProps} className={styles.grab}>
                     <PiDotsSixVertical size={16} />
                   </div>

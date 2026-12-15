@@ -1424,6 +1424,7 @@ export async function postExperiments(
     holdoutId: holdoutId || undefined,
     customMetricSlices: data.customMetricSlices,
     precomputedUnitDimensionIds: data.precomputedUnitDimensionIds,
+    overridePrecomputedUnitDimensions: data.overridePrecomputedUnitDimensions,
   };
 
   // When duplicating an experiment, always remove seed from phases so
@@ -2218,6 +2219,7 @@ export async function deleteExperimentPhase(
     });
 
     await updateSnapshotsOnPhaseDelete(context, id, phaseIndex);
+    await context.models.dimensionFindings.updateOnPhaseDelete(id, phaseIndex);
 
     await context.models.incrementalRefresh.deleteByExperimentIdAndPhase(
       id,
