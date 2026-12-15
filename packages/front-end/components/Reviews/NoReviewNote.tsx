@@ -1,5 +1,5 @@
 import { Flex } from "@radix-ui/themes";
-import { PiCheckCircleFill, PiInfo } from "react-icons/pi";
+import { PiCheckBold, PiInfo } from "react-icons/pi";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 
@@ -16,20 +16,27 @@ function Why({ why }: { why: string }) {
   );
 }
 
-// Leading a publish card: where it stands before anything's done.
+// Leading a publish card: where it stands before anything's done, its icon
+// as the checklist's are.
 export function NoReviewStatus() {
   return (
-    <Flex align="center" gap="2">
-      <span
+    <Flex align="center" gap="3">
+      <Flex
+        align="center"
+        justify="center"
+        flexShrink="0"
         style={{
-          display: "inline-flex",
-          color: "var(--green-10)",
+          width: 28,
+          height: 28,
+          borderRadius: "50%",
+          background: "var(--green-a3)",
+          color: "var(--green-11)",
           fontSize: 18,
         }}
       >
-        <PiCheckCircleFill />
-      </span>
-      <Text size="md" weight="medium" color="text-high">
+        <PiCheckBold />
+      </Flex>
+      <Text size="md" weight="semibold" color="text-high">
         No review needed
       </Text>
       <Why why={WHY} />

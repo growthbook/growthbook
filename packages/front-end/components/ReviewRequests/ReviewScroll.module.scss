@@ -453,6 +453,11 @@ button.decisionBox {
   padding: var(--space-4);
 }
 
+// No wider than its buttons need to be.
+.publishCard {
+  max-width: 450px;
+}
+
 // Spans the card's padding, ruled off like a change card's header. It
 // overlaps the first row by its border so that row's own rule is covered.
 .cardHead {
