@@ -268,6 +268,7 @@ function Root({
           isTall && styles.tall,
           size === "fill" && styles.fill,
         )}
+        data-covers-help-launcher={size === "fill" ? "" : undefined}
         size={getRadixSize(size)}
         width={size === "max" ? "95vw" : undefined}
         maxWidth={getMaxWidth(size)}
