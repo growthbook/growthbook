@@ -171,6 +171,20 @@ describe("metric explorations with an experiment exposure population", () => {
     });
   });
 
+  // Some warehouses run a CTE again for each reference to it, so each extra
+  // reference to the result is another scan of the Fact Table.
+  it("reads the result no more often as running totals are added", () => {
+    const resultReads = (metrics: FactMetricInterface[]) => {
+      const { sql } = generate(
+        explore({ metrics, population: experimentUsers }),
+      );
+      return sql.match(/\b_result\b/g)?.length;
+    };
+    expect(resultReads([purchasers, revenue, loggedIn])).toBe(
+      resultReads([purchasers]),
+    );
+  });
+
   it("leaves out members exposed after the date range in its last bucket", () => {
     const result = run(
       explore({

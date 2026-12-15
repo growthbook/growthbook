@@ -2511,69 +2511,108 @@ function generateExposurePopulationColumns(
     getDateGranularity(dateDimension.dateGranularity, dateRange),
   );
 
-  // Each column is a running total of per-bucket increments.
-  const columns: { name: string; column: string; incrementsSql: string }[] = [
-    {
-      name: "_population_count",
-      column: countColumn,
-      incrementsSql: `
-    SELECT ${bucketExpr} AS bucket, COUNT(*) AS increment
-    FROM ${POPULATION_MEMBERS_CTE}
-    WHERE ${firstExposure} <= ${dialect.toTimestamp(dateRange.endDate)}
-    GROUP BY ${bucketExpr}`,
-    },
+  // Each total is a running sum of per-bucket increments. Every source of
+  // increments is one branch of a union with a column per total, so the result
+  // is read once however many totals there are: some warehouses run a CTE
+  // again for each reference to it.
+  const memberCount = "members";
+  const totals: { increment: string; column: string }[] = [
+    { increment: memberCount, column: countColumn },
     ...cumulativeSeries.map((series) => ({
-      name: `_population_${series.alias}`,
+      increment: `${series.alias}_increment`,
       column: `${series.alias}_population_numerator`,
-      incrementsSql:
-        series.kind === "members"
-          ? `
-    SELECT f.bucket AS bucket, COUNT(*) AS increment
-    FROM (
-      SELECT ${series.unitColumn}, MIN(${bucketAlias}) AS bucket
-      FROM ${series.unitCTE}
-      WHERE ${series.alias} IS NOT NULL
-      GROUP BY ${series.unitColumn}
-    ) f
-    GROUP BY f.bucket`
-          : `
-    SELECT ${bucketAlias} AS bucket, ${getValueColumn(series.alias)} AS increment
-    FROM ${resultCTE.name}`,
     })),
   ];
+  const sumSeries = new Map(
+    cumulativeSeries
+      .filter((series) => series.kind === "sum")
+      .map((series) => [`${series.alias}_increment`, series]),
+  );
+  const branch = (
+    bucket: string,
+    increments: Record<string, string>,
+    from: string,
+  ) => `
+      SELECT ${bucket} AS bucket, ${totals
+        .map(
+          ({ increment }) => `${increments[increment] ?? "0"} AS ${increment}`,
+        )
+        .join(", ")}
+      ${from}`;
 
-  const ctes: CTE[] = [];
-  const selects: string[] = ["r.*"];
-  const joins: string[] = [];
-  columns.forEach(({ name, column, incrementsSql }, i) => {
-    const incrementsCTE: CTE = { name: `${name}_new`, sql: incrementsSql };
-    // Both sides have at most one row per date bucket, so the cross join is
-    // small.
-    const totalCTE: CTE = {
-      name,
-      sql: `
-    SELECT r.${bucketAlias} AS bucket, SUM(n.increment) AS total
-    FROM ${resultCTE.name} r
-    CROSS JOIN ${incrementsCTE.name} n
-    WHERE ${dialect.castUserDateCol("n.bucket")} <= ${dialect.castUserDateCol(`r.${bucketAlias}`)}
-    GROUP BY r.${bucketAlias}
+  const branches = [
+    // Every bucket of the result, so one with nothing new still carries the
+    // totals forward.
+    branch(
+      bucketAlias,
+      Object.fromEntries(
+        [...sumSeries].map(([increment, series]) => [
+          increment,
+          `COALESCE(${getValueColumn(series.alias)}, 0)`,
+        ]),
+      ),
+      `FROM ${resultCTE.name}`,
+    ),
+    // Includes buckets before the result's first, whose members still count.
+    branch(
+      bucketExpr,
+      { [memberCount]: "COUNT(*)" },
+      `FROM ${POPULATION_MEMBERS_CTE}
+      WHERE ${firstExposure} <= ${dialect.toTimestamp(dateRange.endDate)}
+      GROUP BY ${bucketExpr}`,
+    ),
+    ...cumulativeSeries
+      .filter((series) => series.kind === "members")
+      .map((series) =>
+        branch(
+          "f.bucket",
+          { [`${series.alias}_increment`]: "COUNT(*)" },
+          `FROM (
+        SELECT ${series.unitColumn}, MIN(${bucketAlias}) AS bucket
+        FROM ${series.unitCTE}
+        WHERE ${series.alias} IS NOT NULL
+        GROUP BY ${series.unitColumn}
+      ) f
+      GROUP BY f.bucket`,
+        ),
+      ),
+  ];
+
+  const incrementsCTE: CTE = {
+    name: "_population_increments",
+    sql: `
+    SELECT bucket, ${totals
+      .map(({ increment }) => `SUM(${increment}) AS ${increment}`)
+      .join(", ")}
+    FROM (${branches.join("\n      UNION ALL")}
+    ) i
+    GROUP BY bucket
   `,
-    };
-    ctes.push(incrementsCTE, totalCTE);
-    selects.push(
-      `${dialect.castToFloat(`COALESCE(c${i}.total, 0)`)} AS ${column}`,
-    );
-    joins.push(
-      `LEFT JOIN ${totalCTE.name} c${i} ON (c${i}.bucket = r.${bucketAlias})`,
-    );
-  });
+  };
+  const totalsCTE: CTE = {
+    name: "_population_totals",
+    sql: `
+    SELECT bucket, ${totals
+      .map(
+        ({ increment }) =>
+          `SUM(${increment}) OVER (ORDER BY bucket ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS ${increment}`,
+      )
+      .join(", ")}
+    FROM ${incrementsCTE.name}
+  `,
+  };
 
   return {
-    ctes,
+    ctes: [incrementsCTE, totalsCTE],
     finalSelect: `
-  SELECT ${selects.join(", ")}
+  SELECT r.*, ${totals
+    .map(
+      ({ increment, column }) =>
+        `${dialect.castToFloat(`COALESCE(c.${increment}, 0)`)} AS ${column}`,
+    )
+    .join(", ")}
   FROM ${resultCTE.name} r
-  ${joins.join("\n  ")}`,
+  LEFT JOIN ${totalsCTE.name} c ON (c.bucket = r.${bucketAlias})`,
   };
 }
 
