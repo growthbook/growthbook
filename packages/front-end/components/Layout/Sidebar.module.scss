@@ -308,6 +308,11 @@
   }
 }
 
+// A click here only closes the open menu, as a click outside it does.
+.sidebar:has(.menuOpen) .sections > * {
+  pointer-events: none;
+}
+
 .sections.fadeBottom {
   --sidebar-fade-bottom: 0;
 }
