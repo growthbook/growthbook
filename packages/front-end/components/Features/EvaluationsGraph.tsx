@@ -414,7 +414,7 @@ export default function EvaluationsGraph() {
                       </Flex>
                     </button>
                   );
-                  if (!s.json && !s.detail && !s.grouped) {
+                  if (!s.json && !s.detail && !s.grouped && !s.values) {
                     return <Fragment key={s.value}>{legendItem}</Fragment>;
                   }
                   return (

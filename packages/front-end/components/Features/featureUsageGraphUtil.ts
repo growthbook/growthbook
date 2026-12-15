@@ -37,6 +37,8 @@ export const COLLAPSED_SERIES = 4;
 // An internal key, so a real value can't collide with the grouped series
 export const OTHER = FEATURE_USAGE_OTHER_VALUE;
 const OTHER_LABEL = "Other values";
+/** Values listed in a rule's or source's hover card before the rest combine */
+const MAX_LISTED_VALUES = 5;
 
 // The feature page's usage colors, as the old usage graph used them
 const VALUE_COLORS = FEATURE_USAGE_COLORS.categorical;
@@ -241,6 +243,29 @@ export function getSeries(
     ...ranked.filter((k) => !shown.includes(k)),
     ...(totals.has(OTHER) ? [OTHER] : []),
   ].map((k) => ({ key: k, label: memberLabel(k), total: totals.get(k) ?? 0 }));
+  // By rule or by source, the values each series served, most evaluated
+  // first. JSON values are too long to list, so those show the top value.
+  const valuesFor = (key: string) => {
+    if (breakdown === "value" || isJson || key === OTHER) return null;
+    const tally = new Map<string, number>();
+    keyed.forEach(({ key: k, row, evaluations }) => {
+      if (k === key) {
+        tally.set(row.value, (tally.get(row.value) ?? 0) + evaluations);
+      }
+    });
+    const sorted = [...tally.entries()].sort((a, b) => b[1] - a[1]);
+    const listed = sorted.slice(0, MAX_LISTED_VALUES).map(([v, total]) => ({
+      key: v,
+      label: v === OTHER ? OTHER_LABEL : formatValue(v, valueType),
+      total,
+    }));
+    const rest = sorted
+      .slice(MAX_LISTED_VALUES)
+      .reduce((sum, [, n]) => sum + n, 0);
+    return rest
+      ? [...listed, { key: OTHER, label: OTHER_LABEL, total: rest }]
+      : listed;
+  };
   const jsonFor = (key: string): SeriesJson | null => {
     if (!isJson || key === OTHER) return null;
     const value = breakdown === "value" ? key : valueOf(key);
@@ -268,6 +293,8 @@ export function getSeries(
       json: jsonFor(key),
       /** For Other, the series it groups */
       grouped: key === OTHER ? grouped : null,
+      /** By rule or by source, the values served, for its hover card */
+      values: valuesFor(key),
       // ECharts draws on canvas, which can't read CSS variables
       color:
         colors?.get(key) ??
