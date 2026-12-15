@@ -100,9 +100,8 @@ export class SavedGroupWarehouseImportModel extends BaseClass {
   }
 
   /**
-   * Starts running a queued import: sets runStarted and a fresh heartbeat, so
-   * from now on it is dead after WAREHOUSE_IMPORT_STALE_MS. Returns it, or null
-   * if it isn't queued, because another job started it or it has ended.
+   * Claims a queued import for this job and starts its heartbeat. Returns
+   * null if another job already claimed it or it has ended.
    */
   public claimQueued(id: string) {
     return this.updateWithCas(id, ["status", "runStarted"], (existing) =>
