@@ -416,7 +416,7 @@ export default function ResultsTable({
     if (isControlled) {
       return;
     }
-    setInternalVisibleTimeSeriesRowIds([]);
+    setInternalVisibleTimeSeriesRowIds((ids) => (ids.length ? [] : ids));
   }, [tableRowAxis, isControlled]);
 
   function onResize() {

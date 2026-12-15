@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react";
 import React from "react";
 import { vi } from "vitest";
+import { DrilldownTooltip } from "@/components/Experiment/DrilldownTooltip";
 import {
   HoverTooltipProvider,
   useHoverTooltipContext,
@@ -293,6 +294,36 @@ describe("useHoverTooltip - cursor mode", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("shows and dismisses the drilldown hint without rendering the table again", async () => {
+    const renderTable = vi.fn(
+      (handlers: React.HTMLAttributes<HTMLDivElement>) => (
+        <div {...handlers}>Results</div>
+      ),
+    );
+    render(<DrilldownTooltip enabled>{renderTable}</DrilldownTooltip>, {
+      wrapper,
+    });
+    const row = screen.getByText("Results");
+    const hint = /open the Metric Drilldown/;
+
+    fireEvent.mouseMove(row, { clientX: 10 });
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    fireEvent.mouseMove(row, { clientX: 20 });
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(screen.queryByText(hint)).toBeNull();
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(screen.getByText(hint)).toBeInTheDocument();
+    fireEvent.mouseLeave(row);
+    expect(screen.queryByText(hint)).toBeNull();
+    expect(renderTable).toHaveBeenCalledTimes(1);
   });
 
   it("should reset timer on mouse movement", () => {
