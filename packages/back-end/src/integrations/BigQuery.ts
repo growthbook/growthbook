@@ -226,9 +226,7 @@ export default class BigQuery extends SqlIntegration {
     const job = await this.createQueryJob(sql, queryMetadata);
     // Registered so a cancel can stop the job while it runs.
     await this.registerJob(job, setExternalId);
-    // One page of the job's stored result per request. The first request
-    // waits for the job to finish, so a caller stopping early only stops
-    // paging; the job itself has already completed.
+    // A caller stopping early only stops paging: the job is done by page one.
     let next: QueryResultsOptions | null = { autoPaginate: false };
     while (next) {
       const [rows, nextQuery]: QueryRowsResponse =

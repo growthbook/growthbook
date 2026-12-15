@@ -124,9 +124,7 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     ];
   }
 
-  // Fails the import once it has run past MAX_WAREHOUSE_IMPORT_RUN_MS, since
-  // no request may be polling it to do so, then renews its heartbeat. False
-  // once the import is no longer running.
+  // Nothing else may be polling to expire it, so the run checks itself.
   private async renewIfWithinLimit(): Promise<boolean> {
     const imports = this.context.models.savedGroupWarehouseImports;
     const expired = await imports.expireIfStale(this.model.id);
@@ -171,9 +169,7 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
       "text/csv",
       streamMembersCsv(rowChunks, params.attributeKey, written, memberCap),
     );
-    // A request can fail an import that runs past its limit while this query
-    // still runs, and that deletes the staged file before this writes it.
-    // Nothing else would delete it after this point, so the run does.
+    // An expiry during the query deleted the file before this wrote it.
     if (!(await this.renewIfWithinLimit())) {
       await deleteStagedFile(this.model.stagingKey);
       throw new Error("The warehouse import stopped before it finished.");
@@ -193,9 +189,13 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     if (!rows?.length) {
       throw new Error("Warehouse import query result not found");
     }
-    // Moves the heartbeat forward before the copy. A rejected update means
-    // this import was already marked failed, so the copy must not start.
-    if (!(await this.renewIfWithinLimit())) {
+    // Once claimed, the one-hour limit can't fail an import mid-publish.
+    const claimed =
+      await this.context.models.savedGroupWarehouseImports.claimPublish(
+        this.model.id,
+      );
+    if (claimed?.status !== "running") {
+      if (claimed) logImportEnded(this.context, claimed, "expired");
       await deleteStagedFile(this.model.stagingKey);
       throw new Error("The warehouse import stopped before it finished.");
     }

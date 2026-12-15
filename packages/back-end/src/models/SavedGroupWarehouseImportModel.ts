@@ -21,6 +21,41 @@ export const QUEUED_WAREHOUSE_IMPORT_STALE_MS = 60 * 60 * 1000; // 1 hour
 // so a running import is given up on after this long whatever its heartbeat.
 export const MAX_WAREHOUSE_IMPORT_RUN_MS = 60 * 60 * 1000; // 1 hour
 
+// runStarted too: a queued import that starts running gets the shorter limit.
+const EXPIRY_GUARD_FIELDS: (keyof SavedGroupWarehouseImportInterface)[] = [
+  "status",
+  "heartbeat",
+  "runStarted",
+  "publishStarted",
+];
+
+function expiryUpdate(
+  existing: SavedGroupWarehouseImportInterface,
+): UpdateProps<SavedGroupWarehouseImportInterface> | null {
+  const staleAfterMs = existing.runStarted
+    ? WAREHOUSE_IMPORT_STALE_MS
+    : QUEUED_WAREHOUSE_IMPORT_STALE_MS;
+  // A dead run first, so one that died early isn't told it ran too long.
+  if (existing.heartbeat.getTime() < Date.now() - staleAfterMs) {
+    return {
+      status: "error",
+      error: "The warehouse import stopped before it finished.",
+    };
+  }
+  if (
+    !existing.publishStarted &&
+    existing.runStarted &&
+    existing.runStarted.getTime() < Date.now() - MAX_WAREHOUSE_IMPORT_RUN_MS
+  ) {
+    return {
+      status: "error",
+      error:
+        "The warehouse import ran for over an hour, so it was stopped. Try a shorter date range.",
+    };
+  }
+  return null;
+}
+
 // At most one running import per group. Starting one is inserting into this.
 const RUNNING_IMPORT_INDEX = "organization_1_savedGroupId_1_running";
 
@@ -101,40 +136,30 @@ export class SavedGroupWarehouseImportModel extends BaseClass {
 
   /**
    * Fails a running import whose heartbeat has gone stale or that has run past
-   * MAX_WAREHOUSE_IMPORT_RUN_MS, and returns it, or null if it's alive or
+   * MAX_WAREHOUSE_IMPORT_RUN_MS without publishing, and returns it, or null if it's alive or
    * already over.
    */
   public expireIfStale(id: string) {
-    // runStarted too: a queued import that starts running gets the shorter limit.
-    return this.updateWithCas(
-      id,
-      ["status", "heartbeat", "runStarted"],
-      (existing) => {
-        if (existing.status !== "running") return null;
-        const staleAfterMs = existing.runStarted
-          ? WAREHOUSE_IMPORT_STALE_MS
-          : QUEUED_WAREHOUSE_IMPORT_STALE_MS;
-        // A dead run first, so one that died early isn't told it ran too long.
-        if (existing.heartbeat.getTime() < Date.now() - staleAfterMs) {
-          return {
-            status: "error",
-            error: "The warehouse import stopped before it finished.",
-          };
-        }
-        if (
-          existing.runStarted &&
-          existing.runStarted.getTime() <
-            Date.now() - MAX_WAREHOUSE_IMPORT_RUN_MS
-        ) {
-          return {
-            status: "error",
-            error:
-              "The warehouse import ran for over an hour, so it was stopped. Try a shorter date range.",
-          };
-        }
-        return null;
-      },
+    return this.updateWithCas(id, EXPIRY_GUARD_FIELDS, (existing) =>
+      existing.status === "running" ? expiryUpdate(existing) : null,
     );
+  }
+
+  /**
+   * Marks a running import as publishing, so the one-hour limit no longer
+   * ends it, unless it has already expired, and fails it then. Returns the
+   * import, or null if it was already over.
+   */
+  public claimPublish(id: string) {
+    return this.updateWithCas(id, EXPIRY_GUARD_FIELDS, (existing) => {
+      if (existing.status !== "running") return null;
+      return (
+        expiryUpdate(existing) ?? {
+          publishStarted: existing.publishStarted ?? new Date(),
+          heartbeat: new Date(),
+        }
+      );
+    });
   }
 
   /**

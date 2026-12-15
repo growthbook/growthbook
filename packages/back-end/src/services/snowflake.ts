@@ -224,8 +224,6 @@ function destroySnowflakeConnection(connection: Connection): Promise<void> {
   });
 }
 
-// Connects and submits the query, and returns its id without waiting for it to
-// finish.
 async function submitSnowflakeQuery(
   connection: Connection,
   sql: string,
@@ -285,8 +283,7 @@ async function submitSnowflakeQuery(
   return queryId;
 }
 
-// Waits for the query to finish. With streamResult, `rows` is empty and the
-// caller reads them from the statement.
+// With streamResult, `rows` is empty and the caller reads the statement.
 function getSnowflakeResult(
   connection: Connection,
   queryId: string,
@@ -364,8 +361,7 @@ export async function* streamSnowflakeQuery(
   const connection = buildSnowflakeConnection(conn, queryMetadata);
   try {
     const queryId = await submitSnowflakeQuery(connection, sql, setExternalId);
-    // The query has finished once this resolves, so a caller stopping early
-    // only stops the download of its stored result.
+    // A caller stopping early only stops the download: the query is done.
     const { stmt, monitoringData } = await getSnowflakeResult(
       connection,
       queryId,

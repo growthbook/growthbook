@@ -94,6 +94,7 @@ export async function startWarehouseImport(
     fileName: `${savedPopulation.name}.csv`,
     queries: [],
     runStarted: null,
+    publishStarted: null,
     status: "running",
     heartbeat: new Date(),
     error: null,

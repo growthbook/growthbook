@@ -13,7 +13,7 @@ import { getFactTableTypeFromBigQueryType } from "back-end/src/services/bigquery
 import { factTableFactory } from "../factories/FactTable.factory";
 import { factMetricFactory } from "../factories/FactMetric.factory";
 
-// Only the GA4 export tests use this. The other tests replace getClient.
+// The GA4 export and streamQuery tests use this. The others replace getClient.
 jest.mock("back-end/src/services/bigqueryClient", () => ({
   createBigQueryClient: jest.fn(),
 }));
@@ -101,23 +101,18 @@ describe("BigQuery streamQuery", () => {
         {},
       ])
       .mockResolvedValueOnce([[{ unit_id: "c" }], null, {}]);
-    jest
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      .spyOn(integration as any, "getClient")
-      .mockReturnValue({
-        createQueryJob: jest.fn().mockResolvedValue([
-          {
-            id: "job_123",
-            location: "EU",
-            getQueryResults,
-            getMetadata: jest
-              .fn()
-              .mockResolvedValue([
-                { statistics: { totalBytesProcessed: "90" } },
-              ]),
-          },
-        ]),
-      });
+    jest.mocked(createBigQueryClient).mockReturnValue({
+      createQueryJob: jest.fn().mockResolvedValue([
+        {
+          id: "job_123",
+          location: "EU",
+          getQueryResults,
+          getMetadata: jest
+            .fn()
+            .mockResolvedValue([{ statistics: { totalBytesProcessed: "90" } }]),
+        },
+      ]),
+    } as unknown as BigQueryClient);
 
     const setExternalId = jest.fn();
     const iter = integration.streamQuery!(

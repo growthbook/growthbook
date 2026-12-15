@@ -269,6 +269,35 @@ describe("expireIfStale", () => {
     });
   });
 
+  it("doesn't fail an import for running too long once it is publishing", async () => {
+    jest.useFakeTimers({
+      now: new Date("2026-01-01T00:00:00Z"),
+      doNotFake: [
+        "hrtime",
+        "nextTick",
+        "performance",
+        "queueMicrotask",
+        "setImmediate",
+        "setInterval",
+        "setTimeout",
+      ],
+    });
+    const imports = makeContext().models.savedGroupWarehouseImports;
+    await insertImport("sgwimp_1", "grp_1", null, 0);
+    await imports.claimQueued("sgwimp_1");
+
+    jest.advanceTimersByTime(MAX_WAREHOUSE_IMPORT_RUN_MS - 1000);
+    await imports.touchHeartbeat("sgwimp_1");
+    expect(await imports.claimPublish("sgwimp_1")).toMatchObject({
+      status: "running",
+    });
+
+    // The copy outlasts the hour, with its heartbeat still renewed
+    jest.advanceTimersByTime(2000);
+    await imports.touchHeartbeat("sgwimp_1");
+    expect(await imports.expireIfStale("sgwimp_1")).toBeNull();
+  });
+
   it("tells an import that died early it stopped, not that it ran too long", async () => {
     const imports = makeContext().models.savedGroupWarehouseImports;
     // Started over an hour ago, but its process died minutes in
