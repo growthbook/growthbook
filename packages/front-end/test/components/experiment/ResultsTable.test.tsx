@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import type { ExperimentMetricDefinition } from "shared/experiments";
 import ResultsTable from "@/components/Experiment/ResultsTable";
 import type { ExperimentTableRow } from "@/services/experiments";
@@ -80,4 +80,19 @@ it("keeps SVG mask IDs attached to their metrics when sorting", () => {
   expect(new Set(original).size).toBe(2);
   rerender(table([second, first]));
   expect(maskIds()).toEqual(original.reverse());
+});
+
+it("keeps a focused metric mounted as a large filtered list fills in", async () => {
+  const rows = Array.from({ length: 120 }, (_, i) => metricRow("met_" + i));
+  const { container, rerender } = render(table([rows[119]]));
+  const button = screen.getByRole("button", { name: "met_119" });
+  button.focus();
+  rerender(table(rows));
+  expect(button).toHaveFocus();
+  const bodies = container.getElementsByTagName("tbody");
+  expect(bodies.length).toBeLessThan(rows.length);
+  rerender(table(rows.slice().reverse()));
+  await waitFor(() => expect(bodies).toHaveLength(rows.length));
+  expect(bodies[0]).toContainElement(button);
+  expect(bodies[119]).toHaveTextContent("met_0");
 });

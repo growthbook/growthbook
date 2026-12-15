@@ -11,6 +11,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { FaSortUp, FaSortDown, FaSort } from "react-icons/fa";
 import { ExperimentReportVariation } from "shared/types/report";
 import { ExperimentStatus } from "shared/types/experiment";
@@ -1849,123 +1850,112 @@ export default function ResultsTable({
                       cancelTooltip: onRowClick_,
                     })
                   : null}
-                {(dimensionColumn ? [] : rows).map((row, i) => {
-                  const rowOnClick =
-                    effectiveOnRowClick && !row.newMetricState
-                      ? effectiveOnRowClick
-                      : undefined;
+                <ProgressiveRows
+                  enabled={!ssrPolyfills && tableRowAxis === "metric"}
+                >
+                  {(dimensionColumn ? [] : rows).flatMap((row, i) => {
+                    if (row.isHiddenByFilter) return [];
+                    const rowOnClick =
+                      effectiveOnRowClick && !row.newMetricState
+                        ? effectiveOnRowClick
+                        : undefined;
 
-                  const rowId = getResultRowId(id, row);
-                  const funnelStepId =
-                    row.childRowType === "funnelStep" &&
-                    row.funnelStepIndex !== undefined
-                      ? funnelStepMetricId(row.metric.id, row.funnelStepIndex)
-                      : undefined;
+                    const rowId = getResultRowId(id, row);
+                    const funnelStepId =
+                      row.childRowType === "funnelStep" &&
+                      row.funnelStepIndex !== undefined
+                        ? funnelStepMetricId(row.metric.id, row.funnelStepIndex)
+                        : undefined;
 
-                  return (
-                    <React.Fragment key={rowId}>
-                      {/* Skip rendering data if this row is hidden by dimension level filter */}
-                      {!row.isHiddenByFilter && (
-                        <>
-                          {/* Render the main results tbody */}
-                          <tbody
-                            className={clsx("results-group-row", {
-                              "child-row": row.isChildRow,
-                              [styles.clickableRow]: !!rowOnClick,
-                            })}
-                            onClick={
-                              rowOnClick
-                                ? (e) => {
-                                    const target = e.target as HTMLElement;
-                                    // Always cancel the drilldown tooltip: prevents stranding a pending tooltip
-                                    onRowClick_();
-                                    if (!isInteractiveElement(target)) {
-                                      rowOnClick(row);
-                                    }
-                                  }
-                                : undefined
-                            }
-                            onMouseMove={
-                              rowOnClick ? onRowMouseMove : undefined
-                            }
-                            onMouseLeave={onRowMouseLeave}
-                          >
-                            <MetricRows
-                              row={row}
-                              results={rowsResults[i]}
-                              render={renderMetricRows}
-                              beforeSlice={
-                                !!rows[i + 1]?.isSliceRow &&
-                                !row.isSliceRow &&
-                                JSON.stringify(rows[i + 1].sliceLevels) !==
-                                  JSON.stringify(row.sliceLevels || [])
+                    return (
+                      <tbody
+                        key={rowId}
+                        className={clsx("results-group-row", {
+                          "child-row": row.isChildRow,
+                          [styles.clickableRow]: !!rowOnClick,
+                        })}
+                        onClick={
+                          rowOnClick
+                            ? (e) => {
+                                const target = e.target as HTMLElement;
+                                // Always cancel the drilldown tooltip: prevents stranding a pending tooltip
+                                onRowClick_();
+                                if (!isInteractiveElement(target)) {
+                                  rowOnClick(row);
+                                }
                               }
-                            />
-                            {!row.labelOnly &&
-                              visibleTimeSeriesRowIds.includes(rowId) && (
-                                <tr
-                                  style={
-                                    !row.isSliceRow
-                                      ? { backgroundColor: "var(--slate-a2)" }
-                                      : undefined
+                            : undefined
+                        }
+                        onMouseMove={rowOnClick ? onRowMouseMove : undefined}
+                        onMouseLeave={onRowMouseLeave}
+                      >
+                        <MetricRows
+                          row={row}
+                          results={rowsResults[i]}
+                          render={renderMetricRows}
+                          beforeSlice={
+                            !!rows[i + 1]?.isSliceRow &&
+                            !row.isSliceRow &&
+                            JSON.stringify(rows[i + 1].sliceLevels) !==
+                              JSON.stringify(row.sliceLevels || [])
+                          }
+                        />
+                        {!row.labelOnly &&
+                          visibleTimeSeriesRowIds.includes(rowId) && (
+                            <tr
+                              style={
+                                !row.isSliceRow
+                                  ? { backgroundColor: "var(--slate-a2)" }
+                                  : undefined
+                              }
+                            >
+                              <td colSpan={columnCount} style={{ padding: 0 }}>
+                                <div
+                                  className={
+                                    initiallyVisibleRowIdsRef.current.has(rowId)
+                                      ? undefined
+                                      : styles.expandAnimation
                                   }
                                 >
-                                  <td
-                                    colSpan={columnCount}
-                                    style={{ padding: 0 }}
+                                  <div
+                                    className={styles.timeSeriesCell}
+                                    style={{
+                                      width: visibleWidth ?? undefined,
+                                    }}
                                   >
-                                    <div
-                                      className={
-                                        initiallyVisibleRowIdsRef.current.has(
-                                          rowId,
-                                        )
-                                          ? undefined
-                                          : styles.expandAnimation
+                                    <ExperimentMetricTimeSeriesGraphWrapper
+                                      experimentId={experimentId}
+                                      phase={phase}
+                                      snapshotSettings={snapshot?.settings}
+                                      metric={row.metric}
+                                      differenceType={differenceType}
+                                      variations={timeSeriesVariations}
+                                      showVariations={showVariations}
+                                      statsEngine={statsEngine}
+                                      pValueAdjustmentEnabled={
+                                        !!appliedPValueCorrection
                                       }
-                                    >
-                                      <div
-                                        className={styles.timeSeriesCell}
-                                        style={{
-                                          width: visibleWidth ?? undefined,
-                                        }}
-                                      >
-                                        <ExperimentMetricTimeSeriesGraphWrapper
-                                          experimentId={experimentId}
-                                          phase={phase}
-                                          snapshotSettings={snapshot?.settings}
-                                          metric={row.metric}
-                                          differenceType={differenceType}
-                                          variations={timeSeriesVariations}
-                                          showVariations={showVariations}
-                                          statsEngine={statsEngine}
-                                          pValueAdjustmentEnabled={
-                                            !!appliedPValueCorrection
-                                          }
-                                          firstDateToRender={getValidDate(
-                                            startDate,
-                                          )}
-                                          sliceId={row.sliceId}
-                                          funnelStepId={funnelStepId}
-                                          baselineRow={baselineRow}
-                                          unavailableMessage={timeSeriesMessage}
-                                          preloadedTimeSeries={
-                                            preloadedTimeSeries
-                                          }
-                                          dimensionId={dimensionId}
-                                          dimensionValue={dimensionValue}
-                                          oneSided={oneSided}
-                                        />
-                                      </div>
-                                    </div>
-                                  </td>
-                                </tr>
-                              )}
-                          </tbody>
-                        </>
-                      )}
-                    </React.Fragment>
-                  );
-                })}
+                                      firstDateToRender={getValidDate(
+                                        startDate,
+                                      )}
+                                      sliceId={row.sliceId}
+                                      funnelStepId={funnelStepId}
+                                      baselineRow={baselineRow}
+                                      unavailableMessage={timeSeriesMessage}
+                                      preloadedTimeSeries={preloadedTimeSeries}
+                                      dimensionId={dimensionId}
+                                      dimensionValue={dimensionValue}
+                                      oneSided={oneSided}
+                                    />
+                                  </div>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                      </tbody>
+                    );
+                  })}
+                </ProgressiveRows>
               </table>
               {noRows ? (
                 <div className="text-muted ml-2 pl-1 py-2">
@@ -2000,6 +1990,60 @@ export default function ResultsTable({
       {table}
     </RowControls.Provider>
   );
+}
+
+const INITIAL_METRICS = 12;
+const METRICS_PER_BATCH = 48;
+
+function ProgressiveRows({
+  enabled,
+  children,
+}: {
+  enabled: boolean;
+  children: ReactElement[];
+}) {
+  const progressive =
+    enabled &&
+    children.length >= LARGE_TABLE_ROWS &&
+    typeof window !== "undefined";
+  const initial = progressive ? INITIAL_METRICS : children.length;
+  const [mounted, setMounted] = useState(
+    () => new Set(children.slice(0, initial).map((child) => child.key)),
+  );
+  const visible = children.filter(
+    (child, i) => i < initial || mounted.has(child.key),
+  );
+
+  // Keep existing rows (and focus) through reorders, but forget filtered-out keys.
+  const visibleKeys = new Set(visible.map((child) => child.key));
+  if (
+    mounted.size !== visibleKeys.size ||
+    visible.some((child) => !mounted.has(child.key))
+  ) {
+    setMounted(visibleKeys);
+  }
+
+  const complete = visible.length === children.length;
+  useEffect(() => {
+    if (complete) return;
+    const renderAll = () =>
+      flushSync(() => setMounted(new Set(children.map((child) => child.key))));
+    window.addEventListener("beforeprint", renderAll);
+    const timer = window.setTimeout(() => {
+      const next = new Set(mounted);
+      for (const child of children) {
+        next.add(child.key);
+        if (next.size >= mounted.size + METRICS_PER_BATCH) break;
+      }
+      React.startTransition(() => setMounted(next));
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("beforeprint", renderAll);
+    };
+  }, [children, complete, mounted]);
+
+  return <>{visible}</>;
 }
 
 type VariationResults = (RowResults | "query error" | RowError | null)[];
