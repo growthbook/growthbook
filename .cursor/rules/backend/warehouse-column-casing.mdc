@@ -1,0 +1,8 @@
+---
+description: "How warehouses fold column-name case and how GrowthBook matches configured names"
+globs: packages/back-end/src/integrations/**/*.ts,packages/back-end/src/services/**/*.ts,packages/back-end/src/util/sql.ts
+alwaysApply: false
+---
+# Warehouse Column-name Casing
+
+Before comparing, looking up or validating warehouse column names, read and follow `.agents/guides/backend/warehouse-column-casing.md`.
