@@ -3,7 +3,6 @@ import uniqid from "uniqid";
 import { v4 as uuidv4 } from "uuid";
 import omit from "lodash/omit";
 import {
-  ExperimentReportAnalysisSettings,
   ExperimentReportInterface,
   ExperimentSnapshotReportInterface,
   ReportInterface,
@@ -90,36 +89,12 @@ const toInterface = (doc: ReportDocument): ReportInterface => {
   }
 };
 
-function forceSwitchbackRegressionAdjustmentOff(
-  settings: ExperimentReportAnalysisSettings | undefined,
-): void {
-  if (settings?.isSwitchback) {
-    settings.regressionAdjustmentEnabled = false;
-  }
-}
-
-function assertSwitchbackActivationMetricSupported(
-  settings: ExperimentReportAnalysisSettings | undefined,
-): void {
-  if (settings?.isSwitchback && settings.activationMetric) {
-    throw new Error(
-      "Activation metrics aren't supported for switchback experiments.",
-    );
-  }
-}
-
 export async function createReport(
   organization: string,
   initialValue: Partial<ExperimentSnapshotReportInterface>,
 ): Promise<ExperimentSnapshotReportInterface> {
   validateMetricOverrides(
     initialValue.experimentAnalysisSettings?.metricOverrides,
-  );
-  forceSwitchbackRegressionAdjustmentOff(
-    initialValue.experimentAnalysisSettings,
-  );
-  assertSwitchbackActivationMetricSupported(
-    initialValue.experimentAnalysisSettings,
   );
 
   const report = await ReportModel.create({
@@ -288,10 +263,6 @@ export async function updateReport(
   if ("experimentAnalysisSettings" in updates) {
     validateMetricOverrides(
       updates.experimentAnalysisSettings?.metricOverrides,
-    );
-    forceSwitchbackRegressionAdjustmentOff(updates.experimentAnalysisSettings);
-    assertSwitchbackActivationMetricSupported(
-      updates.experimentAnalysisSettings,
     );
   }
   if ("args" in updates) {

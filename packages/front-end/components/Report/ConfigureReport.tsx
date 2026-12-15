@@ -555,7 +555,6 @@ export default function ConfigureReport({
               )
             }
             experimentType={experiment?.type}
-            isSwitchback={experiment?.isSwitchback}
           />
 
           <Box mt="4">
