@@ -294,6 +294,19 @@ export const postBulkImportFacts = createApiRequestHandler(
             existing,
           });
 
+          // updateFactTable checks this too, but only after the columns are
+          // saved, and never in a dry run.
+          if (updateData.projects) {
+            await req.context.models.populations.assertSourceProjectsChangeAllowed(
+              {
+                type: "factTable",
+                id: existing.id,
+                previousProjects: existing.projects ?? [],
+                projects: updateData.projects,
+              },
+            );
+          }
+
           let counted = false;
           if (!dryRun && updateData.columns) {
             await upsertColumns({

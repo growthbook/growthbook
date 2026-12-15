@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import request from "supertest";
 import { OrganizationInterface } from "shared/types/organization";
 import { ReqContextClass } from "back-end/src/services/context";
 import {
@@ -31,7 +32,7 @@ const org = {
   settings: {},
 } as unknown as OrganizationInterface;
 
-const { setReqContext } = setupApp();
+const { app, setReqContext } = setupApp();
 
 function adminContext() {
   const context = new ReqContextClass({
@@ -206,6 +207,77 @@ describe("Population sources changing Projects", () => {
     ).rejects.toThrow(
       "A Population that uses this fact table is in a Project the fact table would no longer be in.",
     );
+  });
+
+  const moveWithNewColumn = {
+    projects: ["prj_b"],
+    columns: [{ column: "country", name: "Country", datatype: "string" }],
+  };
+
+  it("saves no columns when the API refuses a fact table's new Projects", async () => {
+    const context = adminContext();
+    await context.models.populations.create(population(["prj_a"], "ft_a"));
+
+    const res = await request(app)
+      .post("/api/v1/fact-tables/ft_a")
+      .set("Authorization", "Bearer foo")
+      .send(moveWithNewColumn);
+
+    expect(res.status).toBe(400);
+    expect(res.body.message).toContain(
+      "A Population that uses this fact table",
+    );
+    expect((await getFactTable(context, "ft_a"))?.columns).toEqual([]);
+  });
+
+  const importMove = (dryRun: boolean) =>
+    request(app)
+      .post("/api/v1/bulk-import/facts")
+      .set("Authorization", "Bearer foo")
+      .send({
+        dryRun,
+        factTables: [
+          {
+            id: "ft_a",
+            data: {
+              name: "A events",
+              datasource: "ds_all",
+              userIdTypes: [],
+              sql: "SELECT 1",
+              ...moveWithNewColumn,
+            },
+          },
+        ],
+      });
+
+  it("reports a fact table's refused Projects in a bulk import dry run", async () => {
+    const context = adminContext();
+    await context.models.populations.create(population(["prj_a"], "ft_a"));
+
+    const res = await importMove(true);
+
+    expect(res.status).toBe(200);
+    expect(res.body.errors).toEqual([
+      expect.objectContaining({
+        id: "ft_a",
+        message: expect.stringContaining(
+          "A Population that uses this fact table",
+        ),
+      }),
+    ]);
+  });
+
+  it("saves no columns when a bulk import refuses a fact table's new Projects", async () => {
+    const context = adminContext();
+    await context.models.populations.create(population(["prj_a"], "ft_a"));
+
+    const res = await importMove(false);
+
+    expect(res.status).toBe(400);
+    expect(res.body.message).toContain(
+      "A Population that uses this fact table",
+    );
+    expect((await getFactTable(context, "ft_a"))?.columns).toEqual([]);
   });
 
   it("allows adding a Project to a fact table its Populations use", async () => {
