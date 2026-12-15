@@ -16,6 +16,8 @@ const row = (n: number, extra: Partial<NotificationRow> = {}) =>
   ({
     id: `ntf_${String(n).padStart(3, "0")}`,
     kind: "info",
+    type: "feature.updated",
+    target: { type: "feature", id: `feat_${n}` },
     open: false,
     unread: true,
     dateCreated: new Date(
