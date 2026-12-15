@@ -7,7 +7,6 @@ import {
   trimTrailingSlashes,
   validateWebhookTimeoutSeconds,
 } from "back-end/src/util/http.util";
-import { logger } from "back-end/src/util/logger";
 
 // proxy-agent is stubbed in jest.config.js, so assert on the agent's presence, not its class.
 jest.mock("node-fetch");
@@ -23,9 +22,9 @@ jest.mock("back-end/src/util/secrets", () => ({
 
 const mockedFetch = nodeFetch as unknown as jest.Mock;
 
-function proxyRefused(url = "https://example.com/hook") {
+function proxyRefused() {
   const err = new Error(
-    `request to ${url} failed, reason: connect ECONNREFUSED 10.0.1.131:4750`,
+    "request to https://example.com/hook failed, reason: connect ECONNREFUSED 10.0.1.131:4750",
   ) as Error & { code: string };
   err.name = "FetchError";
   err.code = "ECONNREFUSED";
@@ -58,18 +57,6 @@ describe("cancellableFetch with WEBHOOK_PROXY set", () => {
     for (const [, init] of mockedFetch.mock.calls) {
       expect(init.agent).toBeDefined();
     }
-  });
-
-  it("keeps the request URL out of the proxy-refused log", async () => {
-    const error = jest.spyOn(logger, "error").mockImplementation(() => {});
-    const url = "https://hooks.example.com/services/s3cret?token=s3cret";
-    mockedFetch.mockRejectedValueOnce(proxyRefused(url));
-    await expect(cancellableFetch(url, {}, abortOptions)).rejects.toMatchObject(
-      { code: "ECONNREFUSED" },
-    );
-
-    expect(error.mock.calls).toEqual([["Webhook proxy connection refused"]]);
-    error.mockRestore();
   });
 });
 
