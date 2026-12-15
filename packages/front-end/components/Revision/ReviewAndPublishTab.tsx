@@ -1660,7 +1660,7 @@ function ReviewAndPublishRevision<T>({
                   while the admin bypass is checked — "blocked" next to an
                   enabled Publish button reads as a contradiction. */}
                 {publishGated && (
-                  <Box mb={reviewTodo ? "0" : "4"}>
+                  <Box mb={reviewTodo ? "3" : "4"}>
                     <ApprovalStatusBand
                       todo={reviewTodo}
                       teamRules={requiredTeams.rules}

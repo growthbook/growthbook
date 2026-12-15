@@ -458,20 +458,19 @@ button.decisionBox {
   max-width: 450px;
 }
 
-// Spans the card's padding, ruled off like a change card's header. It
-// overlaps the first row by its border so that row's own rule is covered.
+// Spans the card's padding, ruled off like a change card's header.
 .cardHead {
   position: relative;
   z-index: 1;
-  margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) -1px;
+  margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) var(--space-2);
   padding: var(--space-3) var(--space-4);
   background: var(--color-panel-solid);
   border-bottom: 1px solid var(--gray-a4);
   border-radius: var(--radius-4) var(--radius-4) 0 0;
 
-  // It overlaps a first checklist row's border; anything else gets room.
+  // A checklist row brings its own room; anything else gets the card's.
   + :not(:has([data-publish-todo])) {
-    margin-top: calc(var(--space-4) + 1px);
+    margin-top: var(--space-4);
   }
 }
 
