@@ -233,19 +233,22 @@ export default function ValueCard({
                 isOnlyValue ? "At least one value is required" : removeLabel
               }
             >
-              {/* A disabled button takes no focus or hover, so its wrapper does */}
-              <Flex as="span" tabIndex={isOnlyValue ? 0 : undefined}>
-                <Button
-                  variant="ghost"
-                  disabled={isOnlyValue}
-                  size="sm"
-                  onClick={() => deleteValueFromDataset(index)}
-                  aria-label={removeLabel}
-                  style={isOnlyValue ? { pointerEvents: "none" } : undefined}
-                >
-                  <PiX size={14} />
-                </Button>
-              </Flex>
+              {/* aria-disabled, unlike disabled, keeps focus and hover for the
+                  tooltip; data-disabled gives it Radix's disabled look */}
+              <Button
+                variant="ghost"
+                aria-disabled={isOnlyValue || undefined}
+                data-disabled={isOnlyValue || undefined}
+                size="sm"
+                onClick={
+                  isOnlyValue ? undefined : () => deleteValueFromDataset(index)
+                }
+                aria-label={removeLabel}
+                // Bootstrap's pointer cursor outranks Radix's [data-disabled] one
+                style={isOnlyValue ? { cursor: "not-allowed" } : undefined}
+              >
+                <PiX size={14} />
+              </Button>
             </Tooltip>
           }
         </Flex>
