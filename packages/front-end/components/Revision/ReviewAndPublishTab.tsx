@@ -1645,8 +1645,15 @@ function ReviewAndPublishRevision<T>({
               nothing (e.g. a deleter on a pure-archive draft pending review). */}
             {publishSectionHasContent && (
               <Box
-                // Without the divider, still clear of a Request Review above.
-                mt={!reviewTodo ? "4" : "3"}
+                // Without the divider, still clear of a Request Review above;
+                // a checklist's last check is ruled off from it already.
+                mt={
+                  !reviewTodo
+                    ? "4"
+                    : state.hasSubmit && state.submitAction === "request-review"
+                      ? "3"
+                      : undefined
+                }
                 pt={reviewTodo ? "0" : "4"}
                 style={
                   reviewTodo
@@ -1660,7 +1667,7 @@ function ReviewAndPublishRevision<T>({
                   while the admin bypass is checked — "blocked" next to an
                   enabled Publish button reads as a contradiction. */}
                 {publishGated && (
-                  <Box mb={reviewTodo ? "3" : "4"}>
+                  <Box mb={reviewTodo ? undefined : "4"}>
                     <ApprovalStatusBand
                       todo={reviewTodo}
                       teamRules={requiredTeams.rules}

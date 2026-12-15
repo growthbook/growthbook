@@ -3416,13 +3416,8 @@ export default function ReviewAndPublish({
                   {showPublishSection && (
                     <Box
                       // Without the divider, still clear of a step action above.
-                      mt={
-                        publishDivider
-                          ? "4"
-                          : isStepAction || reviewTodo
-                            ? "3"
-                            : undefined
-                      }
+                      // A checklist's last check is ruled off from it already.
+                      mt={publishDivider ? "4" : isStepAction ? "3" : undefined}
                       pt={publishDivider ? "4" : undefined}
                       style={
                         publishDivider
@@ -3437,7 +3432,7 @@ export default function ReviewAndPublish({
                         checked — "blocked" next to an enabled Publish button
                         reads as a contradiction. */}
                       {publishGated && (
-                        <Box mb={reviewTodo ? "3" : "4"}>
+                        <Box mb={reviewTodo ? undefined : "4"}>
                           <ApprovalStatusBand
                             todo={reviewTodo}
                             teamRules={requiredTeams.rules}
