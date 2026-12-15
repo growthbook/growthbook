@@ -630,10 +630,12 @@ function CodeSection({
   const { a, b, scope, label } = diff;
   const lines = useMemo(() => {
     const spots = lineSpots(scope, a, b);
+    const paths = { L: jsonLinePaths(a), R: jsonLinePaths(b) };
     return {
       spots,
       all: [...spots.L.values(), ...spots.R.values()],
-      paths: { L: jsonLinePaths(a), R: jsonLinePaths(b) },
+      paths,
+      after: new Set(paths.R),
     };
   }, [scope, a, b]);
   const { view, onComment } = ctx;
@@ -641,6 +643,9 @@ function CodeSection({
     (side: Side, line: number) => {
       const path = lines.paths[side][line - 1];
       if (path === undefined) return null;
+      // Stacked, a removed line and the line that replaced it are one change:
+      // only the replacement takes comments.
+      if (narrow && side === "L" && lines.after.has(path)) return null;
       return (
         <DiffLineSpot
           ctx={{ view, onComment }}
@@ -651,7 +656,7 @@ function CodeSection({
         />
       );
     },
-    [lines, scope, label, view, onComment],
+    [lines, scope, label, view, onComment, narrow],
   );
   // Lines holding comments stay out of folded runs, so the comments show.
   const commentedLines = useMemo(() => {
