@@ -1136,9 +1136,10 @@ export default function ReviewAndPublish({
           : "this draft";
     return (
       <NoticeBanner
+        compact={dateOnly}
         icon={<PiClockFill />}
         iconColor="violet"
-        title="Scheduled to publish"
+        title={dateOnly ? "Scheduled" : "Scheduled to publish"}
         body={
           <>
             {format(new Date(revision.scheduledPublishAt as Date), "PPp")}
@@ -1167,7 +1168,31 @@ export default function ReviewAndPublish({
           </>
         }
         action={
-          onChange || onCancel ? (
+          dateOnly && (onChange || onCancel) ? (
+            <Flex gap="4" align="center">
+              {onCancel && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  color="red"
+                  disabled={savingSchedule}
+                  onClick={onCancel}
+                >
+                  Cancel
+                </Button>
+              )}
+              {onChange && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={savingSchedule}
+                  onClick={onChange}
+                >
+                  Change
+                </Button>
+              )}
+            </Flex>
+          ) : onChange || onCancel ? (
             <Flex gap="3" align="center">
               {onCancel && (
                 <Button

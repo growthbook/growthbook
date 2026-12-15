@@ -13,6 +13,7 @@ export default function NoticeBanner({
   footer,
   action,
   todo = false,
+  compact = false,
 }: {
   icon: ReactNode;
   // Radix color scale name (e.g. "red", "amber", "violet").
@@ -24,6 +25,8 @@ export default function NoticeBanner({
   action?: ReactNode;
   // A row of the publish checklist, with its own icon kept.
   todo?: boolean;
+  // Unframed, title and body on one line, for a tight space.
+  compact?: boolean;
 }) {
   if (todo) {
     // A green row is something already done rather than still owed.
@@ -67,6 +70,30 @@ export default function NoticeBanner({
         </Box>
         {action && <Box flexShrink="0">{action}</Box>}
       </Flex>
+    );
+  }
+  if (compact) {
+    return (
+      <Box mb="3">
+        <Flex gap="2" align="center" wrap="wrap">
+          <Flex
+            flexShrink="0"
+            style={{ color: `var(--${iconColor}-11)`, fontSize: 16 }}
+          >
+            {icon}
+          </Flex>
+          <Text size="md" weight="semibold">
+            {title}
+          </Text>
+          {body && (
+            <Text size="md" color="text-low">
+              {body}
+            </Text>
+          )}
+          {action && <Box ml="auto">{action}</Box>}
+        </Flex>
+        {footer}
+      </Box>
     );
   }
   return (
