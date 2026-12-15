@@ -20,6 +20,7 @@ import {
   useState,
 } from "react";
 import { PiX } from "react-icons/pi";
+import useVisibleViewport from "@/hooks/useVisibleViewport";
 import {
   focusFirstField,
   TrackingEventModalProps,
@@ -29,7 +30,9 @@ import { Size as SharedSize } from "@/ui/sizes";
 import styles from "./Drawer.module.scss";
 
 // A panel that slides in from an edge of the screen. Built on Radix Dialog,
-// with the same tracking and focus behavior as Modal.
+// with the same tracking and focus behavior as Modal. On a phone every drawer
+// rises from the bottom instead: sm and md as a sheet, larger ones over the
+// whole screen.
 
 export type Side = "right" | "left" | "top" | "bottom";
 
@@ -44,12 +47,15 @@ const WIDTHS: Record<Size, string> = {
   full: "100vw",
 };
 const HEIGHTS: Record<Size, string> = {
-  sm: "25vh",
-  md: "40vh",
-  lg: "60vh",
-  xl: "80vh",
-  full: "100vh",
+  sm: "25dvh",
+  md: "40dvh",
+  lg: "60dvh",
+  xl: "80dvh",
+  full: "100dvh",
 };
+
+// On a phone these take the whole screen; smaller drawers are a sheet.
+const FULL_SCREEN_ON_PHONE = new Set<Size>(["lg", "xl", "full"]);
 
 function getDrawerSize(side: Side, size: Size): string {
   return side === "left" || side === "right" ? WIDTHS[size] : HEIGHTS[size];
@@ -117,14 +123,25 @@ function Root({
     [],
   );
   const descriptions = useMemo(() => ({ add, remove }), [add, remove]);
+  // Keeps a phone sheet above the on-screen keyboard.
+  const sheetVars = useVisibleViewport(open);
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Content
-        className={clsx(styles.drawer, styles[side])}
+        className={clsx(
+          styles.drawer,
+          styles[side],
+          FULL_SCREEN_ON_PHONE.has(size) && styles.fullScreen,
+        )}
         // Sized by --drawer-size in the stylesheet, not Themes' 600px cap.
         maxWidth="none"
-        style={{ "--drawer-size": getDrawerSize(side, size) } as CSSProperties}
+        style={
+          {
+            "--drawer-size": getDrawerSize(side, size),
+            ...sheetVars,
+          } as CSSProperties
+        }
         aria-describedby={descriptionIds.join(" ") || undefined}
         onOpenAutoFocus={onOpenAutoFocus ?? focusFirstField}
         onEscapeKeyDown={(e) => {
