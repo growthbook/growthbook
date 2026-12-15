@@ -50,6 +50,7 @@ import Tooltip from "@/ui/Tooltip";
 import { Popover } from "@/ui/Popover";
 import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
 import useMediaQuery from "@/hooks/useMediaQuery";
+import { SMALL_PHONE_QUERY } from "@/components/Layout/constants";
 import ReviewerList from "./ReviewerList";
 import ReviewPublishPanel from "./ReviewPublishPanel";
 import { anchorLabel, CommentThread, type OwnComments } from "./ReviewRail";
@@ -1305,20 +1306,33 @@ export default function ReviewScroll({
   );
   // The Summary's publish controls, from the action bar.
   const [publishOpen, setPublishOpen] = useState(false);
-  const publishPopover = (trigger: ReactNode, bypass: boolean) => (
-    <Popover
-      open={publishOpen}
-      onOpenChange={setPublishOpen}
-      side="bottom"
-      align="end"
-      showArrow={false}
-      maxHeight="70vh"
-      contentClassName={styles.publishPopover}
-      contentStyle={{ padding: 0 }}
-      trigger={trigger}
-      content={publishChecklist({ bypassAsked: bypass ? 1 : 0 })}
-    />
-  );
+  const smallPhone = useMediaQuery(SMALL_PHONE_QUERY);
+  const publishPopover = (trigger: ReactNode, bypass: boolean) =>
+    smallPhone ? (
+      <BottomSheet
+        open={publishOpen}
+        onOpenChange={setPublishOpen}
+        title="Publish"
+        trigger={trigger}
+      >
+        <div className={styles.publishSheet}>
+          {publishChecklist({ bypassAsked: bypass ? 1 : 0 })}
+        </div>
+      </BottomSheet>
+    ) : (
+      <Popover
+        open={publishOpen}
+        onOpenChange={setPublishOpen}
+        side="bottom"
+        align="end"
+        showArrow={false}
+        maxHeight="70vh"
+        contentClassName={styles.publishPopover}
+        contentStyle={{ padding: 0 }}
+        trigger={trigger}
+        content={publishChecklist({ bypassAsked: bypass ? 1 : 0 })}
+      />
+    );
 
   const go = (key: string) => {
     const el =
