@@ -711,12 +711,29 @@ def combine_switchback_n_periods(
     return total_obs / obs_per_period
 
 
+def switchback_scaling_observations(stat: Statistic) -> float:
+    """(unit, period) rows that belong in the scaled-impact population."""
+    scored = getattr(stat, "n_scored", None)
+    if scored is None:
+        return float(stat.n)
+    return float(scored)
+
+
+def combined_switchback_n_scored(stats: Sequence[Statistic]) -> Optional[int]:
+    if all(getattr(stat, "n_scored", None) is None for stat in stats):
+        return None
+    return int(sum(switchback_scaling_observations(stat) for stat in stats))
+
+
 @dataclass(frozen=True)
 class SwitchbackMeanStatistic(Statistic):
     """Mean-type switchback estimator carried straight from SQL."""
 
     is_baseline: bool
-    # `n` (inherited) is the number of (unit, period) observations in this arm.
+    # `n` (inherited) is the number of (unit, period) observations in this arm,
+    # including periods where only one arm was seen. `n_scored` is the same
+    # count restricted to periods where both arms appear, and is what scaled
+    # impact divides by `n_periods`.
     # `n_users` is the number of distinct clustering units.
     n_users: int
     n_periods: float
@@ -727,6 +744,7 @@ class SwitchbackMeanStatistic(Statistic):
     treatment_mean_cov: float
     effect_cov: float
     effect_control_mean_cov: float
+    n_scored: Optional[int] = None
 
     @property
     def mean(self) -> float:
@@ -799,7 +817,10 @@ class SwitchbackMeanStatistic(Statistic):
         effect_cov = float(joint_cov[2, 2])
         effect_control_mean_cov = float(joint_cov[0, 2])
         n_periods = combine_switchback_n_periods(
-            observations=[self.n, other.n],
+            observations=[
+                switchback_scaling_observations(self),
+                switchback_scaling_observations(other),
+            ],
             n_periods=[self.n_periods, other.n_periods],
         )
         return SwitchbackMeanStatistic(
@@ -807,6 +828,7 @@ class SwitchbackMeanStatistic(Statistic):
             n=self.n + other.n,
             n_users=self.n_users + other.n_users,
             n_periods=n_periods,
+            n_scored=combined_switchback_n_scored([self, other]),
             control_mean=control_mean,
             treatment_mean=treatment_mean,
             effect=effect,
@@ -870,7 +892,10 @@ class SwitchbackRatioStatistic(Statistic):
     """Ratio-type switchback estimator carried straight from SQL."""
 
     is_baseline: bool
-    # `n` (inherited) is the number of (unit, period) observations in this arm;
+    # `n` (inherited) is the number of (unit, period) observations in this arm,
+    # including periods where only one arm was seen. `n_scored` is the same
+    # count restricted to periods where both arms appear (see
+    # SwitchbackMeanStatistic).
     # `n_users` is the number of distinct clustering units.
     n_users: int
     # Number of valid switchback periods T (see SwitchbackMeanStatistic).
@@ -891,6 +916,7 @@ class SwitchbackRatioStatistic(Statistic):
     numerator_effect_denominator_control_mean_cov: float
     numerator_effect_denominator_effect_cov: float
     denominator_effect_denominator_control_mean_cov: float
+    n_scored: Optional[int] = None
 
     @property
     def mean(self) -> float:
@@ -1030,7 +1056,10 @@ class SwitchbackRatioStatistic(Statistic):
             )
         )
         n_periods = combine_switchback_n_periods(
-            observations=[self.n, other.n],
+            observations=[
+                switchback_scaling_observations(self),
+                switchback_scaling_observations(other),
+            ],
             n_periods=[self.n_periods, other.n_periods],
         )
         return SwitchbackRatioStatistic(
@@ -1038,6 +1067,7 @@ class SwitchbackRatioStatistic(Statistic):
             n=self.n + other.n,
             n_users=self.n_users + other.n_users,
             n_periods=n_periods,
+            n_scored=combined_switchback_n_scored([self, other]),
             numerator_control_mean=numerator_control_mean,
             numerator_treatment_mean=numerator_treatment_mean,
             numerator_effect=numerator_effect,

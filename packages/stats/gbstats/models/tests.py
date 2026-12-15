@@ -33,6 +33,8 @@ from gbstats.models.statistics import (
     SwitchbackStatistic,
     TestStatistic,
     combine_switchback_n_periods,
+    combined_switchback_n_scored,
+    switchback_scaling_observations,
     create_theta_adjusted_statistics,
     switchback_ratio_covariance_matrix,
 )
@@ -392,15 +394,17 @@ def pool_switchback_for_display(
     # the strata's per-period populations add (disjoint sub-populations running
     # concurrently).
     pooled_n_periods = combine_switchback_n_periods(
-        observations=[int(s.n) for s in stats],
+        observations=[switchback_scaling_observations(s) for s in stats],
         n_periods=[s.n_periods for s in stats],
     )
+    n_scored = combined_switchback_n_scored(stats)
 
     if isinstance(base, SwitchbackRatioStatistic):
         return SwitchbackRatioStatistic(
             n=total_n,
             n_users=total_users,
             n_periods=pooled_n_periods,
+            n_scored=n_scored,
             is_baseline=is_baseline,
             numerator_control_mean=pooled("numerator_control_mean"),
             numerator_treatment_mean=pooled("numerator_treatment_mean"),
@@ -435,6 +439,7 @@ def pool_switchback_for_display(
         n=total_n,
         n_users=total_users,
         n_periods=pooled_n_periods,
+        n_scored=n_scored,
         is_baseline=is_baseline,
         control_mean=pooled("control_mean"),
         treatment_mean=pooled("treatment_mean"),
@@ -566,7 +571,7 @@ class BaseABTest(ABC):
 
     @property
     def switchback_observations_per_period(self) -> Optional[float]:
-        """Average observations exposed per switchback period, across arms."""
+        """Average observations exposed per scored switchback period, across arms."""
         if not (
             isinstance(self.stat_a, (SwitchbackMeanStatistic, SwitchbackRatioStatistic))
             and isinstance(
@@ -577,7 +582,7 @@ class BaseABTest(ABC):
         per_period = 0.0
         for stat in (self.stat_a, self.stat_b):
             if stat.n_periods > 0:
-                per_period += stat.n / stat.n_periods
+                per_period += switchback_scaling_observations(stat) / stat.n_periods
         return per_period if per_period > 0 else None
 
     @property

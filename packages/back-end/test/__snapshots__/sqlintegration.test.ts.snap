@@ -7329,19 +7329,31 @@ WITH
       __sbClusterScore
   ),
   __sbDisplay AS (
-    -- Per-variation display: observation count and raw (capped) value sums.
+    -- scored_users is the both-arms subset of users. Scaled impact divides it by n_periods.
     SELECT
-      variation AS variation,
-      CAST(SUM(arm_n) AS FLOAT64) AS users,
-      CAST(SUM(m0_arm_sum) AS FLOAT64) AS m0_main_sum
+      pa.variation AS variation,
+      CAST(SUM(pa.arm_n) AS FLOAT64) AS users,
+      CAST(
+        SUM(
+          (
+            CASE
+              WHEN sc.period_index IS NOT NULL THEN pa.arm_n
+              ELSE 0
+            END
+          )
+        ) AS FLOAT64
+      ) AS scored_users,
+      CAST(SUM(pa.m0_arm_sum) AS FLOAT64) AS m0_main_sum
     FROM
-      __sbPeriodArm
+      __sbPeriodArm pa
+      LEFT JOIN __sbScoredPeriod sc ON (pa.period_index = sc.period_index)
     GROUP BY
-      variation
+      pa.variation
   )
 SELECT
   disp.variation AS variation,
   disp.users AS users,
+  disp.scored_users AS scored_users,
   cast('fact_spend' as string) AS m0_id,
   disp.m0_main_sum AS m0_main_sum,
   meat.n_clusters AS m0_n_clusters,
@@ -7768,25 +7780,30 @@ exports[`switchback experiment ratio analysis - bigquery matches the switchback 
       
     )
     , __sbDisplay AS (
-      -- Per-variation display: observation count and raw (capped) value sums.
+      -- scored_users is the both-arms subset of users. Scaled impact divides it by n_periods.
       SELECT
-        variation AS variation
+        pa.variation AS variation
         
-        , CAST(SUM(arm_n) AS FLOAT64) AS users
+        , CAST(SUM(pa.arm_n) AS FLOAT64) AS users
+        , CAST(SUM((CASE WHEN sc.period_index IS NOT NULL THEN pa.arm_n ELSE 0 END)) AS FLOAT64) AS scored_users
         
         
         
-        , CAST(SUM(m0_arm_num) AS FLOAT64) AS m0_main_sum
-        , CAST(SUM(m0_arm_den) AS FLOAT64) AS m0_denominator_sum
-      FROM __sbPeriodArm
+        , CAST(SUM(pa.m0_arm_num) AS FLOAT64) AS m0_main_sum
+        , CAST(SUM(pa.m0_arm_den) AS FLOAT64) AS m0_denominator_sum
+      FROM __sbPeriodArm pa
+      LEFT JOIN __sbScoredPeriod sc ON (
+        pa.period_index = sc.period_index
+      )
       GROUP BY
-        variation
+        pa.variation
         
     )
     SELECT
       disp.variation AS variation
       
       , disp.users AS users
+      , disp.scored_users AS scored_users
       
       , cast('fact_ratio' as string) AS m0_id
       , disp.m0_main_sum AS m0_main_sum

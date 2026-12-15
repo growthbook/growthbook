@@ -756,34 +756,47 @@ export function getSwitchbackStatisticsFactMetricCTE(
       ${dimGroupBy()}
     )
     , __sbDisplay AS (
-      -- Per-variation display: observation count and raw (capped) value sums.
+      -- scored_users is the both-arms subset of users. Scaled impact divides it by n_periods.
       SELECT
-        variation AS variation
-        ${dimBareSelect()}
-        , ${dialect.castToFloat("SUM(arm_n)")} AS users
-        ${includeSubCount ? `, ${dialect.castToFloat("SUM(arm_sub_count)")} AS sub_count` : ""}
+        pa.variation AS variation
+        ${dimSelect("pa")}
+        , ${dialect.castToFloat("SUM(pa.arm_n)")} AS users
+        , ${dialect.castToFloat(
+          `SUM(${dialect.ifElse(
+            "sc.period_index IS NOT NULL",
+            "pa.arm_n",
+            "0",
+          )})`,
+        )} AS scored_users
+        ${includeSubCount ? `, ${dialect.castToFloat("SUM(pa.arm_sub_count)")} AS sub_count` : ""}
         ${meanMetrics
           .map(
             (m) =>
-              `, ${dialect.castToFloat(`SUM(${m.alias}_arm_sum)`)} AS ${m.alias}_main_sum`,
+              `, ${dialect.castToFloat(`SUM(pa.${m.alias}_arm_sum)`)} AS ${m.alias}_main_sum`,
           )
           .join("")}
         ${ratioMetrics
           .map(
             (m) => `
-        , ${dialect.castToFloat(`SUM(${m.alias}_arm_num)`)} AS ${m.alias}_main_sum
-        , ${dialect.castToFloat(`SUM(${m.alias}_arm_den)`)} AS ${m.alias}_denominator_sum`,
+        , ${dialect.castToFloat(`SUM(pa.${m.alias}_arm_num)`)} AS ${m.alias}_main_sum
+        , ${dialect.castToFloat(`SUM(pa.${m.alias}_arm_den)`)} AS ${m.alias}_denominator_sum`,
           )
           .join("")}
-      FROM __sbPeriodArm
+      FROM __sbPeriodArm pa
+      LEFT JOIN __sbScoredPeriod sc ON (
+        pa.period_index = sc.period_index${
+          dimensionCols.length ? ` AND ${dimJoinOn("pa", "sc")}` : ""
+        }
+      )
       GROUP BY
-        variation
-        ${dimBareGroup()}
+        pa.variation
+        ${dimensionCols.map((d) => `, pa.${d.alias}`).join("")}
     )
     SELECT
       disp.variation AS variation
       ${dimSelect("disp")}
       , disp.users AS users
+      , disp.scored_users AS scored_users
       ${includeSubCount ? `, disp.sub_count AS sub_count` : ""}
       ${metricData
         .map((m) => {

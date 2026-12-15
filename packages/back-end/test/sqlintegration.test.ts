@@ -2739,6 +2739,17 @@ describe("switchback experiment mean analysis - bigquery", () => {
     // per-observation effect into a per-day total over the full observed
     // duration (scaled impact).
     expect(sql).toContain("est.n_periods AS m0_n_periods");
+    // One-arm periods stay in `users` but not in the count scaled impact
+    // divides by T. Otherwise those rows inflate the daily total.
+    const display = sql.slice(
+      sql.indexOf("__sbDisplay AS"),
+      sql.indexOf("FROM __sbDisplay"),
+    );
+    expect(display).toContain("LEFT JOIN __sbScoredPeriod sc");
+    expect(display).toContain(
+      "CASE WHEN sc.period_index IS NOT NULL THEN pa.arm_n ELSE 0 END",
+    );
+    expect(sql).toContain("disp.scored_users AS scored_users");
 
     // Point estimate averages over the periods where both arms are present.
     expect(sql).toContain("NULLIF(est.n_periods, 0)");

@@ -88,6 +88,7 @@ TestT = TypeVar("TestT", bound=BaseABTest)
 
 SUM_COLS = [
     "users",
+    "scored_users",
     "count",
     "sub_count",
     "main_sum",
@@ -783,6 +784,21 @@ def get_metric_response(
     )
 
 
+def _row_n_scored(row: pd.Series, prefix: str) -> Optional[int]:
+    """Scored-period observation count, or None when the query did not emit one."""
+    key = f"{prefix}_scored_users"
+    if key not in row.index or pd.isna(row[key]):
+        return None
+    scored = int(row[key])
+    if (
+        scored == 0
+        and int(row[f"{prefix}_users"]) > 0
+        and float(row[f"{prefix}_n_periods"]) > 0
+    ):
+        return None
+    return scored
+
+
 def variation_statistic_from_metric_row(
     row: pd.Series,
     prefix: str,
@@ -874,6 +890,7 @@ def variation_statistic_from_metric_row(
             n=int(row[f"{prefix}_users"]),
             n_users=int(row[f"{prefix}_n_clusters"]),
             n_periods=float(row[f"{prefix}_n_periods"]),
+            n_scored=_row_n_scored(row, prefix),
             is_baseline=prefix == "baseline",
             control_mean=row[f"{prefix}_control_mean"],
             treatment_mean=row[f"{prefix}_treatment_mean"],
@@ -888,6 +905,7 @@ def variation_statistic_from_metric_row(
             n=int(row[f"{prefix}_users"]),
             n_users=int(row[f"{prefix}_n_clusters"]),
             n_periods=float(row[f"{prefix}_n_periods"]),
+            n_scored=_row_n_scored(row, prefix),
             is_baseline=prefix == "baseline",
             numerator_control_mean=row[f"{prefix}_numerator_control_mean"],
             numerator_treatment_mean=row[f"{prefix}_numerator_treatment_mean"],

@@ -525,7 +525,7 @@ describe("incremental refresh switchback - cluster-level metric", () => {
     expect(sql).toContain("COUNT(DISTINCT u.user_id) AS sub_count");
     expect(sql).toContain("m.sub_count AS sub_count");
     expect(sql).toContain("SUM(sub_count)");
-    expect(sql).toMatch(/SUM\(arm_sub_count\)[\s\S]*?\) AS sub_count/);
+    expect(sql).toMatch(/SUM\(pa\.arm_sub_count\)[\s\S]*?\) AS sub_count/);
 
     // Still a region-clustered switchback estimator, with no sub-unit rollup.
     expect(sql).toContain("__sbCell AS");
@@ -611,7 +611,7 @@ describe("incremental refresh switchback - cluster-level metric", () => {
     // period arm, then across periods for the display count.
     expect(sql).toContain("m.sub_count AS sub_count");
     expect(sql).toContain("SUM(sub_count)");
-    expect(sql).toMatch(/SUM\(arm_sub_count\)[\s\S]*?\) AS sub_count/);
+    expect(sql).toMatch(/SUM\(pa\.arm_sub_count\)[\s\S]*?\) AS sub_count/);
 
     // Still a region-clustered switchback estimator, with no sub-unit rollup.
     expect(sql).toContain("__sbCell AS");
