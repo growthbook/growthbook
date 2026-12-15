@@ -135,9 +135,9 @@ export class SavedGroupWarehouseImportModel extends BaseClass {
   }
 
   /**
-   * Fails a running import whose heartbeat has gone stale or that has run past
-   * MAX_WAREHOUSE_IMPORT_RUN_MS without publishing, and returns it, or null if it's alive or
-   * already over.
+   * Fails a running import whose heartbeat has gone stale or that has run
+   * past MAX_WAREHOUSE_IMPORT_RUN_MS without publishing, and returns it, or
+   * null if it's alive or already over.
    */
   public expireIfStale(id: string) {
     return this.updateWithCas(id, EXPIRY_GUARD_FIELDS, (existing) =>
@@ -146,17 +146,20 @@ export class SavedGroupWarehouseImportModel extends BaseClass {
   }
 
   /**
-   * Marks a running import as publishing, so the one-hour limit no longer
-   * ends it, unless it has already expired, and fails it then. Returns the
-   * import, or null if it was already over.
+   * The runner's check on its own import: fails it if it has expired, else
+   * renews its heartbeat and, with `publish`, marks it as publishing so the
+   * one-hour limit no longer applies. Returns the import, or null if it was
+   * already over.
    */
-  public claimPublish(id: string) {
+  public checkIn(id: string, { publish }: { publish: boolean }) {
     return this.updateWithCas(id, EXPIRY_GUARD_FIELDS, (existing) => {
       if (existing.status !== "running") return null;
       return (
         expiryUpdate(existing) ?? {
-          publishStarted: existing.publishStarted ?? new Date(),
           heartbeat: new Date(),
+          ...(publish && !existing.publishStarted
+            ? { publishStarted: new Date() }
+            : {}),
         }
       );
     });

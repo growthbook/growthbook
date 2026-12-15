@@ -233,12 +233,8 @@ describe("expireDeadImportsAndCount", () => {
 });
 
 describe("expireIfStale", () => {
-  afterEach(() => {
-    jest.useRealTimers();
-  });
-
-  it("fails an import that has run too long, even with a live heartbeat", async () => {
-    // Only the clock is faked: Mongo still needs real timers
+  // Only the clock is faked: Mongo still needs real timers
+  const useFakeClock = () =>
     jest.useFakeTimers({
       now: new Date("2026-01-01T00:00:00Z"),
       doNotFake: [
@@ -251,6 +247,13 @@ describe("expireIfStale", () => {
         "setTimeout",
       ],
     });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it("fails an import that has run too long, even with a live heartbeat", async () => {
+    useFakeClock();
     const imports = makeContext().models.savedGroupWarehouseImports;
     await insertImport("sgwimp_1", "grp_1", null, 0);
     await imports.claimQueued("sgwimp_1");
@@ -270,25 +273,14 @@ describe("expireIfStale", () => {
   });
 
   it("doesn't fail an import for running too long once it is publishing", async () => {
-    jest.useFakeTimers({
-      now: new Date("2026-01-01T00:00:00Z"),
-      doNotFake: [
-        "hrtime",
-        "nextTick",
-        "performance",
-        "queueMicrotask",
-        "setImmediate",
-        "setInterval",
-        "setTimeout",
-      ],
-    });
+    useFakeClock();
     const imports = makeContext().models.savedGroupWarehouseImports;
     await insertImport("sgwimp_1", "grp_1", null, 0);
     await imports.claimQueued("sgwimp_1");
 
     jest.advanceTimersByTime(MAX_WAREHOUSE_IMPORT_RUN_MS - 1000);
     await imports.touchHeartbeat("sgwimp_1");
-    expect(await imports.claimPublish("sgwimp_1")).toMatchObject({
+    expect(await imports.checkIn("sgwimp_1", { publish: true })).toMatchObject({
       status: "running",
     });
 

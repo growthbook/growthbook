@@ -387,9 +387,9 @@ export default abstract class SqlIntegration
     metadata: RunQueryMetadata,
   ): Promise<QueryResponse>;
   // Chunks of rows as they arrive, then returns the query's statistics if the
-  // warehouse reports them. The caller stopping this iterator ends the query.
-  // Warehouses whose queries outlive the request (BigQuery, Snowflake)
-  // register an external id through setExternalId so a cancel can stop them.
+  // warehouse reports them. Stopping this iterator early ends the download; on
+  // warehouses that finish the query first (BigQuery, Snowflake) only a cancel
+  // of the id they register through setExternalId stops warehouse work.
   // Rows are raw: unlike runQuery, nothing normalizes their values (such as
   // Managed Warehouse datetimes).
   streamQuery?(
@@ -510,8 +510,8 @@ export default abstract class SqlIntegration
       };
       throw e;
     } finally {
-      // Ends the warehouse query when the caller stopped reading early; does
-      // nothing once it finished or failed.
+      // Ends the stream when the caller stopped reading early; does nothing
+      // once it finished or failed.
       await rows.return(undefined);
       void this.recordQueryLog(stamped, startedAt, externalId, outcome);
     }

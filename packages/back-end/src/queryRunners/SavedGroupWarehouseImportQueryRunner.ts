@@ -124,15 +124,18 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     ];
   }
 
-  // Nothing else may be polling to expire it, so the run checks itself.
-  private async renewIfWithinLimit(): Promise<boolean> {
-    const imports = this.context.models.savedGroupWarehouseImports;
-    const expired = await imports.expireIfStale(this.model.id);
-    if (expired) {
-      logImportEnded(this.context, expired, "expired");
-      return false;
-    }
-    return imports.touchHeartbeat(this.model.id);
+  // Nothing else may be polling to expire it, so the run checks itself. An
+  // expiry deletes the staged file, possibly before this run wrote it.
+  private async continueOrStop(publish: boolean): Promise<void> {
+    const checked =
+      await this.context.models.savedGroupWarehouseImports.checkIn(
+        this.model.id,
+        { publish },
+      );
+    if (checked?.status === "running") return;
+    if (checked) logImportEnded(this.context, checked, "expired");
+    await deleteStagedFile(this.model.stagingKey);
+    throw new Error("The warehouse import stopped before it finished.");
   }
 
   private async writeMembers(
@@ -169,11 +172,7 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
       "text/csv",
       streamMembersCsv(rowChunks, params.attributeKey, written, memberCap),
     );
-    // An expiry during the query deleted the file before this wrote it.
-    if (!(await this.renewIfWithinLimit())) {
-      await deleteStagedFile(this.model.stagingKey);
-      throw new Error("The warehouse import stopped before it finished.");
-    }
+    await this.continueOrStop(false);
     return {
       rows: [{ memberCount: written.members, bytes: written.bytes }],
       ...(statistics ? { statistics } : {}),
@@ -189,16 +188,8 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     if (!rows?.length) {
       throw new Error("Warehouse import query result not found");
     }
-    // Once claimed, the one-hour limit can't fail an import mid-publish.
-    const claimed =
-      await this.context.models.savedGroupWarehouseImports.claimPublish(
-        this.model.id,
-      );
-    if (claimed?.status !== "running") {
-      if (claimed) logImportEnded(this.context, claimed, "expired");
-      await deleteStagedFile(this.model.stagingKey);
-      throw new Error("The warehouse import stopped before it finished.");
-    }
+    // From here the one-hour limit can't fail the import mid-publish.
+    await this.continueOrStop(true);
     // Safe to repeat: the same staged file always returns the same upload.
     const upload = await createRemoteSavedGroupUpload(
       this.context,
