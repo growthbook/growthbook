@@ -35,6 +35,14 @@
   }
 }
 
+// The whole screen, on top of bottom-sheet: a takeover modal, or a large
+// drawer, on a phone.
+@mixin full-screen-sheet {
+  height: var(--sheet-viewport-height, 100dvh);
+  max-height: none;
+  border-radius: 0;
+}
+
 // A panel down the left edge, leaving a strip of the dimmed page to tap away.
 @mixin left-sheet {
   margin: 0 auto 0 0;

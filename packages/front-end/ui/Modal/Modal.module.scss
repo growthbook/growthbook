@@ -64,9 +64,7 @@
   }
 
   .phoneFill.phoneFill.phoneFill {
-    height: var(--sheet-viewport-height, 100dvh);
-    max-height: none;
-    border-radius: 0;
+    @include sheet.full-screen-sheet;
     --modal-top: calc(var(--space-5) + env(safe-area-inset-top));
   }
 }
