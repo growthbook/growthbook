@@ -6,6 +6,7 @@ import {
   PiCaretDown,
   PiCaretRight,
   PiChatCircle,
+  PiInfo,
   PiMagnifyingGlassBold,
   PiPlus,
   PiUsers,
@@ -495,11 +496,13 @@ export default function ReviewerList({
   const { teams, userId } = useUser();
   const [error, setError] = useState<string | null>(null);
   const base = reviewApiPath(view.engine, view.ref);
-  const editable =
-    view.permissions.canManageAsks &&
-    ["draft", "pending-review", "approved", "changes-requested"].includes(
-      view.status,
-    );
+  const active = [
+    "draft",
+    "pending-review",
+    "approved",
+    "changes-requested",
+  ].includes(view.status);
+  const editable = view.permissions.canManageAsks && active;
   const [openTeams, setOpenTeams] = useState<Set<string>>(new Set());
   const toggleTeam = (id: string) =>
     setOpenTeams((open) => {
@@ -599,6 +602,26 @@ export default function ReviewerList({
   return (
     <PanelSection title="Reviewers" dense={compact}>
       <Flex direction="column" gap={compact ? "2" : "3"}>
+        {active && !view.publish.requiresReview && (
+          <Flex align="center" gap="1">
+            <Text size="sm" color="text-mid">
+              {view.permissions.canPublish
+                ? "No review needed, ready to publish"
+                : "No review needed"}
+            </Text>
+            <Tooltip
+              content={`Your organization's approval rules don't require a review for this change.${
+                editable
+                  ? " Invite a reviewer to get a second look anyway."
+                  : ""
+              }`}
+            >
+              <span style={{ display: "inline-flex", color: "var(--gray-10)" }}>
+                <PiInfo />
+              </span>
+            </Tooltip>
+          </Flex>
+        )}
         {view.reviewers.length === 0
           ? // The invite row says it for those who can invite.
             !add && (
