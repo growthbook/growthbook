@@ -2694,17 +2694,23 @@ function PrerequisitesCard({
       </span>
     </Row>
   );
-  const card = (title: string, rows: ReactNode[]) =>
-    rows.length > 0 && <Card head={<b>{title}</b>}>{rows}</Card>;
+  const card = (title: string, rows: ReactNode[], tone?: "new" | "removed") =>
+    rows.length > 0 && (
+      <Card tone={tone} head={<b>{title}</b>}>
+        {rows}
+      </Card>
+    );
   return (
     <>
       {card(
         "Removed",
         removed.map((p) => single(p, false)),
+        "removed",
       )}
       {card(
         "Added",
         added.map((p) => single(p, true)),
+        "new",
       )}
       {card(
         "Changed",
