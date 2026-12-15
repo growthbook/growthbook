@@ -649,8 +649,18 @@ button.decisionBox {
 }
 
 // The publish controls, opened from the action bar.
+// The popover is the publish card's frame.
 .publishPopover {
   width: min(480px, calc(100vw - var(--space-6)));
+
+  .card {
+    border: none;
+  }
+
+  // Short of its full width, nearly edge to edge.
+  @media (max-width: 527px) {
+    width: calc(100vw - var(--space-4));
+  }
 }
 
 // Every thread, one line each, in page order; picking one goes to it.

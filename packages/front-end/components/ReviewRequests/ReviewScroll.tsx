@@ -1314,6 +1314,7 @@ export default function ReviewScroll({
       showArrow={false}
       maxHeight="70vh"
       contentClassName={styles.publishPopover}
+      contentStyle={{ padding: 0 }}
       trigger={trigger}
       content={publishChecklist({ bypassAsked: bypass ? 1 : 0 })}
     />
@@ -2022,6 +2023,7 @@ export default function ReviewScroll({
           showArrow={false}
           maxHeight="70vh"
           contentClassName={styles.publishPopover}
+          contentStyle={{ padding: 0 }}
           trigger={
             <div className={styles.ribbonActions}>
               <Slot
