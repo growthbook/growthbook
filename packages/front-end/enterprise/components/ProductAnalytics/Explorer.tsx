@@ -439,6 +439,24 @@ function ExplorerInner({
   height?: string;
 }) {
   const router = useRouter();
+  // The explorer's own URL writes are shallow; arming on start skips the navigation that mounted it.
+  const [navigationKey, setNavigationKey] = useState(0);
+  useEffect(() => {
+    let fromOutside = false;
+    const onStart = (url: string, { shallow }: { shallow: boolean }) => {
+      fromOutside = !shallow;
+    };
+    const onComplete = () => {
+      if (fromOutside) setNavigationKey((n) => n + 1);
+      fromOutside = false;
+    };
+    router.events.on("routeChangeStart", onStart);
+    router.events.on("routeChangeComplete", onComplete);
+    return () => {
+      router.events.off("routeChangeStart", onStart);
+      router.events.off("routeChangeComplete", onComplete);
+    };
+  }, [router.events]);
   const defaultDataSourceId = useDefaultDataSourceId();
   const {
     ready,
@@ -652,7 +670,7 @@ function ExplorerInner({
         </AlertDialog.Root>
       )}
       <ExplorerProvider
-        key={`${type}:${seedId ?? ""}`}
+        key={`${type}:${seedId ?? ""}:${navigationKey}`}
         initialConfig={initialConfig}
         // Read even when `?config=` wins for the funnel definition: a shared
         // link must reproduce the sender's steps *and* remember which metric
