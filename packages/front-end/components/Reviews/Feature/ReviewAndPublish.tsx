@@ -557,8 +557,13 @@ export default function ReviewAndPublish({
   const [autoPublishArmed, setAutoPublishArmed] = useState(
     !!revision?.autoPublishOnApproval,
   );
-  const [publishMode, setPublishMode] = useState<"approve" | "date">(
-    revision && isScheduledPublishPending(revision) ? "date" : "approve",
+  // Null until chosen or armed: then the default follows whether review is needed.
+  const [publishMode, setPublishMode] = useState<"approve" | "date" | null>(
+    revision && isScheduledPublishPending(revision)
+      ? "date"
+      : revision?.autoPublishOnApproval
+        ? "approve"
+        : null,
   );
   const [rebasing, setRebasing] = useState(false);
   const [experimentsStep, setExperimentsStep] = useState(false);
@@ -630,7 +635,13 @@ export default function ReviewAndPublish({
   // identity here caused every checkbox to flicker on each toggle.
   useEffect(() => {
     setAutoPublishArmed(!!revision?.autoPublishOnApproval);
-    setPublishMode(scheduledPending ? "date" : "approve");
+    setPublishMode(
+      scheduledPending
+        ? "date"
+        : revision?.autoPublishOnApproval
+          ? "approve"
+          : null,
+    );
     setScheduleDate(
       revision?.scheduledPublishAt
         ? new Date(revision.scheduledPublishAt).toISOString()
@@ -1053,11 +1064,6 @@ export default function ReviewAndPublish({
   const canArmOnDate = canArmSchedule;
   // A persisted "when approved" arm shows as itself, even where it can't be re-armed.
   const armedWhenApproved = revisionAutoPublishArmed && !scheduledPending;
-  const effectivePublishMode: "approve" | "date" = canArmWhenApproved
-    ? publishMode
-    : armedWhenApproved
-      ? "approve"
-      : "date";
 
   // A schedule armed by an admin via the bypass-approval override is locked:
   // nobody (not even the arming admin) can edit it inline — it can only be
@@ -1968,6 +1974,14 @@ export default function ReviewAndPublish({
       liveRampScheduleEnvs,
     });
   }
+
+  // With no review needed, "when approved" waits on an optional review, so a
+  // date is the plainer default.
+  const effectivePublishMode: "approve" | "date" = canArmWhenApproved
+    ? (publishMode ?? (requireReviews ? "approve" : "date"))
+    : armedWhenApproved
+      ? "approve"
+      : "date";
 
   const state = getReviewAndPublishState({
     // Feature edits demote a changes-requested revision back to `draft`, and the

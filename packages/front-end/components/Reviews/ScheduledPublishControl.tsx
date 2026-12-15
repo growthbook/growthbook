@@ -163,7 +163,10 @@ export default function ScheduledPublishControl({
     canBypassApproval && requiresApproval && status !== "approved";
 
   const [armed, setArmed] = useState(persistedArmed);
-  const [mode, setMode] = useState<Mode>(scheduledAtIso ? "date" : "approve");
+  // Null until chosen or armed: then the default follows whether review is needed.
+  const [mode, setMode] = useState<Mode | null>(
+    scheduledAtIso ? "date" : persistedArmed ? "approve" : null,
+  );
   const [editing, setEditing] = useState(false);
   const [date, setDate] = useState(scheduledAtIso);
   // Unified lock model (matches the feature flow): one "enabled" checkbox + a
@@ -191,7 +194,13 @@ export default function ScheduledPublishControl({
   // hand the next revision this one's unsaved edits.
   useEffect(() => {
     setArmed(!!revision.autoPublishOnApproval);
-    setMode(revision.scheduledPublishAt ? "date" : "approve");
+    setMode(
+      revision.scheduledPublishAt
+        ? "date"
+        : revision.autoPublishOnApproval
+          ? "approve"
+          : null,
+    );
     setDate(toIso(revision.scheduledPublishAt));
     setLockEnabled(
       !!revision.scheduledPublishLockEdits ||
@@ -218,7 +227,9 @@ export default function ScheduledPublishControl({
   }, [schedulePublishPath]);
 
   // "when approved" collapses to "date" whenever it's unavailable.
-  const effectiveMode: Mode = canArmWhenApproved ? mode : "date";
+  const effectiveMode: Mode = canArmWhenApproved
+    ? (mode ?? (requiresApproval ? "approve" : "date"))
+    : "date";
 
   // A draft that still requires approval (without an admin bypass) can't have a
   // dated schedule persisted — the backend rejects it ("request review first").
