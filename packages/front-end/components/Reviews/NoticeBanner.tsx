@@ -63,7 +63,11 @@ export default function NoticeBanner({
           {/* As tall as the icon, so the title sits level with it. */}
           <Flex align="center" minHeight="28px">
             <Text as="div" size="md" weight="semibold" color="text-high">
-              {title}
+              {met ? (
+                <span style={{ color: "var(--green-11)" }}>{title}</span>
+              ) : (
+                title
+              )}
             </Text>
           </Flex>
           {body && (

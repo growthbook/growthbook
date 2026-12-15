@@ -36,8 +36,8 @@ export function NoReviewStatus() {
       >
         <PiCheckBold />
       </Flex>
-      <Text size="md" weight="semibold" color="text-high">
-        No review needed
+      <Text size="md" weight="semibold">
+        <span style={{ color: "var(--green-11)" }}>No review needed</span>
       </Text>
       <Why why={WHY} />
     </Flex>
