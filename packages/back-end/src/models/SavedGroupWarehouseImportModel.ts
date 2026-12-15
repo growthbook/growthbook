@@ -9,31 +9,6 @@ import {
 } from "back-end/src/util/mongo.util";
 import { MakeModelClass } from "./BaseModel";
 
-/*
- * An import's lifecycle:
- *
- * 1. Queued: `createIfNoneRunning` inserts it with status "running" and no
- *    runStarted. A Saved Group has at most one running import.
- * 2. Running: the job's `claimQueued` sets runStarted, and the query runner
- *    starts the warehouse query.
- * 3. Publishing: the runner calls `disableTimeLimit`, then turns the members
- *    file into a new version of the Saved Group.
- * 4. Ended: `endImport` saves success or error, or one of two rules fails it
- *    first:
- *
- * - The time limit, checked by the import's own runner every 30 seconds
- *   (`failIfOverTimeLimit`): an import running longer than
- *   WAREHOUSE_IMPORT_TIME_LIMIT_MS is failed, unless its time limit was
- *   disabled. Disabling it is one atomic update, so the time limit can't fail
- *   an import partway through publishing.
- * - A dead process, checked by anyone else (`failIfDead`): the runner renews
- *   the heartbeat every 30 seconds (`renewHeartbeat`), so an import whose
- *   heartbeat is older than WAREHOUSE_IMPORT_STALE_MS has lost its process.
- *
- * An import failed by either rule is "expired". The Agenda job that runs it
- * and the warehouse query have lifetimes of their own; neither ends the import.
- */
-
 // The runner renews an import's heartbeat every 30 seconds, so this allows a
 // few missed renewals before its process counts as dead.
 export const WAREHOUSE_IMPORT_STALE_MS = 2 * 60 * 1000; // 2 minutes
