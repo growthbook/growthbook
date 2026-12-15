@@ -387,7 +387,9 @@ describe("incremental refresh switchback - cluster (region) level", () => {
     expect(periodUnits).not.toMatch(
       /COUNT\s*\(\s*DISTINCT\s+e\.region_id\s*\)/,
     );
-    expect(periodUnits).toMatch(/GROUP BY[\s\S]*period_index/);
+    // Both sides of the cluster join expose user_id. The group key has to
+    // name the exposures side or Presto, Trino, and Snowflake reject it.
+    expect(periodUnits).toMatch(/GROUP BY\s+e\.user_id\s*,\s*e\.period_index/);
   });
 
   it("clusters the sandwich on the region while modeling at the sub-unit grain", () => {

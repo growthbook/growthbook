@@ -2323,7 +2323,11 @@ export default abstract class SqlIntegration
               : ""
           }
           GROUP BY
-            ${baseIdType}${useSwitchbackPeriods ? `\n            , e.period_index` : ""}
+            ${
+              clusterIdColumn && useSwitchbackPeriods
+                ? `e.${baseIdType}`
+                : baseIdType
+            }${useSwitchbackPeriods ? `\n            , e.period_index` : ""}
         )
         SELECT 
           ${baseIdType}
