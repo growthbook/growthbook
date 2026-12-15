@@ -423,6 +423,13 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 }
 
+// Under a field of a value: the field's own row frames it.
+.valueKey > .baWrap {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+  border-top: none;
+}
+
 // Named in the same column as the field rows around it.
 .baRow {
   grid-template-columns: 112px minmax(0, 1fr) auto;
