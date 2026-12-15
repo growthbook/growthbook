@@ -2989,8 +2989,8 @@ describe("switchback experiment mean analysis - bigquery", () => {
     // The timed-dimension step reads a wrapper that computes the unit's global
     // first exposure (a window MIN partitioned by the unit), and resolves the
     // dimension against that column rather than the per-period one.
-    expect(sql).toContain(
-      "MIN(u.first_exposure_timestamp) OVER ( PARTITION BY u.user_id ) AS global_first_exposure_timestamp",
+    expect(sql).toMatch(
+      /MIN\(u\.first_exposure_timestamp\) OVER \(\s*PARTITION BY u\.user_id\s*\) AS global_first_exposure_timestamp/,
     );
     // The time comparison that picks the dimension row uses the global column.
     expect(sql).toMatch(/<= u\.global_first_exposure_timestamp/);
