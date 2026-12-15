@@ -20,7 +20,7 @@ function Why({ why }: { why: string }) {
 // as the checklist's are.
 export function NoReviewStatus() {
   return (
-    <Flex align="center" gap="3" data-publish-check="">
+    <Flex align="center" gap="3" data-publish-check="done">
       <Flex
         align="center"
         justify="center"

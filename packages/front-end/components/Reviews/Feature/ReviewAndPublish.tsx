@@ -2710,7 +2710,7 @@ export default function ReviewAndPublish({
       ? "this experiment"
       : "these experiments";
   const changesColumn = experimentsStep ? (
-    <Box mb={actionsOnly ? "4" : undefined} data-publish-check="">
+    <Box mb={actionsOnly ? "4" : undefined} data-publish-check="caution">
       {/* In the publish card, its own title already says what this is. */}
       {!actionsOnly && (
         <Heading as="h3" size="md" mb="1">

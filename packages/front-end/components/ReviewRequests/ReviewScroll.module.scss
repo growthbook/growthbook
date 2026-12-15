@@ -449,7 +449,38 @@ button.decisionBox {
   padding: var(--space-4);
 }
 
+// Its checks sort by status above its controls, whichever part of the card
+// draws them: done, then cautions, then still owed.
 .publishCard {
+  display: flex;
+  flex-direction: column;
+
+  [data-check-path] {
+    display: contents;
+  }
+
+  > *,
+  [data-check-path] > * {
+    order: 4;
+  }
+
+  > .cardHead {
+    order: 0;
+  }
+
+  [data-publish-todo][data-met="1"],
+  [data-publish-check="done"] {
+    order: 1;
+  }
+
+  [data-publish-check="caution"] {
+    order: 2;
+  }
+
+  [data-publish-todo][data-met="0"] {
+    order: 3;
+  }
+
   [data-last-check] {
     padding-bottom: var(--space-4);
     margin-bottom: var(--space-4);

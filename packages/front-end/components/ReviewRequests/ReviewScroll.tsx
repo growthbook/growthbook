@@ -860,24 +860,39 @@ function PublishChecklist({ children }: { children: ReactNode }) {
       frame = 0;
       const rows = [...el.querySelectorAll<HTMLElement>("[data-publish-todo]")];
       const met = rows.filter((r) => r.dataset.met === "1").length;
-      // The checks end where the controls start: ruled off from them.
-      const checks = el.querySelectorAll<HTMLElement>(
-        "[data-publish-todo], [data-publish-check]",
+      // Checks sort done, then cautions, then owed, above the controls: the
+      // wrappers around them step aside (see .publishCard) so CSS can order
+      // them. The last one is ruled off from the controls.
+      const checks = [
+        ...el.querySelectorAll<HTMLElement>(
+          "[data-publish-todo], [data-publish-check]",
+        ),
+      ];
+      el.querySelectorAll("[data-check-path], [data-last-check]").forEach(
+        (n) => {
+          n.removeAttribute("data-check-path");
+          n.removeAttribute("data-last-check");
+        },
       );
-      const last = checks[checks.length - 1];
-      el.querySelectorAll("[data-last-check]").forEach((n) =>
-        n.removeAttribute("data-last-check"),
+      checks.forEach((check) => {
+        for (let p = check.parentElement; p && p !== el; p = p.parentElement) {
+          p.setAttribute("data-check-path", "");
+        }
+      });
+      const rank = (c: HTMLElement) =>
+        c.dataset.met === "1" || c.dataset.publishCheck === "done"
+          ? 1
+          : c.dataset.publishCheck === "caution"
+            ? 2
+            : 3;
+      const last = checks.reduce<HTMLElement | null>(
+        (prev, c) => (!prev || rank(c) >= rank(prev) ? c : prev),
+        null,
       );
-      const controlsAfter =
-        !!last &&
-        [...el.querySelectorAll("button, input")].some(
-          (c) =>
-            !last.contains(c) &&
-            !!(
-              last.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING
-            ),
-        );
-      if (controlsAfter) last.setAttribute("data-last-check", "");
+      const controls = [...el.querySelectorAll("button, input")].some(
+        (c) => !checks.some((k) => k.contains(c)),
+      );
+      if (last && controls) last.setAttribute("data-last-check", "");
       setCounts((prev) =>
         prev.met === met && prev.total === rows.length
           ? prev
