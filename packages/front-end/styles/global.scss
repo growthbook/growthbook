@@ -4273,8 +4273,8 @@ input:disabled {
   margin-bottom: var(--bottom-bar-clearance, 0px) !important;
 }
 
-// Pylon's z-index puts its bubble over a "fill" modal's footer buttons.
-:root:has([data-covers-help-launcher]) {
+// Pylon's z-index puts its bubble over a dialog's footer buttons.
+:root:has(.rt-BaseDialogContent) {
   .help-launcher,
   .PylonChat-bubbleFrameContainer,
   .PylonChat-chatWindowFrameContainer {
