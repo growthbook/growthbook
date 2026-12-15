@@ -56,9 +56,9 @@ export const focusFirstField: NonNullable<
 
 const NO_PROPS: TrackEventProps = {};
 
-// Sends "modal-open" when the dialog
-// opens, and again when its tracking type changes while open, each type with
-// its own event group. Calls onClose when the dialog closes.
+// Sends "modal-open" when the dialog opens, and again when its tracking type
+// changes while open, each type with its own event group. Calls onClose when
+// the dialog closes.
 export function useDialogTracking(
   open: boolean,
   {
