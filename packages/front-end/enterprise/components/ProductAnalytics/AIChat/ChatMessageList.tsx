@@ -29,7 +29,9 @@ import CollapsedSteps, {
 } from "@/enterprise/components/AIChat/CollapsedSteps";
 import { useCollapsibleActiveTurnItems } from "@/enterprise/components/AIChat/useCollapsibleActiveTurnItems";
 import MessageTokens from "@/enterprise/components/AIChat/MessageTokens";
+import RetentionNote from "@/enterprise/components/AIChat/RetentionNote";
 import ExplorationBubble, {
+  type RunAgainRequest,
   chartDataFromToolResult,
   chartDataFromRecord,
 } from "./ExplorationBubble";
@@ -132,6 +134,8 @@ interface ChatMessageListProps {
   scrollContainerRef: React.RefObject<HTMLDivElement>;
   messagesEndRef: React.RefObject<HTMLDivElement>;
   onScroll: () => void;
+  // Re-runs a chart whose results were removed
+  onRunAgain?: (request: RunAgainRequest) => void;
 }
 
 export default function ChatMessageList({
@@ -149,6 +153,7 @@ export default function ChatMessageList({
   scrollContainerRef,
   messagesEndRef,
   onScroll,
+  onRunAgain,
 }: ChatMessageListProps) {
   const hasAnyContent = messages.length > 0 || activeTurnItems.length > 0;
   const messageBlocks = groupIntoBlocks(messages);
@@ -281,7 +286,8 @@ export default function ChatMessageList({
     preWork.flatMap((msg): CollapsedStepItem[] => {
       if (msg.role === "assistant") {
         const text = getMessageText(msg);
-        if (!text.trim()) return [];
+        // The final reply already says it was removed
+        if (!text.trim() || msg.contentExpired) return [];
         return [{ key: msg.id, kind: "text", label: text }];
       }
       if (msg.role === "tool") {
@@ -391,6 +397,13 @@ export default function ChatMessageList({
     }
 
     if (msg.role === "assistant") {
+      if (msg.contentExpired) {
+        return (
+          <Box key={msg.id}>
+            <RetentionNote what="Reply" />
+          </Box>
+        );
+      }
       if (msg.isError) {
         return (
           <ErrorBubble key={msg.id}>
@@ -434,6 +447,7 @@ export default function ChatMessageList({
                 key={`${msg.id}-r${i}`}
                 chartData={chartData}
                 animate={false}
+                onRunAgain={loading ? undefined : onRunAgain}
                 toolTransparency={
                   <ToolUsageDetails
                     embedded
@@ -525,11 +539,15 @@ export default function ChatMessageList({
           const lastMsg = block.msgs[block.msgs.length - 1];
           const hasError = lastMsg.role === "assistant" && lastMsg.isError;
           const isLastBlock = blockIdx === messageBlocks.length - 1;
-          const showFeedback = !hasError && !(isLastBlock && loading);
-
           const { preWork, finalContent } = classifyAssistantBlockMessages(
             block.msgs,
           );
+          // A reply result retention removed has nothing left to rate
+          const replyExpired = finalContent.some(
+            (m) => m.role === "assistant" && m.contentExpired,
+          );
+          const showFeedback =
+            !hasError && !replyExpired && !(isLastBlock && loading);
 
           const renderMsgs = (msgs: AIChatMessage[]) =>
             msgs.flatMap((m) => {

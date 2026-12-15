@@ -56,6 +56,7 @@ import {
 } from "back-end/src/models/FactTableModel";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getMetricById } from "back-end/src/models/MetricModel";
+import { EXPIRED_RESULT_NOTE } from "back-end/src/util/productAnalyticsRetention";
 import { runColumnsTopValuesQuery } from "back-end/src/services/factTableColumns";
 
 // =============================================================================
@@ -1101,7 +1102,11 @@ async function executeGetSnapshot(
     `Snapshot ${snapshotId}:\n` +
     `Summary: ${summaryLine}\n` +
     `Config: ${JSON.stringify(cfg ?? {}, null, 2)}\n` +
-    (csv ? `Result data (CSV):\n${csv}` : "No result data.")
+    (csv
+      ? `Result data (CSV):\n${csv}`
+      : rec.resultsExpired === true
+        ? EXPIRED_RESULT_NOTE
+        : "No result data.")
   );
 }
 

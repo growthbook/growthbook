@@ -49,6 +49,7 @@ function extractRunExplorationResultData(
     data.snapshotId = result.snapshotId;
   }
   if (result.config !== undefined) data.config = result.config;
+  if (result.resultsExpired === true) data.resultsExpired = true;
   return data;
 }
 

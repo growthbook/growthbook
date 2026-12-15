@@ -16,6 +16,7 @@ const DATA_RETENTION_POLICIES = [
     setting: "productAnalyticsResultRetentionEnabled",
     policy: "productAnalyticsResults",
   },
+  { setting: "aiChatRetentionEnabled", policy: "aiChats" },
 ] as const;
 
 // Cloud rolls the policies out behind a flag. The UI hides them while it's

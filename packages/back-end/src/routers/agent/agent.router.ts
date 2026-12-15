@@ -4,6 +4,7 @@ import {
   aiChatFeedbackRatingValidator,
   aiChatMentionValidator,
   aiChatSkillsValidator,
+  aiChatSnapshotIdValidator,
 } from "shared/validators";
 import { aiModelValidator } from "back-end/src/routers/ai/ai.validators";
 import { wrapController } from "back-end/src/routers/wrapController";
@@ -30,6 +31,8 @@ router.post(
         datasourceId: z.string().min(1).optional(),
         mentions: aiChatMentionValidator.array().optional(),
         skills: aiChatSkillsValidator.optional(),
+        // A "Run again" on a chart whose results were removed
+        rerunSnapshotId: aiChatSnapshotIdValidator.optional(),
         // Deterministic mutation-confirmation gate: when the user responds to
         // a parked mutation, the UI sends the action id and their decision so
         // the harness can replay or discard the exact stored call.
