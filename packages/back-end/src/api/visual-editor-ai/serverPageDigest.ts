@@ -10,7 +10,6 @@ import {
   isHashedClass,
   isPreferredAttr,
 } from "back-end/src/api/visual-editor-ai/selectorHeuristics";
-import { redactFetchError } from "back-end/src/util/http.util";
 import { logger } from "back-end/src/util/logger";
 
 // visual-editor/src/content_script/pageDigest.ts is the source of truth for
@@ -544,6 +543,20 @@ const redactUrl = (raw: string): string => {
     return url.protocol;
   return url.origin + url.pathname;
 };
+
+// node-fetch's FetchError quotes the full request URL in its message and stack.
+const stripUrlQueries = (text: string): string =>
+  text.replace(/(https?:\/\/[^\s?#]+)[?#][^\s]*/g, "$1");
+
+const redactFetchError = (e: unknown) =>
+  e instanceof Error
+    ? {
+        name: e.name,
+        code: (e as NodeJS.ErrnoException).code,
+        message: stripUrlQueries(e.message),
+        stack: e.stack && stripUrlQueries(e.stack),
+      }
+    : { message: "(non-Error thrown)" };
 
 export const buildDigestFromEditorUrl = async (
   editorUrl: string,

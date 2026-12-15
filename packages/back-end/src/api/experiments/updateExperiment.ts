@@ -2,6 +2,7 @@ import { omit } from "lodash";
 import {
   datasourceChangeDrops,
   getAllMetricIdsFromExperiment,
+  overridesPrecomputedSqlDimensions,
 } from "shared/experiments";
 import { getScopedSettings } from "shared/settings";
 import {
@@ -409,26 +410,47 @@ export const updateExperiment = createApiRequestHandler(
     }
   }
 
+  // Moving to another Data Source drops the saved SQL dimensions, unless the
+  // request sends a list.
+  const effectivePrecomputedUnitDimensionIds =
+    payload.precomputedUnitDimensionIds ??
+    (datasourceChanged ? [] : experiment.precomputedUnitDimensionIds) ??
+    [];
+  // While the override is off the saved list isn't used, so it isn't validated
+  const overrides = overridesPrecomputedSqlDimensions({
+    overridePrecomputedUnitDimensions:
+      payload.overridePrecomputedUnitDimensions ??
+      (payload.precomputedUnitDimensionIds?.length
+        ? true
+        : (datasourceDrops.overridePrecomputedUnitDimensions ??
+          experiment.overridePrecomputedUnitDimensions)),
+    precomputedUnitDimensionIds: effectivePrecomputedUnitDimensionIds,
+  });
+  // Re-sending the override value the experiment already has doesn't
+  // re-validate its list
   const shouldValidatePrecomputedUnitDimensionIds =
     payload.precomputedUnitDimensionIds !== undefined ||
+    overrides !== !!experiment.overridePrecomputedUnitDimensions ||
     datasourceChanged ||
     (payload.assignmentQueryId !== undefined &&
       payload.assignmentQueryId !== experiment.exposureQueryId) ||
     identifierTypeChanged;
   if (shouldValidatePrecomputedUnitDimensionIds) {
-    // A new data source drops the old one's, unless they're sent.
-    const effectivePrecomputedUnitDimensionIds =
-      payload.precomputedUnitDimensionIds ??
-      (datasourceChanged ? [] : experiment.precomputedUnitDimensionIds) ??
-      [];
-    if (effectivePrecomputedUnitDimensionIds.length > 0) {
+    if (overrides && effectivePrecomputedUnitDimensionIds.length > 0) {
       await assertExperimentPrecomputedUnitDimensionIdsAreValid({
         context: req.context,
         datasource,
+        experimentId: experiment.id,
         exposureQueryId:
           payload.assignmentQueryId ?? experiment.exposureQueryId,
         exposureQueryIdentifierType,
+        userIdType: experiment.userIdType,
         dimensionIds: effectivePrecomputedUnitDimensionIds,
+        // Dimensions already on the experiment skip validation, but a list
+        // saved while the override was off was never validated
+        previousDimensionIds: experiment.overridePrecomputedUnitDimensions
+          ? experiment.precomputedUnitDimensionIds
+          : [],
       });
     }
   }

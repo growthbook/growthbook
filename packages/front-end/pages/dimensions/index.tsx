@@ -1,7 +1,6 @@
 import React, { FC, useState } from "react";
-import { FaPencilAlt } from "react-icons/fa";
 import { DimensionInterface } from "shared/types/dimension";
-import NextLink from "next/link";
+import { useRouter } from "next/router";
 import { ago } from "shared/dates";
 import { getExposureQueryIdentifierTypes } from "shared/util";
 import { Box, Flex } from "@radix-ui/themes";
@@ -12,7 +11,6 @@ import Button from "@/ui/Button";
 import DimensionForm from "@/components/Dimensions/DimensionForm";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { envAllowsCreatingDimensions, hasFileConfig } from "@/services/env";
-import DeleteButton from "@/components/DeleteButton/DeleteButton";
 import { useAuth } from "@/services/auth";
 import { DocLink } from "@/components/DocLink";
 import Code, { Language } from "@/components/SyntaxHighlighting/Code";
@@ -28,9 +26,19 @@ import Table, {
   TableHeader,
   TableRow,
 } from "@/ui/Table";
-import MoreMenu from "@/components/Dropdown/MoreMenu";
+import {
+  DropdownMenu,
+  DropdownMenuItem,
+  ROW_MENU_COLUMN_WIDTH,
+  RowMenuTrigger,
+} from "@/ui/DropdownMenu";
 import { EAQ_ANCHOR_ID } from "@/pages/datasources/[did]";
-import { OfficialBadge } from "@/components/Metrics/MetricName";
+import {
+  OfficialCell,
+  OfficialColumnHeader,
+  hasOfficialItem,
+  officialNameCellStyle,
+} from "@/components/OfficialBadgeColumn";
 import { useUser } from "@/services/UserContext";
 
 type ExperimentDimensionItem = {
@@ -82,11 +90,10 @@ const DimensionsPage: FC = () => {
     mutateDefinitions,
   } = useDefinitions();
   const { getOwnerDisplay } = useUser();
+  const router = useRouter();
 
   const permissionsUtil = usePermissionsUtil();
-  const hasCreateDimensionPermission = permissionsUtil.canCreateDimension();
-  const hasEditDimensionPermission = permissionsUtil.canUpdateDimension();
-  const hasDeleteDimensionPermissions = permissionsUtil.canDeleteDimension();
+  const hasCreateDimensionPermission = permissionsUtil.canCreateDimension({});
   const orgCanCreateDimensions = hasFileConfig()
     ? envAllowsCreatingDimensions()
     : true;
@@ -115,6 +122,9 @@ const DimensionsPage: FC = () => {
     ],
     pageSize: 10,
   });
+
+  const showOfficial = hasOfficialItem(dimensions);
+  const nameCellStyle = showOfficial ? officialNameCellStyle : undefined;
 
   const {
     items: unitDimensionsItems,
@@ -188,7 +198,8 @@ const DimensionsPage: FC = () => {
           variant="list"
           stickyHeader
           roundedCorners
-          className="appbox responsive-table"
+          scrollX
+          stickyLastColumn
         >
           <TableHeader>
             <TableRow>
@@ -201,7 +212,7 @@ const DimensionsPage: FC = () => {
               <SortableTableColumnHeaderExperiment field="identifierTypes">
                 Identifier Types
               </SortableTableColumnHeaderExperiment>
-              <TableColumnHeader />
+              <TableColumnHeader style={{ width: ROW_MENU_COLUMN_WIDTH }} />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -209,7 +220,7 @@ const DimensionsPage: FC = () => {
               return (
                 <TableRow
                   key={`${item.dimension}-${item.datasourceId}`}
-                  className="hover-highlight"
+                  align="start"
                 >
                   <TableCell>{item.dimension}</TableCell>
                   <TableCell>
@@ -222,15 +233,29 @@ const DimensionsPage: FC = () => {
                   >
                     {item.identifierTypes.join(", ")}
                   </TableCell>
-                  <TableCell style={{ width: 30 }} className="text-right">
-                    <MoreMenu>
-                      <NextLink
-                        className="dropdown-item"
-                        href={`/datasources/${item.datasourceId}#${EAQ_ANCHOR_ID}`}
+                  <TableCell
+                    justify="end"
+                    style={{ width: ROW_MENU_COLUMN_WIDTH }}
+                  >
+                    <DropdownMenu
+                      trigger={
+                        <RowMenuTrigger
+                          label={`Actions for ${item.dimension}`}
+                        />
+                      }
+                      menuPlacement="end"
+                      variant="soft"
+                    >
+                      <DropdownMenuItem
+                        onClick={() => {
+                          router.push(
+                            `/datasources/${item.datasourceId}#${EAQ_ANCHOR_ID}`,
+                          );
+                        }}
                       >
                         Manage via Data Source
-                      </NextLink>
-                    </MoreMenu>
+                      </DropdownMenuItem>
+                    </DropdownMenu>
                   </TableCell>
                 </TableRow>
               );
@@ -269,11 +294,16 @@ const DimensionsPage: FC = () => {
             variant="list"
             stickyHeader
             roundedCorners
-            className="appbox responsive-table"
+            scrollX
+            stickyLastColumn
           >
             <TableHeader>
               <TableRow>
-                <SortableTableColumnHeaderUnit field="name">
+                {showOfficial ? <OfficialColumnHeader /> : null}
+                <SortableTableColumnHeaderUnit
+                  field="name"
+                  style={nameCellStyle}
+                >
                   Name
                 </SortableTableColumnHeaderUnit>
                 <SortableTableColumnHeaderUnit field="owner">
@@ -291,7 +321,7 @@ const DimensionsPage: FC = () => {
                 <SortableTableColumnHeaderUnit field="dateUpdated">
                   Date Updated
                 </SortableTableColumnHeaderUnit>
-                <TableColumnHeader />
+                <TableColumnHeader style={{ width: ROW_MENU_COLUMN_WIDTH }} />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -299,19 +329,18 @@ const DimensionsPage: FC = () => {
                 const datasource = getDatasourceById(s.datasource);
                 const language: Language =
                   datasource?.properties?.queryLanguage || "sql";
+                const canEdit =
+                  !s.managedBy && permissionsUtil.canUpdateDimension(s, {});
+                const canDelete =
+                  !s.managedBy && permissionsUtil.canDeleteDimension(s);
                 return (
-                  <TableRow key={s.id} className="hover-highlight">
-                    <TableCell>
-                      <>
-                        <OfficialBadge
-                          type="Dimension"
-                          managedBy={s.managedBy}
-                        />
-                        {s.name}{" "}
-                        {s.description ? (
-                          <Tooltip body={s.description} />
-                        ) : null}
-                      </>
+                  <TableRow key={s.id} align="start">
+                    {showOfficial ? (
+                      <OfficialCell type="Dimension" managedBy={s.managedBy} />
+                    ) : null}
+                    <TableCell style={nameCellStyle}>
+                      {s.name}{" "}
+                      {s.description ? <Tooltip body={s.description} /> : null}
                     </TableCell>
                     <TableCell>{getOwnerDisplay(s.owner)}</TableCell>
                     <TableCell className="d-none d-sm-table-cell">
@@ -344,40 +373,45 @@ const DimensionsPage: FC = () => {
                     <TableCell>
                       {s.dateUpdated ? ago(s.dateUpdated) : <span>-</span>}
                     </TableCell>
-                    {!s.managedBy ? (
-                      <TableCell>
-                        {hasEditDimensionPermission ? (
-                          <a
-                            href="#"
-                            className="tr-hover text-primary mr-3"
-                            title="Edit this dimension"
-                            onClick={(e) => {
-                              e.preventDefault();
-                              setDimensionForm(s);
-                            }}
-                          >
-                            <FaPencilAlt />
-                          </a>
-                        ) : null}
-                        {hasDeleteDimensionPermissions ? (
-                          <DeleteButton
-                            useRadix={false}
-                            link={true}
-                            className="tr-hover text-primary"
-                            displayName={s.name}
-                            title="Delete this dimension"
-                            onClick={async () => {
-                              await apiCall(`/dimensions/${s.id}`, {
-                                method: "DELETE",
-                              });
-                              await mutateDefinitions({});
-                            }}
-                          />
-                        ) : null}
-                      </TableCell>
-                    ) : (
-                      <TableCell />
-                    )}
+                    <TableCell
+                      justify="end"
+                      style={{ width: ROW_MENU_COLUMN_WIDTH }}
+                    >
+                      {canEdit || canDelete ? (
+                        <DropdownMenu
+                          trigger={
+                            <RowMenuTrigger label={`Actions for ${s.name}`} />
+                          }
+                          menuPlacement="end"
+                          variant="soft"
+                        >
+                          {canEdit ? (
+                            <DropdownMenuItem
+                              onClick={() => setDimensionForm(s)}
+                            >
+                              Edit
+                            </DropdownMenuItem>
+                          ) : null}
+                          {canDelete ? (
+                            <DropdownMenuItem
+                              color="red"
+                              confirmation={{
+                                confirmationTitle: `Delete ${s.name}`,
+                                cta: "Delete",
+                                submit: async () => {
+                                  await apiCall(`/dimensions/${s.id}`, {
+                                    method: "DELETE",
+                                  });
+                                  await mutateDefinitions({});
+                                },
+                              }}
+                            >
+                              Delete
+                            </DropdownMenuItem>
+                          ) : null}
+                        </DropdownMenu>
+                      ) : null}
+                    </TableCell>
                   </TableRow>
                 );
               })}

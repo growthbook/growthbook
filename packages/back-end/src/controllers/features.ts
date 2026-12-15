@@ -41,6 +41,7 @@ import {
   resolveDraftEdit,
   getReviewSetting,
   getRulesForEnvironment,
+  ruleFootprint,
   isFeatureStale,
   liveRevisionFromFeature,
   mergeResultHasChanges,
@@ -179,6 +180,7 @@ import {
 import { assessRevisionApproval } from "back-end/src/services/featurePublishGates";
 import { linkFeatureToContextualBandit } from "back-end/src/enterprise/services/contextualBandits";
 import { resolveHoldoutExperimentToLink } from "back-end/src/services/holdouts";
+import { resolveOwnerToUserId } from "back-end/src/services/owner";
 import { assertFeatureArchiveDependentsGuard } from "back-end/src/services/archiveDependentsGuard";
 import { assertFeatureMoveDependentsGuard } from "back-end/src/services/moveDependentsGuard";
 import { assertPendingScheduleAcknowledged } from "back-end/src/revisions/pendingScheduleGuard";
@@ -230,6 +232,7 @@ import {
   recallReview,
   undoReview,
   getActiveDraft,
+  getActiveDraftDates,
   getActiveDraftStates,
   DraftStatusCounts,
   getMinimalRevisions,
@@ -544,6 +547,8 @@ export type SDKPayloadParams = Pick<
   | "includeDraftExperimentRefs"
   | "includeExperimentNames"
   | "includeRedirectExperiments"
+  | "allowCustomJs"
+  | "allowCrossOriginRedirects"
   | "includeRuleIds"
   | "hashSecureAttributes"
   | "savedGroupFormat"
@@ -554,7 +559,9 @@ export type SDKPayloadParams = Pick<
   | "includeTagsInMetadata"
   | "includeReferencedPrerequisites"
 > &
-  Partial<Pick<SDKConnectionInterface, "organization">> & {
+  // Without an `id` the payload is built for no connection in particular, and
+  // QA overrides are left out.
+  Partial<Pick<SDKConnectionInterface, "organization" | "id">> & {
     // Extend languages to allow "legacy" for old API keys
     languages: SDKLanguage[] | ["legacy"];
   };
@@ -589,6 +596,7 @@ export async function getPayloadParamsFromApiKey(
 
     return {
       key: connection.key,
+      id: connection.id,
       organization: connection.organization,
       environment: connection.environment,
       projects: connection.projects,
@@ -599,6 +607,8 @@ export async function getPayloadParamsFromApiKey(
       includeDraftExperimentRefs: connection.includeDraftExperimentRefs,
       includeExperimentNames: connection.includeExperimentNames,
       includeRedirectExperiments: connection.includeRedirectExperiments,
+      allowCustomJs: connection.allowCustomJs,
+      allowCrossOriginRedirects: connection.allowCrossOriginRedirects,
       includeRuleIds: connection.includeRuleIds,
       includeProjectIdInMetadata: connection.includeProjectIdInMetadata,
       includeCustomFieldsInMetadata: connection.includeCustomFieldsInMetadata,
@@ -614,11 +624,6 @@ export async function getPayloadParamsFromApiKey(
   }
   // Old, legacy API Key
   else {
-    let projectFilter = "";
-    if (typeof req.query?.project === "string") {
-      projectFilter = req.query.project;
-    }
-
     const {
       organization,
       secret,
@@ -639,9 +644,10 @@ export async function getPayloadParamsFromApiKey(
       );
     }
 
-    if (project && !projectFilter) {
-      projectFilter = project;
-    }
+    // A key limited to one project can't pick another with `?project=`
+    const projectFilter =
+      project ||
+      (typeof req.query?.project === "string" ? req.query.project : "");
 
     // Synthesize a legacy cache key in lieu of an SDK connection key
     const cacheKey = formatLegacyCacheKey({
@@ -724,6 +730,8 @@ export async function getFeatureDefinitionsWithCache({
       includeDraftExperimentRefs: params.includeDraftExperimentRefs,
       includeExperimentNames: params.includeExperimentNames,
       includeRedirectExperiments: params.includeRedirectExperiments,
+      allowCustomJs: params.allowCustomJs,
+      allowCrossOriginRedirects: params.allowCrossOriginRedirects,
       includeRuleIds: params.includeRuleIds,
       includeProjectIdInMetadata: params.includeProjectIdInMetadata,
       includeCustomFieldsInMetadata: params.includeCustomFieldsInMetadata,
@@ -734,6 +742,7 @@ export async function getFeatureDefinitionsWithCache({
       // it, so filtering here too would only make the two disagree.
       savedGroupFormat: params.savedGroupFormat,
       includeReferencedPrerequisites: params.includeReferencedPrerequisites,
+      sdkConnectionId: params.id,
     });
 
     // Write back to cache to populate it for future reads (fire and forget)
@@ -3570,7 +3579,9 @@ export async function postFeatureSync(
     metadata.description = data.description;
   }
   if ((data.owner ?? null) !== null && data.owner !== feature.owner) {
-    metadata.owner = data.owner;
+    metadata.owner = data.owner
+      ? await resolveOwnerToUserId(data.owner, context)
+      : data.owner;
   }
   if ((data.tags ?? null) !== null && !isEqual(data.tags, feature.tags ?? [])) {
     metadata.tags = data.tags;
@@ -4105,8 +4116,6 @@ export async function putSafeRolloutStatus(
 ) {
   const context = getContextFromReq(req);
   const { id } = req.params;
-  // `environment` names the one environment this status flip reaches — it scopes
-  // the publish gate below as well as the audit context.
   const { status, environment, ruleId } = req.body;
   const { org } = context;
   const feature = await getFeature(context, id);
@@ -4114,13 +4123,25 @@ export async function putSafeRolloutStatus(
     throw new NotFoundError("Could not find feature");
   }
 
-  // A status flip is a live write in one environment; the revision below is
-  // just the mechanism. safe-rollout rules are deprecated, so no bespoke policy.
-  if (!context.permissions.canPublishFeature(feature, [environment])) {
+  // A status flip is a live write; the revision below is just the mechanism.
+  // Check every environment the rule reaches before creating the draft, so a
+  // refusal leaves none behind. safe-rollout rules are deprecated, so no bespoke policy.
+  const allEnvironments = getEnvironments(org);
+  const environments = filterEnvironmentsByFeature(allEnvironments, feature);
+  const environmentIds = environments.map((e) => e.id);
+  const rule = (feature.rules ?? []).find((r) => r.id === ruleId);
+  if (!rule) {
+    throw new NotFoundError("Could not find rule");
+  }
+  if (
+    !context.permissions.canPublishFeature(feature, [
+      ...new Set([environment, ...ruleFootprint(rule, environmentIds)]),
+    ])
+  ) {
     context.permissions.throwPermissionError();
   }
 
-  const revision = await createRevision({
+  const draft = await createRevision({
     context,
     feature,
     user: context.auditUser,
@@ -4129,10 +4150,11 @@ export async function putSafeRolloutStatus(
     org,
   });
 
-  await editFeatureRule(
+  // Merge and publish the edited draft: the publish claim is guarded on its dateUpdated.
+  const revision = await editFeatureRule(
     context,
     feature,
-    revision,
+    draft,
     ruleId,
     { status },
     res.locals.eventAudit,
@@ -4144,9 +4166,6 @@ export async function putSafeRolloutStatus(
     feature,
     revision,
   });
-  const allEnvironments = getEnvironments(org);
-  const environments = filterEnvironmentsByFeature(allEnvironments, feature);
-  const environmentIds = environments.map((e) => e.id);
 
   const requiresReview = checkIfRevisionNeedsReview({
     feature,
@@ -5092,10 +5111,13 @@ export async function getDraftandReviewRevisions(
   const featureIds = Array.from(new Set(revisions.map((r) => r.featureId)));
   const featureMeta = await getFeatureMetaInfoByIds(context, featureIds);
   const featureMetaMap = new Map(featureMeta.map((f) => [f.id, f]));
-  const revisionsWithMeta = revisions.map((r) => ({
-    ...r,
-    featureMeta: featureMetaMap.get(r.featureId),
-  }));
+  // getFeatureMetaInfoByIds only returns features the caller can read.
+  const revisionsWithMeta = revisions
+    .filter((r) => featureMetaMap.has(r.featureId))
+    .map((r) => ({
+      ...r,
+      featureMeta: featureMetaMap.get(r.featureId),
+    }));
 
   res.status(200).json({
     status: 200,
@@ -5401,6 +5423,12 @@ export async function putFeature(
         !isEqual(v, effective(k)),
     ),
   ) as Partial<FeatureInterface>;
+  if (metadataUpdates.owner) {
+    metadataUpdates.owner = await resolveOwnerToUserId(
+      metadataUpdates.owner,
+      context,
+    );
+  }
   const stagedTargeting = withStagedTargeting(feature, targetDraft?.metadata);
   normalizeTargetingInUpdates(metadataUpdates, stagedTargeting);
   assertTargetingDestination({
@@ -7358,9 +7386,8 @@ export async function getFeaturesHealth(
   const featureIds = parseIdsQuery(req.query.ids);
 
   const [
-    { features: allFeatures, experiments: allExperiments },
+    { features: allFeatures, experiments: allExperiments, draftDates },
     requestedFeatures,
-    draftRevisions,
     allRampSchedules,
     safeRollouts,
     jsonSchemas,
@@ -7372,17 +7399,18 @@ export async function getFeaturesHealth(
       : Promise.all([
           getAllFeaturesWithoutEditorFields(context),
           getAllExperimentsForStaleGraph(context),
-        ]).then(([features, experiments]) => ({ features, experiments })),
+          getActiveDraftDates(context.org.id),
+        ]).then(([features, experiments, draftDates]) => ({
+          features,
+          experiments,
+          draftDates,
+        })),
     featureIds
       ? getAllFeaturesWithoutEditorFields(context, {
           ids: featureIds,
           includeArchived: true,
         })
       : null,
-    getRevisionsByStatus(context as ReqContext, [...ACTIVE_DRAFT_STATUSES], {
-      sparse: true,
-      featureIds,
-    }),
     featureIds
       ? context.models.rampSchedules.getAllByFeatureIds(featureIds)
       : context.models.rampSchedules.getAll(),
@@ -7402,15 +7430,6 @@ export async function getFeaturesHealth(
     context.org.settings,
     context.hasPremiumFeature("decision-framework"),
   );
-
-  const mostRecentDraftDateByFeatureId = new Map<string, Date>();
-  for (const rev of draftRevisions) {
-    const existing = mostRecentDraftDateByFeatureId.get(rev.featureId);
-    const revDate = new Date(rev.dateUpdated ?? 0);
-    if (!existing || revDate > existing) {
-      mostRecentDraftDateByFeatureId.set(rev.featureId, revDate);
-    }
-  }
 
   const targetFeatures = requestedFeatures ?? allFeatures;
   // Whether a referenced group exists is checked org-wide: a group the viewer
@@ -7464,8 +7483,8 @@ export async function getFeaturesHealth(
       features: allFeatures,
       environments: applicableEnvIds,
       ...lookups,
-      mostRecentDraftDate:
-        mostRecentDraftDateByFeatureId.get(feature.id) ?? null,
+      mostRecentDraftDate: draftDates.get(feature.id) ?? null,
+      draftDates,
     });
 
     result[feature.id] = {
@@ -7876,6 +7895,9 @@ export async function getFeatureWatchers(
 ) {
   const context = getContextFromReq(req);
   const { id } = req.params;
+  if (!(await getFeature(context, id))) {
+    throw new NotFoundError("Could not find feature");
+  }
   const watchers = await context.models.watch.getFeatureWatchers(id);
   res.status(200).json({
     status: 200,

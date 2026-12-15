@@ -24,6 +24,9 @@ interface Props
   domain: [number, number];
   graphWidth?: number;
   height?: number;
+  // Stretch to a row taller than `height`. The row must give the graph's cell
+  // a definite height, or the measured height can only grow.
+  fillRowHeight?: boolean;
   inverse?: boolean;
   expected?: number;
   significant: boolean;
@@ -73,6 +76,7 @@ const AlignedGraph: FC<Props> = ({
   metricForFormatting,
   graphWidth = 500,
   height = 30,
+  fillRowHeight = false,
   inverse = false,
   className,
   rowStatus,
@@ -105,7 +109,6 @@ const AlignedGraph: FC<Props> = ({
   let barColorWarning = "#d99132";
   let barColorDanger = "#d94032";
   const barThickness = 18;
-  const barHeight = Math.floor(height / 2) - barThickness / 2;
   const violinOpacitySignificant = 0.9;
   const violinOpacityNotSignificant = 0.4;
   if (barFillType !== "color" && isHovered) {
@@ -224,9 +227,14 @@ const AlignedGraph: FC<Props> = ({
     >
       <ParentSize className="graph-container" debounceTime={1000}>
         {({ height: visHeight }) => {
+          const graphHeight = fillRowHeight
+            ? Math.max(height, visHeight)
+            : height;
+          const gridHeight = fillRowHeight ? graphHeight : visHeight;
+          const barHeight = Math.floor(graphHeight / 2) - barThickness / 2;
           const yScale = scaleLinear({
             domain: [0, 100],
-            range: [0, visHeight],
+            range: [0, gridHeight],
           });
           const xScale = scaleLinear({
             domain: domain,
@@ -256,7 +264,7 @@ const AlignedGraph: FC<Props> = ({
           return (
             <svg
               width={graphWidth}
-              height={height}
+              height={graphHeight}
               className="d-block"
               // Where the mean sits, for a result popover to point at.
               data-mean-x={
@@ -304,38 +312,25 @@ const AlignedGraph: FC<Props> = ({
                     x={0}
                     y={0}
                     width={graphWidth}
-                    height={height}
+                    height={graphHeight}
                     fill={`url(#${maskId}_grad)`}
                   />
                 </mask>
               </defs>
               {!showAxis && (
-                <>
-                  <GridColumns
-                    scale={xScale}
-                    width={graphWidth}
-                    height={visHeight}
-                    stroke={gridColor}
-                    numTicks={numTicks}
-                  />
-
-                  <AxisLeft
-                    key={`test`}
-                    orientation={Orientation.left}
-                    left={xScale(0) - zeroLineWidth / 2 + zeroLineOffset}
-                    scale={yScale}
-                    tickFormat={tickFormat}
-                    stroke={zeroLineColor}
-                    strokeWidth={zeroLineWidth}
-                    numTicks={0}
-                  />
-                </>
+                <GridColumns
+                  scale={xScale}
+                  width={graphWidth}
+                  height={gridHeight}
+                  stroke={gridColor}
+                  numTicks={numTicks}
+                />
               )}
               {showAxis && (
                 <Axis
                   key={`test`}
                   orientation={Orientation.top}
-                  top={visHeight}
+                  top={gridHeight}
                   scale={xScale}
                   tickLength={5}
                   tickFormat={tickFormat}
@@ -433,6 +428,21 @@ const AlignedGraph: FC<Props> = ({
                     style={{ pointerEvents: "none" }}
                   />
                 </>
+              )}
+              {/* Last, so the zero line shows over the bar. */}
+              {!showAxis && (
+                <g style={{ pointerEvents: "none" }}>
+                  <AxisLeft
+                    key={`test`}
+                    orientation={Orientation.left}
+                    left={xScale(0) - zeroLineWidth / 2 + zeroLineOffset}
+                    scale={yScale}
+                    tickFormat={tickFormat}
+                    stroke={zeroLineColor}
+                    strokeWidth={zeroLineWidth}
+                    numTicks={0}
+                  />
+                </g>
               )}
             </svg>
           );

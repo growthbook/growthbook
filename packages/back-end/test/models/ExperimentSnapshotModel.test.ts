@@ -10,6 +10,7 @@ import {
 } from "back-end/test/test-helpers";
 import {
   getLatestSuccessfulSnapshot,
+  getLatestSnapshotMultipleExperiments,
   getLatestSnapshotStatus,
   createExperimentSnapshotModel,
   updateSnapshot,
@@ -18,6 +19,7 @@ import {
   updateSnapshotAnalysis,
   findSnapshotById,
   errorSnapshotIfStillRunning,
+  cloneSnapshotAsQueued,
 } from "back-end/src/models/ExperimentSnapshotModel";
 import type { Context } from "back-end/src/models/BaseModel";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
@@ -697,6 +699,89 @@ describe("ExperimentSnapshotModel", () => {
 
       expect(result?.id).toBe(scheduledSuccess.id);
       expect(result?.status).toBe("success");
+    });
+  });
+
+  describe("getLatestSnapshotMultipleExperiments", () => {
+    // Runs the lookup under the MongoDB profiler and counts the snapshot
+    // documents it reads.
+    async function lookupWithDocsExamined(
+      experimentPhaseMap: Map<string, number>,
+    ) {
+      const db = mongoose.connection.db!;
+      // The fast path relies on the schema indexes being built
+      await mongoose.model("ExperimentSnapshot").init();
+      // Plans cached by other tests would decide which index serves the lookup
+      await db.command({ planCacheClear: "experimentsnapshots" });
+
+      await db.command({ profile: 2 });
+      let snapshots: ExperimentSnapshotInterface[];
+      try {
+        snapshots = await getLatestSnapshotMultipleExperiments(
+          snapshotTestContext,
+          experimentPhaseMap,
+        );
+      } finally {
+        await db.command({ profile: 0 });
+      }
+      const ops = await db
+        .collection("system.profile")
+        .find({ ns: `${db.databaseName}.experimentsnapshots` })
+        .toArray();
+      await db.collection("system.profile").drop();
+
+      return {
+        snapshots,
+        docsExamined: ops.reduce((n, op) => n + (op.docsExamined ?? 0), 0),
+      };
+    }
+
+    async function createHistory(
+      experiment: string,
+      overrides: Partial<ExperimentSnapshotInterface> = {},
+    ) {
+      let latestId = "";
+      for (let day = 1; day <= 20; day++) {
+        const snapshot = snapshotFactory.build({
+          experiment,
+          dateCreated: new Date(Date.UTC(2024, 0, day)),
+          ...overrides,
+        });
+        await createExperimentSnapshotModel({
+          data: snapshot,
+          context: snapshotTestContext,
+        });
+        latestId = snapshot.id;
+      }
+      return latestId;
+    }
+
+    it("reads one snapshot per experiment however long its history", async () => {
+      const latestA = await createHistory("exp_history_a");
+      const latestB = await createHistory("exp_history_b");
+
+      const { snapshots, docsExamined } = await lookupWithDocsExamined(
+        new Map([
+          ["exp_history_a", 0],
+          ["exp_history_b", 0],
+        ]),
+      );
+
+      expect(snapshots.map((s) => s.id).sort()).toEqual(
+        [latestA, latestB].sort(),
+      );
+      expect(docsExamined).toBe(2);
+    });
+
+    it("reads no snapshots when every one of them failed", async () => {
+      await createHistory("exp_all_failed", { status: "error" });
+
+      const { snapshots, docsExamined } = await lookupWithDocsExamined(
+        new Map([["exp_all_failed", 0]]),
+      );
+
+      expect(snapshots).toEqual([]);
+      expect(docsExamined).toBe(0);
     });
   });
 
@@ -3406,5 +3491,73 @@ describe("ExperimentSnapshotModel", () => {
       expect(Array.isArray(stored?.chunkedAnalysesMeta)).toBe(false);
       expect(typeof stored?.chunkedAnalysesMeta).toBe("object");
     });
+  });
+});
+
+describe("cloneSnapshotAsQueued", () => {
+  it("keeps the plan and resets the outcome of the failed run under a new ID", () => {
+    const analysis = makeAnalysis({
+      settings: makeAnalysisSettings(),
+      value: 1,
+    });
+    const failed = {
+      ...snapshotFactory.build({
+        status: "error",
+        type: "exploratory",
+        triggeredBy: "dag",
+      }),
+      dimension: "dim_a",
+      runnerKind: "incremental-exploratory",
+      sourceSnapshotId: "snp_main",
+      sourceSnapshotDateCreated: new Date("2025-01-01T00:00:00Z"),
+      sourceSnapshotEndDate: new Date("2025-01-01T00:00:00Z"),
+      report: "rep_1",
+      runStarted: new Date("2025-01-02T00:00:00Z"),
+      error: "Query timed out",
+      queries: [{ name: "units", query: "qry_1", status: "failed" }],
+      unknownVariations: ["2"],
+      multipleExposures: 4,
+      analyses: [{ ...analysis, error: "Stats engine failed" }],
+      hasChunkedAnalyses: true,
+      chunkedAnalysesMeta: {},
+      health: {},
+      banditResult: {},
+      results: ["a legacy field"],
+    } as ExperimentSnapshotInterface;
+
+    const retry = cloneSnapshotAsQueued(failed);
+
+    expect(retry).toEqual({
+      id: expect.stringMatching(/^snp_/),
+      organization: failed.organization,
+      experiment: failed.experiment,
+      phase: failed.phase,
+      dimension: "dim_a",
+      sourceSnapshotId: "snp_main",
+      sourceSnapshotDateCreated: failed.sourceSnapshotDateCreated,
+      sourceSnapshotEndDate: failed.sourceSnapshotEndDate,
+      settings: failed.settings,
+      type: "exploratory",
+      triggeredBy: "dag",
+      report: "rep_1",
+      runnerKind: "incremental-exploratory",
+      status: "queued",
+      runStarted: null,
+      dateCreated: expect.any(Date),
+      error: "",
+      queries: [],
+      unknownVariations: [],
+      multipleExposures: 0,
+      analyses: [
+        {
+          analysisKey: analysis.analysisKey,
+          settings: analysis.settings,
+          dateCreated: expect.any(Date),
+          status: "running",
+          results: [],
+        },
+      ],
+    });
+    expect(retry.id).not.toBe(failed.id);
   });
 });

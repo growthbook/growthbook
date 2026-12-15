@@ -11,18 +11,17 @@ import {
   INTERLEAVING_ITEMS_COLUMN,
 } from "shared/validators";
 import { useForm } from "react-hook-form";
-import { PiArrowSquareOut } from "react-icons/pi";
 import { TestQueryRow } from "shared/types/integrations";
 import { Box } from "@radix-ui/themes";
 import Code from "@/components/SyntaxHighlighting/Code";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Text from "@/ui/Text";
 import Callout from "@/ui/Callout";
-import Button from "@/ui/Button";
 import Field from "@/components/Forms/Field";
 import SelectField from "@/components/Forms/SelectField";
 import EditSqlModal from "@/components/SchemaBrowser/EditSqlModal";
 import { useRestApiCall } from "@/services/restApi";
+import EditSqlButton from "@/components/SchemaBrowser/EditSqlButton";
 
 type InterleavingExposureQueryFormValues = {
   name: string;
@@ -201,14 +200,7 @@ export const AddEditInterleavingExposureQueryModal: FC<Props> = ({
             <Code language="sql" code={userEnteredQuery} expandable={true} />
           )}
           <Box>
-            <Button
-              mt="2"
-              onClick={() => setUiMode("sql")}
-              icon={<PiArrowSquareOut />}
-              iconPosition="right"
-            >
-              Customize SQL
-            </Button>
+            <EditSqlButton onClick={() => setUiMode("sql")} />
           </Box>
         </Box>
 

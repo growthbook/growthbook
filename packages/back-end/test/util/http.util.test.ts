@@ -60,26 +60,15 @@ describe("cancellableFetch with WEBHOOK_PROXY set", () => {
     }
   });
 
-  it("keeps URL query strings out of the proxy-refused log", async () => {
+  it("keeps the request URL out of the proxy-refused log", async () => {
     const error = jest.spyOn(logger, "error").mockImplementation(() => {});
-    const url = "https://example.com/account?reset_token=s3cret#frag";
+    const url = "https://hooks.example.com/services/s3cret?token=s3cret";
     mockedFetch.mockRejectedValueOnce(proxyRefused(url));
     await expect(cancellableFetch(url, {}, abortOptions)).rejects.toMatchObject(
       { code: "ECONNREFUSED" },
     );
 
-    expect(JSON.stringify(error.mock.calls)).not.toMatch(/s3cret|frag/);
-    expect(error).toHaveBeenCalledWith(
-      {
-        err: expect.objectContaining({
-          name: "FetchError",
-          code: "ECONNREFUSED",
-          message:
-            "request to https://example.com/account failed, reason: connect ECONNREFUSED 10.0.1.131:4750",
-        }),
-      },
-      "Webhook proxy connection refused",
-    );
+    expect(error.mock.calls).toEqual([["Webhook proxy connection refused"]]);
     error.mockRestore();
   });
 });

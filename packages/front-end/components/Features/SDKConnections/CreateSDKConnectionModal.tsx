@@ -10,8 +10,6 @@ import {
   SDKConnectionFormValue,
 } from "@/components/Features/SDKConnections/SDKConnectionEditModal";
 import SDKConnectionAdvancedSettings from "@/components/Features/SDKConnections/SDKConnectionAdvancedSettings";
-import { getConnectionLanguageFilter } from "@/components/Features/SDKConnections/SDKLanguageLogo";
-import type { LanguageFilter } from "@/components/Features/SDKConnections/SDKLanguageLogo";
 import {
   advancedValueFromConnection,
   connectionCapabilities,
@@ -81,22 +79,6 @@ export default function CreateSDKConnectionModal({
   // ModalStandard closes after every submit; when the caller keeps the modal
   // open, that close is swallowed while Cancel still closes.
   const submitted = useRef(false);
-  const [languageFilter, setLanguageFilter] = useState<LanguageFilter>(
-    getConnectionLanguageFilter(initialValue?.languages ?? []),
-  );
-
-  const { latestCaps } = connectionCapabilities(value);
-  const showVisualEditorSettings = latestCaps.includes("visualEditor");
-  const showRedirectSettings = latestCaps.includes("redirects");
-
-  useEffect(() => {
-    setValue((v) => ({
-      ...v,
-      includeVisualExperiments: showVisualEditorSettings,
-      includeRedirectExperiments: showRedirectSettings,
-      includeDraftExperiments: showVisualEditorSettings,
-    }));
-  }, [showVisualEditorSettings, showRedirectSettings]);
 
   useEffect(() => {
     if (savedGroupFormatChosen.current) return;
@@ -164,8 +146,6 @@ export default function CreateSDKConnectionModal({
         <SDKConnectionFields
           value={value}
           onChange={onChange}
-          languageFilter={languageFilter}
-          setLanguageFilter={setLanguageFilter}
           languageError={languageError}
           environmentError={environmentError}
           requireProjectSelection={requireProjectSelection}

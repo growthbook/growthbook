@@ -128,7 +128,8 @@ Switch between visualizations from the toolbar. The selector is grouped by chart
 A few rules apply automatically:
 
 - The **Granularity** selector only appears for time-series charts.
-- **Big Number** doesn't accept multiple values, dimensions, or group-by columns.
+- **Big Number** doesn't accept dimensions or group-by columns. Switching to it keeps only the first value, and you can add more values afterward.
+- **Big Number** has a **Style** setting under **Chart Settings**. **Cards**, the default, shows each value on its own card. **Tiles** shows the values as joined tiles, up to 4 per row, each with its change from the comparison period when comparison is on.
 - The chart type drives which dimensions are useful — for example, stacked bar charts need at least one group-by dimension to be meaningful.
 
 ### Granularity

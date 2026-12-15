@@ -51,6 +51,11 @@
   --shadow-size: 12px;
 }
 
+.gutter {
+  position: sticky;
+  left: 0;
+}
+
 .fillsWrapper {
   height: 100%;
 }

@@ -190,6 +190,21 @@ export type AIChatFeedbackEntry = z.infer<typeof aiChatFeedbackEntryValidator>;
 // Conversation document validator
 // ---------------------------------------------------------------------------
 
+// Older turns folded into a summary, which the model is sent in their place.
+export const aiConversationCompactionValidator = z
+  .object({
+    summary: z.string(),
+    /** The last message the summary covers. */
+    throughMessageId: z.string(),
+    /** Skills loaded in the summarized turns, named so the model loads them again. */
+    skills: z.array(z.string()).optional(),
+  })
+  .strict();
+
+export type AIConversationCompaction = z.infer<
+  typeof aiConversationCompactionValidator
+>;
+
 export const aiConversationValidator = z
   .object({
     id: z.string(),
@@ -216,6 +231,11 @@ export const aiConversationValidator = z
      * confirm; `null`/absent means there is no pending action.
      */
     pendingAction: aiAgentPendingActionValidator.nullable().optional(),
+    compaction: aiConversationCompactionValidator.optional(),
+    /** Input tokens of the latest model step: the whole request, system prompt and tools included. */
+    lastInputTokens: z.number().optional(),
+    /** The last message of a fold whose summary failed, so it isn't retried every turn. */
+    compactionFailedThrough: z.string().nullable().optional(),
   })
   .strict();
 

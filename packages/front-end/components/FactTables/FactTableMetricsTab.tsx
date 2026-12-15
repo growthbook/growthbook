@@ -11,7 +11,12 @@ import { useAddComputedFields, useSearch } from "@/services/search";
 import { getMetricEvents } from "@/services/factTableEvents";
 import { useExperiments } from "@/hooks/useExperiments";
 import useFactMetricFlow from "@/hooks/useFactMetricFlow";
-import { OfficialBadge } from "@/components/Metrics/MetricName";
+import {
+  OfficialCell,
+  OfficialColumnHeader,
+  hasOfficialItem,
+  officialNameCellStyle,
+} from "@/components/OfficialBadgeColumn";
 import FactMetricTypeDisplayName from "@/components/Metrics/FactMetricTypeDisplayName";
 import Link from "@/ui/Link";
 import { TextField } from "@/ui/TextField";
@@ -56,6 +61,8 @@ export default function FactTableMetricsTab({
   }, [experiments, metricGroups]);
 
   const columns = eventColumns.map((c) => c.column);
+  const showOfficial = hasOfficialItem(metrics);
+  const nameCellStyle = showOfficial ? officialNameCellStyle : undefined;
   const computed = useAddComputedFields(
     metrics,
     (m) => ({
@@ -127,7 +134,8 @@ export default function FactTableMetricsTab({
         <Table variant="list" roundedCorners>
           <TableHeader>
             <TableRow>
-              <SortableTableColumnHeader field="name">
+              {showOfficial ? <OfficialColumnHeader /> : null}
+              <SortableTableColumnHeader field="name" style={nameCellStyle}>
                 Name
               </SortableTableColumnHeader>
               <SortableTableColumnHeader field="metricType">
@@ -154,11 +162,13 @@ export default function FactTableMetricsTab({
                   m.id === highlightId ? columnStyles.highlightRow : undefined
                 }
               >
-                <TableCell>
+                {showOfficial ? (
+                  <OfficialCell type="metric" managedBy={m.managedBy} />
+                ) : null}
+                <TableCell style={nameCellStyle}>
                   <Link weight="bold" href={`/fact-metrics/${m.id}`}>
                     {m.name}
                   </Link>
-                  <OfficialBadge type="metric" managedBy={m.managedBy} />
                 </TableCell>
                 <TableCell>
                   <FactMetricTypeDisplayName metric={m} />

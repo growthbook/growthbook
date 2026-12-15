@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import escapeRegExp from "lodash/escapeRegExp";
+import clsx from "clsx";
 import { Box, Flex } from "@radix-ui/themes";
 import { hasFileConfig, isCloud } from "@/services/env";
 import { useUser } from "@/services/UserContext";
@@ -54,6 +55,7 @@ const GeneralSettingsPage = (): React.ReactElement => {
     pinnedSection,
     pinSection,
     counts,
+    crowded,
   } = useSettingsNav();
   const { settings, organization, refreshOrganization } = useUser();
   const { promptForm } = useSettingsForm();
@@ -173,7 +175,10 @@ const GeneralSettingsPage = (): React.ReactElement => {
           { display: "General" },
           ...(activeTitle ? [{ display: activeTitle }] : []),
         ]}
-        contentClassName={sectionStyles.generalContent}
+        contentClassName={clsx(
+          sectionStyles.generalContent,
+          crowded && sectionStyles.crowded,
+        )}
       >
         {/* Injected at runtime: Turbopack's CSS parser rejects ::highlight(). */}
         <style>{SEARCH_HIGHLIGHT_CSS}</style>

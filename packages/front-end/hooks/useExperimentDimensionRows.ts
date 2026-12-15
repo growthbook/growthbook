@@ -659,3 +659,17 @@ export function sortFunnelDimensionRows(
     .sort((a, b) => compareRows(a.parent, b.parent, sortOptions))
     .flatMap((group) => [group.parent, ...group.children]);
 }
+
+export const DEFAULT_VISIBLE_DIMENSION_VALUES = 6;
+
+export function limitDimensionValueRows(
+  rows: ExperimentTableRow[],
+  limit: number,
+): { rows: ExperimentTableRow[]; hiddenCount: number } {
+  let valuesSeen = 0;
+  const kept = rows.filter((row) => {
+    if (!row.isChildRow) valuesSeen++;
+    return valuesSeen <= limit;
+  });
+  return { rows: kept, hiddenCount: Math.max(valuesSeen - limit, 0) };
+}

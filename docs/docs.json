@@ -430,7 +430,17 @@
                   "guides-for-agents/free-ab-test-javascript",
                   "guides-for-agents/migrate-diy-feature-flags",
                   "guides-for-agents/test-llm-prompt-model-change",
-                  "guides-for-agents/self-host-growthbook-kubernetes"
+                  "guides-for-agents/self-host-growthbook-kubernetes",
+                  "guides-for-agents/roll-out-a-fastapi-change",
+                  "guides-for-agents/measure-signups-with-ga4",
+                  "guides-for-agents/compare-search-rankers-with-interleaving",
+                  "guides-for-agents/test-onboarding-in-react-native",
+                  "guides-for-agents/fix-landing-page-test-flicker",
+                  "guides-for-agents/experiment-by-workspace",
+                  "guides-for-agents/assess-launchdarkly-migration",
+                  "guides-for-agents/remove-a-release-flag",
+                  "guides-for-agents/trace-an-experiment-with-zero-users",
+                  "guides-for-agents/investigate-sample-ratio-mismatch"
                 ]
               }
             ]
@@ -763,7 +773,11 @@
                   "api/dimensions/operation/postDimension",
                   "api/dimensions/operation/getDimension",
                   "api/dimensions/operation/updateDimension",
-                  "api/dimensions/operation/deleteDimension"
+                  "api/dimensions/operation/deleteDimension",
+                  "api/dimensions/operation/getDataSourceDimensionSettings",
+                  "api/dimensions/operation/postDataSourceDimensionSettings",
+                  "api/dimensions/operation/postTopValuesRefresh",
+                  "api/dimensions/operation/getTopValuesRun"
                 ]
               },
               {
@@ -1075,6 +1089,8 @@
                 "group": "Meta",
                 "pages": [
                   "api/meta/operation/getVersion",
+                  "api/meta/operation/searchDocs",
+                  "api/meta/operation/getDocsPage",
                   "api/meta/operation/listConfirmations",
                   "api/meta/operation/getConfirmation"
                 ]
@@ -1123,6 +1139,12 @@
                   "api/Dashboards/operation/listDashboards",
                   "api/Dashboards/operation/createDashboard",
                   "api/Dashboards/operation/createDashboardV2",
+                  "api/Dashboards/operation/getDashboardDraft",
+                  "api/Dashboards/operation/updateDashboardDraft",
+                  "api/Dashboards/operation/addDashboardDraftBlock",
+                  "api/Dashboards/operation/replaceDashboardDraftBlock",
+                  "api/Dashboards/operation/removeDashboardDraftBlock",
+                  "api/Dashboards/operation/publishDashboardDraft",
                   "api/Dashboards/operation/getDashboardsForExperiment"
                 ]
               },
@@ -1300,6 +1322,8 @@
             "group": "Models",
             "pages": [
               "api/AdobeExperiencePlatformQueryServiceConnection_model",
+              "api/Advisories_model",
+              "api/Advisory_model",
               "api/AggregatedFactTable_model",
               "api/AnalyticsExploration_model",
               "api/Archetype_model",
@@ -1335,9 +1359,11 @@
               "api/CustomField_model",
               "api/CustomHook_model",
               "api/Dashboard_model",
+              "api/DashboardDraft_model",
               "api/DataSource_model",
               "api/DatabricksConnection_model",
               "api/Dimension_model",
+              "api/DimensionSettings_model",
               "api/Environment_model",
               "api/Event_model",
               "api/EventUser_model",
@@ -1437,6 +1463,7 @@
               "api/Targeting Rule_model",
               "api/TargetingReviewRule_model",
               "api/Team_model",
+              "api/TopValuesRun_model",
               "api/VerticaConnection_model",
               "api/VisualChange_model",
               "api/VisualChangeset_model",
