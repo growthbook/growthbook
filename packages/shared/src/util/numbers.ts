@@ -150,9 +150,11 @@ export function pValueFormatter(pValue: number, digits: number = 3): string {
  * Display arbitrary table / query cell values for UI:
  * - `null` / `undefined` → empty string
  * - booleans → `"true"` / `"false"`
- * - finite numbers → `toLocaleString()`; non-finite → `String(number)`
- * - strings → trim; if the trim parses as a finite number, format like numbers;
- *   whitespace-only strings are returned unchanged
+ * - finite numbers → `toLocaleString()` without rounding the fraction;
+ *   non-finite → `String(number)`
+ * - strings → trim; if the trim is exactly how JS writes a finite number,
+ *   format like numbers; other strings (e.g. `"02139"`, integers beyond
+ *   `Number.MAX_SAFE_INTEGER`) and whitespace-only strings are returned unchanged
  * - `Date` (finite) → `toLocaleString()`
  * - `bigint` → decimal string
  * - plain objects and arrays → `JSON.stringify`
@@ -163,13 +165,17 @@ export function formatNumericLikeForDisplay(value: unknown): string {
   if (typeof value === "boolean") return String(value);
   if (typeof value === "bigint") return value.toString();
   if (typeof value === "number") {
-    return Number.isFinite(value) ? value.toLocaleString() : String(value);
+    return Number.isFinite(value)
+      ? value.toLocaleString(undefined, { maximumFractionDigits: 20 })
+      : String(value);
   }
   if (typeof value === "string") {
     const t = value.trim();
     if (t === "") return value;
     const n = Number(t);
-    if (Number.isFinite(n)) return n.toLocaleString();
+    if (Number.isFinite(n) && String(n) === t) {
+      return n.toLocaleString(undefined, { maximumFractionDigits: 20 });
+    }
     return value;
   }
   if (typeof value === "symbol") return String(value);
