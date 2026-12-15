@@ -332,12 +332,8 @@ export function useFeaturePageData(
     if (dropped.length) void loadRevisions(dropped, { force: true });
   }, [baseData, fid, loadRevisions]);
 
-  const liveVersion = baseData?.feature?.version;
   const isReady = useCallback(
     (v: number) => {
-      // Live with no stored revision (a flag older than revisions) is shown
-      // from the flag itself
-      if (v === liveVersion && unavailableVersions.has(v)) return true;
       const loaded = (version: number) =>
         !!cachedRevisions[version] ||
         (baseData?.revisions?.some((r) => r.version === version) ?? false);
@@ -347,13 +343,7 @@ export function useFeaturePageData(
         (base === null || loaded(base) || unavailableVersions.has(base))
       );
     },
-    [
-      cachedRevisions,
-      baseData,
-      baseVersionOf,
-      unavailableVersions,
-      liveVersion,
-    ],
+    [cachedRevisions, baseData, baseVersionOf, unavailableVersions],
   );
 
   const setVersion = useCallback(
