@@ -65,7 +65,10 @@ export type TileRequest = {
   readCache: boolean;
 };
 
-type Loaded = { primary: ExplorationPoll; comparison: ExplorationPoll | null };
+export type Loaded = {
+  primary: ExplorationPoll;
+  comparison: ExplorationPoll | null;
+};
 
 const noResult: ExplorationPoll = { data: null, query: null, error: null };
 
@@ -88,6 +91,29 @@ const isNewer = (
     (next.id !== shown.id &&
       new Date(next.dateCreated).getTime() >
         new Date(shown.dateCreated).getTime()));
+
+// Whether a background read should replace the kept result
+export const shouldSwap = (kept: TileResult, loaded: Loaded): boolean => {
+  const next = loaded.primary.data;
+  if (!next) return false;
+  const shownComparison =
+    kept.comparison?.status === "ready" &&
+    kept.comparison.exploration.status === "success"
+      ? kept.comparison.exploration
+      : null;
+  // Nothing polls here, so a running comparison waits for the next read; a
+  // ready one is never replaced by a failed or missing one
+  if (
+    isRunning(loaded.comparison) ||
+    (shownComparison && loaded.comparison?.data?.status !== "success")
+  )
+    return false;
+  return (
+    isNewer(next, kept.exploration) ||
+    (next.id === kept.exploration.id &&
+      isNewer(loaded.comparison?.data ?? null, shownComparison))
+  );
+};
 
 // Each tile's last finished result by request key, so a remounted tile (the
 // dashboard page swaps its whole tree when editing starts or ends) paints it
@@ -195,28 +221,13 @@ export function useTileResult(request: TileRequest) {
       if (finished) {
         // A no-op on mount; repaints when the key changes on a mounted tile
         setState({ status: "ready", result: finished });
-        const { readCache, config, previousTimeFrame } = latest.current.request;
+        const { readCache, config } = latest.current.request;
         if (!readCache || !config) return;
         // Someone else's Update may have cached a newer result since this one
         // was kept. Swap it in quietly; on any failure keep what's shown.
         const loaded = await load().catch(() => null);
-        const next = loaded?.primary.data;
-        if (!run.isCurrent() || !loaded || !next) return;
-        // A requested comparison must have finished too, so a ready one is
-        // never replaced by a failed, missing or running one
-        if (previousTimeFrame && loaded.comparison?.data?.status !== "success")
-          return;
-        const shown = finished.exploration;
-        const shownComparison =
-          finished.comparison?.status === "ready" &&
-          finished.comparison.exploration.status === "success"
-            ? finished.comparison.exploration
-            : null;
-        if (
-          isNewer(next, shown) ||
-          (next.id === shown.id &&
-            isNewer(loaded.comparison?.data ?? null, shownComparison))
-        ) {
+        if (!loaded) return;
+        if (run.isCurrent() && shouldSwap(finished, loaded)) {
           commit(loaded.primary, toComparison(loaded.comparison));
         }
         return;
