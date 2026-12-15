@@ -43,7 +43,7 @@ jest.mock("back-end/src/util/secrets", () => ({
 }));
 
 let mongo: MongoMemoryServer;
-const makeContext = () =>
+const makeContext = (role = "admin") =>
   new ReqContextClass({
     org: {
       id: "org_1",
@@ -53,7 +53,7 @@ const makeContext = () =>
       dateCreated: new Date(),
       // Remote groups need an Enterprise plan
       enterprise: true,
-      members: [{ id: "u_1", role: "admin" }],
+      members: [{ id: "u_1", role }],
       settings: {
         attributeSchema: [{ property: "user_id", datatype: "string" }],
       },
@@ -242,6 +242,73 @@ describe("failDeadImportsAndCount", () => {
     expect(statuses).toEqual(["error", "error", "running"]);
     expect(deleteFile).toHaveBeenCalledTimes(2);
   });
+
+  it("cancels a dead import's warehouse query, even if the caller can't read its Data Source", async () => {
+    const now = new Date();
+    await getCollection("organizations").insertOne({
+      id: "org_1",
+      name: "Org",
+      ownerEmail: "admin@example.com",
+      url: "",
+      dateCreated: now,
+      members: [{ id: "u_1", role: "noaccess" }],
+    });
+    await getCollection("datasources").insertOne({
+      id: "ds_1",
+      organization: "org_1",
+      name: "Warehouse",
+      type: "snowflake",
+      params: encryptParams({}),
+      projects: [],
+      settings: {},
+      dateCreated: now,
+      dateUpdated: now,
+    });
+    await getCollection("queries").insertOne({
+      id: "qry_1",
+      organization: "org_1",
+      datasource: "ds_1",
+      language: "sql",
+      query: "SELECT 1",
+      status: "running",
+      externalId: "query_1",
+      dependencies: [],
+      createdAt: now,
+      startedAt: now,
+      heartbeat: now,
+      queryType: "populationImport",
+    });
+    await insertImport(
+      "sgwimp_1",
+      "grp_1",
+      now,
+      WAREHOUSE_IMPORT_STALE_MS + 1000,
+    );
+    await getCollection("savedgroupwarehouseimports").updateOne(
+      { id: "sgwimp_1" },
+      {
+        $set: {
+          queries: [
+            { name: "populationMembers", query: "qry_1", status: "running" },
+          ],
+        },
+      },
+    );
+    const cancelQuery = jest
+      .spyOn(Snowflake.prototype, "cancelQuery")
+      .mockResolvedValue(undefined);
+
+    await failDeadImportsAndCount(makeContext("noaccess"));
+
+    expect(cancelQuery).toHaveBeenCalledWith("query_1", undefined);
+    expect(
+      await getCollection("queries").findOne({ id: "qry_1" }),
+    ).toMatchObject({
+      status: "failed",
+      error: "The warehouse import stopped before it finished.",
+    });
+    cancelQuery.mockRestore();
+  });
 });
 
 describe("failIfDead", () => {
@@ -280,6 +347,11 @@ describe("SavedGroupWarehouseImportQueryRunner", () => {
 
   // Exposes the heartbeat, which otherwise only fires every 30 seconds
   class TestRunner extends SavedGroupWarehouseImportQueryRunner {
+    public cancelling: Promise<void> | undefined;
+    public cancelQueries(reason?: string) {
+      this.cancelling = super.cancelQueries(reason);
+      return this.cancelling;
+    }
     public heartbeat() {
       this.onHeartbeat();
     }
@@ -297,6 +369,21 @@ describe("SavedGroupWarehouseImportQueryRunner", () => {
     return new TestRunner(context, model, integration, false);
   };
 
+  const makeSnowflake = () => {
+    const integration = new Snowflake(makeContext(), {
+      id: "ds_1",
+      type: "snowflake",
+      organization: "org_1",
+      params: encryptParams({}),
+      projects: [],
+      settings: {},
+    } as unknown as DataSourceInterface);
+    jest
+      .spyOn(integration, "getPopulationMembersQuery")
+      .mockReturnValue("SELECT unit_id");
+    return integration;
+  };
+
   const findImport = () =>
     getCollection("savedgroupwarehouseimports").findOne({ id: "sgwimp_1" });
 
@@ -310,17 +397,7 @@ describe("SavedGroupWarehouseImportQueryRunner", () => {
 
   it("stops an import whose query never returns, and cancels the query", async () => {
     await insertImport("sgwimp_1", "grp_1", new Date(), 0);
-    const integration = new Snowflake(makeContext(), {
-      id: "ds_1",
-      type: "snowflake",
-      organization: "org_1",
-      params: encryptParams({}),
-      projects: [],
-      settings: {},
-    } as unknown as DataSourceInterface);
-    jest
-      .spyOn(integration, "getPopulationMembersQuery")
-      .mockReturnValue("SELECT unit_id");
+    const integration = makeSnowflake();
     let failQuery = (_: Error) => {};
     const registered = new Promise<void>((resolve) => {
       integration.streamQuery = async function* (_sql, setExternalId) {
@@ -352,6 +429,7 @@ describe("SavedGroupWarehouseImportQueryRunner", () => {
     const finished = runner.waitForResults().catch(() => undefined);
     runner.heartbeat();
     await Promise.all([finished, cancelled]);
+    await runner.cancelling;
 
     expect(await findImport()).toMatchObject({
       status: "error",
@@ -362,6 +440,56 @@ describe("SavedGroupWarehouseImportQueryRunner", () => {
     expect(
       await getCollection("queries").findOne({ externalId: "query_1" }),
     ).toMatchObject({ status: "failed", error: timeLimitError });
+  });
+
+  it("stops a download once the import has been failed as dead", async () => {
+    await insertImport("sgwimp_1", "grp_1", new Date(), 0);
+    const integration = makeSnowflake();
+    const cancelled = new Promise<void>((resolve) => {
+      jest
+        .spyOn(integration, "cancelQuery")
+        .mockImplementation(async () => resolve());
+    });
+    let sendNextChunk = () => {};
+    let chunksSent = 0;
+    let streamClosed = () => {};
+    const closed = new Promise<void>((resolve) => (streamClosed = resolve));
+    const downloading = new Promise<void>((resolve) => {
+      integration.streamQuery = async function* (_sql, setExternalId) {
+        await setExternalId?.("query_1");
+        try {
+          for (; chunksSent < 3; chunksSent++) {
+            yield [{ unit_id: `u_${chunksSent}` }];
+            const next = new Promise<void>((r) => (sendNextChunk = r));
+            if (chunksSent === 0) {
+              resolve();
+              await next;
+            }
+          }
+          return undefined;
+        } finally {
+          streamClosed();
+        }
+      };
+    });
+    const runner = await makeRunner(integration);
+    await runner.startAnalysis({
+      attributeKey: "user_id",
+    } as SavedGroupWarehouseImportParams);
+    await downloading;
+
+    await getCollection("savedgroupwarehouseimports").updateOne(
+      { id: "sgwimp_1" },
+      { $set: { status: "error" } },
+    );
+    const finished = runner.waitForResults().catch(() => undefined);
+    runner.heartbeat();
+    await Promise.all([finished, cancelled]);
+    await runner.cancelling;
+    sendNextChunk();
+    await closed;
+
+    expect(chunksSent).toBe(1);
   });
 
   it("doesn't publish an import whose query returned after the time limit", async () => {
