@@ -79,7 +79,7 @@ import { QuickEditRow } from "./QuickEditButton";
 import type { TargetingDraft } from "./TrafficAllocationFunnel";
 
 type MetricField = "goalMetrics" | "secondaryMetrics" | "guardrailMetrics";
-type PlanField =
+export type PlanField =
   | "datasource"
   | "exposureQueryId"
   | "exposureQueryIdentifierType"

@@ -26,6 +26,7 @@ import useOrgSettings from "@/hooks/useOrgSettings";
 import { useExperimentStatusIndicator } from "@/hooks/useExperimentStatusIndicator";
 import ProjectBadges from "@/components/ProjectBadges";
 import ResultsIndicator from "@/components/Experiment/ResultsIndicator";
+import type { PlanField } from "./AnalysisPlan";
 import { useStagedState } from "./ExperimentEdits";
 import { runLength } from "./statusSchedule";
 
@@ -86,7 +87,7 @@ export function ExperimentDataFields({
     "analysis-plan:exposureQueryIdentifierType",
     experiment.exposureQueryIdentifierType || "",
   );
-  const [touchedPlanFields] = useStagedState<string[]>(
+  const [touchedPlanFields] = useStagedState<PlanField[]>(
     "analysis-plan:touched",
     [],
   );
