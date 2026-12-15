@@ -255,7 +255,7 @@ export interface ModelConfig<
   skipAuditLogFields?: (keyof z.infer<T>)[];
   readonlyFields?: (keyof z.infer<T>)[];
   additionalIndexes?: {
-    fields: Partial<Record<IndexableFieldPath<z.infer<T>>, 1 | -1>>;
+    fields: Partial<Record<IndexableFieldPath<z.infer<T>> | "_id", 1 | -1>>;
     unique?: boolean;
     sparse?: boolean;
     // TTL: seconds after the indexed Date field before Mongo deletes the doc (0 = at that time).
