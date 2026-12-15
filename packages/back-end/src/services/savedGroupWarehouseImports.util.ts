@@ -210,3 +210,41 @@ export function logImportEnded(
     "Warehouse import ended",
   );
 }
+
+/**
+ * Cleans up after an import that `expireOrHeartbeat` just expired, whether
+ * its own runner or anyone else noticed.
+ */
+export async function cleanUpExpiredImport(
+  context: Context,
+  expired: SavedGroupWarehouseImportInterface,
+): Promise<void> {
+  logImportEnded(context, expired, "expired");
+  await deleteStagedFile(expired.stagingKey);
+  await logIfVersionPublishedUnrecorded(context, expired);
+}
+
+/**
+ * A process that died after publishing never logged the version itself. A
+ * failed lookup must not hide the expired import: the next read finds it
+ * already failed and would not check again.
+ */
+async function logIfVersionPublishedUnrecorded(
+  context: Context,
+  warehouseImport: SavedGroupWarehouseImportInterface,
+): Promise<void> {
+  if (warehouseImport.uploadVersion !== null) return;
+  try {
+    // Its staged file is the upload's source, including an upload deleted since.
+    const upload = await context.models.savedGroupUploads.getBySourceKey(
+      warehouseImport.stagingKey,
+    );
+    if (!upload) return;
+    logUnrecordedImportVersion(context, warehouseImport, upload.version);
+  } catch (e) {
+    context.logger.error(
+      e,
+      "Failed to check whether an expired warehouse import had already published a version",
+    );
+  }
+}

@@ -232,7 +232,7 @@ describe("expireDeadImportsAndCount", () => {
   });
 });
 
-describe("expireIfStale", () => {
+describe("expireOrHeartbeat", () => {
   // Only the clock is faked: Mongo still needs real timers
   const useFakeClock = () =>
     jest.useFakeTimers({
@@ -248,46 +248,75 @@ describe("expireIfStale", () => {
       ],
     });
 
+  // Its runner's heartbeat, every 30 seconds for `ms`
+  const heartbeatFor = async (
+    imports: ReturnType<
+      typeof makeContext
+    >["models"]["savedGroupWarehouseImports"],
+    ms: number,
+  ) => {
+    for (let elapsed = 0; elapsed < ms; elapsed += 30_000) {
+      jest.advanceTimersByTime(Math.min(30_000, ms - elapsed));
+      await imports.expireOrHeartbeat("sgwimp_1", { publishing: false });
+    }
+  };
+
   afterEach(() => {
     jest.useRealTimers();
   });
 
-  it("fails an import that has run too long, even with a live heartbeat", async () => {
+  it("expires an import that has run too long, even with a live heartbeat", async () => {
     useFakeClock();
     const imports = makeContext().models.savedGroupWarehouseImports;
     await insertImport("sgwimp_1", "grp_1", null, 0);
     await imports.claimQueued("sgwimp_1");
 
     // Its runner renews the heartbeat right up to the limit
-    jest.advanceTimersByTime(MAX_WAREHOUSE_IMPORT_RUN_MS - 1000);
-    await imports.touchHeartbeat("sgwimp_1");
-    expect(await imports.expireIfStale("sgwimp_1")).toBeNull();
+    await heartbeatFor(imports, MAX_WAREHOUSE_IMPORT_RUN_MS - 1000);
+    expect(await imports.expireOrHeartbeat("sgwimp_1", null)).toBeNull();
 
     jest.advanceTimersByTime(2000);
-    await imports.touchHeartbeat("sgwimp_1");
-    expect(await imports.expireIfStale("sgwimp_1")).toMatchObject({
+    expect(await imports.expireOrHeartbeat("sgwimp_1", null)).toMatchObject({
       status: "error",
       error:
         "The warehouse import ran for over an hour, so it was stopped. Try a shorter date range.",
     });
   });
 
-  it("doesn't fail an import for running too long once it is publishing", async () => {
+  it("lets an import's own heartbeat expire it, with nobody polling", async () => {
     useFakeClock();
     const imports = makeContext().models.savedGroupWarehouseImports;
     await insertImport("sgwimp_1", "grp_1", null, 0);
     await imports.claimQueued("sgwimp_1");
 
-    jest.advanceTimersByTime(MAX_WAREHOUSE_IMPORT_RUN_MS - 1000);
-    await imports.touchHeartbeat("sgwimp_1");
-    expect(await imports.checkIn("sgwimp_1", { publish: true })).toMatchObject({
-      status: "running",
+    await heartbeatFor(imports, MAX_WAREHOUSE_IMPORT_RUN_MS - 1000);
+    jest.advanceTimersByTime(2000);
+    expect(
+      await imports.expireOrHeartbeat("sgwimp_1", { publishing: false }),
+    ).toMatchObject({
+      status: "error",
+      error:
+        "The warehouse import ran for over an hour, so it was stopped. Try a shorter date range.",
     });
+  });
+
+  it("doesn't expire an import for running too long once it is publishing", async () => {
+    useFakeClock();
+    const imports = makeContext().models.savedGroupWarehouseImports;
+    await insertImport("sgwimp_1", "grp_1", null, 0);
+    await imports.claimQueued("sgwimp_1");
+
+    await heartbeatFor(imports, MAX_WAREHOUSE_IMPORT_RUN_MS - 1000);
+    expect(
+      await imports.expireOrHeartbeat("sgwimp_1", { publishing: true }),
+    ).toMatchObject({ status: "running" });
 
     // The copy outlasts the hour, with its heartbeat still renewed
     jest.advanceTimersByTime(2000);
-    await imports.touchHeartbeat("sgwimp_1");
-    expect(await imports.expireIfStale("sgwimp_1")).toBeNull();
+    expect(
+      await imports.expireOrHeartbeat("sgwimp_1", { publishing: false }),
+    ).toMatchObject({ status: "running" });
+    expect(await imports.expireOrHeartbeat("sgwimp_1", null)).toBeNull();
   });
 
   it("tells an import that died early it stopped, not that it ran too long", async () => {
@@ -300,7 +329,7 @@ describe("expireIfStale", () => {
       MAX_WAREHOUSE_IMPORT_RUN_MS - 5 * 60 * 1000,
     );
 
-    expect(await imports.expireIfStale("sgwimp_1")).toMatchObject({
+    expect(await imports.expireOrHeartbeat("sgwimp_1", null)).toMatchObject({
       status: "error",
       error: "The warehouse import stopped before it finished.",
     });
@@ -402,7 +431,7 @@ describe("claimQueued", () => {
 
     const claimed = await imports.claimQueued("sgwimp_1");
     expect(claimed?.runStarted).toBeInstanceOf(Date);
-    expect(await imports.expireIfStale("sgwimp_1")).toBeNull();
+    expect(await imports.expireOrHeartbeat("sgwimp_1", null)).toBeNull();
     // A second job for the same import
     expect(await imports.claimQueued("sgwimp_1")).toBeNull();
 
@@ -415,7 +444,7 @@ describe("claimQueued", () => {
         },
       },
     );
-    expect(await imports.expireIfStale("sgwimp_1")).toMatchObject({
+    expect(await imports.expireOrHeartbeat("sgwimp_1", null)).toMatchObject({
       status: "error",
     });
   });

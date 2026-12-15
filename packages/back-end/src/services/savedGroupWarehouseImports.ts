@@ -13,15 +13,13 @@ import SqlIntegration from "back-end/src/integrations/SqlIntegration";
 import { SavedGroupWarehouseImportQueryRunner } from "back-end/src/queryRunners/SavedGroupWarehouseImportQueryRunner";
 import {
   getRemoteSavedGroup,
-  deleteStagedFile,
   getRemoteSavedGroupForUpload,
   newStagingKey,
 } from "back-end/src/services/remoteSavedGroups";
 import {
   endImport,
-  logImportEnded,
+  cleanUpExpiredImport,
   logImportRefused,
-  logUnrecordedImportVersion,
   MAX_RUNNING_WAREHOUSE_IMPORTS_PER_ORG,
 } from "back-end/src/services/savedGroupWarehouseImports.util";
 import {
@@ -312,43 +310,20 @@ export async function getWarehouseImport(
 }
 
 /**
- * Fails a running import whose process died or that ran too long, cleans up
- * after it, and returns it, or null if it's alive or already over.
+ * Expires a running import whose process died or that ran too long, and
+ * cleans up after it. For anyone but its runner, which never renews its
+ * heartbeat. Returns the expired import, or null if it's alive or had ended.
  */
 async function expireIfDead(
   context: ReqContext,
   importId: string,
 ): Promise<SavedGroupWarehouseImportInterface | null> {
   const expired =
-    await context.models.savedGroupWarehouseImports.expireIfStale(importId);
+    await context.models.savedGroupWarehouseImports.expireOrHeartbeat(
+      importId,
+      null,
+    );
   if (!expired) return null;
-  logImportEnded(context, expired, "expired");
-  await deleteStagedFile(expired.stagingKey);
-  await logIfVersionPublishedUnrecorded(context, expired);
+  await cleanUpExpiredImport(context, expired);
   return expired;
-}
-
-/**
- * The process that published the version is gone, so it never logged this
- * itself. A failed lookup must not hide the expired import: the next read
- * finds it already failed and would not check again.
- */
-async function logIfVersionPublishedUnrecorded(
-  context: ReqContext,
-  warehouseImport: SavedGroupWarehouseImportInterface,
-): Promise<void> {
-  if (warehouseImport.uploadVersion !== null) return;
-  try {
-    // Its staged file is the upload's source, including an upload deleted since.
-    const upload = await context.models.savedGroupUploads.getBySourceKey(
-      warehouseImport.stagingKey,
-    );
-    if (!upload) return;
-    logUnrecordedImportVersion(context, warehouseImport, upload.version);
-  } catch (e) {
-    context.logger.error(
-      e,
-      "Failed to check whether an expired warehouse import had already published a version",
-    );
-  }
 }
