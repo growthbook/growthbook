@@ -15,12 +15,11 @@ import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import HelperText from "@/ui/HelperText";
 import Text from "@/ui/Text";
-import Tooltip from "@/ui/Tooltip";
 import TruncatedText from "@/ui/TruncatedText";
 import CopyableValue from "@/components/SavedGroups/CopyableValue";
 import styles from "./FactTableSampleRows.module.scss";
 
-// e.g. "Oct 1, 07:00"; the year and seconds are in the tooltip
+// e.g. "Oct 1, 07:00"; the year and seconds are in the popover
 const shortTimestamp = new Intl.DateTimeFormat(undefined, {
   month: "short",
   day: "numeric",
@@ -42,26 +41,20 @@ function renderSampleCell(key: string, value: unknown) {
       : typeof value === "string" || typeof value === "boolean"
         ? String(value)
         : JSON.stringify(value);
-  // Timestamps read as the viewer's local time; the tooltip keeps the raw value
+  // Timestamps read as the viewer's local time; the popover keeps the raw value
   const when =
     typeof value === "string" && TIMESTAMP_RE.test(value)
       ? parseWarehouseDate(value)
       : null;
-  if (when && !isNaN(when.getTime())) {
-    return (
-      <Tooltip content={text}>
-        <span className={styles.cell} tabIndex={0}>
-          {shortTimestamp.format(when)}
-        </span>
-      </Tooltip>
-    );
-  }
-  // Only a cut-off value opens, so the rest stay plain text
+  const isTimestamp = !!when && !isNaN(when.getTime());
   return (
     <TruncatedText
-      text={text}
+      text={isTimestamp ? shortTimestamp.format(when) : text}
       className={styles.cell}
       openPopoverOn="click"
+      // A shortened timestamp opens even when it fits; other values only once
+      // cut off, so the rest stay plain text
+      popoverWhenFits={isTimestamp}
       // Opened to read or copy a whole value, so a long one scrolls instead of
       // covering the page
       popoverMaxHeight={320}

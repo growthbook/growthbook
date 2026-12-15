@@ -76,6 +76,14 @@ export default function TruncatedTextStories() {
           }
         />
       </Box>
+      <Box width="200px">
+        <TruncatedText
+          text="Oct 1, 07:00"
+          openPopoverOn="click"
+          popoverWhenFits
+          popover={<Text mono>2026-10-01T07:00:00.000Z</Text>}
+        />
+      </Box>
     </Flex>
   );
 }

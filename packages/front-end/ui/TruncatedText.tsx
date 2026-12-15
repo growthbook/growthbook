@@ -21,7 +21,12 @@ type TruncatedTextProps = {
   /** Off inside a button or link, which is already the tab stop. */
   focusable?: boolean;
 } & (
-  | { popover?: never; openPopoverOn?: never; popoverMaxHeight?: never }
+  | {
+      popover?: never;
+      openPopoverOn?: never;
+      popoverMaxHeight?: never;
+      popoverWhenFits?: never;
+    }
   | {
       /** Shown on hover or Enter once cut off, in place of the tooltip. */
       popover: ReactNode;
@@ -32,6 +37,8 @@ type TruncatedTextProps = {
       openPopoverOn?: "hover" | "click";
       /** Past this height, the popover's content scrolls. */
       popoverMaxHeight?: number | string;
+      /** Opens even when the text fits, for a popover that adds to it. */
+      popoverWhenFits?: boolean;
     }
 );
 
@@ -52,12 +59,14 @@ export default function TruncatedText({
   popover,
   openPopoverOn = "hover",
   popoverMaxHeight,
+  popoverWhenFits = false,
   focusable = true,
 }: TruncatedTextProps) {
   const ref = useRef<HTMLSpanElement>(null);
   const wraps = maxLines > 1;
   const truncated = useIsOverflowingAxis(ref, wraps ? "y" : "x", true, text);
-  const opensOnClick = !!popover && truncated && openPopoverOn === "click";
+  const opens = !!popover && (truncated || popoverWhenFits);
+  const opensOnClick = opens && openPopoverOn === "click";
   const line = (
     <RadixText
       ref={ref}
@@ -65,11 +74,11 @@ export default function TruncatedText({
       truncate={!wraps}
       size={size === "inherit" ? undefined : radixSize(size)}
       weight={radixWeightMap[weight]}
-      tabIndex={truncated && focusable ? 0 : undefined}
+      tabIndex={(truncated || opens) && focusable ? 0 : undefined}
       role={opensOnClick ? "button" : undefined}
       // The popover opens on hover or a click; these keys click it.
       onKeyDown={
-        popover && truncated
+        opens
           ? (e) => {
               if (e.key !== "Enter" && e.key !== " ") return;
               e.preventDefault();
@@ -100,7 +109,7 @@ export default function TruncatedText({
       {text}
     </RadixText>
   );
-  if (popover && truncated) {
+  if (opens) {
     return (
       <Popover
         openOnHover={!opensOnClick}
