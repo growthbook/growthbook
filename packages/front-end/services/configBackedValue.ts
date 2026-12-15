@@ -1,4 +1,5 @@
 import { ConstantInterface } from "shared/types/constant";
+import { CONFIG_REF_PATTERN, CONSTANT_REF_PATTERN } from "shared/validators";
 import {
   deepMergePatch,
   getConfigBackingPatch,
@@ -85,4 +86,24 @@ export function resolveConfigBackedValue({
     string,
     unknown
   >;
+}
+
+// The constants and configs some values name, and a config-backed flag's own
+// config: what /constants-resolvables needs, as comma-separated keys. The
+// server adds what those reach, as the payload resolves them.
+export function resolvableKeys(
+  values: unknown[],
+  baseConfig: string | null,
+): { constants: string; configs: string } {
+  const text = JSON.stringify(values);
+  const refs = (pattern: string) =>
+    [...text.matchAll(new RegExp(pattern, "g"))].map((m) => m[1]);
+  const list = (keys: string[]) => [...new Set(keys)].sort().join(",");
+  return {
+    constants: list(refs(CONSTANT_REF_PATTERN)),
+    configs: list([
+      ...refs(CONFIG_REF_PATTERN),
+      ...(baseConfig ? [baseConfig] : []),
+    ]),
+  };
 }

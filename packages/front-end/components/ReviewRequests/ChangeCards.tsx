@@ -34,7 +34,15 @@ import {
   filterEnvironmentsByFeature,
   getFeatureBaseConfigKey,
   parsePlainJSONObject,
+  sdkValueResolver,
 } from "shared/util";
+import {
+  buildConstantValueMap,
+  ConstantValueMap,
+  resolveConstantRefs,
+} from "shared/sdk-versioning";
+import { ResolvableInput, resolvableKeys } from "@/services/configBackedValue";
+import { sdkValueText } from "@/services/environmentStatus";
 import Badge from "@/ui/Badge";
 import useApi from "@/hooks/useApi";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -1422,47 +1430,50 @@ function DefaultFieldValue({
   return <FieldOnBase base={base} value={value} />;
 }
 
-// A value as it's served: its overrides merged onto its config, or onto the
-// default value.
-function ServedValue({
-  value,
-  feature,
-  sparse,
-}: {
-  value: string;
-  feature: FeatureInterface;
-  sparse: boolean;
-}) {
-  const configKey =
-    valueKeys(value, getFeatureBaseConfigKey(feature))?.configKey ?? null;
-  return configKey ? (
-    <ConfigServedValue configKey={configKey} feature={feature} value={value} />
-  ) : (
-    <PlainJson
-      value={
-        sparse
-          ? {
-              ...parsePlainJSONObject(feature.defaultValue),
-              ...parsePlainJSONObject(value),
-            }
-          : value
-      }
-    />
+// A flag's values as the SDK receives them, references resolved: a rule's
+// value merged onto its config, or onto the default when it's sparse. Null
+// while what they reference loads.
+function useServe(
+  feature: FeatureInterface,
+  values: string[] | null,
+): ((value: string, sparse: boolean) => string) | null {
+  const baseConfig = getFeatureBaseConfigKey(feature);
+  const keys = useMemo(
+    () => resolvableKeys([feature.defaultValue, ...(values ?? [])], baseConfig),
+    [feature.defaultValue, values, baseConfig],
   );
-}
-
-function ConfigServedValue({
-  configKey,
-  feature,
-  value,
-}: {
-  configKey: string;
-  feature: FeatureInterface;
-  value: string;
-}) {
-  const { resolve } = useConfigResolver(configKey, feature.project || "");
-  const served = useMemo(() => resolve?.(value) ?? null, [resolve, value]);
-  return served ? <PlainJson value={served} /> : null;
+  const needed = !!values && !!(keys.constants || keys.configs);
+  const { data } = useApi<{ constants: ResolvableInput[] }>(
+    `/constants-resolvables?project=${feature.project || ""}&constants=${
+      keys.constants
+    }&configs=${keys.configs}`,
+    { shouldRun: () => needed },
+  );
+  return useMemo(() => {
+    if (!values || (needed && !data)) return null;
+    const inputs = data?.constants;
+    let map: ConstantValueMap | undefined;
+    const resolver = sdkValueResolver({
+      valueType: feature.valueType,
+      baseConfig: feature.baseConfig,
+      defaultValue: feature.defaultValue,
+      resolveRefs: inputs
+        ? (v) =>
+            resolveConstantRefs(
+              v,
+              (map ??= buildConstantValueMap(inputs, "")),
+              undefined,
+              undefined,
+              feature.project || "",
+            )
+        : undefined,
+    });
+    return (value, sparse) =>
+      sdkValueText(
+        feature.valueType,
+        resolver.serve(value, sparse || resolver.configBacked),
+      );
+  }, [values, needed, data, feature]);
 }
 
 function PlainJson({ value }: { value: unknown }) {
@@ -1525,6 +1536,15 @@ function ServeItemRows({
   const { configs } = useDefinitions();
   const [showAll, setShowAll] = useState(false);
   const [showValue, setShowValue] = useState(false);
+  const compared = changes && item.prev !== undefined;
+  const servedValues = useMemo(
+    () =>
+      showValue && compared && item.prev !== undefined
+        ? [item.prev, item.value]
+        : null,
+    [showValue, compared, item.prev, item.value],
+  );
+  const serve = useServe(feature, servedValues);
   const baseConfigKey = getFeatureBaseConfigKey(feature);
   const keys = valueKeys(item.value, baseConfigKey);
   const prevKeys =
@@ -1684,26 +1704,16 @@ function ServeItemRows({
             item.valueField,
           ])}
         >
-          {changes && item.prev !== undefined ? (
-            <div className={styles.valueKey}>
-              <BeforeAfter
-                versions={versions}
-                before={
-                  <ServedValue
-                    value={item.prev}
-                    feature={feature}
-                    sparse={prevSparse}
-                  />
-                }
-                after={
-                  <ServedValue
-                    value={item.value}
-                    feature={feature}
-                    sparse={sparse}
-                  />
-                }
-              />
-            </div>
+          {compared && item.prev !== undefined ? (
+            serve && (
+              <div className={styles.valueKey}>
+                <BeforeAfter
+                  versions={versions}
+                  before={<PlainJson value={serve(item.prev, prevSparse)} />}
+                  after={<PlainJson value={serve(item.value, sparse)} />}
+                />
+              </div>
+            )
           ) : (
             <ForceSummary
               value={item.value}
