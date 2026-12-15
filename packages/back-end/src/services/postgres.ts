@@ -75,21 +75,29 @@ export async function runPostgresQuery(
 ): Promise<QueryResponse> {
   const ssl = getPostgresSSLConfig(conn, certCheck?.lenient);
 
-  // The Sample Data database is ours and sits in the same network as GrowthBook
-  // Cloud, where its public hostname resolves to an internal address.
-  const guarded = IS_CLOUD && conn.host !== DEMO_DATASOURCE_HOST;
-
   const settings: ClientConfig = {
     ...conn,
     ssl,
     // Give it 10 seconds to connect
     connectionTimeoutMillis: 10000,
-    ...(guarded && { stream: () => createGuardedSocket() }),
   };
 
-  const client = new Client(settings);
+  let client = new Client({
+    ...settings,
+    ...(IS_CLOUD && { stream: () => createGuardedSocket() }),
+  });
+  // The Sample Data database is ours and shares a network with GrowthBook
+  // Cloud, where its public hostname resolves to an internal address. `client`
+  // has the host and port pg will dial, whichever setting they came from.
+  if (
+    IS_CLOUD &&
+    client.host === DEMO_DATASOURCE_HOST &&
+    client.port === 5432
+  ) {
+    client = new Client(settings);
+  }
   // pg dials a host that starts with "/" as a Unix socket, which has no address to block
-  if (guarded && client.host.startsWith("/")) {
+  if (IS_CLOUD && client.host.startsWith("/")) {
     throw new Error(
       "Enter a hostname or IP address as the host. Unix socket paths are not supported on GrowthBook Cloud.",
     );
