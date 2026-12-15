@@ -32,8 +32,7 @@ export default function FeatureUsageSourcePickers({
             <Link href={`/datasources/${datasource.id}`}>Set environments</Link>
           }
         >
-          {datasource.name} has no environments set, so it holds every
-          environment no other Data Source lists.
+          {datasource.name} has no environments set.
         </Callout>
       )}
     </Box>
