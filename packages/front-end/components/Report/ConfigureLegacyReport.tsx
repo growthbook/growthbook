@@ -355,6 +355,7 @@ export default function ConfigureLegacyReport({
 
       <ExperimentMetricsSelector
         experimentType={experiment?.type}
+        isSwitchback={experiment?.isSwitchback}
         datasource={report.args.datasource}
         exposureQueryId={exposureQueryId}
         exposureQueryIdentifierType={assignmentQuerySelection.identifierType}

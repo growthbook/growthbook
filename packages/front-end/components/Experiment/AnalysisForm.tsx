@@ -425,6 +425,7 @@ const AnalysisForm: FC<{
       datasource ?? undefined,
       experiment.id,
       experiment.type,
+      experiment.isSwitchback,
     );
 
   const datasourceField = form.watch("datasource");
@@ -1093,6 +1094,7 @@ const AnalysisForm: FC<{
               goalDisabled={isBandit && experiment.status !== "draft"}
               experimentId={experiment.id}
               experimentType={experiment.type}
+              isSwitchback={experiment.isSwitchback}
               isClusterExperiment={isClusterExperiment}
               clusterSubUnitIdentifier={clusterSubUnitIdentifier}
             />

@@ -400,6 +400,7 @@ export default function AnalysisSettingsSummary({
       datasource ?? undefined,
       experiment.id,
       experiment.type,
+      experiment.isSwitchback,
     );
 
   const isIncremental =

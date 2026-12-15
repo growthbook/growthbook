@@ -12,6 +12,7 @@ export default function useExperimentPipelineMode(
     datasource ?? undefined,
     experiment?.id,
     experiment?.type,
+    experiment?.isSwitchback,
   );
   if (isIncrementalRefresh) {
     return "incremental-refresh";

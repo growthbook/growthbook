@@ -73,6 +73,17 @@ describe("isExperimentIncrementalEnabled", () => {
         isExperimentIncrementalEnabled(makeSettings(), "exp_1", undefined),
       ).toBe(true);
     });
+
+    it("returns false for a switchback experiment", () => {
+      expect(
+        isExperimentIncrementalEnabled(
+          makeSettings(),
+          "exp_1",
+          "standard",
+          true,
+        ),
+      ).toBe(false);
+    });
   });
 
   describe("mode: 'incremental'", () => {
@@ -461,6 +472,17 @@ describe("getIncrementalPipelineUnsupportedReason", () => {
         datasourceProperties: { hasIncrementalRefresh: false },
       }),
     ).toBe("The data source does not support Incremental Pipeline mode.");
+  });
+
+  it("flags a switchback experiment covered by incremental mode", () => {
+    expect(
+      getIncrementalPipelineUnsupportedReason({
+        ...unsupportedReasonBaseParams,
+        isSwitchback: true,
+      }),
+    ).toBe(
+      "Switchback experiments are not supported for Incremental Pipeline mode.",
+    );
   });
 
   it("flags an experiment excluded from incremental mode", () => {

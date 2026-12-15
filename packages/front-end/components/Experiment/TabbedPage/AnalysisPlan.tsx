@@ -656,6 +656,7 @@ export default function AnalysisPlan({
       exposureQueryId,
       exposureQueryIdentifierType: identifierType || undefined,
     },
+    experiment.isSwitchback,
   );
   const overridesBlockedReason = (goal: boolean) =>
     getOverridesBlockedReason({
@@ -664,6 +665,7 @@ export default function AnalysisPlan({
         getDatasourceById(datasource) ?? undefined,
         experiment.id,
         experiment.type,
+        experiment.isSwitchback,
       ),
       targetMDEsEditable: !!targetMDEOverrides,
       goal,

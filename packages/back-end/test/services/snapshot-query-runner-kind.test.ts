@@ -197,6 +197,49 @@ describe("resolveSnapshotRunner", () => {
     });
   });
 
+  it("returns 'results' with a descriptive fallback reason for switchback experiments", () => {
+    expect(
+      resolveSnapshotRunner({
+        datasource: makeDatasource(),
+        experiment: makeExperiment({ isSwitchback: true }),
+        snapshotType: "standard",
+        hasSnapshotDimensions: false,
+        hasMaterializedUnitsTable: true,
+      }),
+    ).toEqual({
+      runnerFamily: "results",
+      incrementalFallbackReason:
+        "Switchback experiments are not supported for Incremental Pipeline mode.",
+    });
+  });
+
+  it("returns 'results' for an exploratory switchback even when a units table exists", () => {
+    expect(
+      resolveSnapshotRunner({
+        datasource: makeDatasource(),
+        experiment: makeExperiment({ isSwitchback: true }),
+        snapshotType: "exploratory",
+        hasSnapshotDimensions: true,
+        hasMaterializedUnitsTable: true,
+      }).runnerFamily,
+    ).toBe("results");
+  });
+
+  it("returns 'results' with no fallback reason for a switchback when the data source is not incremental", () => {
+    expect(
+      resolveSnapshotRunner({
+        datasource: makeDatasource({ mode: "ephemeral" }),
+        experiment: makeExperiment({ isSwitchback: true }),
+        snapshotType: "standard",
+        hasSnapshotDimensions: false,
+        hasMaterializedUnitsTable: true,
+      }),
+    ).toEqual({
+      runnerFamily: "results",
+      incrementalFallbackReason: null,
+    });
+  });
+
   it("returns 'results' with a descriptive fallback reason for holdout experiments", () => {
     expect(
       resolveSnapshotRunner({

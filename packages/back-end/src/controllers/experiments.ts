@@ -2659,6 +2659,7 @@ export async function postSnapshot(
       datasource.settings.pipelineSettings,
       experiment.id,
       experiment.type,
+      experiment.isSwitchback,
     )
   ) {
     throw new BadRequestError(

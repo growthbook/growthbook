@@ -49,6 +49,7 @@ export interface Props {
   experimentId?: string;
   requireDatasource?: boolean;
   experimentType: ExperimentType | undefined;
+  isSwitchback?: boolean | null;
   isClusterExperiment?: boolean;
   clusterSubUnitIdentifier?: string;
   // Each selector beside its label, as on the experiment's setup page.
@@ -82,6 +83,7 @@ export function useMetricDisabledInfo(
     exposureQueryId?: string;
     exposureQueryIdentifierType?: string;
   },
+  isSwitchback?: boolean | null,
 ) {
   const {
     getExperimentMetricById,
@@ -100,6 +102,7 @@ export function useMetricDisabledInfo(
     datasourceObj ?? undefined,
     experimentId,
     experimentType,
+    isSwitchback,
   );
   // Same rule as the back-end and MetricsSelector: cluster checks need a
   // subunit and the selected assignment query.
@@ -278,6 +281,7 @@ export default function ExperimentMetricsSelector({
   experimentId,
   requireDatasource = false,
   experimentType,
+  isSwitchback,
   isClusterExperiment = false,
   clusterSubUnitIdentifier,
   asRows = false,
@@ -295,6 +299,7 @@ export default function ExperimentMetricsSelector({
       exposureQueryId,
       exposureQueryIdentifierType,
     },
+    isSwitchback,
   );
 
   const [secondaryCollapsed, setSecondaryCollapsed] = useState<boolean>(

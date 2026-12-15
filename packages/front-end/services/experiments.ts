@@ -1207,7 +1207,10 @@ export function getIsExperimentIncludedInIncrementalRefresh(
   datasource: DataSourceInterfaceWithParams | undefined,
   experimentId: string | undefined,
   experimentType: ExperimentInterfaceStringDates["type"],
+  isSwitchback?: boolean | null,
 ): boolean {
+  if (isSwitchback) return false;
+
   const pipelineSettings = datasource?.settings.pipelineSettings;
   if (!pipelineSettings) return false;
 
@@ -1228,6 +1231,7 @@ export function getIsExperimentIncludedInIncrementalRefresh(
     pipelineSettings,
     experimentId,
     experimentType,
+    isSwitchback,
   );
 }
 

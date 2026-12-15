@@ -200,6 +200,7 @@ import { ExperimentQueryMetadata } from "shared/types/query";
 import {
   isExperimentCoveredByIncrementalPipeline,
   getUnsupportedIncrementalExperimentTypeReason,
+  getUnsupportedIncrementalSwitchbackReason,
   getSnapshotRegressionAdjustmentEnabled,
   resolveDecisionCriteria,
   getHealthSettings,
@@ -1616,6 +1617,16 @@ export function resolveSnapshotRunner({
     return {
       runnerFamily: "results",
       incrementalFallbackReason: unsupportedTypeReason,
+    };
+  }
+
+  const unsupportedSwitchbackReason = getUnsupportedIncrementalSwitchbackReason(
+    experiment.isSwitchback,
+  );
+  if (unsupportedSwitchbackReason) {
+    return {
+      runnerFamily: "results",
+      incrementalFallbackReason: unsupportedSwitchbackReason,
     };
   }
 

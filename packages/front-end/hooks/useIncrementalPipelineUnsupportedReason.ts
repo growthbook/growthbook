@@ -24,6 +24,7 @@ export function useIncrementalPipelineUnsupportedReason(
         datasource,
         experiment.id,
         experiment.type,
+        experiment.isSwitchback,
       )
     ) {
       return undefined;
@@ -48,6 +49,7 @@ export function useIncrementalPipelineUnsupportedReason(
         activationMetric: experiment.activationMetric,
         metrics,
         experimentType: experiment.type,
+        isSwitchback: experiment.isSwitchback,
       }) ?? undefined
     );
   }, [
