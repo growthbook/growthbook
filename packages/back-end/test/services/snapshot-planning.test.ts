@@ -60,7 +60,8 @@ import {
   getSnapshotSettingsFromReportArgs,
 } from "back-end/src/services/reports";
 import {
-  getExperimentByTrackingKey,
+  getExperimentById,
+  getExperimentsByTrackingKeys,
   updateExperiment,
 } from "back-end/src/models/ExperimentModel";
 import { getMetricMap } from "back-end/src/models/MetricModel";
@@ -86,6 +87,8 @@ import { factTableFactory } from "../factories/FactTable.factory";
 jest.mock("back-end/src/models/ExperimentModel", () => ({
   updateExperiment: jest.fn(),
   getExperimentByTrackingKey: jest.fn(),
+  getExperimentById: jest.fn(),
+  getExperimentsByTrackingKeys: jest.fn(),
 }));
 
 jest.mock("back-end/src/models/ExperimentSnapshotModel", () => ({
@@ -1710,36 +1713,114 @@ describe("snapshot planning", () => {
     // The production callers (report refresh, notebook export) can't pass the
     // experiment into getSnapshotSettingsFromReportArgs — legacy args don't
     // record isSwitchback and feeding the live experiment would change metric
-    // expansion — so they resolve it by tracking key and refuse here.
+    // expansion — so they resolve it here. Tracking keys are not unique, so
+    // only the report's experiment, or the same data source and assignment
+    // query, can make a legacy report fail.
+    const legacyReport = (experimentId?: string) => ({
+      experimentId,
+      args: {
+        trackingKey: "my-key",
+        datasource: "ds_123",
+        exposureQueryId: "exposure",
+      },
+    });
+    const switchbackForReport = (
+      overrides: { datasource?: string; exposureQueryId?: string } = {},
+    ) =>
+      makeExperiment({
+        ...switchbackScheduleOverrides,
+        datasource: "ds_123",
+        exposureQueryId: "exposure",
+        ...overrides,
+      });
+
     it("refuses a legacy report whose experiment resolves to a switchback", async () => {
       jest
-        .mocked(getExperimentByTrackingKey)
-        .mockResolvedValue(makeExperiment(switchbackScheduleOverrides));
+        .mocked(getExperimentsByTrackingKeys)
+        .mockResolvedValue([switchbackForReport()]);
 
       await expect(
-        assertLegacyReportExperimentNotSwitchback(makeContext(), "my-key"),
+        assertLegacyReportExperimentNotSwitchback(
+          makeContext(),
+          legacyReport(),
+        ),
       ).rejects.toThrow(/aren't supported in legacy reports/);
-      expect(getExperimentByTrackingKey).toHaveBeenCalledWith(
-        expect.anything(),
-        "my-key",
-      );
     });
 
     it("allows a legacy report whose experiment is not a switchback", async () => {
-      jest
-        .mocked(getExperimentByTrackingKey)
-        .mockResolvedValue(makeExperiment());
+      jest.mocked(getExperimentsByTrackingKeys).mockResolvedValue([
+        makeExperiment({
+          datasource: "ds_123",
+          exposureQueryId: "exposure",
+        }),
+      ]);
 
       await expect(
-        assertLegacyReportExperimentNotSwitchback(makeContext(), "my-key"),
+        assertLegacyReportExperimentNotSwitchback(
+          makeContext(),
+          legacyReport(),
+        ),
       ).resolves.toBeUndefined();
     });
 
     it("allows a legacy report with no matching experiment", async () => {
-      jest.mocked(getExperimentByTrackingKey).mockResolvedValue(null);
+      jest.mocked(getExperimentsByTrackingKeys).mockResolvedValue([]);
 
       await expect(
-        assertLegacyReportExperimentNotSwitchback(makeContext(), "missing"),
+        assertLegacyReportExperimentNotSwitchback(
+          makeContext(),
+          legacyReport(),
+        ),
+      ).resolves.toBeUndefined();
+    });
+
+    it("allows a legacy report when a switchback shares only the tracking key", async () => {
+      jest
+        .mocked(getExperimentsByTrackingKeys)
+        .mockResolvedValue([
+          switchbackForReport({ datasource: "ds_other" }),
+          switchbackForReport({ exposureQueryId: "other_query" }),
+        ]);
+
+      await expect(
+        assertLegacyReportExperimentNotSwitchback(
+          makeContext(),
+          legacyReport(),
+        ),
+      ).resolves.toBeUndefined();
+    });
+
+    it("refuses a legacy report linked to a switchback experiment", async () => {
+      jest
+        .mocked(getExperimentById)
+        .mockResolvedValue(switchbackForReport({ datasource: "ds_other" }));
+
+      await expect(
+        assertLegacyReportExperimentNotSwitchback(
+          makeContext(),
+          legacyReport("exp_123"),
+        ),
+      ).rejects.toThrow(/aren't supported in legacy reports/);
+      expect(getExperimentsByTrackingKeys).not.toHaveBeenCalled();
+    });
+
+    it("allows a legacy report linked to a non-switchback with the same key", async () => {
+      jest.mocked(getExperimentById).mockResolvedValue(
+        makeExperiment({
+          id: "exp_123",
+          datasource: "ds_other",
+          exposureQueryId: "other_query",
+        }),
+      );
+      jest
+        .mocked(getExperimentsByTrackingKeys)
+        .mockResolvedValue([switchbackForReport()]);
+
+      await expect(
+        assertLegacyReportExperimentNotSwitchback(
+          makeContext(),
+          legacyReport("exp_123"),
+        ),
       ).resolves.toBeUndefined();
     });
   });

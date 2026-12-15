@@ -60,10 +60,7 @@ export class ExperimentReportQueryRunner extends QueryRunner<
     this.factTableMap = params.factTableMap;
     this.metricGroups = params.metricGroups;
 
-    await assertLegacyReportExperimentNotSwitchback(
-      this.context,
-      this.model.args.trackingKey,
-    );
+    await assertLegacyReportExperimentNotSwitchback(this.context, this.model);
 
     const { snapshotSettings } = getSnapshotSettingsFromReportArgs(
       this.model.args,
@@ -92,10 +89,7 @@ export class ExperimentReportQueryRunner extends QueryRunner<
   }
   async runAnalysis(queryMap: QueryMap): Promise<ExperimentReportResults> {
     if (this.model.type === "experiment") {
-      await assertLegacyReportExperimentNotSwitchback(
-        this.context,
-        this.model.args.trackingKey,
-      );
+      await assertLegacyReportExperimentNotSwitchback(this.context, this.model);
 
       const { snapshotSettings, analysisSettings } =
         getSnapshotSettingsFromReportArgs(

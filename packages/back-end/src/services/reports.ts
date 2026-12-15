@@ -26,6 +26,7 @@ import {
 } from "shared/experiments";
 import {
   assertExposureQueryDeclaresIdentifierType,
+  getExperimentExposureQueryId,
   resolveAnalysisIdentifierType,
   validateClusterExperimentIdentifiers,
   isDefined,
@@ -86,8 +87,8 @@ import {
 import { ExperimentResultsQueryRunner } from "back-end/src/queryRunners/ExperimentResultsQueryRunner";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import {
-  getExperimentByTrackingKey,
   getExperimentById,
+  getExperimentsByTrackingKeys,
 } from "back-end/src/models/ExperimentModel";
 import {
   canReadReport,
@@ -144,10 +145,32 @@ export function assertLegacyReportNotSwitchback(
 
 export async function assertLegacyReportExperimentNotSwitchback(
   context: ReqContext | ApiReqContext,
-  trackingKey: string,
+  report: {
+    experimentId?: string;
+    args: Pick<
+      LegacyExperimentReportArgs,
+      "trackingKey" | "datasource" | "exposureQueryId" | "userIdType"
+    >;
+  },
 ): Promise<void> {
-  const experiment = await getExperimentByTrackingKey(context, trackingKey);
-  assertLegacyReportNotSwitchback(experiment);
+  if (report.experimentId) {
+    const experiment = await getExperimentById(context, report.experimentId);
+    if (experiment) {
+      assertLegacyReportNotSwitchback(experiment);
+      return;
+    }
+  }
+
+  const reportQueryId = getExperimentExposureQueryId(report.args);
+  const experiments = await getExperimentsByTrackingKeys(context, [
+    report.args.trackingKey,
+  ]);
+  const matched = experiments.find(
+    (experiment) =>
+      experiment.datasource === report.args.datasource &&
+      getExperimentExposureQueryId(experiment) === reportQueryId,
+  );
+  assertLegacyReportNotSwitchback(matched);
 }
 
 export function getSnapshotSettingsFromReportArgs(

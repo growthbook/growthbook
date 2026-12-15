@@ -71,10 +71,7 @@ export async function generateReportNotebook(
     const factTableMap = await getFactTableMap(context);
     const metricGroups = await context.models.metricGroups.getAll();
 
-    await assertLegacyReportExperimentNotSwitchback(
-      context,
-      report.args.trackingKey,
-    );
+    await assertLegacyReportExperimentNotSwitchback(context, report);
 
     const { snapshotSettings, analysisSettings } =
       getSnapshotSettingsFromReportArgs(
