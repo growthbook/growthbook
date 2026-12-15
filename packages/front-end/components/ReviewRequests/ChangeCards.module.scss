@@ -250,11 +250,16 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 }
 
-// A setting inside a served value, under it.
+// A setting inside a served value, under it. Its value lines up with its
+// name, past the bullet.
 .valueKey {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+
+  > :not(:first-child) {
+    margin-left: var(--space-3);
+  }
 }
 
 .fldMuted {
