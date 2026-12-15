@@ -132,15 +132,21 @@ export function getAnalysisSettingsFromReportArgs(
     numGuardrailMetrics: args.guardrailMetrics.length,
   };
 }
-export function assertLegacyReportNotSwitchback(
+export const SWITCHBACK_REPORTS_UNSUPPORTED =
+  "Reports aren't supported for switchback experiments.";
+
+export function assertReportsNotSwitchback(
   experiment?: Pick<ExperimentInterface, "isSwitchback"> | null,
 ): void {
   if (experiment?.isSwitchback) {
-    throw new Error(
-      "Switchback experiments aren't supported in legacy reports. " +
-        "Create a new report to analyze a switchback experiment.",
-    );
+    throw new Error(SWITCHBACK_REPORTS_UNSUPPORTED);
   }
+}
+
+export function assertLegacyReportNotSwitchback(
+  experiment?: Pick<ExperimentInterface, "isSwitchback"> | null,
+): void {
+  assertReportsNotSwitchback(experiment);
 }
 
 export async function assertLegacyReportExperimentNotSwitchback(
@@ -549,6 +555,11 @@ export async function createReportSnapshot({
   const experiment = report.experimentId
     ? await getExperimentById(context, report.experimentId)
     : null;
+
+  assertReportsNotSwitchback(experiment);
+  if (report.experimentAnalysisSettings?.isSwitchback) {
+    throw new Error(SWITCHBACK_REPORTS_UNSUPPORTED);
+  }
 
   // Prepare the new snapshot model...
   if (!snapshotData) {

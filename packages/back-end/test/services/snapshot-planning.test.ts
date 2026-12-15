@@ -1649,8 +1649,7 @@ describe("snapshot planning", () => {
     });
 
     it("refuses to build legacy report settings for a switchback experiment", () => {
-      // Legacy ("experiment"-type) reports are deprecated and can't carry the
-      // cluster config a switchback needs, so they refuse rather than guessing.
+      // Reports are disabled for switchbacks, including the legacy type.
       const metric = factMetricFactory.build({ id: "m_goal" });
       const metricMap = new Map<string, ExperimentMetricInterface>([
         [metric.id, metric],
@@ -1677,7 +1676,7 @@ describe("snapshot planning", () => {
           undefined,
           makeExperiment(switchbackScheduleOverrides),
         ),
-      ).toThrow(/aren't supported in legacy reports/);
+      ).toThrow(/Reports aren't supported for switchback experiments/);
     });
 
     it("still builds legacy report settings for a non-switchback experiment", () => {
@@ -1744,7 +1743,7 @@ describe("snapshot planning", () => {
           makeContext(),
           legacyReport(),
         ),
-      ).rejects.toThrow(/aren't supported in legacy reports/);
+      ).rejects.toThrow(/Reports aren't supported for switchback experiments/);
     });
 
     it("allows a legacy report whose experiment is not a switchback", async () => {
@@ -1800,7 +1799,7 @@ describe("snapshot planning", () => {
           makeContext(),
           legacyReport("exp_123"),
         ),
-      ).rejects.toThrow(/aren't supported in legacy reports/);
+      ).rejects.toThrow(/Reports aren't supported for switchback experiments/);
       expect(getExperimentsByTrackingKeys).not.toHaveBeenCalled();
     });
 
@@ -1860,6 +1859,48 @@ describe("snapshot planning", () => {
     ).rejects.toThrow(BadRequestError);
 
     expect(getMetricMapMock).toHaveBeenCalled();
+    expect(createExperimentSnapshotModelMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses to refresh a report for a switchback experiment", async () => {
+    jest.mocked(getExperimentById).mockResolvedValueOnce(
+      makeExperiment({
+        isSwitchback: true,
+      }),
+    );
+
+    await expect(
+      createReportSnapshot({
+        report: {
+          id: "rep_123",
+          experimentId: "exp_123",
+          experimentAnalysisSettings: {
+            datasource: "ds_123",
+            exposureQueryId: "exposure_legacy",
+            trackingKey: "exp_123",
+            goalMetrics: [],
+            secondaryMetrics: [],
+            guardrailMetrics: [],
+            metricOverrides: [],
+          },
+          experimentMetadata: {
+            phases: [{ variationWeights: [0.5, 0.5] }],
+            variations: [
+              { key: "0", name: "Control" },
+              { key: "1", name: "Treatment" },
+            ],
+          },
+        } as unknown as ExperimentSnapshotReportInterface,
+        previousSnapshot: {
+          phase: 0,
+          settings: { datasourceId: "ds_123" },
+        } as unknown as ExperimentSnapshotInterface,
+        context: makeContext(),
+        metricMap: new Map<string, ExperimentMetricInterface>(),
+        factTableMap: new Map() as FactTableMap,
+      }),
+    ).rejects.toThrow("Reports aren't supported for switchback experiments.");
+
     expect(createExperimentSnapshotModelMock).not.toHaveBeenCalled();
   });
 

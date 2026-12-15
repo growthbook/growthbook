@@ -483,7 +483,9 @@ export default function ExperimentHeader({
     canRunExperiment && experiment.status === "draft" && !isHoldout;
 
   const showShareableReportButton =
-    permissionsUtil.canCreateReport(experiment) && snapshot;
+    permissionsUtil.canCreateReport(experiment) &&
+    snapshot &&
+    !experiment.isSwitchback;
 
   // Kept for an already-public experiment so its link can be revoked.
   const showShareButton =

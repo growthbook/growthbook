@@ -12,7 +12,10 @@ import { getLatestSuccessfulSnapshot } from "back-end/src/models/ExperimentSnaps
 import { getMetricMap } from "back-end/src/models/MetricModel";
 import { getFactTableMap } from "back-end/src/models/FactTableModel";
 import { createReport, updateReport } from "back-end/src/models/ReportModel";
-import { createReportSnapshot } from "back-end/src/services/reports";
+import {
+  assertReportsNotSwitchback,
+  createReportSnapshot,
+} from "back-end/src/services/reports";
 import { validateReportDimension } from "back-end/src/services/snapshotDimension";
 import {
   resolveOwnerEmail,
@@ -57,6 +60,8 @@ export const postReport = createApiRequestHandler(postReportValidator)(async (
   if (!experiment) {
     throw new Error("Could not find experiment with that id");
   }
+
+  assertReportsNotSwitchback(experiment);
 
   if (!req.context.permissions.canCreateReport(experiment)) {
     req.context.permissions.throwPermissionError();

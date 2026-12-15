@@ -654,7 +654,7 @@ export default function ResultsTab({
           )}
         </div>
       </div>
-      {snapshot && !isDemoExperiment && (
+      {snapshot && !isDemoExperiment && !experiment.isSwitchback && (
         <Box className="appbox" mt="7">
           <Flex
             align="center"

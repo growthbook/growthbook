@@ -97,6 +97,9 @@ export default function ReportPage() {
 
   const isBandit = experiment?.type === "multi-armed-bandit";
   const isHoldout = experiment?.type === "holdout";
+  const reportsDisabled =
+    !!experiment?.isSwitchback ||
+    !!report.experimentAnalysisSettings?.isSwitchback;
 
   return (
     <div className="pagecontents container-fluid">
@@ -141,6 +144,12 @@ export default function ReportPage() {
         showEditControls={true}
       />
 
+      {reportsDisabled && (
+        <Callout status="info" mb="4">
+          Reports aren&apos;t supported for switchback experiments.
+        </Callout>
+      )}
+
       {editAnalysisOpen && (
         <ConfigureReport
           report={report}
@@ -166,8 +175,8 @@ export default function ReportPage() {
         }
         mutateReport={mutate}
         mutateSnapshot={mutateSnapshot}
-        canEdit={canEdit}
-        setEditAnalysisOpen={setEditAnalysisOpen}
+        canEdit={canEdit && !reportsDisabled}
+        setEditAnalysisOpen={reportsDisabled ? undefined : setEditAnalysisOpen}
         runQueriesButtonRef={runQueriesButtonRef}
         showDetails={true}
       />

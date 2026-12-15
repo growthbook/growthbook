@@ -60,6 +60,7 @@ import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { getFactTableMap } from "back-end/src/models/FactTableModel";
 import {
   assertCanUpdateReport,
+  assertReportsNotSwitchback,
   assertValidReportClusterConfig,
   canReadSnapshot,
   createReportSnapshot,
@@ -107,6 +108,8 @@ export async function postReportFromSnapshot(
   if (!experiment) {
     throw new Error("Could not find experiment");
   }
+
+  assertReportsNotSwitchback(experiment);
 
   if (!context.permissions.canCreateReport(experiment)) {
     context.permissions.throwPermissionError();
