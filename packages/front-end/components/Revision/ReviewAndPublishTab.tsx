@@ -1644,13 +1644,7 @@ function ReviewAndPublishRevision<T>({
             {publishSectionHasContent && (
               <Box
                 // Without the divider, still clear of a Request Review above.
-                mt={
-                  !reviewTodo
-                    ? "4"
-                    : state.hasSubmit && state.submitAction === "request-review"
-                      ? "3"
-                      : "0"
-                }
+                mt={!reviewTodo ? "4" : "3"}
                 pt={reviewTodo ? "0" : "4"}
                 style={
                   reviewTodo
@@ -1824,7 +1818,12 @@ function ReviewAndPublishRevision<T>({
                     </Button>
                   )}
 
-                <Flex direction="column" gap="2" mt="3">
+                <Flex
+                  direction="column"
+                  gap="2"
+                  mt="3"
+                  className={publishStyles.notes}
+                >
                   {/* First in the stack: a disabled CTA with no reason reads as
                   a bug. */}
                   {!canPublishOrEdit && (

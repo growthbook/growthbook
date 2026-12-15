@@ -15,3 +15,8 @@
     padding-inline: var(--space-5);
   }
 }
+
+// The notes under the buttons, gone with its margin when there are none.
+.notes:empty {
+  display: none;
+}

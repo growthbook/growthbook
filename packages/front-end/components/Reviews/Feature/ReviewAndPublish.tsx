@@ -3375,7 +3375,13 @@ export default function ReviewAndPublish({
                   {showPublishSection && (
                     <Box
                       // Without the divider, still clear of a step action above.
-                      mt={publishDivider ? "4" : isStepAction ? "3" : undefined}
+                      mt={
+                        publishDivider
+                          ? "4"
+                          : isStepAction || reviewTodo
+                            ? "3"
+                            : undefined
+                      }
                       pt={publishDivider ? "4" : undefined}
                       style={
                         publishDivider
@@ -3513,7 +3519,12 @@ export default function ReviewAndPublish({
                     the column doesn't read as a pile of differently-styled
                     messages. Stacked in priority order: ramps, errors, and
                     finally the "no review needed" note. */}
-                      <Flex direction="column" gap="2" mt="3">
+                      <Flex
+                        direction="column"
+                        gap="2"
+                        mt="3"
+                        className={publishStyles.notes}
+                      >
                         {/* First in the stack: a disabled CTA with no reason
                           reads as a bug. */}
                         {!hasPublishPermission && (
@@ -3594,7 +3605,12 @@ export default function ReviewAndPublish({
                   {/* Errors render outside the publish section so request-review
                   failures stay visible even when that section is hidden. */}
                   {(submitError || secondaryError || armedPublishNotice) && (
-                    <Flex direction="column" gap="2" mt="3">
+                    <Flex
+                      direction="column"
+                      gap="2"
+                      mt="3"
+                      className={publishStyles.notes}
+                    >
                       {armedPublishNotice && (
                         <Callout status="warning" size="sm">
                           Approved, but not published. {armedPublishNotice}

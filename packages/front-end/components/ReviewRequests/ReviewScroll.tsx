@@ -2369,41 +2369,48 @@ export default function ReviewScroll({
               </Heading>
             </div>
             <Flex direction="column" gap="4">
-              {/* On a phone the bar carries the verdicts. */}
-              {canReview && !(inline && active) && (
-                <div className={styles.card}>
-                  <Heading as="h4" size="sm" mb="1">
-                    Your review
-                  </Heading>
-                  <Flex align="center" justify="between" gap="3" wrap="wrap">
-                    <Flex
-                      align="center"
-                      gap="2"
-                      className={styles.reviewStatus}
-                    >
-                      {(myVerdict === "approved" ||
-                        myVerdict === "changes-requested") && (
-                        <ReviewerVerdictIcon status={myVerdict} name="You" />
-                      )}
-                      <Text color="text-low">
-                        {myVerdict === "approved"
-                          ? "You approved this draft"
-                          : myVerdict === "changes-requested"
-                            ? "You requested changes to this draft"
-                            : "Approve this draft, or request changes before it publishes"}
-                      </Text>
+              {/* On a phone the bar carries the verdicts. With no review
+                  needed, only for someone asked for one or who gave one. */}
+              {canReview &&
+                !(inline && active) &&
+                (view.publish.requiresReview ||
+                  !!myVerdict ||
+                  view.reviewers.some(
+                    (r) => r.type === "user" && r.userId === userId,
+                  )) && (
+                  <div className={styles.card}>
+                    <Heading as="h4" size="sm" mb="1">
+                      Your review
+                    </Heading>
+                    <Flex align="center" justify="between" gap="3" wrap="wrap">
+                      <Flex
+                        align="center"
+                        gap="2"
+                        className={styles.reviewStatus}
+                      >
+                        {(myVerdict === "approved" ||
+                          myVerdict === "changes-requested") && (
+                          <ReviewerVerdictIcon status={myVerdict} name="You" />
+                        )}
+                        <Text color="text-low">
+                          {myVerdict === "approved"
+                            ? "You approved this draft"
+                            : myVerdict === "changes-requested"
+                              ? "You requested changes to this draft"
+                              : "Approve this draft, or request changes before it publishes"}
+                        </Text>
+                      </Flex>
+                      <div className={styles.decisions}>
+                        <ReviewDecisions
+                          myVerdict={myVerdict}
+                          reviewPopover={publishingPopover}
+                          onRetract={retractVerdict}
+                          onEdit={editMyReview}
+                        />
+                      </div>
                     </Flex>
-                    <div className={styles.decisions}>
-                      <ReviewDecisions
-                        myVerdict={myVerdict}
-                        reviewPopover={publishingPopover}
-                        onRetract={retractVerdict}
-                        onEdit={editMyReview}
-                      />
-                    </div>
-                  </Flex>
-                </div>
-              )}
+                  </div>
+                )}
               {active &&
                 publishChecklist({
                   bypassAsked,
