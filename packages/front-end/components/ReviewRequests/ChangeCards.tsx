@@ -1669,11 +1669,18 @@ function ServeItemRows({
               <span className={styles.inline}>
                 <span className={styles.fieldName}>{k.label}</span>
                 {moved ? (
-                  <Tag tone={same(was, now) ? undefined : "changed"}>
-                    {k.status === "new"
-                      ? "Now set on the rule"
-                      : `Now from the ${configKey ? "config" : "default value"}`}
-                  </Tag>
+                  <>
+                    <Tag>
+                      {k.status === "new"
+                        ? `Added to ${sparse || configKey ? "patch" : "value"}`
+                        : `Dropped from ${prevSparse || configKey ? "patch" : "value"}`}
+                    </Tag>
+                    <Text size="sm" color="text-low">
+                      {same(was, now)
+                        ? `${k.status === "new" ? "already" : "still"} in the resolved value`
+                        : "resolved value changes"}
+                    </Text>
+                  </>
                 ) : (
                   changes &&
                   k.status !== "changed" && (
