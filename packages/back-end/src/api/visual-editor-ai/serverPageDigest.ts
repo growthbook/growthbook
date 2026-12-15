@@ -546,7 +546,7 @@ const redactUrl = (raw: string): string => {
 
 // node-fetch's FetchError quotes the full request URL in its message and stack.
 const stripUrlQueries = (text: string): string =>
-  text.replace(/(https?:\/\/[^\s?#]+)[?#][^\s]*/g, "$1");
+  text.replace(/(https?:\/\/[^\s?#]+)(?:[?#]\S*)?/g, "$1");
 
 const redactFetchError = (e: unknown) =>
   e instanceof Error
