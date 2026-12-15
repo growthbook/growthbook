@@ -33,6 +33,7 @@ import type { HoldoutInterface, ReviewAnchor } from "shared/validators";
 import {
   filterEnvironmentsByFeature,
   getFeatureBaseConfigKey,
+  parsePlainJSONObject,
 } from "shared/util";
 import useApi from "@/hooks/useApi";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -45,6 +46,7 @@ import { useConfigResolver } from "@/components/Features/ConfigBackedSummary";
 import ValueDisplay, {
   LISTED_VALUE_STYLE,
 } from "@/components/Features/ValueDisplay";
+import { ValueDiffProvider } from "@/components/Features/ValueDiffContext";
 import {
   ConfigEnvironmentsBadge,
   ConfigOverridesBadge,
@@ -588,27 +590,30 @@ export function BeforeAfter({
       data-review-target={target}
     >
       {label && <Label text={label} mono={mono} />}
-      {/* Marked as a diff is, so it doesn't rest on red and green alone. */}
-      <div className={styles.ba}>
-        <div className={clsx(styles.box, styles.boxBefore)}>
-          <span className={styles.mark} aria-hidden>
-            −
-          </span>
-          <div className={styles.markBody}>
-            <span className="sr-only">{versions.before}: </span>
-            {before}
+      {/* Marked as a diff is, so it doesn't rest on red and green alone. Values
+          in it are tinted where they differ. */}
+      <ValueDiffProvider>
+        <div className={styles.ba}>
+          <div className={clsx(styles.box, styles.boxBefore)}>
+            <span className={styles.mark} aria-hidden>
+              −
+            </span>
+            <div className={styles.markBody}>
+              <span className="sr-only">{versions.before}: </span>
+              {before}
+            </div>
+          </div>
+          <div className={clsx(styles.box, styles.boxAfter)}>
+            <span className={styles.mark} aria-hidden>
+              +
+            </span>
+            <div className={styles.markBody}>
+              <span className="sr-only">{versions.after}: </span>
+              {after}
+            </div>
           </div>
         </div>
-        <div className={clsx(styles.box, styles.boxAfter)}>
-          <span className={styles.mark} aria-hidden>
-            +
-          </span>
-          <div className={styles.markBody}>
-            <span className="sr-only">{versions.after}: </span>
-            {after}
-          </div>
-        </div>
-      </div>
+      </ValueDiffProvider>
       {aside && <span className={styles.aside}>{aside}</span>}
     </div>
   );
@@ -1391,6 +1396,27 @@ function ConfigFieldValue({
     () => resolve?.(feature.defaultValue)[field],
     [resolve, feature.defaultValue, field],
   );
+  return <FieldOnBase base={base} value={value} />;
+}
+
+// One field a sparse value sets, marked where it differs from the default's.
+function DefaultFieldValue({
+  feature,
+  field,
+  value,
+}: {
+  feature: FeatureInterface;
+  field: string;
+  value: unknown;
+}) {
+  const base = useMemo(
+    () => parsePlainJSONObject(feature.defaultValue)?.[field],
+    [feature.defaultValue, field],
+  );
+  return <FieldOnBase base={base} value={value} />;
+}
+
+function FieldOnBase({ base, value }: { base: unknown; value: unknown }) {
   const onBase = isRecord(base) && isRecord(value);
   return (
     <ValueDisplay
@@ -1550,6 +1576,12 @@ function ServeItemRows({
                   {k.status !== "removed" && configKey ? (
                     <ConfigFieldValue
                       configKey={configKey}
+                      feature={feature}
+                      field={k.label}
+                      value={k.after}
+                    />
+                  ) : k.status !== "removed" && sparse ? (
+                    <DefaultFieldValue
                       feature={feature}
                       field={k.label}
                       value={k.after}

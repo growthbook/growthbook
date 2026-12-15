@@ -62,6 +62,16 @@ function getSparseMerge(
   };
 }
 
+function parseJsonArray(value: string): unknown[] | null {
+  if (!value.trimStart().startsWith("[")) return null;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 // A value as one of several in a list, kept short.
 const BOOLEAN_ON = "var(--green-9)";
 const BOOLEAN_OFF = "var(--gray-7)";
@@ -174,13 +184,12 @@ export default function ValueDisplay({
   );
   // Beside other values (an experiment's variations), what differs between
   // them is tinted instead.
-  const shown = useMemo(
-    () =>
-      type === "json"
-        ? (sparseMerge?.merged ?? parsePlainJSONObject(value))
-        : null,
-    [type, sparseMerge, value],
-  );
+  const shown = useMemo(() => {
+    if (type !== "json") return null;
+    if (sparseMerge) return sparseMerge.merged;
+    const list = parseJsonArray(value);
+    return list ?? parsePlainJSONObject(value);
+  }, [type, sparseMerge, value]);
   const differingPaths = useValueDiff(isFullscreen ? null : shown);
   // Marked or tinted keys each keep their own lines.
   const keysOnOwnLines = !!sparseMerge || !!differingPaths?.length;
@@ -241,6 +250,23 @@ export default function ValueDisplay({
     let attempts = 0;
     const tryScroll = () => {
       if (el.clientHeight > 0 && el.scrollHeight > el.clientHeight + 1) {
+        // Measured where the highlighter renders a row per line, since a
+        // wrapped line is taller than the rest.
+        const rows = el.querySelector("code")?.children;
+        const line = rows?.[firstHighlighted - 1];
+        if (line instanceof HTMLElement && rows?.length === totalLines) {
+          const top =
+            line.getBoundingClientRect().top -
+            el.getBoundingClientRect().top +
+            el.scrollTop;
+          if (top + line.offsetHeight <= el.clientHeight) return;
+          const above = rows[firstHighlighted - 2];
+          el.scrollTop = Math.max(
+            0,
+            top - (above instanceof HTMLElement ? above.offsetHeight : 0),
+          );
+          return;
+        }
         const rowHeight = el.scrollHeight / totalLines;
         if (firstHighlighted * rowHeight <= el.clientHeight) return;
         const targetLine = Math.max(0, firstHighlighted - 2); // 0-based, minus a line of padding
