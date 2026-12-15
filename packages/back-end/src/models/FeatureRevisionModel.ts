@@ -1075,7 +1075,8 @@ export function initialRevision(
   return {
     organization: feature.organization,
     featureId: feature.id,
-    version: 1,
+    // 1 for a new flag. A flag older than revisions is already past it.
+    version: feature.version,
     dateCreated: date,
     dateUpdated: date,
     datePublished: date,

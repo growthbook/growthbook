@@ -364,4 +364,26 @@ describe("useFeaturePageData", () => {
     });
     await waitFor(() => expect(result.current.revision?.version).toBe(42));
   });
+
+  it("opens a flag whose live version has no stored revision", async () => {
+    const loadRevisionsFromServer = apiCall.getMockImplementation()!;
+    apiCall.mockImplementation((url: string) =>
+      url.includes("/revisions?versions=")
+        ? Promise.resolve({ status: 200, revisions: [] })
+        : loadRevisionsFromServer(url),
+    );
+
+    const { result } = render();
+    const payload = basePayload([rev(1)]);
+    payload.feature = { ...feature, version: 5 };
+    payload.revisions = [];
+    await act(async () => {
+      resolveBase(payload);
+    });
+
+    await waitFor(() => expect(result.current.revision?.version).toBe(5));
+    await flush();
+    expect(result.current.revisionLoading).toBe(false);
+    expect(revisionFetches()).toEqual(["/feature/f1/revisions?versions=5"]);
+  });
 });
