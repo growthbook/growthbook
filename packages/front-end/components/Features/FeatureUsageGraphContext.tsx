@@ -89,7 +89,10 @@ export function getBreakdownKey(
 }
 
 function useFeatureUsageGraphState(
-  feature: Pick<FeatureInterface, "id" | "project" | "valueType" | "holdout">,
+  feature: Pick<
+    FeatureInterface,
+    "id" | "project" | "valueType" | "holdout" | "defaultValue"
+  >,
   revision: Pick<FeatureRevisionInterface, "rules"> | undefined,
 ) {
   const source = useFeatureUsageSource(feature);
@@ -112,6 +115,9 @@ function useFeatureUsageGraphState(
   );
   const range = ranges.includes(pickedRange) ? pickedRange : "30d";
   const attention = usePageAttention();
+  const [pickedBreakdown, setBreakdown] = useState<Breakdown | null>(null);
+  // Whether every series is shown, or the top few and Other
+  const [showAllSeries, setShowAllSeries] = useState(false);
   const breakdowns: Breakdown[] = [
     "value",
     ...(activeQuery && featureUsageQueryReturnsColumn(activeQuery, "source")
@@ -121,17 +127,6 @@ function useFeatureUsageGraphState(
       ? (["rule"] as const)
       : []),
   ];
-  // Like the old usage graph: booleans by value, other types by value source,
-  // since numbers and JSON have too many values to read as a stack
-  const defaultBreakdown: Breakdown =
-    feature.valueType !== "boolean" && breakdowns.includes("source")
-      ? "source"
-      : "value";
-  const [pickedBreakdown, setBreakdown] = useState<Breakdown | null>(null);
-  const breakdown =
-    pickedBreakdown && breakdowns.includes(pickedBreakdown)
-      ? pickedBreakdown
-      : defaultBreakdown;
 
   const unavailable = datasource
     ? isManagedWarehouseAwaitingProvisioning(datasource)
@@ -173,15 +168,40 @@ function useFeatureUsageGraphState(
     [revision, feature.holdout],
   );
 
+  // Booleans by value. JSON by rule, to show which rules were hit, unless no
+  // evaluations came from the flag's current rules. Other types by value
+  // source, like the old usage graph, since they have too many values to read
+  // as a stack.
+  const hitsCurrentRules =
+    !data?.result ||
+    data.result.rows.some((r) => ruleLabels.has(getBreakdownKey(r, "rule")));
+  const defaultBreakdown: Breakdown =
+    feature.valueType === "boolean"
+      ? "value"
+      : feature.valueType === "json" &&
+          breakdowns.includes("rule") &&
+          hitsCurrentRules
+        ? "rule"
+        : breakdowns.includes("source")
+          ? "source"
+          : "value";
+  const breakdown =
+    pickedBreakdown && breakdowns.includes(pickedBreakdown)
+      ? pickedBreakdown
+      : defaultBreakdown;
+
   return {
     featureId: feature.id,
     valueType: feature.valueType,
+    defaultValue: feature.defaultValue,
     source,
     ranges,
     range,
     setRange,
     chartType,
     setChartType,
+    showAllSeries,
+    setShowAllSeries,
     breakdowns,
     breakdown,
     setBreakdown,
@@ -211,7 +231,10 @@ export function FeatureUsageGraphProvider({
   revision,
   children,
 }: {
-  feature: Pick<FeatureInterface, "id" | "project" | "valueType" | "holdout">;
+  feature: Pick<
+    FeatureInterface,
+    "id" | "project" | "valueType" | "holdout" | "defaultValue"
+  >;
   revision?: Pick<FeatureRevisionInterface, "rules">;
   children: ReactNode;
 }) {
@@ -230,7 +253,10 @@ function EnabledFeatureUsageGraphProvider({
   revision,
   children,
 }: {
-  feature: Pick<FeatureInterface, "id" | "project" | "valueType" | "holdout">;
+  feature: Pick<
+    FeatureInterface,
+    "id" | "project" | "valueType" | "holdout" | "defaultValue"
+  >;
   revision?: Pick<FeatureRevisionInterface, "rules">;
   children: ReactNode;
 }) {

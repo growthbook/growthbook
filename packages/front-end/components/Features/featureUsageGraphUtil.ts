@@ -6,7 +6,12 @@ import {
   FEATURE_USAGE_OTHER_VALUE,
 } from "shared/validators";
 import { enumerateProductAnalyticsDateBuckets } from "shared/enterprise";
-import { cssColorToHex } from "@/components/DataViz/chart-theme";
+import {
+  cssColorToHex,
+  FEATURE_USAGE_COLORS,
+} from "@/components/DataViz/chart-theme";
+import { getDifferingPaths } from "./jsonDiffPaths";
+import { getJsonValueLabels } from "./jsonValueLabels";
 import {
   Breakdown,
   DEFAULT_RULE_ID,
@@ -27,31 +32,29 @@ export const compactNumber = new Intl.NumberFormat(undefined, {
   maximumFractionDigits: 1,
 });
 
-// Values past this many are grouped as "Other values"
-const MAX_SERIES = 8;
+/** Series shown before the rest are grouped as Other: the top 3 and Other. */
+export const COLLAPSED_SERIES = 4;
 // An internal key, so a real value can't collide with the grouped series
 export const OTHER = FEATURE_USAGE_OTHER_VALUE;
 const OTHER_LABEL = "Other values";
 
-// No green or red, which would read as good and bad; violet is for true
-const VALUE_COLORS = [
-  "var(--blue-9)",
-  "var(--cyan-9)",
-  "var(--amber-9)",
-  "var(--orange-9)",
-  "var(--pink-9)",
-  "var(--indigo-9)",
-  "var(--teal-9)",
-];
+// The feature page's usage colors, as the old usage graph used them
+const VALUE_COLORS = FEATURE_USAGE_COLORS.categorical;
 
-// The default value is gray in every breakdown, like false
-function seriesColor(key: string, index: number) {
-  if (key === "true") return cssColorToHex("var(--violet-9)");
-  if (key === "false" || key === "defaultValue" || key === DEFAULT_RULE_ID) {
-    return cssColorToHex("var(--gray-7)");
+/** A fixed color for true, false, the default value and Other, if any. */
+function reservedColor(key: string, isDefaultValue: boolean): string | null {
+  // Green like the dot for true on feature pages
+  if (key === "true") return "var(--green-9)";
+  if (
+    isDefaultValue ||
+    key === "false" ||
+    key === "defaultValue" ||
+    key === DEFAULT_RULE_ID
+  ) {
+    return FEATURE_USAGE_COLORS.false;
   }
-  if (key === OTHER) return cssColorToHex("var(--gray-8)");
-  return cssColorToHex(VALUE_COLORS[index % VALUE_COLORS.length]);
+  if (key === OTHER) return FEATURE_USAGE_COLORS.other;
+  return null;
 }
 
 type Bucket = NonNullable<FeatureUsageResponse["result"]>["bucket"];
@@ -111,10 +114,31 @@ export function formatValue(value: string, valueType: FeatureValueType) {
 export const percent = (part: number, whole: number) =>
   whole > 0 ? `${Math.round((part / whole) * 100)}%` : "0%";
 
+/** A JSON value a series serves, with what it changes from the default. */
+export type SeriesJson = { value: string; changedPaths: string[][] };
+
+function isJsonText(text: string): boolean {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function changedFromDefault(value: string, defaultValue: string): string[][] {
+  try {
+    return getDifferingPaths([JSON.parse(defaultValue), JSON.parse(value)]);
+  } catch {
+    return [];
+  }
+}
+
 /**
- * One series per value, value source or rule, most evaluations first. Values
- * past the most common are grouped as Other; rules no longer on the flag are
- * left out, like the old usage graph.
+ * One series per value, value source or rule, most evaluations first. Past
+ * maxSeries, the least evaluated are grouped as Other; rules no longer on the flag are
+ * left out, like the old usage graph. JSON values are labeled by what they
+ * change from `defaultValue`, and carry the JSON for their hover card.
  */
 export function getSeries(
   rows: FeatureUsageResultRow[],
@@ -122,13 +146,27 @@ export function getSeries(
   breakdown: Breakdown,
   ruleLabels: Map<string, string>,
   valueType: FeatureValueType,
-  // Fixed colors by key, so a rule's chart matches the Evaluations graph
-  colors?: Map<string, string>,
+  {
+    colors,
+    labels,
+    defaultValue,
+    maxSeries = COLLAPSED_SERIES,
+  }: {
+    /** Fixed colors by key, so a rule's chart matches the Evaluations graph */
+    colors?: Map<string, string>;
+    /** Past this many, the least evaluated are grouped as Other */
+    maxSeries?: number;
+    /** Fixed labels by key, for the same reason */
+    labels?: Map<string, string>;
+    defaultValue?: string;
+  } = {},
 ) {
   const keyed = rows.flatMap((r) => {
     const key = getBreakdownKey(r, breakdown);
     if (breakdown === "rule" && !ruleLabels.has(key)) return [];
-    return [{ key, t: bucketKey(r.t, bucket), evaluations: r.evaluations }];
+    return [
+      { key, t: bucketKey(r.t, bucket), evaluations: r.evaluations, row: r },
+    ];
   });
   const totals = new Map<string, number>();
   keyed.forEach((r) =>
@@ -139,7 +177,7 @@ export function getSeries(
     .sort((a, b) => b[1] - a[1])
     .map(([k]) => k);
   const shown =
-    ranked.length > MAX_SERIES ? ranked.slice(0, MAX_SERIES - 1) : ranked;
+    ranked.length > maxSeries ? ranked.slice(0, maxSeries - 1) : ranked;
   const counts = new Map<string, Map<string, number>>();
   keyed.forEach((r) => {
     const key = shown.includes(r.key) ? r.key : OTHER;
@@ -147,22 +185,96 @@ export function getSeries(
     byTime.set(r.t, (byTime.get(r.t) ?? 0) + r.evaluations);
     counts.set(key, byTime);
   });
-  const label = (key: string) =>
+
+  // The most evaluated value or source behind each key
+  const topOf = (pickKey: (r: FeatureUsageResultRow) => string) => {
+    const tally = new Map<string, Map<string, number>>();
+    keyed.forEach(({ key, row, evaluations }) => {
+      const byKey = tally.get(key) ?? new Map<string, number>();
+      const k = pickKey(row);
+      byKey.set(k, (byKey.get(k) ?? 0) + evaluations);
+      tally.set(key, byKey);
+    });
+    return (key: string) =>
+      [...(tally.get(key)?.entries() ?? [])].sort(
+        (a, b) => b[1] - a[1],
+      )[0]?.[0];
+  };
+  const isJson = valueType === "json" && defaultValue !== undefined;
+  const sourceOf = topOf((r) => {
+    const rule = getBreakdownKey(r, "rule");
+    return ruleLabels.get(rule) ?? getSourceLabel(r.source ?? "");
+  });
+  const valueOf = topOf((r) => r.value);
+  const jsonLabels =
+    isJson && breakdown === "value" && !labels
+      ? getJsonValueLabels(shown, defaultValue, shown.map(sourceOf))
+      : null;
+
+  const label = (key: string, i: number) =>
     key === OTHER
       ? breakdown === "value"
         ? OTHER_LABEL
         : "Other"
-      : breakdown === "source"
-        ? getSourceLabel(key)
-        : breakdown === "rule"
-          ? (ruleLabels.get(key) ?? key)
-          : formatValue(key, valueType);
+      : (labels?.get(key) ??
+        jsonLabels?.[i]?.label ??
+        (breakdown === "source"
+          ? getSourceLabel(key)
+          : breakdown === "rule"
+            ? (ruleLabels.get(key) ?? key)
+            : formatValue(key, valueType)));
+  // What Other groups, most evaluated first. Values the query already grouped
+  // can't be named, so they stay one line.
+  const memberLabel = (key: string) =>
+    key === OTHER
+      ? "Less common values"
+      : (labels?.get(key) ??
+        (breakdown === "source"
+          ? getSourceLabel(key)
+          : breakdown === "rule"
+            ? (ruleLabels.get(key) ?? key)
+            : // A JSON value is too long to read here, so name its source
+              isJson
+              ? `${sourceOf(key)} value`
+              : formatValue(key, valueType)));
+  const grouped = [
+    ...ranked.filter((k) => !shown.includes(k)),
+    ...(totals.has(OTHER) ? [OTHER] : []),
+  ].map((k) => ({ key: k, label: memberLabel(k), total: totals.get(k) ?? 0 }));
+  const jsonFor = (key: string): SeriesJson | null => {
+    if (!isJson || key === OTHER) return null;
+    const value = breakdown === "value" ? key : valueOf(key);
+    if (value === undefined) return null;
+    return { value, changedPaths: changedFromDefault(value, defaultValue) };
+  };
+  // By value, the default value is gray like it is by rule and by source
+  const isDefaultValue = (key: string) =>
+    breakdown === "value" &&
+    defaultValue !== undefined &&
+    key !== OTHER &&
+    (key === defaultValue ||
+      (isJson &&
+        changedFromDefault(key, defaultValue).length === 0 &&
+        isJsonText(key)));
+  // Other series take the palette in order, skipping the reserved ones
+  let nextColor = 0;
   return [...shown, ...(counts.has(OTHER) ? [OTHER] : [])].map((key, i) => {
     const byTime = counts.get(key) ?? new Map<string, number>();
     return {
       value: key,
-      label: label(key),
-      color: colors?.get(key) ?? seriesColor(key, i),
+      label: label(key, i),
+      /** Where a value mostly comes from, for its hover card */
+      detail: breakdown === "value" && key !== OTHER ? sourceOf(key) : null,
+      json: jsonFor(key),
+      /** For Other, the series it groups */
+      grouped: key === OTHER ? grouped : null,
+      // ECharts draws on canvas, which can't read CSS variables
+      color:
+        colors?.get(key) ??
+        cssColorToHex(
+          reservedColor(key, isDefaultValue(key)) ??
+            VALUE_COLORS[nextColor++ % VALUE_COLORS.length],
+        ),
       total: [...byTime.values()].reduce((sum, n) => sum + n, 0),
       counts: byTime,
     };

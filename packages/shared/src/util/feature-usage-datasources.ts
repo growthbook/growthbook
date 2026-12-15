@@ -1,6 +1,7 @@
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import { getActiveFeatureUsageQuery } from "./event-forwarder-warehouse-queries";
 import { isManagedWarehouseAwaitingProvisioning } from "./managedWarehouse";
+import { isProductionEnvironment } from "./environments";
 import { isProjectListValidForProject } from ".";
 
 type FeatureUsageDataSource = Pick<
@@ -71,4 +72,91 @@ export function dataSourceEnvironmentsFromForwarder(
   datasource: Pick<DataSourceInterfaceWithParams, "eventForwarderConfig">,
 ): boolean {
   return !!datasource.eventForwarderConfig;
+}
+
+type EnvironmentDataSource = FeatureUsageDataSource &
+  Pick<DataSourceInterfaceWithParams, "environments" | "eventForwarderConfig">;
+
+/** The Data Source and environments the Evaluations graph reads from. */
+export type FeatureUsageSelection<T> = {
+  datasource: T;
+  environments: string[];
+};
+
+/**
+ * The Data Source each environment's evaluations are read from: one that
+ * lists the environment, else one that holds any environment. Ties go to the
+ * org's default Data Source, then to the first. An environment no Data Source
+ * holds is left out.
+ */
+export function getEnvironmentDataSources<T extends EnvironmentDataSource>(
+  candidates: T[],
+  environmentIds: string[],
+  defaultDataSourceId?: string,
+): Map<string, T> {
+  const ready = candidates.filter(
+    (d) => !isManagedWarehouseAwaitingProvisioning(d),
+  );
+  const pool = ready.length ? ready : candidates;
+  const pick = (matches: T[]) =>
+    matches.find((d) => d.id === defaultDataSourceId) ?? matches[0];
+  const homes = new Map<string, T>();
+  environmentIds.forEach((env) => {
+    const listing = pool.filter((d) =>
+      getDataSourceEnvironments(d).includes(env),
+    );
+    const anyEnvironment = pool.filter(
+      (d) => !getDataSourceEnvironments(d).length,
+    );
+    const home = listing.length ? pick(listing) : pick(anyEnvironment);
+    if (home) homes.set(env, home);
+  });
+  return homes;
+}
+
+/**
+ * What the graph shows before anyone picks: the production environments, from
+ * the Data Source that holds the most of them. Without a production
+ * environment, every environment of the default Data Source.
+ */
+export function getDefaultFeatureUsageSelection<
+  T extends EnvironmentDataSource,
+>(
+  candidates: T[],
+  environments: { id: string; isProduction?: boolean }[],
+  defaultDataSourceId?: string,
+): FeatureUsageSelection<T> | null {
+  const homes = getEnvironmentDataSources(
+    candidates,
+    environments.map((e) => e.id),
+    defaultDataSourceId,
+  );
+  const envsIn = (datasource: T, ids: string[]) =>
+    ids.filter((id) => homes.get(id)?.id === datasource.id);
+  const production = environments
+    .filter((e) => homes.has(e.id) && isProductionEnvironment(e))
+    .map((e) => e.id);
+  if (production.length) {
+    // Candidates order, with the org default first, breaks ties
+    const ordered = [
+      ...candidates.filter((d) => d.id === defaultDataSourceId),
+      ...candidates.filter((d) => d.id !== defaultDataSourceId),
+    ];
+    const best = ordered.reduce((top, d) =>
+      envsIn(d, production).length > envsIn(top, production).length ? d : top,
+    );
+    return { datasource: best, environments: envsIn(best, production) };
+  }
+  const datasource = getDefaultFeatureUsageDataSource(
+    candidates,
+    defaultDataSourceId,
+  );
+  if (!datasource) return null;
+  return {
+    datasource,
+    environments: envsIn(
+      datasource,
+      environments.map((e) => e.id),
+    ),
+  };
 }

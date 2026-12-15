@@ -3,6 +3,8 @@ import {
   dataSourceEnvironmentsFromForwarder,
   getDataSourceEnvironments,
   getDefaultFeatureUsageDataSource,
+  getDefaultFeatureUsageSelection,
+  getEnvironmentDataSources,
   getFeatureUsageDataSources,
   isFeatureUsageDataSource,
 } from "../../src/util/feature-usage-datasources";
@@ -129,5 +131,102 @@ describe("getDataSourceEnvironments", () => {
     };
     expect(getDataSourceEnvironments(ds)).toEqual(["staging"]);
     expect(dataSourceEnvironmentsFromForwarder(ds)).toBe(true);
+  });
+});
+
+const holding = (id: string, environments: string[]) => ({
+  ...withQuery(id),
+  environments,
+});
+
+describe("getEnvironmentDataSources", () => {
+  it("prefers a Data Source that lists the environment over one that holds any", () => {
+    const homes = getEnvironmentDataSources(
+      [managed("mw"), holding("prod_ds", ["production"])],
+      ["production", "dev"],
+    );
+    expect(homes.get("production")?.id).toBe("prod_ds");
+    expect(homes.get("dev")?.id).toBe("mw");
+  });
+
+  it("breaks a tie with the org default, then the first", () => {
+    const candidates = [
+      holding("a", ["production"]),
+      holding("b", ["production"]),
+    ];
+    expect(
+      getEnvironmentDataSources(candidates, ["production"], "b").get(
+        "production",
+      )?.id,
+    ).toBe("b");
+    expect(
+      getEnvironmentDataSources(candidates, ["production"]).get("production")
+        ?.id,
+    ).toBe("a");
+  });
+
+  it("leaves out an environment no Data Source holds", () => {
+    const homes = getEnvironmentDataSources(
+      [holding("a", ["production"])],
+      ["production", "dev"],
+    );
+    expect(homes.has("dev")).toBe(false);
+  });
+});
+
+describe("getDefaultFeatureUsageSelection", () => {
+  it("picks the production environments", () => {
+    const selection = getDefaultFeatureUsageSelection(
+      [managed("mw")],
+      [{ id: "production" }, { id: "dev" }, { id: "staging" }],
+    );
+    expect(selection?.datasource.id).toBe("mw");
+    expect(selection?.environments).toEqual(["production"]);
+  });
+
+  it("follows each environment's production flag over its id", () => {
+    const selection = getDefaultFeatureUsageSelection(
+      [managed("mw")],
+      [
+        { id: "production", isProduction: false },
+        { id: "live", isProduction: true },
+        { id: "dev" },
+      ],
+    );
+    expect(selection?.environments).toEqual(["live"]);
+  });
+
+  it("uses the Data Source that holds the most production environments", () => {
+    const selection = getDefaultFeatureUsageSelection(
+      [holding("eu", ["prod_eu"]), holding("us", ["prod_us", "prod_ca"])],
+      [{ id: "prod_eu" }, { id: "prod_us" }, { id: "prod_ca" }],
+    );
+    expect(selection?.datasource.id).toBe("us");
+    expect(selection?.environments).toEqual(["prod_us", "prod_ca"]);
+  });
+
+  it("breaks a production tie with the org default", () => {
+    const selection = getDefaultFeatureUsageSelection(
+      [holding("eu", ["prod_eu"]), holding("us", ["prod_us"])],
+      [{ id: "prod_eu" }, { id: "prod_us" }],
+      "us",
+    );
+    expect(selection?.datasource.id).toBe("us");
+  });
+
+  it("shows every environment of the default Data Source without a production one", () => {
+    const selection = getDefaultFeatureUsageSelection(
+      [holding("a", ["dev", "staging"]), holding("b", ["test"])],
+      [{ id: "dev" }, { id: "staging" }, { id: "test" }],
+      "a",
+    );
+    expect(selection?.datasource.id).toBe("a");
+    expect(selection?.environments).toEqual(["dev", "staging"]);
+  });
+
+  it("returns nothing without candidates", () => {
+    expect(
+      getDefaultFeatureUsageSelection([], [{ id: "production" }]),
+    ).toBeNull();
   });
 });

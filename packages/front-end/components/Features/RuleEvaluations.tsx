@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { stemRuleId } from "shared/util";
 import { FEATURE_USAGE_OTHER_VALUE } from "shared/validators";
@@ -35,9 +35,27 @@ export default function RuleEvaluations({
 }) {
   const graph = useFeatureUsageGraph();
   const [open, setOpen] = useState(false);
+  // Hovering previews the card; a click (or Enter) pins it open, with focus
+  // inside, until a click outside, Escape or another click on the chart.
+  const [pinned, setPinned] = useState(false);
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearHoverTimer = () => {
+    if (hoverTimer.current) clearTimeout(hoverTimer.current);
+    hoverTimer.current = null;
+  };
+  useEffect(() => clearHoverTimer, []);
   const result = graph?.data?.result;
   if (!graph?.canBreakDownByRule || !result) return null;
-  const { featureId, valueType, ruleLabels, chartType, range, source } = graph;
+  const {
+    featureId,
+    valueType,
+    defaultValue,
+    ruleLabels,
+    chartType,
+    range,
+    source,
+    showAllSeries,
+  } = graph;
 
   // Values keep the colors and grouping they have in the Evaluations graph
   const allValues = getSeries(
@@ -46,8 +64,10 @@ export default function RuleEvaluations({
     "value",
     ruleLabels,
     valueType,
+    { defaultValue, maxSeries: showAllSeries ? Infinity : undefined },
   );
   const colors = new Map(allValues.map((s) => [s.value, s.color]));
+  const labels = new Map(allValues.map((s) => [s.value, s.label]));
   const key = stemRuleId(ruleId);
   const rows = result.rows
     .filter((r) => getBreakdownKey(r, "rule") === key)
@@ -60,7 +80,7 @@ export default function RuleEvaluations({
     "value",
     ruleLabels,
     valueType,
-    colors,
+    { colors, labels, defaultValue },
   );
   const total = series.reduce((sum, s) => sum + s.total, 0);
   const where = source.environments.length
@@ -71,7 +91,14 @@ export default function RuleEvaluations({
   return (
     <Popover
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setPinned(false);
+      }}
+      // Only a pinned card takes focus, so a hover doesn't pull it away
+      onOpenAutoFocus={(e) => {
+        if (!pinned) e.preventDefault();
+      }}
       side="bottom"
       align="end"
       // The chart's hover tooltip matches this padding and row layout
@@ -81,6 +108,23 @@ export default function RuleEvaluations({
         <button
           type="button"
           className={styles.ruleChart}
+          onMouseEnter={() => {
+            clearHoverTimer();
+            if (!open)
+              hoverTimer.current = setTimeout(() => setOpen(true), 200);
+          }}
+          onMouseLeave={() => {
+            clearHoverTimer();
+            if (!pinned) setOpen(false);
+          }}
+          onClick={(e) => {
+            // Replaces the popover's own toggle, so a click on a card the
+            // hover opened pins it rather than closing it
+            e.preventDefault();
+            clearHoverTimer();
+            setPinned(!pinned);
+            setOpen(!pinned);
+          }}
           aria-label={`Evaluations served by ${name}, ${summary.toLowerCase()}: ${total.toLocaleString()}`}
         >
           <Box width="124px" aria-hidden>
@@ -104,7 +148,7 @@ export default function RuleEvaluations({
           {total === 0 ? (
             <Text size="sm">No evaluations.</Text>
           ) : (
-            [...series].reverse().map((s) => (
+            series.map((s) => (
               <Flex key={s.value} justify="between" align="center" gap="3">
                 <Flex align="center" gap="2" minWidth="0">
                   <Box

@@ -1,3 +1,4 @@
+import { useMemo, useRef } from "react";
 import EChartsReact from "echarts-for-react";
 import escape from "lodash/escape";
 import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";
@@ -46,6 +47,23 @@ export default function EvaluationsChart({
   mini?: boolean;
 }) {
   const { theme } = useAppearanceUITheme();
+  const chartRef = useRef<EChartsReact>(null);
+  // Read once per theme, not on every pointer move: getComputedStyle forces a
+  // style recalculation after the tooltip changes the page.
+  const tooltipTheme = useMemo(
+    () => ({
+      muted: themeVar("--gray-11"),
+      divider: themeVar("--gray-a5"),
+      background: themeVar("--color-panel-solid"),
+      text: themeVar("--gray-12"),
+      fontSize: parseInt(themeVar("--font-size-1"), 10) || 12,
+      radius: themeVar("--radius-3"),
+      shadow: themeVar("--shadow-5"),
+    }),
+    // The theme isn't read here, but switching it changes the variables
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [theme],
+  );
   const axisLabelColor = cssColorToHex("var(--gray-11)");
   const buckets = getBuckets(result);
   const keys = buckets.map((b) => bucketKey(b, result.bucket));
@@ -71,7 +89,8 @@ export default function EvaluationsChart({
           compact,
           showYear: false,
         });
-  // Top of the stack first, as the bars read; each row's share of its bucket
+  // In legend order, most evaluated first and Other last; each row's share of
+  // its bucket
   const formatTooltip = (params: unknown) => {
     const points = Array.isArray(params) ? params : [params];
     const index = (points[0] as { dataIndex?: number } | undefined)?.dataIndex;
@@ -81,10 +100,9 @@ export default function EvaluationsChart({
       (sum, s) => sum + (s.counts.get(key) ?? 0),
       0,
     );
-    const muted = themeVar("--gray-11");
+    const { muted } = tooltipTheme;
     // Laid out like RuleEvaluations' popover
-    const rows = [...series]
-      .reverse()
+    const rows = series
       .map((s) => {
         const n = s.counts.get(key) ?? 0;
         return `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
@@ -102,7 +120,7 @@ export default function EvaluationsChart({
     return `<div style="display:flex;flex-direction:column;gap:8px">
       <div style="color:${muted}">${escape(formatBucket(buckets[index], false))} (UTC)</div>
       ${rows}
-      <div style="display:flex;justify-content:space-between;gap:12px;border-top:1px solid ${themeVar("--gray-a5")};padding-top:8px">
+      <div style="display:flex;justify-content:space-between;gap:12px;border-top:1px solid ${tooltipTheme.divider};padding-top:8px">
         <span>Total</span>
         <span style="display:flex;gap:8px;white-space:nowrap">
           <span style="font-weight:600">${bucketTotal.toLocaleString()}</span>
@@ -114,6 +132,7 @@ export default function EvaluationsChart({
 
   return (
     <EChartsReact
+      ref={chartRef}
       key={`${theme}-${chartType}`}
       notMerge
       option={{
@@ -122,21 +141,53 @@ export default function EvaluationsChart({
         grid: mini
           ? { top: 0, right: 0, bottom: 0, left: 0 }
           : { top: 6, right: 0, bottom: 20, left: 36 },
-        tooltip: {
-          appendTo: "body",
-          trigger: "axis",
-          // Styled like the design system's Popover
-          backgroundColor: themeVar("--color-panel-solid"),
-          borderWidth: 0,
-          padding: [12, 14],
-          textStyle: {
-            color: themeVar("--gray-12"),
-            fontSize: parseInt(themeVar("--font-size-1"), 10) || 12,
-          },
-          extraCssText: `border-radius: ${themeVar("--radius-3")}; box-shadow: ${themeVar("--shadow-5")}; min-width: 220px;`,
-          formatter: formatTooltip,
-          axisPointer: { type: chartType === "bar" ? "shadow" : "line" },
-        },
+        // The mini chart's click popover shows the same numbers
+        tooltip: mini
+          ? { show: false }
+          : {
+              appendTo: "body",
+              trigger: "axis",
+              // Styled like the design system's Popover
+              backgroundColor: tooltipTheme.background,
+              borderWidth: 0,
+              padding: [12, 14],
+              textStyle: {
+                color: tooltipTheme.text,
+                fontSize: tooltipTheme.fontSize,
+              },
+              extraCssText: `border-radius: ${tooltipTheme.radius}; box-shadow: ${tooltipTheme.shadow}; min-width: 220px;`,
+              formatter: formatTooltip,
+              // Beside the pointer, but kept on screen: a tall list of
+              // series would otherwise run off the top of the page.
+              position: (
+                ...args: [
+                  point: [number, number],
+                  params: unknown,
+                  dom: unknown,
+                  rect: unknown,
+                  size: { contentSize: [number, number] },
+                ]
+              ) => {
+                const [point, , , , size] = args;
+                const chart = chartRef.current?.ele?.getBoundingClientRect();
+                if (!chart) return point;
+                const [w, h] = size.contentSize;
+                const gap = 12;
+                const margin = 8;
+                const x = chart.left + point[0];
+                const y = chart.top + point[1];
+                const left =
+                  x + gap + w <= window.innerWidth - margin
+                    ? x + gap
+                    : Math.max(margin, x - gap - w);
+                const top = Math.min(
+                  Math.max(margin, y - h - gap),
+                  window.innerHeight - margin - h,
+                );
+                return [left - chart.left, Math.max(margin, top) - chart.top];
+              },
+              axisPointer: { type: chartType === "bar" ? "shadow" : "line" },
+            },
         xAxis: {
           type: "category",
           data: buckets,

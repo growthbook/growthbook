@@ -1,17 +1,12 @@
-import { useState } from "react";
-import { PiCheck } from "react-icons/pi";
+import { Fragment, useState } from "react";
+import { PiChartBar, PiChartLine } from "react-icons/pi";
 import { Box, Flex } from "@radix-ui/themes";
 import { ago, datetime } from "shared/dates";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";
-import {
-  DropdownMenu,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  MoreMenuTrigger,
-} from "@/ui/DropdownMenu";
+import { Select, SelectItem } from "@/ui/Select";
+import SegmentedControl from "@/ui/SegmentedControl";
 import Frame from "@/ui/Frame";
 import SectionFrame from "@/components/SectionFrame";
 import Text from "@/ui/Text";
@@ -21,24 +16,33 @@ import Link from "@/ui/Link";
 import Callout from "@/ui/Callout";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import Tooltip from "@/ui/Tooltip";
+import { Popover } from "@/ui/Popover";
 import TruncatedText from "@/ui/TruncatedText";
 import ManagedWarehouseNoEventsCallout from "@/components/ManagedWarehouse/ManagedWarehouseNoEventsCallout";
 import { FEATURE_USAGE_ANCHOR_ID } from "@/components/Settings/EditDataSource/anchorIds";
-import { Breakdown, useFeatureUsageGraph } from "./FeatureUsageGraphContext";
 import {
+  Breakdown,
+  ChartType,
+  useFeatureUsageGraph,
+} from "./FeatureUsageGraphContext";
+import {
+  COLLAPSED_SERIES,
   compactNumber,
   getSeries,
   getTotal,
+  OTHER,
   percent,
   RANGE_LABELS,
 } from "./featureUsageGraphUtil";
 import EvaluationsChart from "./EvaluationsChart";
+import FeatureUsageEnvironmentPicker from "./FeatureUsageEnvironmentPicker";
+import SeriesHoverCard from "./SeriesHoverCard";
 import styles from "./EvaluationsGraph.module.scss";
 
 const BREAKDOWN_LABELS: Record<Breakdown, string> = {
-  value: "Value",
-  source: "Value source",
-  rule: "Rule",
+  value: "By value",
+  source: "By value source",
+  rule: "By rule",
 };
 
 // A gray stand-in for the chart, behind the setup prompt
@@ -115,12 +119,15 @@ export default function EvaluationsGraph() {
   if (!graph) return null;
   const {
     valueType,
+    defaultValue,
     source,
     ranges,
     range,
     setRange,
     chartType,
     setChartType,
+    showAllSeries,
+    setShowAllSeries,
     breakdowns,
     breakdown,
     setBreakdown,
@@ -129,17 +136,7 @@ export default function EvaluationsGraph() {
     data,
     error,
   } = graph;
-  const {
-    projectDataSources,
-    candidates,
-    datasource,
-    setDatasourceId,
-    environments,
-    setEnvironments,
-    canFilterEnvironments,
-    datasourceEnvironments,
-    environmentOptions,
-  } = source;
+  const { projectDataSources, datasource, environments } = source;
 
   if (!datasource) {
     // Same choice as Diagnostics: the default Data Source when it's offered
@@ -158,9 +155,26 @@ export default function EvaluationsGraph() {
   }
 
   const result = data?.result ?? null;
-  const series = result
-    ? getSeries(result.rows, result.bucket, breakdown, ruleLabels, valueType)
+  const allSeries = result
+    ? getSeries(result.rows, result.bucket, breakdown, ruleLabels, valueType, {
+        defaultValue,
+        maxSeries: showAllSeries ? Infinity : COLLAPSED_SERIES,
+      })
     : [];
+  // Other's named series, which clicking it splits out
+  const groupedCount =
+    allSeries
+      .find((s) => s.value === OTHER)
+      ?.grouped?.filter((g) => g.key !== OTHER).length ?? 0;
+  // Other is named for what clicking it shows, in the legend and tooltips
+  const series = allSeries.map((s) =>
+    s.value === OTHER && groupedCount > 0
+      ? { ...s, label: `${groupedCount} more` }
+      : s,
+  );
+  const canCollapse =
+    showAllSeries &&
+    series.filter((s) => s.value !== OTHER).length > COLLAPSED_SERIES;
   const keptKeys =
     hidden.breakdown === breakdown ? hidden.keys : new Set<string>();
   // A filter change can leave only hidden values, so show them all then
@@ -192,16 +206,6 @@ export default function EvaluationsGraph() {
   ].join(" · ");
   const queryError = data?.error;
 
-  // Labels include Data Source names, which can be long
-  const menuItem = (label: string, on: boolean, pick: () => void) => (
-    <DropdownMenuItem key={label} onClick={pick}>
-      <Flex justify="between" align="center" gap="3" width="100%">
-        <TruncatedText text={label} maxWidth={260} focusable={false} />
-        {on && <PiCheck aria-hidden />}
-      </Flex>
-    </DropdownMenuItem>
-  );
-
   return (
     <SectionFrame
       title="Evaluations"
@@ -224,109 +228,62 @@ export default function EvaluationsGraph() {
         </Tooltip>
       }
       actions={
-        <Flex align="center" gap="4" wrap="wrap">
-          {/* Top of the stack first, as the bars read */}
-          {[...series].reverse().map((s) => {
-            const off = hiddenKeys.has(s.value);
-            return (
-              <button
-                key={s.value}
-                type="button"
-                className={styles.legendItem}
-                aria-pressed={!off}
-                aria-label={`${off ? "Show" : "Hide"} ${s.label}`}
-                onClick={() => toggleSeries(s.value)}
-                style={{ opacity: off ? 0.4 : 1 }}
-              >
-                <Flex align="center" gap="2">
-                  <Box
-                    width="10px"
-                    height="10px"
-                    flexShrink="0"
-                    className={styles.swatch}
-                    style={{ background: off ? "var(--gray-6)" : s.color }}
-                  />
-                  <TruncatedText
-                    text={s.label}
-                    maxWidth={180}
-                    focusable={false}
-                  />
-                  <Text size="sm" color="text-low">
-                    {compactNumber.format(s.total)} ·{" "}
-                    {percent(s.total, seriesTotal)}
-                  </Text>
-                </Flex>
-              </button>
-            );
-          })}
-          <DropdownMenu
-            trigger={<MoreMenuTrigger label="Chart options" />}
-            menuPlacement="end"
-            variant="soft"
-            menuWidth={240}
-          >
-            <DropdownMenuLabel>Time range</DropdownMenuLabel>
-            {ranges.map((r) =>
-              menuItem(
-                r === "1h" ? `${RANGE_LABELS[r]} (live)` : RANGE_LABELS[r],
-                r === range,
-                () => setRange(r),
-              ),
-            )}
+        <Flex align="center" gap="2" wrap="wrap" justify="end">
+          <Flex align="center" gap="2" wrap="wrap">
+            <FeatureUsageEnvironmentPicker source={source} />
+            <Select
+              size="sm"
+              aria-label="Time range"
+              value={range}
+              setValue={(r) => {
+                const picked = ranges.find((x) => x === r);
+                if (picked) setRange(picked);
+              }}
+            >
+              {ranges.map((r) => (
+                <SelectItem key={r} value={r}>
+                  {r === "1h" ? `${RANGE_LABELS[r]} (live)` : RANGE_LABELS[r]}
+                </SelectItem>
+              ))}
+            </Select>
+          </Flex>
+          <Flex align="center" gap="2" wrap="wrap">
             {breakdowns.length > 1 && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuLabel>Break down by</DropdownMenuLabel>
-                {breakdowns.map((b) =>
-                  menuItem(BREAKDOWN_LABELS[b], b === breakdown, () =>
-                    setBreakdown(b),
-                  ),
-                )}
-              </>
+              <Select
+                size="sm"
+                aria-label="Break down by"
+                value={breakdown}
+                setValue={(b) => {
+                  const picked = breakdowns.find((x) => x === b);
+                  if (picked) setBreakdown(picked);
+                }}
+              >
+                {breakdowns.map((b) => (
+                  <SelectItem key={b} value={b}>
+                    {BREAKDOWN_LABELS[b]}
+                  </SelectItem>
+                ))}
+              </Select>
             )}
-            {candidates.length > 1 && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuLabel>Data Source</DropdownMenuLabel>
-                {candidates.map((d) =>
-                  menuItem(d.name, d.id === datasource.id, () =>
-                    setDatasourceId(d.id),
-                  ),
-                )}
-              </>
-            )}
-            {canFilterEnvironments && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuLabel>Environments</DropdownMenuLabel>
-                {menuItem(
-                  datasourceEnvironments.length
-                    ? `All (${datasourceEnvironments.join(", ")})`
-                    : "All Environments",
-                  !environments.length,
-                  () => setEnvironments([]),
-                )}
-                {/* Several can be picked on Diagnostics; shown so a choice is checked */}
-                {environments.length > 1 &&
-                  menuItem(environments.join(", "), true, () => undefined)}
-                {environmentOptions.map((e) =>
-                  menuItem(
-                    e,
-                    environments.length === 1 && environments[0] === e,
-                    () => setEnvironments([e]),
-                  ),
-                )}
-              </>
-            )}
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel>Chart type</DropdownMenuLabel>
-            {menuItem("Stacked bars", chartType === "bar", () =>
-              setChartType("bar"),
-            )}
-            {menuItem("Stacked area", chartType === "area", () =>
-              setChartType("area"),
-            )}
-          </DropdownMenu>
+            <SegmentedControl<ChartType>
+              size="sm"
+              aria-label="Chart type"
+              value={chartType}
+              setValue={setChartType}
+              options={[
+                {
+                  value: "bar",
+                  label: <PiChartBar aria-hidden />,
+                  ariaLabel: "Stacked bars",
+                },
+                {
+                  value: "area",
+                  label: <PiChartLine aria-hidden />,
+                  ariaLabel: "Stacked area",
+                },
+              ]}
+            />
+          </Flex>
         </Flex>
       }
     >
@@ -358,6 +315,80 @@ export default function EvaluationsGraph() {
                 series={visibleSeries}
                 chartType={chartType}
               />
+              {/* Most evaluated first, with Other last */}
+              <Box className={styles.legendGrid} mt="3">
+                {series.map((s) => {
+                  const off = hiddenKeys.has(s.value);
+                  // Other expands to every series instead of hiding
+                  const expands = s.value === OTHER && groupedCount > 0;
+                  const legendItem = (
+                    <button
+                      type="button"
+                      className={styles.legendItem}
+                      aria-pressed={expands ? undefined : !off}
+                      aria-label={
+                        expands
+                          ? `Show ${s.label}`
+                          : `${off ? "Show" : "Hide"} ${s.label}`
+                      }
+                      onClick={() =>
+                        expands ? setShowAllSeries(true) : toggleSeries(s.value)
+                      }
+                      style={{ opacity: off ? 0.4 : 1 }}
+                    >
+                      <Flex align="center" gap="2">
+                        <Box
+                          width="10px"
+                          height="10px"
+                          flexShrink="0"
+                          className={styles.swatch}
+                          style={{
+                            background: off ? "var(--gray-6)" : s.color,
+                          }}
+                        />
+                        <TruncatedText
+                          text={s.label}
+                          maxWidth={180}
+                          focusable={false}
+                        />
+                        <Text size="sm" color="text-low">
+                          {compactNumber.format(s.total)} ·{" "}
+                          {percent(s.total, seriesTotal)}
+                        </Text>
+                      </Flex>
+                    </button>
+                  );
+                  if (!s.json && !s.detail && !s.grouped) {
+                    return <Fragment key={s.value}>{legendItem}</Fragment>;
+                  }
+                  // Anchored rather than a trigger, so a click still only hides
+                  // or shows the series.
+                  return (
+                    <Popover
+                      key={s.value}
+                      openOnHover
+                      hoverDelay={200}
+                      anchorOnly
+                      side="bottom"
+                      trigger={legendItem}
+                      content={
+                        <SeriesHoverCard series={s} total={seriesTotal} />
+                      }
+                    />
+                  );
+                })}
+                {canCollapse && (
+                  <Box>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      onClick={() => setShowAllSeries(false)}
+                    >
+                      Show fewer
+                    </Button>
+                  </Box>
+                )}
+              </Box>
             </Box>
           ) : data.result && !queryError ? (
             <Flex
@@ -374,11 +405,6 @@ export default function EvaluationsGraph() {
                   : "any environment"}{" "}
                 in the {RANGE_LABELS[range].toLowerCase()}.
               </Text>
-              {environments.length > 0 && (
-                <Link onClick={() => setEnvironments([])}>
-                  Show all environments
-                </Link>
-              )}
             </Flex>
           ) : null}
         </>
