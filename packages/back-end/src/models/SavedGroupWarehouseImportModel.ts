@@ -21,6 +21,9 @@ export const QUEUED_WAREHOUSE_IMPORT_STALE_MS = 60 * 60 * 1000; // 1 hour
 // so its runner fails it after this long.
 export const WAREHOUSE_IMPORT_TIME_LIMIT_MS = 60 * 60 * 1000; // 1 hour
 
+export const WAREHOUSE_IMPORT_STOPPED_ERROR =
+  "The warehouse import stopped before it finished.";
+
 // At most one running import per group. Starting one is inserting into this.
 const RUNNING_IMPORT_INDEX = "organization_1_savedGroupId_1_running";
 
@@ -140,7 +143,7 @@ export class SavedGroupWarehouseImportModel extends BaseClass {
         }
         return {
           status: "error",
-          error: "The warehouse import stopped before it finished.",
+          error: WAREHOUSE_IMPORT_STOPPED_ERROR,
         };
       },
     );

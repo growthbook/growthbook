@@ -8,7 +8,16 @@ import { getPopulationFactTableIds } from "shared/populations";
 import { ReqContext } from "back-end/types/request";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getFactTablesByIds } from "back-end/src/models/FactTableModel";
-import { getSourceIntegrationObject } from "back-end/src/services/datasource";
+import {
+  getQueriesByIds,
+  markPendingQueriesAsFailed,
+} from "back-end/src/models/QueryModel";
+import { WAREHOUSE_IMPORT_STOPPED_ERROR } from "back-end/src/models/SavedGroupWarehouseImportModel";
+import {
+  getIntegrationFromDatasourceId,
+  getSourceIntegrationObject,
+} from "back-end/src/services/datasource";
+import { cancelExternalJobsForQueries } from "back-end/src/services/queryCancellation";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
 import { SavedGroupWarehouseImportQueryRunner } from "back-end/src/queryRunners/SavedGroupWarehouseImportQueryRunner";
 import {
@@ -325,7 +334,42 @@ async function failImportIfDead(
   logImportEnded(context, failed, "expired");
   await deleteStagedFile(failed.stagingKey);
   await logIfVersionPublishedUnrecorded(context, failed);
+  await cancelUnfinishedQueries(context, failed);
   return failed;
+}
+
+async function cancelUnfinishedQueries(
+  context: ReqContext,
+  failed: SavedGroupWarehouseImportInterface,
+): Promise<void> {
+  const ids = failed.queries
+    .filter((q) => q.status === "running" || q.status === "queued")
+    .map((q) => q.query);
+  if (!ids.length) return;
+  try {
+    // Whoever found the dead import may not be able to read its Data Source.
+    const systemContext = await getContextForAgendaJobByOrgId(context.org.id);
+    // Failed first, so a live runner can't start a new warehouse job meanwhile.
+    await markPendingQueriesAsFailed(
+      systemContext,
+      ids,
+      WAREHOUSE_IMPORT_STOPPED_ERROR,
+    );
+    const [query] = await getQueriesByIds(systemContext, ids, false);
+    if (!query) return;
+    await cancelExternalJobsForQueries(
+      systemContext,
+      await getIntegrationFromDatasourceId(systemContext, query.datasource),
+      ids,
+      { modelId: failed.id },
+    );
+  } catch (e) {
+    // The import has already ended, so this must not fail the caller.
+    context.logger.error(
+      e,
+      "Failed to cancel a dead warehouse import's warehouse query",
+    );
+  }
 }
 
 /**

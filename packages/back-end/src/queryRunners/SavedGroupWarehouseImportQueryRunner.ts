@@ -16,7 +16,10 @@ import type {
   QueryResponse,
 } from "shared/types/integrations";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
-import { WAREHOUSE_IMPORT_TIME_LIMIT_MS } from "back-end/src/models/SavedGroupWarehouseImportModel";
+import {
+  WAREHOUSE_IMPORT_STOPPED_ERROR,
+  WAREHOUSE_IMPORT_TIME_LIMIT_MS,
+} from "back-end/src/models/SavedGroupWarehouseImportModel";
 import { writeFileStream } from "back-end/src/services/files";
 import {
   createRemoteSavedGroupUpload,
@@ -68,10 +71,12 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
   // the hand-off after the query keeps the heartbeat too.
   protected override onHeartbeat(): void {
     (async () => {
-      await this.context.models.savedGroupWarehouseImports.renewHeartbeat(
-        this.model.id,
-      );
-      if (this.isOverTimeLimit()) await this.stopForTimeLimit();
+      const running =
+        await this.context.models.savedGroupWarehouseImports.renewHeartbeat(
+          this.model.id,
+        );
+      if (!running) await this.cancelQueries(WAREHOUSE_IMPORT_STOPPED_ERROR);
+      else if (this.isOverTimeLimit()) await this.stopForTimeLimit();
     })().catch((e) =>
       this.context.logger.warn(e, "Warehouse import heartbeat failed"),
     );
@@ -109,7 +114,7 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
       return;
     }
     await deleteStagedFile(this.model.stagingKey);
-    throw new Error("The warehouse import stopped before it finished.");
+    throw new Error(WAREHOUSE_IMPORT_STOPPED_ERROR);
   }
 
   // Stops this runner once another request has already failed the import.
@@ -195,13 +200,25 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     await writeFileStream(
       this.model.stagingKey,
       "text/csv",
-      streamMembersCsv(rowChunks, params.attributeKey, written, memberCap),
+      this.untilFinished(
+        streamMembersCsv(rowChunks, params.attributeKey, written, memberCap),
+      ),
     );
     await this.assertStillRunning();
     return {
       rows: [{ memberCount: written.members, bytes: written.bytes }],
       ...(statistics ? { statistics } : {}),
     };
+  }
+
+  // Cancelling a query doesn't stop a download that has already started.
+  private async *untilFinished<T>(chunks: AsyncIterable<T>): AsyncGenerator<T> {
+    for await (const chunk of chunks) {
+      if (this.status === "finished") {
+        throw new Error(WAREHOUSE_IMPORT_STOPPED_ERROR);
+      }
+      yield chunk;
+    }
   }
 
   async runAnalysis(
