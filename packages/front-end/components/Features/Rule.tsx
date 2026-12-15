@@ -1634,12 +1634,11 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
                 </Flex>
               </Flex>
               {narrow && (
-                <Flex justify="end" mt="2">
-                  <RuleEvaluations
-                    ruleId={rule.id}
-                    name={`rule ${holdout ? globalRuleIdx + 2 : globalRuleIdx + 1}`}
-                  />
-                </Flex>
+                <RuleEvaluations
+                  ownRow
+                  ruleId={rule.id}
+                  name={`rule ${holdout ? globalRuleIdx + 2 : globalRuleIdx + 1}`}
+                />
               )}
             </Box>
           }

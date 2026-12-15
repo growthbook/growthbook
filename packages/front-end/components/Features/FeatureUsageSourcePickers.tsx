@@ -11,15 +11,14 @@ export default function FeatureUsageSourcePickers({
 }: {
   source: ReturnType<typeof useFeatureUsageSource>;
 }) {
-  const { datasource, canFilterEnvironments, missingEnvironments } = source;
+  const { datasource, missingEnvironments } = source;
   if (!datasource) return null;
 
   return (
     <Box mb="3">
       <Flex gap="3" align="center" wrap="wrap">
-        {canFilterEnvironments && (
-          <FeatureUsageEnvironmentPicker source={source} size="md" />
-        )}
+        {/* Hides itself when there's nothing to pick */}
+        <FeatureUsageEnvironmentPicker source={source} size="md" />
         <Text size="sm" color="text-mid">
           From {datasource.name}
         </Text>

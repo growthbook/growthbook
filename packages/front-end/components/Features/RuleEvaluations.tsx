@@ -23,11 +23,14 @@ import styles from "./EvaluationsGraph.module.scss";
 export default function RuleEvaluations({
   ruleId,
   name,
+  ownRow = false,
 }: {
   /** The rule's ID, or DEFAULT_RULE_ID for the default value. */
   ruleId: string;
   /** How the rule is named in the chart's label, such as "rule 2". */
   name: string;
+  /** On a row of its own, aligned right, as under the title on phones. */
+  ownRow?: boolean;
 }) {
   const graph = useFeatureUsageGraph();
   // Hovering previews the card; a click (or Enter) pins it open, with focus
@@ -77,7 +80,7 @@ export default function RuleEvaluations({
     : "all environments";
   const summary = `${RANGE_LABELS[range]}, ${where}`;
 
-  return (
+  const popover = (
     <Popover
       open={open}
       onOpenChange={(next) => {
@@ -159,5 +162,13 @@ export default function RuleEvaluations({
         </Flex>
       }
     />
+  );
+  // The row is left out when there's no chart, so it adds no empty space
+  return ownRow ? (
+    <Flex justify="end" mt="2">
+      {popover}
+    </Flex>
+  ) : (
+    popover
   );
 }

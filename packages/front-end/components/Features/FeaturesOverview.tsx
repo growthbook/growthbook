@@ -1029,12 +1029,11 @@ export default function FeaturesOverview({
             </Flex>
           </Flex>
           {narrow && (
-            <Flex justify="end" mt="2">
-              <RuleEvaluations
-                ruleId={DEFAULT_RULE_ID}
-                name="the default value"
-              />
-            </Flex>
+            <RuleEvaluations
+              ownRow
+              ruleId={DEFAULT_RULE_ID}
+              name="the default value"
+            />
           )}
         </Box>
       }
