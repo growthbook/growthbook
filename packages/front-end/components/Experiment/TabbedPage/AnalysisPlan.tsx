@@ -86,6 +86,12 @@ export type PlanField =
   | "isClusterExperiment"
   | "clusterSubUnitIdentifier"
   | MetricField;
+// Filled in by the page and saving with the pending edit, so the sidebar
+// shows them; "" where the experiment already has a value.
+export type QueuedPrefill = Record<
+  "datasource" | "exposureQueryId" | "exposureQueryIdentifierType",
+  string
+>;
 
 const METRIC_FIELDS: MetricField[] = [
   "goalMetrics",
@@ -350,8 +356,7 @@ export default function AnalysisPlan({
     (field) => !isEqual(current[field], stored(field)),
   );
   const dirty = advanced !== null || edited.length > 0;
-  // Values the page filled in where the experiment has none show as chosen, so
-  // they go with any edit.
+  // What the page filled in where the experiment has none goes with any edit.
   const sent = dirty
     ? [
         ...new Set([
@@ -366,6 +371,31 @@ export default function AnalysisPlan({
         ]),
       ]
     : [];
+  const queuedDatasource = dirty && !experiment.datasource ? datasource : "";
+  const queuedExposureQueryId =
+    dirty && !experiment.exposureQueryId ? exposureQueryId : "";
+  const queuedIdentifierType =
+    dirty && !experiment.exposureQueryIdentifierType ? identifierType : "";
+  const [, setQueuedPrefill] = useStagedState<QueuedPrefill | null>(
+    "analysis-plan:queuedPrefill",
+    null,
+  );
+  useEffect(() => {
+    setQueuedPrefill(
+      queuedDatasource || queuedExposureQueryId || queuedIdentifierType
+        ? {
+            datasource: queuedDatasource,
+            exposureQueryId: queuedExposureQueryId,
+            exposureQueryIdentifierType: queuedIdentifierType,
+          }
+        : null,
+    );
+  }, [
+    queuedDatasource,
+    queuedExposureQueryId,
+    queuedIdentifierType,
+    setQueuedPrefill,
+  ]);
 
   // Fields left alone follow the experiment as other surfaces write it.
   const touchedRef = useRef(touched);

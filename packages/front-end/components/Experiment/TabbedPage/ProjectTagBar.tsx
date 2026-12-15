@@ -26,7 +26,7 @@ import useOrgSettings from "@/hooks/useOrgSettings";
 import { useExperimentStatusIndicator } from "@/hooks/useExperimentStatusIndicator";
 import ProjectBadges from "@/components/ProjectBadges";
 import ResultsIndicator from "@/components/Experiment/ResultsIndicator";
-import type { PlanField } from "./AnalysisPlan";
+import type { PlanField, QueuedPrefill } from "./AnalysisPlan";
 import { useStagedState } from "./ExperimentEdits";
 import { runLength } from "./statusSchedule";
 
@@ -75,10 +75,15 @@ export function ExperimentDataFields({
   const { useStickyBucketing } = useOrgSettings();
   const { getDatasourceById } = useDefinitions();
   // The Analysis Plan's staged changes, until they're saved.
-  const [datasourceId] = useStagedState(
+  const [stagedDatasourceId] = useStagedState(
     "analysis-plan:datasource",
     experiment.datasource || "",
   );
+  const [queuedPrefill] = useStagedState<QueuedPrefill | null>(
+    "analysis-plan:queuedPrefill",
+    null,
+  );
+  const datasourceId = stagedDatasourceId || queuedPrefill?.datasource || "";
   const [stagedExposureQueryId] = useStagedState(
     "analysis-plan:exposureQueryId",
     experiment.exposureQueryId || "",
@@ -94,10 +99,12 @@ export function ExperimentDataFields({
   const exposureQueryChosen = touchedPlanFields.includes("exposureQueryId");
   const exposureQueryId = exposureQueryChosen
     ? stagedExposureQueryId
-    : experiment.exposureQueryId || "";
+    : experiment.exposureQueryId || queuedPrefill?.exposureQueryId || "";
   const identifierType = exposureQueryChosen
     ? stagedIdentifierType
-    : experiment.exposureQueryIdentifierType || "";
+    : experiment.exposureQueryIdentifierType ||
+      queuedPrefill?.exposureQueryIdentifierType ||
+      "";
   const [isClusterExperiment] = useStagedState(
     "analysis-plan:isClusterExperiment",
     !!experiment.isClusterExperiment,
