@@ -320,29 +320,32 @@ export function getRecommendedFactMetrics(
     add({ kind: "orgPattern", count }, shape),
   );
 
-  // Values filtered on in more than one column get the column in their name
-  const valueColumns = new Map<string, Set<string>>();
-  filters.forEach(({ column, value }) => {
-    const columns = valueColumns.get(value.trim()) ?? new Set();
-    valueColumns.set(value.trim(), columns.add(column.column));
-  });
-
   // Org Patterns rank by usage
   const usage = (reason: SuggestionReason) =>
     reason.kind === "orgPattern" ? reason.count : 0;
-  return [...candidates.values()]
+  const listed = [...candidates.values()]
     .sort(
       (a, b) =>
         RANKS[a.reason.kind] - RANKS[b.reason.kind] ||
         usage(b.reason) - usage(a.reason),
     )
-    .slice(0, MAX_SUGGESTIONS)
-    .map((metric) => {
-      const filter = filters.get(metric.key);
-      if (!filter) return metric;
-      const value = filter.value.trim();
-      const shared = (valueColumns.get(value)?.size ?? 0) > 1;
-      const prefix = `${shared ? `${columnLabel(filter.column)} = ` : ""}${value} - `;
-      return { ...metric, name: prefix + metric.name };
-    });
+    .slice(0, MAX_SUGGESTIONS);
+
+  // Values filtered on in more than one listed column get the column in their name
+  const valueColumns = new Map<string, Set<string>>();
+  listed.forEach(({ key }) => {
+    const filter = filters.get(key);
+    if (!filter) return;
+    const columns = valueColumns.get(filter.value.trim()) ?? new Set();
+    valueColumns.set(filter.value.trim(), columns.add(filter.column.column));
+  });
+
+  return listed.map((metric) => {
+    const filter = filters.get(metric.key);
+    if (!filter) return metric;
+    const value = filter.value.trim();
+    const shared = (valueColumns.get(value)?.size ?? 0) > 1;
+    const prefix = `${shared ? `${columnLabel(filter.column)} = ` : ""}${value} - `;
+    return { ...metric, name: prefix + metric.name };
+  });
 }

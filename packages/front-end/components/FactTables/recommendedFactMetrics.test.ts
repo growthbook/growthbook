@@ -119,6 +119,20 @@ it("caps the list at 20 suggestions", () => {
   expect(result.slice(0, 2)).toEqual(["Proportion of Users", "Count per User"]);
 });
 
+it("names a top value by its column only when the other column's row is listed too", () => {
+  const values = ["a", "b", "c", "d", "e"];
+  const result = names(
+    table([
+      inlineColumn("one", values),
+      inlineColumn("two", values),
+      inlineColumn("three", values),
+    ]),
+  );
+  // The cap drops two = e and three = e, so one = e needs no column
+  expect(result).toContain("e - Proportion of Users");
+  expect(result).toContain("two = d - Count per User");
+});
+
 it("hides only suggestions that exactly match an existing Fact Metric", () => {
   const result = names(table([inlineColumn("country", ["US", "UK"])]), [
     metric("ft_target", "proportion", {
