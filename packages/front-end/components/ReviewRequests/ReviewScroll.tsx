@@ -2443,16 +2443,23 @@ export default function ReviewScroll({
                   <div className={styles.dock}>
                     <Text>
                       <Text weight="semibold">{changeCount}</Text>{" "}
-                      {changeCount === 1 ? "change" : "changes"} to review
+                      {changeCount === 1 ? "change" : "changes"}
+                      {view.publish.requiresReview ? " to review" : ""}
                     </Text>
                     <span className={styles.dockSpacer} />
                     <Button
+                      // With no review needed, reading the changes is optional.
+                      variant={
+                        view.publish.requiresReview ? undefined : "outline"
+                      }
                       size="md"
                       icon={<PiCaretRight />}
                       iconPosition="right"
                       onClick={() => go(order[index + 1])}
                     >
-                      Start review
+                      {view.publish.requiresReview
+                        ? "Start review"
+                        : "See changes"}
                     </Button>
                   </div>
                 ) : (
