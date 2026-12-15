@@ -1072,6 +1072,10 @@ app.put(
   featuresController.putSafeRolloutStatus,
 );
 app.delete("/feature/:id/:version/rule", featuresController.deleteFeatureRule);
+app.put(
+  "/feature/:id/:version/experiment-start",
+  featuresController.putFeatureExperimentStart,
+);
 app.post("/feature/:id/prerequisite", featuresController.postPrerequisite);
 app.put("/feature/:id/prerequisite", featuresController.putPrerequisite);
 app.delete("/feature/:id/prerequisite", featuresController.deletePrerequisite);

@@ -39,6 +39,10 @@ export const featureRevisionWebhookPayload = revisionWebhookReference
       .array(z.unknown())
       .describe("Ramp schedule steps the draft attaches to its rules")
       .optional(),
+    experimentActions: z
+      .array(z.unknown())
+      .describe("Draft experiments the draft starts when it publishes")
+      .optional(),
   })
   .strict();
 

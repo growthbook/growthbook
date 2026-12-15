@@ -3398,6 +3398,15 @@ export function revisionToApiInterface(
     ...(rev.rampActions !== undefined && {
       rampActions: rev.rampActions.map(rampActionToApi),
     }),
+    ...(rev.experimentActions !== undefined && {
+      experimentActions: rev.experimentActions.map(
+        ({ mode, experimentId, skipChecklist }) => ({
+          mode,
+          experimentId,
+          ...(skipChecklist ? { skipChecklist } : {}),
+        }),
+      ),
+    }),
   };
 }
 
@@ -3550,6 +3559,15 @@ export function revisionToApiInterfaceV2(
     }),
     ...(rev.rampActions !== undefined && {
       rampActions: rev.rampActions.map(rampActionToApi),
+    }),
+    ...(rev.experimentActions !== undefined && {
+      experimentActions: rev.experimentActions.map(
+        ({ mode, experimentId, skipChecklist }) => ({
+          mode,
+          experimentId,
+          ...(skipChecklist ? { skipChecklist } : {}),
+        }),
+      ),
     }),
     ...(rev.autoPublishOnApproval !== undefined && {
       autoPublishOnApproval: rev.autoPublishOnApproval,

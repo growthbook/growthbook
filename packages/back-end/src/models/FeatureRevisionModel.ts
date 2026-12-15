@@ -169,6 +169,7 @@ const featureRevisionSchema = new mongoose.Schema({
   metadata: {},
   holdout: {},
   rampActions: [{}],
+  experimentActions: [{}],
   // No default: absent (legacy, unrecorded) must stay distinct from empty.
   rampAttachments: {
     type: [{ _id: false, rampScheduleId: String, ruleId: String }],
@@ -1468,8 +1469,9 @@ function changeResetsApproval(
   );
 }
 
-// An armed draft that gains a draft experiment's rule can't land it: its publish
-// would leave the experiment unstarted. The edit disarms it instead.
+// An armed draft that comes to launch a draft experiment it doesn't start can't
+// land it: its publish would leave the experiment unstarted. The edit disarms
+// it instead.
 async function editMakesArmedDraftLaunch(
   context: ReqContext | ApiReqContext,
   feature: FeatureInterface,
@@ -1477,7 +1479,11 @@ async function editMakesArmedDraftLaunch(
   proposed: FeatureRevisionInterface,
   changes: RevisionChanges,
 ): Promise<boolean> {
-  if (!revision.autoPublishOnApproval || !("rules" in changes)) return false;
+  if (
+    !revision.autoPublishOnApproval ||
+    !("rules" in changes || "experimentActions" in changes)
+  )
+    return false;
   // Imported late: the armed-publish module imports this one.
   const { draftExperimentsLaunchedBy } = await import(
     "back-end/src/api/features/autoPublishOnApproval"

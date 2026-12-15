@@ -663,6 +663,23 @@ export type ApiRevisionRampUpdateAction = z.infer<
 export type RevisionRampDetachAction = z.infer<typeof revisionRampDetachAction>;
 export type RevisionRampAction = z.infer<typeof revisionRampAction>;
 
+// Experiments the draft starts when it publishes. Chosen by whoever edits the
+// draft, changeable after approval; a publish skips any that no longer apply.
+export const revisionExperimentStartAction = z
+  .object({
+    mode: z.literal("start"),
+    experimentId: z.string(),
+    skipChecklist: z
+      .boolean()
+      .optional()
+      .describe("Start it even with launch checklist items unfinished"),
+  })
+  .strict();
+export const revisionExperimentAction = z.discriminatedUnion("mode", [
+  revisionExperimentStartAction,
+]);
+export type RevisionExperimentAction = z.infer<typeof revisionExperimentAction>;
+
 // A reviewer's active verdict for the current review cycle. Denormalized onto
 // the revision (the source of truth remains the revision log) so consumers —
 // custom hooks ("2 approvals required, 1 from this list of user IDs"),
@@ -740,6 +757,7 @@ const featureRevisionInterface = minimalFeatureRevisionInterface
     // abandonment. Real-time state changes (pause, resume, rollback, etc.)
     // are NOT stored here — they operate directly on live ramp schedule documents.
     rampActions: z.array(revisionRampAction).optional(),
+    experimentActions: z.array(revisionExperimentAction).optional(),
     // The ramp schedules controlling this feature's rules once this revision
     // landed, recorded at publish. A revert to this revision detaches any ramp
     // not listed. Absent on revisions published before it was recorded.
@@ -813,6 +831,7 @@ export const revisionChangesSchema = featureRevisionInterface
     metadata: true,
     holdout: true,
     rampActions: true,
+    experimentActions: true,
   })
   .partial();
 
@@ -1365,6 +1384,12 @@ export const apiFeatureRevisionValidator = namedSchema(
         .array(apiRevisionRampAction)
         .describe(
           "Pending ramp schedule actions that will be applied when this draft is published",
+        )
+        .optional(),
+      experimentActions: z
+        .array(revisionExperimentAction)
+        .describe(
+          "Draft experiments this revision starts when it is published. A publish skips any that no longer apply.",
         )
         .optional(),
     })

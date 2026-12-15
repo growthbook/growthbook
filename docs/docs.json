@@ -567,6 +567,8 @@
                   "api/feature-revisions-v2/operation/postFeatureRevisionRulesReorderV2",
                   "api/feature-revisions-v2/operation/putFeatureRevisionRuleRampScheduleV2",
                   "api/feature-revisions-v2/operation/deleteFeatureRevisionRuleRampScheduleV2",
+                  "api/feature-revisions-v2/operation/putFeatureRevisionExperimentStartV2",
+                  "api/feature-revisions-v2/operation/deleteFeatureRevisionExperimentStartV2",
                   "api/feature-revisions-v2/operation/postFeatureRevisionRequestReviewV2",
                   "api/feature-revisions-v2/operation/postFeatureRevisionSchedulePublishV2",
                   "api/feature-revisions-v2/operation/postFeatureRevisionSubmitReviewV2",

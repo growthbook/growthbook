@@ -155,14 +155,18 @@ export const REVISION_MODEL = {
 type RevisionModelName = (typeof REVISION_MODEL)[keyof typeof REVISION_MODEL];
 type PatchRevisionModelName = Exclude<RevisionModelName, "feature">;
 
-// The ramp plans staged on a flag draft: each starts a schedule or edits one when
-// the draft lands.
+// The plans staged on a flag draft: ramp schedules it starts or edits, and
+// experiments it starts, when the draft lands.
 export const rampPlanActions = (
-  revision: Pick<FeatureRevisionInterface, "rampActions">,
-): ConfirmAction[] =>
-  (revision.rampActions ?? []).map(({ mode }) =>
+  revision: Pick<FeatureRevisionInterface, "rampActions" | "experimentActions">,
+): ConfirmAction[] => [
+  ...(revision.rampActions ?? []).map(({ mode }) =>
     mode === "create" ? "rampSchedule.start" : "rampSchedule.edit",
-  );
+  ),
+  ...((revision.experimentActions ?? []).length
+    ? (["experiment.start"] as const)
+    : []),
+];
 
 // Where each kind of thing lives in the app; some only have a list page.
 const LINK_PAGES: Record<ConfirmationLink["type"], (id: string) => string> = {

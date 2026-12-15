@@ -25,6 +25,8 @@ export const featureRevisionUpdatedPayload = featureRevisionWebhookPayload
       "rule.reorder",
       "rule.rampSchedule.set",
       "rule.rampSchedule.remove",
+      "experimentStart.set",
+      "experimentStart.remove",
       "toggle",
       "defaultValue",
       "prerequisites",

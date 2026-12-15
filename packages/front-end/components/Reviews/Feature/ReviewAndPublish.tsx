@@ -1012,7 +1012,6 @@ export default function ReviewAndPublish({
       (authoredDraft && (hasRevertAuthority || hasDeleteAuthority)) ||
       (hasRevertAuthority && draftStagesRevert) ||
       (hasDeleteAuthority && draftStagesArchive));
-  const approved = revision?.status === "approved" || adminPublish;
 
   const autopublishOnApproval =
     getFeatureAutopublishOnApproval(requireReviewSettings, feature) &&
@@ -1053,9 +1052,14 @@ export default function ReviewAndPublish({
       experimentsMap,
     });
 
-  // An armed publish can't start the draft experiments this draft takes live,
-  // so a draft that carries them is armed by scheduling their start instead.
-  const launchesExperiments = experiments.length > 0;
+  // An armed publish starts the experiments the draft is set to, but can't
+  // leave one unstarted: a draft that would is armed through its start instead.
+  const launchesExperiments = experiments.some(
+    (e) =>
+      !(revision?.experimentActions ?? []).some(
+        (a) => a.mode === "start" && a.experimentId === e.id,
+      ),
+  );
   const hasScheduledRevisions = hasCommercialFeature("scheduled-revisions");
   // Arming on a draft rides request-review, so it needs draft authority too.
   const canArmSchedule =
@@ -1260,16 +1264,91 @@ export default function ReviewAndPublish({
     ).length;
   }, [revisionList, revision, feature.version]);
 
-  const [selectedExperiments, setSelectedExperiments] = useState<Set<string>>(
-    new Set(),
+  // The draft's saved choice, held locally while a change saves.
+  const savedStartIds = useMemo(
+    () =>
+      (revision?.experimentActions ?? [])
+        .filter((a) => a.mode === "start")
+        .map((a) => a.experimentId)
+        .sort()
+        .join(","),
+    [revision?.experimentActions],
+  );
+  const [startOverrides, setStartOverrides] = useState<Map<string, boolean>>(
+    new Map(),
   );
   useEffect(() => {
-    const currentIds = new Set(experiments.map((e) => e.id));
-    setSelectedExperiments((prev) => {
-      const next = new Set([...prev].filter((id) => currentIds.has(id)));
-      return next.size === prev.size ? prev : next;
-    });
-  }, [experiments]);
+    setStartOverrides(new Map());
+  }, [savedStartIds]);
+  const selectedExperiments = useMemo(() => {
+    const saved = new Set(savedStartIds ? savedStartIds.split(",") : []);
+    return new Set(
+      experiments
+        .map((e) => e.id)
+        .filter((id) => startOverrides.get(id) ?? saved.has(id)),
+    );
+  }, [experiments, savedStartIds, startOverrides]);
+  const [startSaveError, setStartSaveError] = useState<string | null>(null);
+  const canSetExperimentStarts =
+    !!revision &&
+    isActiveDraftStatus(revision.status) &&
+    permissionsUtil.canEditFeatureDrafts(feature);
+  const setExperimentStart = async (experimentId: string, start: boolean) => {
+    if (!revision) return;
+    setStartSaveError(null);
+    setChecklistAcknowledged(false);
+    setStartOverrides((prev) => new Map(prev).set(experimentId, start));
+    try {
+      await apiCall(
+        `/feature/${feature.id}/${revision.version}/experiment-start`,
+        {
+          method: "PUT",
+          body: JSON.stringify({ experimentId, start }),
+        },
+      );
+      await mutate();
+    } catch (e) {
+      setStartOverrides((prev) => {
+        const next = new Map(prev);
+        next.delete(experimentId);
+        return next;
+      });
+      setStartSaveError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  // Saved on the starts, so a publish with nobody at the button knows of it.
+  const savedSkipChecklist =
+    selectedExperiments.size > 0 &&
+    [...selectedExperiments].every((id) =>
+      revision?.experimentActions?.some(
+        (a) => a.experimentId === id && a.skipChecklist,
+      ),
+    );
+  const skipsChecklist = checklistAcknowledged || savedSkipChecklist;
+  const saveSkipChecklist = async (skipChecklist: boolean) => {
+    if (!revision || skipChecklist === savedSkipChecklist) return;
+    for (const experimentId of selectedExperiments) {
+      await apiCall(
+        `/feature/${feature.id}/${revision.version}/experiment-start`,
+        {
+          method: "PUT",
+          body: JSON.stringify({ experimentId, start: true, skipChecklist }),
+        },
+      );
+    }
+  };
+  const setSkipsChecklist = async (value: boolean) => {
+    setStartSaveError(null);
+    setChecklistAcknowledged(value);
+    if (value || !savedSkipChecklist) return;
+    try {
+      await saveSkipChecklist(false);
+      await mutate();
+    } catch (e) {
+      setStartSaveError(e instanceof Error ? e.message : String(e));
+    }
+  };
 
   const selectedImmediateCount = immediateStartExperiments.filter((e) =>
     selectedExperiments.has(e.id),
@@ -2047,7 +2126,7 @@ export default function ReviewAndPublish({
     checklistIncomplete,
     // Publish waits on loading checklists, though they show no blocker yet.
     checklistBlocked: checklistBlocked || checklistLoading,
-    checklistAcknowledged,
+    checklistAcknowledged: skipsChecklist,
     governanceCanPublish: governance ? governance.canPublish : true,
   });
   const canRecallReview = serverRights
@@ -2094,7 +2173,7 @@ export default function ReviewAndPublish({
               mergeResultSerialized: JSON.stringify(mergeResult),
               comment,
               adminOverride: adminPublish,
-              publishExperimentIds: Array.from(selectedExperiments),
+              skipChecklist: skipsChecklist || adminPublish,
             }),
           });
           await mutate();
@@ -2113,14 +2192,28 @@ export default function ReviewAndPublish({
   };
   doSubmitRef.current = doSubmit;
 
-  const experimentNames = listFormat.format(experiments.map((e) => e.name));
+  const experimentNames = listFormat.format(
+    unstartedExperiments.map((e) => e.name),
+  );
   // The server refuses an armed publish that would leave these unstarted.
   const armedLaunchWarning =
     armedWhenApproved && launchesExperiments ? (
       <HelperText status="warning" size="sm" mt="2">
-        An automatic publish can&apos;t start {experimentNames}, so this draft
-        won&apos;t publish on its own. Publish it directly once it&apos;s
-        approved.
+        This draft isn&apos;t set to start {experimentNames}, so it won&apos;t
+        publish on its own. Set it to start them, or publish it directly once
+        it&apos;s approved.
+      </HelperText>
+    ) : null;
+
+  // Nobody is there to finish the checklist when an armed publish runs.
+  const armedChecklistWarning =
+    (autoPublishArmed || revisionAutoPublishArmed) &&
+    selectedExperiments.size > 0 &&
+    !checklistLoading &&
+    (checklistBlocked || (checklistIncomplete && !skipsChecklist)) ? (
+      <HelperText status="warning" size="sm" mt="2" mb="3">
+        This draft publishes without starting any experiment that still has To
+        Do items left
       </HelperText>
     ) : null;
 
@@ -2139,7 +2232,7 @@ export default function ReviewAndPublish({
     } else if (status === "approved") {
       setArmedPublishMissed(
         launchesExperiments
-          ? `An automatic publish can't start ${experimentNames}; publish this draft directly instead.`
+          ? `This draft isn't set to start ${experimentNames}, so it didn't publish on its own. Publish it directly instead.`
           : "The automatic publish didn't run.",
       );
     }
@@ -2174,6 +2267,9 @@ export default function ReviewAndPublish({
     setScheduleError(null);
     setSavingSchedule(true);
     try {
+      if (checklistIncomplete && checklistAcknowledged) {
+        await saveSkipChecklist(true);
+      }
       await apiCall(
         `/feature/${feature.id}/${revision.version}/schedule-publish`,
         {
@@ -2345,13 +2441,8 @@ export default function ReviewAndPublish({
         <Box key={experiment.id}>
           <Checkbox
             value={selectedExperiments.has(experiment.id)}
-            setValue={(e) => {
-              const newValue = new Set(selectedExperiments);
-              if (e === true) newValue.add(experiment.id);
-              else newValue.delete(experiment.id);
-              setSelectedExperiments(newValue);
-              setChecklistAcknowledged(false);
-            }}
+            setValue={(e) => setExperimentStart(experiment.id, e === true)}
+            disabled={!canSetExperimentStarts}
             label={experiment.name}
             weight="regular"
           />
@@ -2378,6 +2469,11 @@ export default function ReviewAndPublish({
               scheduledExperiments,
             )}
           </Box>
+        )}
+        {startSaveError && (
+          <HelperText status="error" size="sm" mt="2">
+            {startSaveError}
+          </HelperText>
         )}
       </Box>
     ) : null;
@@ -2993,7 +3089,7 @@ export default function ReviewAndPublish({
         )}
 
         {(actionsOnly || !experimentsStep) &&
-          (approved || !requireReviews) &&
+          isActiveDraft &&
           renderExperimentSelection()}
 
         {/* Mirrors every child's render condition — an empty box still draws
@@ -3046,6 +3142,7 @@ export default function ReviewAndPublish({
                     setValue={() => {}}
                   />
                   {armedLaunchWarning}
+                  {armedChecklistWarning}
                 </>
               ))}
 
@@ -3224,6 +3321,7 @@ export default function ReviewAndPublish({
                     )}
                   </Flex>
                   {armedLaunchWarning}
+                  {armedChecklistWarning}
                   {autoPublishArmed && effectivePublishMode === "date" && (
                     <Box mt="2" ml="4">
                       {hasScheduledRevisions ? (
@@ -3507,10 +3605,8 @@ export default function ReviewAndPublish({
                             }`}
                             weight="regular"
                             disabled={!canDoPrimary}
-                            value={checklistAcknowledged}
-                            setValue={(value) =>
-                              setChecklistAcknowledged(!!value)
-                            }
+                            value={skipsChecklist}
+                            setValue={(value) => setSkipsChecklist(!!value)}
                           />
                         </Box>
                       )}

@@ -2157,6 +2157,8 @@ Triggered when a new draft revision is created for a feature
             metadata?: {} | undefined;
             /** Ramp schedule steps the draft attaches to its rules */
             rampActions?: unknown[] | undefined;
+            /** Draft experiments the draft starts when it publishes */
+            experimentActions?: unknown[] | undefined;
         };
     };
     user: {
@@ -2328,7 +2330,9 @@ Triggered when a draft revision is modified (rules, default value, toggles, prer
             metadata?: {} | undefined;
             /** Ramp schedule steps the draft attaches to its rules */
             rampActions?: unknown[] | undefined;
-            change: "rule.add" | "rule.update" | "rule.delete" | "rule.reorder" | "rule.rampSchedule.set" | "rule.rampSchedule.remove" | "toggle" | "defaultValue" | "prerequisites" | "holdout" | "archive" | "metadata";
+            /** Draft experiments the draft starts when it publishes */
+            experimentActions?: unknown[] | undefined;
+            change: "rule.add" | "rule.update" | "rule.delete" | "rule.reorder" | "rule.rampSchedule.set" | "rule.rampSchedule.remove" | "experimentStart.set" | "experimentStart.remove" | "toggle" | "defaultValue" | "prerequisites" | "holdout" | "archive" | "metadata";
             environments?: string[] | undefined;
         };
     };
@@ -2501,6 +2505,8 @@ Triggered when a draft revision is submitted for review
             metadata?: {} | undefined;
             /** Ramp schedule steps the draft attaches to its rules */
             rampActions?: unknown[] | undefined;
+            /** Draft experiments the draft starts when it publishes */
+            experimentActions?: unknown[] | undefined;
             reviewComment: string | null;
         };
     };
@@ -2673,6 +2679,8 @@ Triggered when a draft revision is approved by a reviewer
             metadata?: {} | undefined;
             /** Ramp schedule steps the draft attaches to its rules */
             rampActions?: unknown[] | undefined;
+            /** Draft experiments the draft starts when it publishes */
+            experimentActions?: unknown[] | undefined;
             /** Who performed an action */
             reviewer: {
                 /** `dashboard` (signed-in member), `api_key` (API key or personal access token) or `system` */
@@ -2891,6 +2899,8 @@ Triggered when a reviewer requests changes on a draft revision
             metadata?: {} | undefined;
             /** Ramp schedule steps the draft attaches to its rules */
             rampActions?: unknown[] | undefined;
+            /** Draft experiments the draft starts when it publishes */
+            experimentActions?: unknown[] | undefined;
             /** Who performed an action */
             reviewer: {
                 /** `dashboard` (signed-in member), `api_key` (API key or personal access token) or `system` */
@@ -3109,6 +3119,8 @@ Triggered when a comment is added to a draft revision
             metadata?: {} | undefined;
             /** Ramp schedule steps the draft attaches to its rules */
             rampActions?: unknown[] | undefined;
+            /** Draft experiments the draft starts when it publishes */
+            experimentActions?: unknown[] | undefined;
             /** Who performed an action */
             reviewer: {
                 /** `dashboard` (signed-in member), `api_key` (API key or personal access token) or `system` */
@@ -3325,6 +3337,8 @@ Triggered when a draft revision is discarded
             metadata?: {} | undefined;
             /** Ramp schedule steps the draft attaches to its rules */
             rampActions?: unknown[] | undefined;
+            /** Draft experiments the draft starts when it publishes */
+            experimentActions?: unknown[] | undefined;
         };
     };
     user: {
@@ -3496,6 +3510,8 @@ Triggered when a discarded draft revision is reopened as a draft
             metadata?: {} | undefined;
             /** Ramp schedule steps the draft attaches to its rules */
             rampActions?: unknown[] | undefined;
+            /** Draft experiments the draft starts when it publishes */
+            experimentActions?: unknown[] | undefined;
         };
     };
     user: {
@@ -3667,6 +3683,8 @@ Triggered when the author (or an editor) recalls a review request, returning the
             metadata?: {} | undefined;
             /** Ramp schedule steps the draft attaches to its rules */
             rampActions?: unknown[] | undefined;
+            /** Draft experiments the draft starts when it publishes */
+            experimentActions?: unknown[] | undefined;
         };
     };
     user: {
@@ -3838,6 +3856,8 @@ Triggered when a reviewer retracts their own verdict. The status is recomputed f
             metadata?: {} | undefined;
             /** Ramp schedule steps the draft attaches to its rules */
             rampActions?: unknown[] | undefined;
+            /** Draft experiments the draft starts when it publishes */
+            experimentActions?: unknown[] | undefined;
             /** The verdict withdrawn */
             previousDecision?: (("approve" | "request-changes") | null) | undefined;
             /** Requested teams the reviewer is on, whose ask this answers */
@@ -4013,6 +4033,8 @@ Triggered when a deferred publish is armed, re-armed, or cancelled on a revision
             metadata?: {} | undefined;
             /** Ramp schedule steps the draft attaches to its rules */
             rampActions?: unknown[] | undefined;
+            /** Draft experiments the draft starts when it publishes */
+            experimentActions?: unknown[] | undefined;
         };
     };
     user: {
@@ -4184,6 +4206,8 @@ Triggered when a draft revision is rebased onto the latest published version
             metadata?: {} | undefined;
             /** Ramp schedule steps the draft attaches to its rules */
             rampActions?: unknown[] | undefined;
+            /** Draft experiments the draft starts when it publishes */
+            experimentActions?: unknown[] | undefined;
         };
     };
     user: {
@@ -4355,6 +4379,8 @@ Triggered when a draft revision is published. Overlaps with `feature.updated` bu
             metadata?: {} | undefined;
             /** Ramp schedule steps the draft attaches to its rules */
             rampActions?: unknown[] | undefined;
+            /** Draft experiments the draft starts when it publishes */
+            experimentActions?: unknown[] | undefined;
             bulkPublishId?: string | undefined;
         };
     };
@@ -4527,6 +4553,8 @@ Triggered when a feature is reverted to a previous published revision
             metadata?: {} | undefined;
             /** Ramp schedule steps the draft attaches to its rules */
             rampActions?: unknown[] | undefined;
+            /** Draft experiments the draft starts when it publishes */
+            experimentActions?: unknown[] | undefined;
             revertedToVersion: number;
             bulkPublishId?: string | undefined;
         };
@@ -4700,6 +4728,8 @@ Triggered when a deferred publish (scheduled publish or auto-publish-on-approval
             metadata?: {} | undefined;
             /** Ramp schedule steps the draft attaches to its rules */
             rampActions?: unknown[] | undefined;
+            /** Draft experiments the draft starts when it publishes */
+            experimentActions?: unknown[] | undefined;
             bulkPublishId?: string | undefined;
             failureReason: string;
             terminal: boolean;
@@ -4875,6 +4905,8 @@ Reviewers were added, removed or asked to review again
             metadata?: {} | undefined;
             /** Ramp schedule steps the draft attaches to its rules */
             rampActions?: unknown[] | undefined;
+            /** Draft experiments the draft starts when it publishes */
+            experimentActions?: unknown[] | undefined;
             /** Members and teams newly asked to review */
             added: ({
                 type: "user";
@@ -5070,6 +5102,8 @@ A review comment was edited
             metadata?: {} | undefined;
             /** Ramp schedule steps the draft attaches to its rules */
             rampActions?: unknown[] | undefined;
+            /** Draft experiments the draft starts when it publishes */
+            experimentActions?: unknown[] | undefined;
             /** The review comment's ID */
             commentId?: string | undefined;
             /** Where in the draft the comment points */
@@ -5268,6 +5302,8 @@ A review comment was deleted
             metadata?: {} | undefined;
             /** Ramp schedule steps the draft attaches to its rules */
             rampActions?: unknown[] | undefined;
+            /** Draft experiments the draft starts when it publishes */
+            experimentActions?: unknown[] | undefined;
             /** The review comment's ID */
             commentId?: string | undefined;
             /** Where in the draft the comment points */
@@ -6653,6 +6689,14 @@ Triggered when a warning condition is detected on an experiment, such as a sampl
             attempts: number;
             maxAttempts: number;
             willRetry: boolean;
+            reason: string;
+        } | {
+            type: "start-on-publish-skipped";
+            experimentName: string;
+            ownerEmail?: string | undefined;
+            experimentId: string;
+            featureId: string;
+            revisionVersion: number;
             reason: string;
         } | {
             type: "underpowered";

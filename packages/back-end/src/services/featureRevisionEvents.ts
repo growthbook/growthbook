@@ -122,6 +122,7 @@ export async function dispatchFeatureRevisionEvent<
       prerequisites,
       metadata,
       rampActions,
+      experimentActions,
     } = toApiRevision(revision, ctx, feature);
     const object: FeatureRevisionWebhookPayload = {
       ...featureRevisionReference(revision),
@@ -134,6 +135,7 @@ export async function dispatchFeatureRevisionEvent<
       prerequisites,
       metadata,
       rampActions,
+      experimentActions,
     };
 
     const verb = event.slice("revision.".length);

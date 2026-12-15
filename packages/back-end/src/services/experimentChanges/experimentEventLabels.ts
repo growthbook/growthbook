@@ -32,6 +32,7 @@ export const EXPERIMENT_WARNING_LABELS: Record<
   "auto-update": "Automatic Updates",
   "update-failed": "Update Failed",
   "scheduled-status-update-failed": "Scheduled Update Failed",
+  "start-on-publish-skipped": "Start on Publish Skipped",
 };
 
 export type ExperimentDecision = "ship" | "rollback" | "review";

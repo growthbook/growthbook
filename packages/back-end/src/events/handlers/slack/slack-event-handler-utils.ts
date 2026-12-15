@@ -2072,6 +2072,15 @@ const buildSlackMessageForExperimentWarningEvent = (
       break;
     }
 
+    case "start-on-publish-skipped":
+      fields = [
+        {
+          label: "Details",
+          value: `Feature Flag ${escapeInlineMarkdown(data.featureId)} revision ${data.revisionVersion} published without starting this experiment: ${escapeInlineMarkdown(data.reason)}`,
+        },
+      ];
+      break;
+
     case "update-failed": {
       const cause = {
         query: "database queries failed",

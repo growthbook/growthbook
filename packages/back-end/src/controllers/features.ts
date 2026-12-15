@@ -1,3 +1,4 @@
+import { z } from "zod";
 import {
   assertTargetingDestination,
   canStageArchiveDraft,
@@ -26,7 +27,6 @@ import {
   fillRevisionFromFeature,
   filterEnvironmentsByFeature,
   filterProjectsByEnvironmentWithNull,
-  getAffectedEnvsForExperiment,
   getApplicableEnvIds,
   getRuleAttributeScopeProjectIds,
   getDependentExperiments,
@@ -40,7 +40,6 @@ import {
   ruleFootprint,
   isFeatureStale,
   liveRevisionFromFeature,
-  mergeResultHasChanges,
   mergeRevision,
   namespacesToMap,
   normalizeTargetingInUpdates,
@@ -102,7 +101,7 @@ import {
   FeatureRevisionInterface,
   RevisionLog,
 } from "shared/types/feature-revision";
-import { Changeset, ExperimentInterface } from "shared/types/experiment";
+import { ExperimentInterface } from "shared/types/experiment";
 import { DraftConflict } from "shared/types/draft-conflict";
 import {
   PostFeatureRuleBody,
@@ -111,8 +110,12 @@ import {
   InlineRampScheduleCreate,
   InlineRampScheduleUpdate,
 } from "shared/types/feature-rule";
-import { getValidDate } from "shared/dates";
 import type { GroupMap } from "shared/types/saved-group";
+import {
+  applyExperimentStarts,
+  planExperimentStarts,
+  setExperimentStartOnPublish,
+} from "back-end/src/services/experimentStartsOnPublish";
 import { prepareFeatureReviewRequest } from "back-end/src/reviews/featureReviewRequest";
 import {
   canCommentOnFeatureReview,
@@ -302,7 +305,6 @@ import {
   getExperimentsByIds,
   getExperimentsByTrackingKeys,
   getAllExperimentsForStaleGraph,
-  updateExperiment,
   getExistingExperimentIds,
 } from "back-end/src/models/ExperimentModel";
 import { ApiReqContext } from "back-end/types/api";
@@ -310,21 +312,9 @@ import { getAllCodeRefsForFeature } from "back-end/src/models/FeatureCodeRefs";
 import { getSourceIntegrationObject } from "back-end/src/services/datasource";
 import { repairFeatureDriftIfNeeded } from "back-end/src/services/featureDriftRepair";
 import { getGrowthbookDatasource } from "back-end/src/models/DataSourceModel";
-import {
-  assertCanPublishPendingFeatureDrafts,
-  assertValidExperimentPhases,
-  getChangesToStartExperiment,
-} from "back-end/src/services/experiments";
-import {
-  approveScheduledExperimentStart,
-  validateExperimentChange,
-} from "back-end/src/services/experimentChanges/changeExperimentStatus";
-import {
-  formatPendingDraftFailureMessage,
-  linkFeatureToExperiment,
-  PendingDraftPublishResult,
-  publishPendingFeatureDraftsForExperiment,
-} from "back-end/src/services/experiment-feature";
+import {} from "back-end/src/services/experiments";
+import {} from "back-end/src/services/experimentChanges/changeExperimentStatus";
+import { linkFeatureToExperiment } from "back-end/src/services/experiment-feature";
 import { validateSafeRolloutFields } from "back-end/src/validators/safe-rollout";
 import { getSafeRolloutRuleFromFeature } from "back-end/src/routers/safe-rollout/safe-rollout.helper";
 import { UnrecoverableApiError, NotFoundError } from "back-end/src/util/errors";
@@ -1459,7 +1449,6 @@ export async function postFeatureApproveAndPublish(
       comment: string;
       mergeResultSerialized: string;
       adminOverride?: boolean;
-      publishExperimentIds?: string[];
     },
     { id: string; version: string }
   >,
@@ -2076,7 +2065,7 @@ export async function postFeaturePublish(
       comment: string;
       mergeResultSerialized: string;
       adminOverride?: boolean;
-      publishExperimentIds?: string[];
+      skipChecklist?: boolean;
     },
     { id: string; version: string }
   >,
@@ -2084,12 +2073,8 @@ export async function postFeaturePublish(
 ) {
   const context = getContextFromReq(req);
   const { org } = context;
-  const {
-    comment,
-    mergeResultSerialized,
-    adminOverride,
-    publishExperimentIds,
-  } = req.body;
+  const { comment, mergeResultSerialized, adminOverride, skipChecklist } =
+    req.body;
   const { id, version } = req.params;
   const feature = await getFeature(context, id);
 
@@ -2267,170 +2252,15 @@ export async function postFeaturePublish(
     mergeChanges: mergeResult.result,
   });
 
-  // If publishing experiments along with this draft, ensure they are valid.
-  // Experiments with a future statusUpdateSchedule.startAt are routed through
-  // approveScheduledExperimentStart instead of starting immediately.
-  const experimentsToUpdate: {
-    experiment: ExperimentInterface;
-    changes: Changeset;
-  }[] = [];
-  const experimentsToApproveSchedule: ExperimentInterface[] = [];
-  if (publishExperimentIds && publishExperimentIds.length) {
-    const experiments = await getExperimentsByIds(
-      context,
-      publishExperimentIds,
-    );
-    if (experiments.length !== publishExperimentIds.length) {
-      throw new Error("Invalid experiment IDs");
-    }
-    if (experiments.some((exp) => exp.status !== "draft" || exp.archived)) {
-      throw new Error("Can only publish draft experiments");
-    }
-    if (experiments.some((exp) => !exp.linkedFeatures?.includes(feature.id))) {
-      throw new Error("All experiments must be linked to this feature");
-    }
-    if (
-      experiments.some((exp) => {
-        const envs = getAffectedEnvsForExperiment({
-          experiment: exp,
-          orgEnvironments: allEnvironments,
-        });
-        return (
-          envs.length > 0 && !context.permissions.canRunExperiment(exp, envs)
-        );
-      })
-    ) {
-      context.permissions.throwPermissionError();
-    }
-
-    const now = new Date();
-    const startNowExperiments: ExperimentInterface[] = [];
-    for (const exp of experiments) {
-      const startAt = exp.statusUpdateSchedule?.startAt
-        ? getValidDate(exp.statusUpdateSchedule.startAt)
-        : null;
-      if (startAt && startAt > now) {
-        experimentsToApproveSchedule.push(exp);
-      } else {
-        startNowExperiments.push(exp);
-      }
-    }
-
-    for (const experiment of startNowExperiments) {
-      try {
-        const changes = await getChangesToStartExperiment(context, experiment);
-
-        if (!context.permissions.canUpdateExperiment(experiment, changes)) {
-          context.permissions.throwPermissionError();
-        }
-
-        experimentsToUpdate.push({ experiment, changes });
-      } catch (e) {
-        throw new Error(`Cannot publish experiment: ${e.message}`);
-      }
-    }
-
-    // Permission gate for scheduled-approval bucket — mirrors the check in
-    // approveScheduledExperimentStart so the request fails before we publish
-    // the feature revision instead of after.
-    for (const experiment of experimentsToApproveSchedule) {
-      if (!context.permissions.canUpdateExperiment(experiment, {})) {
-        context.permissions.throwPermissionError();
-      }
-      const linkedFeatures = await getFeaturesByIds(
-        context,
-        experiment.linkedFeatures || [],
-      );
-      const schedEnvs = getAffectedEnvsForExperiment({
-        experiment,
-        orgEnvironments: context.org.settings?.environments || [],
-        linkedFeatures,
-      });
-      if (
-        schedEnvs.length > 0 &&
-        !context.permissions.canRunExperiment(experiment, schedEnvs)
-      ) {
-        context.permissions.throwPermissionError();
-      }
-      await assertCanPublishPendingFeatureDrafts(context, experiment);
-    }
-
-    // Pre-flight: check for merge conflicts in OTHER pending feature drafts
-    // for each experiment being started immediately. Scheduled-approval
-    // experiments defer the pending-draft publish to the agenda job, which
-    // runs its own merge check at start time.
-    for (const experiment of startNowExperiments) {
-      const otherDrafts = (experiment.pendingFeatureDrafts ?? []).filter(
-        (d) => d.featureId !== feature.id,
-      );
-      for (const { featureId, revisionVersion } of otherDrafts) {
-        const otherFeature = await getFeature(context, featureId);
-        if (!otherFeature) continue;
-        const otherRevision = await getRevision({
-          context,
-          organization: otherFeature.organization,
-          featureId: otherFeature.id,
-          feature: otherFeature,
-          version: revisionVersion,
-        });
-        if (
-          !otherRevision ||
-          otherRevision.status === "published" ||
-          otherRevision.status === "discarded"
-        )
-          continue;
-        const { live, base } = await getLiveAndBaseRevisionsForFeature({
-          context,
-          feature: otherFeature,
-          revision: otherRevision,
-        });
-        const otherMerge = autoMerge(
-          liveRevisionFromFeature(live, otherFeature),
-          fillRevisionFromFeature(base, otherFeature),
-          otherRevision,
-          environmentIds,
-          {},
-        );
-        if (!otherMerge.success) {
-          throw new Error(
-            `Feature "${otherFeature.id}" has a merge conflict in its pending draft. Resolve the conflict before starting experiment "${experiment.name}".`,
-          );
-        }
-        // Prevalidate custom hooks for the other draft before the current feature publishes below
-        if (mergeResultHasChanges(otherMerge)) {
-          await prevalidatePublishRevision({
-            context,
-            feature: otherFeature,
-            revision: otherRevision,
-            result: otherMerge.result,
-            comment: `Experiment "${experiment.name}" started`,
-          });
-        }
-      }
-    }
-  }
-
-  for (const { experiment, changes } of experimentsToUpdate) {
-    // Also checked on the write; here so a refused start publishes nothing.
-    assertValidExperimentPhases(
-      changes.phases ?? experiment.phases,
-      experiment.phases,
-      true,
-    );
-    await validateExperimentChange({ context, experiment, changes });
-  }
-
-  for (const experiment of experimentsToApproveSchedule) {
-    const startAt = experiment.statusUpdateSchedule?.startAt
-      ? getValidDate(experiment.statusUpdateSchedule.startAt)
-      : null;
-    if (!startAt) continue;
-    await validateExperimentChange({
-      context,
-      experiment,
-      changes: { nextScheduledStatusUpdate: { type: "start", date: startAt } },
-    });
-  }
+  const canBypassStarts =
+    !!adminOverride &&
+    context.permissions.canBypassFlagApprovalChecks(feature, "feature");
+  const experimentStartPlan = await planExperimentStarts(
+    context,
+    feature,
+    revision,
+    { skipChecklist: skipChecklist === true, bypassApproval: canBypassStarts },
+  );
 
   // An archive flip landing through a draft takes a flag out of service exactly
   // like the direct archive endpoint, which runs this guard — live features and
@@ -2495,75 +2325,44 @@ export async function postFeaturePublish(
     );
   }
 
-  for (const { experiment, changes } of experimentsToUpdate) {
-    // Reload so pendingFeatureDrafts reflects the just-published feature.
-    const reloadedExp =
-      (await getExperimentById(context, experiment.id)) ?? experiment;
-
-    // Publish remaining pending drafts (other linked features). Abort if any
-    // fail — mirrors the blocking behavior of postExperimentStatus.
-    //
-    // Residual exposure: the current feature is already live by this point.
-    // Phase-1 pre-flight above caught merge conflicts, approval gaps, and
-    // custom-hook rejections for the OTHER drafts, so the remaining failure
-    // modes here are transient infra errors and re-rejects after state shifts.
-    // Throwing aborts the experiment status transition; the already-published
-    // current feature stays live. Closing this gap fully would require cross-
-    // collection transactions.
-    const adminBypass =
-      !!adminOverride &&
-      context.permissions.canBypassFlagApprovalChecks(feature, "feature");
-    const publishResult: PendingDraftPublishResult =
-      await publishPendingFeatureDraftsForExperiment(
-        context,
-        reloadedExp,
-        adminBypass,
-      );
-    if (publishResult.failed.length > 0) {
-      throw new Error(formatPendingDraftFailureMessage(publishResult.failed));
-    }
-
-    const updated = await updateExperiment({
-      context,
-      experiment,
-      changes,
-    });
-
-    await req.audit({
-      event: "experiment.status",
-      entity: {
-        object: "experiment",
-        id: experiment.id,
-      },
-      details: auditDetailsUpdate(experiment, updated),
-    });
-  }
-
-  // Approve scheduled starts for experiments whose `statusUpdateSchedule.startAt`
-  // is in the future. The agenda job will publish their other pending feature
-  // drafts and transition the experiment to running when the scheduled time
-  // is reached, so we intentionally don't call publishPendingFeatureDraftsForExperiment
-  // here.
-  for (const experiment of experimentsToApproveSchedule) {
-    const { updated } = await approveScheduledExperimentStart({
-      context,
-      experimentId: experiment.id,
-      skipChecklist: true,
-    });
-
-    await req.audit({
-      event: "experiment.update",
-      entity: {
-        object: "experiment",
-        id: experiment.id,
-      },
-      details: auditDetailsUpdate(experiment, updated),
-    });
-  }
+  const experimentStarts = await applyExperimentStarts({
+    context,
+    feature: updatedFeature,
+    revision: publishedRevision,
+    plan: experimentStartPlan,
+    adminBypass: canBypassStarts,
+    audit: req.audit,
+  });
 
   res.status(200).json({
     status: 200,
+    experimentStarts,
   });
+}
+
+export async function putFeatureExperimentStart(
+  req: AuthRequest<
+    { experimentId: string; start: boolean; skipChecklist?: boolean },
+    { id: string; version: string }
+  >,
+  res: Response<{ status: 200 }, EventUserForResponseLocals>,
+) {
+  const { experimentId, start, skipChecklist } = z
+    .object({
+      experimentId: z.string(),
+      start: z.boolean(),
+      skipChecklist: z.boolean().optional(),
+    })
+    .strict()
+    .parse(req.body);
+  await setExperimentStartOnPublish(getContextFromReq(req), {
+    featureId: req.params.id,
+    version: parseInt(req.params.version),
+    experimentId,
+    start,
+    skipChecklist,
+  });
+  res.status(200).json({ status: 200 });
 }
 
 export async function postFeatureRevert(

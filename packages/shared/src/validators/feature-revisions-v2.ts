@@ -14,6 +14,8 @@ import {
   bypassApprovalPublishBodyField,
   ignoreWarningsBodyField,
   publishBypassedGatesField,
+  publishExperimentStartsField,
+  publishSkipChecklistField,
   HUMAN_OVERRIDE_NOTE,
 } from "./shared";
 import {
@@ -491,6 +493,8 @@ export const postFeatureRevisionPublishV2Validator = {
     "feature.archive",
     "rampSchedule.start",
     "rampSchedule.edit",
+    "experiment.start",
+    "override.skipChecklist",
     ...PUBLISH_OVERRIDE_ACTIONS,
   ] as const,
   confirmationInHandler: true,
@@ -504,12 +508,14 @@ export const postFeatureRevisionPublishV2Validator = {
     .object({
       comment: z.string().describe(PUBLISH_COMMENT_DESCRIPTION).optional(),
       bypassApproval: bypassApprovalPublishBodyField,
+      skipChecklist: publishSkipChecklistField,
       ...publishOverrideBodyFields,
     })
     .strict(),
   querySchema: z.object({ ...schemaValidationQueryFields }).strict(),
   responseSchema: revisionResponse.extend({
     bypassedGates: publishBypassedGatesField,
+    experimentStarts: publishExperimentStartsField,
   }),
   version: "v2" as const,
 };
@@ -1268,6 +1274,51 @@ export const deleteFeatureRevisionRuleRampScheduleV2Validator = {
       ignoreWarnings: ignoreWarningsBodyField,
     })
     .strict(),
+  querySchema: z.never(),
+  responseSchema: revisionResponse,
+  version: "v2" as const,
+};
+
+const experimentStartParams = revisionParamsStrict.extend({
+  experimentId: z.string(),
+});
+
+export const putFeatureRevisionExperimentStartV2Validator = {
+  method: "put" as const,
+  path: "/features/:id/revisions/:version/experiments/:experimentId/start-on-publish",
+  confirmation: ["feature.draft", "override.skipChecklist"] as const,
+  operationId: "putFeatureRevisionExperimentStartV2",
+  summary: "Start an experiment when the draft publishes",
+  description:
+    "Sets the draft to start this experiment when it publishes. The experiment must be a draft that this revision's rules put live. Can be changed at any stage of review without resetting it.\n\nThe publish starts it with the publisher's permissions, or, for a publish on approval or on a date, those of whoever set that up. A start that no longer applies, that the publisher can't make, or whose launch checklist isn't finished is skipped: the draft publishes without it, and the experiment's warning event explains why. Experiments with a start date approve that scheduled start instead.",
+  tags: ["feature-revisions-v2"],
+  paramsSchema: experimentStartParams,
+  bodySchema: z
+    .object({
+      skipChecklist: z
+        .boolean()
+        .describe(
+          `Start it even if launch checklist items are unfinished when the draft publishes. Items that can't be bypassed still stop it. ${HUMAN_OVERRIDE_NOTE}`,
+        )
+        .optional(),
+    })
+    .strict(),
+  querySchema: z.never(),
+  responseSchema: revisionResponse,
+  version: "v2" as const,
+};
+
+export const deleteFeatureRevisionExperimentStartV2Validator = {
+  method: "delete" as const,
+  path: "/features/:id/revisions/:version/experiments/:experimentId/start-on-publish",
+  confirmation: ["feature.draft"] as const,
+  operationId: "deleteFeatureRevisionExperimentStartV2",
+  summary: "Don't start an experiment when the draft publishes",
+  description:
+    "Stops the draft from starting this experiment when it publishes. Its rule still goes live, with the experiment left a draft.",
+  tags: ["feature-revisions-v2"],
+  paramsSchema: experimentStartParams,
+  bodySchema: z.object({}).strict(),
   querySchema: z.never(),
   responseSchema: revisionResponse,
   version: "v2" as const,

@@ -41,6 +41,7 @@ import {
   ConstantValueMap,
   resolveConstantRefs,
 } from "shared/sdk-versioning";
+import { getFutureScheduledStartDate } from "@/services/experiments";
 import { ResolvableInput, resolvableKeys } from "@/services/configBackedValue";
 import { sdkValueText } from "@/services/environmentStatus";
 import Badge from "@/ui/Badge";
@@ -1060,6 +1061,8 @@ type RuleCtx = CardContext & {
   envIds: string[];
   holdoutOffset: number;
   versions: { before: string; after: string };
+  // Draft experiments that publishing this starts.
+  startsOnPublish: Set<string>;
 };
 
 function ruleAnchor(
@@ -1122,6 +1125,19 @@ function RuleCard({ row, ctx }: { row: RuleRow<FeatureRule>; ctx: RuleCtx }) {
     </>
   );
 
+  const starting =
+    row.after?.type === "experiment-ref" &&
+    ctx.startsOnPublish.has(row.after.experimentId)
+      ? ctx.experiments.get(row.after.experimentId)
+      : undefined;
+  const starts = starting ? (
+    <Row label="On publish">
+      {getFutureScheduledStartDate(starting)
+        ? "Schedules the experiment's start"
+        : "Starts the experiment"}
+    </Row>
+  ) : null;
+
   if (row.status === "new" || row.status === "removed") {
     const removed = row.status === "removed";
     const listed = RULE_FIELDS.filter((f) => f.always?.(rule));
@@ -1179,6 +1195,7 @@ function RuleCard({ row, ctx }: { row: RuleRow<FeatureRule>; ctx: RuleCtx }) {
             </Row>
           ),
         )}
+        {starts}
       </Card>
     );
   }
@@ -1261,6 +1278,7 @@ function RuleCard({ row, ctx }: { row: RuleRow<FeatureRule>; ctx: RuleCtx }) {
           }
         />
       )}
+      {starts}
     </Card>
   );
 }
@@ -2821,6 +2839,13 @@ function useFeatureSides(view: ReviewRequestView) {
     envIds,
     experiments,
     holdoutOffset: data.holdout ? 1 : 0,
+    startsOnPublish: new Set(
+      closed
+        ? []
+        : (draft.experimentActions ?? [])
+            .filter((a) => experiments.get(a.experimentId)?.status === "draft")
+            .map((a) => a.experimentId),
+    ),
   } as const;
 }
 
@@ -2965,6 +2990,7 @@ export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
     envIds,
     holdoutOffset,
     versions,
+    startsOnPublish: loaded.startsOnPublish,
   };
 
   const envRows = envIds.map((env) => ({
