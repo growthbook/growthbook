@@ -1,16 +1,21 @@
 @use "../sheet";
+@use "../dialog";
 
-// Doubled class to override Themes' dialog positioning.
+// A drawer sits in Radix's dialog scroll layer, as a sheet does: sheet-layers
+// turns that layer from a centering box into a column filling the window, and
+// margins hold the drawer against its edge. On a phone it becomes a sheet.
+@include sheet.sheet-layers(".drawer");
+
+// Two classes, to outrank Themes' dialog content (margin, padding, radius).
 .drawer.drawer {
-  position: fixed;
   margin: 0;
-  padding: 0;
+  // Room for a phone's notch and home indicator, outside every part.
+  padding: var(--drawer-top) 0 var(--drawer-bottom);
   display: flex;
   flex-direction: column;
   overflow: hidden;
   border-radius: 0;
-  // The inset of the header, body and footer, and room for a phone's notch
-  // and home indicator.
+  // The inset of the header, body and footer.
   --drawer-gutter: var(--space-6);
   --drawer-top: 0px;
   --drawer-bottom: 0px;
@@ -30,58 +35,48 @@
   }
 }
 
-.right,
-.left {
-  top: 0;
-  bottom: 0;
+// Left and right run the full height, top and bottom the full width.
+.drawer.right,
+.drawer.left {
+  flex: 1 1 auto;
   width: var(--drawer-size);
-  max-width: 100vw;
-  height: 100dvh;
-  max-height: 100dvh;
+  max-width: 100%;
 }
-.right {
-  right: 0;
+.drawer.right {
+  margin-left: auto;
   --drawer-from: translateX(100%);
 }
-.left {
-  left: 0;
+.drawer.left {
+  margin-right: auto;
   --drawer-from: translateX(-100%);
 }
 
-.top,
-.bottom {
-  left: 0;
-  right: 0;
-  width: 100vw;
-  max-width: 100vw;
+.drawer.top,
+.drawer.bottom {
   height: var(--drawer-size);
-  max-height: 100dvh;
+  max-height: 100%;
 }
-.top {
-  top: 0;
+.drawer.top {
+  margin-bottom: auto;
   --drawer-from: translateY(-100%);
 }
-.bottom {
-  bottom: 0;
+.drawer.bottom {
+  margin-top: auto;
   --drawer-from: translateY(100%);
 }
 
 // On a phone every drawer rises from the bottom, whatever its side: a sheet
-// under the dimmed page, or the whole screen from lg up. Like Modal, it sits in
-// Radix's scroll layer rather than fixed to an edge.
-@media (max-width: 767px) {
-  @include sheet.sheet-layers(".drawer");
-
-  .drawer.drawer.drawer {
-    position: relative;
-    inset: auto;
+// under the dimmed page, or the whole screen from lg up.
+@include sheet.phone {
+  .drawer.drawer {
+    flex: none;
     height: auto;
     @include sheet.bottom-sheet;
     --drawer-gutter: var(--space-4);
     --drawer-bottom: env(safe-area-inset-bottom);
   }
 
-  .drawer.drawer.drawer.fullScreen {
+  .drawer.phoneFullScreen {
     @include sheet.full-screen-sheet;
     --drawer-top: env(safe-area-inset-top);
   }
@@ -105,20 +100,19 @@
   }
 }
 
-// Themes sets width: fit-content on the viewport child; keep the body
-// vertical-only.
 .bodyScrollArea {
   flex: 1 1 auto;
   min-height: 0;
+  @include dialog.body-scroll-area;
+}
 
-  :global(.rt-ScrollAreaViewport) > * {
-    width: 100%;
-  }
+.body {
+  @include dialog.body;
+  padding: var(--space-5) var(--drawer-gutter);
 }
 
 .header {
-  padding: calc(var(--space-5) + var(--drawer-top)) var(--drawer-gutter)
-    var(--space-4);
+  padding: var(--space-5) var(--drawer-gutter) var(--space-4);
   box-shadow: inset 0 -1px 0 var(--gray-a5);
 }
 
@@ -127,8 +121,7 @@
 }
 
 .footer {
-  padding: var(--space-4) var(--drawer-gutter)
-    calc(var(--space-4) + var(--drawer-bottom));
+  padding: var(--space-4) var(--drawer-gutter);
 }
 
 .title {
@@ -141,26 +134,4 @@
 
 .description {
   color: var(--color-text-mid);
-}
-
-.body {
-  min-width: 0;
-  // Sticky table headers stick to the top of the drawer body, not under the
-  // page's app header, and the body is the only scroller.
-  --page-top-offset: 0px;
-  --page-sticky-top: 0px;
-  --table-max-height: none;
-  padding: var(--space-5) var(--drawer-gutter);
-
-  // Stops margin collapse from adding a spurious scrollbar.
-  &::after {
-    content: "";
-    display: block;
-    height: 0;
-  }
-}
-
-// With no footer below it, the body keeps its end clear of the home indicator.
-.bodyScrollArea:last-child .body {
-  padding-bottom: calc(var(--space-5) + var(--drawer-bottom));
 }

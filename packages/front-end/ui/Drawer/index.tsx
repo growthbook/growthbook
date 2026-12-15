@@ -40,20 +40,20 @@ export type Side = "right" | "left" | "top" | "bottom";
 
 export type Size = SharedSize<"sm" | "md" | "lg" | "xl"> | "full";
 
-// "full" fills the viewport.
+// "full" fills the window.
 const WIDTHS: Record<Size, string> = {
   sm: "400px",
   md: "560px",
   lg: "800px",
   xl: "1120px",
-  full: "100vw",
+  full: "100%",
 };
 const HEIGHTS: Record<Size, string> = {
   sm: "25dvh",
   md: "40dvh",
   lg: "60dvh",
   xl: "80dvh",
-  full: "100dvh",
+  full: "100%",
 };
 
 // On a phone these take the whole screen; smaller drawers are a sheet.
@@ -134,7 +134,7 @@ function Root({
         className={clsx(
           styles.drawer,
           styles[side],
-          FULL_SCREEN_ON_PHONE.has(size) && styles.fullScreen,
+          FULL_SCREEN_ON_PHONE.has(size) && styles.phoneFullScreen,
         )}
         // Sized by --drawer-size in the stylesheet, not Themes' 600px cap.
         maxWidth="none"
