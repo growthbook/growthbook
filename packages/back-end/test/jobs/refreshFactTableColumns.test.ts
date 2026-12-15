@@ -137,18 +137,21 @@ describe("queueScheduledFactTableColumnsRefreshes", () => {
     await mongoose.connection.db!.dropDatabase();
   });
 
-  it("spreads refreshes over the period, keeps sooner ones, and skips archived tables", async () => {
+  it("spreads refreshes over the period, keeps pending ones, and skips archived tables", async () => {
     await mongoose.connection
       .db!.collection("facttables")
       .insertMany([
         factTableFactory.build({ id: "ftb_new" }),
         factTableFactory.build({ id: "ftb_later" }),
         factTableFactory.build({ id: "ftb_due" }),
+        factTableFactory.build({ id: "ftb_new_2" }),
         factTableFactory.build({ id: "ftb_archived", archived: true }),
       ]);
+    // An event forwarder sync waiting for the warehouse
+    const later = new Date(Date.now() + 30 * DAY_MS);
     await queueFactTableColumnsRefreshAt(
       { id: "ftb_later", organization: "org_1" },
-      new Date(Date.now() + 30 * DAY_MS),
+      later,
     );
     await queueFactTableColumnsRefresh({
       id: "ftb_due",
@@ -163,12 +166,14 @@ describe("queueScheduledFactTableColumnsRefreshes", () => {
       "ftb_due",
       "ftb_later",
       "ftb_new",
+      "ftb_new_2",
     ]);
     expect(jobs.get("ftb_due")).toEqual(due);
+    expect(jobs.get("ftb_later")).toEqual(later);
     const first = jobs.get("ftb_new").getTime();
-    const second = jobs.get("ftb_later").getTime();
-    expect(second).toBeGreaterThan(first);
-    expect(second - first).toBeLessThan(7 * DAY_MS);
+    const last = jobs.get("ftb_new_2").getTime();
+    expect(last).toBeGreaterThan(first);
+    expect(last - first).toBeLessThan(7 * DAY_MS);
   });
 
   it("recreates a refresh that was cleaned up after it ran", async () => {
