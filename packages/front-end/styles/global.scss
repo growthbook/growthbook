@@ -4273,12 +4273,10 @@ input:disabled {
   margin-bottom: var(--bottom-bar-clearance, 0px) !important;
 }
 
-// Pylon's z-index puts its bubble over a dialog's footer buttons.
+// Radix dialogs have no z-index, so Pylon's would put its bubble above them.
 :root:has(.rt-BaseDialogContent) {
-  .help-launcher,
-  .PylonChat-bubbleFrameContainer,
-  .PylonChat-chatWindowFrameContainer {
-    display: none !important;
+  [class^="PylonChat"] {
+    z-index: auto !important;
   }
 }
 
