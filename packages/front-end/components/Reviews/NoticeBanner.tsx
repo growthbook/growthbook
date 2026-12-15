@@ -1,4 +1,4 @@
-import { PiXCircleFill } from "react-icons/pi";
+import { PiClockFill } from "react-icons/pi";
 import { Box, Flex } from "@radix-ui/themes";
 import { ReactNode } from "react";
 import Text from "@/ui/Text";
@@ -56,7 +56,7 @@ export default function NoticeBanner({
         >
           {icon}
           {!met && (
-            <PiXCircleFill className={styles.unmet} aria-label="Not met" />
+            <PiClockFill className={styles.unmet} aria-label="Pending" />
           )}
         </Flex>
         <Box flexGrow="1" minWidth="0">
