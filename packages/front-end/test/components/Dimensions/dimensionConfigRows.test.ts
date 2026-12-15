@@ -1,5 +1,8 @@
 import { DataSourceSettings, ExposureQuery } from "shared/types/datasource";
-import { getDimensionConfigRows } from "@/components/Dimensions/DimensionConfig/dimensionConfigRows";
+import {
+  getDimensionConfigRows,
+  getPrecomputeCoverage,
+} from "@/components/Dimensions/DimensionConfig/dimensionConfigRows";
 
 function makeQuery(
   id: string,
@@ -86,5 +89,73 @@ describe("getDimensionConfigRows", () => {
       identifierTypes: ["user_id"],
       precompute: true,
     });
+  });
+});
+
+describe("getPrecomputeCoverage", () => {
+  // q2 can't fit country after browser: 41 * 31 * 2 cells
+  const queries = () => [
+    makeQuery("q1", [["country", 30]], {
+      postStratificationDimensions: ["exp:country"],
+    }),
+    makeQuery(
+      "q2",
+      [
+        ["browser", 40],
+        ["country", 30],
+        ["os", 0],
+      ],
+      { postStratificationDimensions: ["exp:browser"] },
+    ),
+  ];
+  const coverage = (
+    settings: DataSourceSettings,
+    hasIncrementalRefresh: boolean,
+    dimension: string,
+  ) => {
+    const row = getDimensionConfigRows({ settings, dimensions: [] }).find(
+      (r) => r.dimension === dimension,
+    );
+    if (!row) throw new Error(`No row for ${dimension}`);
+    return getPrecomputeCoverage({ row, settings, hasIncrementalRefresh });
+  };
+
+  it("counts only the queries that post-stratify a column until settings are confirmed", () => {
+    const settings: DataSourceSettings = {
+      exposureDimensionSettings: [
+        { dimension: "exp:browser", precompute: true },
+        { dimension: "exp:country", precompute: true },
+        { dimension: "exp:os", precompute: false },
+      ],
+      queries: { exposure: queries() },
+    };
+    expect(coverage(settings, true, "exp:country")).toEqual({
+      precomputed: ["q1"],
+      withoutValues: [],
+      overBudget: ["q2"],
+      notPostStratified: [],
+    });
+  });
+
+  it("counts every query once confirmed settings are on incremental refresh", () => {
+    const settings: DataSourceSettings = {
+      exposureDimensionSettingsConfirmed: true,
+      exposureDimensionSettings: [
+        { dimension: "exp:country", precompute: true },
+        { dimension: "exp:os", precompute: true },
+      ],
+      queries: { exposure: queries() },
+    };
+    expect(coverage(settings, true, "exp:country").precomputed).toEqual([
+      "q1",
+      "q2",
+    ]);
+    expect(coverage(settings, false, "exp:country")).toEqual({
+      precomputed: ["q1"],
+      withoutValues: [],
+      overBudget: [],
+      notPostStratified: ["q2"],
+    });
+    expect(coverage(settings, false, "exp:os").withoutValues).toEqual(["q2"]);
   });
 });

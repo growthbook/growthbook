@@ -4,7 +4,6 @@ import { Box, Flex } from "@radix-ui/themes";
 import { PiCheck } from "react-icons/pi";
 import {
   MAX_PRECOMPUTED_DIMENSION_CELLS,
-  getColumnsWithValues,
   precomputedDimensionsEnabled,
 } from "shared/experiments";
 import { DimensionInterface } from "shared/types/dimension";
@@ -52,6 +51,8 @@ import LoadingOverlay from "@/components/LoadingOverlay";
 import {
   DimensionConfigRow,
   getDimensionConfigRows,
+  getPrecomputeCoverage,
+  PrecomputeCoverage,
 } from "./dimensionConfigRows";
 import useSelectedDatasource from "./useSelectedDatasource";
 import EditPrecomputeModal, { PrecomputeRow } from "./EditPrecomputeModal";
@@ -198,19 +199,8 @@ export default function DimensionsList() {
       </Flex>
     </Tooltip>
   );
-  // Without it, only the assignment queries with values pre-compute a column
   const hasIncrementalRefresh =
     hasPipeline && datasource.settings.pipelineSettings?.mode === "incremental";
-  const precomputedQueryIds = (row: ListRow) =>
-    row.source === "exposureQuery" && !hasIncrementalRefresh
-      ? exposureQueries
-          .filter(
-            (q) =>
-              row.exposureQueryIds.includes(q.id) &&
-              getColumnsWithValues(q).has(row.name),
-          )
-          .map((q) => q.id)
-      : row.exposureQueryIds;
   const overBudget = rows.filter((r) => r.overBudgetExposureQueryIds.length);
 
   const queryList = (ids: string[]) =>
@@ -440,21 +430,18 @@ export default function DimensionsList() {
                       {row.precompute &&
                         !precomputeOffForOrg &&
                         (row.source === "exposureQuery" ? (
-                          <QueryCoverage
-                            label="Pre-compute"
-                            used={precomputedQueryIds(row)}
+                          <PrecomputeCoverageCell
+                            coverage={getPrecomputeCoverage({
+                              row,
+                              settings: datasource.settings,
+                              hasIncrementalRefresh,
+                            })}
                             all={row.exposureQueryIds}
-                            description={(used, unused) =>
-                              [
-                                used.length
-                                  ? `Pre-computed in ${queryList(used)}.`
-                                  : "",
-                                unused.length
-                                  ? `Not pre-computed in ${queryList(unused)}, which ${unused.length === 1 ? "has" : "have"} no values, since ${datasource.name} isn't on incremental refresh.`
-                                  : "",
-                              ]
-                                .filter(Boolean)
-                                .join(" ")
+                            queryList={queryList}
+                            withoutValuesFix={
+                              hasIncrementalRefresh
+                                ? "Add values"
+                                : "Add values or turn on incremental refresh"
                             }
                           />
                         ) : (
@@ -565,6 +552,47 @@ function RowActions({
 }
 
 // A check when every assignment query uses the dimension, else "1 of 2 queries"
+function PrecomputeCoverageCell({
+  coverage,
+  all,
+  queryList,
+  withoutValuesFix,
+}: {
+  coverage: PrecomputeCoverage;
+  all: string[];
+  queryList: (ids: string[]) => string;
+  withoutValuesFix: string;
+}) {
+  const { precomputed, withoutValues, overBudget, notPostStratified } =
+    coverage;
+  const has = (ids: string[]) => (ids.length === 1 ? "has" : "have");
+  return (
+    <QueryCoverage
+      label="Pre-compute"
+      used={precomputed}
+      all={all}
+      description={() =>
+        [
+          precomputed.length
+            ? `Pre-computed in ${queryList(precomputed)}.`
+            : "",
+          withoutValues.length
+            ? `Not pre-computed in ${queryList(withoutValues)}, which ${has(withoutValues)} no saved values. ${withoutValuesFix} to pre-compute it there.`
+            : "",
+          overBudget.length
+            ? `Not pre-computed in ${queryList(overBudget)}, where it doesn't fit within the ${MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()}-cell post-stratification limit.`
+            : "",
+          notPostStratified.length
+            ? `Not pre-computed in ${queryList(notPostStratified)}, where it isn't post-stratified.`
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" ")
+      }
+    />
+  );
+}
+
 function QueryCoverage({
   label,
   used,

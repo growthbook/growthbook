@@ -3,6 +3,7 @@ import { ExperimentDimensionWithSpecifiedSlices } from "shared/types/integration
 import { DataSourceSettings, ExposureQuery } from "shared/types/datasource";
 import {
   DIMENSION_SETTINGS_BUDGET_VARIATIONS,
+  getColumnsWithValues,
   getExperimentDimensionKey,
   trimPrecomputedDimensionsToMaxCells,
 } from "shared/experiments";
@@ -118,4 +119,52 @@ export function getDimensionConfigRows({
   );
 
   return [...columnRows, ...sqlRows];
+}
+
+export type PrecomputeCoverage = {
+  precomputed: string[];
+  withoutValues: string[];
+  overBudget: string[];
+  notPostStratified: string[];
+};
+
+// Which assignment queries pre-compute a flagged column, as experiment updates
+// plan it. Only confirmed settings on incremental refresh queue columns
+// outside the post-stratification list; otherwise a query pre-computes the
+// column only by post-stratifying it within the cell budget.
+export function getPrecomputeCoverage({
+  row,
+  settings,
+  hasIncrementalRefresh,
+}: {
+  row: DimensionConfigRow;
+  settings: DataSourceSettings;
+  hasIncrementalRefresh: boolean;
+}): PrecomputeCoverage {
+  const coverage: PrecomputeCoverage = {
+    precomputed: [],
+    withoutValues: [],
+    overBudget: [],
+    notPostStratified: [],
+  };
+  const confirmed = !!settings.exposureDimensionSettingsConfirmed;
+  (settings.queries?.exposure ?? [])
+    .filter((q) => row.exposureQueryIds.includes(q.id))
+    .forEach((q) => {
+      if (confirmed && hasIncrementalRefresh) {
+        coverage.precomputed.push(q.id);
+      } else if (!getColumnsWithValues(q).has(row.name)) {
+        coverage.withoutValues.push(q.id);
+      } else if (row.overBudgetExposureQueryIds.includes(q.id)) {
+        coverage.overBudget.push(q.id);
+      } else if (!q.postStratificationDimensions?.includes(row.dimension)) {
+        // Derived lists leave out only the columns that don't fit
+        (confirmed ? coverage.notPostStratified : coverage.overBudget).push(
+          q.id,
+        );
+      } else {
+        coverage.precomputed.push(q.id);
+      }
+    });
+  return coverage;
 }
