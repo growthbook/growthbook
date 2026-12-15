@@ -12,6 +12,16 @@ export function isBlank(v: unknown): boolean {
   return isRecord(v) && Object.keys(v).length === 0;
 }
 
+// A change that brings a setting in from nothing, or takes it away entirely.
+export function presenceTone(
+  before: unknown,
+  after: unknown,
+): "new" | "removed" | undefined {
+  if (isBlank(before) && !isBlank(after)) return "new";
+  if (!isBlank(before) && isBlank(after)) return "removed";
+  return undefined;
+}
+
 // As the server compares a field: a Date and its ISO string alike, null as absent.
 function plain(v: unknown): unknown {
   return v === undefined || v === null ? null : JSON.parse(JSON.stringify(v));

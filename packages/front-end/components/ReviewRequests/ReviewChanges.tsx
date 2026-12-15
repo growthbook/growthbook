@@ -39,7 +39,7 @@ import {
   keyedDiff,
   type KeyedRow,
 } from "./utils";
-import { fieldTitle } from "./fieldChanges";
+import { fieldTitle, presenceTone } from "./fieldChanges";
 import { ValueFrame, ReadableValue } from "./FieldValues";
 import {
   BeforeAfter,
@@ -47,11 +47,11 @@ import {
   Card,
   type CardContext,
   ChangeSection,
+  ChangeTag,
   DiffLineSpot,
   KeyedChanges,
   SectionMeta,
   sideLabels,
-  Tag,
 } from "./ChangeCards";
 import {
   type DiffSectionScope,
@@ -285,6 +285,8 @@ export default function ReviewChanges({
     body?: ReactNode,
   ) => {
     const at = { type: "path", path: `/${field}` } as const;
+    const change = view.changes.fields.find((f) => f.field === field);
+    const tone = change && presenceTone(change.before, change.after);
     return (
       <ChangeSection
         key={field}
@@ -294,10 +296,11 @@ export default function ReviewChanges({
       >
         <div data-review-target={`path:${at.path}`}>
           <Card
+            tone={tone}
             head={
               <>
                 <b>{summary}</b>
-                <Tag tone="changed">Changed</Tag>
+                <ChangeTag tone={tone} />
                 <span style={{ marginLeft: "auto" }}>
                   <Bubble ctx={{ view, onComment }} anchor={at} on={on} />
                 </span>

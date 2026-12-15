@@ -85,6 +85,7 @@ import {
   isBlank,
   isRecord,
   metadataRows,
+  presenceTone,
 } from "./fieldChanges";
 import {
   alignRules,
@@ -2229,6 +2230,17 @@ function OrderCard({
 }
 
 // A Feature Flag field with a card of its own: what changed, then the two sides.
+// A card's tag: added, removed, or changed.
+export function ChangeTag({ tone }: { tone?: "new" | "removed" }) {
+  return tone === "new" ? (
+    <Tag tone="new">Added</Tag>
+  ) : tone === "removed" ? (
+    <Tag tone="removed">Removed</Tag>
+  ) : (
+    <Tag tone="changed">Changed</Tag>
+  );
+}
+
 function FieldCard({
   field,
   title,
@@ -2237,6 +2249,7 @@ function FieldCard({
   after,
   ctx,
   versions,
+  tone,
 }: {
   field: string;
   title: string;
@@ -2245,13 +2258,15 @@ function FieldCard({
   after: ReactNode;
   ctx: CardContext;
   versions: { before: string; after: string };
+  tone?: "new" | "removed";
 }) {
   return (
     <Card
+      tone={tone}
       head={
         <>
           <b>{title}</b>
-          <Tag tone="changed">Changed</Tag>
+          <ChangeTag tone={tone} />
         </>
       }
     >
@@ -2413,18 +2428,14 @@ function SchemaCard({ row, ctx }: { row: GeneralRow; ctx: CardContext }) {
   const typeChanged = !!was && !!now && was.type !== now.type;
   const definitionChanged =
     !!was && !!now && !isEqual(was.definition, now.definition);
+  const tone = presenceTone(was, now);
   return (
     <Card
+      tone={tone}
       head={
         <>
           <b>Schema</b>
-          {!was && now ? (
-            <Tag tone="new">Added</Tag>
-          ) : was && !now ? (
-            <Tag tone="removed">Removed</Tag>
-          ) : (
-            <Tag tone="changed">Changed</Tag>
-          )}
+          <ChangeTag tone={tone} />
         </>
       }
     >
@@ -2501,12 +2512,14 @@ function StructuredFieldCard({
       : null;
   const json = (v: unknown) =>
     isBlank(v) ? <EmptyValue /> : <PlainJson value={v} />;
+  const tone = presenceTone(row.before, row.after);
   return (
     <Card
+      tone={tone}
       head={
         <>
           <b>{row.label}</b>
-          <Tag tone="changed">Changed</Tag>
+          <ChangeTag tone={tone} />
         </>
       }
     >
@@ -2737,6 +2750,10 @@ function valueSummary(before: unknown, after: unknown): string {
   const a = shortValue(before);
   const b = shortValue(after);
   return a !== null && b !== null ? `${a} → ${b}` : "New value";
+}
+
+function holdoutId(v: unknown): unknown {
+  return isRecord(v) ? v.id : null;
 }
 
 function countSummary(before: number, after: number, noun: string): string {
@@ -3031,6 +3048,10 @@ export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
               : "Leaves its holdout"
           }
           on="the holdout"
+          tone={presenceTone(
+            holdoutId(holdout.before),
+            holdoutId(holdout.after),
+          )}
           before={
             <HoldoutValue value={holdout.before} feature={loaded.feature} />
           }
