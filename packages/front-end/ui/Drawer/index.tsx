@@ -185,7 +185,7 @@ function Header({
       className={styles.header}
     >
       <Box flexGrow="1" minWidth="0">
-        <Flex justify="between" align="center" gap="3">
+        <Flex justify="between" align="center" gap="3" wrap="wrap">
           {children}
         </Flex>
         {description ? (
@@ -256,7 +256,13 @@ function Footer({
   return (
     <Box flexShrink="0">
       <Separator size="4" />
-      <Flex gap="3" justify={justify} align="center" className={styles.footer}>
+      <Flex
+        gap="3"
+        justify={justify}
+        align="center"
+        wrap="wrap"
+        className={styles.footer}
+      >
         {children}
       </Flex>
     </Box>

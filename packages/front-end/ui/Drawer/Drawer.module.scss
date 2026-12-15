@@ -145,6 +145,11 @@
 
 .body {
   min-width: 0;
+  // Sticky table headers stick to the top of the drawer body, not under the
+  // page's app header, and the body is the only scroller.
+  --page-top-offset: 0px;
+  --page-sticky-top: 0px;
+  --table-max-height: none;
   padding: var(--space-5) var(--drawer-gutter);
 
   // Stops margin collapse from adding a spurious scrollbar.
