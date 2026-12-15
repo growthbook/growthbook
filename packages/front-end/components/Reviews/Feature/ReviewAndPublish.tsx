@@ -3107,6 +3107,8 @@ export default function ReviewAndPublish({
                     />
                     {canArmWhenApproved ? (
                       <SelectField
+                        // Out of any popover, whose transform would offset a fixed menu.
+                        portalMenu
                         containerClassName="select-dropdown-underline mb-0"
                         value={effectivePublishMode}
                         disabled={savingSchedule}
@@ -3175,6 +3177,8 @@ export default function ReviewAndPublish({
                               setValue={(v) => setScheduleLockEnabled(!!v)}
                             />
                             <SelectField
+                              // Out of any popover, whose transform would offset a fixed menu.
+                              portalMenu
                               containerClassName="select-dropdown-underline mb-0"
                               value={scheduleLockScope}
                               disabled={savingSchedule}
