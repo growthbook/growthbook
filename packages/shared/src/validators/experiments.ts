@@ -4,7 +4,9 @@ import {
   MAX_PRECOMPUTED_UNIT_DIMENSIONS,
   MAX_DESCRIPTION_LENGTH,
 } from "shared/constants";
-import { scheduleValueToHours } from "../util";
+// Leaf module. The util barrel loads safe rollouts, which read
+// experimentAnalysisSummary before this file finishes initializing.
+import { scheduleValueToHours } from "../util/schedule-duration";
 import { REQUIRES_PERSON_NOTE } from "./event-user";
 import { FEATURE_LANDING_ACTIONS } from "./confirmations";
 import {

@@ -76,6 +76,7 @@ export * from "./datasource";
 export * from "./event-forwarder-fact-table";
 export * from "./qa-overrides";
 export * from "./event-forwarder-warehouse-queries";
+export { scheduleValueToHours } from "./schedule-duration";
 
 // URL Redirects and Visual Editor changes serve in every environment. Never
 // empty, which would pass a permission check vacuously.
@@ -768,13 +769,6 @@ export function stringToBoolean(
   if (["false", "no", "off", "0", ""].includes(value.toLowerCase()))
     return false;
   return defaultValue;
-}
-
-export function scheduleValueToHours(
-  value: number,
-  unit: "hours" | "days",
-): number {
-  return unit === "days" ? value * 24 : value;
 }
 
 export function returnZeroIfNotFinite(x: number): number {
