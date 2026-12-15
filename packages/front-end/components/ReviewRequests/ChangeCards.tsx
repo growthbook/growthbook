@@ -2604,3 +2604,113 @@ export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
   }
   return <>{sections}</>;
 }
+
+// A rule's change in a few words: one setting's before and after when that's
+// all that changed and it's short, else what kind of change it is.
+function ruleChangeLine(
+  row: RuleRow<FeatureRule>,
+  experiments: Experiments,
+): string {
+  const rule = row.after ?? row.before;
+  if (!rule) return "";
+  const kind = RULE_KIND[rule.type].toLowerCase();
+  if (row.status === "new") {
+    const name = ruleName(rule, experiments);
+    return name ? `New ${kind} rule · ${name}` : `New ${kind} rule`;
+  }
+  if (row.status === "removed") return `Removed ${kind} rule`;
+  const { before, after } = row;
+  if (before && after && sameScope(before, after)) {
+    const keys = changedKeys(before, after);
+    const b = before as Record<string, unknown>;
+    const a = after as Record<string, unknown>;
+    if (keys.length === 1 && keys[0] === "coverage")
+      return `Coverage ${pct(b.coverage as number)} → ${pct(a.coverage as number)}`;
+    if (
+      keys.length === 1 &&
+      keys[0] === "value" &&
+      shortValue(b.value) !== null &&
+      shortValue(a.value) !== null
+    )
+      return `Value ${valueSummary(b.value, a.value)}`;
+    if (keys.length === 1 && keys[0] === "enabled")
+      return a.enabled === false ? "Turned off" : "Turned on";
+  }
+  return untitledChange(row);
+}
+
+// What publishing a Feature Flag draft changes, a line each, in the review's
+// order: for a glance before publishing without reading the full review.
+export function FeatureChangeSummary({
+  view,
+  max = 5,
+}: {
+  view: ReviewRequestView;
+  max?: number;
+}) {
+  const loaded = useFeatureSides(view);
+  if ("loading" in loaded || "error" in loaded) return null;
+  const { sides, envIds, experiments, holdoutOffset } = loaded;
+  const rows = alignRules(sides.before.rules, sides.after.rules).filter(
+    (row) =>
+      row.status !== "same" &&
+      !(
+        row.status === "changed" &&
+        row.before &&
+        row.after &&
+        !changedKeys(row.before, row.after).length &&
+        sameScope(row.before, row.after)
+      ),
+  );
+  const field = (name: string) =>
+    view.changes.fields.find((f) => f.field === name);
+  const defaultValue = field("defaultValue");
+  const prerequisites = field("prerequisites");
+  const holdout = field("holdout");
+  const lines: string[] = [
+    ...envIds
+      .filter((env) => sides.before.enabled(env) !== sides.after.enabled(env))
+      .map((env) => `${env} turned ${sides.after.enabled(env) ? "on" : "off"}`),
+    ...(defaultValue
+      ? [
+          `Default value: ${valueSummary(defaultValue.before, defaultValue.after)}`,
+        ]
+      : []),
+    ...(prerequisites
+      ? [
+          `Prerequisites: ${countSummary(
+            prerequisiteList(prerequisites.before).length,
+            prerequisiteList(prerequisites.after).length,
+            "prerequisite",
+          )}`,
+        ]
+      : []),
+    ...(holdout
+      ? [
+          isRecord(holdout.after) && holdout.after.id
+            ? "Joins a holdout"
+            : "Leaves its holdout",
+        ]
+      : []),
+    ...generalRows(
+      view.changes.fields.filter((f) => !OWN_CARDS.has(f.field)),
+    ).map((r) => `${r.label} changed`),
+    ...rows.map(
+      (row) =>
+        `Rule ${(row.afterNo ?? row.beforeNo ?? 0) + holdoutOffset}: ${ruleChangeLine(row, experiments)}`,
+    ),
+    ...(orderChange(alignRules(sides.before.rules, sides.after.rules))
+      ? ["Rule order changed"]
+      : []),
+  ];
+  if (!lines.length) return null;
+  const shown = lines.slice(0, max);
+  return (
+    <ul className={styles.changeSummary}>
+      {shown.map((line, i) => (
+        <li key={i}>{line}</li>
+      ))}
+      {lines.length > max && <li>and {lines.length - max} more</li>}
+    </ul>
+  );
+}

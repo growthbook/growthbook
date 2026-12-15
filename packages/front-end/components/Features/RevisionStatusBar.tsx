@@ -1,5 +1,5 @@
 import { ReactNode, useMemo, useState } from "react";
-import { Flex } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import {
   PiArrowRight,
   PiCaretDown,
@@ -43,6 +43,13 @@ import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import { getRevisionStatus } from "@/services/revisionStatus";
 import RevisionStatusBarView from "@/components/Reviews/RevisionStatusBarView";
+import useApi from "@/hooks/useApi";
+import { Popover } from "@/ui/Popover";
+import type { ReviewRequestView } from "@/components/Notifications/types";
+import { reviewApiPath } from "@/components/ReviewRequests/utils";
+import { ReviewPublishCard } from "@/components/ReviewRequests/ReviewScroll";
+import { FeatureChangeSummary } from "@/components/ReviewRequests/ChangeCards";
+import scrollStyles from "@/components/ReviewRequests/ReviewScroll.module.scss";
 
 /**
  * The viewed revision's state, fixed under the page's tabs: what it is, what
@@ -118,6 +125,18 @@ export default function RevisionStatusBar({
     draft: draftInput,
   }).length;
 
+  // With no review needed, the draft publishes from here.
+  const { data: reviewData, mutate: mutateReview } = useApi<{
+    review: ReviewRequestView;
+  }>(reviewApiPath("feature", `${baseFeature.id}:${revision.version}`), {
+    shouldRun: () => isDraft,
+  });
+  const view = reviewData?.review;
+  const noReview = !!view && !view.publish.requiresReview;
+  const [publishOpen, setPublishOpen] = useState(false);
+  // Publish now leads on to the publish controls and their checks.
+  const [publishStep, setPublishStep] = useState(false);
+
   if (!status) return null;
 
   const inReview =
@@ -164,13 +183,59 @@ export default function RevisionStatusBar({
             Discard draft
           </Button>
         ) : null}
-        <Button
-          icon={<PiArrowRight />}
-          iconPosition="right"
-          onClick={() => setTab("review")}
-        >
-          Review &amp; publish
-        </Button>
+        {view && noReview && view.permissions.canPublish ? (
+          <Popover
+            open={publishOpen}
+            onOpenChange={(open) => {
+              setPublishOpen(open);
+              if (!open) setPublishStep(false);
+            }}
+            side="bottom"
+            align="end"
+            showArrow={false}
+            maxHeight="70vh"
+            contentClassName={scrollStyles.publishPopover}
+            contentStyle={{ padding: 0 }}
+            trigger={
+              <Button icon={<PiCaretDown />} iconPosition="right">
+                Publish
+              </Button>
+            }
+            content={
+              publishStep ? (
+                <ReviewPublishCard
+                  view={view}
+                  refresh={async () => {
+                    await Promise.all([mutateReview(), mutate()]);
+                  }}
+                />
+              ) : (
+                <Box p="4">
+                  <Text as="div" weight="semibold">
+                    No review necessary
+                  </Text>
+                  <FeatureChangeSummary view={view} />
+                  <Flex justify="end" gap="3" mt="4">
+                    <Button variant="outline" onClick={() => setTab("review")}>
+                      Review full changes
+                    </Button>
+                    <Button onClick={() => setPublishStep(true)}>
+                      Publish now
+                    </Button>
+                  </Flex>
+                </Box>
+              )
+            }
+          />
+        ) : (
+          <Button
+            icon={<PiArrowRight />}
+            iconPosition="right"
+            onClick={() => setTab("review")}
+          >
+            Review &amp; publish
+          </Button>
+        )}
       </>
     );
     if (status === "scheduled" && revision.scheduledPublishAt) {

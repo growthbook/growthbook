@@ -769,3 +769,14 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
     transition: none;
   }
 }
+
+// A draft's changes in brief, one per line.
+.changeSummary {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-5);
+  list-style: disc;
+
+  li {
+    overflow-wrap: anywhere;
+  }
+}
