@@ -26,10 +26,12 @@ import Table, {
   TableHeader,
   TableRow,
 } from "@/ui/Table";
-import { ColumnRole, getColumnRole } from "@/services/columnEditModel";
+import { getColumnRole } from "@/services/columnEditModel";
 import {
+  getColumnRoleLabels,
   getMatchingJsonFields,
   jsonFieldPath,
+  ROLE_LABELS,
 } from "@/services/factTableColumns";
 import EditColumnModal from "./EditColumnModal";
 import VirtualColumnModal from "./VirtualColumnModal";
@@ -42,12 +44,6 @@ import styles from "./FactTableDetailsPage.module.scss";
 // Holds SDK keys wherever GrowthBook's event forwarders write events, so its
 // values name SDK Connections
 const SDK_KEY_COLUMN = "client_key";
-
-// Badges for a column or JSON sub-field mapped to one of the table's roles
-const ROLE_LABELS: Record<NonNullable<ColumnRole>, string> = {
-  identifier: "Identifier",
-  timestamp: "Timestamp",
-};
 
 export default function FactTableColumnsTab({
   factTable,
@@ -278,7 +274,7 @@ function ColumnsTable({
     ...column,
     name: column.name || column.column,
     id: column.name || column.column,
-    role: getColumnRole(factTable, column.column),
+    roleLabels: getColumnRoleLabels(factTable, column),
     // JSON sub-fields live in their column's panel, but search still finds them
     jsonFieldPaths: Object.keys(column.jsonFields || {})
       .map((field) => jsonFieldPath(column.column, field))
@@ -393,7 +389,7 @@ function ColumnsTable({
                     <TableCell>
                       <Flex gap="1" wrap="wrap">
                         {[
-                          col.role && ROLE_LABELS[col.role],
+                          ...col.roleLabels,
                           col.alwaysInlineFilter && "Filter",
                           col.isAutoSliceColumn && "Auto Slice",
                         ]

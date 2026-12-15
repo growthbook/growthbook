@@ -5,6 +5,11 @@ import {
 } from "shared/types/fact-table";
 import { ProductAnalyticsExploration } from "shared/validators";
 import { searchTexts } from "@/services/search";
+import {
+  ColumnRole,
+  FactTableMapping,
+  getColumnRole,
+} from "@/services/columnEditModel";
 
 // The one read of a column's top values for both page views: counts from a
 // refresh this session, unless the stored ones are newer (a later column
@@ -79,6 +84,29 @@ export function getMatchingJsonFields(
   const paths = fields.map((f) => jsonFieldPath(column.column, f));
   const byPath = new Set(searchTexts(paths, query, { fuzzy: false }));
   return fields.filter((f, i) => byName.has(f) || byPath.has(paths[i]));
+}
+
+// Badges for a column or JSON sub-field mapped to one of the table's roles
+export const ROLE_LABELS: Record<NonNullable<ColumnRole>, string> = {
+  identifier: "Identifier",
+  timestamp: "Timestamp",
+};
+
+// A column's role badges. A JSON column holding a role in a sub-field names
+// the field, so the collapsed row still shows it, e.g. "Identifier: userId".
+export function getColumnRoleLabels(
+  factTable: FactTableMapping,
+  column: Pick<ColumnInterface, "column" | "jsonFields">,
+): string[] {
+  const role = getColumnRole(factTable, column.column);
+  if (role) return [ROLE_LABELS[role]];
+  return Object.keys(column.jsonFields || {}).flatMap((field) => {
+    const fieldRole = getColumnRole(
+      factTable,
+      jsonFieldPath(column.column, field),
+    );
+    return fieldRole ? [`${ROLE_LABELS[fieldRole]}: ${field}`] : [];
+  });
 }
 
 // "1 event", "2 events"; nouns here are regular, so "s" is enough

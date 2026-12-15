@@ -4,6 +4,7 @@ import {
   RowFilter,
 } from "shared/types/fact-table";
 import {
+  getColumnRoleLabels,
   getColumnTopValues,
   getMatchingJsonFields,
   getTopValuesNote,
@@ -552,5 +553,42 @@ describe("getMatchingJsonFields", () => {
     expect(getMatchingJsonFields(column, "properties.")).toEqual([]);
     expect(getMatchingJsonFields(column, "  ")).toEqual([]);
     expect(getMatchingJsonFields({ column: "x" }, "path")).toEqual([]);
+  });
+});
+
+describe("getColumnRoleLabels", () => {
+  const factTable = {
+    userIdTypes: ["user_id", "anonymous_id"],
+    userIdColumns: { user_id: "properties.userId", anonymous_id: "anon" },
+    timestampColumn: "properties.sentAt",
+    columns: [],
+  };
+
+  it("labels a column mapped to a role by the role alone", () => {
+    expect(getColumnRoleLabels(factTable, { column: "anon" })).toEqual([
+      "Identifier",
+    ]);
+  });
+
+  it("labels a JSON column by the sub-fields mapped to roles", () => {
+    expect(
+      getColumnRoleLabels(factTable, {
+        column: "properties",
+        jsonFields: {
+          path: { datatype: "string" },
+          userId: { datatype: "string" },
+          sentAt: { datatype: "date" },
+        },
+      }),
+    ).toEqual(["Identifier: userId", "Timestamp: sentAt"]);
+  });
+
+  it("labels nothing for a column with no role", () => {
+    expect(
+      getColumnRoleLabels(factTable, {
+        column: "context",
+        jsonFields: { userId: { datatype: "string" } },
+      }),
+    ).toEqual([]);
   });
 });
