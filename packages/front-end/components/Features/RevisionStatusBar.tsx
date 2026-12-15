@@ -46,6 +46,9 @@ import { getRevisionStatus } from "@/services/revisionStatus";
 import RevisionStatusBarView from "@/components/Reviews/RevisionStatusBarView";
 import useApi from "@/hooks/useApi";
 import { Popover } from "@/ui/Popover";
+import BottomSheet from "@/ui/BottomSheet";
+import useMediaQuery from "@/hooks/useMediaQuery";
+import { PHONE_QUERY } from "@/components/Layout/constants";
 import type { ReviewRequestView } from "@/components/Notifications/types";
 import {
   reviewApiPath,
@@ -138,6 +141,60 @@ export default function RevisionStatusBar({
   const view = reviewData?.review;
   const noReview = !!view && !view.publish.requiresReview;
   const [publishOpen, setPublishOpen] = useState(false);
+  const phone = useMediaQuery(PHONE_QUERY);
+  const publishTrigger = (
+    <Button icon={<PiCaretDown />} iconPosition="right">
+      Publish
+    </Button>
+  );
+  // A sheet pads its edges; its Changes half reaches them as the popover's does.
+  const publishContent = (sheet: boolean) =>
+    view ? (
+      <Box>
+        <Box
+          p="4"
+          mx={sheet ? "-4" : undefined}
+          mt={sheet ? "-4" : undefined}
+          style={{
+            background: "var(--violet-a2)",
+            borderBottom: "1px solid var(--gray-a5)",
+          }}
+        >
+          <Flex align="center" justify="between" gap="3">
+            <Heading as="h4" size="sm" mb="0">
+              Changes
+            </Heading>
+            {sheet && (
+              <Button variant="ghost" onClick={() => setPublishOpen(false)}>
+                Done
+              </Button>
+            )}
+          </Flex>
+          <FeatureChangeSummary view={view} />
+          <Button
+            variant="outline"
+            mt="4"
+            style={{ width: "100%" }}
+            onClick={() => setTab("review")}
+          >
+            Review full changes
+          </Button>
+        </Box>
+        <Box p={sheet ? undefined : "4"} pt="4">
+          <Heading as="h4" size="sm" mb="3">
+            Publish
+          </Heading>
+          <ReviewPublishPanel
+            view={view}
+            refreshView={async () => {
+              await Promise.all([mutateReview(), mutate()]);
+            }}
+            reviewTodo={reviewTodoSummary(view)}
+            dateOnly
+          />
+        </Box>
+      </Box>
+    ) : null;
 
   if (!status) return null;
 
@@ -186,58 +243,29 @@ export default function RevisionStatusBar({
           </Button>
         ) : null}
         {view && noReview && view.permissions.canPublish ? (
-          <Popover
-            open={publishOpen}
-            onOpenChange={setPublishOpen}
-            side="bottom"
-            align="end"
-            showArrow={false}
-            maxHeight="70vh"
-            contentClassName={scrollStyles.publishPopover}
-            contentStyle={{ padding: 0 }}
-            trigger={
-              <Button icon={<PiCaretDown />} iconPosition="right">
-                Publish
-              </Button>
-            }
-            content={
-              <Box>
-                <Box
-                  p="4"
-                  style={{
-                    background: "var(--violet-a2)",
-                    borderBottom: "1px solid var(--gray-a5)",
-                  }}
-                >
-                  <Heading as="h4" size="sm" mb="0">
-                    Changes
-                  </Heading>
-                  <FeatureChangeSummary view={view} />
-                  <Button
-                    variant="outline"
-                    mt="4"
-                    style={{ width: "100%" }}
-                    onClick={() => setTab("review")}
-                  >
-                    Review full changes
-                  </Button>
-                </Box>
-                <Box p="4">
-                  <Heading as="h4" size="sm" mb="3">
-                    Publish
-                  </Heading>
-                  <ReviewPublishPanel
-                    view={view}
-                    refreshView={async () => {
-                      await Promise.all([mutateReview(), mutate()]);
-                    }}
-                    reviewTodo={reviewTodoSummary(view)}
-                    dateOnly
-                  />
-                </Box>
-              </Box>
-            }
-          />
+          phone ? (
+            <BottomSheet
+              open={publishOpen}
+              onOpenChange={setPublishOpen}
+              title="Publish"
+              trigger={publishTrigger}
+            >
+              {publishContent(true)}
+            </BottomSheet>
+          ) : (
+            <Popover
+              open={publishOpen}
+              onOpenChange={setPublishOpen}
+              side="bottom"
+              align="end"
+              showArrow={false}
+              maxHeight="70vh"
+              contentClassName={scrollStyles.publishPopover}
+              contentStyle={{ padding: 0 }}
+              trigger={publishTrigger}
+              content={publishContent(false)}
+            />
+          )
         ) : (
           <Button
             icon={<PiArrowRight />}
