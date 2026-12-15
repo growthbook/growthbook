@@ -988,7 +988,7 @@ export default function AnalysisSettingsSummary({
               <Tooltip
                 content={
                   onFindings
-                    ? "Update from All Results"
+                    ? "Update from All results"
                     : status === "queued"
                       ? SNAPSHOT_QUEUED_MESSAGE
                       : EXPERIMENT_RESULTS_UPDATE_DISABLED_MESSAGE
@@ -1048,7 +1048,7 @@ export default function AnalysisSettingsSummary({
               experiment={experiment}
               datasource={datasource}
               actionsDisabledReason={
-                onFindings ? "Available in All Results" : undefined
+                onFindings ? "Available in All results" : undefined
               }
               forceRefreshDisabledReason={
                 resultsUpdateDisabled
@@ -1158,7 +1158,7 @@ export default function AnalysisSettingsSummary({
                 <DimensionChooser
                   buttonTrigger={resultsRedesign}
                   disabled={onFindings}
-                  disabledReason="Dimensions apply to All Results"
+                  disabledReason="Dimensions apply to All results"
                   value={dimension ?? ""}
                   setValue={setDimension}
                   precomputedDimensions={precomputedDimensions}

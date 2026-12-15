@@ -254,6 +254,8 @@ export default function FindingsResults({
       const analyses = snapshot.analyses ?? [];
       const match = analyses.find(
         (a) =>
+          a.status === "success" &&
+          (a.settings?.dimensions ?? []).includes(dimensionId) &&
           (a.settings?.differenceType ?? "relative") ===
             findingsDifferenceType &&
           (a.settings?.baselineVariationIndex ?? 0) === findingsBaselineRow &&

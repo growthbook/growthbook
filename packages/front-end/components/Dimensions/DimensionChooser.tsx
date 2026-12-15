@@ -30,6 +30,7 @@ import SelectField, {
 import { SSRPolyfills } from "@/hooks/useSSRPolyfills";
 import { useIncrementalRefresh } from "@/hooks/useIncrementalRefresh";
 import { analysisUpdate } from "@/services/snapshots";
+import Tooltip from "@/ui/Tooltip";
 import { useAuth } from "@/services/auth";
 import track, { parseSnapshotDimension } from "@/services/track";
 import { useResultsRedesign } from "@/components/Experiment/ResultsRedesign";
@@ -596,20 +597,20 @@ export default function DimensionChooser({
 
   if (disabled) {
     if (buttonTrigger) {
-      // aria-disabled, not disabled: Chrome fires no events on a disabled
-      // button, so the tooltip explaining why would never show.
       return (
-        <Button
-          variant="outline"
-          color="gray"
-          aria-disabled
-          title={disabledReason}
-          style={{ cursor: "not-allowed", color: "var(--gray-a8)" }}
-          icon={<PiCaretDownFill style={{ fontSize: "12px" }} />}
-          iconPosition="right"
-        >
-          <Text>Dimension:</Text> <Text>{displayName(value)}</Text>
-        </Button>
+        <Tooltip content={disabledReason} enabled={!!disabledReason}>
+          <Flex display="inline-flex" tabIndex={disabledReason ? 0 : undefined}>
+            <Button
+              variant="outline"
+              color="gray"
+              disabled
+              icon={<PiCaretDownFill style={{ fontSize: "12px" }} />}
+              iconPosition="right"
+            >
+              <Text>Dimension:</Text> <Text>{displayName(value)}</Text>
+            </Button>
+          </Flex>
+        </Tooltip>
       );
     }
     return (
