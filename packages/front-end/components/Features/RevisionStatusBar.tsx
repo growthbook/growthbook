@@ -223,6 +223,9 @@ export default function RevisionStatusBar({
                   </Button>
                 </Box>
                 <Box p="4">
+                  <Heading as="h4" size="sm" mb="3">
+                    Publish
+                  </Heading>
                   <ReviewPublishPanel
                     view={view}
                     refreshView={async () => {
