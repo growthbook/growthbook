@@ -205,7 +205,7 @@ export default function RevisionStatusBar({
                 <Box
                   p="4"
                   style={{
-                    background: "var(--gray-a3)",
+                    background: "var(--gray-a2-5)",
                     borderBottom: "1px solid var(--gray-a5)",
                   }}
                 >
