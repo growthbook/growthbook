@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import { afterEach, vi } from "vitest";
 import Drawer from "@/ui/Drawer";
 
 function TestDrawer({
@@ -73,5 +74,47 @@ describe("Drawer descriptions", () => {
 
     rerender(<TestDrawer />);
     expect(dialog).not.toHaveAttribute("aria-describedby");
+  });
+});
+
+describe("Drawer close button", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function mockPhone(matches: boolean) {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches,
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+  }
+
+  function renderWithoutClose() {
+    render(
+      <Drawer.Root
+        open
+        onOpenChange={() => undefined}
+        trackingEventModalType=""
+      >
+        <Drawer.Header showCloseButton={false}>
+          <Drawer.Title>Power</Drawer.Title>
+        </Drawer.Header>
+        <Drawer.Body>Content</Drawer.Body>
+      </Drawer.Root>,
+    );
+  }
+
+  it("can be turned off on a wide screen", () => {
+    mockPhone(false);
+    renderWithoutClose();
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+  });
+
+  it("always shows on a phone", () => {
+    mockPhone(true);
+    renderWithoutClose();
+    expect(screen.getByRole("button", { name: "Close" })).toBeTruthy();
   });
 });

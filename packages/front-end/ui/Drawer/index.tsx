@@ -20,6 +20,8 @@ import {
   useState,
 } from "react";
 import { PiX } from "react-icons/pi";
+import { PHONE_QUERY } from "@/components/Layout/constants";
+import useMediaQuery from "@/hooks/useMediaQuery";
 import useVisibleViewport from "@/hooks/useVisibleViewport";
 import {
   focusFirstField,
@@ -167,9 +169,13 @@ function Header({
   children: ReactNode;
   /** A line under the title. */
   description?: ReactNode;
-  /** The corner close. Leave it off only when the footer has a way out. */
+  /**
+   * The corner close. Leave it off only when the footer has a way out. A phone
+   * always shows it, larger, since it has no Escape key to fall back on.
+   */
   showCloseButton?: boolean;
 }) {
+  const isPhone = useMediaQuery(PHONE_QUERY);
   return (
     <Flex
       flexShrink="0"
@@ -188,17 +194,17 @@ function Header({
           </DescriptionText>
         ) : null}
       </Box>
-      {showCloseButton ? (
+      {showCloseButton || isPhone ? (
         <Dialog.Close>
           <IconButton
             variant="ghost"
             color="gray"
             radius="full"
-            size="2"
+            size={isPhone ? "3" : "2"}
             highContrast
             aria-label="Close"
           >
-            <PiX size={18} />
+            <PiX size={isPhone ? 20 : 18} />
           </IconButton>
         </Dialog.Close>
       ) : null}
