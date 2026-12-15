@@ -12,6 +12,7 @@ import {
   getManagedWarehouseTypedAttributeColumns,
   getSavedQueriesSharingId,
   MANAGED_WAREHOUSE_RECREATABLE_TABLES,
+  knownDataSourceParams,
 } from "shared/util";
 import {
   PIPELINE_MODE_SUPPORTED_DATA_SOURCE_TYPES,
@@ -217,6 +218,12 @@ export async function postDataSources(
 
   if (!context.permissions.canCreateDataSource({ projects, type })) {
     context.permissions.throwPermissionError();
+  }
+  if (type === "growthbook_clickhouse") {
+    return res.status(400).json({
+      status: 400,
+      message: "A Managed Warehouse cannot be added as a Data Source.",
+    });
   }
 
   let datasource;
@@ -468,7 +475,9 @@ export async function postTestDataSourceConnection(
       dateCreated: null,
       dateUpdated: null,
       type,
-      params: encryptParams(params as DataSourceParams),
+      params: encryptParams(
+        knownDataSourceParams(type, params) as DataSourceParams,
+      ),
       projects,
       settings: {},
       verifyServerCert: getNextVerifyServerCert(type, {}, params, null),
