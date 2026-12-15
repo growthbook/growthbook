@@ -667,7 +667,8 @@ export default function SqlExplorerModal({
               : `${id ? "Update" : "Create"} SQL Query`)
           }
           close={close}
-          size="fill"
+          size="max"
+          fillOnPhone
           flushBody={!managedWarehousePendingEvents}
           dismissible={false}
           trackingEventModalType="sql-explorer"
