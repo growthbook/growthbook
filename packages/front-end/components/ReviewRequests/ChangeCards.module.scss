@@ -830,13 +830,16 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 }
 
-// What a value holds (its settings, overrides, the value in full) takes the
-// width under its label too, at every width.
-.fldUnlabeled {
-  grid-template-columns: minmax(0, 1fr) auto;
+// On phones, what a value holds (its settings, overrides, the value in full)
+// takes the width under its label too. Keyed to the window, not the review's
+// column, which widens again where the side rail moves below it.
+@media (max-width: 767px) {
+  .fldUnlabeled {
+    grid-template-columns: minmax(0, 1fr) auto;
 
-  > .k {
-    display: none;
+    > .k {
+      display: none;
+    }
   }
 }
 
