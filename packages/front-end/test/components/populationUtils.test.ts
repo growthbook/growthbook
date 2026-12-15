@@ -9,6 +9,7 @@ import {
   getPopulationMemberCounts,
   getPopulationPreviewConfig,
   getPopulationSourceOptions,
+  getSourcesOutsideProjects,
   type PopulationFormValues,
   toFormValues,
   toStep,
@@ -408,5 +409,46 @@ describe("getPopulationSourceOptions", () => {
       datasources: ["ds_all", "ds_a", "ds_b"],
       factTables: factTables.map((ft) => ft.id),
     });
+  });
+});
+
+describe("getSourcesOutsideProjects", () => {
+  const dsB = { id: "ds_b", projects: ["prj_b"] };
+  const ftB = { id: "ft_b", projects: ["prj_b"] };
+  const ftAll = { id: "ft_all", projects: [] };
+  // An older Population in Project A whose sources are only in Project B
+  const existing = { steps: [step("ft_b")] };
+
+  it("flags sources outside a new Population's Projects", () => {
+    expect(
+      getSourcesOutsideProjects({
+        existing: null,
+        datasource: dsB,
+        factTable: ftB,
+        projects: ["prj_a"],
+      }),
+    ).toEqual({ datasource: true, factTable: true });
+  });
+
+  it("lets an older Population keep its saved sources", () => {
+    expect(
+      getSourcesOutsideProjects({
+        existing,
+        datasource: dsB,
+        factTable: ftB,
+        projects: ["prj_a"],
+      }),
+    ).toEqual({ datasource: false, factTable: false });
+  });
+
+  it("checks again once the fact table changes", () => {
+    expect(
+      getSourcesOutsideProjects({
+        existing,
+        datasource: dsB,
+        factTable: ftAll,
+        projects: ["prj_a"],
+      }),
+    ).toEqual({ datasource: true, factTable: false });
   });
 });

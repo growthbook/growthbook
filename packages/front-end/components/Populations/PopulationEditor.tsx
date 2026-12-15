@@ -11,7 +11,6 @@ import {
 } from "shared/populations";
 import type { ApiPopulation } from "shared/validators";
 import type { RowFilter } from "shared/types/fact-table";
-import { isSavedGroupAvailableForProjects } from "shared/util";
 import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
@@ -30,6 +29,7 @@ import ThresholdBasisRow from "@/components/FactTables/MetricEditor/typeFields/T
 import PopulationPreview from "@/components/Populations/PopulationPreview";
 import {
   getPopulationSourceOptions,
+  getSourcesOutsideProjects,
   type PopulationFormValues,
   toFormValues,
   toStep,
@@ -124,8 +124,12 @@ export default function PopulationEditor({
     !factTablesInDatasource.some((ft) => ft.id === selectedFactTable.id)
       ? [...factTablesInDatasource, selectedFactTable]
       : factTablesInDatasource;
-  const inProjects = (source: { projects?: string[] } | null) =>
-    !source || isSavedGroupAvailableForProjects(source, projects);
+  const sourcesOutsideProjects = getSourcesOutsideProjects({
+    existing,
+    datasource: selectedDatasource,
+    factTable: selectedFactTable,
+    projects,
+  });
   // Keep saved identifier types the fact table no longer supports, so they
   // show up and can be removed.
   const idTypeOptions = factTable
@@ -148,8 +152,8 @@ export default function PopulationEditor({
     // toStep drops a threshold with no comparison.
     comparison: showThreshold && !values.aggregateFilter.trim(),
     projects: isNew && !permissionsUtil.canCreatePopulation({ projects }),
-    datasourceProjects: !inProjects(selectedDatasource),
-    factTableProjects: !inProjects(selectedFactTable),
+    datasourceProjects: sourcesOutsideProjects.datasource,
+    factTableProjects: sourcesOutsideProjects.factTable,
   };
 
   // The same rules the server enforces on save. They need a fact table and
