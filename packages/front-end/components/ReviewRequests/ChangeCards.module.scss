@@ -529,6 +529,37 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   min-width: 0;
 }
 
+// A box that scrolls is itself the clip edge: the code inside carries the
+// padding, so it scrolls to the border and changed lines shade edge to edge.
+.box:has(:global(.rt-ScrollAreaRoot)) {
+  --box-pad: var(--space-2);
+  --box-pad-left: calc(2 * var(--space-2) + 1ch);
+  // The code's own padding keeps it clear of the scrollbar.
+  --scroll-gutter: 0px;
+  position: relative;
+  display: block;
+  padding: 0;
+  overflow: hidden;
+
+  > .mark {
+    position: absolute;
+    top: var(--box-pad);
+    left: var(--box-pad);
+    z-index: 1;
+  }
+
+  // Over the code's own p-0, which leaves its padding to whoever frames it.
+  :global(pre) {
+    padding: var(--box-pad) var(--box-pad) var(--box-pad) var(--box-pad-left) !important;
+  }
+
+  [data-highlighted] {
+    box-shadow:
+      calc(-1 * var(--box-pad-left)) 0 0 var(--highlighted-line),
+      var(--box-pad) 0 0 var(--highlighted-line);
+  }
+}
+
 .pre {
   margin: 0;
   max-height: 260px;
