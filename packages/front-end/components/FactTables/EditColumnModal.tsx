@@ -103,6 +103,7 @@ export default function EditColumnModal({
   const canHaveTopValues = eligibility.canHaveTopValues;
   // A new string Auto Slice fills its levels from top values
   const topValuesOff = canHaveTopValues && !topValuesOn;
+  const levelsRequired = showLevels && topValuesOff && !levels.length;
 
   const topValues = column.topValues || [];
   const mappingColumnOptions = getSecondaryFilterColumnOptions(
@@ -133,6 +134,8 @@ export default function EditColumnModal({
       header="Edit Column"
       subheader={column.column}
       cta="Save"
+      ctaEnabled={!levelsRequired}
+      ctaDisabledReason="Top values are off, so enter the Auto Slice levels."
       submit={async () => {
         const data: UpdateColumnProps = {
           description,
@@ -227,12 +230,6 @@ export default function EditColumnModal({
           <Checkbox
             label="Auto Slice: break experiment results down by this column"
             weight="medium"
-            description={
-              topValuesOff && !autoSlice
-                ? "Turn on top values to use Auto Slice."
-                : undefined
-            }
-            disabled={topValuesOff && !autoSlice}
             value={autoSlice}
             setValue={setAutoSlice}
           />
@@ -241,13 +238,14 @@ export default function EditColumnModal({
         {hasAdvanced && (
           <Box>
             <CollapseTrigger
-              open={advancedOpen}
+              open={advancedOpen || levelsRequired}
               onOpenChange={setAdvancedOpen}
               caret="start"
             >
               <Text weight="semibold">Advanced settings</Text>
             </CollapseTrigger>
-            <Collapse open={advancedOpen}>
+            {/* Kept open while the levels to enter are inside */}
+            <Collapse open={advancedOpen || levelsRequired}>
               <Flex direction="column" gap="4" pt="3">
                 {showLevels && (
                   <Box>
