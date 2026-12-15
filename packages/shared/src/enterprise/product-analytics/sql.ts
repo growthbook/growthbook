@@ -2452,19 +2452,9 @@ export function generateProductAnalyticsSQL(
   };
 }
 
-/**
- * Adds what an experiment exposure population's rows are measured against.
- *
- * The member count is the members first exposed by the end of the row's date
- * bucket, or by the end of the date range when there is no date dimension.
- * Members exposed later aren't counted yet, so the count doesn't shift as an
- * experiment enrolls.
- *
- * With a date dimension, each series in `cumulativeSeries` also gets its
- * running total up to the row's bucket. Dividing a single bucket's value by a
- * count that grows every bucket would fall as members enroll, whatever they
- * do; the running total is measured over the same span as the count.
- */
+// The member count is those first exposed by the end of the row's date bucket,
+// so it doesn't shift as an experiment enrolls. Running totals cover the same
+// span: a single bucket's value over a growing count would fall regardless.
 function generateExposurePopulationColumns(
   config: ExplorationConfig,
   resultCTE: CTE,
@@ -2503,10 +2493,8 @@ function generateExposurePopulationColumns(
     getDateGranularity(dateDimension.dateGranularity, dateRange),
   );
 
-  // Each total is a running sum of per-bucket increments. Every source of
-  // increments is one branch of a union with a column per total, so the result
-  // is read once however many totals there are: some warehouses run a CTE
-  // again for each reference to it.
+  // One union with a column per total, so the result is read once however many
+  // totals there are: some warehouses run a CTE again for each reference to it.
   const memberCount = "members";
   const totals: { increment: string; column: string }[] = [
     { increment: memberCount, column: countColumn },

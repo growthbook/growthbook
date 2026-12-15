@@ -25,11 +25,8 @@ import { compileSqlTemplate } from "back-end/src/util/sql";
 import { ApiReqContext } from "back-end/types/api";
 import { ReqContext } from "back-end/types/request";
 
-/**
- * Whether the caller can read every experiment an exploration's population is
- * built from. Its results are that experiment's members, so reading the Data
- * Source alone isn't enough. True when there is no experiment population.
- */
+// An exploration's results are its experiment's members, so reading the Data
+// Source alone isn't enough.
 export async function canReadExplorationPopulation(
   context: ReqContext | ApiReqContext,
   config: ExplorationConfig,
@@ -47,12 +44,8 @@ export async function canReadExplorationPopulation(
   return true;
 }
 
-/**
- * Turns an exploration's ad-hoc experiment exposure population into the SQL
- * listing its members. Follows experiment results: a member is a unit exposed
- * during the phase, units seen in more than one variation are left out, and
- * each member's first exposure is kept so only later events count.
- */
+// Membership follows experiment results: units seen in more than one variation
+// are left out, and only events after a member's first exposure count.
 export async function resolveExperimentExposurePopulation(
   context: ReqContext | ApiReqContext,
   population: AdHocExplorationPopulation,

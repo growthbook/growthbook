@@ -233,11 +233,8 @@ function isFactTablePopulationForMetrics(
   return population.source.type === "factTable";
 }
 
-/**
- * Why a metric exploration can't run with a population, or an empty list when
- * it can. The population applies to every metric in the request, so one
- * incompatible metric rejects the request.
- */
+// The population applies to every metric in the request, so one incompatible
+// metric rejects the request.
 export function getExplorationPopulationViolations({
   population,
   values,
