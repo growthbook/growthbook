@@ -537,9 +537,19 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 }
 
-// Just under the value it adds to.
+// Just under the value it adds to, styled as the rows' labels.
 .overridesTitle {
   margin-top: calc(-1 * var(--space-1));
+  font-size: var(--font-size-1);
+  color: var(--gray-11);
+}
+
+// A field the value sets, as a heading over its value.
+.fieldName {
+  font-family: var(--code-font-family);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--gray-12);
 }
 
 // Under the value it expands.

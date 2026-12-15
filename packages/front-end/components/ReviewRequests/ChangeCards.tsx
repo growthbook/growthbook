@@ -1550,9 +1550,7 @@ function ServeItemRows({
       {titled && (
         <Row label="" muted={removed}>
           <div className={styles.overridesTitle}>
-            <Text size="sm" weight="medium" color="text-low">
-              Top-level fields it overrides
-            </Text>
+            Top-level fields it overrides
           </div>
         </Row>
       )}
@@ -1582,7 +1580,7 @@ function ServeItemRows({
           >
             <div className={clsx(styles.valueKey, removed && styles.struck)}>
               <span className={styles.inline}>
-                <Mono>{k.label}</Mono>
+                <span className={styles.fieldName}>{k.label}</span>
                 {changes && k.status !== "changed" && (
                   <Tag tone={k.status}>
                     {k.status === "new" ? "New" : "Removed"}
