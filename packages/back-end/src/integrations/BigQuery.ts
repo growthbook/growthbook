@@ -21,6 +21,7 @@ import {
   QueryResponseColumnData,
   MaxTimestampMetricSourceQueryParams,
   MaxTimestampIncrementalUnitsQueryParams,
+  QueryRowStream,
 } from "shared/types/integrations";
 import { BigQueryConnectionParams } from "shared/types/integrations/bigquery";
 import { QueryStatistics, RunQueryMetadata } from "shared/types/query";
@@ -123,7 +124,11 @@ export default class BigQuery extends SqlIntegration {
     }
   }
 
-  private async createQueryJob(sql: string, queryMetadata: RunQueryMetadata) {
+  private async submitJob(
+    sql: string,
+    setExternalId: ExternalIdCallback | undefined,
+    queryMetadata: RunQueryMetadata,
+  ): Promise<Job> {
     const labels = sanitizeQueryMetadataForBigQueryLabels(queryMetadata);
     const [job] = await this.getClient().createQueryJob({
       labels: {
@@ -136,6 +141,13 @@ export default class BigQuery extends SqlIntegration {
         ? { reservation: this.params.reservation }
         : {}),
     });
+    if (setExternalId && job.id) {
+      // Persist location so cancelQuery can target the right region.
+      await setExternalId(
+        job.id,
+        job.location ? { location: job.location } : undefined,
+      );
+    }
     return job;
   }
 
@@ -168,26 +180,12 @@ export default class BigQuery extends SqlIntegration {
     };
   }
 
-  // Persists the location too, so cancelQuery can target the right region.
-  private async registerJob(
-    job: Job,
-    setExternalId: ExternalIdCallback | undefined,
-  ) {
-    if (setExternalId && job.id) {
-      await setExternalId(
-        job.id,
-        job.location ? { location: job.location } : undefined,
-      );
-    }
-  }
-
   async runQuery(
     sql: string,
     setExternalId: ExternalIdCallback | undefined,
     queryMetadata: RunQueryMetadata,
   ): Promise<QueryResponse> {
-    const job = await this.createQueryJob(sql, queryMetadata);
-    await this.registerJob(job, setExternalId);
+    const job = await this.submitJob(sql, setExternalId, queryMetadata);
 
     const [rows, _, queryResultsResponse] = await job.getQueryResults();
     const statistics = await this.getJobStatistics(job);
@@ -220,12 +218,10 @@ export default class BigQuery extends SqlIntegration {
 
   async *streamQuery(
     sql: string,
+    setExternalId: ExternalIdCallback | undefined,
     queryMetadata: RunQueryMetadata,
-    setExternalId?: ExternalIdCallback,
-  ): AsyncGenerator<Record<string, unknown>[], QueryStatistics | undefined> {
-    const job = await this.createQueryJob(sql, queryMetadata);
-    // Registered so a cancel can stop the job while it runs.
-    await this.registerJob(job, setExternalId);
+  ): QueryRowStream {
+    const job = await this.submitJob(sql, setExternalId, queryMetadata);
     // A caller stopping early only stops paging: the job is done by page one.
     let next: QueryResultsOptions | null = { autoPaginate: false };
     while (next) {

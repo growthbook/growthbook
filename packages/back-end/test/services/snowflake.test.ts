@@ -266,8 +266,8 @@ describe("streamSnowflakeQuery", () => {
     const iter = streamSnowflakeQuery(
       baseParams,
       "SELECT unit_id",
-      {},
       setExternalId,
+      {},
     );
     const chunks: Record<string, unknown>[][] = [];
     let result = await iter.next();
@@ -295,7 +295,12 @@ describe("streamSnowflakeQuery", () => {
       Array.from({ length: 2500 }, (_, i) => ({ UNIT_ID: i })),
     );
     const connection = mockConnection(rows);
-    for await (const chunk of streamSnowflakeQuery(baseParams, "SELECT", {})) {
+    for await (const chunk of streamSnowflakeQuery(
+      baseParams,
+      "SELECT",
+      undefined,
+      {},
+    )) {
       expect(chunk).toHaveLength(1000);
       break;
     }
@@ -313,7 +318,7 @@ describe("streamSnowflakeQuery", () => {
       ),
     );
     await expect(
-      streamSnowflakeQuery(baseParams, "SELECT", {}).next(),
+      streamSnowflakeQuery(baseParams, "SELECT", undefined, {}).next(),
     ).rejects.toThrow("chunk download failed");
     expect(connection.destroy).toHaveBeenCalledTimes(1);
   });

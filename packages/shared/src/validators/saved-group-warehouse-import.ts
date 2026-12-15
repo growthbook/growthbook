@@ -39,9 +39,6 @@ export const savedGroupWarehouseImportValidator = baseSchema.safeExtend({
   fileName: z.string(),
   queries: z.array(queryPointerValidator),
   runStarted: z.date().nullable(),
-  // Set when the run starts publishing its version. The one-hour limit no
-  // longer applies, so a published version never belongs to a failed import.
-  publishStarted: z.date().nullable(),
   // running -> success | error. Both are final, and a group has at most one
   // running import: the lock on starting another.
   status: z.enum(["running", "success", "error"]),

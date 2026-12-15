@@ -8,20 +8,12 @@ import { getPopulationFactTableIds } from "shared/populations";
 import { ReqContext } from "back-end/types/request";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getFactTablesByIds } from "back-end/src/models/FactTableModel";
-import {
-  getIntegrationFromDatasourceId,
-  getSourceIntegrationObject,
-} from "back-end/src/services/datasource";
-import {
-  getQueriesByIds,
-  markPendingQueriesAsFailed,
-} from "back-end/src/models/QueryModel";
-import { cancelExternalJobsForQueries } from "back-end/src/services/queryCancellation";
+import { getSourceIntegrationObject } from "back-end/src/services/datasource";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
 import { SavedGroupWarehouseImportQueryRunner } from "back-end/src/queryRunners/SavedGroupWarehouseImportQueryRunner";
 import {
-  getRemoteSavedGroup,
   deleteStagedFile,
+  getRemoteSavedGroup,
   getRemoteSavedGroupForUpload,
   newStagingKey,
 } from "back-end/src/services/remoteSavedGroups";
@@ -76,7 +68,7 @@ export async function startWarehouseImport(
   // shortcut: counted before the insert, so two requests at once can both
   // pass; fine for a fairness limit.
   if (
-    (await expireDeadImportsAndCount(context)) >=
+    (await failDeadImportsAndCount(context)) >=
     MAX_RUNNING_WAREHOUSE_IMPORTS_PER_ORG
   ) {
     logImportRefused(context, group.id, datasource.type);
@@ -87,7 +79,7 @@ export async function startWarehouseImport(
 
   // Fixed now, so the import keeps the dates it was requested for.
   const dateRange = calculateProductAnalyticsDateRange(source.dateRange);
-  // The count above has just expired the organization's dead imports, so a
+  // The count above has just failed the organization's dead imports, so a
   // running import found now is a live one.
   const record = await imports.createIfNoneRunning({
     savedGroupId: group.id,
@@ -102,7 +94,6 @@ export async function startWarehouseImport(
     fileName: `${savedPopulation.name}.csv`,
     queries: [],
     runStarted: null,
-    publishStarted: null,
     status: "running",
     heartbeat: new Date(),
     error: null,
@@ -144,10 +135,10 @@ export async function runWarehouseImport(
   if (!record) return;
   // Waited in the queue past its limit, e.g. while no job process ran, or a
   // job that runs again finds the run its process started has died.
-  if (await expireIfDead(systemContext, record.id)) return;
+  if (await failImportIfDead(systemContext, record.id)) return;
   // Only a queued import is claimed, in one write, so of two jobs for this
   // import only one runs it. From here a process that dies leaves a running
-  // import, which expires in minutes, not a queued one, which takes an hour.
+  // import, which counts as dead in minutes, not a queued one, which takes an hour.
   const claimed =
     await systemContext.models.savedGroupWarehouseImports.claimQueued(
       record.id,
@@ -275,15 +266,15 @@ async function loadImportInputs(
 
 /**
  * Fails the organization's running imports whose process died, and counts
- * the rest. Nothing else expires an import nobody polls, so without this dead
+ * the rest. Nothing else fails a dead import nobody polls, so without this dead
  * imports would hold the org's slots for good. Exported for tests.
  */
-export async function expireDeadImportsAndCount(
+export async function failDeadImportsAndCount(
   context: ReqContext,
 ): Promise<number> {
   let live = 0;
   for (const running of await context.models.savedGroupWarehouseImports.getAllRunning()) {
-    if (!(await expireIfDead(context, running.id))) live++;
+    if (!(await failImportIfDead(context, running.id))) live++;
   }
   return live;
 }
@@ -316,62 +307,25 @@ export async function getWarehouseImport(
   }
   await getImportPopulation(context, found.source.populationId);
   if (found.status !== "running") return found;
-  return (await expireIfDead(context, found.id)) ?? found;
+  return (await failImportIfDead(context, found.id)) ?? found;
 }
 
 /**
- * Fails a running import whose process died or that ran too long, cleans up
- * after it, and returns it, or null if it's alive or already over.
+ * Fails a running import whose process died, and cleans up after it. For
+ * anyone but its runner. Returns the failed import, or null if it's alive or
+ * had ended.
  */
-async function expireIfDead(
+async function failImportIfDead(
   context: ReqContext,
   importId: string,
 ): Promise<SavedGroupWarehouseImportInterface | null> {
-  const expired =
-    await context.models.savedGroupWarehouseImports.expireIfStale(importId);
-  if (!expired) return null;
-  logImportEnded(context, expired, "expired");
-  await cancelUnfinishedQueries(context, expired);
-  await deleteStagedFile(expired.stagingKey);
-  await logIfVersionPublishedUnrecorded(context, expired);
-  return expired;
-}
-
-/**
- * Cancels an expired import's warehouse query, which would otherwise run on
- * after its slot is freed. A failure is only logged: the import has ended.
- */
-async function cancelUnfinishedQueries(
-  context: ReqContext,
-  warehouseImport: SavedGroupWarehouseImportInterface,
-): Promise<void> {
-  const ids = warehouseImport.queries
-    .filter((q) => q.status === "running" || q.status === "queued")
-    .map((q) => q.query);
-  if (!ids.length) return;
-  try {
-    // Failed first, so a live runner can't start a new warehouse job meanwhile.
-    await markPendingQueriesAsFailed(
-      context,
-      ids,
-      warehouseImport.error ??
-        "The warehouse import stopped before it finished.",
-    );
-    const [query] = await getQueriesByIds(context, ids, false);
-    if (!query) return;
-    const integration = await getIntegrationFromDatasourceId(
-      context,
-      query.datasource,
-    );
-    await cancelExternalJobsForQueries(context, integration, ids, {
-      modelId: warehouseImport.id,
-    });
-  } catch (e) {
-    context.logger.error(
-      e,
-      "Failed to cancel an expired warehouse import's warehouse query",
-    );
-  }
+  const failed =
+    await context.models.savedGroupWarehouseImports.failIfDead(importId);
+  if (!failed) return null;
+  logImportEnded(context, failed, "expired");
+  await deleteStagedFile(failed.stagingKey);
+  await logIfVersionPublishedUnrecorded(context, failed);
+  return failed;
 }
 
 /**

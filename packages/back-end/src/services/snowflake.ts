@@ -12,6 +12,7 @@ import {
   ExternalIdCallback,
   QueryResponse,
   QueryResponseColumnData,
+  QueryRowStream,
 } from "shared/types/integrations";
 import { SnowflakeConnectionParams } from "shared/types/integrations/snowflake";
 import { FactTableColumnType } from "shared/types/fact-table";
@@ -355,9 +356,9 @@ const STREAM_CHUNK_ROWS = 1000;
 export async function* streamSnowflakeQuery(
   conn: SnowflakeConnectionParams,
   sql: string,
+  setExternalId: ExternalIdCallback | undefined,
   queryMetadata: QueryMetadata,
-  setExternalId?: ExternalIdCallback,
-): AsyncGenerator<Record<string, unknown>[], QueryStatistics | undefined> {
+): QueryRowStream {
   const connection = buildSnowflakeConnection(conn, queryMetadata);
   try {
     const queryId = await submitSnowflakeQuery(connection, sql, setExternalId);
