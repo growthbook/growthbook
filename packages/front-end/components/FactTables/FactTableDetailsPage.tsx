@@ -34,10 +34,12 @@ import { OfficialBadge } from "@/components/Metrics/MetricName";
 import { usesEventName } from "@/components/Metrics/MetricForm";
 import { DocLink } from "@/components/DocLink";
 import OpenInExplorerButton from "@/enterprise/components/ProductAnalytics/OpenInExplorerButton";
+import EditSqlButton from "@/components/SchemaBrowser/EditSqlButton";
 import FactTableDetailsModal from "./FactTableDetailsModal";
 import FactTableColumnsTab from "./FactTableColumnsTab";
 import FactTableFiltersTab from "./FactTableFiltersTab";
 import FactTableMetricsTab from "./FactTableMetricsTab";
+import { RecommendedFactMetricsCallout } from "./RecommendedFactMetricsModal";
 import AggregatedFactTablesCard from "./AggregatedFactTablesCard";
 import FactTableEventsTab from "./FactTableEventsTab";
 import FactTableSampleRows from "./FactTableSampleRows";
@@ -138,7 +140,7 @@ export default function FactTableDetailsPage({
     "filters",
     "metrics",
   ];
-  // The legacy page has its own Virtual Columns tab; here they're on Columns
+  // Old #virtual-columns links land on Columns, which lists virtual columns
   const linkedTab = hash === "virtual-columns" ? "columns" : hash;
   const tab = linkedTab && tabs.includes(linkedTab) ? linkedTab : tabs[0];
   const dialect = datasource ? getDataSourceSqlDialect(datasource.type) : null;
@@ -251,14 +253,7 @@ export default function FactTableDetailsPage({
           caret="start"
           action={
             canEdit ? (
-              <Button
-                variant="outline"
-                size="sm"
-                style={{ whiteSpace: "nowrap" }}
-                onClick={actions.openEditSql}
-              >
-                Edit SQL
-              </Button>
+              <EditSqlButton size="sm" onClick={actions.openEditSql} />
             ) : undefined
           }
         >
@@ -381,6 +376,12 @@ export default function FactTableDetailsPage({
           </TabsContent>
 
           <TabsContent value="metrics">
+            {!metricsEvent && (
+              <RecommendedFactMetricsCallout
+                factTable={factTable}
+                metrics={page.metrics}
+              />
+            )}
             {metricsEvent ? (
               <Flex align="center" gap="3" mb="3">
                 <Text color="text-mid">

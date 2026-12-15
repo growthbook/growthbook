@@ -255,11 +255,13 @@ export function archiveFootprintForControl({
 
 /** Ramp actions reach patched environments and the target rule's current scope. */
 export function rampActionFootprint({
+  featureId,
   rampActions,
   liveRules,
   environmentIds,
   schedules,
 }: {
+  featureId: string;
   rampActions?: RevisionRampAction[];
   liveRules: FeatureRule[];
   environmentIds: string[];
@@ -275,7 +277,7 @@ export function rampActionFootprint({
       // each target it removes serves.
       const schedule = schedules?.find((s) => s.id === action.rampScheduleId);
       const detached = schedule
-        ? rampTargetsDetachedBy(schedule.targets, action.ruleId)
+        ? rampTargetsDetachedBy(schedule.targets, featureId, action.ruleId)
         : [];
       const targets = detached.length
         ? detached.flatMap((t) =>

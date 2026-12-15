@@ -7,29 +7,28 @@ import {
 } from "back-end/src/services/owner";
 import {
   findDimensionById,
-  hasDimensionDatasourceAccess,
+  hasDimensionReadAccess,
   updateDimension as updateDimensionModel,
   toDimensionApiInterface,
 } from "back-end/src/models/DimensionModel";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
-import { validateDimensionBeforeSave } from "back-end/src/services/dimensions";
+import {
+  assertDimensionWriteAllowed,
+  validateDimensionBeforeSave,
+} from "back-end/src/services/dimensions";
 import { NotFoundError } from "back-end/src/util/errors";
 
 export const updateDimension = createApiRequestHandler(
   updateDimensionValidator,
 )(async (req) => {
-  if (!req.context.permissions.canUpdateDimension()) {
-    req.context.permissions.throwPermissionError();
-  }
-
   const organization = req.organization.id;
   const dimension = await findDimensionById(req.params.id, organization);
 
-  if (
-    !dimension ||
-    !(await hasDimensionDatasourceAccess(req.context, dimension))
-  ) {
+  if (!dimension || !(await hasDimensionReadAccess(req.context, dimension))) {
     throw new NotFoundError("Could not find dimension with that id");
+  }
+  if (!req.context.permissions.canUpdateDimension(dimension, {})) {
+    req.context.permissions.throwPermissionError();
   }
   const datasourceDoc = await getDataSourceById(
     req.context,
@@ -63,9 +62,16 @@ export const updateDimension = createApiRequestHandler(
     dimension,
   );
 
+  const updatedDimension = { ...dimension, ...updates };
+  await assertDimensionWriteAllowed(
+    req.context,
+    datasourceDoc,
+    updatedDimension,
+    dimension,
+  );
+
   await updateDimensionModel(req.context, dimension, updates);
 
-  const updatedDimension = { ...dimension, ...updates };
   return {
     dimension: await resolveOwnerEmail(
       toDimensionApiInterface(updatedDimension),

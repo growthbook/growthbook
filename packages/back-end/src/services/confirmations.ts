@@ -16,7 +16,8 @@ import type {
   ConfirmationLink,
 } from "shared/validators";
 import type { HttpVerb } from "shared/api-spec";
-import type { RevisionTargetType } from "shared/enterprise";
+import { isArmedToPublish } from "shared/enterprise";
+import type { ArmableRevision, RevisionTargetType } from "shared/enterprise";
 import type { FeatureInterface } from "shared/types/feature";
 import type { FeatureRevisionInterface } from "shared/types/feature-revision";
 import {
@@ -595,18 +596,12 @@ async function describeRouteWrite(
 
 // Whether a draft is armed to publish later unattended, and what landing it does.
 type DraftState = { armed: boolean; lands: ConfirmAction[] } | null;
-type ArmableRevision = {
-  autoPublishOnApproval?: boolean;
-  scheduledPublishAt?: Date | null;
-};
-const isArmed = (revision: ArmableRevision) =>
-  !!revision.autoPublishOnApproval || !!revision.scheduledPublishAt;
 const patchDraftState = (
   model: PatchRevisionModelName,
   revision: (ArmableRevision & { target: { proposedChanges: unknown } }) | null,
 ): DraftState =>
   revision && {
-    armed: isArmed(revision),
+    armed: isArmedToPublish(revision),
     lands: landingActions(
       model,
       proposedArchivedValue(revision.target.proposedChanges) === true,
@@ -737,7 +732,7 @@ const featureLanding = (revision: FeatureRevisionInterface) =>
     rampPlanActions(revision),
   );
 const featureDraftState = (revision: FeatureRevisionInterface): DraftState => ({
-  armed: isArmed(revision),
+  armed: isArmedToPublish(revision),
   lands: featureLanding(revision),
 });
 // With REST bypassing reviews org-wide, any key's publish or archive of something

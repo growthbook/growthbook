@@ -1,9 +1,9 @@
-import React, { useState, useMemo, useRef, useEffect } from "react";
+import React, { useState, useMemo } from "react";
 import { Flex, ScrollArea } from "@radix-ui/themes";
 import { PiMagnifyingGlass, PiX } from "react-icons/pi";
 import { formatShortAgo } from "shared/dates";
 import Text from "@/ui/Text";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import type { ConversationSummary } from "@/enterprise/hooks/useAIChat";
 import aiChatPrimitives from "./AIChatPrimitives.module.scss";
 
@@ -88,13 +88,6 @@ export default function ChatSearchModal({
   onClose,
 }: ChatSearchModalProps) {
   const [query, setQuery] = useState("");
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    const timer = setTimeout(() => inputRef.current?.focus(), 60);
-    return () => clearTimeout(timer);
-  }, []);
-
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return [];
@@ -108,16 +101,15 @@ export default function ChatSearchModal({
   const hasQuery = query.trim().length > 0;
 
   return (
-    <Modal
+    <ModalStandard
       trackingEventModalType=""
       header="Search chats"
       close={onClose}
+      closeCta="Close"
       open={true}
-      increasedElevation={true}
       size="md"
-      autoCloseOnSubmit={false}
     >
-      <Flex direction="column" gap="3" px="4" pb="3">
+      <Flex direction="column" gap="3">
         <Flex
           align="center"
           gap="2"
@@ -130,7 +122,6 @@ export default function ChatSearchModal({
         >
           <PiMagnifyingGlass size={16} color="var(--gray-a9)" />
           <input
-            ref={inputRef}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -148,6 +139,7 @@ export default function ChatSearchModal({
           {hasQuery && (
             <button
               type="button"
+              aria-label="Clear search"
               onClick={() => setQuery("")}
               style={{
                 background: "none",
@@ -216,6 +208,6 @@ export default function ChatSearchModal({
           )}
         </ScrollArea>
       </Flex>
-    </Modal>
+    </ModalStandard>
   );
 }

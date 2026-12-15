@@ -9,9 +9,9 @@ import {
   getLatestSuccessfulSnapshot,
 } from "back-end/src/models/ExperimentSnapshotModel";
 import {
-  createExperimentSnapshot,
-  createExperimentSnapshotFromPlan,
-  planExperimentSnapshot,
+  startExperimentResultsUpdate,
+  startPlannedExperimentResultsUpdate,
+  planExperimentResultsUpdate,
 } from "back-end/src/services/experiments";
 import {
   ExperimentIncrementalPipelineRequiresFullRefreshError,
@@ -27,6 +27,13 @@ jest.mock("back-end/src/models/DataSourceModel", () => ({
 
 jest.mock("back-end/src/models/DimensionModel", () => ({
   findDimensionById: jest.fn(),
+  canReadDimension: (
+    ...[, dimension, readableDatasourceIds]: [
+      unknown,
+      { datasource: string },
+      Set<string>,
+    ]
+  ) => readableDatasourceIds.has(dimension.datasource),
 }));
 
 jest.mock("back-end/src/models/ExperimentModel", () => ({
@@ -41,9 +48,9 @@ jest.mock("back-end/src/models/ExperimentSnapshotModel", () => ({
 }));
 
 jest.mock("back-end/src/services/experiments", () => ({
-  createExperimentSnapshot: jest.fn(),
-  createExperimentSnapshotFromPlan: jest.fn(),
-  planExperimentSnapshot: jest.fn(),
+  startExperimentResultsUpdate: jest.fn(),
+  startPlannedExperimentResultsUpdate: jest.fn(),
+  planExperimentResultsUpdate: jest.fn(),
 }));
 
 describe("snapshots API", () => {
@@ -170,6 +177,7 @@ describe("snapshots API", () => {
       org,
       permissions: {
         canCreateExperimentSnapshot: () => true,
+        canReadMultiProjectResource: () => true,
         canReadSingleProjectResource: () => true,
       },
     });
@@ -186,7 +194,7 @@ describe("snapshots API", () => {
 
     getExperimentById.mockReturnValueOnce(experiment);
     getDataSourceById.mockReturnValueOnce(datasource);
-    createExperimentSnapshot
+    startExperimentResultsUpdate
       .mockRejectedValueOnce(new MetricsAlreadyUpToDateError("snp_base"))
       .mockResolvedValueOnce({
         snapshot,
@@ -206,7 +214,7 @@ describe("snapshots API", () => {
         updateScope: "all_metrics",
       },
     });
-    expect(createExperimentSnapshot).toHaveBeenLastCalledWith({
+    expect(startExperimentResultsUpdate).toHaveBeenLastCalledWith({
       context: expect.objectContaining({ org }),
       experiment,
       datasource,
@@ -222,6 +230,7 @@ describe("snapshots API", () => {
       org,
       permissions: {
         canCreateExperimentSnapshot: () => true,
+        canReadMultiProjectResource: () => true,
         canReadSingleProjectResource: () => true,
       },
     });
@@ -238,7 +247,7 @@ describe("snapshots API", () => {
 
     getExperimentById.mockReturnValueOnce(experiment);
     getDataSourceById.mockReturnValueOnce(datasource);
-    createExperimentSnapshot.mockResolvedValueOnce({
+    startExperimentResultsUpdate.mockResolvedValueOnce({
       snapshot,
       queryRunner: {},
     });
@@ -260,7 +269,7 @@ describe("snapshots API", () => {
         updateScope: "all_metrics",
       },
     });
-    expect(createExperimentSnapshot).toHaveBeenCalledWith({
+    expect(startExperimentResultsUpdate).toHaveBeenCalledWith({
       context: expect.objectContaining({ org }),
       experiment,
       datasource,
@@ -276,6 +285,7 @@ describe("snapshots API", () => {
       org,
       permissions: {
         canCreateExperimentSnapshot: () => true,
+        canReadMultiProjectResource: () => true,
         canReadSingleProjectResource: () => true,
       },
     });
@@ -303,7 +313,7 @@ describe("snapshots API", () => {
       message: "Dimension dim_missing not found",
     });
     expect(findDimensionById).toHaveBeenCalledWith("dim_missing", org.id);
-    expect(createExperimentSnapshot).not.toHaveBeenCalled();
+    expect(startExperimentResultsUpdate).not.toHaveBeenCalled();
   });
 
   it("rejects pre:activation when the experiment has no activation metric", async () => {
@@ -311,6 +321,7 @@ describe("snapshots API", () => {
       org,
       permissions: {
         canCreateExperimentSnapshot: () => true,
+        canReadMultiProjectResource: () => true,
         canReadSingleProjectResource: () => true,
       },
     });
@@ -337,7 +348,7 @@ describe("snapshots API", () => {
         'Cannot use "pre:activation" because this experiment has no activation metric configured.',
     });
     expect(findDimensionById).not.toHaveBeenCalled();
-    expect(createExperimentSnapshot).not.toHaveBeenCalled();
+    expect(startExperimentResultsUpdate).not.toHaveBeenCalled();
   });
 
   it("rejects an unsupported pre: dimension", async () => {
@@ -345,6 +356,7 @@ describe("snapshots API", () => {
       org,
       permissions: {
         canCreateExperimentSnapshot: () => true,
+        canReadMultiProjectResource: () => true,
         canReadSingleProjectResource: () => true,
       },
     });
@@ -369,7 +381,7 @@ describe("snapshots API", () => {
       message:
         'Unknown dimension "pre:bogus". Supported built-in dimensions are "pre:date" and "pre:activation"',
     });
-    expect(createExperimentSnapshot).not.toHaveBeenCalled();
+    expect(startExperimentResultsUpdate).not.toHaveBeenCalled();
   });
 
   it("rejects an exp: dimension that is not on the exposure query", async () => {
@@ -377,6 +389,7 @@ describe("snapshots API", () => {
       org,
       permissions: {
         canCreateExperimentSnapshot: () => true,
+        canReadMultiProjectResource: () => true,
         canReadSingleProjectResource: () => true,
       },
     });
@@ -410,7 +423,7 @@ describe("snapshots API", () => {
       message:
         'Experiment dimension "browser" is not available on the experiment\'s exposure query.',
     });
-    expect(createExperimentSnapshot).not.toHaveBeenCalled();
+    expect(startExperimentResultsUpdate).not.toHaveBeenCalled();
   });
 
   it("accepts an exp: dimension that is on the exposure query", async () => {
@@ -418,6 +431,7 @@ describe("snapshots API", () => {
       org,
       permissions: {
         canCreateExperimentSnapshot: () => true,
+        canReadMultiProjectResource: () => true,
         canReadSingleProjectResource: () => true,
       },
     });
@@ -440,11 +454,11 @@ describe("snapshots API", () => {
 
     getExperimentById.mockReturnValueOnce(experiment);
     getDataSourceById.mockReturnValueOnce(datasource);
-    planExperimentSnapshot.mockResolvedValueOnce({
+    planExperimentResultsUpdate.mockResolvedValueOnce({
       runnerKind: "incremental-exploratory",
     });
     getLatestSuccessfulSnapshot.mockResolvedValueOnce(null);
-    createExperimentSnapshotFromPlan.mockResolvedValueOnce({
+    startPlannedExperimentResultsUpdate.mockResolvedValueOnce({
       snapshot,
       queryRunner: {},
     });
@@ -456,10 +470,10 @@ describe("snapshots API", () => {
 
     expect(response.status).toBe(200);
     expect(findDimensionById).not.toHaveBeenCalled();
-    expect(planExperimentSnapshot).toHaveBeenCalledWith(
+    expect(planExperimentResultsUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ dimension: "exp:country" }),
     );
-    expect(createExperimentSnapshotFromPlan).toHaveBeenCalledTimes(1);
+    expect(startPlannedExperimentResultsUpdate).toHaveBeenCalledTimes(1);
   });
 
   describe("cutoff: and combo: dimensions", () => {
@@ -468,6 +482,7 @@ describe("snapshots API", () => {
         org,
         permissions: {
           canCreateExperimentSnapshot: () => true,
+          canReadMultiProjectResource: () => true,
           canReadSingleProjectResource: () => true,
         },
       });
@@ -506,11 +521,11 @@ describe("snapshots API", () => {
     const mockHappyPath = (
       snapshot: ReturnType<typeof snapshotFactory.build>,
     ) => {
-      planExperimentSnapshot.mockResolvedValueOnce({
+      planExperimentResultsUpdate.mockResolvedValueOnce({
         runnerKind: "incremental-exploratory",
       });
       getLatestSuccessfulSnapshot.mockResolvedValueOnce(null);
-      createExperimentSnapshotFromPlan.mockResolvedValueOnce({
+      startPlannedExperimentResultsUpdate.mockResolvedValueOnce({
         snapshot,
         queryRunner: {},
       });
@@ -529,7 +544,7 @@ describe("snapshots API", () => {
 
       expect(response.status).toBe(400);
       expect(response.body.message).toContain("Invalid cutoff datetime");
-      expect(createExperimentSnapshotFromPlan).not.toHaveBeenCalled();
+      expect(startPlannedExperimentResultsUpdate).not.toHaveBeenCalled();
     });
 
     it("rejects a cutoff outside the phase window", async () => {
@@ -547,7 +562,7 @@ describe("snapshots API", () => {
       expect(response.body.message).toContain(
         "must fall within the experiment phase",
       );
-      expect(createExperimentSnapshotFromPlan).not.toHaveBeenCalled();
+      expect(startPlannedExperimentResultsUpdate).not.toHaveBeenCalled();
     });
 
     it("accepts a cutoff within the phase window", async () => {
@@ -563,7 +578,7 @@ describe("snapshots API", () => {
       );
 
       expect(response.status).toBe(200);
-      expect(planExperimentSnapshot).toHaveBeenCalledWith(
+      expect(planExperimentResultsUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
           dimension: "cutoff:2024-01-15T00:12:00.000Z",
         }),
@@ -586,7 +601,7 @@ describe("snapshots API", () => {
         message:
           'Experiment dimension "browser" is not available on the experiment\'s exposure query.',
       });
-      expect(createExperimentSnapshotFromPlan).not.toHaveBeenCalled();
+      expect(startPlannedExperimentResultsUpdate).not.toHaveBeenCalled();
     });
 
     it("rejects a combo with a missing unit dimension", async () => {
@@ -605,7 +620,7 @@ describe("snapshots API", () => {
       expect(response.body).toEqual({
         message: "Dimension dim_missing not found",
       });
-      expect(createExperimentSnapshotFromPlan).not.toHaveBeenCalled();
+      expect(startPlannedExperimentResultsUpdate).not.toHaveBeenCalled();
     });
 
     it("rejects a combo with a unit dimension from another datasource", async () => {
@@ -626,9 +641,9 @@ describe("snapshots API", () => {
       expect(response.status).toBe(400);
       expect(response.body).toEqual({
         message:
-          "Dimension dim_other belongs to a different data source than this experiment.",
+          "Dimension dim_other belongs to a different Data Source than this experiment.",
       });
-      expect(createExperimentSnapshotFromPlan).not.toHaveBeenCalled();
+      expect(startPlannedExperimentResultsUpdate).not.toHaveBeenCalled();
     });
 
     it("rejects malformed combos", async () => {
@@ -646,7 +661,7 @@ describe("snapshots API", () => {
         const response = await postDimension(snapshot.experiment, dimension);
         expect(response.status).toBe(400);
       }
-      expect(createExperimentSnapshotFromPlan).not.toHaveBeenCalled();
+      expect(startPlannedExperimentResultsUpdate).not.toHaveBeenCalled();
     });
 
     it("accepts a valid combo of an experiment and a unit dimension", async () => {
@@ -667,7 +682,7 @@ describe("snapshots API", () => {
 
       expect(response.status).toBe(200);
       expect(findDimensionById).toHaveBeenCalledWith("dim_abc", org.id);
-      expect(planExperimentSnapshot).toHaveBeenCalledWith(
+      expect(planExperimentResultsUpdate).toHaveBeenCalledWith(
         expect.objectContaining({ dimension: "combo:exp:country::dim_abc" }),
       );
     });
@@ -678,6 +693,7 @@ describe("snapshots API", () => {
       org,
       permissions: {
         canCreateExperimentSnapshot: () => true,
+        canReadMultiProjectResource: () => true,
         canReadSingleProjectResource: () => true,
       },
     });
@@ -701,7 +717,7 @@ describe("snapshots API", () => {
 
     expect(response.status).toBe(400);
     expect(response.body).toEqual({ message: "Phase 5 not found" });
-    expect(createExperimentSnapshot).not.toHaveBeenCalled();
+    expect(startExperimentResultsUpdate).not.toHaveBeenCalled();
   });
 
   it("auto-promotes a non-forced request when a full refresh is required", async () => {
@@ -709,6 +725,7 @@ describe("snapshots API", () => {
       org,
       permissions: {
         canCreateExperimentSnapshot: () => true,
+        canReadMultiProjectResource: () => true,
         canReadSingleProjectResource: () => true,
       },
     });
@@ -726,7 +743,7 @@ describe("snapshots API", () => {
 
     getExperimentById.mockReturnValueOnce(experiment);
     getDataSourceById.mockReturnValueOnce({ id: "ds_123" });
-    createExperimentSnapshot
+    startExperimentResultsUpdate
       .mockRejectedValueOnce(new MetricsAlreadyUpToDateError("snp_base"))
       .mockRejectedValueOnce(
         new ExperimentIncrementalPipelineRequiresFullRefreshError(
@@ -740,8 +757,8 @@ describe("snapshots API", () => {
       .set("Authorization", "Bearer foo");
 
     expect(response.status).toBe(200);
-    expect(createExperimentSnapshot).toHaveBeenCalledTimes(3);
-    expect(createExperimentSnapshot).toHaveBeenLastCalledWith(
+    expect(startExperimentResultsUpdate).toHaveBeenCalledTimes(3);
+    expect(startExperimentResultsUpdate).toHaveBeenLastCalledWith(
       expect.objectContaining({ useCache: false }),
     );
   });
@@ -775,6 +792,7 @@ describe("snapshots API", () => {
         org,
         permissions: {
           canCreateExperimentSnapshot: () => true,
+          canReadMultiProjectResource: () => true,
           canReadSingleProjectResource: () => true,
         },
       });
@@ -791,7 +809,7 @@ describe("snapshots API", () => {
 
       getExperimentById.mockReturnValueOnce(experiment);
       getDataSourceById.mockReturnValueOnce(incrementalDatasource);
-      planExperimentSnapshot.mockRejectedValueOnce(
+      planExperimentResultsUpdate.mockRejectedValueOnce(
         new ExperimentIncrementalPipelineRequiresFullRefreshError(
           dimensionFullRefreshMessage,
         ),
@@ -813,11 +831,11 @@ describe("snapshots API", () => {
       });
       // The request path forces the full-refresh contract regardless of the
       // triggeredBy the caller sent, so a "schedule" caller cannot opt out.
-      expect(planExperimentSnapshot).toHaveBeenCalledWith(
+      expect(planExperimentResultsUpdate).toHaveBeenCalledWith(
         expect.objectContaining({ throwIfRequiresFullRefresh: true }),
       );
-      expect(createExperimentSnapshotFromPlan).not.toHaveBeenCalled();
-      expect(createExperimentSnapshot).not.toHaveBeenCalled();
+      expect(startPlannedExperimentResultsUpdate).not.toHaveBeenCalled();
+      expect(startExperimentResultsUpdate).not.toHaveBeenCalled();
     },
   );
 
@@ -831,6 +849,7 @@ describe("snapshots API", () => {
         org,
         permissions: {
           canCreateExperimentSnapshot: () => true,
+          canReadMultiProjectResource: () => true,
           canReadSingleProjectResource: () => true,
         },
       });
@@ -847,12 +866,14 @@ describe("snapshots API", () => {
       getDataSourceById.mockReturnValueOnce(incrementalDatasource);
       const analysisSettings = { differenceType: "relative" as const };
       const overallResultsAsOf = new Date("2026-08-03T20:11:46.755Z");
-      planExperimentSnapshot.mockResolvedValueOnce({
+      planExperimentResultsUpdate.mockResolvedValueOnce({
         runnerKind: "incremental-exploratory",
-        snapshot: {
-          sourceSnapshotId: "snp_src",
-          sourceSnapshotDateCreated: overallResultsAsOf,
-          analyses: [{ settings: analysisSettings }],
+        main: {
+          snapshot: {
+            sourceSnapshotId: "snp_src",
+            sourceSnapshotDateCreated: overallResultsAsOf,
+            analyses: [{ settings: analysisSettings }],
+          },
         },
       });
       getLatestSuccessfulSnapshot.mockResolvedValueOnce({
@@ -872,7 +893,7 @@ describe("snapshots API", () => {
         code: "dimension_already_up_to_date",
         details: { overallResultsAsOf: overallResultsAsOf.toISOString() },
       });
-      expect(planExperimentSnapshot).toHaveBeenCalledWith(
+      expect(planExperimentResultsUpdate).toHaveBeenCalledWith(
         expect.objectContaining({ triggeredBy }),
       );
       expect(getLatestSuccessfulSnapshot).toHaveBeenCalledTimes(1);
@@ -882,7 +903,7 @@ describe("snapshots API", () => {
         phase: 0,
         dimension: "exp:country",
       });
-      expect(createExperimentSnapshotFromPlan).not.toHaveBeenCalled();
+      expect(startPlannedExperimentResultsUpdate).not.toHaveBeenCalled();
     },
   );
 
@@ -891,6 +912,7 @@ describe("snapshots API", () => {
       org,
       permissions: {
         canCreateExperimentSnapshot: () => true,
+        canReadMultiProjectResource: () => true,
         canReadSingleProjectResource: () => true,
       },
     });
@@ -920,7 +942,7 @@ describe("snapshots API", () => {
       { experiment: snapshot.experiment, phase: 0, dimension: "exp:country" },
     );
     // Not planned, so it is never refused as already up to date instead
-    expect(planExperimentSnapshot).not.toHaveBeenCalled();
+    expect(planExperimentResultsUpdate).not.toHaveBeenCalled();
   });
 
   it("recomputes a dimension from the same Overall Results when its analysis settings changed", async () => {
@@ -928,6 +950,7 @@ describe("snapshots API", () => {
       org,
       permissions: {
         canCreateExperimentSnapshot: () => true,
+        canReadMultiProjectResource: () => true,
         canReadSingleProjectResource: () => true,
       },
     });
@@ -942,18 +965,20 @@ describe("snapshots API", () => {
 
     getExperimentById.mockReturnValueOnce(experiment);
     getDataSourceById.mockReturnValueOnce(incrementalDatasource);
-    planExperimentSnapshot.mockResolvedValueOnce({
+    planExperimentResultsUpdate.mockResolvedValueOnce({
       runnerKind: "incremental-exploratory",
-      snapshot: {
-        sourceSnapshotId: "snp_src",
-        analyses: [
-          {
-            settings: {
-              differenceType: "relative",
-              pValueThreshold: 0.05,
+      main: {
+        snapshot: {
+          sourceSnapshotId: "snp_src",
+          analyses: [
+            {
+              settings: {
+                differenceType: "relative",
+                pValueThreshold: 0.05,
+              },
             },
-          },
-        ],
+          ],
+        },
       },
     });
     getLatestSuccessfulSnapshot.mockResolvedValueOnce({
@@ -969,7 +994,7 @@ describe("snapshots API", () => {
         },
       ],
     });
-    createExperimentSnapshotFromPlan.mockResolvedValueOnce({
+    startPlannedExperimentResultsUpdate.mockResolvedValueOnce({
       snapshot,
       queryRunner: {},
     });
@@ -980,7 +1005,7 @@ describe("snapshots API", () => {
       .send({ dimension: "exp:country" });
 
     expect(response.status).toBe(200);
-    expect(createExperimentSnapshotFromPlan).toHaveBeenCalledTimes(1);
+    expect(startPlannedExperimentResultsUpdate).toHaveBeenCalledTimes(1);
   });
 
   it("runs the dimension snapshot when the plan reads a different Overall Results run than the last breakdown did", async () => {
@@ -988,6 +1013,7 @@ describe("snapshots API", () => {
       org,
       permissions: {
         canCreateExperimentSnapshot: () => true,
+        canReadMultiProjectResource: () => true,
         canReadSingleProjectResource: () => true,
       },
     });
@@ -1002,15 +1028,15 @@ describe("snapshots API", () => {
 
     getExperimentById.mockReturnValueOnce(experiment);
     getDataSourceById.mockReturnValueOnce(incrementalDatasource);
-    planExperimentSnapshot.mockResolvedValueOnce({
+    planExperimentResultsUpdate.mockResolvedValueOnce({
       runnerKind: "incremental-exploratory",
-      snapshot: { sourceSnapshotId: "snp_src_new" },
+      main: { snapshot: { sourceSnapshotId: "snp_src_new" } },
     });
     getLatestSuccessfulSnapshot.mockResolvedValueOnce({
       id: "snp_dim",
       sourceSnapshotId: "snp_src_old",
     });
-    createExperimentSnapshotFromPlan.mockResolvedValueOnce({
+    startPlannedExperimentResultsUpdate.mockResolvedValueOnce({
       snapshot,
       queryRunner: {},
     });
@@ -1021,7 +1047,7 @@ describe("snapshots API", () => {
       .send({ dimension: "exp:country" });
 
     expect(response.status).toBe(200);
-    expect(createExperimentSnapshotFromPlan).toHaveBeenCalledTimes(1);
+    expect(startPlannedExperimentResultsUpdate).toHaveBeenCalledTimes(1);
   });
 
   it("runs the dimension snapshot when the plan is not incremental, even if a prior breakdown recorded a source", async () => {
@@ -1029,6 +1055,7 @@ describe("snapshots API", () => {
       org,
       permissions: {
         canCreateExperimentSnapshot: () => true,
+        canReadMultiProjectResource: () => true,
         canReadSingleProjectResource: () => true,
       },
     });
@@ -1043,15 +1070,15 @@ describe("snapshots API", () => {
 
     getExperimentById.mockReturnValueOnce(experiment);
     getDataSourceById.mockReturnValueOnce(incrementalDatasource);
-    planExperimentSnapshot.mockResolvedValueOnce({
+    planExperimentResultsUpdate.mockResolvedValueOnce({
       runnerKind: "results",
-      snapshot: {},
+      main: { snapshot: {} },
     });
     getLatestSuccessfulSnapshot.mockResolvedValueOnce({
       id: "snp_dim",
       sourceSnapshotId: "snp_src",
     });
-    createExperimentSnapshotFromPlan.mockResolvedValueOnce({
+    startPlannedExperimentResultsUpdate.mockResolvedValueOnce({
       snapshot,
       queryRunner: {},
     });
@@ -1062,7 +1089,7 @@ describe("snapshots API", () => {
       .send({ dimension: "exp:country" });
 
     expect(response.status).toBe(200);
-    expect(createExperimentSnapshotFromPlan).toHaveBeenCalledTimes(1);
+    expect(startPlannedExperimentResultsUpdate).toHaveBeenCalledTimes(1);
   });
 
   it("post fails without datasource permission", async () => {
@@ -1092,7 +1119,7 @@ describe("snapshots API", () => {
 
     expect(response.status).toBe(400);
     expect(response.body).toEqual({ message: "permission error" });
-    expect(createExperimentSnapshot).not.toHaveBeenCalled();
+    expect(startExperimentResultsUpdate).not.toHaveBeenCalled();
   });
 
   describe("updateScope", () => {
@@ -1102,6 +1129,7 @@ describe("snapshots API", () => {
         org: { ...org, settings: orgSettings },
         permissions: {
           canCreateExperimentSnapshot: () => true,
+          canReadMultiProjectResource: () => true,
           canReadSingleProjectResource: () => true,
         },
       });
@@ -1140,7 +1168,7 @@ describe("snapshots API", () => {
 
     it('computes only the new metrics for "new_metrics" and says so', async () => {
       const { snapshot, experiment, datasource } = setup();
-      createExperimentSnapshot.mockResolvedValueOnce({
+      startExperimentResultsUpdate.mockResolvedValueOnce({
         snapshot,
         queryRunner: {},
       });
@@ -1158,8 +1186,8 @@ describe("snapshots API", () => {
           updateScope: "new_metrics",
         },
       });
-      expect(createExperimentSnapshot).toHaveBeenCalledTimes(1);
-      expect(createExperimentSnapshot).toHaveBeenCalledWith({
+      expect(startExperimentResultsUpdate).toHaveBeenCalledTimes(1);
+      expect(startExperimentResultsUpdate).toHaveBeenCalledWith({
         context: expect.objectContaining({ org: { ...org, settings: {} } }),
         experiment,
         datasource,
@@ -1182,7 +1210,7 @@ describe("snapshots API", () => {
 
     it('returns 409 settings_changed for "new_metrics" when a copied metric was edited', async () => {
       const { experiment } = setup();
-      createExperimentSnapshot.mockRejectedValueOnce(copiedMetricEdited());
+      startExperimentResultsUpdate.mockRejectedValueOnce(copiedMetricEdited());
 
       const response = await post(experiment.id, {
         updateScope: "new_metrics",
@@ -1193,12 +1221,12 @@ describe("snapshots API", () => {
         code: "new_metrics_update_unavailable",
         details: { reason: "settings_changed" },
       });
-      expect(createExperimentSnapshot).toHaveBeenCalledTimes(1);
+      expect(startExperimentResultsUpdate).toHaveBeenCalledTimes(1);
     });
 
     it('runs a normal update for "auto" when a copied metric was edited', async () => {
       const { snapshot, experiment, datasource } = setup();
-      createExperimentSnapshot
+      startExperimentResultsUpdate
         .mockRejectedValueOnce(copiedMetricEdited())
         .mockResolvedValueOnce({
           snapshot: { ...snapshot, updateScope: undefined },
@@ -1209,8 +1237,8 @@ describe("snapshots API", () => {
 
       expect(response.status).toBe(200);
       expect(response.body.snapshot.updateScope).toBe("all_metrics");
-      expect(createExperimentSnapshot).toHaveBeenCalledTimes(2);
-      expect(createExperimentSnapshot).toHaveBeenLastCalledWith({
+      expect(startExperimentResultsUpdate).toHaveBeenCalledTimes(2);
+      expect(startExperimentResultsUpdate).toHaveBeenLastCalledWith({
         context: expect.objectContaining({ org: expect.anything() }),
         experiment,
         datasource,
@@ -1228,7 +1256,7 @@ describe("snapshots API", () => {
       findLatestSuccessfulSnapshotEndDate.mockResolvedValueOnce(
         new Date(Date.now() - 3 * 3_600_000),
       );
-      createExperimentSnapshot.mockResolvedValueOnce({
+      startExperimentResultsUpdate.mockResolvedValueOnce({
         snapshot: { ...snapshot, updateScope: undefined },
         queryRunner: {},
       });
@@ -1248,8 +1276,8 @@ describe("snapshots API", () => {
         expect.anything(),
         { experiment: experiment.id, phase: 1 },
       );
-      expect(createExperimentSnapshot).toHaveBeenCalledTimes(1);
-      expect(createExperimentSnapshot).toHaveBeenCalledWith({
+      expect(startExperimentResultsUpdate).toHaveBeenCalledTimes(1);
+      expect(startExperimentResultsUpdate).toHaveBeenCalledWith({
         context: expect.objectContaining({ org: expect.anything() }),
         experiment,
         datasource,

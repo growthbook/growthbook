@@ -1,6 +1,8 @@
 import { BigQueryTimestamp } from "@google-cloud/bigquery";
 import { ExperimentMetricInterface } from "shared/experiments";
+import type { z } from "zod";
 import type {
+  autoMetricToCreateValidator,
   ContextualBanditExposureAttribution,
   InterleavingAnalysis,
   InterleavingVariationRole,
@@ -760,14 +762,7 @@ export interface TrackedEventData {
   lastTrackedAt: Date;
 }
 
-export type AutoMetricToCreate = {
-  name: string;
-  sql: string;
-  type: MetricType;
-  shouldCreate: boolean;
-  alreadyExists: boolean;
-  userIdTypes: string[];
-};
+export type AutoMetricToCreate = z.infer<typeof autoMetricToCreateValidator>;
 
 export interface AutoMetricTrackedEvent extends TrackedEventData {
   metricsToCreate: AutoMetricToCreate[];

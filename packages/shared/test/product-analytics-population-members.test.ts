@@ -20,6 +20,7 @@ describe("generatePopulationMembersSQL", () => {
   function members(
     population: ResolvedExplorationPopulation,
     dateRange = SEPT_1_TO_3_DATES,
+    limit = 1000,
   ): string[] {
     const db = openEventsDb();
     try {
@@ -28,6 +29,7 @@ describe("generatePopulationMembersSQL", () => {
         new Map([[table.id, table]]),
         dialect,
         dateRange,
+        limit,
       );
       return db
         .prepare(sql)
@@ -62,6 +64,10 @@ describe("generatePopulationMembersSQL", () => {
         endDate: new Date("2026-09-03T23:59:59Z"),
       }),
     ).toEqual(["Erin", "Gina"]);
+  });
+
+  it("returns at most `limit` members", () => {
+    expect(members(mobileUsers(), SEPT_1_TO_3_DATES, 2)).toHaveLength(2);
   });
 
   it("agrees with the explorer's overall Population count, less the NULL id", () => {

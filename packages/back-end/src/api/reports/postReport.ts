@@ -4,6 +4,7 @@ import {
 } from "shared/validators";
 import { pick, omit } from "lodash";
 import { getAllVariations } from "shared/experiments";
+import { getExperimentExposureQueryId } from "shared/util";
 import { ExperimentReportAnalysisSettings } from "shared/types/report";
 import { getValidDate } from "shared/dates";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
@@ -12,6 +13,7 @@ import { getMetricMap } from "back-end/src/models/MetricModel";
 import { getFactTableMap } from "back-end/src/models/FactTableModel";
 import { createReport, updateReport } from "back-end/src/models/ReportModel";
 import { createReportSnapshot } from "back-end/src/services/reports";
+import { validateReportDimension } from "back-end/src/services/snapshotDimension";
 import {
   resolveOwnerEmail,
   resolveOwnerToUserId,
@@ -87,7 +89,10 @@ export const postReport = createApiRequestHandler(postReportValidator)(async (
   // Legacy experiments store no identifier; keep the one the snapshot ran on.
   if (
     !analysisSettings.exposureQueryIdentifierType &&
-    latestSnapshot.settings.exposureQueryId === analysisSettings.exposureQueryId
+    getExperimentExposureQueryId({
+      exposureQueryId: latestSnapshot.settings.exposureQueryId,
+      userIdType: experiment.userIdType,
+    }) === getExperimentExposureQueryId(experiment)
   ) {
     analysisSettings.exposureQueryIdentifierType =
       latestSnapshot.settings.exposureQueryIdentifierType;
@@ -110,6 +115,7 @@ export const postReport = createApiRequestHandler(postReportValidator)(async (
   }
   if (dimension) {
     analysisSettings.dimension = dimension;
+    await validateReportDimension(req.context, analysisSettings, null);
   }
   if (dateStarted) {
     analysisSettings.dateStarted = getValidDate(dateStarted);

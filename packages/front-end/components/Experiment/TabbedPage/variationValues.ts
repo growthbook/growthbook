@@ -74,11 +74,13 @@ export function repairVariationValues(
   variations: LabeledVariation[],
   valueFor: (variationId: string) => string | undefined,
   label: (v: LabeledVariation) => string = variationLabel,
+  // For sparse patches, the default value they're merged onto.
+  sparseBase?: string | null,
 ) {
   const repaired: Record<string, string> = {};
   const checked = variations.map((v) => {
     const value = valueFor(v.id) ?? "";
-    const stored = validateFeatureValue(feature, value, label(v));
+    const stored = validateFeatureValue(feature, value, label(v), sparseBase);
     if (stored !== value) repaired[v.id] = stored;
     return { variationId: v.id, value: stored };
   });

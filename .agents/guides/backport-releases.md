@@ -1,8 +1,7 @@
 # Backport (patch) releases
 
 Read this before preparing a patch release such as 5.2.1, or before changing
-`.github/workflows/backport.yml`, `.github/scripts/backport.sh` or
-`.github/scripts/backport-candidates.sh`.
+`.github/scripts/backport.sh` or `.github/scripts/backport-candidates.sh`.
 
 ## How it works
 
@@ -22,8 +21,8 @@ Read this before preparing a patch release such as 5.2.1, or before changing
 
 ## Which workflows run for a release branch
 
-Only the Backport workflow is tied to `main`. The workflows that publish a release are
-triggered by the tag and run from the tagged commit, whichever branch it is on.
+The workflows that publish a release are triggered by the tag and run from the tagged commit,
+whichever branch it is on.
 
 | Event                    | Workflow                   | What it does                                                                    |
 | ------------------------ | -------------------------- | ------------------------------------------------------------------------------- |
@@ -66,21 +65,14 @@ instead: `git fetch origin <branch>`, then
 
 ### 2. Pick the commits
 
-**From GitHub Actions.** Run the Backport workflow from `main` with `line` (`5.2`) and
-`commits` (PR numbers or `main` commit SHAs, in any order). It picks them in `main`'s order
-onto a new `backport/<line>-<run id>` branch, opens a PR into `release/<line>`, and creates or
-adds to the draft release for the next patch version. GitHub doesn't start CI on a PR opened
-by Actions: close and reopen the PR to run it.
-
-**Locally, when a pick conflicts.** A conflict the script can't resolve fails the Actions run
-before it pushes anything. Run the same script from a clean working tree instead. It needs
-`gh`, `jq` and `pnpm`.
+Run the script from a clean working tree. It needs `gh`, `jq` and `pnpm`.
 
 ```bash
 git fetch origin
 bash .github/scripts/backport.sh 5.2 backport/5.2-<date> origin/main <PR numbers or SHAs>
 ```
 
+- The commits can be given in any order: they are picked in `main`'s order.
 - A new branch starts from `release/<line>`, which the script creates from the line's newest
   tag if it doesn't exist. A branch that already exists on origin is added to.
 - On a conflict it stops and prints the two commands to use next. Resolve the files,
@@ -94,19 +86,16 @@ bash .github/scripts/backport.sh 5.2 backport/5.2-<date> origin/main <PR numbers
   "Regenerate the OpenAPI spec" commit. That installs dependencies and builds the shared
   packages, so it takes a few minutes, and locally it leaves the release branch's
   `node_modules` behind: run `pnpm install` when you switch back.
-- When it finishes, `git push origin release/<line> <branch>`, then run the Backport workflow
-  with `branch` set to that branch instead of `commits`. It skips the cherry-picks and opens
-  the PR and the draft release.
+- When it finishes, `git push origin release/<line> <branch>` and open a PR from the branch
+  into `release/<line>`, titled `Backport X.Y.Z release`. List the picks in its description.
+  Under "Self-hosted build impact", copy the notes from each picked PR that changed build
+  files: the release notes take that section from this PR (step 6).
 
-**Adding picks to a backport branch that is already open.** Run the Backport workflow with both
-`commits` and `branch`. It skips commits the branch already has, appends the rest after its
-picks, and pushes without force. It adds them under the open PR's "Features and Changes",
-rebuilds its "Self-hosted build impact" section, and adds them to the draft release (or creates
-the draft with every pick if there isn't one). Close and reopen the PR to run CI. A pick older
-on `main` than the branch's last pick is appended anyway, with a warning. On a conflict, run
-`backport.sh` locally with the existing branch name, push the branch, and run the workflow with
-only `branch`: it adds the new picks to the draft release and the impact section, but list them
-in the PR description by hand.
+**Adding picks to a backport branch that is already open.** Run the script again with the same
+branch name and the new commits. It skips commits the branch already has and appends the rest
+after its picks. A pick older on `main` than the branch's last pick is appended anyway, with a
+warning. Push the branch without force, and add the new picks to the PR's description and its
+"Self-hosted build impact" section.
 
 ### 3. Land the picks on the release branch
 
@@ -184,8 +173,7 @@ Publishing a GitHub release creates the tag at the head of `release/<line>` at t
 publish only after the picks and the `Release X.Y.Z` commit are on the branch.
 
 1. Check the head is the bump: `git log -1 --format='%h %s' origin/release/<line>`.
-2. If the Backport workflow didn't leave a draft release (the PR was opened by hand), create
-   one, with the picks as its notes:
+2. If there is no draft release for `vX.Y.Z` yet, create one, with the picks as its notes:
 
    ```bash
    git log --reverse --grep='^(cherry picked from' --format='- %s' \
@@ -194,9 +182,7 @@ publish only after the picks and the `Release X.Y.Z` commit are on the branch.
      --title vX.Y.Z --notes-file notes.md
    ```
 
-   Put `## Security Patch Release` at the top of the notes when a pick is a security fix. The
-   workflow's `security` input does this for its own drafts, and is on by default: turn it
-   off when no pick is a security fix.
+   Put `## Security Patch Release` at the top of the notes when a pick is a security fix.
 
 3. Publish the draft. Tick "Set as the latest release" when the patch is on the newest
    release line, and leave it off when patching an older line.

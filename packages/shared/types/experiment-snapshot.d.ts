@@ -2,6 +2,7 @@ import { MidExperimentPowerCalculationResult } from "shared/enterprise";
 import {
   BanditResult,
   ContextualBanditExposureAttribution,
+  ExposureDimensionsForSnapshot,
 } from "shared/validators";
 import { CovariateImbalanceResult } from "shared/health";
 import {
@@ -53,6 +54,14 @@ export interface SnapshotMetric {
     dist: string;
     mean?: number;
     stddev?: number;
+  };
+  /**
+   * Sampling moments of the effect, on the analysis's difference type, before
+   * any Bayesian prior or sequential adjustment.
+   */
+  effectMoments?: {
+    pointEstimate: number;
+    standardError: number;
   };
   buckets?: {
     x: number;
@@ -199,9 +208,23 @@ export interface SnapshotBanditSettings {
 }
 
 export interface ExperimentSnapshotSettings {
+  // Contains the dimensions to compute results for. For an "overall result"
+  // this should just contain the post-stratification dimensions from the
+  // exposure query; for exploratory snapshots, it will contain the desired
+  // dimension.
   dimensions: DimensionForSnapshot[];
-  /** Always-computed unit dimensions gathered in 1 pass and split into per-dimension analyses. */
+
+  // Only used for ephemeral pipeline mode where we inline do additional
+  // queries for "unit" aka "standalone" dimensions and each of these
+  // gets their own query
   precomputedUnitDimensionIds?: string[];
+
+  // The assignment-query dimensions this snapshot's queries read, decided
+  // when the update is planned. A snapshot without the field (a report, a
+  // queued breakdown, or one stored before the field existed) reads none
+  // and runs no health query.
+  exposureDimensions?: ExposureDimensionsForSnapshot;
+
   metricSettings: MetricForSnapshot[];
   goalMetrics: string[];
   secondaryMetrics: string[];

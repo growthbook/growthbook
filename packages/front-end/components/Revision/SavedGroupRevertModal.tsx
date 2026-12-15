@@ -1,6 +1,7 @@
 import { Revision, applyTopLevelPatchOps } from "shared/enterprise";
 import { SavedGroupInterface } from "shared/types/saved-group";
 import { ApiSavedGroupUpload } from "shared/validators";
+import { getUsedUploadVersions } from "shared/util";
 import useApi from "@/hooks/useApi";
 import SavedGroupDraftSelectorForChanges from "@/components/SavedGroups/SavedGroupDraftSelectorForChanges";
 import { RevisionDiffConfig } from "./useRevisionDiff";
@@ -16,6 +17,7 @@ const REVERTABLE_FIELDS = [
   "description",
   "projects",
   "currentUploadVersion",
+  "environmentOverrides",
 ] as const satisfies readonly (keyof SavedGroupInterface)[];
 
 export interface Props {
@@ -47,44 +49,44 @@ export default function SavedGroupRevertModal({ savedGroup, ...rest }: Props) {
           r.target.snapshot,
           r.target.proposedChanges,
         );
-        return "currentUploadVersion" in state &&
-          state.currentUploadVersion !== undefined
-          ? [state.currentUploadVersion]
-          : [];
+        return getUsedUploadVersions(state as Partial<SavedGroupInterface>);
       }),
     ),
   ];
+  // The API returns at most 100 requested versions. The server checks the
+  // rest on restore.
+  const checkedVersions = targetVersions.slice(0, 100);
   // Deleted uploads aren't returned
-  const { data: uploadsData } = useApi<{
-    uploads: ApiSavedGroupUpload[];
-    total: number;
-  }>(
-    `/saved-groups/${savedGroup.id}/uploads?limit=100&versions=${targetVersions.join(",")}`,
-    { shouldRun: () => targetVersions.length > 0 },
+  const { data: uploadsData } = useApi<{ uploads: ApiSavedGroupUpload[] }>(
+    `/saved-groups/${savedGroup.id}/uploads?versions=${checkedVersions.join(",")}`,
+    { shouldRun: () => checkedVersions.length > 0 },
   );
 
   // A remote group can only use a valid upload that still exists
   const getTargetProblem = (target: SavedGroupInterface) => {
-    const version = target.currentUploadVersion;
-    if (version === undefined || !uploadsData) return null;
-    const { uploads, total } = uploadsData;
-    const upload = uploads.find((u) => u.version === version);
-    if (!upload) {
-      // Past the first page of results, the server checks it on restore
-      if (total > uploads.length) return null;
-      return `This revision uses upload version ${version}, which has been deleted, so it can't be restored.`;
+    if (!uploadsData) return null;
+    for (const version of getUsedUploadVersions(target)) {
+      if (!checkedVersions.includes(version)) continue;
+      const upload = uploadsData.uploads.find((u) => u.version === version);
+      if (!upload) {
+        return `This revision uses upload version ${version}, which has been deleted, so it can't be restored.`;
+      }
+      if (upload.status.type !== "valid") {
+        return `This revision uses upload version ${version}, which isn't valid, so it can't be restored.`;
+      }
     }
-    return upload.status.type === "valid"
-      ? null
-      : `This revision uses upload version ${version}, which isn't valid, so it can't be restored.`;
+    return null;
   };
 
-  // A version can't be cleared, so reverting keeps the current one
+  // Neither field can be cleared, so reverting keeps the current values
   const getTargetWarning = (target: SavedGroupInterface) =>
     target.currentUploadVersion === undefined &&
     savedGroup.currentUploadVersion !== undefined
       ? `This revision is from before the group used an upload. Reverting keeps upload version ${savedGroup.currentUploadVersion}.`
-      : null;
+      : target.environmentOverrides === undefined &&
+          Object.keys(savedGroup.environmentOverrides ?? {}).length
+        ? "This revision is from before environment overrides existed. Reverting keeps each environment's current upload."
+        : null;
 
   return (
     <RevertModal<SavedGroupInterface>

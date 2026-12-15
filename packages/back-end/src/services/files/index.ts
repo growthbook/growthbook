@@ -109,6 +109,25 @@ export function readFileStream(
   );
 }
 
+/**
+ * Stores a file from chunks as they arrive, without holding it all in memory.
+ * If `chunks` throws, no file is stored.
+ */
+export async function writeFileStream(
+  filePath: string,
+  contentType: string,
+  chunks: AsyncIterable<Uint8Array>,
+  destination: UploadDestination = "private",
+): Promise<void> {
+  assertSafeKey(filePath);
+  await getFileStorage().writeStream(
+    filePath,
+    contentType,
+    chunks,
+    getDestinationConfig(destination),
+  );
+}
+
 /** Reads bytes `start` to `end` (inclusive) of a stored file. */
 export async function readFileRange(
   filePath: string,

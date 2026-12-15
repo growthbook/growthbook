@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   postSavedGroupBodyValidator,
   paginationQueryFields,
+  postSavedGroupWarehouseImportBodyValidator,
   postSavedGroupUploadBodyValidator,
   putSavedGroupBodyValidator,
 } from "shared/validators";
@@ -112,6 +113,10 @@ router.get(
         versions: z
           .string()
           .regex(/^\d+(,\d+)*$/)
+          // All of them are returned, so the list has the usual page cap
+          .refine((v) => v.split(",").length <= 100, {
+            message: "Too many versions. Request 100 or fewer.",
+          })
           .optional(),
       })
       .strict(),
@@ -164,6 +169,23 @@ router.post(
     body: postSavedGroupUploadBodyValidator,
   }),
   savedGroupController.postSavedGroupUpload,
+);
+
+router.post(
+  "/:id/warehouse-imports",
+  validateRequestMiddleware({
+    params: z.object({ id: z.string() }).strict(),
+    body: postSavedGroupWarehouseImportBodyValidator,
+  }),
+  savedGroupController.postSavedGroupWarehouseImport,
+);
+
+router.get(
+  "/:id/warehouse-imports/:importId",
+  validateRequestMiddleware({
+    params: z.object({ id: z.string(), importId: z.string() }).strict(),
+  }),
+  savedGroupController.getSavedGroupWarehouseImport,
 );
 
 router.delete(

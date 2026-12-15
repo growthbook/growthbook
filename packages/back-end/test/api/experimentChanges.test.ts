@@ -286,6 +286,15 @@ describe("applyExperimentChanges", () => {
     ).rejects.toThrow("Start this experiment instead");
   });
 
+  it("never takes the public share uid from the caller", async () => {
+    await seed({ withDraft: false });
+    const plan = await planExperimentUpdate(context, await storedExperiment(), {
+      uid: "caller-supplied-uid",
+      shareLevel: "public",
+    });
+    expect(plan.changes).toEqual({ shareLevel: "public" });
+  });
+
   it("writes the flag draft and then the experiment", async () => {
     await seed({ withDraft: true });
     const result = await run({

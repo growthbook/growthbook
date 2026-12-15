@@ -7,6 +7,7 @@ import {
   computeBigNumberTrend,
   createComparisonAlignmentResolver,
   dividesByPopulationCount,
+  getValueName,
   hasNoValueWhenEmpty,
 } from "shared/enterprise";
 import type { ComparisonAlignmentStrategy, ValueAxis } from "shared/enterprise";
@@ -15,14 +16,21 @@ import type {
   ExplorationConfig,
   ProductAnalyticsExploration,
   ProductAnalyticsResultRow,
+  ShowAs,
 } from "shared/validators";
+import { datasetHasValues, isBigNumberTiles } from "shared/validators";
 import {
   formatDateByGranularity,
   getExplorationRenderOpts,
   getEffectiveMetricValue,
+  round1,
   type RenderOpts,
   type ResolvedGranularity,
 } from "@/enterprise/components/ProductAnalytics/util";
+import type {
+  ExplorerValueFormat,
+  ExplorerValueFormats,
+} from "@/enterprise/components/ProductAnalytics/valueFormat";
 
 type BigNumberComparisonTrend = {
   currentValue: number;
@@ -261,6 +269,20 @@ export function getProductAnalyticsTooltipRowOrder(
     return "seriesReversed";
   }
   return "value";
+}
+
+/** Each series' dataset value index, by series index; null when it has none. */
+export function getSeriesValueIndexes(
+  seriesConfigs: unknown[],
+): (number | null)[] {
+  return seriesConfigs.map((config) =>
+    config &&
+    typeof config === "object" &&
+    "valueIndex" in config &&
+    typeof config.valueIndex === "number"
+      ? config.valueIndex
+      : null,
+  );
 }
 
 /** Each series' value axis, indexed like the chart's series list. */
@@ -836,10 +858,11 @@ function eChartsDataItemAt(
   return point.fraction ? { value, fraction: point.fraction } : { value };
 }
 
-/** Each series config carries its `valueAxis`, for `assignSecondaryValueAxis`. */
+/** Each series config carries its `valueAxis`, for `assignSecondaryValueAxis`,
+ * and its `valueIndex`, for `getSeriesValueIndexes`. */
 type ExplorerChartCompareSeriesMeta = Pick<
   ExplorerSeriesMeta,
-  "metricId" | "name" | "valueAxis"
+  "metricId" | "name" | "valueAxis" | "valueIndex"
 >;
 
 /**
@@ -909,7 +932,7 @@ export function buildExplorerCompareSparseFlatBarSeries(args: {
 
   for (let ki = 0; ki < K; ki++) {
     const sk = sourceSeriesKeys[ki]!;
-    const { name, valueAxis } = sourceSeriesMeta[sk];
+    const { name, valueAxis, valueIndex } = sourceSeriesMeta[sk];
     const currName = formatComparisonMetricLabel(
       name,
       comparisonPeriodLabels.currentLabel,
@@ -940,6 +963,7 @@ export function buildExplorerCompareSparseFlatBarSeries(args: {
     series.push({
       name: currName,
       valueAxis,
+      valueIndex,
       type: "bar" as const,
       data: currData,
       color: seriesColor(ki),
@@ -957,6 +981,7 @@ export function buildExplorerCompareSparseFlatBarSeries(args: {
     series.push({
       name: prevName,
       valueAxis,
+      valueIndex,
       type: "bar" as const,
       data: prevData,
       color: comparisonSeriesColor(ki),
@@ -1037,7 +1062,7 @@ export function buildExplorerChartComparisonSeriesList(params: {
 
   return sourceSeriesKeys
     .map((seriesKey, idx) => {
-      const { name, valueAxis } = sourceSeriesMeta[seriesKey];
+      const { name, valueAxis, valueIndex } = sourceSeriesMeta[seriesKey];
       const seriesDataMap = sourceDataMap[seriesKey];
       const displayName = comparisonPeriodLabels
         ? formatComparisonMetricLabel(
@@ -1060,6 +1085,7 @@ export function buildExplorerChartComparisonSeriesList(params: {
         return {
           name: displayName,
           valueAxis,
+          valueIndex,
           data,
           color,
           ...joinGaps,
@@ -1089,6 +1115,7 @@ export function buildExplorerChartComparisonSeriesList(params: {
           return {
             name: displayName,
             valueAxis,
+            valueIndex,
             data,
             type: "bar" as const,
           };
@@ -1101,6 +1128,7 @@ export function buildExplorerChartComparisonSeriesList(params: {
           return {
             name: displayName,
             valueAxis,
+            valueIndex,
             data,
             color,
             type: "bar" as const,
@@ -1143,6 +1171,7 @@ export function buildExplorerChartComparisonSeriesList(params: {
         return {
           name: displayName,
           valueAxis,
+          valueIndex,
           data,
           color,
           type: "bar" as const,
@@ -1159,6 +1188,7 @@ export function buildExplorerChartComparisonSeriesList(params: {
           return {
             name: displayName,
             valueAxis,
+            valueIndex,
             data,
             color,
             ...joinGaps,
@@ -1184,6 +1214,7 @@ export function buildExplorerChartComparisonSeriesList(params: {
         const lineConfig = {
           name: displayName,
           valueAxis,
+          valueIndex,
           data,
           color,
           ...joinGaps,
@@ -1243,6 +1274,27 @@ export function computeBigNumberComparisonTrendForMetricIndex(
         previousValue: trend.previousValue,
         pctChange: trend.pctChangeFraction,
       }
+    : null;
+}
+
+/**
+ * A value's aggregate (first-row) value in the comparison period, or null when
+ * it has none. Unlike the Big Numbers trend, a previous value of 0 comes
+ * through, since a change in percentage points is defined from 0.
+ */
+export function getComparisonPeriodValue(
+  comparisonExploration: ProductAnalyticsExploration | null,
+  renderOpts: RenderOpts,
+  metricIndex: number,
+): number | null {
+  const row = comparisonExploration?.result?.rows?.[0];
+  const cell = row?.values?.[metricIndex];
+  return cell
+    ? getEffectiveMetricValue(
+        cell,
+        renderOpts.values[metricIndex],
+        row.populationCount,
+      )
     : null;
 }
 
@@ -1357,8 +1409,9 @@ function populationFractionHtml({
 }
 
 function buildGroupedCompareTooltipRows(
-  formatNumber: (value: number) => string,
+  formatSeriesValue: (value: number, seriesIndex: number | undefined) => string,
   items: Array<{
+    seriesIndex?: number;
     marker: string;
     seriesName: string;
     value: number | [number, number];
@@ -1382,7 +1435,9 @@ function buildGroupedCompareTooltipRows(
     const numValue = Array.isArray(item.value) ? item.value[1] : item.value;
     if (numValue === null || numValue === undefined) return "No data";
     const formatted =
-      typeof numValue === "number" ? formatNumber(numValue) : String(numValue);
+      typeof numValue === "number"
+        ? formatSeriesValue(numValue, item.seriesIndex)
+        : String(numValue);
     const fraction = item.data?.fraction;
     return fraction ? populationFractionHtml(fraction) + formatted : formatted;
   };
@@ -1483,6 +1538,11 @@ type BuildExplorerChartTooltipFormatterArgs = {
   rowOrder: ProductAnalyticsTooltipRowOrder;
   /** Each series' value axis (see `getSeriesValueAxes`); defaults to primary. */
   seriesValueAxes?: ValueAxis[];
+  /**
+   * Each series' value formatter by `seriesIndex` (see `getSeriesValueIndexes`);
+   * defaults to `formatNumber`.
+   */
+  seriesValueFormatters?: ((value: number) => string)[];
 };
 
 export function buildExplorerChartTooltipFormatter({
@@ -1499,9 +1559,21 @@ export function buildExplorerChartTooltipFormatter({
   comparisonAlignment,
   rowOrder,
   seriesValueAxes = [],
+  seriesValueFormatters = [],
 }: BuildExplorerChartTooltipFormatterArgs):
   | ((params: unknown) => string)
   | undefined {
+  const formatSeriesValue = (
+    value: number,
+    seriesIndex: number | undefined,
+  ): string => {
+    const format =
+      seriesIndex !== undefined
+        ? seriesValueFormatters[seriesIndex]
+        : undefined;
+    return (format ?? formatNumber)(value);
+  };
+
   const useDateGranularityTooltip =
     Boolean(resolvedGranularity) && !compositeCategoryAxisTooltip;
 
@@ -1518,7 +1590,10 @@ export function buildExplorerChartTooltipFormatter({
   // by its fraction.
   const formatItemValueHtml = (item: Omit<TooltipAxisItem, "dataIndex">) => {
     const numValue = tooltipItemNumericValue(item);
-    const formatted = numValue !== null ? formatNumber(numValue) : "No data";
+    const formatted =
+      numValue !== null
+        ? formatSeriesValue(numValue, item.seriesIndex)
+        : "No data";
     const valueHtml = `<b>${formatted}</b>`;
     if (numValue === null) return valueHtml;
 
@@ -1613,7 +1688,7 @@ export function buildExplorerChartTooltipFormatter({
       const seriesRows =
         useGroupedCompareRows && comparisonPeriodLabels
           ? buildGroupedCompareTooltipRows(
-              formatNumber,
+              formatSeriesValue,
               items,
               comparisonPeriodLabels,
               isBar ? "bar" : "line",
@@ -1683,7 +1758,7 @@ export function buildExplorerChartTooltipFormatter({
           }
         }
         const seriesRows = buildGroupedCompareTooltipRows(
-          formatNumber,
+          formatSeriesValue,
           items,
           comparisonPeriodLabels,
           isExplorerBarChartType(chartType) ? "bar" : "line",
@@ -1707,4 +1782,145 @@ export function buildExplorerChartTooltipFormatter({
   }
 
   return undefined;
+}
+
+/**
+ * How a Big Numbers value reads as a percentage, if at all:
+ * - "fraction-percent": a percent-formatted ratio stored as 0-1
+ * - "population-percent": a % of Population value, already scaled to 0-100
+ * - "plain": anything else, including a proportion metric's total count
+ */
+export type BigNumberValueKind =
+  | "fraction-percent"
+  | "population-percent"
+  | "plain";
+
+export function getBigNumberValueKind(
+  format: ExplorerValueFormat,
+  showAs: ShowAs | null,
+): BigNumberValueKind {
+  if (format === "percent") return "fraction-percent";
+  if (showAs === "percent_of_population") return "population-percent";
+  return "plain";
+}
+
+/** What a Big Numbers tile's delta line shows. */
+export type BigNumberDelta =
+  | { state: "off" }
+  | { state: "unavailable" }
+  | { state: "flat"; text: string }
+  | {
+      state: "changed";
+      direction: "up" | "down";
+      tone: "good" | "bad";
+      text: string;
+    };
+
+/**
+ * The change from the previous period: percentage points for a percentage,
+ * a relative percent change otherwise. Rounded to 1 decimal.
+ */
+export function getBigNumberDelta({
+  compareEnabled,
+  current,
+  previous,
+  kind,
+  inverse,
+}: {
+  compareEnabled: boolean;
+  current: number | null;
+  previous: number | null;
+  kind: BigNumberValueKind;
+  inverse: boolean;
+}): BigNumberDelta {
+  if (!compareEnabled || current === null) return { state: "off" };
+  if (previous === null) return { state: "unavailable" };
+
+  let amount: number;
+  let unit: string;
+  if (kind === "plain") {
+    if (previous === 0) return { state: "unavailable" };
+    amount = round1(((current - previous) / Math.abs(previous)) * 100);
+    unit = "%";
+  } else {
+    const scale = kind === "fraction-percent" ? 100 : 1;
+    amount = round1((current - previous) * scale);
+    unit = " pts";
+  }
+
+  const text = `${Math.abs(amount).toFixed(1)}${unit}`;
+  if (amount === 0) return { state: "flat", text };
+  const up = amount > 0;
+  return {
+    state: "changed",
+    direction: up ? "up" : "down",
+    tone: up !== inverse ? "good" : "bad",
+    text,
+  };
+}
+
+/**
+ * The Big Numbers tiles for a result, or null when the chart isn't Tiles:
+ * each value's label, formatted value and change from the previous period.
+ */
+export function buildBigNumberTiles({
+  config,
+  cards,
+  renderOpts,
+  valueFormats,
+  formatValue,
+  compareEnabled,
+  comparisonExploration,
+  getFactMetricById,
+}: {
+  config: ExplorationConfig;
+  cards: { value: number | null; label: string }[] | null;
+  renderOpts: RenderOpts;
+  valueFormats: ExplorerValueFormats[];
+  formatValue: (value: number, format: ExplorerValueFormat) => string;
+  compareEnabled: boolean;
+  comparisonExploration: ProductAnalyticsExploration | null;
+  getFactMetricById: (id: string) => FactMetricInterface | null;
+}) {
+  if (!isBigNumberTiles(config) || !cards) return null;
+  const values = datasetHasValues(config.dataset) ? config.dataset.values : [];
+  // Tiles show bare names, keeping the show-as note only where two would
+  // otherwise read the same.
+  const bareNames = values.map((value, i) => getValueName(value, i));
+  return cards.map((card, metricIndex) => {
+    const bareName = bareNames[metricIndex];
+    const format = valueFormats[metricIndex]?.value ?? "";
+    const kind = getBigNumberValueKind(
+      format,
+      renderOpts.values[metricIndex]?.showAs ?? null,
+    );
+    const value = values[metricIndex];
+    const inverse =
+      value?.type === "metric"
+        ? (getFactMetricById(value.metricId)?.inverse ?? false)
+        : false;
+    return {
+      label:
+        bareName !== undefined &&
+        bareNames.indexOf(bareName) === bareNames.lastIndexOf(bareName)
+          ? bareName
+          : card.label,
+      value:
+        card.value === null
+          ? null
+          : formatValue(card.value, format) +
+            (kind === "population-percent" ? "%" : ""),
+      delta: getBigNumberDelta({
+        compareEnabled,
+        current: card.value,
+        previous: getComparisonPeriodValue(
+          comparisonExploration,
+          renderOpts,
+          metricIndex,
+        ),
+        kind,
+        inverse,
+      }),
+    };
+  });
 }

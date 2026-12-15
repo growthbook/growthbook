@@ -7,7 +7,9 @@ import {
 import { ReqContext } from "back-end/types/request";
 import {
   buildColumnInterface,
+  deleteFactFilter,
   mergeUpsertColumns,
+  updateFactFilter,
   updateFactTable,
 } from "../../src/models/FactTableModel";
 
@@ -326,5 +328,25 @@ describe("updateFactTable", () => {
       "Cannot update fact table managed by API if the request isn't from the API.",
     );
     expect(canUpdateFactTable).not.toHaveBeenCalled();
+  });
+});
+
+describe("fact filters under an externally managed fact table", () => {
+  const factTable = {
+    id: "ftb_123",
+    managedBy: "dbt",
+    filters: [{ id: "flt_1", name: "Filter", managedBy: "api" }],
+  } as unknown as FactTableInterface;
+  const context = {
+    auditUser: { type: "dashboard" },
+  } as unknown as ReqContext;
+
+  it("can't be edited or deleted outside the API", async () => {
+    await expect(
+      updateFactFilter(context, factTable, "flt_1", { name: "Changed" }),
+    ).rejects.toThrow("Cannot update fact filter managed by dbt");
+    await expect(deleteFactFilter(context, factTable, "flt_1")).rejects.toThrow(
+      "Cannot delete fact filter managed by dbt",
+    );
   });
 });

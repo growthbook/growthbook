@@ -158,7 +158,7 @@ function SqlExplorationModalContent({
       {/* The data source stays selectable here, as it is for every other
           exploration block type — a new block would otherwise be stuck on
           whichever source the default resolved to. */}
-      <ExplorerContent height="100%" hideSidebarHeaderActions />
+      <ExplorerContent height="100%" hideHeaderActions />
     </SqlExplorationEditorModal>
   );
 }

@@ -74,9 +74,10 @@ const FactTableSearchFilters: FC<
   const hasArchivedFactTables = factTables.some((t) => t.archived);
 
   return (
-    <Flex gap="5" align="center" wrap="wrap">
+    <Flex gapX="5" gapY="2" align="center" wrap="wrap">
       <FilterDropdown
         filter="datasource"
+        heading="Data Source"
         syntaxFilters={syntaxFilters}
         open={dropdownFilterOpen}
         setOpen={setDropdownFilterOpen}
@@ -132,7 +133,7 @@ const FactTableSearchFilters: FC<
 
       <DropdownMenu
         trigger={FilterHeading({
-          heading: "more",
+          heading: "More",
           open: dropdownFilterOpen === "more",
         })}
         open={dropdownFilterOpen === "more"}

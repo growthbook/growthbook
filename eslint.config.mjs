@@ -257,6 +257,7 @@ export default defineConfig([
                 "Dialog",
                 "DropdownMenu",
                 "Heading",
+                "HoverCard",
                 "Link",
                 "RadioCards",
                 "RadioGroup",
@@ -267,16 +268,16 @@ export default defineConfig([
                 "Text",
               ],
             },
-            {
-              name: "@/components/Modal",
-              message:
-                "Use the new Modal from @/ui/Modal instead of the legacy Modal component.",
-            },
           ],
 
           patterns: [
             {
               group: ["..*"],
+            },
+            {
+              group: ["@/ui/**/internal/*"],
+              message:
+                "Internal to the design system. Use the component in @/ui/ that wraps it, such as ModalStandard or ModalPaged.",
             },
             {
               group: ["*back-end*", "**/sdk-{js,react}*"],
@@ -365,7 +366,7 @@ export default defineConfig([
   {
     files: [
       "./packages/docs/pages/_app.tsx",
-      "./packages/front-end/components/Auth/InAppHelp.tsx",
+      "./packages/front-end/components/Auth/legacy/InAppHelp.tsx",
       "./packages/front-end/components/Dimensions/DimensionChooser.tsx",
       "./packages/front-end/components/Experiment/ImportExperimentModal.tsx",
       "./packages/front-end/components/Experiment/NewExperimentForm.tsx",

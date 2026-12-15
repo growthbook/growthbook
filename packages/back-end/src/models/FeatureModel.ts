@@ -104,6 +104,7 @@ import {
   normalizeRampActionsForceValues,
   remapTemplateActions,
   runLockedRampScheduleAction,
+  runPublishRampScheduleAction,
   startReadyScheduleNow,
   syncLinkedSafeRolloutForRampState,
 } from "back-end/src/services/rampSchedule";
@@ -149,6 +150,7 @@ import {
   getHoldoutAvailableForProject,
 } from "back-end/src/services/holdout-availability";
 import { applyPartialFeatureRuleUpdatesToRevision } from "back-end/src/util/featureRevision.util";
+import { getTemplateMonitoringConfigForRule } from "back-end/src/services/assignmentQuerySelection";
 import {
   BadRequestError,
   getErrorMessage,
@@ -2538,7 +2540,7 @@ export async function applyRevisionChanges(
 
 // Refuse to remove/change a feature's holdout while an experiment in the current
 // draft rules for this feature is linked to the holdout.
-export async function assertNoLinkedHoldoutExperiments(
+async function assertNoLinkedHoldoutExperiments(
   context: ReqContext | ApiReqContext,
   holdoutId: string,
   // The feature's post-publish rules (revision's merged rules)
@@ -3272,6 +3274,7 @@ export async function finalizeRampActionsAfterPublish(
   }
   const failedDetaches = await applyDetachRampActions(
     context,
+    featureAfter.id,
     publishRampDetaches(revision.rampActions, revertRampDetaches),
   );
   const remainingRamps = await cleanupOrphanedRampSchedules(
@@ -3533,6 +3536,11 @@ async function createRampSchedulesForRevision(
         continue;
       }
 
+      const [targetRule] = resolveRampTargets(
+        { ruleId: action.ruleId, environment: action.environment ?? null },
+        result.rules ?? feature.rules ?? [],
+      );
+
       const created = await context.models.rampSchedules.create({
         name: action.name ?? defaultName,
         entityType: "feature",
@@ -3561,7 +3569,13 @@ async function createRampSchedulesForRevision(
           : action.cutoffDate === null
             ? null
             : undefined,
-        monitoringConfig: action.monitoringConfig ?? template?.monitoringConfig,
+        monitoringConfig:
+          action.monitoringConfig ??
+          (await getTemplateMonitoringConfigForRule(
+            context,
+            template?.monitoringConfig,
+            { project: feature.project, rule: targetRule, startActions },
+          )),
         lockdownConfig: action.lockdownConfig ?? template?.lockdownConfig,
         // Per-launch decision — deliberately sourced only from the action, never
         // from the template (templates capture reusable shape, not start-gating).
@@ -3863,6 +3877,7 @@ async function createRampSchedulesForRevision(
  */
 async function applyDetachRampActions(
   context: ReqContext | ApiReqContext,
+  featureId: string,
   actions: RevisionRampDetachAction[],
 ): Promise<RevisionRampDetachAction[]> {
   const failed: RevisionRampDetachAction[] = [];
@@ -3870,18 +3885,26 @@ async function applyDetachRampActions(
     try {
       // Under the advance lock against a fresh read: a stale `targets` write
       // would drop a concurrent add-target, and a step must not fire mid-detach.
-      await runLockedRampScheduleAction(
+      await runPublishRampScheduleAction(
         context,
         action.rampScheduleId,
         async (existing) => {
           const detached = rampTargetsDetachedBy(
             existing.targets,
+            featureId,
             action.ruleId,
           );
+          // Matching nothing, only the flag's own schedule may be touched (e.g. an empty one cleaned up).
+          if (!detached.length && existing.entityId !== featureId) return;
           const remainingTargets = existing.targets.filter(
             (t) => !detached.includes(t),
           );
-          if (action.deleteScheduleWhenEmpty && remainingTargets.length === 0) {
+          // Only the flag's own schedule may be deleted; another anchor's keeps its plan.
+          if (
+            action.deleteScheduleWhenEmpty &&
+            remainingTargets.length === 0 &&
+            existing.entityId === featureId
+          ) {
             // Stop the linked SafeRollout before deletion so it doesn't continue
             // taking snapshots against a ramp that no longer exists.
             if (existing.safeRolloutId) {
@@ -3891,8 +3914,8 @@ async function applyDetachRampActions(
                 "stopped",
               );
             }
-            await context.models.rampSchedules.dangerousDeleteByIdBypassPermission(
-              existing.id,
+            await context.models.rampSchedules.dangerousDeleteBypassPermission(
+              existing,
             );
           } else {
             // Authorized by the landing gate (the detach's reach is in the
@@ -4127,26 +4150,23 @@ export async function prevalidatePublishRevision({
   // Re-validate config-backed values going live: save-time validation can be
   // stale (a config's schema/invariants may tighten between draft and publish),
   // and auto-publish paths don't pass through a REST handler's own net.
-  if (!skipValueSchemaNet && valueSchemaChanged) {
-    assertFeatureValuesValidForPublish(context, proposedFeature, {
-      defaultValue: proposedFeature.defaultValue,
-      rules: proposedFeature.rules,
-      holdout: proposedFeature.holdout,
-    });
+  const valuesChanged =
+    defaultToCheck !== undefined || rulesToCheck.length > 0 || !!holdoutToCheck;
+  // Every value is passed, and the ones this publish leaves alone are skipped:
+  // a new default value moves what unchanged sparse rules serve.
+  if (!skipValueSchemaNet && (valueSchemaChanged || valuesChanged)) {
+    assertFeatureValuesValidForPublish(
+      context,
+      proposedFeature,
+      {
+        defaultValue: proposedFeature.defaultValue,
+        rules: proposedFeature.rules,
+        holdout: proposedFeature.holdout,
+      },
+      valueSchemaChanged ? undefined : feature,
+    );
   }
-  if (defaultToCheck !== undefined || rulesToCheck.length || holdoutToCheck) {
-    if (!skipValueSchemaNet && !valueSchemaChanged) {
-      assertFeatureValuesValidForPublish(
-        context,
-        proposedFeature,
-        {
-          defaultValue: defaultToCheck,
-          rules: rulesToCheck,
-          holdout: holdoutToCheck,
-        },
-        feature,
-      );
-    }
+  if (valuesChanged) {
     await assertConfigBackedFeatureValuesValid(context, proposedFeature, {
       defaultValue: defaultToCheck,
       rules: rulesToCheck,

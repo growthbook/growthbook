@@ -94,6 +94,27 @@ export interface SqlStringRules {
   // `\'` escapes a quote inside an `E'...'` string even though `\` is literal
   // in a plain one (Postgres, Vertica).
   eStrings: boolean;
+  // What opens a line comment besides `--`: `#` (MySQL, BigQuery), `# ` and
+  // `#!` (ClickHouse) or `//` (Snowflake).
+  lineComments?: readonly string[];
+  // `--` opens a comment only before whitespace, so `1--1` is arithmetic (MySQL).
+  dashCommentNeedsSpace?: boolean;
+  // Quotes whose identifiers take backslash escapes like a string: `` ` `` and
+  // `"` (ClickHouse), `` ` `` (BigQuery).
+  escapedIdentifierQuotes?: readonly string[];
+  // `'''...'''` and `"""..."""` strings, which end only at the next three
+  // quotes. There a doubled quote escapes nothing: `''` is an empty string
+  // (BigQuery).
+  tripleQuotedStrings?: boolean;
+  // `r'...'` and `r"..."` strings, where `\` is a literal character and the
+  // next quote ends the string (Databricks). Not BigQuery's raw strings: a
+  // `\'` there doesn't end one.
+  rawStrings?: boolean;
+  // `$$...$$` strings, which take no escapes (Snowflake).
+  dollarQuotedStrings?: boolean;
+  // `"` quotes an identifier, not a string, so `\` inside it is a literal
+  // character even where it escapes in a string (Snowflake, Redshift).
+  doubleQuoteIdentifiers?: boolean;
 }
 
 export interface SqlDialect {
@@ -104,6 +125,14 @@ export interface SqlDialect {
   // Whether user-written SQL can use `E'...'` strings, which take backslash
   // escapes (Postgres, Vertica). Read when parsing user SQL.
   eStrings: boolean;
+  // How user-written SQL can write a line comment besides `--`, and whether
+  // `--` needs whitespace after it. Read when parsing user SQL.
+  lineComments?: readonly string[];
+  dashCommentNeedsSpace?: boolean;
+  escapedIdentifierQuotes?: readonly string[];
+  tripleQuotedStrings?: boolean;
+  rawStrings?: boolean;
+  dollarQuotedStrings?: boolean;
   unquotedIdentifierFold?: UnquotedIdentifierFold;
   escapeStringLiteral: (s: string) => string;
   stringMatch: StringMatchFn;

@@ -274,7 +274,7 @@ const tags: Record<OpenApiTag, { display: string; description: string }> = {
   meta: {
     display: "Meta",
     description:
-      "Server metadata, including the running build's version and commit for version-skew checks.",
+      "Server metadata, including the running build's version and commit for version-skew checks, plus search over the docs and this API reference.",
   },
 };
 
