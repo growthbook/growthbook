@@ -199,6 +199,7 @@ export default function ModalStories() {
   const [pattern, setPattern] = useState<
     | "standard-blocked"
     | "standard-takeover"
+    | "standard-fill-on-phone"
     | "standard-fit-height"
     | "standard-stays-open"
     | "paged"
@@ -333,6 +334,34 @@ export default function ModalStories() {
           </Flex>
         </ModalStandard>
       )}
+      {pattern === "standard-fill-on-phone" && (
+        <ModalStandard
+          open={true}
+          close={() => setPattern(null)}
+          header="Workspace"
+          size="max"
+          fillOnPhone
+          trackingEventModalType=""
+          flushBody
+        >
+          <Flex height="100%" direction={{ initial: "column", sm: "row" }}>
+            <Box
+              p="4"
+              width={{ sm: "240px" }}
+              style={{ borderRight: "1px solid var(--gray-a5)" }}
+            >
+              <Text>Side pane</Text>
+            </Box>
+            <Box p="4" flexGrow="1">
+              <Text>
+                Floats at size=&quot;max&quot; on desktop. On a phone it is a
+                sheet over the whole screen instead of a bottom sheet
+                (fillOnPhone).
+              </Text>
+            </Box>
+          </Flex>
+        </ModalStandard>
+      )}
       {pattern === "standard-fit-height" && (
         <ModalStandard
           open={true}
@@ -379,6 +408,9 @@ export default function ModalStories() {
         </Button>
         <Button onClick={() => setPattern("standard-takeover")}>
           Standard, full takeover
+        </Button>
+        <Button onClick={() => setPattern("standard-fill-on-phone")}>
+          Standard, max that fills a phone
         </Button>
         <Button onClick={() => setPattern("standard-fit-height")}>
           Standard, max width with content height
