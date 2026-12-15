@@ -764,7 +764,10 @@ const MetricsSelector: FC<{
       );
       if (!withCard) {
         return (
-          <OptionWithUsage id={value} context={context}>
+          <OptionWithUsage
+            count={usage?.get(value)?.usageCount}
+            context={context}
+          >
             {name}
           </OptionWithUsage>
         );
@@ -799,6 +802,7 @@ const MetricsSelector: FC<{
       manageOverridesBlockedReason,
       settingsScope,
       targetMDEOverrides,
+      usage,
     ],
   );
 
@@ -816,7 +820,10 @@ const MetricsSelector: FC<{
     ({ value, label }: SingleValue, { context }: { context: string }) => {
       if (!value) return label;
       return (
-        <OptionWithUsage id={value} context={context}>
+        <OptionWithUsage
+          count={usage?.get(value)?.usageCount}
+          context={context}
+        >
           <ArchivedLabel
             archived={!!filteredOptionsMap.get(value)?.archivedReason}
             alignRight
@@ -833,7 +840,7 @@ const MetricsSelector: FC<{
         </OptionWithUsage>
       );
     },
-    [filteredOptionsMap],
+    [filteredOptionsMap, usage],
   );
 
   const needsDatasource = requireDatasource && !datasource;

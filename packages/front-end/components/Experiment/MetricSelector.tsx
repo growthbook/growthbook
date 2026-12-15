@@ -210,7 +210,10 @@ const MetricSelector: FC<
       formatOptionLabel={({ value, label }, { context }) => {
         if (!value) return label;
         return (
-          <OptionWithUsage id={value} context={context}>
+          <OptionWithUsage
+            count={usage?.get(value)?.usageCount}
+            context={context}
+          >
             <ArchivedLabel
               archived={!!archivedReason && value === selectedId}
               alignRight
