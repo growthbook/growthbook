@@ -75,6 +75,11 @@
 // At the root: Radix centers a dialog in a padded scroll layer, while a sheet
 // scrolls itself and meets the bottom edge.
 @mixin sheet-layers($sheet) {
+  // The page under a sheet neither scrolls nor shows its scrollbar.
+  :global(html):has(#{$sheet}) {
+    overflow: hidden;
+  }
+
   :global(.rt-BaseDialogScroll):has(#{$sheet}) {
     overflow: hidden;
   }

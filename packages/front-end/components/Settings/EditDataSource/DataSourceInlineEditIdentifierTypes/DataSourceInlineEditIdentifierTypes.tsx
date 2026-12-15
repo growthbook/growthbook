@@ -18,7 +18,6 @@ import DeleteButton from "@/components/DeleteButton/DeleteButton";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
-import Metadata from "@/ui/Metadata";
 import Text from "@/ui/Text";
 import Heading from "@/ui/Heading";
 import Callout from "@/ui/Callout";
@@ -151,13 +150,14 @@ export const DataSourceInlineEditIdentifierTypes: FC<
                     <EventForwarderManagedBadge type="identifier type" />
                   )}
                 </Heading>
-                <Box mb="2">
-                  <Metadata
-                    label="Linked hash attributes"
-                    value={attributes?.join(", ") || "None"}
-                    noWrapLabel
-                  />
-                </Box>
+                <Text as="div" mb="2">
+                  <Text weight="medium" color="text-high">
+                    Linked hash attributes:
+                  </Text>{" "}
+                  <Text color="text-mid">
+                    {attributes?.join(", ") || "None"}
+                  </Text>
+                </Text>
                 <Text color="text-mid">
                   {description || "(no description)"}
                 </Text>
