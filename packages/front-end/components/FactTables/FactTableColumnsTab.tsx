@@ -469,7 +469,9 @@ function JsonFieldsPanel({
 }) {
   const [showAll, setShowAll] = useState(false);
   const allFields = Object.entries(column.jsonFields || {});
-  const filtered = !showAll && matching.length > 0;
+  // Only when the search hides some fields
+  const filtered =
+    !showAll && matching.length > 0 && matching.length < allFields.length;
   const fields = filtered
     ? allFields.filter(([field]) => matching.includes(field))
     : allFields;
