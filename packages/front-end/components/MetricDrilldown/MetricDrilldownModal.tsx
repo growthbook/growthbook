@@ -29,6 +29,7 @@ import {
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import {
   ExperimentTableRow,
+  getResultRowId,
   getHonoredPrecomputedUnitDimensionIds,
 } from "@/services/experiments";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/ui/Tabs";
@@ -322,9 +323,7 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
           r.label.toLowerCase().includes(initialSliceSearchTerm.toLowerCase()),
       );
       if (matchingRow?.sliceId) {
-        setVisibleSliceTimeSeriesRowIds([
-          `${tableId}-${matchingRow.metric.id}-${matchingRow.sliceId}`,
-        ]);
+        setVisibleSliceTimeSeriesRowIds([getResultRowId(tableId, matchingRow)]);
       } else {
         setVisibleSliceTimeSeriesRowIds([]);
       }

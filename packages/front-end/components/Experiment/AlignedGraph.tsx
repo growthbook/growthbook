@@ -49,6 +49,11 @@ interface Props
   ssrPolyfills?: SSRPolyfills;
 }
 
+const numberFormatter = new Intl.NumberFormat();
+const compactNumberFormatter = new Intl.NumberFormat(undefined, {
+  notation: "compact",
+});
+
 const smallPercentFormatter = new Intl.NumberFormat(undefined, {
   style: "percent",
   maximumFractionDigits: 1,
@@ -142,9 +147,8 @@ const AlignedGraph: FC<Props> = ({
   domain = [leftDomain, rightDomain];
   const domainWidth = rightDomain - leftDomain;
 
-  const numberFormatter = Intl.NumberFormat(undefined, {
-    ...(domainWidth > 5000 ? { notation: "compact" } : {}),
-  });
+  const tickFormatter =
+    domainWidth > 5000 ? compactNumberFormatter : numberFormatter;
   const tickFormat = (v: number) => {
     return metricForFormatting
       ? getExperimentMetricFormatter(metricForFormatting, getFactTableById)(
@@ -152,7 +156,7 @@ const AlignedGraph: FC<Props> = ({
           metricFormatterOptions,
         )
       : !percent
-        ? numberFormatter.format(v)
+        ? tickFormatter.format(v)
         : domainWidth < 0.05
           ? smallPercentFormatter.format(v)
           : percentFormatter.format(v);
@@ -225,7 +229,11 @@ const AlignedGraph: FC<Props> = ({
         className,
       )}
     >
-      <ParentSize className="graph-container" debounceTime={1000}>
+      <ParentSize
+        className="graph-container"
+        debounceTime={1000}
+        ignoreDimensions="width"
+      >
         {({ height: visHeight }) => {
           const graphHeight = fillRowHeight
             ? Math.max(height, visHeight)

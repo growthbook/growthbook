@@ -227,6 +227,7 @@ export type ExperimentTableRow = {
   variations: SnapshotMetric[];
   rowClass?: string;
   metricSnapshotSettings?: MetricSnapshotSettings;
+  supplementalField?: keyof NonNullable<SnapshotMetric["supplementalResults"]>;
   resultGroup: "goal" | "secondary" | "guardrail";
   error?: RowError;
   // Child row presentation (generic parent/child)
@@ -256,6 +257,18 @@ export type ExperimentTableRow = {
   showAllValues?: number;
   newMetricState?: NewMetricRowState;
 };
+
+export function getResultRowId(tableId: string, row: ExperimentTableRow) {
+  return JSON.stringify([
+    tableId,
+    row.resultGroup,
+    row.metric.id,
+    row.dimensionValue,
+    row.sliceId,
+    row.funnelStepIndex,
+    row.supplementalField,
+  ]);
+}
 
 export type NewMetricRowState =
   | { status: "notComputed" }
@@ -811,6 +824,20 @@ export type EnoughDataMetaNotEnoughData = {
 export type EnoughDataMeta =
   | EnoughDataMetaZeroValues
   | EnoughDataMetaNotEnoughData;
+
+const compactNumberFormatter = Intl.NumberFormat("en-US", {
+  notation: "compact",
+  maximumFractionDigits: 2,
+});
+const numberFormatter = Intl.NumberFormat("en-US", {
+  notation: "compact",
+  maximumFractionDigits: 4,
+});
+const percentFormatter = new Intl.NumberFormat(undefined, {
+  style: "percent",
+  maximumFractionDigits: 2,
+});
+
 export function getRowResults({
   stats,
   baseline,
@@ -851,19 +878,6 @@ export function getRowResults({
     "isClusterExperiment" | "clusterSubUnitIdentifier" | "clusterLevelMetricIds"
   >;
 }): RowResults {
-  const compactNumberFormatter = Intl.NumberFormat("en-US", {
-    notation: "compact",
-    maximumFractionDigits: 2,
-  });
-  const numberFormatter = Intl.NumberFormat("en-US", {
-    notation: "compact",
-    maximumFractionDigits: 4,
-  });
-  const percentFormatter = new Intl.NumberFormat(undefined, {
-    style: "percent",
-    maximumFractionDigits: 2,
-  });
-
   const scaledImpactEligible =
     clusterSettings && isSubUnitClusterMetric(metric, clusterSettings)
       ? isScalableClusterSubUnitMetric(metric, clusterSettings)

@@ -498,6 +498,19 @@ export function getPercentileLabel(quantile: number): string {
   return `P${decimalToPercent(quantile)}`;
 }
 
+const metricNumberFormatters = new Map<string, Intl.NumberFormat>();
+
+function metricNumberFormatter(options: Intl.NumberFormatOptions) {
+  const key = JSON.stringify(options);
+  const cached = metricNumberFormatters.get(key);
+  if (cached) return cached;
+
+  const formatter = new Intl.NumberFormat(undefined, options);
+  if (metricNumberFormatters.size >= 64) metricNumberFormatters.clear();
+  metricNumberFormatters.set(key, formatter);
+  return formatter;
+}
+
 export function formatCurrency(
   value: number,
   options: Intl.NumberFormatOptions,
@@ -508,7 +521,7 @@ export function formatCurrency(
   };
   // Don't show fractional currency if the value is large
   if (value > 1000) {
-    const bigCurrencyFormatter = new Intl.NumberFormat(undefined, {
+    const bigCurrencyFormatter = metricNumberFormatter({
       style: "currency",
       minimumFractionDigits: 0,
       maximumFractionDigits: 0,
@@ -516,7 +529,7 @@ export function formatCurrency(
     });
     return bigCurrencyFormatter.format(value);
   }
-  const currencyFormatter = new Intl.NumberFormat(undefined, {
+  const currencyFormatter = metricNumberFormatter({
     style: "currency",
     ...cleanedOptions,
   });
@@ -538,7 +551,7 @@ export function formatDurationSeconds(value: number) {
   if (value >= 3600 * 24) {
     const d = value / (3600 * 24);
     const digits = d > 1000 ? 0 : d > 100 ? 1 : d > 10 ? 2 : 3;
-    const formatter = new Intl.NumberFormat(undefined, {
+    const formatter = metricNumberFormatter({
       minimumFractionDigits: digits,
       maximumFractionDigits: digits,
     });
@@ -582,7 +595,7 @@ export function formatNumber(
   const digits = getNumberFormatDigits(value, true);
 
   // Show fewer fractional digits for bigger numbers
-  const formatter = new Intl.NumberFormat(undefined, {
+  const formatter = metricNumberFormatter({
     maximumFractionDigits: digits,
     minimumFractionDigits: 0,
     ...options,
@@ -593,7 +606,7 @@ export function formatPercent(
   value: number,
   options?: Intl.NumberFormatOptions,
 ) {
-  const percentFormatter = new Intl.NumberFormat(undefined, {
+  const percentFormatter = metricNumberFormatter({
     style: "percent",
     maximumSignificantDigits: 3,
     ...options,
@@ -606,7 +619,7 @@ export function formatPercentagePoints(value: number) {
   const absValue = Math.abs(ppValue);
   const digits = absValue > 100 ? 0 : absValue > 10 ? 1 : absValue > 1 ? 2 : 3;
   // Show fewer fractional digits for bigger numbers
-  const formatter = new Intl.NumberFormat(undefined, {
+  const formatter = metricNumberFormatter({
     maximumFractionDigits: digits,
     minimumFractionDigits: 0,
   });

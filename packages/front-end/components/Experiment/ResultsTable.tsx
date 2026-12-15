@@ -45,6 +45,7 @@ import {
   ExperimentTableRow,
   getComputeErrorMessage,
   getEffectLabel,
+  getResultRowId,
   getRowResults,
   RowResults,
   useDomain,
@@ -736,7 +737,6 @@ export default function ResultsTable({
 
   const renderResultCells = ({
     row,
-    i,
     j,
     stats,
     baseline,
@@ -744,7 +744,6 @@ export default function ResultsTable({
     additionalButton,
   }: {
     row: ExperimentTableRow;
-    i: number;
     j: number;
     stats: SnapshotMetric;
     baseline: SnapshotMetric;
@@ -872,9 +871,6 @@ export default function ResultsTable({
                 oneSided={oneSided}
                 metric={row.metric}
                 stats={stats}
-                id={`${id}_violin_row${i}_var${j}_${
-                  row.resultGroup
-                }_${encodeURIComponent(dimension ?? "d-none")}`}
                 graphWidth={graphCellWidth}
                 height={variationRowHeight}
                 fillRowHeight={!!redesign}
@@ -975,7 +971,7 @@ export default function ResultsTable({
       (showVariationColumn ? 1 : 0) +
       (columnsToDisplay.includes("Chance to Win") ? 1 : 0);
 
-    return groups.map((group, g) => {
+    return groups.map((group) => {
       const entries = (rowsLayout ? compared : compared.slice(0, 1)).flatMap(
         ({ v, j }) =>
           group.values.map((value, k) => ({
@@ -1007,7 +1003,7 @@ export default function ResultsTable({
       );
       return (
         <tbody
-          key={`${id}-${group.name.metric.id}-${g}`}
+          key={getResultRowId(id, group.name)}
           className="results-group-row"
         >
           {entries.length === 0 ? (
@@ -1048,7 +1044,7 @@ export default function ResultsTable({
                 : undefined;
             return (
               <tr
-                key={`${row.sliceId ?? ""}-${i}-${j}`}
+                key={`${getResultRowId(id, row)}-${v.index}`}
                 className={clsx("results-variation-row", styles.dimensionRow, {
                   [styles.childRow]: row.isChildRow,
                   [styles.variationStart]: firstOfVariation && n > 0,
@@ -1109,7 +1105,7 @@ export default function ResultsTable({
                     {columnsToDisplay.includes("Lift") && <td />}
                   </>
                 ) : (
-                  renderResultCells({ row, i, j, stats, baseline, rowResults })
+                  renderResultCells({ row, j, stats, baseline, rowResults })
                 )}
               </tr>
             );
@@ -1456,16 +1452,7 @@ export default function ResultsTable({
                       ? effectiveOnRowClick
                       : undefined;
 
-                  // In a dimension breakdown the same slice repeats under
-                  // every dimension value, so the value is part of its id.
-                  const rowId = row.sliceId
-                    ? `${id}-${row.metric.id}-${
-                        row.dimensionValue !== undefined
-                          ? `${row.dimensionValue}-`
-                          : ""
-                      }${row.sliceId}`
-                    : `${id}-${row.metric.id}-${i}`;
-
+                  const rowId = getResultRowId(id, row);
                   const funnelStepId =
                     row.childRowType === "funnelStep" &&
                     row.funnelStepIndex !== undefined
@@ -1537,7 +1524,6 @@ export default function ResultsTable({
                               "child-row": row.isChildRow,
                               [styles.clickableRow]: !!rowOnClick,
                             })}
-                            key={`${rowId}-tbody`}
                             onClick={
                               rowOnClick
                                 ? (e) => {
@@ -1628,7 +1614,7 @@ export default function ResultsTable({
                                   if (alreadyShownNewMetricState) return null;
                                   alreadyShownNewMetricState = true;
                                   return drawEmptyRow({
-                                    key: j,
+                                    key: v.index,
                                     className:
                                       "results-variation-row align-items-center",
                                     labelColSpan: includedLabelColumns.length,
@@ -1690,7 +1676,7 @@ export default function ResultsTable({
                                     }
 
                                     return drawEmptyRow({
-                                      key: j,
+                                      key: v.index,
                                       className: clsx(
                                         "results-variation-row align-items-center error-row",
                                         {
@@ -1764,7 +1750,7 @@ export default function ResultsTable({
                                   }
                                   alreadyShownComputeError = true;
                                   return drawEmptyRow({
-                                    key: j,
+                                    key: v.index,
                                     className: clsx(
                                       "results-variation-row align-items-center error-row",
                                       {
@@ -1853,7 +1839,7 @@ export default function ResultsTable({
                                           j === orderedVariations.length - 1,
                                       },
                                     )}
-                                    key={j}
+                                    key={v.index}
                                     style={{
                                       height: variationRowHeight,
                                     }}
@@ -1906,7 +1892,6 @@ export default function ResultsTable({
                                     )}
                                     {renderResultCells({
                                       row,
-                                      i,
                                       j,
                                       stats,
                                       baseline,

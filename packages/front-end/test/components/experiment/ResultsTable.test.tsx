@@ -1,0 +1,75 @@
+import { render, screen } from "@testing-library/react";
+import type { ExperimentMetricDefinition } from "shared/experiments";
+import ResultsTable from "@/components/Experiment/ResultsTable";
+import type { ExperimentTableRow } from "@/services/experiments";
+import { RadixTheme } from "@/services/RadixTheme";
+
+function metricRow(id: string): ExperimentTableRow {
+  return {
+    metric: { id, name: id, type: "binomial" } as ExperimentMetricDefinition,
+    label: id,
+    metricOverrideFields: [],
+    resultGroup: "goal",
+    variations: [0, 1].map(() => ({ users: 1000, value: 100, cr: 0.1 })),
+  };
+}
+
+function table(rows: ExperimentTableRow[]) {
+  return (
+    <RadixTheme>
+      <ResultsTable
+        id="table"
+        experimentId="experiment"
+        rows={rows}
+        variations={["Control", "Treatment"].map((name, index) => ({
+          name,
+          id: name,
+          index,
+          weight: 0.5,
+        }))}
+        significanceThresholds={{
+          pValueThreshold: 0.05,
+          bayesianConfidenceLevels: {
+            ciLower: 0.05,
+            ciUpper: 0.95,
+            ciLowerDisplay: "5%",
+            ciUpperDisplay: "95%",
+          },
+        }}
+        isLatestPhase
+        phase={0}
+        dateCreated={new Date("2026-02-01")}
+        startDate="2026-01-01"
+        endDate=""
+        isTabActive
+        tableRowAxis="metric"
+        labelHeader="Metric"
+        columnsFilter={["Metric & Variation Names", "CI Graph"]}
+        renderLabelColumn={({ label }) => <button>{label}</button>}
+        statsEngine="frequentist"
+        differenceType="relative"
+      />
+    </RadixTheme>
+  );
+}
+
+it("preserves focus on a metric action when filtering out earlier rows", () => {
+  const first = metricRow("met_first");
+  const second = metricRow("met_second");
+  const { rerender } = render(table([first, second]));
+  screen.getByRole("button", { name: second.metric.id }).focus();
+  rerender(table([second]));
+  expect(screen.getByRole("button", { name: second.metric.id })).toHaveFocus();
+});
+
+it("keeps SVG mask IDs attached to their metrics when sorting", () => {
+  const first = metricRow("met_first");
+  const second = metricRow("met_second");
+  const { container, rerender } = render(table([first, second]));
+  const maskIds = () =>
+    Array.from(container.querySelectorAll("tbody mask"), (mask) => mask.id);
+  const original = maskIds();
+  expect(new Set(original).size).toBe(2);
+  rerender(table([second, first]));
+  expect(maskIds()).toEqual(original.reverse());
+});
