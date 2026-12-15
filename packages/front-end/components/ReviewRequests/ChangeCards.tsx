@@ -35,6 +35,7 @@ import {
   getFeatureBaseConfigKey,
   parsePlainJSONObject,
 } from "shared/util";
+import Badge from "@/ui/Badge";
 import useApi from "@/hooks/useApi";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useFeatureRevisions } from "@/hooks/useFeatureRevisions";
@@ -1493,17 +1494,36 @@ function ServeItemRows({
       showCopyButton={false}
     />
   );
-  // The value as a whole, unless it's the settings below.
+  const configLink = (key: string) => (
+    <Link href={`/configs/${key}`} target="_blank" rel="noreferrer">
+      {configs.find((c) => c.key === key)?.name ?? key}
+    </Link>
+  );
+  const parentKey = configs.find((c) => c.key === configKey)?.parent ?? null;
+  // The value as a whole, unless it's the settings below: what they're set on.
   const whole = configKey ? (
     <>
-      <Link href={`/configs/${configKey}`} target="_blank" rel="noreferrer">
-        {configs.find((c) => c.key === configKey)?.name ?? configKey}
-      </Link>
+      {configLink(configKey)}
+      <Text size="sm" color="text-low">
+        {configKey === baseConfigKey ? "Flag's base config" : "Config"}
+        {parentKey && <>, child of {configLink(parentKey)}</>}
+      </Text>
       <ConfigEnvironmentsBadge
         configKey={configKey}
         project={feature.project || ""}
       />
       <ConfigOverridesBadge fields={keys?.keys.map((k) => k.label) ?? []} />
+    </>
+  ) : overrides ? (
+    <>
+      Flag&apos;s default value
+      {!!keys?.keys.length && (
+        <Badge
+          size="xs"
+          color="gray"
+          label={`+${keys.keys.length} ${keys.keys.length === 1 ? "override" : "overrides"}`}
+        />
+      )}
     </>
   ) : keys ? null : changes && item.prev !== undefined ? (
     <>
@@ -1531,7 +1551,7 @@ function ServeItemRows({
         <Row label="" muted={removed}>
           <div className={styles.overridesTitle}>
             <Text size="sm" weight="medium" color="text-low">
-              Additional overrides
+              Top-level fields it overrides
             </Text>
           </div>
         </Row>
