@@ -114,6 +114,7 @@ import Button from "@/ui/Button";
 import Text from "@/ui/Text";
 import DatePicker from "@/components/DatePicker";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
+import NoReviewNote from "@/components/Reviews/NoReviewNote";
 import Heading from "@/ui/Heading";
 import {
   revisionStatusColor,
@@ -221,6 +222,11 @@ export interface Props {
   description?: string;
   // With actionsOnly: counts the host's requests to publish past review.
   bypassAsked?: number;
+  // Offers only a date for the automatic publish, for a host that publishes
+  // straight from a summary.
+  dateOnly?: boolean;
+  // Shown above the publish controls, as another way on.
+  leadingAction?: React.ReactNode;
   // The server's answers for this revision, when the host has them. They
   // replace this section's own predictions.
   serverRights?: {
@@ -256,6 +262,8 @@ export default function ReviewAndPublish({
   publishPlaceholder = true,
   description,
   bypassAsked = 0,
+  dateOnly = false,
+  leadingAction,
   serverRights,
 }: Props) {
   const allEnvironments = useEnvironments();
@@ -1062,6 +1070,7 @@ export default function ReviewAndPublish({
     canArmSchedule &&
     (revision?.status !== "approved" || !approvalsCoverFootprint);
   const canArmOnDate = canArmSchedule;
+  const offerWhenApproved = canArmWhenApproved && !dateOnly;
   // A persisted "when approved" arm shows as itself, even where it can't be re-armed.
   const armedWhenApproved = revisionAutoPublishArmed && !scheduledPending;
 
@@ -1977,7 +1986,7 @@ export default function ReviewAndPublish({
 
   // With no review needed, "when approved" waits on an optional review, so a
   // date is the plainer default.
-  const effectivePublishMode: "approve" | "date" = canArmWhenApproved
+  const effectivePublishMode: "approve" | "date" = offerWhenApproved
     ? (publishMode ?? (requireReviews ? "approve" : "date"))
     : armedWhenApproved
       ? "approve"
@@ -3105,7 +3114,7 @@ export default function ReviewAndPublish({
                       value={autoPublishArmed}
                       setValue={(val) => doSetAutoPublishArmed(!!val)}
                     />
-                    {canArmWhenApproved ? (
+                    {offerWhenApproved ? (
                       <SelectField
                         // Out of any popover, whose transform would offset a fixed menu.
                         portalMenu
@@ -3387,6 +3396,8 @@ export default function ReviewAndPublish({
                         />
                       )}
 
+                      {leadingAction && <Box mb="4">{leadingAction}</Box>}
+
                       {/* Arming control sits below the separator so it reads as
                     related to the Publish button. */}
                       {autoPublishArming}
@@ -3547,10 +3558,7 @@ export default function ReviewAndPublish({
                         )}
 
                         {!requireReviews && !experimentsStep && !blockInfo && (
-                          <Text size="sm" color="text-mid" as="p">
-                            No approval necessary — these changes can be
-                            published directly.
-                          </Text>
+                          <NoReviewNote>No approval necessary</NoReviewNote>
                         )}
                       </Flex>
 

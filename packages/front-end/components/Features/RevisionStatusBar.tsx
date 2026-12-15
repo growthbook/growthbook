@@ -41,13 +41,17 @@ import Button from "@/ui/Button";
 import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
+import Heading from "@/ui/Heading";
 import { getRevisionStatus } from "@/services/revisionStatus";
 import RevisionStatusBarView from "@/components/Reviews/RevisionStatusBarView";
 import useApi from "@/hooks/useApi";
 import { Popover } from "@/ui/Popover";
 import type { ReviewRequestView } from "@/components/Notifications/types";
-import { reviewApiPath } from "@/components/ReviewRequests/utils";
-import { ReviewPublishCard } from "@/components/ReviewRequests/ReviewScroll";
+import {
+  reviewApiPath,
+  reviewTodoSummary,
+} from "@/components/ReviewRequests/utils";
+import ReviewPublishPanel from "@/components/ReviewRequests/ReviewPublishPanel";
 import { FeatureChangeSummary } from "@/components/ReviewRequests/ChangeCards";
 import scrollStyles from "@/components/ReviewRequests/ReviewScroll.module.scss";
 
@@ -134,8 +138,6 @@ export default function RevisionStatusBar({
   const view = reviewData?.review;
   const noReview = !!view && !view.publish.requiresReview;
   const [publishOpen, setPublishOpen] = useState(false);
-  // Publish now leads on to the publish controls and their checks.
-  const [publishStep, setPublishStep] = useState(false);
 
   if (!status) return null;
 
@@ -186,10 +188,7 @@ export default function RevisionStatusBar({
         {view && noReview && view.permissions.canPublish ? (
           <Popover
             open={publishOpen}
-            onOpenChange={(open) => {
-              setPublishOpen(open);
-              if (!open) setPublishStep(false);
-            }}
+            onOpenChange={setPublishOpen}
             side="bottom"
             align="end"
             showArrow={false}
@@ -202,29 +201,31 @@ export default function RevisionStatusBar({
               </Button>
             }
             content={
-              publishStep ? (
-                <ReviewPublishCard
-                  view={view}
-                  refresh={async () => {
-                    await Promise.all([mutateReview(), mutate()]);
-                  }}
-                />
-              ) : (
-                <Box p="4">
-                  <FeatureChangeSummary view={view} />
-                  <div className={scrollStyles.publishChoices}>
-                    <Button variant="outline" onClick={() => setTab("review")}>
-                      Review full changes
-                    </Button>
-                    <Button onClick={() => setPublishStep(true)}>
-                      Publish now
-                    </Button>
-                  </div>
-                  <Text as="div" size="sm" color="text-low" mt="3">
-                    No review necessary
-                  </Text>
+              <Box p="4">
+                <Heading as="h4" size="sm" mb="0">
+                  Changes
+                </Heading>
+                <FeatureChangeSummary view={view} />
+                <Box mt="4">
+                  <ReviewPublishPanel
+                    view={view}
+                    refreshView={async () => {
+                      await Promise.all([mutateReview(), mutate()]);
+                    }}
+                    reviewTodo={reviewTodoSummary(view)}
+                    dateOnly
+                    leadingAction={
+                      <Button
+                        variant="outline"
+                        style={{ width: "100%" }}
+                        onClick={() => setTab("review")}
+                      >
+                        Review full changes
+                      </Button>
+                    }
+                  />
                 </Box>
-              )
+              </Box>
             }
           />
         ) : (

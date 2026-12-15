@@ -663,22 +663,6 @@ button.decisionBox {
   }
 }
 
-// Publish's two ways on from a draft's summary; stacked, full width, on a phone.
-.publishChoices {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-3);
-  margin-top: var(--space-4);
-
-  @media (max-width: 767px) {
-    flex-direction: column;
-
-    > * {
-      width: 100%;
-    }
-  }
-}
-
 // Every thread, one line each, in page order; picking one goes to it.
 .allComments {
   width: min(460px, calc(100vw - var(--space-6)));

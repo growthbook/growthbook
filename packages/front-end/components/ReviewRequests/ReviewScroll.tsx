@@ -912,34 +912,6 @@ function PublishChecklist({ children }: { children: ReactNode }) {
   );
 }
 
-// The Summary's publish controls, also offered outside the review.
-export function ReviewPublishCard({
-  view,
-  refresh,
-  publishBlockedReason,
-  bypassAsked,
-  publishPlaceholder,
-}: {
-  view: ReviewRequestView;
-  refresh: () => Promise<void>;
-  publishBlockedReason?: string;
-  bypassAsked?: number;
-  publishPlaceholder?: boolean;
-}) {
-  return (
-    <PublishChecklist>
-      <ReviewPublishPanel
-        view={view}
-        refreshView={refresh}
-        reviewTodo={reviewTodoSummary(view)}
-        publishBlockedReason={publishBlockedReason}
-        bypassAsked={bypassAsked}
-        publishPlaceholder={publishPlaceholder}
-      />
-    </PublishChecklist>
-  );
-}
-
 // Opens the review form with Approve chosen, wherever it's offered.
 // Filled only until you've given a verdict.
 function approveButton(short = false, outline = false) {
@@ -1321,12 +1293,15 @@ export default function ReviewScroll({
   const publishChecklist = (
     panel: { bypassAsked?: number; publishPlaceholder?: boolean } = {},
   ) => (
-    <ReviewPublishCard
-      view={view}
-      refresh={refresh}
-      publishBlockedReason={publishBlockedReason}
-      {...panel}
-    />
+    <PublishChecklist>
+      <ReviewPublishPanel
+        view={view}
+        refreshView={refresh}
+        reviewTodo={reviewTodoSummary(view)}
+        publishBlockedReason={publishBlockedReason}
+        {...panel}
+      />
+    </PublishChecklist>
   );
   // The Summary's publish controls, from the action bar.
   const [publishOpen, setPublishOpen] = useState(false);

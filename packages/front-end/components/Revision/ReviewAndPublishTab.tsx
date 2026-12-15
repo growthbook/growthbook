@@ -38,6 +38,7 @@ import {
 } from "shared/util";
 import { datetime } from "shared/dates";
 import { PiCaretDownBold, PiGitMergeBold, PiLockSimple } from "react-icons/pi";
+import NoReviewNote from "@/components/Reviews/NoReviewNote";
 import { useUser } from "@/services/UserContext";
 import { useEnvironments } from "@/services/features";
 import { useAuth } from "@/services/auth";
@@ -1871,10 +1872,7 @@ function ReviewAndPublishRevision<T>({
                   )}
 
                   {!requiresApproval && hasChanges && (
-                    <Text size="sm" color="text-mid" as="p">
-                      No approval necessary — these changes can be published
-                      directly.
-                    </Text>
+                    <NoReviewNote>No approval necessary</NoReviewNote>
                   )}
                 </Flex>
               </Box>
