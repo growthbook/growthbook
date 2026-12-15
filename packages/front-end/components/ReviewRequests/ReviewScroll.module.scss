@@ -661,15 +661,16 @@ button.decisionBox {
 
 // The publish controls, opened from the action bar.
 // The popover is the publish card's frame.
+// As wide as the publish card's 350px buttons and its padding.
 .publishPopover {
-  width: min(480px, calc(100vw - var(--space-6)));
+  width: min(calc(350px + 2 * var(--space-4)), calc(100vw - var(--space-6)));
 
   .card {
     border: none;
   }
 
-  // Short of its full width, nearly edge to edge.
-  @media (max-width: 527px) {
+  // On a small phone, nearly edge to edge, its buttons spanning it.
+  @media (max-width: 479px) {
     width: calc(100vw - var(--space-4));
   }
 }
