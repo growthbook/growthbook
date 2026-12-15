@@ -36,6 +36,8 @@ export default function QaActiveChip({
         underline="none"
         onClick={onClick}
         aria-label="QA active. Go to QA Overrides"
+        // Sized to the badge, not a text line, so it centres like a bare badge.
+        style={{ display: "inline-flex" }}
       >
         <Badge label="QA active" color="gray" variant="soft" radius="full" />
       </Link>
