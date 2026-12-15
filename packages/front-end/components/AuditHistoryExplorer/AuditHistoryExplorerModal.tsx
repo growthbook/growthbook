@@ -1,22 +1,22 @@
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
-import { DiffMethod } from "react-diff-viewer-continued";
-import { FaAngleDown, FaAngleUp } from "react-icons/fa";
-import { PiArrowsClockwise } from "react-icons/pi";
-import { AuditInterface, EventType } from "shared/types/audit";
-import { datetime } from "shared/dates";
-import { auditUserToEventUser } from "shared/validators";
-import LazyDiffViewer from "@/components/AuditHistoryExplorer/LazyDiffViewer";
-import Link from "@/ui/Link";
-import EventUser from "@/components/Avatar/EventUser";
-import Modal from "@/components/Modal";
+import { PiArrowClockwise } from "react-icons/pi";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Button from "@/ui/Button";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
-import Code from "@/components/SyntaxHighlighting/Code";
+import Pagination from "@/ui/Pagination";
+import Callout from "@/ui/Callout";
+import Table, {
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHeader,
+  TableRow,
+} from "@/ui/Table";
+import { HistoryTableRow } from "@/components/HistoryTable";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/Tabs";
 import { AuditDiffConfig } from "./types";
-import { COMPACT_DIFF_STYLES } from "./CompareAuditEventsUtils";
 import {
   PAGE_LIMIT,
   useAuditEntries,
@@ -28,116 +28,6 @@ import CompareAuditEvents, {
 
 // ---- Raw Audit Log Tab ----
 
-function EventDetails({
-  eventType,
-  details,
-  reason,
-}: {
-  eventType: EventType;
-  details: string;
-  reason?: string;
-}) {
-  const json = useMemo(() => {
-    try {
-      return JSON.parse(details);
-    } catch (e) {
-      return { parseError: e.message };
-    }
-  }, [details]);
-
-  if (eventType === "experiment.analysis" && json.report) {
-    return <Link href={`/report/${json.report}`}>View Report</Link>;
-  }
-
-  if (json.pre || json.post) {
-    return (
-      <div className="diff-wrapper">
-        {reason && (
-          <p>
-            <strong>Reason: </strong>
-            {reason}
-          </p>
-        )}
-        {json.context && (
-          <div className="row">
-            {Object.keys(json.context).map((k) => (
-              <div className="col-auto mb-2" key={k}>
-                <strong>{k}: </strong>
-                {JSON.stringify(json.context[k])}
-              </div>
-            ))}
-          </div>
-        )}
-        <LazyDiffViewer
-          oldValue={JSON.stringify(json.pre || {}, null, 2)}
-          newValue={JSON.stringify(json.post || {}, null, 2)}
-          compareMethod={DiffMethod.LINES}
-          styles={COMPACT_DIFF_STYLES}
-        />
-      </div>
-    );
-  }
-
-  return (
-    <>
-      {reason && (
-        <p>
-          <strong>Reason: </strong>
-          {reason}
-        </p>
-      )}
-      <Code language="json" code={JSON.stringify(json, null, 2)} />
-    </>
-  );
-}
-
-function RawAuditRow({
-  event,
-  open,
-  setOpen,
-}: {
-  event: AuditInterface;
-  open: boolean;
-  setOpen: (open: boolean) => void;
-}) {
-  return (
-    <>
-      <tr
-        style={{ cursor: event.details ? "pointer" : "" }}
-        className={open ? "highlight" : event.details ? "hover-highlight" : ""}
-        onClick={() => {
-          if (event.details) setOpen(!open);
-        }}
-      >
-        <td title={datetime(event.dateCreated)}>
-          {datetime(event.dateCreated)}
-        </td>
-        <td>
-          <EventUser
-            user={auditUserToEventUser(event.user)}
-            display="name-email"
-          />
-        </td>
-        <td>{event.event}</td>
-        <td style={{ width: 30 }}>
-          {event.details && (open ? <FaAngleUp /> : <FaAngleDown />)}
-        </td>
-      </tr>
-      {open && event.details && (
-        <tr>
-          <td colSpan={4} className="bg-light" style={{ padding: "12px 16px" }}>
-            <EventDetails
-              eventType={event.event}
-              details={event.details}
-              reason={event.reason}
-            />
-          </td>
-        </tr>
-      )}
-    </>
-  );
-}
-
 function RawAuditLogTab<T>({
   auditEntries,
 }: {
@@ -146,10 +36,12 @@ function RawAuditLogTab<T>({
   const {
     allAuditEvents,
     loading,
+    loadingAll,
     refreshing,
+    error,
     hasMore,
     total,
-    loadMore,
+    loadUntil,
     refresh,
   } = auditEntries;
   const [openId, setOpenId] = useState<string>("");
@@ -162,13 +54,19 @@ function RawAuditLogTab<T>({
   const goToPage = (page: number) => {
     setCurrentPage(page);
     setOpenId("");
-    // If this page's data isn't loaded yet, fetch it
-    if (allAuditEvents.length < page * PAGE_LIMIT && hasMore) {
-      loadMore();
-    }
   };
 
-  const isPageLoading = pageEvents.length === 0 && loading;
+  // A far page needs every page before it; a click during a fetch is picked
+  // up once it lands.
+  const needsFetch =
+    allAuditEvents.length < currentPage * PAGE_LIMIT && hasMore && !error;
+  useEffect(() => {
+    if (needsFetch && !loading && !loadingAll) {
+      loadUntil(currentPage * PAGE_LIMIT);
+    }
+  }, [needsFetch, loading, loadingAll, loadUntil, currentPage]);
+
+  const isPageLoading = pageEvents.length === 0 && (loading || needsFetch);
 
   return (
     <Box>
@@ -183,72 +81,60 @@ function RawAuditLogTab<T>({
           <Button
             variant="ghost"
             size="sm"
+            icon={<PiArrowClockwise />}
             disabled={refreshing}
             onClick={async () => {
               await refresh();
               setCurrentPage(1);
             }}
           >
-            <PiArrowsClockwise /> refresh
+            Refresh
           </Button>
         </Box>
       </Flex>
-      <table className="table appbox">
-        <thead>
-          <tr>
-            <th>Date</th>
-            <th>User</th>
-            <th>Event</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
+      {error && (
+        <Callout status="error" mb="3">
+          {error}
+        </Callout>
+      )}
+      <Table variant="list" scrollX>
+        <TableHeader>
+          <TableRow>
+            <TableColumnHeader>Date</TableColumnHeader>
+            <TableColumnHeader>User</TableColumnHeader>
+            <TableColumnHeader>Event</TableColumnHeader>
+            <TableColumnHeader></TableColumnHeader>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {isPageLoading ? (
-            <tr>
-              <td
-                colSpan={4}
-                style={{
-                  textAlign: "center",
-                  color: "var(--gray-11)",
-                  padding: "12px",
-                }}
-              >
-                Loading…
-              </td>
-            </tr>
+            <TableRow>
+              <TableCell colSpan={4} style={{ textAlign: "center" }}>
+                <Text color="text-low">Loading…</Text>
+              </TableCell>
+            </TableRow>
           ) : (
             pageEvents.map((event) => (
-              <RawAuditRow
+              <HistoryTableRow
                 key={event.id}
                 event={event}
                 open={openId === event.id}
                 setOpen={(open) => setOpenId(open ? event.id : "")}
+                Row={TableRow}
+                Cell={TableCell}
               />
             ))
           )}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
       {totalPages > 1 && (
-        <Flex justify="between" align="center" mt="3">
-          <span style={{ fontSize: 13 }}>
-            Page {currentPage} of {totalPages}
-          </span>
-          <Flex gap="2">
-            <Button
-              variant="outline"
-              disabled={currentPage <= 1}
-              onClick={() => goToPage(currentPage - 1)}
-            >
-              Previous
-            </Button>
-            <Button
-              variant="outline"
-              disabled={currentPage >= totalPages || isPageLoading}
-              onClick={() => goToPage(currentPage + 1)}
-            >
-              {isPageLoading ? "Loading…" : "Next"}
-            </Button>
-          </Flex>
+        <Flex justify="end" mt="3">
+          <Pagination
+            numItemsTotal={total}
+            perPage={PAGE_LIMIT}
+            currentPage={currentPage}
+            onPageChange={goToPage}
+          />
         </Flex>
       )}
     </Box>
@@ -279,26 +165,27 @@ export default function AuditHistoryExplorerModal<T>({
   const auditEntries = useAuditEntries<T>(config, entityId);
 
   return (
-    <Modal
+    <ModalStandard
       trackingEventModalType="audit-history-explorer"
       open={true}
       header={`${entityName} Audit History`}
       close={onClose}
-      hideCta
-      includeCloseCta
       closeCta="Close"
-      size="max"
-      sizeY="max"
-      bodyClassName="p-0"
+      size="fill"
+      flushBody
     >
       <Tabs
         defaultValue="explore"
-        style={{ display: "flex", flexDirection: "column", height: "100%" }}
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          flex: 1,
+          minHeight: 0,
+        }}
       >
         <Box
-          px="3"
-          pt="2"
           style={{
+            paddingInline: "var(--modal-gutter)",
             borderBottom: "1px solid var(--gray-5)",
             flexShrink: 0,
             boxShadow:
@@ -330,11 +217,15 @@ export default function AuditHistoryExplorerModal<T>({
         </TabsContent>
         <TabsContent
           value="raw"
-          style={{ flex: 1, overflow: "auto", padding: "16px" }}
+          style={{
+            flex: 1,
+            overflow: "auto",
+            padding: "var(--space-4) var(--modal-gutter)",
+          }}
         >
           <RawAuditLogTab<T> auditEntries={auditEntries} />
         </TabsContent>
       </Tabs>
-    </Modal>
+    </ModalStandard>
   );
 }

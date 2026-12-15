@@ -26,7 +26,6 @@ import {
   resolveSavedPopulation,
   withRequestedDisplayConfig,
 } from "shared/enterprise";
-import { isReadOnlySQL } from "shared/sql";
 import {
   journeyMinUnusedLookahead,
   validateJourneyDataset,
@@ -51,9 +50,11 @@ import {
 import { logger } from "back-end/src/util/logger";
 import {
   getDatasourceIdentifierQuote,
+  getIntegrationSqlDialect,
   getSourceIntegrationObject,
 } from "back-end/src/services/datasource";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
+import { assertReadOnlySqlTemplate } from "back-end/src/util/sql";
 import { ProductAnalyticsExplorationQueryRunner } from "back-end/src/queryRunners/ProductAnalyticsExplorationQueryRunner";
 import { ApiReqContext } from "back-end/types/api";
 import { ReqContext } from "back-end/types/request";
@@ -356,8 +357,22 @@ export async function runProductAnalyticsExploration(
     if (!dataset.sql.trim()) {
       throw new BadRequestError("SQL query is required");
     }
-    if (!isReadOnlySQL(dataset.sql)) {
-      throw new BadRequestError("Only SELECT queries are allowed");
+    const dialect = getIntegrationSqlDialect(
+      getSourceIntegrationObject(context, datasource),
+    );
+    if (!dialect) {
+      throw new BadRequestError(
+        "This Data Source does not support SQL queries",
+      );
+    }
+    try {
+      assertReadOnlySqlTemplate(
+        dataset.sql,
+        calculateProductAnalyticsDateRange(config.dateRange),
+        dialect,
+      );
+    } catch (e) {
+      throw new BadRequestError(getErrorMessage(e));
     }
     if (hasTimestampColumn(dataset.timestampColumn)) {
       if (!dataset.columnTypes[dataset.timestampColumn]) {
@@ -543,7 +558,7 @@ export async function runProductAnalyticsExploration(
     options.cache !== "never",
   );
   if (!(integration instanceof SqlIntegration)) {
-    throw new BadRequestError("Datasource is not a SQL datasource");
+    throw new BadRequestError("This Data Source does not support SQL queries");
   }
 
   const queryRunner = new ProductAnalyticsExplorationQueryRunner(
