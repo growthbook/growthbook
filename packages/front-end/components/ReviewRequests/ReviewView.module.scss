@@ -38,44 +38,20 @@
 
 // The state badge's actions half: the badge's own colours, its right end
 // rounded as the badge is.
-.stateSplit {
-  display: inline-flex;
-  align-items: stretch;
-
-  > :first-child {
-    border-top-right-radius: 0;
-    border-bottom-right-radius: 0;
-  }
-}
-
-.stateCaret {
+// The whole badge opens the revision's actions.
+.stateTrigger {
   all: unset;
   display: inline-flex;
-  align-items: center;
-  padding: 0 var(--space-2) 0 6px;
-  border-left: 1px solid var(--accent-a5);
-  border-radius: 0 9999px 9999px 0;
-  background: var(--accent-a3);
-  color: var(--accent-a11);
+  border-radius: 9999px;
   cursor: pointer;
 
-  &:hover {
-    background: var(--accent-a4);
+  &:hover > * {
+    filter: brightness(0.96);
   }
 
   &:focus-visible {
     outline: 2px solid var(--focus-8);
     outline-offset: 1px;
-  }
-
-  &[data-variant="solid"] {
-    border-left-color: var(--accent-a8);
-    background: var(--accent-9);
-    color: var(--accent-contrast);
-
-    &:hover {
-      background: var(--accent-10);
-    }
   }
 }
 

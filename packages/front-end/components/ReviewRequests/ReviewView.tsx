@@ -272,8 +272,8 @@ function AskNotice({
   );
 }
 
-// The revision's state; with something to do about it, the badge's other half
-// opens those actions.
+// The revision's state; with something to do about it, the badge opens those
+// actions.
 function RevisionStateBadge({
   status,
   actions,
@@ -281,54 +281,44 @@ function RevisionStateBadge({
   status: RevisionStatus | "live";
   actions: ReviewStateAction[];
 }) {
-  const color = revisionStatusColor(status);
-  const variant = revisionStatusBadgeVariant(status);
   const badge = (
     <Badge
       label={
         <Flex align="center" gap="1">
           {revisionStatusIcon(status)}
           {revisionStatusLabel(status)}
+          {actions.length > 0 && <PiCaretDown aria-hidden />}
         </Flex>
       }
       size="md"
       radius="full"
-      color={color}
-      variant={variant}
+      color={revisionStatusColor(status)}
+      variant={revisionStatusBadgeVariant(status)}
     />
   );
   if (!actions.length) return badge;
   return (
-    <div className={styles.stateSplit}>
-      {badge}
-      <DropdownMenu
-        variant="soft"
-        menuPlacement="start"
-        trigger={
-          <button
-            type="button"
-            className={styles.stateCaret}
-            data-accent-color={color}
-            data-variant={variant}
-            aria-label="Revision actions"
-          >
-            <PiCaretDown aria-hidden />
-          </button>
-        }
-      >
-        {actions.map((a) => (
-          <DropdownMenuItem
-            key={a.label}
-            color={a.color}
-            disabled={!!a.disabledReason}
-            tooltip={a.disabledReason}
-            onClick={a.onSelect}
-          >
-            {a.label}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenu>
-    </div>
+    <DropdownMenu
+      variant="soft"
+      menuPlacement="start"
+      trigger={
+        <button type="button" className={styles.stateTrigger}>
+          {badge}
+        </button>
+      }
+    >
+      {actions.map((a) => (
+        <DropdownMenuItem
+          key={a.label}
+          color={a.color}
+          disabled={!!a.disabledReason}
+          tooltip={a.disabledReason}
+          onClick={a.onSelect}
+        >
+          {a.label}
+        </DropdownMenuItem>
+      ))}
+    </DropdownMenu>
   );
 }
 
@@ -548,6 +538,17 @@ function ReviewContent({
   );
 
   const stateActions: ReviewStateAction[] = [
+    ...(view.status === "draft" && canRequestReviewNow(view)
+      ? [
+          {
+            label: "Mark ready for review",
+            onSelect: post(
+              endpoints.requestReview.url,
+              endpoints.requestReview.body(view.description),
+            ),
+          },
+        ]
+      : []),
     ...(canRecall
       ? [
           {
