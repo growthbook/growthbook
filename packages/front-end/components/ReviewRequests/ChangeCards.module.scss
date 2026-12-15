@@ -61,6 +61,8 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 .card {
+  // Values show tall before they scroll: a schema or a whole value, not a peek.
+  --value-max-height: 500px;
   background: var(--color-panel-solid);
   border: 1px solid var(--gray-a5);
   border-radius: var(--radius-4);
@@ -562,7 +564,7 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 
 .pre {
   margin: 0;
-  max-height: 260px;
+  max-height: var(--value-max-height, 260px);
   overflow: auto;
   font-family: var(--code-font-family);
   font-size: 12px;

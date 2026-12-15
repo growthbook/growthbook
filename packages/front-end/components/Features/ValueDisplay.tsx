@@ -361,7 +361,15 @@ export default function ValueDisplay({
           edgeCue="fade"
           className={fullClassName}
           style={{
-            maxHeight: boxStyle.maxHeight,
+            // A container can raise it with --value-max-height.
+            maxHeight:
+              boxStyle.maxHeight === undefined
+                ? undefined
+                : `var(--value-max-height, ${
+                    typeof boxStyle.maxHeight === "number"
+                      ? `${boxStyle.maxHeight}px`
+                      : boxStyle.maxHeight
+                  })`,
             minHeight: boxStyle.minHeight,
             height: boxStyle.height,
             maxWidth: boxStyle.maxWidth,
