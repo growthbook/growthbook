@@ -12,12 +12,7 @@ import {
   getBreakdownKey,
   useFeatureUsageGraph,
 } from "./FeatureUsageGraphContext";
-import {
-  compactNumber,
-  getSeries,
-  percent,
-  RANGE_LABELS,
-} from "./featureUsageGraphUtil";
+import { getSeries, percent, RANGE_LABELS } from "./featureUsageGraphUtil";
 import styles from "./EvaluationsGraph.module.scss";
 
 /**
@@ -113,7 +108,7 @@ export default function RuleEvaluations({
           }}
           aria-label={`Evaluations served by ${name}, ${summary.toLowerCase()}: ${total.toLocaleString()}`}
         >
-          <Box width="124px" aria-hidden>
+          <Box className={styles.ruleChartGraph} aria-hidden>
             <EvaluationsChart
               result={result}
               series={series}
@@ -121,9 +116,6 @@ export default function RuleEvaluations({
               mini
             />
           </Box>
-          <Text size="sm" weight="semibold">
-            {compactNumber.format(total)}
-          </Text>
         </button>
       }
       content={

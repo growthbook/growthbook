@@ -79,6 +79,7 @@ import {
   FeatureUsageGraphProvider,
 } from "@/components/Features/FeatureUsageGraphContext";
 import RuleEvaluations from "@/components/Features/RuleEvaluations";
+import useMediaQuery from "@/hooks/useMediaQuery";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import CustomMarkdown from "@/components/Markdown/CustomMarkdown";
@@ -199,6 +200,8 @@ export default function FeaturesOverview({
   // Where headers stick: under the page's tabs and their status bar.
   stickyTop: number;
 }) {
+  // On phones the rule chart crowds the title, so it gets its own row
+  const narrow = useMediaQuery("(max-width: 767px)");
   const settings = useOrgSettings();
   const namespaces = settings?.namespaces;
   const [edit, setEdit] = useState(false);
@@ -981,47 +984,59 @@ export default function FeaturesOverview({
     <RuleCard
       sideColor={sideColor}
       header={
-        <Flex justify="between" align="start" gap="3">
-          <Flex align="center" gap="3" className={ruleHeaderRowClass}>
-            <Heading as="h4" size="md" weight="medium" mb="0">
-              Default Value
-            </Heading>
-            {sideColor === "unreachable" ? (
-              <HelperText status="attention" size="sm">
-                Unreachable
-              </HelperText>
-            ) : null}
+        <Box>
+          <Flex justify="between" align="start" gap="3">
+            <Flex align="center" gap="3" className={ruleHeaderRowClass}>
+              <Heading as="h4" size="md" weight="medium" mb="0">
+                Default Value
+              </Heading>
+              {sideColor === "unreachable" ? (
+                <HelperText status="attention" size="sm">
+                  Unreachable
+                </HelperText>
+              ) : null}
+            </Flex>
+            <Flex
+              align="center"
+              gap="3"
+              flexShrink="0"
+              className={ruleHeaderRowClass}
+            >
+              {!narrow && (
+                <RuleEvaluations
+                  ruleId={DEFAULT_RULE_ID}
+                  name="the default value"
+                />
+              )}
+              {!canEditDrafts || !showsControls ? null : lockReason ? (
+                <LockedRowMenu className={ruleRowMenuClass} />
+              ) : (
+                <DropdownMenu
+                  trigger={
+                    <MoreMenuTrigger
+                      label="Default value actions"
+                      className={ruleRowMenuClass}
+                    />
+                  }
+                  menuPlacement="end"
+                  variant="soft"
+                >
+                  <DropdownMenuItem onClick={() => setEdit(true)}>
+                    Edit
+                  </DropdownMenuItem>
+                </DropdownMenu>
+              )}
+            </Flex>
           </Flex>
-          <Flex
-            align="center"
-            gap="3"
-            flexShrink="0"
-            className={ruleHeaderRowClass}
-          >
-            <RuleEvaluations
-              ruleId={DEFAULT_RULE_ID}
-              name="the default value"
-            />
-            {!canEditDrafts || !showsControls ? null : lockReason ? (
-              <LockedRowMenu className={ruleRowMenuClass} />
-            ) : (
-              <DropdownMenu
-                trigger={
-                  <MoreMenuTrigger
-                    label="Default value actions"
-                    className={ruleRowMenuClass}
-                  />
-                }
-                menuPlacement="end"
-                variant="soft"
-              >
-                <DropdownMenuItem onClick={() => setEdit(true)}>
-                  Edit
-                </DropdownMenuItem>
-              </DropdownMenu>
-            )}
-          </Flex>
-        </Flex>
+          {narrow && (
+            <Flex justify="end" mt="2">
+              <RuleEvaluations
+                ruleId={DEFAULT_RULE_ID}
+                name="the default value"
+              />
+            </Flex>
+          )}
+        </Box>
       }
     >
       <ForceSummary
