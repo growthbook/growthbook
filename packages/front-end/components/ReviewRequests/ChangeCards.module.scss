@@ -770,13 +770,12 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 }
 
-// A draft's changes in brief, one per line.
+// A draft's changes in brief: a heading for each, a line for each change.
 .changeSummary {
-  margin: var(--space-1) 0 0;
-  padding-left: var(--space-5);
-  list-style: disc;
-
-  li {
-    overflow-wrap: anywhere;
-  }
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  overflow-wrap: anywhere;
 }

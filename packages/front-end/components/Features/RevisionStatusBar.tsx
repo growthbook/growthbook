@@ -211,18 +211,18 @@ export default function RevisionStatusBar({
                 />
               ) : (
                 <Box p="4">
-                  <Text as="div" weight="semibold">
-                    No review necessary
-                  </Text>
                   <FeatureChangeSummary view={view} />
-                  <Flex justify="end" gap="3" mt="4">
+                  <div className={scrollStyles.publishChoices}>
                     <Button variant="outline" onClick={() => setTab("review")}>
                       Review full changes
                     </Button>
                     <Button onClick={() => setPublishStep(true)}>
                       Publish now
                     </Button>
-                  </Flex>
+                  </div>
+                  <Text as="div" size="sm" color="text-low" mt="3">
+                    No review necessary
+                  </Text>
                 </Box>
               )
             }

@@ -2,6 +2,7 @@ import {
   ComponentPropsWithoutRef,
   createContext,
   forwardRef,
+  useCallback,
   ReactNode,
   useContext,
   useEffect,
@@ -2605,53 +2606,145 @@ export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
   return <>{sections}</>;
 }
 
-// A rule's change in a few words: one setting's before and after when that's
-// all that changed and it's short, else what kind of change it is.
-function ruleChangeLine(
-  row: RuleRow<FeatureRule>,
-  experiments: Experiments,
-): string {
-  const rule = row.after ?? row.before;
-  if (!rule) return "";
-  const kind = RULE_KIND[rule.type].toLowerCase();
-  if (row.status === "new") {
-    const name = ruleName(rule, experiments);
-    return name ? `New ${kind} rule · ${name}` : `New ${kind} rule`;
-  }
-  if (row.status === "removed") return `Removed ${kind} rule`;
-  const { before, after } = row;
-  if (before && after && sameScope(before, after)) {
-    const keys = changedKeys(before, after);
-    const b = before as Record<string, unknown>;
-    const a = after as Record<string, unknown>;
-    if (keys.length === 1 && keys[0] === "coverage")
-      return `Coverage ${pct(b.coverage as number)} → ${pct(a.coverage as number)}`;
-    if (
-      keys.length === 1 &&
-      keys[0] === "value" &&
-      shortValue(b.value) !== null &&
-      shortValue(a.value) !== null
-    )
-      return `Value ${valueSummary(b.value, a.value)}`;
-    if (keys.length === 1 && keys[0] === "enabled")
-      return a.enabled === false ? "Turned off" : "Turned on";
-  }
-  return untitledChange(row);
+// A summary row's name for a changed rule key, as the review's cards call it.
+const SUMMARY_KEY_LABEL: Record<string, string> = {
+  coverage: "Coverage",
+  value: "Value",
+  sparse: "Value mode",
+  description: "Title",
+  trackingKey: "Tracking key",
+  hashAttribute: "Hash attribute",
+  fallbackAttribute: "Fallback attribute",
+  condition: "Targeting",
+  savedGroups: "Saved groups",
+  prerequisites: "Prerequisites",
+  scheduleRules: "Schedule",
+  allProjects: "Projects",
+  projects: "Projects",
+};
+
+// A short value as a summary row shows it, or null when it isn't short.
+function summaryValue(v: unknown): string | null {
+  if (typeof v === "string")
+    return v.length <= 24 && !v.includes("\n") ? `"${v}"` : null;
+  return shortValue(v);
 }
 
-// What publishing a Feature Flag draft changes, a line each, in the review's
-// order: for a glance before publishing without reading the full review.
-export function FeatureChangeSummary({
-  view,
-  max = 5,
-}: {
-  view: ReviewRequestView;
-  max?: number;
-}) {
+type SummaryGroup = { title: string; rows: string[] };
+
+// A rule's change as a heading and a row for each thing that changed.
+function ruleChangeGroup(
+  row: RuleRow<FeatureRule>,
+  n: number,
+  experiments: Experiments,
+): SummaryGroup {
+  const rule = row.after ?? row.before;
+  if (row.status === "new" && rule)
+    return { title: `Added Rule ${n}`, rows: [ruleTitle(rule, experiments)] };
+  if (row.status === "removed" && rule)
+    return { title: `Removed Rule ${n}`, rows: [ruleTitle(rule, experiments)] };
+  const { before, after } = row;
+  if (!before || !after) return { title: `Rule ${n}`, rows: [] };
+  const b = before as Record<string, unknown>;
+  const a = after as Record<string, unknown>;
+  const keys = changedKeys(before, after);
+  const scoped = sameScope(before, after);
+  if (scoped && keys.length === 1 && keys[0] === "enabled")
+    return {
+      title: `Rule ${n}: ${a.enabled === false ? "disabled" : "enabled"} rule`,
+      rows: [],
+    };
+  const rows = new Set<string>();
+  if (!scoped) rows.add("Environments changed");
+  for (const key of keys) {
+    if (key === "enabled") {
+      rows.add(a.enabled === false ? "Disabled" : "Enabled");
+      continue;
+    }
+    const label = SUMMARY_KEY_LABEL[key] ?? startCase(key);
+    if (key === "coverage") {
+      rows.add(
+        `${label}: ${pct(b.coverage as number)} → ${pct(a.coverage as number)}`,
+      );
+      continue;
+    }
+    if (key === "sparse") {
+      const mode = (r: Record<string, unknown>) =>
+        r.sparse ? "Sparse" : "Full";
+      rows.add(`${label}: ${mode(b)} → ${mode(a)}`);
+      continue;
+    }
+    const from = summaryValue(b[key] ?? UNSET_MEANS[key]);
+    const to = summaryValue(a[key] ?? UNSET_MEANS[key]);
+    rows.add(
+      from !== null && to !== null
+        ? `${label}: ${from} → ${to}`
+        : `${label} changed`,
+    );
+  }
+  return { title: `Rule ${n}:`, rows: [...rows] };
+}
+
+const SUMMARY_MAX_HEIGHT = 200;
+// Room kept for the line that counts what's cut.
+const SUMMARY_MORE_LINE = 24;
+const changesIn = (g: SummaryGroup) => Math.max(1, g.rows.length);
+
+// The groups that fit the height, whole, then a count of the rest.
+function SummaryGroups({ groups }: { groups: SummaryGroup[] }) {
+  const sig = JSON.stringify(groups);
+  const [fit, setFit] = useState<{ sig: string; shown: number } | null>(null);
+  const shown = fit?.sig === sig ? fit.shown : groups.length;
+  const measure = useCallback(
+    (el: HTMLDivElement | null) => {
+      if (!el) return;
+      const kids = [...el.children].filter((c): c is HTMLElement =>
+        c.hasAttribute("data-summary-group"),
+      );
+      const total = kids.length;
+      const last = kids[total - 1];
+      if (!last || last.offsetTop + last.offsetHeight <= SUMMARY_MAX_HEIGHT) {
+        setFit({ sig, shown: total });
+        return;
+      }
+      const room = SUMMARY_MAX_HEIGHT - SUMMARY_MORE_LINE;
+      const n = kids.filter((k) => k.offsetTop + k.offsetHeight <= room).length;
+      setFit({ sig, shown: Math.max(1, n) });
+    },
+    [sig],
+  );
+  const hidden = groups.slice(shown).reduce((t, g) => t + changesIn(g), 0);
+  return (
+    <div ref={measure} className={styles.changeSummary}>
+      {groups.slice(0, shown).map((g, i) => (
+        <div key={i} data-summary-group>
+          <Text as="div" weight="semibold">
+            {g.title}
+          </Text>
+          {g.rows.map((r, j) => (
+            <Text as="div" key={j}>
+              {r}
+            </Text>
+          ))}
+        </div>
+      ))}
+      {hidden > 0 && (
+        <Text as="div" color="text-low">
+          + {hidden} other {hidden === 1 ? "change" : "changes"}
+        </Text>
+      )}
+    </div>
+  );
+}
+
+// What publishing a Feature Flag draft changes, in the review's order: for a
+// glance before publishing without reading the full review.
+export function FeatureChangeSummary({ view }: { view: ReviewRequestView }) {
   const loaded = useFeatureSides(view);
   if ("loading" in loaded || "error" in loaded) return null;
   const { sides, envIds, experiments, holdoutOffset } = loaded;
-  const rows = alignRules(sides.before.rules, sides.after.rules).filter(
+  const aligned = alignRules(sides.before.rules, sides.after.rules);
+  const rows = aligned.filter(
     (row) =>
       row.status !== "same" &&
       !(
@@ -2667,50 +2760,71 @@ export function FeatureChangeSummary({
   const defaultValue = field("defaultValue");
   const prerequisites = field("prerequisites");
   const holdout = field("holdout");
-  const lines: string[] = [
-    ...envIds
-      .filter((env) => sides.before.enabled(env) !== sides.after.enabled(env))
-      .map((env) => `${env} turned ${sides.after.enabled(env) ? "on" : "off"}`),
+  const envs = envIds.filter(
+    (env) => sides.before.enabled(env) !== sides.after.enabled(env),
+  );
+  const general = generalRows(
+    view.changes.fields.filter((f) => !OWN_CARDS.has(f.field)),
+  );
+  const groups: SummaryGroup[] = [
+    ...(envs.length
+      ? [
+          {
+            title: "Environments:",
+            rows: envs.map(
+              (env) =>
+                `${env} turned ${sides.after.enabled(env) ? "on" : "off"}`,
+            ),
+          },
+        ]
+      : []),
     ...(defaultValue
       ? [
-          `Default value: ${valueSummary(defaultValue.before, defaultValue.after)}`,
+          {
+            title: "Default value:",
+            rows: [valueSummary(defaultValue.before, defaultValue.after)],
+          },
         ]
       : []),
     ...(prerequisites
       ? [
-          `Prerequisites: ${countSummary(
-            prerequisiteList(prerequisites.before).length,
-            prerequisiteList(prerequisites.after).length,
-            "prerequisite",
-          )}`,
+          {
+            title: "Prerequisites:",
+            rows: [
+              countSummary(
+                prerequisiteList(prerequisites.before).length,
+                prerequisiteList(prerequisites.after).length,
+                "prerequisite",
+              ),
+            ],
+          },
         ]
       : []),
     ...(holdout
       ? [
-          isRecord(holdout.after) && holdout.after.id
-            ? "Joins a holdout"
-            : "Leaves its holdout",
+          {
+            title:
+              isRecord(holdout.after) && holdout.after.id
+                ? "Joins a holdout"
+                : "Leaves its holdout",
+            rows: [],
+          },
         ]
       : []),
-    ...generalRows(
-      view.changes.fields.filter((f) => !OWN_CARDS.has(f.field)),
-    ).map((r) => `${r.label} changed`),
-    ...rows.map(
-      (row) =>
-        `Rule ${(row.afterNo ?? row.beforeNo ?? 0) + holdoutOffset}: ${ruleChangeLine(row, experiments)}`,
+    ...(general.length
+      ? [{ title: "General:", rows: general.map((r) => `${r.label} changed`) }]
+      : []),
+    ...rows.map((row) =>
+      ruleChangeGroup(
+        row,
+        (row.afterNo ?? row.beforeNo ?? 0) + holdoutOffset,
+        experiments,
+      ),
     ),
-    ...(orderChange(alignRules(sides.before.rules, sides.after.rules))
-      ? ["Rule order changed"]
+    ...(orderChange(aligned)
+      ? [{ title: "Rule order changed", rows: [] }]
       : []),
   ];
-  if (!lines.length) return null;
-  const shown = lines.slice(0, max);
-  return (
-    <ul className={styles.changeSummary}>
-      {shown.map((line, i) => (
-        <li key={i}>{line}</li>
-      ))}
-      {lines.length > max && <li>and {lines.length - max} more</li>}
-    </ul>
-  );
+  if (!groups.length) return null;
+  return <SummaryGroups groups={groups} />;
 }
