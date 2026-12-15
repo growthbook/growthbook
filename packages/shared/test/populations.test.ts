@@ -536,14 +536,16 @@ describe("getPopulationProjectViolations", () => {
     ]);
   });
 
-  it("lets a Population in all Projects use any source", () => {
+  it("only lets a Population in all Projects use sources in all Projects", () => {
     expect(
       getPopulationProjectViolations({
         projects: [],
-        datasource: { name: "B warehouse", projects: ["prj_b"] },
-        factTables: [sourceB],
+        datasource: { name: "Warehouse", projects: [] },
+        factTables: [sourceB, { name: "All events", projects: [] }],
       }),
-    ).toEqual([]);
+    ).toEqual([
+      'Fact table "B events" must be in every Project this Population is in.',
+    ]);
   });
 });
 

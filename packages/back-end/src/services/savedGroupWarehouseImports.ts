@@ -5,7 +5,7 @@ import type {
   SavedGroupWarehouseImportSource,
 } from "shared/validators";
 import { getPopulationFactTableIds } from "shared/populations";
-import { isAvailableInProjects } from "shared/util";
+import { isAvailableInProjects, toProjectScope } from "shared/util";
 import { ReqContext } from "back-end/types/request";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getFactTablesByIds } from "back-end/src/models/FactTableModel";
@@ -217,7 +217,7 @@ async function loadImportInputs(
   }
 
   const loaded = await getImportPopulation(context, populationId);
-  if (!isAvailableInProjects(loaded, group.projects ?? [])) {
+  if (!isAvailableInProjects(loaded, toProjectScope(group.projects))) {
     throw new BadRequestError(
       "This Population isn't in every Project this Saved Group is in.",
     );

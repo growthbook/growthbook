@@ -6,7 +6,7 @@ import type {
   ProductAnalyticsExploration,
 } from "shared/validators";
 import type { FactTableDefinition, RowFilter } from "shared/types/fact-table";
-import { isAvailableInProjects } from "shared/util";
+import { isAvailableInProjects, toProjectScope } from "shared/util";
 import { getRowFilterDescription } from "@/components/FactTables/rowFilterUtils";
 import { getDailyBuckets } from "@/components/QueryPreview/activityChart";
 
@@ -176,7 +176,7 @@ export function getPopulationSourceOptions<
   projects: string[];
 }): { datasources: D[]; factTables: F[] } {
   const inProjects = (source: ProjectScoped) =>
-    isAvailableInProjects(source, projects);
+    isAvailableInProjects(source, toProjectScope(projects));
   const usableFactTables = factTables.filter(inProjects);
   return {
     datasources: datasources.filter(

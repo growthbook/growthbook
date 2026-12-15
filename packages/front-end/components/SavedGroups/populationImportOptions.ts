@@ -12,6 +12,7 @@ import {
   getDataSourceUserIdTypesForAttribute,
   isAvailableInProjects,
   isDefined,
+  toProjectScope,
 } from "shared/util";
 import type { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import type { PopulationInterface } from "shared/validators";
@@ -59,7 +60,9 @@ export function getPopulationImportCandidates({
 }): PopulationImportCandidate[] {
   const candidates: PopulationImportCandidate[] = [];
   for (const population of populations) {
-    if (!isAvailableInProjects(population, groupProjects)) continue;
+    if (!isAvailableInProjects(population, toProjectScope(groupProjects))) {
+      continue;
+    }
     const datasource = getDatasourceById(population.datasource);
     // Deleted, or in a project the user can't see
     if (!datasource || !canQuery(datasource)) continue;

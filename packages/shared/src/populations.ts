@@ -4,7 +4,7 @@ import type { FactTableInterface } from "shared/types/fact-table";
 import { columnOnlyRowFilterOperators } from "./validators/fact-table";
 import { getSelectedColumnDatatype } from "./experiments/experiments";
 import { parseAggregateFilter } from "./aggregate-filters";
-import { isAvailableInProjects } from "./util/projects";
+import { isAvailableInProjects, toProjectScope } from "./util/projects";
 
 // Multi-step populations aren't supported yet.
 export const MAX_POPULATION_STEPS = 1;
@@ -71,7 +71,8 @@ export function hasPopulationScopeChanged(
 type ProjectScopedSource = { name: string; projects?: string[] };
 
 // A Population can only read sources in every one of its Projects. As with a
-// Feature Flag using a Saved Group, a Population in all Projects can use any.
+// Feature Flag using a Saved Group, a Population in all Projects can only use
+// sources in all Projects.
 export function getPopulationProjectViolations({
   projects,
   datasource,
@@ -86,7 +87,9 @@ export function getPopulationProjectViolations({
     ...factTables.map((source) => ({ label: "Fact table", source })),
   ];
   return sources
-    .filter(({ source }) => !isAvailableInProjects(source, projects))
+    .filter(
+      ({ source }) => !isAvailableInProjects(source, toProjectScope(projects)),
+    )
     .map(
       ({ label, source }) =>
         `${label} "${source.name}" must be in every Project this Population is in.`,

@@ -147,6 +147,20 @@ describe("getPopulationImportOptions", () => {
       "pop_both",
     ]);
   });
+
+  it("lists only Populations in all Projects for a group in all Projects", () => {
+    const candidates = getPopulationImportCandidates({
+      populations: [
+        { ...named("pop_all", "ds_1"), projects: [] },
+        { ...named("pop_a", "ds_1"), projects: ["prj_a"] },
+      ],
+      groupProjects: [],
+      getDatasourceById: (id) => datasources[id] ?? null,
+      canQuery: () => true,
+      attributeKey: "id",
+    });
+    expect(candidates.map((c) => c.population.id)).toEqual(["pop_all"]);
+  });
 });
 
 describe("getFactTableIdsToFetch", () => {

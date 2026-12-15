@@ -16,7 +16,7 @@ import {
   getPopulationRuleViolations,
   hasPopulationScopeChanged,
 } from "shared/populations";
-import { isAvailableInProjects } from "shared/util";
+import { isAvailableInProjects, toProjectScope } from "shared/util";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getFactTablesByIds } from "back-end/src/models/FactTableModel";
 import {
@@ -80,7 +80,7 @@ export class PopulationModel extends BaseClass {
         ? population.datasource === source.id
         : getPopulationFactTableIds(population.steps).includes(source.id);
     const fits = (projects: string[], population: PopulationInterface) =>
-      isAvailableInProjects({ projects }, population.projects ?? []);
+      isAvailableInProjects({ projects }, toProjectScope(population.projects));
     const breaks = (await this.dangerousGetAllForDependencyScan()).some(
       (population) =>
         uses(population) &&

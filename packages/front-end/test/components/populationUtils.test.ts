@@ -403,10 +403,10 @@ describe("getPopulationSourceOptions", () => {
     expect(ids(["prj_a", "prj_b"]).datasources).toEqual(["ds_all"]);
   });
 
-  it("offers every source with a fact table for a Population in all Projects", () => {
+  it("offers only sources in all Projects for a Population in all Projects", () => {
     expect(ids([])).toEqual({
-      datasources: ["ds_all", "ds_a", "ds_b"],
-      factTables: factTables.map((ft) => ft.id),
+      datasources: ["ds_all"],
+      factTables: ["ft_all", "ft_on_a", "ft_on_b"],
     });
   });
 });
