@@ -232,6 +232,27 @@ describe("saveDimensionConfig", () => {
     ).rejects.toThrow("Unknown SQL dimension: a");
   });
 
+  it("treats exposure dimensions only hidden assignment queries declare as unknown", async () => {
+    await seed({ sqlPrecomputed: [], projects: ["p1"] });
+
+    await expect(
+      save(
+        "admin",
+        [{ dimension: "exp:country", precompute: false }],
+        "noaccess",
+      ),
+    ).rejects.toThrow("Unknown exposure dimension: country");
+  });
+
+  it("leaves out values of assignment queries the user can't read", async () => {
+    await seed({ sqlPrecomputed: [], projects: ["p1"] });
+    const context = makeContext("admin", "noaccess");
+    const datasource = await getDataSourceById(context, DS_ID);
+    if (!datasource) throw new Error("seed missing");
+
+    expect(await getDimensionValues(context, datasource, {})).toEqual([]);
+  });
+
   it("pre-computes exposure dimensions without values only on incremental refresh", async () => {
     await seed({ sqlPrecomputed: [] });
     await expect(

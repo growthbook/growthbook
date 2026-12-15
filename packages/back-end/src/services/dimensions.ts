@@ -5,6 +5,8 @@ import {
 } from "shared/types/integrations";
 import {
   getExposureQueryIdentifierTypes,
+  getExposureQueryProjects,
+  getReadableExposureQueries,
   getSavedQueriesSharingId,
   isEventForwarderManaged,
   resolveAnalysisIdentifierType,
@@ -75,6 +77,7 @@ import {
   updateDataSource,
 } from "back-end/src/models/DataSourceModel";
 import { getQueriesByIds } from "back-end/src/models/QueryModel";
+import { withReadableExposureQueries } from "back-end/src/services/datasourceResponse";
 import {
   createDimensionSlices,
   getDimensionSlicesById,
@@ -1198,8 +1201,11 @@ export async function planDimensionConfig(
   }
 
   const saved = datasource.settings?.queries?.exposure ?? [];
+  // Columns only hidden assignment queries declare get the same error as missing ones
   const columnKeys = new Set(
-    saved.flatMap((q) => (q.dimensions ?? []).map(getExperimentDimensionKey)),
+    getReadableQueries(context, datasource).flatMap((q) =>
+      (q.dimensions ?? []).map(getExperimentDimensionKey),
+    ),
   );
   const exposureDimensionSettings = dimensionSettings.filter((s) => {
     const parsed = parseDimensionId(s.dimension);
@@ -1450,13 +1456,44 @@ function getColumnFromKey(dimension: string): string {
   return parsed.column;
 }
 
-// Event Forwarder rejects any change to the queries it manages
+function getReadableQueries(
+  context: ReqContext | ApiReqContext,
+  datasource: Pick<DataSourceInterface, "projects" | "settings">,
+): ExposureQuery[] {
+  return getReadableExposureQueries(
+    datasource.settings?.queries?.exposure ?? [],
+    datasource.projects,
+    context.permissions.canReadMultiProjectResource,
+  );
+}
+
+export function canReadExposureQueryId(
+  context: ReqContext | ApiReqContext,
+  datasource: Pick<DataSourceInterface, "projects" | "settings">,
+  id: string,
+): boolean {
+  return getSavedQueriesSharingId(
+    datasource.settings?.queries?.exposure ?? [],
+    id,
+  ).every((q) =>
+    context.permissions.canReadMultiProjectResource(
+      getExposureQueryProjects(q, datasource.projects),
+    ),
+  );
+}
+
+// Event Forwarder rejects any change to the queries it manages. Hidden
+// assignment queries get the same error as missing ones.
 function findEditableExposureQuery(
+  context: ReqContext,
+  datasource: DataSourceInterface,
   settings: DataSourceSettings,
   id: string,
 ): ExposureQuery {
   const query = settings.queries?.exposure?.find((q) => q.id === id);
-  if (!query) throw new BadRequestError(`Unknown assignment query: ${id}`);
+  if (!query || !canReadExposureQueryId(context, datasource, id)) {
+    throw new BadRequestError(`Unknown assignment query: ${id}`);
+  }
   if (isEventForwarderManaged(query)) {
     throw new BadRequestError(
       `${query.name} is managed by Event Forwarder, so its values can't be changed`,
@@ -1471,7 +1508,7 @@ export async function getDimensionValues(
   filters: { query?: string; dimension?: string },
 ): Promise<DimensionValuesQuery[]> {
   const column = filters.dimension ? getColumnFromKey(filters.dimension) : null;
-  const exposureQueries = (datasource.settings?.queries?.exposure ?? []).filter(
+  const exposureQueries = getReadableQueries(context, datasource).filter(
     (q) =>
       (!filters.query || q.id === filters.query) &&
       (column === null || (q.dimensions ?? []).includes(column)),
@@ -1573,7 +1610,12 @@ export async function planDimensionValues(
   const requestedRuns = new Map<string, string>();
   for (const [index, update] of updates.entries()) {
     try {
-      const query = findEditableExposureQuery(settings, update.source.id);
+      const query = findEditableExposureQuery(
+        context,
+        datasource,
+        settings,
+        update.source.id,
+      );
       const column = getColumnFromKey(update.dimension);
       if (!(query.dimensions ?? []).includes(column)) {
         throw new BadRequestError(
@@ -1701,7 +1743,12 @@ export function assertCanStartDimensionValuesRun(
   datasource: DataSourceInterface,
   exposureQueryId: string,
 ): ExposureQuery {
-  const query = findEditableExposureQuery(datasource.settings, exposureQueryId);
+  const query = findEditableExposureQuery(
+    context,
+    datasource,
+    datasource.settings,
+    exposureQueryId,
+  );
   if (!query.dimensions?.length) {
     throw new BadRequestError(
       `${query.name} has no exposure dimensions to refresh`,
@@ -1879,7 +1926,10 @@ function getDimensionSettingsWarnings(
   applyDerivedExposureDimensionSettings(current);
   const before = withoutValues(current);
   const after = withoutValues(updated);
-  return (updated.queries?.exposure ?? []).flatMap((q) =>
+  return getReadableQueries(context, {
+    ...datasource,
+    settings: updated,
+  }).flatMap((q) =>
     (q.dimensions ?? [])
       .filter((c) => after.has(`${q.id}/${c}`) && !before.has(`${q.id}/${c}`))
       .map((c) => ({
@@ -2012,10 +2062,12 @@ async function saveFinishedDimensionValuesRun(
 }
 
 export function toDimensionSettingsApiInterface(
-  settings: DataSourceSettings,
+  context: ReqContext | ApiReqContext,
+  datasource: DataSourceInterface,
   sqlDimensions: DimensionInterface[],
   valuesQueries: DimensionValuesQuery[],
 ): ApiDimensionSettings {
+  const settings = withReadableExposureQueries(context, datasource);
   const queries = settings.queries?.exposure ?? [];
   const columns = [...new Set(queries.flatMap((q) => q.dimensions ?? []))];
   return {
