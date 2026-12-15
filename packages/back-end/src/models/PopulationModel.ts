@@ -17,7 +17,7 @@ import {
   getPopulationRuleViolations,
   POPULATION_SOURCE_LABELS,
   PopulationSourceType,
-  wouldSourceProjectsChangeStrandPopulation,
+  wouldPopulationLoseSource,
 } from "shared/populations";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getFactTablesByIds } from "back-end/src/models/FactTableModel";
@@ -96,15 +96,15 @@ export class PopulationModel extends BaseClass {
       source.type,
       source.id,
     );
-    const strands = populations.some((population) =>
-      wouldSourceProjectsChangeStrandPopulation(
+    const losesSource = populations.some((population) =>
+      wouldPopulationLoseSource(
         population,
         source.previousProjects,
         source.projects,
       ),
     );
     // Never name a Population the caller may not be able to read.
-    if (strands) {
+    if (losesSource) {
       const label = POPULATION_SOURCE_LABELS[source.type];
       this.context.throwBadRequestError(
         `A Population that uses this ${label} is in a Project the ${label} would no longer be in. Change that Population's Projects first.`,

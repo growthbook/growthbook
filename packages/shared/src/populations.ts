@@ -118,7 +118,7 @@ export function getPopulationProjectViolations({
 // Whether moving a source from one Projects list to another leaves this
 // Population unable to use it. As when narrowing a Saved Group, a Population
 // that already couldn't use it doesn't count.
-export function wouldSourceProjectsChangeStrandPopulation(
+export function wouldPopulationLoseSource(
   population: ProjectScoped,
   previousProjects: string[],
   projects: string[],

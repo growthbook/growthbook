@@ -10,7 +10,7 @@ import {
   getPopulationRuleViolations,
   getSinglePopulationStep,
   getPopulationSourceOptions,
-  wouldSourceProjectsChangeStrandPopulation,
+  wouldPopulationLoseSource,
   MAX_POPULATION_FACT_TABLES,
   MAX_POPULATION_STEPS,
   type PopulationRuleFactTable,
@@ -575,26 +575,16 @@ describe("getPopulationProjectViolations", () => {
   });
 });
 
-describe("wouldSourceProjectsChangeStrandPopulation", () => {
+describe("wouldPopulationLoseSource", () => {
   it("is true only when the Population could use the source before and can't after", () => {
     const population = { projects: ["prj_a"] };
-    expect(
-      wouldSourceProjectsChangeStrandPopulation(population, [], ["prj_b"]),
-    ).toBe(true);
-    expect(
-      wouldSourceProjectsChangeStrandPopulation(
-        population,
-        [],
-        ["prj_a", "prj_b"],
-      ),
-    ).toBe(false);
-    expect(
-      wouldSourceProjectsChangeStrandPopulation(
-        population,
-        ["prj_b"],
-        ["prj_c"],
-      ),
-    ).toBe(false);
+    expect(wouldPopulationLoseSource(population, [], ["prj_b"])).toBe(true);
+    expect(wouldPopulationLoseSource(population, [], ["prj_a", "prj_b"])).toBe(
+      false,
+    );
+    expect(wouldPopulationLoseSource(population, ["prj_b"], ["prj_c"])).toBe(
+      false,
+    );
   });
 });
 
