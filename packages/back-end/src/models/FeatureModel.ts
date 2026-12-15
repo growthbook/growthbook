@@ -953,9 +953,16 @@ export async function getFeature(
   if (!context.permissions.canReadTargetingScopedResource(feature)) return null;
 
   const migrated = toInterface(feature, context);
-  // Stored without a version: last published before revisions existed
-  if ((feature.version ?? null) === null) {
-    await ensureLiveRevision(context, migrated);
+  // No stored version: last published before revisions existed
+  if (
+    (feature.version ?? null) === null &&
+    (await ensureLiveRevision(context, migrated))
+  ) {
+    // Only while still unset, so it can't land over a publish
+    await FeatureModel.updateOne(
+      { organization: migrated.organization, id: migrated.id, version: null },
+      { $set: { version: migrated.version } },
+    );
   }
   return migrated;
 }

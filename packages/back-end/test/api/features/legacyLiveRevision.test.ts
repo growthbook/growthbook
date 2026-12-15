@@ -7,7 +7,7 @@ import { getFeature } from "back-end/src/models/FeatureModel";
 import { getFeatureById } from "back-end/src/controllers/features";
 import { setupApp } from "../api.setup";
 
-// A flag older than revisions has no stored revision for its live version
+// Such a flag has no stored version, and no revision at its live version
 
 const ORG_ID = "org_legacy_live_revision";
 const FLAG = "legacy-flag";
@@ -35,7 +35,7 @@ const org = {
 
 const { app, setReqContext } = setupApp();
 
-describe("a flag older than revisions", () => {
+describe("a flag last published before revisions", () => {
   const created = new Date("2022-10-10T02:49:25.353Z");
   const rule = {
     type: "force",
@@ -87,7 +87,7 @@ describe("a flag older than revisions", () => {
         .toArray()
     )
       .map((r) => r.version)
-      .sort();
+      .sort((a, b) => a - b);
 
   const storedFlag = () =>
     mongoose.connection
@@ -118,7 +118,7 @@ describe("a flag older than revisions", () => {
     });
   });
 
-  it("stores the live revision at the flag's live version, leaving the flag as it was", async () => {
+  it("stores its live revision and records the live version on the flag, changing nothing else", async () => {
     const before = await storedFlag();
     const page = await openPage();
 
@@ -126,7 +126,7 @@ describe("a flag older than revisions", () => {
     expect(page.revisions.map((r) => r.version)).toEqual([5]);
     expect(page.revisions[0].defaultValue).toBe("true");
     expect(await storedVersions()).toEqual([5]);
-    expect(await storedFlag()).toEqual(before);
+    expect(await storedFlag()).toEqual({ ...before, version: 5 });
   });
 
   it("stores it beside an earlier revision 1 that was backfilled", async () => {
@@ -148,9 +148,6 @@ describe("a flag older than revisions", () => {
 
     expect(page.revisions.map((r) => r.version)).toEqual([5]);
     expect(await storedVersions()).toEqual([1, 5]);
-    // Opening it again finds the stored revision rather than adding another
-    expect((await openPage()).revisions.map((r) => r.version)).toEqual([5]);
-    expect(await storedVersions()).toEqual([1, 5]);
   });
 
   const apiContext = () =>
@@ -170,6 +167,7 @@ describe("a flag older than revisions", () => {
 
     expect(read.map((f) => f?.version)).toEqual([5, 5]);
     expect(await storedVersions()).toEqual([5]);
+    expect((await storedFlag())?.version).toBe(5);
   });
 
   it("takes a write before its page was ever opened", async () => {

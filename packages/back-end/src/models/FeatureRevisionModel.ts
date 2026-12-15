@@ -75,10 +75,7 @@ import {
   buildInheritedChildrenByAncestor,
   expandRuleEnvsForInheritance,
 } from "back-end/src/util/features";
-import {
-  getEnvironmentIdsFromOrg,
-  getEnvironments,
-} from "back-end/src/util/organization.util";
+import { getEnvironments } from "back-end/src/util/organization.util";
 import { logger } from "back-end/src/util/logger";
 import { syncFeatureExperimentLinkages } from "back-end/src/util/featureExperimentSync";
 import {
@@ -1059,7 +1056,7 @@ export function normalizeRulesInputToV2(
   return deduped;
 }
 
-// The published revision a new flag starts on, unsaved.
+// The published revision a flag starts on, unsaved.
 export function initialRevision(
   feature: FeatureInterface,
   user: EventUser | null,
@@ -1079,7 +1076,7 @@ export function initialRevision(
   return {
     organization: feature.organization,
     featureId: feature.id,
-    // 1 for a new flag. A flag older than revisions is already past it.
+    // Above 1 for a flag last published before revisions existed
     version: feature.version,
     dateCreated: date,
     dateUpdated: date,
@@ -1118,28 +1115,30 @@ export async function createInitialRevision(
 export async function ensureLiveRevision(
   context: ReqContext | ApiReqContext,
   feature: FeatureInterface,
-) {
+): Promise<boolean> {
   const stored = await FeatureRevisionModel.exists({
     organization: feature.organization,
     featureId: feature.id,
     version: feature.version,
   });
-  if (stored) return;
+  if (stored) return true;
   try {
     await createInitialRevision(
       context,
       feature,
       null,
-      getEnvironmentIdsFromOrg(context.org),
+      context.environments,
       feature.dateCreated,
     );
+    return true;
   } catch (e) {
     // Another read stored it first
-    if (isDuplicateKeyError(e)) return;
+    if (isDuplicateKeyError(e)) return true;
     logger.warn(
       { err: e, featureId: feature.id, orgId: feature.organization },
-      "Could not store the live revision of a flag older than revisions",
+      "Could not store the live revision of a flag last published before revisions",
     );
+    return false;
   }
 }
 

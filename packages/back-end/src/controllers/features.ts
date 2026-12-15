@@ -6205,7 +6205,7 @@ export async function getFeatureById(
   }
 
   // We haven't always created revisions when creating a feature
-  if (!fullRevisions.some((r) => r.version === feature.version)) {
+  if (!fullRevisions.length) {
     try {
       fullRevisions.push(
         await createInitialRevision(
