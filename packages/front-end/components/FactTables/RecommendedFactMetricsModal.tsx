@@ -135,7 +135,6 @@ export default function RecommendedFactMetricsModal({
 
         if (failures) {
           const total = selected.length;
-          setChecked(new Set());
           throw new Error(
             `${failures} of ${total} Fact Metric${total === 1 ? "" : "s"} couldn't be created. Try again.`,
           );
