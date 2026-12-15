@@ -12,14 +12,16 @@ import { getSourceIntegrationObject } from "back-end/src/services/datasource";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
 import { SavedGroupWarehouseImportQueryRunner } from "back-end/src/queryRunners/SavedGroupWarehouseImportQueryRunner";
 import {
+  deleteStagedFile,
   getRemoteSavedGroup,
   getRemoteSavedGroupForUpload,
   newStagingKey,
 } from "back-end/src/services/remoteSavedGroups";
 import {
   endImport,
-  cleanUpExpiredImport,
+  logImportEnded,
   logImportRefused,
+  logUnrecordedImportVersion,
   MAX_RUNNING_WAREHOUSE_IMPORTS_PER_ORG,
 } from "back-end/src/services/savedGroupWarehouseImports.util";
 import {
@@ -92,7 +94,6 @@ export async function startWarehouseImport(
     fileName: `${savedPopulation.name}.csv`,
     queries: [],
     runStarted: null,
-    timeLimitDisabled: false,
     status: "running",
     heartbeat: new Date(),
     error: null,
@@ -321,6 +322,33 @@ async function failImportIfDead(
   const failed =
     await context.models.savedGroupWarehouseImports.failIfDead(importId);
   if (!failed) return null;
-  await cleanUpExpiredImport(context, failed);
+  logImportEnded(context, failed, "expired");
+  await deleteStagedFile(failed.stagingKey);
+  await logIfVersionPublishedUnrecorded(context, failed);
   return failed;
+}
+
+/**
+ * The process that published the version is gone, so it never logged this
+ * itself. A failed lookup must not hide the expired import: the next read
+ * finds it already failed and would not check again.
+ */
+async function logIfVersionPublishedUnrecorded(
+  context: ReqContext,
+  warehouseImport: SavedGroupWarehouseImportInterface,
+): Promise<void> {
+  if (warehouseImport.uploadVersion !== null) return;
+  try {
+    // Its staged file is the upload's source, including an upload deleted since.
+    const upload = await context.models.savedGroupUploads.getBySourceKey(
+      warehouseImport.stagingKey,
+    );
+    if (!upload) return;
+    logUnrecordedImportVersion(context, warehouseImport, upload.version);
+  } catch (e) {
+    context.logger.error(
+      e,
+      "Failed to check whether an expired warehouse import had already published a version",
+    );
+  }
 }

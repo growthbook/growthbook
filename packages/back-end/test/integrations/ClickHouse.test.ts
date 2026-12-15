@@ -493,6 +493,7 @@ describe("ClickHouse streamQuery", () => {
       (async () => {
         for await (const chunk of clickhouse.streamQuery!(
           "SELECT 1; SELECT 2",
+          undefined,
           { queryType: "connectionTest" },
         )) {
           rows.push(chunk);
@@ -521,7 +522,7 @@ describe("ClickHouse streamQuery", () => {
     } as unknown as ReturnType<typeof createClient>);
 
     const clickhouse = integration();
-    const iter = clickhouse.streamQuery!("SELECT unit_id", {
+    const iter = clickhouse.streamQuery!("SELECT unit_id", undefined, {
       queryType: "connectionTest",
     })[Symbol.asyncIterator]();
     await expect(iter.next()).resolves.toEqual({
@@ -551,7 +552,9 @@ describe("ClickHouse streamQuery", () => {
 
     const iter = integration({
       models: { queryLogs: { create } },
-    }).streamQuery!("SELECT unit_id", { queryType: "connectionTest" });
+    }).streamQuery!("SELECT unit_id", undefined, {
+      queryType: "connectionTest",
+    });
     await iter.next();
     await iter.return(undefined);
 
@@ -592,7 +595,9 @@ describe("ClickHouse streamQuery", () => {
 
     for await (const chunk of integration({
       models: { queryLogs: { create } },
-    }).streamQuery!("SELECT unit_id", { queryType: "connectionTest" })) {
+    }).streamQuery!("SELECT unit_id", undefined, {
+      queryType: "connectionTest",
+    })) {
       expect(chunk.length).toBeGreaterThan(0);
     }
 
@@ -630,7 +635,7 @@ describe("ClickHouse streamQuery", () => {
       close: jest.fn().mockResolvedValue(undefined),
     } as unknown as ReturnType<typeof createClient>);
 
-    const iter = integration().streamQuery!("SELECT unit_id", {
+    const iter = integration().streamQuery!("SELECT unit_id", undefined, {
       queryType: "connectionTest",
     });
     await expect(iter.next()).resolves.toEqual({
@@ -671,9 +676,13 @@ describe("ClickHouse streamQuery", () => {
     const rows: Record<string, unknown>[][] = [];
     await expect(
       (async () => {
-        for await (const chunk of integration().streamQuery!("SELECT unit_id", {
-          queryType: "connectionTest",
-        })) {
+        for await (const chunk of integration().streamQuery!(
+          "SELECT unit_id",
+          undefined,
+          {
+            queryType: "connectionTest",
+          },
+        )) {
           rows.push(chunk);
         }
       })(),
@@ -712,9 +721,13 @@ describe("ClickHouse streamQuery", () => {
     const rows: Record<string, unknown>[][] = [];
     await expect(
       (async () => {
-        for await (const chunk of integration().streamQuery!("SELECT unit_id", {
-          queryType: "connectionTest",
-        })) {
+        for await (const chunk of integration().streamQuery!(
+          "SELECT unit_id",
+          undefined,
+          {
+            queryType: "connectionTest",
+          },
+        )) {
           rows.push(chunk);
         }
       })(),

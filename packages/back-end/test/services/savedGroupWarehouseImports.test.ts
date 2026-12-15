@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
+import type { DataSourceInterface } from "shared/types/datasource";
 import type { QueryInterface } from "shared/types/query";
 import { ReqContextClass } from "back-end/src/services/context";
 import { waitForIndexes } from "back-end/src/models/BaseModel";
@@ -17,13 +18,23 @@ import {
   QUEUED_WAREHOUSE_IMPORT_STALE_MS,
   WAREHOUSE_IMPORT_STALE_MS,
 } from "back-end/src/models/SavedGroupWarehouseImportModel";
-
-import { SavedGroupWarehouseImportQueryRunner } from "back-end/src/queryRunners/SavedGroupWarehouseImportQueryRunner";
+import Snowflake from "back-end/src/integrations/Snowflake";
+import {
+  SavedGroupWarehouseImportQueryRunner,
+  type SavedGroupWarehouseImportParams,
+} from "back-end/src/queryRunners/SavedGroupWarehouseImportQueryRunner";
 import type { QueryMap } from "back-end/src/queryRunners/QueryExecutor";
 import type { SourceIntegrationInterface } from "back-end/src/types/Integration";
 
 jest.mock("back-end/src/services/files", () => ({
   deleteFile: jest.fn(async () => undefined),
+  // Reads the stream to its end, as a real upload would
+  writeFileStream: jest.fn(
+    async (_path: string, _type: string, chunks: AsyncIterable<unknown>) => {
+      const reader = chunks[Symbol.asyncIterator]();
+      while (!(await reader.next()).done);
+    },
+  ),
 }));
 // Remote groups need S3 or Google Cloud Storage; tests otherwise run with local
 jest.mock("back-end/src/util/secrets", () => ({
@@ -232,44 +243,6 @@ describe("failDeadImportsAndCount", () => {
   });
 });
 
-describe("the time limit", () => {
-  const overTimeLimit = () =>
-    new Date(Date.now() - WAREHOUSE_IMPORT_TIME_LIMIT_MS - 1000);
-
-  it("is enforced by the runner, not by checks for a dead process", async () => {
-    const imports = makeContext().models.savedGroupWarehouseImports;
-    // Its heartbeat is live
-    await insertImport("sgwimp_1", "grp_1", overTimeLimit(), 0);
-
-    expect(await imports.failIfDead("sgwimp_1")).toBeNull();
-    expect(await imports.failIfOverTimeLimit("sgwimp_1")).toMatchObject({
-      status: "error",
-      error:
-        "The warehouse import ran for over an hour, so it was stopped. Try a shorter date range.",
-    });
-  });
-
-  it("doesn't fail an import once its time limit is disabled", async () => {
-    const imports = makeContext().models.savedGroupWarehouseImports;
-    await insertImport("sgwimp_1", "grp_1", new Date(), 0);
-
-    expect(await imports.disableTimeLimit("sgwimp_1")).toBe(true);
-    await getCollection("savedgroupwarehouseimports").updateOne(
-      { id: "sgwimp_1" },
-      { $set: { runStarted: overTimeLimit() } },
-    );
-    expect(await imports.failIfOverTimeLimit("sgwimp_1")).toBeNull();
-  });
-
-  it("can't be disabled once it has failed the import, so a failed import never publishes", async () => {
-    const imports = makeContext().models.savedGroupWarehouseImports;
-    await insertImport("sgwimp_1", "grp_1", overTimeLimit(), 0);
-
-    await imports.failIfOverTimeLimit("sgwimp_1");
-    expect(await imports.disableTimeLimit("sgwimp_1")).toBe(false);
-  });
-});
-
 describe("failIfDead", () => {
   it("tells an import that died early it stopped, not that it ran too long", async () => {
     const imports = makeContext().models.savedGroupWarehouseImports;
@@ -289,51 +262,130 @@ describe("failIfDead", () => {
 });
 
 describe("SavedGroupWarehouseImportQueryRunner", () => {
-  it("fails an import nobody polls once it has run too long, instead of publishing it", async () => {
+  const overTimeLimit = () =>
+    new Date(Date.now() - WAREHOUSE_IMPORT_TIME_LIMIT_MS - 1000);
+  const timeLimitError =
+    "The warehouse import ran for over an hour, so it was stopped. Try a shorter date range.";
+
+  // Exposes the heartbeat, which otherwise only fires every 30 seconds
+  class TestRunner extends SavedGroupWarehouseImportQueryRunner {
+    public heartbeat() {
+      this.onHeartbeat();
+    }
+  }
+
+  const makeRunner = async (
+    integration: SourceIntegrationInterface = {
+      datasource: { id: "ds_1", type: "snowflake", projects: [] },
+    } as unknown as SourceIntegrationInterface,
+  ) => {
     const context = makeContext();
-    await insertImport(
-      "sgwimp_1",
-      "grp_1",
-      new Date(Date.now() - WAREHOUSE_IMPORT_TIME_LIMIT_MS - 1000),
-      0,
-    );
     const model =
       await context.models.savedGroupWarehouseImports.getById("sgwimp_1");
     if (!model) throw new Error("Import not found");
-    const integration = {
-      datasource: { id: "ds_1", projects: [] },
-    } as unknown as SourceIntegrationInterface;
-    const runner = new SavedGroupWarehouseImportQueryRunner(
-      context,
-      model,
-      integration,
-      false,
-    );
+    return new TestRunner(context, model, integration, false);
+  };
 
-    // The query has returned and written its file
-    const queryMap: QueryMap = new Map([
-      [
-        "populationMembers",
-        {
-          result: [{ memberCount: 1, bytes: 10 }],
-        } as unknown as QueryInterface,
-      ],
-    ]);
-    await expect(runner.runAnalysis(queryMap)).rejects.toThrow();
+  const findImport = () =>
+    getCollection("savedgroupwarehouseimports").findOne({ id: "sgwimp_1" });
 
-    expect(
-      await getCollection("savedgroupwarehouseimports").findOne({
-        id: "sgwimp_1",
-      }),
-    ).toMatchObject({
+  // The query has returned and written its file
+  const writtenMembers: QueryMap = new Map([
+    [
+      "populationMembers",
+      { result: [{ memberCount: 1, bytes: 10 }] } as unknown as QueryInterface,
+    ],
+  ]);
+
+  it("stops an import whose query never returns, and cancels the query", async () => {
+    await insertImport("sgwimp_1", "grp_1", new Date(), 0);
+    const integration = new Snowflake(makeContext(), {
+      id: "ds_1",
+      type: "snowflake",
+      organization: "org_1",
+      params: encryptParams({}),
+      projects: [],
+      settings: {},
+    } as unknown as DataSourceInterface);
+    jest
+      .spyOn(integration, "getPopulationMembersQuery")
+      .mockReturnValue("SELECT unit_id");
+    let failQuery = (_: Error) => {};
+    const registered = new Promise<void>((resolve) => {
+      integration.streamQuery = async function* (_sql, setExternalId) {
+        await setExternalId?.("query_1");
+        const hung = new Promise<void>((_, reject) => {
+          failQuery = reject;
+        });
+        resolve();
+        await hung;
+        yield [{ unit_id: "u_1" }];
+        return undefined;
+      };
+    });
+    const cancelQuery = jest
+      .spyOn(integration, "cancelQuery")
+      .mockImplementation(async () => failQuery(new Error("Canceled")));
+    const runner = await makeRunner(integration);
+    await runner.startAnalysis({
+      attributeKey: "user_id",
+    } as SavedGroupWarehouseImportParams);
+    await registered;
+
+    runner.model.runStarted = overTimeLimit();
+    const finished = runner.waitForResults();
+    runner.heartbeat();
+    await expect(finished).rejects.toBeDefined();
+
+    expect(await findImport()).toMatchObject({
       status: "error",
-      error:
-        "The warehouse import ran for over an hour, so it was stopped. Try a shorter date range.",
+      error: timeLimitError,
+    });
+    expect(cancelQuery).toHaveBeenCalledWith("query_1", undefined);
+  });
+
+  it("doesn't publish an import whose query returned after the time limit", async () => {
+    await insertImport("sgwimp_1", "grp_1", overTimeLimit(), 0);
+    const runner = await makeRunner();
+
+    await expect(runner.runAnalysis(writtenMembers)).rejects.toThrow();
+
+    expect(await findImport()).toMatchObject({
+      status: "error",
+      error: timeLimitError,
     });
     expect(await getCollection("savedgroupuploads").countDocuments({})).toBe(0);
     expect(deleteFile).toHaveBeenCalledWith(
       "org_1/remote-saved-groups/grp_1/staging/sgwimp_1.csv",
     );
+  });
+
+  it("doesn't apply the time limit once publishing has started", async () => {
+    await insertImport("sgwimp_1", "grp_1", new Date(), 0);
+    const runner = await makeRunner();
+    // Its version is already recorded, so publishing returns it
+    await getCollection("savedgroupuploads").insertOne({
+      id: "sgu_1",
+      organization: "org_1",
+      savedGroupId: "grp_1",
+      version: 4,
+      sourceKey: "org_1/remote-saved-groups/grp_1/staging/sgwimp_1.csv",
+      fileKey: "org_1/remote-saved-groups/grp_1/uploads/copy.csv",
+      size: 10,
+      createdBy: "u_1",
+      status: { type: "valid", idCount: 1 },
+      dateCreated: new Date(),
+      dateUpdated: new Date(),
+    });
+
+    await runner.runAnalysis(writtenMembers);
+    runner.model.runStarted = overTimeLimit();
+    // The runner repeats this when it can't save the published version
+    await expect(runner.runAnalysis(writtenMembers)).resolves.toMatchObject({
+      uploadVersion: 4,
+    });
+
+    expect(await findImport()).toMatchObject({ status: "running" });
   });
 });
 

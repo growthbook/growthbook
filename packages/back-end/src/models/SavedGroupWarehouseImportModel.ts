@@ -121,40 +121,6 @@ export class SavedGroupWarehouseImportModel extends BaseClass {
   }
 
   /**
-   * Fails the import if it has run for over an hour and its time limit is
-   * still on. Returns the failed import, or null if it wasn't failed.
-   */
-  public failIfOverTimeLimit(id: string) {
-    return this.updateWithCas(
-      id,
-      ["status", "runStarted", "timeLimitDisabled"],
-      (existing) =>
-        existing.status === "running" &&
-        existing.runStarted &&
-        !existing.timeLimitDisabled &&
-        existing.runStarted.getTime() <
-          Date.now() - WAREHOUSE_IMPORT_TIME_LIMIT_MS
-          ? {
-              status: "error",
-              error:
-                "The warehouse import ran for over an hour, so it was stopped. Try a shorter date range.",
-            }
-          : null,
-    );
-  }
-
-  /**
-   * Stops the time limit applying to a running import. False if the import
-   * was already failed, by the time limit or anything else.
-   */
-  public async disableTimeLimit(id: string): Promise<boolean> {
-    const disabled = await this.updateWithCas(id, ["status"], (existing) =>
-      existing.status === "running" ? { timeLimitDisabled: true } : null,
-    );
-    return disabled !== null;
-  }
-
-  /**
    * Fails the import if its process died: no heartbeat for 2 minutes, or for
    * an hour while queued. Returns the failed import, or null if it wasn't
    * failed.

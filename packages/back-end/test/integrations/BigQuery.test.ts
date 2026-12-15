@@ -115,11 +115,9 @@ describe("BigQuery streamQuery", () => {
     } as unknown as BigQueryClient);
 
     const setExternalId = jest.fn();
-    const iter = integration.streamQuery!(
-      "SELECT unit_id",
-      { queryType: "connectionTest" },
-      setExternalId,
-    );
+    const iter = integration.streamQuery!("SELECT unit_id", setExternalId, {
+      queryType: "connectionTest",
+    });
     const pages: Record<string, unknown>[][] = [];
     let result = await iter.next();
     while (!result.done) {
