@@ -12,7 +12,6 @@ import {
 import { ExperimentMetricInterface } from "shared/experiments";
 import {
   analyzeExperimentResults,
-  getClusterSwitchbackAnalysisParams,
   getMetricsAndQueryDataForStatsEngine,
   runSnapshotAnalyses,
 } from "back-end/src/services/stats";
@@ -35,13 +34,17 @@ import {
   toExperimentSnapshotBulkResultsApiInterface,
 } from "back-end/src/api/experiments/bulkResultSerialization";
 
-jest.mock("back-end/src/services/stats", () => ({
-  analyzeExperimentResults: jest.fn(),
-  getClusterSwitchbackAnalysisParams: jest.fn(),
-  getMetricsAndQueryDataForStatsEngine: jest.fn(),
-  runSnapshotAnalyses: jest.fn(),
-  writeSnapshotAnalyses: jest.fn(),
-}));
+jest.mock("back-end/src/services/stats", () => {
+  const actual = jest.requireActual("back-end/src/services/stats");
+  return {
+    analyzeExperimentResults: jest.fn(),
+    getClusterSwitchbackAnalysisParams:
+      actual.getClusterSwitchbackAnalysisParams,
+    getMetricsAndQueryDataForStatsEngine: jest.fn(),
+    runSnapshotAnalyses: jest.fn(),
+    writeSnapshotAnalyses: jest.fn(),
+  };
+});
 
 jest.mock("back-end/src/models/FactTableModel", () => ({
   getFactTableMap: jest.fn(),
@@ -1030,19 +1033,10 @@ describe("createSnapshotAnalysis", () => {
 });
 
 describe("createSnapshotAnalyses (bulk)", () => {
-  // The bulk builder derives its cluster/switchback stats-engine arguments the
-  // same way as analyzeExperimentResults; both must route through
-  // getClusterSwitchbackAnalysisParams. If the bulk builder omitted them, a
-  // switchback snapshot would reach the engine with a zero period length and
-  // zero burn proportions and its scaled results would fail.
-  const switchbackParams = {
-    isClusterExperiment: true,
-    isSwitchback: true,
-    switchbackBurnInProp: 1 / 24,
-    switchbackBurnOutProp: 1 / 24,
-    switchbackPeriodLengthDays: 1,
-  };
-
+  // Omitting these sends a switchback snapshot to the engine with a zero
+  // period length and zero burn proportions, and its scaled results fail.
+  // The proportions come from the real helper, so a wrong burn or period
+  // formula fails here too.
   beforeEach(() => {
     jest.clearAllMocks();
     (getQueryMap as jest.Mock).mockResolvedValue(new Map());
@@ -1052,9 +1046,6 @@ describe("createSnapshotAnalyses (bulk)", () => {
       metricSettings: [],
       unknownVariations: [],
     });
-    (getClusterSwitchbackAnalysisParams as jest.Mock).mockReturnValue(
-      switchbackParams,
-    );
     (runSnapshotAnalyses as jest.Mock).mockResolvedValue([]);
   });
 
@@ -1087,14 +1078,16 @@ describe("createSnapshotAnalyses (bulk)", () => {
       context,
     );
 
-    // The builder must derive the params from the snapshot's own settings.
-    expect(getClusterSwitchbackAnalysisParams).toHaveBeenCalledWith(
-      snapshot.settings,
-    );
-
-    // ...and forward them to the stats engine request.
     const engineParams = (runSnapshotAnalyses as jest.Mock).mock.calls[0][0];
     expect(engineParams).toHaveLength(1);
-    expect(engineParams[0]).toEqual(expect.objectContaining(switchbackParams));
+    expect(engineParams[0]).toEqual(
+      expect.objectContaining({
+        isClusterExperiment: true,
+        isSwitchback: true,
+        switchbackBurnInProp: 1 / 24,
+        switchbackBurnOutProp: 1 / 24,
+        switchbackPeriodLengthDays: 1,
+      }),
+    );
   });
 });
