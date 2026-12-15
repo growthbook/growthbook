@@ -1343,6 +1343,7 @@ function ServeRows({
           }
           feature={ctx.feature}
           sparse={"sparse" in rule && !!rule.sparse}
+          prevSparse={!!before && "sparse" in before && !!before.sparse}
           versions={ctx.versions}
           changes={!!before}
           removed={removed}
@@ -1421,6 +1422,60 @@ function DefaultFieldValue({
   return <FieldOnBase base={base} value={value} />;
 }
 
+// A value as it's served: its overrides merged onto its config, or onto the
+// default value.
+function ServedValue({
+  value,
+  feature,
+  sparse,
+}: {
+  value: string;
+  feature: FeatureInterface;
+  sparse: boolean;
+}) {
+  const configKey =
+    valueKeys(value, getFeatureBaseConfigKey(feature))?.configKey ?? null;
+  return configKey ? (
+    <ConfigServedValue configKey={configKey} feature={feature} value={value} />
+  ) : (
+    <PlainJson
+      value={
+        sparse
+          ? {
+              ...parsePlainJSONObject(feature.defaultValue),
+              ...parsePlainJSONObject(value),
+            }
+          : value
+      }
+    />
+  );
+}
+
+function ConfigServedValue({
+  configKey,
+  feature,
+  value,
+}: {
+  configKey: string;
+  feature: FeatureInterface;
+  value: string;
+}) {
+  const { resolve } = useConfigResolver(configKey, feature.project || "");
+  const served = useMemo(() => resolve?.(value) ?? null, [resolve, value]);
+  return served ? <PlainJson value={served} /> : null;
+}
+
+function PlainJson({ value }: { value: unknown }) {
+  return (
+    <ValueDisplay
+      value={typeof value === "string" ? value : JSON.stringify(value, null, 2)}
+      type="json"
+      fullStyle={{ ...LISTED_VALUE_STYLE, width: "100%" }}
+      showCopyButton={false}
+    />
+  );
+}
+
 function FieldOnBase({ base, value }: { base: unknown; value: unknown }) {
   const onBase = isRecord(base) && isRecord(value);
   return (
@@ -1442,6 +1497,7 @@ function ServeItemRows({
   label,
   feature,
   sparse,
+  prevSparse,
   versions,
   changes,
   removed,
@@ -1452,6 +1508,8 @@ function ServeItemRows({
   label: ReactNode;
   feature: FeatureInterface;
   sparse: boolean;
+  // Whether the earlier version's value was merged onto the default.
+  prevSparse: boolean;
   versions: { before: string; after: string };
   // Against an earlier version: only the settings that changed.
   changes: boolean;
@@ -1554,68 +1612,51 @@ function ServeItemRows({
           </div>
         </Row>
       )}
-      {showValue && (
+      {listed.map((k) => (
         <Row
+          key={k.path}
           label=""
-          {...bubble(item.valueField, `the value of ${name}`, [
-            item.valueField,
-          ])}
+          muted={removed}
+          {...bubble(`${item.valueField}${k.path}`, `${k.label} of ${name}`)}
         >
-          <ForceSummary
-            value={item.value}
-            feature={feature}
-            sparse={sparse}
-            label={null}
-            bare
-          />
-        </Row>
-      )}
-      {!showValue &&
-        listed.map((k) => (
-          <Row
-            key={k.path}
-            label=""
-            muted={removed}
-            {...bubble(`${item.valueField}${k.path}`, `${k.label} of ${name}`)}
-          >
-            <div className={clsx(styles.valueKey, removed && styles.struck)}>
-              <span className={styles.inline}>
-                <span className={styles.fieldName}>{k.label}</span>
-                {changes && k.status !== "changed" && (
-                  <Tag tone={k.status}>
-                    {k.status === "new" ? "New" : "Removed"}
-                  </Tag>
-                )}
-              </span>
-              {k.status === "changed" ? (
-                <BeforeAfter
-                  versions={versions}
-                  before={json(k.before)}
-                  after={json(k.after)}
-                />
-              ) : (
-                <div className={clsx(k.status === "removed" && styles.struck)}>
-                  {k.status !== "removed" && configKey ? (
-                    <ConfigFieldValue
-                      configKey={configKey}
-                      feature={feature}
-                      field={k.label}
-                      value={k.after}
-                    />
-                  ) : k.status !== "removed" && sparse ? (
-                    <DefaultFieldValue
-                      feature={feature}
-                      field={k.label}
-                      value={k.after}
-                    />
-                  ) : (
-                    json(k.status === "removed" ? k.before : k.after)
-                  )}
-                </div>
+          <div className={clsx(styles.valueKey, removed && styles.struck)}>
+            <span className={styles.inline}>
+              <span className={styles.fieldName}>{k.label}</span>
+              {changes && k.status !== "changed" && (
+                <Tag tone={k.status}>
+                  {k.status === "new" ? "New" : "Removed"}
+                </Tag>
               )}
-            </div>
-          </Row>
-        ))}
+            </span>
+            {k.status === "changed" ? (
+              <BeforeAfter
+                versions={versions}
+                before={json(k.before)}
+                after={json(k.after)}
+              />
+            ) : (
+              <div className={clsx(k.status === "removed" && styles.struck)}>
+                {k.status !== "removed" && configKey ? (
+                  <ConfigFieldValue
+                    configKey={configKey}
+                    feature={feature}
+                    field={k.label}
+                    value={k.after}
+                  />
+                ) : k.status !== "removed" && sparse ? (
+                  <DefaultFieldValue
+                    feature={feature}
+                    field={k.label}
+                    value={k.after}
+                  />
+                ) : (
+                  json(k.status === "removed" ? k.before : k.after)
+                )}
+              </div>
+            )}
+          </div>
+        </Row>
+      ))}
       {overrides && (
         <Row
           label=""
@@ -1634,6 +1675,44 @@ function ServeItemRows({
               </Link>
             </div>
           </div>
+        </Row>
+      )}
+      {showValue && (
+        <Row
+          label=""
+          {...bubble(item.valueField, `the value of ${name}`, [
+            item.valueField,
+          ])}
+        >
+          {changes && item.prev !== undefined ? (
+            <div className={styles.valueKey}>
+              <BeforeAfter
+                versions={versions}
+                before={
+                  <ServedValue
+                    value={item.prev}
+                    feature={feature}
+                    sparse={prevSparse}
+                  />
+                }
+                after={
+                  <ServedValue
+                    value={item.value}
+                    feature={feature}
+                    sparse={sparse}
+                  />
+                }
+              />
+            </div>
+          ) : (
+            <ForceSummary
+              value={item.value}
+              feature={feature}
+              sparse={sparse}
+              label={null}
+              bare
+            />
+          )}
         </Row>
       )}
       {rows.length > listed.length ||
