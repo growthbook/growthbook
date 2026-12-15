@@ -176,9 +176,6 @@ function Header({
       justify="between"
       align="start"
       gap="3"
-      px="6"
-      pt="5"
-      pb="4"
       className={styles.header}
     >
       <Box flexGrow="1" minWidth="0">
@@ -222,7 +219,7 @@ function Title({ children }: { children: ReactNode }) {
 // For a description outside Drawer.Header.
 function Description({ children }: { children: ReactNode }) {
   return (
-    <Box flexShrink="0" px="6" mt="4">
+    <Box flexShrink="0" mt="4" className={styles.descriptionBox}>
       <DescriptionText size="2" className={styles.description}>
         {children}
       </DescriptionText>
@@ -253,7 +250,7 @@ function Footer({
   return (
     <Box flexShrink="0">
       <Separator size="4" />
-      <Flex gap="3" justify={justify} align="center" px="6" py="4">
+      <Flex gap="3" justify={justify} align="center" className={styles.footer}>
         {children}
       </Flex>
     </Box>
