@@ -2520,12 +2520,14 @@ function generateExposurePopulationColumns(
       .filter((series) => series.kind === "sum")
       .map((series) => [`${series.alias}_increment`, series]),
   );
+  // Buckets are cast because the result's and the members' can differ in type:
+  // on BigQuery one is a TIMESTAMP and the other a DATETIME.
   const branch = (
     bucket: string,
     increments: Record<string, string>,
     from: string,
   ) => `
-      SELECT ${bucket} AS bucket, ${totals
+      SELECT ${dialect.castUserDateCol(bucket)} AS bucket, ${totals
         .map(
           ({ increment }) => `${increments[increment] ?? "0"} AS ${increment}`,
         )
@@ -2604,7 +2606,7 @@ function generateExposurePopulationColumns(
     )
     .join(", ")}
   FROM ${resultCTE.name} r
-  LEFT JOIN ${totalsCTE.name} c ON (c.bucket = r.${bucketAlias})`,
+  LEFT JOIN ${totalsCTE.name} c ON (c.bucket = ${dialect.castUserDateCol(`r.${bucketAlias}`)})`,
   };
 }
 

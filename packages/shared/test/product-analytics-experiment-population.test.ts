@@ -12,6 +12,7 @@ import { FactMetricInterface } from "shared/types/fact-table";
 import {
   ALL_METRICS,
   DAILY,
+  dialect,
   explore,
   generate,
   loggedIn,
@@ -182,6 +183,18 @@ describe("metric explorations with an experiment exposure population", () => {
     expect(resultReads([purchasers, revenue, loggedIn])).toBe(
       resultReads([purchasers]),
     );
+  });
+
+  // BigQuery won't union or join a TIMESTAMP bucket with a DATETIME one.
+  it("casts every date bucket the running totals combine", () => {
+    const { sql } = generate(
+      explore({ metrics: [purchasers, revenue], population: experimentUsers }),
+      { ...dialect, castUserDateCol: (col) => `AS_DATETIME(${col})` },
+    );
+    const totals = sql.slice(sql.indexOf("_population_increments AS"));
+    // One per source of increments: the result, the members, the converters.
+    expect(totals.match(/AS_DATETIME ?\(.+\) AS bucket\b/g)).toHaveLength(3);
+    expect(totals).toMatch(/c\.bucket = AS_DATETIME ?\(r\.dimension0\)/);
   });
 
   it("leaves out members exposed after the date range in its last bucket", () => {

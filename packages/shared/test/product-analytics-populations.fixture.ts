@@ -279,12 +279,15 @@ export function violations(
   return parsed.ok ? "" : parsed.violations.join(" ");
 }
 
-export function generate(config: MetricExplorationConfig) {
+export function generate(
+  config: MetricExplorationConfig,
+  sqlDialect: SqlDialect = dialect,
+) {
   return generateProductAnalyticsSQL(
     config,
     new Map([[table.id, table]]),
     new Map(ALL_METRICS.map((m) => [m.id, m])),
-    dialect,
+    sqlDialect,
     {},
     resolvedPopulations.get(config) ?? null,
   );
