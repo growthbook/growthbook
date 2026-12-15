@@ -113,6 +113,22 @@ export default function EditColumnModal({
   // A new string Auto Slice fills its levels from top values
   const topValuesOff = canHaveTopValues && !topValuesOn;
   const levelsRequired = showLevels && topValuesOff && !levels.length;
+  // Open Advanced settings when a change leaves Auto Slice levels to enter
+  const openIfLevelsRequired = (
+    nextAutoSlice: boolean,
+    nextTopValuesOn: boolean,
+  ) => {
+    if (
+      canAutoSlice &&
+      nextAutoSlice &&
+      datatype === "string" &&
+      canHaveTopValues &&
+      !nextTopValuesOn &&
+      !levels.length
+    ) {
+      setAdvancedOpen(true);
+    }
+  };
 
   const topValues = column.topValues || [];
   const mappingColumnOptions = getSecondaryFilterColumnOptions(
@@ -233,7 +249,10 @@ export default function EditColumnModal({
             weight="medium"
             description="Turn off for unique IDs and personal data. Turning it off deletes the stored values."
             value={topValuesOn}
-            setValue={setTopValuesOn}
+            setValue={(value) => {
+              setTopValuesOn(value);
+              openIfLevelsRequired(autoSlice, value);
+            }}
           />
         )}
         {canAutoSlice && (
@@ -241,21 +260,23 @@ export default function EditColumnModal({
             label="Auto Slice: break experiment results down by this column"
             weight="medium"
             value={autoSlice}
-            setValue={setAutoSlice}
+            setValue={(value) => {
+              setAutoSlice(value);
+              openIfLevelsRequired(value, topValuesOn);
+            }}
           />
         )}
 
         {hasAdvanced && (
           <Box>
             <CollapseTrigger
-              open={advancedOpen || levelsRequired}
+              open={advancedOpen}
               onOpenChange={setAdvancedOpen}
               caret="start"
             >
               <Text weight="semibold">Advanced settings</Text>
             </CollapseTrigger>
-            {/* Kept open while the levels to enter are inside */}
-            <Collapse open={advancedOpen || levelsRequired}>
+            <Collapse open={advancedOpen}>
               <Flex direction="column" gap="4" pt="3">
                 {showLevels && (
                   <Box>
