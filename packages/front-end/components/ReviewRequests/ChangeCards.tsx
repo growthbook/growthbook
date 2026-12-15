@@ -50,7 +50,6 @@ import { useFeatureRevisions } from "@/hooks/useFeatureRevisions";
 import { useEnvironments } from "@/services/features";
 import ConditionDisplay from "@/components/Features/ConditionDisplay";
 import LoadingSpinner from "@/components/LoadingSpinner";
-import ForceSummary from "@/components/Features/ForceSummary";
 import { useConfigResolver } from "@/components/Features/ConfigBackedSummary";
 import ValueDisplay, {
   LISTED_VALUE_STYLE,
@@ -1554,7 +1553,9 @@ function ServeItemRows({
     () =>
       compared && item.prev !== undefined && (showValue || addsOrDrops)
         ? [item.prev, item.value]
-        : null,
+        : showValue
+          ? [item.value]
+          : null,
     [compared, showValue, addsOrDrops, item.prev, item.value],
   );
   const serve = useServe(feature, servedValues);
@@ -1748,7 +1749,7 @@ function ServeItemRows({
         >
           <div className={styles.valueKey}>
             <div className={clsx(styles.gap, styles.gapInField)}>
-              <span>Full value</span>
+              <span>Resolved value</span>
               <Link size="sm" onClick={() => setShowValue(!showValue)}>
                 {showValue ? "Hide" : "Show"}
               </Link>
@@ -1763,25 +1764,17 @@ function ServeItemRows({
             item.valueField,
           ])}
         >
-          {compared && item.prev !== undefined ? (
-            serve && (
-              <div className={styles.valueKey}>
-                <BeforeAfter
-                  versions={versions}
-                  before={<PlainJson value={serve(item.prev, prevSparse)} />}
-                  after={<PlainJson value={serve(item.value, sparse)} />}
-                />
-              </div>
-            )
-          ) : (
-            <ForceSummary
-              value={item.value}
-              feature={feature}
-              sparse={sparse}
-              label={null}
-              bare
-            />
-          )}
+          {compared && item.prev !== undefined
+            ? serve && (
+                <div className={styles.valueKey}>
+                  <BeforeAfter
+                    versions={versions}
+                    before={<PlainJson value={serve(item.prev, prevSparse)} />}
+                    after={<PlainJson value={serve(item.value, sparse)} />}
+                  />
+                </div>
+              )
+            : serve && <PlainJson value={serve(item.value, sparse)} />}
         </Row>
       )}
       {rows.length > listed.length ||
