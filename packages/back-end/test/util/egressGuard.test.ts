@@ -4,6 +4,7 @@ import http from "http";
 import https from "https";
 import net from "net";
 import path from "path";
+import { DEMO_DATASOURCE_HOST } from "shared/demo-datasource";
 
 let mockIsCloud = true;
 jest.mock("back-end/src/util/secrets", () => ({
@@ -252,7 +253,7 @@ describe("connections to an internal address", () => {
 
   const context = { models: { queryLogs: { create: jest.fn() } } };
 
-  const postgres = (host: string) =>
+  const postgres = (host: string, overrides: Record<string, unknown> = {}) =>
     runPostgresQuery(
       {
         host,
@@ -262,6 +263,7 @@ describe("connections to an internal address", () => {
         database: "analytics",
         ssl: false,
         defaultSchema: "",
+        ...overrides,
       },
       "SELECT 1",
     );
@@ -311,6 +313,64 @@ describe("connections to an internal address", () => {
       await expect(postgres("127.0.0.1")).rejects.toMatchObject(blocked);
       await expect(postgres("localhost")).rejects.toMatchObject(blocked);
       expect(connections).toBe(0);
+    });
+
+    describe("to the Sample Data host, which is internal from GrowthBook Cloud", () => {
+      beforeEach(() => {
+        jest
+          .spyOn(dns, "lookup")
+          .mockImplementation(((
+            hostname: string,
+            options: unknown,
+            callback: (e: null, addresses: dns.LookupAddress[]) => void,
+          ) =>
+            callback(null, [
+              { address: "127.0.0.1", family: 4 },
+            ])) as unknown as typeof dns.lookup);
+        // Port 5432 may be taken on this machine, so it is sent to the test server
+        const connect = net.Socket.prototype.connect;
+        jest
+          .spyOn(net.Socket.prototype, "connect")
+          .mockImplementation(function (this: net.Socket, ...args: unknown[]) {
+            const [to, ...rest] = args;
+            return connect.apply(this, [
+              to === 5432 ? port : to,
+              ...rest,
+            ] as never);
+          });
+      });
+
+      it("are allowed on the Postgres port", async () => {
+        // The test server hangs up, so the query fails, but only after connecting
+        await expect(
+          postgres(DEMO_DATASOURCE_HOST, { port: 5432 }),
+        ).rejects.not.toMatchObject(blocked);
+        expect(connections).toBe(1);
+      });
+
+      it("are refused on any other port", async () => {
+        await expect(postgres(DEMO_DATASOURCE_HOST)).rejects.toMatchObject(
+          blocked,
+        );
+        expect(connections).toBe(0);
+      });
+
+      it("are refused when a connection string names another host", async () => {
+        await expect(
+          postgres(DEMO_DATASOURCE_HOST, {
+            port: 5432,
+            connectionString: `postgres://gb:secret@localhost:${port}/analytics`,
+          }),
+        ).rejects.toMatchObject(blocked);
+        await expect(
+          postgres(DEMO_DATASOURCE_HOST, {
+            port: 5432,
+            connectionString:
+              "postgres://gb:secret@/analytics?host=/var/run/postgresql",
+          }),
+        ).rejects.toThrow("Unix socket paths are not supported");
+        expect(connections).toBe(0);
+      });
     });
 
     it("are refused by Postgres when the host is a Unix socket path", async () => {
