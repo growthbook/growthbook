@@ -2694,39 +2694,31 @@ function PrerequisitesCard({
       </span>
     </Row>
   );
-  const rows: ReactNode[] = [
-    ...removed.map((p) => single(p, false)),
-    ...added.map((p) => single(p, true)),
-    ...changed.map(({ prev, next }) => (
-      <BeforeAfter
-        key={`c:${next.id}`}
-        {...spot(next.id)}
-        versions={versions}
-        before={<ConditionDisplay prerequisites={[prev]} />}
-        after={<ConditionDisplay prerequisites={[next]} />}
-      />
-    )),
-  ];
-  const n = (k: number) => `${k} prerequisite${k === 1 ? "" : "s"}`;
-  const onlyRemoved = !added.length && !changed.length;
-  const onlyAdded = !removed.length && !changed.length;
+  const card = (title: string, rows: ReactNode[]) =>
+    rows.length > 0 && <Card head={<b>{title}</b>}>{rows}</Card>;
   return (
-    <Card
-      head={
-        <>
-          <b>{n(new Set([...was, ...now].map((p) => p.id)).size)}</b>
-          {onlyRemoved ? (
-            <Tag tone="removed">Removed</Tag>
-          ) : onlyAdded ? (
-            <Tag tone="new">Added</Tag>
-          ) : (
-            <Tag tone="changed">Changed</Tag>
-          )}
-        </>
-      }
-    >
-      {rows}
-    </Card>
+    <>
+      {card(
+        "Removed",
+        removed.map((p) => single(p, false)),
+      )}
+      {card(
+        "Added",
+        added.map((p) => single(p, true)),
+      )}
+      {card(
+        "Changed",
+        changed.map(({ prev, next }) => (
+          <BeforeAfter
+            key={next.id}
+            {...spot(next.id)}
+            versions={versions}
+            before={<ConditionDisplay prerequisites={[prev]} />}
+            after={<ConditionDisplay prerequisites={[next]} />}
+          />
+        )),
+      )}
+    </>
   );
 }
 
