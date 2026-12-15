@@ -562,6 +562,7 @@ function Row({
   aside,
   target,
   muted,
+  wide,
 }: {
   label: ReactNode;
   mono?: boolean;
@@ -569,6 +570,8 @@ function Row({
   aside?: ReactNode;
   target?: string;
   muted?: boolean;
+  // No label column: the value takes the row.
+  wide?: boolean;
 }) {
   return (
     <div
@@ -576,6 +579,7 @@ function Row({
         styles.fld,
         muted && styles.fldMuted,
         label === "" && styles.fldUnlabeled,
+        wide && styles.fldWide,
       )}
       data-review-target={target}
     >
@@ -2673,23 +2677,26 @@ function PrerequisitesCard({
       ),
     };
   };
+  // When all of them go the same way, the card's tag says so once.
+  const mixed =
+    [removed.length, added.length, changed.length].filter(Boolean).length > 1;
+  const single = (p: FeaturePrerequisite, status: string) => (
+    <Row
+      key={`${status}:${p.id}`}
+      label={mixed ? status : ""}
+      wide={!mixed}
+      {...spot(p.id)}
+    >
+      <ConditionDisplay prerequisites={[p]} />
+    </Row>
+  );
   const rows: ReactNode[] = [
-    ...removed.map((p) => (
-      <Row key={`r:${p.id}`} label="Removed" {...spot(p.id)}>
-        <div className={styles.struck}>
-          <ConditionDisplay prerequisites={[p]} />
-        </div>
-      </Row>
-    )),
-    ...added.map((p) => (
-      <Row key={`a:${p.id}`} label="Added" {...spot(p.id)}>
-        <ConditionDisplay prerequisites={[p]} />
-      </Row>
-    )),
+    ...removed.map((p) => single(p, "Removed")),
+    ...added.map((p) => single(p, "Added")),
     ...changed.map(({ prev, next }) => (
       <BeforeAfter
         key={`c:${next.id}`}
-        label="Changed"
+        label={mixed ? "Changed" : undefined}
         {...spot(next.id)}
         versions={versions}
         before={<ConditionDisplay prerequisites={[prev]} />}
