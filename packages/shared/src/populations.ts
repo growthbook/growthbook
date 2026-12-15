@@ -1,3 +1,4 @@
+import { isEqual } from "lodash";
 import type { PopulationStep } from "shared/validators";
 import type { FactTableInterface } from "shared/types/fact-table";
 import { columnOnlyRowFilterOperators } from "./validators/fact-table";
@@ -47,6 +48,25 @@ export type PopulationRuleInput = {
   steps: PopulationStep[];
   factTables: PopulationRuleFactTable[];
 };
+
+type PopulationScope = { projects?: string[]; steps: PopulationStep[] };
+
+// Like a Feature Flag's Saved Group references, a Population whose Projects
+// and fact tables are unchanged keeps them, even if a source's Projects changed
+// since. Only a new Population or a new scope is checked.
+export function hasPopulationScopeChanged(
+  previous: PopulationScope | null,
+  next: PopulationScope,
+): boolean {
+  return (
+    !previous ||
+    !isEqual(previous.projects ?? [], next.projects ?? []) ||
+    !isEqual(
+      getPopulationFactTableIds(previous.steps),
+      getPopulationFactTableIds(next.steps),
+    )
+  );
+}
 
 type ProjectScopedSource = { name: string; projects?: string[] };
 

@@ -60,6 +60,11 @@ export async function cleanupProjectReferences(
       () => context.models.constants.removeProjectIdFromAll(projectId),
     ],
     ["configs", () => context.models.configs.removeProjectIdFromAll(projectId)],
+    // Deleting a Project's resources doesn't delete its Populations.
+    [
+      "populations",
+      () => context.models.populations.removeProjectIdFromAll(projectId),
+    ],
   ];
 
   const steps = [

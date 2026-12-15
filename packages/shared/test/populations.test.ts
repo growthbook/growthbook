@@ -9,6 +9,7 @@ import {
   getPopulationProjectViolations,
   getPopulationRuleViolations,
   getSinglePopulationStep,
+  hasPopulationScopeChanged,
   MAX_POPULATION_FACT_TABLES,
   MAX_POPULATION_STEPS,
   type PopulationRuleFactTable,
@@ -543,5 +544,43 @@ describe("getPopulationProjectViolations", () => {
         factTables: [sourceB],
       }),
     ).toEqual([]);
+  });
+});
+
+describe("hasPopulationScopeChanged", () => {
+  const scope = (projects: string[], factTableId: string) => ({
+    projects,
+    steps: [
+      {
+        source: { type: "factTable" as const, factTableId },
+        rowFilters: [],
+      },
+    ],
+  });
+
+  it("checks a new Population", () => {
+    expect(hasPopulationScopeChanged(null, scope(["prj_a"], "ft_a"))).toBe(
+      true,
+    );
+  });
+
+  it("leaves an unchanged scope alone, even with other edits", () => {
+    const previous = scope(["prj_a"], "ft_a");
+    expect(
+      hasPopulationScopeChanged(previous, {
+        ...previous,
+        steps: [{ ...previous.steps[0], aggregateFilter: ">=3" }],
+      }),
+    ).toBe(false);
+  });
+
+  it("checks new Projects or a new fact table", () => {
+    const previous = scope(["prj_a"], "ft_a");
+    expect(hasPopulationScopeChanged(previous, scope(["prj_b"], "ft_a"))).toBe(
+      true,
+    );
+    expect(hasPopulationScopeChanged(previous, scope(["prj_a"], "ft_b"))).toBe(
+      true,
+    );
   });
 });

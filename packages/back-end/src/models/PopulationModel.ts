@@ -1,3 +1,4 @@
+import { isEqual } from "lodash";
 import { z } from "zod";
 import {
   ApiPopulation,
@@ -13,7 +14,9 @@ import {
   getPopulationFactTableIds,
   getPopulationProjectViolations,
   getPopulationRuleViolations,
+  hasPopulationScopeChanged,
 } from "shared/populations";
+import { isAvailableInProjects } from "shared/util";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getFactTablesByIds } from "back-end/src/models/FactTableModel";
 import {
@@ -62,6 +65,47 @@ export class PopulationModel extends BaseClass {
     return this._find({}, { bypassReadPermissionChecks: true });
   }
 
+  // Refuses a change to a Data Source's or fact table's Projects that would
+  // leave a Population using it outside them. As when narrowing a Saved Group,
+  // only a Population that fit before and wouldn't after blocks the change.
+  public async assertSourceProjectsChangeAllowed(source: {
+    type: "datasource" | "factTable";
+    id: string;
+    previousProjects: string[];
+    projects: string[];
+  }): Promise<void> {
+    if (isEqual(source.previousProjects, source.projects)) return;
+    const uses = (population: PopulationInterface) =>
+      source.type === "datasource"
+        ? population.datasource === source.id
+        : getPopulationFactTableIds(population.steps).includes(source.id);
+    const fits = (projects: string[], population: PopulationInterface) =>
+      isAvailableInProjects({ projects }, population.projects ?? []);
+    const breaks = (await this.dangerousGetAllForDependencyScan()).some(
+      (population) =>
+        uses(population) &&
+        fits(source.previousProjects, population) &&
+        !fits(source.projects, population),
+    );
+    // Never name a Population the caller may not be able to read.
+    if (breaks) {
+      const label = source.type === "datasource" ? "Data Source" : "fact table";
+      this.context.throwBadRequestError(
+        `A Population that uses this ${label} is in a Project the ${label} would no longer be in. Change that Population's Projects first.`,
+      );
+    }
+  }
+
+  // On Project delete, drop it from every Population. A raw write, like Saved
+  // Groups': a model save would re-check sources that may still list the
+  // deleted Project.
+  public async removeProjectIdFromAll(projectId: string): Promise<void> {
+    await this._dangerousGetCollection().updateMany(
+      { organization: this.context.org.id, projects: projectId },
+      { $pull: { projects: projectId } },
+    );
+  }
+
   public override async handleApiList(
     req: Parameters<InstanceType<typeof BaseClass>["handleApiList"]>[0],
   ) {
@@ -100,7 +144,10 @@ export class PopulationModel extends BaseClass {
     return this.context.permissions.canDeletePopulation(doc);
   }
 
-  protected async customValidation(doc: PopulationInterface): Promise<void> {
+  protected async customValidation(
+    doc: PopulationInterface,
+    previousDoc?: PopulationInterface,
+  ): Promise<void> {
     const datasource = await getDataSourceById(this.context, doc.datasource);
     if (!datasource) {
       this.context.throwBadRequestError(
@@ -119,11 +166,13 @@ export class PopulationModel extends BaseClass {
         steps: doc.steps,
         factTables,
       }),
-      ...getPopulationProjectViolations({
-        projects: doc.projects ?? [],
-        datasource,
-        factTables,
-      }),
+      ...(hasPopulationScopeChanged(previousDoc ?? null, doc)
+        ? getPopulationProjectViolations({
+            projects: doc.projects ?? [],
+            datasource,
+            factTables,
+          })
+        : []),
     ];
     if (violations.length) {
       this.context.throwBadRequestError(violations.join(" "));

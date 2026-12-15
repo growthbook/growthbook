@@ -1,6 +1,15 @@
 import mongoose from "mongoose";
 import { OrganizationInterface } from "shared/types/organization";
 import { ReqContextClass } from "back-end/src/services/context";
+import {
+  getFactTable,
+  updateFactTable,
+} from "back-end/src/models/FactTableModel";
+import {
+  getDataSourceById,
+  updateDataSource,
+} from "back-end/src/models/DataSourceModel";
+import { cleanupProjectReferences } from "back-end/src/services/projects";
 import { factTableFactory } from "back-end/test/factories/FactTable.factory";
 import { setupApp } from "./api.setup";
 
@@ -88,6 +97,13 @@ beforeEach(async () => {
       projects: ["prj_b"],
     }),
     factTableFactory.build({
+      id: "ft_all",
+      organization: org.id,
+      name: "All events",
+      datasource: "ds_all",
+      projects: [],
+    }),
+    factTableFactory.build({
       id: "ft_on_b",
       organization: org.id,
       name: "Events on B",
@@ -159,5 +175,74 @@ describe("Population Projects", () => {
     ).rejects.toThrow(
       'Fact table "A events" must be in every Project this Population is in.',
     );
+  });
+
+  it("keeps a Population editable after its fact table moves Projects", async () => {
+    const context = adminContext();
+    const created = await context.models.populations.create(
+      population(["prj_a"], "ft_a"),
+    );
+    // Moved before the fact table checked its Populations
+    await collection("facttables").updateOne(
+      { id: "ft_a" },
+      { $set: { projects: ["prj_b"] } },
+    );
+
+    const updated = await context.models.populations.update(created, {
+      name: "Renamed",
+    });
+    expect(updated.name).toBe("Renamed");
+  });
+});
+
+describe("Population sources changing Projects", () => {
+  it("refuses moving a fact table out of a Project its Populations are in", async () => {
+    const context = adminContext();
+    await context.models.populations.create(population(["prj_a"], "ft_a"));
+    const factTable = await getFactTable(context, "ft_a");
+
+    await expect(
+      updateFactTable(context, factTable!, { projects: ["prj_b"] }),
+    ).rejects.toThrow(
+      "A Population that uses this fact table is in a Project the fact table would no longer be in.",
+    );
+  });
+
+  it("allows adding a Project to a fact table its Populations use", async () => {
+    const context = adminContext();
+    await context.models.populations.create(population(["prj_a"], "ft_a"));
+    const factTable = await getFactTable(context, "ft_a");
+
+    await updateFactTable(context, factTable!, {
+      projects: ["prj_a", "prj_b"],
+    });
+    expect((await getFactTable(context, "ft_a"))?.projects).toEqual([
+      "prj_a",
+      "prj_b",
+    ]);
+  });
+
+  it("refuses moving a Data Source out of a Project its Populations are in", async () => {
+    const context = adminContext();
+    await context.models.populations.create(population(["prj_a"], "ft_a"));
+    const datasource = await getDataSourceById(context, "ds_all");
+
+    await expect(
+      updateDataSource(context, datasource!, { projects: ["prj_b"] }),
+    ).rejects.toThrow(
+      "A Population that uses this Data Source is in a Project the Data Source would no longer be in.",
+    );
+  });
+
+  it("removes a deleted Project from its Populations", async () => {
+    const context = adminContext();
+    const created = await context.models.populations.create(
+      population(["prj_a", "prj_b"], "ft_all"),
+    );
+
+    await cleanupProjectReferences(context, "prj_a");
+    expect(
+      (await context.models.populations.getById(created.id))?.projects,
+    ).toEqual(["prj_b"]);
   });
 });

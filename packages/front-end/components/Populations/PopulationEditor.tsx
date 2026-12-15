@@ -9,6 +9,7 @@ import {
   getPopulationProjectViolations,
   getPopulationRuleViolations,
   getRowFilterViolation,
+  hasPopulationScopeChanged,
 } from "shared/populations";
 import type { ApiPopulation } from "shared/validators";
 import type { RowFilter } from "shared/types/fact-table";
@@ -130,11 +131,16 @@ export default function PopulationEditor({
   );
   // Listed with the rule problems, but only block saving: the preview runs
   // the same query whatever the Projects.
-  const projectProblems = getPopulationProjectViolations({
+  const projectProblems = hasPopulationScopeChanged(existing, {
     projects,
-    datasource: selectedDatasource,
-    factTables: selectedFactTable ? [selectedFactTable] : [],
-  });
+    steps: [toStep(values)],
+  })
+    ? getPopulationProjectViolations({
+        projects,
+        datasource: selectedDatasource,
+        factTables: selectedFactTable ? [selectedFactTable] : [],
+      })
+    : [];
   // Keep saved identifier types the fact table no longer supports, so they
   // show up and can be removed.
   const idTypeOptions = factTable
