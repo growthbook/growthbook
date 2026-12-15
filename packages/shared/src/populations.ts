@@ -1,8 +1,4 @@
-import type {
-  ExperimentExposurePopulationStep,
-  FactTablePopulationStep,
-  PopulationStep,
-} from "shared/validators";
+import type { PopulationStep } from "shared/validators";
 import type { FactTableInterface } from "shared/types/fact-table";
 import { columnOnlyRowFilterOperators } from "./validators/fact-table";
 import { getSelectedColumnDatatype } from "./experiments/experiments";
@@ -17,9 +13,9 @@ export const MAX_POPULATION_STEPS = 1;
  * step. Every single-step assumption goes through here; revisit each caller
  * when multi-step Populations are supported.
  */
-export function getSinglePopulationStep(population: {
-  steps: PopulationStep[];
-}): PopulationStep | null {
+export function getSinglePopulationStep<Step>(population: {
+  steps: Step[];
+}): Step | null {
   if (population.steps.length !== 1) return null;
   return population.steps[0];
 }
@@ -51,31 +47,8 @@ export type PopulationRuleInput = {
   factTables: PopulationRuleFactTable[];
 };
 
-export function isFactTablePopulationStep(
-  step: PopulationStep,
-): step is FactTablePopulationStep {
-  return step.source.type === "factTable";
-}
-
-export function isExperimentExposurePopulationStep(
-  step: PopulationStep,
-): step is ExperimentExposurePopulationStep {
-  return step.source.type === "experimentExposure";
-}
-
-/** Null for a step that doesn't read from a fact table. */
-export function getPopulationStepFactTableId(
-  step: PopulationStep,
-): string | null {
-  return isFactTablePopulationStep(step) ? step.source.factTableId : null;
-}
-
 export function getPopulationFactTableIds(steps: PopulationStep[]): string[] {
-  return [
-    ...new Set(
-      steps.filter(isFactTablePopulationStep).map((s) => s.source.factTableId),
-    ),
-  ];
+  return [...new Set(steps.map((step) => step.source.factTableId))];
 }
 
 // Returns every violation so an editor can show them all at once.
@@ -87,7 +60,6 @@ export function getPopulationRuleViolations({
 }: PopulationRuleInput): string[] {
   const factTableMap: FactTableMap = new Map(factTables.map((f) => [f.id, f]));
   return [
-    ...getSourceViolations(steps),
     ...getFactTableViolations(steps, factTableMap, datasource, userIdTypes),
     ...getRowFilterViolations(steps, factTableMap),
     ...getAggregateFilterViolations(steps, factTableMap),
@@ -95,18 +67,6 @@ export function getPopulationRuleViolations({
 }
 
 type FactTableMap = Map<string, PopulationRuleFactTable>;
-
-// Experiment exposure sources only run as an exploration's ad-hoc population,
-// which has its own checks.
-function getSourceViolations(steps: PopulationStep[]): string[] {
-  const unsupported = steps
-    .map((step, i) => (isFactTablePopulationStep(step) ? null : i + 1))
-    .filter((n): n is number => n !== null);
-  if (!unsupported.length) return [];
-  return [
-    `Only Fact Table sources are supported here${stepLabel(unsupported, steps.length)}.`,
-  ];
-}
 
 function getFactTableViolations(
   steps: PopulationStep[],
@@ -156,9 +116,7 @@ function getRowFilterViolations(
 
   steps.forEach((step, i) => {
     const label = stepLabel([i + 1], steps.length);
-    const factTableId = getPopulationStepFactTableId(step);
-    if (factTableId === null) return;
-    const factTable = factTableMap.get(factTableId);
+    const factTable = factTableMap.get(step.source.factTableId);
 
     step.rowFilters.forEach((filter, j) => {
       const violation = getRowFilterViolation(filter, factTable);
@@ -250,8 +208,7 @@ function getAggregateFilterViolations(
       );
     }
 
-    const factTableId = getPopulationStepFactTableId(step);
-    const factTable = factTableId ? factTableMap.get(factTableId) : undefined;
+    const factTable = factTableMap.get(step.source.factTableId);
     if (!factTable || aggregateFilterColumn === "$$count") return;
     const columnType = getSelectedColumnDatatype({
       factTable,

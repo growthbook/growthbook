@@ -328,13 +328,9 @@ function getPopulationFactTableGroups(
     if (!value.unit) {
       throw new Error("Population unit is required");
     }
-    const source = value.source;
-    if (source.type !== "factTable") {
-      throw new Error("Population previews only support Fact Table sources");
-    }
-    const factTable = factTableMap.get(source.factTableId);
+    const factTable = factTableMap.get(value.source.factTableId);
     if (!factTable) {
-      throw new Error(`Fact table ${source.factTableId} not found`);
+      throw new Error(`Fact table ${value.source.factTableId} not found`);
     }
     groups[factTable.id] ??= {
       index: Object.keys(groups).length,
@@ -346,11 +342,7 @@ function getPopulationFactTableGroups(
     group.series.push({
       index,
       unit: value.unit,
-      metric: createPopulationMetric(
-        { ...value, source },
-        `population_${index}`,
-        value.name,
-      ),
+      metric: createPopulationMetric(value, `population_${index}`, value.name),
       role: "value",
     });
     if (!group.units.includes(value.unit)) group.units.push(value.unit);

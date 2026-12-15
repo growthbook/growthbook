@@ -11,7 +11,6 @@ import type {
 import {
   getPopulationRuleViolations,
   getSinglePopulationStep,
-  isFactTablePopulationStep,
   type PopulationRuleFactTable,
 } from "shared/populations";
 import type {
@@ -169,14 +168,6 @@ export function resolveSavedPopulation({
       ok: false,
       violations: [
         "Only Populations with a single step can be combined with metrics.",
-      ],
-    };
-  }
-  if (!isFactTablePopulationStep(step)) {
-    return {
-      ok: false,
-      violations: [
-        "Only Populations with a Fact Table source can be combined with metrics.",
       ],
     };
   }

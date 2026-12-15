@@ -42,7 +42,6 @@ const EXPOSURES: [string, string, string][] = [
 
 const experimentUsers: ResolvedExperimentExposurePopulation = {
   source: { type: "experimentExposure", experimentId: "exp_1" },
-  rowFilters: [],
   unit: "user_id",
   exposuresSql: EXPOSURES.map(
     ([user, timestamp, variation]) =>

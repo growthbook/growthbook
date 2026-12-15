@@ -4,10 +4,7 @@ import {
   ResolvedExperimentExposurePopulation,
   isSavedExplorationPopulation,
 } from "shared/validators";
-import {
-  getSinglePopulationStep,
-  isExperimentExposurePopulationStep,
-} from "shared/populations";
+import { getSinglePopulationStep } from "shared/populations";
 import {
   POPULATION_EXPOSURES_CTE,
   POPULATION_MEMBER_COLUMNS,
@@ -40,9 +37,9 @@ export async function canReadExplorationPopulation(
   const population =
     config.dataset.type === "metric" ? config.dataset.population : undefined;
   if (!population || isSavedExplorationPopulation(population)) return true;
-  const experimentIds = population.steps
-    .filter(isExperimentExposurePopulationStep)
-    .map((step) => step.source.experimentId);
+  const experimentIds = population.steps.map(
+    (step) => step.source.experimentId,
+  );
   for (const experimentId of new Set(experimentIds)) {
     // Returns null when the experiment doesn't exist or can't be read.
     if (!(await getExperimentById(context, experimentId))) return false;
@@ -62,18 +59,9 @@ export async function resolveExperimentExposurePopulation(
   datasource: DataSourceInterface,
 ): Promise<ResolvedExperimentExposurePopulation> {
   const step = getSinglePopulationStep(population);
-  if (!step || !isExperimentExposurePopulationStep(step)) {
+  if (!step) {
     throw new BadRequestError(
-      "Ad-hoc populations currently support a single experiment exposure source.",
-    );
-  }
-  if (
-    step.rowFilters.length ||
-    step.aggregateFilter ||
-    step.aggregateFilterColumn
-  ) {
-    throw new BadRequestError(
-      "Experiment exposure populations can't have row filters or an aggregate filter.",
+      "Ad-hoc populations currently support a single experiment exposure step.",
     );
   }
   const { source } = step;

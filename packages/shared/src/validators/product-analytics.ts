@@ -10,9 +10,10 @@ import {
   factMetricValidator,
 } from "./fact-table";
 import {
+  experimentExposurePopulationStepValidator,
   populationStepValidator,
   type ExperimentExposurePopulationStep,
-  type FactTablePopulationStep,
+  type PopulationStep,
 } from "./population";
 
 import { componentSchema, namedSchema } from "./openapi-helpers";
@@ -44,11 +45,11 @@ export const savedExplorationPopulationValidator = z.strictObject({
 // Defined on the exploration itself rather than saved as a Population.
 export const adHocExplorationPopulationValidator = z.strictObject({
   steps: z
-    .array(populationStepValidator)
+    .array(experimentExposurePopulationStepValidator)
     .min(1)
     .max(MAX_POPULATION_STEPS)
     .describe(
-      "An ad-hoc population definition. Currently limited to one step with an experiment exposure source.",
+      "An ad-hoc population definition. Currently limited to one experiment exposure step.",
     ),
   unit: explorationPopulationUnit,
 });
@@ -76,7 +77,7 @@ export function isSavedExplorationPopulation(
 
 // A population step counted by the exploration's identifier type. Built on the
 // server at run time; never stored on a config.
-export type ResolvedFactTablePopulation = FactTablePopulationStep & {
+export type ResolvedFactTablePopulation = PopulationStep & {
   unit: string;
 };
 export type ResolvedExperimentExposurePopulation =

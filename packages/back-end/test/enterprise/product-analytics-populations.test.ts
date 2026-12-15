@@ -57,7 +57,6 @@ const experimentPopulation = metricConfig({
   steps: [
     {
       source: { type: "experimentExposure", experimentId: "exp_pop" },
-      rowFilters: [],
     },
   ],
 });
@@ -157,7 +156,6 @@ describe("resolveExperimentExposurePopulation", () => {
               type: "experimentExposure",
               experimentId: "exp_filtered",
             },
-            rowFilters: [],
           },
         ],
       },

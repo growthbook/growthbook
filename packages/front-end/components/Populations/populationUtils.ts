@@ -6,7 +6,6 @@ import type {
   ProductAnalyticsExploration,
 } from "shared/validators";
 import type { FactTableDefinition, RowFilter } from "shared/types/fact-table";
-import { getPopulationStepFactTableId } from "shared/populations";
 import { getRowFilterDescription } from "@/components/FactTables/rowFilterUtils";
 import { getDailyBuckets } from "@/components/QueryPreview/activityChart";
 
@@ -55,7 +54,7 @@ export function describePopulationStep({
     ? ` matching ${filtersDescriptions.join(" and ")}`
     : "";
 
-  const factTableId = getPopulationStepFactTableId(step) ?? "";
+  const { factTableId } = step.source;
   const factTableSegment: PopulationStepDescriptionSegment = factTable
     ? {
         label: factTable.name || factTableId,
@@ -141,7 +140,7 @@ export function toFormValues(
     description: existing?.description ?? "",
     datasource: existing?.datasource ?? defaultDatasource,
     userIdTypes: existing?.userIdTypes ?? [],
-    factTableId: (step ? getPopulationStepFactTableId(step) : null) ?? "",
+    factTableId: step?.source.factTableId ?? "",
     rowFilters: step?.rowFilters ?? [],
     aggregateFilterColumn: step?.aggregateFilterColumn ?? "",
     aggregateFilter: step?.aggregateFilter ?? "",

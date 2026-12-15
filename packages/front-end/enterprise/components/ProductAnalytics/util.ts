@@ -859,11 +859,7 @@ export function removeIncompleteInputs(
     // An ad-hoc population with no experiment chosen yet isn't applied.
     return dataset.population &&
       !isSavedExplorationPopulation(dataset.population) &&
-      dataset.population.steps.some(
-        (step) =>
-          step.source.type === "experimentExposure" &&
-          !step.source.experimentId,
-      )
+      dataset.population.steps.some((step) => !step.source.experimentId)
       ? omit(cleaned, "population")
       : cleaned;
   } else if (dataset.type === "fact_table") {

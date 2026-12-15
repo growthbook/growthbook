@@ -9,7 +9,6 @@ import {
   type ExplorationPopulation,
   type MetricValue,
 } from "shared/validators";
-import { isExperimentExposurePopulationStep } from "shared/populations";
 import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import Callout from "@/ui/Callout";
 import LabelWithHelp from "@/ui/LabelWithHelp";
@@ -94,7 +93,7 @@ export default function PopulationPicker({
       : null;
   const experimentStep =
     population && !isSavedExplorationPopulation(population)
-      ? (population.steps.find(isExperimentExposurePopulationStep) ?? null)
+      ? (population.steps[0] ?? null)
       : null;
 
   // Unfiltered, so a chart's Population still resolves when it belongs to
@@ -286,7 +285,6 @@ export default function PopulationPicker({
                   steps: [
                     {
                       source: { type: "experimentExposure", experimentId: "" },
-                      rowFilters: [],
                     },
                   ],
                   unit: nextUnit,

@@ -71048,30 +71048,6 @@ paths:
                               - type
                               - factTableId
                             additionalProperties: false
-                          - type: object
-                            properties:
-                              type:
-                                type: string
-                                const: experimentExposure
-                              experimentId:
-                                type: string
-                              phase:
-                                description: >-
-                                  Index of the experiment phase. Omit to follow
-                                  the latest phase
-                                type: integer
-                                minimum: 0
-                              variationIds:
-                                description: >-
-                                  Limit members to these variations. Omit to
-                                  include all
-                                type: array
-                                items:
-                                  type: string
-                            required:
-                              - type
-                              - experimentId
-                            additionalProperties: false
                       rowFilters:
                         type: array
                         items:
@@ -71242,30 +71218,6 @@ paths:
                             required:
                               - type
                               - factTableId
-                            additionalProperties: false
-                          - type: object
-                            properties:
-                              type:
-                                type: string
-                                const: experimentExposure
-                              experimentId:
-                                type: string
-                              phase:
-                                description: >-
-                                  Index of the experiment phase. Omit to follow
-                                  the latest phase
-                                type: integer
-                                minimum: 0
-                              variationIds:
-                                description: >-
-                                  Limit members to these variations. Omit to
-                                  include all
-                                type: array
-                                items:
-                                  type: string
-                            required:
-                              - type
-                              - experimentId
                             additionalProperties: false
                       rowFilters:
                         type: array
@@ -91666,99 +91618,34 @@ components:
                 type: object
                 properties:
                   source:
-                    oneOf:
-                      - type: object
-                        properties:
-                          type:
-                            type: string
-                            const: factTable
-                          factTableId:
-                            type: string
-                        required:
-                          - type
-                          - factTableId
-                        additionalProperties: false
-                      - type: object
-                        properties:
-                          type:
-                            type: string
-                            const: experimentExposure
-                          experimentId:
-                            type: string
-                          phase:
-                            description: >-
-                              Index of the experiment phase. Omit to follow the
-                              latest phase
-                            type: integer
-                            minimum: 0
-                          variationIds:
-                            description: >-
-                              Limit members to these variations. Omit to include
-                              all
-                            type: array
-                            items:
-                              type: string
-                        required:
-                          - type
-                          - experimentId
-                        additionalProperties: false
-                  rowFilters:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        operator:
+                    type: object
+                    properties:
+                      type:
+                        type: string
+                        const: experimentExposure
+                      experimentId:
+                        type: string
+                      phase:
+                        description: >-
+                          Index of the experiment phase. Omit to follow the
+                          latest phase
+                        type: integer
+                        minimum: 0
+                      variationIds:
+                        description: Limit members to these variations. Omit to include all
+                        type: array
+                        items:
                           type: string
-                          enum:
-                            - '='
-                            - '!='
-                            - <
-                            - <=
-                            - '>'
-                            - '>='
-                            - between
-                            - not_between
-                            - in
-                            - not_in
-                            - contains
-                            - not_contains
-                            - matches_pattern
-                            - not_matches_pattern
-                            - starts_with
-                            - ends_with
-                            - is_null
-                            - not_null
-                            - is_true
-                            - is_false
-                            - sql_expr
-                            - saved_filter
-                        column:
-                          type: string
-                        values:
-                          type: array
-                          items:
-                            type: string
-                      required:
-                        - operator
-                      additionalProperties: false
-                  aggregateFilter:
-                    description: >-
-                      Conditions on each unit's total within the queried date
-                      range, such as ">=3" or ">=3,<10". Requires
-                      aggregateFilterColumn
-                    type: string
-                  aggregateFilterColumn:
-                    description: >-
-                      Numeric column to total, or "$$count" to count rows.
-                      Requires aggregateFilter
-                    type: string
+                    required:
+                      - type
+                      - experimentId
+                    additionalProperties: false
                 required:
                   - source
-                  - rowFilters
                 additionalProperties: false
               description: >-
-                An ad-hoc population definition. Currently limited to one step
-                with an experiment exposure source.
+                An ad-hoc population definition. Currently limited to one
+                experiment exposure step.
             unit:
               type: string
               description: >-
@@ -103500,28 +103387,6 @@ components:
                     required:
                       - type
                       - factTableId
-                    additionalProperties: false
-                  - type: object
-                    properties:
-                      type:
-                        type: string
-                        const: experimentExposure
-                      experimentId:
-                        type: string
-                      phase:
-                        description: >-
-                          Index of the experiment phase. Omit to follow the
-                          latest phase
-                        type: integer
-                        minimum: 0
-                      variationIds:
-                        description: Limit members to these variations. Omit to include all
-                        type: array
-                        items:
-                          type: string
-                    required:
-                      - type
-                      - experimentId
                     additionalProperties: false
               rowFilters:
                 type: array

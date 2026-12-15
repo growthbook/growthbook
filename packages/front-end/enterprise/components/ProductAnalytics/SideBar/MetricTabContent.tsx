@@ -7,10 +7,7 @@ import {
   isSavedExplorationPopulation,
   type MetricValue,
 } from "shared/validators";
-import {
-  getPopulationStepFactTableId,
-  getSinglePopulationStep,
-} from "shared/populations";
+import { getSinglePopulationStep } from "shared/populations";
 import {
   configHasPopulation,
   getMetricIdentifierTypes,
@@ -92,9 +89,7 @@ export default function MetricTabContent() {
   const appliedStep = appliedPopulation
     ? getSinglePopulationStep(appliedPopulation)
     : null;
-  const populationFactTableId = appliedStep
-    ? getPopulationStepFactTableId(appliedStep)
-    : null;
+  const populationFactTableId = appliedStep?.source.factTableId ?? null;
   const hasAdHocPopulation =
     !!population && !isSavedExplorationPopulation(population);
   const populationFactTable = useMemo(
