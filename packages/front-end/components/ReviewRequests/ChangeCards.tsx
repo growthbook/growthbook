@@ -553,7 +553,11 @@ function Row({
 }) {
   return (
     <div
-      className={clsx(styles.fld, muted && styles.fldMuted)}
+      className={clsx(
+        styles.fld,
+        muted && styles.fldMuted,
+        label === "" && styles.fldUnlabeled,
+      )}
       data-review-target={target}
     >
       {typeof label === "string" ? (

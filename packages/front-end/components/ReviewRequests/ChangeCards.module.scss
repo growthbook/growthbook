@@ -745,6 +745,21 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   .fld,
   .baRow {
     grid-template-columns: 88px minmax(0, 1fr) auto;
+    column-gap: var(--space-2);
+  }
+
+  // What a value holds (its settings, overrides, the value in full) takes
+  // the width under its label, not just the value column.
+  .fldUnlabeled {
+    grid-template-columns: minmax(0, 1fr) auto;
+
+    > .k {
+      display: none;
+    }
+  }
+
+  .valueKey {
+    padding-left: 0;
   }
 
   .envRow {
