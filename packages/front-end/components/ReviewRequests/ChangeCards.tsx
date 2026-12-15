@@ -2376,8 +2376,103 @@ function FieldBubble({ row, ctx }: { row: GeneralRow; ctx: CardContext }) {
   );
 }
 
-// A setting with parts of its own, like a schema: a card of its own, one row
-// for each part that changed.
+const SCHEMA_TYPE_LABEL = { simple: "Simple", schema: "JSON Schema" };
+
+// What a value schema enforces: nothing while it's off; otherwise the
+// definition its type uses. The other definition and the date are left over.
+function schemaInForce(
+  v: unknown,
+): { type: "simple" | "schema"; definition: unknown } | null {
+  if (!isRecord(v) || !v.enabled) return null;
+  if (v.schemaType === "simple")
+    return { type: "simple", definition: v.simple };
+  const text = typeof v.schema === "string" ? v.schema : "";
+  try {
+    return { type: "schema", definition: JSON.parse(text) };
+  } catch {
+    return { type: "schema", definition: text };
+  }
+}
+
+function SchemaCard({ row, ctx }: { row: GeneralRow; ctx: CardContext }) {
+  const was = schemaInForce(row.before);
+  const now = schemaInForce(row.after);
+  const target = `field:${row.field}`;
+  const aside = <FieldBubble row={row} ctx={ctx} />;
+  const only = now ?? was;
+  const typeChanged = !!was && !!now && was.type !== now.type;
+  const definitionChanged =
+    !!was && !!now && !isEqual(was.definition, now.definition);
+  return (
+    <Card
+      head={
+        <>
+          <b>Schema</b>
+          {!was && now ? (
+            <Tag tone="new">Added</Tag>
+          ) : was && !now ? (
+            <Tag tone="removed">Removed</Tag>
+          ) : (
+            <Tag tone="changed">Changed</Tag>
+          )}
+        </>
+      }
+    >
+      {only === null ? (
+        <Row label="Schema" target={target} aside={aside}>
+          <Text color="text-low">
+            Off before and after; only settings it doesn&apos;t use changed
+          </Text>
+        </Row>
+      ) : !was || !now ? (
+        <>
+          <Row label="Type" target={target} aside={aside}>
+            <span className={clsx(!now && styles.struck)}>
+              {SCHEMA_TYPE_LABEL[only.type]}
+            </span>
+          </Row>
+          <Row label="Definition" target={target}>
+            <div className={clsx(!now && styles.struck)}>
+              <PlainJson value={only.definition} />
+            </div>
+          </Row>
+        </>
+      ) : !typeChanged && !definitionChanged ? (
+        <Row label="Schema" target={target} aside={aside}>
+          <Text color="text-low">
+            What it enforces is unchanged; only settings it doesn&apos;t use
+            changed
+          </Text>
+        </Row>
+      ) : (
+        <>
+          {typeChanged && (
+            <Row label="Type" target={target} aside={aside}>
+              <GeneralValue
+                field="schemaType"
+                before={SCHEMA_TYPE_LABEL[was.type]}
+                after={SCHEMA_TYPE_LABEL[now.type]}
+              />
+            </Row>
+          )}
+          {definitionChanged && (
+            <BeforeAfter
+              label="Definition"
+              target={target}
+              aside={!typeChanged && aside}
+              versions={sideLabels(ctx.view)}
+              before={<PlainJson value={was.definition} />}
+              after={<PlainJson value={now.definition} />}
+            />
+          )}
+        </>
+      )}
+    </Card>
+  );
+}
+
+// A setting with parts of its own: a card of its own, one row for each part
+// that changed.
 function StructuredFieldCard({
   row,
   ctx,
@@ -2879,9 +2974,15 @@ export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
         {plainGeneral.length > 0 && (
           <GeneralCard rows={plainGeneral} ctx={ctx} />
         )}
-        {general.filter(isStructuredRow).map((r) => (
-          <StructuredFieldCard key={r.key} row={r} ctx={ctx} />
-        ))}
+        {general
+          .filter(isStructuredRow)
+          .map((r) =>
+            r.key === "jsonSchema" ? (
+              <SchemaCard key={r.key} row={r} ctx={ctx} />
+            ) : (
+              <StructuredFieldCard key={r.key} row={r} ctx={ctx} />
+            ),
+          )}
       </ChangeSection>,
     );
   }
