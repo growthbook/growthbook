@@ -611,6 +611,7 @@ const CODE_DIFF_STYLES = {
   codeFoldGutter: { minWidth: 0 },
   // Inline, so a changed word doesn't make its line taller than the rest.
   wordDiff: { display: "inline", padding: "0 2px" },
+  titleBlock: { padding: "4px 8px", pre: CODE_DIFF_TEXT },
 };
 
 function CodeSection({

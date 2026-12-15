@@ -1003,8 +1003,8 @@ export function ExpandableDiff({
     >
       <Flex
         align="center"
-        className=""
-        p="3"
+        px="3"
+        py={asHeading ? "2" : "3"}
         style={{
           cursor: "pointer",
           borderBottom: open ? "1px solid var(--gray-5)" : undefined,
@@ -1020,7 +1020,7 @@ export function ExpandableDiff({
           {open ? <FaAngleDown /> : <FaAngleRight />}
         </Flex>
         {asHeading ? (
-          <Text weight="semibold" size="xl">
+          <Text weight="semibold" size="lg">
             {title}
           </Text>
         ) : (
