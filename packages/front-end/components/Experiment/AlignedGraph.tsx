@@ -1,9 +1,7 @@
 import React, { DetailedHTMLProps, FC, HTMLAttributes } from "react";
-import { GridColumns } from "@visx/grid";
-import { Axis, Orientation, AxisLeft } from "@visx/axis";
+import { Axis, Orientation } from "@visx/axis";
 import { scaleLinear } from "@visx/scale";
 import ParentSize from "@visx/responsive/lib/components/ParentSize";
-import { Line } from "@visx/shape";
 import { ViolinPlot } from "@visx/stats";
 import normal from "@stdlib/stats/base/dists/normal";
 import clsx from "clsx";
@@ -63,6 +61,28 @@ const percentFormatter = new Intl.NumberFormat(undefined, {
   style: "percent",
   maximumFractionDigits: 0,
 });
+
+function GraphSize({
+  height,
+  fillRowHeight,
+  children,
+}: {
+  height: number;
+  fillRowHeight: boolean;
+  children: (height: number) => React.ReactElement;
+}) {
+  if (!fillRowHeight) return children(height);
+
+  return (
+    <ParentSize
+      className="graph-container"
+      debounceTime={1000}
+      ignoreDimensions="width"
+    >
+      {({ height: measured }) => children(Math.max(height, measured))}
+    </ParentSize>
+  );
+}
 
 const AlignedGraph: FC<Props> = ({
   id,
@@ -169,7 +189,7 @@ const AlignedGraph: FC<Props> = ({
 
   const gradient: { color: string; percent: number }[] = [];
   const gradientId = "gr_" + id;
-  if (ci && barFillType === "gradient") {
+  if (!axisOnly && ci && barFillType === "gradient") {
     if ((ci?.[0] ?? 0) < 0) {
       gradient.push({ color: sigBarColorNeg, percent: 0 });
       if ((ci?.[1] ?? 0) > 0) {
@@ -220,7 +240,11 @@ const AlignedGraph: FC<Props> = ({
     barStyle = { filter: "brightness(1.05) saturate(1.1)" };
   }
 
+  const fadeLeft = (ci?.[0] ?? 0) < leftDomain;
+  const fadeRight = (ci?.[1] ?? 0) > rightDomain;
+  const fade = fadeLeft || fadeRight;
   const maskId = "mask_" + id;
+  const mask = `url(#${maskId})`;
 
   return (
     <div
@@ -229,25 +253,15 @@ const AlignedGraph: FC<Props> = ({
         className,
       )}
     >
-      <ParentSize
-        className="graph-container"
-        debounceTime={1000}
-        ignoreDimensions="width"
-      >
-        {({ height: visHeight }) => {
-          const graphHeight = fillRowHeight
-            ? Math.max(height, visHeight)
-            : height;
-          const gridHeight = fillRowHeight ? graphHeight : visHeight;
+      <GraphSize height={height} fillRowHeight={fillRowHeight}>
+        {(graphHeight) => {
           const barHeight = Math.floor(graphHeight / 2) - barThickness / 2;
-          const yScale = scaleLinear({
-            domain: [0, 100],
-            range: [0, gridHeight],
-          });
           const xScale = scaleLinear({
             domain: domain,
             range: [0, graphWidth],
           });
+          const meanX = xScale(expected ?? 0);
+          const zeroX = xScale(0) - zeroLineWidth / 2 + zeroLineOffset;
           const tickLabelProps = (value) => {
             const currentX = xScale(value);
             const pos = currentX / graphWidth;
@@ -276,69 +290,74 @@ const AlignedGraph: FC<Props> = ({
               className="d-block"
               // Where the mean sits, for a result popover to point at.
               data-mean-x={
-                !axisOnly && Number.isFinite(expected)
-                  ? xScale(expected ?? 0)
-                  : undefined
+                !axisOnly && Number.isFinite(expected) ? meanX : undefined
               }
             >
-              <defs>
-                {gradient.length > 0 && (
-                  <linearGradient
-                    id={gradientId}
-                    x1="0%"
-                    y1="0%"
-                    x2="100%"
-                    y2="0%"
-                  >
-                    {gradient.map((g) => (
-                      <stop
-                        key={g.percent}
-                        offset={g.percent + "%"}
-                        stopColor={g.color}
-                      />
-                    ))}
-                  </linearGradient>
-                )}
-                <mask id={maskId}>
-                  <linearGradient
-                    id={maskId + "_grad"}
-                    x1="0%"
-                    y1="0%"
-                    x2="100%"
-                    y2="0%"
-                  >
-                    {(ci?.[0] ?? 0) < domain[0] && (
-                      <stop offset="0%" stopColor="#222" />
+              {!axisOnly && (
+                <defs>
+                  {gradient.length > 0 && (
+                    <linearGradient
+                      id={gradientId}
+                      x1="0%"
+                      y1="0%"
+                      x2="100%"
+                      y2="0%"
+                    >
+                      {gradient.map((g) => (
+                        <stop
+                          key={g.percent}
+                          offset={g.percent + "%"}
+                          stopColor={g.color}
+                        />
+                      ))}
+                    </linearGradient>
+                  )}
+                  {/* An opaque mask keeps the same compositing of translucent fills in dark mode. */}
+                  <mask id={maskId}>
+                    {fade && (
+                      <linearGradient
+                        id={maskId + "_grad"}
+                        x1="0%"
+                        y1="0%"
+                        x2="100%"
+                        y2="0%"
+                      >
+                        {fadeLeft && <stop offset="0%" stopColor="#222" />}
+                        <stop offset="5%" stopColor="#fff" />
+                        <stop offset="95%" stopColor="#fff" />
+                        {fadeRight && <stop offset="100%" stopColor="#222" />}
+                      </linearGradient>
                     )}
-                    <stop offset="5%" stopColor="#fff" />
-                    <stop offset="95%" stopColor="#fff" />
-                    {(ci?.[1] ?? 0) > domain[1] && (
-                      <stop offset="100%" stopColor="#222" />
-                    )}
-                  </linearGradient>
-                  <rect
-                    x={0}
-                    y={0}
-                    width={graphWidth}
-                    height={graphHeight}
-                    fill={`url(#${maskId}_grad)`}
-                  />
-                </mask>
-              </defs>
-              {!showAxis && (
-                <GridColumns
-                  scale={xScale}
-                  width={graphWidth}
-                  height={gridHeight}
-                  stroke={gridColor}
-                  numTicks={numTicks}
-                />
+                    <rect
+                      x={0}
+                      y={0}
+                      width={graphWidth}
+                      height={graphHeight}
+                      fill={fade ? `url(#${maskId}_grad)` : "white"}
+                    />
+                  </mask>
+                </defs>
               )}
+              {!showAxis &&
+                xScale.ticks(numTicks).map((tick) => {
+                  const x = xScale(tick);
+                  return (
+                    <line
+                      key={tick}
+                      x1={x}
+                      x2={x}
+                      y1={0}
+                      y2={graphHeight}
+                      stroke={gridColor}
+                      shapeRendering="crispEdges"
+                    />
+                  );
+                })}
               {showAxis && (
                 <Axis
                   key={`test`}
                   orientation={Orientation.top}
-                  top={gridHeight}
+                  top={graphHeight}
                   scale={xScale}
                   tickLength={5}
                   tickFormat={tickFormat}
@@ -398,7 +417,7 @@ const AlignedGraph: FC<Props> = ({
                           ? violinOpacitySignificant
                           : violinOpacityNotSignificant
                       }
-                      mask={`url(#${maskId})`}
+                      mask={mask}
                     />
                   )}
                   {barType === "pill" && (
@@ -421,41 +440,39 @@ const AlignedGraph: FC<Props> = ({
                       fill={barFill}
                       fillOpacity={0.8}
                       rx={10}
-                      mask={`url(#${maskId})`}
+                      mask={mask}
                     />
                   )}
-                  <Line
-                    fill={"var(--slate-a9)"}
-                    strokeWidth={1}
-                    stroke={"var(--slate-a9)"}
-                    from={{ x: xScale(expected ?? 0), y: barHeight }}
-                    to={{
-                      x: xScale(expected ?? 0),
-                      y: barHeight + barThickness,
-                    }}
-                    style={{ pointerEvents: "none" }}
+                  <line
+                    shapeRendering="crispEdges"
+                    stroke="var(--slate-a9)"
+                    x1={meanX}
+                    x2={meanX}
+                    y1={barHeight}
+                    y2={barHeight + barThickness}
+                    pointerEvents="none"
                   />
                 </>
               )}
-              {/* Last, so the zero line shows over the bar. */}
+              {/* Keep the Visx half-pixel alignment and the CSS offset in global.scss. */}
               {!showAxis && (
-                <g style={{ pointerEvents: "none" }}>
-                  <AxisLeft
-                    key={`test`}
-                    orientation={Orientation.left}
-                    left={xScale(0) - zeroLineWidth / 2 + zeroLineOffset}
-                    scale={yScale}
-                    tickFormat={tickFormat}
+                <g className="visx-axis-left" pointerEvents="none">
+                  <line
+                    shapeRendering="crispEdges"
+                    className="visx-axis-line"
+                    x1={zeroX}
+                    x2={zeroX}
+                    y1={0.5}
+                    y2={graphHeight + 0.5}
                     stroke={zeroLineColor}
                     strokeWidth={zeroLineWidth}
-                    numTicks={0}
                   />
                 </g>
               )}
             </svg>
           );
         }}
-      </ParentSize>
+      </GraphSize>
     </div>
   );
 };

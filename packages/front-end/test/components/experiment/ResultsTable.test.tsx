@@ -65,6 +65,14 @@ it("preserves focus on a metric action when filtering out earlier rows", () => {
 it("keeps SVG mask IDs attached to their metrics when sorting", () => {
   const first = metricRow("met_first");
   const second = metricRow("met_second");
+  for (const row of [first, second]) {
+    row.variations.forEach((stats) => {
+      stats.value = 200;
+      stats.cr = 0.2;
+    });
+    row.variations[1].ci = [-0.1, Infinity];
+    row.variations[1].expected = 0.01;
+  }
   const { container, rerender } = render(table([first, second]));
   const maskIds = () =>
     Array.from(container.querySelectorAll("tbody mask"), (mask) => mask.id);
