@@ -3,6 +3,7 @@ import {
   buildTopValuesWrite,
   getTopValueFields,
   keepStoredTopValues,
+  loadsTopValuesOnSave,
   populateAutoSlices,
   refillAutoSlices,
   storedTopValuesFilter,
@@ -62,6 +63,34 @@ describe("withDerivedTopValues", () => {
     expect(
       toStoredColumn({ column: "c", topValues: ["US"], topValueCounts: [] }),
     ).toEqual({ column: "c", topValueCounts: [] });
+  });
+});
+
+describe("loadsTopValuesOnSave", () => {
+  const before = {
+    column: "country",
+    datatype: "string",
+    disableTopValues: true,
+  } as ColumnInterface;
+  const factTable = { columns: [before], userIdTypes: [], userIdColumns: {} };
+
+  it("loads a column's top values when they're turned back on", () => {
+    expect(
+      loadsTopValuesOnSave(factTable, before, {
+        ...before,
+        disableTopValues: false,
+      }),
+    ).toBe(true);
+  });
+
+  it("loads none for a column that can't have them", () => {
+    expect(
+      loadsTopValuesOnSave(factTable, before, {
+        ...before,
+        datatype: "number",
+        disableTopValues: false,
+      }),
+    ).toBe(false);
   });
 });
 

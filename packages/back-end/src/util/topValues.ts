@@ -113,6 +113,29 @@ export function canHaveTopValues(
   );
 }
 
+// Whether saving a column should load its top values right away: it just
+// turned Filter or top values on. `before` is the column as saved before,
+// with any presets applied.
+export function loadsTopValuesOnSave(
+  factTable: Pick<
+    FactTableInterface,
+    "columns" | "userIdTypes" | "userIdColumns"
+  >,
+  before: ColumnInterface,
+  after: ColumnInterface,
+): boolean {
+  if (after.disableTopValues) return false;
+  if (before.disableTopValues && canHaveTopValues(factTable, after)) {
+    return true;
+  }
+  return (
+    !before.alwaysInlineFilter &&
+    !!after.alwaysInlineFilter &&
+    after.datatype === "string" &&
+    canInlineFilterColumn(factTable, after.column)
+  );
+}
+
 // Whether top values are off for a column or JSON field path, by its own
 // setting or its JSON column's. Names match the way the warehouse's do.
 export function topValuesDisabled(

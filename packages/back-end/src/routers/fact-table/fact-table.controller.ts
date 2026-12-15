@@ -6,6 +6,10 @@ import {
 } from "shared/experiments";
 import { cloneDeep, omit } from "lodash";
 import {
+  applyManagedWarehouseColumnPresets,
+  isManagedWarehouseEventsFactTable,
+} from "shared/util";
+import {
   CreateVirtualColumnProps,
   CreateFactFilterProps,
   CreateFactTableProps,
@@ -63,6 +67,7 @@ import {
 } from "back-end/src/services/factTableColumns";
 import {
   getTopValueFields,
+  loadsTopValuesOnSave,
   type TopValuesUpdate,
 } from "back-end/src/util/topValues";
 import {
@@ -1050,7 +1055,6 @@ export const putColumn = async (
     }
   }
 
-  const wasInlineFilter = col.alwaysInlineFilter;
   await updateColumn({
     context,
     factTable,
@@ -1063,18 +1067,21 @@ export const putColumn = async (
     (c) => c.column === req.params.column,
   );
 
-  // If we're just toggling prompting on, populate values
-  if (
-    updatedCol &&
-    !wasInlineFilter &&
-    updatedCol.alwaysInlineFilter &&
-    canInlineFilterColumn(factTable, updatedCol.column) &&
-    updatedCol.datatype === "string" &&
-    !updatedCol.disableTopValues
-  ) {
+  if (updatedCol && !updatedCol.disableTopValues) {
     // The column is saved by now, so a missing datasource only skips the query
     const datasource = await getDataSourceById(context, factTable.datasource);
-    if (datasource && context.permissions.canRunFactQueries(datasource)) {
+    // A preset column that never saved the setting had top values off
+    const [before] = isManagedWarehouseEventsFactTable(
+      datasource?.type,
+      factTable.id,
+    )
+      ? applyManagedWarehouseColumnPresets([col])
+      : [col];
+    if (
+      datasource &&
+      loadsTopValuesOnSave(factTable, before, updatedCol) &&
+      context.permissions.canRunFactQueries(datasource)
+    ) {
       runColumnsTopValueCountsQuery(context, datasource, factTable, [
         updatedCol,
       ])
