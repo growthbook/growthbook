@@ -8,7 +8,15 @@ const CLOSE_DELAY_MS = 120;
  * and stays open while the pointer is over the trigger or the card. For a
  * Popover with `open`/`onOpenChange`; its hover mode doesn't open on focus.
  */
-export default function useHoverCard(openDelay: number) {
+export default function useHoverCard(
+  openDelay: number,
+  {
+    stayOpen = false,
+  }: {
+    /** Ignore the pointer and focus leaving, such as while a click pins it */
+    stayOpen?: boolean;
+  } = {},
+) {
   const [open, setOpen] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clear = () => {
@@ -22,6 +30,7 @@ export default function useHoverCard(openDelay: number) {
   };
   const closeSoon = () => {
     clear();
+    if (stayOpen) return;
     timer.current = setTimeout(() => setOpen(false), CLOSE_DELAY_MS);
   };
   return {

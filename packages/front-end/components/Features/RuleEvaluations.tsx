@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { stemRuleId } from "shared/util";
 import { FEATURE_USAGE_OTHER_VALUE } from "shared/validators";
@@ -7,6 +7,7 @@ import Text from "@/ui/Text";
 import Link from "@/ui/Link";
 import TruncatedText from "@/ui/TruncatedText";
 import EvaluationsChart from "./EvaluationsChart";
+import useHoverCard from "./useHoverCard";
 import {
   getBreakdownKey,
   useFeatureUsageGraph,
@@ -34,16 +35,14 @@ export default function RuleEvaluations({
   name: string;
 }) {
   const graph = useFeatureUsageGraph();
-  const [open, setOpen] = useState(false);
   // Hovering previews the card; a click (or Enter) pins it open, with focus
   // inside, until a click outside, Escape or another click on the chart.
   const [pinned, setPinned] = useState(false);
-  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const clearHoverTimer = () => {
-    if (hoverTimer.current) clearTimeout(hoverTimer.current);
-    hoverTimer.current = null;
-  };
-  useEffect(() => clearHoverTimer, []);
+  const { open, setOpen, triggerProps, cardProps } = useHoverCard(200, {
+    stayOpen: pinned,
+  });
+  // Keyboard users open it with Enter, which pins it and moves focus inside
+  const { onMouseEnter, onMouseLeave } = triggerProps;
   const result = graph?.data?.result;
   const valueSeries = graph?.valueSeries;
   const key = stemRuleId(ruleId);
@@ -63,7 +62,13 @@ export default function RuleEvaluations({
       "value",
       graph.ruleLabels,
       graph.valueType,
-      { colors, labels, defaultValue: graph.defaultValue },
+      {
+        colors,
+        labels,
+        defaultValue: graph.defaultValue,
+        // Expanded along with the Evaluations graph
+        maxSeries: graph.showAllSeries ? Infinity : undefined,
+      },
     );
     // graph's other fields only change along with valueSeries
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -97,20 +102,12 @@ export default function RuleEvaluations({
         <button
           type="button"
           className={styles.ruleChart}
-          onMouseEnter={() => {
-            clearHoverTimer();
-            if (!open)
-              hoverTimer.current = setTimeout(() => setOpen(true), 200);
-          }}
-          onMouseLeave={() => {
-            clearHoverTimer();
-            if (!pinned) setOpen(false);
-          }}
+          onMouseEnter={onMouseEnter}
+          onMouseLeave={onMouseLeave}
           onClick={(e) => {
             // Replaces the popover's own toggle, so a click on a card the
             // hover opened pins it rather than closing it
             e.preventDefault();
-            clearHoverTimer();
             setPinned(!pinned);
             setOpen(!pinned);
           }}
@@ -130,7 +127,7 @@ export default function RuleEvaluations({
         </button>
       }
       content={
-        <Flex direction="column" gap="2">
+        <Flex direction="column" gap="2" {...cardProps}>
           <Text size="sm" color="text-mid">
             Evaluations · {summary.toLowerCase()}
           </Text>

@@ -24,7 +24,8 @@ export default function SeriesHoverCard({
       <Flex direction="column" gap="1">
         <Text weight="medium">{series.detail ?? series.label}</Text>
         <Text size="sm" color="text-mid">
-          {compactNumber.format(series.total)} evaluations (
+          {compactNumber.format(series.total)}{" "}
+          {series.total === 1 ? "evaluation" : "evaluations"} (
           {percent(series.total, total)})
         </Text>
       </Flex>

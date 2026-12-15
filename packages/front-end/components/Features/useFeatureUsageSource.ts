@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import { FeatureInterface } from "shared/types/feature";
 import {
   featureUsageQueryReturnsColumn,
@@ -14,6 +15,14 @@ import { useDefinitions } from "@/services/DefinitionsContext";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import { useEnvironments } from "@/services/features";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
+
+/** Whether a Data Source's feature usage query returns the environment. */
+function filtersEnvironments(datasource: DataSourceInterfaceWithParams) {
+  const query = getActiveFeatureUsageQuery(
+    datasource.settings?.queries?.featureUsage,
+  );
+  return !!query && featureUsageQueryReturnsColumn(query, "environment");
+}
 
 /**
  * The environments a Feature Flag's evaluations are read from, and the Data
@@ -72,11 +81,7 @@ export default function useFeatureUsageSource(
         );
   const datasource = selection?.datasource ?? null;
 
-  const activeQuery = datasource
-    ? getActiveFeatureUsageQuery(datasource.settings?.queries?.featureUsage)
-    : undefined;
-  const canFilterEnvironments =
-    !!activeQuery && featureUsageQueryReturnsColumn(activeQuery, "environment");
+  const canFilterEnvironments = !!datasource && filtersEnvironments(datasource);
   const environments =
     datasource && canFilterEnvironments ? (selection?.environments ?? []) : [];
 
@@ -87,8 +92,17 @@ export default function useFeatureUsageSource(
       environments: orgEnvironments
         .map((e) => e.id)
         .filter((id) => homes.get(id)?.id === d.id),
+      canFilterEnvironments: filtersEnvironments(d),
     }))
     .filter((g) => g.environments.length);
+
+  // For a Data Source whose query can't filter environments, which is read
+  // whole. Saved with its environments, so the saved choice stays valid.
+  const selectDataSource = (id: string) => {
+    const group = environmentGroups.find((g) => g.datasource.id === id);
+    if (!group) return;
+    setSaved({ datasourceId: id, environments: group.environments });
+  };
 
   // Environments combine within one Data Source; one from another Data Source
   // starts a new choice, since a graph reads a single Data Source
@@ -119,6 +133,7 @@ export default function useFeatureUsageSource(
     datasource,
     environments,
     toggleEnvironment,
+    selectDataSource,
     canFilterEnvironments,
     environmentGroups,
     missingEnvironments,
