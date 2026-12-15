@@ -476,6 +476,11 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   overflow-wrap: anywhere;
 }
 
+// A value cut short only hints at its edge.
+.box {
+  --scroll-fade: var(--space-4);
+}
+
 // A comparison reads as a diff: outlined in red for what goes and green for
 // what comes. Where the values mark the lines that changed, only those lines
 // are shaded.

@@ -1,5 +1,6 @@
-// An edge with more past it fades the content out over 40px, a hint that it
-// continues; the scrollbars, outside the viewport, stay whole.
+// An edge with more past it fades the content out, over 40px unless a
+// container sets --scroll-fade, a hint that it continues; the scrollbars,
+// outside the viewport, stay whole.
 .fades :global(.rt-ScrollAreaViewport)[data-more] {
   --fade-top: 1;
   --fade-bottom: 1;
@@ -9,15 +10,15 @@
     linear-gradient(
       to bottom,
       rgb(0 0 0 / var(--fade-top)) 0,
-      #000 var(--space-7),
-      #000 calc(100% - var(--space-7)),
+      #000 var(--scroll-fade, var(--space-7)),
+      #000 calc(100% - var(--scroll-fade, var(--space-7))),
       rgb(0 0 0 / var(--fade-bottom)) 100%
     ),
     linear-gradient(
       to right,
       rgb(0 0 0 / var(--fade-left)) 0,
-      #000 var(--space-7),
-      #000 calc(100% - var(--space-7)),
+      #000 var(--scroll-fade, var(--space-7)),
+      #000 calc(100% - var(--scroll-fade, var(--space-7))),
       rgb(0 0 0 / var(--fade-right)) 100%
     );
   mask-composite: intersect;
