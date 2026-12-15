@@ -121,8 +121,8 @@ export class SavedGroupWarehouseImportModel extends BaseClass {
   }
 
   /**
-   * Fails a running import that has run past WAREHOUSE_IMPORT_TIME_LIMIT_MS,
-   * unless its time limit was disabled. Returns it if this failed it.
+   * Fails the import if it has run for over an hour and its time limit is
+   * still on. Returns the failed import, or null if it wasn't failed.
    */
   public failIfOverTimeLimit(id: string) {
     return this.updateWithCas(
