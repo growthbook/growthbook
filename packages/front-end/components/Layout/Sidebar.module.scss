@@ -309,7 +309,7 @@
 }
 
 // A click here only closes the open menu, as a click outside it does.
-.sidebar:has(.menuOpen) .sections > * {
+.sidebar.collapsed:has(.menuOpen) .sections > * {
   pointer-events: none;
 }
 
