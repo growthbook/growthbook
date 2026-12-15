@@ -990,6 +990,10 @@ describe("BigQuery KLL incremental refresh SQL generation (E2E)", () => {
     // The reference is qualified with the units alias so an incremental
     // breakdown by a cluster-keyed dimension can't make the column ambiguous.
     expect(sql).toContain("e.region_id <> '__multiple__'");
+    // Clusters whose members disagree on variation are dropped by an equi-join.
+    expect(sql.replace(/\s+/g, " ")).toContain(
+      "INNER JOIN ( SELECT region_id AS __cc_region_id FROM proj.ds.units GROUP BY region_id HAVING MIN(variation) = MAX(variation) AND MAX(variation) <> '__multiple__' ) __cc ON __cc.__cc_region_id = e.region_id",
+    );
     // The metric cache is joined and re-aggregated on the sub-unit.
     expect(sql).toMatch(/__metricDataAggregated[\s\S]*GROUP BY[\s\S]*user_id/);
     // Units carry the cluster id from the sub-unit-grained cache.
@@ -1054,6 +1058,9 @@ describe("BigQuery KLL incremental refresh SQL generation (E2E)", () => {
     // is qualified with the units alias so an incremental breakdown by a
     // cluster-keyed dimension can't make the column ambiguous.
     expect(sql).toContain("e.region_id <> '__multiple__'");
+    expect(sql.replace(/\s+/g, " ")).toContain(
+      "INNER JOIN ( SELECT region_id AS __cc_region_id FROM proj.ds.units GROUP BY region_id HAVING MIN(variation) = MAX(variation) AND MAX(variation) <> '__multiple__' ) __cc ON __cc.__cc_region_id = e.region_id",
+    );
     // A cluster whose sub-units span multiple variations is flagged
     // '__multiple__' (dropped downstream) rather than counted in each arm.
     // This must match the non-incremental getExperimentFactMetricsQuery path.
