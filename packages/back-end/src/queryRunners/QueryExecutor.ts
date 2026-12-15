@@ -438,7 +438,10 @@ export class QueryExecutor {
   }
 
   /** Fail every queued or running query and cancel its warehouse job. */
-  public async cancelPending(pointers: Queries): Promise<void> {
+  public async cancelPending(
+    pointers: Queries,
+    reason: string = QUERY_CANCELLED_BY_USER_ERROR,
+  ): Promise<void> {
     // Pointer status lags Mongo (the polling runner pushes updates), so a
     // "queued" pointer can have a "running" Mongo doc with externalId set.
     // Take both and let Mongo decide what's still cancellable.
@@ -455,7 +458,7 @@ export class QueryExecutor {
     const affected = await markPendingQueriesAsFailed(
       this.context,
       pendingIds,
-      QUERY_CANCELLED_BY_USER_ERROR,
+      reason,
     );
     logger.debug(
       { ...this.logContext, affected, attempted: pendingIds.length },

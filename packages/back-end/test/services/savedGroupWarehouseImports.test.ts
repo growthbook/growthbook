@@ -112,6 +112,7 @@ afterEach(async () => {
       "populations",
       "savedgroupwarehouseimports",
       "savedgroupuploads",
+      "queries",
       "datasources",
       "organizations",
     ].map((name) => getCollection(name).deleteMany({})),
@@ -267,6 +268,16 @@ describe("SavedGroupWarehouseImportQueryRunner", () => {
   const timeLimitError =
     "The warehouse import ran for over an hour, so it was stopped. Try a shorter date range.";
 
+  // Moves the clock, since the runner reloads its import from the database
+  let clock: jest.SpyInstance | undefined;
+  const passTimeLimit = () => {
+    const now = Date.now.bind(Date);
+    clock = jest
+      .spyOn(Date, "now")
+      .mockImplementation(() => now() + WAREHOUSE_IMPORT_TIME_LIMIT_MS + 1000);
+  };
+  afterEach(() => clock?.mockRestore());
+
   // Exposes the heartbeat, which otherwise only fires every 30 seconds
   class TestRunner extends SavedGroupWarehouseImportQueryRunner {
     public heartbeat() {
@@ -323,25 +334,34 @@ describe("SavedGroupWarehouseImportQueryRunner", () => {
         return undefined;
       };
     });
-    const cancelQuery = jest
-      .spyOn(integration, "cancelQuery")
-      .mockImplementation(async () => failQuery(new Error("Canceled")));
+    const cancelQuery = jest.spyOn(integration, "cancelQuery");
+    const cancelled = new Promise<void>((resolve) => {
+      cancelQuery.mockImplementation(async () => {
+        failQuery(new Error("Canceled"));
+        resolve();
+      });
+    });
     const runner = await makeRunner(integration);
     await runner.startAnalysis({
       attributeKey: "user_id",
     } as SavedGroupWarehouseImportParams);
     await registered;
 
-    runner.model.runStarted = overTimeLimit();
-    const finished = runner.waitForResults();
+    passTimeLimit();
+    // Rejects, or resolves if a refresh sees the failed import first
+    const finished = runner.waitForResults().catch(() => undefined);
     runner.heartbeat();
-    await expect(finished).rejects.toBeDefined();
+    await Promise.all([finished, cancelled]);
 
     expect(await findImport()).toMatchObject({
       status: "error",
       error: timeLimitError,
     });
     expect(cancelQuery).toHaveBeenCalledWith("query_1", undefined);
+    // The query's own record gives the same reason, not a cancel by a user
+    expect(
+      await getCollection("queries").findOne({ externalId: "query_1" }),
+    ).toMatchObject({ status: "failed", error: timeLimitError });
   });
 
   it("doesn't publish an import whose query returned after the time limit", async () => {
@@ -379,7 +399,7 @@ describe("SavedGroupWarehouseImportQueryRunner", () => {
     });
 
     await runner.runAnalysis(writtenMembers);
-    runner.model.runStarted = overTimeLimit();
+    passTimeLimit();
     // The runner repeats this when it can't save the published version
     await expect(runner.runAnalysis(writtenMembers)).resolves.toMatchObject({
       uploadVersion: 4,

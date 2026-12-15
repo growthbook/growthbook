@@ -87,17 +87,15 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
   }
 
   private async stopForTimeLimit(): Promise<void> {
+    const error =
+      "The warehouse import ran for over an hour, so it was stopped. Try a shorter date range.";
     await endImport(
       this.context,
       this.model,
-      {
-        status: "error",
-        error:
-          "The warehouse import ran for over an hour, so it was stopped. Try a shorter date range.",
-      },
+      { status: "error", error },
       { datasourceType: this.integration.datasource.type },
     );
-    await this.cancelQueries();
+    await this.cancelQueries(error);
   }
 
   // Whatever failed the import may have cleaned up before this runner wrote
