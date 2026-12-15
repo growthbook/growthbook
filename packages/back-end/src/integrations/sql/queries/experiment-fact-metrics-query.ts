@@ -970,7 +970,19 @@ export function getExperimentFactMetricsQuery(
           // metrics cast theirs to match.
           castIdToString: isClusterLevelQuery,
         })}
-      )
+      )${
+        // ClickHouse rejects inequalities in JOIN ON, so the burn window is
+        // applied to the fact rows before the equi-join.
+        useSwitchbackPeriods
+          ? `
+      , __factTable${suffix}Active as (
+        SELECT
+          *
+        FROM __factTable${suffix}
+        WHERE ${switchbackActiveWindowClause("timestamp")}
+      )`
+          : ""
+      }
       , ${userMetricJoinTable} as (
         SELECT
           d.variation AS variation
@@ -1146,14 +1158,13 @@ export function getExperimentFactMetricsQuery(
           }
         FROM
           __distinctUsers d
-        LEFT JOIN __factTable${suffix} m ON (
+        LEFT JOIN __factTable${suffix}${useSwitchbackPeriods ? "Active" : ""} m ON (
           m.${baseIdType} = d.${baseIdType}
           ${
             useSwitchbackPeriods
               ? `AND ${switchbackPeriodIndexExpr(
                   "m.timestamp",
-                )} = d.period_index
-          AND ${switchbackActiveWindowClause("m.timestamp")}`
+                )} = d.period_index`
               : ""
           }
         )

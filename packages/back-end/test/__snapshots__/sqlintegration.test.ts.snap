@@ -6818,6 +6818,39 @@ WITH
       m.timestamp >= '2023-01-01 00:00:00'
       AND m.timestamp <= '2023-01-31 00:00:00'
   ),
+  __factTableActive as (
+    SELECT
+      *
+    FROM
+      __factTable
+    WHERE
+      (
+        CAST(
+          CAST(
+            DATETIME_DIFF(timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64
+          ) AS FLOAT64
+        ) - FLOOR(
+          CAST(
+            CAST(
+              DATETIME_DIFF(timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64
+            ) AS FLOAT64
+          ) / 86400000
+        ) * 86400000
+      ) >= 3600000
+      AND (
+        CAST(
+          CAST(
+            DATETIME_DIFF(timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64
+          ) AS FLOAT64
+        ) - FLOOR(
+          CAST(
+            CAST(
+              DATETIME_DIFF(timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64
+            ) AS FLOAT64
+          ) / 86400000
+        ) * 86400000
+      ) < 82800000
+  ),
   __userMetricJoin as (
     SELECT
       d.variation AS variation,
@@ -6827,7 +6860,7 @@ WITH
       m.m0_value as m0_value
     FROM
       __distinctUsers d
-      LEFT JOIN __factTable m ON (
+      LEFT JOIN __factTableActive m ON (
         m.user_id = d.user_id
         AND FLOOR(
           CAST(
@@ -6836,32 +6869,6 @@ WITH
             ) AS FLOAT64
           ) / 86400000
         ) = d.period_index
-        AND (
-          CAST(
-            CAST(
-              DATETIME_DIFF(m.timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64
-            ) AS FLOAT64
-          ) - FLOOR(
-            CAST(
-              CAST(
-                DATETIME_DIFF(m.timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64
-              ) AS FLOAT64
-            ) / 86400000
-          ) * 86400000
-        ) >= 3600000
-        AND (
-          CAST(
-            CAST(
-              DATETIME_DIFF(m.timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64
-            ) AS FLOAT64
-          ) - FLOOR(
-            CAST(
-              CAST(
-                DATETIME_DIFF(m.timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64
-              ) AS FLOAT64
-            ) / 86400000
-          ) * 86400000
-        ) < 82800000
       )
   ),
   __userMetricAgg as (
@@ -7453,6 +7460,12 @@ exports[`switchback experiment ratio analysis - bigquery matches the switchback 
         WHERE m.timestamp >= '2023-01-01 00:00:00' AND m.timestamp <= '2023-01-31 00:00:00'
     
       )
+      , __factTableActive as (
+        SELECT
+          *
+        FROM __factTable
+        WHERE (CAST(CAST(DATETIME_DIFF(timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64) AS FLOAT64) - FLOOR(CAST(CAST(DATETIME_DIFF(timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64) AS FLOAT64) / 86400000) * 86400000) >= 3600000 AND (CAST(CAST(DATETIME_DIFF(timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64) AS FLOAT64) - FLOOR(CAST(CAST(DATETIME_DIFF(timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64) AS FLOAT64) / 86400000) * 86400000) < 82800000
+      )
       , __userMetricJoin as (
         SELECT
           d.variation AS variation
@@ -7473,10 +7486,9 @@ exports[`switchback experiment ratio analysis - bigquery matches the switchback 
           
         FROM
           __distinctUsers d
-        LEFT JOIN __factTable m ON (
+        LEFT JOIN __factTableActive m ON (
           m.user_id = d.user_id
           AND FLOOR(CAST(CAST(DATETIME_DIFF(m.timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64) AS FLOAT64) / 86400000) = d.period_index
-          AND (CAST(CAST(DATETIME_DIFF(m.timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64) AS FLOAT64) - FLOOR(CAST(CAST(DATETIME_DIFF(m.timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64) AS FLOAT64) / 86400000) * 86400000) >= 3600000 AND (CAST(CAST(DATETIME_DIFF(m.timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64) AS FLOAT64) - FLOOR(CAST(CAST(DATETIME_DIFF(m.timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64) AS FLOAT64) / 86400000) * 86400000) < 82800000
         )
       )
       , __userMetricAgg as (

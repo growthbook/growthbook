@@ -2686,12 +2686,20 @@ describe("switchback experiment mean analysis - bigquery", () => {
     expect(sql).toContain(`${periodMs}`);
     // __distinctUsers now groups by (unit, period) rather than first exposure.
     expect(sql).toMatch(/__distinctUsers[\s\S]*period_index/);
-    // Metric events join to their OWN period (model-1 attribution) and are
-    // trimmed to the active window (offset in [burnInMs, periodMs - burnOutMs)).
+    // Metric events join to their OWN period (model-1 attribution). The burn
+    // window is a filter on the fact rows, not a comparison in the join.
     const burnInMs = 1 * 60 * 60 * 1000;
     const activeEndMs = periodMs - 1 * 60 * 60 * 1000;
-    expect(sql).toContain(`>= ${burnInMs}`);
-    expect(sql).toContain(`< ${activeEndMs}`);
+    expect(sql).toMatch(
+      new RegExp(
+        `__factTableActive as \\([\\s\\S]*WHERE[\\s\\S]*>= ${burnInMs}[\\s\\S]*< ${activeEndMs}`,
+      ),
+    );
+    const factJoin = sql.match(
+      /LEFT JOIN __factTableActive m ON \(.*?= d\.period_index \)/,
+    );
+    expect(factJoin?.[0]).toContain("= d.period_index");
+    expect(factJoin?.[0]).not.toMatch(/>=|</);
   });
 
   it("emits the switchback estimator CTEs and output columns", () => {
