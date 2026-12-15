@@ -184,6 +184,7 @@ import {
 import ReviewHeader, {
   ReviewHeaderOtherDraft,
 } from "@/components/Reviews/ReviewHeader";
+import publishStyles from "@/components/Reviews/PublishCard.module.scss";
 
 const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
 
@@ -1814,7 +1815,7 @@ export default function ReviewAndPublish({
               variant="outline"
               onClick={() => setConfirmReopen(true)}
               disabled={!canManageDrafts}
-              style={{ width: "100%" }}
+              className={publishStyles.action}
             >
               Reopen as draft
             </Button>
@@ -1824,7 +1825,7 @@ export default function ReviewAndPublish({
               variant="outline"
               onClick={() => setRevertOpen(true)}
               disabled={!canRevert}
-              style={{ width: "100%" }}
+              className={publishStyles.action}
             >
               {isLive ? "Roll back" : "Revert to this revision"}
             </Button>
@@ -3054,7 +3055,7 @@ export default function ReviewAndPublish({
                           ? "outline"
                           : undefined
                       }
-                      style={{ width: "100%" }}
+                      className={publishStyles.action}
                       icon={<PiCaretDownBold />}
                       iconPosition="right"
                     >
@@ -3340,7 +3341,7 @@ export default function ReviewAndPublish({
                         // gates on draft authority — so a publish- or review-only
                         // role must not be offered it.
                         disabled={!state.ctaEnabled || !canAdvanceDraft}
-                        style={{ width: "100%" }}
+                        className={publishStyles.action}
                       >
                         {state.ctaLabel}
                       </Button>
@@ -3360,7 +3361,7 @@ export default function ReviewAndPublish({
                     publishPlaceholder &&
                     !showPublishSection &&
                     !isStepAction && (
-                      <Button disabled style={{ width: "100%" }}>
+                      <Button disabled className={publishStyles.action}>
                         Publish
                       </Button>
                     )}
@@ -3471,7 +3472,7 @@ export default function ReviewAndPublish({
                           onClick={doSchedule}
                           loading={savingSchedule}
                           disabled={!scheduleDate}
-                          style={{ width: "100%" }}
+                          className={publishStyles.action}
                         >
                           {scheduledPending
                             ? "Update schedule"
@@ -3492,8 +3493,8 @@ export default function ReviewAndPublish({
                             icon={
                               state.ctaLocked ? <PiLockSimple /> : undefined
                             }
+                            className={publishStyles.action}
                             style={{
-                              width: "100%",
                               marginTop: scheduledPending
                                 ? "var(--space-4)"
                                 : undefined,

@@ -1,0 +1,7 @@
+// The publish card's buttons span a narrow card, as in a popover or a sheet,
+// and stop at 300px once it's wider than 450px. max() picks the full width
+// only while the card is under 450px, without a container query.
+.action {
+  width: 100%;
+  max-width: max(300px, calc((450px - 100%) * 999));
+}

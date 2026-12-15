@@ -95,6 +95,7 @@ import ReviewHeader from "@/components/Reviews/ReviewHeader";
 import { RevisionDiffContent } from "@/components/Reviews/RevisionDiffContent";
 import RevisionDescription from "@/components/Reviews/RevisionDescription";
 import { mergedNewestFirst } from "@/components/ReviewRequests/utils";
+import publishStyles from "@/components/Reviews/PublishCard.module.scss";
 import {
   useRevisionBehindLive,
   useRevisionDiff,
@@ -1414,7 +1415,7 @@ function ReviewAndPublishRevision<T>({
           <Button
             onClick={() => setConfirmReopen(true)}
             disabled={!canReopenDraft}
-            style={{ width: "100%" }}
+            className={publishStyles.action}
           >
             Reopen as draft
           </Button>
@@ -1431,7 +1432,7 @@ function ReviewAndPublishRevision<T>({
                 !previousPublishedRevision ||
                 !!revertBlockedReason
               }
-              style={{ width: "100%" }}
+              className={publishStyles.action}
             >
               Roll back
             </Button>
@@ -1442,7 +1443,7 @@ function ReviewAndPublishRevision<T>({
             variant="outline"
             onClick={() => onRevert(revision)}
             disabled={!canRevertOrEdit || !!revertBlockedReason}
-            style={{ width: "100%" }}
+            className={publishStyles.action}
           >
             Revert to this revision
           </Button>
@@ -1591,7 +1592,7 @@ function ReviewAndPublishRevision<T>({
                             ? "outline"
                             : undefined
                         }
-                        style={{ width: "100%" }}
+                        className={publishStyles.action}
                         icon={<PiCaretDownBold />}
                         iconPosition="right"
                       >
@@ -1616,7 +1617,7 @@ function ReviewAndPublishRevision<T>({
                     !canAdvanceDraft ||
                     !!reviewBlockedReason
                   }
-                  style={{ width: "100%" }}
+                  className={publishStyles.action}
                 >
                   {state.ctaLabel}
                 </Button>
@@ -1787,7 +1788,7 @@ function ReviewAndPublishRevision<T>({
                   state.submitAction !== "publish" &&
                   state.submitAction !== "request-review" &&
                   !adminBypassAvailable && (
-                    <Button disabled style={{ width: "100%" }}>
+                    <Button disabled className={publishStyles.action}>
                       Publish
                     </Button>
                   )}
@@ -1810,7 +1811,7 @@ function ReviewAndPublishRevision<T>({
                         !canPublishOrEdit
                       }
                       icon={state.ctaLocked ? <PiLockSimple /> : undefined}
-                      style={{ width: "100%" }}
+                      className={publishStyles.action}
                     >
                       {/* Until the bypass is checked this is the publish to
                         come, not a second Submit for review. */}
