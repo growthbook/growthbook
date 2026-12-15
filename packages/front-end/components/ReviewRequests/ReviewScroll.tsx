@@ -862,6 +862,24 @@ function PublishChecklist({ children }: { children: ReactNode }) {
       frame = 0;
       const rows = [...el.querySelectorAll<HTMLElement>("[data-publish-todo]")];
       const met = rows.filter((r) => r.dataset.met === "1").length;
+      // The checks end where the controls start: ruled off from them.
+      const checks = el.querySelectorAll<HTMLElement>(
+        "[data-publish-todo], [data-publish-check]",
+      );
+      const last = checks[checks.length - 1];
+      el.querySelectorAll("[data-last-check]").forEach((n) =>
+        n.removeAttribute("data-last-check"),
+      );
+      const controlsAfter =
+        !!last &&
+        [...el.querySelectorAll("button, input")].some(
+          (c) =>
+            !last.contains(c) &&
+            !!(
+              last.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING
+            ),
+        );
+      if (controlsAfter) last.setAttribute("data-last-check", "");
       setCounts((prev) =>
         prev.met === met && prev.total === rows.length
           ? prev

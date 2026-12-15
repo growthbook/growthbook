@@ -2700,7 +2700,7 @@ export default function ReviewAndPublish({
       ? "this experiment"
       : "these experiments";
   const changesColumn = experimentsStep ? (
-    <Box mb={actionsOnly ? "4" : undefined}>
+    <Box mb={actionsOnly ? "4" : undefined} data-publish-check="">
       {/* In the publish card, its own title already says what this is. */}
       {!actionsOnly && (
         <Heading as="h3" size="md" mb="1">
@@ -2737,14 +2737,15 @@ export default function ReviewAndPublish({
         {launching.map((experiment) => {
           const scheduledStartDate = getFutureScheduledStartDate(experiment);
           return (
-            // Hung from the icon above: its rule under the icon's centre,
-            // its content in line with the line beside the icon.
+            // The line above's detail, in line with its text.
             <Box
               key={experiment.id}
+              p="3"
               style={{
-                marginLeft: 13,
-                paddingLeft: 25,
-                borderLeft: "2px solid var(--gray-a5)",
+                marginLeft: 40,
+                background: "var(--gray-a2)",
+                border: "1px solid var(--gray-a4)",
+                borderRadius: "var(--radius-3)",
               }}
             >
               <PreLaunchChecklistForDraftFeature
