@@ -8,9 +8,11 @@ import {
   UpdateColumnProps,
 } from "shared/types/fact-table";
 import { DEFAULT_MAX_METRIC_SLICE_LEVELS } from "shared/settings";
+import { withManagedWarehouseColumnPresets } from "shared/util";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiPlus, PiX } from "react-icons/pi";
 import { useUser } from "@/services/UserContext";
+import { useDefinitions } from "@/services/DefinitionsContext";
 import useSaveFactTableColumn from "@/hooks/useSaveFactTableColumn";
 import {
   COLUMN_DATATYPE_OPTIONS,
@@ -49,6 +51,7 @@ export default function EditColumnModal({
 }) {
   const saveColumn = useSaveFactTableColumn(factTable);
   const { hasCommercialFeature, settings } = useUser();
+  const { getDatasourceById } = useDefinitions();
   const maxLevels =
     settings?.maxMetricSliceLevels ?? DEFAULT_MAX_METRIC_SLICE_LEVELS;
 
@@ -61,7 +64,13 @@ export default function EditColumnModal({
   );
   const [filter, setFilter] = useState(!!column.alwaysInlineFilter);
   const [autoSlice, setAutoSlice] = useState(!!column.isAutoSliceColumn);
-  const initialTopValuesOn = !column.disableTopValues;
+  // A preset column that never saved the setting starts with them off
+  const [effectiveColumn] = withManagedWarehouseColumnPresets(
+    getDatasourceById(factTable.datasource)?.type,
+    factTable.id,
+    [column],
+  );
+  const initialTopValuesOn = !effectiveColumn.disableTopValues;
   const [topValuesOn, setTopValuesOn] = useState(initialTopValuesOn);
 
   const [name, setName] = useState(
@@ -152,7 +161,8 @@ export default function EditColumnModal({
           }
         }
         if (canAutoSlice) data.isAutoSliceColumn = autoSlice;
-        // Unchanged, it stays unset so a managed warehouse preset still applies
+        // Unchanged, it stays unset so a managed warehouse preset still applies;
+        // checking a preset column's box saves top values on
         if (canHaveTopValues && topValuesOn !== initialTopValuesOn) {
           data.disableTopValues = !topValuesOn;
         }

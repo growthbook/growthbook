@@ -5,10 +5,7 @@ import {
   getFactTableTimestampColumn,
 } from "shared/experiments";
 import { cloneDeep, omit } from "lodash";
-import {
-  applyManagedWarehouseColumnPresets,
-  isManagedWarehouseEventsFactTable,
-} from "shared/util";
+import { withManagedWarehouseColumnPresets } from "shared/util";
 import {
   CreateVirtualColumnProps,
   CreateFactFilterProps,
@@ -1071,12 +1068,11 @@ export const putColumn = async (
     // The column is saved by now, so a missing datasource only skips the query
     const datasource = await getDataSourceById(context, factTable.datasource);
     // A preset column that never saved the setting had top values off
-    const [before] = isManagedWarehouseEventsFactTable(
+    const [before] = withManagedWarehouseColumnPresets(
       datasource?.type,
       factTable.id,
-    )
-      ? applyManagedWarehouseColumnPresets([col])
-      : [col];
+      [col],
+    );
     if (
       datasource &&
       loadsTopValuesOnSave(factTable, before, updatedCol) &&

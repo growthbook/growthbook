@@ -867,17 +867,6 @@ const MANAGED_WAREHOUSE_EVENTS_BASE_COLUMNS: ManagedWarehouseFactColumn[] = [
   { column: "url_path", datatype: "string" },
 ];
 
-// Whether the top values presets apply to a fact table's columns
-export function isManagedWarehouseEventsFactTable(
-  datasourceType: string | undefined,
-  factTableId: string | null,
-): boolean {
-  return (
-    datasourceType === "growthbook_clickhouse" &&
-    factTableId === MANAGED_WAREHOUSE_EVENTS_FACT_TABLE_ID
-  );
-}
-
 // Applies the base columns' top values presets to stored `ch_events` columns.
 // A column whose setting was already saved keeps it.
 export function applyManagedWarehouseColumnPresets<
@@ -891,6 +880,21 @@ export function applyManagedWarehouseColumnPresets<
       ? { ...c, disableTopValues: true }
       : c,
   );
+}
+
+// A fact table's columns with the top values settings the back end uses: the
+// presets apply on the managed warehouse's events fact table
+export function withManagedWarehouseColumnPresets<
+  T extends { column: string; disableTopValues?: boolean },
+>(
+  datasourceType: string | undefined,
+  factTableId: string | null,
+  columns: T[],
+): T[] {
+  return datasourceType === "growthbook_clickhouse" &&
+    factTableId === MANAGED_WAREHOUSE_EVENTS_FACT_TABLE_ID
+    ? applyManagedWarehouseColumnPresets(columns)
+    : columns;
 }
 
 // Base columns (with non-identifier attributes attached as `attributes` JSON fields)
