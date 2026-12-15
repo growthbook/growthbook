@@ -607,11 +607,7 @@ export default function ReviewerList({
             why={`Your organization's approval rules don't require a review for this change${
               editable ? ". Invite a reviewer to get a second look anyway" : ""
             }`}
-          >
-            {view.permissions.canPublish
-              ? "No review needed, ready to publish"
-              : "No review needed"}
-          </NoReviewNote>
+          />
         )}
         {view.reviewers.length === 0
           ? // The invite row says it for those who can invite.

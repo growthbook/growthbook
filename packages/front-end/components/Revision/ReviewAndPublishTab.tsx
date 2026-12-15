@@ -1863,9 +1863,7 @@ function ReviewAndPublishRevision<T>({
                     </Callout>
                   )}
 
-                  {!requiresApproval && hasChanges && (
-                    <NoReviewNote>No approval necessary</NoReviewNote>
-                  )}
+                  {!requiresApproval && hasChanges && <NoReviewNote />}
                 </Flex>
               </Box>
             )}

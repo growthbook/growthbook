@@ -3509,7 +3509,7 @@ export default function ReviewAndPublish({
                     All callouts use the same size, spacing, and chrome so
                     the column doesn't read as a pile of differently-styled
                     messages. Stacked in priority order: ramps, errors, and
-                    finally the "no approval necessary" note. */}
+                    finally the "no review needed" note. */}
                       <Flex direction="column" gap="2" mt="3">
                         {/* First in the stack: a disabled CTA with no reason
                           reads as a bug. */}
@@ -3570,7 +3570,7 @@ export default function ReviewAndPublish({
                         )}
 
                         {!requireReviews && !experimentsStep && !blockInfo && (
-                          <NoReviewNote>No approval necessary</NoReviewNote>
+                          <NoReviewNote />
                         )}
                       </Flex>
 
