@@ -713,6 +713,34 @@ class TestBanditMinVariationWeightFloor(TestCase):
 
 
 class TestGetMetricDf(TestCase):
+    def test_switchback_strata_keys_do_not_collide_across_dimensions(self):
+        # ("a_b", "c") and ("a", "b_c") both join to "a_b_c". On a switchback
+        # those are separate SQL rows, and the second must not land in the
+        # first's group (the non-summable estimator columns would then error).
+        rows = pd.DataFrame(
+            [
+                {
+                    "variation": "0",
+                    "dim_unit_browser": "a_b",
+                    "dim_exp_country": "c",
+                    "users": 10,
+                    "control_mean": 1.0,
+                },
+                {
+                    "variation": "0",
+                    "dim_unit_browser": "a",
+                    "dim_exp_country": "b_c",
+                    "users": 12,
+                    "control_mean": 2.0,
+                },
+            ]
+        )
+        result = get_metric_dfs(rows, {"0": 0}, ["Control"], is_switchback=True)
+        self.assertEqual(len(result), 1)
+        self.assertEqual(len(result[0].data), 2)
+        means = sorted(result[0].data["baseline_control_mean"].tolist())
+        self.assertEqual(means, [1.0, 2.0])
+
     def test_get_metric_dfs_missing_count(self):
         rows = MULTI_DIMENSION_STATISTICS_DF.drop("count", axis=1)
         dimension_metric_data = get_metric_dfs(

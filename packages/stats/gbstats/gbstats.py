@@ -236,6 +236,20 @@ class DimensionMetricData:
     data: pd.DataFrame
 
 
+def _strata_key(values: pd.Series) -> str:
+    """Join one row's dimension values so distinct combinations stay distinct."""
+    parts = [str(v) for v in values.to_numpy()]
+    return "\x1f".join(f"{len(part)}:{part}" for part in parts)
+
+
+def _strata_keys(dimension_df: pd.DataFrame) -> pd.Series:
+    # No dimension columns: every row shares the empty key, as ``"_".join`` of
+    # an empty selection did.
+    if dimension_df.shape[1] == 0:
+        return pd.Series("", index=dimension_df.index)
+    return dimension_df.astype(str).agg(_strata_key, axis=1)
+
+
 # Transform raw SQL result for metrics into a dataframe per dimension level
 def get_metric_dfs(
     rows: pd.DataFrame,
@@ -257,12 +271,12 @@ def get_metric_dfs(
         # value and let the statistic-level combine (sum_stats /
         # post-stratification) recombine them.
         dimension_df = dfc.filter(regex="^dim_(unit|exp)_")
-        dfc["strata"] = dimension_df.astype(str).agg("_".join, axis=1)
+        dfc["strata"] = _strata_keys(dimension_df)
     elif post_stratify:
         # if post-stratifying, then we need to create a strata column
         # to ensure data is not collapsed across strata
         precomputed_dimension_df = dfc.filter(like="dim_exp_")
-        dfc["strata"] = precomputed_dimension_df.astype(str).agg("_".join, axis=1)
+        dfc["strata"] = _strata_keys(precomputed_dimension_df)
     else:
         # if not post-stratifying, then all rows are in the same strata
         # and we will collapse all data into one row per dimension
