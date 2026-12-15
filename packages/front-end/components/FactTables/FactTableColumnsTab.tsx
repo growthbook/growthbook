@@ -17,6 +17,7 @@ import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Badge from "@/ui/Badge";
 import Heading from "@/ui/Heading";
+import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import { TextField } from "@/ui/TextField";
 import Table, {
@@ -31,6 +32,7 @@ import {
   getColumnRoleLabels,
   getMatchingJsonFields,
   jsonFieldPath,
+  pluralize,
   ROLE_LABELS,
 } from "@/services/factTableColumns";
 import EditColumnModal from "./EditColumnModal";
@@ -161,6 +163,8 @@ export default function FactTableColumnsTab({
           renderSummary={(col, matchingJsonFields) =>
             col.datatype === "json" ? (
               <JsonFieldsPanel
+                // A new search filters again after Show all
+                key={matchingJsonFields.join(" ")}
                 factTable={factTable}
                 column={col}
                 matching={matchingJsonFields}
@@ -463,50 +467,62 @@ function JsonFieldsPanel({
   column: ColumnInterface;
   matching: string[];
 }) {
-  const fields = Object.entries(column.jsonFields || {}).filter(
-    ([field]) => !matching.length || matching.includes(field),
-  );
+  const [showAll, setShowAll] = useState(false);
+  const allFields = Object.entries(column.jsonFields || {});
+  const filtered = !showAll && matching.length > 0;
+  const fields = filtered
+    ? allFields.filter(([field]) => matching.includes(field))
+    : allFields;
   if (!fields.length) {
     return (
       <Text color="text-mid">No fields detected in this JSON column.</Text>
     );
   }
   return (
-    <Table variant="list" roundedCorners>
-      <TableHeader>
-        <TableRow>
-          <TableColumnHeader>Field</TableColumnHeader>
-          <TableColumnHeader>Type</TableColumnHeader>
-          <TableColumnHeader>Values</TableColumnHeader>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {fields.map(([field, data]) => {
-          const path = jsonFieldPath(column.column, field);
-          // An identifier or timestamp can be mapped to a sub-field
-          const role = getColumnRole(factTable, path);
-          return (
-            <TableRow key={field}>
-              <TableCell>
-                <Flex align="center" gap="2" wrap="wrap">
-                  <span className={styles.mono}>{path}</span>
-                  {role ? (
-                    <Badge
-                      label={ROLE_LABELS[role]}
-                      color="violet"
-                      variant="soft"
-                    />
-                  ) : null}
-                </Flex>
-              </TableCell>
-              <TableCell>{data.datatype || "unknown"}</TableCell>
-              <TableCell>
-                <ColumnValues values={data.topValues} />
-              </TableCell>
-            </TableRow>
-          );
-        })}
-      </TableBody>
-    </Table>
+    <>
+      {filtered ? (
+        <Text as="div" size="sm" color="text-mid" mb="2">
+          Showing {fields.length} of {pluralize(allFields.length, "field")},
+          filtered by your search.{" "}
+          <Link onClick={() => setShowAll(true)}>Show all</Link>
+        </Text>
+      ) : null}
+      <Table variant="list" roundedCorners>
+        <TableHeader>
+          <TableRow>
+            <TableColumnHeader>Field</TableColumnHeader>
+            <TableColumnHeader>Type</TableColumnHeader>
+            <TableColumnHeader>Values</TableColumnHeader>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {fields.map(([field, data]) => {
+            const path = jsonFieldPath(column.column, field);
+            // An identifier or timestamp can be mapped to a sub-field
+            const role = getColumnRole(factTable, path);
+            return (
+              <TableRow key={field}>
+                <TableCell>
+                  <Flex align="center" gap="2" wrap="wrap">
+                    <span className={styles.mono}>{path}</span>
+                    {role ? (
+                      <Badge
+                        label={ROLE_LABELS[role]}
+                        color="violet"
+                        variant="soft"
+                      />
+                    ) : null}
+                  </Flex>
+                </TableCell>
+                <TableCell>{data.datatype || "unknown"}</TableCell>
+                <TableCell>
+                  <ColumnValues values={data.topValues} />
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+    </>
   );
 }
