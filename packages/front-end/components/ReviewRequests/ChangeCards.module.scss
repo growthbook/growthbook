@@ -226,11 +226,19 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   color: var(--red-11);
 }
 
+// The labels' column narrows with the review, rather than at a step.
+.fld,
+.envRow,
+.baRow {
+  --label-width: clamp(88px, 20cqi, 112px);
+  --label-gap: clamp(var(--space-2), 2cqi, var(--space-3));
+}
+
 .fld {
   display: grid;
-  grid-template-columns: 112px minmax(0, 1fr) auto;
+  grid-template-columns: var(--label-width) minmax(0, 1fr) auto;
   align-items: baseline;
-  column-gap: var(--space-3);
+  column-gap: var(--label-gap);
   padding: var(--space-2) var(--space-3);
   font-size: var(--font-size-2);
   border-top: 1px solid var(--gray-a3);
@@ -296,9 +304,9 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 
 .envRow {
   display: grid;
-  grid-template-columns: 112px auto minmax(0, 1fr) auto;
+  grid-template-columns: var(--label-width) auto minmax(0, 1fr) auto;
   align-items: center;
-  column-gap: var(--space-3);
+  column-gap: var(--label-gap);
   padding: var(--space-2) var(--space-3);
   font-size: var(--font-size-2);
   border-top: 1px solid var(--gray-a3);
@@ -443,7 +451,8 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 
 // Named in the same column as the field rows around it.
 .baRow {
-  grid-template-columns: 112px minmax(0, 1fr) auto;
+  grid-template-columns: var(--label-width) minmax(0, 1fr) auto;
+  column-gap: var(--label-gap);
 
   > .k {
     padding-top: var(--space-2);
@@ -821,26 +830,13 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 }
 
-// Narrow: labels keep a slimmer column.
-@container review (max-width: 560px) {
-  .fld,
-  .baRow {
-    grid-template-columns: 88px minmax(0, 1fr) auto;
-    column-gap: var(--space-2);
-  }
+// What a value holds (its settings, overrides, the value in full) takes the
+// width under its label too, at every width.
+.fldUnlabeled {
+  grid-template-columns: minmax(0, 1fr) auto;
 
-  // What a value holds (its settings, overrides, the value in full) takes
-  // the width under its label, not just the value column.
-  .fldUnlabeled {
-    grid-template-columns: minmax(0, 1fr) auto;
-
-    > .k {
-      display: none;
-    }
-  }
-
-  .envRow {
-    grid-template-columns: 88px auto minmax(0, 1fr) auto;
+  > .k {
+    display: none;
   }
 }
 
