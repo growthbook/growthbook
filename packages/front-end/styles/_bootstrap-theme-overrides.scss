@@ -521,6 +521,21 @@ pre {
 .gb-diff-line-cells {
   position: relative;
 
+  // Tight against the line numbers: the marker and the text follow them
+  // closely, and a fold row's empty cells add no width to the columns.
+  td[class*="-gutter"] {
+    padding: 0 6px !important;
+  }
+  td[class*="-code-fold-gutter"] {
+    padding: 0 !important;
+  }
+  td[class*="-marker"] {
+    padding: 0 2px 0 6px !important;
+  }
+  td[class*="-content"] {
+    padding-left: 2px !important;
+  }
+
   tr > td[class*="-content"]:last-child,
   [data-diff-row] > :last-child {
     padding-right: 36px !important;

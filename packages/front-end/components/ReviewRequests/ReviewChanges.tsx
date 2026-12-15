@@ -596,10 +596,21 @@ export function CodeChangeSections({
 
 const SPLIT_DIFF_MIN_WIDTH = 760;
 
-// Line numbers as wide as their digits, not the viewer's 50px apiece.
+// Compact type, and line numbers as wide as their digits, not the viewer's
+// 50px apiece. Cell padding is in .gb-diff-line-cells, which outranks the
+// diffs' shared !important padding.
+const CODE_DIFF_TEXT = { fontSize: "12px", lineHeight: "18px" };
 const CODE_DIFF_STYLES = {
-  contentText: { wordBreak: "break-all" as const },
-  gutter: { minWidth: 0, padding: "0 6px" },
+  diffContainer: { pre: CODE_DIFF_TEXT },
+  line: CODE_DIFF_TEXT,
+  contentText: { ...CODE_DIFF_TEXT, wordBreak: "break-all" as const },
+  gutter: { ...CODE_DIFF_TEXT, minWidth: 0 },
+  emptyGutter: { minWidth: 0 },
+  marker: CODE_DIFF_TEXT,
+  codeFold: { ...CODE_DIFF_TEXT, height: "auto" },
+  codeFoldGutter: { minWidth: 0 },
+  // Inline, so a changed word doesn't make its line taller than the rest.
+  wordDiff: { display: "inline", padding: "0 2px" },
 };
 
 function CodeSection({
