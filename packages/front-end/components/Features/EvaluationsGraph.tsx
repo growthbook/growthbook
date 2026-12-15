@@ -1,4 +1,12 @@
-import { Fragment, useState } from "react";
+import {
+  cloneElement,
+  Fragment,
+  HTMLAttributes,
+  ReactElement,
+  ReactNode,
+  useMemo,
+  useState,
+} from "react";
 import { PiChartBar, PiChartLine } from "react-icons/pi";
 import { Box, Flex } from "@radix-ui/themes";
 import { ago, datetime } from "shared/dates";
@@ -37,6 +45,7 @@ import {
 import EvaluationsChart from "./EvaluationsChart";
 import FeatureUsageEnvironmentPicker from "./FeatureUsageEnvironmentPicker";
 import SeriesHoverCard from "./SeriesHoverCard";
+import useHoverCard from "./useHoverCard";
 import styles from "./EvaluationsGraph.module.scss";
 
 const BREAKDOWN_LABELS: Record<Breakdown, string> = {
@@ -103,6 +112,33 @@ function SetupPrompt({ setupHref }: { setupHref: string }) {
 }
 
 /**
+ * A legend item's card, on hover or keyboard focus. Anchored rather than a
+ * trigger, so a click still only hides or shows the series.
+ */
+function LegendHoverCard({
+  trigger,
+  content,
+}: {
+  trigger: ReactElement<HTMLAttributes<HTMLElement>>;
+  content: ReactNode;
+}) {
+  const { open, setOpen, triggerProps, cardProps } = useHoverCard(200);
+  return (
+    <Popover
+      open={open}
+      onOpenChange={setOpen}
+      // The card is read-only, so focus stays on the legend item
+      onOpenAutoFocus={(e) => e.preventDefault()}
+      onCloseAutoFocus={(e) => e.preventDefault()}
+      anchorOnly
+      side="bottom"
+      trigger={cloneElement(trigger, triggerProps)}
+      content={<div {...cardProps}>{content}</div>}
+    />
+  );
+}
+
+/**
  * How often the Feature Flag is served, at the top of Overview, stacked by
  * value, value source or rule. Reads FeatureUsageGraphProvider.
  */
@@ -114,12 +150,38 @@ export default function EvaluationsGraph() {
     breakdown: Breakdown | null;
     keys: Set<string>;
   }>({ breakdown: null, keys: new Set() });
-  // Series colors read CSS variables, so a theme change has to re-render them
-  useAppearanceUITheme();
+  // Series colors read CSS variables, so a theme change has to rebuild them
+  const { theme } = useAppearanceUITheme();
+  const graphResult = graph?.data?.result ?? null;
+  const allSeries = useMemo(() => {
+    if (!graph) return [];
+    if (graph.breakdown === "value") return graph.valueSeries ?? [];
+    if (!graphResult) return [];
+    return getSeries(
+      graphResult.rows,
+      graphResult.bucket,
+      graph.breakdown,
+      graph.ruleLabels,
+      graph.valueType,
+      {
+        defaultValue: graph.defaultValue,
+        maxSeries: graph.showAllSeries ? Infinity : COLLAPSED_SERIES,
+      },
+    );
+    // theme: colors are resolved when the series are built
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    graph?.breakdown,
+    graph?.valueSeries,
+    graphResult,
+    graph?.ruleLabels,
+    graph?.valueType,
+    graph?.defaultValue,
+    graph?.showAllSeries,
+    theme,
+  ]);
   if (!graph) return null;
   const {
-    valueType,
-    defaultValue,
     source,
     ranges,
     range,
@@ -131,12 +193,13 @@ export default function EvaluationsGraph() {
     breakdowns,
     breakdown,
     setBreakdown,
-    ruleLabels,
     unavailable,
     data,
     error,
   } = graph;
   const { projectDataSources, datasource, environments } = source;
+
+  const result = data?.result ?? null;
 
   if (!datasource) {
     // Same choice as Diagnostics: the default Data Source when it's offered
@@ -154,13 +217,6 @@ export default function EvaluationsGraph() {
     );
   }
 
-  const result = data?.result ?? null;
-  const allSeries = result
-    ? getSeries(result.rows, result.bucket, breakdown, ruleLabels, valueType, {
-        defaultValue,
-        maxSeries: showAllSeries ? Infinity : COLLAPSED_SERIES,
-      })
-    : [];
   // Other's named series, which clicking it splits out
   const groupedCount =
     allSeries
@@ -361,15 +417,9 @@ export default function EvaluationsGraph() {
                   if (!s.json && !s.detail && !s.grouped) {
                     return <Fragment key={s.value}>{legendItem}</Fragment>;
                   }
-                  // Anchored rather than a trigger, so a click still only hides
-                  // or shows the series.
                   return (
-                    <Popover
+                    <LegendHoverCard
                       key={s.value}
-                      openOnHover
-                      hoverDelay={200}
-                      anchorOnly
-                      side="bottom"
                       trigger={legendItem}
                       content={
                         <SeriesHoverCard series={s} total={seriesTotal} />

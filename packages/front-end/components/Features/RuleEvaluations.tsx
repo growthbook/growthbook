@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { stemRuleId } from "shared/util";
 import { FEATURE_USAGE_OTHER_VALUE } from "shared/validators";
@@ -45,43 +45,32 @@ export default function RuleEvaluations({
   };
   useEffect(() => clearHoverTimer, []);
   const result = graph?.data?.result;
-  if (!graph?.canBreakDownByRule || !result) return null;
-  const {
-    featureId,
-    valueType,
-    defaultValue,
-    ruleLabels,
-    chartType,
-    range,
-    source,
-    showAllSeries,
-  } = graph;
-
-  // Values keep the colors and grouping they have in the Evaluations graph
-  const allValues = getSeries(
-    result.rows,
-    result.bucket,
-    "value",
-    ruleLabels,
-    valueType,
-    { defaultValue, maxSeries: showAllSeries ? Infinity : undefined },
-  );
-  const colors = new Map(allValues.map((s) => [s.value, s.color]));
-  const labels = new Map(allValues.map((s) => [s.value, s.label]));
+  const valueSeries = graph?.valueSeries;
   const key = stemRuleId(ruleId);
-  const rows = result.rows
-    .filter((r) => getBreakdownKey(r, "rule") === key)
-    .map((r) =>
-      colors.has(r.value) ? r : { ...r, value: FEATURE_USAGE_OTHER_VALUE },
+  // Values keep the colors and grouping they have in the Evaluations graph
+  const series = useMemo(() => {
+    if (!result || !valueSeries) return [];
+    const colors = new Map(valueSeries.map((s) => [s.value, s.color]));
+    const labels = new Map(valueSeries.map((s) => [s.value, s.label]));
+    const rows = result.rows
+      .filter((r) => getBreakdownKey(r, "rule") === key)
+      .map((r) =>
+        colors.has(r.value) ? r : { ...r, value: FEATURE_USAGE_OTHER_VALUE },
+      );
+    return getSeries(
+      rows,
+      result.bucket,
+      "value",
+      graph.ruleLabels,
+      graph.valueType,
+      { colors, labels, defaultValue: graph.defaultValue },
     );
-  const series = getSeries(
-    rows,
-    result.bucket,
-    "value",
-    ruleLabels,
-    valueType,
-    { colors, labels, defaultValue },
-  );
+    // graph's other fields only change along with valueSeries
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [result, valueSeries, key]);
+  if (!graph?.canBreakDownByRule || !result) return null;
+  const { featureId, chartType, range, source } = graph;
+
   const total = series.reduce((sum, s) => sum + s.total, 0);
   const where = source.environments.length
     ? source.environments.join(", ")

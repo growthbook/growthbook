@@ -32,9 +32,10 @@ function valueAt(value: unknown, path: string[]): unknown {
   );
 }
 
-// "version: 5.6", or just "systemPrompt" when the value is long
+// "version: 5.6", "tags removed", or just "systemPrompt" when the value is long
 function fieldText(value: unknown, path: string[]): string {
   const at = valueAt(value, path);
+  if (at === undefined) return `${path.join(".")} removed`;
   const text = typeof at === "string" ? at : JSON.stringify(at);
   const name = path.join(".");
   return (text ?? "").length > MAX_VALUE ? name : `${name}: ${text}`;

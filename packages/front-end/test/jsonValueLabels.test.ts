@@ -60,6 +60,13 @@ describe("getJsonValueLabels", () => {
     ).toEqual(["systemPrompt", "guidelines"]);
   });
 
+  it("names a field the value removes", () => {
+    const { model, version, temperature } = harness;
+    expect(labelsOf([{ model, version, temperature }], harness)).toEqual([
+      "maxTokens removed",
+    ]);
+  });
+
   it("labels only a value that changes more than three fields by source", () => {
     expect(
       labelsOf(

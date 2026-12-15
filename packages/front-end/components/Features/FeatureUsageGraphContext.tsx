@@ -19,7 +19,11 @@ import useApi from "@/hooks/useApi";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import usePageAttention from "@/hooks/usePageAttention";
 import { useUser } from "@/services/UserContext";
+import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";
 import useFeatureUsageSource from "./useFeatureUsageSource";
+// The util imports this file's helpers too; both only call each other inside
+// functions, so the cycle is safe
+import { COLLAPSED_SERIES, getSeries } from "./featureUsageGraphUtil";
 
 export type ChartType = "bar" | "area";
 
@@ -118,15 +122,18 @@ function useFeatureUsageGraphState(
   const [pickedBreakdown, setBreakdown] = useState<Breakdown | null>(null);
   // Whether every series is shown, or the top few and Other
   const [showAllSeries, setShowAllSeries] = useState(false);
-  const breakdowns: Breakdown[] = [
-    "value",
-    ...(activeQuery && featureUsageQueryReturnsColumn(activeQuery, "source")
-      ? (["source"] as const)
-      : []),
-    ...(activeQuery && featureUsageQueryReturnsColumn(activeQuery, "rule_id")
-      ? (["rule"] as const)
-      : []),
-  ];
+  const breakdowns: Breakdown[] = useMemo(
+    () => [
+      "value",
+      ...(activeQuery && featureUsageQueryReturnsColumn(activeQuery, "source")
+        ? (["source"] as const)
+        : []),
+      ...(activeQuery && featureUsageQueryReturnsColumn(activeQuery, "rule_id")
+        ? (["rule"] as const)
+        : []),
+    ],
+    [activeQuery],
+  );
 
   const unavailable = datasource
     ? isManagedWarehouseAwaitingProvisioning(datasource)
@@ -172,9 +179,17 @@ function useFeatureUsageGraphState(
   // evaluations came from the flag's current rules. Other types by value
   // source, like the old usage graph, since they have too many values to read
   // as a stack.
-  const hitsCurrentRules =
-    !data?.result ||
-    data.result.rows.some((r) => ruleLabels.has(getBreakdownKey(r, "rule")));
+  // Decided from the first result, so later ranges and environments don't
+  // switch the breakdown under the user
+  const [firstHitsCurrentRules, setFirstHitsCurrentRules] = useState<
+    boolean | null
+  >(null);
+  if (firstHitsCurrentRules === null && data?.result) {
+    setFirstHitsCurrentRules(
+      data.result.rows.some((r) => ruleLabels.has(getBreakdownKey(r, "rule"))),
+    );
+  }
+  const hitsCurrentRules = firstHitsCurrentRules ?? true;
   const defaultBreakdown: Breakdown =
     feature.valueType === "boolean"
       ? "value"
@@ -189,6 +204,38 @@ function useFeatureUsageGraphState(
     pickedBreakdown && breakdowns.includes(pickedBreakdown)
       ? pickedBreakdown
       : defaultBreakdown;
+
+  // Each value's color, label and grouping, shared by the Evaluations graph's
+  // value breakdown and every rule's chart, so it's built once per result
+  const result = data?.result ?? null;
+  // Colors are resolved when the series are built, so a theme change rebuilds
+  const { theme } = useAppearanceUITheme();
+  const valueSeries = useMemo(
+    () =>
+      result
+        ? getSeries(
+            result.rows,
+            result.bucket,
+            "value",
+            ruleLabels,
+            feature.valueType,
+            {
+              defaultValue: feature.defaultValue,
+              maxSeries: showAllSeries ? Infinity : COLLAPSED_SERIES,
+            },
+          )
+        : null,
+    // theme: colors are resolved when the series are built
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      result,
+      ruleLabels,
+      feature.valueType,
+      feature.defaultValue,
+      showAllSeries,
+      theme,
+    ],
+  );
 
   return {
     featureId: feature.id,
@@ -207,6 +254,7 @@ function useFeatureUsageGraphState(
     setBreakdown,
     canBreakDownByRule: breakdowns.includes("rule"),
     ruleLabels,
+    valueSeries,
     unavailable,
     data,
     error,

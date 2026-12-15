@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { memo, useMemo, useRef } from "react";
 import EChartsReact from "echarts-for-react";
 import escape from "lodash/escape";
 import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";
@@ -31,21 +31,45 @@ function niceCeil(n: number): number {
   return step * power;
 }
 
-/**
- * Stacked evaluations per hour or day. The mini size, on each rule, has no
- * axes and is scaled to its own busiest bucket.
- */
-export default function EvaluationsChart({
-  result,
-  series,
-  chartType,
-  mini = false,
-}: {
+type EvaluationsChartProps = {
   result: NonNullable<FeatureUsageResponse["result"]>;
   series: Series;
   chartType: ChartType;
   mini?: boolean;
-}) {
+};
+
+// The series are rebuilt on every render of the graph, and their options hold
+// functions that never compare equal, so each render would redraw the chart.
+// A series' counts follow from the result and its key, so comparing those, its
+// label, color and total tells whether anything drawn changed.
+function sameChart(a: EvaluationsChartProps, b: EvaluationsChartProps) {
+  return (
+    a.result === b.result &&
+    a.chartType === b.chartType &&
+    a.mini === b.mini &&
+    a.series.length === b.series.length &&
+    a.series.every((s, i) => {
+      const t = b.series[i];
+      return (
+        s.value === t.value &&
+        s.label === t.label &&
+        s.color === t.color &&
+        s.total === t.total
+      );
+    })
+  );
+}
+
+/**
+ * Stacked evaluations per hour or day. The mini size, on each rule, has no
+ * axes and is scaled to its own busiest bucket.
+ */
+const EvaluationsChart = memo(function EvaluationsChart({
+  result,
+  series,
+  chartType,
+  mini = false,
+}: EvaluationsChartProps) {
   const { theme } = useAppearanceUITheme();
   const chartRef = useRef<EChartsReact>(null);
   // Read once per theme, not on every pointer move: getComputedStyle forces a
@@ -235,4 +259,6 @@ export default function EvaluationsChart({
       style={{ width: "100%", height: mini ? 24 : 100 }}
     />
   );
-}
+}, sameChart);
+
+export default EvaluationsChart;

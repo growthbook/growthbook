@@ -1,0 +1,41 @@
+import { useEffect, useRef, useState } from "react";
+
+/** How long the pointer can be between the trigger and the card. */
+const CLOSE_DELAY_MS = 120;
+
+/**
+ * Open state for a read-only card that opens on hover and on keyboard focus,
+ * and stays open while the pointer is over the trigger or the card. For a
+ * Popover with `open`/`onOpenChange`; its hover mode doesn't open on focus.
+ */
+export default function useHoverCard(openDelay: number) {
+  const [open, setOpen] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clear = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+  };
+  useEffect(() => clear, []);
+  const openSoon = () => {
+    clear();
+    if (!open) timer.current = setTimeout(() => setOpen(true), openDelay);
+  };
+  const closeSoon = () => {
+    clear();
+    timer.current = setTimeout(() => setOpen(false), CLOSE_DELAY_MS);
+  };
+  return {
+    open,
+    setOpen,
+    triggerProps: {
+      onMouseEnter: openSoon,
+      onMouseLeave: closeSoon,
+      onFocus: () => {
+        clear();
+        setOpen(true);
+      },
+      onBlur: closeSoon,
+    },
+    cardProps: { onMouseEnter: clear, onMouseLeave: closeSoon },
+  };
+}
