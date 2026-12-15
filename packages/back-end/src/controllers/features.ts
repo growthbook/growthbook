@@ -6204,8 +6204,7 @@ export async function getFeatureById(
     );
   }
 
-  // A flag older than revisions has none stored for its live version, which
-  // need not be 1. Add it, so the page has a live revision to show.
+  // We haven't always created revisions when creating a feature
   if (!fullRevisions.some((r) => r.version === feature.version)) {
     try {
       fullRevisions.push(

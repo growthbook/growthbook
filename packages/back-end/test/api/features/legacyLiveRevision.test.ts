@@ -6,8 +6,7 @@ import { ReqContextClass } from "back-end/src/services/context";
 import { getFeatureById } from "back-end/src/controllers/features";
 import { setupApp } from "../api.setup";
 
-// A flag older than revisions keeps its live version in an embedded `revision`
-// and has no stored revision for it. The flag page and every write need one.
+// A flag older than revisions has no stored revision for its live version
 
 const ORG_ID = "org_legacy_live_revision";
 const FLAG = "legacy-flag";

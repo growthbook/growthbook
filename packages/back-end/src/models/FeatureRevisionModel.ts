@@ -1114,8 +1114,6 @@ export async function createInitialRevision(
   return toInterface(doc, context, feature);
 }
 
-// A flag older than revisions has none stored for its live version. Stores it
-// from the flag, which holds what's live.
 export async function ensureLiveRevision(
   context: ReqContext | ApiReqContext,
   feature: FeatureInterface,
