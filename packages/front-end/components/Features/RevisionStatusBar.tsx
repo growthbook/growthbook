@@ -54,6 +54,7 @@ import {
   reviewApiPath,
   reviewTodoSummary,
 } from "@/components/ReviewRequests/utils";
+import { useRefetchOnChange } from "@/components/ReviewRequests/useRefetchOnChange";
 import ReviewPublishPanel from "@/components/ReviewRequests/ReviewPublishPanel";
 import { FeatureChangeSummary } from "@/components/ReviewRequests/ChangeCards";
 import scrollStyles from "@/components/ReviewRequests/ReviewScroll.module.scss";
@@ -132,15 +133,20 @@ export default function RevisionStatusBar({
     draft: draftInput,
   }).length;
 
-  // With no review needed, the draft publishes from here.
+  // With no review needed, the draft publishes from here. Refetched on every
+  // edit, since an edit can change whether review is needed.
   const { data: reviewData, mutate: mutateReview } = useApi<{
     review: ReviewRequestView;
   }>(reviewApiPath("feature", `${baseFeature.id}:${revision.version}`), {
     shouldRun: () => isDraft,
   });
+  useRefetchOnChange(String(revision.dateUpdated), mutateReview);
   const view = reviewData?.review;
-  const noReview = !!view && !view.publish.requiresReview;
+  const quickPublish =
+    !!view && !view.publish.requiresReview && view.permissions.canPublish;
   const [publishOpen, setPublishOpen] = useState(false);
+  // Closed once review is needed, so it doesn't reopen by itself later.
+  if (publishOpen && !quickPublish) setPublishOpen(false);
   const phone = useMediaQuery(SMALL_PHONE_QUERY);
   const publishTrigger = (
     <Button icon={<PiCaretDown />} iconPosition="right">
@@ -242,7 +248,7 @@ export default function RevisionStatusBar({
             Discard draft
           </Button>
         ) : null}
-        {view && noReview && view.permissions.canPublish ? (
+        {quickPublish ? (
           phone ? (
             <BottomSheet
               open={publishOpen}
