@@ -3092,7 +3092,9 @@ export default function ReviewAndPublish({
                 ? continueLabel
                 : onlyScheduledSelected && !scheduledPending
                   ? scheduleToStartLabel(scheduledStartDay)
-                  : "Publish now";
+                  : scheduledPending
+                    ? "Publish immediately"
+                    : "Publish now";
 
               {
                 /* Unified auto-publish arming: one checkbox + a mode selector
@@ -3465,11 +3467,6 @@ export default function ReviewAndPublish({
                             icon={
                               state.ctaLocked ? <PiLockSimple /> : undefined
                             }
-                            variant={
-                              scheduledPending && !continueToPublish
-                                ? "outline"
-                                : undefined
-                            }
                             style={{
                               width: "100%",
                               marginTop: scheduledPending
@@ -3479,13 +3476,6 @@ export default function ReviewAndPublish({
                           >
                             {primaryFooterLabel}
                           </Button>
-                          {scheduledPending &&
-                            publishEnabled &&
-                            !continueToPublish && (
-                              <HelperText status="info" size="sm" mt="1">
-                                Publishes immediately and cancels the schedule
-                              </HelperText>
-                            )}
                         </>
                       )}
 
