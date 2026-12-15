@@ -3,7 +3,8 @@ import mongoose from "mongoose";
 import type { Request, Response } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
 import { ReqContextClass } from "back-end/src/services/context";
-import { getFeature } from "back-end/src/models/FeatureModel";
+import { getFeature, getFeaturesByIds } from "back-end/src/models/FeatureModel";
+import { getLiveRevisionForFeature } from "back-end/src/services/features";
 import { getFeatureById } from "back-end/src/controllers/features";
 import { setupApp } from "../api.setup";
 
@@ -168,6 +169,31 @@ describe("a flag last published before revisions", () => {
     expect(read.map((f) => f?.version)).toEqual([5, 5]);
     expect(await storedVersions()).toEqual([5]);
     expect((await storedFlag())?.version).toBe(5);
+  });
+
+  it("is upgraded when a write looks up the live revision of a flag loaded in bulk", async () => {
+    const context = apiContext();
+    const [flag] = await getFeaturesByIds(context, [FLAG]);
+    expect(await storedVersions()).toEqual([]);
+
+    const live = await getLiveRevisionForFeature(context, flag);
+
+    expect(live.version).toBe(5);
+    expect(await storedVersions()).toEqual([5]);
+    expect((await storedFlag())?.version).toBe(5);
+  });
+
+  it("is the only flag upgraded: one that stores a version stays without its missing live revision", async () => {
+    const context = apiContext();
+    await mongoose.connection
+      .collection("features")
+      .updateOne({ organization: ORG_ID, id: FLAG }, { $set: { version: 5 } });
+    const [flag] = await getFeaturesByIds(context, [FLAG]);
+
+    await expect(getLiveRevisionForFeature(context, flag)).rejects.toThrow(
+      "Could not find live revision",
+    );
+    expect(await storedVersions()).toEqual([]);
   });
 
   it("takes a write before its page was ever opened", async () => {
