@@ -1675,11 +1675,11 @@ function ServeItemRows({
                         ? `Added to ${sparse || configKey ? "patch" : "value"}`
                         : `Dropped from ${prevSparse || configKey ? "patch" : "value"}`}
                     </Tag>
-                    <Text size="sm" color="text-low">
+                    <span className={styles.tagNote}>
                       {same(was, now)
                         ? `${k.status === "new" ? "already" : "still"} in the resolved value`
                         : "resolved value changes"}
-                    </Text>
+                    </span>
                   </>
                 ) : (
                   changes &&

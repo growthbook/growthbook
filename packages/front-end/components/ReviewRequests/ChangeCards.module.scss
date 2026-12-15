@@ -204,6 +204,13 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   color: var(--gray-11);
 }
 
+// Said beside a tag, at its size.
+.tagNote {
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--gray-11);
+}
+
 .bd_changed {
   background: var(--amber-a3);
   color: var(--amber-11);
