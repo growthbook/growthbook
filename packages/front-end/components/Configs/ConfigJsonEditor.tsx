@@ -46,8 +46,7 @@ import {
   DropdownMenuItem,
   MoreMenuTrigger,
 } from "@/ui/DropdownMenu";
-// eslint-disable-next-line no-restricted-imports
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import StagedEditsBar from "@/components/StagedEdits/StagedEditsBar";
 import DeepMergeBar, {
   VIEW_SWITCH_BLOCKED,
@@ -1356,7 +1355,7 @@ export default function ConfigJsonEditor({
   );
 
   const newProjectionModal = showNewProjection ? (
-    <Modal
+    <ModalStandard
       open
       trackingEventModalType="config-new-projection"
       header="New projection"
@@ -1368,27 +1367,31 @@ export default function ConfigJsonEditor({
         setNewProjLang("typescript");
       }}
     >
-      <Field
-        label="Source"
-        placeholder="e.g. checkout-service"
-        value={newProjSource}
-        onChange={(e) => setNewProjSource(e.target.value)}
-        helpText="A consumer/service name that identifies this projection."
-      />
-      <SelectField
-        label="Language"
-        value={newProjLang}
-        onChange={(v) => setNewProjLang(v as ProjectionLang)}
-        sort={false}
-        options={[
-          { label: "TypeScript", value: "typescript" },
-          { label: "Protobuf", value: "protobuf" },
-          { label: "Python", value: "python" },
-          { label: "Go", value: "go" },
-          { label: "Rust", value: "rust" },
-        ]}
-      />
-    </Modal>
+      <Flex direction="column" gap="4">
+        <Field
+          label="Source"
+          placeholder="e.g. checkout-service"
+          value={newProjSource}
+          onChange={(e) => setNewProjSource(e.target.value)}
+          helpText="A consumer/service name that identifies this projection."
+          containerStyle={{ marginBottom: 0 }}
+        />
+        <SelectField
+          label="Language"
+          value={newProjLang}
+          onChange={(v) => setNewProjLang(v as ProjectionLang)}
+          sort={false}
+          options={[
+            { label: "TypeScript", value: "typescript" },
+            { label: "Protobuf", value: "protobuf" },
+            { label: "Python", value: "python" },
+            { label: "Go", value: "go" },
+            { label: "Rust", value: "rust" },
+          ]}
+          containerStyle={{ marginBottom: 0 }}
+        />
+      </Flex>
+    </ModalStandard>
   ) : null;
 
   const ribbon =

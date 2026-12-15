@@ -4,6 +4,12 @@ import { getInformationSchema } from "./getInformationSchema";
 import { listDataSources } from "./listDataSources";
 import { sqlRoutes } from "./sql/sql.router";
 import {
+  getDataSourceDimensionSettings,
+  getTopValuesRun,
+  postDataSourceDimensionSettings,
+  postTopValuesRefresh,
+} from "./dimensionSettings";
+import {
   deleteDataSource,
   postDataSource,
   postDataSourceInformationSchemaRefresh,
@@ -18,5 +24,9 @@ export const dataSourcesRoutes: OpenApiRoute[] = [
   updateDataSource,
   deleteDataSource,
   postDataSourceInformationSchemaRefresh,
+  getDataSourceDimensionSettings,
+  postDataSourceDimensionSettings,
+  postTopValuesRefresh,
+  getTopValuesRun,
   ...sqlRoutes,
 ];

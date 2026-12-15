@@ -10,13 +10,7 @@ import type {
   QueryLogUsage,
   QueryLogUsageGroup,
 } from "shared/types/query";
-import {
-  Box,
-  Flex,
-  Grid,
-  IconButton,
-  SegmentedControl,
-} from "@radix-ui/themes";
+import { Box, Flex, Grid, IconButton } from "@radix-ui/themes";
 import { isManagedWarehouseAwaitingProvisioning } from "shared/util";
 import { useSearch } from "@/services/search";
 import useApi from "@/hooks/useApi";
@@ -38,6 +32,9 @@ import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import TextField from "@/ui/TextField";
+import SegmentedControl from "@/ui/SegmentedControl";
+import useMediaQuery from "@/hooks/useMediaQuery";
+import { PHONE_QUERY } from "@/components/Layout/constants";
 import Tooltip from "@/ui/Tooltip";
 import Table, {
   TableBody,
@@ -203,6 +200,7 @@ export function DataSourceUsage({
 }: {
   datasource: DataSourceInterfaceWithParams;
 }): React.ReactElement {
+  const isPhone = useMediaQuery(PHONE_QUERY);
   const [driverTab, setDriverTab] = useState<UsageDriver>("factTables");
   const managedWarehousePending =
     isManagedWarehouseAwaitingProvisioning(datasource);
@@ -224,7 +222,7 @@ export function DataSourceUsage({
 
   const summaryCards = (
     <Grid
-      columns={{ initial: "1", sm: String(units.length + 1) }}
+      columns={{ initial: "2", sm: String(units.length + 1) }}
       gap="4"
       mb="4"
     >
@@ -270,24 +268,18 @@ export function DataSourceUsage({
         units={units}
       />
 
-      <Box mb="3">
-        <SegmentedControl.Root
-          style={{ width: "fit-content" }}
-          value={driverTab}
-          onValueChange={(value) => {
-            if (DRIVER_TABS.some((tab) => tab.key === value)) {
-              setDriverTab(value as UsageDriver);
-            }
-          }}
-          aria-label="Usage breakdown"
-        >
-          {DRIVER_TABS.map((tab) => (
-            <SegmentedControl.Item key={tab.key} value={tab.key}>
-              {tab.label}
-            </SegmentedControl.Item>
-          ))}
-        </SegmentedControl.Root>
-      </Box>
+      <SegmentedControl
+        value={driverTab}
+        setValue={setDriverTab}
+        options={DRIVER_TABS.map((tab) => ({
+          value: tab.key,
+          label: tab.label,
+        }))}
+        wrap
+        narrow={isPhone}
+        aria-label="Usage breakdown"
+        mb="3"
+      />
       <UsageGroupTable
         key={activeDriver.key}
         tab={activeDriver}
@@ -438,7 +430,7 @@ function UsageGroupTable({
         placeholder={`Search ${tab.label.toLowerCase()}`}
         mt="3"
       />
-      <Table variant="list" roundedCorners scrollX>
+      <Table variant="list" roundedCorners>
         <TableHeader>
           <TableRow>
             <SortableTableColumnHeader field="name">
@@ -646,7 +638,7 @@ function RecentQueries({
         </Callout>
       )}
       <SearchField {...searchInputProps} placeholder="Search queries" />
-      <Table variant="list" roundedCorners scrollX stickyLastColumn>
+      <Table variant="list" roundedCorners stickyLastColumn>
         <TableHeader>
           <TableRow>
             <SortableTableColumnHeader field="queryType">
@@ -683,13 +675,9 @@ function RecentQueries({
               <TableRow key={row.id}>
                 <TableCell>
                   {queryId ? (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => openQuery(queryId)}
-                    >
+                    <Link onClick={() => openQuery(queryId)}>
                       {row.queryType}
-                    </Button>
+                    </Link>
                   ) : (
                     row.queryType
                   )}

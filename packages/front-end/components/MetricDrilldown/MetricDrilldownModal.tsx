@@ -1,10 +1,11 @@
 import { FC, useState, useMemo, useEffect } from "react";
 import { PiArrowSquareOut } from "react-icons/pi";
-import { Box, Flex, IconButton, Text } from "@radix-ui/themes";
+import { Box, Flex, Text } from "@radix-ui/themes";
 import {
   getMetricLink,
   ExperimentMetricDefinition,
   ExperimentSortBy,
+  getEffectivePrecomputedSqlDimensionIds,
   isDimensionPrecomputed,
   isFactFunnelMetric,
 } from "shared/experiments";
@@ -29,7 +30,7 @@ import {
   ExperimentReportVariation,
   MetricSnapshotSettings,
 } from "shared/types/report";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import {
   ExperimentTableRow,
   getFindingsSnapshot,
@@ -40,7 +41,12 @@ import useDimensionFindings from "@/hooks/useDimensionFindings";
 import { useResultsRedesign } from "@/components/Experiment/ResultsRedesign";
 import MetricDrilldownFindings from "@/components/MetricDrilldown/MetricDrilldownFindings";
 import { ResolvedDimensionFindings } from "@/types/dimension-findings";
-import MetricName from "@/components/Metrics/MetricName";
+import { OfficialBadge } from "@/components/Metrics/MetricName";
+import Link from "@/ui/Link";
+import {
+  revealedByQuickEdit,
+  revealsQuickEdit,
+} from "@/components/Experiment/TabbedPage/QuickEditButton";
 import { useBodyScrollLock } from "@/hooks/useBodyScrollLock";
 import PaidFeatureBadge from "@/components/GetStarted/PaidFeatureBadge";
 import { useAuth } from "@/services/auth";
@@ -231,14 +237,17 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
   isReportContext,
 }) => {
   const { isAuthenticated } = useAuth();
-  const { hasCommercialFeature } = useUser();
-  const { getDatasourceById } = useDefinitions();
+  const { hasCommercialFeature, settings: orgSettings } = useUser();
+  const { getDatasourceById, dimensions } = useDefinitions();
   const {
     analysis,
     analysisSettings,
     snapshot: localSnapshot,
     experiment,
   } = useSnapshot();
+  const experimentDatasource = experiment?.datasource
+    ? getDatasourceById(experiment.datasource)
+    : undefined;
 
   const liveResults = useMemo(() => {
     if (
@@ -317,10 +326,15 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
     isDimensionPrecomputed(
       dimensionInfo.id,
       getHonoredPrecomputedUnitDimensionIds(
-        experiment?.precomputedUnitDimensionIds,
-        experiment?.datasource
-          ? getDatasourceById(experiment.datasource)
-          : undefined,
+        experiment
+          ? getEffectivePrecomputedSqlDimensionIds(
+              experiment,
+              experimentDatasource,
+              dimensions,
+              orgSettings,
+            )
+          : [],
+        experimentDatasource,
         hasCommercialFeature("pipeline-mode"),
       ),
     );
@@ -717,42 +731,51 @@ const MetricDrilldownModal = ({
 
   return (
     <Tabs defaultValue={initialTab}>
-      <Modal
+      <ModalStandard
         open={true}
-        close={close}
-        borderlessHeader={true}
-        backgroundlessHeader={true}
-        headerClassName={styles.metricDrilldownModalHeader}
-        bodyClassName={styles.metricDrilldownModalBody}
-        showHeaderCloseButton={false}
-        includeCloseCta={false}
-        dismissible
         header={
-          <Flex align="center" gap="3">
-            <Text size="6" weight="bold">
-              <MetricName
-                metric={metric}
-                officialBadgePosition="right"
-                officialBadgeLeftGap={false}
+          <Link
+            color="dark"
+            href={getMetricLink(metric.id)}
+            target="_blank"
+            rel="noreferrer"
+            className={revealsQuickEdit}
+          >
+            {/* Takes its link's hover underline, which an inline-flex box
+                otherwise doesn't. */}
+            <Flex
+              as="span"
+              display="inline-flex"
+              align="center"
+              gap="1"
+              style={{ textDecoration: "inherit" }}
+            >
+              {metric.name}
+              <OfficialBadge
+                type="metric"
+                managedBy={metric.managedBy || ""}
+                iconSize="0.7em"
+                mr="0"
               />
-            </Text>
-            <IconButton asChild variant="ghost" radius="full" size="2">
-              <a
-                href={getMetricLink(metric.id)}
-                target="_blank"
-                rel="noreferrer"
-                aria-label="Open metric in a new tab"
-              >
-                <PiArrowSquareOut size={16} />
-              </a>
-            </IconButton>
-          </Flex>
+              <PiArrowSquareOut
+                size={16}
+                aria-label="Opens in a new tab"
+                className={revealedByQuickEdit}
+              />
+            </Flex>
+          </Link>
         }
-        subHeader={
-          <Box mt="-1">
+        close={close}
+        closeCta="Close"
+        size="max"
+        fitHeight
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        trackingEventModalType="metric-details"
+        trackingEventModalSource="results-table"
+        aboveBody={
+          <>
             {dimensionInfo ? (
               <Text
-                mb="-1"
                 size="4"
                 weight="medium"
                 style={{
@@ -768,7 +791,7 @@ const MetricDrilldownModal = ({
             ) : null}
             {metric.description ? (
               <Text
-                mt="3"
+                mt="2"
                 size="2"
                 style={{
                   color: "var(--color-text-mid)",
@@ -815,31 +838,27 @@ const MetricDrilldownModal = ({
               </TabsTrigger>
               <TabsTrigger value="debug">Stats Adjustments</TabsTrigger>
             </TabsList>
-          </Box>
+          </>
         }
-        size="max"
-        trackingEventModalType="metric-details"
-        trackingEventModalSource="results-table"
-        cta="Close"
-        submit={close}
-        autoFocusSelector=""
       >
-        <MetricDrilldownContext.Provider value={null}>
-          {effectiveSnapshot ? (
-            <LocalSnapshotProvider
-              experiment={experiment}
-              snapshot={effectiveSnapshot}
-              phase={effectivePhase}
-              dimension={effectiveDimension}
-              initialAnalysisSettings={parentAnalysisSettings}
-            >
+        <Box className={styles.metricDrilldownModalBody}>
+          <MetricDrilldownContext.Provider value={null}>
+            {effectiveSnapshot ? (
+              <LocalSnapshotProvider
+                experiment={experiment}
+                snapshot={effectiveSnapshot}
+                phase={effectivePhase}
+                dimension={effectiveDimension}
+                initialAnalysisSettings={parentAnalysisSettings}
+              >
+                <MetricDrilldownContent {...contentProps} />
+              </LocalSnapshotProvider>
+            ) : (
               <MetricDrilldownContent {...contentProps} />
-            </LocalSnapshotProvider>
-          ) : (
-            <MetricDrilldownContent {...contentProps} />
-          )}
-        </MetricDrilldownContext.Provider>
-      </Modal>
+            )}
+          </MetricDrilldownContext.Provider>
+        </Box>
+      </ModalStandard>
     </Tabs>
   );
 };

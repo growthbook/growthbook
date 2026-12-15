@@ -258,7 +258,7 @@ const Results: FC<{
 
   if (error) {
     return (
-      <Callout status="error" mx="3" my="4">
+      <Callout status="error" my="4">
         {error.message}
       </Callout>
     );
@@ -324,7 +324,6 @@ const Results: FC<{
         <Callout
           status="info"
           contentAlign="center"
-          mx="3"
           my="3"
           action={
             editMetrics && (
@@ -342,7 +341,6 @@ const Results: FC<{
         <Callout
           status="error"
           contentAlign="center"
-          mx="3"
           my="3"
           action={
             hasQueries ? (
@@ -357,7 +355,7 @@ const Results: FC<{
       ) : null}
 
       {status === "queued" && hasMetrics && (
-        <Callout status="info" contentAlign="center" mx="3" my="3">
+        <Callout status="info" contentAlign="center" my="3">
           {SNAPSHOT_QUEUED_MESSAGE}
         </Callout>
       )}
@@ -372,7 +370,7 @@ const Results: FC<{
         hasMetrics &&
         !dimensionNeedsOverallResultsFirst &&
         !snapshotLoading && (
-          <Callout status="info" contentAlign="center" mx="3" my="3">
+          <Callout status="info" contentAlign="center" my="3">
             No data yet. {noDataHint()}
           </Callout>
         )}

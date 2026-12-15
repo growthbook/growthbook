@@ -32,11 +32,7 @@ import {
   BadRequestError,
   PlanDoesNotAllowError,
 } from "back-end/src/util/errors";
-import { IS_CLOUD, UPLOAD_METHOD } from "back-end/src/util/secrets";
-import {
-  getBackendFeatureValue,
-  getTrustedOrgAttributes,
-} from "back-end/src/services/growthbook";
+import { UPLOAD_METHOD } from "back-end/src/util/secrets";
 import {
   getAffectedSDKPayloadKeys,
   getContextualBanditVisualPayloadKeys,
@@ -478,28 +474,6 @@ export async function assertSavedGroupDeletable(
       ", ",
     )}. Remove these references first.`,
   );
-}
-
-/** The flag only applies on Cloud; self-hosted is gated by the license alone. */
-export function isRemoteSavedGroupsEnabled(
-  org: ReqContext["org"] | ApiReqContext["org"],
-): boolean {
-  if (!IS_CLOUD) return true;
-  return getBackendFeatureValue(
-    "remote-saved-groups",
-    false,
-    getTrustedOrgAttributes(org),
-  );
-}
-
-export function assertRemoteSavedGroupsEnabled(
-  org: ReqContext["org"] | ApiReqContext["org"],
-): void {
-  if (!isRemoteSavedGroupsEnabled(org)) {
-    throw new BadRequestError(
-      "Remote Saved Groups are not enabled for this organization",
-    );
-  }
 }
 
 /**

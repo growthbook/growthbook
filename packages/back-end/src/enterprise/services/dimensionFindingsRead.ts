@@ -3,6 +3,7 @@ import {
   DimensionFindingComputedRow,
   DimensionFindingsEntry,
   combineDimensionFindings,
+  dimensionFindingRow,
   rankDimensionFindingRows,
 } from "shared/enterprise";
 import { MetricRoles } from "shared/experiments";
@@ -36,6 +37,14 @@ export type DimensionFindingsStatus = {
   status: "analyzing" | "done";
 };
 
+// BaseModel validates on write only, so an entry stored against an earlier row
+// shape arrives here intact and would throw when a reader reaches into it.
+function rowsUnreadable(entry: DimensionFindingsEntry): boolean {
+  return (entry.findings ?? []).some(
+    (row) => !dimensionFindingRow.safeParse(row).success,
+  );
+}
+
 export function resolveDimensionFindings(
   doc: DimensionFindingsInterface,
   { metricRoles, limit }: { metricRoles?: MetricRoles; limit?: number } = {},
@@ -47,19 +56,25 @@ export function resolveDimensionFindings(
   for (const [dimensionId, entry] of Object.entries(doc.dimensions)) {
     const unwritten = entry.status === "pending" || entry.status === "prepared";
     const skipped = unwritten && !coming;
-    dimensions[dimensionId] = {
-      status: skipped
+    const unreadable = entry.status === "succeeded" && rowsUnreadable(entry);
+    const resolvedStatus: ResolvedDimensionStatus = unreadable
+      ? "failed"
+      : skipped
         ? "skipped"
         : entry.status === "pending" || entry.status === "prepared"
           ? "pending"
-          : entry.status,
+          : entry.status;
+    dimensions[dimensionId] = {
+      status: resolvedStatus,
       snapshotId: entry.snapshotId ?? null,
     };
-    forFindings[dimensionId] = skipped
-      ? { ...entry, status: "failed" }
-      : unwritten
-        ? { ...entry, status: "pending" }
-        : entry;
+    forFindings[dimensionId] = unreadable
+      ? { ...entry, status: "failed", findings: null }
+      : skipped
+        ? { ...entry, status: "failed" }
+        : unwritten
+          ? { ...entry, status: "pending" }
+          : entry;
   }
 
   const { status, familySize, testsByMetric, rows } = combineDimensionFindings({
