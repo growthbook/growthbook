@@ -1,7 +1,10 @@
-// The publish card's buttons span a narrow card, as in a popover or a sheet,
-// and stop at 450px once it's wider than 600px. max() picks the full width
-// only while the card is under 600px, without a container query.
+// The publish card's buttons are 350px, as the draft bar's publish popover
+// is, and span the card on a small phone, where its sheet spans the window.
 .action {
-  width: 100%;
-  max-width: max(450px, calc((600px - 100%) * 999));
+  width: 350px;
+  max-width: 100%;
+
+  @media (max-width: 479px) {
+    width: 100%;
+  }
 }
