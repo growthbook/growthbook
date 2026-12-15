@@ -77,7 +77,12 @@ export default function NoticeBanner({
           )}
           {footer}
         </Box>
-        {action && <Box flexShrink="0">{action}</Box>}
+        {action && (
+          // Centred on the title's line, as tall as the icon.
+          <Flex flexShrink="0" align="center" minHeight="28px">
+            {action}
+          </Flex>
+        )}
       </Flex>
     );
   }
