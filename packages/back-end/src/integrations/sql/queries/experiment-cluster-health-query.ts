@@ -51,6 +51,22 @@ export function getExperimentClusterHealthQuery(
   const unusedSummaryColumn = "''";
 
   const useSwitchbackPeriods = !!unitsSettings.switchbackSettings;
+  const realClusterVariation = useSwitchbackPeriods
+    ? dialect.ifElse(
+        "min_variation = max_variation",
+        "min_variation",
+        `'${MULTIPLE_VARIATION_SENTINEL}'`,
+      )
+    : "min_variation";
+  const realClusterWhere = useSwitchbackPeriods
+    ? `cluster_id <> '${MULTIPLE_CLUSTER_SENTINEL}'
+          AND (
+            min_variation <> max_variation
+            OR max_variation <> '${MULTIPLE_VARIATION_SENTINEL}'
+          )`
+    : `cluster_id <> '${MULTIPLE_CLUSTER_SENTINEL}'
+          AND min_variation = max_variation
+          AND max_variation <> '${MULTIPLE_VARIATION_SENTINEL}'`;
 
   const switchbackAssignmentCte = useSwitchbackPeriods
     ? `,
@@ -127,17 +143,15 @@ export function getExperimentClusterHealthQuery(
           ${clusterIdColumn}
       ),
       __realClusters AS (
-        -- Drop sub-units that map to multiple clusters, and clusters with mixed
-        -- assignment (randomization is per cluster).
+        -- Drop the multi-cluster sentinel and a cluster that never had one real
+        -- variation. A switchback cluster that changes arm across periods stays.
         SELECT
           cluster_id
-          , min_variation AS variation
+          , ${realClusterVariation} AS variation
           , units
           , ${dialect.castToFloat("units")} / SUM(units) OVER () AS pct
         FROM __clusterAgg
-        WHERE cluster_id <> '${MULTIPLE_CLUSTER_SENTINEL}'
-          AND min_variation = max_variation
-          AND max_variation <> '${MULTIPLE_VARIATION_SENTINEL}'
+        WHERE ${realClusterWhere}
       ),
       __topClusters AS (
         ${dialect.selectStarLimit(

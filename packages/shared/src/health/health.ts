@@ -99,11 +99,13 @@ export function getClusterReliabilityHealthData({
   clusterUnits,
   minClustersPerVariation,
   maxClusterShare,
+  switchback = false,
 }: {
   clusterTraffic?: ExperimentSnapshotTraffic;
   clusterUnits?: ExperimentSnapshotClusterUnits;
   minClustersPerVariation: number;
   maxClusterShare: number;
+  switchback?: boolean;
 }): {
   status: "not-enough-traffic" | "healthy" | "unhealthy";
   countChecked: boolean;
@@ -123,7 +125,9 @@ export function getClusterReliabilityHealthData({
   const clustersPerVariation = clusterTraffic?.error
     ? []
     : (clusterTraffic?.overall?.variationUnits ?? []);
-  const totalClusters = clustersPerVariation.reduce((sum, n) => sum + n, 0);
+  const totalClusters = switchback
+    ? Math.max(0, ...clustersPerVariation)
+    : clustersPerVariation.reduce((sum, n) => sum + n, 0);
   const countChecked = totalClusters > 0;
   const smallestCount = countChecked ? Math.min(...clustersPerVariation) : 0;
   const tooFewClusters =

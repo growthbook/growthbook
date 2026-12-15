@@ -178,6 +178,7 @@ function getApiClusterHealth({
     clusterUnits: health?.clusterUnits,
     minClustersPerVariation: DEFAULT_MIN_CLUSTERS_PER_VARIATION,
     maxClusterShare: DEFAULT_MAX_CLUSTER_SHARE,
+    switchback: !!snapshot.settings.switchbackSettings,
   });
   const { tooFewClusters, oversizedCluster } = clusterReliability;
   // Snapshots store the variation key; older ones stored the ID in its place.

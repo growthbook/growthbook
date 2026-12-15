@@ -42,8 +42,9 @@ export default function ClusterReliabilityWarning({
         clusterUnits,
         minClustersPerVariation: DEFAULT_MIN_CLUSTERS_PER_VARIATION,
         maxClusterShare: DEFAULT_MAX_CLUSTER_SHARE,
+        switchback: !!settings?.switchbackSettings,
       }),
-    [clusterTraffic, clusterUnits],
+    [clusterTraffic, clusterUnits, settings?.switchbackSettings],
   );
 
   if (!isCluster || health.status !== "unhealthy") {

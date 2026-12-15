@@ -111,13 +111,22 @@ export function getExperimentAggregateUnitsQuery(
       ${
         clusterGrain
           ? `__clusterCollapsedUnits AS (
+        ${
+          useSwitchbackPeriods
+            ? `-- One row per (cluster, variation). Counting a cluster again each period would clear the few-clusters warning as the run gets longer.`
+            : ""
+        }
         SELECT
           ${baseIdType}
-          , ${dialect.ifElse(
-            "COUNT(DISTINCT variation) > 1",
-            "'__multiple__'",
-            "MAX(variation)",
-          )} AS variation
+          , ${
+            useSwitchbackPeriods
+              ? "variation"
+              : dialect.ifElse(
+                  "COUNT(DISTINCT variation) > 1",
+                  "'__multiple__'",
+                  "MAX(variation)",
+                )
+          } AS variation
           , MIN(first_exposure_timestamp) AS first_exposure_timestamp
           ${experimentDimensions
             .map((d) => `, MAX(dim_exp_${d.id}) AS dim_exp_${d.id}`)
@@ -130,7 +139,7 @@ export function getExperimentAggregateUnitsQuery(
         FROM ${unitsSourceName} u
         ${clusterConsistencyJoin}
         ${clusterConsistencyWhere}
-        GROUP BY ${baseIdType}${useSwitchbackPeriods ? ", period_index" : ""}
+        GROUP BY ${baseIdType}${useSwitchbackPeriods ? ", variation" : ""}
       ),`
           : ""
       }
