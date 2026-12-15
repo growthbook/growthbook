@@ -1,6 +1,7 @@
 import dataclasses
 import operator
 from functools import reduce
+from typing import TypedDict
 from unittest import TestCase, main as unittest_main
 
 import numpy as np
@@ -41,18 +42,48 @@ from gbstats.models.tests import (
 
 DECIMALS = 8
 
+
+class _MeanBlock(TypedDict):
+    control_mean: float
+    treatment_mean: float
+    effect: float
+    control_mean_cov: float
+    treatment_mean_cov: float
+    effect_cov: float
+    effect_control_mean_cov: float
+
+
+class _RatioBlock(TypedDict):
+    numerator_control_mean: float
+    numerator_treatment_mean: float
+    numerator_effect: float
+    denominator_control_mean: float
+    denominator_treatment_mean: float
+    denominator_effect: float
+    numerator_control_mean_cov: float
+    numerator_effect_cov: float
+    denominator_control_mean_cov: float
+    denominator_effect_cov: float
+    numerator_effect_numerator_control_mean_cov: float
+    numerator_control_mean_denominator_control_mean_cov: float
+    numerator_control_mean_denominator_effect_cov: float
+    numerator_effect_denominator_control_mean_cov: float
+    numerator_effect_denominator_effect_cov: float
+    denominator_effect_denominator_control_mean_cov: float
+
+
 # A mean-type switchback estimator block (shared by both arm rows): control
 # mean 10, effect 2 (so treatment mean 12), with a full 2x2 cluster-robust
 # covariance of (control_mean, effect).
-MEAN_BLOCK = dict(
-    control_mean=10.0,
-    treatment_mean=12.0,
-    effect=2.0,
-    control_mean_cov=0.5,
-    treatment_mean_cov=0.6,
-    effect_cov=0.8,
-    effect_control_mean_cov=0.3,
-)
+MEAN_BLOCK: _MeanBlock = {
+    "control_mean": 10.0,
+    "treatment_mean": 12.0,
+    "effect": 2.0,
+    "control_mean_cov": 0.5,
+    "treatment_mean_cov": 0.6,
+    "effect_cov": 0.8,
+    "effect_control_mean_cov": 0.3,
+}
 
 # A ratio-type switchback estimator block: control ratio 4/8 = 0.5, treatment
 # ratio 6/9 = 0.667. Per component SQL emits control mean, treatment mean, and
@@ -60,24 +91,24 @@ MEAN_BLOCK = dict(
 # plus the joint 4x4 covariance over (num_control, num_effect, den_control,
 # den_effect). Keys match the SwitchbackRatioStatistic / StrataResultRatio
 # field names.
-RATIO_BLOCK = dict(
-    numerator_control_mean=4.0,
-    numerator_treatment_mean=6.0,
-    numerator_effect=2.0,
-    denominator_control_mean=8.0,
-    denominator_treatment_mean=9.0,
-    denominator_effect=1.0,
-    numerator_control_mean_cov=0.10,
-    numerator_effect_cov=0.08,
-    denominator_control_mean_cov=0.20,
-    denominator_effect_cov=0.05,
-    numerator_effect_numerator_control_mean_cov=0.01,
-    numerator_control_mean_denominator_control_mean_cov=0.03,
-    numerator_control_mean_denominator_effect_cov=0.005,
-    numerator_effect_denominator_control_mean_cov=0.004,
-    numerator_effect_denominator_effect_cov=0.006,
-    denominator_effect_denominator_control_mean_cov=0.01,
-)
+RATIO_BLOCK: _RatioBlock = {
+    "numerator_control_mean": 4.0,
+    "numerator_treatment_mean": 6.0,
+    "numerator_effect": 2.0,
+    "denominator_control_mean": 8.0,
+    "denominator_treatment_mean": 9.0,
+    "denominator_effect": 1.0,
+    "numerator_control_mean_cov": 0.10,
+    "numerator_effect_cov": 0.08,
+    "denominator_control_mean_cov": 0.20,
+    "denominator_effect_cov": 0.05,
+    "numerator_effect_numerator_control_mean_cov": 0.01,
+    "numerator_control_mean_denominator_control_mean_cov": 0.03,
+    "numerator_control_mean_denominator_effect_cov": 0.005,
+    "numerator_effect_denominator_control_mean_cov": 0.004,
+    "numerator_effect_denominator_effect_cov": 0.006,
+    "denominator_effect_denominator_control_mean_cov": 0.01,
+}
 
 
 def mean_stats(n=100, n_users=80, n_periods=10.0):
@@ -226,6 +257,34 @@ class TestSwitchbackMeanMoments(TestCase):
                 bayes.moments_result.point_estimate,
                 places=DECIMALS,
             )
+
+
+class TestSwitchbackDegreesOfFreedom(TestCase):
+    def test_mean_dof_uses_independent_units(self):
+        # Four regions over 100 balanced periods: 200 unit-period rows per arm.
+        # Welch on those rows has about 398 df. The cluster-robust reference
+        # has one df per region, minus one.
+        ctrl, trt = mean_stats(n=200, n_users=4, n_periods=100)
+        test = TwoSidedTTest(
+            [(ctrl, trt)], FrequentistConfig(difference_type="absolute")
+        )
+        self.assertEqual(test.dof, 3)
+        # The observation count stays the display sample size.
+        self.assertEqual(ctrl.n, 200)
+        self.assertEqual(trt.n, 200)
+
+        longer = TwoSidedTTest(
+            [mean_stats(n=2000, n_users=4, n_periods=1000)],
+            FrequentistConfig(difference_type="absolute"),
+        )
+        self.assertEqual(longer.dof, 3)
+
+    def test_ratio_dof_uses_independent_units(self):
+        rc, rt = ratio_stats(n=200, n_users=4, n_periods=100)
+        test = TwoSidedTTest([(rc, rt)], FrequentistConfig(difference_type="absolute"))
+        self.assertEqual(test.dof, 3)
+        self.assertEqual(rc.n, 200)
+        self.assertEqual(rt.n, 200)
 
 
 class TestSwitchbackRatioMoments(TestCase):
@@ -1092,6 +1151,49 @@ class TestSwitchbackScaledImpact(TestCase):
             places=DECIMALS,
         )
 
+    def test_unscored_periods_do_not_inflate_daily_impact(self):
+        # Two scored periods with 100 observations per arm, then 100
+        # control-only observations. `users` is 300 and 200. `scored_users`
+        # is 200 on each arm. Dividing `users` by the 2 scored periods would
+        # report 250 observations per period; the daily total uses 200.
+        rows = []
+        for variation, users in (("0", 300), ("1", 200)):
+            rows.append(
+                {
+                    "variation": variation,
+                    "users": users,
+                    "scored_users": 200,
+                    "n_clusters": 100,
+                    "n_periods": 2.0,
+                    "main_sum": 0.0,
+                    **MEAN_BLOCK,
+                }
+            )
+        analysis = dataclasses.replace(
+            _switchback_analysis(),
+            difference_type="scaled",
+            traffic_percentage=SCALED_TRAFFIC,
+            switchback_period_length_days=SCALED_PERIOD_DAYS,
+        )
+        results = process_single_metric(
+            rows=rows,  # type: ignore
+            metric=_switchback_mean_metric(),
+            analyses=[analysis],
+        )
+        analysis_result = results.analyses[0]
+        self.assertIsNone(analysis_result.error)
+        baseline = analysis_result.dimensions[0].variations[0]
+        variation = analysis_result.dimensions[0].variations[1]
+        assert isinstance(variation, FrequentistVariationResponse)
+        self.assertEqual(baseline.users, 300)
+        per_period = 200.0
+        adjustment = per_period / (SCALED_TRAFFIC * SCALED_PERIOD_DAYS)
+        self.assertAlmostEqual(
+            variation.expected,
+            MEAN_BLOCK["effect"] * adjustment,
+            places=DECIMALS,
+        )
+
     def test_scaled_mean_omits_absolute_impact_factor(self):
         # The absolute test applies the intrinsic half-time factor (= 2); the
         # scaled impact must divide it back out, using the raw per-period effect.
@@ -1312,12 +1414,14 @@ class TestSwitchbackReversedStatistic(TestCase):
         # treatment variance. (The shared MEAN_BLOCK fixture uses an arbitrary
         # display value for treatment_mean_cov that does not satisfy this
         # algebraic identity.)
-        block = dict(MEAN_BLOCK)
-        block["treatment_mean_cov"] = (
-            block["control_mean_cov"]
-            + 2 * block["effect_control_mean_cov"]
-            + block["effect_cov"]
-        )
+        block: _MeanBlock = {
+            **MEAN_BLOCK,
+            "treatment_mean_cov": (
+                MEAN_BLOCK["control_mean_cov"]
+                + 2 * MEAN_BLOCK["effect_control_mean_cov"]
+                + MEAN_BLOCK["effect_cov"]
+            ),
+        }
         stat = SwitchbackMeanStatistic(
             n=100, n_users=80, n_periods=10.0, is_baseline=False, **block
         )

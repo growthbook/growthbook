@@ -17,6 +17,10 @@ from gbstats.models.results import (
     Uplift,
     ResponseCI,
 )
+from gbstats.models.statistics import (
+    SwitchbackMeanStatistic,
+    SwitchbackRatioStatistic,
+)
 from gbstats.models.tests import (
     BaseConfig,
     BaseABTest,
@@ -61,6 +65,8 @@ class TTest(BaseABTest):
 
     @property
     def dof(self) -> float:
+        if self.is_switchback:
+            return self._switchback_dof()
         # welch-satterthwaite approx
         return pow(
             self.stat_b.variance / self.stat_b.n + self.stat_a.variance / self.stat_a.n,
@@ -70,6 +76,18 @@ class TTest(BaseABTest):
             + pow(self.stat_a.variance, 2)
             / (pow(self.stat_a.n, 2) * (self.stat_a.n - 1))
         )
+
+    def _switchback_dof(self) -> float:
+        stat_a = self.stat_a
+        stat_b = self.stat_b
+        if not isinstance(
+            stat_a, (SwitchbackMeanStatistic, SwitchbackRatioStatistic)
+        ) or not isinstance(
+            stat_b, (SwitchbackMeanStatistic, SwitchbackRatioStatistic)
+        ):
+            return 0.0
+        n_units = min(int(stat_a.n_users), int(stat_b.n_users))
+        return float(max(n_units - 1, 0))
 
     @property
     @abstractmethod
