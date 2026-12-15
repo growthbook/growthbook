@@ -109,12 +109,19 @@ Columns already used by another dimension are filtered out of the column dropdow
 
 ### Show As
 
-For metrics that have a denominator (such as ratio or proportion metrics), the **Show As** section appears under Group By and lets you choose how the value is rendered:
+When a metric can be shown more than one way, its card has a **Show as** menu:
 
-- **Event Totals** — Render the raw numerator (e.g., total purchases).
-- **Per Unit** — Divide numerator by denominator (e.g., purchases per active user). The label changes to match the unit (e.g., "Per anonymous_id").
+- **Event totals** — The sum of every unit's value (e.g., total revenue). Available for mean metrics.
+- **Per unit** — The average per unit with at least one event (e.g., revenue per purchasing user). The label changes to match the identifier type (e.g., "Per anonymous_id"). Available for mean metrics.
+- **% of Population** and **Per Population member** — Available when the chart has a [Population](#population).
 
-Ratio metrics that are defined as numerator/denominator always render as a ratio regardless of this setting.
+Metrics with only one way to render, such as ratio metrics, don't show the menu.
+
+### Population
+
+In the Metric Explorer, choose a **Population** below your metrics to limit the chart to a saved group of users, such as mobile shoppers or repeat buyers. Proportion metrics then show the share of members who converted, and mean metrics show the average per member.
+
+Populations work with proportion and mean metrics that share the Population's fact table, and charts that use one can only be grouped by date. See [Using a Population in the Explorer](/app/populations#using-a-population-in-the-explorer).
 
 ### Chart Type
 

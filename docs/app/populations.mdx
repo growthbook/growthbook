@@ -1,0 +1,188 @@
+---
+title: Populations
+description: Define reusable groups of users from your fact tables, then use them to analyze metrics and fill Remote Groups.
+sidebarTitle: Populations
+---
+
+A Population is a named, reusable group of users defined by the rows they have in a [fact table](/app/metrics#fact-tables). For example, "Mobile shoppers" could be everyone with an event where `platform` is `ios` or `android`, and "Repeat buyers" could be everyone with two or more purchases.
+
+Once you've saved a Population, you can:
+
+- **[Analyze metrics for its members](#using-a-population-in-the-explorer)** in the Product Analytics Explorer and on dashboards.
+- **[Import its members into a Remote Group](#importing-members-into-a-remote-group)** to target them with Feature Flags and experiments.
+
+## How Membership Works
+
+A Population stores a definition, not a list of users. GrowthBook works out who belongs each time it runs a query, using only the rows in that query's date range. The same Population can have different members for the past 7 days than for the past 90.
+
+Depending on where you use the Population, users qualify either across the whole date range or separately in each day, week, or other date bucket. This matters most with [thresholds](#thresholds), such as "2 or more purchases":
+
+| Where                                                      | Period a user must qualify in                   |
+| :--------------------------------------------------------- | :---------------------------------------------- |
+| Time-series charts (Line, Area, Time Series Table)         | Each date bucket, such as each day or each week |
+| Cumulative charts (Bar, Horizontal Bar, Table, Big Number) | The whole date range                            |
+| Population Preview                                         | Each day                                        |
+| Remote Group imports                                       | The whole date range                            |
+
+For example, someone who buys once on Monday and once on Thursday is a repeat buyer in a weekly chart, but not in a daily one.
+
+## Creating a Population
+
+You need at least one fact table before you can create a Population.
+
+1. Navigate to **Metrics and Data → Populations** and click **Add Population**.
+2. Pick the Data Source. You can't change it after the Population is saved.
+3. Enter a **Name** and, optionally, a description.
+4. Fill in the **Definition** (see below).
+5. Click **Run query** in the **Population Preview** to check the size of the group.
+6. Click **Save Population**.
+
+You can change a Population's Projects and owner from its page after you save it.
+
+### Fact Table
+
+The fact table supplies the rows that decide who's a member. With no row filters or threshold, everyone with at least one row in the date range is included.
+
+### Identifier Types
+
+Choose one or more of the fact table's [identifier types](/app/datasources#identifier-types), such as `user_id` or `device_id`. They determine what a member is and where you can use the Population. A chart that counts by `device_id`, for example, can only use Populations that include `device_id`.
+
+### Row Filters
+
+Row filters narrow which rows count, such as `event_name = purchase`. They have the same columns and operators as [row filters in the Explorer](/app/product-analytics/explorer#row-filters), including `SQL Expression` and `Saved Filter`. A row must match every filter to count.
+
+### Thresholds
+
+By default, one matching row is enough to be a member. Click **Add threshold** to require more:
+
+- **Count**: the number of matching rows, such as a count of at least 2.
+- **Sum**: the total of a numeric column across matching rows, such as a sum of `amount` of at least 100.
+
+### Population Preview
+
+The preview shows the number of distinct members per day for the last 7 complete days (UTC), along with the daily average. A member can appear on more than one day, so adding up the days doesn't give you the total size of the group.
+
+If the Population has more than one identifier type, use the selector above the chart to choose which one to count.
+
+## Using a Population in the Explorer
+
+Add a Population to a chart in the [Metric Explorer](/app/product-analytics/explorer#metric-explorer) to limit every metric in the chart to that Population's members.
+
+1. Open **Product Analytics**, choose the **Metrics** explorer, and add a metric.
+2. Check the **Identifier type** below the metrics, and change it if you want to count something else.
+3. Choose a **Population**. The list shows Populations in the current Project that use the same fact table as your metrics and support the chart's identifier type.
+4. Click **Update**.
+
+Adding a Population also gives each metric a new **Show as** option, which is selected by default:
+
+| Metric type    | Option                    | What it shows                                                                     |
+| :------------- | :------------------------ | :-------------------------------------------------------------------------------- |
+| **Proportion** | **% of Population**       | The share of members who converted.                                               |
+| **Mean**       | **Per Population member** | The average across all members. Members with no events for the metric count as 0. |
+
+For example, "Promo code usage" on its own shows how many users applied a promo code. With the "Mobile shoppers" Population, it shows the percentage of mobile shoppers who did.
+
+To compare two Populations, build a chart for each and [save both to a dashboard](/app/product-analytics/explorer#save-to-dashboard).
+
+### Supported Metrics
+
+A Population applies to every metric in the chart, so all of them must:
+
+- Be **proportion** or **mean** metrics.
+- Use the same fact table as the Population.
+- Not use percentile capping. Percentile caps are calculated from all users, not just members. Absolute caps are supported.
+
+If your metrics can't be used with a Population, the **Population** field is hidden.
+
+Charts with a Population can only be grouped by date. Choosing a Population removes any other **Group By** dimensions from the chart.
+
+## Importing Members into a Remote Group
+
+Populations can't be used directly in targeting rules, because membership is calculated in your warehouse rather than in the SDK. To target a Population, import its members into a [Remote Group](/features/remote-saved-groups), then use that group in your rules.
+
+<Note>
+Remote Groups are an Enterprise feature.
+</Note>
+
+An import is a snapshot. The group doesn't change when the Population's membership does, so import again whenever you want to refresh it.
+
+### Before You Import
+
+- The Population must be on a SQL Data Source other than Athena.
+- One of the Population's identifier types must be linked to the Remote Group's attribute. To link them, edit the identifier type on the Data Source's page and add the attribute under **Hash Attributes**. A [Managed Warehouse](/app/managed-warehouse) links its identifiers for you.
+- Self-hosted GrowthBook needs file uploads [set up for Remote Groups](/features/remote-saved-groups#uploading-ids).
+
+### Running an Import
+
+1. Go to **SDK Configuration → Saved Groups**, open the **Remote Groups** tab, and select a group.
+2. Click **Add version → Import from Population**.
+3. Choose the Population, the identifier type, and the date range. Dates are in UTC.
+4. Click **Import**. The import keeps running if you close the dialog.
+5. When the new version is ready, click **Add to revision**, then publish the draft.
+
+Importing doesn't change who the group targets until you publish. See [Choosing the Version a Group Uses](/features/remote-saved-groups#choosing-the-version-a-group-uses).
+
+### Import Limits
+
+| Data Source                                                           | Maximum members per import |
+| :-------------------------------------------------------------------- | :------------------------- |
+| ClickHouse, including the [Managed Warehouse](/app/managed-warehouse) | 10,000,000                 |
+| Other supported SQL Data Sources                                      | 10,000                     |
+
+The list of IDs can also be up to 500 MB. An import that goes over a limit fails instead of adding a partial list. To bring the size down, shorten the date range or add row filters.
+
+Each group can run one import at a time, and each organization can run up to three.
+
+## Managing Populations
+
+Open a Population to see its preview and definition. Click **Edit** to change the definition, or use the **More** menu (⋮) to view the audit log, duplicate the Population, or delete it.
+
+<Warning>
+**Edits and deletions affect charts that use the Population**
+
+Charts and dashboard blocks refer to the saved Population. Editing it changes their results the next time they run. If you delete it, they can't run until you choose another Population or **None**.
+
+Remote Groups aren't affected, because they keep the IDs that were already imported.
+
+</Warning>
+
+## Permissions
+
+| Action                                       | Required permission                                                       |
+| :------------------------------------------- | :------------------------------------------------------------------------ |
+| View a Population                            | Read access to at least one of its Projects                               |
+| Create, edit, duplicate, or delete           | Populations Full Access                                                   |
+| Run the preview or a chart with a Population | Run Queries on the Data Source                                            |
+| Import members into a Remote Group           | Run Queries on the Data Source, and permission to publish the Saved Group |
+
+The Analyst, Experimenter, Project Admin, and Admin roles include **Populations Full Access**. See [User Permissions](/account/user-permissions) for what each role can do.
+
+## Using the REST API
+
+You can also manage Populations with the [REST API](/api/Populations/operation/listPopulations). This example creates the "Repeat buyers" Population:
+
+```bash
+curl -X POST 'https://api.growthbook.io/api/v1/populations' \
+  -H 'Authorization: Bearer YOUR_API_KEY' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "name": "Repeat buyers",
+    "owner": "owner@example.com",
+    "datasource": "ds_abc123",
+    "userIdTypes": ["user_id"],
+    "steps": [
+      {
+        "source": { "type": "factTable", "factTableId": "ftb_abc123" },
+        "rowFilters": [
+          { "column": "event_name", "operator": "=", "values": ["purchase"] }
+        ],
+        "aggregateFilterColumn": "$$count",
+        "aggregateFilter": ">=2"
+      }
+    ]
+  }'
+```
+
+`aggregateFilterColumn` and `aggregateFilter` set the threshold. Use `$$count` to count rows, or the name of a numeric column to sum it. Through the API, a threshold can also be a range, such as `>=2,<10`.
+
+`steps` is a list, but a Population can currently have only one step.
