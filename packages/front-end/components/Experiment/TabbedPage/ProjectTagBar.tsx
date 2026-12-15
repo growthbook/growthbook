@@ -86,8 +86,6 @@ export function ExperimentDataFields({
     "analysis-plan:exposureQueryIdentifierType",
     experiment.exposureQueryIdentifierType || "",
   );
-  // The plan pre-fills a query where none is saved; that shows only once
-  // someone chooses it.
   const [touchedPlanFields] = useStagedState<string[]>(
     "analysis-plan:touched",
     [],
