@@ -460,6 +460,22 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   background: var(--green-a2);
 }
 
+// Where the values mark the lines that changed, only those lines are red or
+// green.
+.boxBefore {
+  --highlighted-line: var(--diff-removed-background);
+}
+
+.boxAfter {
+  --highlighted-line: var(--diff-added-background);
+}
+
+.boxBefore:has([data-highlighted]),
+.boxAfter:has([data-highlighted]) {
+  border-color: var(--gray-a4);
+  background: var(--color-panel-solid);
+}
+
 .boxBefore,
 .boxAfter {
   display: grid;
