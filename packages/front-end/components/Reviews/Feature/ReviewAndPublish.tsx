@@ -574,7 +574,7 @@ export default function ReviewAndPublish({
         : null,
   );
   const [rebasing, setRebasing] = useState(false);
-  const [experimentsStep, setExperimentsStep] = useState(false);
+  const [checklistStepOpen, setExperimentsStep] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitErrorDetails, setSubmitErrorDetails] = useState<string | null>(
@@ -1290,6 +1290,9 @@ export default function ReviewAndPublish({
 
   // Only the experiments going out with this publish have checklists to show.
   const hasChecklistStep = selectedExperiments.size > 0;
+  // In the review tab the checklists show beside the choice, which stays open
+  // to change; the full page steps to them in place of its changes column.
+  const experimentsStep = actionsOnly ? hasChecklistStep : checklistStepOpen;
   const unstartedExperiments = experiments.filter(
     (e) => !selectedExperiments.has(e.id),
   );
@@ -2347,6 +2350,7 @@ export default function ReviewAndPublish({
               if (e === true) newValue.add(experiment.id);
               else newValue.delete(experiment.id);
               setSelectedExperiments(newValue);
+              setChecklistAcknowledged(false);
             }}
             label={experiment.name}
             weight="regular"
@@ -2962,9 +2966,7 @@ export default function ReviewAndPublish({
             projectRules={requiredProjects.all}
           />
         )}
-        {reviewTodo && !requireReviews && !experimentsStep && !blockInfo && (
-          <NoReviewStatus />
-        )}
+        {reviewTodo && !requireReviews && !blockInfo && <NoReviewStatus />}
         {showApprovalBand && (
           <Box mt={reviewTodo ? "0" : "4"}>
             <ApprovalStatusBand
@@ -2990,7 +2992,7 @@ export default function ReviewAndPublish({
           </Box>
         )}
 
-        {!experimentsStep &&
+        {(actionsOnly || !experimentsStep) &&
           (approved || !requireReviews) &&
           renderExperimentSelection()}
 
@@ -3331,7 +3333,7 @@ export default function ReviewAndPublish({
                 )
               ) : launchesExperiments &&
                 holdsSchedulePublish &&
-                !experimentsStep ? (
+                (actionsOnly || !experimentsStep) ? (
                 // Publishing later is the experiment's start to schedule, so
                 // the option shows, off, with where to schedule it instead.
                 <Box mt="5" mb="3">
@@ -3626,7 +3628,7 @@ export default function ReviewAndPublish({
                           !blockInfo && <NoReviewNote />}
                       </Flex>
 
-                      {experimentsStep && (
+                      {experimentsStep && !actionsOnly && (
                         <Box mt="2">
                           <LinkButton
                             color="link"
