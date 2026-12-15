@@ -69,7 +69,7 @@ You can test incremental refresh by enabling it only for a single experiment in 
 
 On each incremental update, GrowthBook:
 
-1. Scans the experiment assignment source for any new rows that have a timestamp greater than the max timestamp seen on the previous run and updates a de-duplicated units table (one row per unit with timestamps and experiment dimensions).
+1. Scans the experiment assignment source for any new rows that have a timestamp greater than the max timestamp seen on the previous run and updates a de-duplicated units table (one row per unit with timestamps and exposure dimensions).
 2. Scans each metric's fact source for any new rows that have a timestamp greater than the max timestamp seen on the previous run and updates pre-aggregated metric tables (one row per unit-date-refresh with timestamps and metric dimensions).
 3. Optionally loads pre-experiment windows for CUPED into a separate table for only newly seen units.
 4. Joins the above to produce summary statistics and per-dimension breakdowns.
@@ -77,7 +77,7 @@ On each incremental update, GrowthBook:
 Therefore, GrowthBook will materialize the following tables per experiment:
 
 - The units table (`Experiment Units Table` - named `gb_units_<experiment_id>` in your warehouse)
-  - one row per unit in the experiment with the unit id, variation id, first exposure timestamp, and experiment dimensions
+  - one row per unit in the experiment with the unit id, variation id, first exposure timestamp, and exposure dimensions
   - this table is joined to new exposures, de-duped, and then re-created on each update
 - One or more metrics tables depending on the number of metric sources and the number of metrics (`Unit-Date Metrics Table` - named `gb_metrics_<experiment_id>_<metric_source_id>_<random_id>` in your warehouse)
   - one row per unit-date-refresh, as we take new metric values and aggregate them by unit and date on each refresh and insert them into the metrics table

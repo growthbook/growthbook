@@ -64,7 +64,7 @@ This tracker works with Phoenix backed by Postgres.
 
 When you connect, GrowthBook generates:
 
-- Identifier types `user_id`, `session_id`, and `trace_id`, with an exposure query for each and an identifier join between `user_id` and `session_id`. Exposure queries expose `trace_name` as an experiment dimension.
+- Identifier types `user_id`, `session_id`, and `trace_id`, with an exposure query for each and an identifier join between `user_id` and `session_id`. Exposure queries expose `trace_name` as an exposure dimension.
 - Fact table `Phoenix Traces` (one row per trace, with root-span `status_code`, `latency_ms`, and cumulative token counts). Filter **Errors**. Metric **Traces per user**.
 - Fact table `Phoenix Spans` (one row per span, with `span_kind`, `model`, `latency_ms`, token counts, and `total_cost` from `span_costs`). Filters **LLM Spans** and **Errors**. Metrics **LLM calls per user**, **LLM cost per user**, **LLM error rate**, **p95 LLM latency**, and **Tokens per LLM call**.
 - Fact table `Phoenix Annotations` (one row per span annotation: LLM evals, code checks, human feedback). Filter **LLM Evals**. `annotation_name` is an inline-filter column, so create a ratio metric (sum of `annotation_score` over a count of rows, both filtered by the annotation name) to get, for example, average helpfulness. See [Adding eval-score metrics](/integrations/llm-tracing#adding-eval-score-metrics). No annotation metrics are generated because annotation names are user-defined.

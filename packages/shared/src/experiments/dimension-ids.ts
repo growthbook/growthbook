@@ -75,7 +75,7 @@ export function parseDimensionId(id: string): ParsedDimensionId {
       return {
         kind: "invalid",
         id,
-        reason: `Invalid combination dimension "${invalid}". Each must be an experiment dimension ("exp:<name>") or a unit dimension id`,
+        reason: `Invalid combination dimension "${invalid}". Each must be an exposure dimension ("exp:<name>") or a SQL dimension id`,
       };
     }
     return { kind: "combo", constituentIds };

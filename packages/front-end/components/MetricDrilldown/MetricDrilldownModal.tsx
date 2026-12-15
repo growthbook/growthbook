@@ -654,7 +654,7 @@ const MetricDrilldownModal = ({
                   display: "block",
                 }}
               >
-                Unit dimension:{" "}
+                Dimension:{" "}
                 <span style={{ color: "var(--color-text-mid)" }}>
                   {dimensionInfo.name}={dimensionInfo.value}
                 </span>

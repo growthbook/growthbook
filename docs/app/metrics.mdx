@@ -439,13 +439,13 @@ If you click the arrow icon next to "revenue" on the experiment results table, y
 <Note>
 **Dimensions versus Slices**
 
-Unit dimensions and experiment dimensions are attributes specific to an experimental unit (e.g. user).
+Dimensions, whether exposure dimensions or SQL dimensions, are attributes specific to an experimental unit (e.g. user).
 In contrast, metric slices are an attribute specific to a metric.
 For example, suppose that a user named Romain lives in France, and he buys products from both France and Germany.
-In a dimension analysis (i.e. a unit dimension analysis), all of Romain's spend will be attributed to France.
+In a dimension analysis, all of Romain's spend will be attributed to France.
 
 In a metric slice analysis, only the French products purchased will be attributed to French revenue, and only the German products purchased will be attributed to German revenue.
-So one user will always be mapped to a single user dimension, but can contribute to multiple metric slices.
+So one user will always be mapped to a single dimension value, but can contribute to multiple metric slices.
 
 All users (units) contribute to a metric slice. This provides the most accurate inference, as trying to filter down the denominator can cause bias issues if you allow users to switch between different dimension levels.
 
