@@ -114,7 +114,7 @@ import Button from "@/ui/Button";
 import Text from "@/ui/Text";
 import DatePicker from "@/components/DatePicker";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
-import NoReviewNote from "@/components/Reviews/NoReviewNote";
+import NoReviewNote, { NoReviewTodo } from "@/components/Reviews/NoReviewNote";
 import Heading from "@/ui/Heading";
 import {
   revisionStatusColor,
@@ -2912,6 +2912,9 @@ export default function ReviewAndPublish({
             projectRules={requiredProjects.all}
           />
         )}
+        {reviewTodo && !requireReviews && !experimentsStep && !blockInfo && (
+          <NoReviewTodo />
+        )}
         {showApprovalBand && (
           <Box mt={reviewTodo ? "0" : "4"}>
             <ApprovalStatusBand
@@ -3569,9 +3572,10 @@ export default function ReviewAndPublish({
                           </Callout>
                         )}
 
-                        {!requireReviews && !experimentsStep && !blockInfo && (
-                          <NoReviewNote />
-                        )}
+                        {!reviewTodo &&
+                          !requireReviews &&
+                          !experimentsStep &&
+                          !blockInfo && <NoReviewNote />}
                       </Flex>
 
                       {experimentsStep && (
