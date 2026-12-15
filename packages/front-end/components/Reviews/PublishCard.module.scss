@@ -1,6 +1,7 @@
-// The publish card's buttons span it.
+// The publish card's buttons span it, up to 450px, from its left edge.
 .action {
   width: 100%;
+  max-width: 450px;
 }
 
 // The notes under the buttons, gone with its margin when there are none.

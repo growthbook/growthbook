@@ -449,10 +449,7 @@ button.decisionBox {
   padding: var(--space-4);
 }
 
-// No wider than its buttons need to be.
 .publishCard {
-  max-width: 450px;
-
   [data-last-check] {
     padding-bottom: var(--space-4);
     margin-bottom: var(--space-4);
