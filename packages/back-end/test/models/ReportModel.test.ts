@@ -51,6 +51,20 @@ describe("ReportModel switchback CUPED normalization", () => {
     );
   });
 
+  it("rejects an activation metric on a switchback report", async () => {
+    await expect(
+      createReport(
+        organization,
+        baseReport({
+          experimentAnalysisSettings: analysisSettings({
+            isSwitchback: true,
+            activationMetric: "met_activation",
+          }),
+        }),
+      ),
+    ).rejects.toThrow(/Activation metrics aren't supported for switchback/);
+  });
+
   it("leaves CUPED alone when creating a non-switchback report", async () => {
     const report = await createReport(
       organization,
@@ -88,5 +102,23 @@ describe("ReportModel switchback CUPED normalization", () => {
     expect(
       updated?.experimentAnalysisSettings?.regressionAdjustmentEnabled,
     ).toBe(false);
+  });
+
+  it("rejects adding an activation metric to a switchback report", async () => {
+    const report = await createReport(
+      organization,
+      baseReport({
+        experimentAnalysisSettings: analysisSettings({ isSwitchback: true }),
+      }),
+    );
+
+    await expect(
+      updateReport(organization, report.id, {
+        experimentAnalysisSettings: analysisSettings({
+          isSwitchback: true,
+          activationMetric: "met_activation",
+        }),
+      }),
+    ).rejects.toThrow(/Activation metrics aren't supported for switchback/);
   });
 });

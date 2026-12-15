@@ -98,6 +98,16 @@ function forceSwitchbackRegressionAdjustmentOff(
   }
 }
 
+function assertSwitchbackActivationMetricSupported(
+  settings: ExperimentReportAnalysisSettings | undefined,
+): void {
+  if (settings?.isSwitchback && settings.activationMetric) {
+    throw new Error(
+      "Activation metrics aren't supported for switchback experiments.",
+    );
+  }
+}
+
 export async function createReport(
   organization: string,
   initialValue: Partial<ExperimentSnapshotReportInterface>,
@@ -106,6 +116,9 @@ export async function createReport(
     initialValue.experimentAnalysisSettings?.metricOverrides,
   );
   forceSwitchbackRegressionAdjustmentOff(
+    initialValue.experimentAnalysisSettings,
+  );
+  assertSwitchbackActivationMetricSupported(
     initialValue.experimentAnalysisSettings,
   );
 
@@ -277,6 +290,9 @@ export async function updateReport(
       updates.experimentAnalysisSettings?.metricOverrides,
     );
     forceSwitchbackRegressionAdjustmentOff(updates.experimentAnalysisSettings);
+    assertSwitchbackActivationMetricSupported(
+      updates.experimentAnalysisSettings,
+    );
   }
   if ("args" in updates) {
     validateMetricOverrides(updates.args?.metricOverrides);

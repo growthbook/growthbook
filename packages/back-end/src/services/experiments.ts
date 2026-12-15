@@ -5859,6 +5859,9 @@ function switchbackConfigRequiresRevalidation(
   );
 }
 
+export const SWITCHBACK_ACTIVATION_METRIC_UNSUPPORTED =
+  "Activation metrics aren't supported for switchback experiments.";
+
 export async function assertValidSwitchbackExperimentConfig({
   context,
   isSwitchback,
@@ -5931,9 +5934,7 @@ export async function assertValidSwitchbackExperimentConfig({
   }
 
   if (activationMetric) {
-    throw new Error(
-      "Activation metrics aren't supported for switchback experiments.",
-    );
+    throw new Error(SWITCHBACK_ACTIVATION_METRIC_UNSUPPORTED);
   }
 
   const resolvedMetricMap = metricMap ?? (await getMetricMap(context));

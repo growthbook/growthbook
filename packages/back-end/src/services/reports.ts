@@ -106,6 +106,7 @@ import {
   createMetricEligibilityResolver,
   assertValidClusterExperimentConfig,
   ClusterExperimentConfigFields,
+  SWITCHBACK_ACTIVATION_METRIC_UNSUPPORTED,
 } from "back-end/src/services/experiments";
 import { ReqContextClass } from "back-end/src/services/context";
 import { findDimensionsByOrganization } from "back-end/src/models/DimensionModel";
@@ -370,6 +371,7 @@ export function getReportSwitchbackSettings({
   clusterSubUnitIdentifier,
   dimensions,
   periodAnchorDate,
+  activationMetric,
 }: {
   experiment?: ExperimentInterface | null;
   clusterSubUnitIdentifier?: string;
@@ -378,8 +380,13 @@ export function getReportSwitchbackSettings({
   // on this, not the snapshot's startDate, which a report can override to an
   // off-boundary instant.
   periodAnchorDate?: Date;
+  activationMetric?: string | null;
 }): SnapshotSwitchbackSettings | undefined {
   if (!experiment?.isSwitchback) return undefined;
+
+  if (activationMetric) {
+    throw new Error(SWITCHBACK_ACTIVATION_METRIC_UNSUPPORTED);
+  }
 
   for (const dimension of dimensions) {
     const isUserRandomized = !clusterSubUnitIdentifier;
@@ -770,6 +777,7 @@ export function getReportSnapshotSettings({
     // startDate, so a report whose start date falls off a period boundary still
     // lines its periods up with the real arm switches.
     periodAnchorDate: phase?.dateStarted,
+    activationMetric: report.experimentAnalysisSettings.activationMetric,
   });
 
   // Re-check metric eligibility as the snapshot is built (not just at save

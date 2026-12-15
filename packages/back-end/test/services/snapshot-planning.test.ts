@@ -1360,6 +1360,42 @@ describe("snapshot planning", () => {
       });
     });
 
+    it("refuses an activation metric on a switchback report", () => {
+      const {
+        datasource,
+        factTableMap,
+        metricMap,
+        settingsForSnapshotMetrics,
+      } = makeUserSwitchbackFixture();
+      expect(() =>
+        getReportSnapshotSettings({
+          report: {
+            experimentAnalysisSettings: {
+              exposureQueryId: "exposure_user",
+              goalMetrics: ["m_goal"],
+              secondaryMetrics: [],
+              guardrailMetrics: [],
+              metricOverrides: [],
+              activationMetric: "m_activation",
+            },
+            experimentMetadata: {
+              phases: [{ variationWeights: [0.5, 0.5] }],
+              variations: [{ key: "0" }, { key: "1" }],
+            },
+          } as unknown as ExperimentSnapshotReportInterface,
+          analysisSettings: makeAnalysisSettings(),
+          phaseIndex: 0,
+          orgPriorSettings: undefined,
+          settingsForSnapshotMetrics,
+          metricMap,
+          factTableMap,
+          metricGroups: [],
+          datasource,
+          experiment: makeExperiment(switchbackScheduleOverrides),
+        }),
+      ).toThrow(/Activation metrics aren't supported for switchback/);
+    });
+
     it("scrubs a switchback-ineligible metric from a user switchback report", () => {
       const {
         datasource,
