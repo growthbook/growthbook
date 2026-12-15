@@ -1617,12 +1617,22 @@ function ServeItemRows({
           </Row>
         ))}
       {overrides && (
-        <Row label="">
-          <div className={clsx(styles.gap, styles.gapInField)}>
-            <span>Full value</span>
-            <Link size="sm" onClick={() => setShowValue(!showValue)}>
-              {showValue ? "Hide" : "Show"}
-            </Link>
+        <Row
+          label=""
+          // As wide as the fields above it, which leave room for comments.
+          aside={
+            bubble(item.valueField, name).aside ? (
+              <span className={styles.asideSpace} />
+            ) : undefined
+          }
+        >
+          <div className={styles.valueKey}>
+            <div className={clsx(styles.gap, styles.gapInField)}>
+              <span>Full value</span>
+              <Link size="sm" onClick={() => setShowValue(!showValue)}>
+                {showValue ? "Hide" : "Show"}
+              </Link>
+            </div>
           </div>
         </Row>
       )}

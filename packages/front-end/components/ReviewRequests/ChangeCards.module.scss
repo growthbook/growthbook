@@ -589,6 +589,12 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   padding: 0;
 }
 
+// Holds a comment's place, where a row has none.
+.asideSpace {
+  display: block;
+  width: calc(28px - var(--space-2));
+}
+
 .orderRow {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
