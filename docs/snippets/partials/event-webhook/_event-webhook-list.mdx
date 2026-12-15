@@ -4615,6 +4615,18 @@ Triggered when an experiment is created
                 isClusterExperiment?: boolean | undefined;
                 /** Whether this is a switchback experiment (the assignment switches between variations on a fixed time period. */
                 isSwitchback?: boolean | undefined;
+                /** For switchback experiments, the switchback period length. Used with switchbackScheduleUnit. */
+                switchbackScheduleValue?: number | undefined;
+                /** For switchback experiments, the unit for switchbackScheduleValue. */
+                switchbackScheduleUnit?: ("hours" | "days") | undefined;
+                /** For switchback experiments, the burn-in duration discarded at the start of each period. Used with switchbackBurnInUnit. */
+                switchbackBurnInValue?: number | undefined;
+                /** For switchback experiments, the unit for switchbackBurnInValue. */
+                switchbackBurnInUnit?: ("hours" | "days") | undefined;
+                /** For switchback experiments, the burn-out duration discarded at the end of each period. Used with switchbackBurnOutUnit. */
+                switchbackBurnOutValue?: number | undefined;
+                /** For switchback experiments, the unit for switchbackBurnOutValue. */
+                switchbackBurnOutUnit?: ("hours" | "days") | undefined;
                 /** For cluster experiments, the nested sub-unit identifier type analyzed within each cluster (e.g. user_id). */
                 clusterSubUnitIdentifier?: string | undefined;
                 experimentId: string;
@@ -4944,6 +4956,18 @@ Triggered when an experiment is updated
                 isClusterExperiment?: boolean | undefined;
                 /** Whether this is a switchback experiment (the assignment switches between variations on a fixed time period. */
                 isSwitchback?: boolean | undefined;
+                /** For switchback experiments, the switchback period length. Used with switchbackScheduleUnit. */
+                switchbackScheduleValue?: number | undefined;
+                /** For switchback experiments, the unit for switchbackScheduleValue. */
+                switchbackScheduleUnit?: ("hours" | "days") | undefined;
+                /** For switchback experiments, the burn-in duration discarded at the start of each period. Used with switchbackBurnInUnit. */
+                switchbackBurnInValue?: number | undefined;
+                /** For switchback experiments, the unit for switchbackBurnInValue. */
+                switchbackBurnInUnit?: ("hours" | "days") | undefined;
+                /** For switchback experiments, the burn-out duration discarded at the end of each period. Used with switchbackBurnOutUnit. */
+                switchbackBurnOutValue?: number | undefined;
+                /** For switchback experiments, the unit for switchbackBurnOutValue. */
+                switchbackBurnOutUnit?: ("hours" | "days") | undefined;
                 /** For cluster experiments, the nested sub-unit identifier type analyzed within each cluster (e.g. user_id). */
                 clusterSubUnitIdentifier?: string | undefined;
                 experimentId: string;
@@ -5199,6 +5223,18 @@ Triggered when an experiment is updated
                 isClusterExperiment?: boolean | undefined;
                 /** Whether this is a switchback experiment (the assignment switches between variations on a fixed time period. */
                 isSwitchback?: boolean | undefined;
+                /** For switchback experiments, the switchback period length. Used with switchbackScheduleUnit. */
+                switchbackScheduleValue?: number | undefined;
+                /** For switchback experiments, the unit for switchbackScheduleValue. */
+                switchbackScheduleUnit?: ("hours" | "days") | undefined;
+                /** For switchback experiments, the burn-in duration discarded at the start of each period. Used with switchbackBurnInUnit. */
+                switchbackBurnInValue?: number | undefined;
+                /** For switchback experiments, the unit for switchbackBurnInValue. */
+                switchbackBurnInUnit?: ("hours" | "days") | undefined;
+                /** For switchback experiments, the burn-out duration discarded at the end of each period. Used with switchbackBurnOutUnit. */
+                switchbackBurnOutValue?: number | undefined;
+                /** For switchback experiments, the unit for switchbackBurnOutValue. */
+                switchbackBurnOutUnit?: ("hours" | "days") | undefined;
                 /** For cluster experiments, the nested sub-unit identifier type analyzed within each cluster (e.g. user_id). */
                 clusterSubUnitIdentifier?: string | undefined;
                 experimentId: string;
@@ -5533,6 +5569,18 @@ Triggered when an experiment is deleted
                 isClusterExperiment?: boolean | undefined;
                 /** Whether this is a switchback experiment (the assignment switches between variations on a fixed time period. */
                 isSwitchback?: boolean | undefined;
+                /** For switchback experiments, the switchback period length. Used with switchbackScheduleUnit. */
+                switchbackScheduleValue?: number | undefined;
+                /** For switchback experiments, the unit for switchbackScheduleValue. */
+                switchbackScheduleUnit?: ("hours" | "days") | undefined;
+                /** For switchback experiments, the burn-in duration discarded at the start of each period. Used with switchbackBurnInUnit. */
+                switchbackBurnInValue?: number | undefined;
+                /** For switchback experiments, the unit for switchbackBurnInValue. */
+                switchbackBurnInUnit?: ("hours" | "days") | undefined;
+                /** For switchback experiments, the burn-out duration discarded at the end of each period. Used with switchbackBurnOutUnit. */
+                switchbackBurnOutValue?: number | undefined;
+                /** For switchback experiments, the unit for switchbackBurnOutValue. */
+                switchbackBurnOutUnit?: ("hours" | "days") | undefined;
                 /** For cluster experiments, the nested sub-unit identifier type analyzed within each cluster (e.g. user_id). */
                 clusterSubUnitIdentifier?: string | undefined;
                 experimentId: string;
