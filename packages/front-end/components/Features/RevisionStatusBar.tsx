@@ -48,7 +48,7 @@ import useApi from "@/hooks/useApi";
 import { Popover } from "@/ui/Popover";
 import BottomSheet from "@/ui/BottomSheet";
 import useMediaQuery from "@/hooks/useMediaQuery";
-import { PHONE_QUERY } from "@/components/Layout/constants";
+import { SMALL_PHONE_QUERY } from "@/components/Layout/constants";
 import type { ReviewRequestView } from "@/components/Notifications/types";
 import {
   reviewApiPath,
@@ -141,7 +141,7 @@ export default function RevisionStatusBar({
   const view = reviewData?.review;
   const noReview = !!view && !view.publish.requiresReview;
   const [publishOpen, setPublishOpen] = useState(false);
-  const phone = useMediaQuery(PHONE_QUERY);
+  const phone = useMediaQuery(SMALL_PHONE_QUERY);
   const publishTrigger = (
     <Button icon={<PiCaretDown />} iconPosition="right">
       Publish
