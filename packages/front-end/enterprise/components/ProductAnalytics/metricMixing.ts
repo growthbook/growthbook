@@ -12,7 +12,7 @@ import type {
 } from "shared/validators";
 import {
   getChosenUnits,
-  getExperimentExposurePopulationViolations,
+  getExplorationPopulationViolations,
   getMetricIdentifierTypes,
   getPopulationIncompatibility,
   getPopulationIneligibility,
@@ -24,7 +24,8 @@ import {
 } from "shared/enterprise";
 import type { PopulationRuleFactTable } from "shared/populations";
 import {
-  getExperimentExposureQueryId,
+  type ExperimentAssignment,
+  findExperimentExposureQuery,
   getExposureQueryIdentifierTypes,
   isProjectListValidForProject,
 } from "shared/util";
@@ -235,8 +236,6 @@ export function getExperimentPopulationIdentifierTypes(
   ];
 }
 
-type ExperimentAssignment = Parameters<typeof getExperimentExposureQueryId>[0];
-
 /**
  * The identifier types one experiment's population can be counted by: those
  * of its assignment query. Empty when the query is no longer on the Data
@@ -246,10 +245,7 @@ export function getExperimentIdentifierTypes(
   experiment: ExperimentAssignment,
   datasource: Pick<DataSourceInterfaceWithParams, "settings"> | null,
 ): string[] {
-  const exposureQueryId = getExperimentExposureQueryId(experiment);
-  const query = (datasource?.settings?.queries?.exposure ?? []).find(
-    (q) => q.id === exposureQueryId,
-  );
+  const query = findExperimentExposureQuery(datasource, experiment);
   return query ? getExposureQueryIdentifierTypes(query) : [];
 }
 
@@ -302,12 +298,14 @@ export function getMetricChartExperimentPopulationViolations({
   unit,
   values,
   dimensions,
+  datasource,
   getFactMetricById,
   factTables,
 }: {
   unit: string;
   values: MetricDataset["values"];
   dimensions: ProductAnalyticsDimension[];
+  datasource: string;
   getFactMetricById: (id: string) => FactMetricInterface | null;
   factTables: PopulationRuleFactTable[];
 }): string[] {
@@ -318,11 +316,12 @@ export function getMetricChartExperimentPopulationViolations({
     const metric = getFactMetricById(value.metricId);
     if (metric) metricMap.set(metric.id, metric);
   }
-  return getExperimentExposurePopulationViolations({
-    unit,
+  return getExplorationPopulationViolations({
+    population: { unit, source: { type: "experimentExposure" } },
     // Metrics that haven't loaded yet aren't known to be missing.
     values: chosenValues.filter((value) => metricMap.has(value.metricId)),
     dimensions,
+    datasource,
     metricMap,
     factTableMap: new Map(factTables.map((table) => [table.id, table])),
   });

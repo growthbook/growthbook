@@ -97,6 +97,16 @@ export type ResolvedExperimentExposurePopulation =
 export type ResolvedExplorationPopulation =
   | ResolvedFactTablePopulation
   | ResolvedExperimentExposurePopulation;
+export function isFactTablePopulation(
+  population: ResolvedExplorationPopulation | null,
+): population is ResolvedFactTablePopulation {
+  return population !== null && population.source.type === "factTable";
+}
+export function isExperimentExposurePopulation(
+  population: ResolvedExplorationPopulation | null,
+): population is ResolvedExperimentExposurePopulation {
+  return population !== null && population.source.type === "experimentExposure";
+}
 
 export const showAsValidator = z.enum([
   "total",

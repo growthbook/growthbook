@@ -13,7 +13,7 @@ import {
   POPULATION_MEMBER_COLUMNS,
 } from "shared/enterprise";
 import {
-  getExperimentExposureQueryId,
+  findExperimentExposureQuery,
   getExposureQueryExperimentIdColumn,
   getExposureQueryIdentifierColumn,
   getExposureQueryIdentifierTypes,
@@ -105,10 +105,7 @@ export async function resolveExperimentExposurePopulation(
     );
   }
 
-  const exposureQueryId = getExperimentExposureQueryId(experiment);
-  const exposureQuery = datasource.settings?.queries?.exposure?.find(
-    (q) => q.id === exposureQueryId,
-  );
+  const exposureQuery = findExperimentExposureQuery(datasource, experiment);
   if (!exposureQuery) {
     throw new BadRequestError(
       "The experiment's assignment query was not found on the Data Source.",

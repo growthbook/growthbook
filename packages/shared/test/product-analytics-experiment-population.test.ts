@@ -1,5 +1,5 @@
 import {
-  getExperimentExposurePopulationViolations,
+  getExplorationPopulationViolations,
   POPULATION_EXPOSURES_CTE,
   POPULATION_MEMBER_COLUMNS,
   transformProductAnalyticsRowsToResult,
@@ -203,14 +203,19 @@ describe("metric explorations with an experiment exposure population", () => {
   });
 
   describe("request checks", () => {
+    const exposurePopulation = (unit: string) => ({
+      unit,
+      source: { type: "experimentExposure" as const },
+    });
     const check = (
       metrics: FactMetricInterface[],
       overrides: Partial<
-        Parameters<typeof getExperimentExposurePopulationViolations>[0]
+        Parameters<typeof getExplorationPopulationViolations>[0]
       > = {},
     ) =>
-      getExperimentExposurePopulationViolations({
-        unit: "user_id",
+      getExplorationPopulationViolations({
+        population: exposurePopulation("user_id"),
+        datasource: "ds",
         values: explore({ metrics }).dataset.values,
         dimensions: DAILY,
         metricMap: new Map(ALL_METRICS.map((m) => [m.id, m])),
@@ -233,7 +238,7 @@ describe("metric explorations with an experiment exposure population", () => {
     it("rejects an identifier type the metric's Fact Table doesn't have", () => {
       expect(
         check([purchasers], {
-          unit: "team_id",
+          population: exposurePopulation("team_id"),
           values: explore({ metrics: [purchasers], unit: "team_id" }).dataset
             .values,
         }),

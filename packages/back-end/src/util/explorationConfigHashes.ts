@@ -1,5 +1,8 @@
 import md5 from "md5";
-import type { ExplorationConfig, PopulationInterface } from "shared/validators";
+import type {
+  ExplorationConfig,
+  ResolvedExplorationPopulation,
+} from "shared/validators";
 import { omitRenderOnlyFields } from "shared/validators";
 import {
   calculateProductAnalyticsDateRange,
@@ -8,14 +11,8 @@ import {
 } from "shared/enterprise";
 import { journeyFamilyIdentity } from "shared/journeys";
 
-/** What a metric dataset's `population` is keyed on in the results cache. */
-export type ExplorationPopulationCacheSource =
-  | Pick<PopulationInterface, "steps">
-  | { cacheKey: object };
-
 /**
- * `populationSource` is the saved Population behind a metric dataset's
- * `population`, or the resolved cache key of an ad-hoc one. Required when the
+ * `population` is a metric dataset's `population`, resolved. Required when the
  * config has a population: the cache is keyed on its definition, so edits to it
  * invalidate cached results and Populations with the same definition share
  * them. `metricDefinitions` maps each saved metric id to its
@@ -23,7 +20,7 @@ export type ExplorationPopulationCacheSource =
  */
 export function getExplorationConfigHashes(
   config: ExplorationConfig,
-  populationSource: ExplorationPopulationCacheSource | null = null,
+  population: ResolvedExplorationPopulation | null = null,
   metricDefinitions: Map<string, object> | null = null,
 ) {
   const dataset = config.dataset;
@@ -31,13 +28,10 @@ export function getExplorationConfigHashes(
 
   let populationKey: object | null = null;
   if (dataset.type === "metric" && dataset.population) {
-    if (!populationSource) {
+    if (!population) {
       throw new Error("The exploration's population is required");
     }
-    populationKey =
-      "cacheKey" in populationSource
-        ? { ...populationSource.cacheKey, unit: dataset.population.unit }
-        : getPopulationCacheKey(populationSource, dataset.population.unit);
+    populationKey = getPopulationCacheKey(population);
   }
 
   const dateRange = calculateProductAnalyticsDateRange(config.dateRange);

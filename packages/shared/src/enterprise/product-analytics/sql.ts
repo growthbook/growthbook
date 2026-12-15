@@ -42,10 +42,11 @@ import {
   ProductAnalyticsResultRow,
   FunnelDataset,
   PopulationDataset,
-  ResolvedExperimentExposurePopulation,
   ResolvedExplorationPopulation,
   ResolvedFactTablePopulation,
   dateGranularity,
+  isExperimentExposurePopulation,
+  isFactTablePopulation,
 } from "../../validators/product-analytics";
 import {
   getRowFilterSQL,
@@ -196,17 +197,6 @@ export const POPULATION_MEMBER_COLUMNS = {
 // starts with its own WITH clause is nested no deeper than it is there.
 export const POPULATION_EXPOSURES_CTE = "_population_exposures";
 const POPULATION_MEMBERS_CTE = "_population_members";
-
-function isExperimentExposurePopulation(
-  population: ResolvedExplorationPopulation | null,
-): population is ResolvedExperimentExposurePopulation {
-  return population !== null && "membersSql" in population;
-}
-function isFactTablePopulation(
-  population: ResolvedExplorationPopulation | null,
-): population is ResolvedFactTablePopulation {
-  return population !== null && !("membersSql" in population);
-}
 
 function getSeriesAliases(index: number) {
   return {

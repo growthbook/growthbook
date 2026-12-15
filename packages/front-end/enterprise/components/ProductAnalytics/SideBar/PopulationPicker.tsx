@@ -227,6 +227,7 @@ export default function PopulationPicker({
         unit: population.unit,
         values,
         dimensions: draftExploreState.dimensions,
+        datasource: draftExploreState.datasource,
         getFactMetricById,
         factTables,
       });
