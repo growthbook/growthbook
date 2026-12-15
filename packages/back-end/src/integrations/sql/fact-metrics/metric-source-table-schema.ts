@@ -31,7 +31,6 @@ export function getMetricSourceTableSchema(
   baseIdType: string,
   factTableId: string,
   metrics: FactMetricInterface[],
-  useSwitchbackPeriods = false,
 ): Map<string, string> {
   const schema = new Map<string, string>();
 
@@ -115,10 +114,6 @@ export function getMetricSourceTableSchema(
   schema.set("refresh_timestamp", dialect.getDataType("timestamp"));
   schema.set("max_timestamp", dialect.getDataType("timestamp"));
   schema.set("metric_date", dialect.getDataType("date"));
-
-  if (useSwitchbackPeriods) {
-    schema.set("period_index", dialect.getDataType("integer"));
-  }
 
   return schema;
 }

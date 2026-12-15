@@ -34,24 +34,6 @@ export function rawWatermark(date: Date | null, value: unknown): string | null {
   return value;
 }
 
-// The bound `afterWatermark` starts from. `beforeWatermark` is its complement,
-// so a forward scan and a backfill scan cannot both keep the same row.
-function watermarkLowerBound(
-  dialect: Pick<SqlDialect, "castToTimestamp" | "exactTimestampLiteral">,
-  watermark: Date,
-  raw?: string | null,
-): { exact: string } | { nextMs: string } {
-  if (raw && RAW_WATERMARK.test(raw)) {
-    const quoted = `'${raw}'`;
-    const literal = dialect.exactTimestampLiteral
-      ? dialect.exactTimestampLiteral(quoted)
-      : dialect.castToTimestamp(quoted);
-    return { exact: literal };
-  }
-  const nextMillisecond = new Date(watermark.getTime() + 1);
-  return { nextMs: toTimestampWithMs(nextMillisecond) };
-}
-
 // Predicate selecting rows strictly after a persisted watermark.
 //
 // With the exact `raw` value this is a plain `>` against that value, written
@@ -69,21 +51,13 @@ export function afterWatermark(
   watermark: Date,
   raw?: string | null,
 ): string {
-  const bound = watermarkLowerBound(dialect, watermark, raw);
-  return "exact" in bound
-    ? `${column} > ${bound.exact}`
-    : `${column} >= ${bound.nextMs}`;
-}
-
-// Rows the forward scan has already passed and will not read again.
-export function beforeWatermark(
-  dialect: Pick<SqlDialect, "castToTimestamp" | "exactTimestampLiteral">,
-  column: string,
-  watermark: Date,
-  raw?: string | null,
-): string {
-  const bound = watermarkLowerBound(dialect, watermark, raw);
-  return "exact" in bound
-    ? `${column} <= ${bound.exact}`
-    : `${column} < ${bound.nextMs}`;
+  if (raw && RAW_WATERMARK.test(raw)) {
+    const quoted = `'${raw}'`;
+    const literal = dialect.exactTimestampLiteral
+      ? dialect.exactTimestampLiteral(quoted)
+      : dialect.castToTimestamp(quoted);
+    return `${column} > ${literal}`;
+  }
+  const nextMillisecond = new Date(watermark.getTime() + 1);
+  return `${column} >= ${toTimestampWithMs(nextMillisecond)}`;
 }

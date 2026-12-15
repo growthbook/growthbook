@@ -186,10 +186,7 @@ import { getClusterRollupCTE } from "back-end/src/integrations/sql/ctes/cluster-
 import { getDimensionCol } from "back-end/src/integrations/sql/columns/dimension-col";
 import { getDimensionInStatement } from "back-end/src/integrations/sql/fact-metrics/dimension-in-statement";
 import { getDimensionSlicesQuery as getDimensionSlicesQueryFromSql } from "back-end/src/integrations/sql/queries/dimension-slices-query";
-import {
-  broadcastDimensionToGlobalFirstExposure,
-  getDimensionValuePerUnit,
-} from "back-end/src/integrations/sql/fact-metrics/dimension-value-per-unit";
+import { getDimensionValuePerUnit } from "back-end/src/integrations/sql/fact-metrics/dimension-value-per-unit";
 import { getUnitDimensionChain } from "back-end/src/integrations/sql/fact-metrics/timed-unit-dimension-value";
 import { getDropMetricSourceCovariateTableQuery } from "back-end/src/integrations/sql/queries/drop-metric-source-covariate-table-query";
 import { getCreateAggregatedFactTableQuery } from "back-end/src/integrations/sql/queries/create-aggregated-fact-table-query";
@@ -202,16 +199,14 @@ import { encodeMetricIdForColumnName } from "back-end/src/integrations/sql/fact-
 import { getExperimentAggregateUnitsQuery as getExperimentAggregateUnitsQueryFromSql } from "back-end/src/integrations/sql/queries/experiment-aggregate-units-query";
 import { getExperimentClusterHealthQuery as getExperimentClusterHealthQueryFromSql } from "back-end/src/integrations/sql/queries/experiment-cluster-health-query";
 import {
-  getConsistentClusterJoin,
+  getConsistentClusterCondition,
   getSingleClusterPerUnitCondition,
   MULTIPLE_CLUSTER_SENTINEL,
 } from "back-end/src/integrations/sql/clauses/cluster-assignment-filter";
-import { getSwitchbackPeriodClauses } from "back-end/src/integrations/sql/clauses/switchback-period";
 import { getContextualBanditSrmQuery as getContextualBanditSrmQueryFromSql } from "back-end/src/integrations/sql/queries/contextual-bandit-srm-query";
 import { getInterleavingMetricQuery as getInterleavingMetricQueryFromSql } from "back-end/src/integrations/sql/queries/interleaving-metric-query";
 import { getExperimentEndDate } from "back-end/src/integrations/sql/dates/experiment-end-date";
 import { getExperimentFactMetricStatisticsCTE } from "back-end/src/integrations/sql/ctes/experiment-fact-metric-statistics-cte";
-import { getSwitchbackStatisticsFactMetricCTE } from "back-end/src/integrations/sql/ctes/switchback-statistics-fact-metric-cte";
 import { getExperimentFactMetricsQuery as getExperimentFactMetricsQueryFromSql } from "back-end/src/integrations/sql/queries/experiment-fact-metrics-query";
 import { getSnapshotMetricQuery as buildSnapshotMetricQuerySql } from "back-end/src/integrations/sql/queries/snapshot-metric-query";
 import { getExperimentResultsQuery } from "back-end/src/integrations/sql/queries/experiment-results-query";
@@ -241,10 +236,7 @@ import { getQuantileBoundsFromQueryResponse } from "back-end/src/integrations/sq
 import { getSampleUnitsCTE } from "back-end/src/integrations/sql/ctes/sample-units-cte";
 import { getSegmentCTE } from "back-end/src/integrations/sql/ctes/segment-cte";
 import { toTimestampWithMs } from "back-end/src/integrations/sql/primitives/to-timestamp-with-ms";
-import {
-  afterWatermark,
-  beforeWatermark,
-} from "back-end/src/integrations/sql/primitives/watermark";
+import { afterWatermark } from "back-end/src/integrations/sql/primitives/watermark";
 import { getUserExperimentExposuresQuery as getUserExperimentExposuresQueryFromSql } from "back-end/src/integrations/sql/queries/user-experiment-exposures-query";
 export { MAX_ROWS_UNIT_AGGREGATE_QUERY } from "back-end/src/services/experimentQueries/constants";
 export { MAX_ROWS_PAST_EXPERIMENTS_QUERY } from "back-end/src/integrations/sql/queries/past-experiment-query";
@@ -2039,8 +2031,6 @@ export default abstract class SqlIntegration
       effectiveBaseIdType,
     } = this.parseExperimentParams(params);
 
-    const useSwitchbackPeriods = !!params.settings.switchbackSettings;
-
     return format(
       `
     CREATE TABLE ${params.unitsTableFullName}
@@ -2049,11 +2039,6 @@ export default abstract class SqlIntegration
       ${
         clusterIdColumn
           ? `, ${clusterIdColumn} ${this.getSqlDialect().getDataType("string")}`
-          : ""
-      }
-      ${
-        useSwitchbackPeriods
-          ? `, period_index ${this.getSqlDialect().getDataType("integer")}`
           : ""
       }
       , variation ${this.getSqlDialect().getDataType("string")}
@@ -2088,18 +2073,6 @@ export default abstract class SqlIntegration
       clusterIdColumn,
       effectiveBaseIdType,
     } = this.parseExperimentParams(params);
-
-    const switchbackSettings = settings.switchbackSettings;
-    const useSwitchbackPeriods = !!switchbackSettings;
-    const switchbackPeriodIndexExpr = switchbackSettings
-      ? getSwitchbackPeriodClauses(this.getSqlDialect(), {
-          analysisStartDate: settings.startDate,
-          scheduleAnchorDate: switchbackSettings.periodAnchorDate,
-          periodHours: switchbackSettings.periodHours,
-          burnInHours: switchbackSettings.burnInHours,
-          burnOutHours: switchbackSettings.burnOutHours,
-        }).periodIndexExpr
-      : null;
 
     // A segment keyed on the cluster column joins through the exposure rows
     // directly, so it needs no identity join table.
@@ -2164,7 +2137,6 @@ export default abstract class SqlIntegration
           SELECT 
             ${baseIdType}
             ${clusterIdColumn ? `, ${clusterIdColumn}` : ""}
-            ${useSwitchbackPeriods ? `, period_index` : ""}
             , variation
             , first_exposure_timestamp AS timestamp
             , max_timestamp
@@ -2221,15 +2193,6 @@ export default abstract class SqlIntegration
                   )} AS ${clusterIdColumn}`
                 : ""
             }
-            ${
-              switchbackPeriodIndexExpr
-                ? `, CAST(${switchbackPeriodIndexExpr(
-                    this.getSqlDialect().castUserDateCol(newExpTimestampCol),
-                  )} AS ${this.getSqlDialect().getDataType(
-                    "integer",
-                  )}) AS period_index`
-                : ""
-            }
             , ${this.getSqlDialect().castToString(newExpVariationCol)} AS variation
             , ${newExpTimestampCol} AS timestamp
             ${activationMetric ? `, NULL AS activation_timestamp` : ""}
@@ -2257,7 +2220,6 @@ export default abstract class SqlIntegration
             SELECT
               e.${baseIdType}
               ${clusterIdColumn ? `, e.${clusterIdColumn}` : ""}
-              ${useSwitchbackPeriods ? `, e.period_index` : ""}
               , e.variation
               , e.timestamp
               , MAX(e.timestamp) OVER () AS max_timestamp
@@ -2272,38 +2234,18 @@ export default abstract class SqlIntegration
             }
           )
         )
-        ${
-          clusterIdColumn && useSwitchbackPeriods
-            ? `, __switchbackUnitCluster AS (
-          -- One cluster per user across the phase, before rows are split into periods.
-          SELECT
-            e.${baseIdType} AS ${baseIdType}
-            , ${this.getSqlDialect().ifElse(
-              `COUNT(DISTINCT e.${clusterIdColumn}) > 1`,
-              `'${MULTIPLE_CLUSTER_SENTINEL}'`,
-              `MAX(e.${clusterIdColumn})`,
-            )} AS ${clusterIdColumn}
-          FROM __jointExposures e
-          GROUP BY
-            e.${baseIdType}
-        )`
-            : ""
-        }
         , __experimentUnits AS (
           SELECT
             e.${baseIdType} AS ${baseIdType}
             ${
               clusterIdColumn
-                ? useSwitchbackPeriods
-                  ? `, MAX(uc.${clusterIdColumn}) AS ${clusterIdColumn}`
-                  : `, ${this.getSqlDialect().ifElse(
-                      `COUNT(DISTINCT e.${clusterIdColumn}) > 1`,
-                      `'${MULTIPLE_CLUSTER_SENTINEL}'`,
-                      `MAX(e.${clusterIdColumn})`,
-                    )} AS ${clusterIdColumn}`
+                ? `, ${this.getSqlDialect().ifElse(
+                    `COUNT(DISTINCT e.${clusterIdColumn}) > 1`,
+                    `'${MULTIPLE_CLUSTER_SENTINEL}'`,
+                    `MAX(e.${clusterIdColumn})`,
+                  )} AS ${clusterIdColumn}`
                 : ""
             }
-            ${useSwitchbackPeriods ? `, e.period_index AS period_index` : ""}
             , ${this.getSqlDialect().ifElse(
               "COUNT(DISTINCT e.variation) > 1",
               "'__multiple__'",
@@ -2317,36 +2259,17 @@ export default abstract class SqlIntegration
               , ${getDimensionValuePerUnit(this.getSqlDialect(), d, "dim_exp_")} AS dim_exp_${d.id}`,
               )
               .join("\n")}
-          FROM __jointExposures e${
-            clusterIdColumn && useSwitchbackPeriods
-              ? `\n          JOIN __switchbackUnitCluster uc ON (uc.${baseIdType} = e.${baseIdType})`
-              : ""
-          }
+          FROM __jointExposures e
           GROUP BY
-            ${
-              clusterIdColumn && useSwitchbackPeriods
-                ? `e.${baseIdType}`
-                : baseIdType
-            }${useSwitchbackPeriods ? `\n            , e.period_index` : ""}
+            ${baseIdType}
         )
         SELECT 
           ${baseIdType}
           ${clusterIdColumn ? `, ${clusterIdColumn}` : ""}
-          ${useSwitchbackPeriods ? `, period_index` : ""}
           , variation
           , first_exposure_timestamp
           ${activationMetric ? `, first_activation_timestamp` : ""}
-          ${experimentDimensions
-            .map((d) =>
-              useSwitchbackPeriods
-                ? `, ${broadcastDimensionToGlobalFirstExposure(
-                    `dim_exp_${d.id}`,
-                    baseIdType,
-                    "first_exposure_timestamp",
-                  )} AS dim_exp_${d.id}`
-                : `, dim_exp_${d.id}`,
-            )
-            .join("\n")}
+          ${experimentDimensions.map((d) => `, dim_exp_${d.id}`).join("\n")}
           , max_timestamp
         FROM __experimentUnits
       )
@@ -2572,7 +2495,6 @@ export default abstract class SqlIntegration
       baseIdType,
       params.factTableId,
       sortedMetrics,
-      !!params.settings.switchbackSettings,
     );
 
     // Only the cache that holds the numerator side of an event-quantile
@@ -2610,14 +2532,12 @@ export default abstract class SqlIntegration
     baseIdType: string,
     factTableId: string,
     metrics: FactMetricInterface[],
-    useSwitchbackPeriods = false,
   ): string[] {
     const schema = getMetricSourceTableSchema(
       this.getSqlDialect(),
       baseIdType,
       factTableId,
       metrics,
-      useSwitchbackPeriods,
     );
     return Array.from(schema.entries()).map(
       ([columnName, dataType]) => `${columnName} ${dataType}`,
@@ -2628,14 +2548,12 @@ export default abstract class SqlIntegration
     baseIdType: string,
     factTableId: string,
     metrics: FactMetricInterface[],
-    useSwitchbackPeriods = false,
   ): string[] {
     const schema = getMetricSourceTableSchema(
       this.getSqlDialect(),
       baseIdType,
       factTableId,
       metrics,
-      useSwitchbackPeriods,
     );
     return Array.from(schema.keys());
   }
@@ -2676,18 +2594,6 @@ export default abstract class SqlIntegration
         exposureIdentifierType: exposureQuery.identifierType,
       });
 
-    const switchbackSettings = params.settings.switchbackSettings;
-    const useSwitchbackPeriods = !!switchbackSettings;
-    const switchbackClauses = switchbackSettings
-      ? getSwitchbackPeriodClauses(this.getSqlDialect(), {
-          analysisStartDate: params.settings.startDate,
-          scheduleAnchorDate: switchbackSettings.periodAnchorDate,
-          periodHours: switchbackSettings.periodHours,
-          burnInHours: switchbackSettings.burnInHours,
-          burnOutHours: switchbackSettings.burnOutHours,
-        })
-      : null;
-
     const { baseIdType, idJoinMap, idJoinSQL } = getIdentitiesCTE(
       this.getSqlDialect(),
       this.datasource.settings,
@@ -2710,10 +2616,9 @@ export default abstract class SqlIntegration
       ? `(
           SELECT
             ${baseIdType}
-            ${useSwitchbackPeriods ? `, period_index` : ""}
             , MIN(first_exposure_timestamp) AS first_exposure_timestamp
           FROM ${params.unitsSourceTableFullName}
-          GROUP BY ${baseIdType}${useSwitchbackPeriods ? `, period_index` : ""}
+          GROUP BY ${baseIdType}
         )`
       : params.unitsSourceTableFullName;
 
@@ -2749,7 +2654,6 @@ export default abstract class SqlIntegration
       baseIdType,
       params.factTableId,
       sortedMetrics,
-      useSwitchbackPeriods,
     );
 
     // Which side(s) of a metric this cache materializes. A cross-FT ratio
@@ -2771,81 +2675,6 @@ export default abstract class SqlIntegration
       source.metricEnd > params.incrementalRefreshStartTime
         ? params.incrementalRefreshStartTime
         : source.metricEnd;
-
-    // A parallel insert scans __factTable only. A switchback may also re-read
-    // events the watermark already passed, for periods first seen this run.
-    let switchbackBackfillCte = "";
-    let factSource = "__factTable";
-    let backfillWhere = "";
-    if (switchbackClauses) {
-      const metricWatermark = source.bindingLastMaxTimestamp
-        ? params.lastMaxTimestamp
-        : null;
-      const unitsWatermark = params.unitsLastMaxTimestamp ?? null;
-      if (metricWatermark && unitsWatermark) {
-        const backfillStart = new Date(
-          Math.max(
-            params.settings.startDate.getTime(),
-            unitsWatermark.getTime() - switchbackClauses.periodMs,
-          ),
-        );
-        // Once the metric watermark has reached the scan end, the forward
-        // scan is empty and the backfill has to cover through that end.
-        const backfillThroughWatermark = metricWatermark < metricEnd;
-        const backfillRangeEnd = backfillThroughWatermark
-          ? metricWatermark
-          : metricEnd;
-        if (backfillStart < backfillRangeEnd) {
-          const backfillEnd = backfillThroughWatermark
-            ? new Date(metricWatermark.getTime() + 1)
-            : metricEnd;
-          switchbackBackfillCte = `
-        , __backfillFactTable AS (${getFactMetricCTE(this.getSqlDialect(), {
-          baseIdType,
-          idJoinMap,
-          metricsWithIndices: metricData.map((m) => ({
-            metric: m.metric,
-            index: m.metricIndex,
-          })),
-          factTable: source.factTable,
-          startDate: backfillStart,
-          endDate: backfillEnd,
-          experimentId: params.settings.experimentId,
-          phase: params.settings.phase,
-          customFields: params.settings.customFields,
-          castIdToString: true,
-          addFiltersToWhere: true,
-          exclusiveEndDateFilter: backfillThroughWatermark,
-        })})
-        , __metricFacts AS (
-          SELECT
-            *
-            , 0 AS __sb_backfill
-          FROM __factTable
-          UNION ALL
-          SELECT
-            *
-            , 1 AS __sb_backfill
-          FROM __backfillFactTable
-        )`;
-          factSource = "__metricFacts";
-          backfillWhere = `WHERE m.__sb_backfill = 0 OR (
-            ${beforeWatermark(
-              this.getSqlDialect(),
-              "m.timestamp",
-              metricWatermark,
-              source.lastMaxTimestampRaw,
-            )}
-            AND ${afterWatermark(
-              this.getSqlDialect(),
-              "d.first_exposure_timestamp",
-              unitsWatermark,
-              params.unitsLastMaxTimestampRaw,
-            )}
-          )`;
-        }
-      }
-    }
 
     return format(
       `
@@ -2877,12 +2706,11 @@ export default abstract class SqlIntegration
         })})
         , __maxTimestamp AS (
           SELECT ${castToTimestamp("MAX(timestamp)")} AS max_timestamp FROM __factTable
-        )${switchbackBackfillCte}
+        )
         , __newMetricRows AS (
           SELECT
             m.${baseIdType} AS ${baseIdType}
             , m.timestamp AS timestamp
-            ${useSwitchbackPeriods ? `, d.period_index AS period_index` : ""}
             ${metricData
               .map((data) => {
                 if (isFactFunnelMetric(data.metric)) {
@@ -2938,9 +2766,6 @@ export default abstract class SqlIntegration
                         return [];
                       }
                       const col = compoundComponentColumn(data.alias, k);
-                      if (useSwitchbackPeriods) {
-                        return [`, m.${col} AS ${col}`];
-                      }
                       return [
                         `, ${addCaseWhenTimeFilter(this.getSqlDialect(), {
                           col: `m.${col}`,
@@ -2964,36 +2789,29 @@ export default abstract class SqlIntegration
                 // appears in two separate getInsertMetricSourceDataQuery
                 // calls (one per factTableId).
                 const numeratorCol = includesNumerator(data.metric)
-                  ? useSwitchbackPeriods
-                    ? `, m.${data.alias}_value AS ${data.alias}_value`
-                    : `, ${addCaseWhenTimeFilter(this.getSqlDialect(), {
-                        col: `m.${data.alias}_value`,
+                  ? `, ${addCaseWhenTimeFilter(this.getSqlDialect(), {
+                      col: `m.${data.alias}_value`,
+                      metric: data.metric,
+                      overrideConversionWindows: data.overrideConversionWindows,
+                      endDate: params.settings.endDate,
+                      metricQuantileSettings: data.quantileMetric
+                        ? data.metricQuantileSettings
+                        : undefined,
+                      metricTimestampColExpr: castToTimestamp("m.timestamp"),
+                      exposureTimestampColExpr: "d.first_exposure_timestamp",
+                    })} AS ${data.alias}_value`
+                  : "";
+                const denominatorCol =
+                  data.ratioMetric && includesDenominator(data.metric)
+                    ? `, ${addCaseWhenTimeFilter(this.getSqlDialect(), {
+                        col: `m.${data.alias}_denominator`,
                         metric: data.metric,
                         overrideConversionWindows:
                           data.overrideConversionWindows,
                         endDate: params.settings.endDate,
-                        metricQuantileSettings: data.quantileMetric
-                          ? data.metricQuantileSettings
-                          : undefined,
                         metricTimestampColExpr: castToTimestamp("m.timestamp"),
                         exposureTimestampColExpr: "d.first_exposure_timestamp",
-                      })} AS ${data.alias}_value`
-                  : "";
-                const denominatorCol =
-                  data.ratioMetric && includesDenominator(data.metric)
-                    ? useSwitchbackPeriods
-                      ? `, m.${data.alias}_denominator AS ${data.alias}_denominator`
-                      : `, ${addCaseWhenTimeFilter(this.getSqlDialect(), {
-                          col: `m.${data.alias}_denominator`,
-                          metric: data.metric,
-                          overrideConversionWindows:
-                            data.overrideConversionWindows,
-                          endDate: params.settings.endDate,
-                          metricTimestampColExpr:
-                            castToTimestamp("m.timestamp"),
-                          exposureTimestampColExpr:
-                            "d.first_exposure_timestamp",
-                        })} AS ${data.alias}_denominator`
+                      })} AS ${data.alias}_denominator`
                     : "";
                 // n_events lives with the numerator side: it counts events
                 // contributing to the KLL sketch in _value. Only emit it when
@@ -3020,21 +2838,13 @@ export default abstract class SqlIntegration
                 return `${numeratorCol}${denominatorCol}${nEventsCol}`;
               })
               .join("\n")}
-          FROM ${factSource} m
+          FROM __factTable m
           INNER JOIN ${unitsJoinSource} d
-            ON (d.${baseIdType} = m.${baseIdType}${
-              switchbackClauses
-                ? ` AND d.period_index = ${switchbackClauses.periodIndexExpr(
-                    "m.timestamp",
-                  )} AND ${switchbackClauses.activeWindowClause("m.timestamp")}`
-                : ""
-            })
-          ${backfillWhere}
+            ON (d.${baseIdType} = m.${baseIdType})
         )
         , __newDailyValues AS (
           SELECT
             ${baseIdType}
-            ${useSwitchbackPeriods ? `, period_index` : ""}
             , ${this.getSqlDialect().castToDate("timestamp")} AS metric_date
             ${metricData
               .map((m) => {
@@ -3101,7 +2911,7 @@ export default abstract class SqlIntegration
               .join("\n")}
           FROM __newMetricRows
           GROUP BY
-            ${baseIdType}${useSwitchbackPeriods ? `\n            , period_index` : ""}
+            ${baseIdType}
             , ${this.getSqlDialect().castToDate("timestamp")}
         )
        SELECT
@@ -3151,7 +2961,6 @@ export default abstract class SqlIntegration
           , ${this.getSqlDialect().getCurrentTimestamp()} AS refresh_timestamp
           , mt.max_timestamp AS max_timestamp
           , dv.metric_date AS metric_date
-          ${useSwitchbackPeriods ? `, dv.period_index AS period_index` : ""}
         FROM __newDailyValues dv
         CROSS JOIN __maxTimestamp mt
 )
@@ -3208,23 +3017,6 @@ export default abstract class SqlIntegration
     const unitsClusterColumn = clusterSubUnit
       ? exposureQuery.identifierType
       : null;
-
-    // Switchback keeps one (unit, period) cell per observation. The cache and
-    // units table both carry period_index.
-    const switchbackSettings = params.settings.switchbackSettings;
-    const useSwitchbackPeriods = !!switchbackSettings;
-    const clusterConsistencyPartitionColumns = useSwitchbackPeriods
-      ? ["period_index"]
-      : [];
-    // Sub-unit cluster switchbacks cluster the sandwich covariance on the
-    // region; user and cluster-level switchbacks cluster on baseIdType (handled
-    // inside the CTE via scoreKey).
-    const switchbackScoreClusterColumn = useSwitchbackPeriods
-      ? clusterIdColumn
-      : null;
-
-    const includeClusterSubCount =
-      isClusterLevelQuery && useSwitchbackPeriods && !!clusterSubUnit;
 
     // Multi-FT funnels flatten all sources into one table, so column refs
     // must use the bare `m` alias instead of per-source `m{i}`.
@@ -3295,7 +3087,6 @@ export default abstract class SqlIntegration
         `e.first_exposure_timestamp <= ${this.getSqlDialect().toTimestamp(unitsEndDate)}`,
       );
     }
-    let unitsClusterConsistencyJoin = "";
     if (unitsClusterColumn) {
       // Drop sub-units that map to more than one cluster (marked '__multiple__'
       // at units build).
@@ -3305,12 +3096,14 @@ export default abstract class SqlIntegration
           tableAlias: "e",
         }),
       );
-      unitsClusterConsistencyJoin = getConsistentClusterJoin({
-        sourceTable: params.unitsSourceTableFullName,
-        clusterIdColumn: unitsClusterColumn,
-        tableAlias: "e",
-        partitionColumns: clusterConsistencyPartitionColumns,
-      });
+      // Drop clusters whose members disagree on variation.
+      unitsWhereConditions.push(
+        getConsistentClusterCondition({
+          sourceTable: params.unitsSourceTableFullName,
+          clusterIdColumn: unitsClusterColumn,
+          tableAlias: "e",
+        }),
+      );
     }
     const unitsWhere = unitsWhereConditions.length
       ? `WHERE ${unitsWhereConditions.join(" AND ")}`
@@ -3522,11 +3315,9 @@ export default abstract class SqlIntegration
       cteName: "__experimentUnitsTimed",
       stepPrefix: "__experimentUnitsTimed",
       rowIdType: unitsIdType,
-      switchback: useSwitchbackPeriods,
       carriedColumns: [
         unitsIdType,
         ...(unitsClusterColumn ? [unitsClusterColumn] : []),
-        ...(useSwitchbackPeriods ? ["period_index"] : []),
         "variation",
         "first_exposure_timestamp",
         ...nonUnitDimensionCols.map((c) => c.alias),
@@ -3547,17 +3338,11 @@ export default abstract class SqlIntegration
       ? `, __experimentUnitsCluster AS (
         SELECT
           u.${baseIdType} AS ${baseIdType}
-          ${useSwitchbackPeriods ? `, u.period_index AS period_index` : ""}
           , ${this.getSqlDialect().ifElse(
             "COUNT(DISTINCT u.variation) > 1",
             "'__multiple__'",
             "MAX(u.variation)",
           )} AS variation
-          ${
-            includeClusterSubCount
-              ? `, COUNT(DISTINCT u.${unitsIdType}) AS sub_count`
-              : ""
-          }
           , MIN(u.first_exposure_timestamp) AS first_exposure_timestamp
           ${collapsedDimensionCols
             .map(
@@ -3571,7 +3356,7 @@ export default abstract class SqlIntegration
             .join("")}
         FROM ${subUnitTimedChain.cteName} u
         GROUP BY
-          u.${baseIdType}${useSwitchbackPeriods ? `\n          , u.period_index` : ""}
+          u.${baseIdType}
       )`
       : "";
     const clusterDimensionChain = getUnitDimensionChain(this.getSqlDialect(), {
@@ -3583,13 +3368,10 @@ export default abstract class SqlIntegration
       rowIdType: baseIdType,
       carriedColumns: [
         baseIdType,
-        ...(useSwitchbackPeriods ? ["period_index"] : []),
-        ...(includeClusterSubCount ? ["sub_count"] : []),
         "variation",
         "first_exposure_timestamp",
         ...collapsedDimensionCols.map((c) => c.alias),
       ],
-      switchback: useSwitchbackPeriods,
     });
     const resolvedUnitsCteName = isClusterLevelQuery
       ? clusterDimensionChain.cteName
@@ -3701,27 +3483,23 @@ export default abstract class SqlIntegration
           ? `SELECT
             e.${unitsIdType} AS ${unitsIdType}
             ${unitsClusterColumn ? `, MAX(e.${unitsClusterColumn}) AS ${unitsClusterColumn}` : ""}
-            ${useSwitchbackPeriods ? `, e.period_index AS period_index` : ""}
             , MIN(e.variation) AS variation
             , MIN(e.first_exposure_timestamp) AS first_exposure_timestamp
             ${unitDimensionCols.map((d) => `, ${d.value} AS ${d.alias}`).join("")}
             ${nonUnitDimensionCols.map((d) => `, MIN(${d.value}) AS ${d.alias}`).join("")}
           FROM ${params.unitsSourceTableFullName} e
-          ${unitsClusterConsistencyJoin}
           ${unitDimensionJoinsSQL}
           ${unitsWhere}
           GROUP BY
-            e.${unitsIdType}${useSwitchbackPeriods ? `\n            , e.period_index` : ""}
+            e.${unitsIdType}
       `
           : `SELECT
           e.${unitsIdType} AS ${unitsIdType}
           ${unitsClusterColumn ? `, e.${unitsClusterColumn} AS ${unitsClusterColumn}` : ""}
-          ${useSwitchbackPeriods ? `, e.period_index AS period_index` : ""}
           , e.variation AS variation
           , e.first_exposure_timestamp AS first_exposure_timestamp
           ${nonUnitDimensionCols.map((d) => `, ${d.value} AS ${d.alias}`).join("")}
         FROM ${params.unitsSourceTableFullName} e
-        ${unitsClusterConsistencyJoin}
         ${unitsWhere}`
       })
       ${subUnitTimedChain.sql}
@@ -3742,11 +3520,10 @@ export default abstract class SqlIntegration
           (_, i) => `, __metricDataAggregated${sourceSuffix(i)} AS (
         SELECT
           ${baseIdType}
-          ${useSwitchbackPeriods ? `, period_index` : ""}
           ${aggregateColumnsForSource(i)}
         FROM __metricSourceData${sourceSuffix(i)} umj
         GROUP BY
-          ${baseIdType}${useSwitchbackPeriods ? `\n          , period_index` : ""}
+          ${baseIdType}
       )`,
         )
         .join("\n")}
@@ -4063,33 +3840,19 @@ export default abstract class SqlIntegration
                 isSource0
                   ? `${analysisDimensionCols.map((d) => `, u.${d.alias} AS ${d.alias}`).join("")}
               , u.variation${
-                useSwitchbackPeriods
-                  ? `\n              , u.period_index AS period_index`
-                  : ""
-              }${
-                // Carry the cluster id on source 0 so the cluster rollup (or the
-                // switchback sandwich) can key on it.
+                // Carry the cluster id on source 0 so the cluster rollup can
+                // sum each sub-unit's capped value up to its cluster.
                 clusterIdColumn
                   ? `\n              , u.${clusterIdColumn} AS ${clusterIdColumn}`
                   : ""
-              }${
-                includeClusterSubCount
-                  ? `\n              , u.sub_count AS sub_count`
-                  : ""
               }`
-                  : useSwitchbackPeriods
-                    ? `\n              , u.period_index AS period_index`
-                    : ""
+                  : ""
               }
               ${exposureCol}
               ${metricColumns}
               ${covariateColumns}
             FROM ${unitsCteName} u
-            LEFT JOIN ${aggregatedTable} ${localAlias} ON u.${baseIdType} = ${localAlias}.${baseIdType}${
-              useSwitchbackPeriods
-                ? ` AND u.period_index = ${localAlias}.period_index`
-                : ""
-            }
+            LEFT JOIN ${aggregatedTable} ${localAlias} ON u.${baseIdType} = ${localAlias}.${baseIdType}
             ${covariateJoin}
             ${eventQuantileJoin}
         )`;
@@ -4240,9 +4003,8 @@ export default abstract class SqlIntegration
       ${
         // Cluster experiment (sub-unit metrics): cap each sub-unit's value and
         // sum up to one row per cluster. The statistics CTE then reads the
-        // already-capped, already-rolled-up values directly. Switchbacks skip
-        // the rollup — the sandwich covariance clusters on the region itself.
-        clusterIdColumn && !useSwitchbackPeriods
+        // already-capped, already-rolled-up values directly.
+        clusterIdColumn
           ? `, __clusterRollup AS (${getClusterRollupCTE({
               dimensionCols: analysisDimensionCols,
               metricData,
@@ -4258,34 +4020,7 @@ export default abstract class SqlIntegration
             })})`
           : ""
       }
-      ${
-        useSwitchbackPeriods
-          ? `${sources
-              .map(
-                (s) =>
-                  `, __userMetricAgg${sourceSuffix(
-                    s.index,
-                  )} AS (SELECT * FROM __joinedData${sourceSuffix(s.index)})`,
-              )
-              .join("\n")}
-          ${getSwitchbackStatisticsFactMetricCTE(this.getSqlDialect(), {
-            baseIdType,
-            metricData,
-            dimensionCols: analysisDimensionCols,
-            factTablesWithIndices: sources.map((s) => ({
-              factTable: s.factTable,
-              index: s.index,
-            })),
-            percentileTableIndices,
-            controlVariationId: params.settings.variations[0]?.id ?? "0",
-            treatmentVariationId: params.settings.variations[1]?.id ?? "1",
-            scoreClusterColumn: switchbackScoreClusterColumn,
-            includeSubCount: includeClusterSubCount,
-          })}`
-          : ""
-      }
       ${(() => {
-        if (useSwitchbackPeriods) return "";
         const hasMultiFtFunnels = metricData.some(
           (d) =>
             isFactFunnelMetric(d.metric) &&

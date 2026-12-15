@@ -477,8 +477,6 @@ export interface InsertMetricSourceDataQueryParams {
   metrics: FactMetricInterface[];
   lastMaxTimestamp: Date | null;
   lastMaxTimestampRaw?: string | null;
-  unitsLastMaxTimestamp?: Date | null;
-  unitsLastMaxTimestampRaw?: string | null;
   incrementalRefreshStartTime: Date;
 }
 
