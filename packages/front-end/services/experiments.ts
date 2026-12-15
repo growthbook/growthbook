@@ -928,7 +928,7 @@ export function getRowResults({
             ? Math.max(baselineSampleSize, variationSampleSize) / minSampleSize
             : 1;
         const timeRemainingMs =
-          percentComplete !== null && percentComplete > 0.1
+          !enoughData && percentComplete !== null && percentComplete > 0.1
             ? ((snapshotDate.getTime() -
                 getValidDate(phaseStartDate).getTime()) *
                 (1 - percentComplete)) /
