@@ -141,6 +141,21 @@ it("names a top value by its column only when the other column's row is listed t
   expect(result).toContain("two = d - Count per User");
 });
 
+it("names a suggestion by its column when another suggestion has its name", () => {
+  const result = names(
+    table([
+      column("amount", "number", { name: "Amount" }),
+      column("amt", "number", { name: "Amount" }),
+    ]),
+  );
+  expect(result).toEqual([
+    "Proportion of Users",
+    "Count per User",
+    "Amount per User",
+    "amt per User",
+  ]);
+});
+
 it("suggests a top value once when others differ from it only in whitespace", () => {
   const result = names(table([inlineColumn("country", ["US", " US ", "UK"])]));
   expect(result).toEqual([

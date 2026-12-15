@@ -257,9 +257,11 @@ export function getRecommendedFactMetrics(
         )
         .slice(0, MAX_TOP_VALUES_PER_COLUMN),
     }));
-  const candidates = new Map<string, RecommendedMetric>();
-  // Filters of the candidates, by key, so names get prefixed once all are in
-  const filters = new Map<string, NonNullable<Shape["filter"]>>();
+  // Named once all are in, since a name depends on its listed siblings
+  const candidates = new Map<
+    string,
+    Omit<RecommendedMetric, "name"> & { shape: Shape }
+  >();
 
   function add(reason: SuggestionReason, shape: Shape) {
     const { metricType, column, filter } = shape;
@@ -272,7 +274,6 @@ export function getRecommendedFactMetrics(
       return;
     }
 
-    if (filter) filters.set(key, filter);
     const match = filter
       ? ` matching (${columnLabel(filter.column)} = ${filter.value})`
       : "";
@@ -281,12 +282,7 @@ export function getRecommendedFactMetrics(
       metricType,
       numerator,
       reason,
-      name:
-        metricType === "proportion"
-          ? "Proportion of Users"
-          : column
-            ? `${columnLabel(column)} per User`
-            : "Count per User",
+      shape,
       description:
         (metricType === "proportion"
           ? "Proportion of experiment users with at least one row in this table"
@@ -339,19 +335,33 @@ export function getRecommendedFactMetrics(
 
   // Values filtered on in more than one listed column get the column in their name
   const valueColumns = new Map<string, Set<string>>();
-  listed.forEach(({ key }) => {
-    const filter = filters.get(key);
+  listed.forEach(({ shape: { filter } }) => {
     if (!filter) return;
     const columns = valueColumns.get(filter.value.trim()) ?? new Set();
     valueColumns.set(filter.value.trim(), columns.add(filter.column.column));
   });
 
-  return listed.map((metric) => {
-    const filter = filters.get(metric.key);
-    if (!filter) return metric;
+  const nameOf = (
+    { metricType, column, filter }: Shape,
+    label: (column: ColumnInterface) => string,
+  ) => {
+    const name =
+      metricType === "proportion"
+        ? "Proportion of Users"
+        : column
+          ? `${label(column)} per User`
+          : "Count per User";
+    if (!filter) return name;
     const value = filter.value.trim();
     const shared = (valueColumns.get(value)?.size ?? 0) > 1;
-    const prefix = `${shared ? `${columnLabel(filter.column)} = ` : ""}${value} - `;
-    return { ...metric, name: prefix + metric.name };
+    return `${shared ? `${label(filter.column)} = ` : ""}${value} - ${name}`;
+  };
+  // Display names can repeat across columns, so a taken name uses column names
+  const names = new Set<string>();
+  return listed.map(({ shape, ...metric }) => {
+    let name = nameOf(shape, columnLabel);
+    if (names.has(name)) name = nameOf(shape, (c) => c.column);
+    names.add(name);
+    return { ...metric, name };
   });
 }
