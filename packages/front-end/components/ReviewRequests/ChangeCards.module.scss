@@ -476,20 +476,12 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   overflow-wrap: anywhere;
 }
 
-// A comparison reads as a diff: what goes in red, what comes in green.
+// A comparison reads as a diff: outlined in red for what goes and green for
+// what comes. Where the values mark the lines that changed, only those lines
+// are shaded.
 .boxBefore {
-  border-color: var(--red-a5);
-  background: var(--red-a2);
-}
-
-.boxAfter {
-  border-color: var(--green-a6);
-  background: var(--green-a2);
-}
-
-// Where the values mark the lines that changed, only those lines are red or
-// green.
-.boxBefore {
+  border-color: var(--red-a6);
+  background: var(--color-panel-solid);
   --highlighted-line: color-mix(
     in srgb,
     var(--diff-removed-background),
@@ -498,17 +490,13 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 .boxAfter {
+  border-color: var(--green-a7);
+  background: var(--color-panel-solid);
   --highlighted-line: color-mix(
     in srgb,
     var(--diff-added-background),
     var(--diff-added-background-highlight)
   );
-}
-
-.boxBefore:has([data-highlighted]),
-.boxAfter:has([data-highlighted]) {
-  border-color: var(--gray-a4);
-  background: var(--color-panel-solid);
 }
 
 .boxBefore,
