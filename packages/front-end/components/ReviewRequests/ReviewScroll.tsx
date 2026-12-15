@@ -848,12 +848,10 @@ function useRailLayout({
   return { layout, cardRef };
 }
 
-// The publish panel's to-do rows as a checklist: how many are met, with the
-// met ones folded away while something is still owed.
+// The publish panel's to-do rows as a checklist, with how many are met.
 function PublishChecklist({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [counts, setCounts] = useState({ met: 0, total: 0 });
-  const [showMet, setShowMet] = useState(false);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -901,32 +899,16 @@ function PublishChecklist({ children }: { children: ReactNode }) {
       cancelAnimationFrame(frame);
     };
   }, []);
-  const owed = counts.total - counts.met;
-  const foldMet = !showMet && counts.met > 0 && owed > 0;
   return (
-    <div
-      ref={ref}
-      className={clsx(
-        styles.card,
-        styles.publishCard,
-        foldMet && styles.foldMet,
-      )}
-    >
+    <div ref={ref} className={clsx(styles.card, styles.publishCard)}>
       <Flex align="center" gap="3" wrap="wrap" className={styles.cardHead}>
         <Heading as="h4" size="sm" mb="0">
           Publish
         </Heading>
         {counts.total > 0 && (
-          <Flex align="center" gap="3" ml="auto">
-            {counts.met > 0 && owed > 0 && (
-              <Link size="sm" onClick={() => setShowMet(!showMet)}>
-                {showMet ? "Hide met" : "Show met"}
-              </Link>
-            )}
-            <Text size="md" color="text-low">
-              {counts.met} of {counts.total} checks met
-            </Text>
-          </Flex>
+          <Text size="md" color="text-low" ml="auto">
+            {counts.met} of {counts.total} checks met
+          </Text>
         )}
       </Flex>
       {children}

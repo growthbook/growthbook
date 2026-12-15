@@ -442,10 +442,6 @@ button.decisionBox {
   margin: var(--space-6) 0 var(--space-3);
 }
 
-.foldMet [data-publish-todo][data-met="1"] {
-  display: none;
-}
-
 .card {
   background: var(--color-panel-solid);
   border: 1px solid var(--gray-a5);
