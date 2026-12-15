@@ -2623,8 +2623,17 @@ const SUMMARY_KEY_LABEL: Record<string, string> = {
   projects: "Projects",
 };
 
-// A short value as a summary row shows it, or null when it isn't short.
-function summaryValue(v: unknown): string | null {
+// A rule key's value as a summary row shows it, resolved as the review's cards
+// show an unset one, or null when it isn't short.
+function summaryValue(key: string, v: unknown): string | null {
+  if (key === "condition" && (!v || v === "{}")) return "Everyone";
+  if (
+    v === undefined ||
+    v === null ||
+    v === "" ||
+    (Array.isArray(v) && !v.length)
+  )
+    return "None";
   if (typeof v === "string")
     return v.length <= 24 && !v.includes("\n") ? `"${v}"` : null;
   return shortValue(v);
@@ -2674,8 +2683,8 @@ function ruleChangeGroup(
       rows.add(`${label}: ${mode(b)} → ${mode(a)}`);
       continue;
     }
-    const from = summaryValue(b[key] ?? UNSET_MEANS[key]);
-    const to = summaryValue(a[key] ?? UNSET_MEANS[key]);
+    const from = summaryValue(key, b[key] ?? UNSET_MEANS[key]);
+    const to = summaryValue(key, a[key] ?? UNSET_MEANS[key]);
     rows.add(
       from !== null && to !== null
         ? `${label}: ${from} → ${to}`
