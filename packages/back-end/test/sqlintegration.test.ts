@@ -3439,7 +3439,7 @@ describe("cluster switchback experiment - bigquery", () => {
     // it from the collapse (grouping only by region_id) would reference a
     // missing column and fail the query.
     expect(normalized).toMatch(
-      /__distinctUsers AS \( SELECT region_id, period_index,[\s\S]*?FROM __clusterSubUnitRows GROUP BY region_id, period_index \)/,
+      /__distinctUsers AS \( SELECT region_id\s*,\s*period_index\s*,[\s\S]*?FROM __clusterSubUnitRows GROUP BY region_id\s*,\s*period_index \)/,
     );
 
     // The switchback estimator reads the per-unit aggregate and the unit IS the
