@@ -38,10 +38,15 @@ import { getFilteredExperimentMetrics } from "@/hooks/useExperimentDimensionRows
 import { filterMetricsByTags } from "@/hooks/useExperimentTableRows";
 import PremiumEmptyState from "@/components/PremiumEmptyState";
 import { ExperimentTableRow } from "@/services/experiments";
-import { ResolvedDimensionFindings } from "@/types/dimension-findings";
+import {
+  DimensionFindingsStatus,
+  ResolvedDimensionFindings,
+} from "@/types/dimension-findings";
 import useFindingsRows from "./useFindingsRows";
 import useDimensionBreakdownSnapshot from "./useDimensionBreakdownSnapshot";
 import FindingsEmptyState from "./FindingsEmptyState";
+import FindingsRunCallout from "./FindingsRunCallout";
+import { getFindingsRunState } from "./findingsRunState";
 
 const RESULT_GROUP_LABELS = {
   goal: "Goal Metrics",
@@ -56,6 +61,9 @@ const METRIC_NAME_INDENT = 6;
 export type FindingsResultsProps = {
   experimentId: string;
   findings: ResolvedDimensionFindings | null;
+  // The newest run for this phase, which may be newer than `findings` — that
+  // gap is what the status callout reports as "updating".
+  latest?: DimensionFindingsStatus | null;
   enabled: boolean;
   isLoading: boolean;
   loadError?: Error;
@@ -103,6 +111,7 @@ export type FindingsResultsProps = {
 export default function FindingsResults({
   experimentId,
   findings,
+  latest = null,
   enabled,
   isLoading,
   loadError,
@@ -334,10 +343,31 @@ export default function FindingsResults({
     );
   }
 
-  const analyzing = findings?.status === "analyzing";
-  const checkedDimensionIds = Object.entries(findings?.dimensions ?? {})
-    .filter(([, entry]) => entry.status === "succeeded")
-    .map(([id]) => id);
+  const runState = getFindingsRunState({
+    findings,
+    latest,
+    findingsDate: reportDate,
+  });
+  // The drilldown embeds this view in a modal with its own header, so neither
+  // the run status nor the intro belongs there.
+  const header = showIntro ? (
+    <>
+      <FindingsRunCallout state={runState} />
+      {runState.kind === "none" && (
+        <Callout
+          status="info"
+          dismissible
+          id="experiment-findings-intro"
+          mx="3"
+          mb="3"
+        >
+          Findings are the dimension values where the effect stands out from the
+          rest of that dimension. GrowthBook checks pre-computed dimensions on
+          every update and only shows the values that are clearly different.
+        </Callout>
+      )}
+    </>
+  ) : null;
 
   // Named so the empty state says which filter did the hiding.
   const hasMetricsFilter = !!metricsFilter?.length;
@@ -357,28 +387,21 @@ export default function FindingsResults({
     visibleFindings.length === 0;
 
   if (!tables.length) {
-    if (analyzing) {
-      return (
-        <Flex align="center" justify="center" gap="2" py="7">
-          <LoadingSpinner />
-          <Text color="text-mid">Checking dimensions for findings…</Text>
-        </Flex>
-      );
-    }
-    return hiddenByFilters ? (
-      <Box className={resultsTableStyles.sectionCard} py="7" px="4">
-        <EmptyStateMessage
-          icon={<PiChartBar />}
-          title={`No findings match your ${activeFilterNames}`}
-          description={`Every metric with a finding is hidden by the ${activeFilterNames} in View Options. Clear them to see this experiment's findings.`}
-        />
+    return (
+      <Box mb="3">
+        {header}
+        {hiddenByFilters ? (
+          <Box className={resultsTableStyles.sectionCard} py="7" px="4">
+            <EmptyStateMessage
+              icon={<PiChartBar />}
+              title={`No findings match your ${activeFilterNames}`}
+              description={`Every metric with a finding is hidden by the ${activeFilterNames} in View Options. Clear them to see this experiment's findings.`}
+            />
+          </Box>
+        ) : (
+          <FindingsEmptyState ran={runState.kind !== "running" && !!findings} />
+        )}
       </Box>
-    ) : (
-      <FindingsEmptyState
-        ran={!!findings}
-        dimensionIds={checkedDimensionIds}
-        dimensions={dimensions}
-      />
     );
   }
 
@@ -496,19 +519,7 @@ export default function FindingsResults({
 
   return (
     <Box mb="3">
-      {showIntro && (
-        <Callout
-          status="info"
-          dismissible
-          id="experiment-findings-intro"
-          mx="3"
-          mb="3"
-        >
-          Findings are the dimension values where the effect stands out from the
-          rest of that dimension. GrowthBook checks pre-computed dimensions on
-          every update and only shows the values that are clearly different.
-        </Callout>
-      )}
+      {header}
       {differsFromPage && (
         <Callout status="info" mx="3" mb="3">
           Findings are relative changes against {baselineName}, measured when
@@ -528,14 +539,7 @@ export default function FindingsResults({
             noStickyHeader={noStickyHeader}
             columnsFilter={findingsColumns}
             labelHeader={
-              hideGroupHeader ? (
-                ""
-              ) : (
-                <Flex align="center" gap="2">
-                  {RESULT_GROUP_LABELS[group.resultGroup]}
-                  {analyzing && <LoadingSpinner />}
-                </Flex>
-              )
+              hideGroupHeader ? "" : RESULT_GROUP_LABELS[group.resultGroup]
             }
             tableRowAxis="dimension"
             renderLabelColumn={({ label, row }) => renderLabel({ label, row })}
@@ -560,13 +564,6 @@ export default function FindingsResults({
           />
         </Fragment>
       ))}
-      {analyzing && (
-        <Box px="3" py="2">
-          <Text size="sm" color="text-low">
-            More findings may appear when ready
-          </Text>
-        </Box>
-      )}
     </Box>
   );
 }

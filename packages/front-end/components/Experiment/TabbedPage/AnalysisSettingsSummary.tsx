@@ -987,11 +987,15 @@ export default function AnalysisSettingsSummary({
             allMetrics.length > 0 ? (
               <Tooltip
                 content={
-                  status === "queued"
-                    ? SNAPSHOT_QUEUED_MESSAGE
-                    : EXPERIMENT_RESULTS_UPDATE_DISABLED_MESSAGE
+                  onFindings
+                    ? "Update from All Results"
+                    : status === "queued"
+                      ? SNAPSHOT_QUEUED_MESSAGE
+                      : EXPERIMENT_RESULTS_UPDATE_DISABLED_MESSAGE
                 }
-                enabled={resultsUpdateDisabled || status === "queued"}
+                enabled={
+                  onFindings || resultsUpdateDisabled || status === "queued"
+                }
               >
                 <Flex display="inline-flex">
                   <RefreshResultsButton
@@ -1026,6 +1030,7 @@ export default function AnalysisSettingsSummary({
                     customValidation={confirmRefresh}
                     onSnapshotRefreshBlocked={handleSnapshotRefreshBlocked}
                     disabled={
+                      onFindings ||
                       resultsUpdateDisabled ||
                       status === "queued" ||
                       (viewingDimensionThatRequiresOverallFirst &&
@@ -1042,6 +1047,9 @@ export default function AnalysisSettingsSummary({
             <ResultMoreMenu
               experiment={experiment}
               datasource={datasource}
+              actionsDisabledReason={
+                onFindings ? "Available in All Results" : undefined
+              }
               forceRefreshDisabledReason={
                 resultsUpdateDisabled
                   ? EXPERIMENT_RESULTS_UPDATE_DISABLED_MESSAGE
@@ -1145,10 +1153,12 @@ export default function AnalysisSettingsSummary({
                 ]}
               />
             )}
-            <ToolbarGroup joined={resultsRedesign && !onFindings}>
-              {setDimension && !onFindings && (
+            <ToolbarGroup joined={resultsRedesign}>
+              {setDimension && (
                 <DimensionChooser
                   buttonTrigger={resultsRedesign}
+                  disabled={onFindings}
+                  disabledReason="Dimensions apply to All Results"
                   value={dimension ?? ""}
                   setValue={setDimension}
                   precomputedDimensions={precomputedDimensions}

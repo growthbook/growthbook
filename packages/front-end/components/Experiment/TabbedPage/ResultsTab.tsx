@@ -720,6 +720,7 @@ export default function ResultsTab({
                   findingsEnabled={findingsEnabled}
                   findingsLoading={findingsLoading}
                   findingsError={findingsError}
+                  latestFindings={latestFindings}
                 />
               )}
             </>

@@ -42,7 +42,10 @@ import { trackSnapshot } from "@/services/track";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import Callout from "@/ui/Callout";
 import FindingsResults from "@/components/Experiment/Findings/FindingsResults";
-import { ResolvedDimensionFindings } from "@/types/dimension-findings";
+import {
+  DimensionFindingsStatus,
+  ResolvedDimensionFindings,
+} from "@/types/dimension-findings";
 import Link from "@/ui/Link";
 import Button from "@/ui/Button";
 import AsyncQueriesModal from "@/components/Queries/AsyncQueriesModal";
@@ -97,6 +100,7 @@ const Results: FC<{
   findingsEnabled?: boolean;
   findingsLoading?: boolean;
   findingsError?: Error;
+  latestFindings?: DimensionFindingsStatus | null;
 }> = ({
   experiment,
   mutateExperiment,
@@ -122,6 +126,7 @@ const Results: FC<{
   findingsEnabled = false,
   findingsLoading = false,
   findingsError,
+  latestFindings = null,
 }) => {
   const { apiCall } = useAuth();
   const resultsRedesign = useResultsRedesign();
@@ -462,6 +467,7 @@ const Results: FC<{
             <FindingsResults
               experimentId={experiment.id}
               findings={findings}
+              latest={latestFindings}
               enabled={findingsEnabled}
               isLoading={findingsLoading}
               loadError={findingsError}

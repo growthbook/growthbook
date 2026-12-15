@@ -81,6 +81,8 @@ export interface Props {
     settings: ExperimentSnapshotAnalysisSettings | null,
   ) => void;
   disabled?: boolean;
+  // Shown on hover when disabled, so the blocked control says why.
+  disabledReason?: string;
   ssrPolyfills?: SSRPolyfills;
   enableCustomDimensions?: boolean;
   // Valid range for the "First exposed after..." cutoff. Derived from the
@@ -350,6 +352,7 @@ export default function DimensionChooser({
   showHelp,
   newUi = true,
   buttonTrigger = false,
+  disabledReason,
   analysis,
   snapshot,
   mutate,
@@ -592,6 +595,23 @@ export default function DimensionChooser({
   );
 
   if (disabled) {
+    if (buttonTrigger) {
+      // aria-disabled, not disabled: Chrome fires no events on a disabled
+      // button, so the tooltip explaining why would never show.
+      return (
+        <Button
+          variant="outline"
+          color="gray"
+          aria-disabled
+          title={disabledReason}
+          style={{ cursor: "not-allowed", color: "var(--gray-a8)" }}
+          icon={<PiCaretDownFill style={{ fontSize: "12px" }} />}
+          iconPosition="right"
+        >
+          <Text>Dimension:</Text> <Text>{displayName(value)}</Text>
+        </Button>
+      );
+    }
     return (
       <Text size="sm" color="text-low" whiteSpace="nowrap">
         Dimension <Text color="text-high">{displayName(value)}</Text>
