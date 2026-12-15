@@ -14,6 +14,7 @@ import {
   getResultsSubUnitTotal,
   getUnitDisplayName,
 } from "@/services/experiments";
+import { getExperimentTableMetrics } from "@/services/experimentTableMetrics";
 import { generateRowsForMetricGroup } from "@/hooks/useExperimentTableRows";
 
 describe("convertExperimentToTemplate", () => {
@@ -273,5 +274,45 @@ describe("getNewMetricRowStates", () => {
     },
   ])("$name", ({ latest, expected }) => {
     expect(statesFor({ latest })).toEqual(expected);
+  });
+});
+
+describe("getExperimentTableMetrics", () => {
+  const options = {
+    goalMetrics: ["mg_checkout", "met_signups"],
+    secondaryMetrics: ["met_orders", "met_visits"],
+    metricGroups: [
+      {
+        id: "mg_checkout",
+        metrics: ["met_signups", "met_orders", "met_sales"],
+      },
+    ] as MetricGroupInterface[],
+    getExperimentMetricById: (id: string) =>
+      ({
+        id,
+        tags: id === "met_signups" ? ["signup"] : ["purchase"],
+      }) as MetricInterface,
+  };
+
+  it("counts a selected metric attached only through a group in the selected category", () => {
+    const selection = getExperimentTableMetrics({
+      ...options,
+      metricsFilter: ["experiment-goal", "met_sales"],
+    });
+    expect(selection.filteredMetricsCount).toBe(1);
+    expect(selection.totalMetricsCount).toBe(4);
+    expect(selection.goals).toEqual(["met_sales"]);
+    expect(selection.secondaries).toEqual([]);
+  });
+
+  it("counts unique metrics across categories when filtering by category and tag", () => {
+    const selection = getExperimentTableMetrics({
+      ...options,
+      metricsFilter: ["experiment-goal", "experiment-secondary"],
+      metricTagFilter: ["purchase"],
+    });
+    expect(selection.filteredMetricsCount).toBe(3);
+    expect(selection.goals).toEqual(["met_orders", "met_sales"]);
+    expect(selection.secondaries).toEqual(["met_orders", "met_visits"]);
   });
 });

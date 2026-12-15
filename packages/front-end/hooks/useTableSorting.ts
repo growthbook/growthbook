@@ -46,30 +46,38 @@ export function sortExperimentTableRows({
     sortDirection,
   };
 
-  const parentRows = rows.filter((row) => !row.parentRowId);
-  const sortedParents = [...parentRows].sort((a, b) =>
-    compareRows(a, b, sortOptions),
-  );
+  const parents: ExperimentTableRow[] = [];
+  const children = new Map<string, ExperimentTableRow[]>();
+  for (const row of rows) {
+    if (!row.parentRowId) {
+      parents.push(row);
+      continue;
+    }
+    const key = `${row.resultGroup}:${row.parentRowId}`;
+    const siblings = children.get(key) ?? [];
+    siblings.push(row);
+    children.set(key, siblings);
+  }
+
+  const compare = (a: ExperimentTableRow, b: ExperimentTableRow) =>
+    compareRows(a, b, sortOptions);
+  parents.sort(compare);
+  if (!children.size) return parents;
 
   const result: ExperimentTableRow[] = [];
-  sortedParents.forEach((parent) => {
+  for (const parent of parents) {
     result.push(parent);
-    const childRows = rows.filter(
-      (row) => row.parentRowId === parent.metric?.id,
-    );
-    // Funnel steps always render in funnel order regardless of the active
-    // column sort; slice children still sort within their group.
-    const isFunnelSteps = childRows.some(
-      (row) => row.childRowType === "funnelStep",
-    );
-    const sortedChildren = isFunnelSteps
-      ? [...childRows].sort(
-          (a, b) => (a.funnelStepIndex ?? 0) - (b.funnelStepIndex ?? 0),
-        )
-      : [...childRows].sort((a, b) => compareRows(a, b, sortOptions));
-    result.push(...sortedChildren);
-  });
-
+    const siblings = children.get(`${parent.resultGroup}:${parent.metric.id}`);
+    if (!siblings) continue;
+    if (siblings.some((row) => row.childRowType === "funnelStep")) {
+      siblings.sort(
+        (a, b) => (a.funnelStepIndex ?? 0) - (b.funnelStepIndex ?? 0),
+      );
+    } else {
+      siblings.sort(compare);
+    }
+    result.push(...siblings);
+  }
   return result;
 }
 
