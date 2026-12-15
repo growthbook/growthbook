@@ -83,7 +83,6 @@ import {
   useFeatureExperimentChecklists,
 } from "@/services/features";
 import { getFutureScheduledStartDate } from "@/services/experiments";
-import Frame from "@/ui/Frame";
 import QaOverridesStartNote from "@/components/Experiment/QaOverrides/QaOverridesStartNote";
 import {
   SummaryGrid,
@@ -2692,47 +2691,84 @@ export default function ReviewAndPublish({
   );
 
   // ── Left column: all of the changes, then history ──
+  const launching = experiments.filter((e) => selectedExperiments.has(e.id));
+  const launchNoun = launching.every((e) => e.type === "multi-armed-bandit")
+    ? launching.length === 1
+      ? "this bandit"
+      : "these bandits"
+    : launching.length === 1
+      ? "this experiment"
+      : "these experiments";
   const changesColumn = experimentsStep ? (
-    <Box>
-      <Heading as="h3" size="md" mb="1">
-        Review &amp; {onlyScheduledSelected ? "Schedule" : "Publish"}
-      </Heading>
-      <Text as="p" color="text-mid" mb="4">
-        Publishing this draft {onlyScheduledSelected ? "schedules" : "starts"}{" "}
-        {selectedExperiments.size === 1
-          ? "this experiment"
-          : "these experiments"}
-        {onlyScheduledSelected
-          ? " to start"
-          : selectedScheduledCount > 0
-            ? " at the times below"
-            : ""}
-        .
-      </Text>
-      {experiments.map((experiment) => {
-        if (!selectedExperiments.has(experiment.id)) return null;
-        const scheduledStartDate = getFutureScheduledStartDate(experiment);
-        return (
-          <Frame key={experiment.id} px="5" py="4">
-            <PreLaunchChecklistForDraftFeature
-              experiment={experiment}
-              feature={feature}
-              mutateExperiment={mutate}
-              onReady={(status) => handleChecklistReady(experiment.id, status)}
-              details={
-                <SummaryGrid>
-                  <SummaryRow label="Start">
-                    {scheduledStartDate
-                      ? scheduledTime(scheduledStartDate)
-                      : "When this draft publishes"}
-                  </SummaryRow>
-                </SummaryGrid>
-              }
-            />
-            <QaOverridesStartNote experiment={experiment} mt="3" />
-          </Frame>
-        );
-      })}
+    <Box mb={actionsOnly ? "4" : undefined}>
+      {/* In the publish card, its own title already says what this is. */}
+      {!actionsOnly && (
+        <Heading as="h3" size="md" mb="1">
+          Review &amp; {onlyScheduledSelected ? "Schedule" : "Publish"}
+        </Heading>
+      )}
+      <Flex align="center" gap="3" mb="2">
+        <Flex
+          align="center"
+          justify="center"
+          flexShrink="0"
+          style={{
+            width: 28,
+            height: 28,
+            borderRadius: "50%",
+            background: "var(--violet-a3)",
+            color: "var(--violet-11)",
+            fontSize: 18,
+          }}
+        >
+          <PiFlaskBold />
+        </Flex>
+        <Text size="md" weight="semibold" color="text-high">
+          Publishing this draft {onlyScheduledSelected ? "schedules" : "starts"}{" "}
+          {launchNoun}
+          {onlyScheduledSelected
+            ? " to start"
+            : selectedScheduledCount > 0
+              ? " at the times below"
+              : ""}
+        </Text>
+      </Flex>
+      <Flex direction="column" gap="4">
+        {launching.map((experiment) => {
+          const scheduledStartDate = getFutureScheduledStartDate(experiment);
+          return (
+            // Hung from the icon above: its rule under the icon's centre,
+            // its content in line with the line beside the icon.
+            <Box
+              key={experiment.id}
+              style={{
+                marginLeft: 13,
+                paddingLeft: 25,
+                borderLeft: "2px solid var(--gray-a5)",
+              }}
+            >
+              <PreLaunchChecklistForDraftFeature
+                experiment={experiment}
+                feature={feature}
+                mutateExperiment={mutate}
+                onReady={(status) =>
+                  handleChecklistReady(experiment.id, status)
+                }
+                details={
+                  <SummaryGrid>
+                    <SummaryRow label="Start">
+                      {scheduledStartDate
+                        ? scheduledTime(scheduledStartDate)
+                        : "When this draft publishes"}
+                    </SummaryRow>
+                  </SummaryGrid>
+                }
+              />
+              <QaOverridesStartNote experiment={experiment} mt="3" />
+            </Box>
+          );
+        })}
+      </Flex>
     </Box>
   ) : (
     // Left column shared with the read-only review (see renderLeftColumn).

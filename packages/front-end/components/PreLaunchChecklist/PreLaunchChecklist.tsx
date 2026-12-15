@@ -6,7 +6,7 @@ import { FeatureInterface } from "shared/types/feature";
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { PiArrowSquareOut, PiCheckBold } from "react-icons/pi";
 import clsx from "clsx";
-import { Flex, Separator } from "@radix-ui/themes";
+import { Flex } from "@radix-ui/themes";
 import NextLink from "next/link";
 import Link from "@/ui/Link";
 import useApi from "@/hooks/useApi";
@@ -15,7 +15,6 @@ import useExperimentEditing from "@/components/Experiment/TabbedPage/useExperime
 import Callout from "@/ui/Callout";
 import Collapse, { CollapseTrigger } from "@/ui/Collapse";
 import Checkbox from "@/ui/Checkbox";
-import Heading from "@/ui/Heading";
 import HelperText from "@/ui/HelperText";
 import Text from "@/ui/Text";
 import styles from "./PreLaunchChecklist.module.scss";
@@ -433,15 +432,14 @@ export function PreLaunchChecklistForDraftFeature({
 
   return (
     <Flex direction="column" gap="3">
-      <Heading as="h4" size="sm" mb="0">
+      <Text as="div" size="md" weight="semibold">
         <Link href={`/experiment/${experiment.id}`} external>
           {experiment.name}
         </Link>
-      </Heading>
+      </Text>
       {details}
       {showTodo ? (
         <>
-          <Separator size="4" />
           <ChecklistTodoHeading remaining={summary.remaining} />
           {loadError ? loadErrorNotice : null}
           <ChecklistItems
