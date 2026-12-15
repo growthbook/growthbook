@@ -257,8 +257,8 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 }
 
-// A setting inside a served value, under it. Its value lines up with its
-// name, past the bullet.
+// A setting inside a served value, under it, its value indented under its
+// name.
 .valueKey {
   display: flex;
   flex-direction: column;
@@ -587,15 +587,7 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   color: var(--gray-12);
 }
 
-// A field the value sets, as a heading over its value, marked as one of the
-// list above it.
-.fieldName::before {
-  content: "•";
-  margin-right: var(--space-2);
-  color: var(--gray-9);
-  font-family: var(--default-font-family);
-}
-
+// A field the value sets, as a heading over its value.
 .fieldName {
   font-family: var(--code-font-family);
   font-size: 12px;
