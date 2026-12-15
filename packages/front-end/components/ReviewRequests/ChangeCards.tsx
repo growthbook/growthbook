@@ -2730,11 +2730,15 @@ function SummaryGroups({ groups }: { groups: SummaryGroup[] }) {
           <Text as="div" weight="semibold">
             {g.title}
           </Text>
-          {g.rows.map((r, j) => (
-            <Text as="div" key={j}>
-              {r}
-            </Text>
-          ))}
+          {g.rows.length > 0 && (
+            <div className={styles.summaryRows}>
+              {g.rows.map((r, j) => (
+                <Text as="div" key={j}>
+                  {r}
+                </Text>
+              ))}
+            </div>
+          )}
         </div>
       ))}
       {hidden > 0 && (

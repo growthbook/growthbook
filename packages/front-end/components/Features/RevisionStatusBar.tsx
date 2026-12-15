@@ -201,18 +201,20 @@ export default function RevisionStatusBar({
               </Button>
             }
             content={
-              <Box p="4">
+              <Box>
                 <Box
-                  pb="4"
-                  mb="4"
-                  style={{ borderBottom: "1px solid var(--gray-a5)" }}
+                  p="4"
+                  style={{
+                    background: "var(--gray-a2)",
+                    borderBottom: "1px solid var(--gray-a5)",
+                  }}
                 >
                   <Heading as="h4" size="sm" mb="0">
                     Changes
                   </Heading>
                   <FeatureChangeSummary view={view} />
                 </Box>
-                <Box>
+                <Box p="4">
                   <ReviewPublishPanel
                     view={view}
                     refreshView={async () => {
