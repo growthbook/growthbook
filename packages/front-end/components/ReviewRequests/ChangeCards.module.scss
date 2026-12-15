@@ -463,11 +463,19 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 // Where the values mark the lines that changed, only those lines are red or
 // green.
 .boxBefore {
-  --highlighted-line: var(--diff-removed-background-highlight);
+  --highlighted-line: color-mix(
+    in srgb,
+    var(--diff-removed-background),
+    var(--diff-removed-background-highlight)
+  );
 }
 
 .boxAfter {
-  --highlighted-line: var(--diff-added-background-highlight);
+  --highlighted-line: color-mix(
+    in srgb,
+    var(--diff-added-background),
+    var(--diff-added-background-highlight)
+  );
 }
 
 .boxBefore:has([data-highlighted]),
