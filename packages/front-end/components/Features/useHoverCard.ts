@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { FocusEvent, useEffect, useRef, useState } from "react";
 
 /** How long the pointer can be between the trigger and the card. */
 const CLOSE_DELAY_MS = 120;
@@ -18,6 +18,8 @@ export default function useHoverCard(
   } = {},
 ) {
   const [open, setOpen] = useState(false);
+  // Keyboard focus keeps it open until focus leaves, whatever the pointer does
+  const keyboardFocus = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clear = () => {
     if (timer.current) clearTimeout(timer.current);
@@ -30,7 +32,7 @@ export default function useHoverCard(
   };
   const closeSoon = () => {
     clear();
-    if (stayOpen) return;
+    if (stayOpen || keyboardFocus.current) return;
     timer.current = setTimeout(() => setOpen(false), CLOSE_DELAY_MS);
   };
   return {
@@ -39,11 +41,17 @@ export default function useHoverCard(
     triggerProps: {
       onMouseEnter: openSoon,
       onMouseLeave: closeSoon,
-      onFocus: () => {
+      onFocus: (e: FocusEvent<HTMLElement>) => {
+        // A click focuses too; only keyboard focus opens it
+        if (!e.currentTarget.matches(":focus-visible")) return;
+        keyboardFocus.current = true;
         clear();
         setOpen(true);
       },
-      onBlur: closeSoon,
+      onBlur: () => {
+        keyboardFocus.current = false;
+        closeSoon();
+      },
     },
     cardProps: { onMouseEnter: clear, onMouseLeave: closeSoon },
   };
