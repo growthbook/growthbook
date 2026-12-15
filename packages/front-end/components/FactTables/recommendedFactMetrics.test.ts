@@ -141,6 +141,18 @@ it("names a top value by its column only when the other column's row is listed t
   expect(result).toContain("two = d - Count per User");
 });
 
+it("suggests a top value once when others differ from it only in whitespace", () => {
+  const result = names(table([inlineColumn("country", ["US", " US ", "UK"])]));
+  expect(result).toEqual([
+    "Proportion of Users",
+    "Count per User",
+    "US - Proportion of Users",
+    "US - Count per User",
+    "UK - Proportion of Users",
+    "UK - Count per User",
+  ]);
+});
+
 it("hides only suggestions that exactly match an existing Fact Metric", () => {
   const result = names(table([inlineColumn("country", ["US", "UK"])]), [
     metric("ft_target", "proportion", {

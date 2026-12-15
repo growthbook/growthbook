@@ -250,7 +250,11 @@ export function getRecommendedFactMetrics(
     .map((column) => ({
       column,
       values: (column.topValues ?? [])
-        .filter((v) => v.trim())
+        // Values differing only in whitespace would share a name, so keep the first
+        .filter(
+          (v, i, all) =>
+            v.trim() && all.findIndex((o) => o.trim() === v.trim()) === i,
+        )
         .slice(0, MAX_TOP_VALUES_PER_COLUMN),
     }));
   const candidates = new Map<string, RecommendedMetric>();
