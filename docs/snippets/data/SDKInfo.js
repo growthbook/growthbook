@@ -516,7 +516,7 @@ export default {
   },
   go: {
     name: "Go SDK",
-    version: "0.8.0",
+    version: "0.9.0",
     github: "https://github.com/growthbook/growthbook-golang",
     examples: [
       {
@@ -536,6 +536,9 @@ export default {
       },
       {
         experimentation: "All versions",
+      },
+      {
+        interleaving: "≥ v0.9.0",
       },
       {
         savedGroupReferencesRemote: "≥ v0.8.0",
