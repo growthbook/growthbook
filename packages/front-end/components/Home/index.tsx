@@ -3,7 +3,9 @@ import { Box, Flex } from "@radix-ui/themes";
 import Heading from "@/ui/Heading";
 import { useUser } from "@/services/UserContext";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import { useAuth } from "@/services/auth";
 import { greeting } from "./greeting";
+import HomeDashboard from "./HomeDashboard";
 import JumpBackIn from "./JumpBackIn";
 import NeedsAttention from "./NeedsAttention";
 import QuickLinks from "./QuickLinks";
@@ -11,8 +13,9 @@ import WhatsNew from "./WhatsNew";
 import styles from "./Home.module.scss";
 
 export default function HomePage(): ReactElement {
-  const { name } = useUser();
+  const { name, hasCommercialFeature } = useUser();
   const { project } = useDefinitions();
+  const { orgId } = useAuth();
   return (
     <Box className={styles.grid}>
       <Box className={styles.full}>
@@ -20,12 +23,15 @@ export default function HomePage(): ReactElement {
           {greeting(new Date().getHours(), name ?? "")}
         </Heading>
       </Box>
-      <NeedsAttention key={project} />
+      <NeedsAttention key={`needs-attention:${project}`} />
       <JumpBackIn />
       <Flex direction="column" gap="4" minWidth="0">
         <WhatsNew />
         <QuickLinks />
       </Flex>
+      {orgId && hasCommercialFeature("product-analytics-dashboards") ? (
+        <HomeDashboard orgId={orgId} />
+      ) : null}
     </Box>
   );
 }
