@@ -85,6 +85,14 @@ it("suggests top values from every inline filter column, at most 5 each", () => 
   expect(result).toHaveLength(2 + (3 + 5) * 2);
 });
 
+it("skips top values that are blank once trimmed, without using up the 5", () => {
+  const result = names(
+    table([inlineColumn("country", ["", "  ", "US", "UK", "CA", "MX", "FR"])]),
+  );
+  expect(result).toContain("FR - Count per User");
+  expect(result).toHaveLength(2 + 5 * 2);
+});
+
 it("names a top value by its column when another column shares the value", () => {
   const result = names(
     table([

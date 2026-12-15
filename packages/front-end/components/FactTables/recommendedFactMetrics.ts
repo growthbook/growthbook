@@ -249,7 +249,9 @@ export function getRecommendedFactMetrics(
     )
     .map((column) => ({
       column,
-      values: (column.topValues ?? []).slice(0, MAX_TOP_VALUES_PER_COLUMN),
+      values: (column.topValues ?? [])
+        .filter((v) => v.trim())
+        .slice(0, MAX_TOP_VALUES_PER_COLUMN),
     }));
   const candidates = new Map<string, RecommendedMetric>();
   // Filters of the candidates, by key, so names get prefixed once all are in
