@@ -1650,7 +1650,7 @@ function ServeItemRows({
       {titled && (
         <Row label="" muted={removed}>
           <div className={styles.overridesTitle}>
-            Top-level fields it overrides
+            Overrides (top level fields):
           </div>
         </Row>
       )}

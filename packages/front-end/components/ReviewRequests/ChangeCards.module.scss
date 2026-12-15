@@ -255,7 +255,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  padding-left: var(--space-3);
 }
 
 .fldMuted {
@@ -568,14 +567,23 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 }
 
-// Just under the value it adds to, styled as the rows' labels.
+// Just under the value it adds to, as a subheading.
 .overridesTitle {
   margin-top: calc(-1 * var(--space-1));
   font-size: var(--font-size-1);
-  color: var(--gray-11);
+  font-weight: 500;
+  color: var(--gray-12);
 }
 
-// A field the value sets, as a heading over its value.
+// A field the value sets, as a heading over its value, marked as one of the
+// list above it.
+.fieldName::before {
+  content: "•";
+  margin-right: var(--space-2);
+  color: var(--gray-9);
+  font-family: var(--default-font-family);
+}
+
 .fieldName {
   font-family: var(--code-font-family);
   font-size: 12px;
@@ -820,10 +828,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
     > .k {
       display: none;
     }
-  }
-
-  .valueKey {
-    padding-left: 0;
   }
 
   .envRow {
