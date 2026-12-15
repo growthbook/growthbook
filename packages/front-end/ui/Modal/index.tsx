@@ -66,7 +66,7 @@ function getMaxWidth(size: Size) {
     case "max":
       return "min(95vw, 1400px)";
     case "fill":
-      return "100vw";
+      return "100%";
   }
 }
 
@@ -129,6 +129,8 @@ type RootProps = TrackingEventModalProps & {
   size?: Size;
   /** With size "max": as tall as its content, up to 95vh, instead of always 95vh. */
   fitHeight?: boolean;
+  /** On a phone, a sheet over the whole screen, as size "fill" always is. */
+  fillOnPhone?: boolean;
   /** Changing it, or size, eases the dialog to its new size; null never animates. */
   resizeKey?: string | null;
   padding?: Padding;
@@ -146,6 +148,7 @@ function Root({
   onOpenChange,
   size = "md",
   fitHeight = false,
+  fillOnPhone = false,
   resizeKey = null,
   padding = "gutter",
   dismissible = false,
@@ -267,6 +270,7 @@ function Root({
           isTall && "rt-DialogContent--max",
           isTall && styles.tall,
           size === "fill" && styles.fill,
+          (size === "fill" || fillOnPhone) && styles.phoneFill,
         )}
         size={getRadixSize(size)}
         width={size === "max" ? "95vw" : undefined}

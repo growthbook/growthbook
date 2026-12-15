@@ -116,8 +116,7 @@ function NeedsAttentionRow({
     <ItemSummary
       type={item.type}
       name={item.name}
-      badge={status}
-      summary={item.summary}
+      status={{ badge: status, summary: item.summary }}
       descriptionId={descriptionId}
       meta={
         showProject && projectName
