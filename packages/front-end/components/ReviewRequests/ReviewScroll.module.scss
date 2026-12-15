@@ -671,7 +671,7 @@ button.decisionBox {
   margin-top: var(--space-4);
 
   @media (max-width: 767px) {
-    flex-direction: column-reverse;
+    flex-direction: column;
 
     > * {
       width: 100%;
