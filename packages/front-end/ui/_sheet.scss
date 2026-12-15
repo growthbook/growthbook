@@ -1,3 +1,11 @@
+// The phone layout, where dialogs become sheets. Matches PHONE_QUERY in
+// components/Layout/constants.ts.
+@mixin phone {
+  @media (max-width: 767px) {
+    @content;
+  }
+}
+
 // A dialog across the bottom of the screen, over the dimmed page that still
 // shows above it. BottomSheet always; a modal on a phone (Modal.module.scss).
 // The keyboard vars come from useVisibleViewport (BottomSheet.tsx).
