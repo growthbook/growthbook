@@ -64,10 +64,15 @@ const SCHEDULE_FIELD = "statusUpdateSchedule";
 
 // A scheduled start or stop happens later with no one present.
 export const scheduleActions = (
-  schedule: { startAt?: unknown; stopAt?: unknown; stopAfter?: unknown } | null,
+  schedule: {
+    startAt?: unknown;
+    stopAt?: unknown;
+    stopAfter?: unknown;
+    endCondition?: unknown;
+  } | null,
 ): ConfirmAction[] => [
   ...(schedule?.startAt ? (["experiment.start"] as const) : []),
-  ...(schedule?.stopAt || schedule?.stopAfter
+  ...(schedule?.stopAt || schedule?.stopAfter || schedule?.endCondition
     ? (["experiment.stop"] as const)
     : []),
 ];

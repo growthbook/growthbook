@@ -553,6 +553,8 @@ function withStringDates(
           ...e.statusUpdateSchedule,
           startAt: e.statusUpdateSchedule.startAt?.toISOString(),
           stopAt: e.statusUpdateSchedule.stopAt?.toISOString(),
+          endConditionMetAt:
+            e.statusUpdateSchedule.endConditionMetAt?.toISOString(),
         }
       : e.statusUpdateSchedule,
     scheduledStatusUpdateFailure: e.scheduledStatusUpdateFailure

@@ -7,6 +7,7 @@ export * from "./entitlements";
 export * from "./sso";
 export * from "./pipeline";
 export * from "./power";
+export * from "./schedule-progress";
 export * from "./dimension-findings";
 export * from "./decision-criteria";
 export * from "./dashboards";

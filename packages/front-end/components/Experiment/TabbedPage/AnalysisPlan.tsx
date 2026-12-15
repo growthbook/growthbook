@@ -832,7 +832,7 @@ export default function AnalysisPlan({
         {metricRow("guardrailMetrics", guardrailMetrics, setGuardrailMetrics)}
 
         <DecisionPlan
-          experiment={effective}
+          experiment={dirty ? { ...effective, ...current } : effective}
           stage={stage}
           canEdit={canEdit}
           canEditSchedule={canEditSchedule}

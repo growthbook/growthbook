@@ -1,9 +1,13 @@
 import { z } from "zod";
 import { queryPointerValidator } from "./queries";
+import { rowFilterValidator } from "./fact-table";
 
 export const populationDataSourceTypeValidator = z.enum([
   "segment",
   "factTable",
+  // Units from an experiment assignment query. Only power calculations
+  // create these; the legacy route below does not accept them.
+  "exposureQuery",
 ]);
 
 export const populationDataStatusValidator = z.enum([
@@ -16,7 +20,7 @@ export const createPopulationDataPropsValidator = z
   .object({
     metricIds: z.array(z.string()),
     datasourceId: z.string(),
-    sourceType: populationDataSourceTypeValidator,
+    sourceType: z.enum(["segment", "factTable"]),
     sourceId: z.string(),
     userIdType: z.string(),
     force: z.boolean(),
@@ -64,6 +68,13 @@ export const populationDataInterfaceValidator = z
     sourceType: populationDataSourceTypeValidator,
     sourceId: z.string(),
     userIdType: z.string(),
+    // Narrows a fact table source to matching rows. Aggregate filters
+    // ("at least 3 purchases") are not supported here yet.
+    rowFilters: z.array(rowFilterValidator).optional(),
+    // Limits an exposureQuery source to one experiment.
+    trackingKey: z.string().optional(),
+    // Provenance: the saved Population the fact table and filters came from.
+    populationId: z.string().optional(),
 
     // data
     units: z.array(

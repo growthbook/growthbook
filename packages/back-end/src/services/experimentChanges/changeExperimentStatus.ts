@@ -448,6 +448,8 @@ export async function executeExperimentStart(
     changes.statusUpdateSchedule = {
       ...(sched.startAt ? { startAt: sched.startAt } : {}),
       ...(stopAt ? { stopAt } : {}),
+      ...(sched.endCondition ? { endCondition: sched.endCondition } : {}),
+      ...(sched.minRuntime ? { minRuntime: sched.minRuntime } : {}),
       ...(sched.scheduledStopPlan
         ? { scheduledStopPlan: sched.scheduledStopPlan }
         : {}),
