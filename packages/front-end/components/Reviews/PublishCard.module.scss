@@ -1,19 +1,7 @@
-// The publish card's buttons span a narrow card, as in a popover or a sheet.
-// In a wider card they keep their own width, at its right edge, as the card's
-// other actions do.
-:global(*):has(> .action) {
-  container-type: inline-size;
-}
-
+// The publish card's buttons, up to 450px, from the card's left edge.
 .action {
   width: 100%;
-
-  @container (min-width: 450px) {
-    display: flex;
-    width: fit-content;
-    margin-left: auto;
-    padding-inline: var(--space-5);
-  }
+  max-width: 450px;
 }
 
 // The notes under the buttons, gone with its margin when there are none.
