@@ -155,8 +155,9 @@ export class SavedGroupWarehouseImportModel extends BaseClass {
   }
 
   /**
-   * Fails a running import whose heartbeat is stale, because its process
-   * died. Returns it if this failed it.
+   * Fails the import if its process died: no heartbeat for 2 minutes, or for
+   * an hour while queued. Returns the failed import, or null if it wasn't
+   * failed.
    */
   public failIfDead(id: string) {
     // runStarted too: a queued import that starts running gets the shorter limit.
