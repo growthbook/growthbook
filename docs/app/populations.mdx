@@ -1,10 +1,12 @@
 ---
 title: Populations
-description: Analyze metrics for a specific group of users, such as repeat buyers or everyone in an experiment, and fill Remote Groups from your warehouse.
+description: Define groups of users, then analyze their metrics or import them into a Remote Group.
 sidebarTitle: Populations
 ---
 
-Populations let you analyze metrics for a specific group of users instead of everyone. There are two kinds:
+Populations define a group of users, such as repeat buyers or everyone in an experiment. Use them to analyze metrics for just that group, or to fill a [Remote Group](/features/remote-saved-groups) for targeting.
+
+There are two kinds:
 
 - **Saved Populations** are named, reusable groups defined by the rows users have in a [fact table](/app/metrics#fact-tables). For example, "Mobile shoppers" could be everyone with an event where `platform` is `ios` or `android`, and "Repeat buyers" could be everyone with two or more purchases.
 - **Users in an experiment** are everyone who was exposed to an experiment. You choose the experiment directly on a chart, so there's nothing to create first.
