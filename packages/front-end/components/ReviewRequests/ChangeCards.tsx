@@ -80,7 +80,12 @@ import {
   pathWithin,
   type LineSpot,
 } from "./diffAnchors";
-import { CUSTOM_FIELD_ROW, isRecord, metadataRows } from "./fieldChanges";
+import {
+  CUSTOM_FIELD_ROW,
+  isBlank,
+  isRecord,
+  metadataRows,
+} from "./fieldChanges";
 import {
   alignRules,
   featureReviewSides,
@@ -2335,6 +2340,110 @@ function GeneralValue({
   );
 }
 
+function isStructured(v: unknown): boolean {
+  return (
+    isRecord(v) ||
+    (Array.isArray(v) && v.some((x) => typeof x === "object" && x !== null))
+  );
+}
+
+function isStructuredRow(r: GeneralRow): boolean {
+  return isStructured(r.before) || isStructured(r.after);
+}
+
+// Text that holds JSON, as a schema's own definition is stored.
+function isJsonText(v: unknown): v is string {
+  if (typeof v !== "string" || !/^\s*[[{]/.test(v)) return false;
+  try {
+    JSON.parse(v);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function FieldBubble({ row, ctx }: { row: GeneralRow; ctx: CardContext }) {
+  return (
+    <Bubble
+      ctx={ctx}
+      anchor={{ type: "field", field: row.field }}
+      on={row.field === "metadata" ? "the details" : row.label.toLowerCase()}
+    />
+  );
+}
+
+// A setting with parts of its own, like a schema: a card of its own, one row
+// for each part that changed.
+function StructuredFieldCard({
+  row,
+  ctx,
+}: {
+  row: GeneralRow;
+  ctx: CardContext;
+}) {
+  const versions = sideLabels(ctx.view);
+  const before = isRecord(row.before) ? row.before : {};
+  const after = isRecord(row.after) ? row.after : {};
+  const parts =
+    isRecord(row.before) || isRecord(row.after)
+      ? [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
+          (k) => !isEqual(before[k], after[k]),
+        )
+      : null;
+  const json = (v: unknown) =>
+    isBlank(v) ? <EmptyValue /> : <PlainJson value={v} />;
+  return (
+    <Card
+      head={
+        <>
+          <b>{row.label}</b>
+          <Tag tone="changed">Changed</Tag>
+        </>
+      }
+    >
+      {parts === null ? (
+        <BeforeAfter
+          label={row.label}
+          target={`field:${row.field}`}
+          aside={<FieldBubble row={row} ctx={ctx} />}
+          versions={versions}
+          before={json(row.before)}
+          after={json(row.after)}
+        />
+      ) : (
+        parts.map((k, i) => {
+          const aside = i === 0 && <FieldBubble row={row} ctx={ctx} />;
+          const was = before[k];
+          const now = after[k];
+          return isStructured(was) ||
+            isStructured(now) ||
+            isJsonText(was) ||
+            isJsonText(now) ? (
+            <BeforeAfter
+              key={k}
+              label={startCase(k)}
+              target={`field:${row.field}`}
+              aside={aside}
+              versions={versions}
+              before={json(was)}
+              after={json(now)}
+            />
+          ) : (
+            <Row
+              key={k}
+              label={startCase(k)}
+              target={`field:${row.field}`}
+              aside={aside}
+            >
+              <GeneralValue field={k} before={was} after={now} />
+            </Row>
+          );
+        })
+      )}
+    </Card>
+  );
+}
+
 type GeneralRow = {
   key: string;
   field: string;
@@ -2362,13 +2471,7 @@ function GeneralCard({ rows, ctx }: { rows: GeneralRow[]; ctx: CardContext }) {
           target={`field:${r.field}`}
           aside={
             rows.findIndex((x) => x.field === r.field) === i && (
-              <Bubble
-                ctx={ctx}
-                anchor={{ type: "field", field: r.field }}
-                on={
-                  r.field === "metadata" ? "the details" : r.label.toLowerCase()
-                }
-              />
+              <FieldBubble row={r} ctx={ctx} />
             )
           }
         >
@@ -2760,6 +2863,7 @@ export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
       </ChangeSection>,
     );
   }
+  const plainGeneral = general.filter((r) => !isStructuredRow(r));
   if (general.length) {
     sections.push(
       <ChangeSection
@@ -2768,7 +2872,12 @@ export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
         label="General"
         anchor={{ type: "field", field: general[0].field }}
       >
-        <GeneralCard rows={general} ctx={ctx} />
+        {plainGeneral.length > 0 && (
+          <GeneralCard rows={plainGeneral} ctx={ctx} />
+        )}
+        {general.filter(isStructuredRow).map((r) => (
+          <StructuredFieldCard key={r.key} row={r} ctx={ctx} />
+        ))}
       </ChangeSection>,
     );
   }
