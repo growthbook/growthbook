@@ -114,7 +114,9 @@ import Button from "@/ui/Button";
 import Text from "@/ui/Text";
 import DatePicker from "@/components/DatePicker";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
-import NoReviewNote, { NoReviewTodo } from "@/components/Reviews/NoReviewNote";
+import NoReviewNote, {
+  NoReviewStatus,
+} from "@/components/Reviews/NoReviewNote";
 import Heading from "@/ui/Heading";
 import {
   revisionStatusColor,
@@ -2913,7 +2915,7 @@ export default function ReviewAndPublish({
           />
         )}
         {reviewTodo && !requireReviews && !experimentsStep && !blockInfo && (
-          <NoReviewTodo />
+          <NoReviewStatus />
         )}
         {showApprovalBand && (
           <Box mt={reviewTodo ? "0" : "4"}>

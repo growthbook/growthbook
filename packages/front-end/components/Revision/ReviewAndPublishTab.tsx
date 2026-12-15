@@ -38,7 +38,9 @@ import {
 } from "shared/util";
 import { datetime } from "shared/dates";
 import { PiCaretDownBold, PiGitMergeBold, PiLockSimple } from "react-icons/pi";
-import NoReviewNote, { NoReviewTodo } from "@/components/Reviews/NoReviewNote";
+import NoReviewNote, {
+  NoReviewStatus,
+} from "@/components/Reviews/NoReviewNote";
 import { useUser } from "@/services/UserContext";
 import { useEnvironments } from "@/services/features";
 import { useAuth } from "@/services/auth";
@@ -1514,7 +1516,7 @@ function ReviewAndPublishRevision<T>({
             teamRules={requiredTeams.rules}
           />
         )}
-        {reviewTodo && !requiresApproval && hasChanges && <NoReviewTodo />}
+        {reviewTodo && !requiresApproval && hasChanges && <NoReviewStatus />}
         {showApprovalBand && (
           <Box mt={reviewTodo ? "0" : "4"}>
             <ApprovalStatusBand

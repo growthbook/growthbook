@@ -20,7 +20,6 @@ import {
   PiCheckBold,
   PiCheckFatFill,
   PiChatsCircle,
-  PiListChecks,
   PiPlus,
   PiTrash,
 } from "react-icons/pi";
@@ -890,10 +889,7 @@ function PublishChecklist({ children }: { children: ReactNode }) {
     <div ref={ref} className={clsx(styles.card, foldMet && styles.foldMet)}>
       <Flex align="center" gap="3" wrap="wrap" className={styles.cardHead}>
         <Heading as="h4" size="sm" mb="0">
-          <Flex as="span" align="center" gap="2">
-            <PiListChecks aria-hidden />
-            {counts.total ? "Pre-publish checks" : "Publish"}
-          </Flex>
+          Publish
         </Heading>
         {counts.total > 0 && (
           <Flex align="center" gap="3" ml="auto">
@@ -903,7 +899,7 @@ function PublishChecklist({ children }: { children: ReactNode }) {
               </Link>
             )}
             <Text size="md" color="text-low">
-              {counts.met} of {counts.total} met
+              {counts.met} of {counts.total} checks met
             </Text>
           </Flex>
         )}

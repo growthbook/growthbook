@@ -1,22 +1,39 @@
 import { Flex } from "@radix-ui/themes";
-import { PiCheckBold, PiInfo } from "react-icons/pi";
-import NoticeBanner from "@/components/Reviews/NoticeBanner";
+import { PiCheckCircleFill, PiInfo } from "react-icons/pi";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 
 const WHY =
   "Your organization's approval rules don't require a review for these changes";
 
-// As a row of the publish checklist: met before it starts.
-export function NoReviewTodo() {
+function Why({ why }: { why: string }) {
   return (
-    <NoticeBanner
-      todo
-      icon={<PiCheckBold />}
-      iconColor="green"
-      title="No review needed"
-      body={WHY}
-    />
+    <Tooltip content={why}>
+      <span style={{ display: "inline-flex", color: "var(--gray-10)" }}>
+        <PiInfo />
+      </span>
+    </Tooltip>
+  );
+}
+
+// Leading a publish card: where it stands before anything's done.
+export function NoReviewStatus() {
+  return (
+    <Flex align="center" gap="2">
+      <span
+        style={{
+          display: "inline-flex",
+          color: "var(--green-10)",
+          fontSize: 18,
+        }}
+      >
+        <PiCheckCircleFill />
+      </span>
+      <Text size="md" weight="medium" color="text-high">
+        No review needed
+      </Text>
+      <Why why={WHY} />
+    </Flex>
   );
 }
 
@@ -27,11 +44,7 @@ export default function NoReviewNote({ why = WHY }: { why?: string }) {
       <Text size="sm" color="text-mid">
         No review needed
       </Text>
-      <Tooltip content={why}>
-        <span style={{ display: "inline-flex", color: "var(--gray-10)" }}>
-          <PiInfo />
-        </span>
-      </Tooltip>
+      <Why why={why} />
     </Flex>
   );
 }
