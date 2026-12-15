@@ -581,6 +581,17 @@ button.decisionBox {
   padding: 0;
 }
 
+.groupVersions {
+  white-space: nowrap;
+}
+
+// The versions alone, where "Revision" would wrap them.
+@container review (max-width: 560px) {
+  .groupVersionsWord {
+    display: none;
+  }
+}
+
 // Too narrow to spell out beside the bar's buttons.
 @container review (max-width: 460px) {
   .pagerWord {

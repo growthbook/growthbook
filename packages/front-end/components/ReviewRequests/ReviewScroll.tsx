@@ -2326,9 +2326,14 @@ export default function ReviewScroll({
             {(versions || copyAs) && (
               <div className={styles.groupActions}>
                 {versions && (
-                  <Text size="md" color="text-low">
-                    Revision {versions}
-                  </Text>
+                  <span className={styles.groupVersions}>
+                    <Text size="md" color="text-low">
+                      <span className={styles.groupVersionsWord}>
+                        Revision{" "}
+                      </span>
+                      {versions}
+                    </Text>
+                  </span>
                 )}
                 {copyAs}
               </div>
