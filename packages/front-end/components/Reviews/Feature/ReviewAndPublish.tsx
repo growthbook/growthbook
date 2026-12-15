@@ -2754,14 +2754,15 @@ export default function ReviewAndPublish({
                 onReady={(status) =>
                   handleChecklistReady(experiment.id, status)
                 }
+                // Only a scheduled start says more than the line above.
                 details={
-                  <SummaryGrid>
-                    <SummaryRow label="Start">
-                      {scheduledStartDate
-                        ? scheduledTime(scheduledStartDate)
-                        : "When this draft publishes"}
-                    </SummaryRow>
-                  </SummaryGrid>
+                  scheduledStartDate ? (
+                    <SummaryGrid>
+                      <SummaryRow label="Start">
+                        {scheduledTime(scheduledStartDate)}
+                      </SummaryRow>
+                    </SummaryGrid>
+                  ) : null
                 }
               />
               <QaOverridesStartNote experiment={experiment} mt="3" />
