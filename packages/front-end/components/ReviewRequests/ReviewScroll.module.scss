@@ -17,8 +17,12 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 .noOutline {
   grid-template-columns: minmax(0, 1fr);
 
+  // Out over the page's margin, so the heading's band reaches its edge as it
+  // reaches the outline's; the content stays where it was.
   .main {
     --review-rail-w: 280px;
+    margin-left: calc(-1 * var(--page-padding));
+    padding-left: calc(var(--page-padding) + var(--space-5));
   }
 }
 
