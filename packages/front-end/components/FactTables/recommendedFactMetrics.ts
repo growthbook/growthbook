@@ -13,6 +13,7 @@ import type { CreateStandardFactMetricProps } from "@/services/metrics";
 export const MAX_SUGGESTIONS = 20;
 export const ORG_PATTERN_THRESHOLD = 2;
 export const MAX_TOP_VALUES_PER_COLUMN = 5;
+export const MAX_NUMERIC_COLUMNS = 5;
 
 export type SuggestionReason =
   // A base row that an Org Pattern also matches carries the pattern's count
@@ -325,11 +326,19 @@ export function getRecommendedFactMetrics(
   // Org Patterns rank by usage
   const usage = (reason: SuggestionReason) =>
     reason.kind === "orgPattern" ? reason.count : 0;
+  // Numeric columns sort currency first, and a column an Org Pattern matched
+  // is an Org Pattern row, so it doesn't count against the cap
+  let numericColumns = 0;
   const listed = [...candidates.values()]
     .sort(
       (a, b) =>
         RANKS[a.reason.kind] - RANKS[b.reason.kind] ||
         usage(b.reason) - usage(a.reason),
+    )
+    .filter(
+      ({ reason: { kind } }) =>
+        (kind !== "currency" && kind !== "numeric") ||
+        numericColumns++ < MAX_NUMERIC_COLUMNS,
     )
     .slice(0, MAX_SUGGESTIONS);
 

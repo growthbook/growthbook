@@ -435,6 +435,35 @@ it("merges an Org Pattern into the matching numeric or base row", () => {
   expect(getReasonLabel(result[1].reason)).toBe("Used by 3 other Fact Metrics");
 });
 
+it("suggests at most 5 numeric columns, currency first, so top values still fit", () => {
+  const numeric = ["n1", "n2", "n3", "n4", "n5"].map((n) =>
+    column(n, "number"),
+  );
+  const result = getRecommendedFactMetrics(
+    table([
+      ...numeric,
+      column("price", "number", { numberFormat: "currency" }),
+      column("amount", "number"),
+      inlineColumn("country", ["US"]),
+    ]),
+    [],
+    sources(2, "mean", { column: "amount" }),
+  );
+  expect(result.map((m) => m.name)).toEqual([
+    "Proportion of Users",
+    "Count per User",
+    // An Org Pattern row isn't a numeric-column row, so it doesn't count
+    "amount per User",
+    "price per User",
+    "n1 per User",
+    "n2 per User",
+    "n3 per User",
+    "n4 per User",
+    "US - Proportion of Users",
+    "US - Count per User",
+  ]);
+});
+
 it("ignores Fact Metrics with a per-user aggregate filter when counting patterns", () => {
   const result = getRecommendedFactMetrics(
     table([column("country", "string")]),
