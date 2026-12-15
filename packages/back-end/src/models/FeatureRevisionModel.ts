@@ -75,7 +75,10 @@ import {
   buildInheritedChildrenByAncestor,
   expandRuleEnvsForInheritance,
 } from "back-end/src/util/features";
-import { getEnvironments } from "back-end/src/util/organization.util";
+import {
+  getEnvironmentIdsFromOrg,
+  getEnvironments,
+} from "back-end/src/util/organization.util";
 import { logger } from "back-end/src/util/logger";
 import { syncFeatureExperimentLinkages } from "back-end/src/util/featureExperimentSync";
 import {
@@ -1109,6 +1112,34 @@ export async function createInitialRevision(
     initialRevision(feature, user, environments, date, comment),
   );
   return toInterface(doc, context, feature);
+}
+
+// A flag older than revisions has none stored for its live version. Stores it
+// from the flag, which holds what's live.
+export async function ensureLiveRevision(
+  context: ReqContext | ApiReqContext,
+  feature: FeatureInterface,
+) {
+  const stored = await FeatureRevisionModel.exists({
+    organization: feature.organization,
+    featureId: feature.id,
+    version: feature.version,
+  });
+  if (stored) return;
+  try {
+    await createInitialRevision(
+      context,
+      feature,
+      null,
+      getEnvironmentIdsFromOrg(context.org),
+      feature.dateCreated,
+    );
+  } catch (e) {
+    logger.warn(
+      { err: e, featureId: feature.id, orgId: feature.organization },
+      "Could not store the live revision of a flag older than revisions",
+    );
+  }
 }
 
 export async function createRevisionFromLegacyDraft(

@@ -209,6 +209,7 @@ import {
 } from "./ExperimentModel";
 import {
   createInitialRevision,
+  ensureLiveRevision,
   createRevisionFromLegacyDraft,
   deleteAllRevisionsForFeature,
   getLinkageSyncRevisionSummaries,
@@ -949,10 +950,14 @@ export async function getFeature(
     id,
   });
   if (!feature) return null;
+  if (!context.permissions.canReadTargetingScopedResource(feature)) return null;
 
-  return context.permissions.canReadTargetingScopedResource(feature)
-    ? toInterface(feature, context)
-    : null;
+  const migrated = toInterface(feature, context);
+  // Stored without a version: last published before revisions existed
+  if ((feature.version ?? null) === null) {
+    await ensureLiveRevision(context, migrated);
+  }
+  return migrated;
 }
 
 export async function migrateDraft(

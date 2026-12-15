@@ -1,11 +1,13 @@
+import request from "supertest";
 import mongoose from "mongoose";
-import type { Response } from "express";
+import type { Request, Response } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
+import { ReqContextClass } from "back-end/src/services/context";
 import { getFeatureById } from "back-end/src/controllers/features";
 import { setupApp } from "../api.setup";
 
 // A flag older than revisions keeps its live version in an embedded `revision`
-// and has no stored revision for it. The flag page needs one to open.
+// and has no stored revision for it. The flag page and every write need one.
 
 const ORG_ID = "org_legacy_live_revision";
 const FLAG = "legacy-flag";
@@ -31,9 +33,9 @@ const org = {
   },
 } as unknown as OrganizationInterface;
 
-setupApp();
+const { app, setReqContext } = setupApp();
 
-describe("flag page for a flag older than revisions", () => {
+describe("a flag older than revisions", () => {
   const created = new Date("2022-10-10T02:49:25.353Z");
   const rule = {
     type: "force",
@@ -87,6 +89,11 @@ describe("flag page for a flag older than revisions", () => {
       .map((r) => r.version)
       .sort();
 
+  const storedFlag = () =>
+    mongoose.connection
+      .collection("features")
+      .findOne({ organization: ORG_ID, id: FLAG });
+
   beforeEach(async () => {
     await mongoose.connection.collection("features").insertOne({
       id: FLAG,
@@ -111,13 +118,15 @@ describe("flag page for a flag older than revisions", () => {
     });
   });
 
-  it("stores the live revision at the flag's live version", async () => {
+  it("stores the live revision at the flag's live version, leaving the flag as it was", async () => {
+    const before = await storedFlag();
     const page = await openPage();
 
     expect(page.feature.version).toBe(5);
     expect(page.revisions.map((r) => r.version)).toEqual([5]);
     expect(page.revisions[0].defaultValue).toBe("true");
     expect(await storedVersions()).toEqual([5]);
+    expect(await storedFlag()).toEqual(before);
   });
 
   it("stores it beside an earlier revision 1 that was backfilled", async () => {
@@ -142,5 +151,25 @@ describe("flag page for a flag older than revisions", () => {
     // Opening it again finds the stored revision rather than adding another
     expect((await openPage()).revisions.map((r) => r.version)).toEqual([5]);
     expect(await storedVersions()).toEqual([1, 5]);
+  });
+
+  it("takes a write before its page was ever opened", async () => {
+    setReqContext(
+      new ReqContextClass({
+        org,
+        auditUser: { type: "api_key", apiKey: "key_admin" },
+        role: "admin",
+        req: { query: {}, headers: {}, body: {} } as unknown as Request,
+      }),
+    );
+
+    const res = await request(app)
+      .post(`/api/v1/features/${FLAG}/toggle`)
+      .send({ environments: { production: false } })
+      .set("Authorization", "Bearer foo");
+
+    expect(res.status).toBe(200);
+    expect(await storedVersions()).toEqual([5, 6]);
+    expect((await storedFlag())?.version).toBe(6);
   });
 });
