@@ -9,6 +9,7 @@ import Text from "@/ui/Text";
 import Checkbox from "@/ui/Checkbox";
 import Callout from "@/ui/Callout";
 import HelperText from "@/ui/HelperText";
+import ScheduledPublishFailure from "@/components/Reviews/ScheduledPublishFailure";
 import DatePicker from "@/components/DatePicker";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
 import SelectField from "@/components/Forms/SelectField";
@@ -524,12 +525,10 @@ export default function ScheduledPublishControl({
   // The poller gave up on the previous schedule (cleared on cancel/re-arm); the
   // draft is still open. Shown to every viewer — managers can re-arm to retry.
   const gaveUpNotice = revision.scheduledPublishGaveUpAt ? (
-    <HelperText status="error" size="sm" mb="2">
-      Could not publish
-      {revision.scheduledPublishLastError
-        ? `: ${revision.scheduledPublishLastError}`
-        : "."}
-    </HelperText>
+    <ScheduledPublishFailure
+      error={revision.scheduledPublishLastError}
+      mb="2"
+    />
   ) : null;
 
   // A non-manager viewing a revision armed to "publish when approved" (no date)

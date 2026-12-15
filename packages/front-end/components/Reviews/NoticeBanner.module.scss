@@ -4,6 +4,17 @@
   animation: todoIn 0.25s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
+// A row still owed: a red cross at the icon's lower right.
+.unmet {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  font-size: 14px;
+  color: var(--red-9);
+  background: var(--color-panel-solid);
+  border-radius: 50%;
+}
+
 .todo[data-met="1"] {
   color: var(--gray-11);
 }

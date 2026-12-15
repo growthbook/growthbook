@@ -157,6 +157,7 @@ import { useApprovalCoverage } from "@/components/Reviews/useApprovalCoverage";
 import DivergenceNotice from "@/components/Reviews/DivergenceNotice";
 import NoticeBanner from "@/components/Reviews/NoticeBanner";
 import HelperText from "@/ui/HelperText";
+import ScheduledPublishFailure from "@/components/Reviews/ScheduledPublishFailure";
 import Link from "@/ui/Link";
 import PermissionBlocker from "@/ui/PermissionBlocker";
 import Metadata from "@/ui/Metadata";
@@ -3007,12 +3008,10 @@ export default function ReviewAndPublish({
               cancel/re-arm). Shown to every viewer — matches the generic
               ScheduledPublishControl notice. */}
             {isActiveDraft && revision?.scheduledPublishGaveUpAt && (
-              <HelperText status="error" size="sm" mb="3">
-                Could not publish
-                {revision.scheduledPublishLastError
-                  ? `: ${revision.scheduledPublishLastError}`
-                  : "."}
-              </HelperText>
+              <ScheduledPublishFailure
+                error={revision.scheduledPublishLastError}
+                mb="3"
+              />
             )}
 
             {/* Read-only arming summary for reviewers / non-managers. The dated

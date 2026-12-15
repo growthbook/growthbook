@@ -1,3 +1,4 @@
+import { PiXCircleFill } from "react-icons/pi";
 import { Box, Flex } from "@radix-ui/themes";
 import { ReactNode } from "react";
 import Text from "@/ui/Text";
@@ -46,6 +47,7 @@ export default function NoticeBanner({
           style={{
             width: 28,
             height: 28,
+            position: "relative",
             borderRadius: "50%",
             background: `var(--${iconColor}-a3)`,
             color: `var(--${iconColor}-11)`,
@@ -53,6 +55,9 @@ export default function NoticeBanner({
           }}
         >
           {icon}
+          {!met && (
+            <PiXCircleFill className={styles.unmet} aria-label="Not met" />
+          )}
         </Flex>
         <Box flexGrow="1" minWidth="0">
           {/* As tall as the icon, so the title sits level with it. */}
