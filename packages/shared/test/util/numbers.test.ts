@@ -40,10 +40,26 @@ describe("formatNumericLikeForDisplay", () => {
     expect(formatNumericLikeForDisplay("12px")).toBe("12px");
   });
 
-  it("keeps every fraction digit", () => {
-    expect(formatNumericLikeForDisplay(0.00042)).toBe("0.00042");
-    expect(formatNumericLikeForDisplay(1234.56789)).toBe("1,234.56789");
-    expect(formatNumericLikeForDisplay("0.00042")).toBe("0.00042");
+  it("keeps every significant digit", () => {
+    const point = (0.5).toLocaleString().charAt(1);
+    expect(formatNumericLikeForDisplay(0.00042)).toBe(`0${point}00042`);
+    expect(formatNumericLikeForDisplay("0.00042")).toBe(`0${point}00042`);
+    expect(formatNumericLikeForDisplay(123.456789)).toBe(`123${point}456789`);
+    expect(formatNumericLikeForDisplay(0.30000000000000004)).toBe(
+      `0${point}30000000000000004`,
+    );
+    expect(formatNumericLikeForDisplay(1e-20)).toBe(
+      `0${point}${"0".repeat(19)}1`,
+    );
+    expect(formatNumericLikeForDisplay(1e-21)).toBe(
+      `0${point}${"0".repeat(20)}1`,
+    );
+    expect(formatNumericLikeForDisplay("1e-21")).toBe(
+      `0${point}${"0".repeat(20)}1`,
+    );
+    expect(formatNumericLikeForDisplay(1.2345678901234568e-15)).toBe(
+      `0${point}${"0".repeat(14)}12345678901234568`,
+    );
   });
 
   it("returns strings that do not round-trip through Number unchanged", () => {
