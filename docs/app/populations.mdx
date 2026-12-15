@@ -96,7 +96,7 @@ Adding a population also gives each metric a new **Show as** option, which is se
 
 For example, "Promo code usage" on its own shows how many users applied a promo code. With the "Mobile shoppers" Population, it shows the percentage of mobile shoppers who did.
 
-On time-series charts, a saved Population is counted separately for each date bucket, so these values aren't running totals. The date bucket, such as a day or a week, is set by [**Granularity**](/app/product-analytics/explorer#granularity) in the chart's date range menu. Charts of users in an experiment work differently. See [Reading Time-Series Charts](#reading-time-series-charts).
+On time-series charts, a saved Population is counted separately for each date bucket, so these values aren't running totals. The date bucket, such as a day or a week, is set by [**Granularity**](/app/product-analytics/explorer#granularity) in the chart's date range menu. Charts of users in an experiment work differently. See [Experiment Populations on Time-Series Charts](#experiment-populations-on-time-series-charts).
 
 To compare two Populations, build a chart for each and [save both to a dashboard](/app/product-analytics/explorer#save-to-dashboard).
 
@@ -118,7 +118,7 @@ Members are users who were exposed to the experiment during the phase. Users who
 
 Only events after a member's first exposure count. If the phase has ended, events after its end date don't count either.
 
-#### Reading Time-Series Charts
+#### Experiment Populations on Time-Series Charts
 
 An experiment's population grows as more users are exposed. To account for that, **% of Population** and **Per Population member** are running totals on time-series charts. For example, a value of 12% on March 10 means that 12% of everyone exposed by March 10 had converted by then, not that 12% converted that day.
 
