@@ -3,7 +3,7 @@
 // script-set cookie after seven days.
 export const NAV_INTRO_KEY = "gb_nav_intro_seen";
 // Accounts created from this moment on never saw the old navigation.
-export const NAV_INTRO_ACCOUNT_CUTOFF = "2026-12-16T00:00:00.000Z";
+export const NAV_INTRO_ACCOUNT_CUTOFF = "2026-12-15T23:00:00.000Z";
 
 // An unknown or unreadable date counts as an old account.
 export function accountPredatesNewNav(
