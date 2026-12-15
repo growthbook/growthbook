@@ -276,7 +276,7 @@ export function ColumnValuesPanel({
                 <TableRow key={r.value}>
                   <TableCell>
                     {connection ? (
-                      <Flex direction="column">
+                      <Flex direction="column" align="start">
                         <Link href={`/sdks/${connection.id}`}>
                           {connection.name}
                         </Link>
