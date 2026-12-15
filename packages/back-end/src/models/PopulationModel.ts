@@ -1,4 +1,5 @@
 import { isEqual } from "lodash";
+import type { UpdateFilter } from "mongodb";
 import { z } from "zod";
 import {
   ApiPopulation,
@@ -14,9 +15,10 @@ import {
   getPopulationFactTableIds,
   getPopulationProjectViolations,
   getPopulationRuleViolations,
-  hasPopulationScopeChanged,
+  POPULATION_SOURCE_LABELS,
+  PopulationSourceType,
+  wouldSourceProjectsChangeStrandPopulation,
 } from "shared/populations";
-import { isAvailableInProjects, toProjectScope } from "shared/util";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getFactTablesByIds } from "back-end/src/models/FactTableModel";
 import {
@@ -65,31 +67,45 @@ export class PopulationModel extends BaseClass {
     return this._find({}, { bypassReadPermissionChecks: true });
   }
 
+  // Every Population in the org that uses this Data Source or fact table,
+  // ignoring the caller's read permissions, for the same reason as above.
+  private async dangerousGetAllUsingSource(
+    type: PopulationSourceType,
+    id: string,
+  ): Promise<PopulationInterface[]> {
+    return this._find(
+      type === "datasource"
+        ? { datasource: id }
+        : ({ "steps.source.factTableId": id } as Parameters<
+            typeof this._find
+          >[0]),
+      { bypassReadPermissionChecks: true },
+    );
+  }
+
   // Refuses a change to a Data Source's or fact table's Projects that would
-  // leave a Population using it outside them. As when narrowing a Saved Group,
-  // only a Population that fit before and wouldn't after blocks the change.
+  // leave a Population unable to use it.
   public async assertSourceProjectsChangeAllowed(source: {
-    type: "datasource" | "factTable";
+    type: PopulationSourceType;
     id: string;
     previousProjects: string[];
     projects: string[];
   }): Promise<void> {
     if (isEqual(source.previousProjects, source.projects)) return;
-    const uses = (population: PopulationInterface) =>
-      source.type === "datasource"
-        ? population.datasource === source.id
-        : getPopulationFactTableIds(population.steps).includes(source.id);
-    const fits = (projects: string[], population: PopulationInterface) =>
-      isAvailableInProjects({ projects }, toProjectScope(population.projects));
-    const breaks = (await this.dangerousGetAllForDependencyScan()).some(
-      (population) =>
-        uses(population) &&
-        fits(source.previousProjects, population) &&
-        !fits(source.projects, population),
+    const populations = await this.dangerousGetAllUsingSource(
+      source.type,
+      source.id,
+    );
+    const strands = populations.some((population) =>
+      wouldSourceProjectsChangeStrandPopulation(
+        population,
+        source.previousProjects,
+        source.projects,
+      ),
     );
     // Never name a Population the caller may not be able to read.
-    if (breaks) {
-      const label = source.type === "datasource" ? "Data Source" : "fact table";
+    if (strands) {
+      const label = POPULATION_SOURCE_LABELS[source.type];
       this.context.throwBadRequestError(
         `A Population that uses this ${label} is in a Project the ${label} would no longer be in. Change that Population's Projects first.`,
       );
@@ -100,9 +116,12 @@ export class PopulationModel extends BaseClass {
   // Groups': a model save would re-check sources that may still list the
   // deleted Project.
   public async removeProjectIdFromAll(projectId: string): Promise<void> {
+    const pullOperation: UpdateFilter<PopulationInterface> = {
+      projects: projectId,
+    };
     await this._dangerousGetCollection().updateMany(
       { organization: this.context.org.id, projects: projectId },
-      { $pull: { projects: projectId } },
+      { $pull: pullOperation },
     );
   }
 
@@ -166,13 +185,12 @@ export class PopulationModel extends BaseClass {
         steps: doc.steps,
         factTables,
       }),
-      ...(hasPopulationScopeChanged(previousDoc ?? null, doc)
-        ? getPopulationProjectViolations({
-            projects: doc.projects ?? [],
-            datasource,
-            factTables,
-          })
-        : []),
+      ...getPopulationProjectViolations({
+        population: doc,
+        previous: previousDoc ?? null,
+        datasource,
+        factTables,
+      }),
     ];
     if (violations.length) {
       this.context.throwBadRequestError(violations.join(" "));

@@ -9,7 +9,8 @@ import {
   getPopulationProjectViolations,
   getPopulationRuleViolations,
   getSinglePopulationStep,
-  hasPopulationScopeChanged,
+  getPopulationSourceOptions,
+  wouldSourceProjectsChangeStrandPopulation,
   MAX_POPULATION_FACT_TABLES,
   MAX_POPULATION_STEPS,
   type PopulationRuleFactTable,
@@ -522,35 +523,7 @@ describe("population step limits in validators", () => {
 });
 
 describe("getPopulationProjectViolations", () => {
-  const sourceB = { name: "B events", projects: ["prj_b"] };
-
-  it("names each source outside the Population's Projects", () => {
-    expect(
-      getPopulationProjectViolations({
-        projects: ["prj_a"],
-        datasource: { name: "Warehouse", projects: [] },
-        factTables: [sourceB, { name: "A events", projects: ["prj_a"] }],
-      }),
-    ).toEqual([
-      'Fact table "B events" must be in every Project this Population is in.',
-    ]);
-  });
-
-  it("only lets a Population in all Projects use sources in all Projects", () => {
-    expect(
-      getPopulationProjectViolations({
-        projects: [],
-        datasource: { name: "Warehouse", projects: [] },
-        factTables: [sourceB, { name: "All events", projects: [] }],
-      }),
-    ).toEqual([
-      'Fact table "B events" must be in every Project this Population is in.',
-    ]);
-  });
-});
-
-describe("hasPopulationScopeChanged", () => {
-  const scope = (projects: string[], factTableId: string) => ({
+  const scope = (projects: string[], factTableId = "ft_a") => ({
     projects,
     steps: [
       {
@@ -559,30 +532,124 @@ describe("hasPopulationScopeChanged", () => {
       },
     ],
   });
+  const sourceB = { name: "B events", projects: ["prj_b"] };
+  const violations = (
+    population: ReturnType<typeof scope>,
+    previous: ReturnType<typeof scope> | null = null,
+  ) =>
+    getPopulationProjectViolations({
+      population,
+      previous,
+      datasource: { name: "Warehouse", projects: [] },
+      factTables: [sourceB, { name: "All events", projects: [] }],
+    });
+  const outsideB =
+    'Fact table "B events" must be in every Project this Population is in.';
 
-  it("checks a new Population", () => {
-    expect(hasPopulationScopeChanged(null, scope(["prj_a"], "ft_a"))).toBe(
-      true,
-    );
+  it("names each source outside a new Population's Projects", () => {
+    expect(violations(scope(["prj_a"]))).toEqual([outsideB]);
   });
 
-  it("leaves an unchanged scope alone, even with other edits", () => {
-    const previous = scope(["prj_a"], "ft_a");
+  it("only lets a Population in all Projects use sources in all Projects", () => {
+    expect(violations(scope([]))).toEqual([outsideB]);
+  });
+
+  it("leaves a saved Population alone when its Projects and fact tables are unchanged", () => {
+    const previous = scope(["prj_a"]);
     expect(
-      hasPopulationScopeChanged(previous, {
-        ...previous,
-        steps: [{ ...previous.steps[0], aggregateFilter: ">=3" }],
-      }),
+      violations(
+        {
+          ...previous,
+          steps: [{ ...previous.steps[0], aggregateFilter: ">=3" }],
+        },
+        previous,
+      ),
+    ).toEqual([]);
+  });
+
+  it("checks a saved Population given new Projects or a new fact table", () => {
+    expect(violations(scope(["prj_c"]), scope(["prj_a"]))).toEqual([outsideB]);
+    expect(violations(scope(["prj_a"], "ft_b"), scope(["prj_a"]))).toEqual([
+      outsideB,
+    ]);
+  });
+});
+
+describe("wouldSourceProjectsChangeStrandPopulation", () => {
+  it("is true only when the Population could use the source before and can't after", () => {
+    const population = { projects: ["prj_a"] };
+    expect(
+      wouldSourceProjectsChangeStrandPopulation(population, [], ["prj_b"]),
+    ).toBe(true);
+    expect(
+      wouldSourceProjectsChangeStrandPopulation(
+        population,
+        [],
+        ["prj_a", "prj_b"],
+      ),
+    ).toBe(false);
+    expect(
+      wouldSourceProjectsChangeStrandPopulation(
+        population,
+        ["prj_b"],
+        ["prj_c"],
+      ),
     ).toBe(false);
   });
+});
 
-  it("checks new Projects or a new fact table", () => {
-    const previous = scope(["prj_a"], "ft_a");
-    expect(hasPopulationScopeChanged(previous, scope(["prj_b"], "ft_a"))).toBe(
-      true,
-    );
-    expect(hasPopulationScopeChanged(previous, scope(["prj_a"], "ft_b"))).toBe(
-      true,
-    );
+describe("getPopulationSourceOptions", () => {
+  const datasources = [
+    { id: "ds_all", projects: [] },
+    { id: "ds_a", projects: ["prj_a"] },
+    { id: "ds_b", projects: ["prj_b"] },
+    { id: "ds_empty", projects: [] },
+  ];
+  const factTables = [
+    { id: "ft_all", datasource: "ds_all", projects: [] },
+    { id: "ft_a", datasource: "ds_all", projects: ["prj_a"] },
+    { id: "ft_ab", datasource: "ds_all", projects: ["prj_a", "prj_b"] },
+    { id: "ft_b", datasource: "ds_all", projects: ["prj_b"] },
+    { id: "ft_on_a", datasource: "ds_a", projects: [] },
+    { id: "ft_on_b", datasource: "ds_b", projects: [] },
+  ];
+  const ids = (projects: string[]) => {
+    const options = getPopulationSourceOptions({
+      datasources,
+      factTables,
+      projects,
+    });
+    return {
+      datasources: options.datasources.map((d) => d.id),
+      factTables: options.factTables.map((ft) => ft.id),
+    };
+  };
+
+  it("offers only fact tables in every chosen Project", () => {
+    expect(ids(["prj_a"]).factTables).toEqual([
+      "ft_all",
+      "ft_a",
+      "ft_ab",
+      "ft_on_a",
+      "ft_on_b",
+    ]);
+    expect(ids(["prj_a", "prj_b"]).factTables).toEqual([
+      "ft_all",
+      "ft_ab",
+      "ft_on_a",
+      "ft_on_b",
+    ]);
+  });
+
+  it("offers only Data Sources in every chosen Project with a fact table to use", () => {
+    expect(ids(["prj_a"]).datasources).toEqual(["ds_all", "ds_a"]);
+    expect(ids(["prj_a", "prj_b"]).datasources).toEqual(["ds_all"]);
+  });
+
+  it("offers only sources in all Projects for a Population in all Projects", () => {
+    expect(ids([])).toEqual({
+      datasources: ["ds_all"],
+      factTables: ["ft_all", "ft_on_a", "ft_on_b"],
+    });
   });
 });

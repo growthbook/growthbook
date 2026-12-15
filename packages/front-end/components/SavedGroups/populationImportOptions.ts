@@ -5,15 +5,11 @@ import {
 } from "shared/populations";
 import {
   getWarehouseImportMemberLimit,
+  isPopulationImportableIntoGroup,
   isWarehouseImportSupported,
   resolveWarehouseImportPopulation,
 } from "shared/saved-group-warehouse-imports";
-import {
-  getDataSourceUserIdTypesForAttribute,
-  isAvailableInProjects,
-  isDefined,
-  toProjectScope,
-} from "shared/util";
+import { getDataSourceUserIdTypesForAttribute, isDefined } from "shared/util";
 import type { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import type { PopulationInterface } from "shared/validators";
 
@@ -60,7 +56,9 @@ export function getPopulationImportCandidates({
 }): PopulationImportCandidate[] {
   const candidates: PopulationImportCandidate[] = [];
   for (const population of populations) {
-    if (!isAvailableInProjects(population, toProjectScope(groupProjects))) {
+    if (
+      !isPopulationImportableIntoGroup(population, { projects: groupProjects })
+    ) {
       continue;
     }
     const datasource = getDatasourceById(population.datasource);

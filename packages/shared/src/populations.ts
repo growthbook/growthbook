@@ -1,10 +1,10 @@
-import { isEqual } from "lodash";
+import { isEqual, upperFirst } from "lodash";
 import type { PopulationStep } from "shared/validators";
 import type { FactTableInterface } from "shared/types/fact-table";
 import { columnOnlyRowFilterOperators } from "./validators/fact-table";
 import { getSelectedColumnDatatype } from "./experiments/experiments";
 import { parseAggregateFilter } from "./aggregate-filters";
-import { isAvailableInProjects, toProjectScope } from "./util/projects";
+import { isResourceAvailableTo } from "./util/projects";
 
 // Multi-step populations aren't supported yet.
 export const MAX_POPULATION_STEPS = 1;
@@ -49,12 +49,29 @@ export type PopulationRuleInput = {
   factTables: PopulationRuleFactTable[];
 };
 
-type PopulationScope = { projects?: string[]; steps: PopulationStep[] };
+type ProjectScoped = { projects?: string[] };
+type PopulationScope = ProjectScoped & { steps: PopulationStep[] };
+
+export type PopulationSourceType = "datasource" | "factTable";
+export const POPULATION_SOURCE_LABELS: Record<PopulationSourceType, string> = {
+  datasource: "Data Source",
+  factTable: "fact table",
+};
+
+// The one rule for which Data Sources and fact tables a Population can use:
+// those in every one of its Projects. As with a Feature Flag using a Saved
+// Group, a Population in all Projects can only use sources in all Projects.
+export function canPopulationUseSource(
+  population: ProjectScoped,
+  source: ProjectScoped,
+): boolean {
+  return isResourceAvailableTo(source, population);
+}
 
 // Like a Feature Flag's Saved Group references, a Population whose Projects
 // and fact tables are unchanged keeps them, even if a source's Projects changed
 // since. Only a new Population or a new scope is checked.
-export function hasPopulationScopeChanged(
+function hasPopulationScopeChanged(
   previous: PopulationScope | null,
   next: PopulationScope,
 ): boolean {
@@ -68,32 +85,75 @@ export function hasPopulationScopeChanged(
   );
 }
 
-type ProjectScopedSource = { name: string; projects?: string[] };
+type NamedSource = ProjectScoped & { name: string };
 
-// A Population can only read sources in every one of its Projects. As with a
-// Feature Flag using a Saved Group, a Population in all Projects can only use
-// sources in all Projects.
+// The sources a Population can't use, as messages. Empty when its scope is
+// unchanged since `previous`, the saved version (null for a new Population).
 export function getPopulationProjectViolations({
-  projects,
+  population,
+  previous,
   datasource,
   factTables,
 }: {
-  projects: string[];
-  datasource: ProjectScopedSource | null;
-  factTables: ProjectScopedSource[];
+  population: PopulationScope;
+  previous: PopulationScope | null;
+  datasource: NamedSource | null;
+  factTables: NamedSource[];
 }): string[] {
+  if (!hasPopulationScopeChanged(previous, population)) return [];
   const sources = [
-    ...(datasource ? [{ label: "Data Source", source: datasource }] : []),
-    ...factTables.map((source) => ({ label: "Fact table", source })),
+    ...(datasource
+      ? [{ type: "datasource" as const, source: datasource }]
+      : []),
+    ...factTables.map((source) => ({ type: "factTable" as const, source })),
   ];
   return sources
-    .filter(
-      ({ source }) => !isAvailableInProjects(source, toProjectScope(projects)),
-    )
+    .filter(({ source }) => !canPopulationUseSource(population, source))
     .map(
-      ({ label, source }) =>
-        `${label} "${source.name}" must be in every Project this Population is in.`,
+      ({ type, source }) =>
+        `${upperFirst(POPULATION_SOURCE_LABELS[type])} "${source.name}" must be in every Project this Population is in.`,
     );
+}
+
+// Whether moving a source from one Projects list to another leaves this
+// Population unable to use it. As when narrowing a Saved Group, a Population
+// that already couldn't use it doesn't count.
+export function wouldSourceProjectsChangeStrandPopulation(
+  population: ProjectScoped,
+  previousProjects: string[],
+  projects: string[],
+): boolean {
+  return (
+    canPopulationUseSource(population, { projects: previousProjects }) &&
+    !canPopulationUseSource(population, { projects })
+  );
+}
+
+type SourceOption = ProjectScoped & { id: string };
+
+// The Data Sources and fact tables a Population in these Projects can use. A
+// Data Source is only offered when it has a fact table to use.
+export function getPopulationSourceOptions<
+  D extends SourceOption,
+  F extends SourceOption & { datasource: string },
+>({
+  datasources,
+  factTables,
+  projects,
+}: {
+  datasources: D[];
+  factTables: F[];
+  projects: string[];
+}): { datasources: D[]; factTables: F[] } {
+  const usable = (source: SourceOption) =>
+    canPopulationUseSource({ projects }, source);
+  const usableFactTables = factTables.filter(usable);
+  return {
+    datasources: datasources.filter(
+      (d) => usable(d) && usableFactTables.some((ft) => ft.datasource === d.id),
+    ),
+    factTables: usableFactTables,
+  };
 }
 
 export function getPopulationFactTableIds(steps: PopulationStep[]): string[] {

@@ -6,7 +6,6 @@ import type {
   ProductAnalyticsExploration,
 } from "shared/validators";
 import type { FactTableDefinition, RowFilter } from "shared/types/fact-table";
-import { isAvailableInProjects, toProjectScope } from "shared/util";
 import { getRowFilterDescription } from "@/components/FactTables/rowFilterUtils";
 import { getDailyBuckets } from "@/components/QueryPreview/activityChart";
 
@@ -157,33 +156,6 @@ export function toStep(values: PopulationFormValues): PopulationStep {
       aggregateFilter: values.aggregateFilter.trim(),
       aggregateFilterColumn: values.aggregateFilterColumn || "$$count",
     }),
-  };
-}
-
-type ProjectScoped = { id: string; projects?: string[] };
-
-// Only sources the server accepts for a Population in these Projects.
-export function getPopulationSourceOptions<
-  D extends ProjectScoped,
-  F extends ProjectScoped & { datasource: string },
->({
-  datasources,
-  factTables,
-  projects,
-}: {
-  datasources: D[];
-  factTables: F[];
-  projects: string[];
-}): { datasources: D[]; factTables: F[] } {
-  const inProjects = (source: ProjectScoped) =>
-    isAvailableInProjects(source, toProjectScope(projects));
-  const usableFactTables = factTables.filter(inProjects);
-  return {
-    datasources: datasources.filter(
-      (d) =>
-        inProjects(d) && usableFactTables.some((ft) => ft.datasource === d.id),
-    ),
-    factTables: usableFactTables,
   };
 }
 

@@ -8,8 +8,8 @@ import { getDefaultProjectsForNewResource } from "shared/demo-datasource";
 import {
   getPopulationProjectViolations,
   getPopulationRuleViolations,
+  getPopulationSourceOptions,
   getRowFilterViolation,
-  hasPopulationScopeChanged,
 } from "shared/populations";
 import type { ApiPopulation } from "shared/validators";
 import type { RowFilter } from "shared/types/fact-table";
@@ -31,7 +31,6 @@ import { RowFilterInput } from "@/components/FactTables/RowFilterInput";
 import ThresholdBasisRow from "@/components/FactTables/MetricEditor/typeFields/ThresholdBasisRow";
 import PopulationPreview from "@/components/Populations/PopulationPreview";
 import {
-  getPopulationSourceOptions,
   type PopulationFormValues,
   toFormValues,
   toStep,
@@ -131,16 +130,12 @@ export default function PopulationEditor({
   );
   // Listed with the rule problems, but only block saving: the preview runs
   // the same query whatever the Projects.
-  const projectProblems = hasPopulationScopeChanged(existing, {
-    projects,
-    steps: [toStep(values)],
-  })
-    ? getPopulationProjectViolations({
-        projects,
-        datasource: selectedDatasource,
-        factTables: selectedFactTable ? [selectedFactTable] : [],
-      })
-    : [];
+  const projectProblems = getPopulationProjectViolations({
+    population: { projects, steps: [toStep(values)] },
+    previous: existing,
+    datasource: selectedDatasource,
+    factTables: selectedFactTable ? [selectedFactTable] : [],
+  });
   // Keep saved identifier types the fact table no longer supports, so they
   // show up and can be removed.
   const idTypeOptions = factTable

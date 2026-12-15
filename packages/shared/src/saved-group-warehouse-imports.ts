@@ -13,6 +13,7 @@ import {
 } from "./populations";
 import { resolveSavedPopulation } from "./enterprise/product-analytics/populations";
 import { getDataSourceUserIdTypesForAttribute } from "./util/managedWarehouse";
+import { isResourceAvailableTo } from "./util/projects";
 
 // Importing a Population's members into a remote Saved Group. Its own module
 // rather than part of shared/util, since it depends on the Population rules.
@@ -28,6 +29,16 @@ export function isWarehouseImportSupported(
   properties: Pick<DataSourceProperties, "queryLanguage"> | undefined,
 ): boolean {
   return properties?.queryLanguage === "sql" && type !== "athena";
+}
+
+// Whether a Population can fill this Saved Group: it must be in every Project
+// the group is in. As with a Feature Flag, a group in all Projects can only use
+// a Population in all Projects.
+export function isPopulationImportableIntoGroup(
+  population: { projects?: string[] },
+  group: { projects?: string[] },
+): boolean {
+  return isResourceAvailableTo(population, group);
 }
 
 // Warehouses that can't stream hold the whole result in memory, so their
