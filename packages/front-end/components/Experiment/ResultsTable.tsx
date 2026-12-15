@@ -166,6 +166,9 @@ export const ROW_HEIGHT = 46;
 const METRIC_LABEL_ROW_HEIGHT = 56;
 const LABEL_ONLY_ROW_HEIGHT = 36;
 const SPACER_ROW_HEIGHT = 6;
+const LARGE_TABLE_ROWS = 100;
+const SIGNIFICANCE_WIDTH = 130;
+const LIFT_WIDTH = 150;
 
 const REDESIGN_ROW_HEIGHT = 52;
 const REDESIGN_HEADER_HEIGHT = 36;
@@ -560,6 +563,30 @@ export default function ResultsTable({
         )
       : measuredGraphWidth;
   const valueWidth = redesign ? 122 : valueColumnWidth;
+  // Independent row layout needs the full set of columns and no spanning cells.
+  const independentRows =
+    rows.length >= LARGE_TABLE_ROWS &&
+    tableRowAxis === "metric" &&
+    !redesign &&
+    differenceType !== "scaled" &&
+    !ssrPolyfills &&
+    !columnsFilter?.length &&
+    tableCellScale === 1 &&
+    (visibleWidth ?? 0) >=
+      labelColumnWidth + 2 * valueWidth + SIGNIFICANCE_WIDTH + LIFT_WIDTH + 200;
+  const rowLayout = independentRows
+    ? ({
+        "--value-width": valueWidth + "px",
+        "--significance-width": SIGNIFICANCE_WIDTH + "px",
+        "--lift-width": LIFT_WIDTH + "px",
+        "--graph-width": graphCellWidth + "px",
+        "--metric-height":
+          (compactResults
+            ? variationRowHeight
+            : METRIC_LABEL_ROW_HEIGHT +
+              (filteredVariations.length - 1) * variationRowHeight) + "px",
+      } as CSSProperties)
+    : undefined;
   const columnCount =
     columnsToDisplay.filter(
       (col) => col !== "Baseline Average" && col !== "Variation Averages",
@@ -1145,7 +1172,15 @@ export default function ResultsTable({
             className={clsx("experiment-results-wrapper", { overflowing })}
           >
             <div className="w-100" style={{ minWidth: 700 }}>
-              <table id="main-results" className="experiment-results table-sm">
+              <table
+                id="main-results"
+                className={clsx("experiment-results table-sm", {
+                  [styles.independentRows]: independentRows,
+                  [styles.stickyHeader]:
+                    independentRows && !noStickyHeader && !overflowing,
+                })}
+                style={rowLayout}
+              >
                 <thead>
                   <tr
                     className="results-top-row"
@@ -1281,7 +1316,7 @@ export default function ResultsTable({
                             style={{
                               width:
                                 (!redesign
-                                  ? 130
+                                  ? SIGNIFICANCE_WIDTH
                                   : statsEngine === "bayesian" ||
                                       appliedPValueCorrection
                                     ? 124
@@ -1366,7 +1401,7 @@ export default function ResultsTable({
                               // Not scaled with the table: the title and its
                               // sort button need all of it.
                               width: !redesign
-                                ? 150 * tableCellScale
+                                ? LIFT_WIDTH * tableCellScale
                                 : differenceType === "scaled"
                                   ? 124
                                   : 100,
@@ -1856,7 +1891,9 @@ export default function ResultsTable({
                                         <td
                                           className="variation position-relative"
                                           style={{
-                                            width: 220 * tableCellScale,
+                                            width: independentRows
+                                              ? labelColumnWidth
+                                              : 220 * tableCellScale,
                                           }}
                                         >
                                           {!compactResults ? (

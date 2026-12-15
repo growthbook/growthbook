@@ -232,3 +232,52 @@ button.expandButton {
     overflow: visible;
   }
 }
+
+// Native table row groups cannot contain layout or skip offscreen rendering.
+@supports (content-visibility: auto) {
+  @media screen {
+    .independentRows {
+      display: block;
+
+      > thead,
+      > tbody > tr {
+        display: table;
+        table-layout: fixed;
+        width: 100%;
+      }
+
+      > tbody {
+        display: block;
+        content-visibility: auto;
+        contain-intrinsic-block-size: auto var(--metric-height);
+      }
+
+      > tbody > tr > td {
+        &:global(.value) {
+          width: var(--value-width);
+        }
+        &:global(.chance) {
+          width: var(--significance-width);
+        }
+        &:global(.graph-cell) {
+          width: var(--graph-width);
+        }
+        &:last-child:not([colspan]) {
+          width: var(--lift-width);
+        }
+      }
+    }
+  }
+
+  @media screen and (min-width: 901px) {
+    .stickyHeader > thead {
+      position: sticky;
+      top: var(--tabs-bottom);
+      z-index: 801;
+
+      :global(main.main.report) & {
+        top: calc(var(--page-top-offset) - 1px);
+      }
+    }
+  }
+}
