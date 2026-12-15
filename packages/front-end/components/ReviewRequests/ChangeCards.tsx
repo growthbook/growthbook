@@ -1598,6 +1598,7 @@ function ServeItemRows({
       type="json"
       fullStyle={{ ...LISTED_VALUE_STYLE, width: "100%" }}
       showCopyButton={false}
+      focusChanges
     />
   );
   const configLink = (key: string) => (

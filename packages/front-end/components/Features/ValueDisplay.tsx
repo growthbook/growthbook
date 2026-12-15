@@ -112,6 +112,9 @@ export const LISTED_VALUE_STYLE: CSSProperties = {
   maxWidth: "100%",
 };
 
+// Lines shown around the changed ones when a box fits to them.
+const FOCUS_CONTEXT = 2;
+
 export default function ValueDisplay({
   value,
   type,
@@ -133,6 +136,7 @@ export default function ValueDisplay({
   split = false,
   extraActions,
   multiline = false,
+  focusChanges = false,
 }: {
   value: string;
   type: FeatureValueType;
@@ -167,6 +171,9 @@ export default function ValueDisplay({
   extraActions?: ReactNode;
   // Every object and array on its own lines, however short.
   multiline?: boolean;
+  // The box fits the lines that differ, with a little context around them,
+  // up to its usual cap, and opens on them.
+  focusChanges?: boolean;
 }) {
   // Link `@const:` references to their constant by default on every surface that
   // renders a value, unless the caller supplies its own linkify config.
@@ -249,6 +256,31 @@ export default function ValueDisplay({
     let raf = 0;
     let attempts = 0;
     const tryScroll = () => {
+      const rendered = el.querySelector("code")?.children;
+      if (
+        focusChanges &&
+        el.scrollHeight > 0 &&
+        rendered?.length === totalLines
+      ) {
+        const sorted = [...highlightLines].sort((a, b) => a - b);
+        const from = Math.max(1, sorted[0] - FOCUS_CONTEXT);
+        const to = Math.min(
+          totalLines,
+          sorted[sorted.length - 1] + FOCUS_CONTEXT,
+        );
+        const origin = el.getBoundingClientRect().top - el.scrollTop;
+        const row = (n: number) => rendered[n - 1].getBoundingClientRect();
+        const start = from === 1 ? 0 : row(from).top - origin;
+        const end =
+          to === totalLines ? el.scrollHeight : row(to).bottom - origin;
+        const root = el.closest(".rt-ScrollAreaRoot");
+        const cap = root ? parseFloat(getComputedStyle(root).maxHeight) : NaN;
+        el.style.maxHeight = `${Math.ceil(
+          Number.isNaN(cap) ? end - start : Math.min(end - start, cap),
+        )}px`;
+        el.scrollTop = start;
+        return;
+      }
       if (el.clientHeight > 0 && el.scrollHeight > el.clientHeight + 1) {
         // Measured where the highlighter renders a row per line, since a
         // wrapped line is taller than the rest.
@@ -277,7 +309,7 @@ export default function ValueDisplay({
     };
     raf = requestAnimationFrame(tryScroll);
     return () => cancelAnimationFrame(raf);
-  }, [highlightLines, formatted]);
+  }, [highlightLines, formatted, focusChanges]);
 
   const showFullscreenButton = _showFullscreenButton && type === "json";
 
