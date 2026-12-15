@@ -69,7 +69,7 @@ export default function useFeatureUsageSource(
     return new Map(
       pool.map((d) => [
         d.id,
-        getDataSourceServedEnvironments(d, candidates, orgEnvironmentIds),
+        getDataSourceServedEnvironments(d, orgEnvironmentIds),
       ]),
     );
   }, [candidates, orgEnvironmentIds]);

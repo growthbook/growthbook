@@ -9,7 +9,7 @@ import { OrganizationInterface } from "shared/types/organization";
 import { buildManagedWarehouseFeatureUsageQuery } from "shared/util";
 import {
   DEFAULT_FEATURE_USAGE_LIVE_REFRESH,
-  FeatureUsageResultInterface,
+  FeatureUsageResultRow,
   readFeatureUsageLiveRefresh,
 } from "shared/validators";
 import { getFeatureUsageGraphQuery } from "back-end/src/integrations/sql/queries/feature-usage-graph-query";
@@ -26,8 +26,14 @@ import {
   readFeatureUsageRows,
   storeFeatureUsageRows,
 } from "back-end/src/models/FeatureUsageResultModel";
-import { ReqContext } from "back-end/types/request";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
+import { ReqContextClass } from "back-end/src/services/context";
+import { waitForIndexes } from "back-end/src/models/BaseModel";
+import { getCollection } from "back-end/src/util/mongo.util";
+import {
+  connectTestMongo,
+  disconnectTestMongo,
+} from "back-end/test/test-helpers";
 
 const now = new Date("2026-11-30T15:42:10Z");
 const range = {
@@ -397,76 +403,103 @@ describe("sumEnvironments", () => {
   });
 });
 
-describe("getFeatureUsageGraph with picked environments", () => {
-  const rows = [
-    { t: "2026-11-30", environment: "production", value: "on", evaluations: 5 },
-    { t: "2026-11-30", value: "on", evaluations: 4 },
-  ];
-  const graph = (columnMapping: Record<string, string>) => {
-    const datasource = bigQueryDatasource({
+// Saved results go through the real model, on the in-memory MongoDB
+describe("getFeatureUsageGraph with saved results", () => {
+  beforeAll(connectTestMongo);
+  afterAll(async () => {
+    await waitForIndexes();
+    await disconnectTestMongo();
+  });
+  beforeEach(async () => {
+    await getCollection("featureusageresults").deleteMany({});
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  const context = () =>
+    new ReqContextClass({
+      org: {
+        id: "org_1",
+        name: "Org",
+        ownerEmail: "admin@example.com",
+        url: "",
+        dateCreated: new Date(),
+        members: [{ id: "admin", role: "admin" }],
+        settings: {},
+      },
+      user: { id: "admin", email: "admin@example.com" },
+      auditUser: { id: "admin", email: "admin@example.com", name: "Admin" },
+    });
+  const key = { feature: "my-flag", datasource: "ds_1", range: "30d" } as const;
+  const datasourceWith = (query: Record<string, unknown> = {}) =>
+    bigQueryDatasource({
       queries: {
-        featureUsage: [
-          { id: "fuq_1", query: "SELECT * FROM evals", columnMapping },
-        ],
+        featureUsage: [{ id: "fuq_1", query: "SELECT * FROM evals", ...query }],
       },
     });
-    const saved: FeatureUsageResultInterface = {
-      id: "fur_1",
-      organization: "org_1",
-      dateCreated: now,
-      dateUpdated: now,
-      feature: "my-flag",
-      datasource: "ds_1",
-      range: "30d",
-      bucket: "day",
-      start: range.start,
-      ...storeFeatureUsageRows(rows),
-      queryHash: getFeatureUsageQueryHash(datasource),
-      ranAt: new Date(),
-      expiresAt: new Date(Date.now() + 60_000),
-    };
-    // The result hasn't expired, so it's reused without running the query
-    const context = {
-      org: { id: "org_1", settings: {} },
-      models: { featureUsageResults: { getLatest: async () => saved } },
-    } as ReqContext;
-    return getFeatureUsageGraph(
-      context,
+  const getGraph = (
+    datasource: DataSourceInterface,
+    environments: string[] = [],
+  ) =>
+    getFeatureUsageGraph(
+      context(),
       { id: "my-flag", project: "" },
       datasource,
-      { environments: ["production"], range: "30d" },
+      { environments, range: "30d" },
     );
-  };
+  // The warehouse is the external service here
+  const mockWarehouse = (rows: FeatureUsageResultRow[]) =>
+    jest
+      .spyOn(SqlIntegration.prototype, "runFeatureUsageGraphQuery")
+      .mockResolvedValue(rows);
 
-  it("leaves out rows with an empty environment", async () => {
-    const response = await graph({ environmentColumn: "env" });
-    expect(response.result?.rows).toEqual([
-      { t: "2026-11-30", value: "on", evaluations: 5 },
-    ]);
-  });
-
-  it("counts every row when there's no environment column", async () => {
-    const response = await graph({});
-    expect(response.result?.rows).toEqual([
-      { t: "2026-11-30", value: "on", evaluations: 9 },
-    ]);
-  });
-});
-
-describe("getFeatureUsageGraph for the past hour", () => {
-  it("doesn't query when the feature usage query has live refresh off", async () => {
-    const datasource = bigQueryDatasource({
-      queries: {
-        featureUsage: [{ id: "fuq_1", query: "SELECT * FROM evals" }],
+  describe("with picked environments", () => {
+    const rows = [
+      {
+        t: "2026-11-30",
+        environment: "production",
+        value: "on",
+        evaluations: 5,
       },
+      { t: "2026-11-30", value: "on", evaluations: 4 },
+    ];
+    const graph = async (columnMapping: Record<string, string>) => {
+      const datasource = datasourceWith({ columnMapping });
+      // Not expired, so it's reused without running the query
+      await context().models.featureUsageResults.save(key, {
+        bucket: "day",
+        start: range.start,
+        queryHash: getFeatureUsageQueryHash(datasource),
+        expiresAt: new Date(Date.now() + 60_000),
+        rows,
+      });
+      const runQuery = mockWarehouse([]);
+      const response = await getGraph(datasource, ["production"]);
+      expect(runQuery).not.toHaveBeenCalled();
+      return response;
+    };
+
+    it("leaves out rows with an empty environment", async () => {
+      const response = await graph({ environmentColumn: "env" });
+      expect(response.result?.rows).toEqual([
+        { t: "2026-11-30", value: "on", evaluations: 5 },
+      ]);
     });
-    // Returns before reading saved results or the warehouse
-    const context = { org: { id: "org_1", settings: {} } } as ReqContext;
+
+    it("counts every row when there's no environment column", async () => {
+      const response = await graph({});
+      expect(response.result?.rows).toEqual([
+        { t: "2026-11-30", value: "on", evaluations: 9 },
+      ]);
+    });
+  });
+
+  it("doesn't query when the feature usage query has live refresh off", async () => {
+    const runQuery = mockWarehouse([]);
     await expect(
       getFeatureUsageGraph(
-        context,
+        context(),
         { id: "my-flag", project: "" },
-        datasource,
+        datasourceWith(),
         { environments: [], range: "1h" },
       ),
     ).resolves.toEqual({
@@ -474,150 +507,67 @@ describe("getFeatureUsageGraph for the past hour", () => {
       error: "Live refresh is off for this Data Source's feature usage query.",
       liveRefresh: DEFAULT_FEATURE_USAGE_LIVE_REFRESH,
     });
+    expect(runQuery).not.toHaveBeenCalled();
   });
-});
 
-describe("getFeatureUsageGraph after a failed query", () => {
-  it("sends a general message instead of the warehouse's error", async () => {
-    const datasource = bigQueryDatasource({
-      queries: {
-        featureUsage: [{ id: "fuq_1", query: "SELECT * FROM evals" }],
-      },
-    });
-    const saved: FeatureUsageResultInterface = {
-      id: "fur_1",
-      organization: "org_1",
-      dateCreated: now,
-      dateUpdated: now,
-      feature: "my-flag",
-      datasource: "ds_1",
-      range: "30d",
+  it("sends a general message instead of a saved failure's warehouse error", async () => {
+    const datasource = datasourceWith();
+    // Not expired, so it's reused without running the query
+    await context().models.featureUsageResults.save(key, {
       bucket: "day",
       start: range.start,
-      values: [],
-      rows: [],
       queryHash: getFeatureUsageQueryHash(datasource),
-      error: "Syntax error: Unexpected identifier SELEC at [1:1]",
-      failedAt: new Date(),
       expiresAt: new Date(Date.now() + 60_000),
-    };
-    // The failure hasn't expired, so it's reused without running the query
-    const context = {
-      org: { id: "org_1", settings: {} },
-      models: { featureUsageResults: { getLatest: async () => saved } },
-    } as ReqContext;
-    const response = await getFeatureUsageGraph(
-      context,
-      { id: "my-flag", project: "" },
-      datasource,
-      { environments: [], range: "30d" },
-    );
+      error: "Syntax error: Unexpected identifier SELEC at [1:1]",
+    });
+    const runQuery = mockWarehouse([]);
+    const response = await getGraph(datasource);
+    expect(runQuery).not.toHaveBeenCalled();
     expect(response.error).toBe(FEATURE_USAGE_QUERY_FAILED);
     expect(JSON.stringify(response)).not.toMatch(/SELEC/);
   });
-});
 
-describe("getFeatureUsageGraph after the cache time is shortened", () => {
-  afterEach(() => jest.restoreAllMocks());
-
-  it("runs the query when the saved result is older than the new cache time", async () => {
-    const datasource = bigQueryDatasource({
-      queries: {
-        featureUsage: [
-          { id: "fuq_1", query: "SELECT * FROM evals", cacheMinutes: 15 },
-        ],
-      },
-    });
-    // Saved 30 minutes ago while the cache time was 1 day
-    const ranAt = new Date(Date.now() - 30 * 60 * 1000);
-    const saved: FeatureUsageResultInterface = {
-      id: "fur_1",
-      organization: "org_1",
-      dateCreated: ranAt,
-      dateUpdated: ranAt,
-      feature: "my-flag",
-      datasource: "ds_1",
-      range: "30d",
+  it("runs the query when the saved result is older than a shortened cache time", async () => {
+    const datasource = datasourceWith({ cacheMinutes: 15 });
+    await context().models.featureUsageResults.save(key, {
       bucket: "day",
       start: range.start,
-      ...storeFeatureUsageRows([
-        { t: "2026-11-29", value: "on", evaluations: 1 },
-      ]),
       queryHash: getFeatureUsageQueryHash(datasource),
-      ranAt,
-      expiresAt: new Date(ranAt.getTime() + 24 * 60 * 60 * 1000),
-    };
-    // The warehouse is the external service here
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      rows: [{ t: "2026-11-29", value: "on", evaluations: 1 }],
+    });
+    // Saved 30 minutes ago, while the cache time was 1 day
+    await getCollection("featureusageresults").updateOne(
+      { feature: "my-flag" },
+      { $set: { ranAt: new Date(Date.now() - 30 * 60 * 1000) } },
+    );
     const fresh = [{ t: "2026-11-30", value: "on", evaluations: 7 }];
-    const runQuery = jest
-      .spyOn(SqlIntegration.prototype, "runFeatureUsageGraphQuery")
-      .mockResolvedValue(fresh);
-    const context = {
-      org: { id: "org_1", settings: {} },
-      models: {
-        featureUsageResults: {
-          getLatest: async () => saved,
-          save: async () => ({
-            ...saved,
-            ...storeFeatureUsageRows(fresh),
-            ranAt: new Date(),
-          }),
-        },
-      },
-    } as ReqContext;
-    const response = await getFeatureUsageGraph(
-      context,
-      { id: "my-flag", project: "" },
-      datasource,
-      { environments: [], range: "30d" },
-    );
+    const runQuery = mockWarehouse(fresh);
+    const response = await getGraph(datasource);
     expect(runQuery).toHaveBeenCalledTimes(1);
-    expect(response.result?.rows).toEqual([
-      { t: "2026-11-30", value: "on", evaluations: 7 },
-    ]);
+    expect(response.result?.rows).toEqual(fresh);
+    const saved = await context().models.featureUsageResults.getLatest(key);
+    expect(saved && readFeatureUsageRows(saved)).toEqual(fresh);
   });
-});
 
-describe("getFeatureUsageGraph saving results", () => {
-  afterEach(() => jest.restoreAllMocks());
-
-  const run = async (queryOptions: { cacheMinutes?: number }) => {
-    const datasource = bigQueryDatasource({
-      queries: {
-        featureUsage: [
-          { id: "fuq_1", query: "SELECT * FROM evals", ...queryOptions },
-        ],
-      },
-    });
+  it("saves a new result, and reuses it on the next view", async () => {
+    const datasource = datasourceWith();
     const rows = [{ t: "2026-11-30", value: "on", evaluations: 7 }];
-    // The warehouse is the external service here
-    jest
-      .spyOn(SqlIntegration.prototype, "runFeatureUsageGraphQuery")
-      .mockResolvedValue(rows);
-    const save = jest.fn(async () => {
-      throw new Error("not saved in this test");
-    });
-    const context = {
-      org: { id: "org_1", settings: {} },
-      models: {
-        featureUsageResults: { getLatest: async () => null, save },
-      },
-    } as ReqContext;
-    const response = await getFeatureUsageGraph(
-      context,
-      { id: "my-flag", project: "" },
-      datasource,
-      { environments: [], range: "30d" },
-    );
-    return { response, save };
-  };
+    const runQuery = mockWarehouse(rows);
+    expect((await getGraph(datasource)).result?.rows).toEqual(rows);
+    expect((await getGraph(datasource)).result?.rows).toEqual(rows);
+    expect(runQuery).toHaveBeenCalledTimes(1);
+  });
 
   it("returns the rows without saving them when the cache time is 0", async () => {
-    const { response, save } = await run({ cacheMinutes: 0 });
-    expect(save).not.toHaveBeenCalled();
-    expect(response.result?.rows).toEqual([
-      { t: "2026-11-30", value: "on", evaluations: 7 },
-    ]);
+    const datasource = datasourceWith({ cacheMinutes: 0 });
+    const rows = [{ t: "2026-11-30", value: "on", evaluations: 7 }];
+    mockWarehouse(rows);
+    const response = await getGraph(datasource);
+    expect(response.result?.rows).toEqual(rows);
+    expect(
+      await context().models.featureUsageResults.getLatest(key),
+    ).toBeNull();
   });
 });
 

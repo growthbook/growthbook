@@ -105,8 +105,10 @@ export function getEnvironmentDataSources<T extends EnvironmentDataSource>(
     const listing = pool.filter((d) =>
       getDataSourceEnvironments(d).includes(env),
     );
+    // Lists with only deleted environments count as empty, as on the server
     const anyEnvironment = pool.filter(
-      (d) => !getDataSourceEnvironments(d).length,
+      (d) =>
+        !getDataSourceEnvironments(d).some((e) => environmentIds.includes(e)),
     );
     const home = listing.length ? pick(listing) : pick(anyEnvironment);
     if (home) homes.set(env, home);
@@ -115,20 +117,23 @@ export function getEnvironmentDataSources<T extends EnvironmentDataSource>(
 }
 
 /**
- * The environments a Data Source can be read for: the ones it lists, or, when
- * it lists none, every environment no other Data Source lists. Unlike
- * getEnvironmentDataSources, an environment can belong to several Data
- * Sources here, so each one stays reachable.
+ * The environments a Data Source can be read for: the ones it lists, or every
+ * environment when it lists none that still exist. Unlike getEnvironmentDataSources, an
+ * environment can belong to several Data Sources here, so each one stays
+ * reachable.
  */
-export function getDataSourceServedEnvironments<
-  T extends EnvironmentDataSource,
->(datasource: T, candidates: T[], environmentIds: string[]): string[] {
+export function getDataSourceServedEnvironments(
+  datasource: Pick<
+    DataSourceInterfaceWithParams,
+    "environments" | "eventForwarderConfig"
+  >,
+  environmentIds: string[],
+): string[] {
+  // Deleted environments don't count, as on the server, so a list of only
+  // deleted ones means every environment
   const listed = getDataSourceEnvironments(datasource);
-  if (listed.length) return environmentIds.filter((e) => listed.includes(e));
-  const listedElsewhere = new Set(
-    candidates.flatMap(getDataSourceEnvironments),
-  );
-  return environmentIds.filter((e) => !listedElsewhere.has(e));
+  const current = environmentIds.filter((e) => listed.includes(e));
+  return current.length ? current : environmentIds;
 }
 
 /**

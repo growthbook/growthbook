@@ -143,24 +143,22 @@ const holding = (id: string, environments: string[]) => ({
 describe("getDataSourceServedEnvironments", () => {
   const envs = ["production", "staging", "dev"];
 
-  it("serves every environment from each Data Source that lists none", () => {
-    const candidates = [holding("a", []), holding("b", [])];
+  it("serves the environments a Data Source lists", () => {
     expect(
-      getDataSourceServedEnvironments(candidates[0], candidates, envs),
-    ).toEqual(envs);
-    expect(
-      getDataSourceServedEnvironments(candidates[1], candidates, envs),
-    ).toEqual(envs);
+      getDataSourceServedEnvironments(holding("prod_ds", ["production"]), envs),
+    ).toEqual(["production"]);
   });
 
-  it("leaves environments another Data Source lists to that one", () => {
-    const candidates = [holding("prod_ds", ["production"]), holding("any", [])];
+  it("serves every environment when a Data Source lists none", () => {
+    expect(getDataSourceServedEnvironments(holding("any", []), envs)).toEqual(
+      envs,
+    );
+  });
+
+  it("serves every environment when it lists only deleted ones", () => {
     expect(
-      getDataSourceServedEnvironments(candidates[0], candidates, envs),
-    ).toEqual(["production"]);
-    expect(
-      getDataSourceServedEnvironments(candidates[1], candidates, envs),
-    ).toEqual(["staging", "dev"]);
+      getDataSourceServedEnvironments(holding("old", ["old-env"]), envs),
+    ).toEqual(envs);
   });
 });
 
@@ -196,6 +194,14 @@ describe("getEnvironmentDataSources", () => {
       ["production", "dev"],
     );
     expect(homes.has("dev")).toBe(false);
+  });
+
+  it("treats a list of only deleted environments as any environment", () => {
+    const homes = getEnvironmentDataSources(
+      [holding("old", ["old-env"])],
+      ["production"],
+    );
+    expect(homes.get("production")?.id).toBe("old");
   });
 });
 
