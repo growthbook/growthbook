@@ -225,8 +225,6 @@ export interface Props {
   // Offers only a date for the automatic publish, for a host that publishes
   // straight from a summary.
   dateOnly?: boolean;
-  // Shown above the publish controls, as another way on.
-  leadingAction?: React.ReactNode;
   // The server's answers for this revision, when the host has them. They
   // replace this section's own predictions.
   serverRights?: {
@@ -263,7 +261,6 @@ export default function ReviewAndPublish({
   description,
   bypassAsked = 0,
   dateOnly = false,
-  leadingAction,
   serverRights,
 }: Props) {
   const allEnvironments = useEnvironments();
@@ -3396,8 +3393,6 @@ export default function ReviewAndPublish({
                           revisionsSinceApproval={revisionsSinceApproval}
                         />
                       )}
-
-                      {leadingAction && <Box mb="4">{leadingAction}</Box>}
 
                       {/* Arming control sits below the separator so it reads as
                     related to the Publish button. */}

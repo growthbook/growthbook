@@ -213,6 +213,14 @@ export default function RevisionStatusBar({
                     Changes
                   </Heading>
                   <FeatureChangeSummary view={view} />
+                  <Button
+                    variant="outline"
+                    mt="4"
+                    style={{ width: "100%" }}
+                    onClick={() => setTab("review")}
+                  >
+                    Review full changes
+                  </Button>
                 </Box>
                 <Box p="4">
                   <ReviewPublishPanel
@@ -222,15 +230,6 @@ export default function RevisionStatusBar({
                     }}
                     reviewTodo={reviewTodoSummary(view)}
                     dateOnly
-                    leadingAction={
-                      <Button
-                        variant="outline"
-                        style={{ width: "100%" }}
-                        onClick={() => setTab("review")}
-                      >
-                        Review full changes
-                      </Button>
-                    }
                   />
                 </Box>
               </Box>

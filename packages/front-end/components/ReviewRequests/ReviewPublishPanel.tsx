@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { useRouter } from "next/router";
 import type { Revision } from "shared/enterprise";
 import { NO_ENVIRONMENT_BINDING, revisionPanelAtoms } from "shared/permissions";
@@ -46,7 +45,6 @@ function FeaturePublish({
   bypassAsked,
   publishPlaceholder,
   dateOnly,
-  leadingAction,
 }: {
   view: ReviewRequestView;
   refreshView: () => Promise<void>;
@@ -54,7 +52,6 @@ function FeaturePublish({
   bypassAsked: number;
   publishPlaceholder: boolean;
   dateOnly?: boolean;
-  leadingAction?: ReactNode;
 }) {
   const router = useRouter();
   const { featureId, version } = splitFeatureRef(view.ref);
@@ -75,7 +72,6 @@ function FeaturePublish({
       bypassAsked={bypassAsked}
       publishPlaceholder={publishPlaceholder}
       dateOnly={dateOnly}
-      leadingAction={leadingAction}
       description={view.description}
       feature={data.feature}
       revisions={data.revisions}
@@ -218,7 +214,6 @@ export default function ReviewPublishPanel({
   bypassAsked = 0,
   publishPlaceholder = true,
   dateOnly,
-  leadingAction,
 }: {
   view: ReviewRequestView;
   refreshView: () => Promise<void>;
@@ -230,7 +225,6 @@ export default function ReviewPublishPanel({
   publishPlaceholder?: boolean;
   // Feature Flags only, for now.
   dateOnly?: boolean;
-  leadingAction?: ReactNode;
 }) {
   if (view.engine === "feature") {
     return (
@@ -241,7 +235,6 @@ export default function ReviewPublishPanel({
         bypassAsked={bypassAsked}
         publishPlaceholder={publishPlaceholder}
         dateOnly={dateOnly}
-        leadingAction={leadingAction}
       />
     );
   }
