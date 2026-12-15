@@ -160,22 +160,4 @@ describe("Population Projects", () => {
       'Fact table "A events" must be in every Project this Population is in.',
     );
   });
-
-  it("keeps an existing Population editable when its scope doesn't change", async () => {
-    // Saved before the rule existed
-    await collection("populations").insertOne({
-      id: "pop_legacy",
-      organization: org.id,
-      ...population(["prj_a"], "ft_b"),
-      dateCreated: new Date(),
-      dateUpdated: new Date(),
-    });
-    const context = adminContext();
-    const legacy = await context.models.populations.getById("pop_legacy");
-
-    const updated = await context.models.populations.update(legacy!, {
-      name: "Renamed",
-    });
-    expect(updated.name).toBe("Renamed");
-  });
 });

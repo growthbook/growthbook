@@ -6,6 +6,7 @@ import {
 } from "shared/validators";
 import {
   getPopulationFactTableIds,
+  getPopulationProjectViolations,
   getPopulationRuleViolations,
   getSinglePopulationStep,
   MAX_POPULATION_FACT_TABLES,
@@ -516,5 +517,31 @@ describe("population step limits in validators", () => {
     expect(stepsField.safeParse(steps(MAX_POPULATION_STEPS + 1)).success).toBe(
       false,
     );
+  });
+});
+
+describe("getPopulationProjectViolations", () => {
+  const sourceB = { name: "B events", projects: ["prj_b"] };
+
+  it("names each source outside the Population's Projects", () => {
+    expect(
+      getPopulationProjectViolations({
+        projects: ["prj_a"],
+        datasource: { name: "Warehouse", projects: [] },
+        factTables: [sourceB, { name: "A events", projects: ["prj_a"] }],
+      }),
+    ).toEqual([
+      'Fact table "B events" must be in every Project this Population is in.',
+    ]);
+  });
+
+  it("lets a Population in all Projects use any source", () => {
+    expect(
+      getPopulationProjectViolations({
+        projects: [],
+        datasource: { name: "B warehouse", projects: ["prj_b"] },
+        factTables: [sourceB],
+      }),
+    ).toEqual([]);
   });
 });

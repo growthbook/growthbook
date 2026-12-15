@@ -6,6 +6,7 @@ import { PiPlus } from "react-icons/pi";
 import { populationEndpoints } from "shared/api-endpoints";
 import { getDefaultProjectsForNewResource } from "shared/demo-datasource";
 import {
+  getPopulationProjectViolations,
   getPopulationRuleViolations,
   getRowFilterViolation,
 } from "shared/populations";
@@ -16,6 +17,7 @@ import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Frame from "@/ui/Frame";
 import Heading from "@/ui/Heading";
+import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
 import MultiSelectField from "@/ui/MultiSelectField";
 import { Select, SelectItem } from "@/ui/Select";
@@ -29,10 +31,10 @@ import ThresholdBasisRow from "@/components/FactTables/MetricEditor/typeFields/T
 import PopulationPreview from "@/components/Populations/PopulationPreview";
 import {
   getPopulationSourceOptions,
-  getSourcesOutsideProjects,
   type PopulationFormValues,
   toFormValues,
   toStep,
+  withSelected,
 } from "@/components/Populations/populationUtils";
 import useFullFactTable from "@/hooks/useFullFactTable";
 import useDebouncedValue from "@/hooks/useDebouncedValue";
@@ -68,14 +70,19 @@ export default function PopulationEditor({
   const [error, setError] = useState<string | null>(null);
 
   const isNew = !existing;
-  // Existing Populations change Projects on their own page.
-  const [newProjects, setNewProjects] = useState<string[]>(() =>
-    getDefaultProjectsForNewResource({
-      project,
-      organizationId: orgId || undefined,
-    }),
+  // Only a new Population picks Projects here. Existing ones change them on
+  // their own page.
+  const [projects, setProjects] = useState<string[]>(
+    () =>
+      existing?.projects ??
+      getDefaultProjectsForNewResource({
+        project,
+        organizationId: orgId || undefined,
+      }),
   );
-  const projects = existing ? existing.projects : newProjects;
+  const canCreateInAllProjects = permissionsUtil.canCreatePopulation({
+    projects: [],
+  });
   const projectOptions = useProjectOptions(
     (id) => permissionsUtil.canCreatePopulation({ projects: [id] }),
     projects,
@@ -110,25 +117,23 @@ export default function PopulationEditor({
     (ft) => ft.datasource === values.datasource,
   );
   // The definitions list leaves out archived fact tables, and changing
-  // Projects can leave the selected sources out, so add them back or the
-  // selects show nothing.
+  // Projects can leave the selected sources out.
   const selectedDatasource = getDatasourceById(values.datasource);
-  const datasourceOptions =
-    selectedDatasource &&
-    !sourceOptions.datasources.some((d) => d.id === selectedDatasource.id)
-      ? [...sourceOptions.datasources, selectedDatasource]
-      : sourceOptions.datasources;
+  const datasourceOptions = withSelected(
+    sourceOptions.datasources,
+    selectedDatasource,
+  );
   const selectedFactTable = getFactTableById(values.factTableId);
-  const factTableOptions =
-    selectedFactTable &&
-    !factTablesInDatasource.some((ft) => ft.id === selectedFactTable.id)
-      ? [...factTablesInDatasource, selectedFactTable]
-      : factTablesInDatasource;
-  const sourcesOutsideProjects = getSourcesOutsideProjects({
-    existing,
-    datasource: selectedDatasource,
-    factTable: selectedFactTable,
+  const factTableOptions = withSelected(
+    factTablesInDatasource,
+    selectedFactTable,
+  );
+  // Listed with the rule problems, but only block saving: the preview runs
+  // the same query whatever the Projects.
+  const projectProblems = getPopulationProjectViolations({
     projects,
+    datasource: selectedDatasource,
+    factTables: selectedFactTable ? [selectedFactTable] : [],
   });
   // Keep saved identifier types the fact table no longer supports, so they
   // show up and can be removed.
@@ -151,9 +156,8 @@ export default function PopulationEditor({
     rowFilters: !values.rowFilters.every(isFilterComplete),
     // toStep drops a threshold with no comparison.
     comparison: showThreshold && !values.aggregateFilter.trim(),
+    // Every listed Project allows it, so only an empty list can fail.
     projects: isNew && !permissionsUtil.canCreatePopulation({ projects }),
-    datasourceProjects: sourcesOutsideProjects.datasource,
-    factTableProjects: sourcesOutsideProjects.factTable,
   };
 
   // The same rules the server enforces on save. They need a fact table and
@@ -186,23 +190,14 @@ export default function PopulationEditor({
     canPreview &&
     !missing.name &&
     !missing.projects &&
-    !missing.datasourceProjects &&
-    !missing.factTableProjects;
+    projectProblems.length === 0;
 
-  // Explains a disabled Save. Rule problems are already listed under
-  // Definition.
+  // Explains a disabled Save. Rule and Project problems are already listed
+  // under Definition.
   const missingFields: string[] = [];
   if (missing.name) missingFields.push("enter a name");
-  if (missing.projects) {
-    missingFields.push("choose Projects you can create Populations in");
-  }
-  if (missing.datasourceProjects) {
-    missingFields.push("select a Data Source that's in every chosen Project");
-  }
+  if (missing.projects) missingFields.push("choose at least one Project");
   if (missing.factTable) missingFields.push("select a fact table");
-  if (missing.factTableProjects) {
-    missingFields.push("select a fact table that's in every chosen Project");
-  }
   if (missing.identifierType) missingFields.push("select an identifier type");
   if (missing.rowFilters) {
     missingFields.push("finish or remove unfinished row filters");
@@ -221,7 +216,10 @@ export default function PopulationEditor({
     JSON.stringify(problems),
     problems,
   );
-  const visibleProblems = problems.length ? debouncedProblems : [];
+  const visibleProblems = [
+    ...(problems.length ? debouncedProblems : []),
+    ...projectProblems,
+  ];
 
   const liveDraft = {
     datasource: values.datasource,
@@ -321,22 +319,6 @@ export default function PopulationEditor({
         </Flex>
       </Flex>
 
-      {isNew && (
-        <Flex mt="-2">
-          <DataSourcePicker
-            value={values.datasource}
-            options={datasourceOptions}
-            onChange={changeDatasource}
-            confirmMessage={
-              values.factTableId
-                ? (name) =>
-                    `Changing the Data Source clears the definition. Switch to "${name}"?`
-                : null
-            }
-          />
-        </Flex>
-      )}
-
       {error && <Callout status="error">{error}</Callout>}
 
       {isNew && !hasFactTables ? (
@@ -380,9 +362,23 @@ export default function PopulationEditor({
                   <MultiSelectField
                     label="Projects"
                     value={projects}
-                    onChange={setNewProjects}
+                    onChange={setProjects}
                     options={projectOptions}
-                    helpText="Leave empty to make the Population available in all Projects."
+                    placeholder={
+                      canCreateInAllProjects
+                        ? "All Projects"
+                        : "Select Projects"
+                    }
+                    helpText={
+                      canCreateInAllProjects
+                        ? "Leave empty to make the Population available in all Projects."
+                        : undefined
+                    }
+                    error={
+                      missing.projects
+                        ? "Choose at least one Project."
+                        : undefined
+                    }
                   />
                 )}
               </Flex>
@@ -396,6 +392,28 @@ export default function PopulationEditor({
                 <Text color="text-mid">
                   Include every unit with matching rows in a fact table.
                 </Text>
+                {isNew && (
+                  <Flex direction="column" align="start" gap="1">
+                    <Text weight="semibold">Data Source</Text>
+                    <DataSourcePicker
+                      value={values.datasource}
+                      options={datasourceOptions}
+                      onChange={changeDatasource}
+                      confirmMessage={
+                        values.factTableId
+                          ? (name) =>
+                              `Changing the Data Source clears the definition. Switch to "${name}"?`
+                          : null
+                      }
+                    />
+                    {!datasourceOptions.length && (
+                      <HelperText status="info">
+                        No Data Sources with fact tables are in every chosen
+                        Project. Choose other Projects.
+                      </HelperText>
+                    )}
+                  </Flex>
+                )}
                 <Select
                   label="Fact table"
                   placeholder="Select a fact table"
@@ -408,11 +426,11 @@ export default function PopulationEditor({
                     </SelectItem>
                   ))}
                 </Select>
-                {!factTableOptions.length && (
-                  <Text size="sm" color="text-mid" as="p">
+                {!!values.datasource && !factTableOptions.length && (
+                  <HelperText status="info">
                     No fact tables on this Data Source are in every chosen
                     Project.
-                  </Text>
+                  </HelperText>
                 )}
                 {factTable && (
                   <>

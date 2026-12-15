@@ -6,7 +6,7 @@ import type {
   ProductAnalyticsExploration,
 } from "shared/validators";
 import type { FactTableDefinition, RowFilter } from "shared/types/fact-table";
-import { isSavedGroupAvailableForProjects } from "shared/util";
+import { isAvailableInProjects } from "shared/util";
 import { getRowFilterDescription } from "@/components/FactTables/rowFilterUtils";
 import { getDailyBuckets } from "@/components/QueryPreview/activityChart";
 
@@ -162,30 +162,7 @@ export function toStep(values: PopulationFormValues): PopulationStep {
 
 type ProjectScoped = { id: string; projects?: string[] };
 
-// The server only checks sources against Projects when they change, so an
-// older Population whose sources fall outside its Projects stays editable.
-// Projects and the Data Source can't change in the editor, so a change means
-// a new Population or a different fact table.
-export function getSourcesOutsideProjects({
-  existing,
-  datasource,
-  factTable,
-  projects,
-}: {
-  existing: Pick<ApiPopulation, "steps"> | null;
-  datasource: ProjectScoped | null;
-  factTable: ProjectScoped | null;
-  projects: string[];
-}): { datasource: boolean; factTable: boolean } {
-  const savedFactTableId = existing?.steps[0]?.source.factTableId ?? null;
-  const changed = !existing || (factTable?.id ?? null) !== savedFactTableId;
-  const outside = (source: ProjectScoped | null) =>
-    changed && !!source && !isSavedGroupAvailableForProjects(source, projects);
-  return { datasource: outside(datasource), factTable: outside(factTable) };
-}
-
-// The server refuses sources outside the Population's Projects, by the rule a
-// Feature Flag uses to reference a Saved Group.
+// Only sources the server accepts for a Population in these Projects.
 export function getPopulationSourceOptions<
   D extends ProjectScoped,
   F extends ProjectScoped & { datasource: string },
@@ -199,7 +176,7 @@ export function getPopulationSourceOptions<
   projects: string[];
 }): { datasources: D[]; factTables: F[] } {
   const inProjects = (source: ProjectScoped) =>
-    isSavedGroupAvailableForProjects(source, projects);
+    isAvailableInProjects(source, projects);
   const usableFactTables = factTables.filter(inProjects);
   return {
     datasources: datasources.filter(
@@ -208,4 +185,15 @@ export function getPopulationSourceOptions<
     ),
     factTables: usableFactTables,
   };
+}
+
+// Keeps the selected option listed when the options leave it out, or the
+// select shows nothing.
+export function withSelected<T extends { id: string }>(
+  options: T[],
+  selected: T | null,
+): T[] {
+  return selected && !options.some((o) => o.id === selected.id)
+    ? [...options, selected]
+    : options;
 }

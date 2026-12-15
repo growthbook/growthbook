@@ -10,8 +10,8 @@ import {
 } from "shared/saved-group-warehouse-imports";
 import {
   getDataSourceUserIdTypesForAttribute,
+  isAvailableInProjects,
   isDefined,
-  isSavedGroupAvailableForProjects,
 } from "shared/util";
 import type { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import type { PopulationInterface } from "shared/validators";
@@ -59,8 +59,7 @@ export function getPopulationImportCandidates({
 }): PopulationImportCandidate[] {
   const candidates: PopulationImportCandidate[] = [];
   for (const population of populations) {
-    // The rule a Feature Flag uses to reference a Saved Group
-    if (!isSavedGroupAvailableForProjects(population, groupProjects)) continue;
+    if (!isAvailableInProjects(population, groupProjects)) continue;
     const datasource = getDatasourceById(population.datasource);
     // Deleted, or in a project the user can't see
     if (!datasource || !canQuery(datasource)) continue;
