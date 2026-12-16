@@ -25,6 +25,7 @@ import {
 } from "back-end/src/queryRunners/SavedGroupWarehouseImportQueryRunner";
 import type { QueryMap } from "back-end/src/queryRunners/QueryExecutor";
 import type { SourceIntegrationInterface } from "back-end/src/types/Integration";
+import { logger } from "back-end/src/util/logger";
 
 jest.mock("back-end/src/services/files", () => ({
   deleteFile: jest.fn(async () => undefined),
@@ -266,7 +267,7 @@ describe("SavedGroupWarehouseImportQueryRunner", () => {
   const overTimeLimit = () =>
     new Date(Date.now() - WAREHOUSE_IMPORT_TIME_LIMIT_MS - 1000);
   const timeLimitError =
-    "The warehouse import ran for over an hour, so it was stopped. Try a shorter date range.";
+    "The warehouse import ran for over an hour, so it was stopped. Try a shorter date range, or try again when fewer queries are running.";
 
   // Moves the clock, since the runner reloads its import from the database
   let clock: jest.SpyInstance | undefined;
@@ -367,8 +368,17 @@ describe("SavedGroupWarehouseImportQueryRunner", () => {
   it("doesn't publish an import whose query returned after the time limit", async () => {
     await insertImport("sgwimp_1", "grp_1", overTimeLimit(), 0);
     const runner = await makeRunner();
+    const logInfo = jest.spyOn(logger, "info");
 
     await expect(runner.runAnalysis(writtenMembers)).rejects.toThrow();
+
+    expect(logInfo).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: "warehouse_import_ended",
+        outcome: "timeLimit",
+      }),
+      expect.any(String),
+    );
 
     expect(await findImport()).toMatchObject({
       status: "error",

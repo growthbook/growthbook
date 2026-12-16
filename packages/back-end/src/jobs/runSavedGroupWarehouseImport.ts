@@ -9,8 +9,7 @@ const JOB_NAME = "runSavedGroupWarehouseImport";
 // one thread, so few run at once; the rest wait in the queue.
 const MAX_IMPORTS_PER_PROCESS = 2;
 
-// Agenda's job lock, which never stops an import. Kept as long as the time
-// limit so a running import counts against the limit above.
+// An import can outlive this lock; claimQueued stops the job running it twice.
 const LOCK_LIFETIME_MS = WAREHOUSE_IMPORT_TIME_LIMIT_MS;
 
 type RunSavedGroupWarehouseImportJob = Job<{
