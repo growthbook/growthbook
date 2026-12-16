@@ -21,6 +21,7 @@ import {
   getEffectiveLookbackOverride,
   getFactMetricFactTableIds,
   parseDimensionId,
+  getPhaseCustomFieldsKey,
 } from "shared/experiments";
 import {
   assertExposureQueryDeclaresIdentifierType,
@@ -772,7 +773,9 @@ export function getReportSnapshotSettings({
     experimentId: report.experimentAnalysisSettings.trackingKey,
     phase: {
       index: phaseIndex + "",
-      customFields: experiment?.phases[phaseIndex]?.customFields ?? {},
+      ...(getPhaseCustomFieldsKey(phase?.customFields) && {
+        customFields: phase?.customFields,
+      }),
     },
     customFields: experiment?.customFields,
     goalMetrics,

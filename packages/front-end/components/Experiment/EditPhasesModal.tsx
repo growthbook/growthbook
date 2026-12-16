@@ -310,6 +310,7 @@ function EditPhaseStep({
             value={customFieldValues}
             onChange={(value) => form.setValue("customFields", value)}
             mt="0"
+            clearableEnums
             showDefaults={false}
           />
         </Box>

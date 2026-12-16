@@ -103,6 +103,7 @@ import {
   getNewMetricsUpdate,
   getResultsDateEnd,
   overridesPrecomputedSqlDimensions,
+  getPhaseCustomFieldsKey,
 } from "shared/experiments";
 import { getValidDate, hoursBetween, resolveScheduledStop } from "shared/dates";
 import { buildAnalysisKey } from "shared/snapshot-analysis-chunks";
@@ -1004,9 +1005,12 @@ export function getSnapshotSettings({
     startDate: phase.dateStarted,
     endDate: analysisEndDate,
     experimentId: experiment.trackingKey || experiment.id,
+    // Only when set, so settings stay comparable with older snapshots.
     phase: {
       index: phaseIndex + "",
-      customFields: phase.customFields ?? {},
+      ...(getPhaseCustomFieldsKey(phase.customFields) && {
+        customFields: phase.customFields,
+      }),
     },
     customFields: experiment.customFields,
     goalMetrics,
@@ -5973,12 +5977,8 @@ function resolveExperimentUpdateVariationsAndPhases(
         namespace: toPhaseNamespaceValue(p.namespace, orgNamespaces),
         variationWeights,
         variations: phaseVariations,
-        // Positions shift when phases are inserted or removed, so names must agree.
         customFields:
-          p.customFields ??
-          (experiment.phases[phaseIndex]?.name === p.name
-            ? experiment.phases[phaseIndex]?.customFields
-            : undefined),
+          p.customFields ?? experiment.phases[phaseIndex]?.customFields,
       };
     });
   } else if (hasVariationPayload) {

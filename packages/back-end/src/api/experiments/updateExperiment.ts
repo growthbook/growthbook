@@ -2,6 +2,7 @@ import { omit } from "lodash";
 import {
   datasourceChangeDrops,
   getAllMetricIdsFromExperiment,
+  getPhaseCustomFieldsKey,
   overridesPrecomputedSqlDimensions,
 } from "shared/experiments";
 import { getScopedSettings } from "shared/settings";
@@ -528,6 +529,20 @@ export const updateExperiment = createApiRequestHandler(
             : undefined,
       },
       attributeScope,
+    );
+  }
+
+  // Omitted phase custom fields carry over by position, which a removal shifts.
+  if (
+    payload.phases &&
+    payload.phases.length < experiment.phases.length &&
+    experiment.phases.some(
+      (p) => getPhaseCustomFieldsKey(p.customFields) !== "",
+    ) &&
+    payload.phases.some((p) => p.customFields === undefined)
+  ) {
+    throw new BadRequestError(
+      "Send `customFields` for every phase when removing phases from an experiment whose phases have custom field values.",
     );
   }
 

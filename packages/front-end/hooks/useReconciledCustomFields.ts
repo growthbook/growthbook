@@ -27,10 +27,7 @@ export function useReconciledCustomFields({
   setValue: (value: Record<string, string>) => void;
   /** Leaves the value untouched and offers no fields. */
   disabled?: boolean;
-  /**
-   * Keeps stored values for fields that aren't offered (inactive, deleted or
-   * in another project) instead of dropping them.
-   */
+  /** Keeps stored values for fields that aren't offered. */
   keepUnavailableValues?: boolean;
   /** Fills in defaults for fields with no stored value. */
   seedMissingValues?: boolean;
@@ -63,21 +60,21 @@ export function useReconciledCustomFields({
     [value],
   );
 
-  const reconciledValue = useMemo(() => {
-    const reconciled = reconcileCustomFieldValues(
+  const reconciledValue = useMemo(
+    () =>
+      reconcileCustomFieldValues(
+        availableFields,
+        normalizedValue,
+        seedMissingValues,
+        keepUnavailableValues,
+      ),
+    [
       availableFields,
       normalizedValue,
       seedMissingValues,
-    );
-    return keepUnavailableValues
-      ? { ...normalizedValue, ...reconciled }
-      : reconciled;
-  }, [
-    availableFields,
-    normalizedValue,
-    keepUnavailableValues,
-    seedMissingValues,
-  ]);
+      keepUnavailableValues,
+    ],
+  );
 
   // `setValue` is an inline closure at every call site; depending on it would
   // re-run the sync effect on every render of the forms using this hook.

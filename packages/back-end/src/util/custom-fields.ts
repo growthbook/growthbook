@@ -2,8 +2,7 @@ import isEqual from "lodash/isEqual";
 import { CustomField, CustomFieldSection } from "shared/types/custom-fields";
 import type { CustomFieldModel } from "back-end/src/models/CustomFieldModel";
 
-// Phases are also created with no user input (starting an experiment, bandits,
-// holdouts), so a required phase field would block those.
+// Some flows create phases without user input, which a required field would block.
 export function getPhaseSectionError(
   {
     sections,
@@ -283,19 +282,16 @@ export async function validatePhaseCustomFields({
   project,
   customFieldsModel,
 }: {
-  phases: { name?: string; customFields?: Record<string, unknown> }[];
-  existingPhases: { name?: string; customFields?: Record<string, unknown> }[];
+  phases: { customFields?: Record<string, unknown> }[];
+  existingPhases: { customFields?: Record<string, unknown> }[];
   project: string | undefined;
   customFieldsModel: CustomFieldModel;
 }): Promise<void> {
   for (const [i, phase] of phases.entries()) {
-    // A phase moves when others are added or removed, so match by name first.
-    const existingPhase =
-      existingPhases[i]?.name === phase.name
-        ? existingPhases[i]
-        : (existingPhases.find((p) => p.name === phase.name) ??
-          existingPhases[i]);
-    const existingCustomFieldValues = existingPhase?.customFields;
+    // Phases move when others are added or removed, so match by value, not index.
+    const existingCustomFieldValues =
+      existingPhases.find((p) => isEqual(p.customFields, phase.customFields))
+        ?.customFields ?? existingPhases[i]?.customFields;
     if (
       !shouldValidateCustomFieldsOnUpdate({
         existingCustomFieldValues,

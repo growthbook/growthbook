@@ -261,6 +261,7 @@ const NewPhaseForm: FC<{
             value={customFieldValues}
             onChange={(value) => form.setValue("customFields", value)}
             mt="0"
+            clearableEnums
           />
         )}
       </Flex>

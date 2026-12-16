@@ -22,6 +22,8 @@ const CustomFieldInput: FC<{
   mt?: MarginProps["mt"];
   /** Shows a field's default in an empty enum input. */
   showDefaults?: boolean;
+  /** Lets optional enum inputs be cleared. */
+  clearableEnums?: boolean;
 }> = ({
   fields,
   value,
@@ -29,6 +31,7 @@ const CustomFieldInput: FC<{
   className,
   mt = "4",
   showDefaults = true,
+  clearableEnums = false,
 }) => {
   const shownValue = (field: CustomField) =>
     value[field.id] ?? (showDefaults ? field.defaultValue : undefined) ?? "";
@@ -99,6 +102,7 @@ const CustomFieldInput: FC<{
                     }
                     value={shownValue(v)}
                     options={getSelectOptions(v, [String(shownValue(v))])}
+                    isClearable={clearableEnums && !v.required}
                     onChange={(s) => {
                       updateCustomField(v.id, s);
                     }}

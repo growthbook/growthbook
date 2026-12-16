@@ -2188,7 +2188,7 @@ const updateExperimentBody = z
           customFields: z
             .record(z.string(), z.string())
             .describe(
-              "Values for custom fields that apply to phases. Omit to keep the existing values of the phase at the same position with the same name.",
+              "Values for custom fields that apply to phases. Omit to keep the existing values of the phase at the same position. Required for every phase when removing phases from an experiment whose phases have custom field values.",
             )
             .optional(),
         }),
