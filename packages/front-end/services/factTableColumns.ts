@@ -4,6 +4,12 @@ import {
   TopValuesSnapshot,
 } from "shared/types/fact-table";
 import { ProductAnalyticsExploration } from "shared/validators";
+import { searchTexts } from "@/services/search";
+import {
+  ColumnRole,
+  FactTableMapping,
+  getColumnRole,
+} from "@/services/columnEditModel";
 
 // The one read of a column's top values for both page views: counts from a
 // refresh this session, unless the stored ones are newer (a later column
@@ -47,6 +53,60 @@ export function getColumnTopValues(
     countsUnavailable: false,
     refreshedAt: storedAt,
   };
+}
+
+// Joins a JSON column to its sub-field in this page's path labels
+const JSON_FIELD_SEPARATOR = ".";
+
+// A JSON sub-field's label on the Columns tab and in its search, e.g.
+// "properties.path"
+export function jsonFieldPath(column: string, field: string): string {
+  return `${column}${JSON_FIELD_SEPARATOR}${field}`;
+}
+
+// The JSON sub-fields a search names, by the rules that found the column, so a
+// column found through one can list it. A word names a sub-field by its own
+// name or by its path in any punctuation ("event_props-page", "props.page");
+// a word the column's name matches on its own names none of them.
+export function getMatchingJsonFields(
+  column: Pick<ColumnInterface, "column" | "jsonFields">,
+  search: string,
+): string[] {
+  const fields = Object.keys(column.jsonFields || {});
+  if (!fields.length) return [];
+  const words = search
+    .split(/\s+/)
+    .filter((w) => w && !searchTexts([column.column], w).length);
+  if (!words.length) return [];
+  const query = words.join(" ");
+  const byName = new Set(searchTexts(fields, query));
+  // Typos allowed for the longer path would match its siblings ("props_path")
+  const paths = fields.map((f) => jsonFieldPath(column.column, f));
+  const byPath = new Set(searchTexts(paths, query, { fuzzy: false }));
+  return fields.filter((f, i) => byName.has(f) || byPath.has(paths[i]));
+}
+
+// Badges for a column or JSON sub-field mapped to one of the table's roles
+export const ROLE_LABELS: Record<NonNullable<ColumnRole>, string> = {
+  identifier: "Identifier",
+  timestamp: "Timestamp",
+};
+
+// A column's role badges. A JSON column holding a role in a sub-field names
+// the field, so the collapsed row still shows it, e.g. "Identifier: userId".
+export function getColumnRoleLabels(
+  factTable: FactTableMapping,
+  column: Pick<ColumnInterface, "column" | "jsonFields">,
+): string[] {
+  const role = getColumnRole(factTable, column.column);
+  if (role) return [ROLE_LABELS[role]];
+  return Object.keys(column.jsonFields || {}).flatMap((field) => {
+    const fieldRole = getColumnRole(
+      factTable,
+      jsonFieldPath(column.column, field),
+    );
+    return fieldRole ? [`${ROLE_LABELS[fieldRole]}: ${field}`] : [];
+  });
 }
 
 // "1 event", "2 events"; nouns here are regular, so "s" is enough

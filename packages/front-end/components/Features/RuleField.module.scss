@@ -1,0 +1,13 @@
+// In a narrow rule card a framed value, such as a variations table, takes the
+// card's width with its label above it.
+@container rule-card (max-width: 480px) {
+  .block {
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  .block .label {
+    width: auto;
+    min-height: 0;
+  }
+}

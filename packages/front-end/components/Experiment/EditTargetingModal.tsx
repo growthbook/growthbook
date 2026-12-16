@@ -10,6 +10,7 @@ import {
   hasAttributeCondition,
 } from "shared/experiments";
 import { Box } from "@radix-ui/themes";
+import { getHashAttributeIdentifierTypeMap } from "shared/util";
 import LinkHashAttributeCallout from "@/components/Experiment/LinkHashAttributeCallout";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useAttributeSchema, useEnvironments } from "@/services/features";
@@ -27,7 +28,6 @@ import {
   followAssignmentAttribute,
   getExposureQueriesInScope,
   getExposureQuery,
-  getHashAttributeIdentifierTypeMap,
 } from "@/services/datasources";
 import track from "@/services/track";
 import useSDKConnections from "@/hooks/useSDKConnections";
