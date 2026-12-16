@@ -599,7 +599,7 @@ export default function NotificationSettings() {
                       }}
                     >
                       <Flex align="baseline" gap="2" minWidth="0">
-                        <Text mono>{id}</Text>
+                        <Text>{id}</Text>
                         <Text size="sm" color="text-mid">
                           {projectName(id)}
                         </Text>
@@ -646,41 +646,46 @@ export default function NotificationSettings() {
                   </Box>
                   {picking && picks.length > 0 && (
                     <Box
-                      p="1"
                       style={{
                         position: "absolute",
                         top: 48,
                         left: 16,
                         width: 280,
                         zIndex: 5,
-                        background: "var(--color-panel-solid)",
-                        borderRadius: 6,
-                        boxShadow:
-                          "0 0 0 1px var(--gray-a4), 0 8px 24px rgba(0,0,0,.12)",
+                        // Lets the last pick scroll clear of the save bar.
+                        paddingBottom: "var(--bottom-bar-clearance, 0px)",
                       }}
                     >
-                      {picks.map((f) => (
-                        <Box key={f.id} asChild px="2" py="1">
-                          <button
-                            type="button"
-                            className={pickerStyles.row}
-                            // Keeps the field's focus on a mouse click.
-                            onMouseDown={(e) => e.preventDefault()}
-                            onClick={() => {
-                              update((s) => ({
-                                ...s,
-                                muted: [...s.muted, f.id],
-                              }));
-                              setQuery("");
-                              setPicking(false);
-                            }}
-                          >
-                            <Text mono size="sm">
-                              {f.id}
-                            </Text>
-                          </button>
-                        </Box>
-                      ))}
+                      <Box
+                        p="1"
+                        style={{
+                          background: "var(--color-panel-solid)",
+                          borderRadius: 6,
+                          boxShadow:
+                            "0 0 0 1px var(--gray-a4), 0 8px 24px rgba(0,0,0,.12)",
+                        }}
+                      >
+                        {picks.map((f) => (
+                          <Box key={f.id} asChild px="2" py="1">
+                            <button
+                              type="button"
+                              className={pickerStyles.row}
+                              // Keeps the field's focus on a mouse click.
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={() => {
+                                update((s) => ({
+                                  ...s,
+                                  muted: [...s.muted, f.id],
+                                }));
+                                setQuery("");
+                                setPicking(false);
+                              }}
+                            >
+                              <Text>{f.id}</Text>
+                            </button>
+                          </Box>
+                        ))}
+                      </Box>
                     </Box>
                   )}
                 </Box>

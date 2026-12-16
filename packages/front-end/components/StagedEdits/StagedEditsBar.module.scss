@@ -69,3 +69,25 @@
 .pinnedSpacer {
   height: var(--bottom-bar-clearance, 0px);
 }
+
+// Beside the buttons while it fits. Notes can be long, so with some it wraps
+// them in place, down to 240px, before the buttons take a row of their own.
+.summary {
+  flex: 1 1 auto;
+
+  &:has(.notes:not(:empty)) {
+    flex-basis: 240px;
+  }
+}
+
+.notes {
+  margin-left: auto;
+
+  &:not(:empty) {
+    margin-right: var(--space-3);
+  }
+  // Takes back its gap. It stays mounted to announce what it's given.
+  &:empty {
+    margin-left: calc(-1 * var(--space-3));
+  }
+}

@@ -59,12 +59,16 @@ export default function StagedEditsBar({
             gapX="3"
             gapY="1"
             minWidth="0"
-            style={{ flex: "1 1 240px" }}
+            className={styles.summary}
           >
             {changes}
-            <Box flexGrow="1" />
             {/* Set apart from the controls it sits beside, and read out when a save fails. */}
-            <Flex align="center" gap="3" mr="3" aria-live="polite">
+            <Flex
+              align="center"
+              gap="3"
+              className={styles.notes}
+              aria-live="polite"
+            >
               {notes}
             </Flex>
           </Flex>
