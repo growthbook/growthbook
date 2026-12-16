@@ -132,6 +132,9 @@ interface Props {
     entityNoun: string;
     // Otherwise only a date is offered.
     whenApproved: boolean;
+    // Under the choice, e.g. what won't happen when it publishes. Drawn before
+    // it's chosen too, so it can load.
+    note?: (chosen: boolean) => React.ReactNode;
   };
   // Shown with the publish option, e.g. what publishing leaves out.
   publishNote?: React.ReactNode;
@@ -362,6 +365,7 @@ export default function ReviewCommentPopover({
       mode={armMode}
       setMode={setPublishMode}
       canChooseMode={autoPublish.whenApproved}
+      notes={autoPublish.note?.(arming)}
       date={publishDate}
       setDate={setPublishDate}
       lockEnabled={lockEnabled}

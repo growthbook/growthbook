@@ -361,20 +361,12 @@ export function PreLaunchChecklistPanel() {
   );
 }
 
-export function PreLaunchChecklistForDraftFeature({
-  experiment,
-  feature,
-  mutateExperiment,
-  onReady,
-  details,
-}: {
-  experiment: ExperimentInterfaceStringDates;
-  feature: FeatureInterface;
-  mutateExperiment: () => unknown | Promise<unknown>;
-  onReady?: (status: ChecklistReadyStatus) => void;
-  // Under the name, as the start popover has its schedule.
-  details: ReactNode;
-}) {
+// An experiment's checklist as of publishing this Feature Flag's draft.
+function useDraftFeatureChecklist(
+  experiment: ExperimentInterfaceStringDates,
+  feature: FeatureInterface,
+  onReady?: (status: ChecklistReadyStatus) => void,
+) {
   const {
     checklist: customChecklist,
     connections,
@@ -415,6 +407,43 @@ export function PreLaunchChecklistForDraftFeature({
       loading: isLoading,
     });
   }, [hasHardBlockers, hasSoftBlockers, isLoading]);
+
+  return { summary, isLoading, loadError };
+}
+
+/** Reports a checklist's status without drawing it. */
+export function DraftFeatureChecklistStatus({
+  experiment,
+  feature,
+  onReady,
+}: {
+  experiment: ExperimentInterfaceStringDates;
+  feature: FeatureInterface;
+  onReady: (status: ChecklistReadyStatus) => void;
+}) {
+  useDraftFeatureChecklist(experiment, feature, onReady);
+  return null;
+}
+
+export function PreLaunchChecklistForDraftFeature({
+  experiment,
+  feature,
+  mutateExperiment,
+  onReady,
+  details,
+}: {
+  experiment: ExperimentInterfaceStringDates;
+  feature: FeatureInterface;
+  mutateExperiment: () => unknown | Promise<unknown>;
+  onReady?: (status: ChecklistReadyStatus) => void;
+  // Under the name, as the start popover has its schedule.
+  details: ReactNode;
+}) {
+  const { summary, isLoading, loadError } = useDraftFeatureChecklist(
+    experiment,
+    feature,
+    onReady,
+  );
 
   const { canEdit } = useExperimentEditing(experiment);
   const { toggle, error: toggleError } = useManualChecklistToggle(

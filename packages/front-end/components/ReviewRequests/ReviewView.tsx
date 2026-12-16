@@ -80,6 +80,7 @@ import ReviewScroll, {
 } from "./ReviewScroll";
 import { useReviewHistory } from "./useReviewActivity";
 import { reviewEndpoints, type ReviewEndpoints } from "./useReviewTarget";
+import UnfinishedChecklistWarning from "./UnfinishedChecklistWarning";
 import { entityNoun, reviewApiPath, reviewVersions } from "./utils";
 import changeStyles from "./ChangeCards.module.scss";
 import styles from "./ReviewView.module.scss";
@@ -614,6 +615,12 @@ function ReviewContent({
         base: endpoints.base,
         entityNoun: noun,
         whenApproved: autopublishOnApproval,
+        note:
+          engine === "feature"
+            ? (chosen) => (
+                <UnfinishedChecklistWarning view={view} show={chosen} />
+              )
+            : undefined,
       }}
       onSuccess={async (result) => {
         const latest = await refresh();
