@@ -173,6 +173,10 @@ export default function FactTableColumnsTab({
               <Text color="text-mid">
                 No value summary for identifier columns.
               </Text>
+            ) : col.disableTopValues ? (
+              <Text color="text-mid">
+                Top values are turned off for this column.
+              </Text>
             ) : col.datatype === "string" ? (
               <ColumnValuesPanel
                 column={col}
@@ -477,6 +481,7 @@ function JsonFieldsPanel({
   const fields = filtered
     ? allFields.filter(([field]) => matching.includes(field))
     : allFields;
+  const topValuesOff = !!column.disableTopValues;
   if (!fields.length) {
     return (
       <Text color="text-mid">No fields detected in this JSON column.</Text>
@@ -484,6 +489,11 @@ function JsonFieldsPanel({
   }
   return (
     <>
+      {topValuesOff ? (
+        <Text as="div" size="sm" color="text-mid" mb="2">
+          Top values are turned off for this column.
+        </Text>
+      ) : null}
       {filtered ? (
         <Text as="div" size="sm" color="text-mid" mb="2">
           Showing {fields.length} of {pluralize(allFields.length, "field")},
@@ -496,7 +506,9 @@ function JsonFieldsPanel({
           <TableRow>
             <TableColumnHeader>Field</TableColumnHeader>
             <TableColumnHeader>Type</TableColumnHeader>
-            <TableColumnHeader>Values</TableColumnHeader>
+            {topValuesOff ? null : (
+              <TableColumnHeader>Values</TableColumnHeader>
+            )}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -519,9 +531,11 @@ function JsonFieldsPanel({
                   </Flex>
                 </TableCell>
                 <TableCell>{data.datatype || "unknown"}</TableCell>
-                <TableCell>
-                  <ColumnValues values={data.topValues} />
-                </TableCell>
+                {topValuesOff ? null : (
+                  <TableCell>
+                    <ColumnValues values={data.topValues} />
+                  </TableCell>
+                )}
               </TableRow>
             );
           })}
