@@ -8,6 +8,11 @@ export default function LinkStories() {
         Here we have <Link href="#">a link</Link> within a sentence.
       </Box>
       <Box>
+        <Link href="/metrics" target="_blank" prefetch={false}>
+          Open metrics in a new tab
+        </Link>
+      </Box>
+      <Box>
         <Link href="#" weight="bold">
           Bold link
         </Link>

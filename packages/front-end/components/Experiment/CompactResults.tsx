@@ -873,6 +873,7 @@ export function getRenderLabelColumn({
                     weight="bold"
                     href={getMetricLink(metric.id)}
                     target="_blank"
+                    prefetch={false}
                   >
                     {label.includes(" ")
                       ? label.slice(0, label.lastIndexOf(" ") + 1)
@@ -903,6 +904,7 @@ export function getRenderLabelColumn({
                     weight="bold"
                     href={getMetricLink(metric.id)}
                     target="_blank"
+                    prefetch={false}
                   >
                     <span className={styles.metricLabelIcons}>
                       {label}
