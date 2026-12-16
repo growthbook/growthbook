@@ -1,9 +1,10 @@
 import { createElement } from "react";
+import clsx from "clsx";
 import type { IconType } from "react-icons";
 import {
   PiArrowCounterClockwiseBold,
   PiAtBold,
-  PiChatCircleFill,
+  PiChatCircleDotsFill,
   PiCheckBold,
   PiEyeBold,
   PiPlusMinusBold,
@@ -67,12 +68,16 @@ const SEVERITY_COLORS: Record<WorkSeverity, RadixColor> = {
 };
 
 // By the icon name the server gives a notification.
-const EVENT_BADGES: Record<string, { Icon: IconType; color: RadixColor }> = {
+const EVENT_BADGES: Record<
+  string,
+  // ownShape: the icon is the badge, rather than sitting on a disc.
+  { Icon: IconType; color: RadixColor; ownShape?: boolean }
+> = {
   clipboard: { Icon: PiEyeBold, color: "violet" },
   check: { Icon: PiCheckBold, color: "green" },
   "plus-minus": { Icon: PiPlusMinusBold, color: "red" },
   undo: { Icon: PiArrowCounterClockwiseBold, color: "gray" },
-  message: { Icon: PiChatCircleFill, color: "violet" },
+  message: { Icon: PiChatCircleDotsFill, color: "violet", ownShape: true },
   "at-sign": { Icon: PiAtBold, color: "violet" },
   rocket: { Icon: PiRocketLaunchFill, color: "indigo" },
   trash: { Icon: PiXBold, color: "gray" },
@@ -101,7 +106,14 @@ export function SubjectIcon({
     >
       {createElement(entityIcon(type))}
       {badge && (
-        <span className={styles.badge} style={solid(badge.color)}>
+        <span
+          className={clsx(styles.badge, badge.ownShape && styles.ownShape)}
+          style={
+            badge.ownShape
+              ? { color: `var(--${badge.color}-9)` }
+              : solid(badge.color)
+          }
+        >
           <badge.Icon />
         </span>
       )}
