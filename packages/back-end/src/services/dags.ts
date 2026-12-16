@@ -29,6 +29,14 @@ export type DagAction =
 
 export type DagNodeAction = Exclude<DagAction["type"], "done">;
 
+// Every handler reports when the engine should read the DAG again.
+// A refused lock makes no progress and must not trigger a busy loop.
+export type DagActionResult =
+  | "unchanged"
+  | "completed"
+  | { finished: Promise<void> }
+  | { delayMs: number };
+
 /** What a node type supplies so the DAG job can run its nodes. */
 export type DagNodeHandler = {
   // Takes no organization context: the sweep reads every active DAG.
@@ -44,7 +52,7 @@ export type DagNodeHandler = {
       context: ApiReqContext;
       dag: DagInterface;
       node: DagNode;
-    }) => Promise<void>
+    }) => Promise<DagActionResult>
   >;
 };
 

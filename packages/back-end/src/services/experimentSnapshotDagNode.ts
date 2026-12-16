@@ -14,7 +14,11 @@ import {
 } from "back-end/src/models/ExperimentSnapshotModel";
 import { INCREMENTAL_LOCK_STALE_MS } from "back-end/src/models/IncrementalRefreshModel";
 import { QUERY_CANCELLED_BY_USER_ERROR } from "back-end/src/queryRunners/QueryExecutor";
-import { DagNodeFoundState, DagNodeHandler } from "back-end/src/services/dags";
+import {
+  DagActionResult,
+  DagNodeFoundState,
+  DagNodeHandler,
+} from "back-end/src/services/dags";
 import { startQueuedBreakdown } from "back-end/src/services/experiments";
 import {
   SNAPSHOT_CANCELLED_ERROR,
@@ -25,10 +29,6 @@ import {
   getErrorMessage,
   QueuedSnapshotSupersededError,
 } from "back-end/src/util/errors";
-import {
-  queueDagTick,
-  queueDagTickAfter,
-} from "back-end/src/services/dagTicks";
 import { isDuplicateKeyError } from "back-end/src/util/mongo.util";
 import { logger } from "back-end/src/util/logger";
 
@@ -90,13 +90,12 @@ async function startQueuedExperimentSnapshotNode(
   context: ApiReqContext,
   dag: DagInterface,
   node: DagNode,
-): Promise<void> {
+): Promise<DagActionResult> {
   const snapshotId = node.targetId;
   const [snapshot] = await findSnapshotsByIds(context, [snapshotId]);
-  if (!snapshot || snapshot.status !== "queued") return;
+  if (!snapshot || snapshot.status !== "queued") return "unchanged";
 
-  // The retry is stored, so its reservation is over. Left in place, a run
-  // that is later cancelled (and so deleted) would be stored again.
+  // Recover a worker that stopped after storing the retry but before publishing it.
   if (
     node.retryPending &&
     !(await context.models.dags.endRetryReservation(
@@ -105,14 +104,14 @@ async function startQueuedExperimentSnapshotNode(
       snapshotId,
     ))
   ) {
-    return;
+    return "unchanged";
   }
 
   const { runnerKind } = snapshot;
   const experiment = await getExperimentById(context, snapshot.experiment);
   if (!experiment || !runnerKind) {
     await deleteQueuedSnapshots(context, { ids: [snapshotId] });
-    return;
+    return "completed";
   }
 
   try {
@@ -121,13 +120,13 @@ async function startQueuedExperimentSnapshotNode(
       context,
       experiment,
     });
-    queueDagTickAfter(dag.organization, dag.id, queryRunner.waitForResults());
+    return { finished: queryRunner.waitForResults() };
   } catch (e) {
     // The lock was refused: it stays queued for the next sweep, at no cost
-    if (e instanceof SnapshotInProgressError) return;
+    if (e instanceof SnapshotInProgressError) return "unchanged";
     if (e instanceof QueuedSnapshotSupersededError) {
       await deleteQueuedSnapshots(context, { ids: [snapshotId] });
-      return;
+      return "completed";
     }
     // Only matches a failure before the snapshot started; a later one was
     // already recorded on the running snapshot.
@@ -136,6 +135,7 @@ async function startQueuedExperimentSnapshotNode(
       { err: e, snapshotId },
       "Failed to start a queued experiment snapshot",
     );
+    return "completed";
   }
 }
 
@@ -143,7 +143,7 @@ async function retryExperimentSnapshotNode(
   context: ApiReqContext,
   dag: DagInterface,
   node: DagNode,
-): Promise<void> {
+): Promise<DagActionResult> {
   // A reserved retry is one that a tick may not have finished storing. It is
   // stored again from the attempt that failed, under the ID that was reserved.
   const failedId = node.retryPending
@@ -162,9 +162,9 @@ async function retryExperimentSnapshotNode(
         node.targetId,
       ))
     ) {
-      await queueDagTick(dag.organization, dag.id);
+      return "completed";
     }
-    return;
+    return "unchanged";
   }
 
   const clone = cloneSnapshotAsQueued(failed);
@@ -174,7 +174,7 @@ async function retryExperimentSnapshotNode(
     !(await context.models.dags.reserveRetry(dag.id, node, retry.id))
   ) {
     // Another tick already retried this attempt
-    return;
+    return "unchanged";
   }
   try {
     await createExperimentSnapshotModel({ context, data: retry });
@@ -186,12 +186,10 @@ async function retryExperimentSnapshotNode(
     !(await context.models.dags.endRetryReservation(dag.id, node.id, retry.id))
   ) {
     await deleteQueuedSnapshots(context, { ids: [retry.id] });
-    return;
+    return "unchanged";
   }
   // This tick's actions were decided before the retry existed
-  await queueDagTick(dag.organization, dag.id, {
-    delayMs: RETRY_START_DELAY_MS,
-  });
+  return { delayMs: RETRY_START_DELAY_MS };
 }
 
 export const experimentSnapshotDagNodeHandler: DagNodeHandler = {
@@ -219,16 +217,19 @@ export const experimentSnapshotDagNodeHandler: DagNodeHandler = {
       startQueuedExperimentSnapshotNode(context, dag, node),
     retry: ({ context, dag, node }) =>
       retryExperimentSnapshotNode(context, dag, node),
-    drop: ({ context, node }) =>
-      deleteQueuedSnapshots(context, { ids: [node.targetId] }),
+    drop: async ({ context, node }) => {
+      await deleteQueuedSnapshots(context, { ids: [node.targetId] });
+      return "completed";
+    },
     "fail-stalled": async ({ context, node }) => {
-      await errorSnapshotIfStillRunning(
+      const changed = await errorSnapshotIfStillRunning(
         context,
         node.targetId,
         { error: "The update did not start." },
         "unknown",
         { concludedBy: "dag" },
       );
+      return changed ? "completed" : "unchanged";
     },
   },
 };

@@ -164,6 +164,39 @@ describe("runDagTick with stored targets", () => {
     expect(await tick(dag.id)).toMatchObject({ status: "active" });
   });
 
+  it("queues a closing tick when findings cleanup finishes without a runner", async () => {
+    const snapshot = await createExperimentSnapshotModel({
+      context,
+      data: snapshotFactory.build({ organization, status: "success" }),
+    });
+    const findings =
+      await context.models.dimensionFindings.dangerousCreateBypassPermission({
+        experiment: snapshot.experiment,
+        phase: snapshot.phase,
+        snapshotId: snapshot.id,
+        completedAt: null,
+        settings: DEFAULT_DIMENSION_FINDINGS_SETTINGS,
+        dimensions: {},
+      });
+    const dag = await context.models.dags.create({
+      status: "active",
+      nodes: [snapshotNode("main", snapshot.id), cleanupNode(findings.id)],
+    });
+    await tick(dag.id);
+    const wakeups = await getAgendaInstance().jobs({
+      name: RUN_DAG_TICK,
+      "data.dagId": dag.id,
+    });
+    expect(wakeups).toHaveLength(1);
+    expect(wakeups[0].attrs.nextRunAt?.getTime()).toBeLessThanOrEqual(
+      Date.now(),
+    );
+    await runDagTick(wakeups[0] as Parameters<typeof runDagTick>[0]);
+    expect(await context.models.dags.getById(dag.id)).toMatchObject({
+      status: "done",
+    });
+  });
+
   it("closes the DAG when the snapshot succeeded and its findings are missing", async () => {
     const snapshot = await createExperimentSnapshotModel({
       context,

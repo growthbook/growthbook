@@ -11,7 +11,11 @@ import {
 import { dimensionFindingsCleanupDagNodeHandler } from "back-end/src/enterprise/services/dimensionFindingsCleanupDagNode";
 import { experimentSnapshotDagNodeHandler } from "back-end/src/services/experimentSnapshotDagNode";
 import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizations";
-import { queueDagTick, RUN_DAG_TICK } from "back-end/src/services/dagTicks";
+import {
+  queueDagTick,
+  queueDagTickAfter,
+  RUN_DAG_TICK,
+} from "back-end/src/services/dagTicks";
 import { logger } from "back-end/src/util/logger";
 
 const QUEUE_DAG_TICKS = "queueDagTicks";
@@ -125,20 +129,29 @@ export async function runDagTick(job: RunDagTickJob) {
 
   const actions = getActions(dag, await readNodeStates(dag.nodes), new Date());
   let failed = false;
+  let advance = false;
   for (const action of actions) {
     try {
       if (action.type === "done") {
         // Left active after a failure so the next sweep tries again
         if (!failed) await context.models.dags.markDone(dag);
-        continue;
+        return;
       }
       const node = dag.nodes.find((n) => n.id === action.nodeId);
       if (!node) continue;
-      await DAG_NODE_HANDLERS[node.type].actions[action.type]({
+      const result = await DAG_NODE_HANDLERS[node.type].actions[action.type]({
         context,
         dag,
         node,
       });
+      if (result === "unchanged") continue;
+      if (result === "completed") {
+        advance = true;
+      } else if ("finished" in result) {
+        queueDagTickAfter(organization, dagId, result.finished);
+      } else {
+        await queueDagTick(organization, dagId, result);
+      }
     } catch (e) {
       failed = true;
       logger.error(
@@ -147,4 +160,6 @@ export async function runDagTick(job: RunDagTickJob) {
       );
     }
   }
+  // One tick covers all actions that finished during this pass.
+  if (advance) await queueDagTick(organization, dagId);
 }

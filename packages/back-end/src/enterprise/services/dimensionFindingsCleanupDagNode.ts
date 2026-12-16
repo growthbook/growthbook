@@ -53,7 +53,9 @@ const completeFindings: DagNodeHandler["actions"]["start"] = async ({
     node.targetId,
   );
   await publishWonDimensionFindings(context, node.targetId);
-  await context.models.dimensionFindings.markComplete(node.targetId);
+  return (await context.models.dimensionFindings.markComplete(node.targetId))
+    ? "completed"
+    : "unchanged";
 };
 
 export const dimensionFindingsCleanupDagNodeHandler: DagNodeHandler = {
@@ -75,7 +77,7 @@ export const dimensionFindingsCleanupDagNodeHandler: DagNodeHandler = {
     // Cleanup still runs when an expired DAG drops its queued nodes.
     drop: completeFindings,
     // Findings never enter the running or error states.
-    retry: async () => {},
-    "fail-stalled": async () => {},
+    retry: async () => "unchanged",
+    "fail-stalled": async () => "unchanged",
   },
 };

@@ -222,23 +222,23 @@ describe("sweepDags", () => {
   const save = jest.fn();
   const unique = jest.fn();
   const create = jest.fn(() => ({ unique, schedule: jest.fn(), save }));
-  const dagCreatedHoursAgo = (hours: number) =>
-    ({
-      id: "dag_1",
-      organization: "org_1",
-      status: "active",
-      dateCreated: new Date(Date.now() - hours * 60 * 60 * 1000),
-      nodes: [
-        {
-          id: "a",
-          dependsOn: [],
-          type: "experiment-snapshot",
-          targetId: "snp_a",
-          previousTargetIds: [],
-          maxAttempts: 1,
-        },
-      ],
-    }) as DagInterface;
+  const dagCreatedHoursAgo = (hours: number): DagInterface => ({
+    id: "dag_1",
+    organization: "org_1",
+    status: "active",
+    dateCreated: new Date(Date.now() - hours * 60 * 60 * 1000),
+    dateUpdated: new Date(),
+    nodes: [
+      {
+        id: "a",
+        dependsOn: [],
+        type: "experiment-snapshot",
+        targetId: "snp_a",
+        previousTargetIds: [],
+        maxAttempts: 1,
+      },
+    ],
+  });
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -307,6 +307,10 @@ describe("sweepDags", () => {
 });
 
 describe("runDagTick", () => {
+  const unique = jest.fn();
+  const save = jest.fn();
+  const schedule = jest.fn();
+  const create = jest.fn(() => ({ unique, schedule, save }));
   const markDone = jest.fn();
   const tick = () =>
     runDagTick({
@@ -315,6 +319,9 @@ describe("runDagTick", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.mocked(getAgendaInstance).mockReturnValue({
+      create,
+    } as unknown as ReturnType<typeof getAgendaInstance>);
     // Older than 48 hours, with a breakdown still queued
     const dag = {
       id: "dag_1",
@@ -503,7 +510,7 @@ describe("runDagTick", () => {
     });
 
     it("waits while a snapshot is still running", async () => {
-      mockStates({ status: "running" }, null);
+      mockStates({ status: "running", runStarted: new Date() }, null);
 
       await tick();
 
@@ -524,7 +531,7 @@ describe("runDagTick", () => {
 
     it("completes the findings of an expired DAG before closing it", async () => {
       mockDag(new Date(0));
-      mockStates({ status: "running" }, null);
+      mockStates({ status: "running", runStarted: new Date() }, null);
 
       await tick();
 
@@ -539,17 +546,10 @@ describe("runDagTick", () => {
     const reserveRetry = jest.fn();
     const endRetryReservation = jest.fn();
     const retry = { id: "snp_retry" } as ExperimentSnapshotInterface;
-    const unique = jest.fn();
-    const save = jest.fn();
-    const schedule = jest.fn();
-    const create = jest.fn(() => ({ unique, schedule, save }));
     const msUntilScheduled = () =>
       (schedule.mock.calls[0][0] as Date).getTime() - Date.now();
 
     beforeEach(() => {
-      jest.mocked(getAgendaInstance).mockReturnValue({
-        create,
-      } as unknown as ReturnType<typeof getAgendaInstance>);
       jest.mocked(getContextForAgendaJobByOrgId).mockResolvedValue({
         models: {
           dags: {
@@ -885,6 +885,7 @@ describe("runDagTick", () => {
       );
       expect(deleteQueuedSnapshots).not.toHaveBeenCalled();
       expect(errorQueuedSnapshot).not.toHaveBeenCalled();
+      expect(save).not.toHaveBeenCalled();
     });
 
     it("deletes a snapshot whose tables a newer update rebuilt", async () => {
@@ -900,32 +901,28 @@ describe("runDagTick", () => {
       expect(errorQueuedSnapshot).not.toHaveBeenCalled();
     });
 
-    it("records any other failure on the queued snapshot", async () => {
-      jest
-        .mocked(startQueuedBreakdown)
-        .mockRejectedValue(new Error("Could not load data source"));
+    it.each([true, false])(
+      "wakes the DAG after a start failure (snapshot still queued: %s)",
+      async (stillQueued) => {
+        jest.mocked(errorQueuedSnapshot).mockResolvedValue(stillQueued);
+        jest
+          .mocked(startQueuedBreakdown)
+          .mockRejectedValue(new Error("Could not load data source"));
 
-      await tick();
+        await tick();
 
-      expect(errorQueuedSnapshot).toHaveBeenCalledWith(
-        expect.anything(),
-        "snp_a",
-        "Could not load data source",
-      );
-      expect(deleteQueuedSnapshots).not.toHaveBeenCalled();
-    });
+        expect(errorQueuedSnapshot).toHaveBeenCalledWith(
+          expect.anything(),
+          "snp_a",
+          "Could not load data source",
+        );
+        expect(deleteQueuedSnapshots).not.toHaveBeenCalled();
+        expect(save).toHaveBeenCalledTimes(1);
+      },
+    );
 
     describe("once the run it started is over", () => {
-      const unique = jest.fn();
-      const save = jest.fn();
-      const create = jest.fn(() => ({ unique, schedule: jest.fn(), save }));
       const settled = () => new Promise((resolve) => setImmediate(resolve));
-
-      beforeEach(() => {
-        jest.mocked(getAgendaInstance).mockReturnValue({
-          create,
-        } as unknown as ReturnType<typeof getAgendaInstance>);
-      });
 
       const startRunThatEnds = (waitForResults: () => Promise<void>) =>
         jest.mocked(startQueuedBreakdown).mockResolvedValue({
