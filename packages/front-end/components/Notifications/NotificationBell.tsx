@@ -280,6 +280,10 @@ function Bell() {
     if (wasIdle.current && !idle) void mutate();
     wasIdle.current = idle;
   }, [idle, mutate]);
+
+  // Stays while open, so resolving the last one doesn't close the panel.
+  if (!count && !open) return null;
+
   return (
     <Popover
       open={open}
