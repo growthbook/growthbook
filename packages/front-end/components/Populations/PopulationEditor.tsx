@@ -409,8 +409,9 @@ export default function PopulationEditor({
                     />
                     {!datasourceOptions.length && (
                       <HelperText status="info">
-                        No Data Sources with fact tables are in every chosen
-                        Project. Choose other Projects.
+                        {projects.length
+                          ? "No Data Sources with fact tables are in every chosen Project. Choose other Projects."
+                          : "No Data Sources with fact tables are in all Projects. Choose a Project to see its Data Sources."}
                       </HelperText>
                     )}
                   </Flex>
@@ -429,8 +430,9 @@ export default function PopulationEditor({
                 </Select>
                 {!!values.datasource && !factTableOptions.length && (
                   <HelperText status="info">
-                    No fact tables on this Data Source are in every chosen
-                    Project.
+                    {projects.length
+                      ? "No fact tables on this Data Source are in every chosen Project."
+                      : "No fact tables on this Data Source are in all Projects."}
                   </HelperText>
                 )}
                 {factTable && (
