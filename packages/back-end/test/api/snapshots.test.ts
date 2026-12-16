@@ -421,7 +421,7 @@ describe("snapshots API", () => {
     expect(response.status).toBe(400);
     expect(response.body).toEqual({
       message:
-        'Exposure dimension "browser" is not available on the experiment\'s exposure query.',
+        'Exposure Dimension "browser" is not available on the experiment\'s exposure query.',
     });
     expect(startExperimentResultsUpdate).not.toHaveBeenCalled();
   });
@@ -599,7 +599,7 @@ describe("snapshots API", () => {
       expect(response.status).toBe(400);
       expect(response.body).toEqual({
         message:
-          'Exposure dimension "browser" is not available on the experiment\'s exposure query.',
+          'Exposure Dimension "browser" is not available on the experiment\'s exposure query.',
       });
       expect(startPlannedExperimentResultsUpdate).not.toHaveBeenCalled();
     });

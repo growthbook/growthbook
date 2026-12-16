@@ -216,7 +216,7 @@ export const HealthTabOnboardingModal: FC<HealthTabOnboardingModalProps> = ({
           {`${
             healthTabOnboardingPurpose === "setup"
               ? "The Health Tab will not be enabled"
-              : "Exposure dimensions will not be configured for the health tab"
+              : "Exposure Dimensions will not be configured for the health tab"
           } until you complete setup.`}
         </Modal.Body>
         <Modal.Footer>
@@ -265,7 +265,7 @@ export const HealthTabOnboardingModal: FC<HealthTabOnboardingModalProps> = ({
       children: (
         <Flex direction="column" gap="4">
           <div>
-            Configure exposure dimension slices to pre-bin dimensions in the
+            Configure Exposure Dimension slices to pre-bin dimensions in the
             most common values. These dimensions will then display on your
             Health Tab for traffic and experiment balance checks.
           </div>

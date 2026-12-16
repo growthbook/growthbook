@@ -188,7 +188,7 @@ const DimensionsPage: FC = () => {
         </Box>
         <Box mb="3">
           <Text as="p" m="0">
-            Exposure dimensions are columns in your experiment assignment
+            Exposure Dimensions are columns in your experiment assignment
             queries, captured at the point-in-time that a unit is put into an
             experiment - for example, &quot;browser&quot; or
             &quot;referrer&quot;. They are the preferred way to specify
@@ -278,7 +278,7 @@ const DimensionsPage: FC = () => {
                 setDimensionForm({});
               }}
             >
-              Add SQL dimension
+              Add SQL Dimension
             </Button>
           </Tooltip>
         )}
@@ -286,7 +286,7 @@ const DimensionsPage: FC = () => {
       {dimensions.length > 0 && (
         <Box mb="4">
           <Text as="p" mb="3">
-            SQL dimensions are separate queries that look up an attribute of
+            SQL Dimensions are separate queries that look up an attribute of
             your units by identifier - for example, &quot;subscription
             plan&quot; or &quot;age group&quot;. GrowthBook will join these
             dimensions to your units in the exposure query to let you drill down
@@ -424,7 +424,7 @@ const DimensionsPage: FC = () => {
       )}
       {!error && dimensions.length === 0 && orgCanCreateDimensions && (
         <Callout status="info">
-          You don&apos;t have any SQL dimensions defined yet.{" "}
+          You don&apos;t have any SQL Dimensions defined yet.{" "}
           {hasCreateDimensionPermission &&
             "Click the button above to create your first one."}
         </Callout>
