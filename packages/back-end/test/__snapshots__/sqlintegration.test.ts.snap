@@ -7397,7 +7397,6 @@ exports[`switchback experiment ratio analysis - bigquery matches the switchback 
         , CAST(e.timestamp as DATETIME) as timestamp
         
         
-        
       FROM
           __rawExperiment e
       WHERE
@@ -7406,7 +7405,6 @@ exports[`switchback experiment ratio analysis - bigquery matches the switchback 
           AND e.timestamp <= '2023-01-31 00:00:00'
           
     )
-    
     
     
     , __experimentUnits AS (
@@ -7418,7 +7416,6 @@ exports[`switchback experiment ratio analysis - bigquery matches the switchback 
         , FLOOR(CAST(CAST(DATETIME_DIFF(e.timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64) AS FLOAT64) / 86400000) AS period_index
       FROM
         __experimentExposures e
-        
         
         
       
@@ -7437,8 +7434,6 @@ exports[`switchback experiment ratio analysis - bigquery matches the switchback 
         , first_exposure_timestamp AS timestamp
         
         , date_trunc(first_exposure_timestamp, DAY) AS first_exposure_date
-        
-    
       FROM __experimentUnits
       
       
@@ -7471,8 +7466,6 @@ exports[`switchback experiment ratio analysis - bigquery matches the switchback 
           d.variation AS variation
           , d.timestamp AS timestamp
           
-          
-          
           , d.period_index AS period_index
           
           , d.user_id AS user_id
@@ -7481,9 +7474,6 @@ exports[`switchback experiment ratio analysis - bigquery matches the switchback 
                 , m.m0_denominator as m0_denominator
                 
                 
-                
-                
-          
         FROM
           __distinctUsers d
         LEFT JOIN __factTableActive m ON (
@@ -7496,28 +7486,21 @@ exports[`switchback experiment ratio analysis - bigquery matches the switchback 
           SELECT
             umj.variation
             
-            
             , umj.period_index
             
             , umj.user_id
-            
             
             , SUM(COALESCE(umj.m0_value, 0)) AS m0_value
 , SUM(COALESCE(umj.m0_denominator, 0)) AS m0_denominator
           FROM
             __userMetricJoin umj
-          
           GROUP BY
             umj.variation
-            
             
             , umj.period_index
             , umj.user_id
             
         )
-    
-        
-    
     
     
     

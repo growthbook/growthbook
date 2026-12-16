@@ -17,6 +17,7 @@ import {
 } from "back-end/src/integrations/sql/clauses/bandit-variation-period-weights";
 import { getDimensionInStatement } from "back-end/src/integrations/sql/fact-metrics/dimension-in-statement";
 import { getExperimentUnitsQuery } from "back-end/src/integrations/sql/queries/experiment-units-query";
+import { getSwitchbackAggregateUnitsQuery } from "back-end/src/integrations/sql/queries/switchback-aggregate-units-query";
 import { getIdentitiesCTE } from "back-end/src/integrations/sql/ctes/identities-cte";
 import { getUnitCountCTE } from "back-end/src/integrations/sql/ctes/unit-count-cte";
 
@@ -25,6 +26,10 @@ export function getExperimentAggregateUnitsQuery(
   datasource: DataSourceInterface,
   params: ExperimentAggregateUnitsQueryParams,
 ): string {
+  if (params.unitsSettings.switchbackSettings) {
+    return getSwitchbackAggregateUnitsQuery(dialect, datasource, params);
+  }
+
   const {
     activationMetric,
     segment,
@@ -40,11 +45,6 @@ export function getExperimentAggregateUnitsQuery(
 
   const isClusterExperiment = !!unitsSettings.isClusterExperiment;
   const clusterGrain = !!params.clusterGrain && isClusterExperiment;
-
-  const useSwitchbackPeriods = !!unitsSettings.switchbackSettings;
-  const clusterConsistencyPartitionColumns = useSwitchbackPeriods
-    ? ["period_index"]
-    : [];
 
   const banditDates = getBanditDates(settings.banditSettings);
   const variationPeriodWeights = getBanditVariationPeriodWeights(
@@ -86,7 +86,7 @@ export function getExperimentAggregateUnitsQuery(
         sourceTable: unitsSourceName,
         clusterIdColumn: baseIdType,
         tableAlias: "u",
-        partitionColumns: clusterConsistencyPartitionColumns,
+        partitionColumns: [],
       })
     : "";
   const clusterConsistencyWhere = isClusterExperiment
@@ -111,22 +111,13 @@ export function getExperimentAggregateUnitsQuery(
       ${
         clusterGrain
           ? `__clusterCollapsedUnits AS (
-        ${
-          useSwitchbackPeriods
-            ? `-- One row per (cluster, variation). Counting a cluster again each period would clear the few-clusters warning as the run gets longer.`
-            : ""
-        }
         SELECT
           ${baseIdType}
-          , ${
-            useSwitchbackPeriods
-              ? "variation"
-              : dialect.ifElse(
-                  "COUNT(DISTINCT variation) > 1",
-                  "'__multiple__'",
-                  "MAX(variation)",
-                )
-          } AS variation
+          , ${dialect.ifElse(
+            "COUNT(DISTINCT variation) > 1",
+            "'__multiple__'",
+            "MAX(variation)",
+          )} AS variation
           , MIN(first_exposure_timestamp) AS first_exposure_timestamp
           ${experimentDimensions
             .map((d) => `, MAX(dim_exp_${d.id}) AS dim_exp_${d.id}`)
@@ -139,7 +130,7 @@ export function getExperimentAggregateUnitsQuery(
         FROM ${unitsSourceName} u
         ${clusterConsistencyJoin}
         ${clusterConsistencyWhere}
-        GROUP BY ${baseIdType}${useSwitchbackPeriods ? ", variation" : ""}
+        GROUP BY ${baseIdType}
       ),`
           : ""
       }

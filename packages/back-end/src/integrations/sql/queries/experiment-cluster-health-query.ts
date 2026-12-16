@@ -9,6 +9,7 @@ import {
   MULTIPLE_VARIATION_SENTINEL,
 } from "back-end/src/integrations/sql/clauses/cluster-assignment-filter";
 import { getExperimentUnitsQuery } from "back-end/src/integrations/sql/queries/experiment-units-query";
+import { getSwitchbackClusterHealthQuery } from "back-end/src/integrations/sql/queries/switchback-cluster-health-query";
 
 // Discriminator values for the rows returned by the consolidated cluster-health
 // query. `metric_a`/`metric_b` carry different meanings depending on `kind`.
@@ -37,6 +38,10 @@ export function getExperimentClusterHealthQuery(
   datasource: DataSourceInterface,
   params: ExperimentAggregateUnitsQueryParams,
 ): string {
+  if (params.unitsSettings.switchbackSettings) {
+    return getSwitchbackClusterHealthQuery(dialect, datasource, params);
+  }
+
   const { useUnitsTable, unitsSettings } = params;
 
   const exposureQuery = unitsSettings.exposureQuery;
@@ -50,62 +55,12 @@ export function getExperimentClusterHealthQuery(
 
   const unusedSummaryColumn = "''";
 
-  const useSwitchbackPeriods = !!unitsSettings.switchbackSettings;
-  const realClusterVariation = useSwitchbackPeriods
-    ? dialect.ifElse(
-        "min_variation = max_variation",
-        "min_variation",
-        `'${MULTIPLE_VARIATION_SENTINEL}'`,
-      )
-    : "min_variation";
-  const realClusterWhere = useSwitchbackPeriods
-    ? `cluster_id <> '${MULTIPLE_CLUSTER_SENTINEL}'
-          AND (
-            min_variation <> max_variation
-            OR max_variation <> '${MULTIPLE_VARIATION_SENTINEL}'
-          )`
-    : `cluster_id <> '${MULTIPLE_CLUSTER_SENTINEL}'
+  const realClusterVariation = "min_variation";
+  const realClusterWhere = `cluster_id <> '${MULTIPLE_CLUSTER_SENTINEL}'
           AND min_variation = max_variation
           AND max_variation <> '${MULTIPLE_VARIATION_SENTINEL}'`;
 
-  const switchbackAssignmentCte = useSwitchbackPeriods
-    ? `,
-      __clusterPeriodAssignment AS (
-        -- Per (cluster, period): is the cluster internally consistent in that
-        -- period? (sub-units should all share one real variation.)
-        SELECT
-          ${clusterIdColumn} AS cluster_id
-          , CASE
-              WHEN MIN(variation) <> MAX(variation)
-                OR MAX(variation) = '${MULTIPLE_VARIATION_SENTINEL}'
-              THEN 1 ELSE 0
-            END AS mixed_in_period
-        FROM ${unitsSourceName}
-        WHERE ${clusterIdColumn} <> '${MULTIPLE_CLUSTER_SENTINEL}'
-        GROUP BY
-          ${clusterIdColumn}
-          , period_index
-      ),
-      __clusterAssignment AS (
-        -- Roll up to one row per cluster: mixed if any period was mixed.
-        SELECT
-          cluster_id
-          , MAX(mixed_in_period) AS is_mixed
-        FROM __clusterPeriodAssignment
-        GROUP BY
-          cluster_id
-      )`
-    : "";
-
-  const assignmentSelect = useSwitchbackPeriods
-    ? `SELECT
-      '${CLUSTER_HEALTH_KIND_ASSIGNMENT}' AS kind
-      , ${unusedSummaryColumn} AS cluster_id
-      , ${unusedSummaryColumn} AS variation
-      , ${dialect.castToFloat("COUNT(*)")} AS metric_a
-      , ${dialect.castToFloat("SUM(is_mixed)")} AS metric_b
-    FROM __clusterAssignment`
-    : `SELECT
+  const assignmentSelect = `SELECT
       '${CLUSTER_HEALTH_KIND_ASSIGNMENT}' AS kind
       , ${unusedSummaryColumn} AS cluster_id
       , ${unusedSummaryColumn} AS variation
@@ -159,7 +114,7 @@ export function getExperimentClusterHealthQuery(
           MAX_ROWS_CLUSTER_UNITS_QUERY,
           "ORDER BY units DESC",
         )}
-      )${switchbackAssignmentCte}
+      )
     SELECT
       '${CLUSTER_HEALTH_KIND_RELIABILITY}' AS kind
       , cluster_id
