@@ -1,5 +1,13 @@
 import clsx from "clsx";
-import { FC, ReactElement, useMemo, useState, useEffect, useRef } from "react";
+import {
+  FC,
+  ReactElement,
+  memo,
+  useCallback,
+  useMemo,
+  useState,
+  useEffect,
+} from "react";
 import { Flex, IconButton, Text } from "@radix-ui/themes";
 import {
   ExperimentReportResultDimension,
@@ -26,7 +34,6 @@ import {
 import { FactTableDefinition } from "shared/types/fact-table";
 import { PiArrowSquareOut, PiFunnelSimple } from "react-icons/pi";
 import {
-  expandMetricGroups,
   ExperimentMetricDefinition,
   getMetricLink,
   ExperimentSortBy,
@@ -50,6 +57,7 @@ import { QueryStatusData } from "@/components/Queries/RunQueriesButton";
 import RadixTooltip from "@/ui/Tooltip";
 import { SSRPolyfills } from "@/hooks/useSSRPolyfills";
 import ResultsTable, {
+  ResultsTableProps,
   REDESIGN_SLICE_INDENT,
 } from "@/components/Experiment/ResultsTable";
 import ResultsRowCaret from "@/components/Experiment/ResultsRowCaret";
@@ -69,7 +77,7 @@ import DataQualityWarning from "./DataQualityWarning";
 import ClusterReliabilityWarning from "./ClusterReliabilityWarning";
 
 const getResultRowKey = (row: ExperimentTableRow) =>
-  `${row.resultGroup}:${row.metric.id}`;
+  `${row.metric.id}:${row.resultGroup}`;
 
 const CompactResults: FC<{
   experimentId: string;
@@ -193,16 +201,9 @@ const CompactResults: FC<{
   setDifferenceType,
   onRowClick,
 }) => {
-  const {
-    getExperimentMetricById: _getExperimentMetricById,
-    getFactTableById: _getFactTableById,
-    metricGroups: _metricGroups,
-  } = useDefinitions();
+  const { getFactTableById: _getFactTableById } = useDefinitions();
 
-  const getExperimentMetricById =
-    ssrPolyfills?.getExperimentMetricById || _getExperimentMetricById;
   const getFactTableById = ssrPolyfills?.getFactTableById || _getFactTableById;
-  const metricGroups = ssrPolyfills?.metricGroups || _metricGroups;
 
   const [totalUsers] = useMemo(() => {
     let totalUsers = 0;
@@ -215,18 +216,23 @@ const CompactResults: FC<{
   const [expandedMetrics, setExpandedMetrics] = useState<
     Record<string, boolean>
   >({});
-  const toggleExpandedMetric = (
-    metricId: string,
-    resultGroup: "goal" | "secondary" | "guardrail",
-  ) => {
-    const key = `${metricId}:${resultGroup}`;
-    setExpandedMetrics((prev) => ({
-      ...prev,
-      [key]: !prev[key],
-    }));
-  };
+  const toggleExpandedMetric = useCallback(
+    (metricId: string, resultGroup: "goal" | "secondary" | "guardrail") => {
+      const key = `${metricId}:${resultGroup}`;
+      setExpandedMetrics((prev) => ({
+        ...prev,
+        [key]: !prev[key],
+      }));
+    },
+    [],
+  );
 
-  const { rows, getChildRowCounts } = useExperimentTableRows({
+  const {
+    rows,
+    unsortedRows,
+    getChildRowCounts,
+    selection: { hasGoals, hasSecondaries, hasGuardrails, totalMetricsCount },
+  } = useExperimentTableRows({
     results,
     goalMetrics,
     secondaryMetrics,
@@ -242,14 +248,12 @@ const CompactResults: FC<{
     analysisBarSettings,
     settingsForSnapshotMetrics,
     shouldShowMetricSlices: true,
-    enableExpansion: true,
-    expandedMetrics,
     newMetricStates,
   });
 
   const drilldownContext = useMetricDrilldownContext();
   const getStatsAdjustmentImpacts = useLargeAdjustmentImpacts({
-    rows,
+    rows: unsortedRows,
     getKey: getResultRowKey,
     baselineRow,
     variationFilter,
@@ -258,113 +262,50 @@ const CompactResults: FC<{
     significanceThresholds,
     ssrPolyfills,
   });
-  const onStatsAdjustmentClick = drilldownContext
-    ? (row: ExperimentTableRow) =>
-        drilldownContext.openDrilldown(row, { initialTab: "debug" })
-    : undefined;
-
-  const expandedGoals = useMemo(
+  const renderLabel = useMemo(
     () =>
-      expandMetricGroups(
-        goalMetrics,
-        ssrPolyfills?.metricGroups || metricGroups,
-      ),
-    [goalMetrics, metricGroups, ssrPolyfills?.metricGroups],
+      getRenderLabelColumn({
+        toggleExpandedMetric,
+        getFactTableById,
+        shouldShowMetricSlices: true,
+        getChildRowCounts,
+        sliceTagsFilter,
+        customMetricSlices,
+        redesign: !!redesign,
+        getStatsAdjustmentImpacts,
+        onStatsAdjustmentClick: drilldownContext
+          ? (row: ExperimentTableRow) =>
+              drilldownContext.openDrilldown(row, { initialTab: "debug" })
+          : undefined,
+      }),
+    [
+      toggleExpandedMetric,
+      getFactTableById,
+      getChildRowCounts,
+      sliceTagsFilter,
+      customMetricSlices,
+      redesign,
+      getStatsAdjustmentImpacts,
+      drilldownContext,
+    ],
   );
-  const expandedSecondaries = useMemo(
-    () =>
-      expandMetricGroups(
-        secondaryMetrics,
-        ssrPolyfills?.metricGroups || metricGroups,
-      ),
-    [secondaryMetrics, metricGroups, ssrPolyfills?.metricGroups],
+  const renderLabelColumn: ResultsTableProps["renderLabelColumn"] = (props) => (
+    <CompactLabel
+      {...props}
+      render={renderLabel}
+      expanded={!!expandedMetrics[getResultRowKey(props.row)]}
+    />
   );
-  const expandedGuardrails = useMemo(
-    () =>
-      expandMetricGroups(
-        guardrailMetrics,
-        ssrPolyfills?.metricGroups || metricGroups,
-      ),
-    [guardrailMetrics, metricGroups, ssrPolyfills?.metricGroups],
-  );
-
-  // Calculate pre-filtered metric count (allMetrics) for "No metrics" message
-  const totalMetricsCount = useMemo(() => {
-    const allExpandedIds = [
-      ...expandedGoals,
-      ...expandedSecondaries,
-      ...expandedGuardrails,
-    ];
-    const allMetricsMap = new Map<string, ExperimentMetricDefinition>();
-    allExpandedIds.forEach((id) => {
-      const metric = getExperimentMetricById(id);
-      if (metric && !allMetricsMap.has(id)) {
-        allMetricsMap.set(id, metric);
-      }
-    });
-    return allMetricsMap.size;
-  }, [
-    expandedGoals,
-    expandedSecondaries,
-    expandedGuardrails,
-    getExperimentMetricById,
-  ]);
-
-  // Track previous sliceTagsFilter to detect when it goes from non-empty to empty
-  const prevSliceTagsFilterRef = useRef<string[] | undefined>(sliceTagsFilter);
-
-  // Auto-expand all metrics when slice tags are selected, collapse when slice filters are cleared
-  useEffect(() => {
-    const allMetricIds = [
-      ...expandedGoals,
-      ...expandedSecondaries,
-      ...expandedGuardrails,
-    ];
-
-    const prevHadSliceFilters =
-      prevSliceTagsFilterRef.current &&
-      prevSliceTagsFilterRef.current.length > 0;
-    const currentHasSliceFilters =
-      sliceTagsFilter && sliceTagsFilter.length > 0;
-
-    if (currentHasSliceFilters) {
-      // Expand all metrics for all result groups when slice filter is active
-      const newExpandedMetrics: Record<string, boolean> = {};
-      allMetricIds.forEach((metricId) => {
-        ["goal", "secondary", "guardrail"].forEach((resultGroup) => {
-          const key = `${metricId}:${resultGroup}`;
-          newExpandedMetrics[key] = true;
-        });
-      });
-
-      setExpandedMetrics((prev) => ({
-        ...prev,
-        ...newExpandedMetrics,
-      }));
-    } else if (prevHadSliceFilters && !currentHasSliceFilters) {
-      // Collapse all metrics when slice filters go from non-empty to empty
-      const collapsedMetrics: Record<string, boolean> = {};
-      allMetricIds.forEach((metricId) => {
-        ["goal", "secondary", "guardrail"].forEach((resultGroup) => {
-          const key = `${metricId}:${resultGroup}`;
-          collapsedMetrics[key] = false;
-        });
-      });
-
-      setExpandedMetrics((prev) => ({
-        ...prev,
-        ...collapsedMetrics,
-      }));
-    }
-
-    // Update ref for next render
-    prevSliceTagsFilterRef.current = sliceTagsFilter;
-  }, [sliceTagsFilter, expandedGoals, expandedSecondaries, expandedGuardrails]);
 
   const isBandit = experimentType === "multi-armed-bandit";
+  const hasSliceFilter = !!sliceTagsFilter?.length;
+  useEffect(() => {
+    // Filtered slices expand automatically. Clear manual expansion for when the filter is removed.
+    if (hasSliceFilter) {
+      setExpandedMetrics((prev) => (Object.keys(prev).length ? {} : prev));
+    }
+  }, [hasSliceFilter]);
 
-  // Filter rows based on expansion state when there's no slice filter
-  const hasSliceFilter = sliceTagsFilter && sliceTagsFilter.length > 0;
   const filteredRows = useMemo(() => {
     const visibleRows = excludeFunnelSliceRows(rows);
     if (hasSliceFilter) {
@@ -432,7 +373,7 @@ const CompactResults: FC<{
         />
       )}
 
-      {expandedGoals.length ? (
+      {hasGoals ? (
         <ResultsTable
           experimentId={experimentId}
           significanceThresholds={significanceThresholds}
@@ -468,19 +409,7 @@ const CompactResults: FC<{
           differenceType={differenceType}
           setDifferenceType={setDifferenceType}
           totalMetricsCount={totalMetricsCount}
-          renderLabelColumn={getRenderLabelColumn({
-            expandedMetrics,
-            toggleExpandedMetric,
-            getExperimentMetricById,
-            getFactTableById,
-            shouldShowMetricSlices: true,
-            getChildRowCounts,
-            sliceTagsFilter,
-            customMetricSlices,
-            redesign: !!redesign,
-            getStatsAdjustmentImpacts,
-            onStatsAdjustmentClick,
-          })}
+          renderLabelColumn={renderLabelColumn}
           isTabActive={isTabActive}
           noStickyHeader={noStickyHeader}
           noTooltip={noTooltip}
@@ -500,7 +429,7 @@ const CompactResults: FC<{
         />
       ) : null}
 
-      {!mainTableOnly && expandedSecondaries.length ? (
+      {!mainTableOnly && hasSecondaries ? (
         <div className="mt-4">
           <ResultsTable
             experimentId={experimentId}
@@ -531,19 +460,7 @@ const CompactResults: FC<{
             differenceType={differenceType}
             setDifferenceType={setDifferenceType}
             totalMetricsCount={totalMetricsCount}
-            renderLabelColumn={getRenderLabelColumn({
-              expandedMetrics,
-              toggleExpandedMetric,
-              getExperimentMetricById,
-              getFactTableById,
-              shouldShowMetricSlices: true,
-              getChildRowCounts,
-              sliceTagsFilter,
-              customMetricSlices,
-              redesign: !!redesign,
-              getStatsAdjustmentImpacts,
-              onStatsAdjustmentClick,
-            })}
+            renderLabelColumn={renderLabelColumn}
             isTabActive={isTabActive}
             noStickyHeader={noStickyHeader}
             noTooltip={noTooltip}
@@ -563,7 +480,7 @@ const CompactResults: FC<{
         </div>
       ) : null}
 
-      {!mainTableOnly && expandedGuardrails.length ? (
+      {!mainTableOnly && hasGuardrails ? (
         <div className="mt-4">
           <ResultsTable
             experimentId={experimentId}
@@ -594,19 +511,7 @@ const CompactResults: FC<{
             differenceType={differenceType}
             setDifferenceType={setDifferenceType}
             totalMetricsCount={totalMetricsCount}
-            renderLabelColumn={getRenderLabelColumn({
-              expandedMetrics,
-              toggleExpandedMetric,
-              getExperimentMetricById,
-              getFactTableById,
-              shouldShowMetricSlices: true,
-              getChildRowCounts,
-              sliceTagsFilter,
-              customMetricSlices,
-              redesign: !!redesign,
-              getStatsAdjustmentImpacts,
-              onStatsAdjustmentClick,
-            })}
+            renderLabelColumn={renderLabelColumn}
             isTabActive={isTabActive}
             noStickyHeader={noStickyHeader}
             noTooltip={noTooltip}
@@ -632,6 +537,16 @@ const CompactResults: FC<{
 };
 export default CompactResults;
 
+const CompactLabel = memo(function CompactLabel({
+  render,
+  ...props
+}: Parameters<ResultsTableProps["renderLabelColumn"]>[0] & {
+  render: ReturnType<typeof getRenderLabelColumn>;
+  expanded: boolean;
+}) {
+  return render(props);
+});
+
 export function getRenderLabelColumn({
   expandedMetrics,
   toggleExpandedMetric,
@@ -652,7 +567,10 @@ export function getRenderLabelColumn({
   getExperimentMetricById?: (id: string) => null | ExperimentMetricDefinition;
   getFactTableById?: (id: string) => null | FactTableDefinition;
   shouldShowMetricSlices?: boolean;
-  getChildRowCounts?: (metricId: string) => number;
+  getChildRowCounts?: (
+    metricId: string,
+    resultGroup: ExperimentTableRow["resultGroup"],
+  ) => number;
   sliceTagsFilter?: string[];
   customMetricSlices?: CustomMetricSlice[];
   redesign?: boolean;
@@ -682,7 +600,9 @@ export function getRenderLabelColumn({
     row,
     maxRows,
     location,
+    expanded,
   }: {
+    expanded?: boolean;
     label: string | ReactElement;
     metric: ExperimentMetricDefinition;
     row?: ExperimentTableRow;
@@ -690,7 +610,7 @@ export function getRenderLabelColumn({
     location?: "goal" | "secondary" | "guardrail";
   }) {
     const expandedKey = `${metric.id}:${location}`;
-    const isExpanded = !!expandedMetrics?.[expandedKey];
+    const isExpanded = expanded ?? !!expandedMetrics?.[expandedKey];
 
     const isSliceRow = !!row?.isSliceRow;
     const isFunnelStepRow = row?.childRowType === "funnelStep";
@@ -840,8 +760,8 @@ export function getRenderLabelColumn({
     }
 
     const childRowCount =
-      shouldShowMetricSlices && getChildRowCounts
-        ? getChildRowCounts(metric.id)
+      shouldShowMetricSlices && getChildRowCounts && row
+        ? getChildRowCounts(metric.id, row.resultGroup)
         : 0;
     const hasSlices = childRowCount > 0;
     const shouldShowExpandButton =
@@ -953,6 +873,7 @@ export function getRenderLabelColumn({
                     weight="bold"
                     href={getMetricLink(metric.id)}
                     target="_blank"
+                    prefetch={false}
                   >
                     {label.includes(" ")
                       ? label.slice(0, label.lastIndexOf(" ") + 1)
@@ -983,6 +904,7 @@ export function getRenderLabelColumn({
                     weight="bold"
                     href={getMetricLink(metric.id)}
                     target="_blank"
+                    prefetch={false}
                   >
                     <span className={styles.metricLabelIcons}>
                       {label}

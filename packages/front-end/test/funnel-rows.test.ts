@@ -61,7 +61,6 @@ const rows = generateRowsForMetric({
   getExperimentMetricById: (id) =>
     id === FUNNEL_METRIC_ID ? funnelMetric : null,
   getFactTableById: () => null,
-  expandedMetrics: { [`${FUNNEL_METRIC_ID}:goal`]: true },
 });
 
 describe("generateRowsForMetric funnel parent", () => {
@@ -138,7 +137,6 @@ describe("generateRowsForMetric funnel under a slice-tag filter", () => {
       shouldShowMetricSlices: true,
       getExperimentMetricById: (id) => (id === metric.id ? metric : null),
       getFactTableById: () => factTable,
-      expandedMetrics: { [`${metric.id}:goal`]: true },
       sliceTagsFilter,
     });
 
@@ -221,7 +219,6 @@ describe("generateRowsForMetric funnel slice rows across step tables", () => {
       getExperimentMetricById: (id) =>
         id === crossTableFunnel.id ? crossTableFunnel : null,
       getFactTableById: (id) => factTables.get(id) ?? null,
-      expandedMetrics: { [`${crossTableFunnel.id}:goal`]: true },
     })
       .filter((row) => row.isSliceRow)
       .map((row) => row.sliceId);

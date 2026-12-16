@@ -1,5 +1,5 @@
 import { Box, Flex, Text } from "@radix-ui/themes";
-import VariationLabel from "./VariationLabel";
+import VariationLabel, { VariationLabelGroup } from "./VariationLabel";
 
 export default function VariationLabelStories() {
   return (
@@ -35,6 +35,26 @@ export default function VariationLabelStories() {
           ))}
         </Flex>
       </Flex>
+
+      <VariationLabelGroup>
+        <Flex direction="column" gap="2">
+          <Text size="2" weight="bold">
+            Repeated labels at different widths
+          </Text>
+          {["240px", "96px", "40px"].map((width) => (
+            <Flex key={width} gap="3">
+              {[0, 1].map((index) => (
+                <Box key={index} width={width} minWidth="0">
+                  <VariationLabel
+                    number={1}
+                    name="Treatment with a long name"
+                  />
+                </Box>
+              ))}
+            </Flex>
+          ))}
+        </Flex>
+      </VariationLabelGroup>
 
       <Flex direction="column" gap="2">
         <Text size="2" weight="bold">

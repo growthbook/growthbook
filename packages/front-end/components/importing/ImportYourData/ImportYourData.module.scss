@@ -1,4 +1,4 @@
-.list > * + * {
+.list > :where(:not(:first-child)) {
   border-top: 1px solid var(--gray-a5);
 }
 

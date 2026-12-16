@@ -93,105 +93,65 @@ export function getComputeErrorMessage(
   return message && message !== NO_DATA_ERROR_MESSAGE ? message : null;
 }
 
-export const compareRows = (
-  a: ExperimentTableRow,
-  b: ExperimentTableRow,
-  options: {
-    sortBy: "significance" | "change";
-    variationFilter: number[];
-    metricDefaults: MetricDefaults;
-    sortDirection: "asc" | "desc";
-  },
-) => {
-  const { sortBy, variationFilter, metricDefaults, sortDirection } = options;
+interface ResultSortKey {
+  value: number;
+  usePValue: boolean;
+}
 
-  const aVisibleVariations =
-    a?.variations?.filter((_, index) => !variationFilter?.includes?.(index)) ??
-    [];
-  const bVisibleVariations =
-    b?.variations?.filter((_, index) => !variationFilter?.includes?.(index)) ??
-    [];
+export function createResultRowComparator({
+  sortBy,
+  variationFilter,
+  metricDefaults,
+  sortDirection,
+}: {
+  sortBy: "significance" | "change";
+  variationFilter: number[];
+  metricDefaults: MetricDefaults;
+  sortDirection: "asc" | "desc";
+}) {
+  const keys = new Map<ExperimentTableRow, ResultSortKey | null>();
+  function getKey(row: ExperimentTableRow) {
+    const cached = keys.get(row);
+    if (cached !== undefined) return cached;
 
-  const aBaseline = a?.variations?.[0];
-  const bBaseline = b?.variations?.[0];
-
-  const aVariationsWithEnoughData = aVisibleVariations.filter((v) => {
-    const originalIndex = a?.variations?.indexOf(v) ?? -1;
-    return (
-      originalIndex > 0 &&
-      v &&
-      v.value != null &&
-      v.value > 0 &&
-      hasEnoughData(aBaseline, v, a?.metric, metricDefaults)
+    const variations = row.variations.filter(
+      (v, i) =>
+        i > 0 &&
+        !variationFilter.includes(i) &&
+        v?.value > 0 &&
+        hasEnoughData(row.variations[0], v, row.metric, metricDefaults),
     );
-  });
-  const bVariationsWithEnoughData = bVisibleVariations.filter((v) => {
-    const originalIndex = b?.variations?.indexOf(v) ?? -1;
-    return (
-      originalIndex > 0 &&
-      v &&
-      v.value != null &&
-      v.value > 0 &&
-      hasEnoughData(bBaseline, v, b?.metric, metricDefaults)
-    );
-  });
+    const usePValue =
+      sortBy === "significance" &&
+      variations.some((v) => (v.pValue ?? null) !== null);
+    const key = variations.length
+      ? {
+          usePValue,
+          value:
+            sortBy === "change"
+              ? Math.max(...variations.map((v) => v.expected ?? 0))
+              : usePValue
+                ? Math.min(...variations.map((v) => v.pValue ?? 1))
+                : Math.max(...variations.map((v) => v.chanceToWin ?? 0)),
+        }
+      : null;
+    keys.set(row, key);
+    return key;
+  }
 
-  if (
-    aVariationsWithEnoughData.length === 0 &&
-    bVariationsWithEnoughData.length === 0
-  )
-    return 0;
-  if (aVariationsWithEnoughData.length === 0) return 1;
-  if (bVariationsWithEnoughData.length === 0) return -1;
+  return (a: ExperimentTableRow, b: ExperimentTableRow) => {
+    const left = getKey(a);
+    const right = getKey(b);
+    if (!left || !right) return Number(!left) - Number(!right);
 
-  const aSignificanceValues = aVariationsWithEnoughData.map((v) => {
-    if (sortBy === "change") {
-      return v?.expected ?? 0;
-    } else {
-      const usePValue =
-        aVariationsWithEnoughData.some((v) => v?.pValue != null) ||
-        bVariationsWithEnoughData.some((v) => v?.pValue != null);
-      return usePValue ? (v?.pValue ?? 1) : (v?.chanceToWin ?? 0);
-    }
-  });
-  const bSignificanceValues = bVariationsWithEnoughData.map((v) => {
-    if (sortBy === "change") {
-      return v?.expected ?? 0;
-    } else {
-      const usePValue =
-        aVariationsWithEnoughData.some((v) => v?.pValue != null) ||
-        bVariationsWithEnoughData.some((v) => v?.pValue != null);
-      return usePValue ? (v?.pValue ?? 1) : (v?.chanceToWin ?? 0);
-    }
-  });
-
-  if (aSignificanceValues.length === 0 && bSignificanceValues.length === 0)
-    return 0;
-  if (aSignificanceValues.length === 0) return 1;
-  if (bSignificanceValues.length === 0) return -1;
-
-  const aAggregatedValue =
-    sortBy === "change"
-      ? Math.max(...aSignificanceValues)
-      : aVariationsWithEnoughData.some((v) => v?.pValue != null)
-        ? Math.min(...aSignificanceValues)
-        : Math.max(...aSignificanceValues);
-  const bAggregatedValue =
-    sortBy === "change"
-      ? Math.max(...bSignificanceValues)
-      : bVariationsWithEnoughData.some((v) => v?.pValue != null)
-        ? Math.min(...bSignificanceValues)
-        : Math.max(...bSignificanceValues);
-
-  const comparisonResult =
-    sortBy === "change"
-      ? bAggregatedValue - aAggregatedValue
-      : aVariationsWithEnoughData.some((v) => v?.pValue != null)
-        ? aAggregatedValue - bAggregatedValue
-        : bAggregatedValue - aAggregatedValue;
-
-  return sortDirection === "desc" ? -comparisonResult : comparisonResult;
-};
+    // When either row reports p-values, a missing p-value counts as 1.
+    const usePValue = left.usePValue || right.usePValue;
+    const x = usePValue && !left.usePValue ? 1 : left.value;
+    const y = usePValue && !right.usePValue ? 1 : right.value;
+    const result = left.usePValue ? x - y : y - x;
+    return sortDirection === "desc" ? -result : result;
+  };
+}
 
 export function experimentDate(exp: ExperimentInterfaceStringDates): string {
   return (
@@ -227,6 +187,7 @@ export type ExperimentTableRow = {
   variations: SnapshotMetric[];
   rowClass?: string;
   metricSnapshotSettings?: MetricSnapshotSettings;
+  supplementalField?: keyof NonNullable<SnapshotMetric["supplementalResults"]>;
   resultGroup: "goal" | "secondary" | "guardrail";
   error?: RowError;
   // Child row presentation (generic parent/child)
@@ -256,6 +217,18 @@ export type ExperimentTableRow = {
   showAllValues?: number;
   newMetricState?: NewMetricRowState;
 };
+
+export function getResultRowId(tableId: string, row: ExperimentTableRow) {
+  return JSON.stringify([
+    tableId,
+    row.resultGroup,
+    row.metric.id,
+    row.dimensionValue,
+    row.sliceId,
+    row.funnelStepIndex,
+    row.supplementalField,
+  ]);
+}
 
 export type NewMetricRowState =
   | { status: "notComputed" }
@@ -811,6 +784,20 @@ export type EnoughDataMetaNotEnoughData = {
 export type EnoughDataMeta =
   | EnoughDataMetaZeroValues
   | EnoughDataMetaNotEnoughData;
+
+const compactNumberFormatter = Intl.NumberFormat("en-US", {
+  notation: "compact",
+  maximumFractionDigits: 2,
+});
+const numberFormatter = Intl.NumberFormat("en-US", {
+  notation: "compact",
+  maximumFractionDigits: 4,
+});
+const percentFormatter = new Intl.NumberFormat(undefined, {
+  style: "percent",
+  maximumFractionDigits: 2,
+});
+
 export function getRowResults({
   stats,
   baseline,
@@ -851,19 +838,6 @@ export function getRowResults({
     "isClusterExperiment" | "clusterSubUnitIdentifier" | "clusterLevelMetricIds"
   >;
 }): RowResults {
-  const compactNumberFormatter = Intl.NumberFormat("en-US", {
-    notation: "compact",
-    maximumFractionDigits: 2,
-  });
-  const numberFormatter = Intl.NumberFormat("en-US", {
-    notation: "compact",
-    maximumFractionDigits: 4,
-  });
-  const percentFormatter = new Intl.NumberFormat(undefined, {
-    style: "percent",
-    maximumFractionDigits: 2,
-  });
-
   const scaledImpactEligible =
     clusterSettings && isSubUnitClusterMetric(metric, clusterSettings)
       ? isScalableClusterSubUnitMetric(metric, clusterSettings)
@@ -914,7 +888,7 @@ export function getRowResults({
             ? Math.max(baselineSampleSize, variationSampleSize) / minSampleSize
             : 1;
         const timeRemainingMs =
-          percentComplete !== null && percentComplete > 0.1
+          !enoughData && percentComplete !== null && percentComplete > 0.1
             ? ((snapshotDate.getTime() -
                 getValidDate(phaseStartDate).getTime()) *
                 (1 - percentComplete)) /

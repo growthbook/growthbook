@@ -92,6 +92,7 @@ function createSupplementalRow(
 ): ExperimentTableRow {
   return {
     ...baseRow,
+    supplementalField,
     label: createRowLabel(description),
     variations: getVariationForSupplementalResult({
       metricResults: baseRow,

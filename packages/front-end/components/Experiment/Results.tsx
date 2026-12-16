@@ -140,13 +140,16 @@ const Results: FC<{
     analysis,
     orgSettings?.pValueCorrection,
   );
-  const significanceThresholds: SignificanceThresholds = {
-    bayesianConfidenceLevels,
-    pValueThreshold: getAnalysisPValueThreshold(
-      analysis,
-      currentPValueThreshold,
-    ),
-  };
+  const significanceThresholds = useMemo<SignificanceThresholds>(
+    () => ({
+      bayesianConfidenceLevels,
+      pValueThreshold: getAnalysisPValueThreshold(
+        analysis,
+        currentPValueThreshold,
+      ),
+    }),
+    [bayesianConfidenceLevels, analysis, currentPValueThreshold],
+  );
 
   // Child tables (BreakdownResults/CompactResults → BaselineChooserColumnLabel)
   // append analyses to the **current** snapshot in place, so the heavy
@@ -181,32 +184,43 @@ const Results: FC<{
     (Date.now() - getValidDate(phaseObj?.dateStarted ?? "").getTime()) /
     (1000 * 60);
 
-  const variations = getLatestPhaseVariations(experiment).map((v, i) => {
-    return {
-      id: v.key || v.index + "",
-      experimentVariationId: v.id,
-      index: v.index,
-      name: v.name,
-      weight: phaseObj?.variationWeights?.[i] || 0,
-    };
-  });
+  const variations = useMemo(
+    () =>
+      getLatestPhaseVariations(experiment).map((v, i) => {
+        return {
+          id: v.key || v.index + "",
+          experimentVariationId: v.id,
+          index: v.index,
+          name: v.name,
+          weight: phaseObj?.variationWeights?.[i] || 0,
+        };
+      }),
+    [experiment, phaseObj],
+  );
+  const metricOverrides = useMemo(
+    () => experiment.metricOverrides ?? [],
+    [experiment.metricOverrides],
+  );
 
-  const settingsForSnapshotMetrics: MetricSnapshotSettings[] =
-    snapshot?.settings?.metricSettings?.map((m) => ({
-      metric: m.id,
-      properPrior: m.computedSettings?.properPrior ?? false,
-      properPriorMean: m.computedSettings?.properPriorMean ?? 0,
-      properPriorStdDev:
-        m.computedSettings?.properPriorStdDev ?? DEFAULT_PROPER_PRIOR_STDDEV,
-      regressionAdjustmentReason:
-        m.computedSettings?.regressionAdjustmentReason || "",
-      regressionAdjustmentDays:
-        m.computedSettings?.regressionAdjustmentDays || 0,
-      regressionAdjustmentEnabled:
-        !!m.computedSettings?.regressionAdjustmentEnabled,
-      regressionAdjustmentAvailable:
-        !!m.computedSettings?.regressionAdjustmentAvailable,
-    })) || [];
+  const settingsForSnapshotMetrics = useMemo<MetricSnapshotSettings[]>(
+    () =>
+      snapshot?.settings?.metricSettings?.map((m) => ({
+        metric: m.id,
+        properPrior: m.computedSettings?.properPrior ?? false,
+        properPriorMean: m.computedSettings?.properPriorMean ?? 0,
+        properPriorStdDev:
+          m.computedSettings?.properPriorStdDev ?? DEFAULT_PROPER_PRIOR_STDDEV,
+        regressionAdjustmentReason:
+          m.computedSettings?.regressionAdjustmentReason || "",
+        regressionAdjustmentDays:
+          m.computedSettings?.regressionAdjustmentDays || 0,
+        regressionAdjustmentEnabled:
+          !!m.computedSettings?.regressionAdjustmentEnabled,
+        regressionAdjustmentAvailable:
+          !!m.computedSettings?.regressionAdjustmentAvailable,
+      })) || [],
+    [snapshot?.settings?.metricSettings],
+  );
 
   const showCompactResults =
     hasData &&
@@ -407,7 +421,7 @@ const Results: FC<{
           goalMetrics={experiment.goalMetrics}
           secondaryMetrics={experiment.secondaryMetrics}
           guardrailMetrics={experiment.guardrailMetrics}
-          metricOverrides={experiment.metricOverrides ?? []}
+          metricOverrides={metricOverrides}
           settingsForSnapshotMetrics={settingsForSnapshotMetrics}
           customMetricSlices={experiment.customMetricSlices}
           statsEngine={analysis.settings?.statsEngine || DEFAULT_STATS_ENGINE}
@@ -470,7 +484,7 @@ const Results: FC<{
               goalMetrics={experiment.goalMetrics}
               secondaryMetrics={experiment.secondaryMetrics}
               guardrailMetrics={experiment.guardrailMetrics}
-              metricOverrides={experiment.metricOverrides ?? []}
+              metricOverrides={metricOverrides}
               dimensionId={
                 analysis?.settings?.dimensions?.[0] ?? snapshot.dimension ?? ""
               }
@@ -563,7 +577,7 @@ const Results: FC<{
               goalMetrics={experiment.goalMetrics}
               secondaryMetrics={experiment.secondaryMetrics}
               guardrailMetrics={experiment.guardrailMetrics}
-              metricOverrides={experiment.metricOverrides ?? []}
+              metricOverrides={metricOverrides}
               id={experiment.id}
               statsEngine={analysis.settings.statsEngine}
               pValueCorrection={pValueCorrection}

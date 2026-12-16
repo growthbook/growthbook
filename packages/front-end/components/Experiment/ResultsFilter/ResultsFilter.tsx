@@ -264,6 +264,8 @@ export function formatSliceOptionLabel(
   );
 }
 
+type MetricOption = { id: string; name: string; isOrphaned: boolean };
+
 export function getMetricOptions({
   availableMetricsFilters,
   selectedMetricIds = [],
@@ -274,50 +276,20 @@ export function getMetricOptions({
   };
   selectedMetricIds?: string[];
 }): {
-  groups: Array<{ id: string; name: string; isOrphaned: boolean }>;
-  metrics: Array<{ id: string; name: string; isOrphaned: boolean }>;
+  groups: MetricOption[];
+  metrics: MetricOption[];
 } {
-  const availableGroupIds = new Set(
-    availableMetricsFilters.groups.map((g) => g.id),
+  const names = new Map(
+    [...availableMetricsFilters.groups, ...availableMetricsFilters.metrics].map(
+      ({ id, name }) => [id, name],
+    ),
   );
-  const availableMetricIds = new Set(
-    availableMetricsFilters.metrics.map((m) => m.id),
-  );
-
-  // Get all unique metric IDs from both available and selected
-  const allMetricIds = Array.from(
-    new Set([
-      ...availableMetricsFilters.groups.map((g) => g.id),
-      ...availableMetricsFilters.metrics.map((m) => m.id),
-      ...selectedMetricIds,
-    ]),
-  );
-
-  const groups = allMetricIds
-    .filter((id) => isMetricGroupId(id))
-    .map((id) => {
-      const availableGroup = availableMetricsFilters.groups.find(
-        (g) => g.id === id,
-      );
-      return {
-        id,
-        name: availableGroup?.name || id,
-        isOrphaned: !availableGroupIds.has(id),
-      };
-    });
-
-  const metrics = allMetricIds
-    .filter((id) => !isMetricGroupId(id))
-    .map((id) => {
-      const availableMetric = availableMetricsFilters.metrics.find(
-        (m) => m.id === id,
-      );
-      return {
-        id,
-        name: availableMetric?.name || id,
-        isOrphaned: !availableMetricIds.has(id),
-      };
-    });
+  const groups: MetricOption[] = [];
+  const metrics: MetricOption[] = [];
+  for (const id of new Set([...names.keys(), ...selectedMetricIds])) {
+    const options = isMetricGroupId(id) ? groups : metrics;
+    options.push({ id, name: names.get(id) || id, isOrphaned: !names.has(id) });
+  }
 
   return { groups, metrics };
 }

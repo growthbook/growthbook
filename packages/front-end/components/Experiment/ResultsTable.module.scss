@@ -139,8 +139,8 @@
     }
 
     tr:first-child > td {
-      --rule-width: 2px;
-      border-top-color: var(--slate-a3);
+      --rule-width: var(--first-row-rule-width, 2px);
+      border-top-color: var(--first-row-rule-color, var(--slate-a3));
     }
 
     tr.variationStart > td {
@@ -160,12 +160,10 @@
   }
 
   // A metric's first slice or funnel step follows it as its next row would.
-  tbody:not(:global(.child-row))
-    + tbody:global(.child-row)
-    tr:first-child
-    > td {
-    --rule-width: 1px;
-    border-top-color: var(--slate-a2);
+  // End the sibling selector at tbody so inserting a focus guard doesn't invalidate every td.
+  tbody:not(:global(.child-row)) + tbody:global(.child-row) {
+    --first-row-rule-width: 1px;
+    --first-row-rule-color: var(--slate-a2);
   }
 }
 
@@ -230,5 +228,77 @@ button.expandButton {
   100% {
     max-height: 350px;
     overflow: visible;
+  }
+}
+
+// Native table row groups cannot contain layout or skip offscreen rendering.
+@supports (content-visibility: auto) {
+  @media screen {
+    // Keep style containment stable as content-visibility changes during scroll.
+    .tableWrapper,
+    .resultGroup {
+      contain: style;
+    }
+
+    .tableWrapper[data-deferred-layout]:not(:focus-within),
+    .resultGroup[data-deferred-layout]:not(:focus-within) {
+      content-visibility: auto;
+      height: attr(data-deferred-layout px);
+    }
+
+    .resultGroup[data-deferred-layout]:not(:focus-within) {
+      display: block;
+
+      // The adjacent native group shares half its 2px collapsed border.
+      .spanningNames
+        &:has(+ tbody:is(:not([data-deferred-layout]), :focus-within)) {
+        margin-bottom: -1px;
+      }
+    }
+
+    .independentRows {
+      display: block;
+
+      > thead,
+      > tfoot,
+      > tbody > tr {
+        display: table;
+        table-layout: fixed;
+        width: 100%;
+      }
+
+      > tbody {
+        display: block;
+        content-visibility: auto;
+        contain-intrinsic-block-size: auto var(--metric-height);
+      }
+
+      > tbody > tr > td {
+        &:global(.value) {
+          width: var(--value-width);
+        }
+        &:global(.chance) {
+          width: var(--significance-width);
+        }
+        &:global(.graph-cell) {
+          width: var(--graph-width);
+        }
+        &:last-child:not([colspan]) {
+          width: var(--lift-width);
+        }
+      }
+    }
+  }
+
+  @media screen and (min-width: 901px) {
+    .stickyHeader > thead {
+      position: sticky;
+      top: var(--tabs-bottom);
+      z-index: 801;
+
+      :global(main.main.report) & {
+        top: calc(var(--page-top-offset) - 1px);
+      }
+    }
   }
 }

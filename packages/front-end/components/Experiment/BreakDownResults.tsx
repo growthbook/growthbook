@@ -1,4 +1,4 @@
-import { FC, Fragment, useMemo, useState } from "react";
+import { FC, ReactElement, memo, useCallback, useMemo, useState } from "react";
 import { Box, Flex, IconButton } from "@radix-ui/themes";
 import {
   ExperimentReportResultDimension,
@@ -69,6 +69,7 @@ import Link from "@/ui/Link";
 import EmptyStateMessage from "@/components/EmptyStateMessage";
 import Callout from "@/ui/Callout";
 import TruncatedText from "@/ui/TruncatedText";
+import { LARGE_TABLE_ROWS, ProgressiveRows } from "./ProgressiveRows";
 import UsersTable from "./UsersTable";
 import styles from "./ResultsTable.module.scss";
 
@@ -220,14 +221,6 @@ const BreakDownResults: FC<{
   // Detect drilldown context for automatic row click handling
   const drilldownContext = useMetricDrilldownContext();
 
-  // Funnel step and metric slice child rows nest under their dimension-value
-  // parent and stay collapsed until the parent's chevron is toggled. The key matches the
-  // `parentRowId` (`metricId:dimensionValue`) each child row carries.
-  const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({});
-  const toggleExpandedRow = (parentRowId: string) => {
-    setExpandedRows((prev) => ({ ...prev, [parentRowId]: !prev[parentRowId] }));
-  };
-
   const [showAllValues, setShowAllValues] = useState<Record<string, boolean>>(
     {},
   );
@@ -258,7 +251,7 @@ const BreakDownResults: FC<{
 
   const dimensionValues = useMemo(() => results.map((r) => r.name), [results]);
 
-  const { tables } = useExperimentDimensionRows({
+  const { tables, unsortedRows } = useExperimentDimensionRows({
     results,
     goalMetrics,
     secondaryMetrics,
@@ -286,19 +279,28 @@ const BreakDownResults: FC<{
   const isHoldout = experimentType === "holdout";
 
   // Wrap drilldown to include dimension info
-  const openDimensionDrilldown = drilldownContext
-    ? (
-        row: ExperimentTableRow,
-        options?: Omit<DrilldownOptions, "dimensionInfo">,
-      ) => {
-        const rawValue = getRowDimensionValue(row);
-        const value = formatDimensionValueForDisplay(rawValue);
-        drilldownContext.openDrilldown(row, {
-          ...options,
-          dimensionInfo: { id: dimensionId, name: dimension, value, rawValue },
-        });
-      }
-    : undefined;
+  const openDimensionDrilldown = useMemo(
+    () =>
+      drilldownContext
+        ? (
+            row: ExperimentTableRow,
+            options?: Omit<DrilldownOptions, "dimensionInfo">,
+          ) => {
+            const rawValue = getRowDimensionValue(row);
+            const value = formatDimensionValueForDisplay(rawValue);
+            drilldownContext.openDrilldown(row, {
+              ...options,
+              dimensionInfo: {
+                id: dimensionId,
+                name: dimension,
+                value,
+                rawValue,
+              },
+            });
+          }
+        : undefined,
+    [drilldownContext, dimensionId, dimension],
+  );
 
   // The redesign shows one table per section, with each metric's rows under a
   // label row for its name, and holds back all but the first few dimension
@@ -346,14 +348,10 @@ const BreakDownResults: FC<{
       })
     : tables.map((t) => ({ ...t, resultGroup: t.rows[0]?.resultGroup }));
 
-  // Built from every row, not the displayed ones: the cut held back by
-  // "Show all values" must not change a metric's adjustment impacts.
-  const tableRows = useMemo(
-    () => tables.flatMap((table) => table.rows),
-    [tables],
-  );
+  const dimensionRowCount =
+    tables.length * (dimensionValuesFilter?.length || dimensionValues.length);
   const getStatsAdjustmentImpacts = useLargeAdjustmentImpacts({
-    rows: tableRows,
+    rows: unsortedRows,
     getKey: getDimensionRowKey,
     baselineRow,
     variationFilter,
@@ -397,275 +395,188 @@ const BreakDownResults: FC<{
         )}
       </div>
 
-      {displayTables.map((table, i) => {
-        // Hide child rows (funnel steps, metric slices) whose dimension-value
-        // parent is collapsed.
-        const visibleRows = table.rows.filter(
-          (row) =>
-            !row.isChildRow ||
-            !row.parentRowId ||
-            !!expandedRows[row.parentRowId],
-        );
-        return (
-          <Fragment key={table.metric.id + "_" + i}>
-            {redesign ? null : (
-              <h4
-                className="mt-2 mb-1 d-flex position-relative ml-2"
-                style={{ gap: 4 }}
-              >
-                {table.rows[0]?.resultGroup === "goal"
-                  ? "Goal Metric"
-                  : table.rows[0]?.resultGroup === "secondary"
-                    ? "Secondary Metric"
-                    : table.rows[0]?.resultGroup === "guardrail"
-                      ? "Guardrail Metric"
-                      : null}
-              </h4>
-            )}
-            <ResultsTable
-              key={i}
-              redesign={redesign}
-              experimentId={experimentId}
-              significanceThresholds={significanceThresholds}
-              dateCreated={reportDate}
-              isLatestPhase={isLatestPhase}
-              phase={phase}
-              startDate={startDate}
-              endDate={endDate}
-              status={status}
-              queryStatusData={queryStatusData}
-              variations={variations}
-              variationFilter={variationFilter}
-              setVariationFilter={setVariationFilter}
-              dimensionValues={dimensionValues}
-              dimensionValuesFilter={dimensionValuesFilter}
-              setDimensionValuesFilter={setDimensionValuesFilter}
-              baselineRow={baselineRow}
-              columnsFilter={columnsFilter}
-              rows={visibleRows}
-              onRowClick={openDimensionDrilldown}
-              dimension={dimension}
-              id={
-                (idPrefix ? `${idPrefix}_` : "") +
-                (redesign && table.resultGroup
-                  ? table.resultGroup
-                  : table.metric.id)
-              }
-              tableRowAxis="dimension" // todo: dynamic grouping?
-              labelHeader={
-                redesign && table.resultGroup ? (
-                  RESULT_GROUP_LABELS[table.resultGroup]
-                ) : renderMetricName ? (
-                  renderMetricName(table.metric)
-                ) : (
-                  <div style={{ marginBottom: 2 }}>
-                    {getRenderLabelColumn({})({
-                      label: table.metric.name,
-                      metric: table.metric,
-                      row: table.rows[0],
-                    })}
-                  </div>
-                )
-              }
-              editMetrics={redesign ? editMetrics : undefined}
-              statsEngine={statsEngine}
-              sequentialTestingEnabled={sequentialTestingEnabled}
-              pValueCorrection={pValueCorrection}
-              differenceType={differenceType}
-              setDifferenceType={setDifferenceType}
-              renderLabelColumn={({ label, row, maxRows }) => {
-                if (row?.showAllValues) {
-                  return (
-                    <Box pl={`${REDESIGN_DIMENSION_VALUE_INDENT}px`}>
-                      <Link
-                        onClick={() =>
-                          setShowAllValues((prev) => ({
-                            ...prev,
-                            [row.metric.id]: true,
-                          }))
-                        }
-                      >
-                        Show all values ({row.showAllValues})
-                      </Link>
-                    </Box>
-                  );
+      <DimensionTables
+        tables={displayTables}
+        redesign={!!redesign}
+        progressive={!ssrPolyfills}
+        rowCount={dimensionRowCount}
+      >
+        {(table, expandedRows, toggleExpandedRow) => {
+          // Hide child rows (funnel steps, metric slices) whose dimension-value
+          // parent is collapsed.
+          const visibleRows = table.rows.filter(
+            (row) =>
+              !row.isChildRow ||
+              !row.parentRowId ||
+              !!expandedRows[row.parentRowId],
+          );
+          return (
+            <>
+              {redesign ? null : (
+                <h4
+                  className="mt-2 mb-1 d-flex position-relative ml-2"
+                  style={{ gap: 4 }}
+                >
+                  {table.rows[0]?.resultGroup === "goal"
+                    ? "Goal Metric"
+                    : table.rows[0]?.resultGroup === "secondary"
+                      ? "Secondary Metric"
+                      : table.rows[0]?.resultGroup === "guardrail"
+                        ? "Guardrail Metric"
+                        : null}
+                </h4>
+              )}
+              <ResultsTable
+                redesign={redesign}
+                deferTableLayout={
+                  !redesign && dimensionRowCount >= LARGE_TABLE_ROWS
                 }
-                if (row?.childRowType === "funnelStep") {
-                  const rawValue =
-                    row.dimensionValue ??
-                    (typeof row.label === "string" ? row.label : "");
-                  return (
-                    <Flex justify="between" align="start" width="100%">
-                      <FunnelStepLabel
-                        label={label}
-                        row={row}
-                        redesign={!!redesign}
-                        // What expands under a dimension value sits a step
-                        // further in than the value itself.
-                        indent={redesign ? REDESIGN_CHILD_INDENT : undefined}
-                      />
-                      {hasFunnelSlices(row.metric) && (
-                        <FunnelStepSliceLink
-                          row={row}
-                          dimensionInfo={{
-                            id: dimensionId,
-                            name: dimension,
-                            value: formatDimensionValueForDisplay(rawValue),
-                            rawValue,
-                          }}
-                        />
-                      )}
-                    </Flex>
-                  );
+                experimentId={experimentId}
+                significanceThresholds={significanceThresholds}
+                dateCreated={reportDate}
+                isLatestPhase={isLatestPhase}
+                phase={phase}
+                startDate={startDate}
+                endDate={endDate}
+                status={status}
+                queryStatusData={queryStatusData}
+                variations={variations}
+                variationFilter={variationFilter}
+                setVariationFilter={setVariationFilter}
+                dimensionValues={dimensionValues}
+                dimensionValuesFilter={dimensionValuesFilter}
+                setDimensionValuesFilter={setDimensionValuesFilter}
+                baselineRow={baselineRow}
+                columnsFilter={columnsFilter}
+                rows={visibleRows}
+                onRowClick={openDimensionDrilldown}
+                dimension={dimension}
+                id={
+                  (idPrefix ? `${idPrefix}_` : "") +
+                  (redesign && table.resultGroup
+                    ? table.resultGroup
+                    : table.metric.id)
                 }
-                if (row?.isSliceRow || row?.labelOnly) {
-                  return (
-                    <div
-                      style={{
-                        // A slice's own label already indents this far in.
-                        paddingLeft:
-                          row.isSliceRow && redesign
-                            ? REDESIGN_CHILD_INDENT - REDESIGN_SLICE_INDENT
-                            : undefined,
-                      }}
-                    >
-                      {getRenderLabelColumn({ redesign: !!redesign })({
-                        label,
-                        metric: row.metric,
-                        row,
-                        maxRows: redesign ? maxRows : undefined,
+                tableRowAxis="dimension" // todo: dynamic grouping?
+                labelHeader={
+                  redesign && table.resultGroup ? (
+                    RESULT_GROUP_LABELS[table.resultGroup]
+                  ) : renderMetricName ? (
+                    renderMetricName(table.metric)
+                  ) : (
+                    <div style={{ marginBottom: 2 }}>
+                      {getRenderLabelColumn({})({
+                        label: table.metric.name,
+                        metric: table.metric,
+                        row: table.rows[0],
                       })}
                     </div>
-                  );
+                  )
                 }
-
-                const hasSteps = !!row?.numChildren;
-                const parentRowId = `${row?.metric?.id}:${row?.label ?? ""}`;
-                const isExpanded = !!expandedRows[parentRowId];
-                const childLabel = isFactFunnelMetric(
-                  row?.metric ?? table.metric,
-                )
-                  ? "funnel steps"
-                  : "metric slices";
-                const statsAdjustmentImpacts = row
-                  ? getStatsAdjustmentImpacts(row)
-                  : [];
-                const rowName =
-                  typeof label === "string" && label
-                    ? formatDimensionValueForDisplay(label)
-                    : "unknown";
-                return (
-                  <Flex
-                    align="center"
-                    gap="1"
-                    // Bootstrap's padding would override the indent below.
-                    className={redesign ? undefined : "pl-3 font-weight-bold"}
-                    style={{
-                      color: redesign ? undefined : "var(--color-text-mid)",
-                      paddingLeft: redesign
-                        ? REDESIGN_DIMENSION_VALUE_INDENT
-                        : undefined,
-                    }}
-                  >
-                    {hasSteps ? (
-                      <span
+                editMetrics={redesign ? editMetrics : undefined}
+                statsEngine={statsEngine}
+                sequentialTestingEnabled={sequentialTestingEnabled}
+                pValueCorrection={pValueCorrection}
+                differenceType={differenceType}
+                setDifferenceType={setDifferenceType}
+                renderLabelColumn={({ label, row, maxRows }) => {
+                  if (row?.showAllValues) {
+                    return (
+                      <Box pl={`${REDESIGN_DIMENSION_VALUE_INDENT}px`}>
+                        <Link
+                          onClick={() =>
+                            setShowAllValues((prev) => ({
+                              ...prev,
+                              [row.metric.id]: true,
+                            }))
+                          }
+                        >
+                          Show all values ({row.showAllValues})
+                        </Link>
+                      </Box>
+                    );
+                  }
+                  if (row?.childRowType === "funnelStep") {
+                    const rawValue =
+                      row.dimensionValue ??
+                      (typeof row.label === "string" ? row.label : "");
+                    return (
+                      <Flex justify="between" align="start" width="100%">
+                        <FunnelStepLabel
+                          label={label}
+                          row={row}
+                          redesign={!!redesign}
+                          // What expands under a dimension value sits a step
+                          // further in than the value itself.
+                          indent={redesign ? REDESIGN_CHILD_INDENT : undefined}
+                        />
+                        {hasFunnelSlices(row.metric) && (
+                          <FunnelStepSliceLink
+                            row={row}
+                            dimensionInfo={{
+                              id: dimensionId,
+                              name: dimension,
+                              value: formatDimensionValueForDisplay(rawValue),
+                              rawValue,
+                            }}
+                          />
+                        )}
+                      </Flex>
+                    );
+                  }
+                  if (row?.isSliceRow || row?.labelOnly) {
+                    return (
+                      <div
                         style={{
-                          position: "absolute",
-                          left: redesign
-                            ? REDESIGN_DIMENSION_CHEVRON_INDENT
-                            : 7,
-                          top: 0,
-                          bottom: 0,
-                          display: "flex",
-                          alignItems: "center",
+                          // A slice's own label already indents this far in.
+                          paddingLeft:
+                            row.isSliceRow && redesign
+                              ? REDESIGN_CHILD_INDENT - REDESIGN_SLICE_INDENT
+                              : undefined,
                         }}
                       >
-                        <RadixTooltip
-                          content={
-                            isExpanded
-                              ? `Collapse ${childLabel}`
-                              : `Expand ${childLabel}`
-                          }
-                          side="top"
-                        >
-                          <IconButton
-                            size="1"
-                            variant="ghost"
-                            radius="full"
-                            aria-label={
-                              isExpanded
-                                ? `Collapse ${childLabel} for ${rowName}`
-                                : `Expand ${childLabel} for ${rowName}`
-                            }
-                            onClick={() => toggleExpandedRow(parentRowId)}
-                            className={
-                              redesign ? styles.expandButton : undefined
-                            }
-                          >
-                            <ResultsRowCaret
-                              open={isExpanded}
-                              redesign={!!redesign}
-                            />
-                          </IconButton>
-                        </RadixTooltip>
-                      </span>
-                    ) : null}
-                    <span
-                      className={hasSteps && !redesign ? "ml-2" : undefined}
-                      style={{ minWidth: 0 }}
-                    >
-                      {label ? (
-                        label === NULL_DIMENSION_VALUE ? (
-                          <em>{formatDimensionValueForDisplay(label)}</em>
-                        ) : typeof label === "string" ? (
-                          <TruncatedText
-                            text={label}
-                            weight="semibold"
-                            color={redesign ? "text-high" : undefined}
-                          />
-                        ) : (
-                          label
-                        )
-                      ) : (
-                        <em>unknown</em>
-                      )}
-                    </span>
-                    {row && statsAdjustmentImpacts.length ? (
-                      <StatsAdjustmentBadge
-                        impacts={statsAdjustmentImpacts}
-                        onClick={
-                          openDimensionDrilldown
-                            ? () =>
-                                openDimensionDrilldown(row, {
-                                  initialTab: "debug",
-                                })
-                            : undefined
-                        }
-                      />
-                    ) : null}
-                  </Flex>
-                );
-              }}
-              isTabActive={true}
-              isBandit={isBandit}
-              ssrPolyfills={ssrPolyfills}
-              noStickyHeader={noStickyHeader}
-              isHoldout={isHoldout}
-              sortBy={sortBy}
-              setSortBy={setSortBy}
-              sortDirection={sortDirection}
-              setSortDirection={setSortDirection}
-              setBaselineRow={setBaselineRow}
-              snapshot={snapshot}
-              analysis={analysis}
-              setAnalysisSettings={setAnalysisSettings}
-              mutate={mutate}
-            />
-            {/* The redesign's section card carries its own bottom margin. */}
-            {redesign ? null : <div className="mb-5" />}
-          </Fragment>
-        );
-      })}
+                        {getRenderLabelColumn({ redesign: !!redesign })({
+                          label,
+                          metric: row.metric,
+                          row,
+                          maxRows: redesign ? maxRows : undefined,
+                        })}
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <DimensionValueLabel
+                      row={row}
+                      isExpanded={!!expandedRows[getDimensionRowKey(row)]}
+                      toggleExpandedRow={toggleExpandedRow}
+                      redesign={!!redesign}
+                      getStatsAdjustmentImpacts={getStatsAdjustmentImpacts}
+                      openDimensionDrilldown={openDimensionDrilldown}
+                    />
+                  );
+                }}
+                isTabActive={true}
+                isBandit={isBandit}
+                ssrPolyfills={ssrPolyfills}
+                noStickyHeader={noStickyHeader}
+                isHoldout={isHoldout}
+                sortBy={sortBy}
+                setSortBy={setSortBy}
+                sortDirection={sortDirection}
+                setSortDirection={setSortDirection}
+                setBaselineRow={setBaselineRow}
+                snapshot={snapshot}
+                analysis={analysis}
+                setAnalysisSettings={setAnalysisSettings}
+                mutate={mutate}
+              />
+              {/* The redesign's section card carries its own bottom margin. */}
+              {redesign ? null : <div className="mb-5" />}
+            </>
+          );
+        }}
+      </DimensionTables>
       {redesign && !displayTables.length ? (
         <Box py="6">
           {metricTagFilter?.length || metricsFilter?.length ? (
@@ -687,3 +598,190 @@ const BreakDownResults: FC<{
   );
 };
 export default BreakDownResults;
+
+type DimensionTable = {
+  resultGroup: ExperimentTableRow["resultGroup"];
+  metric: ExperimentMetricDefinition;
+  rows: ExperimentTableRow[];
+};
+
+type ExpandedRows = Record<string, boolean>;
+type RenderTable = (
+  table: DimensionTable,
+  expandedRows: ExpandedRows,
+  toggleExpandedRow: (parentRowId: string) => void,
+) => ReactElement;
+
+function DimensionTables({
+  tables,
+  redesign,
+  progressive,
+  rowCount,
+  children,
+}: {
+  tables: DimensionTable[];
+  redesign: boolean;
+  progressive: boolean;
+  rowCount: number;
+  children: RenderTable;
+}) {
+  // Keep expansion across filters and in sync across sections sharing a metric.
+  const [expandedRows, setExpandedRows] = useState<ExpandedRows>({});
+  const toggleExpandedRow = useCallback((parentRowId: string) => {
+    setExpandedRows((prev) => ({ ...prev, [parentRowId]: !prev[parentRowId] }));
+  }, []);
+
+  return (
+    <ProgressiveRows enabled={!redesign && progressive} rowCount={rowCount}>
+      {tables.map((table, index) => (
+        <DimensionTableRows
+          key={
+            redesign
+              ? table.resultGroup
+              : `${table.resultGroup ?? index}_${table.metric.id}`
+          }
+          table={table}
+          expandedRows={expandedRows}
+          toggleExpandedRow={toggleExpandedRow}
+          render={children}
+        />
+      ))}
+    </ProgressiveRows>
+  );
+}
+
+const DimensionTableRows = memo(
+  function DimensionTableRows({
+    table,
+    expandedRows,
+    toggleExpandedRow,
+    render,
+  }: {
+    table: DimensionTable;
+    expandedRows: ExpandedRows;
+    toggleExpandedRow: (parentRowId: string) => void;
+    render: RenderTable;
+  }) {
+    return render(table, expandedRows, toggleExpandedRow);
+  },
+  (prev, next) =>
+    prev.table === next.table &&
+    prev.render === next.render &&
+    prev.toggleExpandedRow === next.toggleExpandedRow &&
+    next.table.rows.every(
+      ({ parentRowId }) =>
+        !parentRowId ||
+        !!prev.expandedRows[parentRowId] === !!next.expandedRows[parentRowId],
+    ),
+);
+
+const DimensionValueLabel = memo(function DimensionValueLabel({
+  row,
+  isExpanded,
+  toggleExpandedRow,
+  redesign,
+  getStatsAdjustmentImpacts,
+  openDimensionDrilldown,
+}: {
+  row: ExperimentTableRow;
+  isExpanded: boolean;
+  toggleExpandedRow: (id: string) => void;
+  redesign: boolean;
+  getStatsAdjustmentImpacts: ReturnType<typeof useLargeAdjustmentImpacts>;
+  openDimensionDrilldown?: (
+    row: ExperimentTableRow,
+    options?: Omit<DrilldownOptions, "dimensionInfo">,
+  ) => void;
+}) {
+  const { label } = row;
+  const hasSteps = !!row.numChildren;
+  const parentRowId = getDimensionRowKey(row);
+  const childLabel = isFactFunnelMetric(row.metric)
+    ? "funnel steps"
+    : "metric slices";
+  const statsAdjustmentImpacts = getStatsAdjustmentImpacts(row);
+  const rowName =
+    typeof label === "string" && label
+      ? formatDimensionValueForDisplay(label)
+      : "unknown";
+  return (
+    <Flex
+      align="center"
+      gap="1"
+      // Bootstrap's padding would override the indent below.
+      className={redesign ? undefined : "pl-3 font-weight-bold"}
+      style={{
+        color: redesign ? undefined : "var(--color-text-mid)",
+        paddingLeft: redesign ? REDESIGN_DIMENSION_VALUE_INDENT : undefined,
+      }}
+    >
+      {hasSteps ? (
+        <span
+          style={{
+            position: "absolute",
+            left: redesign ? REDESIGN_DIMENSION_CHEVRON_INDENT : 7,
+            top: 0,
+            bottom: 0,
+            display: "flex",
+            alignItems: "center",
+          }}
+        >
+          <RadixTooltip
+            content={
+              isExpanded ? `Collapse ${childLabel}` : `Expand ${childLabel}`
+            }
+            side="top"
+          >
+            <IconButton
+              size="1"
+              variant="ghost"
+              radius="full"
+              aria-label={
+                isExpanded
+                  ? `Collapse ${childLabel} for ${rowName}`
+                  : `Expand ${childLabel} for ${rowName}`
+              }
+              onClick={() => toggleExpandedRow(parentRowId)}
+              className={redesign ? styles.expandButton : undefined}
+            >
+              <ResultsRowCaret open={isExpanded} redesign={!!redesign} />
+            </IconButton>
+          </RadixTooltip>
+        </span>
+      ) : null}
+      <span
+        className={hasSteps && !redesign ? "ml-2" : undefined}
+        style={{ minWidth: 0 }}
+      >
+        {label ? (
+          label === NULL_DIMENSION_VALUE ? (
+            <em>{formatDimensionValueForDisplay(label)}</em>
+          ) : typeof label === "string" ? (
+            <TruncatedText
+              text={label}
+              weight="semibold"
+              color={redesign ? "text-high" : undefined}
+            />
+          ) : (
+            label
+          )
+        ) : (
+          <em>unknown</em>
+        )}
+      </span>
+      {statsAdjustmentImpacts.length ? (
+        <StatsAdjustmentBadge
+          impacts={statsAdjustmentImpacts}
+          onClick={
+            openDimensionDrilldown
+              ? () =>
+                  openDimensionDrilldown(row, {
+                    initialTab: "debug",
+                  })
+              : undefined
+          }
+        />
+      ) : null}
+    </Flex>
+  );
+});

@@ -24,7 +24,6 @@ interface Props
   baseline: SnapshotMetric;
   stats: SnapshotMetric;
   domain: [number, number];
-  id: string;
   barType?: "pill" | "violin";
   barFillType?: "gradient" | "significant" | "color";
   barFillColor?: string;
@@ -61,7 +60,6 @@ export default function PercentGraph({
   baseline,
   stats,
   domain,
-  id,
   barType: _barType,
   barFillType = "gradient",
   barFillColor,
@@ -91,6 +89,7 @@ export default function PercentGraph({
   statusLabels,
   oneSided = false,
 }: Props) {
+  const id = React.useId();
   const { metricDefaults: _metricDefaults } = useOrganizationMetricDefaults();
 
   const metricDefaults =

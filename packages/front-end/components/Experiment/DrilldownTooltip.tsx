@@ -1,4 +1,4 @@
-import React, { useCallback } from "react";
+import React, { memo, useCallback, useLayoutEffect, useRef } from "react";
 import { Text } from "@radix-ui/themes";
 import { useHoverTooltip } from "@/hooks/useHoverTooltip";
 
@@ -25,10 +25,13 @@ interface DrilldownTooltipProps {
   children: (handlers: DrilldownTooltipHandlers) => React.ReactNode;
 }
 
-/**
- * A wrapper component that provides drilldown tooltip functionality.
- * Uses render props pattern to pass mouse handlers to children.
- */
+const DrilldownTable = memo(function DrilldownTable({
+  children,
+  ...handlers
+}: Pick<DrilldownTooltipProps, "children"> & DrilldownTooltipHandlers) {
+  return <>{children(handlers)}</>;
+});
+
 export function DrilldownTooltip({ enabled, children }: DrilldownTooltipProps) {
   const { triggerProps, close, renderTooltip } = useHoverTooltip({
     delayMs: 1500,
@@ -36,27 +39,32 @@ export function DrilldownTooltip({ enabled, children }: DrilldownTooltipProps) {
     positioning: "cursor",
   });
 
+  const triggers = useRef(triggerProps);
+  useLayoutEffect(() => {
+    triggers.current = triggerProps;
+  }, [triggerProps]);
+
   const onMouseMove = useCallback(
-    (e: React.MouseEvent) => {
-      const target = e.target as HTMLElement;
-      if (isInteractiveElement(target)) {
+    (event: React.MouseEvent) => {
+      if (isInteractiveElement(event.target as HTMLElement)) {
         close();
         return;
       }
-
-      triggerProps.onMouseEnter(e);
-      triggerProps.onMouseMove(e);
+      triggers.current.onMouseEnter(event);
+      triggers.current.onMouseMove(event);
     },
-    [triggerProps, close],
+    [close],
   );
 
   return (
     <>
-      {children({
-        onMouseMove,
-        onMouseLeave: close,
-        onClick: close,
-      })}
+      <DrilldownTable
+        onMouseMove={onMouseMove}
+        onMouseLeave={close}
+        onClick={close}
+      >
+        {children}
+      </DrilldownTable>
       {renderTooltip(
         <div className="rt-TooltipContent">
           <Text as="p" className="rt-TooltipText" size="1">

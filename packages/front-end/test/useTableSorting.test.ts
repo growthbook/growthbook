@@ -112,6 +112,27 @@ describe("sortExperimentTableRows", () => {
     ).toBe(true);
   });
 
+  it("keeps children with their own category when a metric appears twice", () => {
+    const repeated: ExperimentTableRow[] = [
+      parentRow(realMetric),
+      sliceChildren[0],
+      { ...parentRow(realMetric), resultGroup: "secondary" },
+      { ...sliceChildren[1], resultGroup: "secondary" },
+    ];
+    const sorted = sortExperimentTableRows({
+      rows: repeated,
+      sortBy: "change",
+      sortDirection: "desc",
+      metricDefaults,
+    });
+    expect(sorted.map((row) => row.resultGroup)).toEqual([
+      "goal",
+      "goal",
+      "secondary",
+      "secondary",
+    ]);
+  });
+
   it("returns rows unchanged when no sort is active", () => {
     const unsorted = sortExperimentTableRows({
       rows,

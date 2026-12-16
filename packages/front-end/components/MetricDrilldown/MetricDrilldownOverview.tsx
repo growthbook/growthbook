@@ -18,6 +18,7 @@ import {
 import ResultsTable from "@/components/Experiment/ResultsTable";
 import {
   ExperimentTableRow,
+  getResultRowId,
   getClusterSubUnitsLabel,
   getClusterUnitsLabel,
 } from "@/services/experiments";
@@ -201,7 +202,7 @@ function MetricDrilldownOverview({
           isBandit={false}
           isHoldout={false}
           visibleTimeSeriesRowIds={
-            isAuthenticated ? [`${tableId}-${metric.id}-0`] : []
+            isAuthenticated ? [getResultRowId(tableId, row)] : []
           }
           timeSeriesMessage={timeSeriesMessage}
           preloadedTimeSeries={preloadedTimeSeries}

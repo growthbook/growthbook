@@ -140,8 +140,6 @@ export default function ExperimentMetricBlock({
     sliceTagsFilter: blockSliceTagsFilter,
     settingsForSnapshotMetrics,
     shouldShowMetricSlices: true,
-    enableExpansion: true,
-    expandedMetrics,
     sortBy: blockSortBy,
     sortDirection: blockSortDirection,
     customMetricOrder:

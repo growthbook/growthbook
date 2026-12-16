@@ -1,3 +1,8 @@
+.drilldownOpen :global(#__next .experiment-results-wrapper) {
+  // The full-screen overlay intercepts clicks. Keep the table's inherited value stable.
+  pointer-events: auto;
+}
+
 .metricDrilldownModalBody {
   // FIXME: Ideally ResultsTable would have this style or a variation and not be overridden here
   :global(.experiment-results th.axis-col) {

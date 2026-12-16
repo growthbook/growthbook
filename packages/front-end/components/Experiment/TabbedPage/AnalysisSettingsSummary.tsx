@@ -86,7 +86,7 @@ import {
 import Metadata from "@/ui/Metadata";
 import Tooltip from "@/ui/Tooltip";
 import ResultsFilter from "@/components/Experiment/ResultsFilter/ResultsFilter";
-import { filterMetricsByTags } from "@/hooks/useExperimentTableRows";
+import { getExperimentTableMetrics } from "@/services/experimentTableMetrics";
 import DimensionChooser, {
   getDimensionDisplayName,
 } from "@/components/Dimensions/DimensionChooser";
@@ -725,98 +725,27 @@ export default function AnalysisSettingsSummary({
 
   const [showMetricFilter, setShowMetricFilter] = useState<boolean>(false);
 
-  const { allMetrics, filteredMetrics } = useMemo(() => {
-    const allMetricsArrays = [
-      experiment.goalMetrics ?? [],
-      experiment.secondaryMetrics ?? [],
-      experiment.guardrailMetrics ?? [],
-    ];
-
-    const expandedGoals = expandMetricGroups(
-      experiment.goalMetrics ?? [],
+  const { totalMetricsCount, filteredMetricsCount } = useMemo(
+    () =>
+      getExperimentTableMetrics({
+        goalMetrics: experiment.goalMetrics,
+        secondaryMetrics: experiment.secondaryMetrics,
+        guardrailMetrics: experiment.guardrailMetrics,
+        metricGroups,
+        metricsFilter,
+        metricTagFilter,
+        getExperimentMetricById,
+      }),
+    [
+      experiment.goalMetrics,
+      experiment.secondaryMetrics,
+      experiment.guardrailMetrics,
       metricGroups,
-    );
-    const expandedSecondaries = expandMetricGroups(
-      experiment.secondaryMetrics ?? [],
-      metricGroups,
-    );
-    const expandedGuardrails = expandMetricGroups(
-      experiment.guardrailMetrics ?? [],
-      metricGroups,
-    );
-
-    const allExpandedIds = [
-      ...expandedGoals,
-      ...expandedSecondaries,
-      ...expandedGuardrails,
-    ];
-    const allMetricsMap = new Map<string, ExperimentMetricDefinition>();
-    allExpandedIds.forEach((id) => {
-      const metric = getExperimentMetricById(id);
-      if (metric && !allMetricsMap.has(id)) {
-        allMetricsMap.set(id, metric);
-      }
-    });
-    const allMetrics = Array.from(allMetricsMap.values());
-
-    const hasFilter = (metricsFilter?.length ?? 0) > 0;
-    const groupsToUse = hasFilter
-      ? metricGroups.filter((g) => metricsFilter!.includes(g.id))
-      : metricGroups;
-
-    // Create a set of allowed metric IDs from expanded groups and individual metrics
-    const allowedMetricIds = hasFilter
-      ? (() => {
-          const allowed = new Set<string>();
-          metricsFilter!.forEach((id) => {
-            const group = metricGroups.find((g) => g.id === id);
-            if (group) {
-              group.metrics.forEach((metricId) => allowed.add(metricId));
-            } else {
-              allowed.add(id);
-            }
-          });
-          return allowed;
-        })()
-      : null;
-
-    const processMetrics = (metrics: string[]) => {
-      let filtered = metrics;
-      if (allowedMetricIds && metricsFilter) {
-        filtered = filtered.filter(
-          (id) => metricsFilter.includes(id) || allowedMetricIds.has(id),
-        );
-      }
-      const expanded = expandMetricGroups(filtered, groupsToUse);
-      const defs = expanded
-        .map((id) => getExperimentMetricById(id))
-        .filter((m): m is ExperimentMetricDefinition => !!m);
-      return filterMetricsByTags(defs, metricTagFilter);
-    };
-
-    const filteredIds = allMetricsArrays.flatMap(processMetrics);
-    const filteredMetricsMap = new Map<string, ExperimentMetricDefinition>();
-    filteredIds.forEach((id) => {
-      const metric = getExperimentMetricById(id);
-      if (metric && !filteredMetricsMap.has(id)) {
-        filteredMetricsMap.set(id, metric);
-      }
-    });
-    const filteredMetrics = Array.from(filteredMetricsMap.values());
-
-    return {
-      allMetrics,
-      filteredMetrics,
-    };
-  }, [
-    experiment.goalMetrics,
-    experiment.secondaryMetrics,
-    experiment.guardrailMetrics,
-    metricGroups,
-    metricsFilter,
-    metricTagFilter,
-    getExperimentMetricById,
-  ]);
+      metricsFilter,
+      metricTagFilter,
+      getExperimentMetricById,
+    ],
+  );
 
   // Determine if any filters are currently set
   const hasActiveFilters =
@@ -965,7 +894,7 @@ export default function AnalysisSettingsSummary({
 
             {ds &&
             permissionsUtil.canRunExperimentQueries(ds) &&
-            allMetrics.length > 0 ? (
+            totalMetricsCount > 0 ? (
               <Tooltip
                 content={
                   status === "queued"
@@ -1029,7 +958,7 @@ export default function AnalysisSettingsSummary({
                   : undefined
               }
               forceRefresh={
-                allMetrics.length > 0 &&
+                totalMetricsCount > 0 &&
                 shouldOfferMenuRefresh({
                   isIncremental,
                   dimension,
@@ -1170,18 +1099,18 @@ export default function AnalysisSettingsSummary({
         </Box>
       </Flex>
 
-      {filteredMetrics.length < allMetrics.length && (
+      {filteredMetricsCount < totalMetricsCount && (
         <Box mt="2">
           <Text>
-            Showing {filteredMetrics.length} of {allMetrics.length} metrics
+            Showing {filteredMetricsCount} of {totalMetricsCount} metrics
           </Text>
         </Box>
       )}
 
       {/* Gate on metrics so this warning only shows alongside the refresh
-          button (same `allMetrics.length > 0` gate). With no metrics there is
+          button (same `totalMetricsCount > 0` gate). With no metrics there is
           nothing to rescan, and Results already shows "Add at least 1 metric". */}
-      {incrementalUpdatesUnavailable && allMetrics.length > 0 && (
+      {incrementalUpdatesUnavailable && totalMetricsCount > 0 && (
         <Callout status="warning" contentAlign="center" mt="2">
           Updates will rescan the full experiment data.{" "}
           {incrementalPipelineUnsupportedReason}

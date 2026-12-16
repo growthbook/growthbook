@@ -34,7 +34,7 @@
     padding-right: 0;
   }
   // A page's <style> tag can come first.
-  & > #{$container}:is(:first-child, style:first-child + *) {
+  & > :is(#{$container}:first-child, style:first-child + #{$container}) {
     padding-top: 0;
   }
   // Hidden items after it (print-only) don't count.

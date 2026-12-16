@@ -1,7 +1,10 @@
 import { useMemo } from "react";
 import { ExperimentSortBy } from "shared/experiments";
 import { MetricDefaults } from "shared/types/organization";
-import { ExperimentTableRow, compareRows } from "@/services/experiments";
+import {
+  ExperimentTableRow,
+  createResultRowComparator,
+} from "@/services/experiments";
 import { useOrganizationMetricDefaults } from "@/hooks/useOrganizationMetricDefaults";
 
 interface UseTableSortingParams {
@@ -12,7 +15,7 @@ interface UseTableSortingParams {
 }
 
 /**
- * Sort experiment table rows by the compareRows logic while keeping each
+ * Sort experiment table rows while keeping each
  * parent's children grouped beneath it. Funnel steps always keep their funnel
  * order (first step to last); slice children sort within their group. Pure so
  * it can be unit-tested without the hook.
@@ -39,37 +42,43 @@ export function sortExperimentTableRows({
     return rows;
   }
 
-  const sortOptions = {
+  const compare = createResultRowComparator({
     sortBy,
     variationFilter,
     metricDefaults,
     sortDirection,
-  };
-
-  const parentRows = rows.filter((row) => !row.parentRowId);
-  const sortedParents = [...parentRows].sort((a, b) =>
-    compareRows(a, b, sortOptions),
-  );
-
-  const result: ExperimentTableRow[] = [];
-  sortedParents.forEach((parent) => {
-    result.push(parent);
-    const childRows = rows.filter(
-      (row) => row.parentRowId === parent.metric?.id,
-    );
-    // Funnel steps always render in funnel order regardless of the active
-    // column sort; slice children still sort within their group.
-    const isFunnelSteps = childRows.some(
-      (row) => row.childRowType === "funnelStep",
-    );
-    const sortedChildren = isFunnelSteps
-      ? [...childRows].sort(
-          (a, b) => (a.funnelStepIndex ?? 0) - (b.funnelStepIndex ?? 0),
-        )
-      : [...childRows].sort((a, b) => compareRows(a, b, sortOptions));
-    result.push(...sortedChildren);
   });
 
+  const parents: ExperimentTableRow[] = [];
+  const children = new Map<string, ExperimentTableRow[]>();
+  for (const row of rows) {
+    if (!row.parentRowId) {
+      parents.push(row);
+      continue;
+    }
+    const key = `${row.resultGroup}:${row.parentRowId}`;
+    const siblings = children.get(key) ?? [];
+    siblings.push(row);
+    children.set(key, siblings);
+  }
+
+  parents.sort(compare);
+  if (!children.size) return parents;
+
+  const result: ExperimentTableRow[] = [];
+  for (const parent of parents) {
+    result.push(parent);
+    const siblings = children.get(`${parent.resultGroup}:${parent.metric.id}`);
+    if (!siblings) continue;
+    if (siblings.some((row) => row.childRowType === "funnelStep")) {
+      siblings.sort(
+        (a, b) => (a.funnelStepIndex ?? 0) - (b.funnelStepIndex ?? 0),
+      );
+    } else {
+      siblings.sort(compare);
+    }
+    result.push(...siblings);
+  }
   return result;
 }
 

@@ -86,7 +86,17 @@ const Link = forwardRef<HTMLAnchorElement, Props>(
         ? { ...rest, target: "_blank", rel: "noopener noreferrer" }
         : rest;
 
-      childrenWrapper = (
+      // Next.js observes links for visibility even with prefetch disabled.
+      const nativeNewTab =
+        props.target === "_blank" &&
+        prefetch === false &&
+        typeof href === "string" &&
+        !as &&
+        !locale &&
+        !legacyBehavior;
+      childrenWrapper = nativeNewTab ? (
+        <a href={href}>{children}</a>
+      ) : (
         <NextLink
           href={href}
           replace={replace}

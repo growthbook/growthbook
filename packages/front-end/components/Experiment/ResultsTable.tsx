@@ -1,8 +1,10 @@
 import clsx from "clsx";
+import isEqual from "lodash/isEqual";
 import React, {
   CSSProperties,
   ReactElement,
   ReactNode,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -45,6 +47,7 @@ import {
   ExperimentTableRow,
   getComputeErrorMessage,
   getEffectLabel,
+  getResultRowId,
   getRowResults,
   RowResults,
   useDomain,
@@ -64,11 +67,16 @@ import Tooltip from "@/components/Tooltip/Tooltip";
 import { SSRPolyfills } from "@/hooks/useSSRPolyfills";
 import HelperText from "@/ui/HelperText";
 import NewMetricRowStatus from "@/components/Experiment/NewMetricRowStatus";
-import VariationLabel from "@/ui/VariationLabel";
+import VariationLabel, { VariationLabelGroup } from "@/ui/VariationLabel";
 import { useMetricDrilldownContext } from "@/components/MetricDrilldown/useMetricDrilldownContext";
 import { getTimeSeriesGraphVariations } from "@/services/timeSeriesVariations";
+import {
+  restoreVisibleRowGroups,
+  useDeferredLayout,
+} from "@/hooks/useDeferredLayout";
+import { LARGE_TABLE_ROWS, ProgressiveTable } from "./ProgressiveRows";
 import { DrilldownTooltip, isInteractiveElement } from "./DrilldownTooltip";
-import AlignedGraph from "./AlignedGraph";
+import AlignedGraph, { GraphWidthContext } from "./AlignedGraph";
 import ExperimentMetricTimeSeriesGraphWrapper from "./ExperimentMetricTimeSeriesGraphWrapper";
 import ChanceToWinColumn from "./ChanceToWinColumn";
 import MetricValueColumn from "./MetricValueColumn";
@@ -99,6 +107,7 @@ export type ResultsTableProps = {
   rows: ExperimentTableRow[];
   onRowClick?: (row: ExperimentTableRow) => void;
   dimension?: string;
+  deferTableLayout?: boolean;
   tableRowAxis: "metric" | "dimension";
   labelHeader: ReactElement | string;
   editMetrics?: () => void;
@@ -165,6 +174,8 @@ export const ROW_HEIGHT = 46;
 const METRIC_LABEL_ROW_HEIGHT = 56;
 const LABEL_ONLY_ROW_HEIGHT = 36;
 const SPACER_ROW_HEIGHT = 6;
+const SIGNIFICANCE_WIDTH = 130;
+const LIFT_WIDTH = 150;
 
 const REDESIGN_ROW_HEIGHT = 52;
 const REDESIGN_HEADER_HEIGHT = 36;
@@ -199,6 +210,7 @@ export default function ResultsTable({
   status,
   queryStatusData,
   rows,
+  deferTableLayout = false,
   dimension,
   dimensionValues,
   dimensionValuesFilter,
@@ -208,7 +220,7 @@ export default function ResultsTable({
   editMetrics,
   onViewNewMetricsUpdateQueries,
   variations,
-  variationFilter,
+  variationFilter: selectedVariationFilter,
   setVariationFilter,
   baselineRow = 0,
   startDate,
@@ -252,17 +264,20 @@ export default function ResultsTable({
   sampleSizeFrom,
   redesign,
 }: ResultsTableProps) {
-  // A baseline switch can leave every compared variation filtered out.
-  const noVariationShown =
-    !!redesign &&
-    variations.every(
-      (_, index) => index === baselineRow || variationFilter?.includes(index),
-    );
-  if (noVariationShown || variationFilter?.includes(baselineRow)) {
-    variationFilter = noVariationShown
-      ? []
-      : variationFilter?.filter((v) => v !== baselineRow);
-  }
+  const variationFilter = useMemo(() => {
+    // A baseline switch can leave every compared variation filtered out.
+    if (
+      redesign &&
+      variations.every(
+        (_, index) =>
+          index === baselineRow || selectedVariationFilter?.includes(index),
+      )
+    )
+      return [];
+    return selectedVariationFilter?.includes(baselineRow)
+      ? selectedVariationFilter.filter((v) => v !== baselineRow)
+      : selectedVariationFilter;
+  }, [redesign, variations, baselineRow, selectedVariationFilter]);
 
   // Detect drilldown context for automatic row click handling
   const drilldownContext = useMetricDrilldownContext();
@@ -380,13 +395,19 @@ export default function ResultsTable({
 
   const { isAuthenticated } = useAuth();
 
-  const isControlled = visibleTimeSeriesRowIdsProp !== undefined;
-  const [internalVisibleTimeSeriesRowIds, setInternalVisibleTimeSeriesRowIds] =
-    useState<string[]>(visibleTimeSeriesRowIdsProp ?? []);
-
-  const visibleTimeSeriesRowIds = isControlled
-    ? visibleTimeSeriesRowIdsProp
-    : internalVisibleTimeSeriesRowIds;
+  const [expandedTimeSeries, setExpandedTimeSeries] = useState<{
+    axis: ResultsTableProps["tableRowAxis"];
+    ids: string[];
+  } | null>(null);
+  if (
+    expandedTimeSeries &&
+    (visibleTimeSeriesRowIdsProp !== undefined ||
+      expandedTimeSeries.axis !== tableRowAxis)
+  ) {
+    setExpandedTimeSeries(null);
+  }
+  const visibleTimeSeriesRowIds =
+    visibleTimeSeriesRowIdsProp ?? expandedTimeSeries?.ids ?? [];
 
   // Track which rows were initially visible to skip animation for them
   // This will be cleared when user toggles so animation works for user interactions
@@ -404,20 +425,12 @@ export default function ResultsTable({
       ? visibleTimeSeriesRowIds.filter((id) => id !== rowId)
       : [...visibleTimeSeriesRowIds, rowId];
 
-    if (isControlled && onVisibleTimeSeriesRowIdsChange) {
-      onVisibleTimeSeriesRowIdsChange(newIds);
+    if (visibleTimeSeriesRowIdsProp !== undefined) {
+      onVisibleTimeSeriesRowIdsChange?.(newIds);
     } else {
-      setInternalVisibleTimeSeriesRowIds(newIds);
+      setExpandedTimeSeries({ axis: tableRowAxis, ids: newIds });
     }
   };
-
-  // Ensure we close all of them if dimension changes
-  useEffect(() => {
-    if (isControlled) {
-      return;
-    }
-    setInternalVisibleTimeSeriesRowIds([]);
-  }, [tableRowAxis, isControlled]);
 
   function onResize() {
     if (!tableContainerRef?.current?.clientWidth) return;
@@ -559,6 +572,39 @@ export default function ResultsTable({
         )
       : measuredGraphWidth;
   const valueWidth = redesign ? 122 : valueColumnWidth;
+  // Independent row layout needs the full set of columns and no spanning cells.
+  const independentRows =
+    rows.length >= LARGE_TABLE_ROWS &&
+    tableRowAxis === "metric" &&
+    !redesign &&
+    differenceType !== "scaled" &&
+    !ssrPolyfills &&
+    !columnsFilter?.length &&
+    tableCellScale === 1 &&
+    (visibleWidth ?? 0) >=
+      labelColumnWidth + 2 * valueWidth + SIGNIFICANCE_WIDTH + LIFT_WIDTH + 200;
+  useDeferredLayout(
+    tableContainerRef,
+    deferTableLayout &&
+      !ssrPolyfills &&
+      !overflowing &&
+      tableCellScale === 1 &&
+      !visibleTimeSeriesRowIds.length,
+    `${rows.length}:${filteredVariations.length}`,
+  );
+  const rowLayout = independentRows
+    ? ({
+        "--value-width": valueWidth + "px",
+        "--significance-width": SIGNIFICANCE_WIDTH + "px",
+        "--lift-width": LIFT_WIDTH + "px",
+        "--graph-width": graphCellWidth + "px",
+        "--metric-height":
+          (compactResults
+            ? variationRowHeight
+            : METRIC_LABEL_ROW_HEIGHT +
+              (filteredVariations.length - 1) * variationRowHeight) + "px",
+      } as CSSProperties)
+    : undefined;
   const columnCount =
     columnsToDisplay.filter(
       (col) => col !== "Baseline Average" && col !== "Variation Averages",
@@ -580,7 +626,7 @@ export default function ResultsTable({
       ? labelHeader.replace(/ Metrics$/, "")
       : labelHeader;
 
-  const domain = useDomain(
+  const [lower, upper] = useDomain(
     filteredVariations,
     rows,
     differenceType,
@@ -588,101 +634,97 @@ export default function ResultsTable({
     sampleSizeFrom,
   );
 
-  const rowsResults: (RowResults | "query error" | RowError | null)[][] =
-    useMemo(() => {
-      const rr: (RowResults | "query error" | RowError | null)[][] = [];
-      rows.map((row, i) => {
-        rr.push([]);
-        const baseline = row.variations[baselineRow] || {
-          value: 0,
-          cr: 0,
-          users: 0,
-        };
-        orderedVariations.map((v) => {
-          let skipVariation = false;
-          if (variationFilter?.length && variationFilter?.includes(v.index)) {
-            skipVariation = true;
-          }
-          if (v.index === baselineRow) {
-            skipVariation = true;
-          }
-          if (skipVariation) {
-            rr[i].push(null);
-            return;
-          }
-          if (
-            queryStatusData?.status === "partially-succeeded" &&
-            queryStatusData?.failedNames?.includes(row.metric.id)
-          ) {
-            rr[i].push("query error");
-            return;
-          }
+  const domain = useMemo<[number, number]>(
+    () => [lower, upper],
+    [lower, upper],
+  );
+  const failedMetrics =
+    queryStatusData?.status === "partially-succeeded"
+      ? queryStatusData.failedNames
+      : null;
+  const getVariationResults = useMemo(() => {
+    const snapshotDate = getValidDate(dateCreated);
+    const phaseStartDate = getValidDate(startDate);
+    return memoizeVariationResults((row) => {
+      const baseline = row.variations[baselineRow] ?? {
+        value: 0,
+        cr: 0,
+        users: 0,
+      };
+      const denominator =
+        !isFactMetric(row.metric) && row.metric.denominator
+          ? ((ssrPolyfills?.getExperimentMetricById?.(row.metric.denominator) ||
+              getExperimentMetricById(row.metric.denominator)) ??
+            undefined)
+          : undefined;
+      const minSampleSize = getMinSampleSizeForMetric(row.metric);
+      return orderedVariations.map((v) => {
+        if (v.index === baselineRow || variationFilter?.includes(v.index)) {
+          return null;
+        }
+        if (failedMetrics?.includes(row.metric.id)) return "query error";
+        if (row.error) return row.error;
 
-          if (row.error) {
-            rr[i].push(row.error);
-            return;
-          }
-
-          const stats = row.variations[v.index] || {
-            value: 0,
-            cr: 0,
-            users: 0,
-          };
-
-          const denominator =
-            !isFactMetric(row.metric) && row.metric.denominator
-              ? ((ssrPolyfills?.getExperimentMetricById?.(
-                  row.metric.denominator,
-                ) ||
-                  getExperimentMetricById(row.metric.denominator)) ??
-                undefined)
-              : undefined;
-          const rowResults = getRowResults({
-            stats,
-            baseline,
-            metric: row.metric,
-            denominator,
-            metricDefaults,
-            minSampleSize: getMinSampleSizeForMetric(row.metric),
-            statsEngine,
-            differenceType,
-            ciUpper,
-            ciLower,
-            pValueThreshold,
-            snapshotDate: getValidDate(dateCreated),
-            phaseStartDate: getValidDate(startDate),
-            isLatestPhase,
-            experimentStatus: status,
-            sampleSizeFrom,
-            clusterSettings: snapshot?.settings,
-          });
-          rr[i].push(rowResults);
+        return getRowResults({
+          stats: row.variations[v.index] ?? { value: 0, cr: 0, users: 0 },
+          baseline,
+          metric: row.metric,
+          denominator,
+          metricDefaults,
+          minSampleSize,
+          statsEngine,
+          differenceType,
+          ciUpper,
+          ciLower,
+          pValueThreshold,
+          snapshotDate,
+          phaseStartDate,
+          isLatestPhase,
+          experimentStatus: status,
+          sampleSizeFrom,
+          clusterSettings: snapshot?.settings,
         });
       });
-      return rr;
-    }, [
-      rows,
-      orderedVariations,
-      baselineRow,
-      variationFilter,
-      metricDefaults,
-      getMinSampleSizeForMetric,
-      statsEngine,
-      differenceType,
-      ciUpper,
-      ciLower,
-      pValueThreshold,
-      dateCreated,
-      startDate,
-      isLatestPhase,
-      status,
-      queryStatusData,
-      ssrPolyfills,
-      getExperimentMetricById,
-      sampleSizeFrom,
-      snapshot?.settings,
-    ]);
+    });
+  }, [
+    orderedVariations,
+    baselineRow,
+    variationFilter,
+    metricDefaults,
+    getMinSampleSizeForMetric,
+    statsEngine,
+    differenceType,
+    ciUpper,
+    ciLower,
+    pValueThreshold,
+    dateCreated,
+    startDate,
+    isLatestPhase,
+    status,
+    failedMetrics,
+    ssrPolyfills,
+    getExperimentMetricById,
+    sampleSizeFrom,
+    snapshot?.settings,
+  ]);
 
+  const rowsResults = useMemo(
+    () => rows.map(getVariationResults),
+    [rows, getVariationResults],
+  );
+
+  const deferGroups =
+    !!redesign &&
+    !ssrPolyfills &&
+    rows.length >= LARGE_TABLE_ROWS &&
+    (dimensionColumn ||
+      rowsLayout ||
+      (tableCellScale === 1 && !overflowing && showValue));
+  useLayoutEffect(() => {
+    if (deferGroups && tableContainerRef.current) {
+      restoreVisibleRowGroups(tableContainerRef.current);
+    }
+  }, [deferGroups, sortBy, sortDirection]);
   const noRows = rows.length === 0;
   const hasUnfilteredMetrics = (totalMetricsCount ?? 0) > 0;
 
@@ -721,222 +763,221 @@ export default function ResultsTable({
     />
   );
 
-  const variationCell = (v: ExperimentReportVariation, rowSpan = 1) => (
-    <td
-      className={clsx(styles.variationCell, {
-        [styles.singleRow]: rowSpan === 1,
-      })}
-      rowSpan={rowSpan > 1 ? rowSpan : undefined}
-    >
-      <div className={rowSpan > 1 ? styles.stickyName : undefined}>
-        <VariationLabel number={v.index} name={v.name} size="md" />
-      </div>
-    </td>
-  );
+  const snapshotSettings = snapshot?.settings;
+  const renderResultCells = useCallback(
+    ({
+      row,
+      j,
+      stats,
+      baseline,
+      rowResults,
+      additionalButton,
+    }: ResultCellProps) => {
+      const scaledImpactUnavailable =
+        !!snapshotSettings &&
+        isScalableClusterSubUnitMetric(row.metric, snapshotSettings) &&
+        !!stats.errorMessage;
+      const hideScaledImpact =
+        (!rowResults.scaledImpactEligible || scaledImpactUnavailable) &&
+        differenceType === "scaled";
+      const scaledImpactMessage = scaledImpactUnavailable
+        ? "Scaled impact unavailable. Try updating results."
+        : undefined;
 
-  const renderResultCells = ({
-    row,
-    i,
-    j,
-    stats,
-    baseline,
-    rowResults,
-    additionalButton,
-  }: {
-    row: ExperimentTableRow;
-    i: number;
-    j: number;
-    stats: SnapshotMetric;
-    baseline: SnapshotMetric;
-    rowResults: RowResults;
-    additionalButton?: ReactElement | null;
-  }) => {
-    const scaledImpactUnavailable =
-      !!snapshot?.settings &&
-      isScalableClusterSubUnitMetric(row.metric, snapshot.settings) &&
-      !!stats.errorMessage;
-    const hideScaledImpact =
-      (!rowResults.scaledImpactEligible || scaledImpactUnavailable) &&
-      differenceType === "scaled";
-    const scaledImpactMessage = scaledImpactUnavailable
-      ? "Scaled impact unavailable. Try updating results."
-      : undefined;
+      const resultsHighlightClassname = clsx(rowResults.resultsStatus, {
+        "non-significant": !rowResults.significant,
+      });
 
-    const resultsHighlightClassname = clsx(rowResults.resultsStatus, {
-      "non-significant": !rowResults.significant,
-    });
-
-    return (
-      <>
-        {showBaselineColumn && (
-          <>
-            {j > 0 ? (
-              <MetricValueColumn
-                metric={row.metric}
-                stats={baseline}
-                users={baseline?.users || 0}
-                className="value baseline"
-                showRatio={!isBandit}
-                displayCurrency={displayCurrency}
-                getExperimentMetricById={
-                  ssrPolyfills?.getExperimentMetricById ||
-                  getExperimentMetricById
-                }
-                getFactTableById={
-                  ssrPolyfills?.getFactTableById || getFactTableById
-                }
-              />
-            ) : (
-              <td />
-            )}
-          </>
-        )}
-        {showVariationColumn && (
-          <MetricValueColumn
-            metric={row.metric}
-            stats={stats}
-            users={stats?.users || 0}
-            className="value"
-            showRatio={!isBandit}
-            displayCurrency={displayCurrency}
-            getExperimentMetricById={
-              ssrPolyfills?.getExperimentMetricById || getExperimentMetricById
-            }
-            getFactTableById={
-              ssrPolyfills?.getFactTableById || getFactTableById
-            }
-          />
-        )}
-        {columnsToDisplay.includes("Chance to Win") && (
-          <>
-            {j > 0 ? (
-              statsEngine === "bayesian" ? (
-                <ChanceToWinColumn
-                  stats={stats}
-                  baseline={baseline}
-                  rowResults={rowResults}
-                  showSuspicious={true}
-                  showPercentComplete={false}
-                  showTimeRemaining={true}
-                  hideScaledImpact={hideScaledImpact}
-                  scaledImpactMessage={scaledImpactMessage}
-                  className={clsx("results-ctw", resultsHighlightClassname)}
+      return (
+        <>
+          {showBaselineColumn && (
+            <>
+              {j > 0 ? (
+                <MetricValueColumn
                   metric={row.metric}
-                  pValueThreshold={pValueThreshold}
-                  differenceType={differenceType}
-                  statsEngine={statsEngine}
-                  ssrPolyfills={ssrPolyfills}
-                  minSampleSize={getMinSampleSizeForMetric(row.metric)}
+                  stats={baseline}
+                  users={baseline?.users || 0}
+                  className="value baseline"
+                  showRatio={!isBandit}
+                  displayCurrency={displayCurrency}
+                  getExperimentMetricById={
+                    ssrPolyfills?.getExperimentMetricById ||
+                    getExperimentMetricById
+                  }
+                  getFactTableById={
+                    ssrPolyfills?.getFactTableById || getFactTableById
+                  }
                 />
               ) : (
-                <PValueColumn
-                  stats={stats}
-                  rowResults={rowResults}
-                  pValueCorrection={
-                    row.resultGroup === "goal" ? pValueCorrection : undefined
+                <td />
+              )}
+            </>
+          )}
+          {showVariationColumn && (
+            <MetricValueColumn
+              metric={row.metric}
+              stats={stats}
+              users={stats?.users || 0}
+              className="value"
+              showRatio={!isBandit}
+              displayCurrency={displayCurrency}
+              getExperimentMetricById={
+                ssrPolyfills?.getExperimentMetricById || getExperimentMetricById
+              }
+              getFactTableById={
+                ssrPolyfills?.getFactTableById || getFactTableById
+              }
+            />
+          )}
+          {columnsToDisplay.includes("Chance to Win") && (
+            <>
+              {j > 0 ? (
+                statsEngine === "bayesian" ? (
+                  <ChanceToWinColumn
+                    stats={stats}
+                    baseline={baseline}
+                    rowResults={rowResults}
+                    showSuspicious={true}
+                    showPercentComplete={false}
+                    showTimeRemaining={true}
+                    hideScaledImpact={hideScaledImpact}
+                    scaledImpactMessage={scaledImpactMessage}
+                    className={clsx("results-ctw", resultsHighlightClassname)}
+                    metric={row.metric}
+                    pValueThreshold={pValueThreshold}
+                    differenceType={differenceType}
+                    statsEngine={statsEngine}
+                    ssrPolyfills={ssrPolyfills}
+                    minSampleSize={getMinSampleSizeForMetric(row.metric)}
+                  />
+                ) : (
+                  <PValueColumn
+                    stats={stats}
+                    rowResults={rowResults}
+                    pValueCorrection={
+                      row.resultGroup === "goal" ? pValueCorrection : undefined
+                    }
+                    showSuspicious={true}
+                    showPercentComplete={false}
+                    showTimeRemaining={true}
+                    showUnadjustedPValue={false}
+                    hideScaledImpact={hideScaledImpact}
+                    scaledImpactMessage={scaledImpactMessage}
+                    className={clsx("results-pval", resultsHighlightClassname)}
+                    metric={row.metric}
+                    pValueThreshold={pValueThreshold}
+                    differenceType={differenceType}
+                    statsEngine={statsEngine}
+                    ssrPolyfills={ssrPolyfills}
+                    minSampleSize={getMinSampleSizeForMetric(row.metric)}
+                    pValueAdjustmentEnabled={!!appliedPValueCorrection}
+                  />
+                )
+              ) : (
+                <td></td>
+              )}
+            </>
+          )}
+          {columnsToDisplay.includes("CI Graph") && (
+            <td className="graph-cell">
+              {j > 0 ? (
+                <PercentGraph
+                  significanceThresholds={significanceThresholds}
+                  barType={statsEngine === "frequentist" ? "pill" : undefined}
+                  barFillType={
+                    statsEngine === "frequentist" ? "significant" : "gradient"
                   }
-                  showSuspicious={true}
-                  showPercentComplete={false}
-                  showTimeRemaining={true}
-                  showUnadjustedPValue={false}
-                  hideScaledImpact={hideScaledImpact}
-                  scaledImpactMessage={scaledImpactMessage}
-                  className={clsx("results-pval", resultsHighlightClassname)}
+                  disabled={hideScaledImpact}
+                  significant={rowResults.significant}
+                  baseline={baseline}
+                  domain={domain}
+                  oneSided={oneSided}
                   metric={row.metric}
-                  pValueThreshold={pValueThreshold}
+                  stats={stats}
+                  height={variationRowHeight}
+                  fillRowHeight={!!redesign}
+                  percent={differenceType === "relative"}
                   differenceType={differenceType}
+                  className={clsx(resultsHighlightClassname, "overflow-hidden")}
+                  rowStatus={
+                    statsEngine === "frequentist"
+                      ? rowResults.resultsStatus
+                      : undefined
+                  }
+                  resultsStatus={rowResults.resultsStatus}
                   statsEngine={statsEngine}
                   ssrPolyfills={ssrPolyfills}
+                  suspiciousChange={rowResults.suspiciousChange}
+                  suspiciousThreshold={rowResults.suspiciousThreshold}
+                  notEnoughData={!rowResults.enoughData}
+                  minSampleSize={getMinSampleSizeForMetric(row.metric)}
+                  minPercentChange={rowResults.minPercentChange}
+                  currentMetricTotal={rowResults.currentMetricTotal}
+                  pValueAdjustmentEnabled={!!appliedPValueCorrection}
+                />
+              ) : (
+                <AlignedGraph
+                  id={`${id}_axis`}
+                  domain={domain}
+                  significant={true}
+                  showAxis={false}
+                  percent={differenceType === "relative"}
+                  axisOnly={true}
+                  height={32}
+                  fillRowHeight={!!redesign}
+                  ssrPolyfills={ssrPolyfills}
+                />
+              )}
+            </td>
+          )}
+          {columnsToDisplay.includes("Lift") && (
+            <>
+              {j > 0 ? (
+                <ChangeColumn
+                  metric={row.metric}
+                  pValueThreshold={pValueThreshold}
+                  stats={stats}
+                  rowResults={rowResults}
+                  differenceType={differenceType}
+                  statsEngine={statsEngine}
+                  className={clsx(resultsHighlightClassname, "pr-3")}
+                  ssrPolyfills={ssrPolyfills}
+                  additionalButton={additionalButton}
                   minSampleSize={getMinSampleSizeForMetric(row.metric)}
                   pValueAdjustmentEnabled={!!appliedPValueCorrection}
                 />
-              )
-            ) : (
-              <td></td>
-            )}
-          </>
-        )}
-        {columnsToDisplay.includes("CI Graph") && (
-          <td className="graph-cell">
-            {j > 0 ? (
-              <PercentGraph
-                significanceThresholds={significanceThresholds}
-                barType={statsEngine === "frequentist" ? "pill" : undefined}
-                barFillType={
-                  statsEngine === "frequentist" ? "significant" : "gradient"
-                }
-                disabled={hideScaledImpact}
-                significant={rowResults.significant}
-                baseline={baseline}
-                domain={domain}
-                oneSided={oneSided}
-                metric={row.metric}
-                stats={stats}
-                id={`${id}_violin_row${i}_var${j}_${
-                  row.resultGroup
-                }_${encodeURIComponent(dimension ?? "d-none")}`}
-                graphWidth={graphCellWidth}
-                height={variationRowHeight}
-                fillRowHeight={!!redesign}
-                percent={differenceType === "relative"}
-                differenceType={differenceType}
-                className={clsx(resultsHighlightClassname, "overflow-hidden")}
-                rowStatus={
-                  statsEngine === "frequentist"
-                    ? rowResults.resultsStatus
-                    : undefined
-                }
-                resultsStatus={rowResults.resultsStatus}
-                statsEngine={statsEngine}
-                ssrPolyfills={ssrPolyfills}
-                suspiciousChange={rowResults.suspiciousChange}
-                suspiciousThreshold={rowResults.suspiciousThreshold}
-                notEnoughData={!rowResults.enoughData}
-                minSampleSize={getMinSampleSizeForMetric(row.metric)}
-                minPercentChange={rowResults.minPercentChange}
-                currentMetricTotal={rowResults.currentMetricTotal}
-                pValueAdjustmentEnabled={!!appliedPValueCorrection}
-              />
-            ) : (
-              <AlignedGraph
-                id={`${id}_axis`}
-                domain={domain}
-                significant={true}
-                showAxis={false}
-                percent={differenceType === "relative"}
-                axisOnly={true}
-                graphWidth={graphCellWidth}
-                height={32}
-                fillRowHeight={!!redesign}
-                ssrPolyfills={ssrPolyfills}
-              />
-            )}
-          </td>
-        )}
-        {columnsToDisplay.includes("Lift") && (
-          <>
-            {j > 0 ? (
-              <ChangeColumn
-                metric={row.metric}
-                pValueThreshold={pValueThreshold}
-                stats={stats}
-                rowResults={rowResults}
-                differenceType={differenceType}
-                statsEngine={statsEngine}
-                className={clsx(resultsHighlightClassname, "pr-3")}
-                ssrPolyfills={ssrPolyfills}
-                additionalButton={additionalButton}
-                minSampleSize={getMinSampleSizeForMetric(row.metric)}
-                pValueAdjustmentEnabled={!!appliedPValueCorrection}
-              />
-            ) : (
-              <td></td>
-            )}
-          </>
-        )}
-      </>
-    );
-  };
+              ) : (
+                <td></td>
+              )}
+            </>
+          )}
+        </>
+      );
+    },
+    [
+      snapshotSettings,
+      differenceType,
+      showBaselineColumn,
+      showVariationColumn,
+      isBandit,
+      displayCurrency,
+      ssrPolyfills,
+      getExperimentMetricById,
+      getFactTableById,
+      columnsToDisplay,
+      statsEngine,
+      pValueThreshold,
+      getMinSampleSizeForMetric,
+      pValueCorrection,
+      appliedPValueCorrection,
+      significanceThresholds,
+      domain,
+      oneSided,
+      variationRowHeight,
+      redesign,
+      id,
+    ],
+  );
 
   // The redesign's dimension breakdown: each metric is one block of rows, its
   // dimension values listed under each compared variation.
@@ -975,7 +1016,7 @@ export default function ResultsTable({
       (showVariationColumn ? 1 : 0) +
       (columnsToDisplay.includes("Chance to Win") ? 1 : 0);
 
-    return groups.map((group, g) => {
+    return groups.map((group) => {
       const entries = (rowsLayout ? compared : compared.slice(0, 1)).flatMap(
         ({ v, j }) =>
           group.values.map((value, k) => ({
@@ -1006,9 +1047,11 @@ export default function ResultsTable({
         </td>
       );
       return (
-        <tbody
-          key={`${id}-${group.name.metric.id}-${g}`}
-          className="results-group-row"
+        <ResultGroup
+          key={getResultRowId(id, group.name)}
+          deferLayout={deferGroups}
+          role={deferGroups ? "rowgroup" : undefined}
+          rowCount={metricRowSpan}
         >
           {entries.length === 0 ? (
             <tr style={{ height: variationRowHeight }}>
@@ -1048,7 +1091,7 @@ export default function ResultsTable({
                 : undefined;
             return (
               <tr
-                key={`${row.sliceId ?? ""}-${i}-${j}`}
+                key={`${getResultRowId(id, row)}-${v.index}`}
                 className={clsx("results-variation-row", styles.dimensionRow, {
                   [styles.childRow]: row.isChildRow,
                   [styles.variationStart]: firstOfVariation && n > 0,
@@ -1099,7 +1142,6 @@ export default function ResultsTable({
                           significant={true}
                           showAxis={false}
                           axisOnly={true}
-                          graphWidth={graphCellWidth}
                           height={variationRowHeight}
                           fillRowHeight
                           ssrPolyfills={ssrPolyfills}
@@ -1109,7 +1151,14 @@ export default function ResultsTable({
                     {columnsToDisplay.includes("Lift") && <td />}
                   </>
                 ) : (
-                  renderResultCells({ row, i, j, stats, baseline, rowResults })
+                  <DimensionResultCells
+                    render={renderResultCells}
+                    row={row}
+                    j={j}
+                    stats={stats}
+                    baseline={baseline}
+                    rowResults={rowResults}
+                  />
                 )}
               </tr>
             );
@@ -1126,12 +1175,375 @@ export default function ResultsTable({
               </td>
             </tr>
           ) : null}
-        </tbody>
+        </ResultGroup>
       );
     });
   };
 
-  return (
+  const metricLabelWidth = independentRows
+    ? labelColumnWidth
+    : 220 * tableCellScale;
+  const renderMetricRows = useCallback(
+    ({ row, results, beforeSlice }: MetricRowsData) => {
+      let showTimeSeriesButton =
+        showTimeSeriesButtonProp &&
+        isAuthenticated &&
+        baselineRow === 0 &&
+        !row.newMetricState &&
+        (tableRowAxis === "metric" ||
+          (tableRowAxis === "dimension" && row.isSliceRow));
+
+      // Force disabling of time series button for stopped experiments before we added this feature (& therefore data)
+      if (status === "stopped" && endDate <= "2025-04-03") {
+        showTimeSeriesButton = false;
+      }
+
+      const baseline = row.variations[baselineRow] || {
+        value: 0,
+        cr: 0,
+        users: 0,
+      };
+      let alreadyShownQueryError = false;
+      let alreadyShownQuantileError = false;
+      let alreadyShownComputeError = false;
+      let alreadyShownNewMetricState = false;
+      const timeSeriesButton = showTimeSeriesButton ? (
+        <MetricTimeSeriesButton rowId={getResultRowId(id, row)} />
+      ) : null;
+      const includedLabelColumns = columnsToDisplay.filter((col) =>
+        col === "Baseline Average"
+          ? showBaselineColumn
+          : col === "Variation Averages"
+            ? showVariationColumn
+            : ["Metric & Variation Names", "Chance to Win"].includes(col),
+      );
+      let alreadyShownTimeSeriesButton = false;
+      // The rows layout names the metric once, beside every row
+      // of its variations.
+      const rowIssue =
+        !!row.newMetricState ||
+        results.some(
+          (r) =>
+            r === "query error" || r === RowError.QUANTILE_AGGREGATION_ERROR,
+        );
+      const variationRowCount = rowIssue ? 1 : results.filter(Boolean).length;
+      let nameCellDrawn = false;
+      const nameCell = (rowSpan: number) => {
+        if (!rowsLayout || nameCellDrawn) return null;
+        nameCellDrawn = true;
+        return (
+          <td
+            className={clsx("variation", styles.nameCell, {
+              [styles.singleRow]: rowSpan === 1,
+            })}
+            rowSpan={rowSpan}
+          >
+            <div className={styles.stickyName}>
+              <MetricLabel row={row} location={resultGroup} maxRows={2} />
+            </div>
+          </td>
+        );
+      };
+
+      return (
+        <>
+          {(() => {
+            const drawRowProps = {
+              independentRows,
+              labelColSpan: includedLabelColumns.length + leadColumnCount,
+              renderLabel: includedLabelColumns.length > 0,
+              renderGraph: columnsToDisplay.includes("CI Graph"),
+              renderLastColumn: columnsToDisplay.includes("Lift"),
+              fillRowHeight: !!redesign,
+              label: columnsToDisplay.includes("Metric & Variation Names") ? (
+                <MetricLabel row={row} location={resultGroup} />
+              ) : (
+                <></>
+              ),
+              id,
+              domain,
+              ssrPolyfills,
+            };
+
+            if (row.labelOnly) {
+              return drawLabelRow({
+                ...drawRowProps,
+                rowHeight: redesign
+                  ? REDESIGN_LABEL_ONLY_ROW_HEIGHT
+                  : LABEL_ONLY_ROW_HEIGHT,
+              });
+            }
+
+            if (!compactResults && !rowsLayout) {
+              return drawEmptyRow({
+                ...drawRowProps,
+                className: "results-label-row",
+                rowHeight: METRIC_LABEL_ROW_HEIGHT,
+                lastColumnContent:
+                  timeSeriesButton !== null ? (
+                    <Flex justify="end" mr="1">
+                      {timeSeriesButton}
+                    </Flex>
+                  ) : undefined,
+              });
+            }
+
+            return null;
+          })()}
+
+          {!row.labelOnly &&
+            orderedVariations.map((v, j) => {
+              const stats = row.variations[v.index] || {
+                value: 0,
+                cr: 0,
+                users: 0,
+              };
+              const rowResults = results[j];
+              if (!rowResults) {
+                return null;
+              }
+              if (row.newMetricState) {
+                if (alreadyShownNewMetricState) return null;
+                alreadyShownNewMetricState = true;
+                return drawEmptyRow({
+                  independentRows,
+                  key: v.index,
+                  className: "results-variation-row align-items-center",
+                  labelColSpan: includedLabelColumns.length,
+                  leadingCells: nameCell(1),
+                  renderLabel: includedLabelColumns.length > 0,
+                  renderGraph: columnsToDisplay.includes("CI Graph"),
+                  renderLastColumn: columnsToDisplay.includes("Lift"),
+                  fillRowHeight: !!redesign,
+                  label: (
+                    <>
+                      {compactResults ? (
+                        <div className="position-relative">
+                          <MetricLabel row={row} location={resultGroup} />
+                        </div>
+                      ) : null}
+                      <NewMetricRowStatus
+                        state={row.newMetricState}
+                        onViewQueries={onViewNewMetricsUpdateQueries}
+                      />
+                    </>
+                  ),
+                  rowHeight: variationRowHeight,
+                  id,
+                  domain,
+                  ssrPolyfills,
+                });
+              }
+              if (
+                rowResults === "query error" ||
+                rowResults === RowError.QUANTILE_AGGREGATION_ERROR
+              ) {
+                const isQueryError = rowResults === "query error";
+                const alreadyShownError = isQueryError
+                  ? alreadyShownQueryError
+                  : alreadyShownQuantileError;
+
+                if (!alreadyShownError) {
+                  if (isQueryError) {
+                    alreadyShownQueryError = true;
+                  } else {
+                    alreadyShownQuantileError = true;
+                  }
+
+                  return drawEmptyRow({
+                    independentRows,
+                    key: v.index,
+                    className: clsx(
+                      "results-variation-row align-items-center error-row",
+                      {
+                        "last-before-slice-header":
+                          beforeSlice && j === orderedVariations.length - 1,
+                      },
+                    ),
+                    labelColSpan: includedLabelColumns.length,
+                    leadingCells: nameCell(1),
+                    renderLabel: includedLabelColumns.length > 0,
+                    renderGraph: columnsToDisplay.includes("CI Graph"),
+                    renderLastColumn: columnsToDisplay.includes("Lift"),
+                    fillRowHeight: !!redesign,
+                    label: (
+                      <>
+                        {compactResults ? (
+                          <div className="position-relative">
+                            <MetricLabel row={row} location={resultGroup} />
+                          </div>
+                        ) : null}
+                        <HelperText status="error" size="sm" mx="2">
+                          {isQueryError
+                            ? "Query error"
+                            : "Quantile metrics not available for pre-computed dimensions. Use a custom report instead."}
+                        </HelperText>
+                      </>
+                    ),
+                    rowHeight: variationRowHeight,
+                    id,
+                    domain,
+                    ssrPolyfills,
+                  });
+                } else {
+                  return null;
+                }
+              }
+
+              // Show a whole-row error only when this variation has no data to show
+              const computeError =
+                getComputeErrorMessage(stats) ||
+                getComputeErrorMessage(baseline);
+              if (computeError && !stats.users) {
+                if (alreadyShownComputeError && !rowsLayout) {
+                  return null;
+                }
+                alreadyShownComputeError = true;
+                return drawEmptyRow({
+                  independentRows,
+                  key: v.index,
+                  className: clsx(
+                    "results-variation-row align-items-center error-row",
+                    {
+                      "last-before-slice-header":
+                        beforeSlice && j === orderedVariations.length - 1,
+                    },
+                  ),
+                  labelColSpan:
+                    includedLabelColumns.length - (rowsLayout ? 1 : 0),
+                  leadingCells: rowsLayout ? (
+                    <>
+                      {nameCell(variationRowCount)}
+                      {variationCell(v)}
+                    </>
+                  ) : undefined,
+                  renderLabel: includedLabelColumns.length > 0,
+                  renderGraph: columnsToDisplay.includes("CI Graph"),
+                  renderLastColumn: columnsToDisplay.includes("Lift"),
+                  fillRowHeight: !!redesign,
+                  label: (
+                    <>
+                      {compactResults ? (
+                        <div className="position-relative">
+                          <MetricLabel row={row} location={resultGroup} />
+                        </div>
+                      ) : null}
+                      <HelperText status="error" size="sm" mx="2">
+                        {computeError}
+                      </HelperText>
+                    </>
+                  ),
+                  rowHeight: variationRowHeight,
+                  id,
+                  domain,
+                  ssrPolyfills,
+                });
+              }
+
+              const showTimeSeriesButtonHere =
+                compactResults || (rowsLayout && !alreadyShownTimeSeriesButton);
+              alreadyShownTimeSeriesButton = true;
+
+              return (
+                <tr
+                  role={independentRows ? "row" : undefined}
+                  className={clsx("results-variation-row align-items-center", {
+                    "last-before-slice-header":
+                      beforeSlice && j === orderedVariations.length - 1,
+                  })}
+                  key={v.index}
+                  style={{
+                    height: variationRowHeight,
+                  }}
+                >
+                  {rowsLayout ? (
+                    <>
+                      {nameCell(variationRowCount)}
+                      {variationCell(v)}
+                    </>
+                  ) : (
+                    columnsToDisplay.includes("Metric & Variation Names") && (
+                      <td
+                        className="variation position-relative"
+                        style={{
+                          width: metricLabelWidth,
+                        }}
+                      >
+                        {!compactResults ? (
+                          <div
+                            className={`d-flex align-items-center ml-2 ${
+                              row.isChildRow
+                                ? "pl-4"
+                                : dimension
+                                  ? "pl-2" // less padding because no expansion buttons
+                                  : "pl-3"
+                            }`}
+                            style={{
+                              width: 200 * tableCellScale,
+                            }}
+                          >
+                            <VariationLabel
+                              number={v.index}
+                              name={v.name}
+                              size="md"
+                            />
+                          </div>
+                        ) : (
+                          <MetricLabel
+                            row={row}
+                            location={resultGroup}
+                            maxRows={3}
+                          />
+                        )}
+                      </td>
+                    )
+                  )}
+                  {renderResultCells({
+                    row,
+                    j,
+                    stats,
+                    baseline,
+                    rowResults,
+                    additionalButton: showTimeSeriesButtonHere
+                      ? timeSeriesButton
+                      : undefined,
+                  })}
+                </tr>
+              );
+            })}
+        </>
+      );
+    },
+    [
+      showTimeSeriesButtonProp,
+      isAuthenticated,
+      baselineRow,
+      tableRowAxis,
+      status,
+      endDate,
+      id,
+      columnsToDisplay,
+      showBaselineColumn,
+      showVariationColumn,
+      rowsLayout,
+      resultGroup,
+      leadColumnCount,
+      redesign,
+      domain,
+      ssrPolyfills,
+      compactResults,
+      orderedVariations,
+      onViewNewMetricsUpdateQueries,
+      variationRowHeight,
+      independentRows,
+      metricLabelWidth,
+      tableCellScale,
+      dimension,
+      renderResultCells,
+    ],
+  );
+
+  const table = (
     <DrilldownTooltip enabled={drilldownEnabled}>
       {({
         onMouseMove: onRowMouseMove,
@@ -1146,12 +1558,31 @@ export default function ResultsTable({
         >
           <div
             ref={tableContainerRef}
-            className={clsx("experiment-results-wrapper", { overflowing })}
+            className={clsx("experiment-results-wrapper", {
+              [styles.tableWrapper]: deferTableLayout,
+              overflowing,
+            })}
           >
             <div className="w-100" style={{ minWidth: 700 }}>
-              <table id="main-results" className="experiment-results table-sm">
-                <thead>
+              <ProgressiveTable
+                id="main-results"
+                enabled={
+                  !ssrPolyfills &&
+                  (dimensionColumn || tableRowAxis === "metric")
+                }
+                columnCount={columnCount}
+                rowCount={dimensionColumn ? rows.length : undefined}
+                role={independentRows ? "table" : undefined}
+                className={clsx("experiment-results table-sm", {
+                  [styles.independentRows]: independentRows,
+                  [styles.stickyHeader]:
+                    independentRows && !noStickyHeader && !overflowing,
+                })}
+                style={rowLayout}
+              >
+                <thead role={independentRows ? "rowgroup" : undefined}>
                   <tr
+                    role={independentRows ? "row" : undefined}
                     className="results-top-row"
                     style={{ height: headerHeight }}
                   >
@@ -1251,7 +1682,8 @@ export default function ResultsTable({
                             <DimensionValueChooserColumnLabel
                               label={
                                 <OverflowText maxWidth="100%" title={dimension}>
-                                  Dimension{dimension ? ` (${dimension})` : ""}
+                                  Dimension
+                                  {dimension ? ` (${dimension})` : ""}
                                 </OverflowText>
                               }
                               values={dimensionValues ?? []}
@@ -1285,7 +1717,7 @@ export default function ResultsTable({
                             style={{
                               width:
                                 (!redesign
-                                  ? 130
+                                  ? SIGNIFICANCE_WIDTH
                                   : statsEngine === "bayesian" ||
                                       appliedPValueCorrection
                                     ? 124
@@ -1356,7 +1788,6 @@ export default function ResultsTable({
                                 significant={true}
                                 showAxis={true}
                                 axisOnly={true}
-                                graphWidth={graphCellWidth}
                                 percent={differenceType === "relative"}
                                 height={headerHeight}
                                 fillRowHeight={!!redesign}
@@ -1370,7 +1801,7 @@ export default function ResultsTable({
                               // Not scaled with the table: the title and its
                               // sort button need all of it.
                               width: !redesign
-                                ? 150 * tableCellScale
+                                ? LIFT_WIDTH * tableCellScale
                                 : differenceType === "scaled"
                                   ? 124
                                   : 100,
@@ -1427,564 +1858,131 @@ export default function ResultsTable({
                       onRowMouseLeave,
                       cancelTooltip: onRowClick_,
                     })
-                  : null}
-                {(dimensionColumn ? [] : rows).map((row, i) => {
-                  let showTimeSeriesButton =
-                    showTimeSeriesButtonProp &&
-                    isAuthenticated &&
-                    baselineRow === 0 &&
-                    !row.newMetricState &&
-                    (tableRowAxis === "metric" ||
-                      (tableRowAxis === "dimension" && row.isSliceRow));
+                  : rows.flatMap((row, i) => {
+                      if (row.isHiddenByFilter) return [];
+                      const rowOnClick =
+                        effectiveOnRowClick && !row.newMetricState
+                          ? effectiveOnRowClick
+                          : undefined;
 
-                  // Force disabling of time series button for stopped experiments before we added this feature (& therefore data)
-                  if (status === "stopped" && endDate <= "2025-04-03") {
-                    showTimeSeriesButton = false;
-                  }
+                      const rowId = getResultRowId(id, row);
+                      const funnelStepId =
+                        row.childRowType === "funnelStep" &&
+                        row.funnelStepIndex !== undefined
+                          ? funnelStepMetricId(
+                              row.metric.id,
+                              row.funnelStepIndex,
+                            )
+                          : undefined;
 
-                  const baseline = row.variations[baselineRow] || {
-                    value: 0,
-                    cr: 0,
-                    users: 0,
-                  };
-                  let alreadyShownQueryError = false;
-                  let alreadyShownQuantileError = false;
-                  let alreadyShownComputeError = false;
-                  let alreadyShownNewMetricState = false;
-                  const rowOnClick =
-                    effectiveOnRowClick && !row.newMetricState
-                      ? effectiveOnRowClick
-                      : undefined;
-
-                  // In a dimension breakdown the same slice repeats under
-                  // every dimension value, so the value is part of its id.
-                  const rowId = row.sliceId
-                    ? `${id}-${row.metric.id}-${
-                        row.dimensionValue !== undefined
-                          ? `${row.dimensionValue}-`
-                          : ""
-                      }${row.sliceId}`
-                    : `${id}-${row.metric.id}-${i}`;
-
-                  const funnelStepId =
-                    row.childRowType === "funnelStep" &&
-                    row.funnelStepIndex !== undefined
-                      ? funnelStepMetricId(row.metric.id, row.funnelStepIndex)
-                      : undefined;
-
-                  const timeSeriesButton = showTimeSeriesButton ? (
-                    <TimeSeriesButton
-                      onClick={() => toggleVisibleTimeSeriesRowId(rowId)}
-                      isActive={visibleTimeSeriesRowIds.includes(rowId)}
-                    />
-                  ) : null;
-
-                  const includedLabelColumns = columnsToDisplay.filter((col) =>
-                    col === "Baseline Average"
-                      ? showBaselineColumn
-                      : col === "Variation Averages"
-                        ? showVariationColumn
-                        : [
-                            "Metric & Variation Names",
-                            "Chance to Win",
-                          ].includes(col),
-                  );
-                  let alreadyShownTimeSeriesButton = false;
-                  // The rows layout names the metric once, beside every row
-                  // of its variations.
-                  const rowIssue =
-                    !!row.newMetricState ||
-                    !!rowsResults[i]?.some(
-                      (r) =>
-                        r === "query error" ||
-                        r === RowError.QUANTILE_AGGREGATION_ERROR,
-                    );
-                  const variationRowCount = rowIssue
-                    ? 1
-                    : (rowsResults[i]?.filter(Boolean).length ?? 0);
-                  let nameCellDrawn = false;
-                  const nameCell = (rowSpan: number) => {
-                    if (!rowsLayout || nameCellDrawn) return null;
-                    nameCellDrawn = true;
-                    return (
-                      <td
-                        className={clsx("variation", styles.nameCell, {
-                          [styles.singleRow]: rowSpan === 1,
-                        })}
-                        rowSpan={rowSpan}
-                      >
-                        <div className={styles.stickyName}>
-                          {renderLabelColumn({
-                            label: row.label,
-                            metric: row.metric,
-                            row,
-                            maxRows: 2,
-                            location: resultGroup,
+                      return (
+                        <ResultGroup
+                          key={rowId}
+                          role={
+                            independentRows || deferGroups
+                              ? "rowgroup"
+                              : undefined
+                          }
+                          deferLayout={
+                            deferGroups &&
+                            !visibleTimeSeriesRowIds.includes(rowId) &&
+                            !row.newMetricState
+                          }
+                          rowCount={filteredVariations.length}
+                          className={clsx({
+                            "child-row": row.isChildRow,
+                            [styles.clickableRow]: !!rowOnClick,
                           })}
-                        </div>
-                      </td>
-                    );
-                  };
-
-                  return (
-                    <React.Fragment key={rowId}>
-                      {/* Skip rendering data if this row is hidden by dimension level filter */}
-                      {!row.isHiddenByFilter && (
-                        <>
-                          {/* Render the main results tbody */}
-                          <tbody
-                            className={clsx("results-group-row", {
-                              "child-row": row.isChildRow,
-                              [styles.clickableRow]: !!rowOnClick,
-                            })}
-                            key={`${rowId}-tbody`}
-                            onClick={
-                              rowOnClick
-                                ? (e) => {
-                                    const target = e.target as HTMLElement;
-                                    // Always cancel the drilldown tooltip: prevents stranding a pending tooltip
-                                    onRowClick_();
-                                    if (!isInteractiveElement(target)) {
-                                      rowOnClick(row);
-                                    }
+                          onClick={
+                            rowOnClick
+                              ? (e) => {
+                                  const target = e.target as HTMLElement;
+                                  // Always cancel the drilldown tooltip: prevents stranding a pending tooltip
+                                  onRowClick_();
+                                  if (!isInteractiveElement(target)) {
+                                    rowOnClick(row);
                                   }
-                                : undefined
+                                }
+                              : undefined
+                          }
+                          onMouseMove={rowOnClick ? onRowMouseMove : undefined}
+                          onMouseLeave={onRowMouseLeave}
+                        >
+                          <MetricRows
+                            row={row}
+                            results={rowsResults[i]}
+                            render={renderMetricRows}
+                            beforeSlice={
+                              !!rows[i + 1]?.isSliceRow &&
+                              !row.isSliceRow &&
+                              JSON.stringify(rows[i + 1].sliceLevels) !==
+                                JSON.stringify(row.sliceLevels || [])
                             }
-                            onMouseMove={
-                              rowOnClick ? onRowMouseMove : undefined
-                            }
-                            onMouseLeave={onRowMouseLeave}
-                          >
-                            {(() => {
-                              const drawRowProps = {
-                                labelColSpan:
-                                  includedLabelColumns.length + leadColumnCount,
-                                renderLabel: includedLabelColumns.length > 0,
-                                renderGraph:
-                                  columnsToDisplay.includes("CI Graph"),
-                                renderLastColumn:
-                                  columnsToDisplay.includes("Lift"),
-                                fillRowHeight: !!redesign,
-                                label: columnsToDisplay.includes(
-                                  "Metric & Variation Names",
-                                ) ? (
-                                  renderLabelColumn({
-                                    label: row.label,
-                                    metric: row.metric,
-                                    row,
-                                    location: resultGroup,
-                                  })
-                                ) : (
-                                  <></>
-                                ),
-                                graphCellWidth: columnsToDisplay.includes(
-                                  "CI Graph",
-                                )
-                                  ? graphCellWidth
-                                  : 0,
-                                id,
-                                domain,
-                                ssrPolyfills,
-                              };
-
-                              if (row.labelOnly) {
-                                return drawLabelRow({
-                                  ...drawRowProps,
-                                  rowHeight: redesign
-                                    ? REDESIGN_LABEL_ONLY_ROW_HEIGHT
-                                    : LABEL_ONLY_ROW_HEIGHT,
-                                });
-                              }
-
-                              if (!compactResults && !rowsLayout) {
-                                return drawEmptyRow({
-                                  ...drawRowProps,
-                                  className: "results-label-row",
-                                  rowHeight: METRIC_LABEL_ROW_HEIGHT,
-                                  lastColumnContent:
-                                    timeSeriesButton !== null ? (
-                                      <Flex justify="end" mr="1">
-                                        {timeSeriesButton}
-                                      </Flex>
-                                    ) : undefined,
-                                });
-                              }
-
-                              return null;
-                            })()}
-
-                            {!row.labelOnly &&
-                              orderedVariations.map((v, j) => {
-                                const stats = row.variations[v.index] || {
-                                  value: 0,
-                                  cr: 0,
-                                  users: 0,
-                                };
-                                const rowResults = rowsResults?.[i]?.[j];
-                                if (!rowResults) {
-                                  return null;
+                          />
+                          {!row.labelOnly &&
+                            visibleTimeSeriesRowIds.includes(rowId) && (
+                              <tr
+                                role={independentRows ? "row" : undefined}
+                                style={
+                                  !row.isSliceRow
+                                    ? { backgroundColor: "var(--slate-a2)" }
+                                    : undefined
                                 }
-                                if (row.newMetricState) {
-                                  if (alreadyShownNewMetricState) return null;
-                                  alreadyShownNewMetricState = true;
-                                  return drawEmptyRow({
-                                    key: j,
-                                    className:
-                                      "results-variation-row align-items-center",
-                                    labelColSpan: includedLabelColumns.length,
-                                    leadingCells: nameCell(1),
-                                    renderLabel:
-                                      includedLabelColumns.length > 0,
-                                    renderGraph:
-                                      columnsToDisplay.includes("CI Graph"),
-                                    renderLastColumn:
-                                      columnsToDisplay.includes("Lift"),
-                                    fillRowHeight: !!redesign,
-                                    label: (
-                                      <>
-                                        {compactResults ? (
-                                          <div className="position-relative">
-                                            {renderLabelColumn({
-                                              label: row.label,
-                                              metric: row.metric,
-                                              row,
-                                              location: resultGroup,
-                                            })}
-                                          </div>
-                                        ) : null}
-                                        <NewMetricRowStatus
-                                          state={row.newMetricState}
-                                          onViewQueries={
-                                            onViewNewMetricsUpdateQueries
-                                          }
-                                        />
-                                      </>
-                                    ),
-                                    graphCellWidth: columnsToDisplay.includes(
-                                      "CI Graph",
-                                    )
-                                      ? graphCellWidth
-                                      : 0,
-                                    rowHeight: variationRowHeight,
-                                    id,
-                                    domain,
-                                    ssrPolyfills,
-                                  });
-                                }
-                                if (
-                                  rowResults === "query error" ||
-                                  rowResults ===
-                                    RowError.QUANTILE_AGGREGATION_ERROR
-                                ) {
-                                  const isQueryError =
-                                    rowResults === "query error";
-                                  const alreadyShownError = isQueryError
-                                    ? alreadyShownQueryError
-                                    : alreadyShownQuantileError;
-
-                                  if (!alreadyShownError) {
-                                    if (isQueryError) {
-                                      alreadyShownQueryError = true;
-                                    } else {
-                                      alreadyShownQuantileError = true;
-                                    }
-
-                                    return drawEmptyRow({
-                                      key: j,
-                                      className: clsx(
-                                        "results-variation-row align-items-center error-row",
-                                        {
-                                          "last-before-slice-header":
-                                            !row.isSliceRow &&
-                                            i < rows.length - 1 &&
-                                            rows[i + 1].isSliceRow &&
-                                            JSON.stringify(
-                                              rows[i + 1].sliceLevels,
-                                            ) !==
-                                              JSON.stringify(
-                                                rows[i]?.sliceLevels || [],
-                                              ) &&
-                                            j === orderedVariations.length - 1,
-                                        },
-                                      ),
-                                      labelColSpan: includedLabelColumns.length,
-                                      leadingCells: nameCell(1),
-                                      renderLabel:
-                                        includedLabelColumns.length > 0,
-                                      renderGraph:
-                                        columnsToDisplay.includes("CI Graph"),
-                                      renderLastColumn:
-                                        columnsToDisplay.includes("Lift"),
-                                      fillRowHeight: !!redesign,
-                                      label: (
-                                        <>
-                                          {compactResults ? (
-                                            <div className="position-relative">
-                                              {renderLabelColumn({
-                                                label: row.label,
-                                                metric: row.metric,
-                                                row,
-                                                location: resultGroup,
-                                              })}
-                                            </div>
-                                          ) : null}
-                                          <HelperText
-                                            status="error"
-                                            size="sm"
-                                            mx="2"
-                                          >
-                                            {isQueryError
-                                              ? "Query error"
-                                              : "Quantile metrics not available for pre-computed dimensions. Use a custom report instead."}
-                                          </HelperText>
-                                        </>
-                                      ),
-                                      graphCellWidth: columnsToDisplay.includes(
-                                        "CI Graph",
-                                      )
-                                        ? graphCellWidth
-                                        : 0,
-                                      rowHeight: variationRowHeight,
-                                      id,
-                                      domain,
-                                      ssrPolyfills,
-                                    });
-                                  } else {
-                                    return null;
-                                  }
-                                }
-
-                                // Show a whole-row error only when this variation has no data to show
-                                const computeError =
-                                  getComputeErrorMessage(stats) ||
-                                  getComputeErrorMessage(baseline);
-                                if (computeError && !stats.users) {
-                                  if (alreadyShownComputeError && !rowsLayout) {
-                                    return null;
-                                  }
-                                  alreadyShownComputeError = true;
-                                  return drawEmptyRow({
-                                    key: j,
-                                    className: clsx(
-                                      "results-variation-row align-items-center error-row",
-                                      {
-                                        "last-before-slice-header":
-                                          !row.isSliceRow &&
-                                          i < rows.length - 1 &&
-                                          rows[i + 1].isSliceRow &&
-                                          JSON.stringify(
-                                            rows[i + 1].sliceLevels,
-                                          ) !==
-                                            JSON.stringify(
-                                              rows[i]?.sliceLevels || [],
-                                            ) &&
-                                          j === orderedVariations.length - 1,
-                                      },
-                                    ),
-                                    labelColSpan:
-                                      includedLabelColumns.length -
-                                      (rowsLayout ? 1 : 0),
-                                    leadingCells: rowsLayout ? (
-                                      <>
-                                        {nameCell(variationRowCount)}
-                                        {variationCell(v)}
-                                      </>
-                                    ) : undefined,
-                                    renderLabel:
-                                      includedLabelColumns.length > 0,
-                                    renderGraph:
-                                      columnsToDisplay.includes("CI Graph"),
-                                    renderLastColumn:
-                                      columnsToDisplay.includes("Lift"),
-                                    fillRowHeight: !!redesign,
-                                    label: (
-                                      <>
-                                        {compactResults ? (
-                                          <div className="position-relative">
-                                            {renderLabelColumn({
-                                              label: row.label,
-                                              metric: row.metric,
-                                              row,
-                                              location: resultGroup,
-                                            })}
-                                          </div>
-                                        ) : null}
-                                        <HelperText
-                                          status="error"
-                                          size="sm"
-                                          mx="2"
-                                        >
-                                          {computeError}
-                                        </HelperText>
-                                      </>
-                                    ),
-                                    graphCellWidth: columnsToDisplay.includes(
-                                      "CI Graph",
-                                    )
-                                      ? graphCellWidth
-                                      : 0,
-                                    rowHeight: variationRowHeight,
-                                    id,
-                                    domain,
-                                    ssrPolyfills,
-                                  });
-                                }
-
-                                const showTimeSeriesButtonHere =
-                                  compactResults ||
-                                  (rowsLayout && !alreadyShownTimeSeriesButton);
-                                alreadyShownTimeSeriesButton = true;
-
-                                return (
-                                  <tr
-                                    className={clsx(
-                                      "results-variation-row align-items-center",
-                                      {
-                                        "last-before-slice-header":
-                                          !row.isSliceRow &&
-                                          i < rows.length - 1 &&
-                                          rows[i + 1].isSliceRow &&
-                                          JSON.stringify(
-                                            rows[i + 1].sliceLevels,
-                                          ) !==
-                                            JSON.stringify(
-                                              rows[i]?.sliceLevels || [],
-                                            ) &&
-                                          j === orderedVariations.length - 1,
-                                      },
-                                    )}
-                                    key={j}
-                                    style={{
-                                      height: variationRowHeight,
-                                    }}
-                                  >
-                                    {rowsLayout ? (
-                                      <>
-                                        {nameCell(variationRowCount)}
-                                        {variationCell(v)}
-                                      </>
-                                    ) : (
-                                      columnsToDisplay.includes(
-                                        "Metric & Variation Names",
-                                      ) && (
-                                        <td
-                                          className="variation position-relative"
-                                          style={{
-                                            width: 220 * tableCellScale,
-                                          }}
-                                        >
-                                          {!compactResults ? (
-                                            <div
-                                              className={`d-flex align-items-center ml-2 ${
-                                                row.isChildRow
-                                                  ? "pl-4"
-                                                  : dimension
-                                                    ? "pl-2" // less padding because no expansion buttons
-                                                    : "pl-3"
-                                              }`}
-                                              style={{
-                                                width: 200 * tableCellScale,
-                                              }}
-                                            >
-                                              <VariationLabel
-                                                number={v.index}
-                                                name={v.name}
-                                                size="md"
-                                              />
-                                            </div>
-                                          ) : (
-                                            renderLabelColumn({
-                                              label: row.label,
-                                              metric: row.metric,
-                                              row,
-                                              maxRows: 3,
-                                              location: resultGroup,
-                                            })
-                                          )}
-                                        </td>
-                                      )
-                                    )}
-                                    {renderResultCells({
-                                      row,
-                                      i,
-                                      j,
-                                      stats,
-                                      baseline,
-                                      rowResults,
-                                      additionalButton: showTimeSeriesButtonHere
-                                        ? timeSeriesButton
-                                        : undefined,
-                                    })}
-                                  </tr>
-                                );
-                              })}
-
-                            {!row.labelOnly &&
-                              visibleTimeSeriesRowIds.includes(rowId) && (
-                                <tr
-                                  style={
-                                    !row.isSliceRow
-                                      ? { backgroundColor: "var(--slate-a2)" }
-                                      : undefined
-                                  }
+                              >
+                                <td
+                                  colSpan={columnCount}
+                                  style={{ padding: 0 }}
                                 >
-                                  <td
-                                    colSpan={columnCount}
-                                    style={{ padding: 0 }}
+                                  <div
+                                    className={
+                                      initiallyVisibleRowIdsRef.current.has(
+                                        rowId,
+                                      )
+                                        ? undefined
+                                        : styles.expandAnimation
+                                    }
                                   >
                                     <div
-                                      className={
-                                        initiallyVisibleRowIdsRef.current.has(
-                                          rowId,
-                                        )
-                                          ? undefined
-                                          : styles.expandAnimation
-                                      }
+                                      className={styles.timeSeriesCell}
+                                      style={{
+                                        width: visibleWidth ?? undefined,
+                                      }}
                                     >
-                                      <div
-                                        className={styles.timeSeriesCell}
-                                        style={{
-                                          width: visibleWidth ?? undefined,
-                                        }}
-                                      >
-                                        <ExperimentMetricTimeSeriesGraphWrapper
-                                          experimentId={experimentId}
-                                          phase={phase}
-                                          snapshotSettings={snapshot?.settings}
-                                          metric={row.metric}
-                                          differenceType={differenceType}
-                                          variations={timeSeriesVariations}
-                                          showVariations={showVariations}
-                                          statsEngine={statsEngine}
-                                          pValueAdjustmentEnabled={
-                                            !!appliedPValueCorrection
-                                          }
-                                          firstDateToRender={getValidDate(
-                                            startDate,
-                                          )}
-                                          sliceId={row.sliceId}
-                                          funnelStepId={funnelStepId}
-                                          baselineRow={baselineRow}
-                                          unavailableMessage={timeSeriesMessage}
-                                          preloadedTimeSeries={
-                                            preloadedTimeSeries
-                                          }
-                                          dimensionId={dimensionId}
-                                          dimensionValue={dimensionValue}
-                                          oneSided={oneSided}
-                                        />
-                                      </div>
+                                      <ExperimentMetricTimeSeriesGraphWrapper
+                                        experimentId={experimentId}
+                                        phase={phase}
+                                        snapshotSettings={snapshot?.settings}
+                                        metric={row.metric}
+                                        differenceType={differenceType}
+                                        variations={timeSeriesVariations}
+                                        showVariations={showVariations}
+                                        statsEngine={statsEngine}
+                                        pValueAdjustmentEnabled={
+                                          !!appliedPValueCorrection
+                                        }
+                                        firstDateToRender={getValidDate(
+                                          startDate,
+                                        )}
+                                        sliceId={row.sliceId}
+                                        funnelStepId={funnelStepId}
+                                        baselineRow={baselineRow}
+                                        unavailableMessage={timeSeriesMessage}
+                                        preloadedTimeSeries={
+                                          preloadedTimeSeries
+                                        }
+                                        dimensionId={dimensionId}
+                                        dimensionValue={dimensionValue}
+                                        oneSided={oneSided}
+                                      />
                                     </div>
-                                  </td>
-                                </tr>
-                              )}
-                          </tbody>
-                        </>
-                      )}
-                    </React.Fragment>
-                  );
-                })}
-              </table>
+                                  </div>
+                                </td>
+                              </tr>
+                            )}
+                        </ResultGroup>
+                      );
+                    })}
+              </ProgressiveTable>
               {noRows ? (
                 <div className="text-muted ml-2 pl-1 py-2">
                   {hasUnfilteredMetrics ? (
@@ -2006,16 +2004,182 @@ export default function ResultsTable({
       )}
     </DrilldownTooltip>
   );
+
+  return (
+    <GraphWidthContext.Provider value={graphCellWidth}>
+      <RowControls.Provider
+        value={{
+          renderLabelColumn,
+          toggleVisibleTimeSeriesRowId,
+          visibleTimeSeriesRowIds,
+        }}
+      >
+        <VariationLabelGroup>{table}</VariationLabelGroup>
+      </RowControls.Provider>
+    </GraphWidthContext.Provider>
+  );
+}
+
+function ResultGroup({
+  deferLayout,
+  rowCount,
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLTableSectionElement> & {
+  deferLayout: boolean;
+  rowCount: number;
+}) {
+  const ref = useRef<HTMLTableSectionElement>(null);
+  useDeferredLayout(ref, deferLayout, rowCount);
+  return (
+    <tbody
+      {...props}
+      ref={ref}
+      className={clsx("results-group-row", className, {
+        [styles.resultGroup]: deferLayout,
+      })}
+    />
+  );
+}
+
+type ResultCellProps = {
+  row: ExperimentTableRow;
+  j: number;
+  stats: SnapshotMetric;
+  baseline: SnapshotMetric;
+  rowResults: RowResults;
+  additionalButton?: ReactElement | null;
+};
+
+const DimensionResultCells = React.memo(
+  function DimensionResultCells({
+    render,
+    ...props
+  }: ResultCellProps & { render: (data: ResultCellProps) => ReactElement }) {
+    return render(props);
+  },
+  (prev, next) =>
+    prev.render === next.render &&
+    prev.row === next.row &&
+    prev.j === next.j &&
+    prev.stats === next.stats &&
+    prev.baseline === next.baseline &&
+    prev.additionalButton === next.additionalButton &&
+    isEqual(prev.rowResults, next.rowResults),
+);
+
+type VariationResults = (RowResults | "query error" | RowError | null)[];
+
+function memoizeVariationResults(
+  calculate: (row: ExperimentTableRow) => VariationResults,
+) {
+  const cache = new WeakMap<ExperimentTableRow, VariationResults>();
+  return (row: ExperimentTableRow) => {
+    const cached = cache.get(row);
+    if (cached) return cached;
+    const results = calculate(row);
+    // A running metric's time remaining depends on the clock as well as its data.
+    if (
+      !results.some(
+        (result) =>
+          result &&
+          typeof result === "object" &&
+          result.enoughDataMeta.reason === "notEnoughData" &&
+          result.enoughDataMeta.showTimeRemaining,
+      )
+    ) {
+      cache.set(row, results);
+    }
+    return results;
+  };
+}
+
+type MetricRowsData = {
+  row: ExperimentTableRow;
+  results: VariationResults;
+  beforeSlice: boolean;
+};
+
+const MetricRows = React.memo(
+  function MetricRows({
+    render,
+    ...data
+  }: MetricRowsData & {
+    render: (data: MetricRowsData) => ReactElement;
+  }) {
+    return render(data);
+  },
+  (prev, next) =>
+    prev.render === next.render &&
+    prev.beforeSlice === next.beforeSlice &&
+    (prev.row === next.row ||
+      (typeof prev.row.label === "string" && isEqual(prev.row, next.row))) &&
+    isEqual(prev.results, next.results),
+);
+
+// Labels and time series actions can change independently of the numerical cells.
+const RowControls = React.createContext<{
+  renderLabelColumn: ResultsTableProps["renderLabelColumn"];
+  toggleVisibleTimeSeriesRowId: (id: string) => void;
+  visibleTimeSeriesRowIds: string[];
+} | null>(null);
+
+function MetricLabel({
+  row,
+  location,
+  maxRows,
+}: {
+  row: ExperimentTableRow;
+  location: ResultsTableProps["resultGroup"];
+  maxRows?: number;
+}) {
+  const controls = React.useContext(RowControls);
+  return (
+    <>
+      {controls?.renderLabelColumn({
+        row,
+        label: row.label,
+        metric: row.metric,
+        location,
+        maxRows,
+      })}
+    </>
+  );
+}
+
+function MetricTimeSeriesButton({ rowId }: { rowId: string }) {
+  const controls = React.useContext(RowControls);
+  return controls ? (
+    <TimeSeriesButton
+      onClick={() => controls.toggleVisibleTimeSeriesRowId(rowId)}
+      isActive={controls.visibleTimeSeriesRowIds.includes(rowId)}
+    />
+  ) : null;
+}
+
+function variationCell(v: ExperimentReportVariation, rowSpan = 1) {
+  return (
+    <td
+      className={clsx(styles.variationCell, {
+        [styles.singleRow]: rowSpan === 1,
+      })}
+      rowSpan={rowSpan > 1 ? rowSpan : undefined}
+    >
+      <div className={rowSpan > 1 ? styles.stickyName : undefined}>
+        <VariationLabel number={v.index} name={v.name} size="md" />
+      </div>
+    </td>
+  );
 }
 
 function drawLabelRow({
+  independentRows,
   labelColSpan,
   renderLabel,
   renderGraph,
   renderLastColumn,
   fillRowHeight,
   label,
-  graphCellWidth,
   rowHeight = METRIC_LABEL_ROW_HEIGHT,
   id,
   domain,
@@ -2026,15 +2190,19 @@ function drawLabelRow({
   renderGraph: boolean;
   renderLastColumn: boolean;
   fillRowHeight: boolean;
+  independentRows: boolean;
   label?: string | ReactElement;
-  graphCellWidth: number;
   rowHeight?: number;
   id: string;
   domain: [number, number];
   ssrPolyfills?: SSRPolyfills;
 }) {
   return (
-    <tr style={{ height: rowHeight }} className="results-label-row">
+    <tr
+      role={independentRows ? "row" : undefined}
+      style={{ height: rowHeight }}
+      className="results-label-row"
+    >
       {renderLabel && (
         <td colSpan={labelColSpan} className="position-relative">
           {label}
@@ -2049,7 +2217,6 @@ function drawLabelRow({
             significant={true}
             showAxis={false}
             axisOnly={true}
-            graphWidth={graphCellWidth}
             height={rowHeight}
             fillRowHeight={fillRowHeight}
             ssrPolyfills={ssrPolyfills}
@@ -2063,11 +2230,11 @@ function drawLabelRow({
 }
 
 function drawEmptyRow({
+  independentRows,
   key,
   className,
   style,
   label,
-  graphCellWidth,
   rowHeight = SPACER_ROW_HEIGHT,
   id,
   domain,
@@ -2084,7 +2251,6 @@ function drawEmptyRow({
   className?: string;
   style?: CSSProperties;
   label?: string | ReactElement;
-  graphCellWidth: number;
   rowHeight?: number;
   id: string;
   domain: [number, number];
@@ -2095,10 +2261,16 @@ function drawEmptyRow({
   renderGraph: boolean;
   renderLastColumn: boolean;
   fillRowHeight: boolean;
+  independentRows: boolean;
   leadingCells?: ReactNode;
 }) {
   return (
-    <tr key={key} style={{ height: rowHeight, ...style }} className={className}>
+    <tr
+      key={key}
+      role={independentRows ? "row" : undefined}
+      style={{ height: rowHeight, ...style }}
+      className={className}
+    >
       {leadingCells}
       {renderLabel && (
         <td colSpan={labelColSpan} className="position-relative">
@@ -2114,7 +2286,6 @@ function drawEmptyRow({
             significant={true}
             showAxis={false}
             axisOnly={true}
-            graphWidth={graphCellWidth}
             height={rowHeight}
             fillRowHeight={fillRowHeight}
             ssrPolyfills={ssrPolyfills}

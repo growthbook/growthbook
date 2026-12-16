@@ -403,11 +403,6 @@
       "count": 2
     }
   },
-  "packages/front-end/components/Experiment/AlignedGraph.tsx": {
-    "react-hooks/immutability": {
-      "count": 1
-    }
-  },
   "packages/front-end/components/Experiment/AnalysisForm.tsx": {
     "react-hooks/incompatible-library": {
       "count": 1
@@ -653,14 +648,6 @@
   },
   "packages/front-end/components/Experiment/ResultsFilter/ResultsFilter.tsx": {
     "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "packages/front-end/components/Experiment/ResultsTable.tsx": {
-    "react-hooks/immutability": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },

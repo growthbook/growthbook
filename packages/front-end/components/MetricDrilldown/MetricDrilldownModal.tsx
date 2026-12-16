@@ -29,6 +29,7 @@ import {
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import {
   ExperimentTableRow,
+  getResultRowId,
   getHonoredPrecomputedUnitDimensionIds,
 } from "@/services/experiments";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/ui/Tabs";
@@ -233,17 +234,14 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
   // the data captured at open-time and surface that staleness explicitly.
   const results = liveResults ?? initialResults;
 
-  // TODO: Check what we need here
-  const [expandedMetrics] = useState<Record<string, boolean>>(() => {
-    const initialExpanded: Record<string, boolean> = {};
-    ["goal", "secondary", "guardrail"].forEach((resultGroup) => {
-      initialExpanded[`${metric.id}:${resultGroup}`] = true;
-    });
-    return initialExpanded;
-  });
-
+  // A historical metric is resolved through its replacement's configured ID.
+  const metricsFilter = useMemo(
+    () => (row.replacedByMetricName ? undefined : [metric.id]),
+    [metric.id, row.replacedByMetricName],
+  );
   const { rows: allRows } = useExperimentTableRows({
     results,
+    metricsFilter,
     goalMetrics,
     secondaryMetrics,
     guardrailMetrics,
@@ -252,8 +250,6 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
     customMetricSlices,
     settingsForSnapshotMetrics,
     shouldShowMetricSlices: true,
-    enableExpansion: true,
-    expandedMetrics,
   });
 
   const mainMetricRow = useMemo(() => {
@@ -322,9 +318,7 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
           r.label.toLowerCase().includes(initialSliceSearchTerm.toLowerCase()),
       );
       if (matchingRow?.sliceId) {
-        setVisibleSliceTimeSeriesRowIds([
-          `${tableId}-${matchingRow.metric.id}-${matchingRow.sliceId}`,
-        ]);
+        setVisibleSliceTimeSeriesRowIds([getResultRowId(tableId, matchingRow)]);
       } else {
         setVisibleSliceTimeSeriesRowIds([]);
       }
@@ -524,6 +518,11 @@ const MetricDrilldownModal = ({
   snapshot: snapshotProp,
 }: MetricDrilldownModalProps) => {
   useBodyScrollLock(true);
+  useEffect(() => {
+    document.body.classList.add(styles.drilldownOpen);
+    return () => document.body.classList.remove(styles.drilldownOpen);
+  }, []);
+
   const { metric } = row;
   const isFunnelMetric = isFactFunnelMetric(metric);
   const { hasCommercialFeature } = useUser();

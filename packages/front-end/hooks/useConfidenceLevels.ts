@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { getScopedSettings } from "shared/settings";
 import { DEFAULT_CONFIDENCE_LEVEL } from "shared/constants";
 import { useUser } from "@/services/UserContext";
@@ -12,7 +13,7 @@ export default function useConfidenceLevels(projectId: string | undefined) {
       : undefined;
   const { settings } = getScopedSettings({ organization, project });
   const ciUpper = settings.confidenceLevel.value || DEFAULT_CONFIDENCE_LEVEL;
-  return computeConfidenceLevelsFromCiUpper(ciUpper);
+  return useMemo(() => computeConfidenceLevelsFromCiUpper(ciUpper), [ciUpper]);
 }
 
 export function computeConfidenceLevelsFromCiUpper(ciUpper: number) {
