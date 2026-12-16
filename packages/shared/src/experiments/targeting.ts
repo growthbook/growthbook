@@ -140,7 +140,8 @@ const FIELD_LABELS: Record<keyof ExperimentChangesFields, string> = {
   sequentialTestingTuningParameter: "sequential testing",
   statsEngine: "stats engine",
   customMetricSlices: "custom Metric Slices",
-  precomputedUnitDimensionIds: "unit dimensions",
+  precomputedUnitDimensionIds: "pre-computed SQL Dimensions",
+  overridePrecomputedUnitDimensions: "pre-computed SQL Dimensions",
 };
 
 // Each field once, by its name on the page.

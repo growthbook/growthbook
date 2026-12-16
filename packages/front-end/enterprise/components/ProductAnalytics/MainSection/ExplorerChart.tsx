@@ -15,7 +15,7 @@ import type {
   ProductAnalyticsExploration,
   ProductAnalyticsRunComparisonPayload,
 } from "shared/validators";
-import { datasetHasValues, isBigNumberTiles } from "shared/validators";
+import { datasetHasValues } from "shared/validators";
 import { isManagedWarehousePendingQueryError } from "shared/util";
 import { parseWarehouseDate } from "shared/dates";
 import {
@@ -27,7 +27,6 @@ import {
   getComparisonAlignmentStrategy,
   getDateGranularity,
   getSecondaryValueAxisName,
-  getValueName,
 } from "shared/enterprise";
 import {
   getSeparateChartTitle,
@@ -43,6 +42,11 @@ import {
   type RenderOpts,
 } from "@/enterprise/components/ProductAnalytics/util";
 import { buildDateTimeAxisOption } from "@/enterprise/components/ProductAnalytics/dateTimeAxis";
+import {
+  getBucketsAfterPhaseEnd,
+  getPopulationPhaseMarkers,
+  toPopulationPhaseDates,
+} from "@/enterprise/components/ProductAnalytics/populationPhase";
 import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useDashboardCharts } from "@/enterprise/components/Dashboards/DashboardChartsContext";
@@ -75,9 +79,7 @@ import {
   buildCompareChartLegendModel,
   type CompareCategoryAxisKey,
   compareBarFramePx,
-  getComparisonPeriodValue,
-  getBigNumberDelta,
-  getBigNumberValueKind,
+  buildBigNumberTiles,
 } from "@/enterprise/components/ProductAnalytics/comparison-chart";
 import { getBigNumberComparisonText } from "@/enterprise/components/ProductAnalytics/dateRangeLabels";
 import {
@@ -289,65 +291,34 @@ function ExplorerChartPanel({
     });
   }, [exploration?.result?.rows, submittedExploreState, renderOpts]);
 
-  const tiles = useMemo(() => {
-    if (!isBigNumberTiles(submittedExploreState) || !bigNumberCards) {
-      return null;
-    }
-    const values = datasetHasValues(submittedExploreState.dataset)
-      ? submittedExploreState.dataset.values
-      : [];
-    // Tiles show bare names, keeping the show-as note only where two would
-    // otherwise read the same.
-    const bareNames = values.map((value, i) => getValueName(value, i));
-    return bigNumberCards.map((card, metricIndex) => {
-      const bareName = bareNames[metricIndex];
-      const format = valueFormats[metricIndex]?.value ?? "";
-      const kind = getBigNumberValueKind(
-        format,
-        renderOpts.values[metricIndex]?.showAs ?? null,
-      );
-      const value = values[metricIndex];
-      const inverse =
-        value?.type === "metric"
-          ? (getFactMetricById(value.metricId)?.inverse ?? false)
-          : false;
-      return {
-        label:
-          bareName !== undefined &&
-          bareNames.indexOf(bareName) === bareNames.lastIndexOf(bareName)
-            ? bareName
-            : card.label,
-        value:
-          card.value === null
-            ? null
-            : formatExplorerValue(card.value, format, {
-                currency: displayCurrency,
-                compact: true,
-                formatPlain: formatNumber,
-              }) + (kind === "population-percent" ? "%" : ""),
-        delta: getBigNumberDelta({
-          compareEnabled,
-          current: card.value,
-          previous: getComparisonPeriodValue(
-            comparisonExploration,
-            renderOpts,
-            metricIndex,
-          ),
-          kind,
-          inverse,
-        }),
-      };
-    });
-  }, [
-    bigNumberCards,
-    comparisonExploration,
-    compareEnabled,
-    displayCurrency,
-    getFactMetricById,
-    renderOpts,
-    submittedExploreState,
-    valueFormats,
-  ]);
+  const tiles = useMemo(
+    () =>
+      buildBigNumberTiles({
+        config: submittedExploreState,
+        cards: bigNumberCards,
+        renderOpts,
+        valueFormats,
+        formatValue: (value, format) =>
+          formatExplorerValue(value, format, {
+            currency: displayCurrency,
+            compact: true,
+            formatPlain: formatNumber,
+          }),
+        compareEnabled,
+        comparisonExploration,
+        getFactMetricById,
+      }),
+    [
+      bigNumberCards,
+      comparisonExploration,
+      compareEnabled,
+      displayCurrency,
+      getFactMetricById,
+      renderOpts,
+      submittedExploreState,
+      valueFormats,
+    ],
+  );
 
   // Compare is on and the previous-period query finished, but returned no rows
   // (e.g. a grouped breakdown with no prior data that densification can't fill).
@@ -481,6 +452,30 @@ function ExplorerChartPanel({
       renderOpts,
     );
     fillPopulationSeriesGaps(dataMap, populationSeriesKeys, sortedXValues);
+
+    const populationPhase =
+      isLineOrArea && firstDimensionIsDate && exploration.result.populationPhase
+        ? toPopulationPhaseDates(exploration.result.populationPhase)
+        : null;
+    if (populationPhase?.endDate) {
+      // Events after the phase aren't counted, so the lines end with it.
+      const uncounted = getBucketsAfterPhaseEnd(
+        sortedXValues,
+        populationPhase.endDate,
+      );
+      for (const points of Object.values(dataMap)) {
+        for (const x of uncounted) points[x] = { value: null };
+      }
+    }
+    const phaseMarkers = populationPhase
+      ? getPopulationPhaseMarkers({
+          phase: populationPhase,
+          bucketIsos: sortedXValues,
+          range: calculateProductAnalyticsDateRange(
+            submittedExploreState.dateRange,
+          ),
+        })
+      : [];
     const joinGapsSeriesKeys = getJoinGapsSeriesKeys(seriesMeta, renderOpts);
 
     // 3. Build Series (ordered by cumulative total, highest first)
@@ -963,7 +958,44 @@ function ExplorerChartPanel({
       },
       xAxis,
       yAxis,
-      series: seriesConfigs,
+      series: phaseMarkers.length
+        ? [
+            ...seriesConfigs,
+            // Unnamed, so it stays out of the legends and the tooltip.
+            {
+              type: "line" as const,
+              data: [],
+              silent: true,
+              markLine: {
+                silent: true,
+                symbol: "none",
+                animation: false,
+                lineStyle: {
+                  type: "dashed" as const,
+                  color: textColor,
+                  opacity: 0.6,
+                  width: 1,
+                },
+                label: {
+                  formatter: "{b}",
+                  color: textColor,
+                  fontSize: 11,
+                },
+                data: phaseMarkers.map((marker) => ({
+                  name: marker.label,
+                  xAxis: marker.time,
+                  // Each label sits inside the phase, clear of the value axis.
+                  label: {
+                    position:
+                      marker.kind === "start"
+                        ? ("insideEndBottom" as const)
+                        : ("insideEndTop" as const),
+                  },
+                })),
+              },
+            },
+          ]
+        : seriesConfigs,
     };
   }, [
     exploration,
@@ -1164,7 +1196,7 @@ function ExplorerChartPanel({
   }
 
   // Big Numbers tiles draw their own rounded border, so they skip this frame.
-  const showsTiles = !error && !hasEmptyData && !!tiles?.length;
+  const shownTiles = !error && !hasEmptyData && tiles?.length ? tiles : null;
 
   return (
     <Flex
@@ -1173,10 +1205,10 @@ function ExplorerChartPanel({
       // Set by its container (the AI Assistant panel, AgentPanel.tsx); as before
       // otherwise.
       style={{
-        border: showsTiles
+        border: shownTiles
           ? "none"
           : "var(--ai-artifact-inner-border, 1px solid var(--gray-a3))",
-        background: showsTiles
+        background: shownTiles
           ? "transparent"
           : "var(--ai-artifact-inner-bg, transparent)",
         borderRadius: "var(--radius-4)",
@@ -1216,9 +1248,9 @@ function ExplorerChartPanel({
             The query ran successfully, but no data was returned.
           </Text>
         </Flex>
-      ) : tiles && tiles.length > 0 ? (
+      ) : shownTiles ? (
         <BigNumberTiles
-          tiles={tiles}
+          tiles={shownTiles}
           comparisonText={getBigNumberComparisonText(
             submittedExploreState.dateRange,
             submittedComparisonMode ?? "previousPeriod",

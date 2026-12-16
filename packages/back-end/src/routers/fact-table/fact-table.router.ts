@@ -1,5 +1,6 @@
 import express from "express";
 import { z } from "zod";
+import { MAX_FACT_TABLE_IDS } from "shared/constants";
 import {
   createVirtualColumnPropsValidator,
   createFactFilterPropsValidator,
@@ -16,8 +17,6 @@ import { validateRequestMiddleware } from "back-end/src/routers/utils/validateRe
 import * as rawFactTableController from "./fact-table.controller";
 
 const router = express.Router();
-
-const MAX_FACT_TABLE_IDS = 50;
 
 const factTableController = wrapController(rawFactTableController);
 

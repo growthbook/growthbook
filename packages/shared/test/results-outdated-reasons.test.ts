@@ -184,6 +184,15 @@ describe("getResultsOutdatedReasons", () => {
     expect(reasons(overrides)).toEqual([expected]);
   });
 
+  it("matches a legacy experiment's snapshot that stored its default assignment query", () => {
+    expect(
+      reasons({
+        experiment: experiment({ exposureQueryId: "", userIdType: "user" }),
+        snapshot: snapshot({ exposureQueryId: "user_id" }),
+      }),
+    ).not.toContain("assignment_query");
+  });
+
   it("lists every reason in the badge's order", () => {
     expect(
       reasons({

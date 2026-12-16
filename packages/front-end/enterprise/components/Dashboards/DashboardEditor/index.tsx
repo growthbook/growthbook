@@ -10,7 +10,10 @@ import {
   DashboardUpdateSchedule,
 } from "shared/enterprise";
 import { Box, Flex } from "@radix-ui/themes";
+import { useFeatureIsOn } from "@growthbook/growthbook-react";
+import type { AppFeatures } from "shared/types/app-features";
 import { withErrorBoundary } from "@sentry/nextjs";
+import styles from "@/enterprise/components/Dashboards/DashboardBuilder.module.scss";
 import Text from "@/ui/Text";
 import Button from "@/ui/Button";
 import {
@@ -75,6 +78,16 @@ interface Props {
     globalControls?: DashboardInterface["globalControls"],
     blocks?: DashboardBlockInterfaceOrData<DashboardBlockInterface>[],
   ) => Promise<void>;
+  // Saving the filters already runs the charts that may run by themselves (a draft save does).
+  controlsSaveRunsCharts?: boolean;
+  // Where a new name goes when it must not go live (the draft).
+  onRename?: (title: string) => Promise<void>;
+  // Shown after the title, e.g. the version pill.
+  titleExtra?: React.ReactNode;
+  // Shown before Share, e.g. publishing the draft.
+  headerActions?: React.ReactNode;
+  // Shown under the title and owner rows, e.g. the draft bar.
+  belowHeader?: React.ReactNode;
   switchToExperimentView?: () => void;
   isGeneralDashboard: boolean;
   setIsEditing?: (v: boolean) => void;
@@ -107,6 +120,11 @@ function DashboardEditor({
   dashboardComparison,
   onDashboardComparisonChange,
   updateTemporaryDashboardResults,
+  controlsSaveRunsCharts,
+  onRename,
+  titleExtra,
+  headerActions,
+  belowHeader,
   switchToExperimentView,
   isGeneralDashboard = false,
   setIsEditing,
@@ -114,6 +132,7 @@ function DashboardEditor({
   editBlockProps,
   hideHeader,
 }: Props) {
+  const builderOn = useFeatureIsOn<AppFeatures>("new-dashboard-builder");
   const editSidebarDirty = editBlockProps?.editSidebarDirty;
 
   const [editDashboard, setEditDashboard] = useState(false);
@@ -159,6 +178,19 @@ function DashboardEditor({
     setDropdownOpen(false);
   };
 
+  const badges = (
+    <>
+      <ShareStatusBadge
+        shareLevel={
+          initialShareLevel === "published" ? "organization" : "private"
+        }
+        editLevel={initialEditLevel === "private" ? "private" : "organization"}
+        isOwner={dashboardOwnerId === userId}
+      />
+      {titleExtra}
+    </>
+  );
+
   return (
     <>
       {editDashboard && (
@@ -176,9 +208,16 @@ function DashboardEditor({
           }}
           close={() => setEditDashboard(false)}
           submit={async (data) => {
+            const renamed = data.title !== title;
+            // First: a new owner can take away this user's access to the draft.
+            if (renamed) await onRename?.(data.title);
             await apiCall(`/dashboards/${id}`, {
               method: "PUT",
-              body: JSON.stringify(data),
+              // A name left alone is not sent: it may be a draft's, not yet published.
+              body: JSON.stringify({
+                ...data,
+                title: onRename ? undefined : data.title,
+              }),
             });
             mutate();
           }}
@@ -252,7 +291,7 @@ function DashboardEditor({
           header like other pages' title rows; editing, the editor's 40px. */}
         {!hideHeader && (
           <Flex
-            align="center"
+            align={builderOn && !isEditing ? "start" : "center"}
             height={isEditing ? DASHBOARD_TOPBAR_HEIGHT : undefined}
             gap="1"
           >
@@ -265,21 +304,28 @@ function DashboardEditor({
                 View Regular Experiment View
               </Button>
             ) : (
-              <Flex align="center" gap="2" flexGrow="1" minWidth="0">
-                <Text truncate={true} size="xl">
+              <Flex
+                align={builderOn ? "start" : "center"}
+                gap="2"
+                flexGrow="1"
+                minWidth="0"
+                className={builderOn ? styles.firstLine : undefined}
+              >
+                <Text truncate={!builderOn} size="xl">
                   {title}
                 </Text>
-                <ShareStatusBadge
-                  shareLevel={
-                    initialShareLevel === "published"
-                      ? "organization"
-                      : "private"
-                  }
-                  editLevel={
-                    initialEditLevel === "private" ? "private" : "organization"
-                  }
-                  isOwner={dashboardOwnerId === userId}
-                />
+                {builderOn ? (
+                  <Flex
+                    align="center"
+                    gap="2"
+                    flexShrink="0"
+                    height="var(--space-6)"
+                  >
+                    {badges}
+                  </Flex>
+                ) : (
+                  badges
+                )}
               </Flex>
             )}
             <DashboardUpdateDisplay
@@ -294,8 +340,14 @@ function DashboardEditor({
               onUpdated={() => setNeedsUpdate(false)}
             />
             {isGeneralDashboard && setIsEditing && !isEditing ? (
-              <Flex align="center" gap="4" ml="4" flexShrink="0">
-                {canManageSharingAndEditLevels && (
+              <Flex
+                align="center"
+                gap={builderOn ? "2" : "4"}
+                ml={builderOn ? "1" : "4"}
+                flexShrink="0"
+              >
+                {builderOn ? null : headerActions}
+                {canManageSharingAndEditLevels && !builderOn && (
                   <Button
                     variant="outline"
                     size="md"
@@ -305,14 +357,15 @@ function DashboardEditor({
                   </Button>
                 )}
                 <Button
-                  variant="solid"
+                  variant={builderOn ? "outline" : "solid"}
                   size="md"
                   disabled={!canEdit}
                   onClick={() => setIsEditing(true)}
                 >
                   <PiPencilSimpleFill className="mr-2" />
-                  Edit Blocks
+                  {builderOn ? "Edit" : "Edit Blocks"}
                 </Button>
+                {builderOn ? headerActions : null}
 
                 <DropdownMenu
                   trigger={
@@ -331,6 +384,16 @@ function DashboardEditor({
                   variant="soft"
                 >
                   <DropdownMenuGroup>
+                    {builderOn && canManageSharingAndEditLevels ? (
+                      <DropdownMenuItem
+                        onClick={() => {
+                          setShareModalOpen(true);
+                          setDropdownOpen(false);
+                        }}
+                      >
+                        Share
+                      </DropdownMenuItem>
+                    ) : null}
                     {canEdit && (
                       <DropdownMenuItem
                         onClick={() => {
@@ -435,15 +498,23 @@ function DashboardEditor({
             </Flex>
           </Flex>
         )}
-        {isGeneralDashboard && onGlobalControlsChange ? (
+        {belowHeader}
+        {/* Shown read-only without a handler: the date range and filters define what the charts show. */}
+        {isGeneralDashboard && (onGlobalControlsChange || builderOn) ? (
           <DashboardGlobalControlsBar
             blocks={globalControlBlocks ?? blocks}
             globalControls={globalControls}
-            canEdit={canEdit}
-            onGlobalControlsChange={onGlobalControlsChange}
+            canEdit={canEdit && !!onGlobalControlsChange}
+            onGlobalControlsChange={
+              onGlobalControlsChange ?? (async () => undefined)
+            }
             dashboardComparison={dashboardComparison}
             onDashboardComparisonChange={onDashboardComparisonChange}
-            updateTemporaryDashboardResults={updateTemporaryDashboardResults}
+            updateTemporaryDashboardResults={
+              controlsSaveRunsCharts
+                ? async () => undefined
+                : updateTemporaryDashboardResults
+            }
             setNeedsUpdate={setNeedsUpdate}
           />
         ) : null}

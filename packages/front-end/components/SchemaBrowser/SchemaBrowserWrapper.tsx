@@ -73,9 +73,10 @@ export default function SchemaBrowserWrapper({
             }
           />
           {informationSchema && !informationSchema.error && (
-            <Box mt="1">
+            <Box mt="2">
               <Field
                 size="legacy"
+                containerStyle={{ marginBottom: 0 }}
                 type="search"
                 value={tableFilter}
                 onChange={(e) => onTableFilterChange(e.target.value)}
