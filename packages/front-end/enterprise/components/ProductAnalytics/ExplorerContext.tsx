@@ -867,6 +867,9 @@ export function ExplorerProvider({
     ],
   );
 
+  // Explorer mode must not rerun the auto-submit when a request starts or ends.
+  const previewLoading = isPreview && loading;
+
   /** Handle auto-submit based on needsFetch and needsUpdate */
   useEffect(() => {
     if (managedWarehouseUnavailable) return;
@@ -898,24 +901,20 @@ export function ExplorerProvider({
       !forceFunnelAutoSubmit;
 
     if (needsFetch) {
-      if (isAutoPreview && !deferUntilManualRefresh) {
-        // One warehouse query at a time, and one per config: a run that ends
-        // without a result leaves needsFetch set.
-        if (
-          loading ||
-          polling ||
-          isEqual(lastAutoPreviewRef.current, cleanedDraftExploreState)
-        ) {
+      if (isPreview) {
+        // A new submit would supersede the run in flight and drop its result.
+        if (previewLoading || polling) return;
+        if (!isAutoPreview || deferUntilManualRefresh) {
+          lastAutoPreviewRef.current = null;
+          doSubmit({ cache: "required" });
+          return;
+        }
+        // Once per config: a run without a result leaves needsFetch set.
+        if (isEqual(lastAutoPreviewRef.current, cleanedDraftExploreState)) {
           return;
         }
         lastAutoPreviewRef.current = cleanedDraftExploreState;
         doSubmit({ cache: "preferred" });
-      } else if (isPreview) {
-        lastAutoPreviewRef.current = null;
-        // Each submit cancels the in-flight poll, so a draft edit would drop
-        // a running "Run query" result. Wait for it; this effect reruns when
-        // polling ends and checks the cache for the latest draft.
-        if (!polling) doSubmit({ cache: "required" });
       } else if (deferUntilManualRefresh) {
         setIsStale(true);
       } else if (
@@ -949,7 +948,7 @@ export function ExplorerProvider({
     needsFetch,
     isPreview,
     isAutoPreview,
-    loading,
+    previewLoading,
     polling,
     needsUpdate,
     doSubmit,
