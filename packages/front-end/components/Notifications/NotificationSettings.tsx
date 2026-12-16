@@ -15,6 +15,7 @@ import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import useApi from "@/hooks/useApi";
 import { useFeatureMetaInfo } from "@/hooks/useFeatureMetaInfo";
+import { docUrl } from "@/components/DocLink";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import SavedToast from "@/components/StagedEdits/SavedToast";
 import StagedEditsBar from "@/components/StagedEdits/StagedEditsBar";
@@ -32,6 +33,7 @@ import { SLACK_NOTIFICATIONS_SECTION_ID } from "@/components/SlackIntegrations/S
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import Text from "@/ui/Text";
 import Button from "@/ui/Button";
+import LinkButton from "@/ui/LinkButton";
 import Badge from "@/ui/Badge";
 import Callout from "@/ui/Callout";
 import Checkbox from "@/ui/Checkbox";
@@ -221,7 +223,9 @@ function ChannelCells({
 
 export default function NotificationSettings() {
   const { email, userId, teams } = useUser();
-  const canManageIntegrations = usePermissionsUtil().canManageIntegrations();
+  const permissionsUtil = usePermissionsUtil();
+  const canManageIntegrations = permissionsUtil.canManageIntegrations();
+  const canManageOrgSettings = permissionsUtil.canManageOrgSettings();
   const { apiCall } = useAuth();
   const { getProjectById } = useDefinitions();
   const { data, error, mutate } = useApi<SettingsResponse>(
@@ -385,14 +389,35 @@ export default function NotificationSettings() {
                   icon={<PiEnvelopeSimple size={16} />}
                   name="Email"
                   sub={
-                    emailAvailable ? (email ?? "") : "Email is not configured"
+                    emailAvailable
+                      ? (email ?? "")
+                      : data.email === "not-configured"
+                        ? "Your GrowthBook server isn't set up to send email"
+                        : data.email === "unverified"
+                          ? `${email ?? "Your GrowthBook email"} isn't verified`
+                          : "Turned off for your organization"
                   }
                   right={
-                    <Switch
-                      value={state.email && emailAvailable}
-                      disabled={!emailAvailable}
-                      onChange={(v) => update((s) => ({ ...s, email: v }))}
-                    />
+                    emailAvailable ? (
+                      <Switch
+                        value={state.email}
+                        onChange={(v) => update((s) => ({ ...s, email: v }))}
+                      />
+                    ) : data.email === "not-configured" ? (
+                      canManageOrgSettings ? (
+                        <LinkButton
+                          href={docUrl("config_email")}
+                          external
+                          variant="outline"
+                        >
+                          Set up
+                        </LinkButton>
+                      ) : (
+                        <Badge label="Ask an admin" color="amber" />
+                      )
+                    ) : data.email === "unverified" ? (
+                      <Badge label="Not verified" color="gray" />
+                    ) : null
                   }
                 />
                 {slackState === "linked" ? (

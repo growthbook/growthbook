@@ -27,6 +27,7 @@ import {
   teamCommentIds,
   unpairedTeamRows,
 } from "back-end/src/notifications/center";
+import { emailStateForUser } from "back-end/src/notifications/channels/email";
 import { slackStateForUser } from "back-end/src/notifications/channels/slackDm";
 import {
   getChannels,
@@ -158,17 +159,19 @@ export async function postReadAll(req: AuthRequest, res: Response) {
 
 export async function getSettings(req: AuthRequest, res: Response) {
   const context = getContextFromReq(req);
-  const [{ typeChannels, muted, teamAsks, channelsEnabled }, slack] =
+  const [{ typeChannels, muted, teamAsks, channelsEnabled }, slack, email] =
     await Promise.all([
       context.models.userNotificationSettings.getMine(),
       slackStateForUser(context, context.userId),
+      emailStateForUser(context.userId),
     ]);
   const enabled: Partial<Record<ChannelId, boolean>> =
     context.org.settings?.notifications?.channelsEnabled ?? {};
   const channels = await Promise.all(
     getChannels().map(async (c) => ({
       id: c.id,
-      // A lookup that failed reads as unavailable here; `slack` says why.
+      // A lookup that failed reads as unavailable here. `email` and `slack` say
+      // why a channel isn't available.
       available:
         enabled[c.id] !== false &&
         (await c.isAvailable(context, context.userId).catch(() => false)),
@@ -180,6 +183,7 @@ export async function getSettings(req: AuthRequest, res: Response) {
     muted,
     teamAsks,
     channelsEnabled,
+    email: email.state,
     slack,
     channels,
     types: getDefinitions().map((d) => ({

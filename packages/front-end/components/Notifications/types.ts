@@ -91,6 +91,7 @@ export type NotificationSettingsResponse = {
   muted: MutedTarget[];
   teamAsks: TeamAskChannels[];
   channelsEnabled: UserChannelsEnabled;
+  email: "ready" | "not-configured" | "unverified";
   slack: SlackState;
   channels: { id: ChannelId; available: boolean }[];
   types: NotificationTypeInfo[];

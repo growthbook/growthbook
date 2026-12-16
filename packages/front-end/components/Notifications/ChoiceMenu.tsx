@@ -1,5 +1,7 @@
 import { useState } from "react";
+import { PiCaretDown } from "react-icons/pi";
 import { FilterHeading, FilterItem } from "@/components/Search/SearchFilters";
+import Button from "@/ui/Button";
 import {
   DropdownMenu,
   DropdownMenuItem,
@@ -12,19 +14,34 @@ export default function ChoiceMenu<T extends string>({
   options,
   value,
   setValue,
+  quiet = false,
 }: {
   label: string;
   options: { value: T; label: string }[];
   value: T;
   setValue: (value: T) => void;
+  // Small and gray, to sit among icon buttons.
+  quiet?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const heading = options.find((o) => o.value === value)?.label ?? label;
   return (
     <DropdownMenu
-      trigger={FilterHeading({
-        heading: options.find((o) => o.value === value)?.label ?? label,
-        open,
-      })}
+      trigger={
+        quiet ? (
+          <Button
+            variant="ghost"
+            color="gray"
+            size="sm"
+            icon={<PiCaretDown aria-hidden />}
+            iconPosition="right"
+          >
+            {heading}
+          </Button>
+        ) : (
+          FilterHeading({ heading, open })
+        )
+      }
       variant="soft"
       open={open}
       onOpenChange={setOpen}

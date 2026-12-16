@@ -1,4 +1,10 @@
-import { type RefObject, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import clsx from "clsx";
 import router from "next/router";
 import { Box, Flex, IconButton } from "@radix-ui/themes";
@@ -95,6 +101,23 @@ function WorkRow({
   );
 }
 
+function SectionHeader({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={styles.section}>
+      <Text size="sm" weight="semibold" color="text-mid">
+        {title}
+      </Text>
+      {children}
+    </div>
+  );
+}
+
 function Panel({
   close,
   panelRef,
@@ -136,14 +159,12 @@ function Panel({
         </Heading>
         <Box flexGrow="1" />
         <ChoiceMenu
+          quiet
           label="Show"
           options={VIEW_OPTIONS}
           value={view}
           setValue={(v) => setView(v)}
         />
-        <Link size="sm" onClick={list.resolveAll}>
-          Resolve all
-        </Link>
         <Tooltip content="Open notifications page">
           <IconButton
             type="button"
@@ -163,17 +184,13 @@ function Panel({
       <div className={styles.list}>
         {work.length > 0 && (
           <>
-            <div className={styles.section}>
-              <Text size="sm" weight="semibold" color="text-mid">
-                To do
-              </Text>
-              <Box flexGrow="1" />
+            <SectionHeader title="To Do">
               {work.length > 1 && (
                 <Link size="sm" onClick={() => setConfirmDismissAll(true)}>
                   Dismiss all
                 </Link>
               )}
-            </div>
+            </SectionHeader>
             {work.map((item) => (
               <WorkRow
                 key={item.key}
@@ -200,7 +217,20 @@ function Panel({
             </Text>
           </Box>
         ) : (
-          rows.map((n) => <Row key={n.id} n={n} onOpen={onOpen} />)
+          rows.length > 0 && (
+            <>
+              <SectionHeader title="Updates">
+                {rows.some((n) => n.unread) && (
+                  <Link size="sm" onClick={list.resolveAll}>
+                    Resolve all
+                  </Link>
+                )}
+              </SectionHeader>
+              {rows.map((n) => (
+                <Row key={n.id} n={n} onOpen={onOpen} />
+              ))}
+            </>
+          )
         )}
         {!error && !list.stale && nextCursor && (
           <Flex direction="column" align="center" gap="1" p="2">

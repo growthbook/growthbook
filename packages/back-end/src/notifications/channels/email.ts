@@ -11,23 +11,29 @@ import {
   headline,
 } from "back-end/src/notifications/definitions/reviews.shared";
 
-// The address to send to: null when email is off, or the user has no verified
-// email (or no longer exists). A failed lookup throws.
-async function verifiedEmail(userId: string): Promise<string | null> {
-  if (!isEmailEnabled()) return null;
+export type EmailState =
+  | { state: "ready"; address: string }
+  | { state: "not-configured" | "unverified" };
+
+// A failed lookup throws.
+export async function emailStateForUser(userId: string): Promise<EmailState> {
+  if (!isEmailEnabled()) return { state: "not-configured" };
   const user = await getUserById(userId);
-  return user?.verified && user.email ? user.email : null;
+  return user?.verified && user.email
+    ? { state: "ready", address: user.email }
+    : { state: "unverified" };
 }
 
 // One message per row. Digests would be a scheduler over queued sends.
 export const emailChannel: Channel = {
   id: "email",
-  isAvailable: async (ctx, userId) => (await verifiedEmail(userId)) !== null,
+  isAvailable: async (ctx, userId) =>
+    (await emailStateForUser(userId)).state === "ready",
   deliver: async (ctx, { userId, rendered, url, context }) => {
-    const to = await verifiedEmail(userId);
-    if (to === null) return "unavailable";
+    const email = await emailStateForUser(userId);
+    if (email.state !== "ready") return "unavailable";
     await sendNotificationEmail({
-      to,
+      to: email.address,
       title: headline(rendered),
       context: context ? contextLine([context.title, context.version]) : null,
       body: rendered.body ?? plainDetail(rendered.detail),
