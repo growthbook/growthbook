@@ -42,13 +42,16 @@ export const reviewVerdict = defineNotification({
   recipients: (e) => participants(e, { includeReviewers: false }),
   closesOn: [closesWithDraft],
   updatesOn: [{ events: revisionEvents(["commentEdited"]), match: "note" }],
-  render: (e, entity, { actor }) =>
-    said({
+  render: (e, entity, { actor }) => {
+    const verb = verdictVerb(e, entity);
+    return said({
       actor: actorName(actor),
-      verb: verdictVerb(e, entity),
+      verb,
       entity,
-      icon: "check",
+      icon:
+        verb === VERDICT_VERBS["changes-requested"] ? "plus-minus" : "check",
       detail: commentExcerpt(e),
-    }),
+    });
+  },
   defaults: { "slack-dm": true, email: false },
 });

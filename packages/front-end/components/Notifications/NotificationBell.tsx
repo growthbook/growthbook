@@ -26,8 +26,8 @@ import {
   type NotificationView,
   pathOf,
   Sentence,
+  SubjectIcon,
   VIEW_OPTIONS,
-  WorkIcon,
 } from "./notificationParts";
 import { useNotificationBadge } from "./useNotificationBadge";
 import {
@@ -44,21 +44,13 @@ function Row({
   n: NotificationRow;
   onOpen: (n: NotificationRow) => void;
 }) {
-  const initial = (n.actor?.name || n.title || "?").charAt(0).toUpperCase();
   return (
     <button
       type="button"
       className={clsx(styles.row, isPast(n) && styles.settled)}
       onClick={() => onOpen(n)}
     >
-      <span
-        className={clsx(
-          styles.avatar,
-          n.recipient.type === "team" && styles.team,
-        )}
-      >
-        {initial}
-      </span>
+      <SubjectIcon type={n.target.type} event={n.icon} />
       <span className={styles.title}>
         <Sentence parts={n.sentence} fallback={n.title} />
       </span>
@@ -79,7 +71,7 @@ function WorkRow({
   return (
     <div className={styles.workRow}>
       <button type="button" className={styles.row} onClick={() => onOpen(item)}>
-        <WorkIcon icon={item.icon} severity={item.severity} />
+        <SubjectIcon type={item.subject.type} severity={item.severity} />
         <span className={styles.title}>
           <Sentence parts={item.sentence} />
         </span>

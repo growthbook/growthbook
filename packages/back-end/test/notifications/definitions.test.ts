@@ -383,9 +383,12 @@ describe("rendering from the event", () => {
     expect(render("reviews.verdict", ev("approved"), priya).title).toBe(
       "Priya approved feat_x (Ramp week two)",
     );
-    expect(render("reviews.verdict", ev("changesRequested"), priya).title).toBe(
-      "Priya requested changes on feat_x (Ramp week two)",
-    );
+    expect(
+      render("reviews.verdict", ev("changesRequested"), priya),
+    ).toMatchObject({
+      title: "Priya requested changes on feat_x (Ramp week two)",
+      icon: "plus-minus",
+    });
     // An edited note names the reviewer's verdict on the draft, as it stands.
     const edited = ev("commentEdited", { reviewComment: "Now with tests" });
     const verdicts = [

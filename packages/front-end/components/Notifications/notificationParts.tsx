@@ -1,12 +1,19 @@
-import type { ReactNode } from "react";
+import { createElement } from "react";
+import type { IconType } from "react-icons";
 import {
-  PiBellFill,
-  PiClipboardTextFill,
-  PiInfo,
-  PiWarningFill,
+  PiArrowCounterClockwiseBold,
+  PiAtBold,
+  PiChatCircleFill,
+  PiCheckBold,
+  PiEyeBold,
+  PiPlusMinusBold,
+  PiRocketLaunchFill,
+  PiXBold,
 } from "react-icons/pi";
 import type { WorkSeverity } from "shared/validators";
-import type { NotificationRow, WorkItem } from "./types";
+import type { RadixColor } from "@/ui/HelperText";
+import { entityIcon, entityNoun } from "@/components/ReviewRequests/utils";
+import type { NotificationRow } from "./types";
 import styles from "./notificationParts.module.scss";
 
 export type NotificationView = "relevant" | "all";
@@ -53,42 +60,51 @@ export function Sentence({
   );
 }
 
-const WORK_ICONS: Record<string, ReactNode> = {
-  clipboard: <PiClipboardTextFill />,
-};
-const SEVERITY_ICONS: Record<WorkSeverity, ReactNode> = {
-  alert: <PiWarningFill />,
-  action: <PiBellFill />,
-  notice: <PiInfo />,
-};
-const SEVERITY_COLORS: Record<WorkSeverity, string> = {
+const SEVERITY_COLORS: Record<WorkSeverity, RadixColor> = {
   alert: "red",
   action: "violet",
   notice: "gray",
 };
 
-// The icon says what kind of thing it is and its colour how much it matters,
-// never the subject's state: the sentence says that.
-export function WorkIcon({
-  icon,
-  severity,
-}: Pick<WorkItem, "icon" | "severity">) {
-  const color = SEVERITY_COLORS[severity];
-  // Solid for what needs them, so it reads louder than the news below.
-  const solid = severity !== "notice";
+// By the icon name the server gives a notification.
+const EVENT_BADGES: Record<string, { Icon: IconType; color: RadixColor }> = {
+  clipboard: { Icon: PiEyeBold, color: "violet" },
+  check: { Icon: PiCheckBold, color: "green" },
+  "plus-minus": { Icon: PiPlusMinusBold, color: "red" },
+  undo: { Icon: PiArrowCounterClockwiseBold, color: "gray" },
+  message: { Icon: PiChatCircleFill, color: "violet" },
+  "at-sign": { Icon: PiAtBold, color: "violet" },
+  rocket: { Icon: PiRocketLaunchFill, color: "indigo" },
+  trash: { Icon: PiXBold, color: "gray" },
+};
+
+const solid = (color: RadixColor) => ({
+  background: `var(--${color}-9)`,
+  color: `var(--${color}-contrast)`,
+});
+
+// What it is about, as a tile: solid for something they owe, else with a badge
+// for what happened to it.
+export function SubjectIcon({
+  type,
+  ...what
+}: { type: string } & ({ severity: WorkSeverity } | { event: string })) {
+  const badge = "event" in what ? EVENT_BADGES[what.event] : null;
   return (
     <span
-      className={styles.kindIcon}
+      className={styles.subject}
       style={
-        solid
-          ? {
-              background: `var(--${color}-9)`,
-              color: `var(--${color}-contrast)`,
-            }
-          : { background: `var(--${color}-a3)`, color: `var(--${color}-11)` }
+        "severity" in what ? solid(SEVERITY_COLORS[what.severity]) : undefined
       }
+      role="img"
+      aria-label={entityNoun(type)}
     >
-      {WORK_ICONS[icon] ?? SEVERITY_ICONS[severity]}
+      {createElement(entityIcon(type))}
+      {badge && (
+        <span className={styles.badge} style={solid(badge.color)}>
+          <badge.Icon />
+        </span>
+      )}
     </span>
   );
 }

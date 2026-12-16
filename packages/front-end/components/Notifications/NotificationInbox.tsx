@@ -13,7 +13,6 @@ import type { NotificationRecipient, RevisionStatus } from "shared/validators";
 import { notificationEntityTypes } from "shared/validators";
 import { useUser } from "@/services/UserContext";
 import useDebouncedValue from "@/hooks/useDebouncedValue";
-import UserAvatar from "@/components/Avatar/UserAvatar";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { compactAge, entityNoun } from "@/components/ReviewRequests/utils";
 import {
@@ -42,8 +41,8 @@ import {
   openLabel,
   pathOf,
   Sentence,
+  SubjectIcon,
   VIEW_OPTIONS,
-  WorkIcon,
 } from "./notificationParts";
 import type { NotificationRow } from "./types";
 import { NOTIFICATIONS_PATH } from "./useNotificationCenter";
@@ -328,7 +327,12 @@ export default function NotificationInbox() {
             {work.map((item) => (
               <InboxRow
                 key={item.key}
-                icon={<WorkIcon icon={item.icon} severity={item.severity} />}
+                icon={
+                  <SubjectIcon
+                    type={item.subject.type}
+                    severity={item.severity}
+                  />
+                }
                 sentence={<Sentence parts={item.sentence} />}
                 about={about(item.subject.type, item.context)}
                 why={sentTo(item.recipient)}
@@ -395,13 +399,7 @@ export default function NotificationInbox() {
               {rows.map((n) => (
                 <InboxRow
                   key={n.id}
-                  icon={
-                    <UserAvatar
-                      name={n.actor?.name || n.title}
-                      size="sm"
-                      variant="soft"
-                    />
-                  }
+                  icon={<SubjectIcon type={n.target.type} event={n.icon} />}
                   sentence={<Sentence parts={n.sentence} fallback={n.title} />}
                   detail={n.detail}
                   about={about(n.target.type, n.context)}

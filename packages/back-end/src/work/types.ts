@@ -20,9 +20,6 @@ export type WorkItem = {
   recipient: NotificationRecipient;
   // When it became theirs.
   since: Date;
-  // What kind of thing it is, by the notification icon names, e.g.
-  // "clipboard" for a review; its severity colours it.
-  icon: string;
   severity: WorkSeverity;
   sentence: SentenceParts;
   context: RowContext | null;

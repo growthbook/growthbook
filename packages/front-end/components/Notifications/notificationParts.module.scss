@@ -1,8 +1,24 @@
-.kindIcon {
+.subject {
+  position: relative;
   display: grid;
   place-items: center;
   width: 24px;
   height: 24px;
+  border-radius: var(--radius-2);
+  background: var(--gray-a3);
+  color: var(--gray-11);
+  font-size: 15px;
+}
+
+.badge {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
-  font-size: 14px;
+  box-shadow: 0 0 0 1.5px var(--color-panel-solid);
+  font-size: 9px;
 }

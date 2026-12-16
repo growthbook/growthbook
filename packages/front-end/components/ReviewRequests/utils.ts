@@ -1,3 +1,12 @@
+import type { IconType } from "react-icons";
+import {
+  PiBell,
+  PiBracketsCurly,
+  PiCode,
+  PiEquals,
+  PiFlag,
+  PiUsersThree,
+} from "react-icons/pi";
 import {
   reviewerRef,
   type ReviewerState,
@@ -60,22 +69,26 @@ export function reviewApiPath(engine: ReviewEngine, ref: string): string {
 
 // Every type a review can be about, so a new revision target type fails the
 // type-check here instead of leaving its notifications without a link.
-const ENTITY: Record<
-  RevisionTargetType | "feature",
-  { noun: string; route: string }
-> = {
-  feature: { noun: "Feature Flag", route: "/features/" },
-  "saved-group": { noun: "Saved Group", route: "/saved-groups/" },
-  constant: { noun: "Constant", route: "/constants/" },
-  config: { noun: "Config", route: "/configs/" },
-  "sdk-connection": { noun: "SDK Connection", route: "/sdks/" },
+type EntityInfo = { noun: string; route: string; Icon: IconType };
+const ENTITY: Record<RevisionTargetType | "feature", EntityInfo> = {
+  feature: { noun: "Feature Flag", route: "/features/", Icon: PiFlag },
+  "saved-group": {
+    noun: "Saved Group",
+    route: "/saved-groups/",
+    Icon: PiUsersThree,
+  },
+  constant: { noun: "Constant", route: "/constants/", Icon: PiEquals },
+  config: { noun: "Config", route: "/configs/", Icon: PiBracketsCurly },
+  "sdk-connection": { noun: "SDK Connection", route: "/sdks/", Icon: PiCode },
 };
-const ENTITY_BY_TYPE = new Map<string, { noun: string; route: string }>(
-  Object.entries(ENTITY),
-);
+const ENTITY_BY_TYPE = new Map<string, EntityInfo>(Object.entries(ENTITY));
 
 export function entityNoun(type: string | undefined): string {
   return (type && ENTITY_BY_TYPE.get(type)?.noun) || "Revision";
+}
+
+export function entityIcon(type: string): IconType {
+  return ENTITY_BY_TYPE.get(type)?.Icon ?? PiBell;
 }
 
 export function entityRoute(
