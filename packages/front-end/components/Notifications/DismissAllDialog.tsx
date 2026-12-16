@@ -9,7 +9,7 @@ export default function DismissAllDialog({
 }) {
   return (
     <ConfirmDialog
-      title="Remove these to-dos from your notification list?"
+      title="Dismiss these to-dos?"
       content="They'll still be available in your notification history"
       yesText="Dismiss all"
       onConfirm={async () => {
