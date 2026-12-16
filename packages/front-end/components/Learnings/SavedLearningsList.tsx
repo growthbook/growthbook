@@ -18,7 +18,11 @@ import Text from "@/ui/Text";
 import ConfirmDialog from "@/ui/ConfirmDialog";
 import CollapsibleDiscussion from "@/components/CollapsibleDiscussion";
 import Field from "@/components/Forms/Field";
-import DatePicker from "@/components/DatePicker";
+import { PHONE_QUERY } from "@/components/Layout/constants";
+import CollapsibleFilters from "@/components/Search/CollapsibleFilters";
+import SearchFilterRow from "@/components/Search/SearchFilterRow";
+import DateRangeFilter from "@/components/Search/DateRangeFilter";
+import useMediaQuery from "@/hooks/useMediaQuery";
 import {
   FilterDropdown,
   SearchFiltersItem,
@@ -114,12 +118,23 @@ const SavedLearningsList: FC<{
     },
   });
 
-  const { dropdownFilterOpen, setDropdownFilterOpen, updateQuery } =
-    useSearchFiltersBase({
-      searchInputProps,
-      syntaxFilters,
-      setSearchValue,
-    });
+  const {
+    dropdownFilterOpen,
+    setDropdownFilterOpen,
+    updateQuery,
+    collapsible,
+  } = useSearchFiltersBase({
+    searchInputProps,
+    syntaxFilters,
+    setSearchValue,
+  });
+
+  const phone = useMediaQuery(PHONE_QUERY);
+  const range = { startDate, endDate, setStartDate, setEndDate };
+  const clearRange = () => {
+    setStartDate(undefined);
+    setEndDate(undefined);
+  };
 
   const experimentMap = new Map(experiments.map((e) => [e.id, e]));
 
@@ -264,6 +279,69 @@ const SavedLearningsList: FC<{
     );
   }
 
+  const search = (
+    <Field
+      placeholder="Search Learnings..."
+      type="search"
+      {...searchInputProps}
+    />
+  );
+  const filters = (
+    <CollapsibleFilters
+      active={collapsible.active || !!startDate || !!endDate}
+      onClear={() => {
+        collapsible.onClear();
+        clearRange();
+      }}
+    >
+      {phone && <DateRangeFilter {...range} />}
+      {tagFilterItems.length > 0 && (
+        <FilterDropdown
+          filter="tag"
+          heading="Tags"
+          items={tagFilterItems}
+          syntaxFilters={syntaxFilters}
+          open={dropdownFilterOpen}
+          setOpen={setDropdownFilterOpen}
+          updateQuery={updateQuery}
+        />
+      )}
+      {statusFilterItems.length > 0 && (
+        <FilterDropdown
+          filter="status"
+          heading="Status"
+          items={statusFilterItems}
+          syntaxFilters={syntaxFilters}
+          open={dropdownFilterOpen}
+          setOpen={setDropdownFilterOpen}
+          updateQuery={updateQuery}
+        />
+      )}
+      {projectFilterItems.length > 0 && (
+        <FilterDropdown
+          filter="project"
+          heading="Projects"
+          items={projectFilterItems}
+          syntaxFilters={syntaxFilters}
+          open={dropdownFilterOpen}
+          setOpen={setDropdownFilterOpen}
+          updateQuery={updateQuery}
+        />
+      )}
+      {sourceFilterItems.length > 1 && (
+        <FilterDropdown
+          filter="source"
+          heading="Source"
+          items={sourceFilterItems}
+          syntaxFilters={syntaxFilters}
+          open={dropdownFilterOpen}
+          setOpen={setDropdownFilterOpen}
+          updateQuery={updateQuery}
+        />
+      )}
+    </CollapsibleFilters>
+  );
+
   return (
     <>
       {error && (
@@ -272,97 +350,28 @@ const SavedLearningsList: FC<{
         </Box>
       )}
       <Box mb="4">
-        <Flex align="center" gap="3" justify="between" mb="3" wrap="wrap">
-          <Flex align="center" gap="3" flexGrow="1" style={{ maxWidth: "75%" }}>
-            <Box flexShrink="1" style={{ flexBasis: 300, minWidth: 140 }}>
-              <Field
-                placeholder="Search Learnings..."
-                type="search"
-                {...searchInputProps}
-              />
-            </Box>
-            {tagFilterItems.length > 0 && (
-              <FilterDropdown
-                filter="tag"
-                heading="Tags"
-                items={tagFilterItems}
-                syntaxFilters={syntaxFilters}
-                open={dropdownFilterOpen}
-                setOpen={setDropdownFilterOpen}
-                updateQuery={updateQuery}
-              />
-            )}
-            {statusFilterItems.length > 0 && (
-              <FilterDropdown
-                filter="status"
-                heading="Status"
-                items={statusFilterItems}
-                syntaxFilters={syntaxFilters}
-                open={dropdownFilterOpen}
-                setOpen={setDropdownFilterOpen}
-                updateQuery={updateQuery}
-              />
-            )}
-            {projectFilterItems.length > 0 && (
-              <FilterDropdown
-                filter="project"
-                heading="Projects"
-                items={projectFilterItems}
-                syntaxFilters={syntaxFilters}
-                open={dropdownFilterOpen}
-                setOpen={setDropdownFilterOpen}
-                updateQuery={updateQuery}
-              />
-            )}
-            {sourceFilterItems.length > 1 && (
-              <FilterDropdown
-                filter="source"
-                heading="Source"
-                items={sourceFilterItems}
-                syntaxFilters={syntaxFilters}
-                open={dropdownFilterOpen}
-                setOpen={setDropdownFilterOpen}
-                updateQuery={updateQuery}
-              />
-            )}
-          </Flex>
-          <Flex align="center" gap="4" style={{ fontSize: "0.8rem" }}>
-            <Flex align="center">
-              <Text as="label" mr="2" mb="0">
-                From
-              </Text>
-              <DatePicker
-                date={startDate}
-                setDate={(d) => setStartDate(d)}
-                scheduleEndDate={endDate}
-                precision="date"
-                containerClassName=""
-              />
+        {phone ? (
+          <SearchFilterRow search={search} filters={filters} />
+        ) : (
+          <Flex align="center" gap="3" justify="between" mb="3" wrap="wrap">
+            <Flex align="center" gap="3" flexGrow="1" maxWidth="75%">
+              <Box flexBasis="300px" flexShrink="1" minWidth="140px">
+                {search}
+              </Box>
+              {filters}
             </Flex>
-            <Flex align="center">
-              <Text as="label" mr="2" mb="0">
-                To
-              </Text>
-              <DatePicker
-                date={endDate}
-                setDate={(d) => setEndDate(d)}
-                scheduleStartDate={startDate}
-                precision="date"
-                containerClassName=""
-              />
-            </Flex>
+            <DateRangeFilter {...range} />
           </Flex>
-        </Flex>
+        )}
         <Flex gap="3" wrap="wrap" align="end">
-          {(isFiltered || startDate || endDate) && (
+          {!phone && (isFiltered || startDate || endDate) && (
             <Box>
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={() => {
                   clearSearch();
-                  setStartDate(undefined);
-                  setEndDate(undefined);
+                  clearRange();
                 }}
               >
                 Clear filters

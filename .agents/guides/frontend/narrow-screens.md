@@ -27,8 +27,9 @@ Most of this is already handled by the shared components. Use them, and the narr
 
 ## Tables
 
-- **List page titles** use `ListPageTitle`, which phones show only in the app header.
-- **List filters** go in `CollapsibleFilters`: a row of menus, or on a phone a Filters button beside the search box, whose sheet lays out every option. Don't open a menu from inside that sheet.
+- **List page titles** that stand alone on their row use `ListPageTitle`, which phones show only in the app header. Check that the header names the page first.
+- **List page tabs** set `narrowSize="sm"` on `TabsList`.
+- **List search and filters** go in `SearchFilterRow`, with the menus in `CollapsibleFilters`: a row of menus, or on a phone a Filters button inside the search box, whose sheet has a section to expand for each menu. Build each menu with `FilterDropdown`, which handles both, rather than a `DropdownMenu`.
 - **List pages** use `Table variant="list"`. Its header sticks under the app header, and it handles narrow widths itself.
 - **Wide tables** set `scrollX` so they scroll sideways in their own region instead of squeezing columns. Add `pinScrollbar` for a tall table, so its sideways scrollbar stays on screen.
 - **Pin the columns people need while scrolling:**

@@ -24,8 +24,8 @@ import { FeatureRevisionInterface } from "shared/types/feature-revision";
 import { FeatureMetaInfo } from "shared/types/feature";
 import Link from "next/link";
 import { FaSearch } from "react-icons/fa";
-import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
+import Heading from "@/ui/Heading";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import Callout from "@/ui/Callout";
 import { useUser } from "@/services/UserContext";
@@ -46,6 +46,8 @@ import {
   buildSavedGroupRevisionUrl,
   buildSDKConnectionRevisionUrl,
 } from "@/components/Revision/revisionUtils";
+import SearchFilterRow from "@/components/Search/SearchFilterRow";
+import CollapsibleFilters from "@/components/Search/CollapsibleFilters";
 import { useRevisions } from "@/hooks/useRevisions";
 import useApi from "@/hooks/useApi";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
@@ -355,12 +357,16 @@ const ApprovalRequests: FC = () => {
       },
     });
 
-  const { dropdownFilterOpen, setDropdownFilterOpen, updateQuery } =
-    useSearchFiltersBase({
-      searchInputProps,
-      syntaxFilters,
-      setSearchValue,
-    });
+  const {
+    dropdownFilterOpen,
+    setDropdownFilterOpen,
+    updateQuery,
+    collapsible,
+  } = useSearchFiltersBase({
+    searchInputProps,
+    syntaxFilters,
+    setSearchValue,
+  });
 
   // Whether the user has explicitly specified a status filter (via the search
   // box or the Status FilterDropdown). When false we apply DEFAULT_STATUSES
@@ -547,28 +553,26 @@ const ApprovalRequests: FC = () => {
   // value(s) inline (e.g. "Status: Pending review, Changes requested,
   // Approved"), falling back to "Any" when no explicit filter is set. This
   // matches the filter pattern elsewhere in the Figma (Metrics landing etc.).
-  const typeHeading = useMemo(() => {
+  const typeSummary = useMemo(() => {
     const f = syntaxFilters.find((s) => s.field === "type");
-    if (!f || f.values.length === 0) return "Type: Any";
-    return `Type: ${f.values.map(getEntityTypeLabel).join(", ")}`;
+    if (!f || f.values.length === 0) return "Any";
+    return f.values.map(getEntityTypeLabel).join(", ");
   }, [syntaxFilters]);
 
-  const authorHeading = useMemo(() => {
+  const authorSummary = useMemo(() => {
     const f = syntaxFilters.find((s) => s.field === "author");
-    if (!f || f.values.length === 0) return "Requested by: Any";
-    return `Requested by: ${f.values
+    if (!f || f.values.length === 0) return "Any";
+    return f.values
       .map((v) => getUserDisplay(v, false) || authors.get(v) || v)
-      .join(", ")}`;
+      .join(", ");
   }, [syntaxFilters, getUserDisplay, authors]);
 
-  const statusHeading = useMemo(() => {
+  const statusSummary = useMemo(() => {
     const values: string[] = hasExplicitStatusFilter
       ? (syntaxFilters.find((s) => s.field === "status")?.values ?? [])
       : [...DEFAULT_STATUSES];
-    if (values.length === 0) return "Status: Any";
-    return `Status: ${values
-      .map((v) => STATUS_LABEL[v as RevisionStatus] ?? v)
-      .join(", ")}`;
+    if (values.length === 0) return "Any";
+    return values.map((v) => STATUS_LABEL[v as RevisionStatus] ?? v).join(", ");
   }, [syntaxFilters, hasExplicitStatusFilter]);
 
   if (!hasFeature) {
@@ -605,7 +609,7 @@ const ApprovalRequests: FC = () => {
           in place (no content remount flash). */}
       <Box mb="4">
         <Tabs value={scope} onValueChange={(v) => setScope(v as ScopeValue)}>
-          <TabsList>
+          <TabsList narrowSize="sm">
             <TabsTrigger value="needs-my-review">Needs a review</TabsTrigger>
             <TabsTrigger value="my-requests">My requests</TabsTrigger>
             <TabsTrigger value="all">All</TabsTrigger>
@@ -614,8 +618,10 @@ const ApprovalRequests: FC = () => {
       </Box>
 
       {/* Filters */}
-      <Flex gap="4" align="start" justify="between" mb="4" wrap="wrap">
-        <Box flexBasis="300px" flexShrink="0">
+      <SearchFilterRow
+        mb="4"
+        searchMaxWidth="300px"
+        search={
           <TextField.Root
             placeholder="Search..."
             type="search"
@@ -626,45 +632,50 @@ const ApprovalRequests: FC = () => {
               <FaSearch />
             </TextField.Slot>
           </TextField.Root>
-        </Box>
-        <Flex gap="5" align="center">
-          <FilterDropdown
-            filter="type"
-            heading={typeHeading}
-            syntaxFilters={syntaxFilters}
-            open={dropdownFilterOpen}
-            setOpen={setDropdownFilterOpen}
-            items={entityTypes.map((t) => ({
-              name: getEntityTypeLabel(t),
-              id: t,
-              searchValue: t,
-            }))}
-            updateQuery={updateQuery}
-          />
-          <FilterDropdown
-            filter="author"
-            heading={authorHeading}
-            syntaxFilters={syntaxFilters}
-            open={dropdownFilterOpen}
-            setOpen={setDropdownFilterOpen}
-            items={Array.from(authors, ([id, label]) => ({
-              name: getUserDisplay(id, false) || label,
-              id,
-              searchValue: getUserDisplay(id, false) || label,
-            }))}
-            updateQuery={updateQuery}
-          />
-          <FilterDropdown
-            filter="status"
-            heading={statusHeading}
-            syntaxFilters={statusDropdownSyntaxFilters}
-            open={dropdownFilterOpen}
-            setOpen={setDropdownFilterOpen}
-            items={statusFilterItems}
-            updateQuery={updateStatusQuery}
-          />
-        </Flex>
-      </Flex>
+        }
+        filters={
+          <CollapsibleFilters {...collapsible}>
+            <FilterDropdown
+              filter="type"
+              heading="Entity type"
+              summary={typeSummary}
+              syntaxFilters={syntaxFilters}
+              open={dropdownFilterOpen}
+              setOpen={setDropdownFilterOpen}
+              items={entityTypes.map((t) => ({
+                name: getEntityTypeLabel(t),
+                id: t,
+                searchValue: t,
+              }))}
+              updateQuery={updateQuery}
+            />
+            <FilterDropdown
+              filter="author"
+              heading="Requested by"
+              summary={authorSummary}
+              syntaxFilters={syntaxFilters}
+              open={dropdownFilterOpen}
+              setOpen={setDropdownFilterOpen}
+              items={Array.from(authors, ([id, label]) => ({
+                name: getUserDisplay(id, false) || label,
+                id,
+                searchValue: getUserDisplay(id, false) || label,
+              }))}
+              updateQuery={updateQuery}
+            />
+            <FilterDropdown
+              filter="status"
+              heading="Status"
+              summary={statusSummary}
+              syntaxFilters={statusDropdownSyntaxFilters}
+              open={dropdownFilterOpen}
+              setOpen={setDropdownFilterOpen}
+              items={statusFilterItems}
+              updateQuery={updateStatusQuery}
+            />
+          </CollapsibleFilters>
+        }
+      />
 
       {/* Table */}
       {effectiveItems.length === 0 ? (
@@ -691,68 +702,70 @@ const ApprovalRequests: FC = () => {
         </Callout>
       ) : (
         <>
-          <table className="table gbtable table-valign-top">
-            <thead>
-              <tr>
-                <SortableTH field="entityName">Name</SortableTH>
-                <SortableTH field="version">Revision</SortableTH>
-                <SortableTH field="entityType">Entity type</SortableTH>
-                <SortableTH field="authorDisplay">Requested by</SortableTH>
-                <SortableTH field="dateCreated">Date Requested</SortableTH>
-                <SortableTH field="_sortKey">Status</SortableTH>
-              </tr>
-            </thead>
-            <tbody>
-              {paginatedItems.map((row) => (
-                <tr
-                  key={row.id}
-                  className="hover-highlight"
-                  onClick={() => router.push(row.url)}
-                  style={{ cursor: "pointer" }}
-                >
-                  <td>
-                    <Link
-                      href={row.url}
-                      onClick={(e) => e.stopPropagation()}
-                      className="link-purple"
-                    >
-                      {row.entityName}
-                    </Link>
-                  </td>
-                  <td>
-                    <Link
-                      href={row.url}
-                      onClick={(e) => e.stopPropagation()}
-                      className="link-purple"
-                    >
-                      {row.title || `Revision ${row.version}`}
-                    </Link>
-                  </td>
-                  <td>{getEntityTypeLabel(row.entityType)}</td>
-                  <td>
-                    {row.authorId ? (
-                      <EventUser
-                        user={row.author}
-                        display="avatar-name"
-                        size="sm"
-                      />
-                    ) : (
-                      row.authorDisplay || "--"
-                    )}
-                  </td>
-                  <td>{datetime(new Date(row.dateCreated))}</td>
-                  <td>{renderApprovalStatus(row.status)}</td>
-                </tr>
-              ))}
-              {paginatedItems.length === 0 && (
+          <Box overflowX={{ initial: "auto", sm: "visible" }}>
+            <table className="table gbtable table-valign-top">
+              <thead>
                 <tr>
-                  <td colSpan={6} align="center">
-                    No matching approval requests
-                  </td>
+                  <SortableTH field="entityName">Name</SortableTH>
+                  <SortableTH field="version">Revision</SortableTH>
+                  <SortableTH field="entityType">Entity type</SortableTH>
+                  <SortableTH field="authorDisplay">Requested by</SortableTH>
+                  <SortableTH field="dateCreated">Date Requested</SortableTH>
+                  <SortableTH field="_sortKey">Status</SortableTH>
                 </tr>
-              )}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {paginatedItems.map((row) => (
+                  <tr
+                    key={row.id}
+                    className="hover-highlight"
+                    onClick={() => router.push(row.url)}
+                    style={{ cursor: "pointer" }}
+                  >
+                    <td>
+                      <Link
+                        href={row.url}
+                        onClick={(e) => e.stopPropagation()}
+                        className="link-purple"
+                      >
+                        {row.entityName}
+                      </Link>
+                    </td>
+                    <td>
+                      <Link
+                        href={row.url}
+                        onClick={(e) => e.stopPropagation()}
+                        className="link-purple"
+                      >
+                        {row.title || `Revision ${row.version}`}
+                      </Link>
+                    </td>
+                    <td>{getEntityTypeLabel(row.entityType)}</td>
+                    <td>
+                      {row.authorId ? (
+                        <EventUser
+                          user={row.author}
+                          display="avatar-name"
+                          size="sm"
+                        />
+                      ) : (
+                        row.authorDisplay || "--"
+                      )}
+                    </td>
+                    <td>{datetime(new Date(row.dateCreated))}</td>
+                    <td>{renderApprovalStatus(row.status)}</td>
+                  </tr>
+                ))}
+                {paginatedItems.length === 0 && (
+                  <tr>
+                    <td colSpan={6} align="center">
+                      No matching approval requests
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </Box>
 
           {effectiveItems.length > ITEMS_PER_PAGE && (
             <Pagination

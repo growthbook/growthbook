@@ -240,7 +240,7 @@ export default function ConstantsPage(): React.ReactElement {
               );
             }}
           >
-            <TabsList>
+            <TabsList narrowSize="sm">
               <TabsTrigger value="all">
                 All Constants
                 <span className="ml-2 round-text-background text-main">

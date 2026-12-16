@@ -266,7 +266,7 @@ export default function ConfigsPage(): React.ReactElement {
               );
             }}
           >
-            <TabsList>
+            <TabsList narrowSize="sm">
               <TabsTrigger value="all">
                 All Configs
                 <span className="ml-2 round-text-background text-main">

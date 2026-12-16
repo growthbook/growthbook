@@ -20,6 +20,7 @@ import {
   revisionStatusLabel,
 } from "@/components/Reviews/RevisionStatusBadge";
 import CollapsibleFilters from "@/components/Search/CollapsibleFilters";
+import SearchFilterRow from "@/components/Search/SearchFilterRow";
 import {
   FilterDropdown,
   useSearchFiltersBase,
@@ -274,17 +275,9 @@ export default function NotificationInbox() {
   const empty = rows.length === 0;
   return (
     <Flex direction="column" gap="4">
-      <Flex
-        gap={{ initial: "3", sm: "4" }}
-        align="center"
-        justify="between"
-        wrap={{ initial: "nowrap", sm: "wrap" }}
-      >
-        <Box
-          flexBasis={{ initial: "0", sm: "280px" }}
-          flexGrow="1"
-          maxWidth={{ sm: "360px" }}
-        >
+      <SearchFilterRow
+        searchMaxWidth="360px"
+        search={
           <TextField
             type="search"
             placeholder="Search..."
@@ -293,46 +286,48 @@ export default function NotificationInbox() {
             value={state.search}
             onChange={(e) => update({ search: e.target.value })}
           />
-        </Box>
-        <CollapsibleFilters
-          activeCount={
-            syntaxFilters.reduce((n, f) => n + f.values.length, 0) +
-            (state.view === "all" ? 1 : 0)
-          }
-          onClear={() => update({ search: searchTerm, view: "relevant" })}
-        >
-          {facet(
-            "activity",
-            "Activity",
-            NOTIFICATION_GROUPS.map((g) => ({
-              id: g.id,
-              name: g.shortName ?? g.name,
-            })),
-          )}
-          {facet(
-            "entity",
-            "Entity type",
-            notificationEntityTypes.map((id) => ({ id, name: entityNoun(id) })),
-          )}
-          {myTeams.length > 0 &&
-            facet("to", "Sent to", [
-              { id: "me", name: "Me" },
-              ...myTeams.map((t) => ({ id: t.name, name: t.name })),
-            ])}
-          <ChoiceMenu
-            label="Show"
-            options={VIEW_OPTIONS}
-            value={state.view}
-            setValue={(view) => update({ view })}
-          />
-          <ChoiceMenu
-            label="Sort by"
-            options={SORT_OPTIONS}
-            value={state.sort}
-            setValue={(sort) => update({ sort })}
-          />
-        </CollapsibleFilters>
-      </Flex>
+        }
+        filters={
+          <CollapsibleFilters
+            active={syntaxFilters.length > 0 || state.view === "all"}
+            onClear={() => update({ search: searchTerm, view: "relevant" })}
+          >
+            {facet(
+              "activity",
+              "Activity",
+              NOTIFICATION_GROUPS.map((g) => ({
+                id: g.id,
+                name: g.shortName ?? g.name,
+              })),
+            )}
+            {facet(
+              "entity",
+              "Entity type",
+              notificationEntityTypes.map((id) => ({
+                id,
+                name: entityNoun(id),
+              })),
+            )}
+            {myTeams.length > 0 &&
+              facet("to", "Sent to", [
+                { id: "me", name: "Me" },
+                ...myTeams.map((t) => ({ id: t.name, name: t.name })),
+              ])}
+            <ChoiceMenu
+              label="Show"
+              options={VIEW_OPTIONS}
+              value={state.view}
+              setValue={(view) => update({ view })}
+            />
+            <ChoiceMenu
+              label="Sort by"
+              options={SORT_OPTIONS}
+              value={state.sort}
+              setValue={(sort) => update({ sort })}
+            />
+          </CollapsibleFilters>
+        }
+      />
 
       {work.length > 0 && (
         <NotificationSection

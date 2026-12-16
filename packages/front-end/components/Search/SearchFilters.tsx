@@ -2,6 +2,7 @@ import {
   ChangeEvent,
   FC,
   Fragment,
+  ReactNode,
   useCallback,
   useContext,
   useEffect,
@@ -9,18 +10,21 @@ import {
   useRef,
   useState,
 } from "react";
-import { Box, Flex, Grid, IconButton } from "@radix-ui/themes";
+import { Box, Flex, IconButton } from "@radix-ui/themes";
 import { FaAngleDown, FaAngleUp, FaCheck } from "react-icons/fa";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import {
   DropdownMenu,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
 } from "@/ui/DropdownMenu";
 import { SearchTermFilterOperator, SyntaxFilter } from "@/services/search";
 import Field from "@/components/Forms/Field";
 import OverflowText from "@/components/Experiment/TabbedPage/OverflowText";
 import Checkbox from "@/ui/Checkbox";
+import Link from "@/ui/Link";
+import Text from "@/ui/Text";
 import { FiltersLaidOut, LaidOutFilter } from "./filtersLaidOut";
 
 const USE_SEARCH_BOX = true;
@@ -65,11 +69,15 @@ function filterTokenRegex(filter: SyntaxFilter): RegExp {
 export interface SearchFiltersItem {
   id: string;
   name: string | JSX.Element;
+  // The name in words, when it's an element and the search value won't do.
+  text?: string;
   searchValue: string;
   operator?: SearchTermFilterOperator;
   negated?: boolean;
   filter?: string;
   hr?: boolean;
+  // Grouped under this name, with the items beside it that share it.
+  section?: string;
   disabled?: boolean;
 }
 
@@ -127,35 +135,73 @@ export const FilterItem: FC<{
   );
 };
 
+// More options than this get a search box, and in a phone's sheet only the
+// first few show until asked for.
+const LONG_LIST = 10;
+
+// Names the options after it, inside a filter menu.
+export function FilterSection({
+  label,
+  first = false,
+}: {
+  label: string;
+  first?: boolean;
+}) {
+  if (useContext(FiltersLaidOut)) {
+    return (
+      <Text color="text-mid" weight="medium">
+        {label}
+      </Text>
+    );
+  }
+  return (
+    <>
+      {first ? null : <DropdownMenuSeparator />}
+      <DropdownMenuLabel>{label}</DropdownMenuLabel>
+    </>
+  );
+}
+
 export const FilterDropdown: FC<{
   filter: string;
-  items: SearchFiltersItem[];
+  items?: SearchFiltersItem[];
   syntaxFilters: SyntaxFilter[];
   open: string;
   setOpen: (value: string) => void;
   updateQuery: (filter: SyntaxFilter) => void;
   operator?: string;
   heading?: string;
+  // What's chosen, after the heading on the menu's button.
+  summary?: string;
+  // The menu's first line; null for none.
+  menuLabel?: string | null;
   menuPlacement?: "start" | "center" | "end";
+  // Rows of the menu's own, after its items, and what's chosen in them.
+  children?: ReactNode;
+  chosen?: string[];
 }> = ({
   filter,
-  items,
+  items = [],
   open,
   setOpen,
   updateQuery,
   syntaxFilters,
   operator = "",
   heading,
+  summary,
+  menuLabel,
   menuPlacement = "start",
+  children,
+  chosen = [],
 }) => {
   const laidOut = useContext(FiltersLaidOut);
   const [filterSearch, setFilterSearch] = useState<string>("");
+  const [showAll, setShowAll] = useState(false);
   const filterLabel =
     heading ?? filter.charAt(0).toUpperCase() + filter.slice(1);
-  const showSearchFilter = useMemo(
-    () => USE_SEARCH_BOX && items.length > 10,
-    [items],
-  );
+  // A list in sections is a fixed set, not one that grows with use.
+  const showSearchFilter =
+    USE_SEARCH_BOX && items.length > LONG_LIST && !items.some((i) => i.section);
   const filteredItems = useMemo(() => {
     if (!filterSearch) return items;
     const query = filterSearch.toLowerCase();
@@ -167,6 +213,7 @@ export const FilterDropdown: FC<{
 
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
+    if (laidOut) return;
     if (open !== filter) {
       setFilterSearch("");
       return;
@@ -178,7 +225,7 @@ export const FilterDropdown: FC<{
       inputRef.current?.focus();
     }, 0);
     return () => clearTimeout(focusTimer);
-  }, [filter, open, showSearchFilter]);
+  }, [filter, laidOut, open, showSearchFilter]);
 
   const searchField = showSearchFilter && (
     <Field
@@ -202,6 +249,7 @@ export const FilterDropdown: FC<{
       field: i.filter ?? filter,
       value: i.searchValue,
       operator: i.operator ?? operator,
+      negated: i.negated,
     });
   const toggle = (i: SearchFiltersItem) =>
     updateQuery({
@@ -210,31 +258,56 @@ export const FilterDropdown: FC<{
       operator: i.operator ?? "",
       negated: i.negated ?? false,
     });
+  const startsSection = (list: SearchFiltersItem[], index: number) =>
+    list[index].section !== undefined &&
+    list[index].section !== list[index - 1]?.section;
 
   if (laidOut) {
+    // Nothing to pick from, as a menu would only show when opened.
+    if (!items.length && !children) return null;
+    const previewing = showSearchFilter && !showAll && !filterSearch;
+    const shown = previewing
+      ? items.filter((i, index) => index < LONG_LIST || isChosen(i))
+      : filteredItems;
+    const names = items
+      .filter(isChosen)
+      .map((i) =>
+        typeof i.name === "string" ? i.name : (i.text ?? i.searchValue),
+      );
     return (
-      <LaidOutFilter label={filterLabel} wide>
+      <LaidOutFilter
+        label={filterLabel}
+        chosen={[...names, ...chosen].join(", ")}
+      >
         {searchField}
-        <Grid columns="2" gapX="4" gapY="3">
-          {filteredItems.map((i) => (
+        {shown.map((i, index) => (
+          <Fragment key={i.id}>
+            {startsSection(shown, index) && (
+              <FilterSection label={i.section ?? ""} />
+            )}
             <Checkbox
-              key={i.id}
               label={typeof i.name === "string" ? i.name : <>{i.name}</>}
-              weight="medium"
+              weight="regular"
               disabled={i.disabled}
               value={isChosen(i)}
               setValue={() => toggle(i)}
             />
-          ))}
-        </Grid>
+          </Fragment>
+        ))}
+        {previewing && shown.length < items.length && (
+          <Link onClick={() => setShowAll(true)}>Show all {items.length}</Link>
+        )}
+        {children}
       </LaidOutFilter>
     );
   }
 
+  const firstLine =
+    menuLabel === undefined ? `Filter by ${filterLabel}` : menuLabel;
   return (
     <DropdownMenu
       trigger={FilterHeading({
-        heading: filterLabel,
+        heading: summary ? `${filterLabel}: ${summary}` : filterLabel,
         open: open === filter,
       })}
       variant="soft"
@@ -244,17 +317,19 @@ export const FilterDropdown: FC<{
         setOpen(o ? filter : "");
       }}
     >
-      <DropdownMenuLabel>Filter by {filterLabel}</DropdownMenuLabel>
-      {showSearchFilter && (
+      {firstLine && <DropdownMenuLabel>{firstLine}</DropdownMenuLabel>}
+      {searchField && (
         <Box px="2" pb="1" style={{ maxWidth: "250px" }}>
           {searchField}
         </Box>
       )}
-      {filteredItems.map((i) => (
+      {filteredItems.map((i, index) => (
         <Fragment key={i.id}>
           {i.hr && <Box my="2" style={{ borderBottom: "1px solid #ccc" }} />}
+          {startsSection(filteredItems, index) && (
+            <FilterSection label={i.section ?? ""} first={index === 0} />
+          )}
           <DropdownMenuItem
-            key={i.id}
             disabled={i.disabled}
             style={{ maxWidth: "250px" }}
             onClick={() => toggle(i)}
@@ -263,6 +338,7 @@ export const FilterDropdown: FC<{
           </DropdownMenuItem>
         </Fragment>
       ))}
+      {children}
     </DropdownMenu>
   );
 };
@@ -402,6 +478,20 @@ export const useSearchFiltersBase = ({
   return {
     dropdownFilterOpen,
     setDropdownFilterOpen,
+    // For CollapsibleFilters.
+    collapsible: {
+      active: syntaxFilters.length > 0,
+      onClear: () =>
+        setSearchValue(
+          syntaxFilters
+            .reduce(
+              (value, f) => value.replace(filterTokenRegex(f), ""),
+              searchInputProps.value,
+            )
+            .replace(/\s+/g, " ")
+            .trim(),
+        ),
+    },
     project,
     projects,
     updateQuery,

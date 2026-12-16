@@ -208,7 +208,7 @@ const InterleavingsPage = (): React.ReactElement => {
               }}
             >
               <Box mb="3">
-                <TabsList>
+                <TabsList narrowSize="sm">
                   <TabsTrigger value="all">All Interleaving</TabsTrigger>
                   {STATUS_TABS.map((tabValue) => {
                     if (tabValue === "archived" && !tabCounts.archived) {

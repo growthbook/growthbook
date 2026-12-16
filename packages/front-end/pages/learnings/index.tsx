@@ -9,11 +9,9 @@ import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import { useDefinitions } from "@/services/DefinitionsContext";
-import Field from "@/components/Forms/Field";
 import { useExperiments } from "@/hooks/useExperiments";
 import CompletedExperimentList from "@/components/Experiment/CompletedExperimentList";
-import ExperimentSearchFilters from "@/components/Search/ExperimentSearchFilters";
-import DatePicker from "@/components/DatePicker";
+import ExperimentRangeFilters from "@/components/Search/ExperimentRangeFilters";
 import EmptyState from "@/components/EmptyState";
 import LinkButton from "@/ui/LinkButton";
 import Button from "@/ui/Button";
@@ -146,8 +144,14 @@ const LearningsPage = (): React.ReactElement => {
     <>
       <div className="contents experiments container-fluid pagecontents">
         <div className="mb-3">
-          <Flex align="center" justify="between" gap="3" mb="4" wrap="wrap">
-            <Heading as="h1" size="2xl" weight="medium" mb="0">
+          <Flex
+            align="center"
+            justify="between"
+            gap="3"
+            mb={{ initial: "2", sm: "4" }}
+            wrap="wrap"
+          >
+            <Heading as="h1" size="2xl" narrowSize="lg" weight="medium" mb="0">
               Experiment Learnings
             </Heading>
             {allStoppedExperiments.length > 0 && (
@@ -189,7 +193,7 @@ const LearningsPage = (): React.ReactElement => {
             />
           ) : (
             <Tabs defaultValue="results" persistInURL={true}>
-              <TabsList>
+              <TabsList narrowSize="sm">
                 <TabsTrigger value="results">Experiment Library</TabsTrigger>
                 <TabsTrigger value="saved">
                   Learnings
@@ -199,69 +203,28 @@ const LearningsPage = (): React.ReactElement => {
 
               <Box pt="4">
                 <TabsContent value="results">
-                  <Box mb="5">
-                    <Flex align="center" gap="2" mb="3" justify="between">
-                      <Box flexBasis="60%" flexShrink="1" flexGrow="0">
-                        <Field
-                          placeholder="Search..."
-                          type="search"
-                          {...searchInputProps}
-                        />
-                      </Box>
-                      <Box>
-                        <Flex
-                          align="center"
-                          gap="4"
-                          justify="end"
-                          flexBasis="100%"
-                          style={{ fontSize: "0.8rem" }}
-                        >
-                          <Flex align="center">
-                            <Text as="label" mr="2" mb="0">
-                              From
-                            </Text>
-                            <DatePicker
-                              date={startDate}
-                              setDate={(sd) => {
-                                if (sd) {
-                                  setStartDate(sd);
-                                  updateURL({ startDate: sd, endDate });
-                                }
-                              }}
-                              scheduleEndDate={endDate}
-                              precision="date"
-                              containerClassName=""
-                            />
-                          </Flex>
-                          <Flex align="center">
-                            <Text as="label" mr="2" mb="0">
-                              To
-                            </Text>
-                            <DatePicker
-                              date={endDate}
-                              setDate={(ed) => {
-                                if (ed) {
-                                  setEndDate(ed);
-                                  updateURL({ startDate, endDate: ed });
-                                }
-                              }}
-                              scheduleStartDate={startDate}
-                              precision="date"
-                              containerClassName=""
-                            />
-                          </Flex>
-                        </Flex>
-                      </Box>
-                    </Flex>
-                    <Box p="2">
-                      <ExperimentSearchFilters
-                        experiments={allExperiments}
-                        syntaxFilters={syntaxFilters}
-                        searchInputProps={searchInputProps}
-                        setSearchValue={setSearchValue}
-                        allowDrafts={false}
-                      />
-                    </Box>
+                  <Box mb={{ initial: "4", sm: "5" }}>
+                    <ExperimentRangeFilters
+                      experiments={allExperiments}
+                      syntaxFilters={syntaxFilters}
+                      searchInputProps={searchInputProps}
+                      setSearchValue={setSearchValue}
+                      allowDrafts={false}
+                      range={{
+                        startDate,
+                        endDate,
+                        setStartDate: (sd) => {
+                          if (!sd) return;
+                          setStartDate(sd);
+                          updateURL({ startDate: sd, endDate });
+                        },
+                        setEndDate: (ed) => {
+                          if (!ed) return;
+                          setEndDate(ed);
+                          updateURL({ startDate, endDate: ed });
+                        },
+                      }}
+                    />
                   </Box>
                   <Box mb="4">
                     <Callout status="info" icon={<PiSparkleFill />}>

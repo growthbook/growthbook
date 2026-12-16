@@ -761,7 +761,7 @@ export default function FeaturesPage() {
       ) : (
         <Tabs defaultValue="all-features" persistInURL={true}>
           <Box mb="3">
-            <TabsList>
+            <TabsList narrowSize="sm">
               <TabsTrigger value="all-features">All Features</TabsTrigger>
               <TabsTrigger value="drafts">Drafts</TabsTrigger>
             </TabsList>

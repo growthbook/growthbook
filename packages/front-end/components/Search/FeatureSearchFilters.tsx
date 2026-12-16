@@ -1,4 +1,14 @@
-import { FC, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ComponentProps,
+  FC,
+  ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Box, Flex, IconButton, TextField } from "@radix-ui/themes";
 import { PiX } from "react-icons/pi";
 import Text from "@/ui/Text";
@@ -13,17 +23,15 @@ import { ExperimentDot } from "@/components/Experiment/TabbedPage/ExperimentStat
 import { useEnvironments, useAttributeSchema } from "@/services/features";
 import Tag from "@/components/Tags/Tag";
 import Button from "@/ui/Button";
-import {
-  DropdownMenu,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-} from "@/ui/DropdownMenu";
+import Checkbox from "@/ui/Checkbox";
+import { DropdownMenuItem } from "@/ui/DropdownMenu";
+import CollapsibleFilters from "@/components/Search/CollapsibleFilters";
+import { FiltersLaidOut } from "@/components/Search/filtersLaidOut";
 import {
   BaseSearchFiltersProps,
-  FilterHeading,
   FilterItem,
   FilterDropdown,
+  FilterSection,
   SearchFiltersItem,
   useSearchFiltersBase,
 } from "@/components/Search/SearchFilters";
@@ -115,6 +123,55 @@ function toggleEnvValue(
   return updated.join(" ");
 }
 
+function HealthLabel({
+  color,
+  children,
+}: {
+  color: ComponentProps<typeof ExperimentDot>["color"];
+  children: ReactNode;
+}) {
+  return (
+    <Flex gap="1" align="center">
+      <ExperimentDot color={color} />
+      {children}
+    </Flex>
+  );
+}
+
+function EnvironmentRow({ children }: { children: ReactNode }) {
+  const laidOut = useContext(FiltersLaidOut);
+  return (
+    <Box px={laidOut ? "0" : "2"} py={laidOut ? "0" : "1"} minWidth="220px">
+      {children}
+    </Box>
+  );
+}
+
+// What to look for goes under the checkbox that asks for it.
+function LaidOutContainsRow({
+  label,
+  active,
+  toggle,
+  children,
+}: {
+  label: string;
+  active: boolean;
+  toggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Flex direction="column" gap="2">
+      <Checkbox
+        label={label}
+        weight="regular"
+        value={active}
+        setValue={toggle}
+      />
+      {active && children}
+    </Flex>
+  );
+}
+
 const ContainsTextRow: FC<{
   label: string;
   hasPrefix: string;
@@ -130,6 +187,7 @@ const ContainsTextRow: FC<{
   searchValue,
   setSearchValue,
 }) => {
+  const laidOut = useContext(FiltersLaidOut);
   const inputRef = useRef<HTMLInputElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
   const currentValue = getCompoundHasValue(syntaxFilters, hasPrefix);
@@ -155,6 +213,41 @@ const ContainsTextRow: FC<{
     [searchValue, hasPrefix, setSearchValue],
   );
 
+  const toggle = () =>
+    setCompoundHasToken(
+      searchValue,
+      hasPrefix,
+      active ? undefined : "",
+      setSearchValue,
+    );
+  const field = (
+    <TextField.Root
+      ref={inputRef}
+      size={laidOut ? "2" : "1"}
+      variant="surface"
+      placeholder={placeholder}
+      aria-label={label}
+      value={localValue}
+      onChange={(e) => {
+        setLocalValue(e.target.value);
+      }}
+      onBlur={() => commit(localValue)}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Enter") commit(localValue);
+      }}
+      style={{ minWidth: 0 }}
+    />
+  );
+
+  if (laidOut) {
+    return (
+      <LaidOutContainsRow label={label} active={active} toggle={toggle}>
+        {field}
+      </LaidOutContainsRow>
+    );
+  }
+
   if (active) {
     return (
       <Flex
@@ -168,35 +261,10 @@ const ContainsTextRow: FC<{
         }
         onMouseLeave={() => rowRef.current?.removeAttribute("data-highlighted")}
       >
-        <Box
-          style={{ cursor: "pointer" }}
-          onClick={() =>
-            setCompoundHasToken(
-              searchValue,
-              hasPrefix,
-              undefined,
-              setSearchValue,
-            )
-          }
-        >
+        <Box style={{ cursor: "pointer" }} onClick={toggle}>
           <FilterItem item={label} exists={true} />
         </Box>
-        <TextField.Root
-          ref={inputRef}
-          size="1"
-          variant="surface"
-          placeholder={placeholder}
-          value={localValue}
-          onChange={(e) => {
-            setLocalValue(e.target.value);
-          }}
-          onBlur={() => commit(localValue)}
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === "Enter") commit(localValue);
-          }}
-          style={{ minWidth: 0 }}
-        />
+        {field}
       </Flex>
     );
   }
@@ -205,7 +273,7 @@ const ContainsTextRow: FC<{
     <DropdownMenuItem
       onClick={(e) => {
         e.preventDefault();
-        setCompoundHasToken(searchValue, hasPrefix, "", setSearchValue);
+        toggle();
       }}
     >
       <FilterItem item={label} exists={false} />
@@ -230,6 +298,7 @@ const ContainsSelectRow: FC<{
   searchValue,
   setSearchValue,
 }) => {
+  const laidOut = useContext(FiltersLaidOut);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const currentValue = getCompoundHasValue(syntaxFilters, hasPrefix);
   const active = currentValue !== undefined;
@@ -243,20 +312,47 @@ const ContainsSelectRow: FC<{
     }
   }, [active]);
 
+  const toggle = () =>
+    setCompoundHasToken(
+      searchValue,
+      hasPrefix,
+      active ? undefined : "",
+      setSearchValue,
+    );
+  const select = (
+    <Select
+      size={laidOut ? "md" : "sm"}
+      variant="surface"
+      placeholder={placeholder}
+      value={currentValue ?? ""}
+      setValue={(v) =>
+        setCompoundHasToken(searchValue, hasPrefix, v, setSearchValue)
+      }
+      ref={wrapperRef}
+      style={laidOut ? undefined : { minWidth: 100, maxWidth: 160 }}
+      triggerClassName="overflow-hidden text-ellipsis"
+    >
+      {options.map((o) => (
+        <SelectItem key={o.value} value={o.value}>
+          {o.label}
+        </SelectItem>
+      ))}
+    </Select>
+  );
+
+  if (laidOut) {
+    return (
+      <LaidOutContainsRow label={label} active={active} toggle={toggle}>
+        {select}
+      </LaidOutContainsRow>
+    );
+  }
+
   return (
     <DropdownMenuItem
       onClick={(e) => {
         e.preventDefault();
-        if (active) {
-          setCompoundHasToken(
-            searchValue,
-            hasPrefix,
-            undefined,
-            setSearchValue,
-          );
-        } else {
-          setCompoundHasToken(searchValue, hasPrefix, "", setSearchValue);
-        }
+        toggle();
       }}
     >
       {active ? (
@@ -267,26 +363,7 @@ const ContainsSelectRow: FC<{
           style={{ width: "100%" }}
         >
           <FilterItem item={label} exists={true} />
-          <Box onClick={(e) => e.stopPropagation()}>
-            <Select
-              size="sm"
-              variant="surface"
-              placeholder={placeholder}
-              value={currentValue ?? ""}
-              setValue={(v) =>
-                setCompoundHasToken(searchValue, hasPrefix, v, setSearchValue)
-              }
-              ref={wrapperRef}
-              style={{ minWidth: 100, maxWidth: 160 }}
-              triggerClassName="overflow-hidden text-ellipsis"
-            >
-              {options.map((o) => (
-                <SelectItem key={o.value} value={o.value}>
-                  {o.label}
-                </SelectItem>
-              ))}
-            </Select>
-          </Box>
+          <Box onClick={(e) => e.stopPropagation()}>{select}</Box>
         </Flex>
       ) : (
         <FilterItem item={label} exists={false} />
@@ -318,6 +395,7 @@ const FeatureSearchFilters: FC<
     project,
     projects,
     updateQuery,
+    collapsible,
     doesFilterExist,
   } = useSearchFiltersBase({
     searchInputProps,
@@ -443,7 +521,7 @@ const FeatureSearchFilters: FC<
   );
 
   return (
-    <Flex gapX="5" gapY="2" align="center" wrap="wrap">
+    <CollapsibleFilters {...collapsible}>
       {!project && (
         <FilterDropdown
           filter="project"
@@ -492,22 +570,26 @@ const FeatureSearchFilters: FC<
       />
 
       {/* Environment filter: per-env row with on/off toggles */}
-      <DropdownMenu
-        trigger={FilterHeading({
-          heading: "Environment",
-          open: dropdownFilterOpen === "on",
-        })}
-        variant="soft"
-        open={dropdownFilterOpen === "on"}
+      <FilterDropdown
+        filter="on"
+        heading="Environment"
+        menuLabel="Filter by environment"
+        chosen={syntaxFilters.flatMap((f) =>
+          f.field === "on" || f.field === "off"
+            ? f.values.map((v) => `${v} ${f.field}`)
+            : [],
+        )}
+        syntaxFilters={syntaxFilters}
+        open={dropdownFilterOpen}
+        setOpen={setDropdownFilterOpen}
+        updateQuery={updateQuery}
         menuPlacement="end"
-        onOpenChange={(o) => setDropdownFilterOpen(o ? "on" : "")}
       >
-        <DropdownMenuLabel>Filter by environment</DropdownMenuLabel>
         {environments.map((e) => {
           const isOn = doesFilterExist("on", e.id, "");
           const isOff = doesFilterExist("off", e.id, "");
           return (
-            <div key={e.id} style={{ minWidth: "220px", padding: "4px 8px" }}>
+            <EnvironmentRow key={e.id}>
               <Flex align="center" gap="2">
                 <Box style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>
                   <Text truncate>{e.id}</Text>
@@ -555,101 +637,41 @@ const FeatureSearchFilters: FC<
                   </IconButton>
                 </Flex>
               </Flex>
-            </div>
+            </EnvironmentRow>
           );
         })}
-      </DropdownMenu>
+      </FilterDropdown>
 
       {/* Contains: rule content searches */}
-      <DropdownMenu
-        trigger={FilterHeading({
-          heading: "Contains",
-          open: dropdownFilterOpen === "contains",
-        })}
-        open={dropdownFilterOpen === "contains"}
+      <FilterDropdown
+        filter="contains"
+        heading="Contains"
+        menuLabel="Has..."
+        chosen={[
+          ["value:", "Value"],
+          ["attribute:", "Attribute"],
+          ["saved-group:", "Saved Group"],
+          ["experiment:", "Experiment"],
+          ["bandit:", "Bandit"],
+        ].flatMap(([prefix, name]) =>
+          getCompoundHasValue(syntaxFilters, prefix) === undefined
+            ? []
+            : [name],
+        )}
+        syntaxFilters={syntaxFilters}
+        open={dropdownFilterOpen}
+        setOpen={setDropdownFilterOpen}
+        updateQuery={updateQuery}
         menuPlacement="end"
-        variant="soft"
-        onOpenChange={(o) => setDropdownFilterOpen(o ? "contains" : "")}
+        items={[
+          ["prerequisites", "Prerequisites"],
+          ["dependents", "Dependents"],
+          ["savedgroup", "Saved groups"],
+          ["experiments", "Experiments & bandits"],
+          ["ramp-schedule", "Active ramp-ups & schedules"],
+        ].map(([id, name]) => ({ id, name, filter: "has", searchValue: id }))}
       >
-        <DropdownMenuLabel>Has...</DropdownMenuLabel>
-        <DropdownMenuItem
-          onClick={() => {
-            updateQuery({
-              field: "has",
-              values: ["prerequisites"],
-              operator: "",
-              negated: false,
-            });
-          }}
-        >
-          <FilterItem
-            item="Prerequisites"
-            exists={doesFilterExist("has", "prerequisites", "")}
-          />
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={() => {
-            updateQuery({
-              field: "has",
-              values: ["dependents"],
-              operator: "",
-              negated: false,
-            });
-          }}
-        >
-          <FilterItem
-            item="Dependents"
-            exists={doesFilterExist("has", "dependents", "")}
-          />
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={() => {
-            updateQuery({
-              field: "has",
-              values: ["savedgroup"],
-              operator: "",
-              negated: false,
-            });
-          }}
-        >
-          <FilterItem
-            item="Saved groups"
-            exists={doesFilterExist("has", "savedgroup", "")}
-          />
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={() => {
-            updateQuery({
-              field: "has",
-              values: ["experiments"],
-              operator: "",
-              negated: false,
-            });
-          }}
-        >
-          <FilterItem
-            item="Experiments & bandits"
-            exists={doesFilterExist("has", "experiments", "")}
-          />
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={() => {
-            updateQuery({
-              field: "has",
-              values: ["ramp-schedule"],
-              operator: "",
-              negated: false,
-            });
-          }}
-        >
-          <FilterItem
-            item="Active ramp-ups &amp; schedules"
-            exists={doesFilterExist("has", "ramp-schedule", "")}
-          />
-        </DropdownMenuItem>
-
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel>Contains specific...</DropdownMenuLabel>
+        <FilterSection label="Contains specific..." />
 
         <ContainsTextRow
           label="Value"
@@ -701,139 +723,76 @@ const FeatureSearchFilters: FC<
           searchValue={searchInputProps.value}
           setSearchValue={setSearchValue}
         />
-      </DropdownMenu>
+      </FilterDropdown>
 
-      <DropdownMenu
-        trigger={FilterHeading({
-          heading: "Health",
-          open: dropdownFilterOpen === "health",
-        })}
-        open={dropdownFilterOpen === "health"}
+      <FilterDropdown
+        filter="health"
+        heading="Health"
+        menuLabel={null}
+        syntaxFilters={syntaxFilters}
+        open={dropdownFilterOpen}
+        setOpen={setDropdownFilterOpen}
+        updateQuery={updateQuery}
         menuPlacement="end"
-        variant="soft"
-        onOpenChange={(o) => {
-          setDropdownFilterOpen(o ? "health" : "");
-        }}
-      >
-        <DropdownMenuLabel>Severity</DropdownMenuLabel>
-        {FEATURE_HEALTH_SEVERITY_FILTER_OPTIONS.map(({ value, label }) => (
-          <DropdownMenuItem
-            key={value}
-            onClick={() => {
-              updateQuery({
-                field: "health",
-                values: [value],
-                operator: "",
-                negated: false,
-              });
-            }}
-          >
-            <FilterItem
-              item={
-                <Flex gap="1" align="center">
-                  <ExperimentDot
-                    color={FEATURE_HEALTH_SEVERITIES[value].color}
-                  />
-                  {label}
-                </Flex>
-              }
-              exists={doesFilterExist("health", value, "")}
-            />
-          </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel>Issue</DropdownMenuLabel>
-        {FEATURE_HEALTH_FILTER_OPTIONS.map(({ value, label }) => (
-          <DropdownMenuItem
-            key={value}
-            onClick={() => {
-              updateQuery({
-                field: "health",
-                values: [value],
-                operator: "",
-                negated: false,
-              });
-            }}
-          >
-            <FilterItem
-              item={
-                <Flex gap="1" align="center">
-                  <ExperimentDot color={FEATURE_HEALTH_STATES[value].color} />
-                  {label}
-                </Flex>
-              }
-              exists={doesFilterExist("health", value, "")}
-            />
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenu>
+        items={[
+          ...FEATURE_HEALTH_SEVERITY_FILTER_OPTIONS.map(({ value, label }) => ({
+            id: value,
+            section: "Severity",
+            text: label,
+            searchValue: value,
+            name: (
+              <HealthLabel color={FEATURE_HEALTH_SEVERITIES[value].color}>
+                {label}
+              </HealthLabel>
+            ),
+          })),
+          ...FEATURE_HEALTH_FILTER_OPTIONS.map(({ value, label }) => ({
+            id: value,
+            section: "Issue",
+            text: label,
+            searchValue: value,
+            name: (
+              <HealthLabel color={FEATURE_HEALTH_STATES[value].color}>
+                {label}
+              </HealthLabel>
+            ),
+          })),
+        ]}
+      />
 
-      {/* More: status/staleness filters */}
-      <DropdownMenu
-        trigger={FilterHeading({
-          heading: "More",
-          open: dropdownFilterOpen === "more",
-        })}
-        open={dropdownFilterOpen === "more"}
+      <FilterDropdown
+        filter="more"
+        heading="More"
+        menuLabel={null}
+        syntaxFilters={syntaxFilters}
+        open={dropdownFilterOpen}
+        setOpen={setDropdownFilterOpen}
+        updateQuery={updateQuery}
         menuPlacement="end"
-        variant="soft"
-        onOpenChange={(o) => {
-          setDropdownFilterOpen(o ? "more" : "");
-        }}
-      >
-        <DropdownMenuItem
-          disabled={!hasArchived}
-          onClick={() => {
-            updateQuery({
-              field: "is",
-              values: ["archived"],
-              operator: "",
-              negated: false,
-            });
-          }}
-        >
-          <FilterItem
-            item="Archived features"
-            exists={doesFilterExist("is", "archived", "")}
-          />
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={() => {
-            updateQuery({
-              field: "has",
-              values: ["draft"],
-              operator: "",
-              negated: false,
-            });
-          }}
-        >
-          <FilterItem
-            item="Has active draft"
-            exists={doesFilterExist("has", "draft", "")}
-          />
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel>Stale</DropdownMenuLabel>
-        {FEATURE_STALE_FILTER_OPTIONS.map(({ value, label }) => (
-          <DropdownMenuItem
-            key={value}
-            onClick={() => {
-              updateQuery({
-                field: "is",
-                values: [value],
-                operator: "",
-                negated: false,
-              });
-            }}
-          >
-            <FilterItem
-              item={label}
-              exists={doesFilterExist("is", value, "")}
-            />
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenu>
-    </Flex>
+        items={[
+          {
+            id: "archived",
+            name: "Archived features",
+            filter: "is",
+            searchValue: "archived",
+            disabled: !hasArchived,
+          },
+          {
+            id: "draft",
+            name: "Has active draft",
+            filter: "has",
+            searchValue: "draft",
+          },
+          ...FEATURE_STALE_FILTER_OPTIONS.map(({ value, label }) => ({
+            id: value,
+            section: "Stale",
+            name: label,
+            filter: "is",
+            searchValue: value,
+          })),
+        ]}
+      />
+    </CollapsibleFilters>
   );
 };
 

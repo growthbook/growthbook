@@ -20,6 +20,7 @@ import { useExperimentSearch } from "@/services/experiments";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/ui/Tabs";
 import ExperimentSearchFilters from "@/components/Search/ExperimentSearchFilters";
 import ExperimentsListTable from "@/components/Experiment/ExperimentsListTable";
+import SearchFilterRow from "@/components/Search/SearchFilterRow";
 import useURLHash from "@/hooks/useURLHash";
 
 const BANDIT_LIST_TABS = [
@@ -227,7 +228,7 @@ const ExperimentsPage = (): React.ReactElement => {
               }}
             >
               <Box mb="3">
-                <TabsList>
+                <TabsList narrowSize="sm">
                   <TabsTrigger value="all">All Bandits</TabsTrigger>
                   {(["running", "drafts", "stopped", "archived"] as const).map(
                     (tabValue) => {
@@ -257,23 +258,27 @@ const ExperimentsPage = (): React.ReactElement => {
                   )}
                 </TabsList>
               </Box>
-              <Flex gap="4" align="center" justify="between" mb="4" wrap="wrap">
-                <Box flexBasis="300px" flexShrink="0">
+              <SearchFilterRow
+                mb="4"
+                searchMaxWidth="300px"
+                search={
                   <Field
                     size="legacy"
                     placeholder="Search..."
                     type="search"
                     {...searchInputProps}
                   />
-                </Box>
-                <ExperimentSearchFilters
-                  searchInputProps={searchInputProps}
-                  syntaxFilters={syntaxFilters}
-                  setSearchValue={setSearchValue}
-                  experiments={allExperiments}
-                  includeTempRollouts
-                />
-              </Flex>
+                }
+                filters={
+                  <ExperimentSearchFilters
+                    searchInputProps={searchInputProps}
+                    syntaxFilters={syntaxFilters}
+                    setSearchValue={setSearchValue}
+                    experiments={allExperiments}
+                    includeTempRollouts
+                  />
+                }
+              />
 
               <TabsContent value={activeTab}>
                 <ExperimentsListTable

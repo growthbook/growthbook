@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/router";
 import { PiCaretDown } from "react-icons/pi";
-import { Box, Flex } from "@radix-ui/themes";
+import { Box } from "@radix-ui/themes";
 import { getDemoDatasourceProjectIdForOrganization } from "shared/demo-datasource";
 import Link from "@/ui/Link";
 import LoadingOverlay from "@/components/LoadingOverlay";
@@ -29,6 +29,7 @@ import { useWatching } from "@/services/WatchProvider";
 import ExperimentSearchFilters from "@/components/Search/ExperimentSearchFilters";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/Tabs";
 import ExperimentsListTable from "@/components/Experiment/ExperimentsListTable";
+import SearchFilterRow from "@/components/Search/SearchFilterRow";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import useURLHash from "@/hooks/useURLHash";
 
@@ -269,7 +270,7 @@ const ExperimentsPage = (): React.ReactElement => {
                   }}
                 >
                   <Box mb="3">
-                    <TabsList>
+                    <TabsList narrowSize="sm">
                       <TabsTrigger value="all">All Experiments</TabsTrigger>
                       {["running", "drafts", "stopped", "archived"].map(
                         (tabValue, i) => {
@@ -301,29 +302,27 @@ const ExperimentsPage = (): React.ReactElement => {
                       )}
                     </TabsList>
                   </Box>
-                  <Flex
-                    gap="4"
-                    align="center"
-                    justify="between"
+                  <SearchFilterRow
                     mb="4"
-                    wrap="wrap"
-                  >
-                    <Box flexBasis="300px" flexShrink="0">
+                    searchMaxWidth="300px"
+                    search={
                       <Field
                         size="legacy"
                         placeholder="Search..."
                         type="search"
                         {...searchInputProps}
                       />
-                    </Box>
-                    <ExperimentSearchFilters
-                      searchInputProps={searchInputProps}
-                      syntaxFilters={syntaxFilters}
-                      setSearchValue={setSearchValue}
-                      experiments={allExperiments}
-                      includeTempRollouts
-                    />
-                  </Flex>
+                    }
+                    filters={
+                      <ExperimentSearchFilters
+                        searchInputProps={searchInputProps}
+                        syntaxFilters={syntaxFilters}
+                        setSearchValue={setSearchValue}
+                        experiments={allExperiments}
+                        includeTempRollouts
+                      />
+                    }
+                  />
                   <TabsContent value="all">
                     <ExperimentsListTable
                       tab="all"

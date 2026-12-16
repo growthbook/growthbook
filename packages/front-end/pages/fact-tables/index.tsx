@@ -46,6 +46,7 @@ import { useAuth } from "@/services/auth";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import { useOrganizationMetricDefaults } from "@/hooks/useOrganizationMetricDefaults";
 import { GBInfo } from "@/components/Icons";
+import SearchFilterRow from "@/components/Search/SearchFilterRow";
 import { useUser } from "@/services/UserContext";
 import Text from "@/ui/Text";
 
@@ -444,25 +445,24 @@ export default function FactTablesPage() {
         </Box>
       ) : (
         <Box>
-          <Flex justify="between" mb="3" gap="3" align="center" wrap="wrap">
-            <Box
-              className="relative"
-              width={{ initial: "100%", sm: "40%" }}
-              style={{ minWidth: 160 }}
-            >
+          <SearchFilterRow
+            mb="3"
+            search={
               <Field
                 placeholder="Search..."
                 type="search"
                 {...searchInputProps}
               />
-            </Box>
-            <FactTableSearchFilters
-              factTables={filteredFactTables}
-              searchInputProps={searchInputProps}
-              setSearchValue={setSearchValue}
-              syntaxFilters={syntaxFilters}
-            />
-          </Flex>
+            }
+            filters={
+              <FactTableSearchFilters
+                factTables={filteredFactTables}
+                searchInputProps={searchInputProps}
+                setSearchValue={setSearchValue}
+                syntaxFilters={syntaxFilters}
+              />
+            }
+          />
           <Table variant="list" stickyHeader roundedCorners className="appbox">
             <TableHeader>
               <TableRow>

@@ -1,6 +1,7 @@
 import React from "react";
 import { isProjectListValidForProject } from "shared/util";
 import { Box } from "@radix-ui/themes";
+import ListPageTitle from "@/components/Layout/ListPageTitle";
 import MetricsList from "@/components/Metrics/MetricsList";
 import MetricGroupsList from "@/components/Metrics/MetricGroupsList";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -26,9 +27,9 @@ const MetricsPage = (): React.ReactElement => {
     <Box className="pagecontents container-fluid">
       {factMetricFlow.modal}
       <MetricTemplateRedirect />
-      <Box mb="4">
-        <h1 style={{ margin: 0 }}>Metrics</h1>
-      </Box>
+      <ListPageTitle size="xl" mb="4">
+        Metrics
+      </ListPageTitle>
       {!hasMetrics ? (
         <Box className="appbox" p="5" style={{ textAlign: "center" }}>
           <h2>Define What Success Looks Like</h2>
@@ -49,7 +50,7 @@ const MetricsPage = (): React.ReactElement => {
         </Box>
       ) : (
         <Tabs defaultValue="metrics" persistInURL={true}>
-          <TabsList>
+          <TabsList narrowSize="sm">
             <TabsTrigger value="metrics">Individual Metrics</TabsTrigger>
             <TabsTrigger value="metricgroups">
               Metric Groups{" "}

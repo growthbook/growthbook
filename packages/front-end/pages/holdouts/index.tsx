@@ -247,7 +247,7 @@ const HoldoutsPage = (): React.ReactElement => {
             }}
           >
             <Box mb="3">
-              <TabsList>
+              <TabsList narrowSize="sm">
                 <TabsTrigger value="all">All Holdouts</TabsTrigger>
                 {(["running", "draft", "stopped", "archived"] as const).map(
                   (tabValue) => {
@@ -277,7 +277,7 @@ const HoldoutsPage = (): React.ReactElement => {
                 )}
               </TabsList>
             </Box>
-            <Box mb="4" style={{ width: "40%" }}>
+            <Box mb="4" width={{ initial: "100%", sm: "40%" }}>
               <Field
                 size="legacy"
                 placeholder="Search..."

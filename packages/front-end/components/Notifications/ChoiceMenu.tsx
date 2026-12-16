@@ -33,7 +33,7 @@ export default function ChoiceMenu<T extends string>({
   const heading = options.find((o) => o.value === value)?.label ?? label;
   if (laidOut) {
     return (
-      <LaidOutFilter label={label}>
+      <LaidOutFilter label={label} chosen={heading}>
         <RadioGroup
           options={options}
           value={value}

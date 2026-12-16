@@ -38,6 +38,8 @@ import {
   draftStatusDotColor,
   revisionStatusLabel,
 } from "@/components/Reviews/RevisionStatusBadge";
+import SearchFilterRow from "@/components/Search/SearchFilterRow";
+import CollapsibleFilters from "@/components/Search/CollapsibleFilters";
 import Text from "@/ui/Text";
 
 const ITEMS_PER_PAGE = 10;
@@ -156,12 +158,16 @@ const ConfigReviews: FC = () => {
     },
   });
 
-  const { dropdownFilterOpen, setDropdownFilterOpen, updateQuery } =
-    useSearchFiltersBase({
-      searchInputProps,
-      syntaxFilters,
-      setSearchValue,
-    });
+  const {
+    dropdownFilterOpen,
+    setDropdownFilterOpen,
+    updateQuery,
+    collapsible,
+  } = useSearchFiltersBase({
+    searchInputProps,
+    syntaxFilters,
+    setSearchValue,
+  });
 
   const hasExplicitStatusFilter = useMemo(
     () => syntaxFilters.some((f) => f.field === "status"),
@@ -260,35 +266,39 @@ const ConfigReviews: FC = () => {
 
   return (
     <Box mt="4">
-      <Flex gap="4" align="center" justify="between" mb="4" wrap="wrap">
-        <Box style={{ flexBasis: 300, flexShrink: 0 }}>
+      <SearchFilterRow
+        mb="4"
+        searchMaxWidth="300px"
+        search={
           <Field placeholder="Search..." type="search" {...searchInputProps} />
-        </Box>
-        <Flex gap="5" align="center">
-          <FilterDropdown
-            filter="author"
-            heading="Author"
-            syntaxFilters={syntaxFilters}
-            open={dropdownFilterOpen}
-            setOpen={setDropdownFilterOpen}
-            items={Array.from(authors, ([id, label]) => ({
-              name: getUserDisplay(id, false) || label,
-              id,
-              searchValue: getUserDisplay(id, false) || label,
-            }))}
-            updateQuery={updateQuery}
-          />
-          <FilterDropdown
-            filter="status"
-            heading="Status"
-            syntaxFilters={statusDropdownSyntaxFilters}
-            open={dropdownFilterOpen}
-            setOpen={setDropdownFilterOpen}
-            items={statusFilterItems}
-            updateQuery={updateStatusQuery}
-          />
-        </Flex>
-      </Flex>
+        }
+        filters={
+          <CollapsibleFilters {...collapsible}>
+            <FilterDropdown
+              filter="author"
+              heading="Author"
+              syntaxFilters={syntaxFilters}
+              open={dropdownFilterOpen}
+              setOpen={setDropdownFilterOpen}
+              items={Array.from(authors, ([id, label]) => ({
+                name: getUserDisplay(id, false) || label,
+                id,
+                searchValue: getUserDisplay(id, false) || label,
+              }))}
+              updateQuery={updateQuery}
+            />
+            <FilterDropdown
+              filter="status"
+              heading="Status"
+              syntaxFilters={statusDropdownSyntaxFilters}
+              open={dropdownFilterOpen}
+              setOpen={setDropdownFilterOpen}
+              items={statusFilterItems}
+              updateQuery={updateStatusQuery}
+            />
+          </CollapsibleFilters>
+        }
+      />
 
       {isLoading ? (
         <LoadingOverlay />

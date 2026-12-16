@@ -31,7 +31,7 @@ export default function NotificationsPage() {
         value={tab}
         onValueChange={(value) => setTab(value as (typeof TABS)[number])}
       >
-        <TabsList>
+        <TabsList narrowSize="sm">
           <TabsTrigger value="inbox">Inbox</TabsTrigger>
           <TabsTrigger value="settings">Settings</TabsTrigger>
         </TabsList>

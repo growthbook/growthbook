@@ -31,6 +31,7 @@ import { useAddComputedFields, useSearch } from "@/services/search";
 import { usePopulations, useRefreshPopulations } from "@/hooks/usePopulations";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import PopulationMoreMenu from "@/components/Populations/PopulationMoreMenu";
+import SearchFilterRow from "@/components/Search/SearchFilterRow";
 import { ROW_MENU_COLUMN_WIDTH } from "@/ui/DropdownMenu";
 import Custom404 from "@/pages/404";
 
@@ -182,22 +183,25 @@ export default function PopulationsPage() {
         />
       ) : (
         <>
-          <Flex justify="between" mb="3" gap="3" align="center" wrap="wrap">
-            <Box width={{ initial: "100%", sm: "40%" }}>
+          <SearchFilterRow
+            mb="3"
+            search={
               <TextField
                 type="search"
                 placeholder="Search..."
                 aria-label="Search Populations"
                 {...searchInputProps}
               />
-            </Box>
-            <PopulationSearchFilters
-              populations={populations}
-              searchInputProps={searchInputProps}
-              setSearchValue={setSearchValue}
-              syntaxFilters={syntaxFilters}
-            />
-          </Flex>
+            }
+            filters={
+              <PopulationSearchFilters
+                populations={populations}
+                searchInputProps={searchInputProps}
+                setSearchValue={setSearchValue}
+                syntaxFilters={syntaxFilters}
+              />
+            }
+          />
 
           <Table variant="list" stickyHeader roundedCorners className="appbox">
             <TableHeader>

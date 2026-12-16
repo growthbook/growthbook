@@ -1,8 +1,8 @@
 import React, { FC, useMemo } from "react";
-import { Flex } from "@radix-ui/themes";
 import type { ApiPopulation } from "shared/validators";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
+import CollapsibleFilters from "@/components/Search/CollapsibleFilters";
 import {
   BaseSearchFiltersProps,
   FilterDropdown,
@@ -23,6 +23,7 @@ const PopulationSearchFilters: FC<
     project,
     projects,
     updateQuery,
+    collapsible,
   } = useSearchFiltersBase({
     searchInputProps,
     syntaxFilters,
@@ -72,7 +73,7 @@ const PopulationSearchFilters: FC<
   }, [populations]);
 
   return (
-    <Flex gapX="5" gapY="2" align="center" wrap="wrap">
+    <CollapsibleFilters {...collapsible}>
       {usedDatasources.length > 0 && (
         <FilterDropdown
           filter="datasource"
@@ -130,7 +131,7 @@ const PopulationSearchFilters: FC<
           menuPlacement="end"
         />
       )}
-    </Flex>
+    </CollapsibleFilters>
   );
 };
 
