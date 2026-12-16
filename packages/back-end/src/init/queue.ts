@@ -60,7 +60,7 @@ export async function queueInit() {
   updateStaleInformationSchemaTable(agenda);
   expireOldQueries(agenda);
   expireRetainedData(agenda);
-  refreshFactTableColumns(agenda);
+  await refreshFactTableColumns(agenda);
   revalidateEventForwarderDataSourceQueries(agenda);
   addSdkWebhooksJob(agenda);
   updateLicenseJob(agenda);
