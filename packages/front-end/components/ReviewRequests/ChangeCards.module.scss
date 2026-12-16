@@ -804,16 +804,24 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   font-variant-numeric: tabular-nums;
 }
 
-.bubShown {
-  opacity: 1;
-}
-
+// A line's own comments stand out from a way to start one, which is smaller
+// and gray.
+.bubShown,
 .bubOn {
   opacity: 1;
   color: var(--violet-11);
+
+  &:hover {
+    color: var(--violet-12);
+  }
 }
 
-.bubOn .bubCount {
+.bub:where(:not(.bubShown, .bubOn)) .bubIcon svg {
+  width: 18px;
+  height: 18px;
+}
+
+:is(.bubShown, .bubOn) .bubCount {
   background: var(--violet-4);
   color: var(--violet-11);
 }
@@ -860,15 +868,19 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   opacity: 1;
 }
 
-// Touch screens have no hover, so they would never show. A raw diff's line
-// takes a tap anywhere, so its own shows only once it has comments.
+// Touch screens have no hover, so a way to start one shows, faded, on the
+// change you're on. A raw diff's line takes a tap anywhere, so it never needs
+// one.
 @media (hover: none) {
-  .bub {
-    opacity: 1;
+  .bub:not(.bubShown, .bubOn) {
+    color: var(--gray-8);
+    opacity: 0;
+    pointer-events: none;
   }
 
-  .lineSpot .bub:not(.bubShown, .bubOn) {
-    opacity: 0;
+  :global([data-review-current]) :not(.lineSpot) > .bub:not(.bubShown, .bubOn) {
+    opacity: 1;
+    pointer-events: auto;
   }
 }
 

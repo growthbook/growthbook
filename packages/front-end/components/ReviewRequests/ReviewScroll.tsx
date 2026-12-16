@@ -1743,6 +1743,12 @@ export default function ReviewScroll({
       s.el.setAttribute("data-review-dim", s.key === engaged ? "0" : "1"),
     );
   }, [sections, engaged]);
+  // The page you're on, where a touch screen offers its lines for comment.
+  useEffect(() => {
+    sections.forEach((s) =>
+      s.el.toggleAttribute("data-review-current", s.key === shown),
+    );
+  }, [sections, shown]);
   // Working in a thread makes its change the current one; a general thread,
   // at the heading, isn't about any one change.
   const focusThread = (p: Placed) => {
