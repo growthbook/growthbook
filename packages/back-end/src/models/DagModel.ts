@@ -17,6 +17,21 @@ const BaseClass = MakeModelClass({
   additionalIndexes: [{ fields: { status: 1 } }],
 });
 
+// A newer worker may have written a node type this worker cannot execute.
+function parseActiveDag(doc: Record<string, unknown>): DagInterface | null {
+  const parsed = dagValidator.safeParse(doc);
+  if (parsed.success) return parsed.data;
+  logger.warn(
+    {
+      dagId: doc.id,
+      organization: doc.organization,
+      error: errorStringFromZodResult(parsed),
+    },
+    "Skipping an active DAG that does not match the schema",
+  );
+  return null;
+}
+
 export class DagModel extends BaseClass {
   protected async customValidation(doc: DagInterface) {
     assertValidDagNodes(doc.nodes);
@@ -105,20 +120,17 @@ export class DagModel extends BaseClass {
     return updated !== null;
   }
 
+  public async getActiveById(id: string): Promise<DagInterface | null> {
+    const doc = await this.getById(id);
+    return doc?.status === "active" ? parseActiveDag(doc) : null;
+  }
+
   /** Cross-tenant query for the DAG job's sweep. */
   public static async dangerousFindAllActive(): Promise<DagInterface[]> {
     const docs = await getCollection(COLLECTION_NAME)
       .find({ status: "active" }, { projection: { _id: 0 } })
       .toArray();
-    return docs.flatMap((doc) => {
-      const parsed = dagValidator.safeParse(doc);
-      if (parsed.success) return [parsed.data];
-      logger.warn(
-        { dagId: doc.id, error: errorStringFromZodResult(parsed) },
-        "Skipping an active DAG that does not match the schema",
-      );
-      return [];
-    });
+    return docs.map(parseActiveDag).filter((dag) => dag !== null);
   }
 
   /** Cross-tenant close for the DAG job's sweep. */
