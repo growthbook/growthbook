@@ -61,6 +61,7 @@ import {
   runColumnDetectionQuery,
   refreshColumnTopValues,
   runColumnsTopValueCountsQuery,
+  selectColumnsForTopValues,
 } from "back-end/src/services/factTableColumns";
 import {
   getTopValueFields,
@@ -1078,22 +1079,32 @@ export const putColumn = async (
       loadsTopValuesOnSave(factTable, before, updatedCol) &&
       context.permissions.canRunFactQueries(datasource)
     ) {
-      runColumnsTopValueCountsQuery(context, datasource, factTable, [
-        updatedCol,
-      ])
+      // A JSON column's top values live on its string fields
+      const columnsToLoad =
+        updatedCol.datatype === "json"
+          ? selectColumnsForTopValues({
+              columns: [updatedCol],
+              userIdTypes: factTable.userIdTypes,
+              userIdColumns: factTable.userIdColumns,
+            })
+          : [updatedCol];
+      runColumnsTopValueCountsQuery(
+        context,
+        datasource,
+        factTable,
+        columnsToLoad,
+      )
         .then(async (countsByColumn) => {
           await updateColumnsTopValues({
             context,
             factTable,
-            updates: [
-              {
-                column: updatedCol.column,
-                snapshot: {
-                  values: countsByColumn[updatedCol.column] || [],
-                  refreshedAt: new Date(),
-                },
+            updates: columnsToLoad.map((c) => ({
+              column: c.column,
+              snapshot: {
+                values: countsByColumn[c.column] || [],
+                refreshedAt: new Date(),
               },
-            ],
+            })),
           });
         })
         .catch((e) => {

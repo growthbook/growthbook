@@ -83,6 +83,21 @@ describe("loadsTopValuesOnSave", () => {
     ).toBe(true);
   });
 
+  it("loads a JSON column's field values when they're turned back on", () => {
+    const json = {
+      column: "attributes",
+      datatype: "json",
+      disableTopValues: true,
+      jsonFields: { plan: { datatype: "string" } },
+    } as ColumnInterface;
+    expect(
+      loadsTopValuesOnSave({ ...factTable, columns: [json] }, json, {
+        ...json,
+        disableTopValues: false,
+      }),
+    ).toBe(true);
+  });
+
   it("loads none for a column that can't have them", () => {
     expect(
       loadsTopValuesOnSave(factTable, before, {

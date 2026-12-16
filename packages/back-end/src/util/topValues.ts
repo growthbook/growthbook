@@ -125,7 +125,11 @@ export function loadsTopValuesOnSave(
   after: ColumnInterface,
 ): boolean {
   if (after.disableTopValues) return false;
-  if (before.disableTopValues && canHaveTopValues(factTable, after)) {
+  if (
+    before.disableTopValues &&
+    (canHaveTopValues(factTable, after) ||
+      (after.datatype === "json" && !after.deleted && !after.isVirtual))
+  ) {
     return true;
   }
   return (
