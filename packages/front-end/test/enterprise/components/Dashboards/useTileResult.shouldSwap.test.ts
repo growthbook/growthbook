@@ -69,6 +69,7 @@ describe("shouldSwap", () => {
       shouldSwap(kept(exploration("a", 1)), {
         primary: poll(exploration("b", 2)),
         comparison: null,
+        expired: false,
       }),
     ).toBe(true);
   });
@@ -78,6 +79,7 @@ describe("shouldSwap", () => {
       shouldSwap(kept(exploration("a", 1), ready(exploration("c1", 1))), {
         primary: poll(exploration("a", 1)),
         comparison: poll(exploration("c2", 2)),
+        expired: false,
       }),
     ).toBe(true);
   });
@@ -87,6 +89,7 @@ describe("shouldSwap", () => {
       shouldSwap(kept(exploration("b", 2)), {
         primary: poll(exploration("a", 1)),
         comparison: null,
+        expired: false,
       }),
     ).toBe(false);
   });
@@ -96,6 +99,7 @@ describe("shouldSwap", () => {
       shouldSwap(kept(exploration("a", 1), ready(exploration("c1", 1))), {
         primary: poll(exploration("a", 1)),
         comparison: poll(exploration("c1", 1)),
+        expired: false,
       }),
     ).toBe(false);
   });
@@ -106,12 +110,14 @@ describe("shouldSwap", () => {
       shouldSwap(shown, {
         primary: poll(exploration("b", 2)),
         comparison: failedPoll,
+        expired: false,
       }),
     ).toBe(false);
     expect(
       shouldSwap(shown, {
         primary: poll(exploration("b", 2)),
         comparison: poll(null),
+        expired: false,
       }),
     ).toBe(false);
   });
@@ -121,6 +127,7 @@ describe("shouldSwap", () => {
       shouldSwap(kept(exploration("a", 1)), {
         primary: poll(exploration("b", 2)),
         comparison: poll(exploration("c2", 2, "running")),
+        expired: false,
       }),
     ).toBe(false);
   });
@@ -130,6 +137,7 @@ describe("shouldSwap", () => {
       shouldSwap(kept(exploration("a", 1), { status: "failed", error: "x" }), {
         primary: poll(exploration("b", 2)),
         comparison: failedPoll,
+        expired: false,
       }),
     ).toBe(true);
   });

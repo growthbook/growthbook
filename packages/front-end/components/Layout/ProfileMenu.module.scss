@@ -17,14 +17,14 @@
     border: 0;
     box-shadow:
       0 0 0 2px transparent,
-      0 0 0 2px var(--color-background);
+      0 0 0 2px var(--header-bg);
   }
 
   &:hover .reviewDot,
   &[data-state="open"] .reviewDot {
     box-shadow:
       0 0 0 2px var(--gray-a3),
-      0 0 0 2px var(--color-background);
+      0 0 0 2px var(--header-bg);
   }
 }
 

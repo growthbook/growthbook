@@ -30,6 +30,7 @@ import {
 } from "shared/util";
 import { QueryStatistics, RunQueryMetadata } from "shared/types/query";
 import { decryptDataSourceParams } from "back-end/src/services/datasource";
+import { createGuardedAgent } from "back-end/src/util/egressGuard";
 import { getHost } from "back-end/src/util/sql";
 import { getFactTableTypeFromClickHouseType } from "back-end/src/util/warehouseColumnTypes";
 import { logger } from "back-end/src/util/logger";
@@ -90,6 +91,43 @@ export function getClickHouseUrl(
     );
   }
   return host;
+}
+
+// ClickHouse runs this domain, so its names can't point at an internal address,
+// and the client follows no redirects. These hosts, the managed warehouse among
+// them, keep the client's own connection handling.
+function isClickHouseCloud(url: string | undefined): boolean {
+  return !!url && new URL(url).hostname.endsWith(".clickhouse.cloud");
+}
+
+// The client applies `tls` only to the agent it builds itself, so with our own
+// agent the certificates are set here, and so are the headers the client sends
+// credentials in over HTTPS with `tls` set.
+function getGuardedClientOptions(
+  url: string | undefined,
+  tls: ClickHouseClientConfigOptions["tls"],
+  username: string | undefined,
+  password: string | undefined,
+): ClickHouseClientConfigOptions {
+  const clientCert = tls && "cert" in tls ? tls : undefined;
+  return {
+    // With no URL the client connects to its default, http://localhost:8123
+    http_agent: createGuardedAgent(new URL(url ?? "http://localhost:8123"), {
+      keepAlive: true,
+      ca: tls?.ca_cert,
+      cert: clientCert?.cert,
+      key: clientCert?.key,
+    }),
+    // `tls` is only set with SSL on, which getClickHouseUrl only allows over HTTPS
+    ...(tls && {
+      set_basic_auth_header: false,
+      http_headers: {
+        "X-ClickHouse-User": username ?? "default",
+        "X-ClickHouse-Key": password ?? "",
+        ...(clientCert && { "X-ClickHouse-SSL-Certificate-Auth": "on" }),
+      },
+    }),
+  };
 }
 
 const MAX_PEM_FILE_BYTES = 1024 * 1024;
@@ -322,12 +360,17 @@ export default class ClickHouse extends SqlIntegration {
       throw new ManagedWarehousePendingError();
     }
     const tls = await getClickHouseTLSOptions(this.params);
+    const url = getClickHouseUrl(this.params);
+    // ClickHouse rejects a password sent alongside certificate auth
+    const password = tls && "cert" in tls ? undefined : this.params.password;
     return createClient({
-      url: getClickHouseUrl(this.params),
+      url,
       ...(tls ? { tls } : {}),
+      ...(IS_CLOUD &&
+        !isClickHouseCloud(url) &&
+        getGuardedClientOptions(url, tls, this.params.username, password)),
       username: this.params.username,
-      // ClickHouse rejects a password sent alongside certificate auth
-      password: tls && "cert" in tls ? undefined : this.params.password,
+      password,
       database: this.params.database,
       application: "GrowthBook",
       request_timeout: 3620_000,

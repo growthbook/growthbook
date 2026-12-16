@@ -8,7 +8,10 @@ import {
 } from "shared/constants";
 import { RESERVED_ROLE_IDS, getDefaultRole } from "shared/permissions";
 import { stringifyFeatureValue, withIsProduction } from "shared/util";
-import { applyDerivedExposureDimensionSettings } from "shared/experiments";
+import {
+  applyDerivedExposureDimensionSettings,
+  markStoredExposureDimensionSettingsConfirmed,
+} from "shared/experiments";
 import { accountFeatures } from "shared/enterprise";
 import {
   LegacyExperimentReportArgs,
@@ -294,6 +297,7 @@ export function upgradeDatasourceObject(
   }
 
   settings.queries?.exposure?.forEach(upgradeExposureQuery);
+  markStoredExposureDimensionSettingsConfirmed(settings);
   applyDerivedExposureDimensionSettings(settings);
 
   // mode field was added later -- default to ephemeral if missing
@@ -688,6 +692,12 @@ export function upgradeOrganizationDoc(
     delete org.settings.postStratificationDisabled;
   }
 
+  // Orgs from before the setting existed never stored it. They get the default
+  // of new orgs, so no reader has to decide what unset means.
+  if (org.settings.disablePrecomputedDimensions === undefined) {
+    org.settings.disablePrecomputedDimensions = false;
+  }
+
   // Copy first: healPriorSettings edits its argument in place
   if (org.settings.metricDefaults?.priorSettings) {
     org.settings.metricDefaults = {
@@ -859,6 +869,11 @@ export function upgradeExperimentDoc(
   if (!("shareLevel" in experiment)) {
     experiment.shareLevel = "organization";
   }
+
+  // An experiment saved before the flag existed overrides its Data Source when
+  // it has SQL dimensions of its own
+  experiment.overridePrecomputedUnitDimensions ??=
+    !!experiment.precomputedUnitDimensionIds?.length;
 
   return experiment as ExperimentInterface;
 }

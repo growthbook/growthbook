@@ -36,7 +36,7 @@ export const NUMBER_FORMAT_OPTIONS: { label: string; value: NumberFormat }[] = [
   { label: "Memory (kilobytes)", value: "memory:kilobytes" },
 ];
 
-type FactTableMapping = Pick<
+export type FactTableMapping = Pick<
   FactTableInterface,
   "userIdTypes" | "userIdColumns" | "timestampColumn" | "columns"
 >;
