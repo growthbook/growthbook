@@ -1,0 +1,101 @@
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stale {
+  opacity: 0.6;
+}
+
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto 24px;
+  gap: var(--space-3);
+  align-items: start;
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--gray-a3);
+
+  &:has(.open):hover {
+    background: var(--violet-a2);
+  }
+}
+
+.main {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sentence {
+  font-size: var(--font-size-2);
+  line-height: 24px;
+
+  b {
+    font-weight: 600;
+  }
+}
+
+// The link covers its row, so all of it opens the notification.
+.open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.open:focus-visible {
+  outline: none;
+
+  &::after {
+    outline: 2px solid var(--violet-9);
+    outline-offset: -2px;
+  }
+}
+
+.detail {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  margin: 2px 0 var(--space-1);
+  color: var(--color-text-mid);
+  font-size: var(--font-size-2);
+  line-height: 20px;
+  white-space: pre-line;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--space-2);
+  color: var(--color-text-low);
+  font-size: var(--font-size-1);
+  line-height: 20px;
+}
+
+// Above the row's link.
+.when,
+.action {
+  position: relative;
+  line-height: 24px;
+}
+
+.when {
+  color: var(--color-text-low);
+  font-size: var(--font-size-1);
+  white-space: nowrap;
+}
+
+.action {
+  display: grid;
+  place-items: center;
+  height: 24px;
+}
+
+.past {
+  .sentence,
+  .open {
+    color: var(--color-text-mid);
+  }
+}

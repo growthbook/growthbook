@@ -35,7 +35,11 @@ import { useOpenRevisionCount } from "@/hooks/useRevisions";
 import UserAvatar from "@/components/Avatar/UserAvatar";
 import ChangePasswordModal from "@/components/Auth/ChangePasswordModal";
 import { useIsOverflowingX } from "@/hooks/useIsOverflowing";
-import { useNotificationCenter } from "@/components/Notifications/useNotificationCenter";
+import { useNotificationBadge } from "@/components/Notifications/useNotificationBadge";
+import {
+  NOTIFICATIONS_PATH,
+  useNotificationCenter,
+} from "@/components/Notifications/useNotificationCenter";
 import EditProfileModal from "./EditProfileModal";
 import { withOpticalWeight } from "./opticalWeight";
 import { useMenuTriggerTooltip } from "./SidebarTooltip";
@@ -67,6 +71,19 @@ const THEME_ICONS: Record<keyof typeof THEME_LABELS, IconType> = {
   dark: PiMoon,
 };
 
+function CountBadge({ label }: { label: string }) {
+  return (
+    <Badge
+      label={label}
+      color="red"
+      variant="solid"
+      radius="full"
+      // At least as wide as it's tall, so one digit is a circle.
+      style={{ minWidth: 20, justifyContent: "center" }}
+    />
+  );
+}
+
 export default function ProfileMenu({
   sidebarItem,
   inPlace,
@@ -91,6 +108,7 @@ export default function ProfileMenu({
   const { count: openRevisionCount } = useOpenRevisionCount();
   const pendingReviewCount = hasApprovalFlows ? openRevisionCount : 0;
   const notificationCenter = useNotificationCenter();
+  const notifications = useNotificationBadge({ enabled: notificationCenter });
 
   const canAddOrganization =
     !isCloud() &&
@@ -212,6 +230,23 @@ export default function ProfileMenu({
         ]
       : []),
     { type: "separator", key: "sep-1" },
+    ...(notificationCenter
+      ? [
+          item(
+            "notifications",
+            <MenuItemContent
+              Icon={PiBell}
+              label="Notifications"
+              trailing={
+                notifications.count > 0 ? (
+                  <CountBadge label={notifications.label} />
+                ) : null
+              }
+            />,
+            () => go(NOTIFICATIONS_PATH),
+          ),
+        ]
+      : []),
     ...(hasApprovalFlows
       ? [
           item(
@@ -221,14 +256,7 @@ export default function ProfileMenu({
               label="Pending reviews"
               trailing={
                 pendingReviewCount > 0 ? (
-                  <Badge
-                    label={String(pendingReviewCount)}
-                    color="red"
-                    variant="solid"
-                    radius="full"
-                    // At least as wide as it's tall, so one digit is a circle.
-                    style={{ minWidth: 20, justifyContent: "center" }}
-                  />
+                  <CountBadge label={String(pendingReviewCount)} />
                 ) : null
               }
             />,
@@ -257,15 +285,6 @@ export default function ProfileMenu({
       <MenuItemContent Icon={PiSlackLogo} label="My Slack links" />,
       () => go("/account/slack"),
     ),
-    ...(notificationCenter
-      ? [
-          item(
-            "notifications",
-            <MenuItemContent Icon={PiBell} label="Notifications" />,
-            () => go("/account/notifications"),
-          ),
-        ]
-      : []),
     {
       type: "submenu",
       key: "theme",

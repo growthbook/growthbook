@@ -1,0 +1,439 @@
+import { type ReactNode, useEffect, useMemo, useState } from "react";
+import clsx from "clsx";
+import { useRouter } from "next/router";
+import { Box, Flex, IconButton } from "@radix-ui/themes";
+import { PiCheck, PiMagnifyingGlass, PiX } from "react-icons/pi";
+import { datetime } from "shared/dates";
+import type { NotificationRecipient, RevisionStatus } from "shared/validators";
+import { notificationEntityTypes } from "shared/validators";
+import { useUser } from "@/services/UserContext";
+import useDebouncedValue from "@/hooks/useDebouncedValue";
+import UserAvatar from "@/components/Avatar/UserAvatar";
+import LoadingSpinner from "@/components/LoadingSpinner";
+import { compactAge, entityNoun } from "@/components/ReviewRequests/utils";
+import {
+  revisionStatusColor,
+  revisionStatusLabel,
+} from "@/components/Reviews/RevisionStatusBadge";
+import {
+  FilterDropdown,
+  useSearchFiltersBase,
+} from "@/components/Search/SearchFilters";
+import Badge from "@/ui/Badge";
+import Button from "@/ui/Button";
+import Callout from "@/ui/Callout";
+import Link from "@/ui/Link";
+import Text from "@/ui/Text";
+import { TextField } from "@/ui/TextField";
+import Tooltip from "@/ui/Tooltip";
+import ChoiceMenu from "./ChoiceMenu";
+import DismissAllDialog from "./DismissAllDialog";
+import { inboxQuery, type InboxSort, type InboxState } from "./inboxFilters";
+import { NOTIFICATION_GROUPS } from "./notificationGroups";
+import NotificationSection from "./NotificationSection";
+import {
+  isPast,
+  pathOf,
+  Sentence,
+  VIEW_OPTIONS,
+  WorkIcon,
+} from "./notificationParts";
+import type { NotificationRow } from "./types";
+import { NOTIFICATIONS_PATH } from "./useNotificationCenter";
+import { useNotificationList } from "./useNotificationList";
+import styles from "./NotificationInbox.module.scss";
+
+const SORT_OPTIONS: { value: InboxSort; label: string }[] = [
+  { value: "newest", label: "Newest first" },
+  { value: "oldest", label: "Oldest first" },
+];
+
+// The list's search, view and order, kept in the URL so Back returns to them.
+function useInboxState() {
+  const router = useRouter();
+  const [state, setState] = useState<InboxState>(() => ({
+    search: typeof router.query.q === "string" ? router.query.q : "",
+    view: router.query.show === "all" ? "all" : "relevant",
+    sort: router.query.sort === "oldest" ? "oldest" : "newest",
+  }));
+  const settled = useDebouncedValue(state.search, state, 300);
+  const applied = { ...state, search: settled.search };
+
+  const query = new URLSearchParams();
+  if (applied.search) query.set("q", applied.search);
+  if (applied.view === "all") query.set("show", "all");
+  if (applied.sort === "oldest") query.set("sort", "oldest");
+  const search = query.size ? `?${query}` : "";
+  useEffect(() => {
+    if (window.location.search === search) return;
+    void router.replace(
+      `${NOTIFICATIONS_PATH}${search}${window.location.hash}`,
+      undefined,
+      { shallow: true },
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search]);
+
+  return {
+    state,
+    applied,
+    update: (changes: Partial<InboxState>) =>
+      setState((s) => ({ ...s, ...changes })),
+  };
+}
+
+function statusBadge(state: string | null) {
+  if (!state) return null;
+  const status = state as RevisionStatus;
+  return (
+    <Badge
+      size="sm"
+      label={
+        state === "merged" || state === "published"
+          ? "Published"
+          : revisionStatusLabel(status)
+      }
+      color={revisionStatusColor(status)}
+    />
+  );
+}
+
+function InboxRow({
+  icon,
+  sentence,
+  detail,
+  meta,
+  badge,
+  date,
+  href,
+  onOpen,
+  past = false,
+  action,
+}: {
+  icon: ReactNode;
+  sentence: ReactNode;
+  detail?: string | null;
+  meta: (string | null | undefined)[];
+  badge?: ReactNode;
+  date: string;
+  href: string | null;
+  onOpen?: () => void;
+  past?: boolean;
+  action: { label: string; icon: ReactNode; run: () => Promise<void> } | null;
+}) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <li className={clsx(styles.row, past && styles.past)}>
+      {icon}
+      <div className={styles.main}>
+        <div className={styles.sentence}>
+          {href ? (
+            <Link
+              href={href}
+              color="dark"
+              underline="none"
+              className={styles.open}
+              onClick={onOpen}
+            >
+              {sentence}
+            </Link>
+          ) : (
+            sentence
+          )}
+        </div>
+        {detail && <div className={styles.detail}>{detail}</div>}
+        <div className={styles.meta}>
+          <span>{meta.filter(Boolean).join(" · ")}</span>
+          {badge}
+        </div>
+      </div>
+      <Tooltip content={datetime(date)}>
+        <span className={styles.when}>{compactAge(date)}</span>
+      </Tooltip>
+      <span className={styles.action}>
+        {action && (
+          <Tooltip content={action.label}>
+            <IconButton
+              type="button"
+              variant="ghost"
+              color="gray"
+              size="2"
+              aria-label={action.label}
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                await action
+                  .run()
+                  .catch(() => undefined)
+                  .finally(() => setBusy(false));
+              }}
+            >
+              {action.icon}
+            </IconButton>
+          </Tooltip>
+        )}
+      </span>
+    </li>
+  );
+}
+
+export default function NotificationInbox() {
+  const { userId, teams } = useUser();
+  const { state, applied, update } = useInboxState();
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [confirmDismissAll, setConfirmDismissAll] = useState(false);
+
+  const myTeams = useMemo(
+    () => (teams ?? []).filter((t) => t.members?.some((m) => m.id === userId)),
+    [teams, userId],
+  );
+  const filters = inboxQuery(applied, userId ?? "", myTeams);
+  const list = useNotificationList(filters);
+
+  // The box shows what's typed at once; the list follows.
+  const { syntaxFilters } = inboxQuery(state, userId ?? "", myTeams);
+  const { dropdownFilterOpen, setDropdownFilterOpen, updateQuery } =
+    useSearchFiltersBase({
+      searchInputProps: {
+        value: state.search,
+        onChange: (e) => update({ search: e.target.value }),
+      },
+      syntaxFilters,
+      setSearchValue: (search) => update({ search }),
+    });
+  const facet = (
+    filter: string,
+    heading: string,
+    items: { id: string; name: string }[],
+  ) => (
+    <FilterDropdown
+      filter={filter}
+      heading={heading}
+      syntaxFilters={syntaxFilters}
+      open={dropdownFilterOpen}
+      setOpen={setDropdownFilterOpen}
+      items={items.map((i) => ({ ...i, searchValue: i.id }))}
+      updateQuery={updateQuery}
+    />
+  );
+
+  const work = list.work.filter(filters.matchesWork);
+  if (applied.sort === "oldest") work.reverse();
+  // A request still waiting on me is already in the to-dos.
+  const owed = new Set(list.work.map((w) => JSON.stringify(w.subject)));
+  const rows = list.rows.filter(
+    (n) =>
+      (applied.view === "all" || n.unread) &&
+      !(n.type === "reviews.requested" && owed.has(JSON.stringify(n.target))),
+  );
+
+  const sentTo = (recipient: NotificationRecipient) =>
+    recipient.type === "team"
+      ? `Sent to ${teams?.find((t) => t.id === recipient.teamId)?.name ?? "your team"}`
+      : null;
+  const about = (type: string, context: NotificationRow["context"]) => [
+    entityNoun(type),
+    context?.title,
+    context?.version,
+  ];
+  const why = (n: NotificationRow) =>
+    sentTo(n.recipient) ??
+    (n.reason === "author"
+      ? "You wrote this draft"
+      : n.reason === "contributor"
+        ? "You worked on this draft"
+        : n.reason === "direct"
+          ? "You’re a reviewer"
+          : null);
+
+  const empty = rows.length === 0;
+  return (
+    <Flex direction="column" gap="4">
+      <Flex gap="4" align="center" justify="between" wrap="wrap">
+        <Box flexBasis="280px" flexGrow="1" maxWidth={{ sm: "360px" }}>
+          <TextField
+            type="search"
+            placeholder="Search..."
+            aria-label="Search notifications"
+            prepend={<PiMagnifyingGlass />}
+            value={state.search}
+            onChange={(e) => update({ search: e.target.value })}
+          />
+        </Box>
+        <Flex gapX="5" gapY="3" align="center" wrap="wrap">
+          {facet(
+            "activity",
+            "Activity",
+            NOTIFICATION_GROUPS.map((g) => ({
+              id: g.id,
+              name: g.shortName ?? g.name,
+            })),
+          )}
+          {facet(
+            "type",
+            "Type",
+            notificationEntityTypes.map((id) => ({ id, name: entityNoun(id) })),
+          )}
+          {myTeams.length > 0 &&
+            facet("to", "Sent to", [
+              { id: "me", name: "Me" },
+              ...myTeams.map((t) => ({ id: t.name, name: t.name })),
+            ])}
+          <ChoiceMenu
+            label="Show"
+            options={VIEW_OPTIONS}
+            value={state.view}
+            setValue={(view) => update({ view })}
+          />
+          <ChoiceMenu
+            label="Sort by"
+            options={SORT_OPTIONS}
+            value={state.sort}
+            setValue={(sort) => update({ sort })}
+          />
+        </Flex>
+      </Flex>
+
+      {work.length > 0 && (
+        <NotificationSection
+          title="To Do"
+          action={
+            // It dismisses all of them, so not while some are filtered out.
+            list.work.length > 1 && work.length === list.work.length ? (
+              <Link size="sm" onClick={() => setConfirmDismissAll(true)}>
+                Dismiss all
+              </Link>
+            ) : null
+          }
+        >
+          <ul className={styles.list}>
+            {work.map((item) => (
+              <InboxRow
+                key={item.key}
+                icon={<WorkIcon icon={item.icon} severity={item.severity} />}
+                sentence={<Sentence parts={item.sentence} />}
+                meta={[
+                  ...about(item.subject.type, item.context),
+                  sentTo(item.recipient),
+                ]}
+                date={item.since}
+                href={item.path}
+                action={{
+                  label: "Dismiss",
+                  icon: <PiX size={16} />,
+                  run: () => list.dismiss(item),
+                }}
+              />
+            ))}
+          </ul>
+        </NotificationSection>
+      )}
+
+      <NotificationSection
+        title="Updates"
+        action={
+          !filters.filtered && rows.some((n) => n.unread) ? (
+            <Link size="sm" onClick={list.resolveAll}>
+              Resolve all
+            </Link>
+          ) : null
+        }
+      >
+        {list.error ? (
+          <Box px="4" pb="4">
+            <Callout status="error">{list.error.message}</Callout>
+          </Box>
+        ) : !list.loaded ? (
+          <Box px="4" pb="4">
+            <LoadingSpinner />
+          </Box>
+        ) : (
+          <>
+            {empty && (
+              <Flex
+                direction="column"
+                align="center"
+                gap="1"
+                px="4"
+                pt="3"
+                pb="5"
+              >
+                <Text color="text-mid" align="center">
+                  {list.nextCursor && filters.filtered
+                    ? "No matches so far"
+                    : filters.filtered
+                      ? "No updates match your search"
+                      : applied.view === "all"
+                        ? "No notifications yet"
+                        : "You’re all caught up"}
+                </Text>
+                {filters.filtered && (
+                  <Link size="sm" onClick={() => update({ search: "" })}>
+                    Clear search
+                  </Link>
+                )}
+              </Flex>
+            )}
+            <ul className={clsx(styles.list, list.stale && styles.stale)}>
+              {rows.map((n) => (
+                <InboxRow
+                  key={n.id}
+                  icon={
+                    <UserAvatar
+                      name={n.actor?.name || n.title}
+                      size="sm"
+                      variant="soft"
+                    />
+                  }
+                  sentence={<Sentence parts={n.sentence} fallback={n.title} />}
+                  detail={n.detail}
+                  meta={[...about(n.target.type, n.context), why(n)]}
+                  badge={statusBadge(n.state)}
+                  date={n.dateCreated}
+                  href={pathOf(n.url)}
+                  onOpen={() => {
+                    list.markRead(n).catch(() => undefined);
+                  }}
+                  past={isPast(n)}
+                  action={
+                    n.unread
+                      ? {
+                          label: "Resolve",
+                          icon: <PiCheck size={16} />,
+                          run: () => list.resolve(n),
+                        }
+                      : null
+                  }
+                />
+              ))}
+            </ul>
+            {list.nextCursor && !list.stale && (
+              <Flex direction="column" align="center" gap="1" p="3">
+                <Button
+                  variant="ghost"
+                  onClick={list.loadMore}
+                  setError={setLoadError}
+                >
+                  {filters.filtered ? "Search more" : "Load more"}
+                </Button>
+                {loadError && (
+                  <Text size="sm" color="text-mid">
+                    {loadError}
+                  </Text>
+                )}
+              </Flex>
+            )}
+          </>
+        )}
+      </NotificationSection>
+
+      {confirmDismissAll && (
+        <DismissAllDialog
+          count={work.length}
+          dismissAll={list.dismissAll}
+          close={() => setConfirmDismissAll(false)}
+        />
+      )}
+    </Flex>
+  );
+}

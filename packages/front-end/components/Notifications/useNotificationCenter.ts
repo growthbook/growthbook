@@ -1,6 +1,8 @@
 import { useFeatureIsOn } from "@growthbook/growthbook-react";
 import { isDevEnvironment } from "@/services/env";
 
+export const NOTIFICATIONS_PATH = "/account/notifications";
+
 const DEV_OVERRIDE_KEY = "gb-dev-notification-center";
 
 // Local testing only: localStorage.setItem("gb-dev-notification-center", "true")

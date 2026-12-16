@@ -2673,11 +2673,6 @@
       "count": 1
     }
   },
-  "packages/front-end/pages/account/notifications.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "packages/front-end/pages/approval-requests.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 2

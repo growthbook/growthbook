@@ -6,6 +6,7 @@ import {
   bellRows,
   type BellPages,
   nextPageCursor,
+  resolveOlder,
   withFirstPage,
   withOlderPage,
 } from "@/components/Notifications/bellPages";
@@ -161,5 +162,12 @@ describe("bell paging", () => {
     expect(withOlderPage(loaded, "c30", page(range(31, 60), "c60"))).toBe(
       loaded,
     );
+  });
+
+  it("resolves loaded rows about one subject, or all of them", () => {
+    const unread = (pages: BellPages) =>
+      (pages.older?.rows ?? []).filter((n) => n.unread).length;
+    expect(unread(resolveOlder(loaded, row(40)))).toBe(29);
+    expect(unread(resolveOlder(loaded))).toBe(0);
   });
 });

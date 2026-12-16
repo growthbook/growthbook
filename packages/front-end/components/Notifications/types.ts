@@ -55,6 +55,7 @@ export type WorkItem = {
   key: string;
   source: string;
   subject: NotificationEntity;
+  recipient: NotificationRecipient;
   since: string;
   icon: string;
   severity: WorkSeverity;

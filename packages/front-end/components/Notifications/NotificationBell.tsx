@@ -1,90 +1,34 @@
-import {
-  type ReactNode,
-  type RefObject,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import clsx from "clsx";
 import router from "next/router";
 import { Box, Flex, IconButton } from "@radix-ui/themes";
-import {
-  PiBell,
-  PiBellFill,
-  PiClipboardTextFill,
-  PiInfo,
-  PiWarningFill,
-  PiX,
-} from "react-icons/pi";
-import type { WorkSeverity } from "shared/validators";
-import useApi from "@/hooks/useApi";
+import { PiArrowsOutSimple, PiBell, PiX } from "react-icons/pi";
 import useIdle from "@/hooks/useIdle";
-import { useAuth } from "@/services/auth";
 import Button from "@/ui/Button";
 import { Popover } from "@/ui/Popover";
 import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
-import {
-  DropdownMenu,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-} from "@/ui/DropdownMenu";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
-import ConfirmDialog from "@/ui/ConfirmDialog";
 import { compactAge } from "@/components/ReviewRequests/utils";
-import { FilterHeading, FilterItem } from "@/components/Search/SearchFilters";
-import type {
-  BadgeResponse,
-  NotificationRow,
-  NotificationsResponse,
-  WorkItem,
-  WorkResponse,
-} from "./types";
-import { useNotificationCenter } from "./useNotificationCenter";
+import type { NotificationRow, WorkItem } from "./types";
+import ChoiceMenu from "./ChoiceMenu";
+import DismissAllDialog from "./DismissAllDialog";
 import {
-  bellRows,
-  type BellPages,
-  nextPageCursor,
-  withFirstPage,
-  withOlderPage,
-} from "./bellPages";
+  isPast,
+  type NotificationView,
+  pathOf,
+  Sentence,
+  VIEW_OPTIONS,
+  WorkIcon,
+} from "./notificationParts";
+import { useNotificationBadge } from "./useNotificationBadge";
+import {
+  NOTIFICATIONS_PATH,
+  useNotificationCenter,
+} from "./useNotificationCenter";
+import { useNotificationList } from "./useNotificationList";
 import styles from "./NotificationBell.module.scss";
-
-const TERMINAL = new Set(["published", "merged", "discarded", "closed"]);
-
-function isSettled(n: NotificationRow) {
-  return TERMINAL.has(n.state ?? "") || (!n.open && !!n.resolvedAt);
-}
-
-function pathOf(url: string | null): string | null {
-  if (!url) return null;
-  try {
-    const u = new URL(url, window.location.origin);
-    return `${u.pathname}${u.search}${u.hash}`;
-  } catch {
-    return null;
-  }
-}
-
-function Sentence({
-  parts,
-  fallback = "",
-}: {
-  parts: NotificationRow["sentence"];
-  fallback?: string;
-}) {
-  if (!parts) return <>{fallback}</>;
-  const actor = parts.actorName ? parts.actorName.split(" ")[0] : null;
-  return (
-    <>
-      {actor && <b>{actor}</b>}
-      {actor ? " " : ""}
-      {parts.verb} <b>{parts.objectName}</b>
-      {parts.suffix ? ` ${parts.suffix}` : ""}
-    </>
-  );
-}
 
 function Row({
   n,
@@ -94,12 +38,10 @@ function Row({
   onOpen: (n: NotificationRow) => void;
 }) {
   const initial = (n.actor?.name || n.title || "?").charAt(0).toUpperCase();
-  // Only "All" lists these: what is unresolved shows at full strength.
-  const past = isSettled(n) || !n.unread;
   return (
     <button
       type="button"
-      className={clsx(styles.row, past && styles.settled)}
+      className={clsx(styles.row, isPast(n) && styles.settled)}
       onClick={() => onOpen(n)}
     >
       <span
@@ -115,43 +57,6 @@ function Row({
       </span>
       <span className={styles.when}>{compactAge(n.dateCreated)}</span>
     </button>
-  );
-}
-
-const WORK_ICONS: Record<string, ReactNode> = {
-  clipboard: <PiClipboardTextFill />,
-};
-const SEVERITY_ICONS: Record<WorkSeverity, ReactNode> = {
-  alert: <PiWarningFill />,
-  action: <PiBellFill />,
-  notice: <PiInfo />,
-};
-const SEVERITY_COLORS: Record<WorkSeverity, string> = {
-  alert: "red",
-  action: "violet",
-  notice: "gray",
-};
-
-// The icon says what kind of thing it is and its colour how much it matters,
-// never the subject's state: the sentence says that.
-function WorkIcon({ icon, severity }: Pick<WorkItem, "icon" | "severity">) {
-  const color = SEVERITY_COLORS[severity];
-  // Solid for what needs them, so it reads louder than the news below.
-  const solid = severity !== "notice";
-  return (
-    <span
-      className={styles.kindIcon}
-      style={
-        solid
-          ? {
-              background: `var(--${color}-9)`,
-              color: `var(--${color}-contrast)`,
-            }
-          : { background: `var(--${color}-a3)`, color: `var(--${color}-11)` }
-      }
-    >
-      {WORK_ICONS[icon] ?? SEVERITY_ICONS[severity]}
-    </span>
   );
 }
 
@@ -192,69 +97,18 @@ function WorkRow({
 
 function Panel({
   close,
-  mutateBadge,
   panelRef,
 }: {
   close: () => void;
-  mutateBadge: () => Promise<unknown>;
   panelRef: RefObject<HTMLDivElement>;
 }) {
-  const { apiCall } = useAuth();
   // Unresolved: what I haven't opened, or viewed the subject of. All: history
   // too.
-  const [showRead, setShowRead] = useState(false);
-  const [filterOpen, setFilterOpen] = useState(false);
-  const view = showRead ? "all" : "relevant";
-  const pickView = (all: boolean) => {
-    setFilterOpen(false);
-    if (all === showRead) return;
-    setPages({ first: null, older: null });
-    setShowRead(all);
-  };
-  const { data, error, mutate } = useApi<NotificationsResponse>(
-    `/notifications?view=${view}`,
-  );
-
-  // Pages after the first, loaded on request, kept while the first one's end
-  // stays.
-  const [pages, setPages] = useState<BellPages>({ first: null, older: null });
+  const [view, setView] = useState<NotificationView>("relevant");
+  const list = useNotificationList({ query: `view=${view}` });
+  const { rows, work, error, nextCursor } = list;
   const [loadError, setLoadError] = useState<string | null>(null);
-  useEffect(() => {
-    if (data) setPages((p) => withFirstPage(p, data));
-  }, [data]);
-  // The view the effect stores, so no render shows a refresh half applied.
-  const current = data ? withFirstPage(pages, data) : pages;
-  const nextCursor = nextPageCursor(current);
-
-  const loadMore = async () => {
-    if (!nextCursor) return;
-    const page = await apiCall<NotificationsResponse>(
-      `/notifications?view=${view}&cursor=${encodeURIComponent(nextCursor)}`,
-    );
-    setPages((p) => withOlderPage(p, nextCursor, page));
-  };
-
-  const rows = bellRows(current);
-
-  // What I owe leads, until it's done or dismissed.
-  const { data: workData, mutate: mutateWork } = useApi<WorkResponse>("/work");
-  const work = workData?.items ?? [];
   const [confirmDismissAll, setConfirmDismissAll] = useState(false);
-
-  const refresh = async () => {
-    await Promise.all([mutate(), mutateWork(), mutateBadge()]);
-  };
-
-  const dismiss = async (item: WorkItem) => {
-    await mutateWork(
-      { items: work.filter((w) => w.key !== item.key) },
-      { revalidate: false },
-    );
-    await apiCall("/work/dismiss", {
-      method: "POST",
-      body: JSON.stringify({ source: item.source, subject: item.subject }),
-    }).finally(refresh);
-  };
 
   const openWork = async (item: WorkItem) => {
     close();
@@ -264,11 +118,7 @@ function Panel({
   const onOpen = async (n: NotificationRow) => {
     const path = pathOf(n.url);
     close();
-    if (n.unread) {
-      apiCall(`/notifications/${n.id}/read`, { method: "POST" })
-        .then(refresh)
-        .catch(() => undefined);
-    }
+    list.markRead(n).catch(() => undefined);
     if (path) await router.push(path);
   };
 
@@ -285,40 +135,30 @@ function Panel({
           Notifications
         </Heading>
         <Box flexGrow="1" />
-        <DropdownMenu
-          trigger={FilterHeading({
-            heading: showRead ? "All" : "Unresolved",
-            open: filterOpen,
-          })}
-          variant="soft"
-          open={filterOpen}
-          onOpenChange={setFilterOpen}
-          menuPlacement="end"
-        >
-          <DropdownMenuLabel>Show</DropdownMenuLabel>
-          <DropdownMenuItem onClick={() => pickView(false)}>
-            <FilterItem item="Unresolved" exists={!showRead} />
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => pickView(true)}>
-            <FilterItem item="All" exists={showRead} />
-          </DropdownMenuItem>
-        </DropdownMenu>
-        <Link
-          size="sm"
-          onClick={async () => {
-            await apiCall("/notifications/read-all", { method: "POST" });
-            setPages((p) => ({
-              ...p,
-              older: p.older && {
-                ...p.older,
-                rows: p.older.rows.map((n) => ({ ...n, unread: false })),
-              },
-            }));
-            await refresh();
-          }}
-        >
+        <ChoiceMenu
+          label="Show"
+          options={VIEW_OPTIONS}
+          value={view}
+          setValue={(v) => setView(v)}
+        />
+        <Link size="sm" onClick={list.resolveAll}>
           Resolve all
         </Link>
+        <Tooltip content="Open notifications page">
+          <IconButton
+            type="button"
+            variant="ghost"
+            color="gray"
+            size="1"
+            onClick={() => {
+              close();
+              void router.push(NOTIFICATIONS_PATH);
+            }}
+            aria-label="Open notifications page"
+          >
+            <PiArrowsOutSimple size={16} />
+          </IconButton>
+        </Tooltip>
       </div>
       <div className={styles.list}>
         {work.length > 0 && (
@@ -339,7 +179,7 @@ function Panel({
                 key={item.key}
                 item={item}
                 onOpen={openWork}
-                onDismiss={dismiss}
+                onDismiss={list.dismiss}
               />
             ))}
             {rows.length > 0 && <div className={styles.divider} />}
@@ -349,7 +189,7 @@ function Panel({
           <Box p="4">
             <Text color="text-mid">{error.message}</Text>
           </Box>
-        ) : !data ? (
+        ) : !list.loaded || list.stale ? (
           <Box p="4">
             <Text color="text-low">Loading…</Text>
           </Box>
@@ -362,12 +202,12 @@ function Panel({
         ) : (
           rows.map((n) => <Row key={n.id} n={n} onOpen={onOpen} />)
         )}
-        {data && !error && nextCursor && (
+        {!error && !list.stale && nextCursor && (
           <Flex direction="column" align="center" gap="1" p="2">
             <Button
               variant="ghost"
               size="sm"
-              onClick={loadMore}
+              onClick={list.loadMore}
               setError={setLoadError}
             >
               Load more
@@ -381,16 +221,10 @@ function Panel({
         )}
       </div>
       {confirmDismissAll && (
-        <ConfirmDialog
-          title={`Dismiss ${work.length} review requests?`}
-          content="Each one leaves your to-dos until someone asks you again"
-          yesText="Dismiss all"
-          onConfirm={async () => {
-            await apiCall("/work/dismiss-all", { method: "POST" });
-            setConfirmDismissAll(false);
-            await refresh();
-          }}
-          onCancel={() => setConfirmDismissAll(false)}
+        <DismissAllDialog
+          count={work.length}
+          dismissAll={list.dismissAll}
+          close={() => setConfirmDismissAll(false)}
         />
       )}
     </div>
@@ -408,7 +242,7 @@ function Bell() {
   // Polls only while someone's here: SWR skips hidden tabs and refetches on
   // focus, and an idle tab stops until the next input.
   const idle = useIdle(5 * 60_000);
-  const { data, mutate } = useApi<BadgeResponse>("/notifications/badge", {
+  const { count, label, mutate } = useNotificationBadge({
     refreshInterval: idle ? 0 : 60_000,
   });
   const wasIdle = useRef(idle);
@@ -416,7 +250,6 @@ function Bell() {
     if (wasIdle.current && !idle) void mutate();
     wasIdle.current = idle;
   }, [idle, mutate]);
-  const count = data?.count ?? 0;
   return (
     <Popover
       open={open}
@@ -441,21 +274,11 @@ function Bell() {
           }
         >
           <PiBell size={16} />
-          {count > 0 && (
-            <span className={styles.count}>
-              {data?.capped ? `${count}+` : count}
-            </span>
-          )}
+          {count > 0 && <span className={styles.count}>{label}</span>}
         </button>
       }
       content={
-        open ? (
-          <Panel
-            close={() => setOpen(false)}
-            mutateBadge={() => mutate()}
-            panelRef={panelRef}
-          />
-        ) : null
+        open ? <Panel close={() => setOpen(false)} panelRef={panelRef} /> : null
       }
     />
   );

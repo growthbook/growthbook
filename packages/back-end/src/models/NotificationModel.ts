@@ -4,7 +4,9 @@ import {
   NotificationEntity,
   NotificationInterface,
   NotificationRecipient,
+  NotificationType,
   notificationSchema,
+  recipientKey,
   recipientSchema,
   toEntity,
   toRecipient,
@@ -31,6 +33,7 @@ import {
   reopenWrite,
   settledInsertOps,
   type NotificationCursor,
+  type PageFilters,
   type RowDraft,
 } from "back-end/src/notifications/rowQueries";
 import { MakeModelClass } from "./BaseModel";
@@ -99,23 +102,24 @@ export class NotificationModel extends BaseClass {
     cursor,
     limit,
     unresolved = false,
-    exceptTypes = [],
+    recipients = null,
+    ...filters
   }: {
     cursor: NotificationCursor | null;
     limit: number;
     // Only what the bell shows by default.
     unresolved?: boolean;
-    exceptTypes?: string[];
-  }): Promise<NotificationInterface[]> {
-    const mine = this.myRecipients();
-    if (!mine.length) return [];
-    const { filter, sort } = pageQuery(
-      this.context.org.id,
-      mine,
-      cursor,
-      unresolved ? this.context.userId : null,
-      exceptTypes,
+    // recipientKeys to narrow mine to.
+    recipients?: string[] | null;
+  } & Omit<PageFilters, "unresolvedFor">): Promise<NotificationInterface[]> {
+    const mine = this.myRecipients().filter(
+      (r) => !recipients || recipients.includes(recipientKey(r)),
     );
+    if (!mine.length) return [];
+    const { filter, sort } = pageQuery(this.context.org.id, mine, cursor, {
+      ...filters,
+      unresolvedFor: unresolved ? this.context.userId : null,
+    });
     const docs = await this._dangerousGetCollection()
       .find(filter)
       .sort(sort)
@@ -226,9 +230,16 @@ export class NotificationModel extends BaseClass {
     return changed;
   }
 
-  // Resolves my rows about one entity (a revision). Whether any changed.
-  public async markReadAbout(entity: NotificationEntity): Promise<boolean> {
-    const writes = this.readWrites(entityFilter(toEntity(entity)));
+  // Resolves my rows about one entity (a revision), or only one type of them.
+  // Whether any changed.
+  public async markReadAbout(
+    entity: NotificationEntity,
+    type?: NotificationType,
+  ): Promise<boolean> {
+    const writes = this.readWrites({
+      ...entityFilter(toEntity(entity)),
+      ...(type ? { type } : {}),
+    });
     if (!writes) return false;
     const collection = this._dangerousGetCollection();
     const own = await collection.updateMany(

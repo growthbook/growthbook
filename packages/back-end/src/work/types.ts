@@ -1,4 +1,8 @@
-import type { NotificationEntity, WorkSeverity } from "shared/validators";
+import type {
+  NotificationEntity,
+  NotificationRecipient,
+  WorkSeverity,
+} from "shared/validators";
 import type { Context } from "back-end/src/models/BaseModel";
 import type {
   RowContext,
@@ -12,6 +16,8 @@ export type WorkItem = {
   key: string;
   source: string;
   subject: NotificationEntity;
+  // Me, or the team of mine that was asked.
+  recipient: NotificationRecipient;
   // When it became theirs.
   since: Date;
   // What kind of thing it is, by the notification icon names, e.g.

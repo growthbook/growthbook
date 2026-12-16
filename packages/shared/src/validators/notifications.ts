@@ -66,6 +66,10 @@ export const notificationEntitySchema = z.discriminatedUnion("type", [
     .strict(),
 ]);
 export type NotificationEntity = z.infer<typeof notificationEntitySchema>;
+export const notificationEntityTypes = [
+  "feature",
+  ...revisionTargetType,
+] as const;
 
 // Like toRecipient: a fixed field order, so the fold index sees one entity.
 export function toEntity(e: NotificationEntity): NotificationEntity {

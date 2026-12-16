@@ -3,6 +3,7 @@ import {
   askFulfilled,
   isInReviewCycle,
   liveReviewers,
+  reviewerRef,
   teamMembersLookup,
   type ReviewerVerdict,
 } from "shared/enterprise";
@@ -129,6 +130,7 @@ export const reviewRequestsSource: WorkSource = {
       const factory = getFactory(subject.type);
       return {
         subject,
+        recipient: reviewerRef(ask),
         since: new Date(ask.dateRequested),
         icon: "clipboard",
         severity: "action",

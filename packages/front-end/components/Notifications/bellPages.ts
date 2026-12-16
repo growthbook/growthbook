@@ -47,17 +47,42 @@ export function withOlderPage(
   };
 }
 
-// The first page's copy of a row wins, and a repeat of one kind of news about
-// one subject shows once, as the server collapses them within a page.
-export function bellRows(pages: BellPages): NotificationRow[] {
+const newsKey = (n: Pick<NotificationRow, "type" | "target">) =>
+  `${n.type}|${JSON.stringify(n.target)}`;
+
+// The first page's copy of a row wins. Unless repeats are asked for, one kind
+// of news about one subject shows once, as the server collapses them within a
+// page.
+export function bellRows(
+  pages: BellPages,
+  { repeats = false }: { repeats?: boolean } = {},
+): NotificationRow[] {
   const seen = new Set<string>();
   return [
     ...(pages.first?.notifications ?? []),
     ...(pages.older?.rows ?? []),
   ].filter((n) => {
-    const keys = [n.id, `${n.type}|${JSON.stringify(n.target)}`];
+    const keys = repeats ? [n.id] : [n.id, newsKey(n)];
     if (keys.some((k) => seen.has(k))) return false;
     keys.forEach((k) => seen.add(k));
     return true;
   });
+}
+
+// A refresh reads only the first page again, so rows below it are marked here:
+// one kind of news about one subject, or all of them.
+export function resolveOlder(
+  pages: BellPages,
+  about: Pick<NotificationRow, "type" | "target"> | null = null,
+): BellPages {
+  const key = about && newsKey(about);
+  return {
+    ...pages,
+    older: pages.older && {
+      ...pages.older,
+      rows: pages.older.rows.map((n) =>
+        key === null || newsKey(n) === key ? { ...n, unread: false } : n,
+      ),
+    },
+  };
 }

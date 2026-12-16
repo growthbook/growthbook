@@ -8,8 +8,10 @@ import type {
 import uniqid from "uniqid";
 import { teamsForMember } from "shared/permissions";
 import {
+  NotificationEntity,
   NotificationInterface,
   NotificationRecipient,
+  NotificationType,
   toEntity,
   toRecipient,
 } from "shared/validators";
@@ -344,29 +346,50 @@ const unresolvedBy = (userId: string) => ({
   readBy: { $ne: userId },
 });
 
+export type PageFilters = {
+  unresolvedFor?: string | null;
+  types?: NotificationType[] | null;
+  // Left out unless `types` names them.
+  exceptTypes?: string[];
+  entityTypes?: NotificationEntity["type"][] | null;
+  oldestFirst?: boolean;
+};
+
 export function pageQuery(
   organization: string,
   mine: NotificationRecipient[],
   cursor: NotificationCursor | null,
-  unresolvedFor: string | null = null,
-  exceptTypes: string[] = [],
+  {
+    unresolvedFor = null,
+    types = null,
+    exceptTypes = [],
+    entityTypes = null,
+    oldestFirst = false,
+  }: PageFilters = {},
 ) {
+  const past = oldestFirst ? "$gt" : "$lt";
+  const dir = oldestFirst ? (1 as const) : (-1 as const);
   return {
     filter: {
       organization,
       recipient: { $in: mine },
       ...(unresolvedFor ? unresolvedBy(unresolvedFor) : {}),
-      ...(exceptTypes.length ? { type: { $nin: exceptTypes } } : {}),
+      ...(types
+        ? { type: { $in: types } }
+        : exceptTypes.length
+          ? { type: { $nin: exceptTypes } }
+          : {}),
+      ...(entityTypes ? { "entity.type": { $in: entityTypes } } : {}),
       ...(cursor
         ? {
             $or: [
-              { dateCreated: { $lt: cursor.dateCreated } },
-              { dateCreated: cursor.dateCreated, id: { $lt: cursor.id } },
+              { dateCreated: { [past]: cursor.dateCreated } },
+              { dateCreated: cursor.dateCreated, id: { [past]: cursor.id } },
             ],
           }
         : {}),
     },
-    sort: { dateCreated: -1, id: -1 } as const,
+    sort: { dateCreated: dir, id: dir },
   };
 }
 
