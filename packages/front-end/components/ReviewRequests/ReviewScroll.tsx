@@ -1724,6 +1724,13 @@ export default function ReviewScroll({
   const here = placed.filter((p) => p.section === shown);
   // At the Summary the verdicts share the phone's bar.
   const crowded = shown === SUMMARY && canReview;
+  // Commenting is a reviewer's main move. For anyone else it's an icon in the
+  // phone's bar, and off it at the Summary, which takes no comments itself.
+  const quietComment = crowded || !canReview;
+  const barComment =
+    here.length > 0 ||
+    (view.permissions.canComment && (canReview || shown !== SUMMARY));
+  const reviewing = canReview && view.publish.requiresReview;
   // Each verdict that stands, with the thread it was given in, if any.
   const decisions = view.verdicts
     .filter((v) => !v.stale)
@@ -2520,22 +2527,18 @@ export default function ReviewScroll({
                     <Text>
                       <Text weight="semibold">{changeCount}</Text>{" "}
                       {changeCount === 1 ? "change" : "changes"}
-                      {view.publish.requiresReview ? " to review" : ""}
+                      {reviewing ? " to review" : ""}
                     </Text>
                     <span className={styles.dockSpacer} />
                     <Button
-                      // With no review needed, reading the changes is optional.
-                      variant={
-                        view.publish.requiresReview ? undefined : "outline"
-                      }
+                      // With no review to give, reading the changes is optional.
+                      variant={reviewing ? undefined : "outline"}
                       size="md"
                       icon={<PiCaretRight />}
                       iconPosition="right"
                       onClick={() => go(order[index + 1])}
                     >
-                      {view.publish.requiresReview
-                        ? "Start review"
-                        : "See changes"}
+                      {reviewing ? "Start review" : "See changes"}
                     </Button>
                   </div>
                 ) : (
@@ -2603,14 +2606,14 @@ export default function ReviewScroll({
                     </DropdownMenu>
                     <span className={styles.dockSpacer} />
                     {/* A draft picks comment or change request itself. */}
-                    {(view.permissions.canComment || here.length > 0) && (
+                    {barComment && (
                       <Button
                         size="md"
                         variant="outline"
                         aria-label="Comment"
                         className={clsx(
                           styles.dockComment,
-                          crowded && styles.dockIcon,
+                          quietComment && styles.dockIcon,
                         )}
                         icon={
                           <CommentCount
