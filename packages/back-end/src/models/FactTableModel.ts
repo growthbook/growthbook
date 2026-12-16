@@ -471,6 +471,12 @@ export async function updateFactTable(
   );
   if (!changed) return;
 
+  await context.models.populations.assertSourceProjectsChangeAllowed(
+    "factTable",
+    factTable,
+    changes.projects,
+  );
+
   const { columns, ...rest } = changes;
   await persistColumns(factTable, columns, {
     ...rest,

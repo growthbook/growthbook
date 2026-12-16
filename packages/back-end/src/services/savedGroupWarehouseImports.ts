@@ -1,5 +1,6 @@
 import { calculateProductAnalyticsDateRange } from "shared/enterprise";
 import { resolveWarehouseImportPopulation } from "shared/saved-group-warehouse-imports";
+import { isResourceAvailableTo } from "shared/util";
 import type {
   SavedGroupWarehouseImportInterface,
   SavedGroupWarehouseImportSource,
@@ -216,6 +217,11 @@ async function loadImportInputs(
   }
 
   const loaded = await getImportPopulation(context, populationId);
+  if (!isResourceAvailableTo(loaded, group)) {
+    throw new BadRequestError(
+      "This Population isn't in every Project this Saved Group is in.",
+    );
+  }
   const savedPopulation = steps ? { ...loaded, steps } : loaded;
 
   const datasource = await getDataSourceById(

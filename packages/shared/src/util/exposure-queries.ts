@@ -17,6 +17,7 @@ import {
   getManagedWarehouseAttributeIdentifierMap,
   isManagedWarehouse,
 } from "./managedWarehouse";
+import { isResourceAvailableTo } from "./projects";
 import { isProjectListValidForProject } from ".";
 
 type ExposureQueryIdentity = Pick<
@@ -535,10 +536,10 @@ export function isExposureQueryAvailableForProjects(
     datasourceProjects,
   }: { holdoutProjects: string[]; datasourceProjects: string[] | undefined },
 ): boolean {
-  const scope = getExposureQueryProjects(query, datasourceProjects);
-  if (!scope.length) return true;
-  if (!holdoutProjects.length) return false;
-  return holdoutProjects.every((project) => scope.includes(project));
+  return isResourceAvailableTo(
+    { projects: getExposureQueryProjects(query, datasourceProjects) },
+    { projects: holdoutProjects },
+  );
 }
 
 export type ExposureQueryProjectScopeViolation = {
