@@ -3194,8 +3194,10 @@ export default function ReviewAndPublish({
               }
               const autoPublishArming = showAutoPublishEditable ? (
                 <Box>
-                  <Flex align="center" gap="1">
+                  <Flex align="center" gapX="1" wrap="wrap" pl="5">
                     <Checkbox
+                      // Out in the padding, so a wrapped dropdown starts under the label.
+                      ml="-5"
                       label="Automatically publish"
                       weight="regular"
                       disabled={savingSchedule}
@@ -3272,8 +3274,16 @@ export default function ReviewAndPublish({
                                   : "Scheduled to publish at this time once approved"}
                               </HelperText>
                             )}
-                          <Flex align="center" gap="1" mt="2">
+                          <Flex
+                            align="center"
+                            gapX="1"
+                            wrap="wrap"
+                            pl="5"
+                            mt="2"
+                          >
                             <Checkbox
+                              // Out in the padding, so a wrapped dropdown starts under the label.
+                              ml="-5"
                               label="Lock edits to"
                               weight="regular"
                               value={scheduleLockEnabled}
@@ -3290,6 +3300,7 @@ export default function ReviewAndPublish({
                               containerStyles={{
                                 control: (s) => ({ ...s, fontSize: 14 }),
                                 singleValue: (s) => ({ ...s, fontSize: 14 }),
+                                menu: (s) => ({ ...s, whiteSpace: "nowrap" }),
                               }}
                               options={[
                                 { label: "this feature", value: "feature" },

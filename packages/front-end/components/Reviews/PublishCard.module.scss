@@ -8,7 +8,7 @@
 .action {
   width: 100%;
 
-  @container (min-width: 450px) {
+  @container (min-width: 480px) {
     display: flex;
     width: fit-content;
     margin-left: auto;
@@ -23,10 +23,9 @@
   // The button itself answers to the frame.
   container-type: normal;
 
-  @container (min-width: 450px) {
+  @container (min-width: 480px) {
     flex-direction: row;
     align-items: center;
-    gap: var(--space-6);
   }
 
   > .action {
@@ -37,6 +36,14 @@
 .options {
   flex: 1 1 auto;
   min-width: 0;
+
+  // Ruled off from the button beside it.
+  @container (min-width: 480px) {
+    align-self: stretch;
+    justify-content: center;
+    padding-right: var(--space-5);
+    border-right: 1px solid var(--gray-a5);
+  }
 
   &:empty {
     display: none;
@@ -63,7 +70,7 @@
     grid-column: 2;
   }
 
-  @container (min-width: 450px) {
+  @container (min-width: 480px) {
     display: flex;
     align-items: center;
 

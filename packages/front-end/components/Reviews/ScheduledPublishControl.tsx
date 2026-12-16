@@ -511,8 +511,10 @@ export default function ScheduledPublishControl({
 
   const option = (
     <Box>
-      <Flex align="center" gap="1">
+      <Flex align="center" gapX="1" wrap="wrap" pl="5">
         <Checkbox
+          // Out in the padding, so a wrapped dropdown starts under the label.
+          ml="-5"
           label="Automatically publish"
           weight="regular"
           // Persisted no-date arms require draft authority to disarm.
@@ -572,8 +574,10 @@ export default function ScheduledPublishControl({
                     : "Scheduled to publish at this time once approved"}
                 </HelperText>
               )}
-              <Flex align="center" gap="1" mt="2">
+              <Flex align="center" gapX="1" wrap="wrap" pl="5" mt="2">
                 <Checkbox
+                  // Out in the padding, so a wrapped dropdown starts under the label.
+                  ml="-5"
                   label="Lock edits to"
                   weight="regular"
                   value={lockEnabled}
@@ -590,6 +594,7 @@ export default function ScheduledPublishControl({
                   containerStyles={{
                     control: (s) => ({ ...s, fontSize: 14 }),
                     singleValue: (s) => ({ ...s, fontSize: 14 }),
+                    menu: (s) => ({ ...s, whiteSpace: "nowrap" }),
                   }}
                   options={[
                     { label: `this ${entityNoun}`, value: "feature" },
