@@ -158,6 +158,5 @@ export async function runDagTick(job: RunDagTickJob) {
       );
     }
   }
-  // One tick covers all actions that finished during this pass.
   if (advance) await queueDagTick(organization, dagId);
 }

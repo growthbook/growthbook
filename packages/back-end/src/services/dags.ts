@@ -25,8 +25,6 @@ export type DagAction =
 
 export type DagNodeAction = Exclude<DagAction["type"], "done">;
 
-// Every handler reports when the engine should read the DAG again.
-// A refused lock makes no progress and must not trigger a busy loop.
 export type DagActionResult =
   | "unchanged"
   | "completed"

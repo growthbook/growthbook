@@ -2688,8 +2688,6 @@ async function cleanUpFailedSnapshotStart({
   }
 }
 
-// Creates the snapshots queued behind this Overall Results update and the DAG
-// that starts them. Returns that DAG's ID, or null when nothing is queued.
 async function createQueuedSnapshots({
   plan,
   context,

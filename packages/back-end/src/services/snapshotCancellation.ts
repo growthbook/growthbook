@@ -58,8 +58,7 @@ export function planSnapshotCancel({
   if (snapshot.status === "running") {
     return {
       action:
-        // Keep the unique ID occupied. A slow worker may still try to insert
-        // this retry after another worker recovered and started it.
+        // Keeping the ID prevents a late insert from reviving a cancelled retry.
         snapshot.retryOf ||
         interruptedByWriter ||
         reportSnapshotId === snapshot.id

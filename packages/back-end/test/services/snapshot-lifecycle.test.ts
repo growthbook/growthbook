@@ -853,7 +853,6 @@ describe("snapshot lifecycle", () => {
         // Only the Overall Results snapshot starts now
         expect(incrementalQueryRunnerMock).toHaveBeenCalledTimes(1);
         expect(exploratoryQueryRunnerMock).not.toHaveBeenCalled();
-        // The DAG is woken when that run ends, to start the breakdowns
         expect(await wakeups()).toHaveLength(0);
         finishRun();
         await expectWakeup(context.org.id);
@@ -917,7 +916,6 @@ describe("snapshot lifecycle", () => {
           createExperimentSnapshotModelMock.mock.invocationCallOrder[1],
         );
         expect(incrementalQueryRunnerMock).toHaveBeenCalledTimes(1);
-        // The breakdowns that were stored still start when the run ends
         expect(await wakeups()).toHaveLength(0);
         finishRun();
         await expectWakeup(context.org.id);

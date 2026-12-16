@@ -37,21 +37,12 @@ export class DagModel extends BaseClass {
     assertValidDagNodes(doc.nodes);
   }
 
-  /**
-   * Reserves the new attempt before its target is stored, only while the node
-   * is still on the failed attempt the caller saw.
-   *
-   * The attempt is matched by its number as well as its target, so a retry
-   * that reuses the same target is still recorded only once.
-   *
-   * Compare-and-swap with a plain $set of the whole array, so it needs no
-   * array update operators.
-   */
   public async reserveRetry(
     dagId: string,
     failed: Pick<DagNode, "id" | "targetId" | "previousTargetIds">,
     toTargetId: string,
   ): Promise<boolean> {
+    // Multiple attempts can share a target ID.
     const isFailedAttempt = (node: DagNode) =>
       node.id === failed.id &&
       node.targetId === failed.targetId &&
@@ -80,24 +71,16 @@ export class DagModel extends BaseClass {
     return updated !== null;
   }
 
-  /**
-   * Closes the DAG, unless it changed since the caller read it: the caller
-   * decided to close it from that read.
-   */
   public async markDone(dag: DagInterface): Promise<void> {
     if (dag.status !== "active") return;
     try {
       await this.updateIfUnchanged(dag, { status: "done" });
     } catch (e) {
+      // A concurrent retry can invalidate the decision to close.
       if (!(e instanceof CasConflictError)) throw e;
     }
   }
 
-  /**
-   * Ends the reservation once the retry is stored, removing the field so the
-   * node is back to the shape it had before. False when the DAG was closed or
-   * the node moved on, so the caller can discard the retry.
-   */
   public async endRetryReservation(
     dagId: string,
     nodeId: string,

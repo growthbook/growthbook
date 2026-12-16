@@ -299,7 +299,6 @@ describe("sweepDags", () => {
       organization: "org_1",
       dagId: "dag_1",
     });
-    // One job per DAG, however many sweeps find it with work to do
     expect(unique).toHaveBeenCalledWith({
       organization: "org_1",
       dagId: "dag_1",
@@ -750,7 +749,6 @@ describe("runDagTick", () => {
           "a",
           "snp_reserved",
         );
-        // Nothing will run, so the DAG is closed without the delay
         expect(save).toHaveBeenCalledTimes(1);
         expect(msUntilScheduled()).toBeLessThanOrEqual(0);
       });

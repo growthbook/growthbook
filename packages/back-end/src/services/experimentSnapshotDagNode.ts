@@ -94,7 +94,7 @@ async function startQueuedExperimentSnapshotNode(
   const [snapshot] = await findSnapshotsByIds(context, [snapshotId]);
   if (!snapshot || snapshot.status !== "queued") return "unchanged";
 
-  // Recover a worker that stopped after storing the retry but before publishing it.
+  // A worker can crash between inserting the retry and clearing its reservation.
   if (
     node.retryPending &&
     !(await context.models.dags.endRetryReservation(
@@ -121,14 +121,13 @@ async function startQueuedExperimentSnapshotNode(
     });
     return { finished: queryRunner.waitForResults() };
   } catch (e) {
-    // The lock was refused: it stays queued for the next sweep, at no cost
+    // An immediate retry would spin on the same lock.
     if (e instanceof SnapshotInProgressError) return "unchanged";
     if (e instanceof QueuedSnapshotSupersededError) {
       await deleteQueuedSnapshots(context, { ids: [snapshotId] });
       return "completed";
     }
-    // Only matches a failure before the snapshot started; a later one was
-    // already recorded on the running snapshot.
+    // The runner records failures after it claims the snapshot.
     await errorQueuedSnapshot(context, snapshotId, getErrorMessage(e));
     logger.error(
       { err: e, snapshotId },
@@ -143,8 +142,7 @@ async function retryExperimentSnapshotNode(
   dag: DagInterface,
   node: DagNode,
 ): Promise<DagActionResult> {
-  // A reserved retry is one that a tick may not have finished storing. It is
-  // stored again from the attempt that failed, under the ID that was reserved.
+  // During recovery, targetId already points to the new attempt.
   const failedId = node.retryPending
     ? node.previousTargetIds[node.previousTargetIds.length - 1]
     : node.targetId;
@@ -152,7 +150,6 @@ async function retryExperimentSnapshotNode(
     ? await findSnapshotsByIds(context, [failedId])
     : [];
   if (!failed) {
-    // Nothing to retry from. Without its reservation the node is finished.
     if (
       node.retryPending &&
       (await context.models.dags.endRetryReservation(
@@ -172,13 +169,12 @@ async function retryExperimentSnapshotNode(
     !node.retryPending &&
     !(await context.models.dags.reserveRetry(dag.id, node, retry.id))
   ) {
-    // Another tick already retried this attempt
     return "unchanged";
   }
   try {
     await createExperimentSnapshotModel({ context, data: retry });
   } catch (e) {
-    // Another tick stored this same retry first
+    // Another worker may have recovered the same reservation.
     if (!isDuplicateKeyError(e)) throw e;
   }
   if (
@@ -187,7 +183,6 @@ async function retryExperimentSnapshotNode(
     await deleteQueuedSnapshots(context, { ids: [retry.id] });
     return "unchanged";
   }
-  // This tick's actions were decided before the retry existed
   return { delayMs: RETRY_START_DELAY_MS };
 }
 
