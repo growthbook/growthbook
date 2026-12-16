@@ -13,6 +13,7 @@ from gbstats.gbstats import (
     MetricSettingsForStatsEngine,
     detect_unknown_variations,
     get_dimension_column_name,
+    DimensionMetricData,
     reduce_dimensionality,
     analyze_metric_df,
     get_metric_dfs,
@@ -939,6 +940,37 @@ class TestReduceDimensionality(TestCase):
         self.assertEqual(
             reduced_1[0].data.at[0, "baseline_main_denominator_sum_product"], -900 * 2
         )
+
+    def test_uncombined_strata_are_appended_once(self):
+        # Switchbacks and post-stratification keep strata as rows. The merged
+        # dimension's rows must be appended once, not once per variation.
+        def dim(name: str, users: int) -> DimensionMetricData:
+            return DimensionMetricData(
+                dimension=name,
+                total_units=users,
+                total_sub_units=0,
+                data=pd.DataFrame(
+                    [
+                        {
+                            "dimension": name,
+                            "strata": name,
+                            "baseline_users": users,
+                            "v1_users": users,
+                        }
+                    ]
+                ),
+            )
+
+        reduced = reduce_dimensionality(
+            [dim("a", 10), dim("b", 5)],
+            num_variations=2,
+            max=1,
+            combine_strata=False,
+        )
+        self.assertEqual(len(reduced), 1)
+        self.assertEqual(len(reduced[0].data), 2)
+        self.assertEqual(int(reduced[0].data["baseline_users"].sum()), 15)
+        self.assertEqual(int(reduced[0].data["v1_users"].sum()), 15)
 
 
 class TestAnalyzeMetricDfBayesian(TestCase):
