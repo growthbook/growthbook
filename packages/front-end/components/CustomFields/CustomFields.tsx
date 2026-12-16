@@ -311,7 +311,7 @@ const CustomFields: FC = () => {
                 <TabsTrigger value="feature">Feature</TabsTrigger>
                 <TabsTrigger value="experiment">Experiment</TabsTrigger>
                 {phaseFieldsEnabled && (
-                  <TabsTrigger value="phase">Experiment Phase</TabsTrigger>
+                  <TabsTrigger value="phase">Experiment phase</TabsTrigger>
                 )}
                 <TabsTrigger value="attribute">Attribute</TabsTrigger>
               </TabsList>
@@ -397,11 +397,11 @@ const CustomFields: FC = () => {
                 layout="fixed"
                 style={{ width: "100%" }}
               >
-                <CustomFieldColGroup showRequired={true} />
+                <CustomFieldColGroup showRequired={activeFilter !== "phase"} />
                 <TableBody>
                   <StaticCustomFieldRow
                     customField={selectedRow}
-                    showRequired={true}
+                    showRequired={activeFilter !== "phase"}
                   />
                 </TableBody>
               </Table>

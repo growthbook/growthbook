@@ -2908,6 +2908,47 @@ describe("experiments API", () => {
       });
     });
 
+    it("keeps existing phases' custom fields when a phase is added", async () => {
+      (getExperimentById as jest.Mock).mockResolvedValue({
+        ...experiment,
+        phases: [
+          {
+            name: "A",
+            dateStarted: new Date("2026-01-01"),
+            reason: "",
+            coverage: 1,
+            variationWeights: [1],
+            condition: "{}",
+            variations: [{ id: "0", status: "active" }],
+            customFields: { release_id: "r-1" },
+          },
+        ],
+      });
+      (updateExperiment as jest.Mock).mockImplementation(
+        ({ experiment, changes }) => ({
+          ...experiment,
+          ...changes,
+        }),
+      );
+
+      const res = await request(app)
+        .post("/api/v1/experiments/exp_123")
+        .send({
+          phases: [
+            { name: "A", dateStarted: "2026-01-01T00:00:00.000Z" },
+            { name: "B", dateStarted: "2026-02-01T00:00:00.000Z" },
+          ],
+        })
+        .set("Authorization", "Bearer foo");
+
+      expect(res.status).toBe(200);
+      const updateCall = (updateExperiment as jest.Mock).mock.calls[0][0];
+      expect(updateCall.changes.phases[0].customFields).toEqual({
+        release_id: "r-1",
+      });
+      expect(updateCall.changes.phases[1].customFields).toBeUndefined();
+    });
+
     it("doesn't carry a phase's custom fields over when phases are removed", async () => {
       const phase = (name: string, releaseId: string) => ({
         name,

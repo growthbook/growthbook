@@ -17,6 +17,7 @@ export function useReconciledCustomFields({
   setValue,
   disabled = false,
   keepUnavailableValues = false,
+  seedMissingValues = true,
 }: {
   section: CustomFieldSection;
   project?: string | undefined;
@@ -31,6 +32,8 @@ export function useReconciledCustomFields({
    * in another project) instead of dropping them.
    */
   keepUnavailableValues?: boolean;
+  /** Fills in defaults for fields with no stored value. */
+  seedMissingValues?: boolean;
 }): { availableFields: CustomField[]; value: Record<string, string> } {
   const { hasCommercialFeature } = useUser();
   const enabled = hasCommercialFeature("custom-metadata") && !disabled;
@@ -64,11 +67,17 @@ export function useReconciledCustomFields({
     const reconciled = reconcileCustomFieldValues(
       availableFields,
       normalizedValue,
+      seedMissingValues,
     );
     return keepUnavailableValues
       ? { ...normalizedValue, ...reconciled }
       : reconciled;
-  }, [availableFields, normalizedValue, keepUnavailableValues]);
+  }, [
+    availableFields,
+    normalizedValue,
+    keepUnavailableValues,
+    seedMissingValues,
+  ]);
 
   // `setValue` is an inline closure at every call site; depending on it would
   // re-run the sync effect on every render of the forms using this hook.

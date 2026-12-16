@@ -5941,9 +5941,9 @@ function resolveExperimentUpdateVariationsAndPhases(
   let resolvedPhases: ExperimentInterface["phases"] | undefined;
 
   if (hasPhasePayload) {
-    // Phases are matched by position, which only holds while none were added
-    // or removed; otherwise a phase could pick up another's custom fields.
-    const samePhaseCount = phases.length === experiment.phases.length;
+    // Phases are matched by position, which no longer lines up once a phase is
+    // removed; a phase could then pick up another's custom fields.
+    const noPhasesRemoved = phases.length >= experiment.phases.length;
     resolvedPhases = phases.map((p, phaseIndex) => {
       // Accept the GET-response field names as aliases so a GET -> POST
       // round-trip is lossless. The POST-only fields take precedence when set.
@@ -5978,7 +5978,7 @@ function resolveExperimentUpdateVariationsAndPhases(
         variations: phaseVariations,
         customFields:
           p.customFields ??
-          (samePhaseCount
+          (noPhasesRemoved
             ? experiment.phases[phaseIndex]?.customFields
             : undefined),
       };

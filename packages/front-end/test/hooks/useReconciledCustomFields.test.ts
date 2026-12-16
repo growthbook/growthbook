@@ -57,6 +57,20 @@ describe("useReconciledCustomFields", () => {
     expect(setValue).toHaveBeenCalledWith({ release_id: "r-1" });
   });
 
+  it("leaves fields without a stored value unset when not seeding", () => {
+    const setValue = vi.fn();
+    const { result } = renderHook(() =>
+      useReconciledCustomFields({
+        section: "phase",
+        value: {},
+        setValue,
+        seedMissingValues: false,
+      }),
+    );
+    expect(setValue).not.toHaveBeenCalled();
+    expect(result.current.value).toEqual({});
+  });
+
   it("offers no fields and leaves the value alone when disabled", () => {
     const setValue = vi.fn();
     const { result } = renderHook(() =>
