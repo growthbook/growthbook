@@ -2,6 +2,8 @@ import { createContext, ReactNode, useContext, useMemo, useState } from "react";
 import { FeatureInterface } from "shared/types/feature";
 import { FeatureRevisionInterface } from "shared/types/feature-revision";
 import {
+  CONFIG_REF_PATTERN,
+  CONSTANT_REF_PATTERN,
   DEFAULT_FEATURE_USAGE_LIVE_REFRESH,
   FeatureUsageLiveRefresh,
   FeatureUsageRange,
@@ -12,19 +14,22 @@ import {
 import {
   featureUsageQueryReturnsColumn,
   getActiveFeatureUsageQuery,
+  getFeatureBaseConfigKey,
+  sdkValueResolver,
   isManagedWarehouseAwaitingProvisioning,
   stemRuleId,
 } from "shared/util";
+import {
+  buildConstantValueMap,
+  resolveConstantRefs,
+} from "shared/sdk-versioning";
 import useApi from "@/hooks/useApi";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import usePageAttention from "@/hooks/usePageAttention";
 import { useUser } from "@/services/UserContext";
 import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";
-import {
-  getValueConfigKey,
-  ResolvableInput,
-  resolveConfigBackedValue,
-} from "@/services/configBackedValue";
+import { ResolvableInput } from "@/services/configBackedValue";
+import { sdkValueText } from "@/services/environmentStatus";
 import useFeatureUsageSource from "./useFeatureUsageSource";
 // The util imports this file's helpers too; both only call each other inside
 // functions, so the cycle is safe
@@ -47,6 +52,10 @@ export type FeatureUsageResponse = {
 
 /** The rule ID the SDK sends when the default value is served. */
 export const DEFAULT_RULE_ID = "$default";
+/** The key for a holdout's evaluations, whose rule ID is a hash of the flag and holdout. */
+export const HOLDOUT_RULE_ID = "$holdout";
+// The prefix the SDK payload gives a holdout's rule ID
+const HOLDOUT_RULE_PREFIX = "holdout_";
 
 // Value sources the SDKs send, as the rule list names them
 const SOURCE_LABELS: Record<string, string> = {
@@ -68,11 +77,12 @@ export function getSourceLabel(source: string) {
  * Labels for the rules still on the flag, keyed by the rule ID the SDK sends
  * (the stem, without an environment suffix), like the old usage graph.
  */
-function getRuleLabels(
+export function getRuleLabels(
   revision: Pick<FeatureRevisionInterface, "rules"> | undefined,
   hasHoldout: boolean,
 ): Map<string, string> {
   const labels = new Map<string, string>([[DEFAULT_RULE_ID, "Default value"]]);
+  if (hasHoldout) labels.set(HOLDOUT_RULE_ID, "Holdout");
   const rules = Array.isArray(revision?.rules) ? revision.rules : [];
   // A holdout takes rule slot #1, as in Rule.tsx. The revision only carries a
   // holdout it changed, so the feature says whether there is one.
@@ -96,7 +106,8 @@ export function getBreakdownKey(
   if (breakdown === "rule") {
     // Some SDKs (Java) send no rule ID when the default value is served
     if (!row.ruleId && row.source === "defaultValue") return DEFAULT_RULE_ID;
-    return stemRuleId(row.ruleId ?? "");
+    const stem = stemRuleId(row.ruleId ?? "");
+    return stem.startsWith(HOLDOUT_RULE_PREFIX) ? HOLDOUT_RULE_ID : stem;
   }
   return row.value;
 }
@@ -193,33 +204,52 @@ function useFeatureUsageGraphState(
     [response, feature.valueType],
   );
 
-  // A Config-backed default value is stored as a patch on the Config, but
-  // SDKs log the merged JSON, so values are compared with the merged JSON
-  const defaultConfigKey = getValueConfigKey(feature, feature.defaultValue);
-  const { data: defaultConfig } = useApi<{ constants: ResolvableInput[] }>(
-    `/configs/${defaultConfigKey}/resolved`,
-    { shouldRun: () => defaultConfigKey !== null },
+  // SDKs log values with Config and Constant references resolved
+  const refs = useMemo(() => {
+    const keys = (pattern: string) =>
+      [...feature.defaultValue.matchAll(new RegExp(pattern, "g"))].map(
+        (m) => m[1],
+      );
+    const baseConfig = getFeatureBaseConfigKey(feature);
+    const list = (k: string[]) => [...new Set(k)].sort().join(",");
+    return {
+      constants: list(keys(CONSTANT_REF_PATTERN)),
+      configs: list([
+        ...keys(CONFIG_REF_PATTERN),
+        ...(baseConfig ? [baseConfig] : []),
+      ]),
+    };
+  }, [feature]);
+  const hasRefs = !!(refs.constants || refs.configs);
+  const { data: resolvables } = useApi<{ constants: ResolvableInput[] }>(
+    `/constants-resolvables?project=${feature.project || ""}&constants=${
+      refs.constants
+    }&configs=${refs.configs}`,
+    { shouldRun: () => hasRefs },
   );
   const defaultValue = useMemo(() => {
-    if (defaultConfigKey === null) return feature.defaultValue;
-    if (!defaultConfig?.constants) return undefined;
-    return JSON.stringify(
-      resolveConfigBackedValue({
-        inputs: defaultConfig.constants,
-        configKey: defaultConfigKey,
-        value: feature.defaultValue,
-        project: feature.project || "",
-        // With several environments, their Config overrides can differ
-        environment: environments.length === 1 ? environments[0] : undefined,
-      }),
-    );
-  }, [
-    defaultConfigKey,
-    defaultConfig,
-    feature.defaultValue,
-    feature.project,
-    environments,
-  ]);
+    if (!hasRefs) return feature.defaultValue;
+    const inputs = resolvables?.constants;
+    if (!inputs) return undefined;
+    // Environments' overrides can differ, so several use the base values
+    const environment = environments.length === 1 ? environments[0] : undefined;
+    const map = buildConstantValueMap(inputs, environment ?? "");
+    const { serve } = sdkValueResolver({
+      valueType: feature.valueType,
+      baseConfig: feature.baseConfig,
+      defaultValue: feature.defaultValue,
+      resolveRefs: (v) =>
+        resolveConstantRefs(
+          v,
+          map,
+          undefined,
+          undefined,
+          feature.project || "",
+          environment,
+        ),
+    });
+    return sdkValueText(feature.valueType, serve(feature.defaultValue));
+  }, [hasRefs, resolvables, environments, feature]);
 
   const ruleLabels = useMemo(
     () => getRuleLabels(revision, !!feature.holdout),

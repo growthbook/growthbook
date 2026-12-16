@@ -120,10 +120,7 @@ function jsonIdentity(value: string): string {
   }
 }
 
-/**
- * Rows whose JSON values differ only in key order, as SDKs in different
- * languages can log them, put under one value: the one evaluated most.
- */
+/** SDKs in different languages can log the same JSON with its keys in another order. */
 export function mergeEquivalentJsonValues(
   rows: FeatureUsageResultRow[],
 ): FeatureUsageResultRow[] {

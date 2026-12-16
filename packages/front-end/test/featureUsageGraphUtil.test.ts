@@ -3,6 +3,7 @@ import {
   mergeEquivalentJsonValues,
   OTHER,
 } from "@/components/Features/featureUsageGraphUtil";
+import { getRuleLabels } from "@/components/Features/FeatureUsageGraphContext";
 
 const row = (ruleId: string, value: string, evaluations: number) => ({
   t: "2026-12-15",
@@ -62,5 +63,18 @@ describe("mergeEquivalentJsonValues", () => {
       '{"a":1,"b":{"c":2,"d":3}}',
       '{"a":1,"b":{"c":2,"d":4}}',
     ]);
+  });
+});
+
+describe("getSeries by rule", () => {
+  it("shows a holdout's evaluations", () => {
+    const series = getSeries(
+      [row("holdout_0cc175b9c0f1b6a8", "false", 1), row("fr_a", "true", 9)],
+      "day",
+      "rule",
+      getRuleLabels({ rules: [] }, true),
+      "boolean",
+    );
+    expect(series.map((s) => [s.label, s.total])).toEqual([["Holdout", 1]]);
   });
 });
