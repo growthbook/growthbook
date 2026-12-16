@@ -89,11 +89,12 @@ export default function NoticeBanner({
   if (compact) {
     return (
       <Box mb="5">
+        {/* Icon and action centre on the title's 20px line. */}
         <Flex gap="2" align="start">
           <Flex
             flexShrink="0"
             align="center"
-            height="24px"
+            height="20px"
             style={{ color: `var(--${iconColor}-11)`, fontSize: 16 }}
           >
             {icon}
@@ -104,7 +105,7 @@ export default function NoticeBanner({
             </Text>
           </Box>
           {action && (
-            <Flex flexShrink="0" align="center" height="24px">
+            <Flex flexShrink="0" align="center" height="20px">
               {action}
             </Flex>
           )}
