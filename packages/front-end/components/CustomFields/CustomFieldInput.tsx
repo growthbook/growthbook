@@ -20,7 +20,18 @@ const CustomFieldInput: FC<{
   onChange: (customFields: Record<string, string>) => void;
   className?: string;
   mt?: MarginProps["mt"];
-}> = ({ fields, value, onChange, className, mt = "4" }) => {
+  /** Shows a field's default in an empty enum input. */
+  showDefaults?: boolean;
+}> = ({
+  fields,
+  value,
+  onChange,
+  className,
+  mt = "4",
+  showDefaults = true,
+}) => {
+  const shownValue = (field: CustomField) =>
+    value[field.id] ?? (showDefaults ? field.defaultValue : undefined) ?? "";
   const updateCustomField = (name: string, fieldValue: string) => {
     onChange({ ...value, [name]: fieldValue });
   };
@@ -86,10 +97,8 @@ const CustomFieldInput: FC<{
                         )}
                       </>
                     }
-                    value={value[v.id] ?? v.defaultValue ?? ""}
-                    options={getSelectOptions(v, [
-                      String(value[v.id] ?? v.defaultValue ?? ""),
-                    ])}
+                    value={shownValue(v)}
+                    options={getSelectOptions(v, [String(shownValue(v))])}
                     onChange={(s) => {
                       updateCustomField(v.id, s);
                     }}

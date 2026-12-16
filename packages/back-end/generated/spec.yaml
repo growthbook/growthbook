@@ -17600,8 +17600,8 @@ paths:
                           type: string
                         description: >-
                           Values for custom fields that apply to phases. Omit to
-                          keep the phase's existing values. When the update
-                          removes phases, omitted values are cleared.
+                          keep the existing values of the phase at the same
+                          position with the same name.
                     required:
                       - name
                       - dateStarted

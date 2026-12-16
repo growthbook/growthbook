@@ -311,6 +311,7 @@ function EditPhaseStep({
             value={customFieldValues}
             onChange={(value) => form.setValue("customFields", value)}
             mt="0"
+            showDefaults={false}
           />
         </Box>
       )}

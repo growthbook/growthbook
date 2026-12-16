@@ -5941,9 +5941,6 @@ function resolveExperimentUpdateVariationsAndPhases(
   let resolvedPhases: ExperimentInterface["phases"] | undefined;
 
   if (hasPhasePayload) {
-    // Phases are matched by position, which no longer lines up once a phase is
-    // removed; a phase could then pick up another's custom fields.
-    const noPhasesRemoved = phases.length >= experiment.phases.length;
     resolvedPhases = phases.map((p, phaseIndex) => {
       // Accept the GET-response field names as aliases so a GET -> POST
       // round-trip is lossless. The POST-only fields take precedence when set.
@@ -5976,9 +5973,11 @@ function resolveExperimentUpdateVariationsAndPhases(
         namespace: toPhaseNamespaceValue(p.namespace, orgNamespaces),
         variationWeights,
         variations: phaseVariations,
+        // Phases are matched by position, so a phase inserted or removed before
+        // this one would hand it another phase's values unless the names agree.
         customFields:
           p.customFields ??
-          (noPhasesRemoved
+          (experiment.phases[phaseIndex]?.name === p.name
             ? experiment.phases[phaseIndex]?.customFields
             : undefined),
       };
