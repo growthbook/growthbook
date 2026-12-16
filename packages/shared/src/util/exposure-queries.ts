@@ -26,10 +26,13 @@ type ExposureQueryIdentity = Pick<
 
 // An experiment saved before it stored an assignment query id runs on the
 // default query for its user id type
-export function getExperimentExposureQueryId(experiment: {
+export type ExperimentAssignment = {
   exposureQueryId?: string;
   userIdType?: "anonymous" | "user";
-}): string {
+};
+export function getExperimentExposureQueryId(
+  experiment: ExperimentAssignment,
+): string {
   return (
     experiment.exposureQueryId ||
     (experiment.userIdType === "user" ? "user_id" : "anonymous_id")
@@ -47,6 +50,17 @@ export function getExposureQueryIdentifierTypes(
   return query.userIdTypes?.length
     ? query.userIdTypes
     : [query.userIdType].filter(Boolean);
+}
+
+/** Null when the experiment's assignment query isn't on the Data Source. */
+export function findExperimentExposureQuery(
+  datasource: Pick<DataSourceInterface, "settings"> | null,
+  experiment: ExperimentAssignment,
+): ExposureQuery | null {
+  const id = getExperimentExposureQueryId(experiment);
+  return (
+    datasource?.settings?.queries?.exposure?.find((q) => q.id === id) ?? null
+  );
 }
 
 type WithColumnMapping = { columnMapping?: ExposureQueryColumnMapping };

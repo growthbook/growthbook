@@ -4,7 +4,7 @@ import {
   ApiAnalyticsExploration,
   ProductAnalyticsExploration,
   productAnalyticsExplorationValidator,
-  PopulationInterface,
+  ResolvedExplorationPopulation,
 } from "shared/validators";
 import {
   calculateProductAnalyticsDateRange,
@@ -27,6 +27,7 @@ import {
   getProductAnalyticsExplorationUrl,
   runProductAnalyticsExploration,
 } from "back-end/src/enterprise/services/product-analytics";
+import { canReadExplorationPopulation } from "back-end/src/enterprise/services/product-analytics-populations";
 import analyticsExplorationApiSpec, {
   type makeExplorationEndpoint,
   postMetricExplorationEndpoint,
@@ -169,7 +170,14 @@ const BaseClass = MakeModelClass({
           const exploration = await analyticsExplorations.getById(
             req.params.id,
           );
-          if (!exploration || exploration.config.type === "population") {
+          if (
+            !exploration ||
+            exploration.config.type === "population" ||
+            !(await canReadExplorationPopulation(
+              req.context,
+              exploration.config,
+            ))
+          ) {
             return req.context.throwNotFoundError();
           }
           const queryId = exploration.queries?.[0]?.query;
@@ -289,7 +297,7 @@ export class AnalyticsExplorationModel extends BaseClass {
     options?: {
       minUnusedLookahead?: number;
       /** See `getConfigHashes`. */
-      savedPopulation?: Pick<PopulationInterface, "steps"> | null;
+      population?: ResolvedExplorationPopulation | null;
       metricDefinitions?: Map<string, object> | null;
     },
   ) {
@@ -298,7 +306,7 @@ export class AnalyticsExplorationModel extends BaseClass {
 
     const configHashes = this.getConfigHashes(
       config,
-      options?.savedPopulation ?? null,
+      options?.population ?? null,
       options?.metricDefinitions ?? null,
     );
     if (!configHashes) return null;
