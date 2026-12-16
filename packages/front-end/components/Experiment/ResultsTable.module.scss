@@ -260,6 +260,7 @@ button.expandButton {
       display: block;
 
       > thead,
+      > tfoot,
       > tbody > tr {
         display: table;
         table-layout: fixed;

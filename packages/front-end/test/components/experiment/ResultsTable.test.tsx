@@ -122,3 +122,19 @@ it("mounts complete dimension groups and includes pending values when printing",
   expect(bodies[24]).toHaveTextContent("met_24");
   expect(bodies[24].rows[3]).toHaveTextContent("AU");
 });
+
+it("shows when metrics are still loading and finishes the table before printing", () => {
+  const rows = Array.from({ length: 120 }, (_, i) => metricRow("met_" + i));
+  render(table(rows));
+  const results = screen.getByRole("table");
+  expect(results).toHaveAttribute("aria-busy", "true");
+  expect(screen.getByRole("status")).toHaveTextContent(/loading more results/i);
+  expect(results).not.toHaveTextContent("met_119");
+
+  act(() => {
+    window.dispatchEvent(new Event("beforeprint"));
+    expect(results).toHaveTextContent("met_119");
+    expect(results).not.toHaveAttribute("aria-busy", "true");
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+});
