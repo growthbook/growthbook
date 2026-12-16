@@ -344,7 +344,7 @@ export default function MetricTabContent() {
                 link={
                   selectedMetric && {
                     href: getMetricLink(selectedMetric.id),
-                    label: "Open metric page",
+                    label: "Open Fact Metric page",
                   }
                 }
                 disabled={

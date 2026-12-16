@@ -168,29 +168,29 @@
   .gb-select__control--is-focused {
     z-index: 1;
   }
-}
 
-.gb-select__link {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 32px;
-  border: 1px solid var(--gray-a7);
-  border-left: 0;
-  border-radius: 0 var(--radius-2) var(--radius-2) 0;
-  background-color: var(--gray-a2);
-  color: var(--color-text-mid);
+  .gb-select__link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 32px;
+    border: 1px solid var(--gray-a7);
+    border-left: 0;
+    border-radius: 0 var(--radius-2) var(--radius-2) 0;
+    background-color: var(--gray-a2);
+    color: var(--color-text-mid);
 
-  &:hover {
-    background-color: var(--accent-a3);
-    color: var(--accent-11);
+    &:hover {
+      background-color: var(--accent-a3);
+      color: var(--accent-11);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--focus-8);
+      outline-offset: -1px;
+    }
   }
-  &:focus-visible {
-    outline: 2px solid var(--focus-8);
-    outline-offset: -1px;
-  }
-  .gb-select-wrapper--lg & {
+  &.gb-select-wrapper--lg .gb-select__link {
     border-radius: 0 var(--radius-3) var(--radius-3) 0;
   }
 }

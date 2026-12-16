@@ -16,7 +16,6 @@ import ReactSelect, {
 } from "react-select";
 import cloneDeep from "lodash/cloneDeep";
 import clsx from "clsx";
-import NextLink from "next/link";
 import { PiXBold, PiArrowSquareOut, PiCaretDown } from "react-icons/pi";
 import CreatableSelect from "react-select/creatable";
 import VirtualizedMenuList from "@/components/Forms/VirtualizedMenuList";
@@ -26,6 +25,7 @@ import { Size } from "@/ui/sizes";
 import { RadixTheme } from "@/services/RadixTheme";
 import HelperText from "@/ui/HelperText";
 import Tooltip from "@/ui/Tooltip";
+import Link from "@/ui/Link";
 import { usePatternHint } from "@/hooks/usePatternHint";
 import Field, { FieldProps } from "./Field";
 
@@ -621,17 +621,17 @@ const SelectField: FC<SelectFieldProps> = ({
               )}
               {link && (
                 <Tooltip content={link.label}>
-                  <NextLink
+                  <Link
                     href={link.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    external
+                    underline="none"
                     className="gb-select__link"
                     aria-label={
                       selected ? `${link.label}: ${selected.label}` : link.label
                     }
                   >
                     <PiArrowSquareOut size={16} />
-                  </NextLink>
+                  </Link>
                 </Tooltip>
               )}
               {required && (
