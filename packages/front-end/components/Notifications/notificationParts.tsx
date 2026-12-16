@@ -13,6 +13,7 @@ import {
 } from "react-icons/pi";
 import type { WorkSeverity } from "shared/validators";
 import type { RadixColor } from "@/ui/HelperText";
+import { withOpticalWeight } from "@/components/Layout/opticalWeight";
 import { entityIcon, entityNoun } from "@/components/ReviewRequests/utils";
 import type { NotificationRow } from "./types";
 import styles from "./notificationParts.module.scss";
@@ -67,20 +68,24 @@ const SEVERITY_COLORS: Record<WorkSeverity, RadixColor> = {
   notice: "gray",
 };
 
-// By the icon name the server gives a notification.
+// By the icon name the server gives a notification. Phosphor's bold still reads
+// thin at 9px, so the line icons are thickened.
 const EVENT_BADGES: Record<
   string,
   // ownShape: the icon is the badge, rather than sitting on a disc.
   { Icon: IconType; color: RadixColor; ownShape?: boolean }
 > = {
   clipboard: { Icon: PiEyeBold, color: "violet" },
-  check: { Icon: PiCheckBold, color: "green" },
-  "plus-minus": { Icon: PiPlusMinusBold, color: "red" },
-  undo: { Icon: PiArrowCounterClockwiseBold, color: "gray" },
+  check: { Icon: withOpticalWeight(PiCheckBold, 20), color: "green" },
+  "plus-minus": { Icon: withOpticalWeight(PiPlusMinusBold, 12), color: "red" },
+  undo: {
+    Icon: withOpticalWeight(PiArrowCounterClockwiseBold, 20),
+    color: "gray",
+  },
   message: { Icon: PiChatCircleDotsFill, color: "violet", ownShape: true },
   "at-sign": { Icon: PiAtBold, color: "violet" },
   rocket: { Icon: PiRocketLaunchFill, color: "indigo" },
-  trash: { Icon: PiXBold, color: "gray" },
+  trash: { Icon: withOpticalWeight(PiXBold, 20), color: "gray" },
 };
 
 const solid = (color: RadixColor) => ({
