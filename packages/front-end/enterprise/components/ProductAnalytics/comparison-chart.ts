@@ -1861,7 +1861,7 @@ export function getBigNumberDelta({
 }
 
 /**
- * The Big Numbers tiles for a result, or null when the chart isn't Tiles:
+ * The Big Numbers tiles for a result, or null when the chart isn't Big Numbers:
  * each value's label, formatted value and change from the previous period.
  */
 export function buildBigNumberTiles({
