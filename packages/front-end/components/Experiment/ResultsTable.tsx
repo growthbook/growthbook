@@ -67,7 +67,7 @@ import Tooltip from "@/components/Tooltip/Tooltip";
 import { SSRPolyfills } from "@/hooks/useSSRPolyfills";
 import HelperText from "@/ui/HelperText";
 import NewMetricRowStatus from "@/components/Experiment/NewMetricRowStatus";
-import VariationLabel from "@/ui/VariationLabel";
+import VariationLabel, { VariationLabelGroup } from "@/ui/VariationLabel";
 import { useMetricDrilldownContext } from "@/components/MetricDrilldown/useMetricDrilldownContext";
 import { getTimeSeriesGraphVariations } from "@/services/timeSeriesVariations";
 import { useDeferredLayout } from "@/hooks/useDeferredLayout";
@@ -2001,7 +2001,7 @@ export default function ResultsTable({
           visibleTimeSeriesRowIds,
         }}
       >
-        {table}
+        <VariationLabelGroup>{table}</VariationLabelGroup>
       </RowControls.Provider>
     </GraphWidthContext.Provider>
   );

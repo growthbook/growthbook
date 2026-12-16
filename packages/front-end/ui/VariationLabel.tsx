@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  ReactNode,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import clsx from "clsx";
 import { Box, Flex } from "@radix-ui/themes";
 import { Responsive } from "@radix-ui/themes/props";
@@ -28,6 +35,49 @@ const MIN_NAME_WIDTH_PX = 24;
 // Matches the Flex `gap="1"` between the number and the name.
 const FLEX_GAP_PX = 4;
 
+type Fit = "full" | "truncated" | "hidden";
+type Label = {
+  key: string;
+  measure: () => Fit;
+  update: (fit: Fit) => void;
+};
+
+function createLabelObserver() {
+  const labels = new WeakMap<Element, Label>();
+  let observer: ResizeObserver | null = null;
+  return (root: Element, label: Label) => {
+    observer ??= new ResizeObserver((entries) => {
+      // Share measurements only within one resize delivery and one typography context.
+      const fits = new Map<string, Fit>();
+      for (const { target, contentRect } of entries) {
+        const current = labels.get(target);
+        if (!current || !contentRect.width) continue;
+        const key = contentRect.width + ":" + current.key;
+        const fit = fits.get(key) ?? current.measure();
+        fits.set(key, fit);
+        current.update(fit);
+      }
+    });
+    labels.set(root, label);
+    observer.observe(root);
+    return () => {
+      labels.delete(root);
+      observer?.unobserve(root);
+    };
+  };
+}
+
+const LabelObserver = createContext<ReturnType<
+  typeof createLabelObserver
+> | null>(null);
+
+export function VariationLabelGroup({ children }: { children: ReactNode }) {
+  const [observe] = useState(createLabelObserver);
+  return (
+    <LabelObserver.Provider value={observe}>{children}</LabelObserver.Provider>
+  );
+}
+
 export default function VariationLabel({
   number,
   name,
@@ -41,34 +91,39 @@ export default function VariationLabel({
   const rootRef = useRef<HTMLDivElement>(null);
   const numberRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLDivElement>(null);
-  const [hideName, setHideName] = useState(false);
-  const [isTruncated, setIsTruncated] = useState(false);
+  const observe = useContext(LabelObserver);
+  const [fit, setFit] = useState<Fit>("full");
+  const hideName = fit === "hidden";
+  const isTruncated = fit !== "full";
 
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
 
-    const measure = () => {
+    const measure = (): Fit => {
       const rootWidth = root.clientWidth;
       const numberWidth = numberRef.current?.offsetWidth ?? 0;
-      const availableNameWidth = rootWidth - numberWidth - FLEX_GAP_PX;
+      const available = rootWidth - numberWidth - FLEX_GAP_PX;
       // Hidden text remains mounted so its full width stays measurable.
-      const fullNameWidth = textRef.current?.scrollWidth ?? 0;
-      const fitsEntirely = availableNameWidth >= fullNameWidth;
-      setHideName(
-        rootWidth > 0 &&
-          !fitsEntirely &&
-          availableNameWidth < MIN_NAME_WIDTH_PX,
-      );
-      setIsTruncated(!fitsEntirely);
+      if (available >= (textRef.current?.scrollWidth ?? 0)) return "full";
+      return rootWidth > 0 && available < MIN_NAME_WIDTH_PX
+        ? "hidden"
+        : "truncated";
     };
 
-    if (!isLayoutDeferred(root)) measure();
-
-    const observer = new ResizeObserver(measure);
+    if (observe) {
+      return observe(root, {
+        key: [size, weight, number, name].join(":"),
+        measure,
+        update: setFit,
+      });
+    }
+    const check = () => setFit(measure());
+    if (!isLayoutDeferred(root)) check();
+    const observer = new ResizeObserver(check);
     observer.observe(root);
     return () => observer.disconnect();
-  }, [name, size, number]);
+  }, [name, size, number, weight, observe]);
 
   const content = (
     <Flex align="center" gap={hideName ? "0" : "1"} minWidth="0">

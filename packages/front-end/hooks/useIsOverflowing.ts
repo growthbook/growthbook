@@ -1,6 +1,32 @@
 import { RefObject, useEffect, useState } from "react";
 import { isLayoutDeferred } from "./useDeferredLayout";
 
+const listeners = new WeakMap<Element, Set<() => void>>();
+let observer: ResizeObserver | null = null;
+
+function observeSize(element: Element, check: () => void) {
+  observer ??= new ResizeObserver((entries) => {
+    const checks = new Set<() => void>();
+    for (const { target } of entries) {
+      listeners.get(target)?.forEach((listener) => checks.add(listener));
+    }
+    checks.forEach((listener) => listener());
+  });
+  const checks = listeners.get(element) ?? new Set<() => void>();
+  if (!checks.size) {
+    listeners.set(element, checks);
+    observer.observe(element);
+  }
+  checks.add(check);
+  return () => {
+    checks.delete(check);
+    if (!checks.size) {
+      listeners.delete(element);
+      observer?.unobserve(element);
+    }
+  };
+}
+
 /** Whether an element's content runs taller than `maxHeight`, as it resizes. */
 export default function useIsOverflowing(
   ref: RefObject<HTMLElement>,
@@ -35,17 +61,22 @@ export function useIsOverflowingAxis(
     // The element can be replaced, e.g. wrapped by a tooltip once it
     // overflows, so each check measures and watches whichever is current.
     let watched: HTMLElement | null = null;
-    const observer = new ResizeObserver(() => check());
+    let unwatch: (() => void) | undefined;
+    const watch = (el: HTMLElement) => {
+      unwatch?.();
+      watched = el;
+      const stopElement = observeSize(el, check);
+      const table = el.querySelector("table");
+      const stopTable = table && observeSize(table, check);
+      unwatch = () => {
+        stopElement();
+        stopTable?.();
+      };
+    };
     const check = () => {
       const el = ref.current;
       if (!el) return;
-      if (el !== watched) {
-        observer.disconnect();
-        observer.observe(el);
-        const table = el.querySelector("table");
-        if (table) observer.observe(table);
-        watched = el;
-      }
+      if (el !== watched) watch(el);
       setOverflows(
         axis === "x"
           ? el.scrollWidth > el.clientWidth + 1
@@ -53,11 +84,11 @@ export function useIsOverflowingAxis(
       );
     };
     if (ref.current && isLayoutDeferred(ref.current)) {
-      observer.observe(ref.current);
+      watch(ref.current);
     } else {
       check();
     }
-    return () => observer.disconnect();
+    return () => unwatch?.();
   }, [ref, axis, enabled, content]);
   return overflows;
 }
