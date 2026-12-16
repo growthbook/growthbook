@@ -391,6 +391,7 @@ function ReviewContent({
   const [editingTitle, setEditingTitle] = useState<string | null>(null);
   const [inviting, setInviting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [publishOpen, setPublishOpen] = useState(false);
   // The Summary's rebase, offered again beside the out-of-date notice.
   const [rebase, offerRebase] = useRebaseActionHost();
   const anchorParam =
@@ -604,7 +605,13 @@ function ReviewContent({
       autoPublishArmed={view.schedule.autoPublishOnApproval}
       autoPublishScheduled={!!view.schedule.scheduledPublishAt}
       publishBlocked={view.divergence || !!publishBlockedReason}
-      onSuccess={() => void refresh()}
+      canReviewerPublish={p.canPublish}
+      publishIsNextStep
+      onSuccess={async (result) => {
+        await refresh();
+        if (result?.publish && !view.schedule.autoPublishOnApproval)
+          setPublishOpen(true);
+      }}
       decisionOnOpen={opts?.decisionOnOpen}
       side={opts?.side}
       // On a phone, every way in opens the form as a sheet.
@@ -617,6 +624,12 @@ function ReviewContent({
   // lands on the publish controls.
   const publishable = active && p.canPublish;
   const reviewMet = !view.publish.requiresReview || view.publish.satisfied;
+  const canRequestNow = canRequestReviewNow(view);
+  const publishOffered =
+    !inviting &&
+    !canRequestNow &&
+    publishable &&
+    (reviewMet || p.canBypassApproval);
   const quickAction = ({ publishPopover }: RibbonTools) => {
     // Requests review at once, then asks people while the picker is open;
     // it stays put as the status changes under it.
@@ -624,7 +637,6 @@ function ReviewContent({
       endpoints.requestReview.url,
       endpoints.requestReview.body(view.description),
     );
-    const canRequestNow = canRequestReviewNow(view);
     // Saying it's ready is the author's call first.
     const readyVariant = view.author?.id === userId ? "solid" : "outline";
     if (canRequestNow && !p.canManageAsks)
@@ -668,19 +680,16 @@ function ReviewContent({
           }
         />
       );
-    if (publishable && reviewMet)
-      return publishPopover(
-        <Button icon={<PiCaretDown />} iconPosition="right">
-          Publish
-        </Button>,
-      );
-    if (publishable && p.canBypassApproval)
-      return publishPopover(
-        <Button variant="outline" icon={<PiCaretDown />} iconPosition="right">
-          Publish
-        </Button>,
-      );
-    return null;
+    if (!publishOffered) return null;
+    return publishPopover(
+      <Button
+        variant={reviewMet ? "solid" : "outline"}
+        icon={<PiCaretDown />}
+        iconPosition="right"
+      >
+        Publish
+      </Button>,
+    );
   };
 
   // The revision picker above already states the revision's status.
@@ -767,6 +776,9 @@ function ReviewContent({
           }
           ribbonActions={ribbonActions}
           reviewPopover={reviewPopover}
+          publishOffered={publishOffered}
+          publishOpen={publishOpen}
+          setPublishOpen={setPublishOpen}
           canReview={canReview}
           publishBlockedReason={publishBlockedReason}
           linkedComment={linkedComment}

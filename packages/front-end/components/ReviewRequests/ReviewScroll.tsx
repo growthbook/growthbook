@@ -1085,6 +1085,9 @@ export default function ReviewScroll({
   notices,
   changes,
   reviewPopover,
+  publishOffered,
+  publishOpen,
+  setPublishOpen,
   canReview,
   publishBlockedReason,
   linkedComment,
@@ -1110,6 +1113,10 @@ export default function ReviewScroll({
     onComment: (anchor: ReviewAnchor, threads?: string[]) => void,
   ) => ReactNode;
   reviewPopover: ReviewPopover;
+  // Whether the bar has the publish controls, and if they're open there.
+  publishOffered: boolean;
+  publishOpen: boolean;
+  setPublishOpen: (open: boolean) => void;
   canReview: boolean;
   publishBlockedReason?: string;
   linkedComment: string | null;
@@ -1319,7 +1326,6 @@ export default function ReviewScroll({
     </PublishChecklist>
   );
   // The Summary's publish controls, from the action bar.
-  const [publishOpen, setPublishOpen] = useState(false);
   const smallPhone = useMediaQuery(SMALL_PHONE_QUERY);
   const publishPopover = (trigger: ReactNode) =>
     smallPhone ? (
@@ -1371,6 +1377,14 @@ export default function ReviewScroll({
     if (scroller) scroller.scrollBy({ top: delta, behavior });
     else window.scrollBy({ top: delta, behavior });
   };
+
+  // Asked to publish what still needs more than your approval: the Summary
+  // says what's left.
+  useEffect(() => {
+    if (!publishOpen || publishOffered) return;
+    setPublishOpen(false);
+    if (active) go(SUMMARY);
+  });
 
   // Comments: beside their change if it's on the page, otherwise with the
   // conversation in the summary.

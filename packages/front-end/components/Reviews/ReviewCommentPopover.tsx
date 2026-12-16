@@ -10,6 +10,7 @@ import {
 import Avatar from "@/ui/Avatar";
 import Button from "@/ui/Button";
 import type { RadixColor } from "@/ui/HelperText";
+import Checkbox from "@/ui/Checkbox";
 import RadioGroup from "@/ui/RadioGroup";
 import Heading from "@/ui/Heading";
 import HelperText from "@/ui/HelperText";
@@ -120,6 +121,9 @@ interface Props {
   // When true, publish CTAs use a trailing arrow to signal a follow-on step
   // (e.g. the pre-launch checklist before the final publish).
   publishHasMoreSteps?: boolean;
+  // The host's publish controls are a step of their own: a checkbox under
+  // Approve goes on to them, in place of the publish button.
+  publishIsNextStep?: boolean;
   // Shown with the publish option, e.g. what publishing leaves out.
   publishNote?: React.ReactNode;
   trigger: React.ReactNode | ((state: { open: boolean }) => React.ReactNode);
@@ -152,6 +156,7 @@ export default function ReviewCommentPopover({
   canReviewerPublish = false,
   publishBlocked = false,
   publishHasMoreSteps = false,
+  publishIsNextStep = false,
   publishNote = null,
   trigger,
   isBlockedContributor = false,
@@ -183,6 +188,7 @@ export default function ReviewCommentPopover({
     // A draft saved before this viewer's rights changed.
     return saved && allowed[saved] ? saved : firstAllowed;
   });
+  const [publishAfter, setPublishAfter] = useState(false);
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -235,7 +241,7 @@ export default function ReviewCommentPopover({
   const showPublishOption =
     isApproval &&
     !autoPublishArmed &&
-    allowPublishOnApprove &&
+    (allowPublishOnApprove || publishIsNextStep) &&
     canReviewerPublish &&
     !publishBlocked;
 
@@ -277,7 +283,7 @@ export default function ReviewCommentPopover({
       Cancel
     </Button>
   );
-  const publishButton = showPublishOption && (
+  const publishButton = showPublishOption && !publishIsNextStep && (
     <Button
       variant="outline"
       onClick={() => doSubmit(true)}
@@ -289,7 +295,12 @@ export default function ReviewCommentPopover({
   );
   const submitButton = (
     <Button
-      onClick={() => doSubmit(willPublish)}
+      onClick={() =>
+        doSubmit(
+          willPublish ||
+            (showPublishOption && publishIsNextStep && publishAfter),
+        )
+      }
       loading={loading}
       disabled={!canSubmit}
     >
@@ -297,6 +308,15 @@ export default function ReviewCommentPopover({
     </Button>
   );
 
+  const publishCheckbox = showPublishOption && publishIsNextStep && (
+    <Checkbox
+      label="Publish after approval"
+      align="center"
+      weight="medium"
+      value={publishAfter}
+      setValue={setPublishAfter}
+    />
+  );
   const { title, color, icon } = HEADING[decision];
   const heading = (
     <Flex align="center" gap="2">
@@ -321,6 +341,7 @@ export default function ReviewCommentPopover({
             {publishButton}
             {submitButton}
           </Flex>
+          {publishCheckbox && <Box width="100%">{publishCheckbox}</Box>}
         </Flex>
       ) : (
         <Box mb="3">{heading}</Box>
@@ -331,7 +352,6 @@ export default function ReviewCommentPopover({
         value={comment}
         onChange={setComment}
         placeholder="Leave a comment…"
-        size="sm"
         height="md"
         autoGrow
         maxHeight="xl"
@@ -343,6 +363,7 @@ export default function ReviewCommentPopover({
 
       <Box mt="5">
         <RadioGroup
+          gap="2"
           value={decision}
           setValue={(val: ReviewDecision) => setDecision(val)}
           options={[
@@ -350,16 +371,14 @@ export default function ReviewCommentPopover({
               value: "Comment",
               label: "Comment",
               description: canComment
-                ? "General feedback, no decision."
+                ? undefined
                 : "You don't have permission to comment on this draft.",
               disabled: !canComment,
             },
             {
               value: "Requested Changes",
               label: "Request changes",
-              description: canRequestChanges
-                ? "Must be addressed before publishing."
-                : NO_REVIEW_PERMISSION,
+              description: canRequestChanges ? undefined : NO_REVIEW_PERMISSION,
               disabled: !canRequestChanges,
             },
             {
@@ -368,7 +387,7 @@ export default function ReviewCommentPopover({
               description: isBlockedContributor
                 ? "You contributed to this draft and cannot approve it."
                 : canApprove
-                  ? "Approve for publishing."
+                  ? undefined
                   : NO_REVIEW_PERMISSION,
               disabled: !allowed.Approved,
             },
@@ -389,10 +408,13 @@ export default function ReviewCommentPopover({
       ) : null}
 
       {!sheet && (
-        <Flex gap="2" mt="3" justify="end">
-          {cancelButton}
-          {publishButton}
-          {submitButton}
+        <Flex gap="3" mt="5" align="center" justify="between">
+          {publishCheckbox}
+          <Flex gap="2" ml="auto">
+            {cancelButton}
+            {publishButton}
+            {submitButton}
+          </Flex>
         </Flex>
       )}
     </Box>
@@ -405,6 +427,7 @@ export default function ReviewCommentPopover({
     // Closing keeps the in-progress draft (persisted in sessionStorage); only
     // clear the transient error.
     if (!o) setError(null);
+    if (o) setPublishAfter(false);
     // Every way into this review shares one draft; take up where the last
     // one left it, not where this one was when the page loaded.
     if (o && storageKey) {
