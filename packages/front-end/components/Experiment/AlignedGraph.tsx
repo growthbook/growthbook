@@ -46,6 +46,8 @@ interface Props
   ssrPolyfills?: SSRPolyfills;
 }
 
+export const GraphWidthContext = React.createContext(500);
+
 const numberFormatter = new Intl.NumberFormat();
 const compactNumberFormatter = new Intl.NumberFormat(undefined, {
   notation: "compact",
@@ -76,7 +78,7 @@ const AlignedGraph: FC<Props> = ({
   zeroLineWidth = 1,
   zeroLineOffset = 0,
   metricForFormatting,
-  graphWidth = 500,
+  graphWidth: explicitWidth,
   height = 30,
   fillRowHeight = false,
   inverse = false,
@@ -91,6 +93,8 @@ const AlignedGraph: FC<Props> = ({
   onClick,
   ssrPolyfills,
 }) => {
+  const tableWidth = React.useContext(GraphWidthContext);
+  const graphWidth = explicitWidth ?? tableWidth;
   id = id.replaceAll("%20", "_").replace(/[\W]+/g, "_");
   const _metricDisplayCurrency = useCurrency();
   const { getFactTableById: _getFactTableById } = useDefinitions();

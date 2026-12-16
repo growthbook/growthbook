@@ -73,7 +73,7 @@ import { getTimeSeriesGraphVariations } from "@/services/timeSeriesVariations";
 import { useDeferredLayout } from "@/hooks/useDeferredLayout";
 import { LARGE_TABLE_ROWS, ProgressiveRows } from "./ProgressiveRows";
 import { DrilldownTooltip, isInteractiveElement } from "./DrilldownTooltip";
-import AlignedGraph from "./AlignedGraph";
+import AlignedGraph, { GraphWidthContext } from "./AlignedGraph";
 import ExperimentMetricTimeSeriesGraphWrapper from "./ExperimentMetricTimeSeriesGraphWrapper";
 import ChanceToWinColumn from "./ChanceToWinColumn";
 import MetricValueColumn from "./MetricValueColumn";
@@ -904,7 +904,6 @@ export default function ResultsTable({
                   oneSided={oneSided}
                   metric={row.metric}
                   stats={stats}
-                  graphWidth={graphCellWidth}
                   height={variationRowHeight}
                   fillRowHeight={!!redesign}
                   percent={differenceType === "relative"}
@@ -934,7 +933,6 @@ export default function ResultsTable({
                   showAxis={false}
                   percent={differenceType === "relative"}
                   axisOnly={true}
-                  graphWidth={graphCellWidth}
                   height={32}
                   fillRowHeight={!!redesign}
                   ssrPolyfills={ssrPolyfills}
@@ -985,7 +983,6 @@ export default function ResultsTable({
       significanceThresholds,
       domain,
       oneSided,
-      graphCellWidth,
       variationRowHeight,
       redesign,
       id,
@@ -1154,7 +1151,6 @@ export default function ResultsTable({
                           significant={true}
                           showAxis={false}
                           axisOnly={true}
-                          graphWidth={graphCellWidth}
                           height={variationRowHeight}
                           fillRowHeight
                           ssrPolyfills={ssrPolyfills}
@@ -1198,6 +1194,9 @@ export default function ResultsTable({
     );
   };
 
+  const metricLabelWidth = independentRows
+    ? labelColumnWidth
+    : 220 * tableCellScale;
   const renderMetricRows = useCallback(
     ({ row, results, beforeSlice }: MetricRowsData) => {
       let showTimeSeriesButton =
@@ -1274,9 +1273,6 @@ export default function ResultsTable({
               ) : (
                 <></>
               ),
-              graphCellWidth: columnsToDisplay.includes("CI Graph")
-                ? graphCellWidth
-                : 0,
               id,
               domain,
               ssrPolyfills,
@@ -1344,9 +1340,6 @@ export default function ResultsTable({
                       />
                     </>
                   ),
-                  graphCellWidth: columnsToDisplay.includes("CI Graph")
-                    ? graphCellWidth
-                    : 0,
                   rowHeight: variationRowHeight,
                   id,
                   domain,
@@ -1398,9 +1391,6 @@ export default function ResultsTable({
                         </HelperText>
                       </>
                     ),
-                    graphCellWidth: columnsToDisplay.includes("CI Graph")
-                      ? graphCellWidth
-                      : 0,
                     rowHeight: variationRowHeight,
                     id,
                     domain,
@@ -1453,9 +1443,6 @@ export default function ResultsTable({
                       </HelperText>
                     </>
                   ),
-                  graphCellWidth: columnsToDisplay.includes("CI Graph")
-                    ? graphCellWidth
-                    : 0,
                   rowHeight: variationRowHeight,
                   id,
                   domain,
@@ -1488,9 +1475,7 @@ export default function ResultsTable({
                       <td
                         className="variation position-relative"
                         style={{
-                          width: independentRows
-                            ? labelColumnWidth
-                            : 220 * tableCellScale,
+                          width: metricLabelWidth,
                         }}
                       >
                         {!compactResults ? (
@@ -1553,15 +1538,13 @@ export default function ResultsTable({
       resultGroup,
       leadColumnCount,
       redesign,
-      graphCellWidth,
       domain,
       ssrPolyfills,
       compactResults,
       orderedVariations,
       onViewNewMetricsUpdateQueries,
       variationRowHeight,
-      independentRows,
-      labelColumnWidth,
+      metricLabelWidth,
       tableCellScale,
       dimension,
       renderResultCells,
@@ -1805,7 +1788,6 @@ export default function ResultsTable({
                                 significant={true}
                                 showAxis={true}
                                 axisOnly={true}
-                                graphWidth={graphCellWidth}
                                 percent={differenceType === "relative"}
                                 height={headerHeight}
                                 fillRowHeight={!!redesign}
@@ -2013,15 +1995,17 @@ export default function ResultsTable({
   );
 
   return (
-    <RowControls.Provider
-      value={{
-        renderLabelColumn,
-        toggleVisibleTimeSeriesRowId,
-        visibleTimeSeriesRowIds,
-      }}
-    >
-      {table}
-    </RowControls.Provider>
+    <GraphWidthContext.Provider value={graphCellWidth}>
+      <RowControls.Provider
+        value={{
+          renderLabelColumn,
+          toggleVisibleTimeSeriesRowId,
+          visibleTimeSeriesRowIds,
+        }}
+      >
+        {table}
+      </RowControls.Provider>
+    </GraphWidthContext.Provider>
   );
 }
 
@@ -2159,7 +2143,6 @@ function drawLabelRow({
   renderLastColumn,
   fillRowHeight,
   label,
-  graphCellWidth,
   rowHeight = METRIC_LABEL_ROW_HEIGHT,
   id,
   domain,
@@ -2171,7 +2154,6 @@ function drawLabelRow({
   renderLastColumn: boolean;
   fillRowHeight: boolean;
   label?: string | ReactElement;
-  graphCellWidth: number;
   rowHeight?: number;
   id: string;
   domain: [number, number];
@@ -2193,7 +2175,6 @@ function drawLabelRow({
             significant={true}
             showAxis={false}
             axisOnly={true}
-            graphWidth={graphCellWidth}
             height={rowHeight}
             fillRowHeight={fillRowHeight}
             ssrPolyfills={ssrPolyfills}
@@ -2211,7 +2192,6 @@ function drawEmptyRow({
   className,
   style,
   label,
-  graphCellWidth,
   rowHeight = SPACER_ROW_HEIGHT,
   id,
   domain,
@@ -2228,7 +2208,6 @@ function drawEmptyRow({
   className?: string;
   style?: CSSProperties;
   label?: string | ReactElement;
-  graphCellWidth: number;
   rowHeight?: number;
   id: string;
   domain: [number, number];
@@ -2258,7 +2237,6 @@ function drawEmptyRow({
             significant={true}
             showAxis={false}
             axisOnly={true}
-            graphWidth={graphCellWidth}
             height={rowHeight}
             fillRowHeight={fillRowHeight}
             ssrPolyfills={ssrPolyfills}
