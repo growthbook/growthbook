@@ -236,7 +236,7 @@ function ExplorerChartPanel({
       submittedExploreState.chartType === "stackedHorizontalBar") &&
     getSecondaryValueAxisName(renderOpts) !== null;
 
-  const bigNumberCards = useMemo(() => {
+  const bigNumberValues = useMemo(() => {
     if (
       !exploration?.result?.rows?.length ||
       submittedExploreState.chartType !== "bigNumber"
@@ -259,7 +259,7 @@ function ExplorerChartPanel({
     () =>
       buildBigNumberTiles({
         config: submittedExploreState,
-        cards: bigNumberCards,
+        bigNumberValues,
         renderOpts,
         valueFormats,
         formatValue: (value, format) =>
@@ -273,7 +273,7 @@ function ExplorerChartPanel({
         getFactMetricById,
       }),
     [
-      bigNumberCards,
+      bigNumberValues,
       comparisonExploration,
       compareEnabled,
       displayCurrency,

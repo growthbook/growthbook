@@ -1434,7 +1434,7 @@ describe("buildBigNumberTiles", () => {
   const build = (config: ExplorationConfig, labels: string[]) =>
     buildBigNumberTiles({
       config,
-      cards: labels.map((label) => ({ label, value: 1 })),
+      bigNumberValues: labels.map((label) => ({ label, value: 1 })),
       renderOpts: getExplorationRenderOpts(config, getFactMetricById),
       valueFormats: [],
       formatValue: String,

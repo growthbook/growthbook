@@ -1808,7 +1808,7 @@ export function getBigNumberDelta({
  */
 export function buildBigNumberTiles({
   config,
-  cards,
+  bigNumberValues,
   renderOpts,
   valueFormats,
   formatValue,
@@ -1817,7 +1817,7 @@ export function buildBigNumberTiles({
   getFactMetricById,
 }: {
   config: ExplorationConfig;
-  cards: { value: number | null; label: string }[] | null;
+  bigNumberValues: { value: number | null; label: string }[] | null;
   renderOpts: RenderOpts;
   valueFormats: ExplorerValueFormats[];
   formatValue: (value: number, format: ExplorerValueFormat) => string;
@@ -1825,12 +1825,12 @@ export function buildBigNumberTiles({
   comparisonExploration: ProductAnalyticsExploration | null;
   getFactMetricById: (id: string) => FactMetricInterface | null;
 }) {
-  if (!isBigNumberTiles(config) || !cards) return null;
+  if (!isBigNumberTiles(config) || !bigNumberValues) return null;
   const values = datasetHasValues(config.dataset) ? config.dataset.values : [];
   // Tiles show bare names, keeping the show-as note only where two would
   // otherwise read the same.
   const bareNames = values.map((value, i) => getValueName(value, i));
-  return cards.map((card, metricIndex) => {
+  return bigNumberValues.map((bigNumber, metricIndex) => {
     const bareName = bareNames[metricIndex];
     const format = valueFormats[metricIndex]?.value ?? "";
     const kind = getBigNumberValueKind(
@@ -1847,15 +1847,15 @@ export function buildBigNumberTiles({
         bareName !== undefined &&
         bareNames.indexOf(bareName) === bareNames.lastIndexOf(bareName)
           ? bareName
-          : card.label,
+          : bigNumber.label,
       value:
-        card.value === null
+        bigNumber.value === null
           ? null
-          : formatValue(card.value, format) +
+          : formatValue(bigNumber.value, format) +
             (kind === "population-percent" ? "%" : ""),
       delta: getBigNumberDelta({
         compareEnabled,
-        current: card.value,
+        current: bigNumber.value,
         previous: getComparisonPeriodValue(
           comparisonExploration,
           renderOpts,
