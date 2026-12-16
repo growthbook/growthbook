@@ -42,14 +42,12 @@ function FeaturePublish({
   view,
   refreshView,
   reviewTodo,
-  bypassAsked,
   publishPlaceholder,
   dateOnly,
 }: {
   view: ReviewRequestView;
   refreshView: () => Promise<void>;
   reviewTodo: ReviewTodoSummary;
-  bypassAsked: number;
   publishPlaceholder: boolean;
   dateOnly?: boolean;
 }) {
@@ -69,7 +67,6 @@ function FeaturePublish({
     <ReviewAndPublish
       actionsOnly
       reviewTodo={reviewTodo}
-      bypassAsked={bypassAsked}
       publishPlaceholder={publishPlaceholder}
       dateOnly={dateOnly}
       description={view.description}
@@ -110,7 +107,6 @@ function GenericPublish<T extends ProjectScoped>({
   refreshView,
   reviewTodo,
   publishBlockedReason,
-  bypassAsked,
   publishPlaceholder,
 }: {
   view: ReviewRequestView;
@@ -118,7 +114,6 @@ function GenericPublish<T extends ProjectScoped>({
   refreshView: () => Promise<void>;
   reviewTodo: ReviewTodoSummary;
   publishBlockedReason?: string;
-  bypassAsked: number;
   publishPlaceholder: boolean;
 }) {
   const { apiCall } = useAuth();
@@ -160,7 +155,6 @@ function GenericPublish<T extends ProjectScoped>({
     <ReviewAndPublishTab<T>
       actionsOnly
       reviewTodo={reviewTodo}
-      bypassAsked={bypassAsked}
       publishPlaceholder={publishPlaceholder}
       revision={revision}
       allRevisions={list.revisions}
@@ -208,7 +202,6 @@ export default function ReviewPublishPanel({
   refreshView,
   reviewTodo,
   publishBlockedReason,
-  bypassAsked = 0,
   publishPlaceholder = true,
   dateOnly,
 }: {
@@ -216,7 +209,6 @@ export default function ReviewPublishPanel({
   refreshView: () => Promise<void>;
   reviewTodo: ReviewTodoSummary;
   publishBlockedReason?: string;
-  bypassAsked?: number;
   // Ends the list in a disabled Publish until it can publish; off where the
   // viewer's own next step is a review instead.
   publishPlaceholder?: boolean;
@@ -229,7 +221,6 @@ export default function ReviewPublishPanel({
         view={view}
         refreshView={refreshView}
         reviewTodo={reviewTodo}
-        bypassAsked={bypassAsked}
         publishPlaceholder={publishPlaceholder}
         dateOnly={dateOnly}
       />
@@ -244,7 +235,6 @@ export default function ReviewPublishPanel({
           view={view}
           refreshView={refreshView}
           reviewTodo={reviewTodo}
-          bypassAsked={bypassAsked}
           publishPlaceholder={publishPlaceholder}
           publishBlockedReason={publishBlockedReason}
           entity={{
@@ -261,7 +251,6 @@ export default function ReviewPublishPanel({
           view={view}
           refreshView={refreshView}
           reviewTodo={reviewTodo}
-          bypassAsked={bypassAsked}
           publishPlaceholder={publishPlaceholder}
           publishBlockedReason={publishBlockedReason}
           entity={{
@@ -278,7 +267,6 @@ export default function ReviewPublishPanel({
           view={view}
           refreshView={refreshView}
           reviewTodo={reviewTodo}
-          bypassAsked={bypassAsked}
           publishPlaceholder={publishPlaceholder}
           publishBlockedReason={publishBlockedReason}
           entity={{

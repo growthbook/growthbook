@@ -106,9 +106,8 @@ type Draft = {
 };
 type Mode = "full" | "mid" | "phone";
 export type RibbonTools = {
-  // The Summary's publish controls in a popover on the trigger, the bypass
-  // checked when asked.
-  publishPopover: (trigger: ReactNode, bypass: boolean) => ReactNode;
+  // The Summary's publish controls in a popover on the trigger.
+  publishPopover: (trigger: ReactNode) => ReactNode;
   // Opens them where you are, after an approval that asked to publish.
   continueToPublish: () => void;
   // Your standing verdict's menu, to edit or retract it from the bar.
@@ -1318,9 +1317,7 @@ export default function ReviewScroll({
   const continueToPublish = () => setPublishStep(true);
   const publishingPopover: ReviewPopover = (trigger, opts) =>
     reviewPopover(trigger, { ...opts, onPublish: continueToPublish });
-  const publishChecklist = (
-    panel: { bypassAsked?: number; publishPlaceholder?: boolean } = {},
-  ) => (
+  const publishChecklist = (panel: { publishPlaceholder?: boolean } = {}) => (
     <PublishChecklist>
       <ReviewPublishPanel
         view={view}
@@ -1334,7 +1331,7 @@ export default function ReviewScroll({
   // The Summary's publish controls, from the action bar.
   const [publishOpen, setPublishOpen] = useState(false);
   const smallPhone = useMediaQuery(SMALL_PHONE_QUERY);
-  const publishPopover = (trigger: ReactNode, bypass: boolean) =>
+  const publishPopover = (trigger: ReactNode) =>
     smallPhone ? (
       <BottomSheet
         open={publishOpen}
@@ -1342,9 +1339,7 @@ export default function ReviewScroll({
         title="Publish"
         trigger={trigger}
       >
-        <div className={styles.publishSheet}>
-          {publishChecklist({ bypassAsked: bypass ? 1 : 0 })}
-        </div>
+        <div className={styles.publishSheet}>{publishChecklist()}</div>
       </BottomSheet>
     ) : (
       <Popover
@@ -1357,7 +1352,7 @@ export default function ReviewScroll({
         contentClassName={styles.publishPopover}
         contentStyle={{ padding: 0 }}
         trigger={trigger}
-        content={publishChecklist({ bypassAsked: bypass ? 1 : 0 })}
+        content={publishChecklist()}
       />
     );
 

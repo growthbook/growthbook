@@ -222,8 +222,6 @@ export interface Props {
   // With actionsOnly: the host's current description, sent with a request or
   // a publish in place of this section's own copy of the draft.
   description?: string;
-  // With actionsOnly: counts the host's requests to publish past review.
-  bypassAsked?: number;
   // Offers only a date for the automatic publish, for a host that publishes
   // straight from a summary.
   dateOnly?: boolean;
@@ -261,7 +259,6 @@ export default function ReviewAndPublish({
   reviewTodo = null,
   publishPlaceholder = true,
   description,
-  bypassAsked = 0,
   dateOnly = false,
   serverRights,
 }: Props) {
@@ -549,13 +546,6 @@ export default function ReviewAndPublish({
   // persists directly to the API and mutates the revision.
   const comment = (description ?? revision?.comment) || "";
   const [adminPublish, setAdminPublish] = useState(false);
-  // A host's request to publish past review: each new count checks the bypass,
-  // as does one already raised when this mounts.
-  const [bypassSeen, setBypassSeen] = useState(0);
-  if (bypassAsked !== bypassSeen) {
-    setBypassSeen(bypassAsked);
-    setAdminPublish(true);
-  }
   const [checklistAcknowledged, setChecklistAcknowledged] = useState(false);
   // ── Unified auto-publish arming ──
   // A revision is "armed" (autoPublishOnApproval) in one of two mutually
@@ -2708,7 +2698,7 @@ export default function ReviewAndPublish({
     (revision.status === "pending-review" ||
       revision.status === "approved" ||
       revision.status === "changes-requested");
-  // Attribute the request to whoever actually clicked "Submit for review" (from
+  // Attribute the request to whoever actually clicked "Ready for review" (from
   // the review log — the same source that feeds the "Revert to draft" gate).
   // The revision author is only a fallback while the log loads, since the
   // requester is often a different person than the author.
@@ -3462,7 +3452,7 @@ export default function ReviewAndPublish({
 
                   {/* Publish section: divider, optional admin bypass, the
                   primary publish button. Hidden for not-yet-approved drafts
-                  unless an admin can bypass — then Submit for review stands alone. */}
+                  unless an admin can bypass — then Ready for review stands alone. */}
                   {showPublishSection && (
                     <Box
                       // Without the divider, still clear of a step action above.

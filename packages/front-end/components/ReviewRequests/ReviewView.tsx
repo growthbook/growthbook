@@ -26,6 +26,7 @@ import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import CommentComposer from "@/components/Comments/CommentComposer";
+import { PanelSection } from "@/components/DetailsPanel";
 import { PanelEditButton } from "@/components/DetailsPanelFields";
 import Markdown from "@/components/Markdown/Markdown";
 import { useClampHeight } from "@/components/ExpandableText";
@@ -97,17 +98,8 @@ const IN_REVIEW = ["pending-review", "approved", "changes-requested"];
 const DESCRIPTION_LINES = 8;
 
 // Clamped after its first lines, so a long one doesn't push the changes away,
-// with the way to the rest just under them. Its pencil shows while it's
-// pointed at.
-function ClampedDescription({
-  markdown,
-  comment,
-  edit,
-}: {
-  markdown: string;
-  comment: ReactNode;
-  edit: ReactNode;
-}) {
+// with the way to the rest just under them.
+function ClampedDescription({ markdown }: { markdown: string }) {
   const body = useRef<HTMLDivElement>(null);
   const bodyId = useId();
   const clampHeight = useClampHeight(body, DESCRIPTION_LINES);
@@ -115,25 +107,20 @@ function ClampedDescription({
   const clamped = clampHeight !== null && !expanded;
   return (
     <>
-      <Flex align="start" gap="2" className={revealsQuickEdit}>
-        <Box
-          id={bodyId}
-          flexGrow="1"
-          minWidth="0"
-          className={clamped ? "fade-mask-bottom-1rem" : undefined}
-          style={{
-            maxHeight: clamped ? clampHeight : undefined,
-            overflow: "hidden",
-          }}
-        >
-          <Text as="div" size="sm" color="text-mid">
-            <div ref={body} className={styles.prose}>
-              <Markdown>{markdown}</Markdown>
-            </div>
-          </Text>
-        </Box>
-        {edit}
-      </Flex>
+      <Box
+        id={bodyId}
+        className={clamped ? "fade-mask-bottom-1rem" : undefined}
+        style={{
+          maxHeight: clamped ? clampHeight : undefined,
+          overflow: "hidden",
+        }}
+      >
+        <Text as="div" size="sm" color="text-mid">
+          <div ref={body} className={styles.prose}>
+            <Markdown>{markdown}</Markdown>
+          </div>
+        </Text>
+      </Box>
       {clampHeight !== null && (
         <div className={clsx(changeStyles.gap, styles.more)}>
           <span>Full description</span>
@@ -146,11 +133,6 @@ function ClampedDescription({
             {expanded ? "Hide" : "Show"}
           </Link>
         </div>
-      )}
-      {comment && (
-        <Flex justify="end" mt="3">
-          {comment}
-        </Flex>
       )}
     </>
   );
@@ -185,43 +167,54 @@ function RevisionDescription({
     return (
       <>
         <Separator size="4" my="4" />
-        <CommentComposer
-          cta="Save"
-          placeholder="Describe this revision..."
-          initialValue={view.description}
-          autofocus
-          autofocusAtEnd
-          allowEmpty
-          compact
-          onCancel={() => setEditing(false)}
-          onSubmit={async (value) => {
-            await apiCall(endpoints.description.url, {
-              method: endpoints.description.method,
-              body: endpoints.description.body(value.trim()),
-            });
-            await refresh();
-            setEditing(false);
-          }}
-        />
+        <PanelSection title="Description" dense>
+          <CommentComposer
+            cta="Save"
+            placeholder="Describe this revision..."
+            initialValue={view.description}
+            autofocus
+            autofocusAtEnd
+            allowEmpty
+            compact
+            onCancel={() => setEditing(false)}
+            onSubmit={async (value) => {
+              await apiCall(endpoints.description.url, {
+                method: endpoints.description.method,
+                body: endpoints.description.body(value.trim()),
+              });
+              await refresh();
+              setEditing(false);
+            }}
+          />
+        </PanelSection>
       </>
     );
   }
   return (
     <>
-      <Separator size="4" mt="4" mb="3" />
+      <Separator size="4" mt="4" mb={view.description ? "4" : "3"} />
       {view.description ? (
-        <ClampedDescription
-          markdown={view.description}
-          comment={comment}
-          edit={
-            canEdit && (
-              <PanelEditButton
-                label="Edit description"
-                onClick={() => setEditing(true)}
-              />
-            )
-          }
-        />
+        <>
+          <PanelSection
+            title="Description"
+            dense
+            action={
+              canEdit && (
+                <PanelEditButton
+                  label="Edit description"
+                  onClick={() => setEditing(true)}
+                />
+              )
+            }
+          >
+            <ClampedDescription markdown={view.description} />
+          </PanelSection>
+          {comment && (
+            <Flex justify="end" mt="3">
+              {comment}
+            </Flex>
+          )}
+        </>
       ) : (
         <Flex align="center" justify="between" gap="3">
           <Link onClick={() => setEditing(true)}>Add description</Link>
@@ -631,7 +624,7 @@ function ReviewContent({
   );
 
   // The next step for this viewer, one click from anywhere in the review: it
-  // lands on the publish controls, the bypass already chosen when it's one.
+  // lands on the publish controls.
   const publishable = active && p.canPublish;
   const reviewMet = !view.publish.requiresReview || view.publish.satisfied;
   const quickAction = ({ publishPopover }: RibbonTools) => {
@@ -642,14 +635,32 @@ function ReviewContent({
       endpoints.requestReview.body(view.description),
     );
     const canRequestNow = canRequestReviewNow(view);
+    // Saying it's ready is the author's call first.
+    const readyVariant = view.author?.id === userId ? "solid" : "outline";
     if (canRequestNow && !p.canManageAsks)
-      return <Button onClick={requestNow}>Submit for review</Button>;
+      return (
+        <Button variant={readyVariant} onClick={requestNow}>
+          Ready for review
+        </Button>
+      );
     if (inviting || canRequestNow)
       return (
         <AskReviewers
           view={view}
           mutate={refresh}
-          title="Invite reviewers"
+          status={
+            actionError ? (
+              <HelperText status="error">{actionError}</HelperText>
+            ) : canRequestNow ? (
+              <HelperText status="neutral" icon={<LoadingSpinner />}>
+                Marking as ready for review…
+              </HelperText>
+            ) : (
+              <HelperText status="success">
+                Marked as ready for review
+              </HelperText>
+            )
+          }
           sheet={phone}
           onOpenChange={(open) => {
             setInviting(open);
@@ -659,10 +670,10 @@ function ReviewContent({
             // Submitted the moment it's clicked, while you pick who to ask.
             inviting ? (
               <Button variant="outline" disabled>
-                Submitted for review
+                Ready for review
               </Button>
             ) : (
-              <Button>Submit for review</Button>
+              <Button variant={readyVariant}>Ready for review</Button>
             )
           }
         />
@@ -672,14 +683,12 @@ function ReviewContent({
         <Button icon={<PiCaretDown />} iconPosition="right">
           Publish
         </Button>,
-        false,
       );
     if (publishable && p.canBypassApproval)
       return publishPopover(
         <Button variant="outline" icon={<PiCaretDown />} iconPosition="right">
           Publish
         </Button>,
-        true,
       );
     return null;
   };

@@ -60,6 +60,8 @@ const PREVIOUSLY: Record<PreviousVerdict, string> = {
   changes: "Previously requested changes",
 };
 
+const INVITE = "Invite reviewers";
+
 // Teams listed before "Show more".
 const TEAM_LIMIT = 3;
 
@@ -205,15 +207,15 @@ export function AskReviewers({
   view,
   mutate,
   trigger,
-  title = null,
+  status = null,
   sheet = false,
   onOpenChange,
 }: {
   view: ReviewRequestView;
   mutate: () => Promise<unknown>;
   trigger: ReactNode;
-  // Where the trigger alone doesn't say what the picker is for.
-  title?: string | null;
+  // What opening it did, above the picker.
+  status?: ReactNode;
   // On a phone: a sheet over the page, closed with Done.
   sheet?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -343,11 +345,20 @@ export function AskReviewers({
     </Flex>
   ) : (
     <Box>
-      {title && !sheet && (
+      {status && !sheet && (
         <Box px="3" pt="3">
-          <Heading as="h4" size="sm" mb="0">
-            {title}
-          </Heading>
+          {status}
+        </Box>
+      )}
+      {status && (
+        <Box
+          px={sheet ? "0" : "3"}
+          pt={sheet ? "0" : "4"}
+          pb={sheet ? "2" : "0"}
+        >
+          <Text as="div" size="md" weight="medium">
+            {INVITE}
+          </Text>
         </Box>
       )}
       <Box p={sheet ? "0" : "2"} pb="2">
@@ -362,7 +373,10 @@ export function AskReviewers({
       </Box>
       {/* Its scrollbar runs down the popover's own edge. */}
       <ScrollArea
-        className={sheet ? styles.sheetScroll : styles.pickerScroll}
+        className={clsx(
+          sheet ? styles.sheetScroll : styles.pickerScroll,
+          status && styles.belowStatus,
+        )}
         gutter
       >
         <Box px={sheet ? "0" : "2"} pb="2">
@@ -443,19 +457,20 @@ export function AskReviewers({
   );
 
   if (sheet) {
-    const heading = title ?? "Invite reviewers";
     return (
       <BottomSheet
         open={open}
         onOpenChange={change}
-        title={heading}
+        title={INVITE}
         trigger={trigger}
       >
         <Flex align="center" gap="3" mb="3">
           <Box flexGrow="1">
-            <Heading as="h5" size="sm" mb="0">
-              {heading}
-            </Heading>
+            {status ?? (
+              <Heading as="h5" size="sm" mb="0">
+                {INVITE}
+              </Heading>
+            )}
           </Box>
           <Button onClick={() => change(false)}>Done</Button>
         </Flex>
@@ -560,7 +575,7 @@ export default function ReviewerList({
         })
       }
     >
-      Submit for review
+      Ready for review
     </Button>
   ) : null;
 

@@ -254,8 +254,6 @@ export interface ReviewAndPublishTabProps<T> {
   // With reviewTodo: ends the list in a disabled Publish until it can
   // publish.
   publishPlaceholder?: boolean;
-  // With actionsOnly: counts the host's requests to publish past review.
-  bypassAsked?: number;
   // The server's answers for this revision, when the host has them. They
   // replace the predictions made from the live entity, which a revision whose
   // snapshot predates a move does not answer to.
@@ -326,7 +324,6 @@ function ReviewAndPublishRevision<T>({
   actionsOnly = false,
   reviewTodo = null,
   publishPlaceholder = true,
-  bypassAsked = 0,
   serverRights,
 }: ReviewAndPublishTabProps<T> & { revision: Revision }) {
   const { apiCall } = useAuth();
@@ -400,13 +397,6 @@ function ReviewAndPublishRevision<T>({
     if (!refusedBySchema) setSkipSchemaValidation(false);
   };
   const [adminPublish, setAdminPublish] = useState(false);
-  // A host's request to publish past review: each new count checks the bypass,
-  // as does one already raised when this mounts.
-  const [bypassSeen, setBypassSeen] = useState(0);
-  if (bypassAsked !== bypassSeen) {
-    setBypassSeen(bypassAsked);
-    setAdminPublish(true);
-  }
   const [showFixConflicts, setShowFixConflicts] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [confirmReopen, setConfirmReopen] = useState(false);
@@ -1190,7 +1180,7 @@ function ReviewAndPublishRevision<T>({
             className={publishStyles.action}
           >
             {/* Until the bypass is checked this is the publish to
-                        come, not a second Submit for review. */}
+                        come, not a second Ready for review. */}
             {scheduledPending
               ? "Publish immediately"
               : state.submitAction === "publish"

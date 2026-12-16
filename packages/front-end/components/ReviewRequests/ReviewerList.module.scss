@@ -15,7 +15,10 @@
   height: auto;
   max-height: min(
     480px,
-    calc(var(--radix-popover-content-available-height) - 64px)
+    calc(
+      var(--radix-popover-content-available-height) -
+        64px - var(--status-height, 0px)
+    )
   );
 }
 
@@ -83,5 +86,13 @@
 // keyboard.
 .sheetScroll {
   height: auto;
-  max-height: calc(var(--sheet-viewport-height, 100dvh) * 0.85 - 140px);
+  max-height: calc(
+    var(--sheet-viewport-height, 100dvh) * 0.85 -
+      140px - var(--status-height, 0px)
+  );
+}
+
+// The status and label above the search field.
+.belowStatus {
+  --status-height: 72px;
 }
