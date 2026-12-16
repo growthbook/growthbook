@@ -882,24 +882,12 @@ export type ProductAnalyticsRunRequestBody = z.infer<
   typeof productAnalyticsRunRequestBodyValidator
 >;
 
-const bigNumberComparisonTrendComputedValidator = z
-  .object({
-    currentValue: z.number(),
-    previousValue: z.number(),
-    /** Signed fractional change, e.g. -0.12 for −12%. */
-    pctChangeFraction: z.number(),
-    /** Same change as a percentage, rounded to 2 decimals. */
-    pctChangePercent: z.number(),
-  })
-  .nullable();
-
 export const productAnalyticsRunComparisonPayloadValidator = z.object({
   exploration: productAnalyticsExplorationValidator.nullable(),
   previousPeriod: z.object({
     startDate: z.string(),
     endDate: z.string(),
   }),
-  bigNumberTrends: z.array(bigNumberComparisonTrendComputedValidator),
   tableTrendsByRow: z.array(z.record(z.string(), z.number().nullable())),
 });
 
