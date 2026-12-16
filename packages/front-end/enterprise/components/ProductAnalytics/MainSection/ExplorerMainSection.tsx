@@ -9,6 +9,7 @@ import { Box, Flex } from "@radix-ui/themes";
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import type { ImperativePanelHandle } from "react-resizable-panels";
 import { PiArrowsClockwise, PiChartLineUp, PiDotsSix } from "react-icons/pi";
+import { isBigNumberTiles } from "shared/validators";
 import { useExplorerContext } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
@@ -186,6 +187,9 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
                     display: "flex",
                     flexDirection: "column",
                     minHeight: 0,
+                    overflow: isBigNumberTiles(submittedExploreState)
+                      ? "auto"
+                      : "hidden",
                   }}
                 >
                   <ExplorerChart
