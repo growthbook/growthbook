@@ -59,53 +59,36 @@ const BaseClass = MakeModelClass({
 export class PopulationModel extends BaseClass {
   // Every Population in the org, ignoring the caller's read permissions. Only
   // for authoritative dependency scans (blocking deletion of a fact table
-  // column a Population reads), where missing one the caller cannot read would
-  // let the delete through. Never return these to the caller.
+  // column a Population reads, or a source's move out of its Projects), where
+  // missing one the caller cannot read would let the change through. Never
+  // return these to the caller.
   public async dangerousGetAllForDependencyScan(): Promise<
     PopulationInterface[]
   > {
     return this._find({}, { bypassReadPermissionChecks: true });
   }
 
-  // Every Population in the org that uses this Data Source or fact table,
-  // ignoring the caller's read permissions, for the same reason as above.
-  private async dangerousGetAllUsingSource(
-    type: PopulationSourceType,
-    id: string,
-  ): Promise<PopulationInterface[]> {
-    return this._find(
-      type === "datasource"
-        ? { datasource: id }
-        : ({ "steps.source.factTableId": id } as Parameters<
-            typeof this._find
-          >[0]),
-      { bypassReadPermissionChecks: true },
-    );
-  }
-
   // Refuses a change to a Data Source's or fact table's Projects that would
-  // leave a Population unable to use it.
-  public async assertSourceProjectsChangeAllowed(source: {
-    type: PopulationSourceType;
-    id: string;
-    previousProjects: string[];
-    projects: string[];
-  }): Promise<void> {
-    if (isEqual(source.previousProjects, source.projects)) return;
-    const populations = await this.dangerousGetAllUsingSource(
-      source.type,
-      source.id,
-    );
-    const losesSource = populations.some((population) =>
-      wouldPopulationLoseSource(
-        population,
-        source.previousProjects,
-        source.projects,
-      ),
+  // leave a Population unable to use it. `projects` is undefined when the save
+  // doesn't change them.
+  public async assertSourceProjectsChangeAllowed(
+    type: PopulationSourceType,
+    source: { id: string; projects?: string[] },
+    projects: string[] | undefined,
+  ): Promise<void> {
+    const previousProjects = source.projects ?? [];
+    if (!projects || isEqual(previousProjects, projects)) return;
+    const populations = await this.dangerousGetAllForDependencyScan();
+    const losesSource = populations.some(
+      (population) =>
+        (type === "datasource"
+          ? population.datasource === source.id
+          : getPopulationFactTableIds(population.steps).includes(source.id)) &&
+        wouldPopulationLoseSource(population, previousProjects, projects),
     );
     // Never name a Population the caller may not be able to read.
     if (losesSource) {
-      const label = POPULATION_SOURCE_LABELS[source.type];
+      const label = POPULATION_SOURCE_LABELS[type];
       this.context.throwBadRequestError(
         `A Population that uses this ${label} is in a Project the ${label} would no longer be in. Change that Population's Projects first.`,
       );

@@ -12,7 +12,7 @@ import {
   SavedGroupInterface,
   SavedGroupEnvironmentOverrides,
 } from "shared/types/saved-group";
-import { isAvailableInProjects } from "./projects";
+import { isResourceAvailableTo } from "./projects";
 
 function getTimestamp(date: Date | string): number {
   if (typeof date === "string") {
@@ -24,11 +24,16 @@ function getTimestamp(date: Date | string): number {
 export const SAVED_GROUP_SIZE_LIMIT_BYTES = 1024 * 1024;
 export const SMALL_GROUP_SIZE_LIMIT = 100;
 
+// `projects` is where a rule is delivered: null is every Project, and an empty
+// list is no Project, where any group is fine.
 export function isSavedGroupAvailableForProjects(
   group: Pick<SavedGroupInterface, "projects">,
   projects: readonly string[] | null,
 ): boolean {
-  return isAvailableInProjects(group, projects);
+  return (
+    projects?.length === 0 ||
+    isResourceAvailableTo(group, { projects: projects ?? [] })
+  );
 }
 
 export const ID_LIST_DATATYPES: SDKAttributeType[] = [

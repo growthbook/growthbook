@@ -58,16 +58,6 @@ export const POPULATION_SOURCE_LABELS: Record<PopulationSourceType, string> = {
   factTable: "fact table",
 };
 
-// The one rule for which Data Sources and fact tables a Population can use:
-// those in every one of its Projects. As with a Feature Flag using a Saved
-// Group, a Population in all Projects can only use sources in all Projects.
-export function canPopulationUseSource(
-  population: ProjectScoped,
-  source: ProjectScoped,
-): boolean {
-  return isResourceAvailableTo(source, population);
-}
-
 // Like a Feature Flag's Saved Group references, a Population whose Projects
 // and fact tables are unchanged keeps them, even if a source's Projects changed
 // since. Only a new Population or a new scope is checked.
@@ -77,7 +67,10 @@ function hasPopulationScopeChanged(
 ): boolean {
   return (
     !previous ||
-    !isEqual(previous.projects ?? [], next.projects ?? []) ||
+    !isEqual(
+      [...(previous.projects ?? [])].sort(),
+      [...(next.projects ?? [])].sort(),
+    ) ||
     !isEqual(
       getPopulationFactTableIds(previous.steps),
       getPopulationFactTableIds(next.steps),
@@ -108,7 +101,7 @@ export function getPopulationProjectViolations({
     ...factTables.map((source) => ({ type: "factTable" as const, source })),
   ];
   return sources
-    .filter(({ source }) => !canPopulationUseSource(population, source))
+    .filter(({ source }) => !isResourceAvailableTo(source, population))
     .map(
       ({ type, source }) =>
         `${upperFirst(POPULATION_SOURCE_LABELS[type])} "${source.name}" must be in every Project this Population is in.`,
@@ -124,8 +117,8 @@ export function wouldPopulationLoseSource(
   projects: string[],
 ): boolean {
   return (
-    canPopulationUseSource(population, { projects: previousProjects }) &&
-    !canPopulationUseSource(population, { projects })
+    isResourceAvailableTo({ projects: previousProjects }, population) &&
+    !isResourceAvailableTo({ projects }, population)
   );
 }
 
@@ -146,7 +139,7 @@ export function getPopulationSourceOptions<
   projects: string[];
 }): { datasources: D[]; factTables: F[] } {
   const usable = (source: SourceOption) =>
-    canPopulationUseSource({ projects }, source);
+    isResourceAvailableTo(source, { projects });
   const usableFactTables = factTables.filter(usable);
   return {
     datasources: datasources.filter(

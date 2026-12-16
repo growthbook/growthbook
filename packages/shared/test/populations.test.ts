@@ -567,6 +567,12 @@ describe("getPopulationProjectViolations", () => {
     ).toEqual([]);
   });
 
+  it("doesn't count reordered Projects as a change", () => {
+    expect(
+      violations(scope(["prj_c", "prj_a"]), scope(["prj_a", "prj_c"])),
+    ).toEqual([]);
+  });
+
   it("checks a saved Population given new Projects or a new fact table", () => {
     expect(violations(scope(["prj_c"]), scope(["prj_a"]))).toEqual([outsideB]);
     expect(violations(scope(["prj_a"], "ft_b"), scope(["prj_a"]))).toEqual([

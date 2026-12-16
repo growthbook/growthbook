@@ -1,25 +1,12 @@
-// Whether a resource can be used by something in these Projects. A resource in
-// no Projects is shared everywhere. A consumer in every Project (null) can
-// therefore only use an unscoped resource.
-export function isAvailableInProjects(
-  resource: { projects?: string[] },
-  projects: readonly string[] | null,
-): boolean {
-  return (
-    !resource.projects?.length ||
-    (projects !== null && projects.every((p) => resource.projects!.includes(p)))
-  );
-}
-
 // Whether a consumer, such as a Population or a Saved Group, can use a
-// resource. A consumer with no Projects is in every Project, so like a Feature
-// Flag in all Projects it can only use a resource in all Projects.
+// resource: it must be in every Project the consumer is in. No Projects means
+// all Projects on both sides, so like a Feature Flag in all Projects, a
+// consumer in all Projects can only use a resource in all Projects.
 export function isResourceAvailableTo(
   resource: { projects?: string[] },
-  consumer: { projects?: string[] },
+  consumer: { projects?: readonly string[] },
 ): boolean {
-  return isAvailableInProjects(
-    resource,
-    consumer.projects?.length ? consumer.projects : null,
-  );
+  if (!resource.projects?.length) return true;
+  if (!consumer.projects?.length) return false;
+  return consumer.projects.every((p) => resource.projects!.includes(p));
 }
