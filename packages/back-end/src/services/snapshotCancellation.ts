@@ -40,7 +40,10 @@ export function planSnapshotCancel({
   reportSnapshotId,
   interruptedByWriter = false,
 }: {
-  snapshot: Pick<ExperimentSnapshotInterface, "id" | "status" | "queries">;
+  snapshot: Pick<
+    ExperimentSnapshotInterface,
+    "id" | "status" | "queries" | "retryOf"
+  >;
   docs: Pick<QueryInterface, "id" | "status">[];
   reportSnapshotId: string | null;
   interruptedByWriter?: boolean;
@@ -55,7 +58,11 @@ export function planSnapshotCancel({
   if (snapshot.status === "running") {
     return {
       action:
-        interruptedByWriter || reportSnapshotId === snapshot.id
+        // Keep the unique ID occupied. A slow worker may still try to insert
+        // this retry after another worker recovered and started it.
+        snapshot.retryOf ||
+        interruptedByWriter ||
+        reportSnapshotId === snapshot.id
           ? "conclude"
           : "delete",
       queries,

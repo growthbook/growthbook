@@ -90,6 +90,7 @@ const experimentSnapshotSchema = new mongoose.Schema({
   phase: Number,
   type: { type: String },
   triggeredBy: String,
+  retryOf: String,
   report: String,
   runnerKind: String,
   updateScope: new mongoose.Schema(
@@ -1386,6 +1387,7 @@ const RETRY_FIELD_RULES: Record<
   settings: "keep",
   type: "keep",
   triggeredBy: "keep",
+  retryOf: "reset",
   report: "keep",
   runnerKind: "keep",
   updateScope: "keep",
@@ -1410,6 +1412,7 @@ export function cloneSnapshotAsQueued(
   const now = new Date();
   return {
     ...pick(failed, RETRY_KEPT_FIELDS),
+    retryOf: failed.id,
     id: generateId("snp_"),
     status: "queued",
     runStarted: null,
