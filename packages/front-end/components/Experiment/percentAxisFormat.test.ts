@@ -15,7 +15,7 @@ describe("getPercentTickFractionDigits", () => {
     // ~1000px graph: 0.5% steps, which a whole-percent formatter collapses
     // into "-2%, -2%" and "2%, 2%".
     const labels = tickLabels([-0.03, 0.03], 1000 / 75);
-    expect(labels).toContain("-2.5%");
+    expect(labels).toContain(getPercentFormatter(1).format(-0.025));
     expect(new Set(labels).size).toBe(labels.length);
   });
 

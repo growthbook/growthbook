@@ -139,8 +139,7 @@ const AlignedGraph: FC<Props> = ({
   // rough number of columns:
   const numTicks = Math.max(graphWidth / 75, 3);
 
-  // Wide graphs get finer ticks (e.g. every 0.5%), so derive the precision
-  // from the tick step; a fixed precision would render -2.5% and -2% as "-2%".
+  // A fixed precision repeats labels when the tick step is fractional
   const percentFormatter = getPercentFormatter(
     getPercentTickFractionDigits(
       scaleLinear({ domain }).ticks(numTicks),

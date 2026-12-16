@@ -1,7 +1,4 @@
-// Fraction digits needed so neighbouring percent ticks get distinct labels.
-// d3 tick steps are always 1, 2 or 5 x 10^k, so the step (in percent points)
-// rounded to one significant digit tells us the precision required. For
-// example a 0.5% step needs 1 digit (-2.5%, -2%), a 1% step needs 0.
+// d3 tick steps are 1, 2 or 5 x 10^k
 export function getPercentTickFractionDigits(
   ticks: number[],
   minDigits = 0,
