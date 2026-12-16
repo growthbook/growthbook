@@ -9,7 +9,7 @@ import type { WorkItem } from "@/components/Notifications/types";
 const teams = [{ id: "team_1", name: "Growth Team" }];
 const inbox = (search: string, over: Partial<InboxState> = {}) => {
   const result = inboxQuery(
-    { search, view: "relevant", sort: "newest", ...over },
+    { search, view: "relevant", updates: "important", sort: "newest", ...over },
     "u_me",
     teams,
   );
@@ -48,6 +48,15 @@ describe("inboxQuery", () => {
     expect(
       inbox("activity:requested", { view: "all" }).params.get("types"),
     ).toBe("reviews.requested");
+  });
+
+  it("lists every event only when all of the history is asked for", () => {
+    const repeats = (over: Partial<InboxState>, search = "") =>
+      inbox(search, over).params.get("repeats");
+    expect(repeats({ view: "all", updates: "all" })).toBe("show");
+    expect(repeats({ view: "all" })).toBeNull();
+    expect(repeats({ updates: "all" })).toBeNull();
+    expect(repeats({}, "hero")).toBe("show");
   });
 
   it("applies the same filters to the to-dos", () => {

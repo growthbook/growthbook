@@ -27,6 +27,8 @@ import {
   pathOf,
   Sentence,
   SubjectIcon,
+  type UpdatesShown,
+  UpdatesToggle,
   VIEW_OPTIONS,
 } from "./notificationParts";
 import { useNotificationBadge } from "./useNotificationBadge";
@@ -96,9 +98,11 @@ function WorkRow({
 
 function SectionHeader({
   title,
+  filter,
   children,
 }: {
   title: string;
+  filter?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -106,6 +110,8 @@ function SectionHeader({
       <Text size="sm" weight="semibold" color="text-mid">
         {title}
       </Text>
+      {filter}
+      <Box flexGrow="1" />
       {children}
     </div>
   );
@@ -121,7 +127,10 @@ function Panel({
   // Unresolved: what I haven't opened, or viewed the subject of. All: history
   // too.
   const [view, setView] = useState<NotificationView>("relevant");
-  const list = useNotificationList({ query: `view=${view}` });
+  const [updates, setUpdates] = useState<UpdatesShown>("important");
+  const list = useNotificationList({
+    query: `view=${view}&priority=${updates}`,
+  });
   const { rows, work, error, nextCursor } = list;
   const [loadError, setLoadError] = useState<string | null>(null);
   const [confirmDismissAll, setConfirmDismissAll] = useState(false);
@@ -192,9 +201,19 @@ function Panel({
                 onDismiss={list.dismiss}
               />
             ))}
-            {rows.length > 0 && <div className={styles.divider} />}
+            <div className={styles.divider} />
           </>
         )}
+        <SectionHeader
+          title="Updates"
+          filter={<UpdatesToggle value={updates} setValue={setUpdates} />}
+        >
+          {rows.some((n) => n.unread) && (
+            <Link size="sm" onClick={() => list.resolveAll(updates)}>
+              Resolve all
+            </Link>
+          )}
+        </SectionHeader>
         {error ? (
           <Box p="4">
             <Text color="text-mid">{error.message}</Text>
@@ -203,27 +222,16 @@ function Panel({
           <Box p="4">
             <Text color="text-low">Loading…</Text>
           </Box>
-        ) : rows.length === 0 && work.length === 0 ? (
-          <Box py="6" px="4" style={{ textAlign: "center" }}>
+        ) : rows.length === 0 ? (
+          <Box py="5" px="4" style={{ textAlign: "center" }}>
             <Text color="text-mid" size="sm">
-              You’re all caught up
+              {updates === "important"
+                ? "No important updates"
+                : "You’re all caught up"}
             </Text>
           </Box>
         ) : (
-          rows.length > 0 && (
-            <>
-              <SectionHeader title="Updates">
-                {rows.some((n) => n.unread) && (
-                  <Link size="sm" onClick={list.resolveAll}>
-                    Resolve all
-                  </Link>
-                )}
-              </SectionHeader>
-              {rows.map((n) => (
-                <Row key={n.id} n={n} onOpen={onOpen} />
-              ))}
-            </>
-          )
+          rows.map((n) => <Row key={n.id} n={n} onOpen={onOpen} />)
         )}
         {!error && !list.stale && nextCursor && (
           <Flex direction="column" align="center" gap="1" p="2">

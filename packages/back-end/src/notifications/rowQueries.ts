@@ -10,6 +10,7 @@ import { teamsForMember } from "shared/permissions";
 import {
   NotificationEntity,
   NotificationInterface,
+  NotificationPriority,
   NotificationRecipient,
   NotificationType,
   toEntity,
@@ -70,6 +71,7 @@ export type RowDraft = Pick<
   NotificationInterface,
   "recipient" | "type" | "entity" | "commentId" | "eventId"
 > & {
+  priority: NotificationPriority;
   eventDate: Date;
   // Written closed: this verdict answered the ask before its event was handled.
   answer?: Answer;
@@ -132,6 +134,7 @@ export function foldOps(
       open: true,
     };
     const written = {
+      priority: d.priority,
       eventId: d.eventId,
       eventDate: d.eventDate,
       readBy: [],
@@ -194,6 +197,7 @@ export function settledInsertOps(
       update: {
         $setOnInsert: {
           id: newId(),
+          priority: d.priority,
           eventDate: d.eventDate,
           stateEventDate: d.answer.at,
           open: false,
@@ -346,7 +350,10 @@ const unresolvedBy = (userId: string) => ({
   readBy: { $ne: userId },
 });
 
+export const importantOnly = { priority: { $ne: "normal" as const } };
+
 export type PageFilters = {
+  important?: boolean;
   unresolvedFor?: string | null;
   types?: NotificationType[] | null;
   // Left out unless `types` names them.
@@ -360,6 +367,7 @@ export function pageQuery(
   mine: NotificationRecipient[],
   cursor: NotificationCursor | null,
   {
+    important = false,
     unresolvedFor = null,
     types = null,
     exceptTypes = [],
@@ -373,6 +381,7 @@ export function pageQuery(
     filter: {
       organization,
       recipient: { $in: mine },
+      ...(important ? importantOnly : {}),
       ...(unresolvedFor ? unresolvedBy(unresolvedFor) : {}),
       ...(types
         ? { type: { $in: types } }
@@ -404,6 +413,7 @@ export function relevantRowsQuery(
     filter: {
       organization,
       recipient: { $in: mine },
+      ...importantOnly,
       ...unresolvedBy(userId),
       ...(exceptTypes.length ? { type: { $nin: exceptTypes } } : {}),
     },

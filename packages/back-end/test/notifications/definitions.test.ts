@@ -350,6 +350,42 @@ describe.each<{
   });
 });
 
+describe("priority", () => {
+  // Priya wrote the draft, Bryce edited it, Guy and Platform review it.
+  const priorities = (verb: Parameters<typeof ev>[0]) =>
+    getDefinitions()
+      .filter((d) => d.on.some((name) => name === ev(verb).name))
+      .flatMap((d) =>
+        buildRows(ev(verb, { actorId: "u_someone" }), d).map(
+          (r) => `${recipientKey(r.recipient)} ${r.priority}`,
+        ),
+      )
+      .sort();
+
+  it("counts a comment as important only to the people it mentions", () => {
+    const e = ev("commented", { commentId: "c1", mentioned: [ana] });
+    const of = (type: string) =>
+      new Set(buildRows(e, def(type)).map((r) => r.priority));
+    expect(of("reviews.commented")).toEqual(new Set(["normal"]));
+    expect(of("mentions.created")).toEqual(new Set(["important"]));
+  });
+
+  it("counts a publish as important to who drafted it, not its reviewers", () => {
+    expect(priorities("published")).toEqual([
+      "team:team_platform normal",
+      "user:u_bryce important",
+      "user:u_guy normal",
+      "user:u_priya important",
+    ]);
+  });
+
+  it("counts a recall as important to no one", () => {
+    expect(priorities("recalled").every((p) => p.endsWith("normal"))).toBe(
+      true,
+    );
+  });
+});
+
 describe("rendering from the event", () => {
   it("asks a member, or a team by name", () => {
     const e = ev("reviewRequested", { reviewComment: "Ready for a look" });

@@ -8,6 +8,8 @@ import type {
   RequestedReviewer,
   ReviewAnchor,
   ReviewerRef,
+  NotificationPriority,
+  NotificationReason,
 } from "shared/validators";
 import type { ReviewerVerdict } from "shared/enterprise";
 import type { EventName } from "shared/types/events/base-types";
@@ -83,6 +85,8 @@ export type Hydrated = {
   verdicts?: ReviewerVerdict[];
   // The review asks on the revision that were not withdrawn.
   asks?: RequestedReviewer[];
+  // The entity itself is archived, whatever the revision's status.
+  archived?: boolean;
   exists: boolean;
   canView: boolean;
   // The lookup failed: unknown, not missing. Nothing is settled or sent on it.
@@ -143,6 +147,8 @@ export interface NotificationDefinition {
   // Events that write this definition's rows.
   on: EventName[];
   recipients(event: RevisionEvent): NotificationRecipient[];
+  // How much it matters to someone who gets it for this reason.
+  priority(reason: NotificationReason): NotificationPriority;
   // Rows key on the event's comment: one row per comment, not per entity.
   perComment?: boolean;
   // Settle this definition's open rows.
@@ -162,6 +168,8 @@ export interface NotificationDefinition {
   // For an ask: false once the live entity shows that an event closesOn names
   // happened since. Handled first, that event found no row to close.
   stillOpen?(ask: AskCheck): boolean;
+  // For news: false once the live draft shows it no longer matters.
+  stillNews?(news: { actorId: string | null; live: Hydrated }): boolean;
   // A null event is one that could not be loaded: render without detail.
   render(
     event: RevisionEvent | null,

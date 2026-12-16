@@ -62,11 +62,12 @@ describe("normalizeRecipients", () => {
 });
 
 describe("buildRows", () => {
-  it("stores ids only: recipient, type, entity, comment and event", () => {
+  it("stores ids and a priority: recipient, type, entity, comment and event", () => {
     const e = ev("commented", { commentId: "c1", mentioned: [ana] });
     expect(buildRows(e, def("mentions.created"))).toEqual([
       {
         recipient: ana,
+        priority: "important",
         type: "mentions.created",
         entity,
         commentId: "c1",
@@ -103,6 +104,7 @@ describe("foldOps", () => {
           commentId: null,
           eventId: "event-9",
           eventDate,
+          priority: "normal",
         },
       ],
       now,
@@ -117,6 +119,7 @@ describe("foldOps", () => {
       open: true,
     };
     const written = {
+      priority: "normal",
       eventId: "event-9",
       eventDate,
       readBy: [],

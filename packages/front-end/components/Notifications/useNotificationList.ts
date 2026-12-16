@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { NotificationEntity, NotificationType } from "shared/validators";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
+import type { UpdatesShown } from "./notificationParts";
 import type {
   NotificationRow,
   NotificationsResponse,
@@ -107,8 +108,11 @@ export function useNotificationList({
       setPages((p) => resolveOlder(p, n));
       await refresh();
     },
-    resolveAll: async () => {
-      await apiCall("/notifications/read-all", { method: "POST" });
+    resolveAll: async (shown: UpdatesShown) => {
+      await apiCall("/notifications/read-all", {
+        method: "POST",
+        body: JSON.stringify({ important: shown === "important" }),
+      });
       setPages((p) => resolveOlder(p));
       await refresh();
     },

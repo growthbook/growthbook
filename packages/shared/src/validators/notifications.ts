@@ -40,6 +40,12 @@ export type NotificationReason = z.infer<typeof reasonSchema>;
 export const kindSchema = z.enum(["action", "info"]);
 export type NotificationKind = z.infer<typeof kindSchema>;
 
+// How much a notification matters to the one who gets it, set by its definition
+// and stored on the row. The bell counts and lists only the important ones.
+export const notificationPriorities = ["important", "normal"] as const;
+export const notificationPrioritySchema = z.enum(notificationPriorities);
+export type NotificationPriority = z.infer<typeof notificationPrioritySchema>;
+
 // How much something waiting on a person matters, whatever it's about: an
 // alert is urgent, an action is theirs to do, a notice is to know.
 export const workSeverities = ["alert", "action", "notice"] as const;
@@ -141,6 +147,8 @@ export const notificationSchema = z
     // on rows written before it was stored: eventDate stands in.
     stateEventDate: z.date().optional(),
     open: z.boolean(),
+    // Absent counts as important.
+    priority: notificationPrioritySchema.optional(),
     resolvedAt: z.date().nullable(),
     // Users who have read the row since it last changed; emptied on each fold.
     readBy: z.array(z.string()),

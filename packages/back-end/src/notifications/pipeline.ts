@@ -18,15 +18,21 @@ import {
 } from "back-end/src/notifications/rowQueries";
 import { getAgendaInstance } from "back-end/src/services/queueing";
 import { logger } from "back-end/src/util/logger";
-import { getFactory, kindOf } from "back-end/src/notifications/registry";
+import {
+  getDefinitions,
+  getFactory,
+  kindOf,
+  typesShownAsWork,
+} from "back-end/src/notifications/registry";
 import { countRow, upsertedIndexes } from "back-end/src/notifications/metrics";
 import { loadRowEvents } from "back-end/src/notifications/hydrate";
 import {
   answerSince,
   askStillOpen,
   newlyMentioned,
+  reasonFor,
 } from "back-end/src/notifications/definitions/reviews.shared";
-import { settledSince } from "back-end/src/notifications/readSettle";
+import { isOldNews, settledSince } from "back-end/src/notifications/readSettle";
 import {
   entityFilter,
   foldFilter,
@@ -65,6 +71,7 @@ export function buildRows(
   return normalizeRecipients(def.recipients(event), event.actorId).map(
     (recipient) => ({
       recipient,
+      priority: def.priority(reasonFor(def.type, event, recipient)),
       type: def.type,
       entity: event.entity,
       commentId: def.perComment ? event.commentId : null,
@@ -177,6 +184,62 @@ export async function applyRules(
       }
     }
   }
+}
+
+// Settles what this event made old news: a withdrawn approval, a withdrawal
+// that other reviews have made up for, and everything else about an entity the
+// event archived. Review requests stay: they follow the draft, which may be the
+// one that unarchives it. A lookup that fails leaves it to the next read.
+export async function settleOldNews(
+  ctx: Context,
+  event: RevisionEvent,
+  now: Date = new Date(),
+): Promise<void> {
+  const factory = getFactory(event.entity.type);
+  if (!factory) return;
+  const model = ctx.models.notifications;
+  let live: Hydrated | undefined;
+  try {
+    live = (await factory.loadMany(ctx, [event.entity])).get(
+      refKey(event.entity),
+    );
+  } catch (e) {
+    logger.error(e, "notifications: could not check for old news");
+    return;
+  }
+  if (event.verb === "published" && live?.archived) {
+    await model.dangerousClose(
+      {
+        "entity.type": event.entity.type,
+        "entity.id": event.entity.id,
+        type: { $nin: typesShownAsWork() },
+        eventId: { $ne: event.id },
+      },
+      now,
+      event.date,
+    );
+  }
+  const rows = await model.dangerousFind({
+    type: {
+      $in: getDefinitions()
+        .filter((d) => d.stillNews)
+        .map((d) => d.type),
+    },
+    ...entityFilter(event.entity),
+    open: true,
+  });
+  const events = await loadRowEvents(ctx, rows);
+  await model.dangerousSettleByIds(
+    rows
+      .filter((r) =>
+        isOldNews(
+          { type: r.type, actorId: events.get(r.eventId)?.actorId ?? null },
+          live,
+        ),
+      )
+      .map((r) => r.id),
+    now,
+  );
 }
 
 // An ask answered without a verdict (dismissed, or commented on) has no event
@@ -324,6 +387,7 @@ export async function reopenUnanswered(
   const readAt = new Date();
   const drafts = closed.map((r) => ({
     recipient: r.recipient,
+    priority: r.priority ?? "important",
     type: r.type,
     entity: r.entity,
     commentId: r.commentId,

@@ -43,6 +43,7 @@ export type NotificationListQuery = {
   limit: number;
   // History too, not only what's unresolved.
   all: boolean;
+  important: boolean;
   // Asked for by name, types the to-dos stand for are listed as well.
   types: NotificationType[] | null;
   entityTypes: NotificationEntity["type"][] | null;
@@ -106,7 +107,7 @@ async function renderRows(
   );
   const settled = settleLazily(
     context,
-    shown.map((i) => i.row),
+    shown.map((i) => ({ ...i.row, actorId: i.actorId })),
     hydrated,
   );
   return shown
@@ -168,6 +169,7 @@ export async function listNotifications(
       cursor,
       limit: batch,
       unresolved: !all,
+      important: query.important,
       types: query.types,
       exceptTypes: typesShownAsWork(),
       entityTypes: query.entityTypes,

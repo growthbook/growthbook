@@ -6,7 +6,7 @@ import {
 } from "shared/validators";
 import { type SyntaxFilter, transformQuery } from "@/services/search";
 import { NOTIFICATION_GROUPS } from "./notificationGroups";
-import type { NotificationView } from "./notificationParts";
+import type { NotificationView, UpdatesShown } from "./notificationParts";
 import type { WorkItem } from "./types";
 
 export const INBOX_FILTER_FIELDS = ["activity", "type", "to"];
@@ -15,6 +15,7 @@ export type InboxSort = "newest" | "oldest";
 export type InboxState = {
   search: string;
   view: NotificationView;
+  updates: UpdatesShown;
   sort: InboxSort;
 };
 
@@ -39,7 +40,7 @@ function chosen(
 // What the inbox asks the server for, and which to-dos it shows: those come
 // all at once, so they're matched here. A null query can match nothing.
 export function inboxQuery(
-  { search, view, sort }: InboxState,
+  { search, view, updates, sort }: InboxState,
   userId: string,
   myTeams: { id: string; name: string }[],
 ): {
@@ -81,10 +82,15 @@ export function inboxQuery(
           (g) => groups.includes(g.id) && g.types.includes(type),
         )),
   );
-  // What matched a search, and what happened when, each show on their own.
-  const repeats = view === "all" || !!searchTerm;
+  // What matched a search, and the full history, each show on their own.
+  const repeats = (view === "all" && updates === "all") || !!searchTerm;
 
-  const params = new URLSearchParams({ view, sort, types: types.join(",") });
+  const params = new URLSearchParams({
+    view,
+    priority: updates,
+    sort,
+    types: types.join(","),
+  });
   if (repeats) params.set("repeats", "show");
   if (searchTerm) params.set("q", searchTerm.slice(0, 200));
   if (entityTypes) params.set("entityTypes", entityTypes.join(","));

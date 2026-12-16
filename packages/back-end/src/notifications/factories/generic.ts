@@ -107,6 +107,7 @@ export function genericFactory(
               ),
               verdicts,
               asks: liveReviewers(revision.requestedReviewers),
+              archived: entity?.archived === true,
               exists: true,
               canView: !!entity,
             },

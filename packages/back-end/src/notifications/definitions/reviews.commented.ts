@@ -12,6 +12,7 @@ import {
   newlyMentioned,
   participants,
   said,
+  toNoOne,
 } from "./reviews.shared";
 
 export const reviewCommented = defineNotification({
@@ -27,6 +28,8 @@ export const reviewCommented = defineNotification({
       (r) => !mentioned.has(recipientKey(r)),
     );
   },
+  // Mentions are their own type.
+  priority: toNoOne,
   ...followsComment,
   closesOn: [closesWithDraft],
   // Mentioned by an edit: the mention supersedes this row, as on first posting.

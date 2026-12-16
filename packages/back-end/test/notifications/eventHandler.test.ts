@@ -661,8 +661,8 @@ test("the badge is stored when counted, and counted again after a write for me",
     await getBadge(
       {
         organization: context.org,
-        userId: "u_guy",
-        email: "g@example.com",
+        userId: "u_priya",
+        email: "p@example.com",
         teams,
       } as unknown as AuthRequest,
       res as unknown as Response,
@@ -670,17 +670,108 @@ test("the badge is stored when counted, and counted again after a write for me",
     return body.count;
   };
   const stored = async () =>
-    (await context.models.notificationBadgeStates.getFor([guy])).get(
-      recipientKey(guy),
+    (await context.models.notificationBadgeStates.getFor([priya])).get(
+      recipientKey(priya),
     )?.badge?.count;
 
-  await emit(commented("u_priya", "Looks good"));
+  // Listed, but not important enough to count.
+  await emit(commented("u_guy", "Looks good"));
+  expect(await find("u_priya", "reviews.commented")).toBeTruthy();
+  expect(await badge()).toBe(0);
+
+  await emit(
+    storedEvent("approved", featurePayload({ reviewer: reviewer("u_guy") }), {
+      actor: "u_guy",
+    }),
+  );
   expect(await badge()).toBe(1);
   expect(await stored()).toBe(1);
   expect(await badge()).toBe(1);
 
-  await asUser("u_guy").models.notifications.markAllRead(new Date());
+  await asUser("u_priya").models.notifications.markAllRead(new Date());
   expect(await badge()).toBe(0);
+});
+
+describe("news the draft has moved past", () => {
+  const review = (
+    verb: "approved" | "changesRequested" | "reviewRetracted",
+    actor: string,
+  ) =>
+    storedEvent(verb, featurePayload({ reviewer: reviewer(actor) }), { actor });
+  const gave = (userId: string, over = {}) => ({
+    userId,
+    decision: "approved" as const,
+    stale: false,
+    dateCreated: new Date(),
+    ...over,
+  });
+  const open = async (type: string) =>
+    (
+      await context.models.notifications.dangerousFind({
+        recipient: priya,
+        type,
+        open: true,
+      })
+    ).length;
+
+  test("a withdrawal replaces the verdict, and counts while the draft needs it", async () => {
+    mockLive({ status: "approved", verdicts: [gave("u_guy")] });
+    await emit(review("approved", "u_guy"));
+    expect(await open("reviews.verdict")).toBe(1);
+
+    mockLive({ status: "pending-review", verdicts: [] });
+    await emit(review("reviewRetracted", "u_guy"));
+    expect(await open("reviews.verdict")).toBe(0);
+    expect(await open("reviews.retracted")).toBe(1);
+
+    // Two approvals needed, and this is the first.
+    mockLive({ status: "pending-review", verdicts: [gave("u_ana")] });
+    await emit(review("approved", "u_ana"));
+    expect(await open("reviews.retracted")).toBe(1);
+
+    mockLive({ status: "approved", verdicts: [gave("u_ana"), gave("u_bo")] });
+    await emit(review("approved", "u_bo"));
+    expect(await open("reviews.retracted")).toBe(0);
+    expect(await open("reviews.verdict")).toBe(1);
+  });
+
+  test("a withdrawal that leaves enough approvals is history from the start", async () => {
+    mockLive({ status: "approved", verdicts: [gave("u_ana")] });
+    await emit(review("reviewRetracted", "u_guy"));
+    expect(await find("u_priya", "reviews.retracted")).toMatchObject({
+      open: false,
+    });
+  });
+
+  test("an edit that resets an approval settles it, but not a change request", async () => {
+    const reset = async (verb: "approved" | "changesRequested") => {
+      const decision =
+        verb === "approved" ? "approved" : ("changes-requested" as const);
+      mockLive({ verdicts: [gave("u_guy", { decision })] });
+      await emit(review(verb, "u_guy"));
+      mockLive({ verdicts: [gave("u_guy", { decision, stale: true })] });
+      await emit(commented("u_ana", "Edited since", `c_${verb}`));
+      return open("reviews.verdict");
+    };
+    expect(await reset("approved")).toBe(0);
+    expect(await reset("changesRequested")).toBe(1);
+  });
+
+  test("archiving settles the rest of its news, but not its review requests", async () => {
+    await emit(requested());
+    await emit(commented("u_guy", "Looks good"));
+    mockLive({ status: "published", archived: true });
+    await emit(
+      storedEvent("published", featurePayload({ version: 6 }), {
+        actor: "u_guy",
+      }),
+    );
+    expect(await open("reviews.commented")).toBe(0);
+    expect(await open("reviews.published")).toBe(1);
+    expect(await find("u_guy", "reviews.requested")).toMatchObject({
+      open: true,
+    });
+  });
 });
 
 test("my read of a team's row moves only my badge version", async () => {

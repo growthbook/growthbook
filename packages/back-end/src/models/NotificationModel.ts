@@ -22,6 +22,7 @@ import {
   closeWrites,
   foldOps,
   holdOpenWrite,
+  importantOnly,
   isDuplicateKey,
   myMentionsFilter,
   myRowsLikeFilter,
@@ -256,8 +257,14 @@ export class NotificationModel extends BaseClass {
   }
 
   // Marks every row for me and my teams created up to `before` read by me.
-  public async markAllRead(before: Date): Promise<void> {
-    const writes = this.readWrites({ dateCreated: { $lte: before } });
+  public async markAllRead(
+    before: Date,
+    { important = false }: { important?: boolean } = {},
+  ): Promise<void> {
+    const writes = this.readWrites({
+      dateCreated: { $lte: before },
+      ...(important ? importantOnly : {}),
+    });
     if (!writes) return;
     const collection = this._dangerousGetCollection();
     await collection.updateMany(writes.own.filter, writes.own.update);

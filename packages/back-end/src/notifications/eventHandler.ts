@@ -20,6 +20,7 @@ import {
   persist,
   reopenUnanswered,
   route,
+  settleOldNews,
 } from "back-end/src/notifications/pipeline";
 import { toRevisionEvent } from "back-end/src/notifications/revisionEvent";
 import {
@@ -110,6 +111,7 @@ export async function handleRevisionEvent(
     );
     for (const w of writes) w.rows = w.rows.filter((r) => standing.has(r.id));
   }
+  await settleOldNews(ctx, event, now);
   for (const w of writes) await route(ctx, w.def, event, w.rows);
 }
 

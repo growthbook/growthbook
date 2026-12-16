@@ -53,7 +53,7 @@ Their earlier approval still counts toward publishing until they review again.
 
 ## The notification bell
 
-The bell appears in the top navigation when you have unresolved notifications. To see your history at any time, open **Notifications** from your profile menu. The number on it counts your to-dos and unresolved updates.
+The bell appears in the top navigation when you have unresolved notifications. To see your history at any time, open **Notifications** from your profile menu. The number on it counts your to-dos and unresolved important updates.
 
 A request stops counting when it is answered:
 
@@ -63,7 +63,7 @@ A request stops counting when it is answered:
 - The reviewer is removed from the draft.
 - The reviewer comments on the draft or dismisses the request. For a team request, this answers it for the whole team.
 
-Dismissing a request moves it from **To Do** to your history, under **All** on the Notifications page. The draft doesn't change, and you can still review it. The request comes back if someone asks again.
+Dismissing a request moves it from **To Do** to your history, under **Include resolved** on the Notifications page. The draft doesn't change, and you can still review it. The request comes back if someone asks again.
 
 If a reviewer withdraws their review, their request opens again. A team request opens again too, unless another member's review still answers it. The count can take up to 30 seconds to update.
 
@@ -79,11 +79,30 @@ The inbox shows more about each notification than the bell does: the comment, th
 
 - Search by any word in a notification, such as a person, a Feature Flag, or the text of a comment.
 - Filter by **Activity** (comments, mentions, and so on), by **Type** (Feature Flag, Config, and so on), and by whether it was sent to you or to one of your teams.
-- Switch between **Unresolved** and **All**. **All** includes your history from the last 90 days.
+- Switch between **Unresolved** and **Include resolved**, which adds your history from the last 90 days.
 - Sort by newest or oldest first.
 - Resolve a notification without opening it.
 
 Review requests waiting on you are listed first, under **To Do**.
+
+### Important updates
+
+Everything else is listed under **Updates**, in the bell and on the page. **Important** is selected by default and shows:
+
+- Mentions of you or your teams.
+- Approvals, change requests, and withdrawn reviews on drafts you wrote or edited.
+- Drafts you wrote or edited being published or discarded.
+
+An update drops off the list once it stops mattering:
+
+- The draft is published, discarded, or taken out of review.
+- The approval is withdrawn, or an edit to the draft resets it.
+- A withdrawn review is made up for, because the draft has the approvals it needs or someone has requested changes.
+- What the draft belongs to is archived.
+
+You can still find it under **Include resolved**.
+
+Select **All** to also see the rest, such as comments that don't mention you. **Resolve all** resolves only the updates in the list you're looking at.
 
 ## Webhooks and Slack channels
 

@@ -15,6 +15,8 @@ export const listNotificationsQuery = z
     limit: z.string().regex(/^\d+$/).optional(),
     // "all" includes read and settled rows.
     view: z.enum(["relevant", "all"]).optional(),
+    // "important" unless everything is asked for.
+    priority: z.enum(["important", "all"]).optional(),
     q: z.string().max(200).optional(),
     types: list.pipe(z.array(notificationTypeSchema)).optional(),
     entityTypes: list.pipe(z.array(z.enum(notificationEntityTypes))).optional(),

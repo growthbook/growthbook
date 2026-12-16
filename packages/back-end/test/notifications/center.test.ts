@@ -1,3 +1,4 @@
+import type { NotificationType } from "shared/validators";
 import {
   collapseRepeats,
   storedBadgeStands,
@@ -5,7 +6,7 @@ import {
 
 describe("collapseRepeats", () => {
   it("shows one row per kind of news and subject, the first one", () => {
-    const row = (id: string, type: string, version: number) => ({
+    const row = (id: string, type: NotificationType, version: number) => ({
       id,
       type,
       entity: { type: "feature" as const, id: "feat_x", version },

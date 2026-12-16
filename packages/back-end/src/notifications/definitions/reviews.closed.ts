@@ -3,7 +3,13 @@ import {
   revisionEvents,
 } from "back-end/src/notifications/define";
 import type { NotificationDefinition } from "back-end/src/notifications/types";
-import { actorName, participants, said } from "./reviews.shared";
+import {
+  actorName,
+  participants,
+  said,
+  toDrafters,
+  toNoOne,
+} from "./reviews.shared";
 
 const VERBS = {
   published: { past: "published", icon: "rocket" },
@@ -23,6 +29,8 @@ function closedDefinition(
     kind: "info",
     on: revisionEvents([verb]),
     recipients: (e) => participants(e, { includeReviewers: true }),
+    // A recall ends nothing: the draft can come back for review.
+    priority: verb === "recalled" ? toNoOne : toDrafters,
     ...settles,
     render: (e, entity, { actor }) =>
       said({

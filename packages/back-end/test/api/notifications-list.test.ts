@@ -53,17 +53,20 @@ function insertRows(
   );
 }
 
-async function list(query: Partial<NotificationListQuery> = {}) {
-  const context = new ReqContextClass({
+const context = () =>
+  new ReqContextClass({
     org,
     auditUser: { type: "dashboard", ...user },
     user,
     teams: [],
   });
-  const { notifications, nextCursor } = await listNotifications(context, {
+
+async function list(query: Partial<NotificationListQuery> = {}) {
+  const { notifications, nextCursor } = await listNotifications(context(), {
     cursor: null,
     limit: 30,
     all: true,
+    important: false,
     types: null,
     entityTypes: null,
     recipients: null,
@@ -121,6 +124,23 @@ describe("listNotifications", () => {
     expect(
       (await list({ types: ["reviews.requested", "mentions.created"] })).ids,
     ).toEqual(["ntf_1", "ntf_2"]);
+  });
+
+  it("lists and resolves only what matters, leaving the rest", async () => {
+    await insertRows(3, (n) => ({
+      open: true,
+      priority: n === 1 ? "normal" : "important",
+    }));
+    expect((await list({ important: true })).ids).toEqual(["ntf_0", "ntf_2"]);
+    expect((await list()).ids).toHaveLength(3);
+    await context().models.notifications.markAllRead(new Date(), {
+      important: true,
+    });
+    const unread = await mongoose.connection
+      .collection("notifications")
+      .find({ readBy: [] })
+      .toArray();
+    expect(unread.map((n) => n.id)).toEqual(["ntf_1"]);
   });
 
   it("never lists someone else's, even when asked for by name", async () => {

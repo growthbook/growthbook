@@ -42,6 +42,7 @@ import {
   pathOf,
   Sentence,
   SubjectIcon,
+  UpdatesToggle,
   VIEW_OPTIONS,
 } from "./notificationParts";
 import type { NotificationRow } from "./types";
@@ -60,6 +61,7 @@ function useInboxState() {
   const [state, setState] = useState<InboxState>(() => ({
     search: typeof router.query.q === "string" ? router.query.q : "",
     view: router.query.show === "all" ? "all" : "relevant",
+    updates: router.query.updates === "all" ? "all" : "important",
     sort: router.query.sort === "oldest" ? "oldest" : "newest",
   }));
   const settled = useDebouncedValue(state.search, state, 300);
@@ -68,6 +70,7 @@ function useInboxState() {
   const query = new URLSearchParams();
   if (applied.search) query.set("q", applied.search);
   if (applied.view === "all") query.set("show", "all");
+  if (applied.updates === "all") query.set("updates", "all");
   if (applied.sort === "oldest") query.set("sort", "oldest");
   const search = query.size ? `?${query}` : "";
   useEffect(() => {
@@ -352,9 +355,15 @@ export default function NotificationInbox() {
 
       <NotificationSection
         title="Updates"
+        filter={
+          <UpdatesToggle
+            value={state.updates}
+            setValue={(updates) => update({ updates })}
+          />
+        }
         action={
           !filters.filtered && rows.some((n) => n.unread) ? (
-            <Link size="sm" onClick={list.resolveAll}>
+            <Link size="sm" onClick={() => list.resolveAll(applied.updates)}>
               Resolve all
             </Link>
           ) : null
@@ -384,10 +393,17 @@ export default function NotificationInbox() {
                     ? "No matches so far"
                     : filters.filtered
                       ? "No updates match your search"
-                      : applied.view === "all"
-                        ? "No notifications yet"
-                        : "You’re all caught up"}
+                      : applied.updates === "important"
+                        ? "No important updates"
+                        : applied.view === "all"
+                          ? "No notifications yet"
+                          : "You’re all caught up"}
                 </Text>
+                {applied.updates === "important" && (
+                  <Link size="sm" onClick={() => update({ updates: "all" })}>
+                    Show all updates
+                  </Link>
+                )}
                 {filters.filtered && (
                   <Link size="sm" onClick={() => update({ search: "" })}>
                     Clear search

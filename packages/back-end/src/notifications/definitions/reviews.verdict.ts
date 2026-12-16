@@ -1,3 +1,4 @@
+import { isInReviewCycle } from "shared/enterprise";
 import {
   defineNotification,
   revisionEvents,
@@ -9,6 +10,7 @@ import {
   commentExcerpt,
   participants,
   said,
+  toEveryone,
 } from "./reviews.shared";
 
 const VERDICT_VERBS = {
@@ -40,7 +42,16 @@ export const reviewVerdict = defineNotification({
   kind: "info",
   on: revisionEvents(["approved", "changesRequested"]),
   recipients: (e) => participants(e, { includeReviewers: false }),
+  priority: toEveryone,
   closesOn: [closesWithDraft],
+  // Until it's withdrawn, or an edit makes the approval count for nothing.
+  stillNews: ({ actorId, live }) =>
+    isInReviewCycle(live.status) &&
+    (actorId === null ||
+      !live.verdicts ||
+      live.verdicts.some(
+        (v) => v.userId === actorId && !(v.stale && v.decision === "approved"),
+      )),
   updatesOn: [{ events: revisionEvents(["commentEdited"]), match: "note" }],
   render: (e, entity, { actor }) => {
     const verb = verdictVerb(e, entity);

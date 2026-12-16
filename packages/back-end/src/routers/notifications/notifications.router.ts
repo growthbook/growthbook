@@ -25,7 +25,13 @@ router.get(
 
 router.get("/badge", notificationsController.getBadge);
 
-router.post("/read-all", notificationsController.postReadAll);
+router.post(
+  "/read-all",
+  validateRequestMiddleware({
+    body: z.object({ important: z.boolean() }).strict(),
+  }),
+  notificationsController.postReadAll,
+);
 
 // Viewing what notifications are about resolves them; with a type, only that
 // kind of news about it.

@@ -52,6 +52,7 @@ export async function getNotifications(
         NOTIFICATION_PAGE,
       ),
       all: query.view === "all",
+      important: query.priority !== "all",
       types: query.types ?? null,
       entityTypes: query.entityTypes ?? null,
       recipients: query.recipients ?? null,
@@ -151,9 +152,14 @@ export async function postResolve(
   res.status(200).json({ status: 200, resolved });
 }
 
-export async function postReadAll(req: AuthRequest, res: Response) {
+export async function postReadAll(
+  req: AuthRequest<{ important: boolean }>,
+  res: Response,
+) {
   const context = getContextFromReq(req);
-  await context.models.notifications.markAllRead(new Date());
+  await context.models.notifications.markAllRead(new Date(), {
+    important: req.body.important,
+  });
   res.status(200).json({ status: 200 });
 }
 

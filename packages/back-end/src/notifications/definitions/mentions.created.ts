@@ -13,6 +13,7 @@ import {
   newlyMentioned,
   said,
   teamName,
+  toEveryone,
 } from "./reviews.shared";
 
 const VERDICTS = new Set(["approved", "changesRequested"]);
@@ -38,6 +39,7 @@ export const mentionCreated = defineNotification({
       (r) => r.type !== "user" || !told.has(r.userId),
     );
   },
+  priority: toEveryone,
   closesOn: [closesWithDraft, closesOnVerdict],
   // closesOnVerdict reaches a team only through its review ask. A closed
   // draft does not settle a mention: a comment can follow the publish.

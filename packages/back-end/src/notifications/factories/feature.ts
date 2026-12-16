@@ -75,6 +75,7 @@ export const featureFactory: EntityFactory<FeatureEntity> = {
                   asks: liveReviewers(revision.requestedReviewers),
                 }
               : {}),
+            archived: !!feature?.archived,
             exists,
             canView: exists && canView,
           },

@@ -7,6 +7,7 @@ import {
 } from "shared/enterprise";
 import {
   recipientKey,
+  type NotificationPriority,
   type NotificationReason,
   type NotificationRecipient,
   type NotificationType,
@@ -129,6 +130,11 @@ export function newlyMentioned(e: RevisionEvent): ReviewerRef[] {
   );
   return e.mentioned.filter((m) => !before.has(recipientKey(m)));
 }
+
+export const toEveryone = (): NotificationPriority => "important";
+export const toNoOne = (): NotificationPriority => "normal";
+export const toDrafters = (reason: NotificationReason): NotificationPriority =>
+  reason === "author" || reason === "contributor" ? "important" : "normal";
 
 export function isReRequested(
   e: RevisionEvent | null,

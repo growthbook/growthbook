@@ -13,6 +13,7 @@ import {
 } from "react-icons/pi";
 import type { WorkSeverity } from "shared/validators";
 import type { RadixColor } from "@/ui/HelperText";
+import SegmentedControl from "@/ui/SegmentedControl";
 import { withOpticalWeight } from "@/components/Layout/opticalWeight";
 import { entityIcon, entityNoun } from "@/components/ReviewRequests/utils";
 import type { NotificationRow } from "./types";
@@ -21,8 +22,31 @@ import styles from "./notificationParts.module.scss";
 export type NotificationView = "relevant" | "all";
 export const VIEW_OPTIONS: { value: NotificationView; label: string }[] = [
   { value: "relevant", label: "Unresolved" },
-  { value: "all", label: "All" },
+  { value: "all", label: "Include resolved" },
 ];
+
+export type UpdatesShown = "important" | "all";
+export function UpdatesToggle({
+  value,
+  setValue,
+}: {
+  value: UpdatesShown;
+  setValue: (value: UpdatesShown) => void;
+}) {
+  return (
+    <SegmentedControl
+      aria-label="Updates shown"
+      borderless
+      size="sm"
+      value={value}
+      setValue={setValue}
+      options={[
+        { value: "important", label: "Important" },
+        { value: "all", label: "All" },
+      ]}
+    />
+  );
+}
 
 const TERMINAL = new Set(["published", "merged", "discarded", "closed"]);
 

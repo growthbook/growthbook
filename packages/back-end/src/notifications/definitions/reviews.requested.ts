@@ -13,6 +13,7 @@ import {
   isReRequested,
   said,
   teamName,
+  toEveryone,
 } from "./reviews.shared";
 
 // One ask per requested member or team. A re-request folds into the open ask,
@@ -26,6 +27,7 @@ export const reviewRequested = defineNotification({
     e.verb === "reviewersChanged"
       ? [...e.added, ...e.reRequested]
       : e.requestedReviewers,
+  priority: toEveryone,
   closesOn: [
     closesWithDraft,
     closesOnVerdict,

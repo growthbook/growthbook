@@ -5,19 +5,24 @@ import Heading from "@/ui/Heading";
 
 export default function NotificationSection({
   title,
+  filter,
   action,
   children,
 }: {
   title: string;
+  filter?: ReactNode;
   action?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <Frame mb="0" px="0" py="0" flushOnPhone>
       <Flex align="center" justify="between" gap="3" px="4" pt="3" pb="2">
-        <Heading as="h2" size="sm" weight="semibold">
-          {title}
-        </Heading>
+        <Flex align="center" gap="4">
+          <Heading as="h2" size="sm" weight="semibold">
+            {title}
+          </Heading>
+          {filter}
+        </Flex>
         {action}
       </Flex>
       {children}

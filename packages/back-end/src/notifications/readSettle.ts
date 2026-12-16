@@ -49,8 +49,18 @@ export function closedAfter(
   return !row.open && rowStateDate(row).getTime() > date.getTime();
 }
 
+// News the live draft has moved past. A lookup that failed settles nothing.
+export function isOldNews(
+  row: Pick<NotificationInterface, "type"> & { actorId?: string | null },
+  live: Hydrated | undefined,
+): boolean {
+  const def = getDefinition(row.type);
+  if (!def?.stillNews || !live?.exists || live.failed) return false;
+  return !def.stillNews({ actorId: row.actorId ?? null, live });
+}
+
 export function rowsToLazySettle(
-  rows: NotificationInterface[],
+  rows: (NotificationInterface & { actorId?: string | null })[],
   hydrated: Map<string, Hydrated>,
   membersOf: (teamId: string) => string[],
 ): string[] {
@@ -64,6 +74,7 @@ export function rowsToLazySettle(
         !entity.exists ||
         (entity.status !== undefined && TERMINAL_STATUSES.has(entity.status));
       if (ended) return !def?.reportsEnd;
+      if (isOldNews(r, entity)) return true;
       if (kindOf(r.type) !== "action") return false;
       // A team's ask is answered once any member's verdict fulfills it.
       if (
@@ -83,7 +94,7 @@ export function rowsToLazySettle(
 // truth for this response.
 export function settleLazily(
   ctx: Context,
-  rows: NotificationInterface[],
+  rows: Parameters<typeof rowsToLazySettle>[0],
   hydrated: Map<string, Hydrated>,
 ): Set<string> {
   const ids = rowsToLazySettle(rows, hydrated, teamMembersLookup(ctx.org));
