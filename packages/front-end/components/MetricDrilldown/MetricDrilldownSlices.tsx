@@ -172,7 +172,9 @@ const MetricDrilldownSlices: FC<MetricDrilldownSlicesProps> = ({
     rows: rowsToSort,
     sortBy,
     sortDirection,
-    variationFilter: variationFilter ?? [],
+    baselineRow,
+    statsEngine,
+    variationFilter,
   });
 
   const hasSliceData = sliceRows.length > 0;

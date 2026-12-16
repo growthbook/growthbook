@@ -80,8 +80,21 @@ export default function ExperimentTimeSeriesBlock({
     [],
   );
 
+  const variations = getLatestPhaseVariations(experiment).map((variation) => ({
+    ...variation,
+    experimentVariationId: variation.id,
+  }));
+  const showVariations = variations.map(
+    (v) => variationIds.length === 0 || variationIds.includes(v.id),
+  );
+
   const { rows, getChildRowCounts } = useExperimentTableRows({
     results: result,
+    statsEngine,
+    baselineRow: analysis.settings.baselineVariationIndex,
+    variationFilter: variations
+      .filter((v) => !showVariations[v.index])
+      .map((v) => v.index),
     goalMetrics: experiment.goalMetrics,
     secondaryMetrics: experiment.secondaryMetrics,
     guardrailMetrics: experiment.guardrailMetrics,
@@ -153,16 +166,6 @@ export default function ExperimentTimeSeriesBlock({
 
               const appliedPValueCorrection =
                 resultGroup === "goal" ? (pValueCorrection ?? null) : null;
-
-              const variations = getLatestPhaseVariations(experiment).map(
-                (variation) => ({
-                  ...variation,
-                  experimentVariationId: variation.id,
-                }),
-              );
-              const showVariations = variations.map(
-                (v) => variationIds.length === 0 || variationIds.includes(v.id),
-              );
 
               // Check if this metric has slices and if it's expanded
               const expandedKey = `${metric.id}:${resultGroup}`;

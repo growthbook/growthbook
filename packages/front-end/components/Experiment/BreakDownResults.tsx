@@ -140,9 +140,6 @@ const BreakDownResults: FC<{
   sortDirection?: "asc" | "desc" | null;
   setSortDirection?: (d: "asc" | "desc" | null) => void;
   customMetricOrder?: string[];
-  analysisBarSettings?: {
-    variationFilter: number[];
-  };
   setBaselineRow?: (baselineRow: number) => void;
   snapshot?: ExperimentSnapshotInterface;
   analysis?: ExperimentSnapshotAnalysis;
@@ -196,7 +193,6 @@ const BreakDownResults: FC<{
   sortDirection,
   setSortDirection,
   customMetricOrder,
-  analysisBarSettings,
   setBaselineRow,
   snapshot,
   analysis,
@@ -270,7 +266,9 @@ const BreakDownResults: FC<{
     sortBy,
     sortDirection,
     customMetricOrder,
-    analysisBarSettings,
+    baselineRow,
+    statsEngine,
+    variationFilter,
     settingsForSnapshotMetrics,
     dimensionValuesFilter,
     showErrorsOnQuantileMetrics,

@@ -144,6 +144,9 @@ export default function ExperimentMetricBlock({
     expandedMetrics,
     sortBy: blockSortBy,
     sortDirection: blockSortDirection,
+    statsEngine,
+    baselineRow,
+    variationFilter,
     customMetricOrder:
       blockSortBy === "metrics" && blockMetricIds && blockMetricIds.length > 0
         ? blockMetricIds

@@ -244,6 +244,7 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
 
   const { rows: allRows } = useExperimentTableRows({
     results,
+    statsEngine,
     goalMetrics,
     secondaryMetrics,
     guardrailMetrics,
