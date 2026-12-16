@@ -5973,8 +5973,7 @@ function resolveExperimentUpdateVariationsAndPhases(
         namespace: toPhaseNamespaceValue(p.namespace, orgNamespaces),
         variationWeights,
         variations: phaseVariations,
-        // Phases are matched by position, so a phase inserted or removed before
-        // this one would hand it another phase's values unless the names agree.
+        // Positions shift when phases are inserted or removed, so names must agree.
         customFields:
           p.customFields ??
           (experiment.phases[phaseIndex]?.name === p.name

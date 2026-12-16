@@ -47,11 +47,7 @@ export const EXPERIMENT_OUTDATED_REASON_LABELS = {
   phaseCustomFields: "Phase custom fields changed",
 } as const;
 
-/**
- * A stable key for a phase's custom field values, for comparing them across
- * snapshots. Empty values are left out because SQL templates treat them as
- * unset, so a phase without values keys as "".
- */
+// Empty values are dropped because SQL templates treat them as unset.
 export function getPhaseCustomFieldsKey(
   customFields: Record<string, unknown> | undefined,
 ): string {

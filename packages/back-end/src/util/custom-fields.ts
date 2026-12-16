@@ -289,8 +289,7 @@ export async function validatePhaseCustomFields({
   customFieldsModel: CustomFieldModel;
 }): Promise<void> {
   for (const [i, phase] of phases.entries()) {
-    // Phases can move when others are added or removed, so prefer the stored
-    // phase with the same name to decide whether its values changed.
+    // A phase moves when others are added or removed, so match by name first.
     const existingPhase =
       existingPhases[i]?.name === phase.name
         ? existingPhases[i]

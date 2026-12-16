@@ -233,8 +233,7 @@ function EditPhaseStep({
       setValue: (value) => form.setValue("customFields", value),
       disabled: !phaseFieldsEnabled,
       keepUnavailableValues: true,
-      // Defaults would change an existing phase's SQL filter without the user
-      // setting anything.
+      // A default would change an existing phase's SQL filter unasked.
       seedMissingValues: false,
     });
 
