@@ -634,79 +634,72 @@ export default function ResultsTable({
     () => [lower, upper],
     [lower, upper],
   );
-  const rowsResults: VariationResults[] = useMemo(() => {
-    const rr: VariationResults[] = [];
-    rows.map((row, i) => {
-      rr.push([]);
-      const baseline = row.variations[baselineRow] || {
+  const failedMetrics =
+    queryStatusData?.status === "partially-succeeded"
+      ? queryStatusData.failedNames
+      : null;
+  const getVariationResults = useMemo(() => {
+    const cache = new WeakMap<ExperimentTableRow, VariationResults>();
+    const snapshotDate = getValidDate(dateCreated);
+    const phaseStartDate = getValidDate(startDate);
+    return (row: ExperimentTableRow): VariationResults => {
+      const cached = cache.get(row);
+      if (cached) return cached;
+
+      const baseline = row.variations[baselineRow] ?? {
         value: 0,
         cr: 0,
         users: 0,
       };
-      orderedVariations.map((v) => {
-        let skipVariation = false;
-        if (variationFilter?.length && variationFilter?.includes(v.index)) {
-          skipVariation = true;
+      const denominator =
+        !isFactMetric(row.metric) && row.metric.denominator
+          ? ((ssrPolyfills?.getExperimentMetricById?.(row.metric.denominator) ||
+              getExperimentMetricById(row.metric.denominator)) ??
+            undefined)
+          : undefined;
+      const minSampleSize = getMinSampleSizeForMetric(row.metric);
+      const results: VariationResults = orderedVariations.map((v) => {
+        if (v.index === baselineRow || variationFilter?.includes(v.index)) {
+          return null;
         }
-        if (v.index === baselineRow) {
-          skipVariation = true;
-        }
-        if (skipVariation) {
-          rr[i].push(null);
-          return;
-        }
-        if (
-          queryStatusData?.status === "partially-succeeded" &&
-          queryStatusData?.failedNames?.includes(row.metric.id)
-        ) {
-          rr[i].push("query error");
-          return;
-        }
+        if (failedMetrics?.includes(row.metric.id)) return "query error";
+        if (row.error) return row.error;
 
-        if (row.error) {
-          rr[i].push(row.error);
-          return;
-        }
-
-        const stats = row.variations[v.index] || {
-          value: 0,
-          cr: 0,
-          users: 0,
-        };
-
-        const denominator =
-          !isFactMetric(row.metric) && row.metric.denominator
-            ? ((ssrPolyfills?.getExperimentMetricById?.(
-                row.metric.denominator,
-              ) ||
-                getExperimentMetricById(row.metric.denominator)) ??
-              undefined)
-            : undefined;
-        const rowResults = getRowResults({
-          stats,
+        return getRowResults({
+          stats: row.variations[v.index] ?? { value: 0, cr: 0, users: 0 },
           baseline,
           metric: row.metric,
           denominator,
           metricDefaults,
-          minSampleSize: getMinSampleSizeForMetric(row.metric),
+          minSampleSize,
           statsEngine,
           differenceType,
           ciUpper,
           ciLower,
           pValueThreshold,
-          snapshotDate: getValidDate(dateCreated),
-          phaseStartDate: getValidDate(startDate),
+          snapshotDate,
+          phaseStartDate,
           isLatestPhase,
           experimentStatus: status,
           sampleSizeFrom,
           clusterSettings: snapshot?.settings,
         });
-        rr[i].push(rowResults);
       });
-    });
-    return rr;
+      // A running metric's time remaining depends on the clock as well as its data.
+      if (
+        !results.some(
+          (result) =>
+            result &&
+            typeof result === "object" &&
+            result.enoughDataMeta.reason === "notEnoughData" &&
+            result.enoughDataMeta.showTimeRemaining,
+        )
+      ) {
+        cache.set(row, results);
+      }
+      return results;
+    };
   }, [
-    rows,
     orderedVariations,
     baselineRow,
     variationFilter,
@@ -721,12 +714,17 @@ export default function ResultsTable({
     startDate,
     isLatestPhase,
     status,
-    queryStatusData,
+    failedMetrics,
     ssrPolyfills,
     getExperimentMetricById,
     sampleSizeFrom,
     snapshot?.settings,
   ]);
+
+  const rowsResults = useMemo(
+    () => rows.map(getVariationResults),
+    [rows, getVariationResults],
+  );
 
   const deferGroups =
     !!redesign &&

@@ -20,7 +20,7 @@ import { useDefinitions } from "@/services/DefinitionsContext";
 import {
   applyMetricOverrides,
   ExperimentTableRow,
-  compareRows,
+  createResultRowComparator,
   NO_DATA_ERROR_MESSAGE,
 } from "@/services/experiments";
 import { RowError } from "@/components/Experiment/ResultsTable";
@@ -231,7 +231,7 @@ export function useExperimentDimensionRows({
       ...table,
       rows: table.rows.some((row) => row.isChildRow)
         ? sortFunnelDimensionRows(table.rows, sortOptions)
-        : [...table.rows].sort((a, b) => compareRows(a, b, sortOptions)),
+        : [...table.rows].sort(createResultRowComparator(sortOptions)),
     }));
   }, [
     unsortedTables,
@@ -436,10 +436,11 @@ export function groupFunnelDimensionRows(
 // parent's step children beneath it in their original step order.
 export function sortFunnelDimensionRows(
   rows: ExperimentTableRow[],
-  sortOptions: Parameters<typeof compareRows>[2],
+  sortOptions: Parameters<typeof createResultRowComparator>[0],
 ): ExperimentTableRow[] {
+  const compare = createResultRowComparator(sortOptions);
   return groupFunnelDimensionRows(rows)
-    .sort((a, b) => compareRows(a.parent, b.parent, sortOptions))
+    .sort((a, b) => compare(a.parent, b.parent))
     .flatMap((group) => [group.parent, ...group.children]);
 }
 

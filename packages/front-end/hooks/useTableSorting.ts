@@ -1,7 +1,10 @@
 import { useMemo } from "react";
 import { ExperimentSortBy } from "shared/experiments";
 import { MetricDefaults } from "shared/types/organization";
-import { ExperimentTableRow, compareRows } from "@/services/experiments";
+import {
+  ExperimentTableRow,
+  createResultRowComparator,
+} from "@/services/experiments";
 import { useOrganizationMetricDefaults } from "@/hooks/useOrganizationMetricDefaults";
 
 interface UseTableSortingParams {
@@ -12,7 +15,7 @@ interface UseTableSortingParams {
 }
 
 /**
- * Sort experiment table rows by the compareRows logic while keeping each
+ * Sort experiment table rows while keeping each
  * parent's children grouped beneath it. Funnel steps always keep their funnel
  * order (first step to last); slice children sort within their group. Pure so
  * it can be unit-tested without the hook.
@@ -39,12 +42,12 @@ export function sortExperimentTableRows({
     return rows;
   }
 
-  const sortOptions = {
+  const compare = createResultRowComparator({
     sortBy,
     variationFilter,
     metricDefaults,
     sortDirection,
-  };
+  });
 
   const parents: ExperimentTableRow[] = [];
   const children = new Map<string, ExperimentTableRow[]>();
@@ -59,8 +62,6 @@ export function sortExperimentTableRows({
     children.set(key, siblings);
   }
 
-  const compare = (a: ExperimentTableRow, b: ExperimentTableRow) =>
-    compareRows(a, b, sortOptions);
   parents.sort(compare);
   if (!children.size) return parents;
 
