@@ -48,7 +48,8 @@ function SqlExplorationEditorModal({
   return (
     <Modal.Root
       open
-      size="fill"
+      size="max"
+      fillOnPhone
       dismissible={false}
       hasDescription={false}
       trackingEventModalType="dashboard-sql-exploration-editor"

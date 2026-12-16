@@ -106,6 +106,8 @@ export type ModalBaseProps = TrackingEventModalProps & {
   size?: Size;
   // With size "max": as tall as its content, up to 95vh.
   fitHeight?: boolean;
+  // On a phone, a sheet over the whole screen.
+  fillOnPhone?: boolean;
   // Changing it eases the modal to its new size; null never animates.
   resizeKey?: string | null;
   dismissible?: boolean;
@@ -135,6 +137,7 @@ export default function ModalBase({
   subheader,
   size = "md",
   fitHeight = false,
+  fillOnPhone = false,
   resizeKey = null,
   dismissible,
   onOpenAutoFocus = focusFirstField,
@@ -213,6 +216,7 @@ export default function ModalBase({
       }}
       size={size}
       fitHeight={fitHeight}
+      fillOnPhone={fillOnPhone}
       resizeKey={resizeKey}
       dismissible={dismissible ?? !onSubmit}
       hasDescription={!!subheader}
