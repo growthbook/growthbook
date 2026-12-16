@@ -184,6 +184,9 @@ export default defineConfig([
       ],
 
       "@typescript-eslint/prefer-ts-expect-error": "error",
+
+      // Also rejects `== null`: for null-or-undefined, use `(x ?? null) === null`.
+      eqeqeq: ["error", "always"],
     },
   },
   {
