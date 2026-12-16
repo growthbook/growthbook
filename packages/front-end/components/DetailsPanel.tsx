@@ -45,13 +45,21 @@ export function useDetailsPanel({
   tab,
   homeTab,
   defaultWidth = PANEL_WIDTH_PX,
+  minWidth,
+  maxWidth,
   narrowBreakpointPx = NARROW_LAYOUT_BREAKPOINT_PX,
+  alwaysOpen = false,
 }: {
   openKey: string;
   widthKey: string;
   tab: string;
   homeTab: string | string[];
   defaultWidth?: number;
+  minWidth?: number;
+  maxWidth?: number;
+  // Can't be closed on the home tabs while it docks; floating, it still opens
+  // on request, as it would cover the content.
+  alwaysOpen?: boolean;
   // The widest window where the panel only opens on request.
   narrowBreakpointPx?: number;
 }) {
@@ -65,10 +73,12 @@ export function useDetailsPanel({
   useEffect(() => setOpenOnRequest(false), [onRequest, tab]);
   const [openOffHome, setOpenOffHome] = useState(false);
   useEffect(() => setOpenOffHome(false), [tab]);
+  const onHomeTab = [homeTab].flat().includes(tab);
+  const pinned = alwaysOpen && onHomeTab && !onRequest;
   const [open, setOpen]: [boolean, (open: boolean) => void] = onRequest
     ? [openOnRequest, setOpenOnRequest]
-    : [homeTab].flat().includes(tab)
-      ? [storedOpen, setStoredOpen]
+    : onHomeTab
+      ? [pinned || storedOpen, setStoredOpen]
       : [openOffHome, setOpenOffHome];
   // Held here because the panel unmounts whenever it closes.
   const [panelTab, setPanelTab] = useState<DetailsPanelTab>("details");
@@ -76,13 +86,18 @@ export function useDetailsPanel({
   return {
     open,
     setOpen,
+    pinned,
     // The toggle is a fresh start: a width dragged out earlier is forgotten.
+    // Not for an always-open panel, whose toggle only shows while it floats.
     toggle: (next: boolean) => {
-      setWidth(defaultWidth);
+      if (!alwaysOpen) setWidth(defaultWidth);
       setOpen(next);
     },
     width,
     setWidth,
+    resetWidth: () => setWidth(defaultWidth),
+    minWidth,
+    maxWidth,
     setFloating,
     narrowBreakpointPx,
     panelTab,
@@ -119,7 +134,11 @@ export function DetailsPanelLayout({
       open={!!panel && details.open}
       top={top}
       width={details.width}
+      minWidth={details.minWidth}
+      maxWidth={details.maxWidth}
       onWidthChange={details.setWidth}
+      onWidthReset={details.resetWidth}
+      collapsible={!details.pinned}
       onCollapse={() => details.setOpen(false)}
       onFloatChange={details.setFloating}
       minContentWidth={minContentWidth}
@@ -141,6 +160,7 @@ export function DetailsPanelLayout({
           top={top}
           width={leftPanel.details.width}
           onWidthChange={leftPanel.details.setWidth}
+          onWidthReset={leftPanel.details.resetWidth}
           onCollapse={() => leftPanel.details.setOpen(false)}
           onFloatChange={leftPanel.details.setFloating}
           minContentWidth={minContentWidth}

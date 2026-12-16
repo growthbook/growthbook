@@ -26,6 +26,8 @@ const EMPTY_CONFIG: ExplorationConfig = {
 type PreviewExplorerProps = {
   /** Null while the definition is incomplete; only the footer is interactive. */
   config: ExplorationConfig | null;
+  /** Runs the query whenever `config` changes, instead of only reading cache. */
+  autoRun?: boolean;
   trackingSource: string;
   /** Rendered above the chart. */
   controls?: ReactNode;
@@ -69,13 +71,13 @@ export function DisabledPreview({
   );
 }
 
-// A passive 7-day preview: runs `config` through the explorer and frames the
+// A 7-day preview: runs `config` through the explorer and frames the
 // result with stale/error callouts, the controls row, the empty state, and the
 // run/refresh footer.
 export default function PreviewExplorer(props: PreviewExplorerProps) {
   return (
     <ExplorerProvider
-      mode="passive-preview"
+      mode={props.autoRun ? "auto-preview" : "passive-preview"}
       initialConfig={props.config ?? EMPTY_CONFIG}
       queryEnabled={props.config !== null}
       trackingSource={props.trackingSource}

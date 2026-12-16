@@ -20,12 +20,17 @@ import {
   getMetricPreviewCaveat,
 } from "./draftMetricPreview";
 
-// The metric pages' preview rail opens this wide.
-export const PREVIEW_RAIL_WIDTH = 420;
-// It stays docked down to an 800px window, the metric's rows stacked beside it
-// (stacksSetupRows), as long as they keep this much room.
-export const PREVIEW_RAIL_NARROW_BREAKPOINT_PX = 799;
-export const PREVIEW_RAIL_MIN_CONTENT_WIDTH_PX = 400;
+// The metric pages' preview rail, always open while it fits beside the metric,
+// whose rows stack to make room (stacksSetupRows).
+export const PREVIEW_RAIL = {
+  widthKey: "factMetricPreviewRailWidth",
+  defaultWidth: 640,
+  minWidth: 400,
+  maxWidth: 960,
+  narrowBreakpointPx: 799,
+  alwaysOpen: true,
+};
+export const PREVIEW_RAIL_MIN_CONTENT_WIDTH_PX = 380;
 
 const RAIL_FILL = {
   display: "flex",
@@ -70,6 +75,10 @@ export default function PreviewPanel({
   const previewMetric = draftChanged
     ? liveDraftMetric && debouncedDraftMetric
     : (metric ?? null);
+  // New metrics only, to limit warehouse queries. Until the delay passes, the
+  // debounced draft is still the one before the edit.
+  const autoRun =
+    !!draft && !metric && previewKey(debouncedDraftMetric) === draftKey;
   const currentMetric = draft ?? metric;
   const caveatMetric = draft ? liveDraftMetric : (metric ?? null);
   const caveat = caveatMetric ? getMetricPreviewCaveat(caveatMetric) : null;
@@ -155,11 +164,7 @@ export default function PreviewPanel({
         {/* Stays mounted while hidden, so its query survives a look at the SQL. */}
         <Box
           className={styles.previewContent}
-          style={{
-            display: view === "preview" ? undefined : "none",
-            // A wider rail is for the SQL; the preview stays this wide.
-            maxWidth: PREVIEW_RAIL_WIDTH,
-          }}
+          style={{ display: view === "preview" ? undefined : "none" }}
         >
           {unavailableReason ? (
             <PreviewEmptyState
@@ -175,6 +180,7 @@ export default function PreviewPanel({
               metric={previewMetric}
               datasourceId={currentMetric?.datasource ?? ""}
               draft={draftChanged}
+              autoRun={autoRun}
               note={
                 caveat ? (
                   <Callout status="info" size="sm">
@@ -188,12 +194,7 @@ export default function PreviewPanel({
         {details && view === "preview" ? (
           <>
             <Separator size="4" />
-            <Box
-              className={styles.previewContent}
-              style={{ maxWidth: PREVIEW_RAIL_WIDTH }}
-            >
-              {details}
-            </Box>
+            <Box className={styles.previewContent}>{details}</Box>
           </>
         ) : null}
       </ScrollArea>

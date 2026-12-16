@@ -22,11 +22,13 @@ export default function MetricPerformance({
   metric,
   datasourceId,
   draft = false,
+  autoRun = false,
   note,
 }: {
   metric: FactMetricInterface | null;
   datasourceId: string;
   draft?: boolean;
+  autoRun?: boolean;
   note?: ReactNode;
 }) {
   const definitions = useDefinitions();
@@ -93,6 +95,7 @@ export default function MetricPerformance({
     <DefinitionsContext.Provider value={previewDefinitions}>
       <PreviewExplorer
         config={config}
+        autoRun={autoRun}
         trackingSource="metric-preview"
         emptyDescription="Run the query to see live sample data"
         incompleteDescription="Complete the metric definition to see live sample data"

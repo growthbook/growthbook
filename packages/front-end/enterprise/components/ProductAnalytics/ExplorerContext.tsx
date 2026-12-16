@@ -175,8 +175,11 @@ export function useDefaultDataSourceId(): string | undefined {
 }
 
 interface ExplorerProviderProps {
-  /** Passive previews only auto-read cache and retain results on failed cache reads. */
-  mode?: "explorer" | "passive-preview";
+  /**
+   * Passive previews only auto-read cache and retain results on failed cache
+   * reads. Auto previews also run the query on a cache miss.
+   */
+  mode?: "explorer" | "passive-preview" | "auto-preview";
   queryEnabled?: boolean;
   children: ReactNode;
   initialConfig: ExplorerDraftConfig;
@@ -218,7 +221,8 @@ export function ExplorerProvider({
     datasources,
     getDatasourceById,
   } = useDefinitions();
-  const isPassivePreview = mode === "passive-preview";
+  const isPreview = mode !== "explorer";
+  const isAutoPreview = mode === "auto-preview";
 
   const [, setDefaultDataSourceId] = useLocalStorage<string>(
     LOCALSTORAGE_EXPLORER_DATASOURCE_KEY,
@@ -278,6 +282,7 @@ export function ExplorerProvider({
   const skipNextAutoSubmitRef = useRef(false);
   const consumeFunnelAutoSubmitRef = useRef(autoSubmitOnLoad);
   const funnelAnalyzeCollapseRef = useRef<(() => void) | null>(null);
+  const lastAutoPreviewRef = useRef<ExplorationConfig | null>(null);
 
   const draftExploreState: ExplorerDraftConfig = explorerState.draftState;
 
@@ -554,7 +559,7 @@ export function ExplorerProvider({
 
       // A failed automatic preview refresh must keep the last successful graph.
       if (
-        isPassivePreview &&
+        isPreview &&
         cache === "required" &&
         (fetchError || fetchResult?.status === "error")
       ) {
@@ -810,7 +815,7 @@ export function ExplorerProvider({
       isManagedWarehouse,
       managedWarehouseUnavailable,
       trackingSource,
-      isPassivePreview,
+      isPreview,
       getDatasourceById,
       getFactMetricById,
     ],
@@ -893,7 +898,20 @@ export function ExplorerProvider({
       !forceFunnelAutoSubmit;
 
     if (needsFetch) {
-      if (isPassivePreview) {
+      if (isAutoPreview && !deferUntilManualRefresh) {
+        // One warehouse query at a time, and one per config: a run that ends
+        // without a result leaves needsFetch set.
+        if (
+          loading ||
+          polling ||
+          isEqual(lastAutoPreviewRef.current, cleanedDraftExploreState)
+        ) {
+          return;
+        }
+        lastAutoPreviewRef.current = cleanedDraftExploreState;
+        doSubmit({ cache: "preferred" });
+      } else if (isPreview) {
+        lastAutoPreviewRef.current = null;
         // Each submit cancels the in-flight poll, so a draft edit would drop
         // a running "Run query" result. Wait for it; this effect reruns when
         // polling ends and checks the cache for the latest draft.
@@ -929,7 +947,9 @@ export function ExplorerProvider({
     }
   }, [
     needsFetch,
-    isPassivePreview,
+    isPreview,
+    isAutoPreview,
+    loading,
     polling,
     needsUpdate,
     doSubmit,
