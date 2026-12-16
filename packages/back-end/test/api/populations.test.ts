@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import request from "supertest";
+import type { Response } from "express";
 import { OrganizationInterface } from "shared/types/organization";
 import { ReqContextClass } from "back-end/src/services/context";
 import {
@@ -11,6 +12,7 @@ import {
   updateDataSource,
 } from "back-end/src/models/DataSourceModel";
 import { cleanupProjectReferences } from "back-end/src/services/projects";
+import { deleteProject } from "back-end/src/routers/project/project.controller";
 import { factTableFactory } from "back-end/test/factories/FactTable.factory";
 import { setupApp } from "./api.setup";
 
@@ -27,6 +29,19 @@ const org = {
       role: "admin",
       limitAccessByEnvironment: false,
       environments: [],
+    },
+    {
+      id: "u_projects",
+      role: "projects_only",
+      limitAccessByEnvironment: false,
+      environments: [],
+    },
+  ],
+  customRoles: [
+    {
+      id: "projects_only",
+      description: "Deletes Projects but not Populations",
+      policies: ["ReadData", "ProjectsFullAccess"],
     },
   ],
   settings: {},
@@ -311,10 +326,84 @@ describe("Population sources changing Projects", () => {
     const created = await context.models.populations.create(
       population(["prj_a", "prj_b"], "ft_all"),
     );
+    const onlyInA = await context.models.populations.create(
+      population(["prj_a"], "ft_all"),
+    );
 
     await cleanupProjectReferences(context, "prj_a");
     expect(
       (await context.models.populations.getById(created.id))?.projects,
     ).toEqual(["prj_b"]);
+    expect(
+      (await context.models.populations.getById(onlyInA.id))?.projects,
+    ).toEqual([]);
+  });
+});
+
+describe("Deleting a Project's Populations", () => {
+  const deleteWithResources = async (userId: string) => {
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+    await deleteProject(
+      {
+        organization: org,
+        userId,
+        email: `${userId}@example.com`,
+        params: { id: "prj_a" },
+        query: { deleteResources: "true" },
+        headers: {},
+      } as unknown as Parameters<typeof deleteProject>[0],
+      res as unknown as Response,
+    );
+    return res;
+  };
+
+  const createBoth = async () => {
+    const { populations } = adminContext().models;
+    const onlyInA = await populations.create(population(["prj_a"], "ft_all"));
+    const inBoth = await populations.create(
+      population(["prj_a", "prj_b"], "ft_all"),
+    );
+    return { onlyInA, inBoth };
+  };
+
+  const projectsOf = async (id: string) =>
+    (await collection("populations").findOne({ id }))?.projects;
+
+  it("deletes those only in the Project and keeps those in another", async () => {
+    const { onlyInA, inBoth } = await createBoth();
+
+    const res = await deleteWithResources("u_admin");
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(await collection("populations").findOne({ id: onlyInA.id })).toBe(
+      null,
+    );
+    expect(await projectsOf(inBoth.id)).toEqual(["prj_b"]);
+  });
+
+  it("deletes nothing when the caller can't delete Populations", async () => {
+    const { onlyInA } = await createBoth();
+    // Leaves Populations as the only resource that needs a delete permission
+    await collection("facttables").deleteOne({ id: "ft_a" });
+
+    await expect(deleteWithResources("u_projects")).rejects.toThrow(
+      "permission",
+    );
+
+    expect(await projectsOf(onlyInA.id)).toEqual(["prj_a"]);
+    expect(await collection("projects").countDocuments({ id: "prj_a" })).toBe(
+      1,
+    );
+  });
+
+  it("doesn't open a Population that failed to delete to all Projects", async () => {
+    const { onlyInA, inBoth } = await createBoth();
+
+    await cleanupProjectReferences(adminContext(), "prj_a", {
+      includeResourceReferences: false,
+    });
+
+    expect(await projectsOf(onlyInA.id)).toEqual(["prj_a"]);
+    expect(await projectsOf(inBoth.id)).toEqual(["prj_b"]);
   });
 });

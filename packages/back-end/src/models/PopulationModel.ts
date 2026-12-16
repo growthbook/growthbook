@@ -27,6 +27,7 @@ import {
   resolveOwnerToUserId,
 } from "back-end/src/services/owner";
 import { applyPagination } from "back-end/src/util/handler";
+import { promiseAllChunks } from "back-end/src/util/promise";
 import { MakeModelClass } from "./BaseModel";
 
 function withStepDefaults(
@@ -95,15 +96,42 @@ export class PopulationModel extends BaseClass {
     }
   }
 
-  // On Project delete, drop it from every Population. A raw write, like Saved
-  // Groups': a model save would re-check sources that may still list the
-  // deleted Project.
-  public async removeProjectIdFromAll(projectId: string): Promise<void> {
+  // Both ignore read permissions, so a Population the caller can't read still
+  // needs delete permission and isn't left behind.
+  public async projectHasPopulations(projectId: string): Promise<boolean> {
+    return (await this._countDocuments({ projects: [projectId] })) > 0;
+  }
+
+  public async deleteAllPopulationsForAProject(
+    projectId: string,
+  ): Promise<void> {
+    const populations = await this._find(
+      { projects: [projectId] },
+      { bypassReadPermissionChecks: true },
+    );
+    await promiseAllChunks(
+      populations.map((population) => () => this.delete(population)),
+      5,
+    );
+  }
+
+  // A raw write, like Saved Groups': a model save would re-check sources that
+  // may still list the deleted Project.
+  public async removeProjectIdFromAll(
+    projectId: string,
+    { skipIfOnlyProject }: { skipIfOnlyProject: boolean },
+  ): Promise<void> {
     const pullOperation: UpdateFilter<PopulationInterface> = {
       projects: projectId,
     };
     await this._dangerousGetCollection().updateMany(
-      { organization: this.context.org.id, projects: projectId },
+      {
+        organization: this.context.org.id,
+        projects: {
+          $eq: projectId,
+          ...(skipIfOnlyProject && { $ne: [projectId] }),
+        },
+      },
       { $pull: pullOperation },
     );
   }
