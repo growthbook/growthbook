@@ -108,8 +108,6 @@ type Mode = "full" | "mid" | "phone";
 export type RibbonTools = {
   // The Summary's publish controls in a popover on the trigger.
   publishPopover: (trigger: ReactNode) => ReactNode;
-  // Opens them where you are, after an approval that asked to publish.
-  continueToPublish: () => void;
   // Your standing verdict's menu, to edit or retract it from the bar.
   verdictMenu: ReactNode;
 };
@@ -118,8 +116,6 @@ export type ReviewPopover = (
   opts?: {
     decisionOnOpen?: "approve" | "request-changes";
     side?: "top" | "bottom";
-    // An approval that asks to publish continues here.
-    onPublish?: () => void;
   },
 ) => ReactNode;
 
@@ -1311,12 +1307,6 @@ export default function ReviewScroll({
       lock.current = false;
     }, 900);
   };
-  // After an approval that asked to publish, the publish controls open from
-  // the bar, or as a sheet on a phone.
-  const [publishStep, setPublishStep] = useState(false);
-  const continueToPublish = () => setPublishStep(true);
-  const publishingPopover: ReviewPopover = (trigger, opts) =>
-    reviewPopover(trigger, { ...opts, onPublish: continueToPublish });
   const publishChecklist = (panel: { publishPlaceholder?: boolean } = {}) => (
     <PublishChecklist>
       <ReviewPublishPanel
@@ -2012,8 +2002,6 @@ export default function ReviewScroll({
       />
     ) : null;
 
-  const publishSteps = publishChecklist();
-
   // On a phone, comments open in a sheet above the bar.
   const commentSheet = inline && (
     <div className={clsx(styles.sheetSlot, sheetShown && styles.sheetSlotOpen)}>
@@ -2087,47 +2075,9 @@ export default function ReviewScroll({
     >
       <div ref={pinProbe} className={styles.pinProbe} aria-hidden />
       <div ref={ribbonRef} className={styles.ribbon}>
-        <Popover
-          open={publishStep && active && !inline}
-          onOpenChange={setPublishStep}
-          anchorOnly
-          side="bottom"
-          align="end"
-          showArrow={false}
-          maxHeight="70vh"
-          contentClassName={styles.publishPopover}
-          contentStyle={{ padding: 0 }}
-          trigger={
-            <div className={styles.ribbonActions}>
-              <Slot
-                render={ribbonActions}
-                with={{
-                  publishPopover,
-                  continueToPublish,
-                  verdictMenu,
-                }}
-              />
-            </div>
-          }
-          content={publishSteps}
-        />
-        {inline && (
-          <BottomSheet
-            open={publishStep && active}
-            onOpenChange={setPublishStep}
-            title="Publish"
-          >
-            <Flex align="center" gap="3" mb="3">
-              <Box flexGrow="1">
-                <Heading as="h5" size="sm" mb="0">
-                  Publish
-                </Heading>
-              </Box>
-              <Button onClick={() => setPublishStep(false)}>Done</Button>
-            </Flex>
-            {publishSteps}
-          </BottomSheet>
-        )}
+        <div className={styles.ribbonActions}>
+          <Slot render={ribbonActions} with={{ publishPopover, verdictMenu }} />
+        </div>
         {/* Wide, over the comment column; narrow, after the actions. */}
         {(inline || railBox) && (
           <div
@@ -2458,7 +2408,7 @@ export default function ReviewScroll({
                       <div className={styles.decisions}>
                         <ReviewDecisions
                           myVerdict={myVerdict}
-                          reviewPopover={publishingPopover}
+                          reviewPopover={reviewPopover}
                           onRetract={retractVerdict}
                           onEdit={editMyReview}
                         />
@@ -2641,7 +2591,7 @@ export default function ReviewScroll({
                     ) : canReview ? (
                       <ReviewDecisions
                         myVerdict={myVerdict}
-                        reviewPopover={publishingPopover}
+                        reviewPopover={reviewPopover}
                         onRetract={retractVerdict}
                         onEdit={editMyReview}
                         short

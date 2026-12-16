@@ -603,14 +603,8 @@ function ReviewContent({
       allowPublishOnApprove={autopublishOnApproval}
       autoPublishArmed={view.schedule.autoPublishOnApproval}
       autoPublishScheduled={!!view.schedule.scheduledPublishAt}
-      canReviewerPublish={p.canPublish && !!opts?.onPublish}
       publishBlocked={view.divergence || !!publishBlockedReason}
-      publishHasMoreSteps
-      onSuccess={async (result) => {
-        await refresh();
-        if (result?.publish && !view.schedule.autoPublishOnApproval)
-          opts?.onPublish?.();
-      }}
+      onSuccess={() => void refresh()}
       decisionOnOpen={opts?.decisionOnOpen}
       side={opts?.side}
       // On a phone, every way in opens the form as a sheet.
@@ -741,7 +735,6 @@ function ReviewContent({
             >
               Review
             </Button>,
-            { onPublish: tools.continueToPublish },
           ))}
       {quickAction(tools)}
     </>

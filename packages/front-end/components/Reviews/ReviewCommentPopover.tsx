@@ -1,9 +1,15 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
+import { PiChatCircle } from "react-icons/pi";
 import { Popover } from "@/ui/Popover";
 import BottomSheet from "@/ui/BottomSheet";
-import { revisionStatusIcon } from "@/components/Reviews/RevisionStatusBadge";
-import Button, { type Color as ButtonColor } from "@/ui/Button";
+import {
+  revisionStatusColor,
+  revisionStatusIcon,
+} from "@/components/Reviews/RevisionStatusBadge";
+import Avatar from "@/ui/Avatar";
+import Button from "@/ui/Button";
+import type { RadixColor } from "@/ui/HelperText";
 import RadioGroup from "@/ui/RadioGroup";
 import Heading from "@/ui/Heading";
 import HelperText from "@/ui/HelperText";
@@ -21,20 +27,25 @@ const REVIEW_DECISIONS: ReviewDecision[] = [
 
 const NO_REVIEW_PERMISSION = "You don't have permission to review this draft.";
 
-const SUBMIT: Record<
+// The form's heading, for the verdict it would give.
+const HEADING: Record<
   ReviewDecision,
-  { label: string; color: ButtonColor; icon?: React.ReactNode }
+  { title: string; color: RadixColor; icon: React.ReactElement }
 > = {
-  Comment: { label: "Comment", color: "violet" },
+  Comment: {
+    title: "Submit Comment",
+    color: "violet",
+    icon: <PiChatCircle />,
+  },
   "Requested Changes": {
-    label: "Request changes",
-    color: "red",
-    icon: revisionStatusIcon("changes-requested"),
+    title: "Request Changes",
+    color: revisionStatusColor("changes-requested"),
+    icon: <>{revisionStatusIcon("changes-requested")}</>,
   },
   Approved: {
-    label: "Approve",
-    color: "green",
-    icon: revisionStatusIcon("approved"),
+    title: "Submit Approval",
+    color: revisionStatusColor("approved"),
+    icon: <>{revisionStatusIcon("approved")}</>,
   },
 };
 
@@ -266,29 +277,36 @@ export default function ReviewCommentPopover({
       Cancel
     </Button>
   );
-  // Beside Approve, it approves too, then publishes.
   const publishButton = showPublishOption && (
     <Button
       variant="outline"
-      color="green"
-      icon={SUBMIT.Approved.icon}
       onClick={() => doSubmit(true)}
       loading={loading}
       disabled={!canSubmit}
     >
-      {publishHasMoreSteps ? "Publish…" : "Publish"}
+      {publishCtaLabel}
     </Button>
   );
   const submitButton = (
     <Button
-      color={SUBMIT[decision].color}
-      icon={SUBMIT[decision].icon}
       onClick={() => doSubmit(willPublish)}
       loading={loading}
       disabled={!canSubmit}
     >
-      {willPublish ? publishCtaLabel : SUBMIT[decision].label}
+      {willPublish ? publishCtaLabel : "Submit"}
     </Button>
+  );
+
+  const { title, color, icon } = HEADING[decision];
+  const heading = (
+    <Flex align="center" gap="2">
+      <Avatar size="sm" variant="solid" color={color}>
+        {icon}
+      </Avatar>
+      <Heading as="h5" size="sm" mb="0">
+        {title}
+      </Heading>
+    </Flex>
   );
 
   const content = (
@@ -297,11 +315,7 @@ export default function ReviewCommentPopover({
         // Actions in the header: away from the bar's button that opened the
         // sheet, and above the keyboard. Out of room, they wrap under it.
         <Flex align="center" gap="3" mb="3" wrap="wrap">
-          <Box flexGrow="1">
-            <Heading as="h5" size="sm" mb="0">
-              Submit review
-            </Heading>
-          </Box>
+          <Box flexGrow="1">{heading}</Box>
           <Flex gap="2" ml="auto">
             {cancelButton}
             {publishButton}
@@ -309,9 +323,7 @@ export default function ReviewCommentPopover({
           </Flex>
         </Flex>
       ) : (
-        <Heading as="h5" size="sm" mb="3">
-          Submit review
-        </Heading>
+        <Box mb="3">{heading}</Box>
       )}
 
       <RichTextEditor
@@ -424,7 +436,7 @@ export default function ReviewCommentPopover({
       <BottomSheet
         open={open}
         onOpenChange={onOpenChange}
-        title="Submit review"
+        title={title}
         trigger={resolvedTrigger}
       >
         {content}
