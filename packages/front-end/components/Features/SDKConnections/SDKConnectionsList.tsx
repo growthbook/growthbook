@@ -111,17 +111,23 @@ export default function SDKConnectionsList() {
           <TableHeader>
             <TableRow>
               <TableColumnHeader style={{ width: 40 }} />
-              <TableColumnHeader style={{ width: "30%" }}>
+              <TableColumnHeader style={{ width: "40%", minWidth: 180 }}>
                 Name
               </TableColumnHeader>
               {projects.length > 0 && (
-                <TableColumnHeader style={{ width: "20%" }}>
+                <TableColumnHeader style={{ width: "25%" }}>
                   Projects
                 </TableColumnHeader>
               )}
-              <TableColumnHeader>Environment</TableColumnHeader>
-              <TableColumnHeader>Webhooks</TableColumnHeader>
-              <TableColumnHeader>Language</TableColumnHeader>
+              <TableColumnHeader style={{ width: "15%" }}>
+                Environment
+              </TableColumnHeader>
+              <TableColumnHeader style={{ width: "10%" }}>
+                Webhooks
+              </TableColumnHeader>
+              <TableColumnHeader style={{ width: "10%", minWidth: 140 }}>
+                Language
+              </TableColumnHeader>
             </TableRow>
           </TableHeader>
           <TableBody>
