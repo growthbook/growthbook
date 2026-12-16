@@ -197,9 +197,6 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
                     comparisonExploration={comparisonExploration}
                     submittedPreviousTimeFrame={submittedPreviousTimeFrame}
                     submittedComparisonMode={submittedComparisonMode}
-                    serverBigNumberTrends={
-                      comparisonComputed?.bigNumberTrends ?? null
-                    }
                   />
                 </Panel>
                 {showTable && (
