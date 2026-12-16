@@ -249,6 +249,10 @@ function makeContext(): ReqContext {
         getAll: jest.fn(async () => []),
         delete: jest.fn(async () => undefined),
       },
+      populations: {
+        getAll: jest.fn(async () => []),
+        delete: jest.fn(async () => undefined),
+      },
       holdout: {
         getAll: jest.fn(async () => []),
       },
@@ -518,6 +522,10 @@ describe("deleteDemoDatasourceAndDependents", () => {
       id: "sq_mine",
       datasourceId: DEMO_DATASOURCE_ID,
     };
+    const userPopulation = {
+      id: "pop_mine",
+      datasource: DEMO_DATASOURCE_ID,
+    };
     const otherDatasourceResource = {
       id: "ftb_other",
       datasource: "ds_other",
@@ -540,6 +548,10 @@ describe("deleteDemoDatasourceAndDependents", () => {
     (context.models.savedQueries.getAll as jest.Mock).mockResolvedValue([
       userSavedQuery,
       { id: "sq_other", datasourceId: "ds_other" },
+    ]);
+    (context.models.populations.getAll as jest.Mock).mockResolvedValue([
+      userPopulation,
+      { id: "pop_other", datasource: "ds_other" },
     ]);
     mocked.findDimensionsByDataSource.mockResolvedValue([
       userDimension,
@@ -579,6 +591,9 @@ describe("deleteDemoDatasourceAndDependents", () => {
     expect(context.models.savedQueries.delete).toHaveBeenCalledWith(
       userSavedQuery,
     );
+    expect(jest.mocked(context.models.populations.delete).mock.calls).toEqual([
+      [userPopulation],
+    ]);
     expect(mocked.deleteDimensionById).toHaveBeenCalledWith(
       context,
       userDimension,

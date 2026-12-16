@@ -4,7 +4,6 @@ import { Flex, Grid } from "@radix-ui/themes";
 import { upperFirst } from "lodash";
 import { PiPlus } from "react-icons/pi";
 import { populationEndpoints } from "shared/api-endpoints";
-import { getDefaultProjectsForNewResource } from "shared/demo-datasource";
 import {
   getPopulationProjectViolations,
   getPopulationRuleViolations,
@@ -40,7 +39,6 @@ import useFullFactTable from "@/hooks/useFullFactTable";
 import useDebouncedValue from "@/hooks/useDebouncedValue";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import useProjectOptions from "@/hooks/useProjectOptions";
-import { useAuth } from "@/services/auth";
 import { getNewExperimentDatasourceDefaults } from "@/services/datasources";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import useOrgSettings from "@/hooks/useOrgSettings";
@@ -63,7 +61,6 @@ export default function PopulationEditor({
     getDatasourceById,
     getFactTableById,
   } = useDefinitions();
-  const { orgId } = useAuth();
   const restApiCall = useRestApiCall();
   const permissionsUtil = usePermissionsUtil();
   const settings = useOrgSettings();
@@ -73,12 +70,7 @@ export default function PopulationEditor({
   // Only a new Population picks Projects here. Existing ones change them on
   // their own page.
   const [projects, setProjects] = useState<string[]>(
-    () =>
-      existing?.projects ??
-      getDefaultProjectsForNewResource({
-        project,
-        organizationId: orgId || undefined,
-      }),
+    existing?.projects ?? (project ? [project] : []),
   );
   const canCreateInAllProjects = permissionsUtil.canCreatePopulation({
     projects: [],

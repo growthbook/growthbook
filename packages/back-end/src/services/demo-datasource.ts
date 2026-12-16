@@ -792,6 +792,13 @@ async function deleteResourcesForDatasource(
     await context.models.savedQueries.delete(savedQuery);
   }
 
+  const populations = (await context.models.populations.getAll()).filter(
+    (population) => population.datasource === datasourceId,
+  );
+  for (const population of populations) {
+    await context.models.populations.delete(population);
+  }
+
   const factTables = await getFactTablesForDatasource(context, datasourceId);
   for (const factTable of factTables) {
     await deleteFactTable(context, factTable);
