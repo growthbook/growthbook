@@ -6,6 +6,7 @@ export class ApiCallError extends Error {
   readonly details?: unknown;
   // The request flag that gets past this failure, for callers allowed to send it.
   readonly override?: string;
+  readonly status?: number;
 
   constructor(
     responseData: {
@@ -13,6 +14,7 @@ export class ApiCallError extends Error {
       code?: string;
       details?: unknown;
       override?: string;
+      status?: number;
     },
     fallbackMessage = "There was an error",
   ) {
@@ -21,7 +23,12 @@ export class ApiCallError extends Error {
     this.code = responseData.code;
     this.details = responseData.details;
     this.override = responseData.override;
+    this.status = responseData.status;
   }
+}
+
+export function isNotFoundError(e: unknown): boolean {
+  return e instanceof ApiCallError && e.status === 404;
 }
 
 // Technical context for an error message, shown collapsed so users can share it.
