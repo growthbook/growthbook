@@ -32,6 +32,7 @@ import {
 } from "./reports";
 import {
   getAnalysisSettingsForStatsEngine,
+  getClusterSwitchbackAnalysisParams,
   getMetricsAndQueryDataForStatsEngine,
   selectAnalysisQueryData,
 } from "./stats";
@@ -228,6 +229,14 @@ export async function generateNotebook({
     snapshotSettings,
   );
 
+  const {
+    isClusterExperiment,
+    isSwitchback,
+    switchbackBurnInProp,
+    switchbackBurnOutProp,
+    switchbackPeriodLengthDays,
+  } = getClusterSwitchbackAnalysisParams(snapshotSettings);
+
   const data: DataForStatsEngine = {
     analyses: [
       getAnalysisSettingsForStatsEngine(
@@ -239,7 +248,11 @@ export async function generateNotebook({
         })),
         snapshotSettings.coverage ?? 1,
         phaseLengthDays,
-        !!snapshotSettings.isClusterExperiment,
+        isClusterExperiment,
+        isSwitchback,
+        switchbackBurnInProp,
+        switchbackBurnOutProp,
+        switchbackPeriodLengthDays,
       ),
     ],
     metrics: metricSettings,
