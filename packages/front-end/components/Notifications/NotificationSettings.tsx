@@ -1,4 +1,5 @@
-import { ReactNode, useMemo, useState } from "react";
+import { ReactNode, useCallback, useMemo, useState } from "react";
+import isEqual from "lodash/isEqual";
 import router from "next/router";
 import { Box, Flex, VisuallyHidden } from "@radix-ui/themes";
 import { PiEnvelopeSimple, PiSlackLogo } from "react-icons/pi";
@@ -15,7 +16,8 @@ import { useDefinitions } from "@/services/DefinitionsContext";
 import useApi from "@/hooks/useApi";
 import { useFeatureMetaInfo } from "@/hooks/useFeatureMetaInfo";
 import LoadingSpinner from "@/components/LoadingSpinner";
-import TempMessage from "@/components/TempMessage";
+import SavedToast from "@/components/StagedEdits/SavedToast";
+import StagedEditsBar from "@/components/StagedEdits/StagedEditsBar";
 import NotificationSection from "@/components/Notifications/NotificationSection";
 import {
   NOTIFICATION_GROUPS,
@@ -254,8 +256,10 @@ export default function NotificationSettings() {
   );
 
   const [state, setState] = useState<FormState | null>(null);
-  const [baseline, setBaseline] = useState("");
-  const [saveMsg, setSaveMsg] = useState(false);
+  const [saved, setSaved] = useState<FormState | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const clearSavedMsg = useCallback(() => setSavedMsg(null), []);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [picking, setPicking] = useState(false);
@@ -290,11 +294,33 @@ export default function NotificationSettings() {
       muted: data.muted.flatMap((m) => (m.type === "feature" ? [m.id] : [])),
     };
     setState(initial);
-    setBaseline(JSON.stringify(toPayload(initial, rows, teamIds, otherMuted)));
+    setSaved(initial);
   }
 
   const payload = state ? toPayload(state, rows, teamIds, otherMuted) : null;
-  const dirty = !!payload && JSON.stringify(payload) !== baseline;
+  const dirty =
+    !!saved && !isEqual(payload, toPayload(saved, rows, teamIds, otherMuted));
+
+  const save = async () => {
+    if (!payload) return;
+    setSubmitError(null);
+    setSaving(true);
+    try {
+      await apiCall("/notifications/settings", {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      });
+      setSaved(state);
+      setSavedMsg("Settings saved");
+      void mutate();
+    } catch (e) {
+      setSubmitError(
+        e instanceof Error ? e.message : "The settings weren't saved.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const channelAvailable = (id: ChannelId) =>
     !!data?.channels.find((c) => c.id === id)?.available;
@@ -302,10 +328,8 @@ export default function NotificationSettings() {
   const slackState = data?.slack.slack ?? "not-installed";
   const slackLinked = slackState === "linked" && channelAvailable("slack-dm");
 
-  const update = (fn: (s: FormState) => FormState) => {
-    setSaveMsg(false);
+  const update = (fn: (s: FormState) => FormState) =>
     setState((s) => (s ? fn(s) : s));
-  };
 
   const emailOff = !state?.email || !emailAvailable;
   const slackOff = !state?.slack || !slackLinked;
@@ -665,46 +689,22 @@ export default function NotificationSettings() {
           )}
         </Flex>
       </Box>
-      <Box
-        style={{
-          position: "sticky",
-          bottom: 0,
-          height: 70,
-          zIndex: 840,
-          background: "var(--color-background)",
-          borderTop: "1px solid var(--gray-a5)",
-        }}
-      >
-        <Flex align="center" gap="3" height="100%">
-          <Flex flexGrow="1" align="center">
-            {submitError && (
-              <HelperText status="error">{submitError}</HelperText>
-            )}
-            {saveMsg && (
-              <TempMessage close={() => setSaveMsg(false)}>
-                Settings saved
-              </TempMessage>
-            )}
-          </Flex>
-          <Button
-            disabled={!dirty}
-            setError={setSubmitError}
-            onClick={async () => {
-              if (!payload) return;
-              setSubmitError(null);
-              await apiCall("/notifications/settings", {
-                method: "PUT",
-                body: JSON.stringify(payload),
-              });
-              setBaseline(JSON.stringify(payload));
-              setSaveMsg(true);
-              await mutate();
-            }}
-          >
-            Save all
-          </Button>
-        </Flex>
-      </Box>
+      {dirty && (
+        <StagedEditsBar
+          pinned="centered"
+          changes={<Text weight="medium">Unsaved changes</Text>}
+          notes={
+            submitError && <HelperText status="error">{submitError}</HelperText>
+          }
+          saving={saving}
+          onDiscard={() => {
+            setSubmitError(null);
+            setState(saved);
+          }}
+          onSave={save}
+        />
+      )}
+      <SavedToast message={savedMsg} covered={dirty} onDone={clearSavedMsg} />
     </>
   );
 }

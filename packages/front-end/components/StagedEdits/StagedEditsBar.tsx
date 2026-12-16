@@ -28,8 +28,9 @@ export default function StagedEditsBar({
   target?: ReactNode;
   saving: boolean;
   saveDisabled?: boolean;
-  // On Settings pages: pinned to the window's bottom, across the Settings nav.
-  pinned?: boolean;
+  // Pinned to the window's bottom: across the Settings nav on Settings pages,
+  // or "centered" on a page that sets --centered-column-width.
+  pinned?: boolean | "centered";
   onDiscard: () => void;
   onSave: () => void;
 }) {
@@ -44,6 +45,7 @@ export default function StagedEditsBar({
         className={clsx(
           styles.bar,
           pinned && styles.pinned,
+          pinned === "centered" && styles.centered,
           newShell && styles.followsSidebar,
         )}
         role="region"

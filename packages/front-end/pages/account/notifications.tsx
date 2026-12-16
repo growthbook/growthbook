@@ -3,6 +3,7 @@ import { Box } from "@radix-ui/themes";
 import useURLHash from "@/hooks/useURLHash";
 import NotificationInbox from "@/components/Notifications/NotificationInbox";
 import NotificationSettings from "@/components/Notifications/NotificationSettings";
+import styles from "@/components/Notifications/NotificationsPage.module.scss";
 import { useNotificationCenter } from "@/components/Notifications/useNotificationCenter";
 import Callout from "@/ui/Callout";
 import Heading from "@/ui/Heading";
@@ -22,7 +23,7 @@ export default function NotificationsPage() {
   }
 
   return (
-    <Box style={{ maxWidth: 960, margin: "0 auto" }}>
+    <Box className={styles.page}>
       <Heading as="h1" size="lg" mb="3">
         Notifications
       </Heading>

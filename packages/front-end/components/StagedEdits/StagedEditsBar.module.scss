@@ -37,6 +37,20 @@
         --settings-content-max-width
       )
   );
+  // On a page with one centered column, what it holds lines up with the column.
+  &.centered {
+    --centered-padding: max(
+      var(--page-padding),
+      (
+          100% - var(--pinned-left) - var(--agent-rail-width, 0px) - var(
+              --centered-column-width
+            )
+        ) /
+        2
+    );
+    padding-left: var(--centered-padding);
+    padding-right: calc(var(--centered-padding) + var(--agent-rail-width, 0px));
+  }
   // Follows the new sidebar as it collapses (the new app shell:
   // useNewAppShell).
   &.followsSidebar {
