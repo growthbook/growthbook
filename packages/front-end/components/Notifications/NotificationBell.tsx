@@ -253,7 +253,6 @@ function Panel({
       </div>
       {confirmDismissAll && (
         <DismissAllDialog
-          work={work}
           dismissAll={list.dismissAll}
           close={() => setConfirmDismissAll(false)}
         />

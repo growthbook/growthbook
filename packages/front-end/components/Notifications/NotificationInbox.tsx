@@ -430,7 +430,6 @@ export default function NotificationInbox() {
 
       {confirmDismissAll && (
         <DismissAllDialog
-          work={work}
           dismissAll={list.dismissAll}
           close={() => setConfirmDismissAll(false)}
         />
