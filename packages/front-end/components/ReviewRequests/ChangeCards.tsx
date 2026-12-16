@@ -21,7 +21,6 @@ import {
   PiCaretRight,
   PiChatCircle,
   PiChatCircleDuotone,
-  PiChatCircleFill,
 } from "react-icons/pi";
 import type {
   FeatureInterface,
@@ -120,7 +119,7 @@ export type SectionState = {
   // highlight show on that line's icon alone, not on every one around it.
   home: ((commentId: string) => Element | null) | null;
   activeId: string | null;
-  // The thread pointed at, which half fills its line's icon.
+  // The thread pointed at, which fills its line's icon.
   hoveredId: string | null;
 };
 
@@ -220,8 +219,7 @@ export function Bubble({
   const threaded = comments.length > 0;
   const writing = !!pending && isEqual(pending, anchor);
   if (!ctx.onComment && !threaded) return null;
-  // Filled while its thread is the one being worked in, half while its card is
-  // pointed at.
+  // Filled while one of its threads is pointed at or being worked in.
   return (
     <CommentBubble
       ref={icon}
@@ -229,9 +227,9 @@ export function Bubble({
       shown={threaded}
       filled={
         writing ||
+        comments.some((c) => c.id === hoveredId) ||
         (!!active && covers(active) && (!activeId || here(activeId, active)))
       }
-      half={comments.some((c) => c.id === hoveredId)}
       aria-label={commentLabel(count, on)}
       data-comment-on={JSON.stringify(anchor)}
       data-comment-ids={comments.map((c) => c.id).join(" ") || undefined}
@@ -299,8 +297,7 @@ export function DiffLineSpot({
       <CommentBubble
         count={count}
         shown={comments.length > 0}
-        filled={isOn}
-        half={comments.some((c) => c.id === hoveredId)}
+        filled={isOn || comments.some((c) => c.id === hoveredId)}
         aria-label={commentLabel(count, on)}
         data-comment-on={spot ? JSON.stringify(spot.anchor) : undefined}
         data-comment-ids={comments.map((c) => c.id).join(" ") || undefined}
@@ -319,18 +316,12 @@ export function DiffLineSpot({
 // The comment icon, with a count at its corner when there is one.
 export function CommentCount({
   count = 0,
-  filled = false,
-  half = false,
+  tinted = false,
 }: {
   count?: number;
-  filled?: boolean;
-  half?: boolean;
+  tinted?: boolean;
 }) {
-  const Icon = filled
-    ? PiChatCircleFill
-    : half
-      ? PiChatCircleDuotone
-      : PiChatCircle;
+  const Icon = tinted ? PiChatCircleDuotone : PiChatCircle;
   return (
     <span className={styles.bubIcon}>
       <Icon aria-hidden />
@@ -344,34 +335,27 @@ export const CommentBubble = forwardRef<
   ComponentPropsWithoutRef<"button"> & {
     count?: number;
     filled?: boolean;
-    half?: boolean;
     // Always shown, not only while pointing at its row.
     shown?: boolean;
   }
 >(function CommentBubble(
-  {
-    count = 0,
-    filled = false,
-    half = false,
-    shown = false,
-    className,
-    ...rest
-  },
+  { count = 0, filled = false, shown = false, className, ...rest },
   ref,
 ) {
+  const threaded = shown || count > 0;
   return (
     <button
       ref={ref}
       type="button"
       className={clsx(
         styles.bub,
-        (shown || count > 0) && styles.bubShown,
-        (filled || half) && styles.bubOn,
+        threaded && styles.bubShown,
+        filled && styles.bubOn,
         className,
       )}
       {...rest}
     >
-      <CommentCount count={count} filled={filled} half={half} />
+      <CommentCount count={count} tinted={threaded || filled} />
     </button>
   );
 });

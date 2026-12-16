@@ -761,10 +761,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
     opacity 0.2s ease,
     color 0.2s ease;
 
-  &:hover {
-    color: var(--gray-12);
-  }
-
   &:focus-visible {
     opacity: 1;
     outline: 2px solid var(--violet-8);
@@ -804,21 +800,26 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   font-variant-numeric: tabular-nums;
 }
 
-// A line's own comments stand out from a way to start one, which is smaller
-// and gray.
+// A line's own comments stand out, lightly filled, from a way to start one.
+// The fill is solid while one is pointed at or being worked in.
 .bubShown,
 .bubOn {
   opacity: 1;
   color: var(--violet-11);
-
-  &:hover {
-    color: var(--violet-12);
-  }
 }
 
-.bub:where(:not(.bubShown, .bubOn)) .bubIcon svg {
-  width: 18px;
-  height: 18px;
+.bubIcon svg path[opacity] {
+  transition: opacity 0.2s ease;
+}
+
+.bubOn .bubIcon svg path[opacity] {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .bub:hover .bubIcon svg path[opacity] {
+    opacity: 1;
+  }
 }
 
 :is(.bubShown, .bubOn) .bubCount {
