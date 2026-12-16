@@ -10,6 +10,7 @@ import {
   getExposureQueryProjectScopeViolations,
   isEventForwarderManaged,
   isManagedWarehouseAwaitingProvisioning,
+  knownDataSourceParams,
   findNewDuplicateUserIdTypeName,
   getExposureQueryIdentifierTypes,
   findColumnsNeedingQuotes,
@@ -551,6 +552,7 @@ export async function createDataSource(
   if (usingFileConfig()) {
     throw new Error("Cannot add. Data sources managed by config.yml");
   }
+  params = knownDataSourceParams(type, params);
 
   // Unfiltered by project permissions so a Managed Warehouse the user can't
   // read still counts.

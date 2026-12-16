@@ -4276,6 +4276,13 @@ input:disabled {
   margin-bottom: var(--bottom-bar-clearance, 0px) !important;
 }
 
+// Radix dialogs have no z-index, so Pylon's would put its bubble above them.
+:root:has(.rt-BaseDialogContent) {
+  [class^="PylonChat"] {
+    z-index: auto !important;
+  }
+}
+
 // View transitions (services/viewTransition) run briskly.
 ::view-transition-group(*),
 ::view-transition-old(*),

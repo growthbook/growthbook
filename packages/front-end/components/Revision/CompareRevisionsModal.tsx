@@ -1035,7 +1035,8 @@ export default function CompareRevisionsModal<
       header="Compare revisions"
       close={onClose}
       closeCta="Close"
-      size="fill"
+      size="max"
+      fillOnPhone
       flushBody
     >
       <PanelGroup

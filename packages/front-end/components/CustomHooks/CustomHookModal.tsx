@@ -703,7 +703,8 @@ export default function CustomHookModal({
       header={current?.id ? "Edit Custom Hook" : "Add Custom Hook"}
       close={close}
       open={true}
-      size="fill"
+      size="max"
+      fillOnPhone
       trackingEventModalType="custom-hooks"
       submit={validatedSubmit(form, async (value) => {
         const body = {
