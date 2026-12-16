@@ -35,14 +35,14 @@ describe("inboxQuery", () => {
     expect(params.get("types")).toBe("reviews.commented,mentions.created");
     expect(params.get("recipients")).toBe("team:team_1");
     expect(params.get("q")).toBe("hero");
-    expect(inbox("type:!feature").params.get("entityTypes")).not.toContain(
+    expect(inbox("entity:!feature").params.get("entityTypes")).not.toContain(
       "feature",
     );
   });
 
   it("asks for nothing when no value can match", () => {
-    expect(inbox("type:nonsense").query).toBeNull();
-    expect(inbox("type:config type:feature").query).toBeNull();
+    expect(inbox("entity:nonsense").query).toBeNull();
+    expect(inbox("entity:config entity:feature").query).toBeNull();
     // Open requests are the to-dos; only the history has past ones.
     expect(inbox("activity:requested").query).toBeNull();
     expect(
@@ -62,10 +62,12 @@ describe("inboxQuery", () => {
   it("applies the same filters to the to-dos", () => {
     const shows = (search: string) => inbox(search).matchesWork(item);
     expect(
-      ["", "type:config", "hero v7", "to:!me", "activity:requested"].map(shows),
+      ["", "entity:config", "hero v7", "to:!me", "activity:requested"].map(
+        shows,
+      ),
     ).toEqual([true, true, true, true, true]);
     expect(
-      ["type:feature", "to:me", "activity:mentions", "hero v8"].map(shows),
+      ["entity:feature", "to:me", "activity:mentions", "hero v8"].map(shows),
     ).toEqual([false, false, false, false]);
   });
 

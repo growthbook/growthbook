@@ -290,8 +290,8 @@ export default function NotificationInbox() {
             })),
           )}
           {facet(
-            "type",
-            "Type",
+            "entity",
+            "Entity type",
             notificationEntityTypes.map((id) => ({ id, name: entityNoun(id) })),
           )}
           {myTeams.length > 0 &&

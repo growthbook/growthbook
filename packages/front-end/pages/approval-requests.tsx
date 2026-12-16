@@ -696,7 +696,7 @@ const ApprovalRequests: FC = () => {
               <tr>
                 <SortableTH field="entityName">Name</SortableTH>
                 <SortableTH field="version">Revision</SortableTH>
-                <SortableTH field="entityType">Type</SortableTH>
+                <SortableTH field="entityType">Entity type</SortableTH>
                 <SortableTH field="authorDisplay">Requested by</SortableTH>
                 <SortableTH field="dateCreated">Date Requested</SortableTH>
                 <SortableTH field="_sortKey">Status</SortableTH>

@@ -9,7 +9,7 @@ import { NOTIFICATION_GROUPS } from "./notificationGroups";
 import type { NotificationView, UpdatesShown } from "./notificationParts";
 import type { WorkItem } from "./types";
 
-export const INBOX_FILTER_FIELDS = ["activity", "type", "to"];
+export const INBOX_FILTER_FIELDS = ["activity", "entity", "to"];
 
 export type InboxSort = "newest" | "oldest";
 export type InboxState = {
@@ -59,7 +59,7 @@ export function inboxQuery(
     "activity",
     NOTIFICATION_GROUPS.map((g) => g.id),
   );
-  const entityTypes = chosen(syntaxFilters, "type", notificationEntityTypes);
+  const entityTypes = chosen(syntaxFilters, "entity", notificationEntityTypes);
   const names = chosen(syntaxFilters, "to", [
     "me",
     ...myTeams.map((t) => t.name),
