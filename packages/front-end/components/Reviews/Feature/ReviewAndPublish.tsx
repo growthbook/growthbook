@@ -235,7 +235,7 @@ export interface Props {
     canRecall: boolean;
     canDiscard: boolean;
     canBypassApproval: boolean;
-    canArmDraft: boolean;
+    requiresReview: boolean;
   };
 }
 
@@ -1061,19 +1061,25 @@ export default function ReviewAndPublish({
       ),
   );
   const hasScheduledRevisions = hasCommercialFeature("scheduled-revisions");
-  // Arming on a draft rides request-review, so it needs draft authority too.
+  // On the full page, arming a draft rides request-review, so it needs draft
+  // authority too.
   const canArmSchedule =
     holdsSchedulePublish &&
     !launchesExperiments &&
-    (revision?.status !== "draft" ||
-      (serverRights?.canArmDraft ??
-        permissionsUtil.canEditFeatureDrafts(feature)));
+    (actionsOnly ||
+      revision?.status !== "draft" ||
+      permissionsUtil.canEditFeatureDrafts(feature));
   // Only while an approval is still needed; once it can publish, Publish does that.
   const canArmWhenApproved =
     autopublishOnApproval &&
     canArmSchedule &&
     (revision?.status !== "approved" || !approvalsCoverFootprint);
-  const canArmOnDate = canArmSchedule;
+  // The server takes a date on a draft that needs review only once it's
+  // submitted, or with the bypass. The full page sends it with its own submit.
+  const dateWaitsOnReview =
+    revision?.status === "draft" && !!serverRights?.requiresReview;
+  const canArmOnDate =
+    canArmSchedule && (!dateWaitsOnReview || canAdminPublish);
   const offerWhenApproved = canArmWhenApproved && !dateOnly;
   // A persisted "when approved" arm shows as itself, even where it can't be re-armed.
   const armedWhenApproved = revisionAutoPublishArmed && !scheduledPending;
@@ -2094,7 +2100,9 @@ export default function ReviewAndPublish({
   // With no review needed, "when approved" waits on an optional review, so a
   // date is the plainer default.
   const effectivePublishMode: "approve" | "date" = offerWhenApproved
-    ? (publishMode ?? (requireReviews ? "approve" : "date"))
+    ? canArmOnDate || scheduledPending
+      ? (publishMode ?? (requireReviews ? "approve" : "date"))
+      : "approve"
     : armedWhenApproved
       ? "approve"
       : "date";
@@ -2238,10 +2246,11 @@ export default function ReviewAndPublish({
     }
   };
 
-  // Persist (or, for drafts, stage) the "publish when approved" arming.
+  // Persist the "publish when approved" arming. On the full page, a draft's
+  // goes with its own submit.
   const doToggleAutoPublish = async (enabled: boolean) => {
     setAutoPublishArmed(enabled);
-    if (revision.status !== "draft") {
+    if (actionsOnly || revision.status !== "draft") {
       try {
         await apiCall(
           `/feature/${feature.id}/${revision.version}/toggle-auto-publish`,
@@ -2253,6 +2262,7 @@ export default function ReviewAndPublish({
         await mutate();
       } catch (e) {
         setAutoPublishArmed(!enabled);
+        setScheduleError(e.message || "Could not change auto-publish");
       }
     }
   };
@@ -2292,8 +2302,8 @@ export default function ReviewAndPublish({
     }
   };
 
-  // A review-required draft arms its schedule on "Submit for review". Otherwise
-  // (or with the admin bypass) the Schedule button saves it.
+  // On the full page, a review-required draft arms its schedule on "Submit for
+  // review". Otherwise (or with the admin bypass) the Schedule button saves it.
   const scheduleSavesOnItsOwn =
     revision?.status !== "draft" || !requireReviews || scheduleBypassApproval;
 
@@ -2306,7 +2316,7 @@ export default function ReviewAndPublish({
   const scheduling =
     autoPublishArmed &&
     effectivePublishMode === "date" &&
-    scheduleSavesOnItsOwn &&
+    (actionsOnly || scheduleSavesOnItsOwn) &&
     showAutoPublishEditable;
   const doSchedule = async () => {
     const ok = await persistSchedule(
@@ -2347,7 +2357,7 @@ export default function ReviewAndPublish({
       setEditingSchedule(false);
       if (scheduledPending) {
         await doClearSchedule();
-      } else {
+      } else if (revisionAutoPublishArmed) {
         await doToggleAutoPublish(false);
       }
       return;
@@ -2638,8 +2648,10 @@ export default function ReviewAndPublish({
   // Hoisted out of the footer render so the read-only schedule card (shown to
   // reviewers/non-managers) can tell whether the arming control will already
   // render it below the rebase/divergence notice — and avoid showing it twice.
-  // Step actions precede publish (Request Review / Submit Review / Next).
+  // Step actions precede publish (Request Review / Submit Review / Next). In
+  // the review, the bar above submits for review.
   const isStepAction =
+    !actionsOnly &&
     state.hasSubmit &&
     state.submitAction !== "publish" &&
     state.submitAction !== "none" &&
@@ -2717,10 +2729,14 @@ export default function ReviewAndPublish({
     (revision.status === "approved"
       ? approvalGateUnmet
       : revision.status === "draft" || isInReviewCycle(revision.status));
-  // The arming control (and thus a dated schedule card) renders in either the
-  // step block or the publish section. When neither shows, the read-only card
-  // falls back to the summary block above.
-  const armingRendersBelow = isStepAction || showPublishSection;
+  // As a to-do list, the list ends in Publish even before anything allows it.
+  const showPublishToCome =
+    !!reviewTodo && isActiveDraft && !showPublishSection && !isStepAction;
+  // The arming control (and thus a dated schedule card) renders in the step
+  // block, the publish section or beside the Publish to come. When none shows,
+  // the read-only card falls back to the summary block above.
+  const armingRendersBelow =
+    isStepAction || showPublishSection || showPublishToCome;
   // The poller gave up on this draft's scheduled publish (cleared on cancel or
   // re-arm): shown with the controls that would retry it, or alone without them.
   const publishFailure =
@@ -3282,7 +3298,7 @@ export default function ReviewAndPublish({
                       value={autoPublishArmed}
                       setValue={(val) => doSetAutoPublishArmed(!!val)}
                     />
-                    {offerWhenApproved ? (
+                    {offerWhenApproved && canArmOnDate ? (
                       <SelectField
                         // Out of any popover, whose transform would offset a fixed menu.
                         portalMenu
@@ -3322,6 +3338,11 @@ export default function ReviewAndPublish({
                   </Flex>
                   {armedLaunchWarning}
                   {armedChecklistWarning}
+                  {scheduleError && effectivePublishMode === "approve" && (
+                    <Callout status="error" mt="2">
+                      <MarkdownLinks text={scheduleError} />
+                    </Callout>
+                  )}
                   {autoPublishArmed && effectivePublishMode === "date" && (
                     <Box mt="2" ml="4">
                       {hasScheduledRevisions ? (
@@ -3388,6 +3409,12 @@ export default function ReviewAndPublish({
                                 value={scheduleBypassApproval}
                                 setValue={(v) => setScheduleBypassApproval(!!v)}
                               />
+                              {dateWaitsOnReview && !scheduleBypassApproval && (
+                                <HelperText status="info" size="sm" mt="2">
+                                  Submit this draft for review to schedule it
+                                  without bypassing checks
+                                </HelperText>
+                              )}
                             </Box>
                           )}
                         </>
@@ -3412,7 +3439,9 @@ export default function ReviewAndPublish({
                 // Armed + not editing: owners see the read-only card with Cancel
                 // and Change (guards against accidental edits).
                 renderScheduleCard({
-                  onChange: () => setEditingSchedule(true),
+                  onChange: canArmOnDate
+                    ? () => setEditingSchedule(true)
+                    : undefined,
                   onCancel: () => doSetAutoPublishArmed(false),
                 })
               ) : showAutoPublishReadonly && revision && scheduledPending ? (
@@ -3469,6 +3498,17 @@ export default function ReviewAndPublish({
                 </Box>
               ) : null;
 
+              const scheduleButton = (
+                <Button
+                  onClick={doSchedule}
+                  loading={savingSchedule}
+                  disabled={!scheduleDate || !scheduleSavesOnItsOwn}
+                  className={publishStyles.action}
+                >
+                  {scheduledPending ? "Update schedule" : "Schedule publish"}
+                </Button>
+              );
+
               return (
                 <>
                   {/* Step CTA: Request Review / Submit Review / Next. The arming
@@ -3499,16 +3539,19 @@ export default function ReviewAndPublish({
                     </Box>
                   )}
 
-                  {/* As a to-do list, the list ends in Publish even before
-                  anything allows it. */}
-                  {reviewTodo &&
-                    publishPlaceholder &&
-                    !showPublishSection &&
-                    !isStepAction && (
-                      <Button disabled className={publishStyles.action}>
-                        Publish
-                      </Button>
-                    )}
+                  {showPublishToCome && (
+                    <>
+                      {publishFailure}
+                      {autoPublishArming}
+                      {scheduling
+                        ? scheduleButton
+                        : publishPlaceholder && (
+                            <Button disabled className={publishStyles.action}>
+                              Publish
+                            </Button>
+                          )}
+                    </>
+                  )}
 
                   {/* Publish section: divider, optional admin bypass, the
                   primary publish button. Hidden for not-yet-approved drafts
@@ -3612,16 +3655,7 @@ export default function ReviewAndPublish({
                       )}
 
                       {scheduling ? (
-                        <Button
-                          onClick={doSchedule}
-                          loading={savingSchedule}
-                          disabled={!scheduleDate}
-                          className={publishStyles.action}
-                        >
-                          {scheduledPending
-                            ? "Update schedule"
-                            : "Schedule publish"}
-                        </Button>
+                        scheduleButton
                       ) : (
                         <>
                           <Button

@@ -1,5 +1,6 @@
 import type { ReviewRequestView } from "@/components/Notifications/types";
 import {
+  canRequestReviewNow,
   canSendOptionalReview,
   nonApproverIds,
 } from "@/components/ReviewRequests/reviewerAsks";
@@ -48,7 +49,7 @@ describe("canSendOptionalReview", () => {
     expect(canSendOptionalReview(view({}))).toBe(true);
   });
 
-  it("leaves a required review to the publish panel's Submit for review", () => {
+  it("leaves a required review to the bar's Submit for review", () => {
     expect(canSendOptionalReview(view({ requiresReview: true }))).toBe(false);
   });
 
@@ -93,6 +94,16 @@ describe("canSendOptionalReview", () => {
     expect(canSendOptionalReview(view({ autoPublishOnApproval: true }))).toBe(
       false,
     );
+  });
+});
+
+describe("canRequestReviewNow", () => {
+  it("submits a draft that needs review with its auto-publish saved", () => {
+    expect(
+      canRequestReviewNow(
+        view({ requiresReview: true, autoPublishOnApproval: true }),
+      ),
+    ).toBe(true);
   });
 });
 

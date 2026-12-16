@@ -634,7 +634,7 @@ function ReviewContent({
   // lands on the publish controls, the bypass already chosen when it's one.
   const publishable = active && p.canPublish;
   const reviewMet = !view.publish.requiresReview || view.publish.satisfied;
-  const quickAction = ({ startPublish, publishPopover }: RibbonTools) => {
+  const quickAction = ({ publishPopover }: RibbonTools) => {
     // Requests review at once, then asks people while the picker is open;
     // it stays put as the status changes under it.
     const requestNow = post(
@@ -673,10 +673,6 @@ function ReviewContent({
           Publish
         </Button>,
         false,
-      );
-    if (view.status === "draft" && p.canRequestReview)
-      return (
-        <Button onClick={() => startPublish(false)}>Submit for review</Button>
       );
     if (publishable && p.canBypassApproval)
       return publishPopover(

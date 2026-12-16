@@ -1184,6 +1184,8 @@ export async function postFeatureRequestReview(
       scheduledPublishAt?: string | null;
       scheduledPublishLockEdits?: boolean;
       scheduledPublishLockOthers?: boolean;
+      // Leave the draft's saved auto-publish as it is; the fields above are ignored.
+      keepAutoPublish?: boolean;
       reviewers?: unknown;
       allowNonApprovers?: boolean;
     },
@@ -1193,6 +1195,7 @@ export async function postFeatureRequestReview(
 ) {
   const context = getContextFromReq(req);
   const { id, version } = req.params;
+  const keepAutoPublish = !!req.body.keepAutoPublish;
   const {
     comment,
     autoPublishOnApproval,
@@ -1225,10 +1228,13 @@ export async function postFeatureRequestReview(
     throw new Error("Can only request review if it is a draft");
   }
   const enableAutoPublish =
+    !keepAutoPublish &&
     !!autoPublishOnApproval &&
     (await canEnableFeatureAutoPublishOnApproval(context, feature, revision));
 
-  const scheduledDate = parseScheduledPublishDate(scheduledPublishAt);
+  const scheduledDate = keepAutoPublish
+    ? null
+    : parseScheduledPublishDate(scheduledPublishAt);
   if (
     scheduledDate !== null &&
     !(await canScheduleFeaturePublish(context, feature, revision))
@@ -1257,6 +1263,7 @@ export async function postFeatureRequestReview(
       scheduledPublishAt: scheduledDate,
       scheduledPublishLockEdits,
       scheduledPublishLockOthers,
+      keepAutoPublish,
       requestedReviewers,
     },
   );
@@ -1294,8 +1301,9 @@ export async function postFeatureRequestReview(
 
   // Emit schedule changes for both arming and clearing an existing schedule.
   const wasScheduled =
-    !!revision.autoPublishOnApproval ||
-    (revision.scheduledPublishAt ?? null) !== null;
+    !keepAutoPublish &&
+    (!!revision.autoPublishOnApproval ||
+      (revision.scheduledPublishAt ?? null) !== null);
   if (enableAutoPublish || scheduledDate !== null || wasScheduled) {
     await dispatchFeatureRevisionEvent(
       context,

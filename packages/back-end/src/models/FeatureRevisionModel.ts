@@ -2225,6 +2225,7 @@ export async function markRevisionAsReviewRequested(
     scheduledPublishAt = null,
     scheduledPublishLockEdits,
     scheduledPublishLockOthers,
+    keepAutoPublish = false,
     requestedReviewers,
   }: {
     autoPublishOnApproval?: boolean;
@@ -2232,6 +2233,8 @@ export async function markRevisionAsReviewRequested(
     scheduledPublishAt?: Date | null;
     scheduledPublishLockEdits?: boolean;
     scheduledPublishLockOthers?: boolean;
+    // Whatever auto-publish the draft has saved stands, with its armer.
+    keepAutoPublish?: boolean;
     // Built by prepareFeatureReviewRequest: policy + manual, carried forward.
     requestedReviewers?: RequestedReviewer[];
   } = {},
@@ -2256,17 +2259,17 @@ export async function markRevisionAsReviewRequested(
   const enabledBy = armed ? context.armerId : null;
 
   const unset: Record<string, 1> = {};
-  if (enabledBy === null) unset.autoPublishEnabledBy = 1;
+  if (enabledBy === null && !keepAutoPublish) unset.autoPublishEnabledBy = 1;
   // Re-requesting review without a (new) schedule clears any stale one. With a
   // new schedule, keep the schedule but still reset prior poller-failure state.
   // Either way clear scheduledPublishBypassApproval — request-review never arms
   // an admin-bypass schedule, so a stale flag from a prior schedule-publish arm
   // must not carry over.
-  if (!scheduled) Object.assign(unset, SCHEDULED_PUBLISH_UNSET);
-  else
+  if (scheduled)
     Object.assign(unset, SCHEDULED_PUBLISH_FAILURE_UNSET, {
       scheduledPublishBypassApproval: 1,
     });
+  else if (!keepAutoPublish) Object.assign(unset, SCHEDULED_PUBLISH_UNSET);
 
   try {
     // `status` rides the FILTER, like `reopenRevision` and the generic
@@ -2292,7 +2295,7 @@ export async function markRevisionAsReviewRequested(
             ? parsedReviewerFields(requestedReviewers)
             : {}),
           comment: comment,
-          autoPublishOnApproval: armed,
+          ...(keepAutoPublish ? {} : { autoPublishOnApproval: armed }),
           ...(scheduled
             ? {
                 scheduledPublishAt,

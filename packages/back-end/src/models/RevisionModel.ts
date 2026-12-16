@@ -1001,6 +1001,7 @@ export class RevisionModel extends BaseClass {
       scheduledPublishAt,
       lockEdits,
       lockOthers,
+      keepAutoPublish = false,
       reviewers = [],
     }: {
       autoPublishOnApproval?: boolean;
@@ -1014,6 +1015,8 @@ export class RevisionModel extends BaseClass {
       scheduledPublishAt?: Date | null;
       lockEdits?: boolean;
       lockOthers?: boolean;
+      // Whatever auto-publish the revision has saved stands, with its armer.
+      keepAutoPublish?: boolean;
       // Manual asks; policy teams are expanded from the row on every attempt.
       reviewers?: ReviewerInput[];
     } = {},
@@ -1091,7 +1094,14 @@ export class RevisionModel extends BaseClass {
             // Submitting (or re-submitting from changes-requested) starts a fresh
             // review cycle — demote any prior verdicts.
             reviews: this.staleVerdicts(existing.reviews),
-            autoPublishOnApproval: armed,
+            ...(keepAutoPublish
+              ? {}
+              : {
+                  autoPublishOnApproval: armed,
+                  // The auto-publish runs as the armer, a user or an org API key.
+                  // Replaced, not conditionally set — see setAutoPublishOnApproval.
+                  autoPublishEnabledBy: armed ? this.context.armerId : null,
+                }),
             // A dated arm replaces the WHOLE dated schedule (a fresh arm never
             // inherits a prior admin-bypass marker or park state); an armed
             // no-date submit stands a prior dated schedule down the same way.
@@ -1105,9 +1115,6 @@ export class RevisionModel extends BaseClass {
               : armed
                 ? CLEARED_DATED_SCHEDULE
                 : {}),
-            // The auto-publish runs as the armer, a user or an org API key.
-            // Replaced, not conditionally set — see setAutoPublishOnApproval.
-            autoPublishEnabledBy: armed ? this.context.armerId : null,
             // Arm-time guard fingerprints: set the new acknowledgments, or clear a
             // stale set from a prior arm (to {}) so a re-arm with no current conflicts
             // can't be covered by an outdated fingerprint.
@@ -1131,7 +1138,7 @@ export class RevisionModel extends BaseClass {
             // Submitting UNARMED stands any prior schedule down, in this write.
             // Otherwise a later "publish when approved" re-arm resurrects a dated
             // schedule nobody re-confirmed.
-            ...(armed ? {} : CLEARED_SCHEDULE),
+            ...(armed || keepAutoPublish ? {} : CLEARED_SCHEDULE),
           } as UpdateProps<Revision>;
         },
       ),

@@ -118,7 +118,8 @@ export default function ScheduledPublishControl({
    * Reports a dated schedule the user has configured but that could NOT be
    * persisted yet — a review-required draft, whose schedule endpoint refuses
    * to arm until review is requested. The caller sends it with its
-   * request-review call so the intent isn't silently dropped.
+   * request-review call so the intent isn't silently dropped. Without it, such
+   * a draft is offered no date until it's submitted, save by the bypass.
    */
   onStagedScheduleChange?: (
     staged: {
@@ -151,17 +152,20 @@ export default function ScheduledPublishControl({
     status !== "approved" || approvalsCoverChange === false;
   const canArmWhenApproved =
     autopublishOnApproval && canArmSchedule && awaitingQualifyingApproval;
-  const canArmOnDate = canArmSchedule;
   // Disarming an already-armed no-date schedule survives the gates on ARMING
   // (org setting off, locked Config) — the endpoint asks only for publish
   // authority on the way out, and hiding this would strand the armed revision.
   const canDisarmWhenApproved = persistedArmed && canEdit;
-  const canManageAutoPublish =
-    canArmWhenApproved || canArmOnDate || canDisarmWhenApproved;
   // The schedule's admin bypass is only relevant when the revision would
   // otherwise need approval (review required, not yet approved).
   const canBypassScheduleApproval =
     canBypassApproval && requiresApproval && status !== "approved";
+  const dateWaitsOnReview =
+    !onStagedScheduleChange && status === "draft" && requiresApproval;
+  const canArmOnDate =
+    canArmSchedule && (!dateWaitsOnReview || canBypassScheduleApproval);
+  const canManageAutoPublish =
+    canArmWhenApproved || canArmOnDate || canDisarmWhenApproved;
 
   const [armed, setArmed] = useState(persistedArmed);
   // Null until chosen or armed: then the default follows whether review is needed.
@@ -227,9 +231,11 @@ export default function ScheduledPublishControl({
     setError(null);
   }, [schedulePublishPath]);
 
-  // "when approved" collapses to "date" whenever it's unavailable.
+  // Each mode collapses to the other whenever it's unavailable.
   const effectiveMode: Mode = canArmWhenApproved
-    ? (mode ?? (requiresApproval ? "approve" : "date"))
+    ? canArmOnDate || isScheduled
+      ? (mode ?? (requiresApproval ? "approve" : "date"))
+      : "approve"
     : "date";
 
   // A draft that still requires approval (without an admin bypass) can't have a
@@ -500,7 +506,7 @@ export default function ScheduledPublishControl({
                     Cancel schedule
                   </Button>
                 )}
-                {canManageAutoPublish && !scheduleArmedByAdmin && (
+                {canArmOnDate && !scheduleArmedByAdmin && (
                   <Button
                     variant="outline"
                     size="sm"
@@ -578,7 +584,7 @@ export default function ScheduledPublishControl({
           value={armed}
           setValue={(val) => onToggleArmed(!!val)}
         />
-        {canArmWhenApproved ? (
+        {canArmWhenApproved && canArmOnDate ? (
           <SelectField
             // Out of any popover, whose transform would offset a fixed menu.
             portalMenu
@@ -599,8 +605,12 @@ export default function ScheduledPublishControl({
             onChange={(v) => onModeChange(v as Mode)}
           />
         ) : (
-          // "When approved" would just publish now, so show it as text.
-          <Text size="md">on a specific date</Text>
+          // Only one mode is open, so show it as text.
+          <Text size="md">
+            {effectiveMode === "approve"
+              ? "when approved"
+              : "on a specific date"}
+          </Text>
         )}
       </Flex>
       {armed && effectiveMode === "date" && (
@@ -659,6 +669,12 @@ export default function ScheduledPublishControl({
                     value={bypass}
                     setValue={(v) => onBypassToggle(!!v)}
                   />
+                  {dateWaitsOnReview && !bypass && (
+                    <HelperText status="info" size="sm" mt="2">
+                      Submit this draft for review to schedule it without
+                      bypassing checks
+                    </HelperText>
+                  )}
                 </Box>
               )}
               {dateNote}
@@ -670,12 +686,12 @@ export default function ScheduledPublishControl({
               </Text>
             </PremiumTooltip>
           )}
-          {error && (
-            <Callout status="error" mt="2">
-              <MarkdownLinks text={error} />
-            </Callout>
-          )}
         </Box>
+      )}
+      {error && (
+        <Callout status="error" mt="2">
+          <MarkdownLinks text={error} />
+        </Callout>
       )}
     </Box>
   );

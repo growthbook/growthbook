@@ -1012,6 +1012,10 @@ function ReviewAndPublishRevision<T>({
     !showApprovalBand &&
     !publishGated;
 
+  // In the review, the bar above submits for review.
+  const showRequestReview =
+    !actionsOnly && state.hasSubmit && state.submitAction === "request-review";
+
   // Whether the publish section below has anything to show. Each term mirrors
   // one child's own condition; without this the divider rendered around an
   // empty box.
@@ -1549,7 +1553,7 @@ function ReviewAndPublishRevision<T>({
         {/* Mirrors every child's render condition — an empty box still draws
             its margin. */}
         {((canReview && requiresApproval && !adminPublish && !actionsOnly) ||
-          (state.hasSubmit && state.submitAction === "request-review") ||
+          showRequestReview ||
           publishSectionHasContent) && (
           <Box mt={showApprovalBand || reviewTodo ? "0" : "6"}>
             {/* Submit review — reviewer action, opens the comment/decision
@@ -1609,7 +1613,7 @@ function ReviewAndPublishRevision<T>({
               )}
 
             {/* Step CTA: Request Review */}
-            {state.hasSubmit && state.submitAction === "request-review" && (
+            {showRequestReview && (
               <Box mt="4">
                 <Button
                   variant="soft"
@@ -1647,13 +1651,7 @@ function ReviewAndPublishRevision<T>({
               <Box
                 // Without the divider, still clear of a Request Review above;
                 // a checklist's last check is ruled off from it already.
-                mt={
-                  !reviewTodo
-                    ? "4"
-                    : state.hasSubmit && state.submitAction === "request-review"
-                      ? "3"
-                      : undefined
-                }
+                mt={!reviewTodo ? "4" : showRequestReview ? "3" : undefined}
                 pt={reviewTodo ? "0" : "4"}
                 style={
                   reviewTodo
@@ -1734,16 +1732,16 @@ function ReviewAndPublishRevision<T>({
                         canEditEntity
                       }
                       canDraft={canDraftOrEdit}
-                      // A draft that needs approval sends its date with the
-                      // request for review; every other arm saves at once.
-                      canArmDraft={
-                        serverRights
-                          ? !requiresApproval || serverRights.canRequestReview
-                          : undefined
+                      // In the review every arm saves at once, so publish
+                      // authority is enough.
+                      canArmDraft={actionsOnly ? true : undefined}
+                      onStagedScheduleChange={
+                        actionsOnly
+                          ? undefined
+                          : (staged) => {
+                              stagedSchedule.current = staged;
+                            }
                       }
-                      onStagedScheduleChange={(staged) => {
-                        stagedSchedule.current = staged;
-                      }}
                       canBypassApproval={canBypassApproval}
                       requiresApproval={requiresApproval}
                       autopublishOnApproval={autopublishOnApproval}
@@ -1790,7 +1788,7 @@ function ReviewAndPublishRevision<T>({
                   publishPlaceholder &&
                   !publishBlockedReason &&
                   state.submitAction !== "publish" &&
-                  state.submitAction !== "request-review" &&
+                  !showRequestReview &&
                   !adminBypassAvailable && (
                     <Button disabled className={publishStyles.action}>
                       Publish

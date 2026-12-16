@@ -144,6 +144,8 @@ export const submitBodySchema = z
     scheduledPublishAt: z.string().nullable().optional(),
     scheduledPublishLockEdits: z.boolean().optional(),
     scheduledPublishLockOthers: z.boolean().optional(),
+    // Leave the revision's saved auto-publish as it is; the fields above are ignored.
+    keepAutoPublish: z.boolean().optional(),
     reviewers: reviewerInputListSchema.optional(),
     allowNonApprovers: z.boolean().optional(),
   })

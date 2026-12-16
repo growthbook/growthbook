@@ -104,9 +104,8 @@ type Draft = {
 };
 type Mode = "full" | "mid" | "phone";
 export type RibbonTools = {
-  // Goes to the Summary's publish controls, the bypass checked when asked.
-  startPublish: (bypass: boolean) => void;
-  // The same controls in a popover on the trigger.
+  // The Summary's publish controls in a popover on the trigger, the bypass
+  // checked when asked.
   publishPopover: (trigger: ReactNode, bypass: boolean) => ReactNode;
   // Opens them where you are, after an approval that asked to publish.
   continueToPublish: () => void;
@@ -1297,12 +1296,6 @@ export default function ReviewScroll({
       lock.current = false;
     }, 900);
   };
-  // Each request counts up, so asking again re-arms a bypass undone since.
-  const [bypassAsked, setBypassAsked] = useState(0);
-  const startPublish = (bypass: boolean) => {
-    if (bypass) setBypassAsked((n) => n + 1);
-    go(SUMMARY);
-  };
   // After an approval that asked to publish, the publish controls open from
   // the bar, or as a sheet on a phone.
   const [publishStep, setPublishStep] = useState(false);
@@ -2061,7 +2054,6 @@ export default function ReviewScroll({
               <Slot
                 render={ribbonActions}
                 with={{
-                  startPublish,
                   publishPopover,
                   continueToPublish,
                   verdictMenu,
@@ -2431,7 +2423,6 @@ export default function ReviewScroll({
                 )}
               {active &&
                 publishChecklist({
-                  bypassAsked,
                   publishPlaceholder: !canReview,
                 })}
             </Flex>

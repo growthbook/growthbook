@@ -21,7 +21,7 @@ export type ReviewEndpoints = {
   ownCommentUrl: (id: string) => string;
   // Resolve (POST) one of your own change requests.
   resolveUrl: (id: string) => string;
-  // The same request the publish panel's Request Review sends.
+  // Keeps any auto-publish already saved on the draft.
   requestReview: { url: string; body: (description: string) => string };
 };
 
@@ -57,7 +57,8 @@ export function reviewEndpoints(
       // The request carries the description; without it, it is cleared.
       requestReview: {
         url: `${base}/request`,
-        body: (description) => JSON.stringify({ comment: description }),
+        body: (description) =>
+          JSON.stringify({ comment: description, keepAutoPublish: true }),
       },
     };
   }
@@ -83,6 +84,9 @@ export function reviewEndpoints(
       }),
     ownCommentUrl: (id) => `${base}/comment/${encodeURIComponent(id)}`,
     resolveUrl: (id) => `${base}/comment/${encodeURIComponent(id)}/resolve`,
-    requestReview: { url: `${base}/submit`, body: () => "{}" },
+    requestReview: {
+      url: `${base}/submit`,
+      body: () => JSON.stringify({ keepAutoPublish: true }),
+    },
   };
 }

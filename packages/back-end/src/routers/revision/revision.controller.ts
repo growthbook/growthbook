@@ -596,6 +596,7 @@ type PostSubmitRequest = AuthRequest<
     scheduledPublishAt?: string | null;
     scheduledPublishLockEdits?: boolean;
     scheduledPublishLockOthers?: boolean;
+    keepAutoPublish?: boolean;
     reviewers?: ReviewerInput[];
     allowNonApprovers?: boolean;
   },
@@ -621,13 +622,15 @@ export const postSubmit = async (
   const { userId } = context;
   const { id } = req.params;
   const {
-    autoPublishOnApproval,
-    scheduledPublishAt,
     scheduledPublishLockEdits,
     scheduledPublishLockOthers,
+    keepAutoPublish = false,
     reviewers = [],
     allowNonApprovers,
   } = req.body;
+  const { autoPublishOnApproval, scheduledPublishAt } = keepAutoPublish
+    ? {}
+    : req.body;
 
   const revisionModel = context.models.revisions;
 
@@ -721,6 +724,7 @@ export const postSubmit = async (
       scheduledPublishAt: parsedSchedule,
       lockEdits: scheduledPublishLockEdits,
       lockOthers: scheduledPublishLockOthers,
+      keepAutoPublish,
       reviewers,
     },
   );
@@ -729,8 +733,9 @@ export const postSubmit = async (
   await webhooks?.dispatch(context, revision, { type: "reviewRequested" });
   // Emit schedule changes for both arming and clearing an existing schedule.
   const wasScheduled =
-    !!existingRevision.autoPublishOnApproval ||
-    (existingRevision.scheduledPublishAt ?? null) !== null;
+    !keepAutoPublish &&
+    (!!existingRevision.autoPublishOnApproval ||
+      (existingRevision.scheduledPublishAt ?? null) !== null);
   if (enableAutoPublish || parsedSchedule !== null || wasScheduled) {
     await webhooks?.dispatch(context, revision, {
       type: "publishScheduleChanged",
