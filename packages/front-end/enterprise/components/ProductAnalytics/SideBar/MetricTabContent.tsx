@@ -7,6 +7,7 @@ import {
   isSavedExplorationPopulation,
   type MetricValue,
 } from "shared/validators";
+import { getMetricLink } from "shared/experiments";
 import { getSinglePopulationStep } from "shared/populations";
 import {
   configHasPopulation,
@@ -301,6 +302,7 @@ export default function MetricTabContent() {
       )}
 
       {values.map((v, idx) => {
+        const selectedMetric = getFactMetricById(v.metricId);
         const lockedUnit = getLockedUnitForSlot(idx);
         const disabledReasonFor = (metricId: string) => {
           const metric = getFactMetricById(metricId);
@@ -330,7 +332,7 @@ export default function MetricTabContent() {
                 }
                 unit={v.unit}
                 metricName={v.name.trim() || `Metric ${idx + 1}`}
-                metricType={getFactMetricById(v.metricId)?.metricType}
+                metricType={selectedMetric?.metricType}
               />
             }
           >
@@ -339,6 +341,12 @@ export default function MetricTabContent() {
                 size="legacy"
                 className={styles.metricSelect}
                 value={v.metricId}
+                link={
+                  selectedMetric && {
+                    href: getMetricLink(selectedMetric.id),
+                    label: "Open metric page",
+                  }
+                }
                 disabled={
                   !permissionsUtil.canRunMetricQueries({
                     projects: [project],

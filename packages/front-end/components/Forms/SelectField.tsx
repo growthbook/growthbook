@@ -16,7 +16,8 @@ import ReactSelect, {
 } from "react-select";
 import cloneDeep from "lodash/cloneDeep";
 import clsx from "clsx";
-import { PiXBold, PiCaretDown } from "react-icons/pi";
+import NextLink from "next/link";
+import { PiXBold, PiArrowSquareOut, PiCaretDown } from "react-icons/pi";
 import CreatableSelect from "react-select/creatable";
 import VirtualizedMenuList from "@/components/Forms/VirtualizedMenuList";
 import WindowBoundMenu from "@/components/Forms/WindowBoundMenu";
@@ -24,6 +25,7 @@ import Text, { TextSizes, TextWeights } from "@/ui/Text";
 import { Size } from "@/ui/sizes";
 import { RadixTheme } from "@/services/RadixTheme";
 import HelperText from "@/ui/HelperText";
+import Tooltip from "@/ui/Tooltip";
 import { usePatternHint } from "@/hooks/usePatternHint";
 import Field, { FieldProps } from "./Field";
 
@@ -102,6 +104,8 @@ export type SelectFieldProps = Omit<
   maxMenuHeight?: number;
   /** Under the field when entered text doesn't match `pattern`. */
   patternMessage?: string;
+  /** Joins a button to the select that opens the selected item in a new tab. */
+  link?: { href: string; label: string } | null;
 };
 
 // The shared ladder, plus `legacy` for the un-migrated default.
@@ -330,6 +334,7 @@ const SelectField: FC<SelectFieldProps> = ({
   "aria-label": ariaLabel,
   maxMenuHeight,
   patternMessage,
+  link,
   ...otherProps
 }) => {
   const [map, sorted] = useSelectOptions(options, initialOption, sort);
@@ -474,6 +479,7 @@ const SelectField: FC<SelectFieldProps> = ({
               className={clsx(
                 "gb-select-wrapper position-relative",
                 `gb-select-wrapper--${size}`,
+                link && "gb-select-wrapper--linked",
                 disabled ? "disabled" : "",
                 className,
               )}
@@ -612,6 +618,21 @@ const SelectField: FC<SelectFieldProps> = ({
                   }}
                   isOptionDisabled={isOptionDisabled}
                 />
+              )}
+              {link && (
+                <Tooltip content={link.label}>
+                  <NextLink
+                    href={link.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="gb-select__link"
+                    aria-label={
+                      selected ? `${link.label}: ${selected.label}` : link.label
+                    }
+                  >
+                    <PiArrowSquareOut size={16} />
+                  </NextLink>
+                </Tooltip>
               )}
               {required && (
                 <input

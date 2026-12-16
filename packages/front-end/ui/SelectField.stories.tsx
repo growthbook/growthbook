@@ -160,6 +160,43 @@ function WithWarningStory() {
   );
 }
 
+function WithLinkStory() {
+  const [value, setValue] = useState("apple");
+  const [value2, setValue2] = useState("");
+  const link = (fruit: string) =>
+    fruit
+      ? { href: `/design-system?fruit=${fruit}`, label: "Open fruit page" }
+      : null;
+  return (
+    <>
+      <SelectField
+        label="With link"
+        helpText="Opens the selected item in a new tab"
+        value={value}
+        options={FRUIT_OPTIONS}
+        onChange={setValue}
+        link={link(value)}
+      />
+      <SelectField
+        label="With link, nothing selected"
+        value={value2}
+        options={FRUIT_OPTIONS}
+        onChange={setValue2}
+        link={link(value2)}
+      />
+      <SelectField
+        label="With link, disabled and lg"
+        size="lg"
+        value="apple"
+        options={FRUIT_OPTIONS}
+        onChange={() => {}}
+        link={link("apple")}
+        disabled
+      />
+    </>
+  );
+}
+
 export default function SelectFieldStories() {
   return (
     <Flex direction="column" gap="4" maxWidth="420px">
@@ -170,6 +207,7 @@ export default function SelectFieldStories() {
       <DisabledStory />
       <WithErrorStory />
       <WithWarningStory />
+      <WithLinkStory />
     </Flex>
   );
 }
