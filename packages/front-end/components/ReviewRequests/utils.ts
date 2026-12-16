@@ -1,12 +1,5 @@
 import type { IconType } from "react-icons";
-import {
-  PiBell,
-  PiBracketsCurly,
-  PiCode,
-  PiEquals,
-  PiFlag,
-  PiUsersThree,
-} from "react-icons/pi";
+import { PiBell, PiCode, PiFlag, PiUsersThree } from "react-icons/pi";
 import {
   reviewerRef,
   type ReviewerState,
@@ -21,6 +14,7 @@ import {
 } from "shared/validators";
 import type { RevisionLog } from "shared/types/feature-revision";
 import type { RadixColor } from "@/ui/HelperText";
+import { GBConfig, GBConstant } from "@/components/Icons";
 import {
   escapePointer,
   pathSegments,
@@ -77,8 +71,8 @@ const ENTITY: Record<RevisionTargetType | "feature", EntityInfo> = {
     route: "/saved-groups/",
     Icon: PiUsersThree,
   },
-  constant: { noun: "Constant", route: "/constants/", Icon: PiEquals },
-  config: { noun: "Config", route: "/configs/", Icon: PiBracketsCurly },
+  constant: { noun: "Constant", route: "/constants/", Icon: GBConstant },
+  config: { noun: "Config", route: "/configs/", Icon: GBConfig },
   "sdk-connection": { noun: "SDK Connection", route: "/sdks/", Icon: PiCode },
 };
 const ENTITY_BY_TYPE = new Map<string, EntityInfo>(Object.entries(ENTITY));
