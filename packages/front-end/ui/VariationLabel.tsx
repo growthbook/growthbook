@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import clsx from "clsx";
 import { Box, Flex } from "@radix-ui/themes";
 import { Responsive } from "@radix-ui/themes/props";
+import { isLayoutDeferred } from "@/hooks/useDeferredLayout";
 import { Size } from "@/ui/sizes";
 import Text, { TextWeights } from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
@@ -62,7 +63,7 @@ export default function VariationLabel({
       setIsTruncated(!fitsEntirely);
     };
 
-    measure();
+    if (!isLayoutDeferred(root)) measure();
 
     const observer = new ResizeObserver(measure);
     observer.observe(root);

@@ -70,6 +70,7 @@ import NewMetricRowStatus from "@/components/Experiment/NewMetricRowStatus";
 import VariationLabel from "@/ui/VariationLabel";
 import { useMetricDrilldownContext } from "@/components/MetricDrilldown/useMetricDrilldownContext";
 import { getTimeSeriesGraphVariations } from "@/services/timeSeriesVariations";
+import { useDeferredLayout } from "@/hooks/useDeferredLayout";
 import { LARGE_TABLE_ROWS, ProgressiveRows } from "./ProgressiveRows";
 import { DrilldownTooltip, isInteractiveElement } from "./DrilldownTooltip";
 import AlignedGraph from "./AlignedGraph";
@@ -103,6 +104,7 @@ export type ResultsTableProps = {
   rows: ExperimentTableRow[];
   onRowClick?: (row: ExperimentTableRow) => void;
   dimension?: string;
+  deferTableLayout?: boolean;
   tableRowAxis: "metric" | "dimension";
   labelHeader: ReactElement | string;
   editMetrics?: () => void;
@@ -205,6 +207,7 @@ export default function ResultsTable({
   status,
   queryStatusData,
   rows,
+  deferTableLayout = false,
   dimension,
   dimensionValues,
   dimensionValuesFilter,
@@ -576,6 +579,15 @@ export default function ResultsTable({
     tableCellScale === 1 &&
     (visibleWidth ?? 0) >=
       labelColumnWidth + 2 * valueWidth + SIGNIFICANCE_WIDTH + LIFT_WIDTH + 200;
+  useDeferredLayout(
+    tableContainerRef,
+    deferTableLayout &&
+      !ssrPolyfills &&
+      !overflowing &&
+      tableCellScale === 1 &&
+      !visibleTimeSeriesRowIds.length,
+    `${rows.length}:${filteredVariations.length}`,
+  );
   const rowLayout = independentRows
     ? ({
         "--value-width": valueWidth + "px",
@@ -1041,9 +1053,10 @@ export default function ResultsTable({
         </td>
       );
       return (
-        <tbody
+        <DimensionGroup
           key={getResultRowId(id, group.name)}
-          className="results-group-row"
+          deferLayout={!ssrPolyfills && rows.length >= LARGE_TABLE_ROWS}
+          rowCount={metricRowSpan}
         >
           {entries.length === 0 ? (
             <tr style={{ height: variationRowHeight }}>
@@ -1168,7 +1181,7 @@ export default function ResultsTable({
               </td>
             </tr>
           ) : null}
-        </tbody>
+        </DimensionGroup>
       );
     });
     return (
@@ -1563,7 +1576,10 @@ export default function ResultsTable({
         >
           <div
             ref={tableContainerRef}
-            className={clsx("experiment-results-wrapper", { overflowing })}
+            className={clsx("experiment-results-wrapper", {
+              [styles.tableWrapper]: deferTableLayout,
+              overflowing,
+            })}
           >
             <div className="w-100" style={{ minWidth: 700 }}>
               <table
@@ -1993,6 +2009,29 @@ export default function ResultsTable({
     >
       {table}
     </RowControls.Provider>
+  );
+}
+
+function DimensionGroup({
+  deferLayout,
+  rowCount,
+  children,
+}: {
+  deferLayout: boolean;
+  rowCount: number;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLTableSectionElement>(null);
+  useDeferredLayout(ref, deferLayout, rowCount);
+  return (
+    <tbody
+      ref={ref}
+      className={clsx("results-group-row", {
+        [styles.dimensionGroup]: deferLayout,
+      })}
+    >
+      {children}
+    </tbody>
   );
 }
 

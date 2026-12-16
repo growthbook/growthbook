@@ -69,7 +69,7 @@ import Link from "@/ui/Link";
 import EmptyStateMessage from "@/components/EmptyStateMessage";
 import Callout from "@/ui/Callout";
 import TruncatedText from "@/ui/TruncatedText";
-import { ProgressiveRows } from "./ProgressiveRows";
+import { LARGE_TABLE_ROWS, ProgressiveRows } from "./ProgressiveRows";
 import UsersTable from "./UsersTable";
 import styles from "./ResultsTable.module.scss";
 
@@ -348,6 +348,8 @@ const BreakDownResults: FC<{
       })
     : tables.map((t) => ({ ...t, resultGroup: t.rows[0]?.resultGroup }));
 
+  const dimensionRowCount =
+    tables.length * (dimensionValuesFilter?.length || dimensionValues.length);
   const getStatsAdjustmentImpacts = useLargeAdjustmentImpacts({
     rows: unsortedRows,
     getKey: getDimensionRowKey,
@@ -397,7 +399,7 @@ const BreakDownResults: FC<{
         tables={displayTables}
         redesign={!!redesign}
         progressive={!ssrPolyfills}
-        valueCount={dimensionValuesFilter?.length || dimensionValues.length}
+        rowCount={dimensionRowCount}
       >
         {(table, expandedRows, toggleExpandedRow) => {
           // Hide child rows (funnel steps, metric slices) whose dimension-value
@@ -426,6 +428,9 @@ const BreakDownResults: FC<{
               )}
               <ResultsTable
                 redesign={redesign}
+                deferTableLayout={
+                  !redesign && dimensionRowCount >= LARGE_TABLE_ROWS
+                }
                 experimentId={experimentId}
                 significanceThresholds={significanceThresholds}
                 dateCreated={reportDate}
@@ -611,13 +616,13 @@ function DimensionTables({
   tables,
   redesign,
   progressive,
-  valueCount,
+  rowCount,
   children,
 }: {
   tables: DimensionTable[];
   redesign: boolean;
   progressive: boolean;
-  valueCount: number;
+  rowCount: number;
   children: RenderTable;
 }) {
   // Keep expansion across filters and in sync across sections sharing a metric.
@@ -627,10 +632,7 @@ function DimensionTables({
   }, []);
 
   return (
-    <ProgressiveRows
-      enabled={!redesign && progressive}
-      rowCount={tables.length * valueCount}
-    >
+    <ProgressiveRows enabled={!redesign && progressive} rowCount={rowCount}>
       {tables.map((table, index) => (
         <DimensionTableRows
           key={

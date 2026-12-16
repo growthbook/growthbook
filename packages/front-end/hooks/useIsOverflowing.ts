@@ -1,4 +1,5 @@
 import { RefObject, useEffect, useState } from "react";
+import { isLayoutDeferred } from "./useDeferredLayout";
 
 /** Whether an element's content runs taller than `maxHeight`, as it resizes. */
 export default function useIsOverflowing(
@@ -51,7 +52,11 @@ export function useIsOverflowingAxis(
           : el.scrollHeight > el.clientHeight + 1,
       );
     };
-    check();
+    if (ref.current && isLayoutDeferred(ref.current)) {
+      observer.observe(ref.current);
+    } else {
+      check();
+    }
     return () => observer.disconnect();
   }, [ref, axis, enabled, content]);
   return overflows;
