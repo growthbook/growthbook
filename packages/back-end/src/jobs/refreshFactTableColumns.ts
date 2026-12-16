@@ -27,7 +27,10 @@ type RefreshFactTableColumnsJob = Job<{
   scheduled?: boolean;
 }>;
 
-const refreshFactTableColumns = async (job: RefreshFactTableColumnsJob) => {
+const refreshFactTableColumns = async (
+  job: RefreshFactTableColumnsJob,
+  refreshHours: number,
+) => {
   const { organization, factTableId, scheduled } = job.attrs.data;
 
   if (!factTableId || !organization) return;
@@ -100,6 +103,21 @@ const refreshFactTableColumns = async (job: RefreshFactTableColumnsJob) => {
       ),
     });
   }
+
+  // agenda saves the job as held here once this returns, so copy in a refresh
+  // queued during the run, or keep a swept table's slot for the next period
+  const queued = await agenda._collection.findOne(
+    { _id: job.attrs._id },
+    { projection: { nextRunAt: 1, data: 1 } },
+  );
+  if (queued?.nextRunAt) {
+    job.attrs.nextRunAt = queued.nextRunAt;
+    job.attrs.data = queued.data;
+  } else if (scheduled && job.attrs.lastRunAt) {
+    job.attrs.nextRunAt = new Date(
+      job.attrs.lastRunAt.getTime() + refreshHours * 60 * 60 * 1000,
+    );
+  }
 };
 
 // Queues a refresh of every fact table, spread over the period so the
@@ -146,7 +164,9 @@ export default async function (
       logger.error(e, "Error creating index for refreshFactTableColumns");
     });
 
-  agenda.define(JOB_NAME, refreshFactTableColumns);
+  agenda.define(JOB_NAME, (job: RefreshFactTableColumnsJob) =>
+    refreshFactTableColumns(job, refreshHours),
+  );
   // A sweep over many fact tables can outlast the default 10-minute lock
   agenda.define(QUEUE_JOB_NAME, { lockLifetime: 60 * 60 * 1000 }, () =>
     queueScheduledFactTableColumnsRefreshes(refreshHours),

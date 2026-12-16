@@ -324,3 +324,79 @@ describe("a queued refresh of an archived fact table", () => {
     }
   });
 });
+
+describe("a finished refresh", () => {
+  const HOUR_MS = 60 * 60 * 1000;
+  const facttables = () => mongoose.connection.db!.collection("facttables");
+  const storedJob = async () =>
+    (await agenda._collection.findOne({ name: "refreshFactTableColumns" }))!;
+
+  beforeAll(async () => {
+    await connectTestMongo();
+  }, 60000);
+
+  afterAll(async () => {
+    await disconnectTestMongo();
+  });
+
+  beforeEach(async () => {
+    await addRefreshFactTableColumnsJob(agenda, 24);
+    await mongoose.connection.db!.collection("organizations").insertOne({
+      id: "org_1",
+      name: "Org",
+      ownerEmail: "",
+      url: "",
+      dateCreated: new Date(),
+      members: [],
+      invites: [],
+      settings: {},
+    });
+    // Its detection query fails, so a run finishes without a warehouse
+    await mongoose.connection.db!.collection("datasources").insertOne({
+      id: "test-datasource",
+      organization: "org_1",
+      type: "unknown",
+      params: "",
+      settings: {},
+      dateCreated: new Date(),
+      dateUpdated: new Date(),
+    });
+    await facttables().insertOne(factTableFactory.build({ id: "ftb_1" }));
+  });
+
+  afterEach(async () => {
+    await mongoose.connection.db!.dropDatabase();
+  });
+
+  it("keeps a swept table's slot for the next period", async () => {
+    await queueScheduledFactTableColumnsRefreshes(24);
+    const [job] = await agenda.jobs({ name: "refreshFactTableColumns" });
+
+    await job.run();
+
+    const stored = await storedJob();
+    expect(stored.data.scheduled).toBe(true);
+    expect(stored.nextRunAt.getTime() - stored.lastRunAt.getTime()).toBe(
+      24 * HOUR_MS,
+    );
+  });
+
+  it("keeps a refresh queued while it ran", async () => {
+    await queueScheduledFactTableColumnsRefreshes(24);
+    const [job] = await agenda.jobs({ name: "refreshFactTableColumns" });
+    const definition = agenda._definitions.refreshFactTableColumns;
+    const refresh = definition.fn;
+    const queuedAt = new Date(Date.now() + HOUR_MS);
+    definition.fn = async (j: typeof job) => {
+      // An event forwarder sync
+      await queueFactTableColumnsRefreshAt(factTable, queuedAt);
+      await refresh(j);
+    };
+
+    await job.run();
+
+    const stored = await storedJob();
+    expect(stored.nextRunAt).toEqual(queuedAt);
+    expect(stored.data.scheduled).toBeUndefined();
+  });
+});
