@@ -11,6 +11,7 @@ import DatePicker from "@/components/DatePicker";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
 import SelectField from "@/components/Forms/SelectField";
 import ScheduledPublishSummary from "@/components/Reviews/ScheduledPublishSummary";
+import publishStyles from "@/components/Reviews/PublishCard.module.scss";
 import MarkdownLinks from "@/components/Markdown/MarkdownLinks";
 
 type Mode = "approve" | "date";
@@ -557,7 +558,7 @@ export default function ScheduledPublishControl({
         )}
       </Flex>
       {armed && effectiveMode === "date" && (
-        <Box mt="2" ml="4">
+        <Box mt="2" ml="4" className={publishStyles.dateForm}>
           {hasScheduledRevisions ? (
             <>
               <DatePicker

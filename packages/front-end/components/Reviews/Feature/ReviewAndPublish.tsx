@@ -3250,7 +3250,7 @@ export default function ReviewAndPublish({
                     </Callout>
                   )}
                   {autoPublishArmed && effectivePublishMode === "date" && (
-                    <Box mt="2" ml="4">
+                    <Box mt="2" ml="4" className={publishStyles.dateForm}>
                       {hasScheduledRevisions ? (
                         <>
                           <DatePicker
