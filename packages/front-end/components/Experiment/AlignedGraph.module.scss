@@ -1,0 +1,8 @@
+.interval {
+  transform: translateY(50%);
+
+  // Match integer pixel alignment even when a label makes the row an odd height.
+  @supports (transform: translateY(round(down, 50%, 1px))) {
+    transform: translateY(round(down, 50%, 1px));
+  }
+}
