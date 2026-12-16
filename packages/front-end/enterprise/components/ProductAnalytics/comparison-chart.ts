@@ -4,7 +4,6 @@ import type { FactMetricInterface } from "shared/types/fact-table";
 import {
   buildComparisonDateRangeForMode,
   calculateProductAnalyticsDateRange,
-  computeBigNumberTrend,
   createComparisonAlignmentResolver,
   dividesByPopulationCount,
   getPopulationNumerator,
@@ -22,7 +21,6 @@ import type {
 import { datasetHasValues, isBigNumberTiles } from "shared/validators";
 import {
   formatDateByGranularity,
-  getExplorationRenderOpts,
   getEffectiveMetricValue,
   round1,
   type RenderOpts,
@@ -32,13 +30,6 @@ import type {
   ExplorerValueFormat,
   ExplorerValueFormats,
 } from "@/enterprise/components/ProductAnalytics/valueFormat";
-
-type BigNumberComparisonTrend = {
-  currentValue: number;
-  previousValue: number;
-  /** Signed fractional change, e.g. -0.12 for −12%. */
-  pctChange: number;
-};
 
 /**
  * Formats a date range, collapsing the month/year shared by both endpoints to
@@ -1253,35 +1244,9 @@ export function buildExplorerChartComparisonSeriesList(params: {
 }
 
 /**
- * Comparison trend for one metric column on the aggregate row (Big Number
- * view), from the same shared calculation as the server's trends.
- */
-export function computeBigNumberComparisonTrendForMetricIndex(
-  exploration: ProductAnalyticsExploration | null,
-  comparisonExploration: ProductAnalyticsExploration | null,
-  submittedExploreState: ExplorationConfig,
-  getFactMetricById: (id: string) => FactMetricInterface | null,
-  metricIndex: number,
-): BigNumberComparisonTrend | null {
-  const trend = computeBigNumberTrend(
-    exploration,
-    comparisonExploration,
-    getExplorationRenderOpts(submittedExploreState, getFactMetricById),
-    metricIndex,
-  );
-  return trend
-    ? {
-        currentValue: trend.currentValue,
-        previousValue: trend.previousValue,
-        pctChange: trend.pctChangeFraction,
-      }
-    : null;
-}
-
-/**
  * A value's aggregate (first-row) value in the comparison period, or null when
- * it has none. Unlike the Big Numbers trend, a previous value of 0 comes
- * through, since a change in percentage points is defined from 0.
+ * it has none. A previous value of 0 comes through, since a change in
+ * percentage points is defined from 0.
  */
 export function getComparisonPeriodValue(
   comparisonExploration: ProductAnalyticsExploration | null,
@@ -1297,29 +1262,6 @@ export function getComparisonPeriodValue(
         row.populationCount,
       )
     : null;
-}
-
-/** One entry per `dataset.values` index (aligned with explorer metric slots). */
-export function computeBigNumberComparisonTrends(
-  exploration: ProductAnalyticsExploration | null,
-  comparisonExploration: ProductAnalyticsExploration | null,
-  submittedExploreState: ExplorationConfig,
-  getFactMetricById: (id: string) => FactMetricInterface | null,
-): (BigNumberComparisonTrend | null)[] {
-  const n =
-    submittedExploreState.dataset?.type !== "funnel" &&
-    submittedExploreState.dataset?.type !== "journey"
-      ? (submittedExploreState.dataset?.values?.length ?? 0)
-      : 0;
-  return Array.from({ length: n }, (_, metricIndex) =>
-    computeBigNumberComparisonTrendForMetricIndex(
-      exploration,
-      comparisonExploration,
-      submittedExploreState,
-      getFactMetricById,
-      metricIndex,
-    ),
-  );
 }
 
 function escapeHtmlForProductAnalyticsTooltip(s: string): string {
