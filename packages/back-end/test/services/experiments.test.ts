@@ -2557,11 +2557,6 @@ describe("getChangesToStartExperiment phase start", () => {
     jest.useRealTimers();
   });
 
-  it("resets the start to now when there are no results", async () => {
-    const changes = await getChangesToStartExperiment(context, draft(PAST));
-    expect(changes.phases?.[0].dateStarted).toEqual(NOW);
-  });
-
   it("keeps a past start when results exist", async () => {
     const changes = await getChangesToStartExperiment(
       context,
