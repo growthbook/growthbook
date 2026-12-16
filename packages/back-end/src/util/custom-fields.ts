@@ -283,13 +283,20 @@ export async function validatePhaseCustomFields({
   project,
   customFieldsModel,
 }: {
-  phases: { customFields?: Record<string, unknown> }[];
-  existingPhases: { customFields?: Record<string, unknown> }[];
+  phases: { name?: string; customFields?: Record<string, unknown> }[];
+  existingPhases: { name?: string; customFields?: Record<string, unknown> }[];
   project: string | undefined;
   customFieldsModel: CustomFieldModel;
 }): Promise<void> {
   for (const [i, phase] of phases.entries()) {
-    const existingCustomFieldValues = existingPhases[i]?.customFields;
+    // Phases can move when others are added or removed, so prefer the stored
+    // phase with the same name to decide whether its values changed.
+    const existingPhase =
+      existingPhases[i]?.name === phase.name
+        ? existingPhases[i]
+        : (existingPhases.find((p) => p.name === phase.name) ??
+          existingPhases[i]);
+    const existingCustomFieldValues = existingPhase?.customFields;
     if (
       !shouldValidateCustomFieldsOnUpdate({
         existingCustomFieldValues,

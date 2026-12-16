@@ -4,6 +4,7 @@ import {
   shouldValidateCustomFieldsOnUpdate,
   validateCustomFieldsForSection,
   validateCustomFieldsForSectionAndProjects,
+  validatePhaseCustomFields,
 } from "back-end/src/util/custom-fields";
 
 const buildCustomField = (
@@ -790,6 +791,29 @@ describe("custom fields validation", () => {
         }),
       ).toBe(true);
     });
+  });
+});
+
+describe("validatePhaseCustomFields", () => {
+  it("compares a moved phase with its own saved values", async () => {
+    // "r-old" is no longer an allowed option, but phase B saved it earlier.
+    const field = buildCustomField({
+      id: "release_id",
+      type: "enum",
+      values: "r-new",
+      sections: ["phase"],
+    });
+    await expect(
+      validatePhaseCustomFields({
+        phases: [{ name: "B", customFields: { release_id: "r-old" } }],
+        existingPhases: [
+          { name: "A", customFields: { release_id: "r-new" } },
+          { name: "B", customFields: { release_id: "r-old" } },
+        ],
+        project: undefined,
+        customFieldsModel: buildCustomFieldsModel([field]),
+      }),
+    ).resolves.toBeUndefined();
   });
 });
 
