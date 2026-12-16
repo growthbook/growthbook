@@ -40,7 +40,7 @@ Most of this is already handled by the shared components. Use them, and the narr
 ## Modals
 
 - **Every modal is a bottom sheet on a phone.** `Modal` does this below `PHONE_QUERY`. A modal adds no phone-specific code for it.
-- **Size for desktop as on main.** Pick `size` for the desktop layout; the sheet takes care of phones. An IDE-like workspace adds `fillOnPhone` to take over the phone's screen; `size="fill"` is only for a view opened with a fullscreen button (see [Modals](ui-components.md#modals)).
+- **Size for desktop as on main.** Pick `size` for the desktop layout; the sheet takes care of phones. An IDE-like workspace adds `fillOnPhone` to take over the phone's screen, and a blocking message with no page behind it uses `fillOnPhone="center"`; `size="fill"` is only for a view opened with a fullscreen button (see [Modals](ui-components.md#modals)).
 - **Side-by-side panes** inside a modal stack on a phone, with the list or actions first and the details below. A pane divider that users drag must work on touch and have a visible grip.
 - **Dense legacy views** that can't be made to fit yet, such as revision compare and audit history, may use the `PhoneScale` stopgap (`components/Layout/PhoneScale.module.scss`), which zooms them to 75% on phones. Don't use it for new UI.
 - **Opening a sheet focuses the sheet, not its first field.** A focused field opens the phone keyboard over the sheet. Focus a field only when the user's next step is to type.

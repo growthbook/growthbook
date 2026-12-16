@@ -86,6 +86,7 @@ export default function GrowthBookLogo({
           fillRule="evenodd"
           clipRule="evenodd"
           d={WORDMARK}
+          fill="currentColor"
           transform={wordmarkTransform}
           className={wordmarkClassName}
         />

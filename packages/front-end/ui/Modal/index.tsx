@@ -129,8 +129,11 @@ type RootProps = TrackingEventModalProps & {
   size?: Size;
   /** With size "max": as tall as its content, up to 95vh, instead of always 95vh. */
   fitHeight?: boolean;
-  /** On a phone, a sheet over the whole screen, as size "fill" always is. */
-  fillOnPhone?: boolean;
+  /**
+   * On a phone, a sheet over the whole screen, as size "fill" always is.
+   * "center" puts short content in the middle of it.
+   */
+  fillOnPhone?: boolean | "center";
   /** Changing it, or size, eases the dialog to its new size; null never animates. */
   resizeKey?: string | null;
   padding?: Padding;
@@ -271,6 +274,7 @@ function Root({
           isTall && styles.tall,
           size === "fill" && styles.fill,
           (size === "fill" || fillOnPhone) && styles.phoneFill,
+          fillOnPhone === "center" && styles.phoneCenter,
         )}
         size={getRadixSize(size)}
         width={size === "max" ? "95vw" : undefined}
@@ -443,9 +447,10 @@ function Footer({
           : undefined
       }
     >
-      <Separator size="4" />
+      <Separator size="4" className={styles.footerRule} />
       <Flex
         gap="3"
+        className={styles.footerRow}
         justify={justify}
         align={align}
         // The left inset is short by a ghost button's padding, so a ghost
@@ -453,7 +458,7 @@ function Footer({
         style={{
           padding: evenlyPadded
             ? `${EVEN_PADDING} ${EVEN_PADDING} calc(${EVEN_PADDING} + var(--modal-bottom))`
-            : "20px var(--modal-gutter) calc(20px + var(--modal-bottom)) calc(var(--modal-gutter) - var(--space-3))",
+            : "20px var(--modal-gutter) calc(20px + var(--modal-bottom)) var(--modal-footer-start)",
         }}
       >
         {children}
