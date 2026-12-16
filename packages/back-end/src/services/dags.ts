@@ -3,9 +3,7 @@ import { ApiReqContext } from "back-end/types/api";
 
 /** The state of a node whose target exists. */
 export type DagNodeFoundState =
-  | { status: "queued" }
-  // A stored retry whose backoff has not elapsed.
-  | { status: "retry-delayed" }
+  | { status: "queued"; deferred: boolean }
   | { status: "success" }
   // stalled: started, but its handler judges it will never progress
   | { status: "running"; stalled: boolean }
@@ -13,9 +11,7 @@ export type DagNodeFoundState =
 
 export type DagNodeState =
   | DagNodeFoundState
-  // The retry ID was reserved but its target still needs to be stored.
-  | { status: "retry-reserved" }
-  // missing: the node's target was looked up and no longer exists
+  | { status: "reserved" }
   | { status: "missing" };
 
 export type DagAction =
@@ -110,8 +106,7 @@ export function getDagActions(
         return true;
       case "error":
         return !canRetry(node);
-      case "retry-reserved":
-      case "retry-delayed":
+      case "reserved":
       case "queued":
       case "running":
         return false;
@@ -126,6 +121,7 @@ export function getDagActions(
     const state = stateOf(node);
     switch (state.status) {
       case "queued": {
+        if (state.deferred) break;
         const succeeded = (id: string) => {
           const dependency = nodesById.get(id);
           return !!dependency && stateOf(dependency).status === "success";
@@ -142,7 +138,7 @@ export function getDagActions(
         }
         break;
       }
-      case "retry-reserved":
+      case "reserved":
         // The reservation already counted this attempt.
         actions.push({ type: "retry", nodeId: node.id });
         break;
@@ -157,7 +153,6 @@ export function getDagActions(
         break;
       case "success":
       case "missing":
-      case "retry-delayed":
         break;
       default:
         state satisfies never;

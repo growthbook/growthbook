@@ -88,13 +88,13 @@ const snapshot = (
 });
 
 describe("getExperimentSnapshotNodeState", () => {
-  it("passes queued and success through", () => {
+  it("reports an ordinary queued snapshot and a successful one", () => {
     expect(
       getExperimentSnapshotNodeState(
         snapshot({ status: "queued", runStarted: null }),
         now,
       ),
-    ).toEqual({ status: "queued" });
+    ).toEqual({ status: "queued", deferred: false });
     expect(
       getExperimentSnapshotNodeState(snapshot({ status: "success" }), now),
     ).toEqual({
@@ -113,9 +113,9 @@ describe("getExperimentSnapshotNodeState", () => {
         now,
         isRetry,
       );
-    expect(state(39, true)).toEqual({ status: "retry-delayed" });
-    expect(state(40, true)).toEqual({ status: "queued" });
-    expect(state(1, false)).toEqual({ status: "queued" });
+    expect(state(39, true)).toEqual({ status: "queued", deferred: true });
+    expect(state(40, true)).toEqual({ status: "queued", deferred: false });
+    expect(state(1, false)).toEqual({ status: "queued", deferred: false });
   });
 
   it("is stalled only after ten minutes with no queries saved", () => {
@@ -167,7 +167,9 @@ describe("getActions", () => {
   const nodes = [node("main", []), node("a", ["main"]), node("b", ["main"])];
   // A breakdown that is still queued, as when its start keeps being refused
   const states = (n: DagNode): DagNodeState =>
-    n.id === "a" ? { status: "queued" } : { status: "success" };
+    n.id === "a"
+      ? { status: "queued", deferred: false }
+      : { status: "success" };
 
   it("keeps trying to start a queued node until the DAG is 48 hours old", () => {
     expect(
@@ -207,7 +209,7 @@ describe("getActions", () => {
       ),
     ).toEqual([{ type: "retry", nodeId: "a" }]);
 
-    states.set("snp_retry", { status: "queued" });
+    states.set("snp_retry", { status: "queued", deferred: false });
     expect(
       getActions(
         dag,

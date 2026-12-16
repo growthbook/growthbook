@@ -55,12 +55,11 @@ export function getExperimentSnapshotNodeState(
   switch (snapshot.status) {
     case "queued":
       return {
-        status:
+        status: "queued",
+        deferred:
           isRetry &&
           !!snapshot.dateCreated &&
-          now.getTime() - snapshot.dateCreated.getTime() < RETRY_START_DELAY_MS
-            ? "retry-delayed"
-            : "queued",
+          now.getTime() - snapshot.dateCreated.getTime() < RETRY_START_DELAY_MS,
       };
     case "success":
       return { status: snapshot.status };
@@ -193,7 +192,6 @@ async function retryExperimentSnapshotNode(
 }
 
 export const experimentSnapshotDagNodeHandler: DagNodeHandler = {
-  // A snapshot that is not found was deleted, as cancelling a running one does
   dangerousGetFoundStates: async (nodes) => {
     const targets = new Map(nodes.map((node) => [node.targetId, node]));
     const targetIds = [...targets.keys()];

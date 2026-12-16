@@ -76,9 +76,7 @@ export function getActions(
     // Nothing would ever start a node left queued by a DAG that is done
     return [
       ...dag.nodes
-        .filter((node) =>
-          ["queued", "retry-delayed"].includes(stateOf(node).status),
-        )
+        .filter((node) => stateOf(node).status === "queued")
         .map((node) => ({ type: "drop" as const, nodeId: node.id })),
       { type: "done" },
     ];
@@ -87,7 +85,7 @@ export function getActions(
   return getDagActions(dag, (node) => {
     const state = stateOf(node);
     return state.status === "missing" && node.retryPending
-      ? { status: "retry-reserved" }
+      ? { status: "reserved" }
       : state;
   });
 }

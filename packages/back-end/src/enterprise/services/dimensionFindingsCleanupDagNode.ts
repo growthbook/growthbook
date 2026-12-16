@@ -66,7 +66,9 @@ export const dimensionFindingsCleanupDagNodeHandler: DagNodeHandler = {
     return new Map(
       findings.map(({ id, completedAt }) => [
         id,
-        { status: completedAt === null ? "queued" : "success" },
+        completedAt === null
+          ? { status: "queued", deferred: false }
+          : { status: "success" },
       ]),
     );
   },

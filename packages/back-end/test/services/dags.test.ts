@@ -26,7 +26,7 @@ const actions = (
   });
 
 const running: DagNodeState = { status: "running", stalled: false };
-const queued: DagNodeState = { status: "queued" };
+const queued: DagNodeState = { status: "queued", deferred: false };
 const success: DagNodeState = { status: "success" };
 const missing: DagNodeState = { status: "missing" };
 const error = (retryable = true): DagNodeState => ({
@@ -45,9 +45,9 @@ describe("getDagActions", () => {
     ]);
   });
 
-  it("neither starts nor closes over a retry that is not due yet", () => {
+  it("keeps a deferred node queued even when its dependencies succeeded", () => {
     expect(
-      actions({ main: success, a: { status: "retry-delayed" }, b: success }),
+      actions({ main: success, a: { ...queued, deferred: true }, b: success }),
     ).toEqual([]);
   });
 
