@@ -141,10 +141,6 @@ import {
 } from "back-end/src/util/signup-attribution";
 import { usingOpenId } from "back-end/src/services/auth";
 import { getSdkPayloadSizeAlerts } from "back-end/src/services/sdkPayloadSize";
-import {
-  getBackendFeatureValue,
-  getTrustedOrgAttributes,
-} from "back-end/src/services/growthbook";
 import { getSSOConnectionSummary } from "back-end/src/models/SSOConnectionModel";
 import { getUserPermissions } from "back-end/src/util/organization.util";
 import {
@@ -993,11 +989,6 @@ export async function getOrganization(
     agreements: agreementsAgreed || [],
     aiKeyProviders,
     sttModel,
-    newAppShell: getBackendFeatureValue(
-      "new-app-shell",
-      false,
-      getTrustedOrgAttributes(org),
-    ),
     watching: {
       experiments: watch?.experiments || [],
       features: watch?.features || [],

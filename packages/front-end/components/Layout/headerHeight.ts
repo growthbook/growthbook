@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { hasRootClass, ROOT_CLASS } from "./rootState";
 
 // --header-height in global.scss, rule for rule. Keep the two in sync.
-const LEGACY_HEADER_HEIGHT_PX = 56;
+const STANDALONE_HEADER_HEIGHT_PX = 56;
 const HEADER_HEIGHT_PX = 44;
 
 // Nothing to listen for: it changes only with the shell's class, which each
@@ -15,13 +15,13 @@ function subscribe() {
 export function readHeaderHeight(): number {
   return hasRootClass(ROOT_CLASS.shell)
     ? HEADER_HEIGHT_PX
-    : LEGACY_HEADER_HEIGHT_PX;
+    : STANDALONE_HEADER_HEIGHT_PX;
 }
 
 export function useHeaderHeight(): number {
   return useSyncExternalStore(
     subscribe,
     readHeaderHeight,
-    () => LEGACY_HEADER_HEIGHT_PX,
+    () => STANDALONE_HEADER_HEIGHT_PX,
   );
 }

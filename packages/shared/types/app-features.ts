@@ -87,7 +87,6 @@ export type AppFeatures = {
   "metric-dimensions": boolean;
   "metric-slices": boolean;
   "my-feature": boolean;
-  "new-app-shell": boolean;
   "new-dashboard-builder": boolean;
   "new-exec-reports": boolean;
   "new-experiment": boolean;

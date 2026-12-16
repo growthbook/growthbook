@@ -9,8 +9,7 @@ import { useIsomorphicLayoutEffect } from "@/hooks/useIsomorphicLayoutEffect";
  * property from the component.
  */
 export const ROOT_CLASS = {
-  /** The new app shell renders; sets its sizes in global.scss. */
-  shell: "app-shell-new",
+  shell: "app-shell",
   /** Sets --sidebar-width (global.scss). */
   sidebarCollapsed: "app-sidebar-collapsed",
   /** The page's side padding follows the sidebar's width while it moves. */
