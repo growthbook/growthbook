@@ -2,8 +2,8 @@ import { ReactNode } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import styles from "./PublishCard.module.scss";
 
-// The publish options with their button: level with the last option at the right
-// edge, or under them all and full width where there's no room.
+// The publish options with their button: centred beside them at the right edge,
+// or under them all and full width where there's no room.
 export default function PublishControls({
   options,
   children,

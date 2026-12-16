@@ -3467,9 +3467,8 @@ export default function ReviewAndPublish({
                       {/* Post-approval gates — the band above covers
                         pre-approval. Shown regardless of publish authority:
                         what gates the draft is worth knowing even to someone
-                        who can't publish it. Hidden while the admin bypass is
-                        checked — "blocked" next to an enabled Publish button
-                        reads as a contradiction. */}
+                        who can't publish it. While the admin bypass is checked
+                        a checklist marks them bypassed; elsewhere they hide. */}
                       {publishGated && (
                         <Box mb={reviewTodo ? undefined : "4"}>
                           <ApprovalStatusBand

@@ -88,37 +88,28 @@ export default function NoticeBanner({
   }
   if (compact) {
     return (
-      <Box mb="5">
-        {/* Icon and action centre on the title's 20px line. */}
-        <Flex gap="2" align="start">
+      <Box mb="5" className={styles.compactFrame}>
+        <div className={styles.compact}>
           <Flex
-            flexShrink="0"
             align="center"
             height="20px"
             style={{ color: `var(--${iconColor}-11)`, fontSize: 16 }}
           >
             {icon}
           </Flex>
-          <Box flexGrow="1" minWidth="0">
-            <Text as="div" size="md" weight="semibold">
-              {title}
-            </Text>
-          </Box>
-          {action && (
-            <Flex flexShrink="0" align="center" height="20px">
-              {action}
-            </Flex>
-          )}
-        </Flex>
-        {/* Under the title, clear of the icon. */}
-        <Box pl="5">
-          {body && (
-            <Text as="div" size="md" color="text-low">
-              {body}
-            </Text>
-          )}
-          {footer}
-        </Box>
+          <Text as="div" size="md" weight="semibold">
+            {title}
+          </Text>
+          <div className={styles.compactBody}>
+            {body && (
+              <Text as="div" size="md" color="text-low">
+                {body}
+              </Text>
+            )}
+          </div>
+          {footer && <div className={styles.compactFooter}>{footer}</div>}
+          {action && <div className={styles.compactAction}>{action}</div>}
+        </div>
       </Box>
     );
   }

@@ -25,8 +25,8 @@
 
   @container (min-width: 450px) {
     flex-direction: row;
-    align-items: last baseline;
-    gap: var(--space-5);
+    align-items: center;
+    gap: var(--space-6);
   }
 
   > .action {
@@ -46,4 +46,29 @@
 // The notes under the buttons, gone with its margin when there are none.
 .notes:empty {
   display: none;
+}
+
+// A saved schedule's buttons. Where they have a line to themselves each takes
+// half of it: Cancel the right half, Change the left.
+.scheduleActions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+
+  > button {
+    height: var(--space-6);
+  }
+
+  > button:last-child {
+    grid-column: 2;
+  }
+
+  @container (min-width: 450px) {
+    display: flex;
+    align-items: center;
+
+    > button {
+      height: var(--space-5);
+    }
+  }
 }

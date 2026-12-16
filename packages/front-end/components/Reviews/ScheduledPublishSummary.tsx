@@ -4,6 +4,7 @@ import { PiClockFill, PiLock } from "react-icons/pi";
 import Button from "@/ui/Button";
 import HelperText from "@/ui/HelperText";
 import NoticeBanner from "@/components/Reviews/NoticeBanner";
+import publishStyles from "@/components/Reviews/PublishCard.module.scss";
 
 function lockTargets(lockEdits: boolean, lockOthers: boolean, noun: string) {
   if (lockOthers && lockEdits) {
@@ -80,18 +81,13 @@ export default function ScheduledPublishSummary({
       }
       action={
         onCancel || onChange ? (
-          <Flex gap="3" align="center">
-            {onCancel && (
-              <Button
-                variant="ghost"
-                color="red"
-                size={size}
-                disabled={disabled}
-                onClick={onCancel}
-              >
-                {layout === "short" ? "Cancel" : "Cancel schedule"}
-              </Button>
-            )}
+          <Flex
+            gap="3"
+            align="center"
+            className={
+              layout === "framed" ? undefined : publishStyles.scheduleActions
+            }
+          >
             {onChange && (
               <Button
                 variant="outline"
@@ -100,6 +96,17 @@ export default function ScheduledPublishSummary({
                 onClick={onChange}
               >
                 Change
+              </Button>
+            )}
+            {onCancel && (
+              <Button
+                variant="outline"
+                color="red"
+                size={size}
+                disabled={disabled}
+                onClick={onCancel}
+              >
+                {layout === "short" ? "Cancel" : "Cancel schedule"}
               </Button>
             )}
           </Flex>
