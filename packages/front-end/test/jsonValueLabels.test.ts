@@ -112,6 +112,16 @@ describe("getJsonValueLabels", () => {
     ).toEqual(["version: 5.6", null, null]);
   });
 
+  it("names the field when its value makes the label too long", () => {
+    const store = { banner: { text: "Free shipping over $50" } };
+    expect(
+      labelsOf([store, { banner: { text: "Free shipping over $75" } }], store, [
+        "Default value",
+        "Default value",
+      ]),
+    ).toEqual(["Default value", "banner.text"]);
+  });
+
   it("keeps the changed fields for highlighting", () => {
     expect(
       getJsonValueLabels(

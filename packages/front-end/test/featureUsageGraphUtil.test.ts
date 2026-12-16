@@ -1,4 +1,8 @@
-import { getSeries, OTHER } from "@/components/Features/featureUsageGraphUtil";
+import {
+  getSeries,
+  mergeEquivalentJsonValues,
+  OTHER,
+} from "@/components/Features/featureUsageGraphUtil";
 
 const row = (ruleId: string, value: string, evaluations: number) => ({
   t: "2026-12-15",
@@ -43,5 +47,20 @@ describe("getSeries values served", () => {
     const listed = series[0].values;
     expect(listed?.map((v) => v.key)).toEqual(["a", "b", "c", "d", "e", OTHER]);
     expect(listed?.[5]).toMatchObject({ label: "Other values", total: 9 });
+  });
+});
+
+describe("mergeEquivalentJsonValues", () => {
+  it("treats JSON with its keys in another order as the same value", () => {
+    const merged = mergeEquivalentJsonValues([
+      row("", '{"a":1,"b":{"c":2,"d":3}}', 5),
+      row("", '{"b":{"d":3,"c":2},"a":1}', 2),
+      row("", '{"a":1,"b":{"c":2,"d":4}}', 1),
+    ]);
+    expect(merged.map((r) => r.value)).toEqual([
+      '{"a":1,"b":{"c":2,"d":3}}',
+      '{"a":1,"b":{"c":2,"d":3}}',
+      '{"a":1,"b":{"c":2,"d":4}}',
+    ]);
   });
 });

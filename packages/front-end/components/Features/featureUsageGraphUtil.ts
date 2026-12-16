@@ -100,6 +100,54 @@ export function getTotal(result: NonNullable<FeatureUsageResponse["result"]>) {
     .reduce((sum, r) => sum + r.evaluations, 0);
 }
 
+function sortKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sortKeys);
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value)
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([k, v]) => [k, sortKeys(v)]),
+    );
+  }
+  return value;
+}
+
+function jsonIdentity(value: string): string {
+  try {
+    return JSON.stringify(sortKeys(JSON.parse(value)));
+  } catch {
+    return value;
+  }
+}
+
+/**
+ * Rows whose JSON values differ only in key order, as SDKs in different
+ * languages can log them, put under one value: the one evaluated most.
+ */
+export function mergeEquivalentJsonValues(
+  rows: FeatureUsageResultRow[],
+): FeatureUsageResultRow[] {
+  const tally = new Map<string, Map<string, number>>();
+  rows.forEach((r) => {
+    const id = jsonIdentity(r.value);
+    const byValue = tally.get(id) ?? new Map<string, number>();
+    byValue.set(r.value, (byValue.get(r.value) ?? 0) + r.evaluations);
+    tally.set(id, byValue);
+  });
+  const chosen = new Map(
+    [...tally.entries()].map(([id, byValue]) => [
+      id,
+      [...byValue.entries()].sort(
+        (a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1),
+      )[0][0],
+    ]),
+  );
+  return rows.map((r) => {
+    const value = chosen.get(jsonIdentity(r.value)) ?? r.value;
+    return value === r.value ? r : { ...r, value };
+  });
+}
+
 /** Strings in quotes and JSON tidied, as the old usage graph showed values. */
 export function formatValue(value: string, valueType: FeatureValueType) {
   if (valueType === "string") return `"${value}"`;

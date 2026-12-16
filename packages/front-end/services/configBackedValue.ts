@@ -1,7 +1,11 @@
 import { ConstantInterface } from "shared/types/constant";
+import { FeatureInterface } from "shared/types/feature";
 import {
   deepMergePatch,
+  getConfigBackingKey,
   getConfigBackingPatch,
+  getFeatureBaseConfigKey,
+  parsePlainJSONObject,
   setConfigBacking,
 } from "shared/util";
 import {
@@ -85,4 +89,20 @@ export function resolveConfigBackedValue({
     string,
     unknown
   >;
+}
+
+/**
+ * The Config a flag's value resolves from, or null when it's served as is.
+ * Mirrors the SDK compiler: only a Config-backed flag resolves one, and an
+ * array or scalar value replaces the Config outright.
+ */
+export function getValueConfigKey(
+  feature: Pick<FeatureInterface, "valueType" | "baseConfig">,
+  value: string,
+): string | null {
+  const baseConfigKey = getFeatureBaseConfigKey(feature);
+  return baseConfigKey !== null &&
+    (value.trim() === "" || parsePlainJSONObject(value) !== null)
+    ? (getConfigBackingKey(value) ?? baseConfigKey)
+    : null;
 }

@@ -20,10 +20,19 @@ import { useLocalStorage } from "@/hooks/useLocalStorage";
 import usePageAttention from "@/hooks/usePageAttention";
 import { useUser } from "@/services/UserContext";
 import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";
+import {
+  getValueConfigKey,
+  ResolvableInput,
+  resolveConfigBackedValue,
+} from "@/services/configBackedValue";
 import useFeatureUsageSource from "./useFeatureUsageSource";
 // The util imports this file's helpers too; both only call each other inside
 // functions, so the cycle is safe
-import { COLLAPSED_SERIES, getSeries } from "./featureUsageGraphUtil";
+import {
+  COLLAPSED_SERIES,
+  getSeries,
+  mergeEquivalentJsonValues,
+} from "./featureUsageGraphUtil";
 
 export type ChartType = "bar" | "area";
 
@@ -95,7 +104,7 @@ export function getBreakdownKey(
 function useFeatureUsageGraphState(
   feature: Pick<
     FeatureInterface,
-    "id" | "project" | "valueType" | "holdout" | "defaultValue"
+    "id" | "project" | "valueType" | "holdout" | "defaultValue" | "baseConfig"
   >,
   revision: Pick<FeatureRevisionInterface, "rules"> | undefined,
 ) {
@@ -148,7 +157,7 @@ function useFeatureUsageGraphState(
     return `/feature/${feature.id}/evaluations?${params.toString()}`;
   }, [feature.id, datasource, range, environments]);
 
-  const { data, error } = useApi<FeatureUsageResponse>(path, {
+  const { data: response, error } = useApi<FeatureUsageResponse>(path, {
     shouldRun: () => !!datasource && !unavailable,
     // The live range polls at the server's intervals, which also set how long
     // the server reuses a live result: sooner when there are evaluations,
@@ -169,6 +178,48 @@ function useFeatureUsageGraphState(
       return active;
     },
   });
+
+  const data = useMemo(
+    () =>
+      feature.valueType === "json" && response?.result
+        ? {
+            ...response,
+            result: {
+              ...response.result,
+              rows: mergeEquivalentJsonValues(response.result.rows),
+            },
+          }
+        : response,
+    [response, feature.valueType],
+  );
+
+  // A Config-backed default value is stored as a patch on the Config, but
+  // SDKs log the merged JSON, so values are compared with the merged JSON
+  const defaultConfigKey = getValueConfigKey(feature, feature.defaultValue);
+  const { data: defaultConfig } = useApi<{ constants: ResolvableInput[] }>(
+    `/configs/${defaultConfigKey}/resolved`,
+    { shouldRun: () => defaultConfigKey !== null },
+  );
+  const defaultValue = useMemo(() => {
+    if (defaultConfigKey === null) return feature.defaultValue;
+    if (!defaultConfig?.constants) return undefined;
+    return JSON.stringify(
+      resolveConfigBackedValue({
+        inputs: defaultConfig.constants,
+        configKey: defaultConfigKey,
+        value: feature.defaultValue,
+        project: feature.project || "",
+        // With several environments, their Config overrides can differ
+        environment: environments.length === 1 ? environments[0] : undefined,
+      }),
+    );
+  }, [
+    defaultConfigKey,
+    defaultConfig,
+    feature.defaultValue,
+    feature.project,
+    environments,
+  ]);
 
   const ruleLabels = useMemo(
     () => getRuleLabels(revision, !!feature.holdout),
@@ -220,27 +271,20 @@ function useFeatureUsageGraphState(
             ruleLabels,
             feature.valueType,
             {
-              defaultValue: feature.defaultValue,
+              defaultValue,
               maxSeries: showAllSeries ? Infinity : COLLAPSED_SERIES,
             },
           )
         : null,
     // theme: colors are resolved when the series are built
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      result,
-      ruleLabels,
-      feature.valueType,
-      feature.defaultValue,
-      showAllSeries,
-      theme,
-    ],
+    [result, ruleLabels, feature.valueType, defaultValue, showAllSeries, theme],
   );
 
   return {
     featureId: feature.id,
     valueType: feature.valueType,
-    defaultValue: feature.defaultValue,
+    defaultValue,
     source,
     ranges,
     range,
@@ -281,7 +325,7 @@ export function FeatureUsageGraphProvider({
 }: {
   feature: Pick<
     FeatureInterface,
-    "id" | "project" | "valueType" | "holdout" | "defaultValue"
+    "id" | "project" | "valueType" | "holdout" | "defaultValue" | "baseConfig"
   >;
   revision?: Pick<FeatureRevisionInterface, "rules">;
   children: ReactNode;
@@ -303,7 +347,7 @@ function EnabledFeatureUsageGraphProvider({
 }: {
   feature: Pick<
     FeatureInterface,
-    "id" | "project" | "valueType" | "holdout" | "defaultValue"
+    "id" | "project" | "valueType" | "holdout" | "defaultValue" | "baseConfig"
   >;
   revision?: Pick<FeatureRevisionInterface, "rules">;
   children: ReactNode;

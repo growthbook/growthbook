@@ -41,8 +41,8 @@ function fieldText(value: unknown, path: string[]): string {
   return (text ?? "").length > MAX_VALUE ? name : `${name}: ${text}`;
 }
 
-// Two fields, else (when one is long) their names, else one, plus a count of
-// the rest; null when nothing fits
+// Two fields, else (when one is long) their names, else one, else its name,
+// plus a count of the rest; null when nothing fits
 function diffLabel(value: unknown, paths: string[][]): string | null {
   if (!paths.length) return "Default value";
   const more = (n: number) => (n > 0 ? ` +${n}` : "");
@@ -57,6 +57,7 @@ function diffLabel(value: unknown, paths: string[][]): string | null {
       ? firstTwo.map((p) => p.join(".")).join(", ") + more(paths.length - 2)
       : null,
     fieldText(value, paths[0]) + more(paths.length - 1),
+    paths[0].join(".") + more(paths.length - 1),
   ];
   return options.find((t) => t !== null && t.length <= MAX_LABEL) ?? null;
 }
