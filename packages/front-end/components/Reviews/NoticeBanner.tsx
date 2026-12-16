@@ -26,7 +26,7 @@ export default function NoticeBanner({
   action?: ReactNode;
   // A row of the publish checklist, with its own icon kept.
   todo?: boolean;
-  // Unframed, title and body on one line, for a tight space.
+  // Unframed, set like a checkbox and its label.
   compact?: boolean;
 }) {
   if (todo) {
@@ -88,25 +88,36 @@ export default function NoticeBanner({
   }
   if (compact) {
     return (
-      <Box mb="3">
-        <Flex gap="2" align="center" wrap="wrap">
+      <Box mb="5">
+        <Flex gap="2" align="start">
           <Flex
             flexShrink="0"
+            align="center"
+            height="24px"
             style={{ color: `var(--${iconColor}-11)`, fontSize: 16 }}
           >
             {icon}
           </Flex>
-          <Text size="md" weight="semibold">
-            {title}
-          </Text>
+          <Box flexGrow="1" minWidth="0">
+            <Text as="div" size="md" weight="semibold">
+              {title}
+            </Text>
+          </Box>
+          {action && (
+            <Flex flexShrink="0" align="center" height="24px">
+              {action}
+            </Flex>
+          )}
+        </Flex>
+        {/* Under the title, clear of the icon. */}
+        <Box pl="5">
           {body && (
-            <Text size="md" color="text-low">
+            <Text as="div" size="md" color="text-low">
               {body}
             </Text>
           )}
-          {action && <Box ml="auto">{action}</Box>}
-        </Flex>
-        {footer}
+          {footer}
+        </Box>
       </Box>
     );
   }

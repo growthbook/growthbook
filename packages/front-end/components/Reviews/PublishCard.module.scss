@@ -1,5 +1,6 @@
 // The publish card's buttons span a narrow card, as on a phone or in a popover.
 // In a wider card they keep their own width, at its right edge.
+.frame,
 :global(*):has(> .action) {
   container-type: inline-size;
 }
@@ -11,6 +12,34 @@
     display: flex;
     width: fit-content;
     margin-left: auto;
+  }
+}
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+
+  // The button itself answers to the frame.
+  container-type: normal;
+
+  @container (min-width: 450px) {
+    flex-direction: row;
+    align-items: last baseline;
+    gap: var(--space-5);
+  }
+
+  > .action {
+    flex-shrink: 0;
+  }
+}
+
+.options {
+  flex: 1 1 auto;
+  min-width: 0;
+
+  &:empty {
+    display: none;
   }
 }
 

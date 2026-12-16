@@ -10,6 +10,7 @@ import {
   PiWarningBold,
 } from "react-icons/pi";
 import Link from "@/ui/Link";
+import Text from "@/ui/Text";
 import NoticeBanner from "@/components/Reviews/NoticeBanner";
 
 type ApproverTeam = { id: string; name: string };
@@ -126,6 +127,7 @@ export default function ApprovalStatusBand({
   todo = null,
   teamRules = [],
   projectRules = [],
+  bypassed = false,
 }: {
   // draft: review will be required; waiting: review requested, viewer can't
   // review; gated: approved but a publish gate (teams/coverage) is unmet;
@@ -147,6 +149,8 @@ export default function ApprovalStatusBand({
   // With todo: each required team rule and targeting project as its own row.
   teamRules?: TeamRule[];
   projectRules?: ProjectRule[];
+  // With todo: an admin is publishing past whatever is still owed.
+  bypassed?: boolean;
 }) {
   const [recalling, setRecalling] = useState(false);
 
@@ -164,6 +168,18 @@ export default function ApprovalStatusBand({
     const { icon, color } = blocked
       ? { icon: <PiWarningBold />, color: "amber" }
       : TODO_ICON[todo.tone];
+    // Beside the title, so ticking the bypass doesn't move what's below.
+    const owedTitle = (title: string) =>
+      bypassed ? (
+        <>
+          {title}{" "}
+          <Text size="sm" weight="regular">
+            <span style={{ color: "var(--red-11)" }}>(admin bypassed)</span>
+          </Text>
+        </>
+      ) : (
+        title
+      );
     const owedColor = todo.tone === "approved" ? "amber" : "gray";
     return (
       <>
@@ -173,10 +189,10 @@ export default function ApprovalStatusBand({
           iconColor={color}
           title={
             blocked
-              ? "Publishing is blocked"
+              ? owedTitle("Publishing is blocked")
               : todo.tone === "approved"
                 ? "Approved"
-                : "Review required to publish"
+                : owedTitle("Review required to publish")
           }
           body={
             <>
@@ -205,7 +221,7 @@ export default function ApprovalStatusBand({
             todo
             icon={met ? <PiCheckBold /> : <PiUsersThreeBold />}
             iconColor={met ? "green" : owedColor}
-            title={title}
+            title={met ? title : owedTitle(title)}
           />
         ))}
       </>

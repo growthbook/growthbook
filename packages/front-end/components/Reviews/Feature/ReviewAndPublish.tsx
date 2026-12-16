@@ -62,8 +62,6 @@ import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { FaArrowLeft } from "react-icons/fa";
 import {
   PiLockSimple,
-  PiLock,
-  PiClockFill,
   PiGitMergeBold,
   PiCaretDownBold,
   PiFlaskBold,
@@ -155,7 +153,8 @@ import useURLHash from "@/hooks/useURLHash";
 type ReviewSubTab = "overview" | "changes";
 import { useApprovalCoverage } from "@/components/Reviews/useApprovalCoverage";
 import DivergenceNotice from "@/components/Reviews/DivergenceNotice";
-import NoticeBanner from "@/components/Reviews/NoticeBanner";
+import ScheduledPublishSummary from "@/components/Reviews/ScheduledPublishSummary";
+import PublishControls from "@/components/Reviews/PublishControls";
 import HelperText from "@/ui/HelperText";
 import ScheduledPublishFailure from "@/components/Reviews/ScheduledPublishFailure";
 import Link from "@/ui/Link";
@@ -1120,118 +1119,30 @@ export default function ReviewAndPublish({
     !editingSchedule &&
     !scheduleArmedByAdmin;
 
-  // Status card for a dated schedule. Used by both reviewer and owner views so
-  // they read identically; onChange/onCancel are omitted for viewers.
-  const renderScheduleCard = ({
-    onChange,
-    onCancel,
-    note,
-  }: {
-    onChange?: () => void;
-    onCancel?: () => void;
-    note?: string;
-  }) => {
-    if (!revision || !scheduledPending || !revision.scheduledPublishAt)
-      return null;
-    // Locks take effect only once approved; until then they're pending.
-    const lockActive = isScheduledPublishLockActive(revision);
-    const lockEdits = !!revision.scheduledPublishLockEdits;
-    const lockOthers = !!revision.scheduledPublishLockOthers;
-    const hasLocks = lockEdits || lockOthers;
-    // Entity-agnostic, explicit wording shared with ScheduledPublishControl so
-    // both surfaces read identically: lockEdits freezes this draft's edits,
-    // lockOthers freezes publishing of the feature's other drafts.
-    const lockTargets =
-      lockOthers && lockEdits
-        ? "this draft and other drafts of this feature"
-        : lockOthers
-          ? "other drafts of this feature"
-          : "this draft";
-    return (
-      <NoticeBanner
-        compact={dateOnly}
-        icon={<PiClockFill />}
-        iconColor="violet"
-        title={dateOnly ? "Scheduled" : "Scheduled to publish"}
-        body={
-          <>
-            {format(new Date(revision.scheduledPublishAt as Date), "PPp")}
-            {lockActive ? "" : " · pending approval"}
-          </>
+  // A saved date, read-only for everyone; only those who can act on it get its
+  // buttons. An admin-armed one can be cancelled, never changed in place.
+  const renderScheduleSummary = () =>
+    revision && scheduledPending ? (
+      <ScheduledPublishSummary
+        layout={dateOnly ? "short" : reviewTodo ? "line" : "framed"}
+        revision={revision}
+        lockActive={isScheduledPublishLockActive(revision)}
+        awaitingApproval={!isScheduledPublishLockActive(revision)}
+        entityNoun="feature"
+        armedByAdmin={scheduleArmedByAdmin}
+        onCancel={
+          showManagerScheduleReadonly || canCancelAdminSchedule
+            ? () => doSetAutoPublishArmed(false)
+            : undefined
         }
-        footer={
-          <>
-            {hasLocks && (
-              <HelperText status="warning" size="sm" icon={<PiLock />} mt="2">
-                {lockActive ? "Locks " : "Will lock "}
-                {lockTargets}
-              </HelperText>
-            )}
-            {revision.scheduledPublishLastError && (
-              <HelperText status="error" size="sm" mt="2">
-                Publish is stuck and keeps retrying:{" "}
-                {revision.scheduledPublishLastError}
-              </HelperText>
-            )}
-            {note && (
-              <HelperText status="info" size="sm" mt="2">
-                {note}
-              </HelperText>
-            )}
-          </>
+        onChange={
+          showManagerScheduleReadonly && canArmOnDate
+            ? () => setEditingSchedule(true)
+            : undefined
         }
-        action={
-          dateOnly && (onChange || onCancel) ? (
-            <Flex gap="4" align="center">
-              {onCancel && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  color="red"
-                  disabled={savingSchedule}
-                  onClick={onCancel}
-                >
-                  Cancel
-                </Button>
-              )}
-              {onChange && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={savingSchedule}
-                  onClick={onChange}
-                >
-                  Change
-                </Button>
-              )}
-            </Flex>
-          ) : onChange || onCancel ? (
-            <Flex gap="3" align="center">
-              {onCancel && (
-                <Button
-                  variant="ghost"
-                  color="red"
-                  disabled={savingSchedule}
-                  onClick={onCancel}
-                >
-                  Cancel schedule
-                </Button>
-              )}
-              {onChange && (
-                <Button
-                  variant="outline"
-                  disabled={savingSchedule}
-                  onClick={onChange}
-                >
-                  Change
-                </Button>
-              )}
-            </Flex>
-          ) : undefined
-        }
+        disabled={savingSchedule}
       />
-    );
-  };
+    ) : null;
 
   const liveChanges = useMemo(() => {
     if (!liveRevision || !baseRevision) return [];
@@ -2719,13 +2630,16 @@ export default function ReviewAndPublish({
   const onPublishPath =
     state.submitAction === "publish" ||
     state.submitAction === "next-experiments";
+  // As a to-do list, what the bypass skips stays listed.
+  const reviewBypassed =
+    !!reviewTodo && adminPublish && revision?.status !== "approved";
   // An approved draft warrants the band only while a gate is unmet — otherwise
   // the publish section already carries the state, and "Publishing is blocked"
   // would contradict an enabled CTA.
   const showApprovalBand =
     requireReviews &&
     !!revision &&
-    !onPublishPath &&
+    (!onPublishPath || reviewBypassed) &&
     (revision.status === "approved"
       ? approvalGateUnmet
       : revision.status === "draft" || isInReviewCycle(revision.status));
@@ -2737,6 +2651,20 @@ export default function ReviewAndPublish({
   // the read-only card falls back to the summary block above.
   const armingRendersBelow =
     isStepAction || showPublishSection || showPublishToCome;
+  // "When approved" is just a toggle, so those who can't change it see it off.
+  const armedReadonly = (
+    <Box>
+      <Checkbox
+        label="Automatically publish when approved"
+        weight="regular"
+        disabled
+        value={true}
+        setValue={() => {}}
+      />
+      {armedLaunchWarning}
+      {armedChecklistWarning}
+    </Box>
+  );
   // The poller gave up on this draft's scheduled publish (cleared on cancel or
   // re-arm): shown with the controls that would retry it, or alone without them.
   const publishFailure =
@@ -2752,7 +2680,8 @@ export default function ReviewAndPublish({
   // The publish section's own post-approval gate (see below).
   const publishGated =
     requireReviews &&
-    !adminPublish &&
+    (!adminPublish || !!reviewTodo) &&
+    !showApprovalBand &&
     onPublishPath &&
     (!requiredTeams.satisfied ||
       !requiredProjects.satisfied ||
@@ -3083,6 +3012,7 @@ export default function ReviewAndPublish({
           <Box mt={reviewTodo ? "0" : "4"}>
             <ApprovalStatusBand
               todo={reviewTodo}
+              bypassed={adminPublish}
               teamRules={requiredTeams.rules}
               projectRules={requiredProjects.all}
               phase={
@@ -3135,32 +3065,9 @@ export default function ReviewAndPublish({
               fallback for when neither section is shown (e.g. pending review). */}
             {showAutoPublishReadonly &&
               revision &&
-              (scheduledPending ? (
-                !armingRendersBelow &&
-                renderScheduleCard(
-                  scheduleArmedByAdmin
-                    ? {
-                        onCancel: canCancelAdminSchedule
-                          ? () => doSetAutoPublishArmed(false)
-                          : undefined,
-                        note: "Armed by an admin (approval bypassed). Cancel and re-arm to change it.",
-                      }
-                    : {},
-                )
-              ) : (
-                // "When approved" is just a toggle — show a disabled checkbox.
-                <>
-                  <Checkbox
-                    label="Automatically publish when approved"
-                    weight="regular"
-                    disabled
-                    value={true}
-                    setValue={() => {}}
-                  />
-                  {armedLaunchWarning}
-                  {armedChecklistWarning}
-                </>
-              ))}
+              (scheduledPending
+                ? !armingRendersBelow && renderScheduleSummary()
+                : !showPublishToCome && armedReadonly)}
 
             {/* Submit review — reviewer action, opens the comment/decision popover */}
             {canReview && !adminPublish && !actionsOnly && !experimentsStep && (
@@ -3286,10 +3193,7 @@ export default function ReviewAndPublish({
                  rendered just above the primary CTA so it reads as related. */
               }
               const autoPublishArming = showAutoPublishEditable ? (
-                // Extra bottom margin separates the schedule widget from the admin
-                // bypass checkbox + Publish CTA group that follows; from a
-                // summary it sits with its button.
-                <Box mb={dateOnly ? "4" : "5"}>
+                <Box>
                   <Flex align="center" gap="1">
                     <Checkbox
                       label="Automatically publish"
@@ -3435,35 +3339,17 @@ export default function ReviewAndPublish({
                     </Box>
                   )}
                 </Box>
-              ) : showManagerScheduleReadonly && revision ? (
-                // Armed + not editing: owners see the read-only card with Cancel
-                // and Change (guards against accidental edits).
-                renderScheduleCard({
-                  onChange: canArmOnDate
-                    ? () => setEditingSchedule(true)
-                    : undefined,
-                  onCancel: () => doSetAutoPublishArmed(false),
-                })
-              ) : showAutoPublishReadonly && revision && scheduledPending ? (
-                // Read-only card: viewers without publish authority see no controls;
-                // an admin-armed schedule offers Cancel (to publishers) but never an
-                // inline Change — it must be canceled and re-armed.
-                renderScheduleCard(
-                  scheduleArmedByAdmin
-                    ? {
-                        onCancel: canCancelAdminSchedule
-                          ? () => doSetAutoPublishArmed(false)
-                          : undefined,
-                        note: "Armed by an admin (approval bypassed). Cancel and re-arm to change it.",
-                      }
-                    : {},
-                )
+              ) : showPublishToCome &&
+                showAutoPublishReadonly &&
+                !scheduledPending ? (
+                armedReadonly
               ) : launchesExperiments &&
+                !scheduledPending &&
                 holdsSchedulePublish &&
                 (actionsOnly || !experimentsStep) ? (
                 // Publishing later is the experiment's start to schedule, so
                 // the option shows, off, with where to schedule it instead.
-                <Box mt="5" mb="3">
+                <Box>
                   <Checkbox
                     label="Automatically publish on a specific date"
                     weight="regular"
@@ -3498,6 +3384,11 @@ export default function ReviewAndPublish({
                 </Box>
               ) : null;
 
+              // A saved date stands above the controls until it's being changed.
+              const scheduleSummary = showAutoPublishEditable
+                ? null
+                : renderScheduleSummary();
+
               const scheduleButton = (
                 <Button
                   onClick={doSchedule}
@@ -3516,7 +3407,10 @@ export default function ReviewAndPublish({
                   {isStepAction && (
                     <Box mt="4">
                       {!showPublishSection && publishFailure}
-                      {!showPublishSection && autoPublishArming}
+                      {!showPublishSection && scheduleSummary}
+                      {!showPublishSection && autoPublishArming && (
+                        <Box mb="4">{autoPublishArming}</Box>
+                      )}
                       <Button
                         variant="soft"
                         onClick={doSubmit}
@@ -3542,14 +3436,16 @@ export default function ReviewAndPublish({
                   {showPublishToCome && (
                     <>
                       {publishFailure}
-                      {autoPublishArming}
-                      {scheduling
-                        ? scheduleButton
-                        : publishPlaceholder && (
-                            <Button disabled className={publishStyles.action}>
-                              Publish
-                            </Button>
-                          )}
+                      {scheduleSummary}
+                      <PublishControls options={autoPublishArming}>
+                        {scheduling
+                          ? scheduleButton
+                          : publishPlaceholder && (
+                              <Button disabled className={publishStyles.action}>
+                                Publish
+                              </Button>
+                            )}
+                      </PublishControls>
                     </>
                   )}
 
@@ -3581,6 +3477,7 @@ export default function ReviewAndPublish({
                             teamRules={requiredTeams.rules}
                             projectRules={requiredProjects.all}
                             phase="gated"
+                            bypassed={adminPublish}
                             footprint={reviewFootprint}
                             unmet={
                               requiredTeams.satisfied ? [] : requiredTeams.unmet
@@ -3613,51 +3510,51 @@ export default function ReviewAndPublish({
                       {/* Arming control sits below the separator so it reads as
                     related to the Publish button. */}
                       {publishFailure}
-                      {autoPublishArming}
-
-                      {/* Merge conflicts are never admin-overridable — hide the
+                      {scheduleSummary}
+                      <PublishControls
+                        options={
+                          <>
+                            {autoPublishArming}
+                            {/* Merge conflicts are never admin-overridable — hide the
                     bypass checkbox entirely while one exists. */}
-                      {canAdminPublish &&
-                        !scheduling &&
-                        mergeResult.success &&
-                        (blockInfo?.overridable || adminPublish) && (
-                          <Box mb="3">
-                            <Checkbox
-                              label={
-                                <span style={{ color: "var(--red-11)" }}>
-                                  Admin: bypass checks and publish now
-                                </span>
-                              }
-                              weight="regular"
-                              value={adminPublish}
-                              setValue={(val) => {
-                                setAdminPublish(!!val);
-                                if (!val) toggleChecklistStep(false);
-                              }}
-                            />
-                          </Box>
-                        )}
+                            {canAdminPublish &&
+                              !scheduling &&
+                              mergeResult.success &&
+                              (blockInfo?.overridable || adminPublish) && (
+                                <Checkbox
+                                  label={
+                                    <span style={{ color: "var(--red-11)" }}>
+                                      Admin: bypass checks and publish now
+                                    </span>
+                                  }
+                                  weight="regular"
+                                  value={adminPublish}
+                                  setValue={(val) => {
+                                    setAdminPublish(!!val);
+                                    if (!val) toggleChecklistStep(false);
+                                  }}
+                                />
+                              )}
 
-                      {state.showChecklistAcknowledgment && (
-                        <Box mb="3">
-                          <Checkbox
-                            label={`Bypass remaining To Do items and ${
-                              onlyScheduledSelected
-                                ? "schedule start"
-                                : "publish"
-                            }`}
-                            weight="regular"
-                            disabled={!canDoPrimary}
-                            value={skipsChecklist}
-                            setValue={(value) => setSkipsChecklist(!!value)}
-                          />
-                        </Box>
-                      )}
-
-                      {scheduling ? (
-                        scheduleButton
-                      ) : (
-                        <>
+                            {state.showChecklistAcknowledgment && (
+                              <Checkbox
+                                label={`Bypass remaining To Do items and ${
+                                  onlyScheduledSelected
+                                    ? "schedule start"
+                                    : "publish"
+                                }`}
+                                weight="regular"
+                                disabled={!canDoPrimary}
+                                value={skipsChecklist}
+                                setValue={(value) => setSkipsChecklist(!!value)}
+                              />
+                            )}
+                          </>
+                        }
+                      >
+                        {scheduling ? (
+                          scheduleButton
+                        ) : (
                           <Button
                             onClick={
                               primaryFooterEnabled ? doSubmit : undefined
@@ -3672,16 +3569,11 @@ export default function ReviewAndPublish({
                               state.ctaLocked ? <PiLockSimple /> : undefined
                             }
                             className={publishStyles.action}
-                            style={{
-                              marginTop: scheduledPending
-                                ? "var(--space-4)"
-                                : undefined,
-                            }}
                           >
                             {primaryFooterLabel}
                           </Button>
-                        </>
-                      )}
+                        )}
+                      </PublishControls>
 
                       {/* ── Uniform status displays for the publish state ──
                     All callouts use the same size, spacing, and chrome so

@@ -1,10 +1,7 @@
 import { ReactNode, useEffect, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
-import { format } from "date-fns";
-import { PiClockFill, PiLock } from "react-icons/pi";
 import { useUser } from "@/services/UserContext";
 import { useAuth } from "@/services/auth";
-import Button from "@/ui/Button";
 import Text from "@/ui/Text";
 import Checkbox from "@/ui/Checkbox";
 import Callout from "@/ui/Callout";
@@ -13,7 +10,7 @@ import ScheduledPublishFailure from "@/components/Reviews/ScheduledPublishFailur
 import DatePicker from "@/components/DatePicker";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
 import SelectField from "@/components/Forms/SelectField";
-import NoticeBanner from "@/components/Reviews/NoticeBanner";
+import ScheduledPublishSummary from "@/components/Reviews/ScheduledPublishSummary";
 import MarkdownLinks from "@/components/Markdown/MarkdownLinks";
 
 type Mode = "approve" | "date";
@@ -40,19 +37,6 @@ export interface ScheduleControlRevision {
   scheduledPublishGaveUpAt?: Date | string | null;
 }
 
-function getLockTargets(
-  revision: ScheduleControlRevision,
-  entityNoun: string,
-): string {
-  const lockEdits = !!revision.scheduledPublishLockEdits;
-  const lockOthers = !!revision.scheduledPublishLockOthers;
-  if (lockOthers && lockEdits) {
-    return `this draft and other drafts of this ${entityNoun}`;
-  }
-  if (lockOthers) return `other drafts of this ${entityNoun}`;
-  return lockEdits ? "this draft" : "";
-}
-
 export default function ScheduledPublishControl({
   revision,
   pending,
@@ -71,6 +55,8 @@ export default function ScheduledPublishControl({
   approvalsCoverChange,
   dateNote,
   onStagedScheduleChange,
+  layout,
+  children,
   mutate,
 }: {
   revision: ScheduleControlRevision;
@@ -128,6 +114,11 @@ export default function ScheduledPublishControl({
       lockOthers: boolean;
     } | null,
   ) => void;
+  // How a saved date reads; see ScheduledPublishSummary.
+  layout: "line" | "framed";
+  // Draws the publish controls, given the auto-publish option to put with them:
+  // none once a date is saved, which stands above them instead.
+  children: (option: ReactNode) => ReactNode;
   mutate: () => void | Promise<void>;
 }) {
   const { apiCall } = useAuth();
@@ -246,8 +237,6 @@ export default function ScheduledPublishControl({
     status !== "draft" ||
     !requiresApproval ||
     (canBypassScheduleApproval && bypass);
-
-  const lockTargets = getLockTargets(revision, entityNoun);
 
   // ── Persistence ──
   const doDisarm = async () => {
@@ -451,80 +440,32 @@ export default function ScheduledPublishControl({
     persistIfReady(date, lockEdits, lockOthers, v, persists);
   };
 
-  // ── Read-only summary: a committed dated schedule (always for admin-armed,
-  // which is cancel-and-re-arm only). Shown to everyone so the schedule is
-  // visible; only managers get Change/Cancel. Uses the shared NoticeBanner so
-  // it reads identically to the feature-flow scheduled-publish card. ──
+  // ── Read-only summary: a saved date (always for admin-armed, which is
+  // cancel-and-re-arm only). ──
   if (isScheduled && (!editing || scheduleArmedByAdmin)) {
     return (
-      <Box mb="3">
-        <NoticeBanner
-          icon={<PiClockFill />}
-          iconColor="violet"
-          title="Scheduled to publish"
-          body={
-            <>
-              {format(new Date(scheduledAtIso), "PPp")}
-              {pending && !lockActive ? " · pending approval" : ""}
-            </>
-          }
-          footer={
-            <>
-              {lockTargets && (
-                <HelperText status="warning" size="sm" icon={<PiLock />} mt="2">
-                  {lockActive ? "Locks " : "Will lock "}
-                  {lockTargets}
-                </HelperText>
-              )}
-              {scheduleArmedByAdmin && (
-                <HelperText status="info" size="sm" mt="2">
-                  Armed by an admin (approval bypassed). Cancel and re-arm to
-                  change it.
-                </HelperText>
-              )}
-              {revision.scheduledPublishLastError && (
-                <HelperText status="error" size="sm" mt="2">
-                  Publish is stuck and keeps retrying:{" "}
-                  {revision.scheduledPublishLastError}
-                </HelperText>
-              )}
-            </>
-          }
-          action={
-            (canCancel ?? canEdit) ? (
-              <Flex gap="2" align="center">
-                {/* Disarming a no-date auto-publish posts to the toggle
-                    endpoint, which requires draft authority; the dated cancel
-                    needs only publish. */}
-                {(isScheduled || (canDraft ?? true)) && (
-                  <Button
-                    variant="ghost"
-                    color="red"
-                    size="sm"
-                    onClick={doDisarm}
-                  >
-                    Cancel schedule
-                  </Button>
-                )}
-                {canArmOnDate && !scheduleArmedByAdmin && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setEditing(true)}
-                  >
-                    Change
-                  </Button>
-                )}
-              </Flex>
-            ) : undefined
+      <>
+        <ScheduledPublishSummary
+          layout={layout}
+          revision={revision}
+          lockActive={lockActive}
+          awaitingApproval={pending && !lockActive}
+          entityNoun={entityNoun}
+          armedByAdmin={scheduleArmedByAdmin}
+          onCancel={(canCancel ?? canEdit) ? doDisarm : undefined}
+          onChange={
+            canArmOnDate && !scheduleArmedByAdmin
+              ? () => setEditing(true)
+              : undefined
           }
         />
         {error && (
-          <Callout status="error" size="sm" mt="2">
+          <Callout status="error" size="sm" mb="3">
             <MarkdownLinks text={error} />
           </Callout>
         )}
-      </Box>
+        {children(null)}
+      </>
     );
   }
 
@@ -533,7 +474,7 @@ export default function ScheduledPublishControl({
   const gaveUpNotice = revision.scheduledPublishGaveUpAt ? (
     <ScheduledPublishFailure
       error={revision.scheduledPublishLastError}
-      mb="2"
+      mb="3"
     />
   ) : null;
 
@@ -542,21 +483,22 @@ export default function ScheduledPublishControl({
   // schedule already rendered its card above. Otherwise only an abandoned
   // schedule's failure notice shows.
   if (!canManageAutoPublish) {
-    if (persistedArmed) {
-      return (
-        <Box mb="5">
-          {gaveUpNotice}
-          <Checkbox
-            label="Automatically publish when approved"
-            weight="regular"
-            disabled
-            value={true}
-            setValue={() => {}}
-          />
-        </Box>
-      );
-    }
-    return gaveUpNotice ? <Box mb="5">{gaveUpNotice}</Box> : null;
+    return (
+      <>
+        {gaveUpNotice}
+        {children(
+          persistedArmed ? (
+            <Checkbox
+              label="Automatically publish when approved"
+              weight="regular"
+              disabled
+              value={true}
+              setValue={() => {}}
+            />
+          ) : null,
+        )}
+      </>
+    );
   }
 
   // Derive the disabled state and explanation from the same predicate.
@@ -567,9 +509,8 @@ export default function ScheduledPublishControl({
     !canDisarmWhenApproved &&
     !canArmWhenApproved;
 
-  return (
-    <Box mb="5">
-      {gaveUpNotice}
+  const option = (
+    <Box>
       <Flex align="center" gap="1">
         <Checkbox
           label="Automatically publish"
@@ -694,5 +635,12 @@ export default function ScheduledPublishControl({
         </Callout>
       )}
     </Box>
+  );
+
+  return (
+    <>
+      {gaveUpNotice}
+      {children(option)}
+    </>
   );
 }

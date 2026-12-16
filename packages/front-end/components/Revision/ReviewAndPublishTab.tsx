@@ -97,6 +97,7 @@ import ReviewHeader from "@/components/Reviews/ReviewHeader";
 import { RevisionDiffContent } from "@/components/Reviews/RevisionDiffContent";
 import RevisionDescription from "@/components/Reviews/RevisionDescription";
 import { mergedNewestFirst } from "@/components/ReviewRequests/utils";
+import PublishControls from "@/components/Reviews/PublishControls";
 import publishStyles from "@/components/Reviews/PublishCard.module.scss";
 import {
   useRevisionBehindLive,
@@ -989,18 +990,22 @@ function ReviewAndPublishRevision<T>({
     : null;
   const approvalGateUnmet =
     requiresApproval && (!requiredTeams.satisfied || hasUncoveredApproval);
+  // As a to-do list, what the bypass skips stays listed.
+  const reviewBypassed =
+    !!reviewTodo && adminPublish && revision.status !== "approved";
   // An approved revision warrants the band only while a gate is unmet —
   // otherwise "Publishing is blocked" would contradict an enabled CTA.
   const showApprovalBand =
     requiresApproval &&
-    state.submitAction !== "publish" &&
+    (state.submitAction !== "publish" || reviewBypassed) &&
     isActiveDraft &&
     (revision.status !== "approved" || approvalGateUnmet);
 
   // The publish section's own post-approval gate (see below).
   const publishGated =
     requiresApproval &&
-    !adminPublish &&
+    (!adminPublish || !!reviewTodo) &&
+    !showApprovalBand &&
     state.submitAction === "publish" &&
     (!requiredTeams.satisfied || hasUncoveredApproval);
   // As a to-do list, an approval that clears every gate is a done row.
@@ -1114,6 +1119,86 @@ function ReviewAndPublishRevision<T>({
       setSubTab={setSubTab}
       onCompareRevisions={onCompareRevisions}
     />
+  );
+
+  // The options beside Publish, joined by auto-publish where it's offered.
+  const publishControls = (autoPublishOption: ReactNode) => (
+    <PublishControls
+      options={
+        <>
+          {autoPublishOption}
+          {adminBypassAvailable && !publishBlockedReason && (
+            <Checkbox
+              label={
+                <span style={{ color: "var(--red-11)" }}>
+                  Admin: bypass approval and publish now
+                </span>
+              }
+              weight="regular"
+              value={adminPublish}
+              setValue={(val) => setAdminPublish(!!val)}
+            />
+          )}
+
+          {canSkipSchemaValidation &&
+            schemaBlocked &&
+            !publishBlockedReason && (
+              <Checkbox
+                label={
+                  <span style={{ color: "var(--red-11)" }}>
+                    Admin: bypass schema validation and publish now
+                  </span>
+                }
+                weight="regular"
+                value={skipSchemaValidation}
+                setValue={(val) => setSkipSchemaValidation(!!val)}
+              />
+            )}
+        </>
+      }
+    >
+      {/* As a to-do list, the list ends in Publish even before
+                  anything allows it. */}
+      {reviewTodo &&
+        publishPlaceholder &&
+        !publishBlockedReason &&
+        state.submitAction !== "publish" &&
+        !showRequestReview &&
+        !adminBypassAvailable && (
+          <Button disabled className={publishStyles.action}>
+            Publish
+          </Button>
+        )}
+
+      {!publishBlockedReason &&
+        (state.submitAction === "publish" || adminBypassAvailable) && (
+          <Button
+            onClick={
+              state.submitAction === "publish" &&
+              state.ctaEnabled &&
+              canPublishOrEdit
+                ? doSubmit
+                : undefined
+            }
+            loading={submitting && state.submitAction === "publish"}
+            disabled={
+              state.submitAction !== "publish" ||
+              !state.ctaEnabled ||
+              !canPublishOrEdit
+            }
+            icon={state.ctaLocked ? <PiLockSimple /> : undefined}
+            className={publishStyles.action}
+          >
+            {/* Until the bypass is checked this is the publish to
+                        come, not a second Submit for review. */}
+            {scheduledPending
+              ? "Publish immediately"
+              : state.submitAction === "publish"
+                ? state.ctaLabel
+                : "Publish"}
+          </Button>
+        )}
+    </PublishControls>
   );
 
   const leftColumn = (
@@ -1525,6 +1610,7 @@ function ReviewAndPublishRevision<T>({
           <Box mt={reviewTodo ? "0" : "4"}>
             <ApprovalStatusBand
               todo={reviewTodo}
+              bypassed={adminPublish}
               teamRules={requiredTeams.rules}
               phase={
                 revision.status === "approved"
@@ -1668,6 +1754,7 @@ function ReviewAndPublishRevision<T>({
                   <Box mb={reviewTodo ? undefined : "4"}>
                     <ApprovalStatusBand
                       todo={reviewTodo}
+                      bypassed={adminPublish}
                       teamRules={requiredTeams.rules}
                       phase="gated"
                       footprint={reviewFootprint}
@@ -1701,129 +1788,59 @@ function ReviewAndPublishRevision<T>({
                 Hidden when publishing is blocked (e.g. a locked config) — a
                 schedule would just fail to fire. */}
                 {isActiveDraft &&
-                  // Anything ARMED keeps the control reachable so it can be called off,
-                  // not just a dated schedule: "publish when approved" carries no date, so
-                  // `isScheduledPublishPending` is false for it and blocking publish would
-                  // otherwise strand it with no way to disarm.
-                  (!publishBlockedReason ||
-                    isScheduledPublishPending(revision) ||
-                    !!revision.autoPublishOnApproval) && (
-                    <ScheduledPublishControl
-                      revision={revision}
-                      pending={isScheduledPublishPending(revision)}
-                      lockActive={isScheduledPublishLockActive(revision)}
-                      schedulePublishPath={`/revision/${revision.id}/schedule-publish`}
-                      toggleAutoPublishPath={`/revision/${revision.id}/toggle-auto-publish`}
-                      entityNoun={entityNoun}
-                      // Arming a schedule commits a future publish, and the
-                      // endpoint requires the publish atom itself — the
-                      // narrow-atom landing fallbacks in canPublishOrEdit do not
-                      // arm schedules.
-                      canEdit={canPublishEntity ?? canEditEntity}
-                      // A blocked publish (a locked Config) refuses NEW schedules
-                      // but still allows cancelling one already armed.
-                      canArm={!publishBlockedReason}
-                      // The cancel endpoint judges on coarse live-entity publish
-                      // authority, so a change-aware `canEdit` failing for THIS
-                      // revision must not hide the one action still permitted.
-                      canCancel={
-                        canPublishEntityCoarse ??
-                        canPublishEntity ??
-                        canEditEntity
-                      }
-                      canDraft={canDraftOrEdit}
-                      // In the review every arm saves at once, so publish
-                      // authority is enough.
-                      canArmDraft={actionsOnly ? true : undefined}
-                      onStagedScheduleChange={
-                        actionsOnly
-                          ? undefined
-                          : (staged) => {
-                              stagedSchedule.current = staged;
-                            }
-                      }
-                      canBypassApproval={canBypassApproval}
-                      requiresApproval={requiresApproval}
-                      autopublishOnApproval={autopublishOnApproval}
-                      approvalsCoverChange={approvalsCoverFootprint}
-                      mutate={mutate}
-                    />
-                  )}
-
-                {adminBypassAvailable && !publishBlockedReason && (
-                  <Box mb="3">
-                    <Checkbox
-                      label={
-                        <span style={{ color: "var(--red-11)" }}>
-                          Admin: bypass approval and publish now
-                        </span>
-                      }
-                      weight="regular"
-                      value={adminPublish}
-                      setValue={(val) => setAdminPublish(!!val)}
-                    />
-                  </Box>
+                // Anything ARMED keeps the control reachable so it can be called off,
+                // not just a dated schedule: "publish when approved" carries no date, so
+                // `isScheduledPublishPending` is false for it and blocking publish would
+                // otherwise strand it with no way to disarm.
+                (!publishBlockedReason ||
+                  isScheduledPublishPending(revision) ||
+                  !!revision.autoPublishOnApproval) ? (
+                  <ScheduledPublishControl
+                    revision={revision}
+                    pending={isScheduledPublishPending(revision)}
+                    lockActive={isScheduledPublishLockActive(revision)}
+                    schedulePublishPath={`/revision/${revision.id}/schedule-publish`}
+                    toggleAutoPublishPath={`/revision/${revision.id}/toggle-auto-publish`}
+                    entityNoun={entityNoun}
+                    // Arming a schedule commits a future publish, and the
+                    // endpoint requires the publish atom itself — the
+                    // narrow-atom landing fallbacks in canPublishOrEdit do not
+                    // arm schedules.
+                    canEdit={canPublishEntity ?? canEditEntity}
+                    // A blocked publish (a locked Config) refuses NEW schedules
+                    // but still allows cancelling one already armed.
+                    canArm={!publishBlockedReason}
+                    // The cancel endpoint judges on coarse live-entity publish
+                    // authority, so a change-aware `canEdit` failing for THIS
+                    // revision must not hide the one action still permitted.
+                    canCancel={
+                      canPublishEntityCoarse ??
+                      canPublishEntity ??
+                      canEditEntity
+                    }
+                    canDraft={canDraftOrEdit}
+                    // In the review every arm saves at once, so publish
+                    // authority is enough.
+                    canArmDraft={actionsOnly ? true : undefined}
+                    onStagedScheduleChange={
+                      actionsOnly
+                        ? undefined
+                        : (staged) => {
+                            stagedSchedule.current = staged;
+                          }
+                    }
+                    canBypassApproval={canBypassApproval}
+                    requiresApproval={requiresApproval}
+                    autopublishOnApproval={autopublishOnApproval}
+                    approvalsCoverChange={approvalsCoverFootprint}
+                    layout={reviewTodo ? "line" : "framed"}
+                    mutate={mutate}
+                  >
+                    {publishControls}
+                  </ScheduledPublishControl>
+                ) : (
+                  publishControls(null)
                 )}
-
-                {canSkipSchemaValidation &&
-                  schemaBlocked &&
-                  !publishBlockedReason && (
-                    <Box mb="3">
-                      <Checkbox
-                        label={
-                          <span style={{ color: "var(--red-11)" }}>
-                            Admin: bypass schema validation and publish now
-                          </span>
-                        }
-                        weight="regular"
-                        value={skipSchemaValidation}
-                        setValue={(val) => setSkipSchemaValidation(!!val)}
-                      />
-                    </Box>
-                  )}
-
-                {/* As a to-do list, the list ends in Publish even before
-                  anything allows it. */}
-                {reviewTodo &&
-                  publishPlaceholder &&
-                  !publishBlockedReason &&
-                  state.submitAction !== "publish" &&
-                  !showRequestReview &&
-                  !adminBypassAvailable && (
-                    <Button disabled className={publishStyles.action}>
-                      Publish
-                    </Button>
-                  )}
-
-                {!publishBlockedReason &&
-                  (state.submitAction === "publish" ||
-                    adminBypassAvailable) && (
-                    <Button
-                      onClick={
-                        state.submitAction === "publish" &&
-                        state.ctaEnabled &&
-                        canPublishOrEdit
-                          ? doSubmit
-                          : undefined
-                      }
-                      loading={submitting && state.submitAction === "publish"}
-                      disabled={
-                        state.submitAction !== "publish" ||
-                        !state.ctaEnabled ||
-                        !canPublishOrEdit
-                      }
-                      icon={state.ctaLocked ? <PiLockSimple /> : undefined}
-                      className={publishStyles.action}
-                    >
-                      {/* Until the bypass is checked this is the publish to
-                        come, not a second Submit for review. */}
-                      {scheduledPending
-                        ? "Publish immediately"
-                        : state.submitAction === "publish"
-                          ? state.ctaLabel
-                          : "Publish"}
-                    </Button>
-                  )}
 
                 <Flex
                   direction="column"
