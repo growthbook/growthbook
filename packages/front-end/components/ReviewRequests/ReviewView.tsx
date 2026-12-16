@@ -803,23 +803,22 @@ function ReviewContent({
               </div>
               {(view.author || dates.length > 0) && (
                 <Flex align="center" gap="2" wrap="wrap" mt="2" mb="3">
-                  {view.author && (
-                    <>
-                      <PersonAvatar name={view.author.name} />
-                      <Text size="sm" weight="medium" color="text-high">
-                        {view.author.name}
-                      </Text>
-                    </>
-                  )}
+                  {view.author && <PersonAvatar name={view.author.name} />}
                   <Text size="sm" color="text-low">
+                    {view.author && (
+                      <Text weight="medium" color="text-high" size="sm">
+                        {view.author.name}{" "}
+                      </Text>
+                    )}
                     {dates.map((d, i) => (
                       <Fragment key={d.label}>
-                        {i > 0 ? " · " : view.author ? "· " : null}
+                        {i > 0 && " ("}
                         <Tooltip content={date(d.at)}>
                           <span>
                             {d.label} {formatShortAgo(new Date(d.at))}
                           </span>
                         </Tooltip>
+                        {i > 0 && ")"}
                       </Fragment>
                     ))}
                   </Text>
