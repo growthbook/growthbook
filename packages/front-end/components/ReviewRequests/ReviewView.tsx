@@ -144,7 +144,7 @@ function RevisionDescription({
 }: {
   view: ReviewRequestView;
   endpoints: ReviewEndpoints;
-  refresh: () => Promise<void>;
+  refresh: () => Promise<unknown>;
   comment: ReactNode;
 }) {
   const { apiCall } = useAuth();
@@ -344,7 +344,12 @@ export default function ReviewView({
   const refreshNotifications = useRefreshNotifications();
   const { onChange } = host;
   const refresh = async () => {
-    await Promise.all([mutate(), refreshNotifications(), onChange?.()]);
+    const [latest] = await Promise.all([
+      mutate(),
+      refreshNotifications(),
+      onChange?.(),
+    ]);
+    return latest?.review ?? null;
   };
   if (error) {
     return (
@@ -381,7 +386,7 @@ function ReviewContent({
   engine: ReviewEngine;
   refKey: string;
   endpoints: ReviewEndpoints;
-  refresh: () => Promise<void>;
+  refresh: () => Promise<ReviewRequestView | null>;
 } & HostProps) {
   const router = useRouter();
   const { apiCall } = useAuth();
@@ -391,7 +396,6 @@ function ReviewContent({
   const [editingTitle, setEditingTitle] = useState<string | null>(null);
   const [inviting, setInviting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [publishOpen, setPublishOpen] = useState(false);
   // The Summary's rebase, offered again beside the out-of-date notice.
   const [rebase, offerRebase] = useRebaseActionHost();
   const anchorParam =
@@ -606,11 +610,29 @@ function ReviewContent({
       autoPublishScheduled={!!view.schedule.scheduledPublishAt}
       publishBlocked={view.divergence || !!publishBlockedReason}
       canReviewerPublish={p.canPublish}
-      publishIsNextStep
+      autoPublish={{
+        base: endpoints.base,
+        entityNoun: noun,
+        whenApproved: autopublishOnApproval,
+      }}
       onSuccess={async (result) => {
-        await refresh();
-        if (result?.publish && !view.schedule.autoPublishOnApproval)
-          setPublishOpen(true);
+        const latest = await refresh();
+        // Either way the approval stands, so say what didn't follow it.
+        if (result?.autoPublishError) {
+          setActionError(
+            `Your approval is in, but this draft isn't set to publish. ${result.autoPublishError}`,
+          );
+        } else if (
+          result?.publish &&
+          latest?.status === "approved" &&
+          (!latest.publish.requiresReview || latest.publish.satisfied)
+        ) {
+          setActionError(
+            "Your approval is in, but the draft didn't publish on its own. Publish it directly instead.",
+          );
+        } else {
+          setActionError(null);
+        }
       }}
       decisionOnOpen={opts?.decisionOnOpen}
       side={opts?.side}
@@ -625,11 +647,6 @@ function ReviewContent({
   const publishable = active && p.canPublish;
   const reviewMet = !view.publish.requiresReview || view.publish.satisfied;
   const canRequestNow = canRequestReviewNow(view);
-  const publishOffered =
-    !inviting &&
-    !canRequestNow &&
-    publishable &&
-    (reviewMet || p.canBypassApproval);
   const quickAction = ({ publishPopover }: RibbonTools) => {
     // Requests review at once, then asks people while the picker is open;
     // it stays put as the status changes under it.
@@ -680,7 +697,7 @@ function ReviewContent({
           }
         />
       );
-    if (!publishOffered) return null;
+    if (!publishable || !(reviewMet || p.canBypassApproval)) return null;
     return publishPopover(
       <Button
         variant={reviewMet ? "solid" : "outline"}
@@ -776,9 +793,6 @@ function ReviewContent({
           }
           ribbonActions={ribbonActions}
           reviewPopover={reviewPopover}
-          publishOffered={publishOffered}
-          publishOpen={publishOpen}
-          setPublishOpen={setPublishOpen}
           canReview={canReview}
           publishBlockedReason={publishBlockedReason}
           linkedComment={linkedComment}

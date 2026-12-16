@@ -109,8 +109,6 @@ import ModalPaged from "@/ui/Modal/Patterns/ModalPaged";
 import DiscardDraftModal from "@/components/Reviews/DiscardDraftModal";
 import Button from "@/ui/Button";
 import Text from "@/ui/Text";
-import DatePicker from "@/components/DatePicker";
-import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
 import NoReviewNote, {
   NoReviewStatus,
 } from "@/components/Reviews/NoReviewNote";
@@ -125,7 +123,6 @@ import MarkdownLinks from "@/components/Markdown/MarkdownLinks";
 import ErrorDisplay from "@/ui/ErrorDisplay";
 import { getErrorDetails } from "@/services/apiCallError";
 import Checkbox from "@/ui/Checkbox";
-import SelectField from "@/components/Forms/SelectField";
 import { useHoldouts } from "@/hooks/useHoldouts";
 import {
   ChecklistReadyStatus,
@@ -154,12 +151,15 @@ type ReviewSubTab = "overview" | "changes";
 import { useApprovalCoverage } from "@/components/Reviews/useApprovalCoverage";
 import DivergenceNotice from "@/components/Reviews/DivergenceNotice";
 import ScheduledPublishSummary from "@/components/Reviews/ScheduledPublishSummary";
-import PublishControls from "@/components/Reviews/PublishControls";
+import PublishControls, {
+  PublishOption,
+} from "@/components/Reviews/PublishControls";
 import HelperText from "@/ui/HelperText";
 import ScheduledPublishFailure from "@/components/Reviews/ScheduledPublishFailure";
 import Link from "@/ui/Link";
 import PermissionBlocker from "@/ui/PermissionBlocker";
 import Metadata from "@/ui/Metadata";
+import AutoPublishFields from "@/components/Reviews/AutoPublishFields";
 import ReviewCommentPopover from "@/components/Reviews/ReviewCommentPopover";
 import { useRefreshNotifications } from "@/components/Notifications/useRefreshNotifications";
 import ApprovalStatusBand, {
@@ -1049,7 +1049,6 @@ export default function ReviewAndPublish({
         (a) => a.mode === "start" && a.experimentId === e.id,
       ),
   );
-  const hasScheduledRevisions = hasCommercialFeature("scheduled-revisions");
   // On the full page, arming a draft rides request-review, so it needs draft
   // authority too.
   const canArmSchedule =
@@ -1118,7 +1117,7 @@ export default function ReviewAndPublish({
         revision={revision}
         lockActive={isScheduledPublishLockActive(revision)}
         awaitingApproval={!isScheduledPublishLockActive(revision)}
-        entityNoun="feature"
+        entityNoun="Feature Flag"
         armedByAdmin={scheduleArmedByAdmin}
         onCancel={
           showManagerScheduleReadonly || canCancelAdminSchedule
@@ -3183,163 +3182,73 @@ export default function ReviewAndPublish({
                  rendered just above the primary CTA so it reads as related. */
               }
               const autoPublishArming = showAutoPublishEditable ? (
-                <Box>
-                  <Flex align="center" gapX="1" wrap="wrap" pl="5">
-                    <Checkbox
-                      // Out in the padding, so a wrapped dropdown starts under the label.
-                      ml="-5"
-                      label="Automatically publish"
-                      weight="regular"
-                      disabled={savingSchedule}
-                      value={autoPublishArmed}
-                      setValue={(val) => doSetAutoPublishArmed(!!val)}
-                    />
-                    {offerWhenApproved && canArmOnDate ? (
-                      <SelectField
-                        // Out of any popover, whose transform would offset a fixed menu.
-                        portalMenu
-                        containerClassName="select-dropdown-underline mb-0"
-                        value={effectivePublishMode}
-                        disabled={savingSchedule}
-                        isSearchable={false}
-                        sort={false}
-                        containerStyles={{
-                          control: (s) => ({ ...s, fontSize: 14 }),
-                          singleValue: (s) => ({ ...s, fontSize: 14 }),
-                          menu: (s) => ({ ...s, whiteSpace: "nowrap" }),
-                        }}
-                        options={[
-                          {
-                            label: "when approved",
-                            value: "approve",
-                          },
-                          {
-                            label: "on a specific date",
-                            value: "date",
-                          },
-                        ]}
-                        onChange={(v) =>
-                          doSetPublishMode(v as "approve" | "date")
-                        }
-                      />
-                    ) : (
-                      // One mode is open: the persisted "when approved" arm,
-                      // or a date ("when approved" would just publish now).
-                      <Text size="md">
-                        {effectivePublishMode === "approve"
-                          ? "when approved"
-                          : "on a specific date"}
-                      </Text>
-                    )}
-                  </Flex>
-                  {armedLaunchWarning}
-                  {armedChecklistWarning}
-                  {scheduleError && effectivePublishMode === "approve" && (
-                    <Callout status="error" mt="2">
-                      <MarkdownLinks text={scheduleError} />
-                    </Callout>
-                  )}
-                  {autoPublishArmed && effectivePublishMode === "date" && (
-                    <Box mt="2" ml="4" className={publishStyles.dateForm}>
-                      {hasScheduledRevisions ? (
-                        <>
-                          <DatePicker
-                            date={scheduleDate || undefined}
-                            setDate={(d) =>
-                              setScheduleDate(d ? d.toISOString() : "")
-                            }
-                            precision="datetime"
-                            timeZone="local"
-                            disableBefore={new Date().toISOString()}
-                          />
-                          {revision?.scheduledPublishAt &&
-                            scheduledPending &&
-                            scheduleDate ===
-                              new Date(
-                                revision.scheduledPublishAt,
-                              ).toISOString() && (
-                              <HelperText status="success" size="sm" mt="2">
-                                {isScheduledPublishLockActive(revision)
-                                  ? "Scheduled to publish at this time"
-                                  : "Scheduled to publish at this time once approved"}
-                              </HelperText>
-                            )}
-                          <Flex
-                            align="center"
-                            gapX="1"
-                            wrap="wrap"
-                            pl="5"
-                            mt="2"
-                          >
-                            <Checkbox
-                              // Out in the padding, so a wrapped dropdown starts under the label.
-                              ml="-5"
-                              label="Lock edits to"
-                              weight="regular"
-                              value={scheduleLockEnabled}
-                              setValue={(v) => setScheduleLockEnabled(!!v)}
-                            />
-                            <SelectField
-                              // Out of any popover, whose transform would offset a fixed menu.
-                              portalMenu
-                              containerClassName="select-dropdown-underline mb-0"
-                              value={scheduleLockScope}
-                              disabled={savingSchedule}
-                              isSearchable={false}
-                              sort={false}
-                              containerStyles={{
-                                control: (s) => ({ ...s, fontSize: 14 }),
-                                singleValue: (s) => ({ ...s, fontSize: 14 }),
-                                menu: (s) => ({ ...s, whiteSpace: "nowrap" }),
-                              }}
-                              options={[
-                                { label: "this feature", value: "feature" },
-                                { label: "this draft", value: "draft" },
-                              ]}
-                              onChange={(v) =>
-                                setScheduleLockScope(v as "draft" | "feature")
-                              }
-                            />
-                          </Flex>
-                          {canBypassScheduleApproval && (
-                            <Box mt="2">
-                              <Checkbox
-                                label={
-                                  <span style={{ color: "var(--red-11)" }}>
-                                    Admin: allow scheduled publish to bypass
-                                    checks
-                                  </span>
-                                }
-                                weight="regular"
-                                value={scheduleBypassApproval}
-                                setValue={(v) => setScheduleBypassApproval(!!v)}
-                              />
-                              {dateWaitsOnReview && !scheduleBypassApproval && (
-                                <HelperText status="info" size="sm" mt="2">
-                                  Submit this draft for review to schedule it
-                                  without bypassing checks
-                                </HelperText>
-                              )}
-                            </Box>
-                          )}
-                        </>
-                      ) : (
-                        <PremiumTooltip commercialFeature="scheduled-revisions">
-                          <Text size="sm" as="div">
-                            Upgrade to publish on a specific date.
-                          </Text>
-                        </PremiumTooltip>
-                      )}
-                      {scheduleError && (
+                <AutoPublishFields
+                  armed={autoPublishArmed}
+                  setArmed={doSetAutoPublishArmed}
+                  saving={savingSchedule}
+                  mode={effectivePublishMode}
+                  setMode={doSetPublishMode}
+                  // One mode open: the persisted "when approved" arm, or a date
+                  // ("when approved" would just publish now).
+                  canChooseMode={offerWhenApproved && canArmOnDate}
+                  notes={
+                    <>
+                      {armedLaunchWarning}
+                      {armedChecklistWarning}
+                      {scheduleError && effectivePublishMode === "approve" && (
                         <Callout status="error" mt="2">
                           <MarkdownLinks text={scheduleError} />
                         </Callout>
                       )}
-                      {/* Unchecking "Automatically publish" cancels the schedule;
-                      the read-only card below carries Cancel + Change. */}
-                    </Box>
-                  )}
-                </Box>
+                    </>
+                  }
+                  date={scheduleDate}
+                  setDate={setScheduleDate}
+                  dateStatus={
+                    revision?.scheduledPublishAt &&
+                    scheduledPending &&
+                    scheduleDate ===
+                      new Date(revision.scheduledPublishAt).toISOString()
+                      ? isScheduledPublishLockActive(revision)
+                        ? "Scheduled to publish at this time"
+                        : "Scheduled to publish at this time once approved"
+                      : null
+                  }
+                  lockEnabled={scheduleLockEnabled}
+                  setLockEnabled={setScheduleLockEnabled}
+                  lockScope={scheduleLockScope}
+                  setLockScope={setScheduleLockScope}
+                  entityNoun="Feature Flag"
+                  dateOptions={
+                    canBypassScheduleApproval && (
+                      <Box mt="2">
+                        <Checkbox
+                          label={
+                            <span style={{ color: "var(--red-11)" }}>
+                              Admin: allow scheduled publish to bypass checks
+                            </span>
+                          }
+                          weight="regular"
+                          value={scheduleBypassApproval}
+                          setValue={(v) => setScheduleBypassApproval(!!v)}
+                        />
+                        {dateWaitsOnReview && !scheduleBypassApproval && (
+                          <HelperText status="info" size="sm" mt="2">
+                            Submit this draft for review to schedule it without
+                            bypassing checks
+                          </HelperText>
+                        )}
+                      </Box>
+                    )
+                  }
+                  dateError={
+                    scheduleError && (
+                      <Callout status="error" mt="2">
+                        <MarkdownLinks text={scheduleError} />
+                      </Callout>
+                    )
+                  }
+                />
               ) : showPublishToCome &&
                 showAutoPublishReadonly &&
                 !scheduledPending ? (
@@ -3518,22 +3427,23 @@ export default function ReviewAndPublish({
                             {/* Merge conflicts are never admin-overridable — hide the
                     bypass checkbox entirely while one exists. */}
                             {canAdminPublish &&
-                              !scheduling &&
                               mergeResult.success &&
                               (blockInfo?.overridable || adminPublish) && (
-                                <Checkbox
-                                  label={
-                                    <span style={{ color: "var(--red-11)" }}>
-                                      Admin: bypass checks and publish now
-                                    </span>
-                                  }
-                                  weight="regular"
-                                  value={adminPublish}
-                                  setValue={(val) => {
-                                    setAdminPublish(!!val);
-                                    if (!val) toggleChecklistStep(false);
-                                  }}
-                                />
+                                <PublishOption open={!scheduling}>
+                                  <Checkbox
+                                    label={
+                                      <span style={{ color: "var(--red-11)" }}>
+                                        Admin: bypass checks and publish now
+                                      </span>
+                                    }
+                                    weight="regular"
+                                    value={adminPublish}
+                                    setValue={(val) => {
+                                      setAdminPublish(!!val);
+                                      if (!val) toggleChecklistStep(false);
+                                    }}
+                                  />
+                                </PublishOption>
                               )}
 
                             {state.showChecklistAcknowledgment && (

@@ -1,20 +1,16 @@
 import { ReactNode, useEffect, useState } from "react";
-import { Box, Flex } from "@radix-ui/themes";
-import { useUser } from "@/services/UserContext";
+import { Box } from "@radix-ui/themes";
 import { useAuth } from "@/services/auth";
-import Text from "@/ui/Text";
 import Checkbox from "@/ui/Checkbox";
 import Callout from "@/ui/Callout";
 import HelperText from "@/ui/HelperText";
 import ScheduledPublishFailure from "@/components/Reviews/ScheduledPublishFailure";
-import DatePicker from "@/components/DatePicker";
-import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
-import SelectField from "@/components/Forms/SelectField";
+import AutoPublishFields, {
+  type AutoPublishLockScope,
+  type AutoPublishMode,
+} from "@/components/Reviews/AutoPublishFields";
 import ScheduledPublishSummary from "@/components/Reviews/ScheduledPublishSummary";
-import publishStyles from "@/components/Reviews/PublishCard.module.scss";
 import MarkdownLinks from "@/components/Markdown/MarkdownLinks";
-
-type Mode = "approve" | "date";
 
 function toIso(d: Date | string | null | undefined): string {
   if (!d) return "";
@@ -123,8 +119,6 @@ export default function ScheduledPublishControl({
   mutate: () => void | Promise<void>;
 }) {
   const { apiCall } = useAuth();
-  const { hasCommercialFeature } = useUser();
-  const hasScheduledRevisions = hasCommercialFeature("scheduled-revisions");
 
   const status = revision.status;
   const persistedArmed = !!revision.autoPublishOnApproval;
@@ -161,7 +155,7 @@ export default function ScheduledPublishControl({
 
   const [armed, setArmed] = useState(persistedArmed);
   // Null until chosen or armed: then the default follows whether review is needed.
-  const [mode, setMode] = useState<Mode | null>(
+  const [mode, setMode] = useState<AutoPublishMode | null>(
     scheduledAtIso ? "date" : persistedArmed ? "approve" : null,
   );
   const [editing, setEditing] = useState(false);
@@ -172,7 +166,7 @@ export default function ScheduledPublishControl({
     !!revision.scheduledPublishLockEdits ||
       !!revision.scheduledPublishLockOthers,
   );
-  const [lockScope, setLockScope] = useState<"draft" | "feature">(
+  const [lockScope, setLockScope] = useState<AutoPublishLockScope>(
     revision.scheduledPublishLockOthers ? "feature" : "draft",
   );
   const lockEdits = lockEnabled;
@@ -224,7 +218,7 @@ export default function ScheduledPublishControl({
   }, [schedulePublishPath]);
 
   // Each mode collapses to the other whenever it's unavailable.
-  const effectiveMode: Mode = canArmWhenApproved
+  const effectiveMode: AutoPublishMode = canArmWhenApproved
     ? canArmOnDate || isScheduled
       ? (mode ?? (requiresApproval ? "approve" : "date"))
       : "approve"
@@ -380,7 +374,7 @@ export default function ScheduledPublishControl({
     );
   };
 
-  const onModeChange = (m: Mode) => {
+  const onModeChange = (m: AutoPublishMode) => {
     setMode(m);
     if (!armed) return;
     if (m === "approve") {
@@ -419,7 +413,7 @@ export default function ScheduledPublishControl({
     persistIfReady(date, value, value && lockScope === "feature", bypass);
   };
 
-  const onLockScopeChange = (scope: "draft" | "feature") => {
+  const onLockScopeChange = (scope: AutoPublishLockScope) => {
     setLockScope(scope);
     // Mirror the publish-mode selector: changing scope while the lock is off
     // only records the preference; it doesn't enable the lock.
@@ -512,129 +506,60 @@ export default function ScheduledPublishControl({
 
   const option = (
     <Box>
-      <Flex align="center" gapX="1" wrap="wrap" pl="5">
-        <Checkbox
-          // Out in the padding, so a wrapped dropdown starts under the label.
-          ml="-5"
-          label="Automatically publish"
-          weight="regular"
-          // Persisted no-date arms require draft authority to disarm.
-          disabled={saving || lockedNoDateArm}
-          disabledMessage={
-            lockedNoDateArm
-              ? "You need permission to edit drafts to turn off publish-on-approval."
-              : undefined
-          }
-          value={armed}
-          setValue={(val) => onToggleArmed(!!val)}
-        />
-        {canArmWhenApproved && canArmOnDate ? (
-          <SelectField
-            // Out of any popover, whose transform would offset a fixed menu.
-            portalMenu
-            containerClassName="select-dropdown-underline mb-0"
-            value={effectiveMode}
-            disabled={saving}
-            isSearchable={false}
-            sort={false}
-            containerStyles={{
-              control: (s) => ({ ...s, fontSize: 14 }),
-              singleValue: (s) => ({ ...s, fontSize: 14 }),
-              menu: (s) => ({ ...s, whiteSpace: "nowrap" }),
-            }}
-            options={[
-              { label: "when approved", value: "approve" },
-              { label: "on a specific date", value: "date" },
-            ]}
-            onChange={(v) => onModeChange(v as Mode)}
-          />
-        ) : (
-          // Only one mode is open, so show it as text.
-          <Text size="md">
-            {effectiveMode === "approve"
-              ? "when approved"
-              : "on a specific date"}
-          </Text>
-        )}
-      </Flex>
-      {armed && effectiveMode === "date" && (
-        <Box mt="2" ml="4" className={publishStyles.dateForm}>
-          {hasScheduledRevisions ? (
-            <>
-              <DatePicker
-                date={date || undefined}
-                setDate={(d) => onDateChange(d ? d.toISOString() : "")}
-                precision="datetime"
-                timeZone="local"
-                disableBefore={new Date().toISOString()}
-              />
-              {isScheduled && date === scheduledAtIso && (
-                <HelperText status="success" size="sm" mt="2">
-                  {lockActive
-                    ? "Scheduled to publish at this time"
-                    : "Scheduled to publish at this time once approved"}
-                </HelperText>
-              )}
-              <Flex align="center" gapX="1" wrap="wrap" pl="5" mt="2">
+      <AutoPublishFields
+        armed={armed}
+        setArmed={onToggleArmed}
+        // Persisted no-date arms require draft authority to disarm.
+        disabled={lockedNoDateArm}
+        disabledMessage={
+          lockedNoDateArm
+            ? "You need permission to edit drafts to turn off publish-on-approval."
+            : undefined
+        }
+        saving={saving}
+        mode={effectiveMode}
+        setMode={onModeChange}
+        canChooseMode={canArmWhenApproved && canArmOnDate}
+        date={date}
+        setDate={onDateChange}
+        dateStatus={
+          isScheduled && date === scheduledAtIso
+            ? lockActive
+              ? "Scheduled to publish at this time"
+              : "Scheduled to publish at this time once approved"
+            : null
+        }
+        lockEnabled={lockEnabled}
+        setLockEnabled={onLockToggle}
+        lockScope={lockScope}
+        setLockScope={onLockScopeChange}
+        entityNoun={entityNoun}
+        dateOptions={
+          <>
+            {canBypassScheduleApproval && (
+              <Box mt="2">
                 <Checkbox
-                  // Out in the padding, so a wrapped dropdown starts under the label.
-                  ml="-5"
-                  label="Lock edits to"
+                  label={
+                    <span style={{ color: "var(--red-11)" }}>
+                      Admin: allow scheduled publish to bypass checks
+                    </span>
+                  }
                   weight="regular"
-                  value={lockEnabled}
-                  setValue={(v) => onLockToggle(!!v)}
+                  value={bypass}
+                  setValue={(v) => onBypassToggle(!!v)}
                 />
-                <SelectField
-                  // Out of any popover, whose transform would offset a fixed menu.
-                  portalMenu
-                  containerClassName="select-dropdown-underline mb-0"
-                  value={lockScope}
-                  disabled={saving}
-                  isSearchable={false}
-                  sort={false}
-                  containerStyles={{
-                    control: (s) => ({ ...s, fontSize: 14 }),
-                    singleValue: (s) => ({ ...s, fontSize: 14 }),
-                    menu: (s) => ({ ...s, whiteSpace: "nowrap" }),
-                  }}
-                  options={[
-                    { label: `this ${entityNoun}`, value: "feature" },
-                    { label: "this draft", value: "draft" },
-                  ]}
-                  onChange={(v) => onLockScopeChange(v as "draft" | "feature")}
-                />
-              </Flex>
-              {canBypassScheduleApproval && (
-                <Box mt="2">
-                  <Checkbox
-                    label={
-                      <span style={{ color: "var(--red-11)" }}>
-                        Admin: allow scheduled publish to bypass checks
-                      </span>
-                    }
-                    weight="regular"
-                    value={bypass}
-                    setValue={(v) => onBypassToggle(!!v)}
-                  />
-                  {dateWaitsOnReview && !bypass && (
-                    <HelperText status="info" size="sm" mt="2">
-                      Submit this draft for review to schedule it without
-                      bypassing checks
-                    </HelperText>
-                  )}
-                </Box>
-              )}
-              {dateNote}
-            </>
-          ) : (
-            <PremiumTooltip commercialFeature="scheduled-revisions">
-              <Text size="sm" as="div">
-                Upgrade to publish on a specific date.
-              </Text>
-            </PremiumTooltip>
-          )}
-        </Box>
-      )}
+                {dateWaitsOnReview && !bypass && (
+                  <HelperText status="info" size="sm" mt="2">
+                    Submit this draft for review to schedule it without
+                    bypassing checks
+                  </HelperText>
+                )}
+              </Box>
+            )}
+            {dateNote}
+          </>
+        }
+      />
       {error && (
         <Callout status="error" mt="2">
           <MarkdownLinks text={error} />

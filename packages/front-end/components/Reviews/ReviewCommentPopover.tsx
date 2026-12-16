@@ -1,15 +1,25 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
+import { PiChatCircle } from "react-icons/pi";
 import { Popover } from "@/ui/Popover";
 import BottomSheet from "@/ui/BottomSheet";
 import Button from "@/ui/Button";
-import Checkbox from "@/ui/Checkbox";
+import Collapse from "@/ui/Collapse";
 import RadioGroup from "@/ui/RadioGroup";
 import Heading from "@/ui/Heading";
 import HelperText from "@/ui/HelperText";
 import RichTextEditor, { RichTextEditorHandle } from "@/ui/RichTextEditor";
 import { useAuth } from "@/services/auth";
+import AutoPublishFields, {
+  type AutoPublishLockScope,
+  type AutoPublishMode,
+} from "@/components/Reviews/AutoPublishFields";
+import {
+  revisionStatusColor,
+  revisionStatusIcon,
+} from "@/components/Reviews/RevisionStatusBadge";
 import { useRefreshNotifications } from "@/components/Notifications/useRefreshNotifications";
+import styles from "./ReviewCommentPopover.module.scss";
 
 type ReviewDecision = "Comment" | "Requested Changes" | "Approved";
 
@@ -26,6 +36,22 @@ const TITLES: Record<ReviewDecision, string> = {
   "Requested Changes": "Request Changes",
   Approved: "Submit Approval",
 };
+
+function DecisionIcon({ decision }: { decision: ReviewDecision }) {
+  if (decision === "Comment") {
+    return <PiChatCircle className={styles.comment} aria-hidden />;
+  }
+  const status = decision === "Approved" ? "approved" : "changes-requested";
+  return (
+    <span
+      className={styles.verdict}
+      data-accent-color={revisionStatusColor(status)}
+      aria-hidden
+    >
+      {revisionStatusIcon(status)}
+    </span>
+  );
+}
 
 // Wire-format decisions for the generic revision system
 // (POST /revision/:id/review).
@@ -98,9 +124,15 @@ interface Props {
   // When true, publish CTAs use a trailing arrow to signal a follow-on step
   // (e.g. the pre-launch checklist before the final publish).
   publishHasMoreSteps?: boolean;
-  // The host's publish controls are a step of their own: a checkbox under
-  // Approve goes on to them, in place of the publish button.
-  publishIsNextStep?: boolean;
+  // Approving also sets when the draft publishes, in place of the publish
+  // button.
+  autoPublish?: {
+    // The revision's endpoints: `/toggle-auto-publish` and `/schedule-publish`.
+    base: string;
+    entityNoun: string;
+    // Otherwise only a date is offered.
+    whenApproved: boolean;
+  };
   // Shown with the publish option, e.g. what publishing leaves out.
   publishNote?: React.ReactNode;
   trigger: React.ReactNode | ((state: { open: boolean }) => React.ReactNode);
@@ -113,9 +145,13 @@ interface Props {
   // sessionStorage key for persisting the in-progress draft (comment +
   // decision). When omitted, the draft isn't persisted across popover closes.
   storageKey?: string;
-  // Called after a successful submit-review. `publish` is true when the user
-  // chose "Approve and publish" so the parent can proceed with its publish flow.
-  onSuccess: (opts?: { publish?: boolean }) => void;
+  // Called after a successful submit-review. `publish` is true when the draft
+  // should now publish: the parent's own flow does it, or an armed one has.
+  // `autoPublishError` is why `autoPublish` couldn't be set; the approval stands.
+  onSuccess: (opts?: {
+    publish?: boolean;
+    autoPublishError?: string | null;
+  }) => void;
   side?: "top" | "right" | "bottom" | "left";
   align?: "start" | "center" | "end";
   // Opening selects this verdict, for a trigger that names one.
@@ -133,7 +169,7 @@ export default function ReviewCommentPopover({
   canReviewerPublish = false,
   publishBlocked = false,
   publishHasMoreSteps = false,
-  publishIsNextStep = false,
+  autoPublish,
   publishNote = null,
   trigger,
   isBlockedContributor = false,
@@ -165,7 +201,11 @@ export default function ReviewCommentPopover({
     // A draft saved before this viewer's rights changed.
     return saved && allowed[saved] ? saved : firstAllowed;
   });
-  const [publishAfter, setPublishAfter] = useState(false);
+  const [arming, setArming] = useState(false);
+  const [publishMode, setPublishMode] = useState<AutoPublishMode>("approve");
+  const [publishDate, setPublishDate] = useState("");
+  const [lockEnabled, setLockEnabled] = useState(false);
+  const [lockScope, setLockScope] = useState<AutoPublishLockScope>("draft");
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -196,13 +236,6 @@ export default function ReviewCommentPopover({
     if (storageKey) clearReviewDraft(storageKey);
   };
 
-  // Verdicts (Approve / Request changes) may stand alone, but a plain
-  // "Comment" decision with no text would create an empty log entry.
-  const canSubmit =
-    !uploading &&
-    allowed[decision] &&
-    (decision !== "Comment" || comment.trim().length > 0);
-
   const isApproval = decision === "Approved";
   // A future-dated schedule fires later, so approving it isn't an immediate publish.
   const willPublish =
@@ -215,33 +248,71 @@ export default function ReviewCommentPopover({
   // only offer it when they can actually publish — otherwise the approval lands
   // but the follow-on publish is rejected by the backend. Also suppressed when
   // publishing is blocked (conflicts, required rebase, etc.).
-  const showPublishOption =
-    isApproval &&
-    !autoPublishArmed &&
-    (allowPublishOnApprove || publishIsNextStep) &&
-    canReviewerPublish &&
-    !publishBlocked;
+  const canPublishToo =
+    isApproval && !autoPublishArmed && canReviewerPublish && !publishBlocked;
+  const showPublishButton =
+    canPublishToo && allowPublishOnApprove && !autoPublish;
+  const armsPublish = canPublishToo && !!autoPublish && arming;
+  const armMode: AutoPublishMode = autoPublish?.whenApproved
+    ? publishMode
+    : "date";
+
+  // Verdicts (Approve / Request changes) may stand alone, but a plain
+  // "Comment" decision with no text would create an empty log entry.
+  const canSubmit =
+    !uploading &&
+    allowed[decision] &&
+    (decision !== "Comment" || comment.trim().length > 0) &&
+    (!armsPublish || armMode === "approve" || !!publishDate);
 
   const publishCtaLabel = publishHasMoreSteps
     ? "Approve and publish…"
     : "Approve and publish";
 
+  const setAutoPublish = (base: string) =>
+    armMode === "date"
+      ? apiCall(`${base}/schedule-publish`, {
+          method: "POST",
+          body: JSON.stringify({
+            scheduledPublishAt: publishDate,
+            lockEdits: lockEnabled,
+            lockOthers: lockEnabled && lockScope === "feature",
+          }),
+        })
+      : apiCall(`${base}/toggle-auto-publish`, {
+          method: "POST",
+          body: JSON.stringify({ enabled: true }),
+        });
+
+  const submitReview = async () => {
+    if (onSubmit) {
+      await onSubmit(GENERIC_DECISIONS[decision], comment);
+    } else if (submitUrl) {
+      await apiCall(submitUrl, {
+        method: "POST",
+        body: JSON.stringify({ comment, review: decision }),
+      });
+    }
+  };
+
   const doSubmit = async (publish: boolean) => {
     setLoading(true);
     setError(null);
     try {
-      if (onSubmit) {
-        await onSubmit(GENERIC_DECISIONS[decision], comment);
-      } else if (submitUrl) {
-        await apiCall(submitUrl, {
-          method: "POST",
-          body: JSON.stringify({ comment, review: decision }),
-        });
-      }
+      await submitReview();
+      // After the approval: set on an approved draft, it publishes at once, or
+      // waits for the approvals still missing.
+      const autoPublishError =
+        armsPublish && autoPublish
+          ? await setAutoPublish(autoPublish.base).then(
+              () => null,
+              (e: Error) => e.message || "Something went wrong",
+            )
+          : null;
       clearDraft();
       setOpen(false);
       void refreshNotifications();
-      onSuccess({ publish });
+      onSuccess({ publish, autoPublishError });
     } catch (e) {
       setError((e as Error).message || "Something went wrong");
     } finally {
@@ -260,7 +331,7 @@ export default function ReviewCommentPopover({
       Cancel
     </Button>
   );
-  const publishButton = showPublishOption && !publishIsNextStep && (
+  const publishButton = showPublishButton && (
     <Button
       variant="outline"
       onClick={() => doSubmit(true)}
@@ -273,10 +344,7 @@ export default function ReviewCommentPopover({
   const submitButton = (
     <Button
       onClick={() =>
-        doSubmit(
-          willPublish ||
-            (showPublishOption && publishIsNextStep && publishAfter),
-        )
+        doSubmit(willPublish || (armsPublish && armMode === "approve"))
       }
       loading={loading}
       disabled={!canSubmit}
@@ -285,20 +353,32 @@ export default function ReviewCommentPopover({
     </Button>
   );
 
-  const publishCheckbox = showPublishOption && publishIsNextStep && (
-    <Checkbox
-      label="Publish after approval"
-      align="center"
-      weight="medium"
-      value={publishAfter}
-      setValue={setPublishAfter}
+  const publishChoice = autoPublish && (
+    <AutoPublishFields
+      approving
+      armed={arming}
+      setArmed={setArming}
+      saving={loading}
+      mode={armMode}
+      setMode={setPublishMode}
+      canChooseMode={autoPublish.whenApproved}
+      date={publishDate}
+      setDate={setPublishDate}
+      lockEnabled={lockEnabled}
+      setLockEnabled={setLockEnabled}
+      lockScope={lockScope}
+      setLockScope={setLockScope}
+      entityNoun={autoPublish.entityNoun}
     />
   );
   const title = TITLES[decision];
   const heading = (
-    <Heading as="h5" size="sm" mb="0">
-      {title}
-    </Heading>
+    <Flex align="center" gap="2">
+      <DecisionIcon decision={decision} />
+      <Heading as="h5" size="sm" mb="0">
+        {title}
+      </Heading>
+    </Flex>
   );
 
   const content = (
@@ -306,15 +386,19 @@ export default function ReviewCommentPopover({
       {sheet ? (
         // Actions in the header: away from the bar's button that opened the
         // sheet, and above the keyboard. Out of room, they wrap under it.
-        <Flex align="center" gap="3" mb="3" wrap="wrap">
-          <Box flexGrow="1">{heading}</Box>
-          <Flex gap="2" ml="auto">
-            {cancelButton}
-            {publishButton}
-            {submitButton}
+        <Box mb="3">
+          <Flex align="center" gap="3" wrap="wrap">
+            <Box flexGrow="1">{heading}</Box>
+            <Flex gap="2" ml="auto">
+              {cancelButton}
+              {publishButton}
+              {submitButton}
+            </Flex>
           </Flex>
-          {publishCheckbox && <Box width="100%">{publishCheckbox}</Box>}
-        </Flex>
+          <Collapse open={canPublishToo && !!autoPublish}>
+            <Box pt="3">{publishChoice}</Box>
+          </Collapse>
+        </Box>
       ) : (
         <Box mb="3">{heading}</Box>
       )}
@@ -373,16 +457,17 @@ export default function ReviewCommentPopover({
         </HelperText>
       )}
 
-      {showPublishOption && publishNote ? (
+      {showPublishButton && publishNote ? (
         <HelperText status="info" size="sm" mt="3">
           {publishNote}
         </HelperText>
       ) : null}
 
       {!sheet && (
-        <Flex gap="3" mt="5" align="center" justify="between">
-          {publishCheckbox}
-          <Flex gap="2" ml="auto">
+        // Level with the choice's first line, so its date opens below them.
+        <Flex gap="3" mt="5" align="start" justify="between">
+          {canPublishToo && publishChoice && <Box pt="1">{publishChoice}</Box>}
+          <Flex gap="2" ml="auto" flexShrink="0">
             {cancelButton}
             {publishButton}
             {submitButton}
@@ -399,7 +484,12 @@ export default function ReviewCommentPopover({
     // Closing keeps the in-progress draft (persisted in sessionStorage); only
     // clear the transient error.
     if (!o) setError(null);
-    if (o) setPublishAfter(false);
+    if (o) {
+      setArming(false);
+      setPublishMode("approve");
+      setPublishDate("");
+      setLockEnabled(false);
+    }
     // Every way into this review shares one draft; take up where the last
     // one left it, not where this one was when the page loaded.
     if (o && storageKey) {

@@ -1,5 +1,7 @@
 import { ReactNode } from "react";
 import { Box, Flex } from "@radix-ui/themes";
+import clsx from "clsx";
+import Collapse from "@/ui/Collapse";
 import styles from "./PublishCard.module.scss";
 
 // The publish options with their button: centred beside them at the right edge,
@@ -20,6 +22,21 @@ export default function PublishControls({
         </Flex>
         {children}
       </Box>
+    </Box>
+  );
+}
+
+// An option that comes and goes as another is set; never the first.
+export function PublishOption({
+  open,
+  children,
+}: {
+  open: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Box className={clsx(styles.option, !open && styles.shut)}>
+      <Collapse open={open}>{children}</Collapse>
     </Box>
   );
 }

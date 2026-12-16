@@ -46,7 +46,7 @@ function FeaturePublish({
   dateOnly,
 }: {
   view: ReviewRequestView;
-  refreshView: () => Promise<void>;
+  refreshView: () => Promise<unknown>;
   reviewTodo: ReviewTodoSummary;
   publishPlaceholder: boolean;
   dateOnly?: boolean;
@@ -111,7 +111,7 @@ function GenericPublish<T extends ProjectScoped>({
 }: {
   view: ReviewRequestView;
   entity: EntitySource<T>;
-  refreshView: () => Promise<void>;
+  refreshView: () => Promise<unknown>;
   reviewTodo: ReviewTodoSummary;
   publishBlockedReason?: string;
   publishPlaceholder: boolean;
@@ -206,7 +206,7 @@ export default function ReviewPublishPanel({
   dateOnly,
 }: {
   view: ReviewRequestView;
-  refreshView: () => Promise<void>;
+  refreshView: () => Promise<unknown>;
   reviewTodo: ReviewTodoSummary;
   publishBlockedReason?: string;
   // Ends the list in a disabled Publish until it can publish; off where the
