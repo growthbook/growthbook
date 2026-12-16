@@ -2,16 +2,17 @@ import clsx from "clsx";
 import { Flex } from "@radix-ui/themes";
 import { PiUsersBold } from "react-icons/pi";
 import UserAvatar from "@/components/Avatar/UserAvatar";
+import Avatar from "@/ui/Avatar";
 import Text from "@/ui/Text";
 import type { MentionCandidate } from "./mentions";
 import styles from "./MentionItem.module.scss";
 
 export default function MentionItem({
   entity,
-  highlighted = false,
+  highlighted,
 }: {
   entity: MentionCandidate;
-  highlighted?: boolean;
+  highlighted: boolean;
 }) {
   return (
     <Flex
@@ -20,9 +21,9 @@ export default function MentionItem({
       className={clsx(styles.row, highlighted && styles.highlighted)}
     >
       {entity.type === "team" ? (
-        <Flex align="center" justify="center" className={styles.team}>
+        <Avatar size="sm" variant="soft" color="gray" radius="small">
           <PiUsersBold size={11} />
-        </Flex>
+        </Avatar>
       ) : (
         <UserAvatar name={entity.name} size="sm" variant="soft" />
       )}

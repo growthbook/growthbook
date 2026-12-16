@@ -8,6 +8,7 @@ import HelperText from "@/ui/HelperText";
 import DatePicker from "@/components/DatePicker";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
 import SelectField from "@/components/Forms/SelectField";
+import { AdminCheckbox } from "@/components/Reviews/PublishControls";
 import publishStyles from "@/components/Reviews/PublishCard.module.scss";
 
 export type AutoPublishMode = "approve" | "date";
@@ -63,8 +64,6 @@ export default function AutoPublishFields({
   approving = false,
   armed,
   setArmed,
-  disabled,
-  disabledMessage,
   saving,
   mode,
   setMode,
@@ -78,16 +77,13 @@ export default function AutoPublishFields({
   lockScope,
   setLockScope,
   entityNoun,
-  dateOptions,
+  bypass,
   dateError,
 }: {
   // Offered with the viewer's own approval.
   approving?: boolean;
   armed: boolean;
   setArmed: (armed: boolean) => void;
-  // The checkbox alone; `saving` disables every control.
-  disabled?: boolean;
-  disabledMessage?: string;
   saving?: boolean;
   mode: AutoPublishMode;
   setMode: (mode: AutoPublishMode) => void;
@@ -104,7 +100,13 @@ export default function AutoPublishFields({
   lockScope: AutoPublishLockScope;
   setLockScope: (scope: AutoPublishLockScope) => void;
   entityNoun: string;
-  dateOptions?: ReactNode;
+  // An admin's option for the date to publish past the draft's checks.
+  bypass?: {
+    value: boolean;
+    setValue: (bypass: boolean) => void;
+    // Without it, the date can't be saved until the draft is up for review.
+    waitsOnReview: boolean;
+  };
   dateError?: ReactNode;
 }) {
   const { hasCommercialFeature } = useUser();
@@ -118,8 +120,7 @@ export default function AutoPublishFields({
           ml="-5"
           label={label}
           weight="regular"
-          disabled={saving || disabled}
-          disabledMessage={disabledMessage}
+          disabled={saving}
           value={armed}
           setValue={(v) => setArmed(!!v)}
         />
@@ -176,7 +177,21 @@ export default function AutoPublishFields({
                   onChange={setLockScope}
                 />
               </Flex>
-              {dateOptions}
+              {bypass && (
+                <Box mt="2">
+                  <AdminCheckbox
+                    label="Admin: allow scheduled publish to bypass checks"
+                    value={bypass.value}
+                    setValue={bypass.setValue}
+                  />
+                  {bypass.waitsOnReview && !bypass.value && (
+                    <HelperText status="info" size="sm" mt="2">
+                      Submit this draft for review to schedule it without
+                      bypassing checks
+                    </HelperText>
+                  )}
+                </Box>
+              )}
             </>
           ) : (
             <PremiumTooltip commercialFeature="scheduled-revisions">

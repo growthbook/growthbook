@@ -14,7 +14,6 @@ import {
 import {
   reviewerKey,
   reviewerRef,
-  type PreviousVerdict,
   type ReviewersPatch,
   isInReviewCycle,
 } from "shared/enterprise";
@@ -29,7 +28,6 @@ import type {
 import { Popover } from "@/ui/Popover";
 import BottomSheet from "@/ui/BottomSheet";
 import { TextField } from "@/ui/TextField";
-import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Heading from "@/ui/Heading";
@@ -55,11 +53,6 @@ type Candidate = {
   sub: string;
 };
 
-const PREVIOUSLY: Record<PreviousVerdict, string> = {
-  approved: "Previously approved",
-  changes: "Previously requested changes",
-};
-
 const INVITE = "Invite reviewers";
 
 // Teams listed before "Show more".
@@ -80,20 +73,9 @@ export function PersonAvatar({
 }) {
   if (!team) return <UserAvatar name={name} size="sm" variant="soft" />;
   return (
-    <Flex
-      align="center"
-      justify="center"
-      style={{
-        width: 24,
-        height: 24,
-        borderRadius: 4,
-        background: "var(--violet-a3)",
-        color: "var(--violet-11)",
-        flex: "none",
-      }}
-    >
+    <Avatar size="sm" variant="soft" radius="small">
       <PiUsers size={14} />
-    </Flex>
+    </Avatar>
   );
 }
 
@@ -497,13 +479,10 @@ export function AskReviewers({
 export default function ReviewerList({
   view,
   mutate,
-  compact = false,
   sheet = false,
 }: {
   view: ReviewRequestView;
   mutate: () => Promise<unknown>;
-  // A narrow column: each verdict as its icon rather than a badge.
-  compact?: boolean;
   // Asks someone from a sheet, as a phone does.
   sheet?: boolean;
 }) {
@@ -595,28 +574,12 @@ export default function ReviewerList({
   const status = (r: ReviewViewReviewer) => {
     // Nobody is waited on until the draft goes for review.
     if (r.state === "awaiting" && !isInReviewCycle(view.status)) return null;
-    if (compact) return <ReviewerGlyph r={r} />;
-    const state = REVIEWER_STATE[r.state];
-    const badge = <Badge label={state.label} color={state.color} size="xs" />;
-    return (
-      <Flex align="center" gap="1">
-        {r.requiredByPolicy && (
-          <Badge label="Required" color="gray" size="xs" />
-        )}
-        {state.hint ? (
-          <Tooltip content={state.hint}>
-            <span>{badge}</span>
-          </Tooltip>
-        ) : (
-          badge
-        )}
-      </Flex>
-    );
+    return <ReviewerGlyph r={r} />;
   };
 
   return (
-    <PanelSection title="Reviewers" dense={compact}>
-      <Flex direction="column" gap={compact ? "2" : "3"}>
+    <PanelSection title="Reviewers" dense>
+      <Flex direction="column" gap="2">
         {active && !view.publish.requiresReview && (
           <NoReviewNote
             why={`Your organization's approval rules don't require a review for this change${
@@ -697,19 +660,14 @@ export default function ReviewerList({
                       // Whoever asked again sees that they're waiting.
                       standing(r) && r.askedById === userId
                         ? "Asked again"
-                        : compact
-                          ? r.requiredByPolicy
-                            ? "Required"
-                            : undefined
-                          : r.previousState && !standing(r)
-                            ? PREVIOUSLY[r.previousState]
-                            : undefined
+                        : r.requiredByPolicy
+                          ? "Required"
+                          : undefined
                     }
-                    className={clsx(styles.row, compact && styles.compact)}
+                    className={styles.row}
                   >
-                    {compact && actions}
+                    {actions}
                     {status(shown(r))}
-                    {!compact && actions}
                   </ReviewerRow>
                   {expanded && (
                     <Flex direction="column" gap="2" pl="6">
@@ -727,10 +685,7 @@ export default function ReviewerList({
                             <ReviewerRow
                               key={m.id}
                               name={m.name || m.email}
-                              className={clsx(
-                                styles.row,
-                                compact && styles.compact,
-                              )}
+                              className={styles.row}
                             >
                               {own && status(own)}
                             </ReviewerRow>

@@ -17,7 +17,6 @@ import { useFeatureMetaInfo } from "@/hooks/useFeatureMetaInfo";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import TempMessage from "@/components/TempMessage";
 import { useNotificationCenter } from "@/components/Notifications/useNotificationCenter";
-import HeaderLabel from "@/components/Notifications/TableHeaderLabel";
 import pickerStyles from "@/components/Notifications/PickerRow.module.scss";
 import type {
   NotificationSettingsResponse,
@@ -213,6 +212,59 @@ function Cell({
         />
       </Flex>
     </TableCell>
+  );
+}
+
+function ChannelHeader({ title }: { title: string }) {
+  const label = (text: string) => (
+    <Text size="sm" weight="medium" color="text-mid">
+      {text}
+    </Text>
+  );
+  return (
+    <TableHeader>
+      <TableRow>
+        <TableColumnHeader>{label(title)}</TableColumnHeader>
+        {["In app", "Email", "Slack"].map((channel) => (
+          <TableColumnHeader key={channel} style={CHANNEL_COL}>
+            {label(channel)}
+          </TableColumnHeader>
+        ))}
+      </TableRow>
+    </TableHeader>
+  );
+}
+
+// A row's choice for each channel; in app is always on.
+function ChannelCells({
+  name,
+  prefs,
+  emailOff,
+  slackOff,
+  set,
+}: {
+  name: string;
+  prefs: Prefs;
+  emailOff: boolean;
+  slackOff: boolean;
+  set: (key: keyof Prefs) => (value: boolean) => void;
+}) {
+  return (
+    <>
+      <Cell value={true} disabled label={`${name} in app`} />
+      <Cell
+        value={!emailOff && prefs.email}
+        disabled={emailOff}
+        setValue={set("email")}
+        label={`${name} by email`}
+      />
+      <Cell
+        value={!slackOff && prefs.slack}
+        disabled={slackOff}
+        setValue={set("slack")}
+        label={`${name} in Slack`}
+      />
+    </>
   );
 }
 
@@ -437,22 +489,7 @@ export default function NotificationSettingsPage() {
               <Section title="Reviews">
                 <Box mt="2" style={{ borderTop: "1px solid var(--gray-a4)" }}>
                   <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableColumnHeader>
-                          <HeaderLabel>Notify me about</HeaderLabel>
-                        </TableColumnHeader>
-                        <TableColumnHeader style={CHANNEL_COL}>
-                          <HeaderLabel>In app</HeaderLabel>
-                        </TableColumnHeader>
-                        <TableColumnHeader style={CHANNEL_COL}>
-                          <HeaderLabel>Email</HeaderLabel>
-                        </TableColumnHeader>
-                        <TableColumnHeader style={CHANNEL_COL}>
-                          <HeaderLabel>Slack</HeaderLabel>
-                        </TableColumnHeader>
-                      </TableRow>
-                    </TableHeader>
+                    <ChannelHeader title="Notify me about" />
                     <TableBody>
                       <TableRow style={{ background: "var(--gray-2)" }}>
                         <TableCell py="2">
@@ -494,22 +531,12 @@ export default function NotificationSettingsPage() {
                                 </Text>
                               )}
                             </TableCell>
-                            <Cell
-                              value={true}
-                              disabled
-                              label={`${row.name} in app`}
-                            />
-                            <Cell
-                              value={!emailOff && p.email}
-                              disabled={emailOff}
-                              setValue={set("email")}
-                              label={`${row.name} by email`}
-                            />
-                            <Cell
-                              value={!slackOff && p.slack}
-                              disabled={slackOff}
-                              setValue={set("slack")}
-                              label={`${row.name} in Slack`}
+                            <ChannelCells
+                              name={row.name}
+                              prefs={p}
+                              emailOff={emailOff}
+                              slackOff={slackOff}
+                              set={set}
                             />
                           </TableRow>
                         );
@@ -529,24 +556,7 @@ export default function NotificationSettingsPage() {
                     </Box>
                   ) : (
                     <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableColumnHeader>
-                            <HeaderLabel>
-                              Requests sent to a team you are on
-                            </HeaderLabel>
-                          </TableColumnHeader>
-                          <TableColumnHeader style={CHANNEL_COL}>
-                            <HeaderLabel>In app</HeaderLabel>
-                          </TableColumnHeader>
-                          <TableColumnHeader style={CHANNEL_COL}>
-                            <HeaderLabel>Email</HeaderLabel>
-                          </TableColumnHeader>
-                          <TableColumnHeader style={CHANNEL_COL}>
-                            <HeaderLabel>Slack</HeaderLabel>
-                          </TableColumnHeader>
-                        </TableRow>
-                      </TableHeader>
+                      <ChannelHeader title="Requests sent to a team you are on" />
                       <TableBody>
                         {myTeams.map((team) => {
                           const p = state.teams[team.id] ?? {
@@ -588,22 +598,12 @@ export default function NotificationSettingsPage() {
                                   </Text>
                                 </Flex>
                               </TableCell>
-                              <Cell
-                                value={true}
-                                disabled
-                                label={`${team.name} in app`}
-                              />
-                              <Cell
-                                value={!emailOff && p.email}
-                                disabled={emailOff}
-                                setValue={set("email")}
-                                label={`${team.name} by email`}
-                              />
-                              <Cell
-                                value={!slackOff && p.slack}
-                                disabled={slackOff}
-                                setValue={set("slack")}
-                                label={`${team.name} in Slack`}
+                              <ChannelCells
+                                name={team.name}
+                                prefs={p}
+                                emailOff={emailOff}
+                                slackOff={slackOff}
+                                set={set}
                               />
                             </TableRow>
                           );

@@ -1,6 +1,4 @@
-import type { GrowthBook } from "@growthbook/growthbook-react";
 import { useFeatureIsOn } from "@growthbook/growthbook-react";
-import type { AppFeatures } from "shared/types/app-features";
 import { isDevEnvironment } from "@/services/env";
 
 const DEV_OVERRIDE_KEY = "gb-dev-notification-center";
@@ -13,10 +11,6 @@ function devOverride(): boolean {
   } catch {
     return false;
   }
-}
-
-export function notificationCenterOn(gb?: GrowthBook<AppFeatures>): boolean {
-  return !!gb?.isOn("notification-center") || devOverride();
 }
 
 export function useNotificationCenter(): boolean {

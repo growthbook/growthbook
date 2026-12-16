@@ -4,6 +4,37 @@ import { ReactNode } from "react";
 import Text from "@/ui/Text";
 import styles from "./NoticeBanner.module.scss";
 
+// The tinted circle that leads a notice or a check.
+export function NoticeIcon({
+  color,
+  fontSize = 18,
+  children,
+}: {
+  // Radix color scale name.
+  color: string;
+  fontSize?: number;
+  children: ReactNode;
+}) {
+  return (
+    <Flex
+      align="center"
+      justify="center"
+      flexShrink="0"
+      position="relative"
+      style={{
+        width: 28,
+        height: 28,
+        borderRadius: "50%",
+        background: `var(--${color}-a3)`,
+        color: `var(--${color}-11)`,
+        fontSize,
+      }}
+    >
+      {children}
+    </Flex>
+  );
+}
+
 // Shared status banner for the publish flow (divergence/rebase/conflict notices
 // and the scheduled-publish card) so they all read identically.
 export default function NoticeBanner({
@@ -40,25 +71,12 @@ export default function NoticeBanner({
         data-publish-todo=""
         data-met={met ? "1" : "0"}
       >
-        <Flex
-          align="center"
-          justify="center"
-          flexShrink="0"
-          style={{
-            width: 28,
-            height: 28,
-            position: "relative",
-            borderRadius: "50%",
-            background: `var(--${iconColor}-a3)`,
-            color: `var(--${iconColor}-11)`,
-            fontSize: 18,
-          }}
-        >
+        <NoticeIcon color={iconColor}>
           {icon}
           {!met && (
             <PiClockFill className={styles.unmet} aria-label="Pending" />
           )}
-        </Flex>
+        </NoticeIcon>
         <Box flexGrow="1" minWidth="0">
           {/* As tall as the icon, so the title sits level with it. */}
           <Flex align="center" minHeight="28px">
@@ -126,21 +144,9 @@ export default function NoticeBanner({
         borderRadius: "var(--radius-3)",
       }}
     >
-      <Flex
-        align="center"
-        justify="center"
-        flexShrink="0"
-        style={{
-          width: 28,
-          height: 28,
-          borderRadius: "50%",
-          background: `var(--${iconColor}-a3)`,
-          color: `var(--${iconColor}-11)`,
-          fontSize: 15,
-        }}
-      >
+      <NoticeIcon color={iconColor} fontSize={15}>
         {icon}
-      </Flex>
+      </NoticeIcon>
       <Box flexGrow="1" style={{ minWidth: 0, flexBasis: 180 }}>
         <Text as="div" size="md" weight="semibold">
           {title}

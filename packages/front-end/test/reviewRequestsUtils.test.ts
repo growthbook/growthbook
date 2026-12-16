@@ -14,7 +14,6 @@ import {
   envToggleField,
   humanizeField,
   joinNames,
-  keyedDiff,
   keyPath,
   mergedNewestFirst,
   previousPublishedFeatureVersion,
@@ -769,8 +768,6 @@ describe("reviewVersions", () => {
     expect(reviewVersions({ status: "draft", versions, liveNow })).toEqual({
       before: "v5",
       after: "v4",
-      beforeLabel: "Live now",
-      afterLabel: "After publishing",
     });
   });
 
@@ -778,12 +775,7 @@ describe("reviewVersions", () => {
     expect(reviewVersions({ status: "discarded", versions, liveNow })).toEqual({
       before: "v2",
       after: "v4",
-      beforeLabel: "Before",
-      afterLabel: "Proposed",
     });
-    expect(
-      reviewVersions({ status: "merged", versions, liveNow }).afterLabel,
-    ).toBe("Published");
   });
 
   it("says live where no version is known", () => {
@@ -794,40 +786,6 @@ describe("reviewVersions", () => {
         liveNow: { ...liveNow, version: null },
       }).before,
     ).toBe("live");
-  });
-});
-
-describe("keyedDiff", () => {
-  it("marks added and changed keys after, removed keys before", () => {
-    const d = keyedDiff(
-      { timeout: 30, retries: 2, old: "x" },
-      { timeout: 60, retries: 2, mode: "fast" },
-    );
-    const rows = (side: typeof d.before) =>
-      side.map((r) => (r.absent ? [r.key, "absent"] : [r.key, r.status]));
-    // Both sides list every key in one order; a key a side lacks is a gap.
-    expect(rows(d.before)).toEqual([
-      ["timeout", null],
-      ["retries", null],
-      ["old", "removed"],
-      ["mode", "absent"],
-    ]);
-    expect(rows(d.after)).toEqual([
-      ["timeout", "changed"],
-      ["retries", null],
-      ["old", "absent"],
-      ["mode", "new"],
-    ]);
-    // Each row knows its partner's value, so both are drawn as tall.
-    expect(d.before[0].other).toEqual({ value: 60 });
-    expect(d.before[3].other).toEqual({ value: "fast" });
-    expect(d.after[2].other).toEqual({ value: "x" });
-    expect(d.before[2].other).toBeUndefined();
-  });
-
-  it("compares nested values by content", () => {
-    const d = keyedDiff({ a: { x: [1, 2] } }, { a: { x: [1, 2] } });
-    expect(d.after[0].status).toBeNull();
   });
 });
 

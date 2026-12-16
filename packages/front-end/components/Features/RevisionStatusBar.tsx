@@ -57,7 +57,6 @@ import {
 import { useRefetchOnChange } from "@/components/ReviewRequests/useRefetchOnChange";
 import ReviewPublishPanel from "@/components/ReviewRequests/ReviewPublishPanel";
 import { FeatureChangeSummary } from "@/components/ReviewRequests/ChangeCards";
-import scrollStyles from "@/components/ReviewRequests/ReviewScroll.module.scss";
 
 /**
  * The viewed revision's state, fixed under the page's tabs: what it is, what
@@ -266,7 +265,6 @@ export default function RevisionStatusBar({
               align="end"
               showArrow={false}
               maxHeight="70vh"
-              contentClassName={scrollStyles.publishPopover}
               contentStyle={{ padding: 0, width: 350 }}
               trigger={publishTrigger}
               content={publishContent(false)}

@@ -3,6 +3,7 @@ import { Box, Flex } from "@radix-ui/themes";
 import type { SchemaField } from "shared/types/feature";
 import type { SavedGroupInterface } from "shared/types/saved-group";
 import type { ConstantInterface } from "shared/types/constant";
+import { parsePlainJSONObject } from "shared/util";
 import type { ReviewAnchor } from "shared/validators";
 import useApi from "@/hooks/useApi";
 import { useEnvironments } from "@/services/features";
@@ -22,6 +23,7 @@ import type {
   ChangeSet,
   ReviewRequestView,
 } from "@/components/Notifications/types";
+import Badge from "@/ui/Badge";
 import Text from "@/ui/Text";
 import Link from "@/ui/Link";
 import Table, {
@@ -31,13 +33,10 @@ import Table, {
   TableHeader,
   TableRow,
 } from "@/ui/Table";
-import { StatusPill } from "./RuleCards";
 import {
   expandJsonStrings,
   fieldName,
   humanizeField as humanize,
-  keyedDiff,
-  type KeyedRow,
 } from "./utils";
 import { fieldTitle, presenceTone } from "./fieldChanges";
 import { ValueFrame, ReadableValue } from "./FieldValues";
@@ -47,7 +46,8 @@ import {
   Card,
   type CardContext,
   ChangeSection,
-  ChangeTag,
+  CardTitle,
+  keyStatus,
   DiffLineSpot,
   KeyedChanges,
   SectionMeta,
@@ -62,8 +62,6 @@ import {
   sectionTarget,
   type Side,
 } from "./diffAnchors";
-
-type KeyedStatus = NonNullable<KeyedRow["status"]>;
 
 function json(v: unknown): string {
   return v === undefined || v === null
@@ -153,7 +151,12 @@ function ListItems({
             <TableCell>
               <Flex align="center" justify="between" gap="2">
                 <span>{v}</span>
-                <StatusPill status={status} />
+                <Badge
+                  size="xs"
+                  radius="small"
+                  label={status === "new" ? "New" : "Removed"}
+                  color={status === "new" ? "green" : "red"}
+                />
               </Flex>
             </TableCell>
           </TableRow>
@@ -195,15 +198,14 @@ function stringRecord(v: unknown): [string, string][] {
   return Object.entries(v).map(([k, x]) => [k, text(x)]);
 }
 
-function parseObject(v: unknown): Record<string, unknown> | null {
-  try {
-    const parsed: unknown = JSON.parse(text(v));
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : null;
-  } catch {
-    return null;
-  }
+// "2 added, 1 removed", leaving out what there's none of.
+function counts(...parts: [number, string][]): string {
+  return (
+    parts
+      .filter(([n]) => n)
+      .map(([n, verb]) => `${n} ${verb}`)
+      .join(", ") || "Changed"
+  );
 }
 
 function schemaFields(v: unknown): Record<string, SchemaField> | null {
@@ -272,21 +274,26 @@ export default function ReviewChanges({
   ]);
   const rest = view.changes.fields.filter((f) => !carded.has(f.field));
 
-  const sides = sideLabels(view);
-  const card = (
-    field: string,
-    title: string,
-    left: ReactNode,
-    right: ReactNode,
+  const card = ({
+    field,
+    title,
     // Named as the JSON diff it replaces named it.
     on = "this change",
     summary = "Changed",
-    // In place of the two sides, when the change reads better line by line.
-    body?: ReactNode,
-  ) => {
+    ...change
+  }: {
+    field: string;
+    title: string;
+    on?: string;
+    summary?: string;
+  } & (
+    | { before: ReactNode; after: ReactNode }
+    // When the change reads better line by line than as two sides.
+    | { body: ReactNode }
+  )) => {
     const at = { type: "path", path: `/${field}` } as const;
-    const change = view.changes.fields.find((f) => f.field === field);
-    const tone = change && presenceTone(change.before, change.after);
+    const changed = view.changes.fields.find((f) => f.field === field);
+    const tone = changed && presenceTone(changed.before, changed.after);
     return (
       <ChangeSection
         key={field}
@@ -299,16 +306,21 @@ export default function ReviewChanges({
             tone={tone}
             head={
               <>
-                <b>{summary}</b>
-                <ChangeTag tone={tone} />
+                <CardTitle title={summary} tone={tone} />
                 <span style={{ marginLeft: "auto" }}>
                   <Bubble ctx={{ view, onComment }} anchor={at} on={on} />
                 </span>
               </>
             }
           >
-            {body ?? (
-              <BeforeAfter versions={sides} before={left} after={right} />
+            {"body" in change ? (
+              change.body
+            ) : (
+              <BeforeAfter
+                view={view}
+                before={change.before}
+                after={change.after}
+              />
             )}
           </Card>
         </div>
@@ -336,48 +348,50 @@ export default function ReviewChanges({
         ? items.map((id) => getProjectById(id)?.name ?? id)
         : items;
     cards.push(
-      card(
-        l.field,
-        l.field === "values" ? "List Items" : fieldTitle(l.field),
-        <ListItems
-          label={label}
-          changed={shown(removed)}
-          status="removed"
-          kept={shown(kept)}
-        />,
-        <ListItems
-          label={label}
-          changed={shown(added)}
-          status="new"
-          kept={shown(kept)}
-        />,
-        undefined,
-        [
-          added.length && `${added.length} added`,
-          removed.length && `${removed.length} removed`,
-        ]
-          .filter(Boolean)
-          .join(", ") || "Changed",
-      ),
+      card({
+        field: l.field,
+        title: l.field === "values" ? "List Items" : fieldTitle(l.field),
+        before: (
+          <ListItems
+            label={label}
+            changed={shown(removed)}
+            status="removed"
+            kept={shown(kept)}
+          />
+        ),
+        after: (
+          <ListItems
+            label={label}
+            changed={shown(added)}
+            status="new"
+            kept={shown(kept)}
+          />
+        ),
+        summary: counts([added.length, "added"], [removed.length, "removed"]),
+      }),
     );
   });
 
   const value = field("value");
   if (isConstant && value) {
     cards.push(
-      card(
-        "value",
-        "Value",
-        <ConstantValueDisplay
-          value={text(value.before)}
-          type={constantType("before")}
-        />,
-        <ConstantValueDisplay
-          value={text(value.after)}
-          type={constantType("after")}
-        />,
-        humanize("value").toLowerCase(),
-      ),
+      card({
+        field: "value",
+        title: "Value",
+        before: (
+          <ConstantValueDisplay
+            value={text(value.before)}
+            type={constantType("before")}
+          />
+        ),
+        after: (
+          <ConstantValueDisplay
+            value={text(value.after)}
+            type={constantType("after")}
+          />
+        ),
+        on: "value",
+      }),
     );
   }
   const overrides = field("environmentValues");
@@ -391,50 +405,48 @@ export default function ReviewChanges({
       );
     };
     cards.push(
-      card(
-        "environmentValues",
-        "Environment Overrides",
-        side(overrides.before, constantType("before")),
-        side(overrides.after, constantType("after")),
-        humanize("environmentValues").toLowerCase(),
-      ),
+      card({
+        field: "environmentValues",
+        title: "Environment Overrides",
+        before: side(overrides.before, constantType("before")),
+        after: side(overrides.after, constantType("after")),
+        on: "environment values",
+      }),
     );
   }
   const configValues =
     isConfig && value
-      ? [parseObject(value.before), parseObject(value.after)]
+      ? [
+          parsePlainJSONObject(text(value.before)),
+          parsePlainJSONObject(text(value.after)),
+        ]
       : null;
   if (value && configValues?.[0] && configValues[1]) {
-    const rows = keyedDiff(configValues[0], configValues[1]);
-    const counts = (status: KeyedStatus, verb: string) => {
-      const n = rows.after.filter((r) => r.status === status).length;
-      return n ? `${n} ${verb}` : "";
-    };
-    const fieldSummary =
-      [
-        counts("new", "added"),
-        counts("changed", "changed"),
-        counts("removed", "removed"),
-      ]
-        .filter(Boolean)
-        .join(", ") || "Changed";
+    const [before, after] = configValues;
+    const count = (status: ReturnType<typeof keyStatus>) =>
+      Object.keys({ ...before, ...after }).filter(
+        (k) => keyStatus(before, after, k) === status,
+      ).length;
     cards.push(
-      card(
-        "value",
-        "Fields",
-        null,
-        null,
-        humanize("value").toLowerCase(),
-        fieldSummary,
-        <KeyedChanges
-          before={configValues[0]}
-          after={configValues[1]}
-          field="value"
-          render={(v) => <ValueFrame value={v} />}
-          ctx={{ view, onComment }}
-          versions={sides}
-        />,
-      ),
+      card({
+        field: "value",
+        title: "Fields",
+        on: "value",
+        summary: counts(
+          [count("new"), "added"],
+          [count("changed"), "changed"],
+          [count("removed"), "removed"],
+        ),
+        body: (
+          <KeyedChanges
+            before={before}
+            after={after}
+            field="value"
+            render={(v) => <ValueFrame value={v} />}
+            ctx={{ view, onComment }}
+          />
+        ),
+      }),
     );
   } else if (isConfig && value) {
     const raw = (v: unknown) =>
@@ -446,13 +458,13 @@ export default function ReviewChanges({
         </Text>
       );
     cards.push(
-      card(
-        "value",
-        "Value",
-        raw(value.before),
-        raw(value.after),
-        humanize("value").toLowerCase(),
-      ),
+      card({
+        field: "value",
+        title: "Value",
+        before: raw(value.before),
+        after: raw(value.after),
+        on: "value",
+      }),
     );
   }
   const schema = field("schema");
@@ -471,46 +483,44 @@ export default function ReviewChanges({
       </code>
     );
     cards.push(
-      card(
-        "schema",
-        "Schema",
-        null,
-        null,
-        humanize("schema").toLowerCase(),
-        "Changed",
-        <KeyedChanges
-          before={schemas[0]}
-          after={schemas[1]}
-          field="schema"
-          render={type}
-          ctx={{ view, onComment }}
-          versions={sides}
-        />,
-      ),
+      card({
+        field: "schema",
+        title: "Schema",
+        on: "schema",
+        body: (
+          <KeyedChanges
+            before={schemas[0]}
+            after={schemas[1]}
+            field="schema"
+            render={type}
+            ctx={{ view, onComment }}
+          />
+        ),
+      }),
     );
   }
 
   if (condition) {
     cards.push(
-      card(
-        "condition",
-        "Condition",
-        <ConditionIf condition={text(condition.before)} />,
-        <ConditionIf condition={text(condition.after)} />,
-      ),
+      card({
+        field: "condition",
+        title: "Condition",
+        before: <ConditionIf condition={text(condition.before)} />,
+        after: <ConditionIf condition={text(condition.after)} />,
+      }),
     );
   }
 
   // Every other field, as a reviewer reads it rather than as JSON.
   rest.forEach((f) =>
     cards.push(
-      card(
-        f.field,
-        fieldTitle(f.field),
-        <ReadableValue field={f.field} value={f.before} />,
-        <ReadableValue field={f.field} value={f.after} />,
-        humanize(f.field).toLowerCase(),
-      ),
+      card({
+        field: f.field,
+        title: fieldTitle(f.field),
+        before: <ReadableValue field={f.field} value={f.before} />,
+        after: <ReadableValue field={f.field} value={f.after} />,
+        on: humanize(f.field).toLowerCase(),
+      }),
     ),
   );
 
@@ -530,18 +540,12 @@ export function ReviewChangesCopyAs({
   view,
   entityName,
   entityNoun,
-  size,
-  variant,
-}: Pick<Props, "view" | "entityName" | "entityNoun"> & {
-  size?: "sm" | "md";
-  variant?: "outline" | "ghost";
-}) {
+}: Pick<Props, "view" | "entityName" | "entityNoun">) {
   const diffs = changeSetDiffs(view.changes).filter((d) => d.a !== d.b);
   if (!diffs.length) return null;
   return (
     <CopyAsButton
-      size={size}
-      variant={variant}
+      variant="ghost"
       entityName={entityName}
       entityNoun={entityNoun}
       diffs={diffs.map((d) => ({ title: d.label, a: d.a, b: d.b }))}
@@ -559,7 +563,6 @@ export function CodeChangeSections({
   view: ReviewRequestView;
   onComment?: (anchor: ReviewAnchor) => void;
 }) {
-  const sides = sideLabels(view);
   const environments = useEnvironments();
   // Side by side only once the column leaves each half room for a line.
   const [column, setColumn] = useState<HTMLDivElement | null>(null);
@@ -589,7 +592,6 @@ export function CodeChangeSections({
             diff={d}
             ctx={{ view, onComment }}
             narrow={narrow}
-            sides={sides}
           />
         </ChangeSection>
       ))}
@@ -622,15 +624,14 @@ function CodeSection({
   diff,
   ctx,
   narrow,
-  sides,
 }: {
   id: string;
   diff: DiffItem & { scope: DiffSectionScope };
   ctx: CardContext;
   narrow: boolean;
-  sides: { before: string; after: string };
 }) {
   const { a, b, scope, label } = diff;
+  const sides = sideLabels(ctx.view);
   const lines = useMemo(() => {
     const spots = lineSpots(scope, a, b);
     const paths = { L: jsonLinePaths(a), R: jsonLinePaths(b) };

@@ -1,6 +1,7 @@
 import { ReactNode } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import clsx from "clsx";
+import Checkbox from "@/ui/Checkbox";
 import Collapse from "@/ui/Collapse";
 import styles from "./PublishCard.module.scss";
 
@@ -38,5 +39,24 @@ export function PublishOption({
     <Box className={clsx(styles.option, !open && styles.shut)}>
       <Collapse open={open}>{children}</Collapse>
     </Box>
+  );
+}
+
+export function AdminCheckbox({
+  label,
+  value,
+  setValue,
+}: {
+  label: string;
+  value: boolean;
+  setValue: (value: boolean) => void;
+}) {
+  return (
+    <Checkbox
+      label={<span style={{ color: "var(--red-11)" }}>{label}</span>}
+      weight="regular"
+      value={value}
+      setValue={(v) => setValue(!!v)}
+    />
   );
 }

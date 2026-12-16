@@ -51,7 +51,6 @@ import Heading from "@/ui/Heading";
 import Callout from "@/ui/Callout";
 import ErrorDisplay from "@/ui/ErrorDisplay";
 import { ApiCallError, getErrorDetails } from "@/services/apiCallError";
-import Checkbox from "@/ui/Checkbox";
 import HelperText from "@/ui/HelperText";
 import PermissionBlocker from "@/ui/PermissionBlocker";
 import {
@@ -97,7 +96,9 @@ import ReviewHeader from "@/components/Reviews/ReviewHeader";
 import { RevisionDiffContent } from "@/components/Reviews/RevisionDiffContent";
 import RevisionDescription from "@/components/Reviews/RevisionDescription";
 import { mergedNewestFirst } from "@/components/ReviewRequests/utils";
-import PublishControls from "@/components/Reviews/PublishControls";
+import PublishControls, {
+  AdminCheckbox,
+} from "@/components/Reviews/PublishControls";
 import publishStyles from "@/components/Reviews/PublishCard.module.scss";
 import {
   useRevisionBehindLive,
@@ -246,25 +247,13 @@ export interface ReviewAndPublishTabProps<T> {
   onRevert?: (revision: Revision) => void;
   onCompareRevisions?: () => void;
   mutate: () => void | Promise<void>;
-  // Only the publish actions, for hosts that render people, status and diff.
-  actionsOnly?: boolean;
-  // With actionsOnly: the review and conflict notices as to-do rows, the
-  // review row worded from this summary.
+  // Only the publish actions, for hosts that render people, status and diff:
+  // the review and conflict notices as to-do rows, the review row worded from
+  // this summary.
   reviewTodo?: ReviewTodoSummary | null;
   // With reviewTodo: ends the list in a disabled Publish until it can
   // publish.
   publishPlaceholder?: boolean;
-  // The server's answers for this revision, when the host has them. They
-  // replace the predictions made from the live entity, which a revision whose
-  // snapshot predates a move does not answer to.
-  serverRights?: {
-    canRequestReview: boolean;
-    canRecall: boolean;
-    canDiscard: boolean;
-    canReopen: boolean;
-    canComment: boolean;
-    canEditDescription: boolean;
-  };
 }
 
 // The generic "Review & Publish" tab for RevisionModel-backed entities
@@ -276,7 +265,7 @@ export default function ReviewAndPublishTab<T>(
   props: ReviewAndPublishTabProps<T>,
 ) {
   if (!props.revision) {
-    if (props.actionsOnly) return null;
+    if (props.reviewTodo) return null;
     return (
       <Box pt="4">
         <Callout status="info">
@@ -321,11 +310,10 @@ function ReviewAndPublishRevision<T>({
   onRevert,
   onCompareRevisions,
   mutate: mutateRevision,
-  actionsOnly = false,
   reviewTodo = null,
   publishPlaceholder = true,
-  serverRights,
 }: ReviewAndPublishTabProps<T> & { revision: Revision }) {
+  const actionsOnly = !!reviewTodo;
   const { apiCall } = useAuth();
   const refreshNotifications = useRefreshNotifications();
   useResolveNotificationsAbout(
@@ -677,10 +665,7 @@ function ReviewAndPublishRevision<T>({
   // Commenting is participation, not authority over the entity: the server
   // accepts the addComments atom OR draft OR review authority.
   const canComment =
-    serverRights?.canComment ??
-    ((canCommentOnEntity ?? canEditEntity) ||
-      canDraftOrEdit ||
-      canReviewOrEdit);
+    (canCommentOnEntity ?? canEditEntity) || canDraftOrEdit || canReviewOrEdit;
   // Revert authority alone is enough — a revert-only role holds no draft rights
   // — and draft authority is enough to PROPOSE one. Mirrors the Feature pane;
   // the revert modal narrows the routes to the ones actually held.
@@ -701,16 +686,14 @@ function ReviewAndPublishRevision<T>({
   });
   const narrowAtom = hasRevertAuthority || !!canDeleteEntity;
   const canAdvanceDraft =
-    serverRights?.canRequestReview ??
-    (canDraftOrEdit ||
-      (isAuthor && narrowAtom) ||
-      (hasRevertAuthority && draftStagesRevert) ||
-      (!!canDeleteEntity && draftIsPureArchive));
+    canDraftOrEdit ||
+    (isAuthor && narrowAtom) ||
+    (hasRevertAuthority && draftStagesRevert) ||
+    (!!canDeleteEntity && draftIsPureArchive);
   // DISCARDING is narrower than advancing, matching `canDiscardRevision`: draft
   // authority or authorship only. A narrow atom lets you land a draft or leave it —
   // not throw away someone else's work, possibly mid-review.
-  const canDiscardDraft =
-    serverRights?.canDiscard ?? (canDraftOrEdit || isAuthor);
+  const canDiscardDraft = canDraftOrEdit || isAuthor;
   // Publish authority, or a narrow atom that could land this exact change in
   // one step: a pure revert under revert, a pure archive under delete.
   // Archiving needs delete whatever else it carries; unarchiving is an
@@ -737,14 +720,9 @@ function ReviewAndPublishRevision<T>({
   // the no-permission notice. Each individual action gates on its own atom.
   // The endpoint asks author-or-draft, NOT the widened advance rule — reopen
   // has no narrow-atom exemption.
-  const canReopenDraft =
-    serverRights?.canReopen ?? (canDraftOrEdit || isAuthor);
+  const canReopenDraft = canDraftOrEdit || isAuthor;
   const hasAnyAuthority =
-    canDraftOrEdit ||
-    canReviewOrEdit ||
-    canRevertOrEdit ||
-    canPublishOrEdit ||
-    !!serverRights?.canReopen;
+    canDraftOrEdit || canReviewOrEdit || canRevertOrEdit || canPublishOrEdit;
   // The whole review cycle accepts verdicts, "approved" included (matching the
   // server): an approval that doesn't satisfy coverage or a required team must
   // not lock out the one that would.
@@ -952,10 +930,6 @@ function ReviewAndPublishRevision<T>({
       (!requiresApproval ||
         (approvalsCoverFootprint && requiredTeams.satisfied)),
   });
-  const canRecallReview = serverRights
-    ? serverRights.canRecall && isInReviewCycle(revision.status)
-    : state.canRecallReview;
-
   // The publish controls (admin-bypass checkbox + Publish button) show only when
   // the revision is publishable or an admin can bypass — mirrors the feature's
   // showPublishSection, so a disabled Publish button isn't shown prematurely on a
@@ -1118,30 +1092,20 @@ function ReviewAndPublishRevision<T>({
         <>
           {autoPublishOption}
           {adminBypassAvailable && !publishBlockedReason && (
-            <Checkbox
-              label={
-                <span style={{ color: "var(--red-11)" }}>
-                  Admin: bypass approval and publish now
-                </span>
-              }
-              weight="regular"
+            <AdminCheckbox
+              label="Admin: bypass approval and publish now"
               value={adminPublish}
-              setValue={(val) => setAdminPublish(!!val)}
+              setValue={setAdminPublish}
             />
           )}
 
           {canSkipSchemaValidation &&
             schemaBlocked &&
             !publishBlockedReason && (
-              <Checkbox
-                label={
-                  <span style={{ color: "var(--red-11)" }}>
-                    Admin: bypass schema validation and publish now
-                  </span>
-                }
-                weight="regular"
+              <AdminCheckbox
+                label="Admin: bypass schema validation and publish now"
                 value={skipSchemaValidation}
-                setValue={(val) => setSkipSchemaValidation(!!val)}
+                setValue={setSkipSchemaValidation}
               />
             )}
         </>
@@ -1153,7 +1117,6 @@ function ReviewAndPublishRevision<T>({
         publishPlaceholder &&
         !publishBlockedReason &&
         state.submitAction !== "publish" &&
-        !showRequestReview &&
         !adminBypassAvailable && (
           <Button disabled className={publishStyles.action}>
             Publish
@@ -1196,10 +1159,7 @@ function ReviewAndPublishRevision<T>({
       {subTab === "overview" && (
         <RevisionDescription
           description={revision.comment}
-          canEdit={
-            isActiveDraft &&
-            (serverRights?.canEditDescription ?? canDraftOrEdit)
-          }
+          canEdit={isActiveDraft && canDraftOrEdit}
           onEdit={async (value) => {
             await apiCall(`/revision/${revision.id}/description`, {
               method: "PATCH",
@@ -1401,7 +1361,7 @@ function ReviewAndPublishRevision<T>({
       {/* Exactly the disjunction of the items below — anything wider renders
           an empty menu. */}
       {isActiveDraft &&
-        (canRecallReview ||
+        (state.canRecallReview ||
           state.canUndoReview ||
           canAdvanceDraft ||
           canDiscardDraft) && (
@@ -1416,7 +1376,7 @@ function ReviewAndPublishRevision<T>({
               variant="soft"
             >
               <DropdownMenuGroup>
-                {canRecallReview && (
+                {state.canRecallReview && (
                   <DropdownMenuItem
                     disabled={submitting}
                     onClick={() => {
@@ -1619,7 +1579,7 @@ function ReviewAndPublishRevision<T>({
               unmet={requiredTeams.unmet}
               coverageMessage={coverageBlockMessage}
               showSelfApprovalNote={!!isBlockedContributor && canReview}
-              canRecallReview={canRecallReview}
+              canRecallReview={state.canRecallReview}
               recallDisabled={submitting}
               onRecallReview={doRecallReview}
             />
@@ -1725,9 +1685,8 @@ function ReviewAndPublishRevision<T>({
               nothing (e.g. a deleter on a pure-archive draft pending review). */}
             {publishSectionHasContent && (
               <Box
-                // Without the divider, still clear of a Request Review above;
-                // a checklist's last check is ruled off from it already.
-                mt={!reviewTodo ? "4" : showRequestReview ? "3" : undefined}
+                // A checklist's last check is ruled off from it already.
+                mt={reviewTodo ? undefined : "4"}
                 pt={reviewTodo ? "0" : "4"}
                 style={
                   reviewTodo
@@ -1808,10 +1767,9 @@ function ReviewAndPublishRevision<T>({
                       canPublishEntity ??
                       canEditEntity
                     }
-                    canDraft={canDraftOrEdit}
                     // In the review every arm saves at once, so publish
                     // authority is enough.
-                    canArmDraft={actionsOnly ? true : undefined}
+                    canArmDraft={actionsOnly || canDraftOrEdit}
                     onStagedScheduleChange={
                       actionsOnly
                         ? undefined

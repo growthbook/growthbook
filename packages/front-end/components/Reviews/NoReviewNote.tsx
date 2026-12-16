@@ -2,6 +2,7 @@ import { Flex } from "@radix-ui/themes";
 import { PiCheckBold, PiInfo } from "react-icons/pi";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
+import { NoticeIcon } from "./NoticeBanner";
 
 const WHY =
   "Your organization's approval rules don't require a review for these changes";
@@ -21,21 +22,9 @@ function Why({ why }: { why: string }) {
 export function NoReviewStatus() {
   return (
     <Flex align="center" gap="3" data-publish-check="done">
-      <Flex
-        align="center"
-        justify="center"
-        flexShrink="0"
-        style={{
-          width: 28,
-          height: 28,
-          borderRadius: "50%",
-          background: "var(--green-a3)",
-          color: "var(--green-11)",
-          fontSize: 18,
-        }}
-      >
+      <NoticeIcon color="green">
         <PiCheckBold />
-      </Flex>
+      </NoticeIcon>
       <Text size="md" weight="semibold">
         <span style={{ color: "var(--green-11)" }}>No review needed</span>
       </Text>

@@ -37,12 +37,8 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   gap: 4px;
   font-size: var(--font-size-1);
   font-weight: 500;
-  color: var(--green-11);
-  animation: fadeUp 0.25s $ease;
-}
-
-.stampChanges {
   color: var(--red-11);
+  animation: fadeUp 0.25s $ease;
 }
 
 // At the header's end, after the stamp when there is one.
@@ -417,8 +413,7 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   color: var(--green-11) !important;
 }
 
-.envRemoved,
-.envDropped {
+.envRemoved {
   background: var(--red-a2);
   border-color: var(--red-a5) !important;
   color: var(--red-11) !important;
@@ -476,10 +471,7 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   background: var(--gray-a2);
   font-size: var(--font-size-2);
   overflow-wrap: anywhere;
-}
-
-// A value cut short only hints at its edge.
-.box {
+  // A value cut short only hints at its edge.
   --scroll-fade: var(--space-4);
 }
 
@@ -532,14 +524,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 .markAdded {
-  color: var(--green-11);
-}
-
-.boxBefore > .mark {
-  color: var(--red-11);
-}
-
-.boxAfter > .mark {
   color: var(--green-11);
 }
 
@@ -615,10 +599,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
     flex: 1;
     border-top: 1px dashed var(--gray-a6);
   }
-
-  > :first-child {
-    margin-left: 0;
-  }
 }
 
 .gapPlain {
@@ -689,14 +669,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-}
-
-.stackLabelBefore {
-  color: var(--red-11);
-}
-
-.stackLabelAfter {
-  color: var(--green-11);
 }
 
 .stackRule {

@@ -138,7 +138,7 @@ interface Props {
   };
   // Shown with the publish option, e.g. what publishing leaves out.
   publishNote?: React.ReactNode;
-  trigger: React.ReactNode | ((state: { open: boolean }) => React.ReactNode);
+  trigger: React.ReactNode;
   /** Prevents self-approval when blockSelfApproval is set. */
   isBlockedContributor?: boolean;
   // What the endpoint accepts from this viewer, one choice at a time.
@@ -146,8 +146,8 @@ interface Props {
   canRequestChanges?: boolean;
   canApprove?: boolean;
   // sessionStorage key for persisting the in-progress draft (comment +
-  // decision). When omitted, the draft isn't persisted across popover closes.
-  storageKey?: string;
+  // decision).
+  storageKey: string;
   // Called after a successful submit-review. `publish` is true when the draft
   // should now publish: the parent's own flow does it, or an armed one has.
   // `autoPublishError` is why `autoPublish` couldn't be set; the approval stands.
@@ -197,10 +197,10 @@ export default function ReviewCommentPopover({
   };
   const firstAllowed = REVIEW_DECISIONS.find((d) => allowed[d]) ?? "Comment";
   const [comment, setComment] = useState<string>(
-    () => (storageKey ? readReviewDraft(storageKey)?.comment : "") ?? "",
+    () => readReviewDraft(storageKey)?.comment ?? "",
   );
   const [decision, setDecision] = useState<ReviewDecision>(() => {
-    const saved = storageKey ? readReviewDraft(storageKey)?.decision : null;
+    const saved = readReviewDraft(storageKey)?.decision;
     // A draft saved before this viewer's rights changed.
     return saved && allowed[saved] ? saved : firstAllowed;
   });
@@ -216,7 +216,7 @@ export default function ReviewCommentPopover({
   // Persist the in-progress draft as it changes. An empty/default draft is
   // removed so we don't leave stale keys around.
   useEffect(() => {
-    if (!storageKey || typeof window === "undefined") return;
+    if (typeof window === "undefined") return;
     try {
       if (comment.trim().length === 0 && decision === "Comment") {
         window.sessionStorage.removeItem(storageKey);
@@ -236,7 +236,7 @@ export default function ReviewCommentPopover({
     setComment("");
     setDecision(firstAllowed);
     setError(null);
-    if (storageKey) clearReviewDraft(storageKey);
+    clearReviewDraft(storageKey);
   };
 
   const isApproval = decision === "Approved";
@@ -481,9 +481,6 @@ export default function ReviewCommentPopover({
     </Box>
   );
 
-  const resolvedTrigger =
-    typeof trigger === "function" ? trigger({ open }) : trigger;
-
   const onOpenChange = (o: boolean) => {
     // Closing keeps the in-progress draft (persisted in sessionStorage); only
     // clear the transient error.
@@ -526,7 +523,7 @@ export default function ReviewCommentPopover({
         open={open}
         onOpenChange={onOpenChange}
         title={title}
-        trigger={resolvedTrigger}
+        trigger={trigger}
       >
         {content}
       </BottomSheet>
@@ -537,7 +534,7 @@ export default function ReviewCommentPopover({
     <Popover
       open={open}
       onOpenChange={onOpenChange}
-      trigger={resolvedTrigger}
+      trigger={trigger}
       content={content}
       side={side}
       align={align}

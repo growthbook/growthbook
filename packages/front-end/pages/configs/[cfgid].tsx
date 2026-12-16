@@ -2202,8 +2202,7 @@ export default function ConfigDetailPage(): React.ReactElement {
           </Tooltip>
         }
         detailsOpen={hostsReview || details.open}
-        setDetailsOpen={details.toggle}
-        detailsToggle={!hostsReview}
+        setDetailsOpen={hostsReview ? null : details.toggle}
         leftPanel={{
           name: "lineage",
           open: lineagePanel.open,

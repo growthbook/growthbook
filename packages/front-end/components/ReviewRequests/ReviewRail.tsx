@@ -1,7 +1,12 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
-import { PiTrash } from "react-icons/pi";
+import {
+  PiCheckCircleFill,
+  PiTrash,
+  PiWarningCircleFill,
+} from "react-icons/pi";
 import { Box, Flex } from "@radix-ui/themes";
 import { formatShortAgo } from "shared/dates";
+import type { FeatureRule } from "shared/types/feature";
 import Markdown from "@/components/Markdown/Markdown";
 import CommentComposer from "@/components/Comments/CommentComposer";
 import UserAvatar from "@/components/Avatar/UserAvatar";
@@ -20,13 +25,16 @@ import {
   MoreMenuTrigger,
 } from "@/ui/DropdownMenu";
 import { ReviewerRow } from "./ReviewerList";
-import { ReviewStateBadge } from "./ReviewStateBadge";
-import { RULE_TYPE_LABEL } from "./RuleCards";
 import { ruleFieldLabel } from "./ChangeCards";
 import { commentDomId } from "./highlight";
 import styles from "./ReviewRail.module.scss";
 import { retractLabel } from "./RetractVerdictMenu";
-import { anchorFieldLabel, isVerdictLine, type ThreadItem } from "./utils";
+import {
+  anchorFieldLabel,
+  isVerdictLine,
+  REVIEWER_STATE,
+  type ThreadItem,
+} from "./utils";
 import { ReactionPicker, ReactionRow, type Reacting } from "./Reactions";
 
 // The revision in brief, atop the outline: its name on one line, then who
@@ -73,6 +81,15 @@ export function RevisionCoAuthors({ view }: { view: ReviewRequestView }) {
   );
 }
 
+const RULE_TYPE_LABEL: Record<FeatureRule["type"], string> = {
+  force: "Force rule",
+  rollout: "Percentage rollout",
+  experiment: "Experiment",
+  "experiment-ref": "Experiment",
+  "contextual-bandit-ref": "Contextual Bandit",
+  "safe-rollout": "Safe rollout",
+};
+
 const DECISION_STATE = {
   comment: null,
   approve: "approved",
@@ -95,7 +112,7 @@ function ruleDescription(
 }
 
 export function anchorLabel(
-  c: ReviewComment,
+  c: Pick<ReviewComment, "anchor" | "anchorMissing">,
   changes: ReviewRequestView["changes"],
 ): string | null {
   const anchor = c.anchor;
@@ -119,24 +136,18 @@ export function anchorLabel(
 
 function CommentHeader({
   comment: c,
-  reply = false,
-  withdrawn = false,
-  superseded = false,
-  stateless = false,
+  reply,
   actions,
   aside,
 }: {
   comment: ReviewComment;
-  reply?: boolean;
-  withdrawn?: boolean;
-  superseded?: boolean;
-  // Its verdict is shown above it, with what can be done about it.
-  stateless?: boolean;
+  reply: boolean;
   actions?: ReactNode;
   // At the line's end, after the actions: e.g. its verdict.
   aside?: ReactNode;
 }) {
-  const state = stateless ? null : DECISION_STATE[c.decision];
+  // A thread's own verdict is shown above it, with what can be done about it.
+  const state = reply ? DECISION_STATE[c.decision] : null;
   const ago = formatShortAgo(new Date(c.dateCreated));
   return (
     <Flex align="center" gap="2" style={{ minHeight: 28 }}>
@@ -145,20 +156,24 @@ function CommentHeader({
           {c.author?.name || "Unknown"}
         </Text>
         {state && (
-          <ReviewStateBadge
-            state={state}
+          <Badge
+            color={c.resolved ? "gray" : REVIEWER_STATE[state].color}
+            radius="full"
             size="xs"
-            muted={withdrawn || c.resolved || superseded}
+            label={
+              <Flex as="span" align="center" gap="1">
+                {state === "approved" ? (
+                  <PiCheckCircleFill size={12} />
+                ) : (
+                  <PiWarningCircleFill size={12} />
+                )}
+                {REVIEWER_STATE[state].label}
+              </Flex>
+            }
           />
         )}
-        {!stateless && withdrawn && (
-          <Badge label="Retracted" color="gray" variant="solid" size="xs" />
-        )}
-        {!stateless && c.resolved && (
+        {reply && c.resolved && (
           <Badge label="Resolved" color="gray" variant="solid" size="xs" />
-        )}
-        {!stateless && superseded && !withdrawn && !c.resolved && (
-          <Badge label="Superseded" color="gray" variant="solid" size="xs" />
         )}
         <Text size="sm" color="text-low" whiteSpace="nowrap">
           {c.decision !== "comment" || reply ? ago : `commented ${ago}`}
@@ -179,8 +194,8 @@ function CommentHeader({
 }
 
 export type OwnComments = {
-  canEdit: (c: ReviewComment) => boolean;
-  canDelete: (c: ReviewComment) => boolean;
+  // Yours to edit or delete.
+  isMine: (c: ReviewComment) => boolean;
   onEdit: (id: string, text: string) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
   // Your own open change requests: marking one resolved.
@@ -221,11 +236,11 @@ function CommentEntry({
   editing: boolean;
   onEditing: (editing: boolean) => void;
 }) {
-  const canEdit = own.canEdit(c);
+  const canEdit = own.isMine(c);
   const standing = own.stands(c) && !withdrawn && !superseded;
   const canRetract = standing && own.canRetract;
   // A verdict that still counts is retracted before it's deleted.
-  const canDelete = own.canDelete(c) && (!standing || canRetract);
+  const canDelete = canEdit && (!standing || canRetract);
   const noun =
     c.decision === "approve"
       ? "approval"
@@ -250,9 +265,6 @@ function CommentEntry({
       <CommentHeader
         comment={c}
         reply={reply}
-        withdrawn={withdrawn}
-        superseded={superseded}
-        stateless={!reply}
         aside={aside}
         actions={
           !editing &&

@@ -60,9 +60,7 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 .heading {
   position: relative;
   isolation: isolate;
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-3);
+  display: flow-root;
   margin-bottom: var(--space-5);
   // Its last row as far from the box's bottom rule as from the line above.
   padding-bottom: calc(var(--space-3) + 1px);
@@ -192,11 +190,6 @@ button.decisionBox {
   gap: var(--space-4);
 }
 
-.headingMain {
-  flex: 1;
-  min-width: 0;
-}
-
 // A strip across the box's top, its band reaching the box's edges.
 .headingNotice {
   position: relative;
@@ -239,8 +232,6 @@ button.decisionBox {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  // It anchors the publish popover, whose unstyled anchor points.
-  cursor: auto;
   container: ribbon / inline-size;
 }
 
@@ -435,13 +426,6 @@ button.decisionBox {
   padding-bottom: 0;
 }
 
-.sectionHead {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: var(--space-6) 0 var(--space-3);
-}
-
 .card {
   background: var(--color-panel-solid);
   border: 1px solid var(--gray-a5);
@@ -618,10 +602,6 @@ button.decisionBox {
 .dockIcon {
   width: calc(var(--base-button-height) * 1.5);
   padding: 0;
-}
-
-.groupVersions {
-  white-space: nowrap;
 }
 
 // The versions alone, where "Revision" would wrap them.
@@ -1049,10 +1029,6 @@ button.decisionBox {
   }
 }
 
-.threadSnippetHidden {
-  opacity: 0;
-}
-
 // Height animates from nothing to the thread's own, both ways.
 .reveal {
   display: grid;
@@ -1159,12 +1135,6 @@ button.decisionBox {
     padding-bottom: 72px;
   }
 
-  // The bar runs down the window's own edge.
-  .content [data-review-dim]:has(> [data-review-dock-slot])::after {
-    left: calc(-1 * var(--review-phone-x));
-    bottom: calc(-1 * var(--space-3));
-  }
-
   // Starts where the content does.
   .ribbon {
     padding-left: var(--review-phone-x);
@@ -1254,21 +1224,24 @@ button.decisionBox {
   padding-bottom: var(--review-dock-room);
 }
 
-// A page you're not on: a click goes to it.
-.content [data-review-dim="1"] {
+// On a phone, a page you're not on: a click goes to it. Elsewhere no page is
+// somewhere to go, and none is marked: its actions show while you're at it.
+// A closed revision isn't reviewed page by page.
+.phone .content:not(.noDock) [data-review-dim="1"] {
   cursor: pointer;
 }
 
-// The page under review: a bar down its left side, from its heading to the
-// foot of its actions (the slot's own padding below it), against the
-// outline's divider (across the main column's padding).
-.content [data-review-dim]:has(> [data-review-dock-slot])::after {
+// The page under review: a bar down the window's own edge, from its heading
+// to its foot.
+.phone
+  .content:not(.noDock)
+  [data-review-dim]:has(> [data-review-dock-slot])::after {
   content: "";
   position: absolute;
-  left: calc(-1 * var(--space-5));
+  left: calc(-1 * var(--review-phone-x));
   // Overshoots both ends a little, so it doesn't line up with the cards'.
   top: calc(var(--review-page-top, 0px) - var(--space-3));
-  bottom: calc(var(--space-5) - var(--space-3));
+  bottom: calc(-1 * var(--space-3));
   // The 3px bar, then a fade from it over 15px.
   width: 18px;
   background: linear-gradient(
@@ -1282,21 +1255,10 @@ button.decisionBox {
   pointer-events: none;
 }
 
-.content [data-review-dim="0"]:has(> [data-review-dock-slot])::after {
+.phone
+  .content:not(.noDock)
+  [data-review-dim="0"]:has(> [data-review-dock-slot])::after {
   opacity: 0.75;
-}
-
-// Off the phone, no page is somewhere to go, and none is marked: its
-// actions show while you're at it. A closed revision isn't reviewed page by
-// page.
-.content.pageActionRoom [data-review-dim="1"],
-.content.noDock [data-review-dim="1"] {
-  cursor: auto;
-}
-
-.content.pageActionRoom [data-review-dim]:has(> [data-review-dock-slot])::after,
-.content.noDock [data-review-dim]:has(> [data-review-dock-slot])::after {
-  content: none;
 }
 
 .sheet {
@@ -1331,11 +1293,6 @@ button.decisionBox {
   &:hover {
     background: var(--gray-a3);
   }
-}
-
-.rail:not([data-ready]) .railItem {
-  transition: none;
-  opacity: 0;
 }
 
 // While the revision picker has its own row (the same width the global

@@ -10,7 +10,7 @@ export function commentDomId(id: string): string {
   return `review-comment-${id}`;
 }
 
-export function flashElement(el: HTMLElement): void {
+function flashElement(el: HTMLElement): void {
   el.scrollIntoView({ behavior: "smooth", block: "center" });
   el.style.outline = "2px solid var(--violet-8)";
   el.style.outlineOffset = "2px";
@@ -33,8 +33,7 @@ const target = (value: string) => `[data-review-target="${CSS.escape(value)}"]`;
 
 export function changeElement(anchor: ReviewAnchor): HTMLElement | null {
   if (anchor.type === "rule") {
-    const rule = `[data-review-rule="${CSS.escape(anchor.ruleId)}"]`;
-    const card = find(`${target(`env:${anchor.env}`)} ${rule}`) ?? find(rule);
+    const card = find(`[data-review-rule="${CSS.escape(anchor.ruleId)}"]`);
     if (!card || !anchor.field) return card;
     // A nested setting is shown with the nearest one that has a row.
     for (const f of ruleFieldAncestors(anchor.field)) {

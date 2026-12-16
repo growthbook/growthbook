@@ -24,93 +24,24 @@ import type {
   ReviewViewReviewer,
 } from "@/components/Notifications/types";
 
-export type ReviewVersions = {
+type ReviewVersions = {
   before: string;
   after: string;
-  beforeLabel: string;
-  afterLabel: string;
 };
 
 export function reviewVersions(
   view: Pick<ReviewRequestView, "status" | "versions" | "liveNow">,
 ): ReviewVersions {
-  const published = view.status === "published" || view.status === "merged";
-  const discarded = view.status === "discarded";
-  const before =
-    published || discarded
-      ? view.versions.base
-      : (view.liveNow.version ?? view.versions.live ?? view.versions.base);
+  const closed = ["published", "merged", "discarded"].includes(view.status);
+  const before = closed
+    ? view.versions.base
+    : (view.liveNow.version ?? view.versions.live ?? view.versions.base);
   return {
     before: before !== null ? `v${before}` : "live",
     after: view.versions.draft !== null ? `v${view.versions.draft}` : "draft",
-    beforeLabel: published || discarded ? "Before" : "Live now",
-    afterLabel: published
-      ? "Published"
-      : discarded
-        ? "Proposed"
-        : "After publishing",
   };
 }
 
-export type KeyedRow = {
-  key: string;
-  value: unknown;
-  status: "new" | "changed" | "removed" | null;
-  // An empty row, where the other side has this key and this one does not.
-  absent?: boolean;
-  // The other side's value for this key, when it has one: a row is drawn as
-  // tall as the taller of the two, so later rows stay level.
-  other?: { value: unknown };
-};
-
-export function keyedDiff(
-  before: Record<string, unknown>,
-  after: Record<string, unknown>,
-): { before: KeyedRow[]; after: KeyedRow[] } {
-  const same = (a: unknown, b: unknown) =>
-    JSON.stringify(a) === JSON.stringify(b);
-  // Live order, then new keys: a key a side lacks keeps an empty row there,
-  // so a removed key and a new one never share a line.
-  const keys = [
-    ...Object.keys(before),
-    ...Object.keys(after).filter((key) => !(key in before)),
-  ];
-  const gap = (key: string, value: unknown): KeyedRow => ({
-    key,
-    value: undefined,
-    status: null,
-    absent: true,
-    other: { value },
-  });
-  return {
-    before: keys.map((key) =>
-      key in before
-        ? {
-            key,
-            value: before[key],
-            status: key in after ? null : "removed",
-            ...(key in after && { other: { value: after[key] } }),
-          }
-        : gap(key, after[key]),
-    ),
-    after: keys.map((key) =>
-      key in after
-        ? {
-            key,
-            value: after[key],
-            status: !(key in before)
-              ? "new"
-              : same(before[key], after[key])
-                ? null
-                : "changed",
-            ...(key in before && { other: { value: before[key] } }),
-          }
-        : gap(key, before[key]),
-    ),
-  };
-}
-
-// The path a comment on one of a field's keys anchors to (JSON Pointer).
 export function keyPath(field: string, key: string): string {
   return `/${field}/${escapePointer(key)}`;
 }
@@ -249,23 +180,15 @@ export function mergedNewestFirst<
 
 export const REVIEWER_STATE: Record<
   ReviewerState,
-  { label: string; color: RadixColor; hint?: string }
+  { label: string; color: RadixColor }
 > = {
   awaiting: { label: "Awaiting review", color: "amber" },
   approved: { label: "Approved", color: "green" },
   changes: { label: "Changes requested", color: "red" },
-  stale: {
-    label: "Stale",
-    color: "gray",
-    hint: "Reviewed an earlier version of this draft",
-  },
+  stale: { label: "Stale", color: "gray" },
   "not-reviewed": { label: "Not reviewed", color: "gray" },
   commented: { label: "Commented", color: "gray" },
 };
-
-export function firstName(name: string | undefined): string {
-  return (name ?? "").split(" ")[0] || "Someone";
-}
 
 export function humanizeField(field: string): string {
   const spaced = field.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();

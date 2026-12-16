@@ -320,7 +320,6 @@ export function DetailsPageTabs({
   detailsOpen = false,
   setDetailsOpen = null,
   panelName,
-  detailsToggle = true,
   leftPanel = null,
   statusBar,
 }: {
@@ -329,13 +328,12 @@ export function DetailsPageTabs({
   triggers: ReactNode;
   revisionPicker?: ReactNode;
   onCompareRevisions?: (() => void) | null;
-  // The details panel's toggle; none without a panel.
+  // The details panel's toggle; none without a panel, or where it can't be
+  // shown.
   detailsOpen?: boolean;
   setDetailsOpen?: ((open: boolean) => void) | null;
   // What the panel holds, for its toggle's label; details unless given.
   panelName?: string;
-  // Off where the page's details can't be shown, e.g. while it hosts a review.
-  detailsToggle?: boolean;
   // A left panel's name and toggle, before the tabs.
   leftPanel?: Pick<
     ComponentProps<typeof DetailsPanelToggle>,
@@ -345,7 +343,7 @@ export function DetailsPageTabs({
   statusBar?: ReactNode;
 }) {
   const tabsRowRef = useTabsRow<HTMLDivElement>();
-  const showsToggle = detailsToggle && setDetailsOpen !== null;
+  const showsToggle = setDetailsOpen !== null;
   return (
     <>
       <PageBleed className="details-tabs d-print-none">

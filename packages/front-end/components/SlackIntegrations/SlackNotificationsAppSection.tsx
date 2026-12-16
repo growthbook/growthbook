@@ -30,7 +30,6 @@ export default function SlackNotificationsAppSection() {
     "/integrations/slack/notifications",
     { shouldRun: () => canManage },
   );
-  const [connecting, setConnecting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [disconnectTeamId, setDisconnectTeamId] = useState<string | null>(null);
 
@@ -49,20 +48,13 @@ export default function SlackNotificationsAppSection() {
   if (!canManage) return null;
 
   const install = async () => {
-    setConnecting(true);
-    setActionError(null);
-    try {
-      const { url } = await apiCall<{ url: string }>(
-        "/integrations/slack/notifications/connect",
-        { method: "POST", body: JSON.stringify({}) },
-      );
-      window.location.assign(url);
-    } catch (e) {
-      setActionError(
-        e instanceof Error ? e.message : "Could not start the Slack install.",
-      );
-      setConnecting(false);
-    }
+    const { url } = await apiCall<{ url: string }>(
+      "/integrations/slack/notifications/connect",
+      { method: "POST", body: JSON.stringify({}) },
+    );
+    window.location.assign(url);
+    // Loading until the browser leaves for Slack.
+    await new Promise(() => undefined);
   };
 
   const connections = data?.connections ?? [];
@@ -98,7 +90,11 @@ export default function SlackNotificationsAppSection() {
             </Text>
           </Box>
           {data && data.configured && connections.length === 0 && (
-            <Button icon={<FaSlack />} onClick={install} loading={connecting}>
+            <Button
+              icon={<FaSlack />}
+              onClick={install}
+              setError={setActionError}
+            >
               Add to Slack
             </Button>
           )}

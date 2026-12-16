@@ -150,8 +150,10 @@ import useURLHash from "@/hooks/useURLHash";
 type ReviewSubTab = "overview" | "changes";
 import { useApprovalCoverage } from "@/components/Reviews/useApprovalCoverage";
 import DivergenceNotice from "@/components/Reviews/DivergenceNotice";
+import { NoticeIcon } from "@/components/Reviews/NoticeBanner";
 import ScheduledPublishSummary from "@/components/Reviews/ScheduledPublishSummary";
 import PublishControls, {
+  AdminCheckbox,
   PublishOption,
 } from "@/components/Reviews/PublishControls";
 import HelperText from "@/ui/HelperText";
@@ -211,15 +213,13 @@ export interface Props {
   experiments?: ExperimentInterfaceStringDates[];
   rampSchedules?: RampScheduleInterface[];
   // Only the publish actions (merge, approval, schedule, experiments, bypass)
-  // for hosts that render the people, status and diff themselves.
-  actionsOnly?: boolean;
-  // With actionsOnly: the review and conflict notices as to-do rows, the
-  // review row worded from this summary.
+  // for hosts that render the people, status and diff themselves: the review
+  // and conflict notices as to-do rows, the review row worded from this summary.
   reviewTodo?: ReviewTodoSummary | null;
   // With reviewTodo: ends the list in a disabled Publish until it can
   // publish.
   publishPlaceholder?: boolean;
-  // With actionsOnly: the host's current description, sent with a request or
+  // With reviewTodo: the host's current description, sent with a request or
   // a publish in place of this section's own copy of the draft.
   description?: string;
   // Offers only a date for the automatic publish, for a host that publishes
@@ -228,9 +228,6 @@ export interface Props {
   // The server's answers for this revision, when the host has them. They
   // replace this section's own predictions.
   serverRights?: {
-    canRequestReview: boolean;
-    canRecall: boolean;
-    canDiscard: boolean;
     canBypassApproval: boolean;
     requiresReview: boolean;
   };
@@ -255,13 +252,13 @@ export default function ReviewAndPublish({
   onCompareRevisions,
   experiments: experimentsList,
   rampSchedules,
-  actionsOnly = false,
   reviewTodo = null,
   publishPlaceholder = true,
   description,
   dateOnly = false,
   serverRights,
 }: Props) {
+  const actionsOnly = !!reviewTodo;
   const allEnvironments = useEnvironments();
   const environments = filterEnvironmentsByFeature(allEnvironments, feature);
   const envIds = environments.map((e) => e.id);
@@ -996,11 +993,10 @@ export default function ReviewAndPublish({
   const draftStagesArchive =
     !!revision && isPureFeatureArchive({ feature, draft: revision });
   const canAdvanceDraft =
-    serverRights?.canRequestReview ??
-    (permissionsUtil.canEditFeatureDrafts(feature) ||
-      (authoredDraft && (hasRevertAuthority || hasDeleteAuthority)) ||
-      (hasRevertAuthority && draftStagesRevert) ||
-      (hasDeleteAuthority && draftStagesArchive));
+    permissionsUtil.canEditFeatureDrafts(feature) ||
+    (authoredDraft && (hasRevertAuthority || hasDeleteAuthority)) ||
+    (hasRevertAuthority && draftStagesRevert) ||
+    (hasDeleteAuthority && draftStagesArchive);
 
   const autopublishOnApproval =
     getFeatureAutopublishOnApproval(requireReviewSettings, feature) &&
@@ -2037,9 +2033,6 @@ export default function ReviewAndPublish({
     checklistAcknowledged: skipsChecklist,
     governanceCanPublish: governance ? governance.canPublish : true,
   });
-  const canRecallReview = serverRights
-    ? serverRights.canRecall && isInReviewCycle(revision.status)
-    : state.canRecallReview;
 
   const doSubmit = async () => {
     setSubmitError(null);
@@ -2517,13 +2510,12 @@ export default function ReviewAndPublish({
   // work that isn't its own — the same rule the generic tab applies.
   const canDiscardDraft =
     !!revision &&
-    (serverRights?.canDiscard ??
-      canDiscardFeatureDraftControl({
-        permissions: permissionsUtil,
-        feature,
-        draft: revision,
-        userId,
-      }));
+    canDiscardFeatureDraftControl({
+      permissions: permissionsUtil,
+      feature,
+      draft: revision,
+      userId,
+    });
   const discardConfirmModal = confirmDiscard ? (
     <DiscardDraftModal
       trackingEventModalType="discard-feature-revision"
@@ -2634,7 +2626,7 @@ export default function ReviewAndPublish({
       : revision.status === "draft" || isInReviewCycle(revision.status));
   // As a to-do list, the list ends in Publish even before anything allows it.
   const showPublishToCome =
-    !!reviewTodo && isActiveDraft && !showPublishSection && !isStepAction;
+    !!reviewTodo && isActiveDraft && !showPublishSection;
   // The arming control (and thus a dated schedule card) renders in the step
   // block, the publish section or beside the Publish to come. When none shows,
   // the read-only card falls back to the summary block above.
@@ -2663,9 +2655,6 @@ export default function ReviewAndPublish({
         mb="3"
       />
     ) : null;
-  // In actionsOnly the host draws the section heading and divider, so the
-  // publish section only needs its own divider below the approval band.
-  const publishDivider = (!actionsOnly || showApprovalBand) && !reviewTodo;
   // The publish section's own post-approval gate (see below).
   const publishGated =
     requireReviews &&
@@ -2752,21 +2741,9 @@ export default function ReviewAndPublish({
         </Heading>
       )}
       <Flex align="center" gap="3" mb="2">
-        <Flex
-          align="center"
-          justify="center"
-          flexShrink="0"
-          style={{
-            width: 28,
-            height: 28,
-            borderRadius: "50%",
-            background: "var(--violet-a3)",
-            color: "var(--violet-11)",
-            fontSize: 18,
-          }}
-        >
+        <NoticeIcon color="violet">
           <PiFlaskBold />
-        </Flex>
+        </NoticeIcon>
         <Text size="md" weight="semibold" color="text-high">
           Publishing this draft {onlyScheduledSelected ? "schedules" : "starts"}{" "}
           {launchNoun}
@@ -2861,7 +2838,9 @@ export default function ReviewAndPublish({
             </Heading>
           </Flex>
 
-          {(canRecallReview || state.canUndoReview || canDiscardDraft) && (
+          {(state.canRecallReview ||
+            state.canUndoReview ||
+            canDiscardDraft) && (
             <Box ml="auto" style={{ marginRight: -6 }}>
               <DropdownMenu
                 trigger={
@@ -2883,7 +2862,7 @@ export default function ReviewAndPublish({
                 variant="soft"
               >
                 <DropdownMenuGroup>
-                  {canRecallReview && (
+                  {state.canRecallReview && (
                     <DropdownMenuItem
                       disabled={secondaryLoading !== null}
                       onClick={() => {
@@ -3016,7 +2995,7 @@ export default function ReviewAndPublish({
               unmetProjects={requiredProjects.unmet}
               coverageMessage={coverageBlockMessage}
               showSelfApprovalNote={!!isBlockedContributor && canReview}
-              canRecallReview={canRecallReview}
+              canRecallReview={state.canRecallReview}
               recallDisabled={secondaryLoading !== null}
               onRecallReview={doRecallReview}
             />
@@ -3219,27 +3198,14 @@ export default function ReviewAndPublish({
                   lockScope={scheduleLockScope}
                   setLockScope={setScheduleLockScope}
                   entityNoun="Feature Flag"
-                  dateOptions={
-                    canBypassScheduleApproval && (
-                      <Box mt="2">
-                        <Checkbox
-                          label={
-                            <span style={{ color: "var(--red-11)" }}>
-                              Admin: allow scheduled publish to bypass checks
-                            </span>
-                          }
-                          weight="regular"
-                          value={scheduleBypassApproval}
-                          setValue={(v) => setScheduleBypassApproval(!!v)}
-                        />
-                        {dateWaitsOnReview && !scheduleBypassApproval && (
-                          <HelperText status="info" size="sm" mt="2">
-                            Submit this draft for review to schedule it without
-                            bypassing checks
-                          </HelperText>
-                        )}
-                      </Box>
-                    )
+                  bypass={
+                    canBypassScheduleApproval
+                      ? {
+                          value: scheduleBypassApproval,
+                          setValue: setScheduleBypassApproval,
+                          waitsOnReview: dateWaitsOnReview,
+                        }
+                      : undefined
                   }
                   dateError={
                     scheduleError && (
@@ -3364,14 +3330,13 @@ export default function ReviewAndPublish({
                   unless an admin can bypass — then Ready for review stands alone. */}
                   {showPublishSection && (
                     <Box
-                      // Without the divider, still clear of a step action above.
                       // A checklist's last check is ruled off from it already.
-                      mt={publishDivider ? "4" : isStepAction ? "3" : undefined}
-                      pt={publishDivider ? "4" : undefined}
+                      mt={reviewTodo ? undefined : "4"}
+                      pt={reviewTodo ? undefined : "4"}
                       style={
-                        publishDivider
-                          ? { borderTop: "1px solid var(--gray-a5)" }
-                          : undefined
+                        reviewTodo
+                          ? undefined
+                          : { borderTop: "1px solid var(--gray-a5)" }
                       }
                     >
                       {/* Post-approval gates — the band above covers
@@ -3430,16 +3395,11 @@ export default function ReviewAndPublish({
                               mergeResult.success &&
                               (blockInfo?.overridable || adminPublish) && (
                                 <PublishOption open={!scheduling}>
-                                  <Checkbox
-                                    label={
-                                      <span style={{ color: "var(--red-11)" }}>
-                                        Admin: bypass checks and publish now
-                                      </span>
-                                    }
-                                    weight="regular"
+                                  <AdminCheckbox
+                                    label="Admin: bypass checks and publish now"
                                     value={adminPublish}
                                     setValue={(val) => {
-                                      setAdminPublish(!!val);
+                                      setAdminPublish(val);
                                       if (!val) toggleChecklistStep(false);
                                     }}
                                   />
@@ -3614,7 +3574,6 @@ export default function ReviewAndPublish({
     return (
       <>
         {conflictModal}
-        {discardConfirmModal}
         {experimentsStep && changesColumn}
         {actionsColumn}
       </>

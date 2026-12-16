@@ -1,12 +1,10 @@
 import {
   filterMentionCandidates,
-  isMentionHref,
   memberMentionHint,
   mentionFromMatch,
   MENTION_TOKEN_IMPORT,
   MENTION_TOKEN_TYPED,
   mentionToken,
-  mentionsToPlainText,
   parseMentionHref,
   teamMentionHint,
   type MentionCandidate,
@@ -56,18 +54,7 @@ describe("parseMentionHref", () => {
     expect(parseMentionHref("https://example.com")).toBeNull();
     expect(parseMentionHref("mention:org/o_1")).toBeNull();
     expect(parseMentionHref("mention:user/u 1")).toBeNull();
-    expect(isMentionHref("mention:user/")).toBe(false);
-    expect(isMentionHref("mention:user/u_1")).toBe(true);
-  });
-});
-
-describe("mentionsToPlainText", () => {
-  it("keeps the @Name and drops the link", () => {
-    expect(
-      mentionsToPlainText(
-        "[@Bob](mention:user/u_bob) and [@Ops](mention:team/t_1), see [docs](https://x.y)",
-      ),
-    ).toBe("@Bob and @Ops, see [docs](https://x.y)");
+    expect(parseMentionHref("mention:user/")).toBeNull();
   });
 });
 

@@ -60,7 +60,6 @@ export default function FeaturesHeader({
   onCompareRevisions,
   detailsOpen,
   setDetailsOpen,
-  detailsToggle = true,
   statusBar,
 }: {
   feature: FeatureInterface;
@@ -78,8 +77,8 @@ export default function FeaturesHeader({
   isReadOnly?: boolean;
   onCompareRevisions?: () => void;
   detailsOpen: boolean;
-  setDetailsOpen: (open: boolean) => void;
-  detailsToggle?: boolean;
+  // None where the page's details can't be shown, e.g. while it hosts a review.
+  setDetailsOpen: ((open: boolean) => void) | null;
   // The viewed revision's state, fixed under the tabs.
   statusBar?: ReactNode;
 }) {
@@ -445,7 +444,6 @@ export default function FeaturesHeader({
         }
         detailsOpen={detailsOpen}
         setDetailsOpen={setDetailsOpen}
-        detailsToggle={detailsToggle}
         statusBar={statusBar}
       />
       {auditModal && (

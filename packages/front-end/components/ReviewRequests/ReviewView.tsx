@@ -10,7 +10,7 @@ import {
 } from "react";
 import clsx from "clsx";
 import { useRouter } from "next/router";
-import type { RevisionStatus } from "shared/validators";
+import { isActiveDraftStatus, type RevisionStatus } from "shared/validators";
 import { Box, Flex, IconButton, Separator } from "@radix-ui/themes";
 import {
   PiCaretDown,
@@ -21,7 +21,11 @@ import {
 } from "react-icons/pi";
 import { date, formatShortAgo } from "shared/dates";
 import { getFeatureAutopublishOnApproval } from "shared/util";
-import { isAutopublishOnApprovalEnabled, parseAnchor } from "shared/enterprise";
+import {
+  isAutopublishOnApprovalEnabled,
+  isInReviewCycle,
+  parseAnchor,
+} from "shared/enterprise";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
@@ -64,6 +68,7 @@ import {
 import Badge from "@/ui/Badge";
 import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
 import useMediaQuery from "@/hooks/useMediaQuery";
+import { PHONE_QUERY } from "@/components/Layout/constants";
 import { revealWhenDrawn } from "./highlight";
 import ReviewChanges, {
   CodeChangeSections,
@@ -74,7 +79,6 @@ import { FeatureChangeSections } from "./ChangeCards";
 import ReviewerList, { AskReviewers, PersonAvatar } from "./ReviewerList";
 import { canRequestReviewNow } from "./reviewerAsks";
 import ReviewScroll, {
-  PHONE_QUERY,
   type ReviewPopover,
   type RibbonTools,
 } from "./ReviewScroll";
@@ -88,9 +92,6 @@ import styles from "./ReviewView.module.scss";
 // The host page's details column pads its right side by this much; the rail
 // runs through it to the window's edge, as the page's own panel does.
 const COLUMN_END = "var(--column-end)";
-
-const ACTIVE = ["draft", "pending-review", "approved", "changes-requested"];
-const IN_REVIEW = ["pending-review", "approved", "changes-requested"];
 
 const DESCRIPTION_LINES = 8;
 
@@ -151,7 +152,7 @@ function RevisionDescription({
   const { apiCall } = useAuth();
   const [editing, setEditing] = useState(false);
   const canEdit =
-    view.permissions.canEditDescription && ACTIVE.includes(view.status);
+    view.permissions.canEditDescription && isActiveDraftStatus(view.status);
   if (!view.description && !canEdit) {
     return comment ? (
       <Flex justify="end" mt="3">
@@ -426,11 +427,11 @@ function ReviewContent({
     (view.versions.draft !== null
       ? `Revision ${view.versions.draft}`
       : view.name);
-  const active = ACTIVE.includes(view.status);
+  const active = isActiveDraftStatus(view.status);
   const changesFrom = reviewVersions(view);
 
   const p = view.permissions;
-  const canRecall = p.canRecall && IN_REVIEW.includes(view.status);
+  const canRecall = p.canRecall && isInReviewCycle(view.status);
   const canReopen = p.canReopen && view.status === "discarded";
   // Review leads for whoever it's asked of, by name or through a team; for
   // everyone else it's secondary.
@@ -475,9 +476,14 @@ function ReviewContent({
     }
   };
 
+  const requestReview = post(
+    endpoints.requestReview.url,
+    endpoints.requestReview.body(view.description),
+  );
+
   const askNotice = myAsk &&
     !myAsk.askAnswered &&
-    IN_REVIEW.includes(view.status) && (
+    isInReviewCycle(view.status) && (
       <AskNotice
         ask={myAsk}
         onDismiss={post(`${endpoints.base}/dismiss-ask`)}
@@ -537,10 +543,7 @@ function ReviewContent({
       ? [
           {
             label: "Mark ready for review",
-            onSelect: post(
-              endpoints.requestReview.url,
-              endpoints.requestReview.body(view.description),
-            ),
+            onSelect: requestReview,
           },
         ]
       : []),
@@ -570,7 +573,7 @@ function ReviewContent({
   // Marking it ready offers review only once the reviewer picker closes.
   const canReview =
     !inviting &&
-    IN_REVIEW.includes(view.status) &&
+    isInReviewCycle(view.status) &&
     view.author?.id !== userId &&
     (p.canRequestChanges || p.canComment);
   const phone = useMediaQuery(PHONE_QUERY);
@@ -589,7 +592,7 @@ function ReviewContent({
         ));
   const reviewPopover: ReviewPopover = (trigger, opts) => (
     <ReviewCommentPopover
-      submitUrl={endpoints.submitUrl}
+      submitUrl={endpoints.commentUrl}
       onSubmit={
         engine === "generic"
           ? async (decision, comment) => {
@@ -655,20 +658,16 @@ function ReviewContent({
   const reviewMet = !view.publish.requiresReview || view.publish.satisfied;
   const canRequestNow = canRequestReviewNow(view);
   const quickAction = ({ publishPopover }: RibbonTools) => {
-    // Requests review at once, then asks people while the picker is open;
-    // it stays put as the status changes under it.
-    const requestNow = post(
-      endpoints.requestReview.url,
-      endpoints.requestReview.body(view.description),
-    );
     // Saying it's ready is the author's call first.
     const readyVariant = view.author?.id === userId ? "solid" : "outline";
     if (canRequestNow && !p.canManageAsks)
       return (
-        <Button variant={readyVariant} onClick={requestNow}>
+        <Button variant={readyVariant} onClick={requestReview}>
           Ready for review
         </Button>
       );
+    // Requests review at once, then asks people while the picker is open;
+    // it stays put as the status changes under it.
     if (inviting || canRequestNow)
       return (
         <AskReviewers
@@ -690,7 +689,7 @@ function ReviewContent({
           sheet={phone}
           onOpenChange={(open) => {
             setInviting(open);
-            if (open && canRequestNow) requestNow();
+            if (open && canRequestNow) requestReview();
           }}
           trigger={
             // Submitted the moment it's clicked, while you pick who to ask.
@@ -794,8 +793,6 @@ function ReviewContent({
               view={view}
               entityName={view.parent?.name || view.name}
               entityNoun={noun}
-              size="md"
-              variant="ghost"
             />
           }
           ribbonActions={ribbonActions}
@@ -851,12 +848,7 @@ function ReviewContent({
               {people && (
                 <Flex direction="column" gap="3" mt="5">
                   <RevisionCoAuthors view={view} />
-                  <ReviewerList
-                    view={view}
-                    mutate={refresh}
-                    compact
-                    sheet={phone}
-                  />
+                  <ReviewerList view={view} mutate={refresh} sheet={phone} />
                 </Flex>
               )}
               <RevisionDescription

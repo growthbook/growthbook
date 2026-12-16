@@ -1,4 +1,4 @@
-import { ReactNode } from "react";
+import { ComponentProps, ReactNode } from "react";
 import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
 import styles from "./ReviewRail.module.scss";
 
@@ -6,8 +6,34 @@ export function retractLabel(approved: boolean) {
   return approved ? "Retract approval" : "Retract change request";
 }
 
-// Your own verdict's icon, wherever it shows: a click offers to take it back,
-// and where its thread is at hand, to edit what it says.
+// To take your verdict back, and where its thread is at hand, to edit what it
+// says.
+export function VerdictMenu({
+  approved,
+  onRetract,
+  onEdit,
+  ...menu
+}: {
+  approved: boolean;
+  onRetract: () => Promise<void>;
+  onEdit?: () => void;
+} & Pick<
+  ComponentProps<typeof DropdownMenu>,
+  "trigger" | "menuSide" | "menuPlacement"
+>) {
+  return (
+    <DropdownMenu variant="soft" {...menu}>
+      {onEdit && (
+        <DropdownMenuItem onClick={onEdit}>Edit my review</DropdownMenuItem>
+      )}
+      <DropdownMenuItem keepOpenWhileLoading onClick={onRetract}>
+        {retractLabel(approved)}
+      </DropdownMenuItem>
+    </DropdownMenu>
+  );
+}
+
+// Your own verdict's icon, wherever it shows, opening its menu.
 export default function RetractVerdictMenu({
   approved,
   onRetract,
@@ -20,8 +46,10 @@ export default function RetractVerdictMenu({
   children: ReactNode;
 }) {
   return (
-    <DropdownMenu
-      variant="soft"
+    <VerdictMenu
+      approved={approved}
+      onRetract={onRetract}
+      onEdit={onEdit}
       menuPlacement="start"
       trigger={
         <button
@@ -32,13 +60,6 @@ export default function RetractVerdictMenu({
           {children}
         </button>
       }
-    >
-      {onEdit && (
-        <DropdownMenuItem onClick={onEdit}>Edit my review</DropdownMenuItem>
-      )}
-      <DropdownMenuItem keepOpenWhileLoading onClick={onRetract}>
-        {retractLabel(approved)}
-      </DropdownMenuItem>
-    </DropdownMenu>
+    />
   );
 }

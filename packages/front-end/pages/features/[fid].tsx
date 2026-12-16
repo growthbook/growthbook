@@ -223,8 +223,7 @@ export default function FeaturePage() {
           isReadOnly={isReadOnly}
           onCompareRevisions={compareRevisions}
           detailsOpen={hostsReview || details.open}
-          setDetailsOpen={details.toggle}
-          detailsToggle={!hostsReview}
+          setDetailsOpen={hostsReview ? null : details.toggle}
           statusBar={
             showsStatusBar ? (
               <div ref={setStatusBarEl}>

@@ -96,10 +96,10 @@ export function operatorToText({
   return operator;
 }
 
-export function needsValue(operator: string) {
+function needsValue(operator: string) {
   return !["$exists", "$notExists", "$empty", "$notEmpty"].includes(operator);
 }
-export function hasMultiValues(operator: string) {
+function hasMultiValues(operator: string) {
   return ["$in", "$nin", "$ini", "$nini"].includes(operator);
 }
 function getValue(

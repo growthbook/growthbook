@@ -25,7 +25,11 @@ import {
 } from "react-icons/pi";
 import { formatShortAgo } from "shared/dates";
 import { isInReviewCycle } from "shared/enterprise";
-import { reviewAnchorSchema, type ReviewAnchor } from "shared/validators";
+import {
+  isActiveDraftStatus,
+  reviewAnchorSchema,
+  type ReviewAnchor,
+} from "shared/validators";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import CommentComposer from "@/components/Comments/CommentComposer";
@@ -49,7 +53,8 @@ import Tooltip from "@/ui/Tooltip";
 import { Popover } from "@/ui/Popover";
 import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
 import useMediaQuery from "@/hooks/useMediaQuery";
-import { SMALL_PHONE_QUERY } from "@/components/Layout/constants";
+import { PHONE_QUERY, SMALL_PHONE_QUERY } from "@/components/Layout/constants";
+import { prefersReducedMotion } from "@/components/Layout/dom";
 import ReviewerList from "./ReviewerList";
 import ReviewPublishPanel from "./ReviewPublishPanel";
 import { anchorLabel, CommentThread, type OwnComments } from "./ReviewRail";
@@ -71,13 +76,12 @@ import {
   CommentCount,
   CommentPlusIcon,
   CommentBubble,
-  DockSlot,
   ReviewSectionState,
   sameSpot,
   type SectionState,
 } from "./ChangeCards";
 import styles from "./ReviewScroll.module.scss";
-import RetractVerdictMenu from "./RetractVerdictMenu";
+import RetractVerdictMenu, { VerdictMenu } from "./RetractVerdictMenu";
 
 const SUMMARY = "summary";
 // On a phone, the revision's heading is a page of its own, before the changes.
@@ -85,7 +89,6 @@ const OVERVIEW = "overview";
 const INTERACTIVE =
   'a, button, input, textarea, select, label, [role="button"], [role="menuitem"], [contenteditable="true"]';
 
-const ACTIVE = ["draft", "pending-review", "approved", "changes-requested"];
 // Where a verdict can be taken back: once it has moved the draft's status.
 const RETRACTABLE = ["approved", "changes-requested"];
 
@@ -176,10 +179,6 @@ function onPressOutside(
   return () => document.removeEventListener("pointerdown", onDown, true);
 }
 
-function prefersReducedMotion(): boolean {
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
 function scrollParent(el: HTMLElement): HTMLElement | null {
   for (let at = el.parentElement; at; at = at.parentElement) {
     const { overflowY } = getComputedStyle(at);
@@ -193,6 +192,32 @@ function scrollParent(el: HTMLElement): HTMLElement | null {
   return null;
 }
 
+// Calls `read` now, and once a frame when what's under `el` changes.
+function readOnChange(
+  el: HTMLElement,
+  attribute: string,
+  read: () => void,
+): () => void {
+  let frame = 0;
+  const observer = new MutationObserver(() => {
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      read();
+    });
+  });
+  read();
+  observer.observe(el, {
+    childList: true,
+    subtree: true,
+    attributeFilter: [attribute],
+  });
+  return () => {
+    observer.disconnect();
+    cancelAnimationFrame(frame);
+  };
+}
+
 // The changes as the page draws them, in page order: the sections the cards
 // mark, else each top-level block a reviewer reads as one change. Unchanged
 // environments opened for context aren't changes.
@@ -201,9 +226,7 @@ function useReviewSections(root: RefObject<HTMLElement | null>): Section[] {
   useEffect(() => {
     const el = root.current;
     if (!el) return;
-    let frame = 0;
-    const read = () => {
-      frame = 0;
+    return readOnChange(el, "data-review-label", () => {
       const marked = [
         ...el.querySelectorAll<HTMLElement>("[data-review-section]"),
       ];
@@ -234,26 +257,10 @@ function useReviewSections(root: RefObject<HTMLElement | null>): Section[] {
           ? prev
           : next,
       );
-    };
-    const schedule = () => {
-      if (!frame) frame = requestAnimationFrame(read);
-    };
-    read();
-    const observer = new MutationObserver(schedule);
-    observer.observe(el, {
-      childList: true,
-      subtree: true,
-      attributeFilter: ["data-review-label"],
     });
-    return () => {
-      observer.disconnect();
-      cancelAnimationFrame(frame);
-    };
   }, [root]);
   return sections;
 }
-
-export const PHONE_QUERY = "(max-width: 767px)";
 
 // The phone's layout goes by the window, as the app's own does, so a panel
 // docking or floating beside the review never takes its comments away. Wider,
@@ -273,15 +280,17 @@ function useMode(root: RefObject<HTMLElement | null>): Mode {
   return phone ? "phone" : wide ? "full" : "mid";
 }
 
-// "Rule 2", as the outline numbers it, for a thread on a rule.
-function ruleNo(
-  sections: Section[],
-  key: string,
-  anchor: ReviewAnchor | null,
+// What a thread is about, e.g. "Rule 2: Experiment", a rule numbered as the
+// outline does.
+function threadLabel(
+  c: Pick<ReviewComment, "anchor" | "anchorMissing">,
+  changes: ReviewRequestView["changes"],
+  section: Section | undefined,
 ): string | null {
-  if (anchor?.type !== "rule") return null;
-  const label = sections.find((s) => s.key === key)?.label;
-  return label?.match(/^Rule \d+/)?.[0] ?? null;
+  const about = anchorLabel(c, changes);
+  const rule =
+    c.anchor?.type === "rule" && section?.label.match(/^Rule \d+/)?.[0];
+  return about && rule ? `${rule}: ${about}` : about;
 }
 
 function placeOf(
@@ -290,13 +299,7 @@ function placeOf(
 ): { section: string; el: HTMLElement } | null {
   const anchor = c.anchor;
   if (!anchor || anchor.type === "comment" || c.anchorMissing) return null;
-  const el =
-    changeElement(anchor) ??
-    (anchor.type === "rule"
-      ? document.querySelector<HTMLElement>(
-          `[data-review-target="${CSS.escape(`env:${anchor.env}`)}"]`,
-        )
-      : null);
+  const el = changeElement(anchor);
   if (!el) return null;
   const section = sections.find((s) => s.el === el || s.el.contains(el));
   return section ? { section: section.key, el } : null;
@@ -352,51 +355,32 @@ function isVerdictOf(
   );
 }
 
-// What a thread is about, e.g. "Rule 2: Experiment".
-function threadLabel(
-  c: ReviewComment,
-  changes: ReviewRequestView["changes"],
-  rule: string | null,
-): string | null {
-  const about = anchorLabel(c, changes);
-  return about && rule ? `${rule}: ${about}` : about;
-}
-
 // A thread in one line: who, what about, how it starts, how many.
 function ThreadLine({
-  placed: { item },
+  item,
   label,
-  open = false,
   byline = false,
 }: {
-  placed: Placed;
+  item: CommentItem;
   label: string | null;
-  open?: boolean;
   byline?: boolean;
 }) {
   const c = item.comment;
   return (
     <>
-      {!open &&
-        (c.deleted ? (
-          <Avatar size="sm" variant="soft" color="gray">
-            <PiTrash />
-          </Avatar>
-        ) : (
-          <UserAvatar name={c.author?.name ?? ""} size="sm" variant="soft" />
-        ))}
+      {c.deleted ? (
+        <Avatar size="sm" variant="soft" color="gray">
+          <PiTrash />
+        </Avatar>
+      ) : (
+        <UserAvatar name={c.author?.name ?? ""} size="sm" variant="soft" />
+      )}
       {label && <span className={styles.threadAnchor}>{label}</span>}
-      <span
-        className={clsx(
-          styles.threadSnippet,
-          open && styles.threadSnippetHidden,
-        )}
-      >
+      <span className={styles.threadSnippet}>
         {byline && label && <span className={styles.threadSep}>–</span>}
         {c.deleted ? "Comment deleted" : c.text}
       </span>
-      {!open &&
-        c.decision === "request-changes" &&
+      {c.decision === "request-changes" &&
         !c.resolved &&
         !item.withdrawn &&
         !item.superseded && (
@@ -404,11 +388,9 @@ function ThreadLine({
             {revisionStatusIcon("changes-requested")}
           </span>
         )}
-      {!open && (
-        <span className={styles.threadCount}>
-          <CommentCount count={commentsIn([item])} />
-        </span>
-      )}
+      <span className={styles.threadCount}>
+        <CommentCount count={commentsIn([item])} />
+      </span>
     </>
   );
 }
@@ -487,12 +469,11 @@ const openLabel = (count: number) =>
 // One comment thread beside the line it's about: one line until it's opened
 // or its change is the one under review.
 function RailThread({
-  placed,
-  view,
+  placed: { item },
+  label,
   own,
   open,
   active = false,
-  rule,
   onOpen,
   onReply,
   canReply,
@@ -500,11 +481,10 @@ function RailThread({
   onNewThread = null,
 }: {
   placed: Placed;
-  view: ReviewRequestView;
+  label: string | null;
   own: OwnComments;
   open: boolean;
   active?: boolean;
-  rule: string | null;
   reacting: Reacting | null;
   onOpen: () => void;
   onReply: (parentId: string, text: string) => Promise<void>;
@@ -512,9 +492,7 @@ function RailThread({
   // Starts another thread where this one is.
   onNewThread?: (() => void) | null;
 }) {
-  const { item } = placed;
   const c = item.comment;
-  const label = threadLabel(c, view.changes, rule);
   // Open, the header names what the thread is about. Its verdict, and what
   // you can do about it, sit there too, or on the author's line without one.
   const headless = open && !label;
@@ -556,7 +534,8 @@ function RailThread({
       {!headless &&
         (open ? (
           <div className={clsx(styles.threadHead, styles.threadHeadOpen)}>
-            <ThreadLine placed={placed} label={label} open />
+            <span className={styles.threadAnchor}>{label}</span>
+            <span className={styles.threadSnippet} />
             {verdict}
           </div>
         ) : (
@@ -566,7 +545,7 @@ function RailThread({
             aria-expanded={false}
             onClick={onOpen}
           >
-            <ThreadLine placed={placed} label={label} />
+            <ThreadLine item={item} label={label} />
           </button>
         ))}
       <div className={clsx(styles.reveal, open && styles.revealOpen)}>
@@ -609,9 +588,8 @@ function RailThread({
 
 function DraftCard({
   draft,
-  view,
+  label,
   placed,
-  rule,
   bare = false,
   canRequestChanges,
   onMode,
@@ -621,8 +599,7 @@ function DraftCard({
   draft: Draft;
   canRequestChanges: boolean;
   onMode: (requestChanges: boolean) => void;
-  view: ReviewRequestView;
-  rule: string | null;
+  label: string | null;
   // Inside the sheet, which is its frame already.
   bare?: boolean;
   // Focus waits until the card sits beside its line, so focusing it doesn't
@@ -647,21 +624,6 @@ function DraftCard({
       ?.querySelector<HTMLElement>("[contenteditable='true'], textarea")
       ?.focus({ preventScroll: true });
   }, [placed]);
-  const label = threadLabel(
-    {
-      id: "draft",
-      author: null,
-      text: "",
-      dateCreated: "",
-      anchor: draft.anchor,
-      decision: "comment",
-      resolved: false,
-      anchorMissing: false,
-      deleted: false,
-    },
-    view.changes,
-    rule,
-  );
   return (
     <div
       ref={box}
@@ -748,8 +710,7 @@ function useRailLayout({
   const [layout, setLayout] = useState<{
     tops: Record<string, number>;
     height: number;
-    ready: boolean;
-  }>({ tops: {}, height: 0, ready: false });
+  }>({ tops: {}, height: 0 });
   const state = useRef({ ids, anchors, focusId, focusTop });
 
   const relayout = useCallback(() => {
@@ -795,10 +756,8 @@ function useRailLayout({
       height: rows.length
         ? Math.round(tops[rows.length - 1] + rows[rows.length - 1].h)
         : 0,
-      ready: true,
     };
     setLayout((prev) =>
-      prev.ready &&
       prev.height === next.height &&
       rows.every((r) => prev.tops[r.id] === next.tops[r.id]) &&
       Object.keys(prev.tops).length === rows.length
@@ -865,9 +824,7 @@ function PublishChecklist({ children }: { children: ReactNode }) {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    let frame = 0;
-    const read = () => {
-      frame = 0;
+    return readOnChange(el, "data-met", () => {
       const rows = [...el.querySelectorAll<HTMLElement>("[data-publish-todo]")];
       const met = rows.filter((r) => r.dataset.met === "1").length;
       // Checks sort done, then cautions, then owed, above the controls: the
@@ -908,21 +865,7 @@ function PublishChecklist({ children }: { children: ReactNode }) {
           ? prev
           : { met, total: rows.length },
       );
-    };
-    const schedule = () => {
-      if (!frame) frame = requestAnimationFrame(read);
-    };
-    schedule();
-    const observer = new MutationObserver(schedule);
-    observer.observe(el, {
-      childList: true,
-      subtree: true,
-      attributeFilter: ["data-met"],
     });
-    return () => {
-      observer.disconnect();
-      cancelAnimationFrame(frame);
-    };
   }, []);
   return (
     <div ref={ref} className={clsx(styles.card, styles.publishCard)}>
@@ -938,21 +881,6 @@ function PublishChecklist({ children }: { children: ReactNode }) {
       </Flex>
       {children}
     </div>
-  );
-}
-
-// Opens the review form with Approve chosen, wherever it's offered.
-// Filled only until you've given a verdict.
-function approveButton(short = false, outline = false) {
-  return (
-    <Button
-      variant={outline ? "outline" : "solid"}
-      color="green"
-      icon={revisionStatusIcon("approved")}
-      className={short ? undefined : styles.approveButton}
-    >
-      {short ? "Approve" : "Approve…"}
-    </Button>
   );
 }
 
@@ -978,13 +906,14 @@ function ChosenVerdict({
       ? "Requested"
       : "Changes requested";
   return (
-    <DropdownMenu
-      variant="soft"
+    <VerdictMenu
+      approved={approved}
+      onRetract={onRetract}
+      onEdit={onEdit}
       menuSide={side}
       menuPlacement="end"
       trigger={
         <Button
-          size="md"
           variant="outline"
           color={color}
           className={styles.chosenVerdict}
@@ -999,14 +928,7 @@ function ChosenVerdict({
           </span>
         </Button>
       }
-    >
-      {onEdit && (
-        <DropdownMenuItem onClick={onEdit}>Edit my review</DropdownMenuItem>
-      )}
-      <DropdownMenuItem keepOpenWhileLoading onClick={onRetract}>
-        {approved ? "Retract approval" : "Retract change request"}
-      </DropdownMenuItem>
-    </DropdownMenu>
+    />
   );
 }
 
@@ -1053,10 +975,18 @@ function ReviewDecisions({
           )}
       {myVerdict === "approved"
         ? chosen("approved")
-        : reviewPopover(approveButton(short, myVerdict !== null), {
-            decisionOnOpen: "approve",
-            side,
-          })}
+        : reviewPopover(
+            <Button
+              // Filled only until you've given a verdict.
+              variant={myVerdict !== null ? "outline" : "solid"}
+              color="green"
+              icon={revisionStatusIcon("approved")}
+              className={short ? undefined : styles.approveButton}
+            >
+              {short ? "Approve" : "Approve…"}
+            </Button>,
+            { decisionOnOpen: "approve", side },
+          )}
     </>
   );
 }
@@ -1136,7 +1066,7 @@ export default function ReviewScroll({
   const firstPage = inline ? OVERVIEW : (sections[0]?.key ?? SUMMARY);
   // Open for review. A closed revision only shows its changes: no actions or
   // bar to page through them, and no page marked as the one under review.
-  const active = ACTIVE.includes(view.status);
+  const active = isActiveDraftStatus(view.status);
 
   const [current, setCurrent] = useState<string>(SUMMARY);
   // Still up at the heading, before the first change has scrolled into place.
@@ -1234,7 +1164,7 @@ export default function ReviewScroll({
   };
   useEffect(() => {
     const el = contentRef.current;
-    if (!el || mode === "phone" || !active) {
+    if (!el || inline || !active) {
       setPreview(null);
       return;
     }
@@ -1266,7 +1196,7 @@ export default function ReviewScroll({
       el.removeEventListener("pointerleave", leave);
       window.removeEventListener("pointermove", move);
     };
-  }, [sections, mode, active]);
+  }, [sections, inline, active]);
   const shown = preview ?? current;
   // At the summary its own conversation takes comments.
   const sheetShown = inline && sheetOpen && current !== SUMMARY;
@@ -1276,21 +1206,12 @@ export default function ReviewScroll({
     setCurrent(shown);
   };
 
-  // A page's actions sit below it. The phone's bar (null) is pinned to the
-  // window instead.
-  const [dockSlot, setDockSlot] = useState<HTMLElement | null | undefined>();
-  useLayoutEffect(() => {
-    const page =
-      mode === "phone"
-        ? null
-        : shown === SUMMARY
-          ? summaryRef.current
-          : sections.find((s) => s.key === shown)?.el;
-    setDockSlot(
-      page?.querySelector<HTMLElement>(":scope > [data-review-dock-slot]") ??
-        null,
-    );
-  }, [sections, shown, mode]);
+  // A page's actions sit below it; a phone's are in the bar instead.
+  const dockSlot = inline
+    ? null
+    : sections
+        .find((s) => s.key === shown)
+        ?.el.querySelector(":scope > [data-review-dock-slot]");
 
   const order = [
     ...(inline ? [OVERVIEW] : []),
@@ -1542,8 +1463,7 @@ export default function ReviewScroll({
     at: number;
   } | null>(null);
   const own: OwnComments = {
-    canEdit: mine,
-    canDelete: mine,
+    isMine: mine,
     onEdit: async (id, text) => {
       await apiCall(endpoints.ownCommentUrl(id), {
         method: "PUT",
@@ -1731,10 +1651,9 @@ export default function ReviewScroll({
 
   // Which change is under review. On a phone, the page you're on. Wider,
   // only while you're at it: pointing at it, or in its comments.
-  const engaged =
-    mode === "phone"
-      ? shown
-      : (preview ?? draft?.section ?? working?.section ?? null);
+  const engaged = inline
+    ? shown
+    : (preview ?? draft?.section ?? working?.section ?? null);
   useEffect(() => {
     // The Summary isn't a page you select.
     sections.forEach((s) =>
@@ -1776,7 +1695,7 @@ export default function ReviewScroll({
     (d) => d.verdict.userId === userId,
   )?.thread;
   const editMyReview =
-    myVerdictThread && own.canEdit(myVerdictThread.item.comment)
+    myVerdictThread && mine(myVerdictThread.item.comment)
       ? () => {
           jumpToThread(myVerdictThread);
           setEditRequest((r) => ({
@@ -1888,7 +1807,7 @@ export default function ReviewScroll({
     if (!key || key === current) return;
     // Off the phone, a page isn't somewhere to go: it's already in view.
     if (
-      mode !== "phone" ||
+      !inline ||
       t.closest(INTERACTIVE) ||
       window.getSelection()?.toString()
     ) {
@@ -1898,14 +1817,22 @@ export default function ReviewScroll({
       go(key);
     }
   };
+  const labelOf = (
+    key: string,
+    c: Pick<ReviewComment, "anchor" | "anchorMissing">,
+  ) =>
+    threadLabel(
+      c,
+      view.changes,
+      sections.find((s) => s.key === key),
+    );
   const setDraftMode = (requestChanges: boolean) =>
     setDraft((d) => d && { ...d, requestChanges });
   const draftCard = (d: Draft, ready: boolean, bare = false) => (
     <DraftCard
       bare={bare}
       draft={d}
-      view={view}
-      rule={ruleNo(sections, d.section, d.anchor)}
+      label={labelOf(d.section, { anchor: d.anchor, anchorMissing: false })}
       placed={ready}
       canRequestChanges={canRequestChanges}
       onMode={setDraftMode}
@@ -1925,8 +1852,6 @@ export default function ReviewScroll({
     if (sheetShown) closeSheet();
     else startComment();
   };
-  const placeDock = (dock: ReactNode) =>
-    dockSlot ? createPortal(dock, dockSlot) : dock;
 
   const sectionState: SectionState = {
     index: (key) => sections.findIndex((s) => s.key === key),
@@ -1943,22 +1868,28 @@ export default function ReviewScroll({
 
   const changeCount = sections.length;
 
-  const outlineItem = (s: Section, i: number) => (
+  const glyph = (key: string, at: string) => (
+    <SectionGlyph
+      commented={commented.has(key)}
+      flagged={flagged.has(key)}
+      current={at === key}
+    />
+  );
+  const outlineItem = (
+    { key, label }: Pick<Section, "key" | "label">,
+    i: number,
+  ) => (
     <button
-      key={`${s.key}:${i}`}
+      key={`${key}:${i}`}
       type="button"
       className={clsx(
         styles.outlineItem,
-        current === s.key && styles.outlineItemCurrent,
+        current === key && styles.outlineItemCurrent,
       )}
-      onClick={() => go(s.key)}
+      onClick={() => go(key)}
     >
-      <SectionGlyph
-        commented={commented.has(s.key)}
-        flagged={flagged.has(s.key)}
-        current={current === s.key}
-      />
-      <span className={styles.outlineLabel}>{s.label}</span>
+      {glyph(key, current)}
+      <span className={styles.outlineLabel}>{label}</span>
     </button>
   );
 
@@ -1976,21 +1907,23 @@ export default function ReviewScroll({
       </>
     );
 
-  const sectionThreads = (list: Placed[]) =>
-    list.map((p) => (
-      <RailThread
-        key={p.item.comment.id}
-        placed={p}
-        view={view}
-        own={own}
-        open={isOpen(p)}
-        rule={ruleNo(sections, p.section, p.item.comment.anchor)}
-        canReply={view.permissions.canComment}
-        onReply={reply}
-        onOpen={() => openThread(p)}
-        reacting={reacting}
-      />
-    ));
+  const railThread = (
+    p: Placed,
+    beside?: { active: boolean; onNewThread: (() => void) | null },
+  ) => (
+    <RailThread
+      key={p.item.comment.id}
+      placed={p}
+      label={labelOf(p.section, p.item.comment)}
+      own={own}
+      open={isOpen(p)}
+      canReply={view.permissions.canComment}
+      onReply={reply}
+      onOpen={() => openThread(p)}
+      reacting={reacting}
+      {...beside}
+    />
+  );
 
   const verdictMenu =
     myVerdict === "approved" || myVerdict === "changes-requested" ? (
@@ -2025,7 +1958,7 @@ export default function ReviewScroll({
           <Flex direction="column" gap="2">
             {shown === SUMMARY ? null : (
               <>
-                {sectionThreads(here)}
+                {here.map((p) => railThread(p))}
                 {here.length === 0 && !draft && (
                   <Text size="sm" color="text-low">
                     {shown === OVERVIEW
@@ -2059,7 +1992,7 @@ export default function ReviewScroll({
       ref={layoutRef}
       className={clsx(
         styles.layout,
-        mode === "phone" && styles.phone,
+        inline && styles.phone,
         mode === "mid" && styles.noOutline,
       )}
       style={
@@ -2140,7 +2073,7 @@ export default function ReviewScroll({
                       }}
                     >
                       <ThreadLine
-                        placed={p}
+                        item={p.item}
                         label={p.item.comment.author?.name || null}
                         byline
                       />
@@ -2162,7 +2095,7 @@ export default function ReviewScroll({
           <ScrollArea className={styles.about}>
             <div className={styles.aboutBody}>
               {about}
-              <ReviewerList view={view} mutate={refresh} compact />
+              <ReviewerList view={view} mutate={refresh} />
             </div>
           </ScrollArea>
           <div className={styles.outlineHead}>Changes</div>
@@ -2170,21 +2103,7 @@ export default function ReviewScroll({
             <div className={styles.outlineList}>
               {sections.map(outlineItem)}
               <Separator size="4" my="2" />
-              <button
-                type="button"
-                className={clsx(
-                  styles.outlineItem,
-                  current === SUMMARY && styles.outlineItemCurrent,
-                )}
-                onClick={() => go(SUMMARY)}
-              >
-                <SectionGlyph
-                  commented={false}
-                  flagged={false}
-                  current={current === SUMMARY}
-                />
-                <span className={styles.outlineLabel}>Summary</span>
-              </button>
+              {outlineItem({ key: SUMMARY, label: "Summary" }, sections.length)}
             </div>
           </ScrollArea>
         </nav>
@@ -2193,44 +2112,38 @@ export default function ReviewScroll({
       <div className={clsx(styles.main, inline && styles.mainRibbon)}>
         <div
           ref={contentRef}
-          className={clsx(
-            styles.content,
-            !active && styles.noDock,
-            active && mode !== "phone" && styles.pageActionRoom,
-          )}
+          className={clsx(styles.content, !active && styles.noDock)}
         >
           {notice && <div className={styles.headingNotice}>{notice}</div>}
           <div ref={setHeadingEl} className={styles.heading}>
-            <div className={styles.headingMain}>
-              {heading(
-                mode !== "full",
-                view.permissions.canComment || general.length > 0 ? (
-                  <Flex align="center" gap="4">
-                    {view.permissions.canComment && (
-                      <Button
-                        variant="outline"
-                        size="md"
-                        icon={<CommentPlusIcon />}
-                        onClick={() => commentOnRevision()}
-                      >
-                        Comment…
-                      </Button>
-                    )}
-                    {general.length > 0 && (
-                      <span className={styles.generalBubble}>
-                        <CommentBubble
-                          shown
-                          count={generalCount}
-                          filled={markerFilled(general[0])}
-                          aria-label={openLabel(generalCount)}
-                          onClick={() => jumpToThread(general[0])}
-                        />
-                      </span>
-                    )}
-                  </Flex>
-                ) : null,
-              )}
-            </div>
+            {heading(
+              mode !== "full",
+              view.permissions.canComment || general.length > 0 ? (
+                <Flex align="center" gap="4">
+                  {view.permissions.canComment && (
+                    <Button
+                      variant="outline"
+                      size="md"
+                      icon={<CommentPlusIcon />}
+                      onClick={() => commentOnRevision()}
+                    >
+                      Comment…
+                    </Button>
+                  )}
+                  {general.length > 0 && (
+                    <span className={styles.generalBubble}>
+                      <CommentBubble
+                        shown
+                        count={generalCount}
+                        filled={markerFilled(general[0])}
+                        aria-label={openLabel(generalCount)}
+                        onClick={() => jumpToThread(general[0])}
+                      />
+                    </span>
+                  )}
+                </Flex>
+              ) : null,
+            )}
           </div>
           {decisions.length > 0 && (
             <Flex direction="column" gap="2" className={styles.general}>
@@ -2345,14 +2258,10 @@ export default function ReviewScroll({
             {(versions || copyAs) && (
               <div className={styles.groupActions}>
                 {versions && (
-                  <span className={styles.groupVersions}>
-                    <Text size="md" color="text-low">
-                      <span className={styles.groupVersionsWord}>
-                        Revision{" "}
-                      </span>
-                      {versions}
-                    </Text>
-                  </span>
+                  <Text size="md" color="text-low" whiteSpace="nowrap">
+                    <span className={styles.groupVersionsWord}>Revision </span>
+                    {versions}
+                  </Text>
                 )}
                 {copyAs}
               </div>
@@ -2368,11 +2277,9 @@ export default function ReviewScroll({
           </div>
 
           <div ref={summaryRef} className={styles.summary}>
-            <div className={styles.sectionHead}>
-              <Heading as="h3" size="md" mb="0">
-                Summary
-              </Heading>
-            </div>
+            <Heading as="h3" size="md" mt="6" mb="3">
+              Summary
+            </Heading>
             <Flex direction="column" gap="4">
               {/* On a phone the bar carries the verdicts. With no review
                   needed, only for someone asked for one or who gave one. */}
@@ -2421,14 +2328,11 @@ export default function ReviewScroll({
                   publishPlaceholder: !canReview,
                 })}
             </Flex>
-            <DockSlot />
           </div>
 
           {active &&
-            mode !== "phone" &&
             dockSlot &&
-            shown !== SUMMARY &&
-            placeDock(
+            createPortal(
               // Just the page's own actions, shown while it's hovered.
               <div
                 className={styles.pageActions}
@@ -2457,151 +2361,129 @@ export default function ReviewScroll({
                   </Button>
                 )}
               </div>,
+              dockSlot,
             )}
-          {active &&
-            mode === "phone" &&
-            dockSlot !== undefined &&
-            placeDock(
-              <div
-                className={styles.dockWrap}
-                onPointerDown={commitShown}
-                onFocus={commitShown}
-              >
-                {commentSheet}
-                {shown === OVERVIEW ? (
-                  // Before the changes: how many there are, and the way in.
-                  <div className={styles.dock}>
-                    <Text>
-                      <Text weight="semibold">{changeCount}</Text>{" "}
-                      {changeCount === 1 ? "change" : "changes"}
-                      {reviewing ? " to review" : ""}
-                    </Text>
-                    <span className={styles.dockSpacer} />
+          {active && inline && (
+            <div
+              className={styles.dockWrap}
+              onPointerDown={commitShown}
+              onFocus={commitShown}
+            >
+              {commentSheet}
+              {shown === OVERVIEW ? (
+                // Before the changes: how many there are, and the way in.
+                <div className={styles.dock}>
+                  <Text>
+                    <Text weight="semibold">{changeCount}</Text>{" "}
+                    {changeCount === 1 ? "change" : "changes"}
+                    {reviewing ? " to review" : ""}
+                  </Text>
+                  <span className={styles.dockSpacer} />
+                  <Button
+                    // With no review to give, reading the changes is optional.
+                    variant={reviewing ? undefined : "outline"}
+                    size="md"
+                    icon={<PiCaretRight />}
+                    iconPosition="right"
+                    onClick={() => go(order[index + 1])}
+                  >
+                    {reviewing ? "Start review" : "See changes"}
+                  </Button>
+                </div>
+              ) : (
+                <div
+                  className={clsx(styles.dock, crowded && styles.dockCrowded)}
+                >
+                  <Button
+                    variant="outline"
+                    size="md"
+                    aria-label="Previous"
+                    className={styles.dockPrevious}
+                    disabled={index <= 0}
+                    onClick={() => go(order[Math.max(0, index - 1)])}
+                  >
+                    <PiCaretLeft aria-hidden />
+                  </Button>
+                  <DropdownMenu
+                    variant="soft"
+                    menuSide="top"
+                    menuPlacement="start"
+                    trigger={
+                      <button type="button" className={styles.pagerMenu}>
+                        <span key={shown} className={styles.pagerLabelChange}>
+                          {pagerLabel}
+                        </span>
+                        <PiCaretDown aria-hidden />
+                      </button>
+                    }
+                  >
+                    {[
+                      { key: OVERVIEW, label: "Overview" },
+                      ...sections,
+                      { key: SUMMARY, label: "Summary" },
+                    ].map(({ key, label }, i) => (
+                      <DropdownMenuItem
+                        key={`${key}:${i}`}
+                        onClick={() => go(key)}
+                      >
+                        <Flex align="center" gap="2">
+                          {glyph(key, shown)}
+                          {label}
+                        </Flex>
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenu>
+                  <span className={styles.dockSpacer} />
+                  {/* A draft picks comment or change request itself. */}
+                  {barComment && (
                     <Button
-                      // With no review to give, reading the changes is optional.
-                      variant={reviewing ? undefined : "outline"}
+                      size="md"
+                      variant="outline"
+                      aria-label="Comment"
+                      className={clsx(
+                        styles.dockComment,
+                        quietComment && styles.dockIcon,
+                      )}
+                      icon={
+                        <CommentCount
+                          count={commentsIn(here.map((p) => p.item))}
+                          adds={here.length === 0}
+                        />
+                      }
+                      onClick={toggleComments}
+                    >
+                      <span className={styles.dockCommentWord}>Comment</span>
+                    </Button>
+                  )}
+                  {shown !== SUMMARY ? (
+                    <Button
                       size="md"
                       icon={<PiCaretRight />}
                       iconPosition="right"
-                      onClick={() => go(order[index + 1])}
-                    >
-                      {reviewing ? "Start review" : "See changes"}
-                    </Button>
-                  </div>
-                ) : (
-                  <div
-                    className={clsx(styles.dock, crowded && styles.dockCrowded)}
-                  >
-                    <Button
-                      variant="outline"
-                      size="md"
-                      aria-label="Previous"
-                      className={styles.dockPrevious}
-                      disabled={index <= 0}
-                      onClick={() => go(order[Math.max(0, index - 1)])}
-                    >
-                      <PiCaretLeft aria-hidden />
-                    </Button>
-                    <DropdownMenu
-                      variant="soft"
-                      menuSide="top"
-                      menuPlacement="start"
-                      trigger={
-                        <button type="button" className={styles.pagerMenu}>
-                          <span key={shown} className={styles.pagerLabelChange}>
-                            {pagerLabel}
-                          </span>
-                          <PiCaretDown aria-hidden />
-                        </button>
+                      onClick={() =>
+                        go(order[Math.min(order.length - 1, index + 1)])
                       }
                     >
-                      <DropdownMenuItem onClick={() => go(OVERVIEW)}>
-                        <Flex align="center" gap="2">
-                          <SectionGlyph
-                            commented={false}
-                            flagged={false}
-                            current={false}
-                          />
-                          Overview
-                        </Flex>
-                      </DropdownMenuItem>
-                      {sections.map((s, i) => (
-                        <DropdownMenuItem
-                          key={`${s.key}:${i}`}
-                          onClick={() => go(s.key)}
-                        >
-                          <Flex align="center" gap="2">
-                            <SectionGlyph
-                              commented={commented.has(s.key)}
-                              flagged={flagged.has(s.key)}
-                              current={shown === s.key}
-                            />
-                            {s.label}
-                          </Flex>
-                        </DropdownMenuItem>
-                      ))}
-                      <DropdownMenuItem onClick={() => go(SUMMARY)}>
-                        <Flex align="center" gap="2">
-                          <SectionGlyph
-                            commented={false}
-                            flagged={false}
-                            current={shown === SUMMARY}
-                          />
-                          Summary
-                        </Flex>
-                      </DropdownMenuItem>
-                    </DropdownMenu>
-                    <span className={styles.dockSpacer} />
-                    {/* A draft picks comment or change request itself. */}
-                    {barComment && (
-                      <Button
-                        size="md"
-                        variant="outline"
-                        aria-label="Comment"
-                        className={clsx(
-                          styles.dockComment,
-                          quietComment && styles.dockIcon,
-                        )}
-                        icon={
-                          <CommentCount
-                            count={commentsIn(here.map((p) => p.item))}
-                            adds={here.length === 0}
-                          />
-                        }
-                        onClick={toggleComments}
-                      >
-                        <span className={styles.dockCommentWord}>Comment</span>
-                      </Button>
-                    )}
-                    {shown !== SUMMARY ? (
-                      <Button
-                        size="md"
-                        icon={<PiCaretRight />}
-                        iconPosition="right"
-                        onClick={() =>
-                          go(order[Math.min(order.length - 1, index + 1)])
-                        }
-                      >
-                        {order[index + 1] !== SUMMARY
-                          ? "Next"
-                          : canReview
-                            ? "Finish review"
-                            : "Summary"}
-                      </Button>
-                    ) : canReview ? (
-                      <ReviewDecisions
-                        myVerdict={myVerdict}
-                        reviewPopover={reviewPopover}
-                        onRetract={retractVerdict}
-                        onEdit={editMyReview}
-                        short
-                        side="top"
-                      />
-                    ) : null}
-                  </div>
-                )}
-              </div>,
-            )}
+                      {order[index + 1] !== SUMMARY
+                        ? "Next"
+                        : canReview
+                          ? "Finish review"
+                          : "Summary"}
+                    </Button>
+                  ) : canReview ? (
+                    <ReviewDecisions
+                      myVerdict={myVerdict}
+                      reviewPopover={reviewPopover}
+                      onRetract={retractVerdict}
+                      onEdit={editMyReview}
+                      short
+                      side="top"
+                    />
+                  ) : null}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Narrow, over the content's edge: a marker per thread whose line
@@ -2610,7 +2492,6 @@ export default function ReviewScroll({
           <div
             ref={railRef}
             className={styles.rail}
-            data-ready={layout.ready ? "" : undefined}
             style={{ height: layout.height }}
           >
             {marked.map((p) => {
@@ -2634,6 +2515,7 @@ export default function ReviewScroll({
                   </div>
                 );
               }
+              const active = activeThread === id && isOpen(p);
               return (
                 <div
                   key={id}
@@ -2659,27 +2541,16 @@ export default function ReviewScroll({
                     revealThread(p);
                   }}
                 >
-                  <RailThread
-                    placed={p}
-                    view={view}
-                    own={own}
-                    open={isOpen(p)}
-                    active={activeThread === id && isOpen(p)}
-                    rule={ruleNo(sections, p.section, p.item.comment.anchor)}
-                    canReply={view.permissions.canComment}
-                    onReply={reply}
-                    onOpen={() => openThread(p)}
-                    reacting={reacting}
-                    onNewThread={
-                      activeThread === id &&
-                      isOpen(p) &&
+                  {railThread(p, {
+                    active,
+                    onNewThread:
+                      active &&
                       !draft &&
                       p.item.comment.decision !== "approve" &&
                       view.permissions.canComment
                         ? () => newThreadBeside(p)
-                        : null
-                    }
-                  />
+                        : null,
+                  })}
                 </div>
               );
             })}

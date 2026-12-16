@@ -95,14 +95,11 @@ export type NotificationSettingsResponse = {
   types: NotificationTypeInfo[];
 };
 
-export type InboxReviewer = ReviewerRef & {
+export type ReviewViewReviewer = ReviewerRef & {
   name: string;
   state: ReviewerState;
   // The verdict given before a re-request, while the ask is open again.
   previousState: PreviousVerdict | null;
-};
-
-export type ReviewViewReviewer = InboxReviewer & {
   // "user": someone who reviewed; "ask": a live ask nobody has fulfilled yet.
   kind: "user" | "ask";
   // The team ask the verdict fulfilled, when they weren't asked by name.

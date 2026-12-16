@@ -65,7 +65,6 @@ function FeaturePublish({
   };
   return (
     <ReviewAndPublish
-      actionsOnly
       reviewTodo={reviewTodo}
       publishPlaceholder={publishPlaceholder}
       dateOnly={dateOnly}
@@ -83,7 +82,7 @@ function FeaturePublish({
       mutate={() => void refresh()}
       onPublish={() => void refresh()}
       serverRights={{
-        ...view.permissions,
+        canBypassApproval: view.permissions.canBypassApproval,
         requiresReview: view.publish.requiresReview,
       }}
     />
@@ -153,7 +152,6 @@ function GenericPublish<T extends ProjectScoped>({
   );
   return (
     <ReviewAndPublishTab<T>
-      actionsOnly
       reviewTodo={reviewTodo}
       publishPlaceholder={publishPlaceholder}
       revision={revision}
@@ -172,12 +170,10 @@ function GenericPublish<T extends ProjectScoped>({
       canLandArchiveEntity={p.canPublish}
       canLandRevertEntity={p.canPublish}
       holdsLandingDestination={p.canPublish}
-      canCommentOnEntity={p.canComment}
       canReviewEntity={p.canRequestChanges}
       canPublishEntity={p.canPublish}
       canPublishEntityCoarse={atoms.cancelSchedule}
       canBypassApproval={p.canBypassApproval}
-      serverRights={p}
       publishBlockedReason={publishBlockedReason}
       selectRevision={() => undefined}
       onPublish={async (id) => {
@@ -215,16 +211,9 @@ export default function ReviewPublishPanel({
   // Feature Flags only, for now.
   dateOnly?: boolean;
 }) {
+  const panel = { view, refreshView, reviewTodo, publishPlaceholder };
   if (view.engine === "feature") {
-    return (
-      <FeaturePublish
-        view={view}
-        refreshView={refreshView}
-        reviewTodo={reviewTodo}
-        publishPlaceholder={publishPlaceholder}
-        dateOnly={dateOnly}
-      />
-    );
+    return <FeaturePublish {...panel} dateOnly={dateOnly} />;
   }
   if (!view.parent) return null;
   const key = encodeURIComponent(view.parent.key);
@@ -232,10 +221,7 @@ export default function ReviewPublishPanel({
     case "saved-group":
       return (
         <GenericPublish<SavedGroupInterface>
-          view={view}
-          refreshView={refreshView}
-          reviewTodo={reviewTodo}
-          publishPlaceholder={publishPlaceholder}
+          {...panel}
           publishBlockedReason={publishBlockedReason}
           entity={{
             path: `/saved-groups/${key}`,
@@ -248,10 +234,7 @@ export default function ReviewPublishPanel({
     case "constant":
       return (
         <GenericPublish<ConstantInterface>
-          view={view}
-          refreshView={refreshView}
-          reviewTodo={reviewTodo}
-          publishPlaceholder={publishPlaceholder}
+          {...panel}
           publishBlockedReason={publishBlockedReason}
           entity={{
             path: `/constants/${key}`,
@@ -264,10 +247,7 @@ export default function ReviewPublishPanel({
     case "config":
       return (
         <GenericPublish<ConfigInterface>
-          view={view}
-          refreshView={refreshView}
-          reviewTodo={reviewTodo}
-          publishPlaceholder={publishPlaceholder}
+          {...panel}
           publishBlockedReason={publishBlockedReason}
           entity={{
             path: `/configs/${key}/resolved`,

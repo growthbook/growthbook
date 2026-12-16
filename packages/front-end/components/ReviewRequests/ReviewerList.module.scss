@@ -3,10 +3,6 @@
 .row {
   @include hover-highlight;
   position: relative;
-}
-
-// In a narrow column, room at the row's end for its verdict.
-.compact {
   padding-right: 4px;
 }
 

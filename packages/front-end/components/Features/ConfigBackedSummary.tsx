@@ -89,7 +89,6 @@ export default function ConfigBackedSummary({
   label = "Serve",
   lineHeight,
   actionsOverlay,
-  bare = false,
 }: {
   value: string;
   configKey: string;
@@ -104,9 +103,6 @@ export default function ConfigBackedSummary({
   environment?: string;
   lineHeight?: number;
   actionsOverlay?: ActionsOverlay;
-  // The value alone, without the config, its badges or buttons, where those
-  // already show beside it.
-  bare?: boolean;
 }) {
   const { configs } = useDefinitions();
   const { hasCommercialFeature } = useUser();
@@ -195,28 +191,26 @@ export default function ConfigBackedSummary({
 
   const content = (
     <>
-      {!bare && (
-        <ServeConfigHeader
-          configKey={configKey}
-          name={config?.name ?? configKey}
-          badges={
-            // In the order they apply: the Config's environment overrides,
-            // then this value's own.
-            <>
-              <ConfigEnvironmentsBadge
-                configKey={configKey}
-                project={feature.project || ""}
-                environment={environment ?? null}
-              />
-              {!isDefault && resolved ? (
-                <ConfigOverridesBadge fields={resolved.overrideFields} />
-              ) : null}
-            </>
-          }
-        />
-      )}
+      <ServeConfigHeader
+        configKey={configKey}
+        name={config?.name ?? configKey}
+        badges={
+          // In the order they apply: the Config's environment overrides,
+          // then this value's own.
+          <>
+            <ConfigEnvironmentsBadge
+              configKey={configKey}
+              project={feature.project || ""}
+              environment={environment ?? null}
+            />
+            {!isDefault && resolved ? (
+              <ConfigOverridesBadge fields={resolved.overrideFields} />
+            ) : null}
+          </>
+        }
+      />
       {resolved !== null && (
-        <Box width="100%" mt={bare ? "0" : "2"}>
+        <Box width="100%" mt="2">
           {sparse && resolved.diffKeys ? (
             <ValueDisplay
               value={JSON.stringify(
@@ -227,8 +221,7 @@ export default function ConfigBackedSummary({
               type="json"
               sparse
               defaultValue={JSON.stringify(resolved.defaultObj)}
-              showFullscreenButton={!bare}
-              showCopyButton={!bare}
+              showFullscreenButton={true}
               fullStyle={fullStyle}
               lineHeight={lineHeight}
               actionsOverlay={actionsOverlay}
@@ -237,8 +230,7 @@ export default function ConfigBackedSummary({
             <ValueDisplay
               value={JSON.stringify(resolved.merged, null, 2)}
               type="json"
-              showFullscreenButton={!bare}
-              showCopyButton={!bare}
+              showFullscreenButton={true}
               fullStyle={fullStyle}
               lineHeight={lineHeight}
               actionsOverlay={actionsOverlay}

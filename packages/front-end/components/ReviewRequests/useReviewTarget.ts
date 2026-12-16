@@ -4,7 +4,6 @@ import { splitFeatureRef } from "./utils";
 
 export type ReviewEndpoints = {
   base: string;
-  submitUrl?: string;
   title: { url: string; method: "PUT" | "PATCH"; body: (t: string) => string };
   description: {
     url: string;
@@ -34,7 +33,6 @@ export function reviewEndpoints(
     const base = `/feature/${encodeURIComponent(featureId)}/${version}`;
     return {
       base,
-      submitUrl: `${base}/submit-review`,
       title: {
         url: `${base}/title`,
         method: "PUT",

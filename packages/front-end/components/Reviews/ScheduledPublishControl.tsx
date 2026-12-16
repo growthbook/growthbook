@@ -3,7 +3,6 @@ import { Box } from "@radix-ui/themes";
 import { useAuth } from "@/services/auth";
 import Checkbox from "@/ui/Checkbox";
 import Callout from "@/ui/Callout";
-import HelperText from "@/ui/HelperText";
 import ScheduledPublishFailure from "@/components/Reviews/ScheduledPublishFailure";
 import AutoPublishFields, {
   type AutoPublishLockScope,
@@ -19,8 +18,7 @@ function toIso(d: Date | string | null | undefined): string {
 }
 
 // Structural shape of the revision-like data this control reads. Satisfied by
-// both the generic Revision and the feature FeatureRevisionInterface, so the
-// same control can drive saved groups now and feature flags later.
+// both the generic Revision and the feature FeatureRevisionInterface.
 export interface ScheduleControlRevision {
   status: string;
   autoPublishOnApproval?: boolean;
@@ -42,15 +40,13 @@ export default function ScheduledPublishControl({
   toggleAutoPublishPath,
   entityNoun,
   canEdit,
-  canArm = true,
+  canArm,
   canCancel,
-  canDraft,
   canArmDraft,
   canBypassApproval,
   requiresApproval,
   autopublishOnApproval,
   approvalsCoverChange,
-  dateNote,
   onStagedScheduleChange,
   layout,
   children,
@@ -74,29 +70,22 @@ export default function ScheduledPublishControl({
   // The viewer has publish authority over this entity.
   canEdit: boolean;
   /** False when new schedules are refused but an existing one may still be cancelled. */
-  canArm?: boolean;
+  canArm: boolean;
   /**
    * Cancelling. The endpoint judges it on coarse live-entity publish authority,
-   * so a change-aware `canEdit` must not hide it. Defaults to `canEdit`.
+   * so a change-aware `canEdit` must not hide it.
    */
-  canCancel?: boolean;
-  // Draft authority, for the "when approved" arm; defaults to permitted for
-  // callers whose canEdit already folds it in.
-  canDraft?: boolean;
-  // Arming a draft, from a caller that knows each save path's rule. Defaults
-  // to `canDraft`.
-  canArmDraft?: boolean;
+  canCancel: boolean;
+  // Arming while it's still a draft, by the rule of the path that saves it.
+  canArmDraft: boolean;
   // The viewer can bypass the approval requirement (admin).
   canBypassApproval: boolean;
   // Approval is required for this revision.
   requiresApproval: boolean;
   // The org has auto-publish-on-approval enabled (gates the "when approved" mode).
   autopublishOnApproval: boolean;
-  // Approved-but-uncovered still waits on a qualifying approval. Defaults true.
-  approvalsCoverChange?: boolean;
-  // Optional extra note rendered under the date controls (e.g. the feature
-  // flow's "linked experiments won't start" warning).
-  dateNote?: ReactNode;
+  // Approved-but-uncovered still waits on a qualifying approval.
+  approvalsCoverChange: boolean;
   /**
    * Reports a dated schedule the user has configured but that could NOT be
    * persisted yet — a review-required draft, whose schedule endpoint refuses
@@ -130,12 +119,10 @@ export default function ScheduledPublishControl({
   // ── Parity with the feature derivations ──
   // Arming on a draft rides request-review, so it needs draft authority too.
   const canArmSchedule =
-    canEdit &&
-    canArm &&
-    (status !== "draft" || (canArmDraft ?? canDraft ?? true));
+    canEdit && canArm && (status !== "draft" || canArmDraft);
   // Only while an approval is still needed; once it can publish, Publish does that.
   const awaitingQualifyingApproval =
-    status !== "approved" || approvalsCoverChange === false;
+    status !== "approved" || !approvalsCoverChange;
   const canArmWhenApproved =
     autopublishOnApproval && canArmSchedule && awaitingQualifyingApproval;
   // Disarming an already-armed no-date schedule survives the gates on ARMING
@@ -447,7 +434,7 @@ export default function ScheduledPublishControl({
           awaitingApproval={pending && !lockActive}
           entityNoun={entityNoun}
           armedByAdmin={scheduleArmedByAdmin}
-          onCancel={(canCancel ?? canEdit) ? doDisarm : undefined}
+          onCancel={canCancel ? doDisarm : undefined}
           onChange={
             canArmOnDate && !scheduleArmedByAdmin
               ? () => setEditing(true)
@@ -496,26 +483,11 @@ export default function ScheduledPublishControl({
     );
   }
 
-  // Derive the disabled state and explanation from the same predicate.
-  const lockedNoDateArm =
-    armed &&
-    !isScheduled &&
-    persistedArmed &&
-    !canDisarmWhenApproved &&
-    !canArmWhenApproved;
-
   const option = (
     <Box>
       <AutoPublishFields
         armed={armed}
         setArmed={onToggleArmed}
-        // Persisted no-date arms require draft authority to disarm.
-        disabled={lockedNoDateArm}
-        disabledMessage={
-          lockedNoDateArm
-            ? "You need permission to edit drafts to turn off publish-on-approval."
-            : undefined
-        }
         saving={saving}
         mode={effectiveMode}
         setMode={onModeChange}
@@ -534,30 +506,14 @@ export default function ScheduledPublishControl({
         lockScope={lockScope}
         setLockScope={onLockScopeChange}
         entityNoun={entityNoun}
-        dateOptions={
-          <>
-            {canBypassScheduleApproval && (
-              <Box mt="2">
-                <Checkbox
-                  label={
-                    <span style={{ color: "var(--red-11)" }}>
-                      Admin: allow scheduled publish to bypass checks
-                    </span>
-                  }
-                  weight="regular"
-                  value={bypass}
-                  setValue={(v) => onBypassToggle(!!v)}
-                />
-                {dateWaitsOnReview && !bypass && (
-                  <HelperText status="info" size="sm" mt="2">
-                    Submit this draft for review to schedule it without
-                    bypassing checks
-                  </HelperText>
-                )}
-              </Box>
-            )}
-            {dateNote}
-          </>
+        bypass={
+          canBypassScheduleApproval
+            ? {
+                value: bypass,
+                setValue: onBypassToggle,
+                waitsOnReview: dateWaitsOnReview,
+              }
+            : undefined
         }
       />
       {error && (

@@ -28,30 +28,20 @@ const isPrimitiveList = (v: unknown) =>
 // The page's value frame, with its copy and fullscreen buttons: for a value
 // that is itself text or JSON.
 export function ValueFrame({ value }: { value: unknown }) {
+  const isText = typeof value === "string";
   return (
     <EditableValueFrame code framed={false} flush>
-      {({ actionsOverlay, extraActions }) =>
-        typeof value === "string" ? (
-          <ValueDisplay
-            value={value}
-            type="string"
-            multiline
-            lineHeight={1.3}
-            actionsOverlay={actionsOverlay}
-            extraActions={extraActions}
-          />
-        ) : (
-          <ValueDisplay
-            value={JSON.stringify(value)}
-            type="json"
-            showFullscreenButton={!!value && typeof value === "object"}
-            multiline
-            lineHeight={1.3}
-            actionsOverlay={actionsOverlay}
-            extraActions={extraActions}
-          />
-        )
-      }
+      {({ actionsOverlay, extraActions }) => (
+        <ValueDisplay
+          value={isText ? value : JSON.stringify(value)}
+          type={isText ? "string" : "json"}
+          showFullscreenButton={!!value && typeof value === "object"}
+          multiline
+          lineHeight={1.3}
+          actionsOverlay={actionsOverlay}
+          extraActions={extraActions}
+        />
+      )}
     </EditableValueFrame>
   );
 }
@@ -96,10 +86,10 @@ function ReferenceNames({ field, ids }: { field: string; ids: string[] }) {
   );
 }
 
-// A field's value as a reviewer reads it. Only a value that is itself JSON,
-// below an object's first level, keeps the JSON frame.
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 
+// A field's value as a reviewer reads it. Only a value that is itself JSON,
+// below an object's first level, keeps the JSON frame.
 export function ReadableValue({
   field,
   value,

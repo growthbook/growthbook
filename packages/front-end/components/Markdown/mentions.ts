@@ -45,20 +45,12 @@ export function teamMentionHint(memberCount: number): string {
   return `Team · ${memberCount}`;
 }
 
-export function isMentionHref(href: string): boolean {
-  return MENTION_HREF.test(href);
-}
-
 export function parseMentionHref(
   href: string,
 ): { type: MentionType; id: string } | null {
   const m = MENTION_HREF.exec(href);
   if (!m) return null;
   return { type: m[1] as MentionType, id: m[2] };
-}
-
-export function mentionsToPlainText(text: string): string {
-  return text.replace(MENTION_TOKEN, "$1");
 }
 
 function matchRank(name: string, query: string): number {
