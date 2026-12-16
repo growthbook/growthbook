@@ -69,11 +69,7 @@ import ReviewChanges, {
   CodeChangeSections,
   ReviewChangesCopyAs,
 } from "./ReviewChanges";
-import {
-  RevisionAbout,
-  RevisionCoAuthors,
-  RevisionDetails,
-} from "./ReviewRail";
+import { RevisionAbout, RevisionCoAuthors } from "./ReviewRail";
 import { FeatureChangeSections } from "./ChangeCards";
 import ReviewerList, { AskReviewers, PersonAvatar } from "./ReviewerList";
 import { canRequestReviewNow } from "./reviewerAsks";
@@ -824,7 +820,6 @@ function ReviewContent({
                   </Text>
                 </Flex>
               )}
-              <RevisionDetails view={view} />
               {/* Without the outline, who wrote and reviews it is here, as it
                 lists them. */}
               {people && (

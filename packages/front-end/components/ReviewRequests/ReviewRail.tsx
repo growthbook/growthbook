@@ -10,7 +10,6 @@ import type {
   ReviewRequestView,
 } from "@/components/Notifications/types";
 import { PanelSection } from "@/components/DetailsPanel";
-import Metadata from "@/ui/Metadata";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import Avatar from "@/ui/Avatar";
@@ -29,23 +28,6 @@ import styles from "./ReviewRail.module.scss";
 import { retractLabel } from "./RetractVerdictMenu";
 import { anchorFieldLabel, isVerdictLine, type ThreadItem } from "./utils";
 import { ReactionPicker, ReactionRow, type Reacting } from "./Reactions";
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <Metadata
-      size="sm"
-      noWrapLabel
-      label={label}
-      value={
-        <Text as="div" size="sm" color="text-high">
-          <Flex align="center" gap="2" wrap="wrap">
-            {children}
-          </Flex>
-        </Text>
-      }
-    />
-  );
-}
 
 // The revision in brief, atop the outline: its name on one line, then who
 // wrote it.
@@ -88,15 +70,6 @@ export function RevisionCoAuthors({ view }: { view: ReviewRequestView }) {
         <ReviewerRow key={c.id} name={c.name} />
       ))}
     </PanelSection>
-  );
-}
-
-export function RevisionDetails({ view }: { view: ReviewRequestView }) {
-  if (!view.project) return null;
-  return (
-    <Box mt="2">
-      <Field label="Project">{view.project.name}</Field>
-    </Box>
   );
 }
 
