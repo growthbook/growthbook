@@ -393,8 +393,8 @@ importers:
         specifier: ^4.17.2
         version: 4.17.2
       mongoose:
-        specifier: ^6.13.12
-        version: 6.13.12
+        specifier: ^6.13.14
+        version: 6.13.14
       mssql:
         specifier: ^12.2.0
         version: 12.2.0
@@ -11158,8 +11158,8 @@ packages:
       snappy:
         optional: true
 
-  mongoose@6.13.12:
-    resolution: {integrity: sha512-VljZzIHa///LQAwM15y8V3lgpi2+/+AcLmjb98Dsyxe3sCF0yxb3i+10+rxS5Z0QzVM2/p7ibNITfjnQP47Azw==}
+  mongoose@6.13.14:
+    resolution: {integrity: sha512-dmHzBNESZcSrF7Wu6OK/qCu4OyqnA7OGxUayvJHXr+tCngUkuAg6bcb17fbJ1AZmwc4lwxTL+2i6dJEjkyWXEw==}
     engines: {node: '>=12.0.0'}
 
   moo@0.5.2:
@@ -26477,7 +26477,7 @@ snapshots:
       '@mongodb-js/saslprep': 1.1.5
       kerberos: 2.2.2
 
-  mongoose@6.13.12:
+  mongoose@6.13.14:
     dependencies:
       bson: 4.7.2
       kareem: 2.5.1
