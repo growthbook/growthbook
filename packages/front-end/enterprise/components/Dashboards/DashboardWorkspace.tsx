@@ -54,6 +54,7 @@ import {
   insertBlockAtIndex,
 } from "./DashboardEditor/dashboardLayout";
 import DashboardModal from "./DashboardModal";
+import styles from "./DashboardWorkspace.module.scss";
 
 export const DASHBOARD_WORKSPACE_NAV_HEIGHT = "72px";
 export const DASHBOARD_WORKSPACE_NAV_BOTTOM_PADDING = "12px";
@@ -75,11 +76,16 @@ interface Props {
   // for quick editing a block from the display view
   initialEditBlockIndex?: number | null;
   onConsumeInitialEditBlockIndex?: () => void;
+  // Opens with a block of this type being added.
+  initialBlockType?: DashboardBlockType;
+  // Where edits go, when not straight to the dashboard.
+  savedNote?: string;
   updateTemporaryDashboard?: (update: {
     blocks?: DashboardBlockInterfaceOrData<DashboardBlockInterface>[];
     globalControls?: DashboardInterface["globalControls"];
     comparison?: DashboardInterface["comparison"];
   }) => void;
+  publishedSavedQueryIds?: string[];
 }
 export default function DashboardWorkspace({
   isTabActive,
@@ -91,7 +97,10 @@ export default function DashboardWorkspace({
   close,
   initialEditBlockIndex,
   onConsumeInitialEditBlockIndex,
+  initialBlockType,
   updateTemporaryDashboard,
+  publishedSavedQueryIds,
+  savedNote = "Edits are saved automatically",
 }: Props) {
   // Determine if this is a general dashboard (no experiment linked)
   const isGeneralDashboard = !experiment || dashboard.experimentId === "";
@@ -425,6 +434,14 @@ export default function DashboardWorkspace({
     setEditSidebarDirty(true);
   };
 
+  // Arriving with a block type picked: start adding it, once.
+  const addedInitialBlock = useRef(false);
+  useEffect(() => {
+    if (!initialBlockType || addedInitialBlock.current) return;
+    addedInitialBlock.current = true;
+    addBlockType(initialBlockType);
+  });
+
   const blocksWithStagedEdit = blocks.map((block, i) =>
     i === editingBlockIndex
       ? (stagedEditBlock ?? block)
@@ -494,18 +511,17 @@ export default function DashboardWorkspace({
         right="0"
         bottom="0"
         maxWidth="100%"
-        style={{
-          backgroundColor: "var(--surface-background-color)",
-          zIndex: 9000,
-        }}
+        className={styles.workspace}
+        style={{ zIndex: 9000 }}
       >
         <Flex
           justify="between"
           align="center"
           px="7"
+          className={styles.nav}
           style={{
             height: DASHBOARD_WORKSPACE_NAV_HEIGHT,
-            borderBottom: `${DASHBOARD_WORKSPACE_NAV_BOTTOM_PADDING} solid var(--color-background)`,
+            borderBottomWidth: DASHBOARD_WORKSPACE_NAV_BOTTOM_PADDING,
           }}
         >
           <Flex align="center" gap="1">
@@ -523,7 +539,7 @@ export default function DashboardWorkspace({
             ) : (
               <>
                 <PiCheckCircle style={{ color: "var(--violet-11)" }} />
-                <Text size="sm">Edits are saved automatically</Text>
+                <Text size="sm">{savedNote}</Text>
               </>
             )}
           </Flex>
@@ -598,7 +614,7 @@ export default function DashboardWorkspace({
           overflowY="scroll"
           px="7"
           gap="4"
-          style={{ backgroundColor: "var(--color-background)" }}
+          className={styles.canvas}
           ref={scrollAreaRef}
         >
           <div style={{ flexGrow: 1, minWidth: 0 }}>
@@ -747,6 +763,7 @@ export default function DashboardWorkspace({
 
             <DashboardEditorSidebar
               dashboardId={dashboard.id}
+              publishedSavedQueryIds={publishedSavedQueryIds}
               experiment={experiment}
               projects={dashboard.projects || []}
               isGeneralDashboard={isGeneralDashboard}

@@ -4,7 +4,7 @@ import {
   ApiAnalyticsExploration,
   ProductAnalyticsExploration,
   productAnalyticsExplorationValidator,
-  PopulationInterface,
+  ResolvedExplorationPopulation,
 } from "shared/validators";
 import {
   calculateProductAnalyticsDateRange,
@@ -27,6 +27,7 @@ import {
   getProductAnalyticsExplorationUrl,
   runProductAnalyticsExploration,
 } from "back-end/src/enterprise/services/product-analytics";
+import { canReadExplorationPopulation } from "back-end/src/enterprise/services/product-analytics-populations";
 import analyticsExplorationApiSpec, {
   type makeExplorationEndpoint,
   postMetricExplorationEndpoint,
@@ -46,6 +47,7 @@ import {
   searchProductAnalyticsResources,
 } from "back-end/src/services/product-analytics-tools";
 import { resolveOwnerEmails } from "back-end/src/services/owner";
+import { getCollection } from "back-end/src/util/mongo.util";
 import { MakeModelClass } from "./BaseModel";
 
 function toApiInterface(
@@ -118,6 +120,10 @@ const BaseClass = MakeModelClass({
       name: "running_dateCreated",
       partialFilterExpression: { status: "running" },
     },
+    // The retention job's per-org range scans. Not a TTL, since retention is
+    // opt-in per org and deletes are throttled. Every run writes a new doc, so
+    // dateCreated is when its rows were produced.
+    { fields: { organization: 1, dateCreated: 1 } },
   ],
   apiConfig: {
     modelKey: "analyticsExplorations",
@@ -164,7 +170,14 @@ const BaseClass = MakeModelClass({
           const exploration = await analyticsExplorations.getById(
             req.params.id,
           );
-          if (!exploration || exploration.config.type === "population") {
+          if (
+            !exploration ||
+            exploration.config.type === "population" ||
+            !(await canReadExplorationPopulation(
+              req.context,
+              exploration.config,
+            ))
+          ) {
             return req.context.throwNotFoundError();
           }
           const queryId = exploration.queries?.[0]?.query;
@@ -185,6 +198,36 @@ const BaseClass = MakeModelClass({
 });
 
 export class AnalyticsExplorationModel extends BaseClass {
+  public static async dangerousGetOldestDateCreatedForOrgs(
+    organizations: string[],
+  ): Promise<Date | null> {
+    const doc = await getCollection(COLLECTION_NAME).findOne(
+      { organization: { $in: organizations } },
+      { projection: { dateCreated: 1 }, sort: { dateCreated: 1 } },
+    );
+    return doc?.dateCreated ?? null;
+  }
+
+  // For the retention job, which has no request context
+  public static async dangerousDeleteExpiredForOrgs(
+    organizations: string[],
+    cutoff: Date,
+    limit: number,
+  ): Promise<{ found: number; deleted: number }> {
+    const collection = getCollection(COLLECTION_NAME);
+    const docs = await collection
+      .find(
+        { organization: { $in: organizations }, dateCreated: { $lt: cutoff } },
+        { projection: { _id: 1 }, limit },
+      )
+      .toArray();
+    if (!docs.length) return { found: 0, deleted: 0 };
+    const res = await collection.deleteMany({
+      _id: { $in: docs.map((d) => d._id) },
+    });
+    return { found: docs.length, deleted: res.deletedCount };
+  }
+
   // Cached results on one datasource, newest first, without their result rows
   // (journeys can be large). Read-filtered, so callers only see what they can read.
   // shortcut: loads every cached row for the datasource; add a
@@ -254,7 +297,7 @@ export class AnalyticsExplorationModel extends BaseClass {
     options?: {
       minUnusedLookahead?: number;
       /** See `getConfigHashes`. */
-      savedPopulation?: Pick<PopulationInterface, "steps"> | null;
+      population?: ResolvedExplorationPopulation | null;
       metricDefinitions?: Map<string, object> | null;
     },
   ) {
@@ -263,7 +306,7 @@ export class AnalyticsExplorationModel extends BaseClass {
 
     const configHashes = this.getConfigHashes(
       config,
-      options?.savedPopulation ?? null,
+      options?.population ?? null,
       options?.metricDefinitions ?? null,
     );
     if (!configHashes) return null;

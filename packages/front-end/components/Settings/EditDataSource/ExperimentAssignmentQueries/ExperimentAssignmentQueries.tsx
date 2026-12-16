@@ -124,21 +124,21 @@ export const ExperimentAssignmentQueries: FC<
 
   return (
     <Box>
-      <Flex align="center" gap="2" mb="3" justify="between">
+      <Flex align="start" gap="2" mb="3" justify="between">
         <Box>
-          <Flex align="center" gap="3" mb="0">
-            <Heading as="h3" size="4" mb="0">
-              Experiment Assignment Queries
-            </Heading>
+          <Heading as="h3" size="4" mb="0">
+            Experiment Assignment Queries
             <Badge
+              ml="2"
+              style={{ verticalAlign: "middle" }}
               label={experimentExposureQueries.length + ""}
               color="gray"
               radius="medium"
             />
-          </Flex>
+          </Heading>
         </Box>
 
-        <Box>
+        <Box mt="-1">
           <UITooltip
             content="Needs an identifier type"
             enabled={canAdd && !hasIdentifiers}

@@ -5,7 +5,10 @@ import {
   internalExplorationConfigValidator,
 } from "shared/validators";
 import { FactTableInterface } from "shared/types/fact-table";
+import { DataSourceInterface } from "shared/types/datasource";
 import { ReqContext } from "back-end/types/request";
+import { getSourceIntegrationObject } from "back-end/src/services/datasource";
+import SqlIntegration from "back-end/src/integrations/SqlIntegration";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getFactTablesByIds } from "back-end/src/models/FactTableModel";
 import { FactMetricModel } from "back-end/src/models/FactMetricModel";
@@ -156,6 +159,54 @@ describe("runProductAnalyticsExploration funnel validation", () => {
       'Funnel unit "user_id" must exist on every step\'s fact table',
     );
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it.each(["SELECT 1 AS n INTO t", "SELECT 1 AS n IN{{! a }}TO t"])(
+    "rejects the SQL dataset %s before creating an exploration",
+    async (sql) => {
+      const config: ExplorationConfig = {
+        ...makeConfig(),
+        type: "sql",
+        dataset: {
+          type: "sql",
+          sql,
+          timestampColumn: null,
+          columnTypes: {},
+          values: [],
+        },
+      };
+
+      await expect(
+        runProductAnalyticsExploration(context, config, { cache: "never" }),
+      ).rejects.toThrow("INTO");
+      expect(create).not.toHaveBeenCalled();
+    },
+  );
+
+  it("checks a SQL dataset again when it builds the query", () => {
+    const integration = getSourceIntegrationObject(context, {
+      id: "ds_1",
+      type: "postgres",
+    } as DataSourceInterface);
+    const config: ExplorationConfig = {
+      ...makeConfig(),
+      type: "sql",
+      dataset: {
+        type: "sql",
+        sql: "SELECT 1 AS n IN{{! a }}TO t",
+        timestampColumn: null,
+        columnTypes: {},
+        values: [],
+      },
+    };
+
+    expect(() =>
+      (integration as SqlIntegration).getProductAnalyticsQuery(config, {
+        factTableMap: new Map(),
+        metricMap: new Map(),
+        population: null,
+      }),
+    ).toThrow("INTO");
   });
 
   it("records an error on the exploration when its queries fail to start", async () => {
@@ -453,7 +504,7 @@ describe("metric dataset population validation", () => {
     await expect(run()).resolves.toBeNull();
     expect(findLatestByConfig.mock.calls[0][0]).toEqual(config);
     expect(findLatestByConfig.mock.calls[0][1]).toMatchObject({
-      savedPopulation,
+      population: { ...savedPopulation.steps[0], unit: "user_id" },
     });
     const testConfig = structuredClone(config);
     if (testConfig.dataset.type !== "metric")

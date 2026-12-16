@@ -26,7 +26,7 @@ export type AppFeatures = {
   "datasource-first": boolean;
   "datasource-pipeline-mode": boolean;
   "decision-framework-criteria": boolean;
-  "definitions-etag-304": boolean;
+  "dimension-config-revamp": boolean;
   "enable-error-tracking": boolean;
   "eppo-importer": boolean;
   "error-tracking-test-page": boolean;
@@ -37,6 +37,7 @@ export type AppFeatures = {
   "experiment-ideas": boolean;
   "experiment-impact-setting": Record<string, unknown>;
   "experiment-implementation": boolean;
+  "experiment-results-redesign-dimension": boolean;
   "experiment-results-timeseries": boolean;
   "experimentation-focused-onboarding": boolean;
   "fact-metric-sql-preview": boolean;
@@ -67,6 +68,7 @@ export type AppFeatures = {
   "hide-optional-get-started-steps": boolean;
   holdouts_feature: boolean;
   "home-marketing-banner": Record<string, unknown>;
+  "home-v13": boolean;
   "hubspot-license-sync": boolean;
   "ideas-feature": boolean;
   "import-from-statsig": boolean;
@@ -107,12 +109,14 @@ export type AppFeatures = {
   "pro-signup-flow": boolean;
   "pro-upgrade-modal": string;
   "product-analytics-funnels": boolean;
+  "data-retention-job": boolean;
+  "data-retention-job-max-batches": number;
+  "data-retention-settings": boolean;
   "proxy-cloud": boolean;
   "proxy-cloud-sse": boolean;
   "pylon-config": Record<string, unknown>;
   "quantile-metrics": boolean;
   "remote-evaluation": boolean;
-  "remote-saved-groups": boolean;
   "safe-rollout": boolean;
   "safe-rollout-auto-rollback": boolean;
   "safe-rollout-promo": boolean;

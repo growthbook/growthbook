@@ -1,15 +1,13 @@
-import {
-  calculateProductAnalyticsDateRange,
-  resolveSavedPopulation,
-} from "shared/enterprise";
+import { calculateProductAnalyticsDateRange } from "shared/enterprise";
+import { resolveWarehouseImportPopulation } from "shared/saved-group-warehouse-imports";
 import type {
   SavedGroupWarehouseImportInterface,
   SavedGroupWarehouseImportSource,
 } from "shared/validators";
-import { getPopulationRuleViolations } from "shared/populations";
+import { getPopulationFactTableIds } from "shared/populations";
 import { ReqContext } from "back-end/types/request";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
-import { getFactTable } from "back-end/src/models/FactTableModel";
+import { getFactTablesByIds } from "back-end/src/models/FactTableModel";
 import { getSourceIntegrationObject } from "back-end/src/services/datasource";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
 import { SavedGroupWarehouseImportQueryRunner } from "back-end/src/queryRunners/SavedGroupWarehouseImportQueryRunner";
@@ -20,43 +18,205 @@ import {
   newStagingKey,
 } from "back-end/src/services/remoteSavedGroups";
 import {
-  assertWarehouseImportSlotFree,
+  endImport,
+  logImportEnded,
+  logImportRefused,
   logUnrecordedImportVersion,
+  MAX_RUNNING_WAREHOUSE_IMPORTS_PER_ORG,
 } from "back-end/src/services/savedGroupWarehouseImports.util";
+import {
+  getContextForAgendaJobByOrgId,
+  getContextForUserIdInOrg,
+} from "back-end/src/services/organizations";
+import { queueWarehouseImport } from "back-end/src/jobs/runSavedGroupWarehouseImport";
 import {
   BadRequestError,
   ConflictError,
+  ForbiddenError,
   NotFoundError,
+  TooManyRequestsError,
 } from "back-end/src/util/errors";
 
 /**
- * Starts importing a Population's members into a remote Saved Group as its
- * next upload version, and returns the import while its query runs. Needs the
- * same access as a CSV upload, plus permission to query the Population's Data
- * Source.
+ * Queues importing a Population's members into a remote Saved Group as its
+ * next upload version, and returns the import. The query runs later, in an
+ * Agenda job. Needs the same access as a CSV upload, plus
+ * permission to query the Population's Data Source.
  */
 export async function startWarehouseImport(
   context: ReqContext,
   savedGroupId: string,
   source: SavedGroupWarehouseImportSource,
 ): Promise<SavedGroupWarehouseImportInterface> {
+  // The job runs the import as whoever started it, which only works for
+  // members. A super admin can open an organization they aren't in, so they
+  // are refused here rather than failing once the import is queued.
+  if (!context.org.members.some((m) => m.id === context.actorId)) {
+    throw new ForbiddenError(
+      "Only members of this organization can start a warehouse import.",
+    );
+  }
+  const { group, savedPopulation, datasource } = await loadImportInputs(
+    context,
+    savedGroupId,
+    source.populationId,
+    source.unit,
+  );
+  const imports = context.models.savedGroupWarehouseImports;
+
+  // So one organization can't fill the job queue and hold up the others.
+  // shortcut: counted before the insert, so two requests at once can both
+  // pass; fine for a fairness limit.
+  if (
+    (await expireDeadImportsAndCount(context)) >=
+    MAX_RUNNING_WAREHOUSE_IMPORTS_PER_ORG
+  ) {
+    logImportRefused(context, group.id, datasource.type);
+    throw new TooManyRequestsError(
+      `Your organization already has ${MAX_RUNNING_WAREHOUSE_IMPORTS_PER_ORG} warehouse imports running. Try again when one finishes.`,
+    );
+  }
+
+  // Fixed now, so the import keeps the dates it was requested for.
+  const dateRange = calculateProductAnalyticsDateRange(source.dateRange);
+  // The count above has just expired the organization's dead imports, so a
+  // running import found now is a live one.
+  const record = await imports.createIfNoneRunning({
+    savedGroupId: group.id,
+    createdBy: context.actorId,
+    source: {
+      ...source,
+      dateStart: dateRange.startDate.toISOString(),
+      dateEnd: dateRange.endDate.toISOString(),
+      populationSnapshot: savedPopulation.steps,
+    },
+    stagingKey: newStagingKey(context, group.id),
+    fileName: `${savedPopulation.name}.csv`,
+    queries: [],
+    runStarted: null,
+    status: "running",
+    heartbeat: new Date(),
+    error: null,
+    memberCount: null,
+    uploadVersion: null,
+  });
+  if (!record) {
+    throw new ConflictError(
+      "This Saved Group already has a warehouse import running. Try again when it finishes.",
+    );
+  }
+
+  try {
+    await queueWarehouseImport(context.org.id, record.id);
+  } catch (e) {
+    // Don't leave the group blocked by an import that will never run.
+    await endImport(
+      context,
+      record,
+      { status: "error", error: e.message },
+      { datasourceType: datasource.type },
+    );
+    throw e;
+  }
+  return record;
+}
+
+/**
+ * Runs a queued import, from its Agenda job. It acts as the user who started
+ * it, with their permissions now, and imports the Population as it was then.
+ */
+export async function runWarehouseImport(
+  organization: string,
+  importId: string,
+): Promise<void> {
+  const systemContext = await getContextForAgendaJobByOrgId(organization);
+  const record =
+    await systemContext.models.savedGroupWarehouseImports.getById(importId);
+  if (!record) return;
+  // Waited in the queue past its limit, e.g. while no job process ran, or a
+  // job that runs again finds the run its process started has died.
+  if (await expireIfDead(systemContext, record.id)) return;
+  // Only a queued import is claimed, in one write, so of two jobs for this
+  // import only one runs it. From here a process that dies leaves a running
+  // import, which expires in minutes, not a queued one, which takes an hour.
+  const claimed =
+    await systemContext.models.savedGroupWarehouseImports.claimQueued(
+      record.id,
+    );
+  if (!claimed) return;
+
+  const context = await getContextForUserIdInOrg(
+    systemContext.org,
+    record.createdBy,
+  );
+  if (!context) {
+    await endImport(systemContext, record, {
+      status: "error",
+      error:
+        "The user who started this import is no longer in the organization.",
+    });
+    return;
+  }
+
+  let datasourceType: string | undefined;
+  try {
+    const { group, population, integration, factTables } =
+      await loadImportInputs(
+        context,
+        record.savedGroupId,
+        record.source.populationId,
+        record.source.unit,
+        record.source.populationSnapshot,
+      );
+    datasourceType = integration.datasource.type;
+    // No cache: a cached query's staged file was already handed off and deleted.
+    const runner = new SavedGroupWarehouseImportQueryRunner(
+      context,
+      claimed,
+      integration,
+      false,
+    );
+    await runner.startAnalysis({
+      population,
+      factTableMap: new Map(factTables.map((f) => [f.id, f])),
+      dateRange: {
+        startDate: new Date(record.source.dateStart),
+        endDate: new Date(record.source.dateEnd),
+      },
+      attributeKey: group.attributeKey,
+    });
+    await runner.waitForResults();
+  } catch (e) {
+    // Does nothing when the runner already failed the import.
+    await endImport(
+      context,
+      record,
+      { status: "error", error: e.message },
+      { datasourceType },
+    );
+  }
+}
+
+/**
+ * What an import needs, checked as the given user: the group, the Population
+ * (with `steps` in place of its current ones, if given), and its Data Source.
+ */
+async function loadImportInputs(
+  context: ReqContext,
+  savedGroupId: string,
+  populationId: string,
+  unit: string,
+  steps?: SavedGroupWarehouseImportInterface["source"]["populationSnapshot"],
+) {
   const group = await getRemoteSavedGroupForUpload(context, savedGroupId);
   // The CSV header; an empty one would import ids under no attribute
-  if (!group.attributeKey) {
+  const attributeKey = group.attributeKey;
+  if (!attributeKey) {
     throw new BadRequestError("Remote Saved Groups must have an attributeKey");
   }
 
-  const savedPopulation = await getImportPopulation(
-    context,
-    source.populationId,
-  );
-  const resolved = resolveSavedPopulation({
-    population: { populationId: savedPopulation.id, unit: source.unit },
-    savedPopulation,
-    datasource: savedPopulation.datasource,
-  });
-  if (!resolved.ok) throw new BadRequestError(resolved.violations.join(" "));
-  const population = resolved.population;
+  const loaded = await getImportPopulation(context, populationId);
+  const savedPopulation = steps ? { ...loaded, steps } : loaded;
 
   const datasource = await getDataSourceById(
     context,
@@ -72,108 +232,51 @@ export async function startWarehouseImport(
     context.permissions.throwPermissionError();
   }
   const integration = getSourceIntegrationObject(context, datasource, true);
-  if (!(integration instanceof SqlIntegration)) {
-    throw new BadRequestError("Populations only support SQL Data Sources.");
-  }
-  // Athena's runQuery returns only the first page (999 rows), which would
-  // import a partial group. Lift this once services/athena.ts pages results.
-  if (datasource.type === "athena") {
-    throw new BadRequestError(
-      "Warehouse imports don't support Athena Data Sources yet.",
-    );
-  }
-
-  const factTable = await getFactTable(context, population.source.factTableId);
-  if (!factTable) throw new NotFoundError("Fact table not found.");
-  // A Population can break after it's saved, e.g. when a saved filter it uses
-  // is deleted, and the SQL would then drop that filter and widen the group.
-  const ruleViolations = getPopulationRuleViolations({
-    datasource: datasource.id,
-    userIdTypes: [population.unit],
-    steps: [population],
-    factTables: [factTable],
-  });
-  if (ruleViolations.length) {
-    throw new BadRequestError(ruleViolations.join(" "));
-  }
-
-  // Fails fast here; the runner checks again when the query actually starts.
-  assertWarehouseImportSlotFree();
-
-  // Fixed now, so the import keeps the dates it was requested for.
-  const dateRange = calculateProductAnalyticsDateRange(source.dateRange);
-  const imports = context.models.savedGroupWarehouseImports;
-  const newImport = () =>
-    imports.createIfNoneRunning({
-      savedGroupId: group.id,
-      createdBy: context.actorId,
-      source: {
-        ...source,
-        dateStart: dateRange.startDate.toISOString(),
-        dateEnd: dateRange.endDate.toISOString(),
-        populationSnapshot: savedPopulation.steps,
-      },
-      stagingKey: newStagingKey(context, group.id),
-      fileName: `${savedPopulation.name}.csv`,
-      queries: [],
-      runStarted: null,
-      status: "running",
-      heartbeat: new Date(),
-      error: null,
-      memberCount: null,
-      uploadVersion: null,
-    });
-  // A running import blocks a new one until its heartbeat goes stale.
-  let record = await newImport();
-  if (!record && (await expireRunningImport(context, group.id))) {
-    record = await newImport();
-  }
-  if (!record) {
-    throw new ConflictError(
-      "This Saved Group already has a warehouse import running. Try again when it finishes.",
-    );
-  }
-
-  // No cache: a cached query's staged file was already handed off and deleted.
-  const runner = new SavedGroupWarehouseImportQueryRunner(
+  const factTables = await getFactTablesByIds(
     context,
-    record,
-    integration,
-    false,
+    getPopulationFactTableIds(savedPopulation.steps),
   );
-  try {
-    return await runner.startAnalysis({
-      population,
-      factTableMap: new Map([[factTable.id, factTable]]),
-      dateRange,
-      attributeKey: group.attributeKey,
-    });
-  } catch (e) {
-    // Don't leave the group blocked by an import that never started.
-    await imports.updateIfRunning(record.id, {
-      status: "error",
-      error: e.message,
-    });
-    await deleteStagedFile(record.stagingKey);
-    throw e;
+  // Checked after query permission, so its message can't reveal the Data
+  // Source's links to someone who can't query it.
+  const resolved = resolveWarehouseImportPopulation({
+    population: savedPopulation,
+    unit,
+    datasource: {
+      ...datasource,
+      properties: integration.getSourceProperties(),
+    },
+    attributeKey,
+    factTables,
+  });
+  if (!resolved.ok) throw new BadRequestError(resolved.message);
+  // Only SQL Data Sources pass the check above; this tells TypeScript so
+  if (!(integration instanceof SqlIntegration)) {
+    throw new Error("Warehouse imports need a SQL Data Source.");
   }
+
+  return {
+    group: { ...group, attributeKey },
+    savedPopulation,
+    population: resolved.population,
+    datasource,
+    integration,
+    factTables,
+  };
 }
 
 /**
- * Fails the group's running import if its process died. True when the group
- * no longer has a running import.
+ * Fails the organization's running imports whose process died, and counts
+ * the rest. Nothing else expires an import nobody polls, so without this dead
+ * imports would hold the org's slots for good. Exported for tests.
  */
-async function expireRunningImport(
+export async function expireDeadImportsAndCount(
   context: ReqContext,
-  savedGroupId: string,
-): Promise<boolean> {
-  const imports = context.models.savedGroupWarehouseImports;
-  const running = await imports.getRunning(savedGroupId);
-  // Finished between the failed insert and now
-  if (!running) return true;
-  const expired = await imports.expireIfStale(running.id);
-  if (expired) await onImportExpired(context, expired);
-  return expired !== null;
+): Promise<number> {
+  let live = 0;
+  for (const running of await context.models.savedGroupWarehouseImports.getAllRunning()) {
+    if (!(await expireIfDead(context, running.id))) live++;
+  }
+  return live;
 }
 
 /**
@@ -204,19 +307,24 @@ export async function getWarehouseImport(
   }
   await getImportPopulation(context, found.source.populationId);
   if (found.status !== "running") return found;
-  const expired = await context.models.savedGroupWarehouseImports.expireIfStale(
-    found.id,
-  );
-  if (expired) await onImportExpired(context, expired);
-  return expired ?? found;
+  return (await expireIfDead(context, found.id)) ?? found;
 }
 
-async function onImportExpired(
+/**
+ * Fails a running import whose process died, cleans up after it, and returns
+ * it, or null if it's alive or already over.
+ */
+async function expireIfDead(
   context: ReqContext,
-  expired: SavedGroupWarehouseImportInterface,
-): Promise<void> {
+  importId: string,
+): Promise<SavedGroupWarehouseImportInterface | null> {
+  const expired =
+    await context.models.savedGroupWarehouseImports.expireIfStale(importId);
+  if (!expired) return null;
+  logImportEnded(context, expired, "expired");
   await deleteStagedFile(expired.stagingKey);
   await logIfVersionPublishedUnrecorded(context, expired);
+  return expired;
 }
 
 /**

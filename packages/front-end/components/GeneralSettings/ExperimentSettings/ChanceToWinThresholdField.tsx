@@ -6,6 +6,10 @@ import {
   UseFormReturn,
 } from "react-hook-form";
 import Field from "@/components/Forms/Field";
+import LabelWithHelp from "@/ui/LabelWithHelp";
+
+export const CHANCE_TO_WIN_THRESHOLD_TOOLTIP =
+  "A variation is called a winner when its chance to win is above this threshold. Under a flat prior, use 97.5% to match the frequentist engine's default P-value threshold of 0.05.";
 
 export function getConfidenceLevelHighlight(percent: number | undefined): {
   highlightColor: string;
@@ -93,7 +97,9 @@ export default function ChanceToWinThresholdField<
   return (
     <Field
       size="legacy"
-      label={label}
+      label={
+        <LabelWithHelp label={label} help={CHANCE_TO_WIN_THRESHOLD_TOOLTIP} />
+      }
       type="number"
       step="any"
       min="70"

@@ -1077,6 +1077,74 @@ describe("normalizeInlineRampSchedule", () => {
     guardrailMetricIds: ["met_1"],
   };
 
+  it("stores what a template resolves to, not the template", async () => {
+    const template = {
+      id: "rst_1",
+      steps: [
+        {
+          interval: 3600,
+          actions: [
+            {
+              targetType: "feature-rule",
+              targetId: "t",
+              patch: { coverage: 0.5 },
+            },
+          ],
+        },
+      ],
+      endPatch: { coverage: 1 },
+      lockdownConfig: { mode: "locked" },
+      monitoringConfig: {
+        datasourceId: "ds_1",
+        exposureQueryId: "eq_multi",
+        exposureQueryIdentifierType: "user_id",
+        guardrailMetricIds: ["met_1"],
+      },
+    };
+    const withTemplate = {
+      ...context,
+      models: {
+        rampScheduleTemplates: { getById: jest.fn(async () => template) },
+      },
+    } as unknown as ApiReqContext;
+    const feature = { valueType: "boolean", project: "" } as const;
+
+    const action = await normalizeInlineRampSchedule(
+      withTemplate,
+      { steps: [], templateId: "rst_1" },
+      "r1",
+      feature,
+    );
+    expect(action).not.toHaveProperty("templateId");
+    expect(action).toMatchObject({
+      steps: [
+        {
+          interval: 3600,
+          actions: [{ targetId: "", patch: { coverage: 0.5, ruleId: "r1" } }],
+        },
+      ],
+      endActions: [{ targetId: "", patch: { coverage: 1, ruleId: "r1" } }],
+      lockdownConfig: { mode: "locked" },
+      monitoringConfig: {
+        exposureQueryId: "eq_multi",
+        exposureQueryIdentifierType: "user_id",
+      },
+    });
+
+    // A live ramp keeps its own end action, monitoring and lockdown.
+    const update = await normalizeInlineRampSchedule(
+      withTemplate,
+      { steps: [], templateId: "rst_1" },
+      "r1",
+      feature,
+      { updatesLiveSchedule: true },
+    );
+    expect(update).not.toHaveProperty("monitoringConfig");
+    expect(update).not.toHaveProperty("lockdownConfig");
+    expect(update).not.toHaveProperty("endActions");
+    expect(update.steps).toHaveLength(1);
+  });
+
   it("omits startActions and endActions when the input does not provide them", async () => {
     const action = await normalizeInlineRampSchedule(
       context,

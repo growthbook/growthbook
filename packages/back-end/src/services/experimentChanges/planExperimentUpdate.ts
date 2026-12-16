@@ -10,6 +10,7 @@ import {
   getTargetingDefaults,
   isPhaseField,
   onlyTrafficFields,
+  overridesPrecomputedSqlDimensions,
   sameFieldValue,
 } from "shared/experiments";
 import type {
@@ -178,6 +179,7 @@ const UPDATABLE_KEYS: (keyof ExperimentInterface)[] = [
   "defaultDashboardId",
   "customMetricSlices",
   "precomputedUnitDimensionIds",
+  "overridePrecomputedUnitDimensions",
 ];
 
 const DEEP_COMPARED_KEYS = new Set<keyof ExperimentInterface>([
@@ -626,16 +628,27 @@ export async function planExperimentUpdate(
     metricGroups: allMetricGroups,
   });
 
+  const effectivePrecomputedUnitDimensionIds =
+    changes.precomputedUnitDimensionIds ??
+    experiment.precomputedUnitDimensionIds ??
+    [];
+  // While the override is off the saved list isn't used, so it isn't validated
+  const overrides = overridesPrecomputedSqlDimensions({
+    overridePrecomputedUnitDimensions:
+      "overridePrecomputedUnitDimensions" in changes
+        ? changes.overridePrecomputedUnitDimensions
+        : experiment.overridePrecomputedUnitDimensions,
+    precomputedUnitDimensionIds: effectivePrecomputedUnitDimensionIds,
+  });
+  // The form sends the override on every save, so only a change in its value
+  // re-validates the list
   const shouldValidatePrecomputedUnitDimensionIds =
     changes.precomputedUnitDimensionIds !== undefined ||
+    overrides !== !!experiment.overridePrecomputedUnitDimensions ||
     changes.datasource !== undefined ||
     changes.exposureQueryId !== undefined ||
     changes.exposureQueryIdentifierType !== undefined;
   if (shouldValidatePrecomputedUnitDimensionIds) {
-    const effectivePrecomputedUnitDimensionIds =
-      changes.precomputedUnitDimensionIds ??
-      experiment.precomputedUnitDimensionIds ??
-      [];
     const effectiveDatasourceId =
       changes.datasource ?? experiment.datasource ?? "";
     const effectiveExposureQueryId =
@@ -644,7 +657,7 @@ export async function planExperimentUpdate(
       "exposureQueryIdentifierType" in changes
         ? changes.exposureQueryIdentifierType
         : experiment.exposureQueryIdentifierType;
-    if (effectivePrecomputedUnitDimensionIds.length > 0) {
+    if (overrides && effectivePrecomputedUnitDimensionIds.length > 0) {
       const effectiveDatasource = effectiveDatasourceId
         ? await getDataSourceById(context, effectiveDatasourceId)
         : null;
@@ -654,8 +667,13 @@ export async function planExperimentUpdate(
         experimentId: experiment.id,
         exposureQueryId: effectiveExposureQueryId,
         exposureQueryIdentifierType: effectiveExposureQueryIdentifierType,
+        userIdType: experiment.userIdType,
         dimensionIds: effectivePrecomputedUnitDimensionIds,
-        previousDimensionIds: experiment.precomputedUnitDimensionIds,
+        // Dimensions already on the experiment skip validation, but a list
+        // saved while the override was off was never validated
+        previousDimensionIds: experiment.overridePrecomputedUnitDimensions
+          ? experiment.precomputedUnitDimensionIds
+          : [],
       });
     }
   }

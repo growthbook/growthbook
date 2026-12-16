@@ -1,5 +1,7 @@
 import { forwardRef, ReactNode } from "react";
+import clsx from "clsx";
 import { Box, BoxProps } from "@radix-ui/themes";
+import styles from "./Frame.module.scss";
 
 type Padding = BoxProps["p"];
 
@@ -34,10 +36,21 @@ export default forwardRef<
   {
     children: ReactNode;
     noBackground?: boolean;
+    // On a phone, the card spans the window, with no sides of its own.
+    flushOnPhone?: boolean;
     className?: string;
   } & BoxProps
 >(function Frame(
-  { children, noBackground, className, p, px, py, ...containerProps },
+  {
+    children,
+    noBackground,
+    flushOnPhone = false,
+    className,
+    p,
+    px,
+    py,
+    ...containerProps
+  },
   ref,
 ) {
   return (
@@ -46,9 +59,12 @@ export default forwardRef<
       mb="4"
       py={axisPadding(p, py, "5")}
       px={axisPadding(p, px, "6")}
-      className={`appbox ${noBackground ? "nobg" : ""} ${
-        className ? className : ""
-      }`}
+      className={clsx(
+        "appbox",
+        noBackground && "nobg",
+        flushOnPhone && styles.flushOnPhone,
+        className,
+      )}
       {...containerProps}
     >
       {children}

@@ -396,7 +396,9 @@ function ColumnsTable({
                       )}
                       {col.datatype === "" && (
                         <Tooltip content="Unable to detect the data type. Edit this column to set one.">
-                          <PiWarningFill color="var(--amber-11)" />
+                          <span style={{ display: "inline-flex" }}>
+                            <PiWarningFill color="var(--amber-11)" />
+                          </span>
                         </Tooltip>
                       )}
                     </TableCell>

@@ -71,12 +71,13 @@ jobs:
 
       # Fly's remote builder can't authenticate to the private dhi.io base image,
       # so we build on CI via Depot (which can) and deploy the prebuilt image.
+      # Any branch can run this job, so it gets a pull-only token; the push token is an environment secret.
       - name: Login to Docker Hardened Images
         uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
         with:
           registry: dhi.io
           username: ${{ secrets.DOCKER_HUB_USERNAME }}
-          password: ${{ secrets.DOCKER_HUB_ACCESS_TOKEN }}
+          password: ${{ secrets.DOCKER_HUB_READ_TOKEN }}
 
       - name: Install Depot CLI
         uses: depot/setup-action@91bc8495a33ebfc504ffc89e5674379ccf23c29c # v1.7.2

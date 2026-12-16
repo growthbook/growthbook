@@ -100,7 +100,7 @@ export default function SafeRolloutSummary({
       </RuleField>
       <ValidateValue value={controlValue} feature={feature} />
       <ValidateValue value={variationValue} feature={feature} />
-      <RuleField label="Serve" mb="0">
+      <RuleField label="Serve" mb="0" align="start">
         <Box
           px="3"
           style={{
@@ -151,9 +151,12 @@ function ValueRow({
           value={value}
           type={valueType}
           showFullscreenButton={true}
+          actionsOverlay={{ inline: true }}
         />
       </TableCell>
-      <TableCell style={{ color: "var(--color-text-mid)", width: "65%" }}>
+      <TableCell
+        style={{ color: "var(--color-text-mid)", whiteSpace: "nowrap" }}
+      >
         {percentFormatter.format(coverage)}
       </TableCell>
     </TableRow>
