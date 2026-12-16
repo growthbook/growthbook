@@ -1,15 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
-import { PiChatCircle } from "react-icons/pi";
 import { Popover } from "@/ui/Popover";
 import BottomSheet from "@/ui/BottomSheet";
-import {
-  revisionStatusColor,
-  revisionStatusIcon,
-} from "@/components/Reviews/RevisionStatusBadge";
-import Avatar from "@/ui/Avatar";
 import Button from "@/ui/Button";
-import type { RadixColor } from "@/ui/HelperText";
 import Checkbox from "@/ui/Checkbox";
 import RadioGroup from "@/ui/RadioGroup";
 import Heading from "@/ui/Heading";
@@ -28,26 +21,10 @@ const REVIEW_DECISIONS: ReviewDecision[] = [
 
 const NO_REVIEW_PERMISSION = "You don't have permission to review this draft.";
 
-// The form's heading, for the verdict it would give.
-const HEADING: Record<
-  ReviewDecision,
-  { title: string; color: RadixColor; icon: React.ReactElement }
-> = {
-  Comment: {
-    title: "Submit Comment",
-    color: "violet",
-    icon: <PiChatCircle />,
-  },
-  "Requested Changes": {
-    title: "Request Changes",
-    color: revisionStatusColor("changes-requested"),
-    icon: <>{revisionStatusIcon("changes-requested")}</>,
-  },
-  Approved: {
-    title: "Submit Approval",
-    color: revisionStatusColor("approved"),
-    icon: <>{revisionStatusIcon("approved")}</>,
-  },
+const TITLES: Record<ReviewDecision, string> = {
+  Comment: "Submit Comment",
+  "Requested Changes": "Request Changes",
+  Approved: "Submit Approval",
 };
 
 // Wire-format decisions for the generic revision system
@@ -317,16 +294,11 @@ export default function ReviewCommentPopover({
       setValue={setPublishAfter}
     />
   );
-  const { title, color, icon } = HEADING[decision];
+  const title = TITLES[decision];
   const heading = (
-    <Flex align="center" gap="2">
-      <Avatar size="sm" variant="solid" color={color}>
-        {icon}
-      </Avatar>
-      <Heading as="h5" size="sm" mb="0">
-        {title}
-      </Heading>
-    </Flex>
+    <Heading as="h5" size="sm" mb="0">
+      {title}
+    </Heading>
   );
 
   const content = (
