@@ -1,5 +1,6 @@
 import mongoose, { FilterQuery, QueryOptions } from "mongoose";
 import { omit, pick } from "lodash";
+import { historyEntityTypes } from "shared/constants";
 import { AuditInterface, EntityType } from "shared/types/audit";
 import {
   removeMongooseFields,
@@ -183,16 +184,9 @@ export async function insertAudit(
   return toInterface(auditDoc);
 }
 
-// What /user/history's callers show. Child records such as a
-// featureRevisionLog get their own id per action, so they'd each take a slot.
-const HISTORY_ENTITY_TYPES: EntityType[] = [
-  "experiment",
-  "feature",
-  "metric",
-  "savedGroup",
-  "datasource",
-];
-const HISTORY_ITEMS_MAX = 20;
+// Filter in memory: the user indexes lack entity.object, so a query filter reads past the scan cap.
+const HISTORY_TYPES = new Set<string>(historyEntityTypes);
+const HISTORY_ITEMS_MAX = 50;
 const HISTORY_SCAN_MAX = 1000;
 
 // The items a member acted on most recently, directly or through a key that
@@ -202,22 +196,20 @@ export async function findRecentAuditByUserIdAndOrganization(
   userId: string,
   organization: string,
 ): Promise<Omit<AuditInterface, "details">[]> {
-  const entity = { "entity.object": { $in: HISTORY_ENTITY_TYPES } };
   const cursor = AuditModel.find({
     // `organization` in each branch, so each can use its own index.
     $or: [
-      { organization, "user.id": userId, ...entity },
+      { organization, "user.id": userId },
       {
         organization,
         "user.requestedBy.id": userId,
         "user.assumedRole": true,
-        ...entity,
       },
     ],
   })
     .select("-details")
     .sort({ dateCreated: -1 })
-    // shortcut: an item last touched before the newest 1,000 matching actions
+    // shortcut: an item last touched before the newest 1,000 actions
     // is left out; page by date if a caller needs older items.
     .limit(HISTORY_SCAN_MAX)
     .batchSize(HISTORY_ITEMS_MAX)
@@ -226,6 +218,7 @@ export async function findRecentAuditByUserIdAndOrganization(
   const latest = new Map<string, Omit<AuditInterface, "details">>();
   try {
     for await (const doc of cursor) {
+      if (!HISTORY_TYPES.has(doc.entity.object)) continue;
       const key = `${doc.entity.object}:${doc.entity.id}`;
       if (!latest.has(key)) latest.set(key, toInterface(doc));
       if (latest.size >= HISTORY_ITEMS_MAX) break;
