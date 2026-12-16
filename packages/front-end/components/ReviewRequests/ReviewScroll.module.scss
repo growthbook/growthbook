@@ -770,7 +770,16 @@ button.decisionBox {
   box-shadow: var(--shadow-3);
   transition:
     border-color 0.25s ease,
-    box-shadow 0.25s ease;
+    box-shadow 0.25s ease,
+    transform 0.2s $ease;
+}
+
+// Beside its line, it leans toward it while pointed at or worked in. The
+// hover is its place's, which holds still, so the card can't slip out from
+// under the pointer.
+.railItem:hover .thread,
+.railItem .threadActive {
+  transform: translateX(-4px);
 }
 
 .threadOpen {
@@ -785,8 +794,9 @@ button.decisionBox {
   }
 }
 
+:where(.railItem:hover) .thread,
 .thread:hover {
-  border-color: var(--violet-7);
+  border-color: var(--violet-6);
 }
 
 .threadActive,
@@ -1121,6 +1131,7 @@ button.decisionBox {
 
 @media (prefers-reduced-motion: reduce) {
   .railItem,
+  .thread,
   .reveal,
   .outlineItem,
   .pageActions {

@@ -20,6 +20,7 @@ import {
   PiCaretDown,
   PiCaretRight,
   PiChatCircle,
+  PiChatCircleDuotone,
   PiChatCircleFill,
 } from "react-icons/pi";
 import type {
@@ -119,6 +120,8 @@ export type SectionState = {
   // highlight show on that line's icon alone, not on every one around it.
   home: ((commentId: string) => Element | null) | null;
   activeId: string | null;
+  // The thread pointed at, which half fills its line's icon.
+  hoveredId: string | null;
 };
 
 // What a comment icon's line is: its row, else its rule's card.
@@ -131,6 +134,7 @@ export const ReviewSectionState = createContext<SectionState>({
   active: null,
   home: null,
   activeId: null,
+  hoveredId: null,
 });
 
 export type CardContext = {
@@ -188,7 +192,8 @@ export function Bubble({
   // Comments it shows besides its own: ones on what has no button of its own.
   also?: (anchor: ReviewAnchor) => boolean;
 }) {
-  const { pending, active, home, activeId } = useContext(ReviewSectionState);
+  const { pending, active, home, activeId, hoveredId } =
+    useContext(ReviewSectionState);
   const icon = useRef<HTMLButtonElement>(null);
   const [line, setLine] = useState<Element | null>(null);
   useLayoutEffect(() => {
@@ -215,7 +220,8 @@ export function Bubble({
   const threaded = comments.length > 0;
   const writing = !!pending && isEqual(pending, anchor);
   if (!ctx.onComment && !threaded) return null;
-  // Filled while its thread is the one being worked in.
+  // Filled while its thread is the one being worked in, half while its card is
+  // pointed at.
   return (
     <CommentBubble
       ref={icon}
@@ -225,6 +231,7 @@ export function Bubble({
         writing ||
         (!!active && covers(active) && (!activeId || here(activeId, active)))
       }
+      half={comments.some((c) => c.id === hoveredId)}
       aria-label={commentLabel(count, on)}
       data-comment-on={JSON.stringify(anchor)}
       data-comment-ids={comments.map((c) => c.id).join(" ") || undefined}
@@ -274,7 +281,7 @@ export function DiffLineSpot({
   anchor: ReviewAnchor;
   on: string;
 }) {
-  const { pending, active } = useContext(ReviewSectionState);
+  const { pending, active, hoveredId } = useContext(ReviewSectionState);
   const shows = (at: ReviewAnchor | null | undefined) =>
     !!spot && !!at && homeSpot(spots, at) === spot;
   const comments = ctx.view.comments.filter((c) => shows(c.anchor));
@@ -293,6 +300,7 @@ export function DiffLineSpot({
         count={count}
         shown={comments.length > 0}
         filled={isOn}
+        half={comments.some((c) => c.id === hoveredId)}
         aria-label={commentLabel(count, on)}
         data-comment-on={spot ? JSON.stringify(spot.anchor) : undefined}
         data-comment-ids={comments.map((c) => c.id).join(" ") || undefined}
@@ -312,13 +320,20 @@ export function DiffLineSpot({
 export function CommentCount({
   count = 0,
   filled = false,
+  half = false,
 }: {
   count?: number;
   filled?: boolean;
+  half?: boolean;
 }) {
+  const Icon = filled
+    ? PiChatCircleFill
+    : half
+      ? PiChatCircleDuotone
+      : PiChatCircle;
   return (
     <span className={styles.bubIcon}>
-      {filled ? <PiChatCircleFill aria-hidden /> : <PiChatCircle aria-hidden />}
+      <Icon aria-hidden />
       {count > 0 && <span className={styles.bubCount}>{count}</span>}
     </span>
   );
@@ -329,11 +344,19 @@ export const CommentBubble = forwardRef<
   ComponentPropsWithoutRef<"button"> & {
     count?: number;
     filled?: boolean;
+    half?: boolean;
     // Always shown, not only while pointing at its row.
     shown?: boolean;
   }
 >(function CommentBubble(
-  { count = 0, filled = false, shown = false, className, ...rest },
+  {
+    count = 0,
+    filled = false,
+    half = false,
+    shown = false,
+    className,
+    ...rest
+  },
   ref,
 ) {
   return (
@@ -343,12 +366,12 @@ export const CommentBubble = forwardRef<
       className={clsx(
         styles.bub,
         (shown || count > 0) && styles.bubShown,
-        filled && styles.bubOn,
+        (filled || half) && styles.bubOn,
         className,
       )}
       {...rest}
     >
-      <CommentCount count={count} filled={filled} />
+      <CommentCount count={count} filled={filled} half={half} />
     </button>
   );
 });

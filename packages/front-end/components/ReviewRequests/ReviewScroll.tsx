@@ -162,6 +162,23 @@ function onceOutOfView(els: Element[], leave: () => void): () => void {
   return () => observer.disconnect();
 }
 
+// Calls `leave` on a press outside `inside`. Menus opened from it draw outside
+// it but still count as in it. The scrollbar's press lands on the root.
+function onPressOutside(
+  inside: (target: Element) => boolean,
+  leave: () => void,
+): () => void {
+  const onDown = ({ target }: PointerEvent) => {
+    if (!(target instanceof Element)) return;
+    if (target === document.documentElement || inside(target)) return;
+    if (target.closest("[data-radix-popper-content-wrapper]")) return;
+    leave();
+  };
+  // Before the press redraws what it landed on.
+  document.addEventListener("pointerdown", onDown, true);
+  return () => document.removeEventListener("pointerdown", onDown, true);
+}
+
 function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
@@ -619,16 +636,10 @@ function DraftCard({
   const written = useRef(false);
   useEffect(() => {
     if (bare) return;
-    const onDown = (e: PointerEvent) => {
-      const el = box.current;
-      if (!el || written.current || !(e.target instanceof Element)) return;
-      if (el.contains(e.target)) return;
-      // Its own menus open outside it.
-      if (e.target.closest("[data-radix-popper-content-wrapper]")) return;
-      onCancel();
-    };
-    document.addEventListener("pointerdown", onDown);
-    return () => document.removeEventListener("pointerdown", onDown);
+    return onPressOutside(
+      (target) => written.current || !!box.current?.contains(target),
+      onCancel,
+    );
   }, [bare, onCancel]);
   useEffect(() => {
     if (!placed) return;
@@ -1426,8 +1437,10 @@ export default function ReviewScroll({
   // on to another change.
   const [openOverride, setOpenOverride] = useState<Record<string, true>>({});
   // The thread you're working in. It stays open, whatever page you're on,
-  // until its icon (else its line) has been in view and leaves it.
+  // until you press elsewhere, or its icon (else its line) has been in view
+  // and leaves it.
   const [activeThread, setActiveThread] = useState<string | null>(null);
+  const [hoveredThread, setHoveredThread] = useState<string | null>(null);
   useEffect(() => {
     if (!activeThread) return;
     const el =
@@ -1456,6 +1469,25 @@ export default function ReviewScroll({
       setGeneralFocus(null),
     );
   }, [generalFocus, headingEl]);
+  const inThread = activeThread !== null || generalShown;
+  useEffect(() => {
+    // A phone's threads are in its sheet, which closes on its own.
+    if (!inThread || inline) return;
+    return onPressOutside(
+      (target) => {
+        const rail = railRef.current;
+        return (
+          (target !== rail && !!rail?.contains(target)) ||
+          // The icon of a line with threads moves you to one of them.
+          !!target.closest("[data-comment-ids]")
+        );
+      },
+      () => {
+        setActiveThread(null);
+        setGeneralFocus(null);
+      },
+    );
+  }, [inThread, inline]);
   const [openedAt, setOpenedAt] = useState(current);
   if (openedAt !== current) {
     setOpenedAt(current);
@@ -1883,6 +1915,7 @@ export default function ReviewScroll({
   const closeSheet = () => {
     setSheetOpen(false);
     setDraft(null);
+    setActiveThread(null);
   };
   const toggleComments = () => {
     if (sheetShown) closeSheet();
@@ -1901,6 +1934,7 @@ export default function ReviewScroll({
       placed.find((p) => p.item.comment.id === id && p.el !== headingEl)?.el ??
       null,
     activeId: activeThread,
+    hoveredId: hoveredThread,
   };
 
   const changeCount = sections.length;
@@ -2646,6 +2680,10 @@ export default function ReviewScroll({
                   className={railItemClass(id)}
                   data-rail-card
                   style={railItemStyle(id)}
+                  onPointerEnter={() => setHoveredThread(id)}
+                  onPointerLeave={() =>
+                    setHoveredThread((h) => (h === id ? null : h))
+                  }
                   onPointerDown={() => focusThread(p)}
                   onFocus={() => focusThread(p)}
                   onClick={(e) => {
