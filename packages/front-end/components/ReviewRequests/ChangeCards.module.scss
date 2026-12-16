@@ -778,6 +778,13 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 }
 
+// Sized as the icon is, then scaled to sit inside it.
+.bubPlus {
+  position: absolute;
+  inset: 0;
+  transform: scale(0.45);
+}
+
 // How many, as a status at the bubble's top right.
 .bubCount {
   position: absolute;
@@ -862,11 +869,14 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 // Shown once there are comments, or while pointing at its own row.
-.ch:hover .bub,
-.fld:hover .bub,
-.envRow:hover .bub,
-.baWrap:hover .bub {
-  opacity: 1;
+// Not on touch, where a row stays hovered after a tap.
+@media (hover: hover) {
+  .ch:hover .bub,
+  .fld:hover .bub,
+  .envRow:hover .bub,
+  .baWrap:hover .bub {
+    opacity: 1;
+  }
 }
 
 // Touch screens have no hover, so a way to start one shows, faded, on the

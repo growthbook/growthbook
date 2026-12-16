@@ -21,6 +21,7 @@ import {
   PiCaretRight,
   PiChatCircle,
   PiChatCircleDuotone,
+  PiPlusBold,
 } from "react-icons/pi";
 import type {
   FeatureInterface,
@@ -317,14 +318,18 @@ export function DiffLineSpot({
 export function CommentCount({
   count = 0,
   tinted = false,
+  adds = false,
 }: {
   count?: number;
   tinted?: boolean;
+  // Starts a comment rather than showing any.
+  adds?: boolean;
 }) {
   const Icon = tinted ? PiChatCircleDuotone : PiChatCircle;
   return (
     <span className={styles.bubIcon}>
       <Icon aria-hidden />
+      {adds && <PiPlusBold className={styles.bubPlus} aria-hidden />}
       {count > 0 && <span className={styles.bubCount}>{count}</span>}
     </span>
   );
@@ -355,7 +360,11 @@ export const CommentBubble = forwardRef<
       )}
       {...rest}
     >
-      <CommentCount count={count} tinted={threaded || filled} />
+      <CommentCount
+        count={count}
+        tinted={threaded || filled}
+        adds={!threaded && !filled}
+      />
     </button>
   );
 });
