@@ -787,7 +787,7 @@ export abstract class QueryRunner<
     const newModel = await this.updateModel({
       queries: [],
       status: "failed",
-      error: "",
+      error: reason ?? "",
       failureCause: "cancelled",
     });
     this.model = newModel;
