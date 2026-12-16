@@ -1,6 +1,11 @@
 import { RefObject, useEffect } from "react";
 
 const OFFSCREEN_MARGIN = "2100px";
+const OBSERVER_OPTIONS = {
+  rootMargin: OFFSCREEN_MARGIN,
+  // scrollMargin extends the buffer through nested scrolling containers.
+  scrollMargin: OFFSCREEN_MARGIN,
+};
 let observer: IntersectionObserver | null = null;
 const watched = new WeakSet<Element>();
 
@@ -40,11 +45,7 @@ export function useDeferredLayout(
     )
       return;
 
-    // scrollMargin extends the buffer through nested scrolling containers.
-    observer ??= new IntersectionObserver(updateLayout, {
-      rootMargin: OFFSCREEN_MARGIN,
-      scrollMargin: OFFSCREEN_MARGIN,
-    });
+    observer ??= new IntersectionObserver(updateLayout, OBSERVER_OPTIONS);
     watched.add(element);
     observer.observe(element);
     return () => {
