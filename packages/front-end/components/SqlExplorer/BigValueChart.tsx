@@ -6,8 +6,7 @@ import Text from "@/ui/Text";
 import { formatCurrency } from "@/services/metrics";
 
 type Props = {
-  /** Null shows "No data". */
-  value: number | null;
+  value: number;
   format?: BigValueFormat;
   formatter?: (value: number) => string;
   label?: string;
@@ -50,14 +49,9 @@ export default function BigValueChart({
   compact = false,
 }: Props) {
   const currency = useCurrency();
-  // No data keeps the card's layout, label and comparison; only the number
-  // is replaced.
-  const displayValue =
-    value === null
-      ? null
-      : formatter
-        ? formatter(value)
-        : formatValue(value, format ?? "longNumber", currency);
+  const displayValue = formatter
+    ? formatter(value)
+    : formatValue(value, format ?? "longNumber", currency);
 
   return (
     <Flex
@@ -69,15 +63,9 @@ export default function BigValueChart({
       pt="2"
       pb="2"
     >
-      {displayValue === null ? (
-        <Text size="lg" color="text-low">
-          No data
-        </Text>
-      ) : (
-        <Heading as="h1" size={compact ? "7" : "9"}>
-          {displayValue}
-        </Heading>
-      )}
+      <Heading as="h1" size={compact ? "7" : "9"}>
+        {displayValue}
+      </Heading>
       {label && (
         <Text as="div" size="lg" color="text-mid">
           {label}
