@@ -15,6 +15,8 @@ export function useReconciledCustomFields({
   projects,
   value,
   setValue,
+  disabled = false,
+  keepUnavailableValues = false,
 }: {
   section: CustomFieldSection;
   project?: string | undefined;
@@ -22,9 +24,16 @@ export function useReconciledCustomFields({
   projects?: string[] | undefined;
   value: Record<string, unknown> | string | null | undefined;
   setValue: (value: Record<string, string>) => void;
+  /** Leaves the value untouched and offers no fields. */
+  disabled?: boolean;
+  /**
+   * Keeps stored values for fields that aren't offered (inactive, deleted or
+   * in another project) instead of dropping them.
+   */
+  keepUnavailableValues?: boolean;
 }): { availableFields: CustomField[]; value: Record<string, string> } {
   const { hasCommercialFeature } = useUser();
-  const enabled = hasCommercialFeature("custom-metadata");
+  const enabled = hasCommercialFeature("custom-metadata") && !disabled;
   const allCustomFields = useCustomFields();
 
   // Depend on the joined string, not the array: callers pass a fresh array
@@ -51,10 +60,15 @@ export function useReconciledCustomFields({
     [value],
   );
 
-  const reconciledValue = useMemo(
-    () => reconcileCustomFieldValues(availableFields, normalizedValue),
-    [availableFields, normalizedValue],
-  );
+  const reconciledValue = useMemo(() => {
+    const reconciled = reconcileCustomFieldValues(
+      availableFields,
+      normalizedValue,
+    );
+    return keepUnavailableValues
+      ? { ...normalizedValue, ...reconciled }
+      : reconciled;
+  }, [availableFields, normalizedValue, keepUnavailableValues]);
 
   // `setValue` is an inline closure at every call site; depending on it would
   // re-run the sync effect on every render of the forms using this hook.

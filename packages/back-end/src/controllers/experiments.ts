@@ -1307,6 +1307,15 @@ export async function postExperiments(
     attributeScope,
   );
   await validateChangedPhaseReferences(data.phases ?? [], [], context);
+  // A duplicate's phase values are dropped below, so there's nothing to check.
+  if (!req.query.originalId) {
+    await validatePhaseCustomFields({
+      phases: data.phases ?? [],
+      existingPhases: [],
+      project: data.project,
+      customFieldsModel: context.models.customFields,
+    });
+  }
   for (const phase of data.phases ?? []) {
     await assertRegisteredAttributesScoped(
       context,

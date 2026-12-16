@@ -137,7 +137,7 @@ export const experimentPhase = z
     variations: z.array(phaseVariation),
     banditEvents: z.array(banditEvent).optional(),
     lookbackStartDate: z.date().optional(),
-    customFields: z.record(z.string(), z.any()).optional(),
+    customFields: z.record(z.string(), z.unknown()).optional(),
   })
   .strict();
 export type ExperimentPhase = z.infer<typeof experimentPhase>;
@@ -949,7 +949,7 @@ const apiExperimentPhase = z.object({
     )
     .optional(),
   savedGroupTargeting: apiPhaseSavedGroupTargeting,
-  customFields: z.record(z.string(), z.any()).optional(),
+  customFields: z.record(z.string(), z.unknown()).optional(),
 });
 
 // Result summary sub-schema

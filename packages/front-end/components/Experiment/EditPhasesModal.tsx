@@ -231,6 +231,8 @@ function EditPhaseStep({
       project: experiment.project,
       value: form.watch("customFields"),
       setValue: (value) => form.setValue("customFields", value),
+      disabled: !phaseFieldsEnabled,
+      keepUnavailableValues: true,
     });
 
   const isDraft = experiment.status === "draft";
@@ -300,13 +302,14 @@ function EditPhaseStep({
       ) : null}
 
       {phaseFieldsEnabled && customFields.length > 0 && (
-        <CustomFieldInput
-          fields={customFields}
-          value={customFieldValues}
-          onChange={(value) => form.setValue("customFields", value)}
-          mt="0"
-          className="mb-3"
-        />
+        <Box mb="3">
+          <CustomFieldInput
+            fields={customFields}
+            value={customFieldValues}
+            onChange={(value) => form.setValue("customFields", value)}
+            mt="0"
+          />
+        </Box>
       )}
 
       {!isDraft ? (

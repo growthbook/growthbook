@@ -119,6 +119,7 @@ const NewPhaseForm: FC<{
       project: experiment.project,
       value: form.watch("customFields"),
       setValue: (value) => form.setValue("customFields", value),
+      disabled: !phaseFieldsEnabled,
     });
 
   const variationWeights = form.watch("variationWeights");

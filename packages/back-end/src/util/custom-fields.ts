@@ -2,11 +2,8 @@ import isEqual from "lodash/isEqual";
 import { CustomField, CustomFieldSection } from "shared/types/custom-fields";
 import type { CustomFieldModel } from "back-end/src/models/CustomFieldModel";
 
-/**
- * Why a field's sections are not allowed, or null when they are.
- * Phases are also created with no user input (starting an experiment, bandits,
- * holdouts), so a required phase field would block those.
- */
+// Phases are also created with no user input (starting an experiment, bandits,
+// holdouts), so a required phase field would block those.
 export function getPhaseSectionError(
   {
     sections,
@@ -280,7 +277,6 @@ export async function validateCustomFieldsForSectionAndProjects({
   validateCustomFieldValues(applicableCustomFields, customFieldValues ?? {});
 }
 
-/** Validates the custom fields of each phase whose values changed, matching existing phases by index. */
 export async function validatePhaseCustomFields({
   phases,
   existingPhases,

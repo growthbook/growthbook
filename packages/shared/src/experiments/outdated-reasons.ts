@@ -44,7 +44,22 @@ export const EXPERIMENT_OUTDATED_REASON_LABELS = {
   clusterSubUnitIdentifier: "Cluster subunit identifier changed",
   startDate: "Analysis start date changed",
   regressionAdjustmentEnabled: "CUPED settings changed",
+  phaseCustomFields: "Phase custom fields changed",
 } as const;
+
+/**
+ * A stable key for a phase's custom field values, for comparing them across
+ * snapshots. Empty values are left out because SQL templates treat them as
+ * unset, so a phase without values keys as "".
+ */
+export function getPhaseCustomFieldsKey(
+  customFields: Record<string, unknown> | undefined,
+): string {
+  const entries = Object.entries(customFields ?? {})
+    .filter(([, value]) => (value ?? "") !== "")
+    .sort(([a], [b]) => a.localeCompare(b));
+  return entries.length > 0 ? JSON.stringify(entries) : "";
+}
 
 export type ExperimentOutdatedReasonField =
   keyof typeof EXPERIMENT_OUTDATED_REASON_LABELS;
@@ -136,6 +151,7 @@ const RESULTS_OUTDATED_REASON_LABELS = {
   post_stratification: "Post-stratification settings changed",
   sequential_testing: "Sequential testing settings changed",
   newer_overall_results: "Newer Overall Results are available",
+  phase_custom_fields: EXPERIMENT_OUTDATED_REASON_LABELS.phaseCustomFields,
 } as const;
 
 export type ResultsOutdatedReason = keyof typeof RESULTS_OUTDATED_REASON_LABELS;
@@ -168,7 +184,7 @@ export type ResultsOutdatedExperiment = Pick<
   | "sequentialTestingEnabled"
   | "sequentialTestingTuningParameter"
 > & {
-  phases: (Pick<ExperimentPhase, "variations"> & {
+  phases: (Pick<ExperimentPhase, "variations" | "customFields"> & {
     dateStarted?: string | Date;
     dateEnded?: string | Date;
   })[];
@@ -403,6 +419,12 @@ export function getResultsOutdatedReasons({
     )
   ) {
     reasons.push("variations_changed");
+  }
+  if (
+    getPhaseCustomFieldsKey(exp.phases[phase]?.customFields) !==
+    getPhaseCustomFieldsKey(snapshotSettings.phase?.customFields)
+  ) {
+    reasons.push("phase_custom_fields");
   }
   if (
     isAnalysisDateRangeOutdated({

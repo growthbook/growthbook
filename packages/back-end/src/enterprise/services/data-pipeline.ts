@@ -7,6 +7,7 @@ import {
   getAutoSliceMetrics,
   getFactMetricPrimaryFactTableId,
   getFactTableTimestampColumn,
+  getPhaseCustomFieldsKey,
   isFactCompoundMetric,
   isFactFunnelMetric,
   isSliceMetric,
@@ -187,12 +188,10 @@ export function getExperimentSettingsHashForIncrementalRefresh(
   }
 
   // Only when set, so existing pipelines keep their hash.
-  const phaseCustomFields = Object.entries(
-    snapshotSettings.phase?.customFields ?? {},
-  )
-    .filter(([, value]) => (value ?? "") !== "")
-    .sort(([a], [b]) => a.localeCompare(b));
-  if (phaseCustomFields.length > 0) {
+  const phaseCustomFields = getPhaseCustomFieldsKey(
+    snapshotSettings.phase?.customFields,
+  );
+  if (phaseCustomFields) {
     settingsForHash.phaseCustomFields = phaseCustomFields;
   }
 

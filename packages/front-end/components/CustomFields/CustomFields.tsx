@@ -165,8 +165,10 @@ const TAB_VALUES = [
 ] as const;
 
 const CustomFields: FC = () => {
-  const [activeFilter, setActiveFilter] = useURLHash(TAB_VALUES);
+  const [urlTab, setActiveFilter] = useURLHash(TAB_VALUES);
   const phaseFieldsEnabled = useFeatureIsOn("phase-custom-fields");
+  const activeFilter =
+    urlTab === "phase" && !phaseFieldsEnabled ? "all" : (urlTab ?? "all");
   const [modalOpen, setModalOpen] = useState<Partial<CustomField> | null>(null);
   const { customFields, mutateDefinitions } = useDefinitions();
   const { apiCall } = useAuth();
@@ -300,7 +302,7 @@ const CustomFields: FC = () => {
           collisionDetection={closestCenter}
         >
           <Tabs
-            value={activeFilter ?? "all"}
+            value={activeFilter}
             onValueChange={(v) => setActiveFilter(v as AppliesToFilter)}
           >
             <Box mb="4">
