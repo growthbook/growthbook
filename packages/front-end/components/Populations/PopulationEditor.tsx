@@ -190,7 +190,8 @@ export default function PopulationEditor({
   const missingFields: string[] = [];
   if (missing.name) missingFields.push("enter a name");
   if (missing.projects) missingFields.push("choose at least one Project");
-  if (missing.factTable) missingFields.push("select a fact table");
+  if (!values.datasource) missingFields.push("select a Data Source");
+  else if (missing.factTable) missingFields.push("select a fact table");
   if (missing.identifierType) missingFields.push("select an identifier type");
   if (missing.rowFilters) {
     missingFields.push("finish or remove unfinished row filters");

@@ -108,7 +108,12 @@ export const apiCreatePopulationBody = z
     name: z.string().trim().min(1, "Name cannot be empty"),
     description: z.string().optional(),
     owner: requiredUnlessPersonOwnerInputField,
-    projects: z.array(z.string()).optional(),
+    projects: z
+      .array(z.string())
+      .optional()
+      .describe(
+        "Ids of the Projects the Population is in. An empty list means all Projects, which is the default for a new Population. The Data Source and every fact table must be in each of these Projects, or in all Projects",
+      ),
     datasource: z.string().describe("Id of the Data Source"),
     userIdTypes: z
       .array(z.string())

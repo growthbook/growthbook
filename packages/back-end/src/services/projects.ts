@@ -15,6 +15,8 @@ import { removeProjectFromSlackIntegration } from "back-end/src/models/SlackInte
  * the project's resources — then only org-level references (roles, saved
  * groups, etc.) need cleanup, and any resource that survived a failed delete
  * keeps its project scoping instead of being promoted to "All Projects".
+ * Populations are cleaned up even then, except one only in this project, which
+ * keeps it for the same reason.
  *
  * Returns labels of resource groups that failed to clean up so callers can
  * report partial failures.
