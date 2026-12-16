@@ -117,6 +117,7 @@ export function row(
     entity,
     commentId: null,
     eventId: "event-0",
+    priority: "important",
     open: true,
     resolvedAt: null,
     readBy: [],

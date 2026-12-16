@@ -387,7 +387,7 @@ export async function reopenUnanswered(
   const readAt = new Date();
   const drafts = closed.map((r) => ({
     recipient: r.recipient,
-    priority: r.priority ?? "important",
+    priority: r.priority,
     type: r.type,
     entity: r.entity,
     commentId: r.commentId,

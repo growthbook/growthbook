@@ -147,8 +147,7 @@ export const notificationSchema = z
     // on rows written before it was stored: eventDate stands in.
     stateEventDate: z.date().optional(),
     open: z.boolean(),
-    // Absent counts as important.
-    priority: notificationPrioritySchema.optional(),
+    priority: notificationPrioritySchema,
     resolvedAt: z.date().nullable(),
     // Users who have read the row since it last changed; emptied on each fold.
     readBy: z.array(z.string()),

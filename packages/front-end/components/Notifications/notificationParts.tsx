@@ -11,9 +11,10 @@ import {
   PiRocketLaunchFill,
   PiXBold,
 } from "react-icons/pi";
+import { Flex } from "@radix-ui/themes";
 import type { WorkSeverity } from "shared/validators";
+import Button from "@/ui/Button";
 import type { RadixColor } from "@/ui/HelperText";
-import SegmentedControl from "@/ui/SegmentedControl";
 import { withOpticalWeight } from "@/components/Layout/opticalWeight";
 import { entityIcon, entityNoun } from "@/components/ReviewRequests/utils";
 import type { NotificationRow } from "./types";
@@ -26,6 +27,11 @@ export const VIEW_OPTIONS: { value: NotificationView; label: string }[] = [
 ];
 
 export type UpdatesShown = "important" | "all";
+const UPDATES_SHOWN: { value: UpdatesShown; label: string }[] = [
+  { value: "important", label: "Important" },
+  { value: "all", label: "All" },
+];
+
 export function UpdatesToggle({
   value,
   setValue,
@@ -34,17 +40,20 @@ export function UpdatesToggle({
   setValue: (value: UpdatesShown) => void;
 }) {
   return (
-    <SegmentedControl
-      aria-label="Updates shown"
-      borderless
-      size="sm"
-      value={value}
-      setValue={setValue}
-      options={[
-        { value: "important", label: "Important" },
-        { value: "all", label: "All" },
-      ]}
-    />
+    <Flex align="center" gap="1" role="group" aria-label="Updates shown">
+      {UPDATES_SHOWN.map((o) => (
+        <Button
+          key={o.value}
+          size="sm"
+          variant={o.value === value ? "soft" : "ghost"}
+          color={o.value === value ? "violet" : "gray"}
+          aria-pressed={o.value === value}
+          onClick={() => setValue(o.value)}
+        >
+          {o.label}
+        </Button>
+      ))}
+    </Flex>
   );
 }
 

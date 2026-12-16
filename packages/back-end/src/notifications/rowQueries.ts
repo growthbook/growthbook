@@ -10,7 +10,6 @@ import { teamsForMember } from "shared/permissions";
 import {
   NotificationEntity,
   NotificationInterface,
-  NotificationPriority,
   NotificationRecipient,
   NotificationType,
   toEntity,
@@ -69,9 +68,8 @@ export type NotificationCursor = { dateCreated: Date; id: string };
 
 export type RowDraft = Pick<
   NotificationInterface,
-  "recipient" | "type" | "entity" | "commentId" | "eventId"
+  "recipient" | "type" | "entity" | "commentId" | "eventId" | "priority"
 > & {
-  priority: NotificationPriority;
   eventDate: Date;
   // Written closed: this verdict answered the ask before its event was handled.
   answer?: Answer;
@@ -350,7 +348,7 @@ const unresolvedBy = (userId: string) => ({
   readBy: { $ne: userId },
 });
 
-export const importantOnly = { priority: { $ne: "normal" as const } };
+export const importantOnly = { priority: "important" as const };
 
 export type PageFilters = {
   important?: boolean;
