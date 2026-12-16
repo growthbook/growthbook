@@ -2830,6 +2830,13 @@ li.metrics a span img {
   }
 }
 
+// Radix measures the scrollbar on body. Inheriting that value restyles every cell on dialog open and close.
+@property --removed-body-scroll-bar-size {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 html {
   scroll-behavior: smooth;
   body[data-scroll-locked] {

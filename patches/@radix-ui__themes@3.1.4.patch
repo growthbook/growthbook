@@ -1,0 +1,15 @@
+diff --git a/styles.css b/styles.css
+--- a/styles.css
++++ b/styles.css
+@@ -12106,9 +12106,10 @@
+   transition: opacity calc(0.8 * var(--segmented-control-transition-duration));
+   transition-timing-function: ease-out;
+ }
++/* A universal sibling makes Chromium restyle the whole page when a focus guard is prepended to body. */
+ :where(.rt-SegmentedControlItem:first-child) .rt-SegmentedControlItemSeparator,
+   :where(.rt-SegmentedControlItem:where([data-state='on'], :focus-visible)) .rt-SegmentedControlItemSeparator,
+-  :where(.rt-SegmentedControlItem:where([data-state='on'], :focus-visible)) + * .rt-SegmentedControlItemSeparator {
++  :where(.rt-SegmentedControlItem:where([data-state='on'], :focus-visible)) + :where(.rt-SegmentedControlItem) .rt-SegmentedControlItemSeparator {
+   opacity: 0;
+   transition-timing-function: ease-in;
+ }

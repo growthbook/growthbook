@@ -139,8 +139,8 @@
     }
 
     tr:first-child > td {
-      --rule-width: 2px;
-      border-top-color: var(--slate-a3);
+      --rule-width: var(--first-row-rule-width, 2px);
+      border-top-color: var(--first-row-rule-color, var(--slate-a3));
     }
 
     tr.variationStart > td {
@@ -160,12 +160,10 @@
   }
 
   // A metric's first slice or funnel step follows it as its next row would.
-  tbody:not(:global(.child-row))
-    + tbody:global(.child-row)
-    tr:first-child
-    > td {
-    --rule-width: 1px;
-    border-top-color: var(--slate-a2);
+  // End the sibling selector at tbody so inserting a focus guard doesn't invalidate every td.
+  tbody:not(:global(.child-row)) + tbody:global(.child-row) {
+    --first-row-rule-width: 1px;
+    --first-row-rule-color: var(--slate-a2);
   }
 }
 

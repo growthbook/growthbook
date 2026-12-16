@@ -234,7 +234,11 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
   // the data captured at open-time and surface that staleness explicitly.
   const results = liveResults ?? initialResults;
 
-  // TODO: Check what we need here
+  // A historical metric is resolved through its replacement's configured ID.
+  const metricsFilter = useMemo(
+    () => (row.replacedByMetricName ? undefined : [metric.id]),
+    [metric.id, row.replacedByMetricName],
+  );
   const [expandedMetrics] = useState<Record<string, boolean>>(() => {
     const initialExpanded: Record<string, boolean> = {};
     ["goal", "secondary", "guardrail"].forEach((resultGroup) => {
@@ -245,6 +249,7 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
 
   const { rows: allRows } = useExperimentTableRows({
     results,
+    metricsFilter,
     goalMetrics,
     secondaryMetrics,
     guardrailMetrics,
@@ -523,6 +528,11 @@ const MetricDrilldownModal = ({
   snapshot: snapshotProp,
 }: MetricDrilldownModalProps) => {
   useBodyScrollLock(true);
+  useEffect(() => {
+    document.body.classList.add(styles.drilldownOpen);
+    return () => document.body.classList.remove(styles.drilldownOpen);
+  }, []);
+
   const { metric } = row;
   const isFunnelMetric = isFactFunnelMetric(metric);
   const { hasCommercialFeature } = useUser();
