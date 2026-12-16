@@ -82,14 +82,15 @@ export function isDateOnlyOperator(operator: string): boolean {
  * (`yyyy-MM-dd'T'HH:mm`) form when the operator changes which one applies.
  * Purely string-based (no `Date` parsing) so there is no timezone shift: to
  * date-only we keep the `yyyy-MM-dd` prefix; to datetime we append midnight when
- * the value has no time component.
+ * the value has no time component. A value with a UTC offset is read in UTC
+ * first, since that is the day the filter compares against.
  */
 export function reshapeDateValueForOperator(
   value: string,
   dateOnly: boolean,
 ): string {
   if (!value) return value;
-  const datePart = value.slice(0, 10);
+  const datePart = normalizeRowFilterDateValue(value).slice(0, 10);
   if (dateOnly) return datePart;
   return value.length > 10 ? value : `${datePart}T00:00`;
 }
@@ -124,7 +125,11 @@ export function parseRowFilterDateValue(
   // `precision="date"` caller applies, and it isn't a timezone conversion — the
   // value stays UTC, it just has to sit in the `Date` fields `format` and
   // react-day-picker actually read, which are the local ones.
-  if (dateOnly) return getValidDateOffsetByUTC(value.slice(0, 10));
+  if (dateOnly) {
+    return getValidDateOffsetByUTC(
+      normalizeRowFilterDateValue(value).slice(0, 10),
+    );
+  }
 
   // Minute precision — the picker can't express seconds, so a value carrying
   // them displays (and re-saves) truncated to the minute.

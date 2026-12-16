@@ -548,15 +548,24 @@ export function getColumnRefWhereClause({
   return [...where];
 }
 
+// `YYYY-MM-DD`, optionally with a time, and after a time optionally `Z`, `UTC`
+// or a UTC offset (`+02`, `+0200`, `-05:30`)
+const ROW_FILTER_DATE =
+  /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?(?:\.(\d+))?(?: ?(?:Z|UTC|([+-])(\d{2})(?::?(\d{2}))?))?)?$/;
+
 /**
  * Normalize a stored `date`-column row-filter value into a timestamp literal
  * body the warehouse dialects can cast. Values are UTC wall-clock text, in any
  * of the spellings `isValidRowFilterDateValue` accepts: the date picker writes
  * `2024-01-01T17:00`, and an API caller can send `2024-01-01T17:00:00.000Z` or
  * `2024-01-01 17:00:00`. All of them reshape to `2024-01-01 17:00:00`; date-only
- * values (`2024-01-01`) pass through unchanged. This only rewrites the text —
- * dropping the `Z` does not shift the instant, because the value was never a
- * local-time instant to begin with.
+ * values (`2024-01-01`) pass through unchanged so the calendar-day handling in
+ * `getRowFilterSQL` keeps treating them as a whole day. Dropping a `Z` does not
+ * shift the instant, because the value was already UTC.
+ *
+ * A value with a UTC offset names an instant in another zone's wall-clock, so
+ * it is moved to the UTC wall-clock of the same instant: `2024-01-01T19:00+02:00`
+ * also becomes `2024-01-01 17:00:00`.
  *
  * Minute-precision values are padded to whole seconds. `DateFilterInput` stores
  * `yyyy-MM-dd'T'HH:mm` (the native `datetime-local` shape), and strict dialects
@@ -569,16 +578,22 @@ export function getColumnRefWhereClause({
  * than a second is rejected upstream rather than silently truncated here.
  */
 export function normalizeRowFilterDateValue(value: string): string {
-  const normalized = value
-    .trim()
-    .replace("T", " ")
-    .replace(/\.\d+/, "")
-    .replace(/Z$/, "")
-    .trim();
-
-  // Only pads `YYYY-MM-DD HH:MM`; a date-only value stays date-only so the
-  // calendar-day handling in getRowFilterSQL keeps treating it as a whole day.
-  return normalized.replace(/^(\d{4}-\d{2}-\d{2} \d{2}:\d{2})$/, "$1:00");
+  const match = value.trim().match(ROW_FILTER_DATE);
+  if (!match) return value.trim();
+  const [, year, month, day, hour, minute, second = "00", , sign, hours] =
+    match;
+  const date = `${year}-${month}-${day}`;
+  if (!hour) return date;
+  const wallClock = `${date} ${hour}:${minute}:${second}`;
+  const offset =
+    (sign === "-" ? -1 : 1) * (+(hours ?? 0) * 60 + +(match[10] ?? 0));
+  if (!offset) return wallClock;
+  return new Date(
+    Date.parse(`${date}T${hour}:${minute}:${second}Z`) - offset * 60000,
+  )
+    .toISOString()
+    .slice(0, 19)
+    .replace("T", " ");
 }
 
 /**
@@ -587,7 +602,8 @@ export function normalizeRowFilterDateValue(value: string): string {
  * picker), so we validate before emitting `CAST(<value> AS TIMESTAMP)` — an
  * unparseable literal like `foo` would fail the warehouse query. Accepts
  * `YYYY-MM-DD` optionally followed by a time (space or `T` separator, optional
- * seconds / trailing `Z`) that is also a real calendar date.
+ * seconds, optional trailing `Z`, `UTC` or UTC offset) that is also a real
+ * calendar date.
  *
  * A fractional-seconds part is accepted only when it is all zeros — the common
  * `Date.toISOString()` shape, where dropping it is lossless. Anything finer than
@@ -599,16 +615,17 @@ export function normalizeRowFilterDateValue(value: string): string {
  * up to a second; rejecting surfaces it as a filter that matches no rows instead.
  */
 export function isValidRowFilterDateValue(value: string): boolean {
-  const trimmed = value.trim();
-  const match = trimmed.match(
-    /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?(?:\.(\d+))?Z?)?$/,
-  );
+  const match = value.trim().match(ROW_FILTER_DATE);
   if (!match) {
     return false;
   }
   const [, year, month, day, hour = "0", minute = "0", second = "0", fraction] =
     match;
   if (fraction && /[^0]/.test(fraction)) {
+    return false;
+  }
+  // No zone is further than 14 hours from UTC
+  if (+(match[9] ?? 0) > 14 || +(match[10] ?? 0) > 59) {
     return false;
   }
   // `new Date(...)` silently normalizes out-of-range components (e.g. Feb 30
