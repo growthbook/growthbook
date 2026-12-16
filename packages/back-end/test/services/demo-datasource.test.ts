@@ -251,7 +251,7 @@ function makeContext(): ReqContext {
       },
       populations: {
         getAll: jest.fn(async () => []),
-        delete: jest.fn(async () => undefined),
+        dangerousDeleteBypassPermission: jest.fn(async () => undefined),
       },
       holdout: {
         getAll: jest.fn(async () => []),
@@ -591,9 +591,10 @@ describe("deleteDemoDatasourceAndDependents", () => {
     expect(context.models.savedQueries.delete).toHaveBeenCalledWith(
       userSavedQuery,
     );
-    expect(jest.mocked(context.models.populations.delete).mock.calls).toEqual([
-      [userPopulation],
-    ]);
+    expect(
+      jest.mocked(context.models.populations.dangerousDeleteBypassPermission)
+        .mock.calls,
+    ).toEqual([[userPopulation]]);
     expect(mocked.deleteDimensionById).toHaveBeenCalledWith(
       context,
       userDimension,

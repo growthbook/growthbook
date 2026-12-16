@@ -796,7 +796,9 @@ async function deleteResourcesForDatasource(
     (population) => population.datasource === datasourceId,
   );
   for (const population of populations) {
-    await context.models.populations.delete(population);
+    await context.models.populations.dangerousDeleteBypassPermission(
+      population,
+    );
   }
 
   const factTables = await getFactTablesForDatasource(context, datasourceId);
