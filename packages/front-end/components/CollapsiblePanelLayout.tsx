@@ -185,9 +185,15 @@ export default function CollapsiblePanelLayout({
           : Math.min(maxWidth ?? maxShare, room - minContentWidth),
       )
     : Infinity;
-  const panelWidth = Math.min(dragWidth ?? width, maxPanelWidth);
+  const panelWidth = Math.max(
+    minPanelWidth,
+    Math.min(dragWidth ?? width, maxPanelWidth),
+  );
   // Without a drag in progress, which commits its width only on release.
-  const panelWidthAtRest = Math.min(width, maxPanelWidth);
+  const panelWidthAtRest = Math.max(
+    minPanelWidth,
+    Math.min(width, maxPanelWidth),
+  );
   const collapseBelow = collapsible
     ? minPanelWidth - COLLAPSE_DELTA_PX
     : -Infinity;
