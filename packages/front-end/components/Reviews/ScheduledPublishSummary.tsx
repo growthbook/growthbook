@@ -80,12 +80,7 @@ export default function ScheduledPublishSummary({
       }
       action={
         onCancel || onChange ? (
-          <Flex
-            gap="3"
-            align="center"
-            // A ghost button's text, not its padding, meets the right edge.
-            mr={layout !== "framed" && !onChange ? "-2" : undefined}
-          >
+          <Flex gap="3" align="center">
             {onCancel && (
               <Button
                 variant="ghost"

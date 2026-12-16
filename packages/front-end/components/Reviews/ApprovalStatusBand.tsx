@@ -10,7 +10,6 @@ import {
   PiWarningBold,
 } from "react-icons/pi";
 import Link from "@/ui/Link";
-import Text from "@/ui/Text";
 import NoticeBanner from "@/components/Reviews/NoticeBanner";
 
 type ApproverTeam = { id: string; name: string };
@@ -168,18 +167,9 @@ export default function ApprovalStatusBand({
     const { icon, color } = blocked
       ? { icon: <PiWarningBold />, color: "amber" }
       : TODO_ICON[todo.tone];
-    // Beside the title, so ticking the bypass doesn't move what's below.
-    const owedTitle = (title: string) =>
-      bypassed ? (
-        <>
-          {title}{" "}
-          <Text size="sm" weight="regular">
-            <span style={{ color: "var(--red-11)" }}>(admin bypassed)</span>
-          </Text>
-        </>
-      ) : (
-        title
-      );
+    const bypassNote = bypassed && (
+      <div style={{ color: "var(--red-11)" }}>(admin bypassed)</div>
+    );
     const owedColor = todo.tone === "approved" ? "amber" : "gray";
     return (
       <>
@@ -189,16 +179,17 @@ export default function ApprovalStatusBand({
           iconColor={color}
           title={
             blocked
-              ? owedTitle("Publishing is blocked")
+              ? "Publishing is blocked"
               : todo.tone === "approved"
                 ? "Approved"
-                : owedTitle("Review required to publish")
+                : "Review required to publish"
           }
           body={
             <>
               {!blocked && todo.detail && <div>{todo.detail}</div>}
               {coverageNote}
               {selfApprovalNote}
+              {(blocked || todo.tone !== "approved") && bypassNote}
             </>
           }
         />
@@ -221,7 +212,8 @@ export default function ApprovalStatusBand({
             todo
             icon={met ? <PiCheckBold /> : <PiUsersThreeBold />}
             iconColor={met ? "green" : owedColor}
-            title={met ? title : owedTitle(title)}
+            title={title}
+            body={!met && bypassNote}
           />
         ))}
       </>
