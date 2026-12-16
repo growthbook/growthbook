@@ -79,8 +79,7 @@
   // Settings pages' content, left-aligned on the page's padding.
   --settings-content-max-width: 1240px;
 }
-// The new app shell (components/Layout/AppShell.tsx).
-html.app-shell-new {
+html.app-shell {
   --header-height: 44px;
   // The page area, for `@container page` rules. Contained, a fixed overlay
   // inside still positions against the viewport.
@@ -176,8 +175,7 @@ body {
 .main {
   padding-left: var(--sidebar-width);
   padding-right: var(--agent-rail-width, 0px);
-  // Only the new sidebar changes width.
-  html.app-shell-new & {
+  html.app-shell & {
     transition:
       padding-left 200ms ease,
       padding-right var(--agent-dock-duration) var(--agent-dock-easing);
@@ -714,14 +712,13 @@ pre {
   &:has(.public:is(.experiment, .bandit, .holdout)) {
     --page-bg: var(--color-panel-solid);
   }
-  // So is every page in the new app shell.
-  html.app-shell-new & {
+  html.app-shell & {
     --page-bg: var(--color-panel-solid);
     --agent-panel-bg: var(--slate-2);
     --workspace-canvas-bg: var(--slate-2);
     --workspace-bar-bg: var(--color-panel-solid);
   }
-  html.app-shell-new.dark-theme & {
+  html.app-shell.dark-theme & {
     --agent-panel-bg: var(--color-background);
     --workspace-canvas-bg: var(--color-background);
   }
@@ -738,7 +735,7 @@ pre {
 }
 
 // The root Radix theme already fills the viewport on short pages.
-html.app-shell-new .radix-themes[data-is-root-theme="true"] {
+html.app-shell .radix-themes[data-is-root-theme="true"] {
   background-color: var(--page-bg);
 }
 
@@ -4294,8 +4291,6 @@ input:disabled {
 ::view-transition-group(metric-section-advanced) {
   overflow: clip;
 }
-
-@import "../components/Layout/legacy/shell-globals";
 
 // The new-dashboard input glides between its Build and Ask places while the rest cross-fades.
 ::view-transition-group(dashboard-composer),

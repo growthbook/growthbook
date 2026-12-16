@@ -57,7 +57,7 @@ export function SettingsNavProvider({ children }: { children: ReactNode }) {
   const navMode: SettingsNavContextValue["navMode"] =
     narrowWindow || crowded ? "jumpMenu" : "column";
   // Only for the docked panel: below 1024px the stylesheets' own media
-  // queries give the same layout, as they do in the old shell.
+  // queries give the same layout.
   const crowdedSettings = inSettings && crowded;
   // Before any layout effect: Next's route-change Head reads layout first,
   // and read without the class, entering Settings beside the docked panel
