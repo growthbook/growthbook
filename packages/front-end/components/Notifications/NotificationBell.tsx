@@ -21,6 +21,7 @@ import type { NotificationRow, WorkItem } from "./types";
 import ChoiceMenu from "./ChoiceMenu";
 import DismissAllDialog from "./DismissAllDialog";
 import {
+  dismissLabel,
   isPast,
   type NotificationView,
   pathOf,
@@ -84,7 +85,7 @@ function WorkRow({
         </span>
         <span className={styles.when}>{compactAge(item.since)}</span>
       </button>
-      <Tooltip content="Dismiss">
+      <Tooltip content={dismissLabel(item.recipient)}>
         <IconButton
           type="button"
           variant="ghost"
@@ -92,7 +93,7 @@ function WorkRow({
           size="1"
           className={styles.dismiss}
           onClick={() => onDismiss(item)}
-          aria-label="Dismiss"
+          aria-label={dismissLabel(item.recipient)}
         >
           <PiX />
         </IconButton>
@@ -252,7 +253,7 @@ function Panel({
       </div>
       {confirmDismissAll && (
         <DismissAllDialog
-          count={work.length}
+          work={work}
           dismissAll={list.dismissAll}
           close={() => setConfirmDismissAll(false)}
         />

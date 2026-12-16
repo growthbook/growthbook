@@ -32,6 +32,7 @@ import { inboxQuery, type InboxSort, type InboxState } from "./inboxFilters";
 import { NOTIFICATION_GROUPS } from "./notificationGroups";
 import NotificationSection from "./NotificationSection";
 import {
+  dismissLabel,
   isPast,
   pathOf,
   Sentence,
@@ -319,7 +320,7 @@ export default function NotificationInbox() {
                 date={item.since}
                 href={item.path}
                 action={{
-                  label: "Dismiss",
+                  label: dismissLabel(item.recipient),
                   icon: <PiX size={16} />,
                   run: () => list.dismiss(item),
                 }}
@@ -429,7 +430,7 @@ export default function NotificationInbox() {
 
       {confirmDismissAll && (
         <DismissAllDialog
-          count={work.length}
+          work={work}
           dismissAll={list.dismissAll}
           close={() => setConfirmDismissAll(false)}
         />

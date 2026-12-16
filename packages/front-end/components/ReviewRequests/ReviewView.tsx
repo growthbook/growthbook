@@ -27,6 +27,7 @@ import {
   parseAnchor,
 } from "shared/enterprise";
 import useApi from "@/hooks/useApi";
+import { dismissLabel } from "@/components/Notifications/notificationParts";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import CommentComposer from "@/components/Comments/CommentComposer";
@@ -247,14 +248,14 @@ function AskNotice({
           ? `${asker} asked ${whom} to review this${again}`
           : `${team ? `Your team ${team} has` : "You've"} been asked to review this${again}`}
       </HelperText>
-      <Tooltip content="Dismiss">
+      <Tooltip content={dismissLabel(ask)}>
         <IconButton
           type="button"
           variant="ghost"
           color="gray"
           size="1"
           onClick={onDismiss}
-          aria-label="Dismiss"
+          aria-label={dismissLabel(ask)}
         >
           <PiX />
         </IconButton>
