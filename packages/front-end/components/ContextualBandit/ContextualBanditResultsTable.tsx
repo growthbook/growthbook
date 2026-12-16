@@ -14,7 +14,10 @@ import type {
   ContextualBanditResultsLeaf,
   ContextualLeafClause,
 } from "shared/experiments";
-import { getUnitDisplayName } from "@/services/experiments";
+import {
+  getIdentifierDisplayName,
+  getUnitDisplayName,
+} from "@/services/experiments";
 import Text from "@/ui/Text";
 import Callout from "@/ui/Callout";
 import HelperText from "@/ui/HelperText";
@@ -328,6 +331,14 @@ export default function ContextualBanditResultsTable({
     traffic && !traffic.error
       ? traffic.overall.variationUnits.reduce((sum, n) => sum + n, 0)
       : null;
+  const showDistinctUsersTooltip = perExposure && distinctUsers !== null;
+  const distinctUsersNoun = (
+    distinctUsers === 1
+      ? userIdType
+        ? getIdentifierDisplayName(userIdType)
+        : "unit"
+      : userUnitDisplayName
+  ).toLowerCase();
 
   const showQueries =
     !!queryLatest && (status === "failed" || status === "partially-succeeded");
@@ -398,14 +409,16 @@ export default function ContextualBanditResultsTable({
     <Flex align="center" gap="4" wrap="wrap">
       {contextualBanditSnapshot ? (
         <Tooltip
-          enabled={perExposure && distinctUsers !== null}
-          content={`${numberFormatter.format(totalUnits)} exposures from ${numberFormatter.format(distinctUsers ?? 0)} distinct ${userUnitDisplayName}`}
+          enabled={showDistinctUsersTooltip}
+          content={`${numberFormatter.format(totalUnits)} ${totalUnits === 1 ? "exposure" : "exposures"} from ${numberFormatter.format(distinctUsers ?? 0)} distinct ${distinctUsersNoun}`}
         >
-          <Metadata
-            label={unitDisplayName}
-            value={numberFormatter.format(totalUnits)}
-            style={{ whiteSpace: "nowrap" }}
-          />
+          <Box tabIndex={showDistinctUsersTooltip ? 0 : undefined}>
+            <Metadata
+              label={unitDisplayName}
+              value={numberFormatter.format(totalUnits)}
+              style={{ whiteSpace: "nowrap" }}
+            />
+          </Box>
         </Tooltip>
       ) : null}
       <QueriesLastRun
