@@ -11,7 +11,6 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { flushSync } from "react-dom";
 import { FaSortUp, FaSortDown, FaSort } from "react-icons/fa";
 import { ExperimentReportVariation } from "shared/types/report";
 import { ExperimentStatus } from "shared/types/experiment";
@@ -71,6 +70,7 @@ import NewMetricRowStatus from "@/components/Experiment/NewMetricRowStatus";
 import VariationLabel from "@/ui/VariationLabel";
 import { useMetricDrilldownContext } from "@/components/MetricDrilldown/useMetricDrilldownContext";
 import { getTimeSeriesGraphVariations } from "@/services/timeSeriesVariations";
+import { LARGE_TABLE_ROWS, ProgressiveRows } from "./ProgressiveRows";
 import { DrilldownTooltip, isInteractiveElement } from "./DrilldownTooltip";
 import AlignedGraph from "./AlignedGraph";
 import ExperimentMetricTimeSeriesGraphWrapper from "./ExperimentMetricTimeSeriesGraphWrapper";
@@ -169,7 +169,6 @@ export const ROW_HEIGHT = 46;
 const METRIC_LABEL_ROW_HEIGHT = 56;
 const LABEL_ONLY_ROW_HEIGHT = 36;
 const SPACER_ROW_HEIGHT = 6;
-const LARGE_TABLE_ROWS = 100;
 const SIGNIFICANCE_WIDTH = 130;
 const LIFT_WIDTH = 150;
 
@@ -764,14 +763,7 @@ export default function ResultsTable({
       baseline,
       rowResults,
       additionalButton,
-    }: {
-      row: ExperimentTableRow;
-      j: number;
-      stats: SnapshotMetric;
-      baseline: SnapshotMetric;
-      rowResults: RowResults;
-      additionalButton?: ReactElement | null;
-    }) => {
+    }: ResultCellProps) => {
       const scaledImpactUnavailable =
         !!snapshotSettings &&
         isScalableClusterSubUnitMetric(row.metric, snapshotSettings) &&
@@ -1018,7 +1010,7 @@ export default function ResultsTable({
       (showVariationColumn ? 1 : 0) +
       (columnsToDisplay.includes("Chance to Win") ? 1 : 0);
 
-    return groups.map((group) => {
+    const bodies = groups.map((group) => {
       const entries = (rowsLayout ? compared : compared.slice(0, 1)).flatMap(
         ({ v, j }) =>
           group.values.map((value, k) => ({
@@ -1152,7 +1144,14 @@ export default function ResultsTable({
                     {columnsToDisplay.includes("Lift") && <td />}
                   </>
                 ) : (
-                  renderResultCells({ row, j, stats, baseline, rowResults })
+                  <DimensionResultCells
+                    render={renderResultCells}
+                    row={row}
+                    j={j}
+                    stats={stats}
+                    baseline={baseline}
+                    rowResults={rowResults}
+                  />
                 )}
               </tr>
             );
@@ -1172,6 +1171,11 @@ export default function ResultsTable({
         </tbody>
       );
     });
+    return (
+      <ProgressiveRows enabled={!ssrPolyfills} rowCount={rows.length}>
+        {bodies}
+      </ProgressiveRows>
+    );
   };
 
   const renderMetricRows = useCallback(
@@ -1992,59 +1996,31 @@ export default function ResultsTable({
   );
 }
 
-const INITIAL_METRICS = 12;
-const METRICS_PER_BATCH = 48;
+type ResultCellProps = {
+  row: ExperimentTableRow;
+  j: number;
+  stats: SnapshotMetric;
+  baseline: SnapshotMetric;
+  rowResults: RowResults;
+  additionalButton?: ReactElement | null;
+};
 
-function ProgressiveRows({
-  enabled,
-  children,
-}: {
-  enabled: boolean;
-  children: ReactElement[];
-}) {
-  const progressive =
-    enabled &&
-    children.length >= LARGE_TABLE_ROWS &&
-    typeof window !== "undefined";
-  const initial = progressive ? INITIAL_METRICS : children.length;
-  const [mounted, setMounted] = useState(
-    () => new Set(children.slice(0, initial).map((child) => child.key)),
-  );
-  const visible = children.filter(
-    (child, i) => i < initial || mounted.has(child.key),
-  );
-
-  // Keep existing rows (and focus) through reorders, but forget filtered-out keys.
-  const visibleKeys = new Set(visible.map((child) => child.key));
-  if (
-    mounted.size !== visibleKeys.size ||
-    visible.some((child) => !mounted.has(child.key))
-  ) {
-    setMounted(visibleKeys);
-  }
-
-  const complete = visible.length === children.length;
-  useEffect(() => {
-    if (complete) return;
-    const renderAll = () =>
-      flushSync(() => setMounted(new Set(children.map((child) => child.key))));
-    window.addEventListener("beforeprint", renderAll);
-    const timer = window.setTimeout(() => {
-      const next = new Set(mounted);
-      for (const child of children) {
-        next.add(child.key);
-        if (next.size >= mounted.size + METRICS_PER_BATCH) break;
-      }
-      React.startTransition(() => setMounted(next));
-    }, 0);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("beforeprint", renderAll);
-    };
-  }, [children, complete, mounted]);
-
-  return <>{visible}</>;
-}
+const DimensionResultCells = React.memo(
+  function DimensionResultCells({
+    render,
+    ...props
+  }: ResultCellProps & { render: (data: ResultCellProps) => ReactElement }) {
+    return render(props);
+  },
+  (prev, next) =>
+    prev.render === next.render &&
+    prev.row === next.row &&
+    prev.j === next.j &&
+    prev.stats === next.stats &&
+    prev.baseline === next.baseline &&
+    prev.additionalButton === next.additionalButton &&
+    isEqual(prev.rowResults, next.rowResults),
+);
 
 type VariationResults = (RowResults | "query error" | RowError | null)[];
 type MetricRowsData = {

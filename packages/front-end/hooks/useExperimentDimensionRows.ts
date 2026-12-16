@@ -51,6 +51,7 @@ export interface UseExperimentDimensionRowsParams {
 }
 
 export interface UseExperimentDimensionRowsReturn {
+  unsortedRows: ExperimentTableRow[];
   tables: Array<{
     metric: ExperimentMetricDefinition;
     isGuardrail: boolean;
@@ -86,7 +87,9 @@ export function useExperimentDimensionRows({
     ssrPolyfills?.getFactTableById || _getFactTableById;
   const { metricDefaults } = useOrganizationMetricDefaults();
 
-  const tables = useMemo(() => {
+  const metricOrder =
+    sortBy === "metrics" || sortBy === "metricTags" ? sortBy : null;
+  const unsortedTables = useMemo(() => {
     const getMetricById = (id: string) =>
       ssrPolyfills?.getExperimentMetricById?.(id) ||
       getExperimentMetricById(id);
@@ -103,7 +106,7 @@ export function useExperimentDimensionRows({
       getExperimentMetricById: getMetricById,
       metricsFilter,
       metricTagFilter,
-      sortBy,
+      sortBy: metricOrder,
       customMetricOrder,
     });
     const settingsByMetric = new Map(
@@ -186,58 +189,25 @@ export function useExperimentDimensionRows({
         );
     }
 
-    const tables = [
+    return [
       ...processMetricsByType(goals, "goal"),
       ...processMetricsByType(secondaries, "secondary"),
       ...processMetricsByType(guardrails, "guardrail"),
     ];
-
-    // Sort rows within each table by significance or change if sortBy is set
-    if (sortBy === "significance" || sortBy === "change") {
-      const sortOptions = {
-        sortBy,
-        variationFilter: analysisBarSettings?.variationFilter ?? [],
-        metricDefaults,
-        sortDirection: sortDirection || "desc",
-      };
-
-      // A funnel (or sliced metric) table's rows are dimension-value parents
-      // with child rows (funnel steps or metric slices) beneath each. Sort the
-      // parents but keep each parent's children attached in their original
-      // order; a flat sort would tear that grouping apart.
-      return tables.map((table) =>
-        table.rows.some((row) => row.isChildRow)
-          ? {
-              ...table,
-              rows: sortFunnelDimensionRows(table.rows, sortOptions),
-            }
-          : {
-              ...table,
-              rows: [...table.rows].sort((a, b) =>
-                compareRows(a, b, sortOptions),
-              ),
-            },
-      );
-    }
-
-    return tables;
   }, [
     results,
     metricGroups,
     metricOverrides,
     ssrPolyfills,
     metricTagFilter,
-    sortBy,
-    sortDirection,
+    metricOrder,
     customMetricOrder,
-    analysisBarSettings,
     settingsForSnapshotMetrics,
     dimensionValuesFilter,
     getExperimentMetricById,
     getFactTableById,
     customMetricSlices,
     ready,
-    metricDefaults,
     goalMetrics,
     secondaryMetrics,
     guardrailMetrics,
@@ -245,8 +215,35 @@ export function useExperimentDimensionRows({
     showErrorsOnQuantileMetrics,
   ]);
 
+  const unsortedRows = useMemo(
+    () => unsortedTables.flatMap((table) => table.rows),
+    [unsortedTables],
+  );
+  const tables = useMemo(() => {
+    if (sortBy !== "significance" && sortBy !== "change") return unsortedTables;
+    const sortOptions = {
+      sortBy,
+      variationFilter: analysisBarSettings?.variationFilter ?? [],
+      metricDefaults,
+      sortDirection: sortDirection || "desc",
+    };
+    return unsortedTables.map((table) => ({
+      ...table,
+      rows: table.rows.some((row) => row.isChildRow)
+        ? sortFunnelDimensionRows(table.rows, sortOptions)
+        : [...table.rows].sort((a, b) => compareRows(a, b, sortOptions)),
+    }));
+  }, [
+    unsortedTables,
+    sortBy,
+    sortDirection,
+    analysisBarSettings?.variationFilter,
+    metricDefaults,
+  ]);
+
   return {
     tables,
+    unsortedRows,
   };
 }
 

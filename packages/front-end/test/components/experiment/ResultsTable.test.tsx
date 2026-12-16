@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import type { ExperimentMetricDefinition } from "shared/experiments";
 import ResultsTable from "@/components/Experiment/ResultsTable";
 import type { ExperimentTableRow } from "@/services/experiments";
@@ -14,7 +14,7 @@ function metricRow(id: string): ExperimentTableRow {
   };
 }
 
-function table(rows: ExperimentTableRow[]) {
+function table(rows: ExperimentTableRow[], dimension = false) {
   return (
     <RadixTheme>
       <ResultsTable
@@ -42,7 +42,8 @@ function table(rows: ExperimentTableRow[]) {
         startDate="2026-01-01"
         endDate=""
         isTabActive
-        tableRowAxis="metric"
+        tableRowAxis={dimension ? "dimension" : "metric"}
+        redesign={dimension ? { showValue: true } : undefined}
         labelHeader="Metric"
         columnsFilter={["Metric & Variation Names", "CI Graph"]}
         renderLabelColumn={({ label }) => <button>{label}</button>}
@@ -95,4 +96,29 @@ it("keeps a focused metric mounted as a large filtered list fills in", async () 
   await waitFor(() => expect(bodies).toHaveLength(rows.length));
   expect(bodies[0]).toContainElement(button);
   expect(bodies[119]).toHaveTextContent("met_0");
+});
+
+it("mounts complete dimension groups and includes pending values when printing", () => {
+  const rows = Array.from({ length: 25 }, (_, i) => {
+    const row = metricRow("met_" + i);
+    return [
+      { ...row, labelOnly: true, variations: [] },
+      ...["US", "UK", "CA", "AU"].map((value) => ({
+        ...row,
+        label: value,
+        dimensionValue: value,
+      })),
+    ];
+  });
+  const { container } = render(table(rows.flat(), true));
+  const bodies = container.getElementsByTagName("tbody");
+  expect(bodies.length).toBeLessThan(rows.length);
+  expect(bodies[0].rows).toHaveLength(4);
+  expect(bodies[0].rows[0].cells[0].rowSpan).toBe(4);
+  act(() => {
+    window.dispatchEvent(new Event("beforeprint"));
+  });
+  expect(bodies).toHaveLength(rows.length);
+  expect(bodies[24]).toHaveTextContent("met_24");
+  expect(bodies[24].rows[3]).toHaveTextContent("AU");
 });
