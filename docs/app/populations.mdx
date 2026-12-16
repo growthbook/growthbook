@@ -43,13 +43,20 @@ To analyze users in an experiment, you can skip this section and [choose the exp
 You need at least one fact table before you can create a Population.
 
 1. Navigate to **Metrics and Data → Populations** and click **Add Population**.
-2. Pick the Data Source. You can't change it after the Population is saved.
-3. Enter a **Name** and, optionally, a description.
-4. Fill in the **Definition** (see below).
-5. Click **Run query** in the **Population Preview** to check the size of the group.
-6. Click **Save Population**.
+2. Enter a **Name** and, optionally, a description.
+3. If your organization uses Projects, choose the Population's **Projects** (see below).
+4. Under **Definition**, pick the Data Source. You can't change it after the Population is saved.
+5. Fill in the rest of the **Definition** (see below).
+6. Click **Run query** in the **Population Preview** to check the size of the group.
+7. Click **Save Population**.
 
 You can change a Population's Projects and owner from its page after you save it.
+
+### Projects
+
+**Projects** starts with the Project selected in the Project selector. Leave it empty to make the Population available in all Projects. If you can't create Populations in all Projects, choose at least one Project.
+
+A Population can only use a Data Source and fact table that are in every one of its Projects, so only those are listed. A Population in all Projects can only use ones that are in all Projects. The same applies when you change a saved Population's Projects.
 
 ### Fact Table
 
@@ -166,6 +173,7 @@ An import is a snapshot. The group doesn't change when the Population's membersh
 ### Before You Import
 
 - The Population must be on a SQL Data Source other than Athena.
+- The Population must be in every Project the Remote Group is in. A group in all Projects can only import Populations that are in all Projects. Populations that don't qualify aren't listed.
 - One of the Population's identifier types must be linked to the Remote Group's attribute. To link them, edit the identifier type on the Data Source's page and add the attribute under **Hash Attributes**. A [Managed Warehouse](/app/managed-warehouse) links its identifiers for you.
 - Self-hosted GrowthBook needs file uploads [set up for Remote Groups](/features/remote-saved-groups#uploading-ids).
 
@@ -183,7 +191,9 @@ Importing doesn't change who the group targets until you publish. See [Choosing 
 
 | Data Source                                                           | Maximum members per import |
 | :-------------------------------------------------------------------- | :------------------------- |
+| BigQuery                                                              | 10,000,000                 |
 | ClickHouse, including the [Managed Warehouse](/app/managed-warehouse) | 10,000,000                 |
+| Snowflake                                                             | 10,000,000                 |
 | Other supported SQL Data Sources                                      | 10,000                     |
 
 The list of IDs can also be up to 500 MB. An import that goes over a limit fails instead of adding a partial list. To bring the size down, shorten the date range or add row filters.
@@ -226,6 +236,7 @@ curl -X POST 'https://api.growthbook.io/api/v1/populations' \
   -d '{
     "name": "Repeat buyers",
     "owner": "owner@example.com",
+    "projects": ["prj_abc123"],
     "datasource": "ds_abc123",
     "userIdTypes": ["user_id"],
     "steps": [
@@ -240,6 +251,8 @@ curl -X POST 'https://api.growthbook.io/api/v1/populations' \
     ]
   }'
 ```
+
+The Data Source and fact table must be in every Project listed in `projects`. Leave `projects` out to create the Population in all Projects, which only works if both are in all Projects. See [Projects](#projects).
 
 `aggregateFilterColumn` and `aggregateFilter` set the threshold. Use `$$count` to count rows, or the name of a numeric column to sum it. Through the API, a threshold can also be a range, such as `>=2,<10`.
 
