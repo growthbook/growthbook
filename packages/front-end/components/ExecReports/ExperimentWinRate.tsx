@@ -76,8 +76,8 @@ const ExperimentWinRate: React.FC<ExperimentWinRateProps> = ({
           <Flex width="100%" gap="3" align="center">
             {showProjectWinRate ? (
               <>
-                <Flex justify="between" gap="4" width="100%">
-                  <Box flexBasis="40%" flexGrow="0" flexShrink="1" minWidth="0">
+                <Flex justify="between" gap="4" width="100%" wrap="wrap">
+                  <Box flexBasis="200px" flexGrow="1" minWidth="0">
                     <Tooltip
                       body={`A win percentage between ${goodPercentLow}% and ${goodPercentHigh}% is expected and standard.`}
                     >
@@ -100,7 +100,7 @@ const ExperimentWinRate: React.FC<ExperimentWinRateProps> = ({
                       </span>
                     </Box>
                   </Box>
-                  <Box flexBasis="60%" flexGrow="1" flexShrink="0">
+                  <Box flexBasis="280px" flexGrow="2" minWidth="0">
                     <ExperimentWinRateByProject
                       selectedProjects={selectedProjects}
                       experiments={experiments}

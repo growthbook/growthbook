@@ -27,6 +27,7 @@ Check each item against the diff. Each one is a concrete rule: the change either
 - **States and feedback.** Loading, empty, error, disabled, and permission-denied states exist and explain themselves. See [States and Feedback](ui-components.md#states-and-feedback) and [Plan every state](design-principles.md#9-plan-every-state).
 - **Consequences.** A destructive or production-changing action shows what it affects and asks for confirmation. See [Make the consequence visible before the action](design-principles.md#2-make-the-consequence-visible-before-the-action).
 - **Copy.** Casing, named resources, and phrasing follow [ui-copy-style.md](../ui-copy-style.md).
+- **Narrow screens.** The change works on a phone and in a narrow window. It uses the shared narrow-screen behavior of the components it touches. Nothing important appears only on hover, and the wide layout is unchanged. See [narrow-screens.md](narrow-screens.md).
 
 ## What to consider
 

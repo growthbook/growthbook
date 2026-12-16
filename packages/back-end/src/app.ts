@@ -141,6 +141,7 @@ import {
 } from "./routers/config/config.router";
 import { segmentRouter } from "./routers/segment/segment.router";
 import { dimensionRouter } from "./routers/dimension/dimension.router";
+import { dimensionConfigRouter } from "./routers/dimension/dimensionConfig.router";
 import { sdkConnectionRouter } from "./routers/sdk-connection/sdk-connection.router";
 import { savedQueriesRouter } from "./routers/saved-queries/saved-queries.router";
 import { projectRouter } from "./routers/project/project.router";
@@ -339,8 +340,12 @@ app.get("/js/:key.js", (req, res) => {
 app.use("/integrations/slack", slackActionsRouter);
 
 // 2mb default; 10mb for screenshot upload and the visual-editor AI routes
-// that accept base64-encoded images.
+// that accept base64-encoded images; 64kb for public OAuth client registration.
 app.use((req, res, next) => {
+  // Express routing ignores case and a trailing slash, so match the same way.
+  if (req.method === "POST" && /^\/oauth\/register\/?$/i.test(req.path)) {
+    return bodyParser.json({ limit: "64kb" })(req, res, next);
+  }
   const isScreenshotUpload =
     req.method === "POST" &&
     /^\/api\/v1\/experiments\/[^/]+\/variation\/[^/]+\/screenshot\/upload$/.test(
@@ -949,6 +954,7 @@ app.get("/reports", reportsController.getReports);
 app.use("/segments", segmentRouter);
 
 app.use("/dimensions", dimensionRouter);
+app.use(dimensionConfigRouter);
 
 app.use("/sdk-connections", sdkConnectionRouter);
 

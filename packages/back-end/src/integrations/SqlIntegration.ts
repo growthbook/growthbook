@@ -135,6 +135,7 @@ import {
 import {
   ExplorationConfig,
   ResolvedExplorationPopulation,
+  ResolvedFactTablePopulation,
 } from "shared/validators";
 import {
   AdditionalQueryMetadata,
@@ -151,7 +152,10 @@ import { logger } from "back-end/src/util/logger";
 import { getWarehouseErrorCode } from "back-end/src/util/integration";
 import { ReqContext } from "back-end/types/request";
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
-import { compileSqlTemplate } from "back-end/src/util/sql";
+import {
+  assertReadOnlySqlTemplate,
+  compileSqlTemplate,
+} from "back-end/src/util/sql";
 import { formatInformationSchema } from "back-end/src/util/informationSchemas";
 import { FactTableMap } from "back-end/src/models/FactTableModel";
 import { ReqContextClass } from "back-end/src/services/context";
@@ -631,6 +635,12 @@ export default abstract class SqlIntegration
   requiresDatabase = true;
   requiresSchema = true;
   escapePathCharacter: string | null = null;
+  // Characters, besides letters, digits and underscores, that this warehouse
+  // reads as part of a name written without quotes.
+  protected unquotedNameCharacters = "";
+  // True when this warehouse reads a backslash inside a string as a backslash,
+  // whatever its settings.
+  protected backslashIsLiteralInStrings = false;
   columnNamesAreCaseSensitive = false;
 
   ensureMaxLimit(sql: string, limit: number): string {
@@ -1458,9 +1468,33 @@ export default abstract class SqlIntegration
       : path;
   }
 
+  protected informationSchemaTablePath = "information_schema.columns";
+
+  // generateTablePath puts the database and schema into the path as given, so
+  // a name that could end the path is rejected here.
   getInformationSchemaTable(schema?: string, database?: string): string {
+    const quote = this.escapePathCharacter;
+    const unquotedName = new RegExp(
+      `^[\\p{L}\\p{N}_][\\p{L}\\p{M}\\p{N}_${this.unquotedNameCharacters}]*$`,
+      "u",
+    );
+    const isSafe = (name: string) =>
+      quote
+        ? !name.includes(quote) && !name.includes("\\")
+        : unquotedName.test(name);
+    const inPath = [
+      this.requiresDatabase && database,
+      this.requiresSchema && schema,
+    ];
+    if (inPath.some((name) => name && !isSafe(name))) {
+      throw new Error(
+        quote
+          ? `Database and schema names cannot contain ${quote} or a backslash`
+          : "Database and schema names cannot contain spaces, quotes, or other special characters",
+      );
+    }
     return this.generateTablePath(
-      "information_schema.columns",
+      this.informationSchemaTablePath,
       schema,
       database,
     );
@@ -1509,6 +1543,19 @@ export default abstract class SqlIntegration
     tableSchema: string,
     tableName: string,
   ): Promise<{ tableData: null | unknown[] }> {
+    // Each name is written into a string, and a quote would end that string.
+    // On most warehouses a backslash can escape the next character, and
+    // whether it does can depend on settings.
+    const unsafe = this.backslashIsLiteralInStrings ? /'/ : /['\\]/;
+    if (
+      [databaseName, tableSchema, tableName].some((name) => unsafe.test(name))
+    ) {
+      throw new Error(
+        this.backslashIsLiteralInStrings
+          ? "Table, schema, and database names cannot contain a single quote"
+          : "Table, schema, and database names cannot contain a single quote or a backslash",
+      );
+    }
     const partitionCondition = this.getPartitionColumnCondition();
     const sql = `
   SELECT
@@ -3188,9 +3235,21 @@ export default abstract class SqlIntegration
       return { value: alias, alias };
     });
 
-    const experimentDimensionCols = experimentDimensions.map((d) =>
-      getDimensionCol(this.getSqlDialect(), d),
-    );
+    // Bucket a dimension by its saved values when it has any, as the units
+    // query does
+    const experimentDimensionCols = experimentDimensions.map((d) => {
+      const col = getDimensionCol(this.getSqlDialect(), d);
+      return d.specifiedSlices?.length
+        ? {
+            value: getDimensionInStatement(
+              this.getSqlDialect(),
+              col.alias,
+              d.specifiedSlices,
+            ),
+            alias: col.alias,
+          }
+        : col;
+    });
     const precomputedDimensionCols: DimensionColumnData[] =
       params.dimensionsForPrecomputation.map((d) => {
         const col = getDimensionCol(this.getSqlDialect(), d);
@@ -4048,6 +4107,10 @@ export default abstract class SqlIntegration
 
     const dateRange = calculateProductAnalyticsDateRange(config.dateRange);
 
+    if (config.dataset.type === "sql") {
+      assertReadOnlySqlTemplate(config.dataset.sql, dateRange, dialect);
+    }
+
     const resolvedFactTableMap = this.compileFactTableTemplates(
       factTableMap,
       dateRange,
@@ -4087,7 +4150,7 @@ export default abstract class SqlIntegration
 
   /** A Population's member ids over `dateRange`, in a `unit_id` column. */
   getPopulationMembersQuery(
-    population: ResolvedExplorationPopulation,
+    population: ResolvedFactTablePopulation,
     factTableMap: FactTableMap,
     dateRange: DateRange,
     limit: number,

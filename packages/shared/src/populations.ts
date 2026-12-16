@@ -15,9 +15,9 @@ export const MAX_POPULATION_STEPS = 1;
  * step. Every single-step assumption goes through here; revisit each caller
  * when multi-step Populations are supported.
  */
-export function getSinglePopulationStep(population: {
-  steps: PopulationStep[];
-}): PopulationStep | null {
+export function getSinglePopulationStep<Step>(population: {
+  steps: Step[];
+}): Step | null {
   if (population.steps.length !== 1) return null;
   return population.steps[0];
 }

@@ -14,6 +14,7 @@ import {
 } from "shared/validators";
 import { QueryInterface } from "shared/types/query";
 import { useAuth } from "@/services/auth";
+import { useUser } from "@/services/UserContext";
 import { useExploreData } from "@/enterprise/components/ProductAnalytics/useExploreData";
 import useExplorationRunner, {
   ExplorationPoll,
@@ -50,7 +51,8 @@ type TileState =
   | { status: "loading" }
   // Polling stopped before the first load finished; the server keeps running it
   | { status: "stillRunning" }
-  | { status: "miss" }
+  // expired: the block's stored result was removed for being past retention
+  | { status: "miss"; expired: boolean }
   | { status: "error"; error: string }
   | { status: "ready"; result: TileResult };
 
@@ -65,7 +67,12 @@ export type TileRequest = {
   readCache: boolean;
 };
 
-type Loaded = { primary: ExplorationPoll; comparison: ExplorationPoll | null };
+type Loaded = {
+  primary: ExplorationPoll;
+  comparison: ExplorationPoll | null;
+  // The stored result was removed for being past retention
+  expired: boolean;
+};
 
 const noResult: ExplorationPoll = { data: null, query: null, error: null };
 
@@ -85,6 +92,8 @@ const finishedResults = new Map<string, TileResult>();
 
 export function useTileResult(request: TileRequest) {
   const { apiCall } = useAuth();
+  const { settings } = useUser();
+  const retentionOn = !!settings?.productAnalyticsResultRetentionEnabled;
   const { fetchData, fetchExplorationById } = useExploreData();
   const { begin } = useExplorationRunner();
 
@@ -103,6 +112,7 @@ export function useTileResult(request: TileRequest) {
     fetchData,
     fetchExplorationById,
     begin,
+    retentionOn,
   });
   // A layout effect runs before the load effect below and any click
   useLayoutEffect(() => {
@@ -113,6 +123,7 @@ export function useTileResult(request: TileRequest) {
       fetchData,
       fetchExplorationById,
       begin,
+      retentionOn,
     };
   });
 
@@ -151,10 +162,11 @@ export function useTileResult(request: TileRequest) {
       const commit = (
         primary: ExplorationPoll,
         comparison: ComparisonOutcome,
+        expired: boolean,
       ) => {
         if (!primary.data) {
           if (primary.error) fail(primary.error);
-          else setState({ status: "miss" });
+          else setState({ status: "miss", expired });
           return;
         }
         const queryFailed = primary.data.status === "error";
@@ -196,7 +208,9 @@ export function useTileResult(request: TileRequest) {
       if (isRunning(loaded.primary) || isRunning(loaded.comparison)) {
         // A run that outlasts the server's wait comes back "running". An
         // Update leaves the current chart up until it finishes.
-        if (!isUpdate) commit(loaded.primary, toComparison(loaded.comparison));
+        if (!isUpdate) {
+          commit(loaded.primary, toComparison(loaded.comparison), false);
+        }
         const runStarted = loaded.primary.data?.runStarted;
         const outcome = await run.pollUntilDone(
           [loaded.primary, loaded.comparison],
@@ -204,7 +218,11 @@ export function useTileResult(request: TileRequest) {
         );
         if (!outcome) return;
         const [primary, comparison] = outcome.results;
-        loaded = { primary: primary ?? loaded.primary, comparison };
+        loaded = {
+          primary: primary ?? loaded.primary,
+          comparison,
+          expired: false,
+        };
         // Polling stopped, not the query: it isn't a failure
         if (outcome.timedOut) {
           if (isRunning(loaded.primary)) {
@@ -214,17 +232,18 @@ export function useTileResult(request: TileRequest) {
             );
           }
           if (isRunning(loaded.comparison)) {
-            return commit(loaded.primary, { status: "stillRunning" });
+            return commit(loaded.primary, { status: "stillRunning" }, false);
           }
         }
       }
-      commit(loaded.primary, toComparison(loaded.comparison));
+      commit(loaded.primary, toComparison(loaded.comparison), loaded.expired);
     },
     [],
   );
 
   useEffect(() => {
-    const { request, apiCall, fetchExplorationById } = latest.current;
+    const { request, apiCall, fetchExplorationById, retentionOn } =
+      latest.current;
     const readCached = (config: ExplorationConfig) =>
       apiCall<{
         exploration: ProductAnalyticsExploration | null;
@@ -240,12 +259,21 @@ export function useTileResult(request: TileRequest) {
     settle(async () => {
       const { stored, storedComparison, config, previousTimeFrame } = request;
       const loadStored = async (): Promise<Loaded> => {
-        if (!stored) return { primary: noResult, comparison: null };
+        if (!stored) {
+          return { primary: noResult, comparison: null, expired: false };
+        }
         const [primary, comparison] = await Promise.all([
           fetchExplorationById(stored),
           storedComparison ? fetchExplorationById(storedComparison) : null,
         ]);
-        return { primary, comparison };
+        // A missing stored result shows the miss, so the block can be updated.
+        // It stays missing after an org turns retention off, but only an org
+        // with retention on is told that's why.
+        return {
+          primary: primary.notFound ? noResult : primary,
+          comparison: comparison?.notFound ? null : comparison,
+          expired: primary.notFound && retentionOn,
+        };
       };
       if (!request.readCache || !config) return loadStored();
       // A self-updating tile starts from the newest cached result, which only
@@ -261,7 +289,9 @@ export function useTileResult(request: TileRequest) {
             ).catch((e: Error) => ({ ...noResult, error: e.message }))
           : null,
       ]);
-      return primary.data || !stored ? { primary, comparison } : loadStored();
+      return primary.data || !stored
+        ? { primary, comparison, expired: false }
+        : loadStored();
     }, false);
   }, [key, settle]);
 
@@ -287,6 +317,7 @@ export function useTileResult(request: TileRequest) {
           query: null,
           error: result.comparison.error ?? null,
         },
+        expired: false,
       };
     }, true);
   }, [settle]);

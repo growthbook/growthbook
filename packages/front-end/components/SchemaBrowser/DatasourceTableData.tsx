@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState } from "react";
 import { PiTable } from "react-icons/pi";
 import { Box } from "@radix-ui/themes";
 import clsx from "clsx";
+import ScrollArea from "@/ui/ScrollArea";
 import ManagedWarehouseNoEventsCallout from "@/components/ManagedWarehouse/ManagedWarehouseNoEventsCallout";
 import useFullFactTable from "@/hooks/useFullFactTable";
 import { useAuth } from "@/services/auth";
@@ -36,6 +37,7 @@ type Props = {
   canRunQueries: boolean;
   sql?: string;
   updateSqlInput?: (sql: string) => void;
+  onBack?: () => void;
 };
 
 export default function DatasourceSchema({
@@ -45,6 +47,7 @@ export default function DatasourceSchema({
   canRunQueries,
   sql = "",
   updateSqlInput,
+  onBack,
 }: Props) {
   const managedWarehousePending =
     isManagedWarehouseAwaitingProvisioning(datasource);
@@ -193,6 +196,7 @@ export default function DatasourceSchema({
         <>
           <SchemaPanelHeader
             icon={<PiTable className={actionStyles.icon} />}
+            onBack={onBack}
             title={
               datasource.type === "growthbook_clickhouse"
                 ? table.tableName
@@ -229,20 +233,22 @@ export default function DatasourceSchema({
               />
             }
           />
-          <Box mt="1">
+          <Box mt="2">
             <Field
               size="legacy"
+              containerStyle={{ marginBottom: 0 }}
               type="search"
               value={columnFilter}
               onChange={(e) => setColumnFilter(e.target.value)}
               placeholder="Filter columns..."
-              autoFocus
+              // A drill-in is a phone, where focus would open the keyboard.
+              autoFocus={!onBack}
             />
           </Box>
         </>
       }
     >
-      <div style={{ overflow: "auto", height: "100%" }}>
+      <ScrollArea direction="both" style={{ height: "100%" }}>
         <table className={clsx("table", "table-sm", actionStyles.columnTable)}>
           <tbody>
             {filteredColumns.length > 0 ? (
@@ -318,7 +324,7 @@ export default function DatasourceSchema({
             )}
           </tbody>
         </table>
-      </div>
+      </ScrollArea>
     </AreaWithHeader>
   );
 }
