@@ -887,8 +887,7 @@ const MANAGED_WAREHOUSE_EVENTS_BASE_COLUMNS: ManagedWarehouseFactColumn[] = [
   { column: "url_path", datatype: "string" },
 ];
 
-// Applies the base columns' top values presets to stored `ch_events` columns.
-// A column whose setting was already saved keeps it.
+// A column whose setting was already saved keeps it
 export function applyManagedWarehouseColumnPresets<
   T extends { column: string; disableTopValues?: boolean },
 >(columns: T[]): T[] {
@@ -902,8 +901,6 @@ export function applyManagedWarehouseColumnPresets<
   );
 }
 
-// A fact table's columns with the top values settings the back end uses: the
-// presets apply on the managed warehouse's events fact table
 export function withManagedWarehouseColumnPresets<
   T extends { column: string; disableTopValues?: boolean },
 >(

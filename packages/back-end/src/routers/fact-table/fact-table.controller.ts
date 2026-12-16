@@ -1059,8 +1059,7 @@ export const putColumn = async (
     column: req.params.column,
     changes: data,
   });
-  // updateColumn put the saved column on factTable, so the query and the
-  // top values write see the same settings, such as top values turned back on
+  // updateColumn put the saved column on factTable
   const savedCol = factTable.columns.find(
     (c) => c.column === req.params.column,
   );

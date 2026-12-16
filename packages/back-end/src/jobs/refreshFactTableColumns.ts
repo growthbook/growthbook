@@ -23,7 +23,7 @@ const QUEUE_JOB_NAME = "queueScheduledFactTableColumnsRefreshes";
 type RefreshFactTableColumnsJob = Job<{
   organization: string;
   factTableId: string;
-  // Queued by the weekly sweep; any other queue overwrites the data, clearing it
+  // Any other queue overwrites the data, clearing it
   scheduled?: boolean;
 }>;
 
@@ -39,8 +39,7 @@ const refreshFactTableColumns = async (
 
   const factTable = await getFactTable(context, factTableId);
   if (!factTable) return;
-  // The sweep may have queued a table that was archived since. A refresh a
-  // user asked for still runs, so it clears columnRefreshPending.
+  // A user's refresh still runs, so it clears columnRefreshPending
   if (factTable.archived && scheduled) return;
 
   const datasource = await getDataSourceById(context, factTable.datasource);
@@ -104,8 +103,7 @@ const refreshFactTableColumns = async (
     });
   }
 
-  // agenda saves the job as held here once this returns, so copy in a refresh
-  // queued during the run, or keep a swept table's slot for the next period
+  // agenda saves these attrs over the stored job once this returns
   const queued = await agenda._collection.findOne(
     { _id: job.attrs._id },
     { projection: { nextRunAt: 1, data: 1 } },
@@ -120,10 +118,6 @@ const refreshFactTableColumns = async (
   }
 };
 
-// Queues a refresh of every fact table, spread over the period so the
-// warehouses aren't all queried at once. Pending refreshes are read once and
-// each write hits the job's index, so the sweep stays linear in the number of
-// fact tables.
 export async function queueScheduledFactTableColumnsRefreshes(
   refreshHours = FACT_TABLE_COLUMNS_REFRESH_FREQUENCY_HOURS,
 ) {
@@ -221,19 +215,14 @@ export async function queueFactTableColumnsRefresh(
 const PENDING_PROJECTION = { organization: 1, factTableId: 1, nextRunAt: 1 };
 type PendingRefresh = { _id: ObjectId; nextRunAt?: Date | null };
 
-// The writes that schedule a refresh for runAt, given the table's refresh job
-// as read. None when a refresh is pending, whenever it's due: a later one is
-// an event forwarder sync waiting for the warehouse. The update re-checks
-// that, so one queued after the read is kept.
 function refreshAtWrite(
   factTable: Pick<FactTableInterface, "id" | "organization">,
   runAt: Date,
   pending: PendingRefresh | null,
 ): AnyBulkWriteOperation[] {
+  // A later one is an event forwarder sync waiting for the warehouse
   if (pending?.nextRunAt) return [];
-  // What agenda's unique save inserts; an insert only, so it never moves a
-  // refresh queued after the read. It also recreates a job that old job
-  // cleanup deleted after the read, which the update then misses.
+  // Insert-only, so a refresh queued since the read keeps its time
   const props = createRefreshJob(factTable, runAt, true).toJSON();
   const unique = props.unique;
   delete props._id;
@@ -247,9 +236,7 @@ function refreshAtWrite(
     },
   };
   if (!pending) return [insert];
-  // A refresh that already ran becomes the sweep's. One running now is this
-  // cycle's refresh: agenda saves it when it finishes, which would wipe a
-  // schedule written meanwhile.
+  // agenda's save at the end of a running refresh would overwrite this
   return [
     {
       updateOne: {
@@ -267,10 +254,7 @@ function refreshAtWrite(
   ];
 }
 
-/**
- * Same job as queueFactTableColumnsRefresh, but scheduled for a future runAt.
- * Moves a pending refresh to runAt even when later, so repeated calls debounce.
- */
+// Moves a pending refresh even to a later runAt, so repeated syncs debounce
 export async function queueFactTableColumnsRefreshAt(
   factTable: Pick<FactTableInterface, "id" | "organization">,
   runAt: Date,

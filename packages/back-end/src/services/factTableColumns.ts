@@ -167,9 +167,7 @@ export async function runColumnsTopValueCountsQuery(
     throw new Error("Top values not supported on this data source");
   }
 
-  // Every top values query runs here, so a column that turned them off (ids,
-  // PII) is never queried. The saved setting counts too, since callers may
-  // build their own columns; a JSON field path uses its JSON column's setting.
+  // Saved settings count too, since callers may build their own columns
   const savedColumns = withManagedWarehouseColumnPresets(
     datasource.type,
     factTable.id,

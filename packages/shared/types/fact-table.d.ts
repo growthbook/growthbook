@@ -87,9 +87,7 @@ export interface ColumnInterface {
   topValueCounts?: { value: string; count?: number }[];
   jsonFields?: JSONColumnFields;
   deleted: boolean;
-  // Never query or store top values, for example for a primary key or PII.
-  // Unset means no saved choice, so a managed warehouse preset may turn them
-  // off; false means the user turned them on; true means off.
+  // Unset is no saved choice, so a managed warehouse preset may turn them off
   disableTopValues?: boolean;
   isAutoSliceColumn?: boolean;
   autoSlices?: string[];

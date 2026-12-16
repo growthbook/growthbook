@@ -382,7 +382,7 @@ export async function getAllFactTablesWithAutoSliceUpdatesEnabled(): Promise<
   return docs.map((doc) => toInterface(doc));
 }
 
-// Across all organizations; used by the scheduled column refresh job.
+// Across all organizations
 export async function getAllFactTablesForColumnRefresh(): Promise<
   Pick<FactTableInterface, "id" | "organization">[]
 > {

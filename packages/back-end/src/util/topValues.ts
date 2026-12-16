@@ -113,9 +113,7 @@ export function canHaveTopValues(
   );
 }
 
-// Whether saving a column should load its top values right away: it just
-// turned Filter or top values on. `before` is the column as saved before,
-// with any presets applied.
+// `before` has any managed warehouse presets applied
 export function loadsTopValuesOnSave(
   factTable: Pick<
     FactTableInterface,
@@ -140,8 +138,6 @@ export function loadsTopValuesOnSave(
   );
 }
 
-// Whether top values are off for a column or JSON field path, by its own
-// setting or its JSON column's. Names match the way the warehouse's do.
 export function topValuesDisabled(
   columns: ColumnInterface[],
   path: string,
@@ -302,8 +298,8 @@ function storedArray(values: string[] | undefined) {
 }
 
 // A whole-column write carries each column's stored top values, never the
-// caller's: a column that isn't stored yet gets none. JSON fields too. A
-// column that turns top values off drops them, since they may be PII.
+// caller's: a column that isn't stored yet gets none. JSON fields too. One
+// that turns top values off drops them (may be PII).
 export function keepStoredTopValues<
   T extends {
     column: string;
