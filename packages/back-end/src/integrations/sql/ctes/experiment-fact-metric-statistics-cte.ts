@@ -12,7 +12,6 @@ import type { FactTableInterface } from "shared/types/fact-table";
 import type { SqlDialect } from "shared/types/sql";
 import { N_STAR_VALUES } from "back-end/src/services/experimentQueries/constants";
 
-import { EXPOSURE_ROW_COLUMN } from "back-end/src/integrations/sql/columns/exposure-unit";
 import { getQuantileGridColumns } from "back-end/src/integrations/sql/columns/quantile-grid-columns";
 import {
   funnelStepSumColumn,
@@ -103,7 +102,6 @@ export function getExperimentFactMetricStatisticsCTE(
     factTablesWithIndices,
     percentileTableIndices,
     useClusterRollup = false,
-    perExposure = false,
   }: {
     dimensionCols: DimensionColumnData[];
     metricData: FactMetricData[];
@@ -130,12 +128,6 @@ export function getExperimentFactMetricStatisticsCTE(
      * cluster-level queries, which analyze the cluster as a standard unit.
      */
     useClusterRollup?: boolean;
-    /**
-     * Per-exposure analysis keys each observation on (unit, exposure
-     * timestamp) rather than the unit alone, so cross-source joins must match
-     * the exposure timestamp too.
-     */
-    perExposure?: boolean;
   },
 ): string {
   const useArrayQuantileGrid = dialect.hasArrayQuantileGrid();
@@ -365,11 +357,6 @@ export function getExperimentFactMetricStatisticsCTE(
             ? ""
             : `LEFT JOIN ${joinedMetricTableName}${suffix} m${suffix} ON (
           m${suffix}.${baseIdType} = m.${baseIdType}
-          ${
-            perExposure
-              ? `AND m${suffix}.${EXPOSURE_ROW_COLUMN} = m.${EXPOSURE_ROW_COLUMN}`
-              : ""
-          }
         )`
         }
         ${

@@ -5,7 +5,6 @@ import type {
 } from "shared/types/integrations";
 import type { FactTableInterface } from "shared/types/fact-table";
 import { banditDimensionJoinCondition } from "back-end/src/integrations/sql/ctes/bandit-statistics-cte";
-import { EXPOSURE_ROW_COLUMN } from "back-end/src/integrations/sql/columns/exposure-unit";
 
 export function getBanditStatisticsFactMetricCTE(
   dialect: SqlDialect,
@@ -16,7 +15,6 @@ export function getBanditStatisticsFactMetricCTE(
     factTablesWithIndices,
     regressionAdjustedTableIndices,
     percentileTableIndices,
-    perExposure = false,
   }: {
     baseIdType: string;
     metricData: BanditMetricData[];
@@ -24,7 +22,6 @@ export function getBanditStatisticsFactMetricCTE(
     factTablesWithIndices: { factTable: FactTableInterface; index: number }[];
     regressionAdjustedTableIndices: Set<number>;
     percentileTableIndices: Set<number>;
-    perExposure?: boolean;
   },
 ): string {
   const renormalizedWeight = `bpw.weight / NULLIF(vwt.variation_weight_total, 0)`;
@@ -115,11 +112,6 @@ export function getBanditStatisticsFactMetricCTE(
             ? ""
             : `LEFT JOIN __userMetricAgg${suffix} m${suffix} ON (
           m${suffix}.${baseIdType} = m.${baseIdType}
-          ${
-            perExposure
-              ? `AND m${suffix}.${EXPOSURE_ROW_COLUMN} = m.${EXPOSURE_ROW_COLUMN}`
-              : ""
-          }
         )`
         }
         ${

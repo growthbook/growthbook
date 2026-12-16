@@ -34,12 +34,11 @@ function buildCbSettings(
   };
 }
 
-describe("buildUnitsQuerySettingsFromCb exposure model mapping", () => {
-  it("maps exposureModel 'eachExposure' to perExposure and passes exposureAttribution through", () => {
+describe("buildUnitsQuerySettingsFromCb analysis unit mapping", () => {
+  it("maps an 'exposure' analysis unit to perExposure and passes its attribution through", () => {
     const settings = buildUnitsQuerySettingsFromCb(
       buildCbSettings({
-        exposureModel: "eachExposure",
-        exposureAttribution: "allPreceding",
+        analysisUnit: { type: "exposure", attribution: "allPreceding" },
       }),
       '"',
     );
@@ -47,19 +46,18 @@ describe("buildUnitsQuerySettingsFromCb exposure model mapping", () => {
     expect(settings.exposureAttribution).toBe("allPreceding");
   });
 
-  it("maps exposureModel 'firstExposure' to perExposure false", () => {
+  it("maps a 'distinctIdentifier' analysis unit to perExposure false", () => {
     expect(
       buildUnitsQuerySettingsFromCb(
         buildCbSettings({
-          exposureModel: "firstExposure",
-          exposureAttribution: "mostRecentPreceding",
+          analysisUnit: { type: "distinctIdentifier" },
         }),
         '"',
       ).perExposure,
     ).toBe(false);
   });
 
-  it("treats an unset exposureModel as first exposure (perExposure false)", () => {
+  it("treats an unset analysis unit as distinct identifier (perExposure false)", () => {
     expect(
       buildUnitsQuerySettingsFromCb(buildCbSettings(), '"').perExposure,
     ).toBe(false);

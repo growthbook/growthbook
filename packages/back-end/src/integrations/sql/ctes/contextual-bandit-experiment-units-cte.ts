@@ -96,17 +96,26 @@ export function hasUsableContextualBanditTargeting(
   return (bs.targetingAttributeColumns ?? []).length > 0;
 }
 
+export function getContextualBanditExposureCols(
+  aliases: string[],
+  periodWeighting = false,
+): string[] {
+  return [
+    ...aliases.map((a) => `e.${a}`),
+    ...(periodWeighting
+      ? [`e.${CONTEXTUAL_BANDIT_EAQ_BANDIT_VERSION_COLUMN}`]
+      : []),
+  ];
+}
+
 /** Pass-through columns from __rawExperiment for contextual bandit targeting attributes. */
 export function getContextualBanditExposureSelectCols(
   aliases: string[],
   periodWeighting = false,
 ): string {
-  return (
-    aliases.map((a) => `, e.${a}`).join("") +
-    (periodWeighting
-      ? `, e.${CONTEXTUAL_BANDIT_EAQ_BANDIT_VERSION_COLUMN}`
-      : "")
-  );
+  return getContextualBanditExposureCols(aliases, periodWeighting)
+    .map((c) => `, ${c}`)
+    .join("");
 }
 
 /** First-exposure targeting attribute on __experimentUnitsBase (same pattern as experiment dimensions). */

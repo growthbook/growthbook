@@ -180,7 +180,7 @@ You can change this while the bandit is running; it takes effect on the next ref
 
 ### Treat every exposure as distinct
 
-By default, each user is analyzed using only their **first exposure**: every user is one unit, and later assignment rows for that user are ignored. Enable **Treat every exposure as distinct** to instead treat **every row** in your [Contextual Bandit Assignment Query](#4-create-a-contextual-bandit-assignment-query) as its own exposure unit. This lets the bandit learn from repeated exposures by the same user.
+By default, each user is analyzed using only their **first exposure**: every user is one unit, and later assignment rows for that user are ignored. Enable **Treat every exposure as distinct** to instead treat each **distinct row** in your [Contextual Bandit Assignment Query](#4-create-a-contextual-bandit-assignment-query) as its own exposure unit. This lets the bandit learn from repeated exposures by the same user.
 
 Like prior sample size, this is set **per bandit**:
 
@@ -190,15 +190,16 @@ Like prior sample size, this is set **per bandit**:
 
 When it's on, pick a **metric attribution** mode:
 
-- **Most recent exposure** (default) — each metric event is counted exactly once, against the exposure that most recently precedes it. Non-overlapping windows; the conservative choice.
-- **All preceding exposures in the window** — each metric event credits _every_ exposure that precedes it within the metric's conversion window, so one event can count toward multiple exposures. Maximizes signal per event, at the cost of double counting conversions.
+- **Most recent exposure** (default) — each metric event is counted against the exposure that most recently precedes it. Non-overlapping windows; the conservative choice.
+- **All exposures in the window** — each metric event credits _every_ exposure that precedes it within the metric's conversion window, so one event can count toward multiple exposures. Maximizes signal per event, at the cost of double counting conversions.
 
 A few things to know:
 
-- **Per-exposure, not true sessions.** Each assignment row is treated as one exposure. That equals a session only when your SDK assigns once per session; if it assigns multiple times per session, those count as separate exposures.
-- **Same-timestamp rows stay separate.** Every assignment row is its own exposure even when two rows share an identical timestamp (for example, two assignments within the same second on a second-resolution warehouse). Rows that share a timestamp also share one attribution window, so a metric event in that window counts toward each of them.
+- **Per-exposure, not true sessions.** Each distinct assignment row is treated as one exposure. That equals a session only when your SDK assigns once per session; if it assigns multiple times per session, those count as separate exposures.
+- **Duplicate rows are one exposure.** Assignment rows with the same user, timestamp, variation, and contextual attributes are combined, so duplicate rows are not counted twice. Rows for the same user and timestamp that differ in variation or attributes stay separate exposures, and under **Most recent exposure** each of them is credited with the events that follow.
+- **Metric delays shift the window.** If the decision metric has a delay, each exposure's attribution window starts and ends that much later (or earlier, for a negative delay).
 - **Richer learning across update periods.** If a user has an exposure in multiple periods, they will contribute outcomes under each variation they were served, so the bandit can learn how the same user responds after a reweight re-buckets them.
-- **Exposures are treated as independent.** Counting a returning user's exposures as independent units understates variance and can bias the learned weights. "All preceding exposures" amplifies this further because one event is counted multiple times. Opt in knowingly.
+- **Exposures are treated as independent.** Counting a returning user's exposures as independent units understates variance and can bias the learned weights. "All exposures in the window" amplifies this further because one event is counted multiple times. Opt in knowingly.
 - **Health SRM is unaffected.** The [SRM health check](/bandits/results) always uses one first exposure per user, variation, and period, regardless of this setting. Within a period a bandit assigns deterministically, so a user's repeated exposures are the same randomization draw; counting them per-exposure would violate SRM's independence assumption and cause false-positive alerts.
 
 ## Next steps

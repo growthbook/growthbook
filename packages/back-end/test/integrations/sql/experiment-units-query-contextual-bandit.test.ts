@@ -169,100 +169,111 @@ describe("getExperimentUnitsQuery contextual bandit first-exposure attribution",
   });
 });
 
-describe("getExperimentUnitsQuery contextual bandit per-exposure (eachExposure) units", () => {
-  it("gives every assignment row its own unit via a query-generated row key", () => {
-    const sql = getExperimentUnitsQuery(
-      postgresDialect,
-      datasource,
-      makeParams(
-        makeUnitsSettings({
-          perExposure: true,
-          banditSettings: {
-            contextualBandit: true,
-          },
-        } as unknown as Partial<ExperimentUnitsQuerySettings>),
+describe("getExperimentUnitsQuery contextual bandit per-exposure units", () => {
+  const perExposureSettings = (
+    exposureAttribution?: ExperimentUnitsQuerySettings["exposureAttribution"],
+  ) =>
+    makeParams(
+      makeUnitsSettings({
+        perExposure: true,
+        exposureAttribution,
+        exposureQuery: {
+          query:
+            "SELECT user_id, timestamp, experiment_id, variation_id, country, bandit_version FROM cb_assignments",
+          identifierType: "user_id",
+        },
+        banditSettings: {
+          contextualBandit: true,
+          targetingAttributeColumns: ["country"],
+          periodWeighting: true,
+        },
+      } as unknown as Partial<ExperimentUnitsQuerySettings>),
+    );
+
+  it("makes one unit per distinct exposure row", () => {
+    const c = compact(
+      getExperimentUnitsQuery(
+        postgresDialect,
+        datasource,
+        perExposureSettings(),
       ),
     );
-    const c = compact(sql);
 
-    // Each raw assignment row gets a unique per-user key, so two assignments
-    // sharing a timestamp stay separate units instead of merging.
+    // Identical rows merge. Rows that differ in variation, attribute or bandit
+    // version stay separate exposures.
     expect(c).toContain(
-      "ROW_NUMBER()OVER(PARTITIONBYe.user_idORDERBYe.timestamp,e.variation)ASexposure_row",
+      "GROUPBYe.user_id,e.timestamp,e.variation,e.country,e.bandit_version)",
     );
-    // The units GROUP BY keys on that row key, not the raw timestamp.
-    expect(c).toContain(",e.exposure_row)");
-    expect(c).not.toContain(",e.timestamp)");
   });
 
-  it("shares the next distinct exposure start across same-timestamp rows", () => {
-    const sql = getExperimentUnitsQuery(
-      postgresDialect,
-      datasource,
-      makeParams(
-        makeUnitsSettings({
-          perExposure: true,
-          banditSettings: {
-            contextualBandit: true,
-          },
-        } as unknown as Partial<ExperimentUnitsQuerySettings>),
+  it("gives exposures that share a timestamp the same next start", () => {
+    const c = compact(
+      getExperimentUnitsQuery(
+        postgresDialect,
+        datasource,
+        perExposureSettings(),
       ),
     );
-    const c = compact(sql);
 
-    // next_unit_start comes from LEAD over the DISTINCT (user, timestamp) set,
-    // so tied rows read the same next-distinct start and share one window.
     expect(c).toContain(
-      "SELECTDISTINCTuser_id,timestampFROM__experimentExposures",
+      "LEAD(timestamp)OVER(PARTITIONBYuser_idORDERBYtimestamp)ASnext_unit_startFROM(SELECTDISTINCTuser_id,timestampFROM__experimentExposures)",
     );
     expect(c).toContain(
-      "LEAD(timestamp)OVER(PARTITIONBYuser_idORDERBYtimestamp)ASnext_unit_start",
+      "JOIN__distinctExposureStartsesON(es.user_id=e.user_idANDes.timestamp=e.timestamp)",
     );
-    // Each per-row unit reads that shared value and carries it as next_unit_start.
-    expect(c).toContain("MIN(e.next_distinct_start)ASnext_unit_start");
+    expect(c).toContain("MIN(es.next_unit_start)ASnext_unit_start");
+  });
+
+  it("does not compute the next start when every exposure in the window is credited", () => {
+    const c = compact(
+      getExperimentUnitsQuery(
+        postgresDialect,
+        datasource,
+        perExposureSettings("allPreceding"),
+      ),
+    );
+
+    expect(c).not.toContain("next_unit_start");
+    expect(c).not.toContain("__distinctExposureStarts");
+    expect(c).toContain(
+      "GROUPBYe.user_id,e.timestamp,e.variation,e.country,e.bandit_version)",
+    );
   });
 
   it("makes next_unit_start NULL on the last exposure for ClickHouse (not epoch)", () => {
-    const sql = getExperimentUnitsQuery(
-      clickHouseDialect,
-      datasource,
-      makeParams(
-        makeUnitsSettings({
-          perExposure: true,
-          banditSettings: {
-            contextualBandit: true,
-          },
-        } as unknown as Partial<ExperimentUnitsQuerySettings>),
+    const c = compact(
+      getExperimentUnitsQuery(
+        clickHouseDialect,
+        datasource,
+        perExposureSettings(),
       ),
     );
-    const c = compact(sql);
 
     // Plain LEAD over a non-Nullable DateTime returns epoch past the end of the
     // partition on ClickHouse, which would strip all metric events from each
-    // user's last exposure. leadInFrame(toNullable(...)) over a full-partition
-    // frame keeps the last row genuinely NULL so it reads as "no upper bound".
+    // user's last exposure.
     expect(c).toContain(
       "leadInFrame(toNullable(timestamp))OVER(PARTITIONBYuser_idORDERBYtimestampROWSBETWEENUNBOUNDEDPRECEDINGANDUNBOUNDEDFOLLOWING)ASnext_unit_start",
     );
     expect(c).not.toContain("LEAD(timestamp)OVER");
   });
 
-  it("does not generate a row key or emit next_unit_start under first exposure (default)", () => {
-    const sql = getExperimentUnitsQuery(
-      postgresDialect,
-      datasource,
-      makeParams(
-        makeUnitsSettings({
-          banditSettings: {
-            contextualBandit: true,
-          },
-        } as unknown as Partial<ExperimentUnitsQuerySettings>),
+  it("groups by identifier alone under first exposure (default)", () => {
+    const c = compact(
+      getExperimentUnitsQuery(
+        postgresDialect,
+        datasource,
+        makeParams(
+          makeUnitsSettings({
+            banditSettings: {
+              contextualBandit: true,
+            },
+          } as unknown as Partial<ExperimentUnitsQuerySettings>),
+        ),
       ),
     );
-    const c = compact(sql);
 
-    expect(c).not.toContain("exposure_row");
     expect(c).not.toContain("next_unit_start");
-    expect(c).not.toContain("__experimentExposuresKeyed");
+    expect(c).toContain("GROUPBYe.user_id)");
   });
 });

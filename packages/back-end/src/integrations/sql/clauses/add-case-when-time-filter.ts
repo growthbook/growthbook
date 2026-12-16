@@ -1,8 +1,12 @@
-import type { ExperimentMetricInterface } from "shared/experiments";
+import {
+  ExperimentMetricInterface,
+  getDelayWindowHours,
+} from "shared/experiments";
 import type { MetricQuantileSettings } from "shared/types/fact-table";
 import type { SqlDialect } from "shared/types/sql";
 
 import { getConversionWindowClause } from "back-end/src/integrations/sql/clauses/conversion-window-clause";
+import { addHours } from "back-end/src/integrations/sql/primitives/add-hours";
 
 export function addCaseWhenTimeFilter(
   dialect: SqlDialect,
@@ -14,7 +18,7 @@ export function addCaseWhenTimeFilter(
     metricQuantileSettings,
     metricTimestampColExpr,
     exposureTimestampColExpr,
-    additionalCondition,
+    nextExposureTimestampColExpr,
   }: {
     col: string;
     metric: ExperimentMetricInterface;
@@ -23,7 +27,9 @@ export function addCaseWhenTimeFilter(
     metricQuantileSettings?: MetricQuantileSettings;
     metricTimestampColExpr: string;
     exposureTimestampColExpr: string;
-    additionalCondition?: string;
+    // Ends the window at the unit's next exposure. The metric delay shifts
+    // this bound the same way it shifts the start of the window.
+    nextExposureTimestampColExpr?: string;
   },
 ): string {
   return `${dialect.ifElse(
@@ -36,7 +42,15 @@ export function addCaseWhenTimeFilter(
       overrideConversionWindows,
     )}
         ${metricQuantileSettings?.ignoreZeros && metricQuantileSettings?.type === "event" ? `AND ${col} != 0` : ""}
-        ${additionalCondition ? `AND ${additionalCondition}` : ""}
+        ${
+          nextExposureTimestampColExpr
+            ? `AND (${nextExposureTimestampColExpr} IS NULL OR ${metricTimestampColExpr} < ${addHours(
+                dialect,
+                nextExposureTimestampColExpr,
+                getDelayWindowHours(metric.windowSettings),
+              )})`
+            : ""
+        }
       `,
     `${col}`,
     `NULL`,

@@ -149,6 +149,15 @@ export class ContextualBanditResultsQueryRunner extends QueryRunner<
         `Contextual bandit decision metric ${decisionMetricId} must be a fact metric`,
       );
     }
+    // The metric's type can be edited after the bandit is saved.
+    if (
+      decisionMetric.metricType !== "mean" &&
+      decisionMetric.metricType !== "proportion"
+    ) {
+      throw new Error(
+        `Contextual bandit decision metric must be a mean or proportion metric: ${decisionMetricId} is a ${decisionMetric.metricType} metric`,
+      );
+    }
     if (
       !this.integration.getExperimentFactMetricsQuery ||
       !this.integration.runExperimentFactMetricsQuery

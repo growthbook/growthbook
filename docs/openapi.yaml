@@ -19724,6 +19724,35 @@ paths:
                             type: string
                           dateCreated:
                             type: string
+                          analysisUnit:
+                            description: >-
+                              The analysis unit this run used. When its type is
+                              "exposure", every `users` count in these results
+                              is a count of exposures. Omitted when the run did
+                              not record it.
+                            oneOf:
+                              - type: object
+                                properties:
+                                  type:
+                                    type: string
+                                    const: distinctIdentifier
+                                required:
+                                  - type
+                                additionalProperties: false
+                              - type: object
+                                properties:
+                                  type:
+                                    type: string
+                                    const: exposure
+                                  attribution:
+                                    type: string
+                                    enum:
+                                      - mostRecentPreceding
+                                      - allPreceding
+                                required:
+                                  - type
+                                  - attribution
+                                additionalProperties: false
                           health:
                             anyOf:
                               - type: object
@@ -58512,16 +58541,30 @@ paths:
                   type: array
                   items:
                     type: string
-                exposureModel:
-                  type: string
-                  enum:
-                    - firstExposure
-                    - eachExposure
-                exposureAttribution:
-                  type: string
-                  enum:
-                    - mostRecentPreceding
-                    - allPreceding
+                analysisUnit:
+                  oneOf:
+                    - type: object
+                      properties:
+                        type:
+                          type: string
+                          const: distinctIdentifier
+                      required:
+                        - type
+                      additionalProperties: false
+                    - type: object
+                      properties:
+                        type:
+                          type: string
+                          const: exposure
+                        attribution:
+                          type: string
+                          enum:
+                            - mostRecentPreceding
+                            - allPreceding
+                      required:
+                        - type
+                        - attribution
+                      additionalProperties: false
                 decisionMetric:
                   type: string
                 minUsersPerLeaf:
@@ -58734,29 +58777,43 @@ paths:
                   type: array
                   items:
                     type: string
-                exposureModel:
+                analysisUnit:
                   description: >-
-                    How exposures are analyzed. "firstExposure" (default)
-                    analyzes each user from their first exposure; "eachExposure"
-                    treats every assignment as a distinct exposure and
-                    attributes user-level metrics to the most recent preceding
-                    exposure.
-                  type: string
-                  enum:
-                    - firstExposure
-                    - eachExposure
-                exposureAttribution:
-                  description: >-
-                    How user-level metric events attach to exposures when
-                    exposureModel is "eachExposure" (ignored otherwise).
-                    "mostRecentPreceding" (default) credits only the exposure
+                    What counts as one unit in the analysis. `{ "type":
+                    "distinctIdentifier" }` (default) analyzes each identifier
+                    once, from its first exposure. `{ "type": "exposure",
+                    "attribution": ... }` analyzes every exposure as its own
+                    unit, where identical assignment rows (same identifier,
+                    timestamp, variation and contextual attributes) are one
+                    exposure. `attribution` sets how metric events attach to
+                    exposures: "mostRecentPreceding" credits only the exposure
                     that most recently precedes each event; "allPreceding"
-                    credits every exposure that precedes the event within the
-                    conversion/lookback window.
-                  type: string
-                  enum:
-                    - mostRecentPreceding
-                    - allPreceding
+                    credits every exposure that precedes it within the
+                    conversion window, so one event can count toward several
+                    exposures.
+                  oneOf:
+                    - type: object
+                      properties:
+                        type:
+                          type: string
+                          const: distinctIdentifier
+                      required:
+                        - type
+                      additionalProperties: false
+                    - type: object
+                      properties:
+                        type:
+                          type: string
+                          const: exposure
+                        attribution:
+                          type: string
+                          enum:
+                            - mostRecentPreceding
+                            - allPreceding
+                      required:
+                        - type
+                        - attribution
+                      additionalProperties: false
                 minUsersPerLeaf:
                   type: integer
                   exclusiveMinimum: 0
@@ -98673,16 +98730,30 @@ components:
           type: array
           items:
             type: string
-        exposureModel:
-          type: string
-          enum:
-            - firstExposure
-            - eachExposure
-        exposureAttribution:
-          type: string
-          enum:
-            - mostRecentPreceding
-            - allPreceding
+        analysisUnit:
+          oneOf:
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: distinctIdentifier
+              required:
+                - type
+              additionalProperties: false
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: exposure
+                attribution:
+                  type: string
+                  enum:
+                    - mostRecentPreceding
+                    - allPreceding
+              required:
+                - type
+                - attribution
+              additionalProperties: false
         decisionMetric:
           type: string
         minUsersPerLeaf:
@@ -98787,8 +98858,7 @@ components:
         - currentLeafWeights
         - banditVersion
         - contextualAttributes
-        - exposureModel
-        - exposureAttribution
+        - analysisUnit
         - minUsersPerLeaf
         - maxLeaves
         - priorSampleSize

@@ -39,6 +39,7 @@ function buildSql({
   targetingAttributeColumns = ["country"],
   perExposure = false,
   exposureAttribution,
+  metrics = [metric],
 }: {
   contextualBandit: boolean;
   query: string;
@@ -46,6 +47,7 @@ function buildSql({
   targetingAttributeColumns?: string[];
   perExposure?: boolean;
   exposureAttribution?: ContextualBanditExposureAttribution;
+  metrics?: (typeof metric)[];
 }): string {
   const settings = {
     manual: false,
@@ -75,8 +77,6 @@ function buildSql({
       { id: "0", weight: 0.5 },
       { id: "1", weight: 0.5 },
     ],
-    ...(perExposure ? { perExposure: true } : {}),
-    ...(exposureAttribution ? { exposureAttribution } : {}),
     ...(contextualBandit
       ? {
           banditSettings: {
@@ -91,14 +91,18 @@ function buildSql({
   return getExperimentFactMetricsQuery(postgresDialect, datasource, {
     settings: settings as never,
     unitsSource: "exposureQuery",
-    unitsSettings: buildUnitsQuerySettingsFromSnapshot(settings as never, {
-      query,
-      identifierType: "user_id",
-    }),
+    unitsSettings: {
+      ...buildUnitsQuerySettingsFromSnapshot(settings as never, {
+        query,
+        identifierType: "user_id",
+      }),
+      ...(perExposure ? { perExposure: true } : {}),
+      ...(exposureAttribution ? { exposureAttribution } : {}),
+    },
     activationMetric: null,
     dimensions: [],
     segment: null,
-    metrics: [metric],
+    metrics,
     factTableMap,
     unitsTableFullName: "",
   } as never);
@@ -195,15 +199,13 @@ describe("getExperimentFactMetricsQuery contextual bandit period weighting", () 
 });
 
 describe("getExperimentFactMetricsQuery contextual bandit per-exposure attribution", () => {
-  // The exposure-window bound lives in each metric column's CASE WHEN, not the
+  // The next-exposure bound lives in each metric column's CASE WHEN, not the
   // join ON clause, because ClickHouse only allows equi-join keys in ON.
-  const lowerBound = "m.timestamp>=d.timestamp";
   const upperBound =
-    "AND(d.next_unit_startISNULLORm.timestamp<d.next_unit_start)";
-  // The metric join ON clause stays a pure equi-join (no inequality/OR).
+    "AND(d.next_unit_startISNULLORm.timestamp<d.next_unit_start";
   const factTableEquiJoinOnly = "LEFTJOIN__factTablemON(m.user_id=d.user_id)";
 
-  it("most recent preceding: carries next_unit_start and bounds the metric to one exposure", () => {
+  it("most recent preceding: carries next_unit_start and ends the window at the next exposure", () => {
     const c = compact(
       buildSql({
         contextualBandit: true,
@@ -213,14 +215,9 @@ describe("getExperimentFactMetricsQuery contextual bandit per-exposure attributi
       }),
     );
 
-    // The exposure's following start is carried into the per-unit set.
     expect(c).toContain(",next_unit_start");
-    // The fact-table join is a bare equi-join — ClickHouse rejects inequalities
-    // in ON, so the window test must live in the metric CASE WHEN instead.
     expect(c).toContain(factTableEquiJoinOnly);
-    // Each metric event attaches only to the exposure that most recently
-    // precedes it (lower + upper bound), so it is counted exactly once.
-    expect(c).toContain(lowerBound + upperBound);
+    expect(c).toContain(upperBound);
   });
 
   it("defaults to most recent preceding when attribution is unset", () => {
@@ -233,10 +230,43 @@ describe("getExperimentFactMetricsQuery contextual bandit per-exposure attributi
     );
 
     expect(c).toContain(factTableEquiJoinOnly);
-    expect(c).toContain(lowerBound + upperBound);
+    expect(c).toContain(upperBound);
   });
 
-  it("all preceding: keeps the exposure-precedes-event lower bound but no upper bound", () => {
+  it("shifts both ends of the window by the metric delay", () => {
+    const delayedMetric = factMetricFactory.build({
+      id: "fact_cb_delayed",
+      metricType: "mean",
+      numerator: {
+        factTableId: "orders",
+        column: "amount",
+        aggregation: "sum",
+      },
+      windowSettings: {
+        type: "",
+        delayValue: -2,
+        delayUnit: "hours",
+        windowValue: 0,
+        windowUnit: "hours",
+      },
+    });
+    const c = compact(
+      buildSql({
+        contextualBandit: true,
+        query: cbExposureQuery,
+        perExposure: true,
+        exposureAttribution: "mostRecentPreceding",
+        metrics: [delayedMetric],
+      }),
+    );
+
+    expect(c).toContain("m.timestamp>=d.timestamp-INTERVAL'2hours'");
+    expect(c).toContain(`${upperBound}-INTERVAL'2hours')`);
+    // A negative delay must be able to reach events before the exposure.
+    expect(c).not.toContain("ANDm.timestamp>=d.timestampAND");
+  });
+
+  it("all preceding: no next-exposure bound", () => {
     const c = compact(
       buildSql({
         contextualBandit: true,
@@ -246,13 +276,7 @@ describe("getExperimentFactMetricsQuery contextual bandit per-exposure attributi
       }),
     );
 
-    // The join is still a bare equi-join.
     expect(c).toContain(factTableEquiJoinOnly);
-    // The exposure must still precede the event (no crediting an event to a
-    // later exposure), so the lower bound is present...
-    expect(c).toContain(lowerBound);
-    // ...but there is no next_unit_start upper bound, so one event credits
-    // every preceding exposure within the conversion window.
     expect(c).not.toContain(",next_unit_start");
     expect(c).not.toContain(upperBound);
   });
@@ -264,7 +288,6 @@ describe("getExperimentFactMetricsQuery contextual bandit per-exposure attributi
 
     expect(c).not.toContain(",next_unit_start");
     expect(c).not.toContain(upperBound);
-    // The fact-table join is a bare equi-join here too (no perExposure bound).
     expect(c).toContain(factTableEquiJoinOnly);
   });
 
@@ -278,19 +301,15 @@ describe("getExperimentFactMetricsQuery contextual bandit per-exposure attributi
       }),
     );
 
-    // The per-user aggregate groups by the base id AND the per-row exposure
-    // key, so two exposures for the same user (even at the same timestamp)
-    // stay separate observations instead of merging before counts/squares.
-    expect(c).toContain(",umj.user_id,umj.exposure_row");
+    // Two exposures for the same user stay separate observations.
+    expect(c).toContain(",umj.user_id,umj.timestamp");
   });
 
-  it("first exposure does not group metric aggregation by the exposure key", () => {
+  it("first exposure does not group metric aggregation by the exposure timestamp", () => {
     const c = compact(
       buildSql({ contextualBandit: true, query: cbExposureQuery }),
     );
 
-    // Without perExposure each user is a single observation, so the per-row
-    // exposure key is not a grouping key in the per-user aggregate.
-    expect(c).not.toContain("umj.exposure_row");
+    expect(c).not.toContain(",umj.user_id,umj.timestamp");
   });
 });

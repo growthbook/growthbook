@@ -234,20 +234,7 @@ export interface SqlDialect {
     upperBound: string | null,
   ) => string;
   arrayConcatAgg: (col: string) => string;
-  /**
-   * Window expression: the value of `valueCol` on the next row within each
-   * partition (ordered by `orderCols`), or NULL on the last row of the
-   * partition. Used by the per-exposure units query to derive each exposure's
-   * `next_unit_start` — the upper bound of its attribution window — where the
-   * final exposure must be NULL to mean "no upper bound".
-   *
-   * The ANSI base implementation (`LEAD(...)`) already returns NULL past the
-   * end of the partition. ClickHouse must override: its `LEAD`/`leadInFrame`
-   * over a non-Nullable column returns the type default (epoch `1970-01-01`
-   * for `DateTime`), not NULL, so the last exposure would otherwise silently
-   * attribute no metric events. ClickHouse wraps the value in `toNullable(...)`
-   * and uses an explicit full-partition frame.
-   */
+  // The value on the next row of the partition. It must be NULL on the last row.
   leadNullable: (
     valueCol: string,
     partitionCols: string[],

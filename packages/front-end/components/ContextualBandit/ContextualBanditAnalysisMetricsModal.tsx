@@ -3,8 +3,7 @@ import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import {
   ApiContextualBanditInterface,
-  ContextualBanditExposureAttribution,
-  ContextualBanditExposureModel,
+  ContextualBanditAnalysisUnit,
   getEffectiveContextualAttributes,
   getEligibleContextualAttributes,
 } from "shared/validators";
@@ -30,7 +29,7 @@ import ContextualBanditDecisionMetricSettings, {
   conversionWindowFormValuesFromMetricWindow,
   conversionWindowFromScheduleHours,
 } from "@/components/ContextualBandit/ContextualBanditDecisionMetricSettings";
-import ContextualBanditExposureModelField from "@/components/ContextualBandit/ContextualBanditExposureModelField";
+import ContextualBanditAnalysisUnitField from "@/components/ContextualBandit/ContextualBanditAnalysisUnitField";
 
 type FormValues = {
   datasource: string;
@@ -45,8 +44,7 @@ type FormValues = {
   banditConversionWindowUnit: "hours" | "days";
   increaseBanditExploration: boolean;
   priorSampleSize: number;
-  exposureModel: ContextualBanditExposureModel;
-  exposureAttribution: ContextualBanditExposureAttribution;
+  analysisUnit: ContextualBanditAnalysisUnit;
 };
 
 /**
@@ -121,8 +119,7 @@ export default function ContextualBanditAnalysisMetricsModal({
       banditConversionWindowUnit: initialConversionWindow.unit,
       increaseBanditExploration: (cb.priorSampleSize ?? 0) > 0,
       priorSampleSize: cb.priorSampleSize ?? 0,
-      exposureModel: cb.exposureModel ?? "firstExposure",
-      exposureAttribution: cb.exposureAttribution ?? "mostRecentPreceding",
+      analysisUnit: cb.analysisUnit ?? { type: "distinctIdentifier" },
     },
   });
 
@@ -257,8 +254,7 @@ export default function ContextualBanditAnalysisMetricsModal({
                 ? data.banditConversionWindowUnit
                 : null,
               priorSampleSize,
-              exposureModel: data.exposureModel,
-              exposureAttribution: data.exposureAttribution,
+              analysisUnit: data.analysisUnit,
             },
           });
           mutate();
@@ -349,7 +345,9 @@ export default function ContextualBanditAnalysisMetricsModal({
         <Separator size="4" my="4" />
 
         <Box mb="4">
-          <ContextualBanditExposureModelField showRefreshNote />
+          <ContextualBanditAnalysisUnitField
+            savedType={cb.analysisUnit?.type ?? "distinctIdentifier"}
+          />
         </Box>
 
         <Separator size="4" my="4" />

@@ -21,8 +21,6 @@ export function buildUnitsQuerySettingsFromSnapshot(
     endDateIsCutoff: settings.endDateIsCutoff,
     skipPartialData: settings.skipPartialData,
     attributionModel: settings.attributionModel,
-    perExposure: settings.perExposure,
-    exposureAttribution: settings.exposureAttribution,
     queryFilter: settings.queryFilter,
     phase: settings.phase,
     customFields: settings.customFields,
@@ -47,8 +45,11 @@ export function buildUnitsQuerySettingsFromCb(
     endDate: cbSettings.endDate ?? new Date(),
     skipPartialData: false,
     attributionModel: "firstExposure",
-    perExposure: cbSettings.exposureModel === "eachExposure",
-    exposureAttribution: cbSettings.exposureAttribution,
+    perExposure: cbSettings.analysisUnit?.type === "exposure",
+    exposureAttribution:
+      cbSettings.analysisUnit?.type === "exposure"
+        ? cbSettings.analysisUnit.attribution
+        : undefined,
     queryFilter: "",
     variations: cbSettings.variations,
     metricSettings: [],

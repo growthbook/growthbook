@@ -194,7 +194,11 @@ export default function ContextualBanditResultsTable({
   const userIdType = contextualBanditQueriesMap.get(
     cb.contextualBanditQueryId,
   )?.userIdType;
-  const unitDisplayName = getUnitDisplayName(userIdType);
+  const userUnitDisplayName = getUnitDisplayName(userIdType);
+  // The run's own setting decides the label. A change to the bandit's setting
+  // only reaches the counts at the next refresh.
+  const perExposure = results?.analysisUnit?.type === "exposure";
+  const unitDisplayName = perExposure ? "Exposures" : userUnitDisplayName;
 
   const goalMetric = cb.decisionMetric
     ? getExperimentMetricById(cb.decisionMetric)
@@ -318,6 +322,13 @@ export default function ContextualBanditResultsTable({
     [leaves],
   );
 
+  // The health traffic query counts one unit per user under either setting.
+  const traffic = results?.health?.traffic;
+  const distinctUsers =
+    traffic && !traffic.error
+      ? traffic.overall.variationUnits.reduce((sum, n) => sum + n, 0)
+      : null;
+
   const showQueries =
     !!queryLatest && (status === "failed" || status === "partially-succeeded");
 
@@ -386,11 +397,16 @@ export default function ContextualBanditResultsTable({
   const headerActions = (
     <Flex align="center" gap="4" wrap="wrap">
       {contextualBanditSnapshot ? (
-        <Metadata
-          label={unitDisplayName}
-          value={numberFormatter.format(totalUnits)}
-          style={{ whiteSpace: "nowrap" }}
-        />
+        <Tooltip
+          enabled={perExposure && distinctUsers !== null}
+          content={`${numberFormatter.format(totalUnits)} exposures from ${numberFormatter.format(distinctUsers ?? 0)} distinct ${userUnitDisplayName}`}
+        >
+          <Metadata
+            label={unitDisplayName}
+            value={numberFormatter.format(totalUnits)}
+            style={{ whiteSpace: "nowrap" }}
+          />
+        </Tooltip>
       ) : null}
       <QueriesLastRun
         status={status}

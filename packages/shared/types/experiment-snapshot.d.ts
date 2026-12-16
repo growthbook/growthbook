@@ -1,9 +1,5 @@
 import { MidExperimentPowerCalculationResult } from "shared/enterprise";
-import {
-  BanditResult,
-  ContextualBanditExposureAttribution,
-  ExposureDimensionsForSnapshot,
-} from "shared/validators";
+import { BanditResult, ExposureDimensionsForSnapshot } from "shared/validators";
 import { CovariateImbalanceResult } from "shared/health";
 import {
   AnalysisKeyType,
@@ -233,8 +229,6 @@ export interface ExperimentSnapshotSettings {
   defaultMetricPriorSettings: MetricPriorSettings;
   regressionAdjustmentEnabled: boolean;
   attributionModel: AttributionModel;
-  perExposure?: boolean;
-  exposureAttribution?: ContextualBanditExposureAttribution;
   lookbackOverride?: LookbackOverride;
   experimentId: string;
   queryFilter: string;

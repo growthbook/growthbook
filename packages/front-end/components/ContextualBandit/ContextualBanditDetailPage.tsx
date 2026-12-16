@@ -822,13 +822,13 @@ export default function ContextualBanditDetailPage({
                   )}
                 </DetailSectionColumn>
                 <DetailSectionColumn label="Exposure counting">
-                  {cb.exposureModel === "eachExposure" ? (
+                  {cb.analysisUnit?.type === "exposure" ? (
                     <>
                       Every exposure as distinct{" "}
                       <Text color="text-low">
                         (
-                        {cb.exposureAttribution === "allPreceding"
-                          ? "all preceding exposures in the window"
+                        {cb.analysisUnit.attribution === "allPreceding"
+                          ? "all exposures in the window"
                           : "most recent exposure"}
                         )
                       </Text>
