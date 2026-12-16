@@ -728,6 +728,13 @@ export default function ResultsTable({
     snapshot?.settings,
   ]);
 
+  const deferGroups =
+    !!redesign &&
+    !ssrPolyfills &&
+    rows.length >= LARGE_TABLE_ROWS &&
+    (dimensionColumn ||
+      rowsLayout ||
+      (tableCellScale === 1 && !overflowing && showValue));
   const noRows = rows.length === 0;
   const hasUnfilteredMetrics = (totalMetricsCount ?? 0) > 0;
 
@@ -1053,9 +1060,9 @@ export default function ResultsTable({
         </td>
       );
       return (
-        <DimensionGroup
+        <ResultGroup
           key={getResultRowId(id, group.name)}
-          deferLayout={!ssrPolyfills && rows.length >= LARGE_TABLE_ROWS}
+          deferLayout={deferGroups}
           rowCount={metricRowSpan}
         >
           {entries.length === 0 ? (
@@ -1181,7 +1188,7 @@ export default function ResultsTable({
               </td>
             </tr>
           ) : null}
-        </DimensionGroup>
+        </ResultGroup>
       );
     });
     return (
@@ -1888,9 +1895,15 @@ export default function ResultsTable({
                         : undefined;
 
                     return (
-                      <tbody
+                      <ResultGroup
                         key={rowId}
-                        className={clsx("results-group-row", {
+                        deferLayout={
+                          deferGroups &&
+                          !visibleTimeSeriesRowIds.includes(rowId) &&
+                          !row.newMetricState
+                        }
+                        rowCount={filteredVariations.length}
+                        className={clsx({
                           "child-row": row.isChildRow,
                           [styles.clickableRow]: !!rowOnClick,
                         })}
@@ -1972,7 +1985,7 @@ export default function ResultsTable({
                               </td>
                             </tr>
                           )}
-                      </tbody>
+                      </ResultGroup>
                     );
                   })}
                 </ProgressiveRows>
@@ -2012,26 +2025,25 @@ export default function ResultsTable({
   );
 }
 
-function DimensionGroup({
+function ResultGroup({
   deferLayout,
   rowCount,
-  children,
-}: {
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLTableSectionElement> & {
   deferLayout: boolean;
   rowCount: number;
-  children: ReactNode;
 }) {
   const ref = useRef<HTMLTableSectionElement>(null);
   useDeferredLayout(ref, deferLayout, rowCount);
   return (
     <tbody
+      {...props}
       ref={ref}
-      className={clsx("results-group-row", {
-        [styles.dimensionGroup]: deferLayout,
+      className={clsx("results-group-row", className, {
+        [styles.resultGroup]: deferLayout,
       })}
-    >
-      {children}
-    </tbody>
+    />
   );
 }
 

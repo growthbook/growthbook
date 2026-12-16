@@ -1,6 +1,22 @@
 import { RefObject, useEffect } from "react";
 
 const OFFSCREEN_MARGIN = "2100px";
+let observer: IntersectionObserver | null = null;
+const watched = new WeakSet<Element>();
+
+function updateLayout(entries: IntersectionObserverEntry[]) {
+  for (const { target, isIntersecting, boundingClientRect } of entries) {
+    if (!watched.has(target)) continue;
+    if (isIntersecting || !boundingClientRect.height) {
+      target.removeAttribute("data-deferred-layout");
+    } else {
+      target.setAttribute(
+        "data-deferred-layout",
+        String(boundingClientRect.height),
+      );
+    }
+  }
+}
 
 // Synchronous overflow measurements would force layout before ResizeObserver runs.
 export function isLayoutDeferred(element: HTMLElement) {
@@ -24,27 +40,17 @@ export function useDeferredLayout(
     )
       return;
 
-    const restore = () => {
-      delete element.dataset.deferredLayout;
-    };
     // scrollMargin extends the buffer through nested scrolling containers.
-    const options = {
+    observer ??= new IntersectionObserver(updateLayout, {
       rootMargin: OFFSCREEN_MARGIN,
       scrollMargin: OFFSCREEN_MARGIN,
-    };
-    const observer = new IntersectionObserver((entries) => {
-      const { isIntersecting, boundingClientRect } =
-        entries[entries.length - 1];
-      if (isIntersecting || !boundingClientRect.height) {
-        restore();
-        return;
-      }
-      element.dataset.deferredLayout = String(boundingClientRect.height);
-    }, options);
+    });
+    watched.add(element);
     observer.observe(element);
     return () => {
-      observer.disconnect();
-      restore();
+      observer?.unobserve(element);
+      watched.delete(element);
+      delete element.dataset.deferredLayout;
     };
   }, [ref, enabled, sizeKey]);
 }

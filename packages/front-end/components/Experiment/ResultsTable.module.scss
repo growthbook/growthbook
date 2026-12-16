@@ -236,21 +236,22 @@ button.expandButton {
   @media screen {
     // Keep style containment stable as content-visibility changes during scroll.
     .tableWrapper,
-    .dimensionGroup {
+    .resultGroup {
       contain: style;
     }
 
     .tableWrapper[data-deferred-layout]:not(:focus-within),
-    .dimensionGroup[data-deferred-layout]:not(:focus-within) {
+    .resultGroup[data-deferred-layout]:not(:focus-within) {
       content-visibility: auto;
       height: attr(data-deferred-layout px);
     }
 
-    .dimensionGroup[data-deferred-layout]:not(:focus-within) {
+    .resultGroup[data-deferred-layout]:not(:focus-within) {
       display: block;
 
       // The adjacent native group shares half its 2px collapsed border.
-      &:has(+ .dimensionGroup:not([data-deferred-layout])) {
+      .spanningNames
+        &:has(+ tbody:is(:not([data-deferred-layout]), :focus-within)) {
         margin-bottom: -1px;
       }
     }
