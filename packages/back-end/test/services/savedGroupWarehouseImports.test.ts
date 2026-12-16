@@ -1,23 +1,41 @@
 import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
+import type { DataSourceInterface } from "shared/types/datasource";
+import type { QueryInterface } from "shared/types/query";
 import { ReqContextClass } from "back-end/src/services/context";
 import { waitForIndexes } from "back-end/src/models/BaseModel";
 import { getCollection } from "back-end/src/util/mongo.util";
 import { deleteFile } from "back-end/src/services/files";
 import { encryptParams } from "back-end/src/services/datasource";
 import {
-  expireDeadImportsAndCount,
+  failDeadImportsAndCount,
   getWarehouseImport,
   runWarehouseImport,
   startWarehouseImport,
 } from "back-end/src/services/savedGroupWarehouseImports";
 import {
+  WAREHOUSE_IMPORT_TIME_LIMIT_MS,
   QUEUED_WAREHOUSE_IMPORT_STALE_MS,
   WAREHOUSE_IMPORT_STALE_MS,
 } from "back-end/src/models/SavedGroupWarehouseImportModel";
+import Snowflake from "back-end/src/integrations/Snowflake";
+import {
+  SavedGroupWarehouseImportQueryRunner,
+  type SavedGroupWarehouseImportParams,
+} from "back-end/src/queryRunners/SavedGroupWarehouseImportQueryRunner";
+import type { QueryMap } from "back-end/src/queryRunners/QueryExecutor";
+import type { SourceIntegrationInterface } from "back-end/src/types/Integration";
+import { logger } from "back-end/src/util/logger";
 
 jest.mock("back-end/src/services/files", () => ({
   deleteFile: jest.fn(async () => undefined),
+  // Reads the stream to its end, as a real upload would
+  writeFileStream: jest.fn(
+    async (_path: string, _type: string, chunks: AsyncIterable<unknown>) => {
+      const reader = chunks[Symbol.asyncIterator]();
+      while (!(await reader.next()).done);
+    },
+  ),
 }));
 // Remote groups need S3 or Google Cloud Storage; tests otherwise run with local
 jest.mock("back-end/src/util/secrets", () => ({
@@ -95,6 +113,7 @@ afterEach(async () => {
       "populations",
       "savedgroupwarehouseimports",
       "savedgroupuploads",
+      "queries",
       "datasources",
       "organizations",
     ].map((name) => getCollection(name).deleteMany({})),
@@ -194,7 +213,7 @@ const insertImport = (
   });
 };
 
-describe("expireDeadImportsAndCount", () => {
+describe("failDeadImportsAndCount", () => {
   it("fails dead imports nobody polls, so they don't hold the organization's slots", async () => {
     const now = new Date();
     // Its process died mid-run
@@ -215,7 +234,7 @@ describe("expireDeadImportsAndCount", () => {
     await insertImport("sgwimp_3", "grp_3", now, 0);
     const context = makeContext();
 
-    expect(await expireDeadImportsAndCount(context)).toBe(1);
+    expect(await failDeadImportsAndCount(context)).toBe(1);
 
     const statuses = await getCollection("savedgroupwarehouseimports")
       .find({}, { sort: { id: 1 } })
@@ -226,8 +245,182 @@ describe("expireDeadImportsAndCount", () => {
   });
 });
 
+describe("failIfDead", () => {
+  it("tells an import that died early it stopped, not that it ran too long", async () => {
+    const imports = makeContext().models.savedGroupWarehouseImports;
+    // Started over an hour ago, but its process died minutes in
+    await insertImport(
+      "sgwimp_1",
+      "grp_1",
+      new Date(Date.now() - WAREHOUSE_IMPORT_TIME_LIMIT_MS - 1000),
+      WAREHOUSE_IMPORT_TIME_LIMIT_MS - 5 * 60 * 1000,
+    );
+
+    expect(await imports.failIfDead("sgwimp_1")).toMatchObject({
+      status: "error",
+      error: "The warehouse import stopped before it finished.",
+    });
+  });
+});
+
+describe("SavedGroupWarehouseImportQueryRunner", () => {
+  const overTimeLimit = () =>
+    new Date(Date.now() - WAREHOUSE_IMPORT_TIME_LIMIT_MS - 1000);
+  const timeLimitError =
+    "The warehouse import ran for over an hour, so it was stopped. Try a shorter date range, or try again when fewer queries are running.";
+
+  // Moves the clock, since the runner reloads its import from the database
+  let clock: jest.SpyInstance | undefined;
+  const passTimeLimit = () => {
+    const now = Date.now.bind(Date);
+    clock = jest
+      .spyOn(Date, "now")
+      .mockImplementation(() => now() + WAREHOUSE_IMPORT_TIME_LIMIT_MS + 1000);
+  };
+  afterEach(() => clock?.mockRestore());
+
+  // Exposes the heartbeat, which otherwise only fires every 30 seconds
+  class TestRunner extends SavedGroupWarehouseImportQueryRunner {
+    public heartbeat() {
+      this.onHeartbeat();
+    }
+  }
+
+  const makeRunner = async (
+    integration: SourceIntegrationInterface = {
+      datasource: { id: "ds_1", type: "snowflake", projects: [] },
+    } as unknown as SourceIntegrationInterface,
+  ) => {
+    const context = makeContext();
+    const model =
+      await context.models.savedGroupWarehouseImports.getById("sgwimp_1");
+    if (!model) throw new Error("Import not found");
+    return new TestRunner(context, model, integration, false);
+  };
+
+  const findImport = () =>
+    getCollection("savedgroupwarehouseimports").findOne({ id: "sgwimp_1" });
+
+  // The query has returned and written its file
+  const writtenMembers: QueryMap = new Map([
+    [
+      "populationMembers",
+      { result: [{ memberCount: 1, bytes: 10 }] } as unknown as QueryInterface,
+    ],
+  ]);
+
+  it("stops an import whose query never returns, and cancels the query", async () => {
+    await insertImport("sgwimp_1", "grp_1", new Date(), 0);
+    const integration = new Snowflake(makeContext(), {
+      id: "ds_1",
+      type: "snowflake",
+      organization: "org_1",
+      params: encryptParams({}),
+      projects: [],
+      settings: {},
+    } as unknown as DataSourceInterface);
+    jest
+      .spyOn(integration, "getPopulationMembersQuery")
+      .mockReturnValue("SELECT unit_id");
+    let failQuery = (_: Error) => {};
+    const registered = new Promise<void>((resolve) => {
+      integration.streamQuery = async function* (_sql, setExternalId) {
+        await setExternalId?.("query_1");
+        const hung = new Promise<void>((_, reject) => {
+          failQuery = reject;
+        });
+        resolve();
+        await hung;
+        yield [{ unit_id: "u_1" }];
+        return undefined;
+      };
+    });
+    const cancelQuery = jest.spyOn(integration, "cancelQuery");
+    const cancelled = new Promise<void>((resolve) => {
+      cancelQuery.mockImplementation(async () => {
+        failQuery(new Error("Canceled"));
+        resolve();
+      });
+    });
+    const runner = await makeRunner(integration);
+    await runner.startAnalysis({
+      attributeKey: "user_id",
+    } as SavedGroupWarehouseImportParams);
+    await registered;
+
+    passTimeLimit();
+    // Rejects, or resolves if a refresh sees the failed import first
+    const finished = runner.waitForResults().catch(() => undefined);
+    runner.heartbeat();
+    await Promise.all([finished, cancelled]);
+
+    expect(await findImport()).toMatchObject({
+      status: "error",
+      error: timeLimitError,
+    });
+    expect(cancelQuery).toHaveBeenCalledWith("query_1", undefined);
+    // The query's own record gives the same reason, not a cancel by a user
+    expect(
+      await getCollection("queries").findOne({ externalId: "query_1" }),
+    ).toMatchObject({ status: "failed", error: timeLimitError });
+  });
+
+  it("doesn't publish an import whose query returned after the time limit", async () => {
+    await insertImport("sgwimp_1", "grp_1", overTimeLimit(), 0);
+    const runner = await makeRunner();
+    const logInfo = jest.spyOn(logger, "info");
+
+    await expect(runner.runAnalysis(writtenMembers)).rejects.toThrow();
+
+    expect(logInfo).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: "warehouse_import_ended",
+        outcome: "timeLimit",
+      }),
+      expect.any(String),
+    );
+
+    expect(await findImport()).toMatchObject({
+      status: "error",
+      error: timeLimitError,
+    });
+    expect(await getCollection("savedgroupuploads").countDocuments({})).toBe(0);
+    expect(deleteFile).toHaveBeenCalledWith(
+      "org_1/remote-saved-groups/grp_1/staging/sgwimp_1.csv",
+    );
+  });
+
+  it("doesn't apply the time limit once publishing has started", async () => {
+    await insertImport("sgwimp_1", "grp_1", new Date(), 0);
+    const runner = await makeRunner();
+    // Its version is already recorded, so publishing returns it
+    await getCollection("savedgroupuploads").insertOne({
+      id: "sgu_1",
+      organization: "org_1",
+      savedGroupId: "grp_1",
+      version: 4,
+      sourceKey: "org_1/remote-saved-groups/grp_1/staging/sgwimp_1.csv",
+      fileKey: "org_1/remote-saved-groups/grp_1/uploads/copy.csv",
+      size: 10,
+      createdBy: "u_1",
+      status: { type: "valid", idCount: 1 },
+      dateCreated: new Date(),
+      dateUpdated: new Date(),
+    });
+
+    await runner.runAnalysis(writtenMembers);
+    passTimeLimit();
+    // The runner repeats this when it can't save the published version
+    await expect(runner.runAnalysis(writtenMembers)).resolves.toMatchObject({
+      uploadVersion: 4,
+    });
+
+    expect(await findImport()).toMatchObject({ status: "running" });
+  });
+});
+
 describe("runWarehouseImport", () => {
-  it("expires an import that waited in the queue past its limit, instead of running it", async () => {
+  it("fails an import that waited in the queue past its limit, instead of running it", async () => {
     await getCollection("organizations").insertOne({
       id: "org_1",
       name: "Org",
@@ -260,7 +453,7 @@ describe("runWarehouseImport", () => {
 });
 
 describe("claimQueued", () => {
-  it("lets one job start a queued import, which then expires on the running limit", async () => {
+  it("lets one job start a queued import, which then counts as dead on the running limit", async () => {
     const imports = makeContext().models.savedGroupWarehouseImports;
     // Queued for longer than a running import's limit, but not a queued one's
     await insertImport(
@@ -272,7 +465,7 @@ describe("claimQueued", () => {
 
     const claimed = await imports.claimQueued("sgwimp_1");
     expect(claimed?.runStarted).toBeInstanceOf(Date);
-    expect(await imports.expireIfStale("sgwimp_1")).toBeNull();
+    expect(await imports.failIfDead("sgwimp_1")).toBeNull();
     // A second job for the same import
     expect(await imports.claimQueued("sgwimp_1")).toBeNull();
 
@@ -285,7 +478,7 @@ describe("claimQueued", () => {
         },
       },
     );
-    expect(await imports.expireIfStale("sgwimp_1")).toMatchObject({
+    expect(await imports.failIfDead("sgwimp_1")).toMatchObject({
       status: "error",
     });
   });
