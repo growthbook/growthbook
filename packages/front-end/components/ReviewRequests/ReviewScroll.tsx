@@ -68,6 +68,7 @@ import {
 } from "./utils";
 import {
   CommentCount,
+  CommentPlusIcon,
   CommentBubble,
   DockSlot,
   ReviewSectionState,
@@ -2252,7 +2253,7 @@ export default function ReviewScroll({
                       <Button
                         variant="outline"
                         size="md"
-                        icon={<PiChatCircle />}
+                        icon={<CommentPlusIcon />}
                         onClick={() => commentOnRevision()}
                       >
                         Comment…
@@ -2495,7 +2496,7 @@ export default function ReviewScroll({
                   <Button
                     variant="outline"
                     size="md"
-                    icon={<PiChatCircle />}
+                    icon={<CommentPlusIcon />}
                     onClick={() => startComment()}
                   >
                     Comment…
@@ -2611,7 +2612,12 @@ export default function ReviewScroll({
                           styles.dockComment,
                           crowded && styles.dockIcon,
                         )}
-                        icon={<CommentCount count={here.length} />}
+                        icon={
+                          <CommentCount
+                            count={here.length}
+                            adds={here.length === 0}
+                          />
+                        }
                         onClick={toggleComments}
                       >
                         <span className={styles.dockCommentWord}>Comment</span>

@@ -768,10 +768,13 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 }
 
+.commentPlus,
 .bubIcon {
   position: relative;
   display: inline-flex;
+}
 
+.bubIcon {
   svg {
     width: 22px;
     height: 22px;

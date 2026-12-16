@@ -314,6 +314,16 @@ export function DiffLineSpot({
   );
 }
 
+// For a button that starts a comment.
+export function CommentPlusIcon() {
+  return (
+    <span className={styles.commentPlus}>
+      <PiChatCircle size={18} aria-hidden />
+      <PiPlusBold size={18} className={styles.bubPlus} aria-hidden />
+    </span>
+  );
+}
+
 // The comment icon, with a count at its corner when there is one.
 export function CommentCount({
   count = 0,
