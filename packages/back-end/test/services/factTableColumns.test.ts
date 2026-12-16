@@ -359,6 +359,27 @@ describe("runColumnsTopValueCountsQuery", () => {
 
     expect(queriedColumns()).toEqual([["country"]]);
   });
+  it("skips a managed warehouse column whose preset turns top values off until a setting is saved", async () => {
+    const { queriedColumns } = stubWarehouse();
+    // @ts-expect-error - this test only needs a datasource type
+    const managed: DataSourceInterface = { type: "growthbook_clickhouse" };
+    const events = { ...factTable, id: "ch_events" };
+
+    await runColumnsTopValueCountsQuery(
+      context,
+      managed,
+      { ...events, columns: [makeCol("ip"), makeCol("country")] },
+      [makeCol("ip"), makeCol("country")],
+    );
+    await runColumnsTopValueCountsQuery(
+      context,
+      managed,
+      { ...events, columns: [makeCol("ip", { disableTopValues: false })] },
+      [makeCol("ip", { disableTopValues: false })],
+    );
+
+    expect(queriedColumns()).toEqual([["country"], ["ip"]]);
+  });
   it("keeps a column whose name differs only in case on a case-sensitive warehouse", async () => {
     const { queriedColumns } = stubWarehouse([], true);
 

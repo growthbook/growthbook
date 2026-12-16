@@ -170,11 +170,16 @@ export async function runColumnsTopValueCountsQuery(
   // Every top values query runs here, so a column that turned them off (ids,
   // PII) is never queried. The saved setting counts too, since callers may
   // build their own columns; a JSON field path uses its JSON column's setting.
+  const savedColumns = withManagedWarehouseColumnPresets(
+    datasource.type,
+    factTable.id,
+    factTable.columns,
+  );
   const columns = requestedColumns.filter(
     (c) =>
       !c.disableTopValues &&
       !topValuesDisabled(
-        factTable.columns,
+        savedColumns,
         c.column,
         integration.columnNamesAreCaseSensitive,
       ),

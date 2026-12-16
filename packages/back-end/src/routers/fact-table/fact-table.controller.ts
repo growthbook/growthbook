@@ -1060,18 +1060,18 @@ export const putColumn = async (
   });
   // updateColumn put the saved column on factTable, so the query and the
   // top values write see the same settings, such as top values turned back on
-  const updatedCol = factTable.columns.find(
+  const savedCol = factTable.columns.find(
     (c) => c.column === req.params.column,
   );
 
-  if (updatedCol && !updatedCol.disableTopValues) {
+  if (savedCol) {
     // The column is saved by now, so a missing datasource only skips the query
     const datasource = await getDataSourceById(context, factTable.datasource);
-    // A preset column that never saved the setting had top values off
-    const [before] = withManagedWarehouseColumnPresets(
+    // A preset column that never saved the setting has top values off
+    const [before, updatedCol] = withManagedWarehouseColumnPresets(
       datasource?.type,
       factTable.id,
-      [col],
+      [col, savedCol],
     );
     if (
       datasource &&
