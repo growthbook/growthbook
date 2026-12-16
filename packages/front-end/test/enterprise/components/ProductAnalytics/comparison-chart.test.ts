@@ -1531,7 +1531,6 @@ describe("buildBigNumberTiles", () => {
   const tilesConfig = (names: string[]) =>
     ({
       ...submittedExploreStateFixture,
-      chartSettings: { bigNumberStyle: "tiles" },
       dataset: {
         ...submittedExploreStateFixture.dataset,
         values: names.map((name, i) => ({ ...values[i % 2], name })),
@@ -1559,7 +1558,12 @@ describe("buildBigNumberTiles", () => {
     ).toEqual(["Revenue (total)", "Revenue (per user)", "Orders"]);
   });
 
-  it("is null unless the chart is Big Numbers tiles", () => {
-    expect(build(submittedExploreStateFixture, ["M0", "M1"])).toBeNull();
+  it("is null unless the chart is Big Numbers", () => {
+    expect(
+      build({ ...submittedExploreStateFixture, chartType: "bar" }, [
+        "M0",
+        "M1",
+      ]),
+    ).toBeNull();
   });
 });
