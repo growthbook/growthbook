@@ -96,3 +96,11 @@ export function WorkIcon({
 // One member's dismissal clears a team's item for all of them.
 export const dismissLabel = (recipient: { type: "user" | "team" }) =>
   recipient.type === "team" ? "Dismiss for your team" : "Dismiss";
+
+const OPEN_LABELS: Record<string, string> = {
+  "reviews.verdict": "View review",
+  "reviews.commented": "View comment",
+  "mentions.created": "View comment",
+};
+
+export const openLabel = (type: string) => OPEN_LABELS[type] ?? "View changes";

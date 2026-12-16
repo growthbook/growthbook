@@ -2,7 +2,12 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 import clsx from "clsx";
 import { useRouter } from "next/router";
 import { Box, Flex, IconButton } from "@radix-ui/themes";
-import { PiCheck, PiMagnifyingGlass, PiX } from "react-icons/pi";
+import {
+  PiArrowSquareOut,
+  PiCheck,
+  PiMagnifyingGlass,
+  PiX,
+} from "react-icons/pi";
 import { datetime } from "shared/dates";
 import type { NotificationRecipient, RevisionStatus } from "shared/validators";
 import { notificationEntityTypes } from "shared/validators";
@@ -34,6 +39,7 @@ import NotificationSection from "./NotificationSection";
 import {
   dismissLabel,
   isPast,
+  openLabel,
   pathOf,
   Sentence,
   VIEW_OPTIONS,
@@ -103,10 +109,12 @@ function InboxRow({
   icon,
   sentence,
   detail,
-  meta,
+  about,
+  why,
   badge,
   date,
   href,
+  opens,
   onOpen,
   past = false,
   action,
@@ -114,10 +122,12 @@ function InboxRow({
   icon: ReactNode;
   sentence: ReactNode;
   detail?: string | null;
-  meta: (string | null | undefined)[];
+  about: (string | null | undefined)[];
+  why: string | null;
   badge?: ReactNode;
   date: string;
   href: string | null;
+  opens: string;
   onOpen?: () => void;
   past?: boolean;
   action: { label: string; icon: ReactNode; run: () => Promise<void> } | null;
@@ -126,27 +136,34 @@ function InboxRow({
   return (
     <li className={clsx(styles.row, past && styles.past)}>
       {icon}
-      <div className={styles.main}>
-        <div className={styles.sentence}>
-          {href ? (
-            <Link
-              href={href}
-              color="dark"
-              underline="none"
-              className={styles.open}
-              onClick={onOpen}
-            >
-              {sentence}
-            </Link>
-          ) : (
-            sentence
-          )}
-        </div>
-        {detail && <div className={styles.detail}>{detail}</div>}
-        <div className={styles.meta}>
-          <span>{meta.filter(Boolean).join(" · ")}</span>
-          {badge}
-        </div>
+      <div className={styles.sentence}>
+        {href ? (
+          <Link
+            href={href}
+            color="dark"
+            underline="none"
+            className={styles.open}
+            onClick={onOpen}
+          >
+            {sentence}
+          </Link>
+        ) : (
+          sentence
+        )}
+      </div>
+      {detail && <div className={styles.detail}>{detail}</div>}
+      <div className={styles.meta}>
+        <span className={styles.about}>
+          {about.filter(Boolean).join(" · ")}
+          {why && <span className={styles.why}> · {why}</span>}
+        </span>
+        {badge}
+        {href && (
+          <span className={styles.opens} aria-hidden>
+            {opens}
+            <PiArrowSquareOut />
+          </span>
+        )}
       </div>
       <Tooltip content={datetime(date)}>
         <span className={styles.when}>{compactAge(date)}</span>
@@ -313,12 +330,11 @@ export default function NotificationInbox() {
                 key={item.key}
                 icon={<WorkIcon icon={item.icon} severity={item.severity} />}
                 sentence={<Sentence parts={item.sentence} />}
-                meta={[
-                  ...about(item.subject.type, item.context),
-                  sentTo(item.recipient),
-                ]}
+                about={about(item.subject.type, item.context)}
+                why={sentTo(item.recipient)}
                 date={item.since}
                 href={item.path}
+                opens="Review"
                 action={{
                   label: dismissLabel(item.recipient),
                   icon: <PiX size={16} />,
@@ -388,10 +404,12 @@ export default function NotificationInbox() {
                   }
                   sentence={<Sentence parts={n.sentence} fallback={n.title} />}
                   detail={n.detail}
-                  meta={[...about(n.target.type, n.context), why(n)]}
+                  about={about(n.target.type, n.context)}
+                  why={why(n)}
                   badge={statusBadge(n.state)}
                   date={n.dateCreated}
                   href={pathOf(n.url)}
+                  opens={openLabel(n.type)}
                   onOpen={() => {
                     list.markRead(n).catch(() => undefined);
                   }}

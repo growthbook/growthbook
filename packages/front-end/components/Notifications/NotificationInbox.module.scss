@@ -2,6 +2,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
+  container-type: inline-size;
 }
 
 .stale {
@@ -11,23 +12,32 @@
 .row {
   position: relative;
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) auto 24px;
-  gap: var(--space-3);
+  grid-template:
+    "icon sentence when action"
+    ".    detail   detail detail"
+    ".    meta     meta   meta"
+    / 24px minmax(0, 1fr) auto 24px;
+  column-gap: var(--space-3);
   align-items: start;
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-2) var(--space-4);
   border-top: 1px solid var(--gray-a3);
 
   &:has(.open):hover {
     background: var(--violet-a2);
   }
-}
 
-.main {
-  min-width: 0;
-  overflow-wrap: anywhere;
+  @container (min-width: 700px) {
+    grid-template:
+      "icon sentence meta   when   action"
+      ".    detail   detail detail detail"
+      / 24px fit-content(60%) minmax(0, 1fr) auto 24px;
+  }
 }
 
 .sentence {
+  grid-area: sentence;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: var(--font-size-2);
   line-height: 24px;
 
@@ -53,25 +63,64 @@
 }
 
 .detail {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  grid-area: detail;
   overflow: hidden;
-  margin: 2px 0 var(--space-1);
   color: var(--color-text-mid);
   font-size: var(--font-size-2);
   line-height: 20px;
-  white-space: pre-line;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .meta {
+  grid-area: meta;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 2px var(--space-2);
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 20px;
   color: var(--color-text-low);
   font-size: var(--font-size-1);
   line-height: 20px;
+
+  @container (min-width: 700px) {
+    min-height: 24px;
+  }
+}
+
+.about {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.why {
+  @container (max-width: 560px) {
+    display: none;
+  }
+}
+
+// Keeps its space while hidden, so nothing moves when it shows.
+.opens {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  // The longest label's width, so the badges line up.
+  min-width: 102px;
+  color: var(--violet-11);
+  font-weight: 500;
+
+  @media (hover: hover) {
+    opacity: 0;
+
+    .row:hover &,
+    .row:has(.open:focus-visible) & {
+      opacity: 1;
+    }
+  }
 }
 
 // Above the row's link.
@@ -82,12 +131,16 @@
 }
 
 .when {
+  grid-area: when;
+  min-width: 28px;
+  text-align: right;
   color: var(--color-text-low);
   font-size: var(--font-size-1);
   white-space: nowrap;
 }
 
 .action {
+  grid-area: action;
   display: grid;
   place-items: center;
   height: 24px;
