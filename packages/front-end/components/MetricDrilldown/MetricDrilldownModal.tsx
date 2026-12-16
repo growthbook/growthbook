@@ -239,14 +239,6 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
     () => (row.replacedByMetricName ? undefined : [metric.id]),
     [metric.id, row.replacedByMetricName],
   );
-  const [expandedMetrics] = useState<Record<string, boolean>>(() => {
-    const initialExpanded: Record<string, boolean> = {};
-    ["goal", "secondary", "guardrail"].forEach((resultGroup) => {
-      initialExpanded[`${metric.id}:${resultGroup}`] = true;
-    });
-    return initialExpanded;
-  });
-
   const { rows: allRows } = useExperimentTableRows({
     results,
     metricsFilter,
@@ -258,8 +250,6 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
     customMetricSlices,
     settingsForSnapshotMetrics,
     shouldShowMetricSlices: true,
-    enableExpansion: true,
-    expandedMetrics,
   });
 
   const mainMetricRow = useMemo(() => {

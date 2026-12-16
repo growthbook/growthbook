@@ -52,12 +52,11 @@ export interface UseExperimentTableRowsParams {
   };
   settingsForSnapshotMetrics?: MetricSnapshotSettings[];
   shouldShowMetricSlices?: boolean;
-  enableExpansion?: boolean;
-  expandedMetrics: Record<string, boolean>;
   newMetricStates?: Map<string, NewMetricRowState>;
 }
 
 export interface UseExperimentTableRowsReturn {
+  unsortedRows: ExperimentTableRow[];
   rows: ExperimentTableRow[];
   selection: ReturnType<typeof getExperimentTableMetrics>;
   getChildRowCounts: (
@@ -83,8 +82,6 @@ export function useExperimentTableRows({
   analysisBarSettings,
   settingsForSnapshotMetrics,
   shouldShowMetricSlices = true,
-  enableExpansion: _enableExpansion = true,
-  expandedMetrics,
   newMetricStates,
 }: UseExperimentTableRowsParams): UseExperimentTableRowsReturn {
   const {
@@ -144,7 +141,6 @@ export function useExperimentTableRows({
         settingsByMetric,
         shouldShowMetricSlices,
         customMetricSlices,
-        expandedMetrics,
         getExperimentMetricById,
         getFactTableById,
         sliceTagsFilter,
@@ -166,7 +162,6 @@ export function useExperimentTableRows({
     ssrPolyfills,
     getExperimentMetricById,
     getFactTableById,
-    expandedMetrics,
     shouldShowMetricSlices,
     sliceTagsFilter,
     customMetricSlices,
@@ -194,6 +189,7 @@ export function useExperimentTableRows({
 
   return {
     rows,
+    unsortedRows,
     selection,
     getChildRowCounts,
   };
@@ -265,7 +261,6 @@ export function generateRowsForMetric({
   settingsByMetric,
   shouldShowMetricSlices,
   customMetricSlices,
-  expandedMetrics,
   getExperimentMetricById,
   getFactTableById,
   sliceTagsFilter,
@@ -283,7 +278,6 @@ export function generateRowsForMetric({
       levels: string[];
     }>;
   }>;
-  expandedMetrics?: Record<string, boolean>;
   getExperimentMetricById: (id: string) => ExperimentMetricDefinition | null;
   getFactTableById: (id: string) => FactTableDefinition | null;
   sliceTagsFilter?: string[];
@@ -388,13 +382,6 @@ export function generateRowsForMetric({
   const rows: ExperimentTableRow[] = [];
 
   if (numSlices > 0) {
-    const expandedKey = `${metricId}:${resultGroup}`;
-    // Auto-expand all metrics when slice filter is active
-    const isExpanded =
-      sliceTagsFilter && sliceTagsFilter.length > 0
-        ? true
-        : !!expandedMetrics?.[expandedKey];
-
     // Track if any slice matches the filter (for parent row visibility)
     let hasMatchingSlice = false;
 
@@ -438,12 +425,6 @@ export function generateRowsForMetric({
         }
       }
 
-      // Show if: expanded AND matches filter (when filter is active)
-      const hasFilter = sliceTagsFilter && sliceTagsFilter.length > 0;
-      const shouldShowLevel = hasFilter
-        ? isExpanded && sliceMatches
-        : isExpanded;
-
       const label = getSliceRowLabel(slice);
 
       const sliceRow: ExperimentTableRow = {
@@ -479,9 +460,7 @@ export function generateRowsForMetric({
           levels: dl.levels,
         })),
         allSliceLevels: slice.allSliceLevels,
-        // Only use isHiddenByFilter when there's actually a filter active
-        // When no filter, expansion state is handled by rendering logic
-        isHiddenByFilter: hasFilter ? !shouldShowLevel : false,
+        isHiddenByFilter: !sliceMatches,
       };
 
       // Skip "other" slice rows with no data

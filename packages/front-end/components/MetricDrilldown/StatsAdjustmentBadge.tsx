@@ -1,4 +1,4 @@
-import { FC, ReactNode, useMemo } from "react";
+import { FC, ReactNode, useCallback, useMemo } from "react";
 import { PiWarningFill } from "react-icons/pi";
 import {
   AdjustmentImpact,
@@ -78,7 +78,10 @@ export function useLargeAdjustmentImpacts({
     significanceThresholds,
   ]);
 
-  return (row) => impactsByKey.get(getKey(row)) ?? [];
+  return useCallback(
+    (row: ExperimentTableRow) => impactsByKey.get(getKey(row)) ?? [],
+    [impactsByKey, getKey],
+  );
 }
 
 function formatImpact(impact: AdjustmentImpact): string {

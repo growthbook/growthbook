@@ -93,8 +93,6 @@ export default function ExperimentTimeSeriesBlock({
     sliceTagsFilter: blockSliceTagsFilter,
     settingsForSnapshotMetrics,
     shouldShowMetricSlices: true,
-    enableExpansion: true,
-    expandedMetrics,
     sortBy: blockSortBy,
     sortDirection: blockSortDirection,
     customMetricOrder:
