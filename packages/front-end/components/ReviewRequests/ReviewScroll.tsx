@@ -59,6 +59,7 @@ import { changeElement, commentDomId, flashComment } from "./highlight";
 import type { ReviewEndpoints } from "./useReviewTarget";
 import {
   anchorFieldLabel,
+  commentsIn,
   commentThreads,
   isVerdictLine,
   reviewTodoSummary,
@@ -410,7 +411,7 @@ function ThreadLine({
         )}
       {!open && (
         <span className={styles.threadCount}>
-          <CommentCount count={1 + item.replies.length} />
+          <CommentCount count={commentsIn([item])} />
         </span>
       )}
     </>
@@ -484,6 +485,9 @@ function VerdictState({
     </Tooltip>
   );
 }
+
+const openLabel = (count: number) =>
+  count === 1 ? "Open comment" : `Open ${count} comments`;
 
 // One comment thread beside the line it's about: one line until it's opened
 // or its change is the one under review.
@@ -1524,10 +1528,7 @@ export default function ReviewScroll({
   };
   const [draft, setDraft] = useState<Draft | null>(null);
   const [allOpen, setAllOpen] = useState(false);
-  const commentCount = placed.reduce(
-    (n, p) => n + 1 + p.item.replies.length,
-    0,
-  );
+  const commentCount = commentsIn(placed.map((p) => p.item));
 
   const canRequestChanges = canReview && view.permissions.canRequestChanges;
   const post = async (
@@ -1661,8 +1662,12 @@ export default function ReviewScroll({
           p.el !== headingEl && unbubbled.findIndex((q) => q.el === p.el) === i,
       )
     : unbubbled;
-  const markerCount = (p: Placed) =>
-    unbubbled.filter((q) => q.el === p.el && !q.item.comment.deleted).length;
+  const sharing = (p: Placed) => unbubbled.filter((q) => q.el === p.el);
+  const markerCount = (p: Placed) => commentsIn(sharing(p).map((q) => q.item));
+  const markerFilled = (p: Placed) =>
+    sharing(p).some(({ item: { comment: c } }) =>
+      [activeThread, hoveredThread].includes(c.id),
+    );
   const generalCount = general[0] ? markerCount(general[0]) : 0;
   const railIds = [
     ...marked.map((p) => p.item.comment.id),
@@ -2270,12 +2275,9 @@ export default function ReviewScroll({
                       <span className={styles.generalBubble}>
                         <CommentBubble
                           shown
-                          count={generalCount > 1 ? generalCount : 0}
-                          aria-label={
-                            generalCount > 1
-                              ? `Open ${generalCount} comments`
-                              : "Open comment"
-                          }
+                          count={generalCount}
+                          filled={markerFilled(general[0])}
+                          aria-label={openLabel(generalCount)}
                           onClick={() => jumpToThread(general[0])}
                         />
                       </span>
@@ -2617,7 +2619,7 @@ export default function ReviewScroll({
                         )}
                         icon={
                           <CommentCount
-                            count={here.length}
+                            count={commentsIn(here.map((p) => p.item))}
                             adds={here.length === 0}
                           />
                         }
@@ -2679,10 +2681,9 @@ export default function ReviewScroll({
                   >
                     <CommentBubble
                       shown
-                      count={count > 1 ? count : 0}
-                      aria-label={
-                        count > 1 ? `Open ${count} comments` : "Open comment"
-                      }
+                      count={count}
+                      filled={markerFilled(p)}
+                      aria-label={openLabel(count)}
                       onClick={() => jumpToThread(p)}
                     />
                   </div>

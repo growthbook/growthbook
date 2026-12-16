@@ -6,6 +6,7 @@ import type {
 } from "@/components/Notifications/types";
 import {
   anchorFieldLabel,
+  commentsIn,
   commentThreads,
   expandJsonStrings,
   compactAge,
@@ -343,6 +344,7 @@ describe("commentThreads", () => {
       reactions: { r1: [second, first] },
     });
     expect(items).toHaveLength(1);
+    expect(commentsIn(items)).toBe(2);
   });
 
   it("keeps replies under a deleted comment's placeholder", () => {
@@ -361,6 +363,7 @@ describe("commentThreads", () => {
     expect(
       items.map((i) => i.kind === "comment" && [i.comment.id, i.replies]),
     ).toEqual([["d1", [orphan]]]);
+    expect(commentsIn(items)).toBe(1);
   });
 
   it("shows a verdict without a comment once, as its own line", () => {

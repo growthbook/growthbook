@@ -708,6 +708,13 @@ export function commentThreads({
   return items.sort((a, b) => time(b.date) - time(a.date));
 }
 
+// How many comments these threads hold, replies too, but not deleted ones.
+export function commentsIn(threads: ThreadItem[]): number {
+  return threads
+    .flatMap((t) => (t.kind === "comment" ? [t.comment, ...t.replies] : []))
+    .filter((c) => !c.deleted).length;
+}
+
 export function threadHas(item: ThreadItem, commentId: string): boolean {
   return (
     item.kind === "comment" &&
