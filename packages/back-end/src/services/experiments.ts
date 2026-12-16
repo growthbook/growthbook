@@ -6956,11 +6956,17 @@ export async function getChangesToStartExperiment(
 
   const changes: Changeset = {};
 
-  // If the experiment doesn't have any results yet, reset the phase start date to now
-  if (!experiment.analysisSummary?.snapshotId) {
+  // Keep a past start only when results exist; a future start would hide data
+  const now = new Date();
+  const lastStart = phases[lastIndex]?.dateStarted;
+  if (
+    !experiment.analysisSummary?.snapshotId ||
+    !lastStart ||
+    getValidDate(lastStart) > now
+  ) {
     phases[lastIndex] = {
       ...phases[lastIndex],
-      dateStarted: new Date(),
+      dateStarted: now,
     };
     changes.phases = phases;
   }
