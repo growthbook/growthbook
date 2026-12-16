@@ -129,7 +129,11 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     queryMetadata: RunQueryMetadata,
   ): Promise<QueryResponse<WrittenMembers[]>> {
     let statistics: QueryResponse["statistics"];
-    const stream = integration.streamQuery?.(query, queryMetadata);
+    const stream = integration.streamQuery?.(
+      query,
+      queryMetadata,
+      setExternalId,
+    );
     const rowChunks = (async function* () {
       if (stream) {
         statistics = yield* stream;
