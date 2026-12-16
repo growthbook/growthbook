@@ -3,12 +3,13 @@ import {
   FC,
   Fragment,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import { Box, Flex, IconButton } from "@radix-ui/themes";
+import { Box, Flex, Grid, IconButton } from "@radix-ui/themes";
 import { FaAngleDown, FaAngleUp, FaCheck } from "react-icons/fa";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import {
@@ -19,6 +20,8 @@ import {
 import { SearchTermFilterOperator, SyntaxFilter } from "@/services/search";
 import Field from "@/components/Forms/Field";
 import OverflowText from "@/components/Experiment/TabbedPage/OverflowText";
+import Checkbox from "@/ui/Checkbox";
+import { FiltersLaidOut, LaidOutFilter } from "./filtersLaidOut";
 
 const USE_SEARCH_BOX = true;
 
@@ -145,6 +148,7 @@ export const FilterDropdown: FC<{
   heading,
   menuPlacement = "start",
 }) => {
+  const laidOut = useContext(FiltersLaidOut);
   const [filterSearch, setFilterSearch] = useState<string>("");
   const filterLabel =
     heading ?? filter.charAt(0).toUpperCase() + filter.slice(1);
@@ -176,6 +180,57 @@ export const FilterDropdown: FC<{
     return () => clearTimeout(focusTimer);
   }, [filter, open, showSearchFilter]);
 
+  const searchField = showSearchFilter && (
+    <Field
+      size="legacy"
+      ref={inputRef}
+      value={filterSearch}
+      onChange={(e) => setFilterSearch(e.target.value)}
+      type="search"
+      placeholder={`Search ${filterLabel}`}
+      aria-label={`Search ${filterLabel} filters`}
+      onKeyDown={(e) => {
+        if (e.key !== "ArrowUp" && e.key !== "ArrowDown") {
+          e.stopPropagation();
+        }
+      }}
+    />
+  );
+  const isChosen = (i: SearchFiltersItem) =>
+    doesFilterExistInSearch({
+      syntaxFilters,
+      field: i.filter ?? filter,
+      value: i.searchValue,
+      operator: i.operator ?? operator,
+    });
+  const toggle = (i: SearchFiltersItem) =>
+    updateQuery({
+      field: i.filter ?? filter,
+      values: [i.searchValue],
+      operator: i.operator ?? "",
+      negated: i.negated ?? false,
+    });
+
+  if (laidOut) {
+    return (
+      <LaidOutFilter label={filterLabel} wide>
+        {searchField}
+        <Grid columns="2" gapX="4" gapY="3">
+          {filteredItems.map((i) => (
+            <Checkbox
+              key={i.id}
+              label={typeof i.name === "string" ? i.name : <>{i.name}</>}
+              weight="medium"
+              disabled={i.disabled}
+              value={isChosen(i)}
+              setValue={() => toggle(i)}
+            />
+          ))}
+        </Grid>
+      </LaidOutFilter>
+    );
+  }
+
   return (
     <DropdownMenu
       trigger={FilterHeading({
@@ -192,20 +247,7 @@ export const FilterDropdown: FC<{
       <DropdownMenuLabel>Filter by {filterLabel}</DropdownMenuLabel>
       {showSearchFilter && (
         <Box px="2" pb="1" style={{ maxWidth: "250px" }}>
-          <Field
-            size="legacy"
-            ref={inputRef}
-            value={filterSearch}
-            onChange={(e) => setFilterSearch(e.target.value)}
-            type="search"
-            placeholder={`Search ${filterLabel}`}
-            aria-label={`Search ${filterLabel} filters`}
-            onKeyDown={(e) => {
-              if (e.key !== "ArrowUp" && e.key !== "ArrowDown") {
-                e.stopPropagation();
-              }
-            }}
-          />
+          {searchField}
         </Box>
       )}
       {filteredItems.map((i) => (
@@ -215,25 +257,9 @@ export const FilterDropdown: FC<{
             key={i.id}
             disabled={i.disabled}
             style={{ maxWidth: "250px" }}
-            onClick={() => {
-              const f: SyntaxFilter = {
-                field: i?.filter ?? filter,
-                values: [i.searchValue],
-                operator: i?.operator ?? "",
-                negated: i?.negated ?? false,
-              };
-              updateQuery(f);
-            }}
+            onClick={() => toggle(i)}
           >
-            <FilterItem
-              item={i.name}
-              exists={doesFilterExistInSearch({
-                syntaxFilters,
-                field: i?.filter ?? filter,
-                value: i.searchValue,
-                operator: i?.operator ?? operator,
-              })}
-            />
+            <FilterItem item={i.name} exists={isChosen(i)} />
           </DropdownMenuItem>
         </Fragment>
       ))}

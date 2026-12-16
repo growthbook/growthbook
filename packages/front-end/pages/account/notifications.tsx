@@ -5,8 +5,8 @@ import NotificationInbox from "@/components/Notifications/NotificationInbox";
 import NotificationSettings from "@/components/Notifications/NotificationSettings";
 import styles from "@/components/Notifications/NotificationsPage.module.scss";
 import { useNotificationCenter } from "@/components/Notifications/useNotificationCenter";
+import ListPageTitle from "@/components/Layout/ListPageTitle";
 import Callout from "@/ui/Callout";
-import Heading from "@/ui/Heading";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/Tabs";
 
 const TABS = ["inbox", "settings"] as const;
@@ -24,9 +24,9 @@ export default function NotificationsPage() {
 
   return (
     <Box className={styles.page}>
-      <Heading as="h1" size="lg" mb="3">
+      <ListPageTitle size="lg" mb="3">
         Notifications
-      </Heading>
+      </ListPageTitle>
       <Tabs
         value={tab}
         onValueChange={(value) => setTab(value as (typeof TABS)[number])}

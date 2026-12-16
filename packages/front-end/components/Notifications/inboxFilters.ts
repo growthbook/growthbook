@@ -48,6 +48,7 @@ export function inboxQuery(
   repeats: boolean;
   filtered: boolean;
   syntaxFilters: SyntaxFilter[];
+  searchTerm: string;
   matchesWork: (item: WorkItem) => boolean;
 } {
   const { searchTerm, syntaxFilters } = transformQuery(
@@ -103,6 +104,7 @@ export function inboxQuery(
     repeats,
     filtered: !!searchTerm || syntaxFilters.length > 0,
     syntaxFilters,
+    searchTerm,
     matchesWork: (item) =>
       (!groups || groups.includes("requested")) &&
       (!entityTypes || entityTypes.includes(item.subject.type)) &&

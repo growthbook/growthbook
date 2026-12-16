@@ -19,6 +19,7 @@ import {
   revisionStatusColor,
   revisionStatusLabel,
 } from "@/components/Reviews/RevisionStatusBadge";
+import CollapsibleFilters from "@/components/Search/CollapsibleFilters";
 import {
   FilterDropdown,
   useSearchFiltersBase,
@@ -211,7 +212,11 @@ export default function NotificationInbox() {
   const list = useNotificationList(filters);
 
   // The box shows what's typed at once; the list follows.
-  const { syntaxFilters } = inboxQuery(state, userId ?? "", myTeams);
+  const { syntaxFilters, searchTerm } = inboxQuery(
+    state,
+    userId ?? "",
+    myTeams,
+  );
   const { dropdownFilterOpen, setDropdownFilterOpen, updateQuery } =
     useSearchFiltersBase({
       searchInputProps: {
@@ -269,8 +274,17 @@ export default function NotificationInbox() {
   const empty = rows.length === 0;
   return (
     <Flex direction="column" gap="4">
-      <Flex gap="4" align="center" justify="between" wrap="wrap">
-        <Box flexBasis="280px" flexGrow="1" maxWidth={{ sm: "360px" }}>
+      <Flex
+        gap={{ initial: "3", sm: "4" }}
+        align="center"
+        justify="between"
+        wrap={{ initial: "nowrap", sm: "wrap" }}
+      >
+        <Box
+          flexBasis={{ initial: "0", sm: "280px" }}
+          flexGrow="1"
+          maxWidth={{ sm: "360px" }}
+        >
           <TextField
             type="search"
             placeholder="Search..."
@@ -280,7 +294,13 @@ export default function NotificationInbox() {
             onChange={(e) => update({ search: e.target.value })}
           />
         </Box>
-        <Flex gapX="5" gapY="3" align="center" wrap="wrap">
+        <CollapsibleFilters
+          activeCount={
+            syntaxFilters.reduce((n, f) => n + f.values.length, 0) +
+            (state.view === "all" ? 1 : 0)
+          }
+          onClear={() => update({ search: searchTerm, view: "relevant" })}
+        >
           {facet(
             "activity",
             "Activity",
@@ -311,7 +331,7 @@ export default function NotificationInbox() {
             value={state.sort}
             setValue={(sort) => update({ sort })}
           />
-        </Flex>
+        </CollapsibleFilters>
       </Flex>
 
       {work.length > 0 && (
