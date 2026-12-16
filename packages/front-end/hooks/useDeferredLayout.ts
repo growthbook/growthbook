@@ -1,10 +1,10 @@
 import { RefObject, useEffect } from "react";
 
-const OFFSCREEN_MARGIN = "2100px";
+const OFFSCREEN_MARGIN = 2100;
 const OBSERVER_OPTIONS = {
-  rootMargin: OFFSCREEN_MARGIN,
+  rootMargin: `${OFFSCREEN_MARGIN}px`,
   // scrollMargin extends the buffer through nested scrolling containers.
-  scrollMargin: OFFSCREEN_MARGIN,
+  scrollMargin: `${OFFSCREEN_MARGIN}px`,
 };
 let observer: IntersectionObserver | null = null;
 const watched = new WeakSet<Element>();
@@ -26,6 +26,19 @@ function updateLayout(entries: IntersectionObserverEntry[]) {
 // Synchronous overflow measurements would force layout before ResizeObserver runs.
 export function isLayoutDeferred(element: HTMLElement) {
   return !!element.closest("[data-deferred-layout]");
+}
+
+// IntersectionObserver can run after the first paint of a reordered table.
+export function restoreVisibleRowGroups(container: HTMLElement) {
+  if (isLayoutDeferred(container)) return;
+  const deferred = container.querySelectorAll("tbody[data-deferred-layout]");
+  const visible = Array.from(deferred).filter((group) => {
+    const { top, bottom } = group.getBoundingClientRect();
+    return (
+      bottom > -OFFSCREEN_MARGIN && top < window.innerHeight + OFFSCREEN_MARGIN
+    );
+  });
+  for (const group of visible) group.removeAttribute("data-deferred-layout");
 }
 
 export function useDeferredLayout(

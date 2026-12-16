@@ -70,7 +70,10 @@ import NewMetricRowStatus from "@/components/Experiment/NewMetricRowStatus";
 import VariationLabel, { VariationLabelGroup } from "@/ui/VariationLabel";
 import { useMetricDrilldownContext } from "@/components/MetricDrilldown/useMetricDrilldownContext";
 import { getTimeSeriesGraphVariations } from "@/services/timeSeriesVariations";
-import { useDeferredLayout } from "@/hooks/useDeferredLayout";
+import {
+  restoreVisibleRowGroups,
+  useDeferredLayout,
+} from "@/hooks/useDeferredLayout";
 import { LARGE_TABLE_ROWS, ProgressiveTable } from "./ProgressiveRows";
 import { DrilldownTooltip, isInteractiveElement } from "./DrilldownTooltip";
 import AlignedGraph, { GraphWidthContext } from "./AlignedGraph";
@@ -717,6 +720,11 @@ export default function ResultsTable({
     (dimensionColumn ||
       rowsLayout ||
       (tableCellScale === 1 && !overflowing && showValue));
+  useLayoutEffect(() => {
+    if (deferGroups && tableContainerRef.current) {
+      restoreVisibleRowGroups(tableContainerRef.current);
+    }
+  }, [deferGroups, sortBy, sortDirection]);
   const noRows = rows.length === 0;
   const hasUnfilteredMetrics = (totalMetricsCount ?? 0) > 0;
 

@@ -14,7 +14,11 @@ function metricRow(id: string): ExperimentTableRow {
   };
 }
 
-function table(rows: ExperimentTableRow[], dimension = false) {
+function table(
+  rows: ExperimentTableRow[],
+  dimension = false,
+  sortDirection?: "asc" | "desc",
+) {
   return (
     <RadixTheme>
       <ResultsTable
@@ -43,7 +47,9 @@ function table(rows: ExperimentTableRow[], dimension = false) {
         endDate=""
         isTabActive
         tableRowAxis={dimension ? "dimension" : "metric"}
-        redesign={dimension ? { showValue: true } : undefined}
+        redesign={dimension || sortDirection ? { showValue: true } : undefined}
+        sortBy={sortDirection ? "significance" : null}
+        sortDirection={sortDirection}
         labelHeader="Metric"
         columnsFilter={["Metric & Variation Names", "CI Graph"]}
         renderLabelColumn={({ label }) => <button>{label}</button>}
@@ -61,6 +67,30 @@ it("preserves focus on a metric action when filtering out earlier rows", () => {
   screen.getByRole("button", { name: second.metric.id }).focus();
   rerender(table([second]));
   expect(screen.getByRole("button", { name: second.metric.id })).toHaveFocus();
+});
+
+it("restores native column widths for deferred metrics sorted into view", () => {
+  const rows = Array.from({ length: 120 }, (_, i) => metricRow("met_" + i));
+  const { container, rerender } = render(table(rows, false, "asc"));
+  act(() => {
+    window.dispatchEvent(new Event("beforeprint"));
+  });
+  const bodies = container.getElementsByTagName("tbody");
+  const incoming = bodies[119];
+  const distant = bodies[90];
+  for (const body of [incoming, distant]) {
+    body.dataset.deferredLayout = "50";
+    body.getBoundingClientRect = () => {
+      const top = Array.from(bodies).indexOf(body) * 200;
+      return { top, bottom: top + 50 } as DOMRect;
+    };
+  }
+
+  rerender(table(rows.slice().reverse(), false, "desc"));
+
+  expect(bodies[0]).toBe(incoming);
+  expect(incoming).not.toHaveAttribute("data-deferred-layout");
+  expect(distant).toHaveAttribute("data-deferred-layout", "50");
 });
 
 it("keeps SVG mask IDs attached to their metrics when sorting", () => {
