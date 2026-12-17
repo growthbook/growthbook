@@ -58,7 +58,7 @@ export default function ValueCard({
     : null;
   const value = dataset?.values[index];
   const name = value?.name ?? "";
-  const filters = value?.rowFilters ?? [];
+  const filters = value && "rowFilters" in value ? value.rowFilters : [];
 
   const [isEditing, setIsEditing] = useState(false);
   const [editValue, setEditValue] = useState(name);

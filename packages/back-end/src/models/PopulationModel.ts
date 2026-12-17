@@ -6,21 +6,25 @@ import {
   apiCreatePopulationBody,
   apiUpdatePopulationBody,
   PopulationInterface,
-  FactTablePopulationStep,
+  PopulationStep,
   populationApiSpec,
   populationValidator,
 } from "shared/validators";
 import { CreateProps, UpdateProps } from "shared/types/base-model";
 import {
+  getExperimentExposureStepViolations,
+  getPopulationExperimentIds,
   getPopulationFactTableIds,
   getPopulationProjectViolations,
   getPopulationRuleViolations,
+  isPopulationStepOfType,
   POPULATION_DEPENDENCY_LABELS,
   PopulationDependencyType,
   wouldPopulationLoseDependency,
 } from "shared/populations";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getFactTablesByIds } from "back-end/src/models/FactTableModel";
+import { getExperimentsByIds } from "back-end/src/models/ExperimentModel";
 import {
   resolveOwnerEmails,
   resolveOwnerForCreate,
@@ -32,11 +36,12 @@ import { MakeModelClass } from "./BaseModel";
 
 function withStepDefaults(
   steps: NonNullable<z.infer<typeof apiUpdatePopulationBody>["steps"]>,
-): FactTablePopulationStep[] {
-  return steps.map((step) => ({
-    ...step,
-    rowFilters: step.rowFilters ?? [],
-  }));
+): PopulationStep[] {
+  return steps.map((step) =>
+    isPopulationStepOfType(step, "factTable")
+      ? { ...step, rowFilters: step.rowFilters ?? [] }
+      : step,
+  );
 }
 
 const BaseClass = MakeModelClass({
@@ -69,6 +74,18 @@ export class PopulationModel extends BaseClass {
     return this._find({}, { bypassReadPermissionChecks: true });
   }
 
+  // Ignores read permissions: stored results don't check the Population's own
+  // Projects, only the experiments its steps use. Never return it to the caller.
+  public async dangerousGetByIdForResultsReadCheck(
+    id: string,
+  ): Promise<PopulationInterface | null> {
+    const [population] = await this._find(
+      { id },
+      { bypassReadPermissionChecks: true, limit: 1 },
+    );
+    return population ?? null;
+  }
+
   // Refuses a change to a Data Source's or fact table's Projects that would
   // leave a Population unable to use it. `projects` is undefined when the save
   // doesn't change them.
@@ -94,6 +111,29 @@ export class PopulationModel extends BaseClass {
       const label = POPULATION_DEPENDENCY_LABELS[type];
       this.context.throwBadRequestError(
         `A Population that uses this ${label} is in a Project the ${label} would no longer be in. Change that Population's Projects first.`,
+      );
+    }
+  }
+
+  // Phases are stored by position, so removing `phase` renumbers or drops it
+  // and every later one. Ignores read permissions: a Population the caller
+  // can't read must still block the change, and isn't named.
+  public async assertNoPopulationPinsPhaseFrom(
+    experimentId: string,
+    phase: number,
+  ): Promise<void> {
+    const pinned = await this._countDocuments({
+      steps: {
+        $elemMatch: {
+          "source.type": "experimentExposure",
+          "source.experimentId": experimentId,
+          phase: { $gte: phase },
+        },
+      },
+    });
+    if (pinned) {
+      this.context.throwBadRequestError(
+        "A Population uses this phase or a later one, which deleting it would change. Change that Population's phase first.",
       );
     }
   }
@@ -191,6 +231,11 @@ export class PopulationModel extends BaseClass {
       this.context,
       getPopulationFactTableIds(doc.steps),
     );
+    // Only experiments the caller can read.
+    const experiments = await getExperimentsByIds(
+      this.context,
+      getPopulationExperimentIds(doc.steps),
+    );
     const violations = [
       ...getPopulationRuleViolations({
         datasource: doc.datasource,
@@ -198,11 +243,24 @@ export class PopulationModel extends BaseClass {
         steps: doc.steps,
         factTables,
       }),
+      ...doc.steps.flatMap((step) =>
+        isPopulationStepOfType(step, "experimentExposure")
+          ? getExperimentExposureStepViolations({
+              step,
+              experiment:
+                experiments.find((e) => e.id === step.source.experimentId) ??
+                null,
+              datasource,
+              userIdTypes: doc.userIdTypes,
+            })
+          : [],
+      ),
       ...getPopulationProjectViolations({
         population: doc,
         previous: previousDoc ?? null,
         datasource,
         factTables,
+        experiments,
       }),
     ];
     if (violations.length) {

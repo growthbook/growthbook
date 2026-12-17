@@ -1,7 +1,10 @@
 import { useMemo, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { ApiPopulation, ProductAnalyticsExploration } from "shared/validators";
-import { getSinglePopulationStep } from "shared/populations";
+import {
+  getSinglePopulationStep,
+  isPopulationStepOfType,
+} from "shared/populations";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import DailyBarChart from "@/components/QueryPreview/DailyBarChart";
@@ -22,6 +25,41 @@ import Callout from "@/ui/Callout";
 import Heading from "@/ui/Heading";
 import PermissionBlocker from "@/ui/PermissionBlocker";
 import Text from "@/ui/Text";
+
+// An experiment's members are counted once, on the day of their first
+// exposure during the phase.
+function NewMembersChart({
+  exploration,
+}: {
+  exploration: ProductAnalyticsExploration;
+}) {
+  const chart = getPopulationMemberCounts(exploration);
+  return (
+    <>
+      <Box minWidth="0">
+        <Text as="div" color="text-mid">
+          Members
+        </Text>
+        <PreviewHeadline
+          value={formatPreviewHeadline(chart.total)}
+          title={chart.total.toLocaleString()}
+        />
+        <Text size="sm" color="text-mid">
+          New members per day, by first exposure during the phase.
+        </Text>
+      </Box>
+      <DailyBarChart
+        dailyValues={chart.dailyValues}
+        seriesName="New members"
+        integerYAxis
+        height={280}
+      />
+      {chart.total === 0 && (
+        <Text color="text-mid">No members were exposed during this phase.</Text>
+      )}
+    </>
+  );
+}
 
 function MembersChart({
   exploration,
@@ -110,17 +148,23 @@ export default function PopulationPreview({
           emptyDescription="Run the query to see daily member counts"
           incompleteDescription="Complete the definition to preview members"
           warehouseUnavailableText="The preview will be available when the warehouse is ready"
-          renderChart={({ exploration, submittedExploreState }) => (
-            <MembersChart
-              exploration={exploration}
-              hasAggregateFilter={
-                submittedExploreState.dataset.type === "population" &&
-                submittedExploreState.dataset.values.some(
-                  (value) => !!value.aggregateFilter,
-                )
-              }
-            />
-          )}
+          renderChart={({ exploration, submittedExploreState }) =>
+            step && isPopulationStepOfType(step, "experimentExposure") ? (
+              <NewMembersChart exploration={exploration} />
+            ) : (
+              <MembersChart
+                exploration={exploration}
+                hasAggregateFilter={
+                  submittedExploreState.dataset.type === "population" &&
+                  submittedExploreState.dataset.values.some(
+                    (value) =>
+                      isPopulationStepOfType(value, "factTable") &&
+                      !!value.aggregateFilter,
+                  )
+                }
+              />
+            )
+          }
           controls={
             <PreviewUnitSelect
               units={population.userIdTypes}

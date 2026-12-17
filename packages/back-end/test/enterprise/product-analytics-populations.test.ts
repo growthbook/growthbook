@@ -94,16 +94,9 @@ describe("canReadExplorationPopulation", () => {
     ).toBe(false);
   });
 
-  it("doesn't look for an experiment when there is no experiment population", async () => {
-    const context = contextReading([]);
-    expect(await canReadExplorationPopulation(context, metricConfig())).toBe(
-      true,
-    );
+  it("doesn't look for an experiment when there is no population", async () => {
     expect(
-      await canReadExplorationPopulation(
-        context,
-        metricConfig({ populationId: "pop_1", unit: "user_id" }),
-      ),
+      await canReadExplorationPopulation(contextReading([]), metricConfig()),
     ).toBe(true);
   });
 });

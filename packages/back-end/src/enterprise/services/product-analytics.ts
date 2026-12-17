@@ -5,7 +5,6 @@ import {
   ProductAnalyticsExploration,
   ExplorationCacheQuery,
   factMetricValidator,
-  FactTablePopulationStep,
   PopulationQueryInput,
   PopulationStep,
   isSavedExplorationPopulation,
@@ -119,11 +118,29 @@ async function buildPopulationQueryInput(
   datasource?: DataSourceInterface,
 ): Promise<PopulationQueryInput | null> {
   const dataset = config.dataset;
-  if (dataset?.type !== "metric" || !dataset.population) return null;
-  const { unit } = dataset.population;
-
+  let unit: string;
   let step: PopulationStep | null;
-  if (isSavedExplorationPopulation(dataset.population)) {
+  if (dataset?.type === "population") {
+    // Fact Table previews are counted per date bucket from the dataset itself.
+    const [value] = dataset.values.flatMap((v) =>
+      isPopulationStepOfType(v, "experimentExposure") ? [v] : [],
+    );
+    if (!value) return null;
+    if (dataset.values.length !== 1 || !value.unit) {
+      throw new BadRequestError(
+        "An experiment exposure population is previewed on its own, with an identifier type.",
+      );
+    }
+    unit = value.unit;
+    step = {
+      source: value.source,
+      phase: value.phase,
+      variationIds: value.variationIds,
+    };
+  } else if (dataset?.type !== "metric" || !dataset.population) {
+    return null;
+  } else if (isSavedExplorationPopulation(dataset.population)) {
+    unit = dataset.population.unit;
     // Returns null when the Population doesn't exist or can't be read.
     const savedPopulation = await context.models.populations.getById(
       dataset.population.populationId,
@@ -143,6 +160,7 @@ async function buildPopulationQueryInput(
     }
     step = checked.step;
   } else {
+    unit = dataset.population.unit;
     step = getSinglePopulationStep(dataset.population);
     if (!step) {
       throw new BadRequestError(
@@ -239,6 +257,21 @@ export async function runProductAnalyticsExploration(
 
   const cacheKeys = await loadExplorationCacheKeys(context, config, datasource);
   const { population, savedFactMetrics, metricDefinitions } = cacheKeys;
+  // An experiment's members can only join during its phase, which may have
+  // ended long before the requested dates.
+  if (
+    dataset.type === "population" &&
+    population?.membership === "sinceQualified"
+  ) {
+    config = {
+      ...config,
+      dateRange: {
+        predefined: "customDateRange",
+        startDate: population.phase.startDate,
+        endDate: population.phase.endDate ?? new Date().toISOString(),
+      },
+    };
+  }
 
   if (options.cache !== "never") {
     const existing = await findCachedProductAnalyticsExploration(
@@ -525,23 +558,18 @@ export async function runProductAnalyticsExploration(
         "Population previews can only be grouped by date",
       );
     }
-    const steps: FactTablePopulationStep[] = dataset.values.map((value) => ({
-      source: value.source,
-      rowFilters: value.rowFilters,
-      aggregateFilter: value.aggregateFilter,
-      aggregateFilterColumn: value.aggregateFilterColumn,
-    }));
     const factTables = await getFactTablesByIds(
       context,
-      getPopulationFactTableIds(steps),
+      getPopulationFactTableIds(dataset.values),
     );
     factTables.forEach((ft) => factTableMap.set(ft.id, ft));
-    const violations = dataset.values.flatMap((value, i) => {
+    // Skips an experiment exposure value, checked when its query input was built.
+    const violations = dataset.values.flatMap((value) => {
       if (!value.unit) return [`${value.name}: Population unit is required.`];
       return getPopulationRuleViolations({
         datasource: datasource.id,
         userIdTypes: [value.unit],
-        steps: [steps[i]],
+        steps: [value],
         factTables,
       }).map((violation) => `${value.name}: ${violation}`);
     });

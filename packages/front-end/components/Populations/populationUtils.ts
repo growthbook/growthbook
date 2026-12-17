@@ -6,6 +6,7 @@ import type {
   ProductAnalyticsExploration,
 } from "shared/validators";
 import type { FactTableDefinition, RowFilter } from "shared/types/fact-table";
+import { isPopulationStepOfType } from "shared/populations";
 import { getRowFilterDescription } from "@/components/FactTables/rowFilterUtils";
 import { getDailyBuckets } from "@/components/QueryPreview/activityChart";
 
@@ -84,13 +85,10 @@ export function getPopulationPreviewConfig(
     dataset: {
       type: "population",
       values: population.steps.map((step) => ({
+        ...step,
         type: "population",
         name: "Members",
         unit,
-        source: step.source,
-        rowFilters: step.rowFilters,
-        aggregateFilter: step.aggregateFilter,
-        aggregateFilterColumn: step.aggregateFilterColumn,
       })),
     },
   };
@@ -134,7 +132,11 @@ export function toFormValues(
   existing: ApiPopulation | null,
   defaultDatasource: string,
 ): PopulationFormValues {
-  const step = existing?.steps[0];
+  const firstStep = existing?.steps[0];
+  const step =
+    firstStep && isPopulationStepOfType(firstStep, "factTable")
+      ? firstStep
+      : undefined;
   return {
     name: existing?.name ?? "",
     description: existing?.description ?? "",

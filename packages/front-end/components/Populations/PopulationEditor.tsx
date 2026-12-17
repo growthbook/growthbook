@@ -127,6 +127,7 @@ export default function PopulationEditor({
     previous: existing,
     datasource: selectedDatasource,
     factTables: selectedFactTable ? [selectedFactTable] : [],
+    experiments: [],
   });
   // Keep saved identifier types the fact table no longer supports, so they
   // show up and can be removed.

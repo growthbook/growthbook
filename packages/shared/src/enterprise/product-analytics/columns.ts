@@ -10,6 +10,10 @@ import {
   ExplorationDataset,
   ProductAnalyticsDimension,
 } from "../../validators/product-analytics";
+import {
+  getPopulationFactTableIds,
+  isPopulationStepOfType,
+} from "../../populations";
 
 export interface AvailableDimensionColumn {
   column: string;
@@ -171,7 +175,7 @@ export function getRelevantFactTableIds(
       break;
     }
     case "population":
-      dataset.values.forEach((v) => ids.add(v.source.factTableId));
+      getPopulationFactTableIds(dataset.values).forEach((id) => ids.add(id));
       break;
     case "data_source":
     case "sql":
@@ -259,7 +263,9 @@ export function getAvailableDimensionColumns(
     case "population": {
       if (!dataset.values.length) return [];
       const factTables = dataset.values.map((v) =>
-        getFactTableById(v.source.factTableId),
+        isPopulationStepOfType(v, "factTable")
+          ? getFactTableById(v.source.factTableId)
+          : null,
       );
       if (factTables.some((ft) => !ft)) return [];
       const [first, ...rest] = factTables as DimensionFactTable[];

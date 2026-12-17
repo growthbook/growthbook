@@ -1,3 +1,4 @@
+import { omit } from "lodash";
 import { calculateProductAnalyticsDateRange } from "shared/enterprise";
 import { checkWarehouseImportPopulation } from "shared/saved-group-warehouse-imports";
 import { isResourceAvailableTo } from "shared/util";
@@ -57,12 +58,13 @@ export async function startWarehouseImport(
       "Only members of this organization can start a warehouse import.",
     );
   }
-  const { group, savedPopulation, datasource } = await loadImportInputs(
-    context,
-    savedGroupId,
-    source.populationId,
-    source.unit,
-  );
+  const { group, savedPopulation, population, datasource } =
+    await loadImportInputs(
+      context,
+      savedGroupId,
+      source.populationId,
+      source.unit,
+    );
   const imports = context.models.savedGroupWarehouseImports;
 
   // So one organization can't fill the job queue and hold up the others.
@@ -89,7 +91,7 @@ export async function startWarehouseImport(
       ...source,
       dateStart: dateRange.startDate.toISOString(),
       dateEnd: dateRange.endDate.toISOString(),
-      populationSnapshot: savedPopulation.steps,
+      populationSnapshot: [omit(population, "unit")],
     },
     stagingKey: newStagingKey(context, group.id),
     fileName: `${savedPopulation.name}.csv`,

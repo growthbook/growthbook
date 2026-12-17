@@ -12,11 +12,14 @@ import {
   findExperimentExposureQuery,
   getExposureQueryExperimentIdColumn,
   getExposureQueryIdentifierColumn,
-  getExposureQueryIdentifierTypes,
   getExposureQueryTimestampColumn,
   getExposureQueryVariationIdColumn,
 } from "shared/util";
 import { getDataSourceSqlDialect } from "shared/dialects";
+import {
+  getExperimentExposureStepViolations,
+  getPopulationExperimentIds,
+} from "shared/populations";
 import { DataSourceInterface } from "shared/types/datasource";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
@@ -25,22 +28,40 @@ import { ApiReqContext } from "back-end/types/api";
 import { ReqContext } from "back-end/types/request";
 
 // An exploration's results are its experiment's members, so reading the Data
-// Source alone isn't enough.
+// Source alone isn't enough. A saved Population's own Projects aren't checked,
+// as stored results don't check their metrics' or Fact Tables'.
 export async function canReadExplorationPopulation(
   context: ReqContext | ApiReqContext,
   config: ExplorationConfig,
 ): Promise<boolean> {
-  const population =
-    config.dataset.type === "metric" ? config.dataset.population : undefined;
-  if (!population || isSavedExplorationPopulation(population)) return true;
-  const experimentIds = population.steps.map(
-    (step) => step.source.experimentId,
-  );
-  for (const experimentId of new Set(experimentIds)) {
+  const experimentIds = await getExplorationExperimentIds(context, config);
+  for (const experimentId of experimentIds) {
     // Returns null when the experiment doesn't exist or can't be read.
     if (!(await getExperimentById(context, experimentId))) return false;
   }
   return true;
+}
+
+async function getExplorationExperimentIds(
+  context: ReqContext | ApiReqContext,
+  config: ExplorationConfig,
+): Promise<string[]> {
+  const { dataset } = config;
+  if (dataset.type === "population") {
+    return getPopulationExperimentIds(dataset.values);
+  }
+  const population = dataset.type === "metric" ? dataset.population : null;
+  if (!population) return [];
+  if (!isSavedExplorationPopulation(population)) {
+    return getPopulationExperimentIds(population.steps);
+  }
+  const savedPopulation =
+    await context.models.populations.dangerousGetByIdForResultsReadCheck(
+      population.populationId,
+    );
+  return savedPopulation
+    ? getPopulationExperimentIds(savedPopulation.steps)
+    : [];
 }
 
 // Membership follows experiment results: units seen in more than one variation
@@ -58,46 +79,21 @@ export async function buildExperimentExposureStepQueryInput(
   if (!experiment) {
     throw new NotFoundError(`Experiment ${source.experimentId} not found.`);
   }
-  if ((experiment.type ?? "standard") !== "standard") {
-    throw new BadRequestError(
-      "Only standard experiments can be used as a population.",
-    );
-  }
-  if (experiment.datasource !== datasource.id) {
-    throw new BadRequestError(
-      "The experiment must use the same Data Source as the metrics.",
-    );
-  }
-
+  const violations = getExperimentExposureStepViolations({
+    step,
+    experiment,
+    datasource,
+    userIdTypes: [unit],
+  });
+  const exposureQuery = findExperimentExposureQuery(datasource, experiment);
   const phaseIndex = step.phase ?? experiment.phases.length - 1;
   const phase = experiment.phases[phaseIndex];
-  if (!phase) {
-    throw new BadRequestError(
-      step.phase === undefined
-        ? "The experiment has no phases yet."
-        : `The experiment has no phase ${step.phase}.`,
-    );
+  if (violations.length || !exposureQuery || !phase) {
+    throw new BadRequestError(violations.join(" "));
   }
-
-  const exposureQuery = findExperimentExposureQuery(datasource, experiment);
-  if (!exposureQuery) {
-    throw new BadRequestError(
-      "The experiment's assignment query was not found on the Data Source.",
-    );
-  }
-  if (!getExposureQueryIdentifierTypes(exposureQuery).includes(unit)) {
-    throw new BadRequestError(
-      `The experiment's assignment query doesn't support the identifier type "${unit}".`,
-    );
-  }
-
-  const variationKeys = (step.variationIds ?? []).map((id) => {
-    const variation = experiment.variations.find((v) => v.id === id);
-    if (!variation) {
-      throw new BadRequestError(`The experiment has no variation ${id}.`);
-    }
-    return variation.key;
-  });
+  const variationKeys = (step.variationIds ?? []).flatMap(
+    (id) => experiment.variations.find((v) => v.id === id)?.key ?? [],
+  );
 
   const dialect = getDataSourceSqlDialect(datasource.type);
   if (!dialect) {

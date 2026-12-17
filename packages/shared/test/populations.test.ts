@@ -542,6 +542,7 @@ describe("getPopulationProjectViolations", () => {
       previous,
       datasource: { name: "Warehouse", projects: [] },
       factTables: [sourceB, { name: "All events", projects: [] }],
+      experiments: [],
     });
   const outsideB =
     'Fact table "B events" must be in every Project this Population is in.';

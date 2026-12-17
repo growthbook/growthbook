@@ -13,6 +13,7 @@ import type {
 import {
   getPopulationRuleViolations,
   getSinglePopulationStep,
+  isPopulationStepOfType,
   type PopulationRuleFactTable,
 } from "shared/populations";
 import type {
@@ -125,8 +126,8 @@ export function getPopulationCacheKey(
 export type ParsedMetricExplorationPopulation =
   | {
       ok: true;
-      /** The saved Population's single step, counted by the chosen unit. */
-      population: PerBucketPopulationQueryInput;
+      /** The saved Population's step, as its metrics were checked against it. */
+      population: PopulationForMetrics;
     }
   | {
       ok: false;
@@ -195,7 +196,7 @@ export function buildFactTableStepQueryInput(
 
 /**
  * Validates a metric exploration's Population against its saved definition
- * and the request, and returns the definition the query runs.
+ * and the request, and returns what its metrics were checked against.
  */
 export function parseMetricExplorationPopulation({
   population,
@@ -222,12 +223,14 @@ export function parseMetricExplorationPopulation({
   });
   if (!checked.ok) return checked;
 
-  const queryInput = buildFactTableStepQueryInput(
+  const forMetrics: PopulationForMetrics = isPopulationStepOfType(
     checked.step,
-    population.unit,
-  );
+    "factTable",
+  )
+    ? buildFactTableStepQueryInput(checked.step, population.unit)
+    : { membership: "sinceQualified", unit: population.unit };
   const violations = getExplorationPopulationViolations({
-    population: queryInput,
+    population: forMetrics,
     isSaved: true,
     values,
     dimensions,
@@ -237,7 +240,7 @@ export function parseMetricExplorationPopulation({
   });
   return violations.length
     ? { ok: false, violations }
-    : { ok: true, population: queryInput };
+    : { ok: true, population: forMetrics };
 }
 
 /** As much of a population as checking a request's metrics against it needs. */

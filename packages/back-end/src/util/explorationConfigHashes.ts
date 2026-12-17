@@ -11,10 +11,10 @@ import {
 import { journeyFamilyIdentity } from "shared/journeys";
 
 /**
- * `population` is a metric dataset's `population`, resolved. Required when the
- * config has a population: the cache is keyed on its definition, so edits to it
- * invalidate cached results and Populations with the same definition share
- * them. `metricDefinitions` maps each saved metric id to its
+ * `population` is a metric dataset's `population`, or an experiment exposure
+ * preview's value, resolved. Required when a metric dataset has a population:
+ * the cache is keyed on its definition, so edits to it invalidate cached
+ * results and Populations with the same definition share them. `metricDefinitions` maps each saved metric id to its
  * `EXPLORATION_METRIC_QUERY_FIELDS`, so only query edits invalidate.
  */
 export function getExplorationConfigHashes(
@@ -25,13 +25,10 @@ export function getExplorationConfigHashes(
   const dataset = config.dataset;
   if (!dataset) return null;
 
-  let populationKey: object | null = null;
-  if (dataset.type === "metric" && dataset.population) {
-    if (!population) {
-      throw new Error("The exploration's population is required");
-    }
-    populationKey = getPopulationCacheKey(population);
+  if (dataset.type === "metric" && dataset.population && !population) {
+    throw new Error("The exploration's population is required");
   }
+  const populationKey = population ? getPopulationCacheKey(population) : null;
 
   // Resolve "auto" granularity for higher cache hit rates
   const dimensions = resolveDateDimensions(config);

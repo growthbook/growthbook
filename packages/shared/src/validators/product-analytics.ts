@@ -319,11 +319,16 @@ const journeyDatasetValidator = z
 export type JourneyDataset = z.infer<typeof journeyDatasetValidator>;
 
 // Populations: one single-step population definition per value.
-const populationValueValidator = factTablePopulationStepValidator.extend({
+const populationValueFields = {
   name: z.string(),
   type: z.literal("population"),
   unit: z.string().nullable(),
-});
+};
+const populationValueValidator = z.union([
+  factTablePopulationStepValidator.extend(populationValueFields),
+  // Previews one at a time: its value is the only one in the dataset.
+  experimentExposurePopulationStepValidator.extend(populationValueFields),
+]);
 export type PopulationValue = z.infer<typeof populationValueValidator>;
 
 // Internal only until the Explorer supports populations.
@@ -363,7 +368,7 @@ export const explorationDatasetValidator = z.discriminatedUnion("type", [
   journeyDatasetValidator,
 ]);
 
-const _valueValidator = z.discriminatedUnion("type", [
+const _valueValidator = z.union([
   internalMetricValueValidator,
   factTableValueValidator,
   dataSourceValueValidator,

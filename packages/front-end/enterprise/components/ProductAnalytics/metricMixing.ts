@@ -22,7 +22,10 @@ import {
   metricSupportsUnitSelection,
   parseMetricExplorationPopulation,
 } from "shared/enterprise";
-import type { PopulationRuleFactTable } from "shared/populations";
+import {
+  isPopulationStepOfType,
+  type PopulationRuleFactTable,
+} from "shared/populations";
 import {
   type ExperimentAssignment,
   findExperimentExposureQuery,
@@ -360,9 +363,11 @@ export function populationFitsMetricChart(
       unit,
       datasource: chart.datasource,
     });
+    // An experiment's members join any Fact Table on the identifier type.
     return (
       checked.ok &&
       (chart.anyFactTable ||
+        !isPopulationStepOfType(checked.step, "factTable") ||
         checked.step.source.factTableId === chart.factTableId)
     );
   });

@@ -43,8 +43,10 @@ import {
   FunnelDataset,
   PopulationDataset,
   PopulationQueryInput,
+  SinceQualifiedPopulationQueryInput,
   dateGranularity,
 } from "../../validators/product-analytics";
+import { isPopulationStepOfType } from "../../populations";
 import type { FactTablePopulationStep } from "../../validators/population";
 import {
   getRowFilterSQL,
@@ -325,6 +327,9 @@ function getPopulationFactTableGroups(
   dataset.values.forEach((value, index) => {
     if (!value.unit) {
       throw new Error("Population unit is required");
+    }
+    if (!isPopulationStepOfType(value, "factTable")) {
+      throw new Error("An experiment exposure population was not resolved");
     }
     const factTable = factTableMap.get(value.source.factTableId);
     if (!factTable) {
@@ -2207,6 +2212,16 @@ export function generateProductAnalyticsSQL(
 
   const dateRange = calculateProductAnalyticsDateRange(config.dateRange);
 
+  if (
+    config.dataset.type === "population" &&
+    population?.membership === "sinceQualified"
+  ) {
+    return {
+      sql: generateNewMembersSQL(config, population, dialect, dateRange),
+      orderedMetricIds: ["population_0"],
+    };
+  }
+
   const factTableGroups = getFactTableGroups({
     config,
     factTableMap,
@@ -2481,6 +2496,44 @@ export function generateProductAnalyticsSQL(
     sql,
     orderedMetricIds,
   };
+}
+
+// A `sinceQualified` population preview: each member counts once, in the date
+// bucket of its first qualifying event.
+function generateNewMembersSQL(
+  config: ExplorationConfig,
+  population: SinceQualifiedPopulationQueryInput,
+  dialect: SqlDialect,
+  dateRange: DateRange,
+): string {
+  const dateDimensionIndex = config.dimensions.findIndex(
+    (d) => d.dimensionType === "date",
+  );
+  const dateDimension = config.dimensions[dateDimensionIndex];
+  const bucket =
+    dateDimension?.dimensionType === "date"
+      ? dialect.dateTrunc(
+          POPULATION_MEMBER_COLUMNS.enteredAt,
+          getDateGranularity(dateDimension.dateGranularity, dateRange),
+        )
+      : null;
+  return format(
+    `
+  WITH
+    ${POPULATION_EXPOSURES_CTE} AS (
+${population.exposuresSql}
+),
+    ${POPULATION_MEMBERS_CTE} AS (
+${population.membersSql}
+)
+  SELECT
+    ${bucket ? `${bucket} AS dimension${dateDimensionIndex},` : ""}
+    COUNT(*) AS ${getSeriesAliases(0).numerator}
+  FROM ${POPULATION_MEMBERS_CTE}
+  ${bucket ? `GROUP BY ${bucket}` : ""}
+  `,
+    dialect.formatDialect,
+  );
 }
 
 // The member count is those first exposed by the end of the row's date bucket,

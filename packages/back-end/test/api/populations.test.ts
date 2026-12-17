@@ -2,7 +2,13 @@ import mongoose from "mongoose";
 import request from "supertest";
 import type { Response } from "express";
 import { OrganizationInterface } from "shared/types/organization";
+import type {
+  ExperimentExposurePopulationStep,
+  ExplorationConfig,
+} from "shared/validators";
 import { ReqContextClass } from "back-end/src/services/context";
+import { canReadExplorationPopulation } from "back-end/src/enterprise/services/product-analytics-populations";
+import { deleteExperimentPhase } from "back-end/src/controllers/experiments";
 import {
   getFactTable,
   updateFactTable,
@@ -36,6 +42,19 @@ const org = {
       limitAccessByEnvironment: false,
       environments: [],
     },
+    ...[
+      { id: "u_reader_a", project: "prj_a", role: "readonly" },
+      { id: "u_reader_b", project: "prj_b", role: "readonly" },
+      { id: "u_admin_a", project: "prj_a", role: "admin" },
+    ].map(({ id, project, role }) => ({
+      id,
+      role: "noaccess",
+      limitAccessByEnvironment: false,
+      environments: [],
+      projectRoles: [
+        { project, role, limitAccessByEnvironment: false, environments: [] },
+      ],
+    })),
   ],
   customRoles: [
     {
@@ -49,16 +68,18 @@ const org = {
 
 const { app, setReqContext } = setupApp();
 
-function adminContext() {
+function contextFor(userId: string) {
   const context = new ReqContextClass({
     org,
-    auditUser: { type: "api_key", apiKey: "key_admin" },
-    user: { id: "u_admin", email: "u_admin@example.com", name: "Admin" },
-    role: "admin",
+    auditUser: { type: "api_key", apiKey: `key_${userId}` },
+    user: { id: userId, email: `${userId}@example.com`, name: userId },
+    role: org.members.find((m) => m.id === userId)?.role,
   });
   setReqContext(context);
   return context;
 }
+
+const adminContext = () => contextFor("u_admin");
 
 const collection = (name: string) => mongoose.connection.db!.collection(name);
 
@@ -131,8 +152,8 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await Promise.all(
-    ["projects", "datasources", "facttables", "populations"].map((name) =>
-      collection(name).deleteMany({}),
+    ["projects", "datasources", "facttables", "populations", "experiments"].map(
+      (name) => collection(name).deleteMany({}),
     ),
   );
 });
@@ -405,5 +426,311 @@ describe("Deleting a Project's Populations", () => {
 
     expect(await projectsOf(onlyInA.id)).toEqual(["prj_a"]);
     expect(await projectsOf(inBoth.id)).toEqual(["prj_b"]);
+  });
+});
+
+describe("Experiment exposure Populations", () => {
+  const EXP_ID = "exp_checkout";
+
+  beforeEach(async () => {
+    const now = new Date();
+    await collection("datasources").insertOne({
+      id: "ds_exp",
+      organization: org.id,
+      name: "Experiment warehouse",
+      type: "postgres",
+      params: "",
+      projects: [],
+      settings: {
+        queries: {
+          exposure: [
+            {
+              id: "users",
+              name: "Users",
+              userIdType: "user_id",
+              query: "SELECT user_id, timestamp, experiment_id, variation_id",
+              dimensions: [],
+            },
+          ],
+        },
+      },
+      dateCreated: now,
+      dateUpdated: now,
+    });
+  });
+
+  const insertExperiment = (fields: Record<string, unknown> = {}) =>
+    collection("experiments").insertOne({
+      id: EXP_ID,
+      organization: org.id,
+      name: "Checkout",
+      trackingKey: "checkout",
+      type: "standard",
+      status: "running",
+      archived: false,
+      owner: "u_admin",
+      project: "",
+      datasource: "ds_exp",
+      exposureQueryId: "users",
+      hashAttribute: "id",
+      hashVersion: 2,
+      tags: [],
+      linkedFeatures: [],
+      goalMetrics: [],
+      secondaryMetrics: [],
+      guardrailMetrics: [],
+      variations: [
+        { id: "var_a", key: "0", name: "Control", screenshots: [] },
+        { id: "var_b", key: "1", name: "Treatment", screenshots: [] },
+      ],
+      phases: [1, 2, 3].map((month) => ({
+        name: `Phase ${month}`,
+        dateStarted: new Date(`2026-0${month}-01`),
+        ...(month < 3 && { dateEnded: new Date(`2026-0${month + 1}-01`) }),
+        reason: "",
+        coverage: 1,
+        condition: "",
+        savedGroups: [],
+        namespace: { enabled: false, name: "", range: [0, 1] },
+        variationWeights: [0.5, 0.5],
+      })),
+      dateCreated: new Date(),
+      dateUpdated: new Date(),
+      ...fields,
+    });
+
+  const experimentPopulation = (
+    projects: string[],
+    step: Partial<ExperimentExposurePopulationStep> = {},
+    userIdTypes = ["user_id"],
+  ) => ({
+    ...population(projects, ""),
+    datasource: "ds_exp",
+    userIdTypes,
+    steps: [
+      {
+        source: { type: "experimentExposure" as const, experimentId: EXP_ID },
+        ...step,
+      },
+    ],
+  });
+
+  describe("saving", () => {
+    it("saves a Population of one phase's chosen variations", async () => {
+      await insertExperiment();
+      const created = await adminContext().models.populations.create(
+        experimentPopulation([], { phase: 1, variationIds: ["var_b"] }),
+      );
+      expect(created.steps).toEqual([
+        {
+          source: { type: "experimentExposure", experimentId: EXP_ID },
+          phase: 1,
+          variationIds: ["var_b"],
+        },
+      ]);
+    });
+
+    it.each([
+      [
+        "a missing experiment",
+        {},
+        experimentPopulation([], {
+          source: { type: "experimentExposure", experimentId: "exp_gone" },
+        }),
+        "Experiment exp_gone not found.",
+      ],
+      [
+        "an experiment that isn't standard",
+        { type: "multi-armed-bandit" },
+        experimentPopulation([]),
+        `Experiment ${EXP_ID} is not a standard experiment.`,
+      ],
+      [
+        "an experiment on another Data Source",
+        { datasource: "ds_all" },
+        experimentPopulation([]),
+        `Experiment ${EXP_ID} is not in Data Source ds_exp.`,
+      ],
+      [
+        "a phase the experiment doesn't have",
+        {},
+        experimentPopulation([], { phase: 3 }),
+        `Experiment ${EXP_ID} has no phase 3.`,
+      ],
+      [
+        "a variation the experiment doesn't have",
+        {},
+        experimentPopulation([], { variationIds: ["var_gone"] }),
+        `Experiment ${EXP_ID} has no variation var_gone.`,
+      ],
+      [
+        "an identifier type the assignment query lacks",
+        {},
+        experimentPopulation([], {}, ["user_id", "device_id"]),
+        `The assignment query of experiment ${EXP_ID} does not support identifier types: device_id.`,
+      ],
+      [
+        "an experiment outside the Population's Projects",
+        { project: "prj_b" },
+        experimentPopulation(["prj_a"]),
+        'Experiment "Checkout" must be in every Project this Population is in.',
+      ],
+    ])("refuses %s", async (_case, experiment, body, message) => {
+      await insertExperiment(experiment);
+      await expect(
+        adminContext().models.populations.create(body),
+      ).rejects.toThrow(message);
+    });
+
+    it("refuses an experiment the caller can't read", async () => {
+      await insertExperiment({ project: "prj_b" });
+      await expect(
+        contextFor("u_admin_a").models.populations.create(
+          experimentPopulation(["prj_a"]),
+        ),
+      ).rejects.toThrow(`Experiment ${EXP_ID} not found.`);
+    });
+  });
+
+  describe("stored results", () => {
+    const results = (populationId: string) =>
+      ({
+        type: "metric",
+        datasource: "ds_exp",
+        chartType: "line",
+        dateRange: { predefined: "last7Days" },
+        dimensions: [],
+        dataset: {
+          type: "metric",
+          values: [],
+          population: { populationId, unit: "user_id" },
+        },
+      }) as unknown as ExplorationConfig;
+
+    // In prj_b, using an experiment moved to prj_a after it was saved.
+    const savedThenMoved = async () => {
+      await insertExperiment({ project: "prj_b" });
+      const saved = await adminContext().models.populations.create(
+        experimentPopulation(["prj_b"]),
+      );
+      await collection("experiments").updateOne(
+        { id: EXP_ID },
+        { $set: { project: "prj_a" } },
+      );
+      return results(saved.id);
+    };
+
+    it("are hidden from a reader of the Population who can't read its experiment", async () => {
+      const config = await savedThenMoved();
+      expect(
+        await canReadExplorationPopulation(contextFor("u_reader_b"), config),
+      ).toBe(false);
+    });
+
+    it("are shown for a saved Fact Table Population", async () => {
+      const saved = await adminContext().models.populations.create(
+        population([], "ft_all"),
+      );
+      expect(
+        await canReadExplorationPopulation(
+          contextFor("u_reader_a"),
+          results(saved.id),
+        ),
+      ).toBe(true);
+    });
+
+    it("don't check the Population's own Projects", async () => {
+      const config = await savedThenMoved();
+      expect(
+        await canReadExplorationPopulation(contextFor("u_reader_a"), config),
+      ).toBe(true);
+    });
+  });
+
+  describe("deleting a phase", () => {
+    const pinPhase = async (phase?: number) => {
+      await insertExperiment();
+      await adminContext().models.populations.create(
+        experimentPopulation([], phase === undefined ? {} : { phase }),
+      );
+    };
+
+    const deletePhase = (phase: number) => {
+      const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+      return deleteExperimentPhase(
+        {
+          organization: org,
+          userId: "u_admin",
+          email: "u_admin@example.com",
+          params: { id: EXP_ID, phase: String(phase) },
+          query: {},
+          headers: {},
+          audit: jest.fn(),
+        } as unknown as Parameters<typeof deleteExperimentPhase>[0],
+        res as unknown as Response,
+      );
+    };
+
+    const phaseCount = async () =>
+      (await collection("experiments").findOne({ id: EXP_ID }))?.phases.length;
+
+    it.each([0, 1])(
+      "refuses deleting phase %i when a Population pins phase 1",
+      async (phase) => {
+        await pinPhase(1);
+        await expect(deletePhase(phase)).rejects.toThrow(
+          "A Population uses this phase or a later one",
+        );
+        expect(await phaseCount()).toBe(3);
+      },
+    );
+
+    it("allows deleting a phase after the pinned one", async () => {
+      await pinPhase(1);
+      await deletePhase(2);
+      expect(await phaseCount()).toBe(2);
+    });
+
+    it("allows deleting a phase when the Population follows the latest one", async () => {
+      await pinPhase();
+      await deletePhase(0);
+      expect(await phaseCount()).toBe(2);
+    });
+
+    const apiPhases = async (keep: number[]) => {
+      const experiment = await collection("experiments").findOne({
+        id: EXP_ID,
+      });
+      adminContext();
+      return request(app)
+        .post(`/api/v1/experiments/${EXP_ID}`)
+        .set("Authorization", "Bearer foo")
+        .send({
+          phases: keep.map((i) => ({
+            name: experiment!.phases[i].name,
+            dateStarted: experiment!.phases[i].dateStarted.toISOString(),
+            ...(experiment!.phases[i].dateEnded && {
+              dateEnded: experiment!.phases[i].dateEnded.toISOString(),
+            }),
+          })),
+        });
+    };
+
+    it("refuses an API update that drops an earlier phase", async () => {
+      await pinPhase(1);
+      const res = await apiPhases([1, 2]);
+      expect(res.status).toBe(400);
+      expect(res.body.message).toContain(
+        "A Population uses this phase or a later one",
+      );
+      expect(await phaseCount()).toBe(3);
+    });
+
+    it("allows an API update that drops a phase after the pinned one", async () => {
+      await pinPhase(1);
+      const res = await apiPhases([0, 1]);
+      expect(res.body.message).toBeUndefined();
+      expect(await phaseCount()).toBe(2);
+    });
   });
 });

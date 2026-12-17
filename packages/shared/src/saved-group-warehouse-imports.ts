@@ -9,6 +9,7 @@ import type {
 } from "shared/types/datasource";
 import {
   getPopulationRuleViolations,
+  isPopulationStepOfType,
   type PopulationRuleFactTable,
 } from "./populations";
 import { checkSavedPopulation } from "./enterprise/product-analytics/populations";
@@ -118,6 +119,13 @@ export function checkWarehouseImportPopulation({
     : checked.violations;
   if (!checked.ok || violations.length) {
     return { ok: false, message: violations.join(" ") };
+  }
+  if (!isPopulationStepOfType(checked.step, "factTable")) {
+    return {
+      ok: false,
+      message:
+        "Saved Groups can't be imported from experiment Populations yet.",
+    };
   }
   return { ok: true, queryInput: { ...checked.step, unit } };
 }

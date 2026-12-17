@@ -555,6 +555,18 @@ export const updateExperiment = createApiRequestHandler(
       "An experiment that has started keeps at least one phase.",
     );
   }
+  // Phases are replaced as a list, so the first one whose start moved is the
+  // earliest that could have been deleted.
+  const keptPhases = changes.phases;
+  if (keptPhases && keptPhases.length < experiment.phases.length) {
+    await req.context.models.populations.assertNoPopulationPinsPhaseFrom(
+      experiment.id,
+      experiment.phases.findIndex(
+        (phase, i) =>
+          keptPhases[i]?.dateStarted.getTime() !== phase.dateStarted.getTime(),
+      ),
+    );
+  }
 
   // One weight per variation in the latest phase.
   const latestPhase = (changes.phases ?? experiment.phases).at(-1);

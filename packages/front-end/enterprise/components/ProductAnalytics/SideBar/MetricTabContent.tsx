@@ -8,7 +8,10 @@ import {
   type MetricValue,
 } from "shared/validators";
 import { getMetricLink } from "shared/experiments";
-import { getSinglePopulationStep } from "shared/populations";
+import {
+  getSinglePopulationStep,
+  isPopulationStepOfType,
+} from "shared/populations";
 import {
   configHasPopulation,
   getMetricIdentifierTypes,
@@ -90,7 +93,10 @@ export default function MetricTabContent() {
   const appliedStep = appliedPopulation
     ? getSinglePopulationStep(appliedPopulation)
     : null;
-  const populationFactTableId = appliedStep?.source.factTableId ?? null;
+  const populationFactTableId =
+    appliedStep && isPopulationStepOfType(appliedStep, "factTable")
+      ? appliedStep.source.factTableId
+      : null;
   const hasAdHocPopulation =
     !!population && !isSavedExplorationPopulation(population);
   const populationFactTable = useMemo(
