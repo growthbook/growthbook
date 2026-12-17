@@ -12,7 +12,10 @@ export default function RuleName({
 }: {
   label: string;
   rule?: RuleNumber;
-} & Omit<ComponentProps<typeof TruncatedText>, "text">) {
+} & Pick<
+  ComponentProps<typeof TruncatedText>,
+  "maxWidth" | "size" | "weight" | "focusable"
+>) {
   if (!rule) return <TruncatedText text={label} {...text} />;
   return (
     <Flex align="center" gap="2" minWidth="0">
