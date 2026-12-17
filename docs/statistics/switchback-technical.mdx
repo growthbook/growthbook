@@ -1,11 +1,11 @@
 ---
 title: Technical switchback details
-description: How GrowthBook estimates treatment effects and their uncertainty for switchback (crossover) experiments, covering the potential-outcomes framework, the time-interacted estimators, and the sandwich variance.
+description: How GrowthBook estimates treatment effects and their uncertainty for switchback (crossover) experiments, covering the potential-outcomes framework, the per-period arm-mean estimators, and the sandwich variance.
 sidebarTitle: Switchback Technical
 unlisted: true
 ---
 
-Here we document the technical details behind GrowthBook switchback experiments. In a switchback design the same randomization unit is observed under both control and treatment over the course of the experiment. We first set up the [potential-outcomes framework](#potential-outcomes), then present the [estimators](#estimators) that fully interact treatment with time, and finally describe the [regression and sandwich-variance machinery](#regression) they rely on.
+Here we document the technical details behind GrowthBook switchback experiments. In a switchback design the same randomization unit is observed under both control and treatment over the course of the experiment. We first set up the [potential-outcomes framework](#potential-outcomes), then present the [estimators](#estimators) that give each arm its own mean in each period, and finally describe the [regression and sandwich-variance machinery](#regression) they rely on.
 
 These designs are technically crossover experiments: each unit is observed under both control and treatment over the course of the experiment. In a true switchback experiment, at any given period, the entire network shares a single variation.
 
@@ -71,41 +71,41 @@ $$
 
 ## Estimators
 
-We estimate the treatment effect by allowing a separate effect at each of the $T$ periods, fully interacting treatment with time. A unit contributes a $(unit, period)$ observation wherever it has an exposure in that period. In the balanced case—every unit observed at all $T$ periods—this is the panel model used below. We begin with user-level regression estimators for a revenue metric and for a ratio metric. We then turn to the cluster case, where the entire cluster shares a variation at each period.
+We estimate the treatment effect by allowing a separate mean for each arm at each of the $T$ periods. A unit contributes a $(unit, period)$ observation wherever it has an exposure in that period. In the balanced case—every unit observed at all $T$ periods—this is the panel model used below. We begin with user-level regression estimators for a revenue metric and for a ratio metric. We then turn to the cluster case, where the entire cluster shares a variation at each period.
 
 ### User-level case
 
-For the $i^{\text{th}}$ user at the $t^{\text{th}}$ period, let $y_{it}$ be revenue, and let $W_{it}$ equal 1 if the user is under treatment at period $t$, and 0 otherwise, $i = 1, \ldots, N$, $t = 1, \ldots, T$. Stack the outcomes into the response vector $\boldsymbol{Y}$ of length $NT$, ordered by user and then period:
+For the $i^{\text{th}}$ user at the $t^{\text{th}}$ period, let $y_{it}$ be revenue, and let $W_{it}$ equal 1 if the user is under treatment at period $t$, and 0 otherwise, $i = 1, \ldots, N$, $t = 1, \ldots, T$. Stack the outcomes into the response vector $\textbf{Y}$ of length $NT$, ordered by user and then period:
 
 $$
 \begin{align*}
-\boldsymbol{Y} &= \left( y_{11}, \ldots, y_{1T}, y_{21}, \ldots, y_{2T}, \ldots, y_{N1}, \ldots, y_{NT} \right)^\top.
+\textbf{Y} &= \left( y_{11}, \ldots, y_{1T}, y_{21}, \ldots, y_{2T}, \ldots, y_{N1}, \ldots, y_{NT} \right)^\top.
 \end{align*}
 $$
 
-Define the design matrix $\boldsymbol{X}$ of dimension $NT \times 2T$. The first $T$ columns are period indicators, and the last $T$ columns are interactions between treatment and time. For the row corresponding to $(i, t)$, the entry in column $s$ is $\mathbf{1}(t = s)$ for $s = 1, \ldots, T$, and the entry in column $T + s$ is $W_{it}\,\mathbf{1}(t = s)$ for $s = 1, \ldots, T$. That is, the $(i, t)$ row is
+Define the design matrix $\textbf{X}$ of dimension $NT \times 2T$. Columns $1, \ldots, T$ are the control mean at each period, and columns $T+1, \ldots, 2T$ are the treatment mean. The row for $(i, t)$ contains a single $1$, in column $t$ when the user is on control and in column $T + t$ when the user is on treatment:
 
 $$
 \begin{align*}
-\boldsymbol{x}_{it} &= \big( \underbrace{0, \ldots, 1, \ldots, 0}_{\text{1 in position } t}, \ \underbrace{0, \ldots, W_{it}, \ldots, 0}_{W_{it} \text{ in position } T + t} \big).
+\textbf{x}_{it} &= \big( \underbrace{0, \ldots, 1 - W_{it}, \ldots, 0}_{\text{position } t}, \ \underbrace{0, \ldots, W_{it}, \ldots, 0}_{\text{position } T + t} \big).
 \end{align*}
 $$
 
-Define the coefficient vector $\boldsymbol{\beta} = \left( \alpha_1, \ldots, \alpha_T, \tau_1, \ldots, \tau_T \right)^\top$ of length $2T$, where $\alpha_t$ is the mean revenue at period $t$ under control, and $\tau_t$ is the treatment effect at period $t$. The model is
+Define the coefficient vector $\boldsymbol{\beta} = \left( \mu^C_1, \ldots, \mu^C_T, \mu^T_1, \ldots, \mu^T_T \right)^\top$ of length $2T$, where $\mu^C_t$ is the mean revenue at period $t$ under control and $\mu^T_t$ is the mean under treatment. The model is
 
 $$
 \begin{align*}
-\boldsymbol{Y} &= \boldsymbol{X} \boldsymbol{\beta} + \textbf{E}, \qquad y_{it} = \alpha_t + \tau_t W_{it} + \epsilon_{it}.
+\textbf{Y} &= \textbf{X} \boldsymbol{\beta} + \textbf{E}, \qquad y_{it} = (1 - W_{it})\,\mu^C_t + W_{it}\,\mu^T_t + \epsilon_{it}.
 \end{align*}
 $$
 
-Note that the per-period treatment effect $\tau_t$ is identified only if both variations are present at period $t$; otherwise the interaction column $T + t$ equals the period indicator column $t$ and the two are collinear.
+Each row contains a single $1$, so $\textbf{X}^\top\textbf{X}$ is diagonal. The diagonal entry for arm $a$ at period $t$ is $N^a_t$, the number of units assigned to that arm, and $(\textbf{X}^\top\textbf{X})^{-1}$ multiplies the residual in that column by $1/N^a_t$. If no unit is assigned to arm $a$ at period $t$, that column is zero and $\mu^a_t$ is absent, so the per-period difference $\mu^T_t - \mu^C_t$ requires both arms.
 
 As an example, suppose $T = 2$. For a user who is under treatment at the first period and control at the second ($W_{i1} = 1$, $W_{i2} = 0$), the user-level design block is
 
 $$
 \begin{align*}
-\boldsymbol{X}_{i} &= \begin{pmatrix} 1 & 0 & 1 & 0 \\ 0 & 1 & 0 & 0 \end{pmatrix},
+\textbf{X}_{i} &= \begin{pmatrix} 0 & 0 & 1 & 0 \\ 0 & 1 & 0 & 0 \end{pmatrix},
 \end{align*}
 $$
 
@@ -113,25 +113,25 @@ while for a user under control first and treatment second ($W_{i1} = 0$, $W_{i2}
 
 $$
 \begin{align*}
-\boldsymbol{X}_{i} &= \begin{pmatrix} 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 1 \end{pmatrix}.
+\textbf{X}_{i} &= \begin{pmatrix} 1 & 0 & 0 & 0 \\ 0 & 0 & 0 & 1 \end{pmatrix}.
 \end{align*}
 $$
 
-We estimate $\boldsymbol{\beta}$ by least squares (see [Regression](#regression)). Under balanced panel data the cross-product and the sandwich meat have the closed forms in [Efficient standard error estimation](#efficient-standard-error-estimation).
+We estimate $\boldsymbol{\beta}$ by least squares (see [Regression](#regression)).
 
 To recover the control mean, the treatment mean, and the absolute effect together, define the $3 \times 2T$ contrast matrix
 
 $$
 \begin{align*}
 \textbf{L} &= \frac{1}{T} \begin{pmatrix}
-\boldsymbol{1}_T^\top & \boldsymbol{0}_T^\top \\
-\boldsymbol{1}_T^\top & \boldsymbol{1}_T^\top \\
-\boldsymbol{0}_T^\top & \boldsymbol{1}_T^\top
+\textbf{1}_T^\top & \textbf{0}_T^\top \\
+\textbf{0}_T^\top & \textbf{1}_T^\top \\
+-\textbf{1}_T^\top & \textbf{1}_T^\top
 \end{pmatrix},
 \end{align*}
 $$
 
-whose rows return the pooled control mean $\mu_C = \frac{1}{T} \sum_t \alpha_t$, the treatment mean $\mu_T = \frac{1}{T} \sum_t (\alpha_t + \tau_t)$, and the absolute effect $\Delta = \frac{1}{T} \sum_t \tau_t$, so that
+whose rows return the pooled control mean $\mu_C = \frac{1}{T} \sum_t \mu^C_t$, the treatment mean $\mu_T = \frac{1}{T} \sum_t \mu^T_t$, and the absolute effect $\Delta = \frac{1}{T} \sum_t (\mu^T_t - \mu^C_t)$, so that
 
 $$
 \begin{align*}
@@ -169,29 +169,29 @@ and analogously for $\hat{\Delta}_{\text{rel}}$ using $g_{\text{rel}}$ and $\bol
 
 ### Ratio metric, user-level case
 
-We now consider a ratio metric at the user level, for example revenue per session, where each user contributes a numerator and a denominator at each period. Let $N$ be the number of users and $T$ the number of periods, and assume two variations. For the $i^{\text{th}}$ user at the $t^{\text{th}}$ period, let $M_{it}$ be the numerator (e.g., revenue), let $D_{it}$ be the denominator (e.g., sessions), and let $W_{it}$ equal 1 if the user is under treatment at period $t$ and 0 otherwise. Stack the outcomes into the response vector $\boldsymbol{Y}$ of length $2NT$, with the pair $(M_{it}, D_{it})$ for each $(i, t)$, so that the odd elements are numerators and the even elements are denominators:
+We now consider a ratio metric at the user level, for example revenue per session, where each user contributes a numerator and a denominator at each period. Let $N$ be the number of users and $T$ the number of periods, and assume two variations. For the $i^{\text{th}}$ user at the $t^{\text{th}}$ period, let $M_{it}$ be the numerator (e.g., revenue), let $D_{it}$ be the denominator (e.g., sessions), and let $W_{it}$ equal 1 if the user is under treatment at period $t$ and 0 otherwise. Stack the outcomes into the response vector $\textbf{Y}$ of length $2NT$, with the pair $(M_{it}, D_{it})$ for each $(i, t)$, so that the odd elements are numerators and the even elements are denominators:
 
 $$
 \begin{align*}
-\boldsymbol{Y} &= \left( M_{11}, D_{11}, M_{12}, D_{12}, \ldots, M_{NT}, D_{NT} \right)^\top.
+\textbf{Y} &= \left( M_{11}, D_{11}, M_{12}, D_{12}, \ldots, M_{NT}, D_{NT} \right)^\top.
 \end{align*}
 $$
 
-Define the design matrix $\boldsymbol{X}$ of dimension $2NT \times 4T$ and the coefficient vector
+Define the design matrix $\textbf{X}$ of dimension $2NT \times 4T$ and the coefficient vector
 
 $$
 \begin{align*}
-\boldsymbol{\beta} &= \big( \underbrace{\alpha^M_1, \ldots, \alpha^M_T}_{\text{control numerator}}, \ \underbrace{\tau^M_1, \ldots, \tau^M_T}_{\text{numerator effect}}, \ \underbrace{\alpha^D_1, \ldots, \alpha^D_T}_{\text{control denominator}}, \ \underbrace{\tau^D_1, \ldots, \tau^D_T}_{\text{denominator effect}} \big)^\top
+\boldsymbol{\beta} &= \big( \underbrace{\mu^{M,C}_1, \ldots, \mu^{M,C}_T}_{\text{control numerator}}, \ \underbrace{\mu^{M,T}_1, \ldots, \mu^{M,T}_T}_{\text{treatment numerator}}, \ \underbrace{\mu^{D,C}_1, \ldots, \mu^{D,C}_T}_{\text{control denominator}}, \ \underbrace{\mu^{D,T}_1, \ldots, \mu^{D,T}_T}_{\text{treatment denominator}} \big)^\top
 \end{align*}
 $$
 
-of length $4T$. The numerator rows (odd elements) load only on the first $2T$ coefficients and the denominator rows (even elements) only on the last $2T$. As an example, suppose $T = 2$ and consider a user under treatment at the first period and control at the second ($W_{i1} = 1$, $W_{i2} = 0$). Ordering the user's four rows as $(M_{i1}, D_{i1}, M_{i2}, D_{i2})$, the user-level design block is
+of length $4T$. Each row contains a single $1$, in the column of that channel's assigned arm at period $t$. The numerator rows (odd elements) load only on the first $2T$ coefficients and the denominator rows (even elements) only on the last $2T$. As in the mean metric, $(\textbf{X}^\top\textbf{X})^{-1}$ multiplies each channel's residual at period $t$ by $1/N^a_t$. As an example, suppose $T = 2$ and consider a user under treatment at the first period and control at the second ($W_{i1} = 1$, $W_{i2} = 0$). Ordering the user's four rows as $(M_{i1}, D_{i1}, M_{i2}, D_{i2})$, the user-level design block is
 
 $$
 \begin{align*}
-\boldsymbol{X}_{i} &= \begin{pmatrix}
-1 & 0 & 1 & 0 & 0 & 0 & 0 & 0 \\
-0 & 0 & 0 & 0 & 1 & 0 & 1 & 0 \\
+\textbf{X}_{i} &= \begin{pmatrix}
+0 & 0 & 1 & 0 & 0 & 0 & 0 & 0 \\
+0 & 0 & 0 & 0 & 0 & 0 & 1 & 0 \\
 0 & 1 & 0 & 0 & 0 & 0 & 0 & 0 \\
 0 & 0 & 0 & 0 & 0 & 1 & 0 & 0
 \end{pmatrix}.
@@ -202,23 +202,25 @@ The model is
 
 $$
 \begin{align*}
-\boldsymbol{Y} &= \boldsymbol{X} \boldsymbol{\beta} + \textbf{E}, \qquad M_{it} = \alpha^M_t + \tau^M_t W_{it} + \epsilon^M_{it}, \qquad D_{it} = \alpha^D_t + \tau^D_t W_{it} + \epsilon^D_{it}.
+\textbf{Y} &= \textbf{X} \boldsymbol{\beta} + \textbf{E}, \\
+M_{it} &= (1 - W_{it})\,\mu^{M,C}_t + W_{it}\,\mu^{M,T}_t + \epsilon^M_{it}, \\
+D_{it} &= (1 - W_{it})\,\mu^{D,C}_t + W_{it}\,\mu^{D,T}_t + \epsilon^D_{it}.
 \end{align*}
 $$
 
-We estimate $\boldsymbol{\beta}$ by least squares (see [Regression](#regression)). Because each user contributes $2T$ correlated observations, we estimate $\text{Var}(\hat{\boldsymbol{\beta}})$ with the Liang--Zeger sandwich estimator, with the user as the cluster (see [Liang–Zeger case](#liang-zeger-case)). Under balanced panel data the cross-product and the sandwich meat have the closed forms in [Efficient standard error estimation](#efficient-standard-error-estimation).
+We estimate $\boldsymbol{\beta}$ by least squares (see [Regression](#regression)). Because each user contributes $2T$ correlated observations, we estimate $\text{Var}(\hat{\boldsymbol{\beta}})$ with the Liang--Zeger sandwich estimator, with the user as the cluster (see [Liang–Zeger case](#liang-zeger-case)).
 
 To recover the numerator and denominator control means, treatment means, and absolute effects together, define the $6 \times 4T$ contrast matrix
 
 $$
 \begin{align*}
 \textbf{L} &= \frac{1}{T} \begin{pmatrix}
-\boldsymbol{1}_T^\top & \boldsymbol{0}_T^\top & \boldsymbol{0}_T^\top & \boldsymbol{0}_T^\top \\
-\boldsymbol{1}_T^\top & \boldsymbol{1}_T^\top & \boldsymbol{0}_T^\top & \boldsymbol{0}_T^\top \\
-\boldsymbol{0}_T^\top & \boldsymbol{1}_T^\top & \boldsymbol{0}_T^\top & \boldsymbol{0}_T^\top \\
-\boldsymbol{0}_T^\top & \boldsymbol{0}_T^\top & \boldsymbol{1}_T^\top & \boldsymbol{0}_T^\top \\
-\boldsymbol{0}_T^\top & \boldsymbol{0}_T^\top & \boldsymbol{1}_T^\top & \boldsymbol{1}_T^\top \\
-\boldsymbol{0}_T^\top & \boldsymbol{0}_T^\top & \boldsymbol{0}_T^\top & \boldsymbol{1}_T^\top
+\textbf{1}_T^\top & \textbf{0}_T^\top & \textbf{0}_T^\top & \textbf{0}_T^\top \\
+\textbf{0}_T^\top & \textbf{1}_T^\top & \textbf{0}_T^\top & \textbf{0}_T^\top \\
+-\textbf{1}_T^\top & \textbf{1}_T^\top & \textbf{0}_T^\top & \textbf{0}_T^\top \\
+\textbf{0}_T^\top & \textbf{0}_T^\top & \textbf{1}_T^\top & \textbf{0}_T^\top \\
+\textbf{0}_T^\top & \textbf{0}_T^\top & \textbf{0}_T^\top & \textbf{1}_T^\top \\
+\textbf{0}_T^\top & \textbf{0}_T^\top & -\textbf{1}_T^\top & \textbf{1}_T^\top
 \end{pmatrix},
 \end{align*}
 $$
@@ -259,7 +261,7 @@ and analogously for $\hat{\Delta}_{\text{rel}}$, matching the single-switch rati
 
 ### Revenue metric estimation in the cluster case
 
-In the cluster case the entire cluster shares a variation at each period, but for a revenue (mean) metric we model the data at the user level, as in the [user-level case](#user-level-case). Let $y_{ijt}$ be the revenue of the $j^{\text{th}}$ user in cluster $i$ at period $t$, and let $W_{it}$ be the assignment shared by all users in cluster $i$ at period $t$. Stacking all user--period observations gives the same model and coefficient vector $\boldsymbol{\beta} = \left( \alpha_1, \ldots, \alpha_T, \tau_1, \ldots, \tau_T \right)^\top$ as in the user-level case, now with a user index $j$ within each cluster, so that $y_{ijt} = \alpha_t + \tau_t W_{it} + \epsilon_{ijt}$.
+In the cluster case the entire cluster shares a variation at each period, but for a revenue (mean) metric we model the data at the user level, as in the [user-level case](#user-level-case). Let $y_{ijt}$ be the revenue of the $j^{\text{th}}$ user in cluster $i$ at period $t$, and let $W_{it}$ be the assignment shared by all users in cluster $i$ at period $t$. Stacking all user--period observations gives the same model and coefficient vector $\boldsymbol{\beta} = \left( \mu^C_1, \ldots, \mu^C_T, \mu^T_1, \ldots, \mu^T_T \right)^\top$ as in the user-level case, now with a user index $j$ within each cluster, so that $y_{ijt} = (1 - W_{it})\,\mu^C_t + W_{it}\,\mu^T_t + \epsilon_{ijt}$.
 
 Point estimation is the same as in the [user-level case](#user-level-case). For standard-error estimation we use the [cluster-robust sandwich](#cluster-robust-case-region-level), clustering at the region level because users within a region share an assignment.
 
@@ -269,7 +271,7 @@ For a ratio metric in the cluster case, for example revenue per purchase, point 
 
 ## Reported absolute effect
 
-The estimators above identify the per-period treatment effect $\Delta = \mu_T - \mu_C$. Before it is displayed, the **absolute** switchback effect is rescaled by a factor that reflects two features of the design: the half-time nature of a balanced switchback, and the trimming of each period's burn-in and burn-out windows. Writing $b_{\text{in}}$ and $b_{\text{out}}$ for the burn-in and burn-out proportions of a period and
+The estimators above identify the absolute effect $\Delta = \mu_T - \mu_C$. Before it is displayed, the **absolute** switchback effect is rescaled by a factor that reflects two features of the design: the half-time nature of a balanced switchback, and the trimming of each period's burn-in and burn-out windows. Writing $b_{\text{in}}$ and $b_{\text{out}}$ for the burn-in and burn-out proportions of a period and
 
 $$
 \begin{align*}
@@ -321,11 +323,11 @@ and the covariance of the reversed block transforms the same way, $\textbf{R}\,\
 
 ## Regression
 
-Here we describe how to estimate the regression coefficients and their covariance for the models used above. We put the models inside a regression framework because: 1) it permits us to use the delta method to estimate the lift; 2) it permits us to use the sandwich estimator to account for clustering. Using any of the models above, we stack the per-unit outcomes and design matrices into the response vector $\boldsymbol{Y}$ and the design matrix $\boldsymbol{X}$. The least squares estimator of $\boldsymbol{\beta}$ is
+Here we describe how to estimate the regression coefficients and their covariance for the models used above. We put the models inside a regression framework because: 1) it permits us to use the delta method to estimate the lift; 2) it permits us to use the sandwich estimator to account for clustering. Using any of the models above, we stack the per-unit outcomes and design matrices into the response vector $\textbf{Y}$ and the design matrix $\textbf{X}$. The least squares estimator of $\boldsymbol{\beta}$ is
 
 $$
 \begin{align*}
-\hat{\boldsymbol{\beta}} &= \left( \boldsymbol{X}^\top \boldsymbol{X} \right)^{-1} \boldsymbol{X}^\top \boldsymbol{Y}.
+\hat{\boldsymbol{\beta}} &= \left( \textbf{X}^\top \textbf{X} \right)^{-1} \textbf{X}^\top \textbf{Y}.
 \end{align*}
 $$
 
@@ -333,19 +335,19 @@ The coefficients are the same regardless of how we estimate their covariance. We
 
 $$
 \begin{align*}
-\text{Var}(\hat{\boldsymbol{\beta}}) &= \left( \boldsymbol{X}^\top \boldsymbol{X} \right)^{-1} \hat{\textbf{M}} \left( \boldsymbol{X}^\top \boldsymbol{X} \right)^{-1},
+\text{Var}(\hat{\boldsymbol{\beta}}) &= \left( \textbf{X}^\top \textbf{X} \right)^{-1} \hat{\textbf{M}} \left( \textbf{X}^\top \textbf{X} \right)^{-1},
 \end{align*}
 $$
 
-where the "meat" $\hat{\textbf{M}}$ depends on the assumed correlation structure of the errors. We consider three cases: the independent case, the Liang--Zeger case, and the region-level cluster-robust case. Throughout, let $\hat{\textbf{E}} = \boldsymbol{Y} - \boldsymbol{X}\hat{\boldsymbol{\beta}}$ denote the vector of estimated residuals, let $n$ denote the number of rows of $\boldsymbol{X}$, and let $p$ denote the number of columns.
+where the "meat" $\hat{\textbf{M}}$ depends on the assumed correlation structure of the errors. We consider three cases: the independent case, the Liang--Zeger case, and the region-level cluster-robust case. Throughout, let $\hat{\textbf{E}} = \textbf{Y} - \textbf{X}\hat{\boldsymbol{\beta}}$ denote the vector of estimated residuals, let $n$ denote the number of rows of $\textbf{X}$, and let $p$ denote the number of columns.
 
 ### Independent case
 
-When the errors are independent and identically distributed with variance $\sigma^2$, the meat is $\hat{\textbf{M}} = \hat{\sigma}^2 \boldsymbol{X}^\top \boldsymbol{X}$, and the sandwich collapses to the usual ordinary least squares covariance
+When the errors are independent and identically distributed with variance $\sigma^2$, the meat is $\hat{\textbf{M}} = \hat{\sigma}^2 \textbf{X}^\top \textbf{X}$, and the sandwich collapses to the usual ordinary least squares covariance
 
 $$
 \begin{align*}
-\text{Var}(\hat{\boldsymbol{\beta}}) &= \hat{\sigma}^2 \left( \boldsymbol{X}^\top \boldsymbol{X} \right)^{-1}, \qquad \hat{\sigma}^2 = \frac{\hat{\textbf{E}}^\top \hat{\textbf{E}}}{n - p}.
+\text{Var}(\hat{\boldsymbol{\beta}}) &= \hat{\sigma}^2 \left( \textbf{X}^\top \textbf{X} \right)^{-1}, \qquad \hat{\sigma}^2 = \frac{\hat{\textbf{E}}^\top \hat{\textbf{E}}}{n - p}.
 \end{align*}
 $$
 
@@ -353,12 +355,12 @@ This case is appropriate when there is no within-unit or within-cluster correlat
 
 ### Liang-Zeger case
 
-When observations are correlated within a unit (for example, repeated measures on the same user over time), we cluster at the unit level. Let $\boldsymbol{X}_{i}$ and $\hat{\textbf{E}}_{i}$ denote the rows of $\boldsymbol{X}$ and $\hat{\textbf{E}}$ for unit $i$, and let $\boldsymbol{\Sigma}$ be the within-unit covariance of the error terms. If $\boldsymbol{\Sigma}$ is known or modeled, the meat is
+When observations are correlated within a unit (for example, repeated measures on the same user over time), we cluster at the unit level. Let $\textbf{X}_{i}$ and $\hat{\textbf{E}}_{i}$ denote the rows of $\textbf{X}$ and $\hat{\textbf{E}}$ for unit $i$, and let $\boldsymbol{\Sigma}$ be the within-unit covariance of the error terms. If $\boldsymbol{\Sigma}$ is known or modeled, the meat is
 
 $$
 \begin{align*}
-\hat{\textbf{M}} &= \boldsymbol{X}^\top \left(\textbf{I}_{N} \otimes \boldsymbol{\Sigma} \right) \boldsymbol{X}
-= \sum_{i=1}^N \boldsymbol{X}_{i}^\top \boldsymbol{\Sigma} \boldsymbol{X}_{i}.
+\hat{\textbf{M}} &= \textbf{X}^\top \left(\textbf{I}_{N} \otimes \boldsymbol{\Sigma} \right) \textbf{X}
+= \sum_{i=1}^N \textbf{X}_{i}^\top \boldsymbol{\Sigma} \textbf{X}_{i}.
 \end{align*}
 $$
 
@@ -366,7 +368,7 @@ In practice we estimate $\boldsymbol{\Sigma}$ empirically from the residuals, gi
 
 $$
 \begin{align*}
-\hat{\textbf{M}} &= \sum_{i=1}^N \boldsymbol{X}_{i}^\top \hat{\textbf{E}}_{i} \hat{\textbf{E}}_{i}^\top \boldsymbol{X}_{i}.
+\hat{\textbf{M}} &= \sum_{i=1}^N \textbf{X}_{i}^\top \hat{\textbf{E}}_{i} \hat{\textbf{E}}_{i}^\top \textbf{X}_{i}.
 \end{align*}
 $$
 
@@ -374,80 +376,87 @@ Because $\boldsymbol{\Sigma}$ need not be diagonal, serial correlation within a 
 
 ### Cluster-robust case (region level)
 
-When observations are correlated within a cluster that is larger than the repeated-measures unit (for example, multiple users within a region, as in the clustered designs above), we cluster at the region level (Abadie et al., 2023). Index clusters by $c = 1, \ldots, C$ and let $\boldsymbol{X}_{c}$ and $\hat{\textbf{E}}_{c}$ stack the rows of all observations in cluster $c$. The cluster-robust meat aggregates the residuals within each cluster before forming the outer product,
+When observations are correlated within a cluster that is larger than the repeated-measures unit (for example, multiple users within a region, as in the clustered designs above), we cluster at the region level (Abadie et al., 2023). Index clusters by $c = 1, \ldots, C$ and let $\textbf{X}_{c}$ and $\hat{\textbf{E}}_{c}$ stack the rows of all observations in cluster $c$. The cluster-robust meat aggregates the residuals within each cluster before forming the outer product,
 
 $$
 \begin{align*}
-\hat{\textbf{M}} &= \sum_{c=1}^C \underbrace{\boldsymbol{X}_{c}^\top}_{p \times T N_c} \underbrace{\hat{\textbf{E}}_{c}}_{T N_c \times 1} \underbrace{\hat{\textbf{E}}_{c}^\top}_{1 \times T N_c} \underbrace{\boldsymbol{X}_{c}}_{T N_c \times p} \\
-&= \sum_{c=1}^C \left( \sum_{j \in c} \underbrace{\boldsymbol{X}_{cj}^\top}_{p \times T} \underbrace{\hat{\textbf{E}}_{cj}}_{T \times 1} \right) \left( \sum_{j \in c} \boldsymbol{X}_{cj}^\top \hat{\textbf{E}}_{cj} \right)^\top.
+\hat{\textbf{M}} &= \sum_{c=1}^C \underbrace{\textbf{X}_{c}^\top}_{p \times T N_c} \underbrace{\hat{\textbf{E}}_{c}}_{T N_c \times 1} \underbrace{\hat{\textbf{E}}_{c}^\top}_{1 \times T N_c} \underbrace{\textbf{X}_{c}}_{T N_c \times p} \\
+&= \sum_{c=1}^C \left( \sum_{j \in c} \underbrace{\textbf{X}_{cj}^\top}_{p \times T} \underbrace{\hat{\textbf{E}}_{cj}}_{T \times 1} \right) \left( \sum_{j \in c} \textbf{X}_{cj}^\top \hat{\textbf{E}}_{cj} \right)^\top.
 \end{align*}
 $$
 
-Concretely, if cluster $c$ contains $N_c$ users each observed over $T$ periods, then $\boldsymbol{X}_{c}$ has dimension $(T N_c) \times p$ and $\hat{\textbf{E}}_{c}$ has dimension $(T N_c) \times 1$, so the inner sum $\boldsymbol{X}_{c}^\top \hat{\textbf{E}}_{c} = \sum_{j \in c} \boldsymbol{X}_{cj}^\top \hat{\textbf{E}}_{cj}$ is a $p$-vector and its outer product contributes a rank-one $p \times p$ matrix. Equivalently, writing $\textbf{s}_{c} = \boldsymbol{X}_{c}^\top \hat{\textbf{E}}_{c}$ for this $p$-vector cluster score, the cluster contributes $\textbf{s}_{c} \textbf{s}_{c}^\top = \boldsymbol{X}_{c}^\top \left( \hat{\textbf{E}}_{c} \hat{\textbf{E}}_{c}^\top \right) \boldsymbol{X}_{c}$, where the $(T N_c) \times (T N_c)$ block $\hat{\textbf{E}}_{c} \hat{\textbf{E}}_{c}^\top$ retains every within-cluster cross-product and therefore captures correlation across both periods and users within the cluster. We therefore fit the regression on all $\sum_{c=1}^C T N_c$ rows and sum these $C$ per-cluster contributions directly; there is no need to first collapse the data to one observation per cluster.
+Concretely, if cluster $c$ contains $N_c$ users each observed over $T$ periods, then $\textbf{X}_{c}$ has dimension $(T N_c) \times p$ and $\hat{\textbf{E}}_{c}$ has dimension $(T N_c) \times 1$, so the inner sum $\textbf{X}_{c}^\top \hat{\textbf{E}}_{c} = \sum_{j \in c} \textbf{X}_{cj}^\top \hat{\textbf{E}}_{cj}$ is a $p$-vector and its outer product contributes a rank-one $p \times p$ matrix. Equivalently, writing $\textbf{s}_{c} = \textbf{X}_{c}^\top \hat{\textbf{E}}_{c}$ for this $p$-vector cluster score, the cluster contributes $\textbf{s}_{c} \textbf{s}_{c}^\top = \textbf{X}_{c}^\top \left( \hat{\textbf{E}}_{c} \hat{\textbf{E}}_{c}^\top \right) \textbf{X}_{c}$, where the $(T N_c) \times (T N_c)$ block $\hat{\textbf{E}}_{c} \hat{\textbf{E}}_{c}^\top$ retains every within-cluster cross-product and therefore captures correlation across both periods and users within the cluster. We therefore fit the regression on all $\sum_{c=1}^C T N_c$ rows and sum these $C$ per-cluster contributions directly; there is no need to first collapse the data to one observation per cluster.
 
 Because $\hat{\textbf{M}}$ is a sum of $C$ rank-one terms, $\operatorname{rank}(\hat{\textbf{M}}) \le C$, so the effective number of independent units is the number of clusters rather than the number of rows. This is the same cluster-robust sandwich as the Liang--Zeger meat, applied with the region rather than the user as the cluster; aggregating the residuals to the region level additionally captures correlation between different users within a region. Substituting any of these meats into the sandwich form yields the corresponding covariance of $\hat{\boldsymbol{\beta}}$.
 
-### Efficient standard error estimation
+### Switchback meat
 
-For a revenue (mean) metric, under balanced panel data—every user observed at all $T$ periods—the cross-product has the block form
-
-$$
-\begin{align*}
-\boldsymbol{X}^\top \boldsymbol{X} &= \begin{pmatrix} N\,\boldsymbol{I}_T & \boldsymbol{D} \\ \boldsymbol{D} & \boldsymbol{D} \end{pmatrix}, \qquad \boldsymbol{D} = \operatorname{diag}\!\left( n^T_1, \ldots, n^T_T \right),
-\end{align*}
-$$
-
-where $n^T_s = \sum_{i=1}^N W_{is}$ is the number of users under treatment at period $s$: the top-left block counts all $N$ users at each period, while the interaction blocks count only the treated users since $W_{it} \in \{0, 1\}$, and when half the users are treated at each period $\boldsymbol{D} = \tfrac{N}{2}\boldsymbol{I}_T$.
-
-The meat of the sandwich covariance admits a matching closed form. Writing the cluster-robust meat as $\boldsymbol{M} = \sum_c \boldsymbol{g}_c \boldsymbol{g}_c^\top$ with per-cluster score $\boldsymbol{g}_c = \boldsymbol{X}_c^\top \boldsymbol{e}_c$, and noting that each row $\boldsymbol{x}_{it}$ loads only on period $t$, the score collapses to per-period residual sums. For cluster $c$ define, at each period $s$,
+Each row in the [user-level case](#user-level-case) contains a single $1$, in the column of the arm assigned at that period. The user score $\textbf{s}_{i} = \textbf{X}_{i}^\top \hat{\textbf{E}}_{i}$ therefore has one nonzero entry at period $t$, equal to that period's residual:
 
 $$
 \begin{align*}
-E_{c,s} = \sum_{i \in c} e_{is}, \qquad Q_{c,s} = \sum_{i \in c} W_{is}\, e_{is},
+\textbf{s}_{i}[t] &= (1 - W_{it})\, \hat e_{it}, \\
+\textbf{s}_{i}[T+t] &= W_{it}\, \hat e_{it}.
 \end{align*}
 $$
 
-the sum of residuals and of treated-unit residuals in cluster $c$ at period $s$, and collect these into $\boldsymbol{E}_c, \boldsymbol{Q}_c \in \mathbb{R}^T$. Then $\boldsymbol{g}_c = \left( \boldsymbol{E}_c^\top, \boldsymbol{Q}_c^\top \right)^\top$ and
+The first entry is the residual when the user is on control and zero when on treatment. The second entry is the residual when the user is on treatment and zero when on control.
+When the region is the cluster, sum the user scores inside the region before the outer product. With $\textbf{s}_{c} = \sum_{i \in c} \textbf{s}_{i}$,
 
 $$
 \begin{align*}
-\boldsymbol{M} = \sum_c \boldsymbol{g}_c \boldsymbol{g}_c^\top = \begin{pmatrix} \sum_c \boldsymbol{E}_c \boldsymbol{E}_c^\top & \sum_c \boldsymbol{E}_c \boldsymbol{Q}_c^\top \\ \sum_c \boldsymbol{Q}_c \boldsymbol{E}_c^\top & \sum_c \boldsymbol{Q}_c \boldsymbol{Q}_c^\top \end{pmatrix},
+\textbf{s}_{c}[t] &= \sum_{i \in c} (1 - W_{it})\, \hat e_{it}, \\
+\textbf{s}_{c}[T+t] &= \sum_{i \in c} W_{it}\, \hat e_{it}.
 \end{align*}
 $$
 
-a $2T \times 2T$ matrix whose three distinct blocks have $(s,u)$ entries $\sum_c E_{c,s} E_{c,u}$, $\sum_c E_{c,s} Q_{c,u}$, and $\sum_c Q_{c,s} Q_{c,u}$. With the user as the cluster (Liang--Zeger) each cluster is a single user, so $E_{c,s} = e_{is}$ and $Q_{c,s} = W_{is} e_{is}$; with the region as the cluster the sums run over the users in region $c$. The sandwich covariance is $\boldsymbol{M}$ pre- and post-multiplied by the closed-form inverse of the cross-product above. This closed form assumes every cluster is observed at every period. When some (cluster, period) cells are missing, the same meat is the [AA, AB, BA, and BB decomposition](#incomplete-panels). Under independent errors (each row its own cluster) the cross-period blocks vanish and $\boldsymbol{M}$ reduces to $T$ diagonal $2 \times 2$ blocks with entries $\sum_i e_{is}^2$ and $\sum_i W_{is} e_{is}^2$.
-
-For a ratio metric, because the numerator rows load only on the first $2T$ columns and the denominator rows only on the last $2T$, under balanced panel data $\boldsymbol{X}^\top \boldsymbol{X}$ is block diagonal,
+The meat is the sum of the outer products of these scores. For a user-randomized experiment the sum is over users, and when the region is the cluster the sum is over regions:
 
 $$
 \begin{align*}
-\boldsymbol{X}^\top \boldsymbol{X} &= \begin{pmatrix} \boldsymbol{A} & \boldsymbol{0} \\ \boldsymbol{0} & \boldsymbol{A} \end{pmatrix}, \qquad \boldsymbol{A} = \begin{pmatrix} N\,\boldsymbol{I}_T & \boldsymbol{D} \\ \boldsymbol{D} & \boldsymbol{D} \end{pmatrix}, \quad \boldsymbol{D} = \operatorname{diag}\!\left( n^T_1, \ldots, n^T_T \right),
+\hat{\textbf{M}} &=
+\begin{cases}
+\sum_{i=1}^{N} \textbf{s}_{i} \textbf{s}_{i}^\top, & \text{user-randomized}, \\
+\sum_{c=1}^{C} \textbf{s}_{c} \textbf{s}_{c}^\top, & \text{cluster-randomized}.
+\end{cases}
 \end{align*}
 $$
 
-where both diagonal blocks equal the same $\boldsymbol{A}$ as in the mean case because every user contributes a numerator and a denominator at each period under the same assignment $W_{it}$.
+For a ratio metric the numerator and the denominator each contribute their own residual sums. The diagonal blocks of the meat repeat the mean-metric pattern, and the off-diagonal block is the outer product of the numerator sums with the denominator sums.
 
-The meat of the sandwich covariance again has a closed form. Let $e^M_{it}$ and $e^D_{it}$ denote the numerator and denominator residuals, and for cluster $c$ define, at each period $s$,
+### Covariance in SQL
+
+For our inferential purposes, we do not need to calculate the full $2T \times 2T$ meat matrix $\textbf{M}$, which can be costly for large $T$. Instead for each region (user) we need only the sum of their scores for the periods they were under control, and the same for treatment.  
+The covariance of $(\mu_C, \mu_T, \Delta)$ is $\textbf{L}\,\text{Var}(\hat{\boldsymbol{\beta}})\,\textbf{L}^\top$. $(\textbf{X}^\top\textbf{X})^{-1}$ divides the score coordinate for arm $a$ at period $t$ by $N^a_t$, and the rows of $\textbf{L}$ sum the control columns, sum the treatment columns, and subtract those two sums, each with a factor $1/T$. Collecting those steps into arm scores gives the $2$-vector $\textbf{u}_c = (s_c^C, s_c^T)^\top$,
 
 $$
 \begin{align*}
-E^M_{c,s} = \sum_{i \in c} e^M_{is}, \quad Q^M_{c,s} = \sum_{i \in c} W_{is}\, e^M_{is}, \quad E^D_{c,s} = \sum_{i \in c} e^D_{is}, \quad Q^D_{c,s} = \sum_{i \in c} W_{is}\, e^D_{is},
+s_c^C &= \sum_{t=1}^{T} \frac{\textbf{s}_c[t]}{N^C_t}, \qquad s_c^T = \sum_{t=1}^{T} \frac{\textbf{s}_c[T+t]}{N^T_t}.
 \end{align*}
 $$
 
-collected into $\boldsymbol{E}^M_c, \boldsymbol{Q}^M_c, \boldsymbol{E}^D_c, \boldsymbol{Q}^D_c \in \mathbb{R}^T$. Stacking the numerator part $\boldsymbol{g}^M_c = \left( \boldsymbol{E}^{M\top}_c, \boldsymbol{Q}^{M\top}_c \right)^\top$ above the denominator part $\boldsymbol{g}^D_c = \left( \boldsymbol{E}^{D\top}_c, \boldsymbol{Q}^{D\top}_c \right)^\top$, the per-cluster score is $\boldsymbol{g}_c = \left( \boldsymbol{g}^{M\top}_c, \boldsymbol{g}^{D\top}_c \right)^\top$ and
+On these scores the rows of $\textbf{L}$ are
 
 $$
 \begin{align*}
-\boldsymbol{M} = \sum_c \boldsymbol{g}_c \boldsymbol{g}_c^\top = \begin{pmatrix} \sum_c \boldsymbol{g}^M_c \boldsymbol{g}^{M\top}_c & \sum_c \boldsymbol{g}^M_c \boldsymbol{g}^{D\top}_c \\ \sum_c \boldsymbol{g}^D_c \boldsymbol{g}^{M\top}_c & \sum_c \boldsymbol{g}^D_c \boldsymbol{g}^{D\top}_c \end{pmatrix},
+\frac{1}{T} \begin{pmatrix} s_c^C \\ s_c^T \\ s_c^\Delta \end{pmatrix} = \frac{1}{T} \begin{pmatrix} 1 & 0 \\ 0 & 1 \\ -1 & 1 \end{pmatrix} \textbf{u}_c, \qquad s_c^\Delta = s_c^T - s_c^C.
 \end{align*}
 $$
 
-a $4T \times 4T$ matrix whose diagonal blocks have the same $(\boldsymbol{E}, \boldsymbol{Q})$ structure as in the mean case. Unlike $\boldsymbol{X}^\top \boldsymbol{X}$, which is block diagonal because the numerator and denominator rows load on disjoint columns, the meat is _not_ block diagonal: the off-diagonal blocks $\sum_c \boldsymbol{g}^M_c \boldsymbol{g}^{D\top}_c$ are generally nonzero because a cluster's numerator and denominator residuals are correlated. This cross-covariance is exactly what the delta-method functions $g_{\text{abs}}$ and $g_{\text{rel}}$ in the [ratio metric, user-level case](#ratio-metric-user-level-case) propagate into the ratio-metric standard error.
+The third coordinate is the third row of $\textbf{L}$. The covariance is the sum of the outer products of these $3$-vectors, with the $1/T$ from $\textbf{L}$ on both sides:
+
+$$
+\begin{align*}
+\text{Var}\begin{pmatrix} \hat{\mu}_C \\ \hat{\mu}_T \\ \hat{\Delta} \end{pmatrix} &= T^{-2} \sum_c \begin{pmatrix} s_c^C \\ s_c^T \\ s_c^\Delta \end{pmatrix} \begin{pmatrix} s_c^C \\ s_c^T \\ s_c^\Delta \end{pmatrix}^\top \\
+&= T^{-2} \begin{pmatrix} 1 & 0 \\ 0 & 1 \\ -1 & 1 \end{pmatrix} \left( \sum_c \textbf{u}_c \textbf{u}_c^\top \right) \begin{pmatrix} 1 & 0 \\ 0 & 1 \\ -1 & 1 \end{pmatrix}^\top.
+\end{align*}
+$$
 
 ### Incomplete panels
 
-The meats above are sums of products of residuals. On a complete panel every clustering unit is observed at every period, so those residuals are the ordinary least-squares residuals. When a unit is scheduled for a period but has no observed row, we impute an outcome of $0$ and keep the unit in the denominator. The denominator is the schedule size, not the number of rows observed in that period.
+This section describes how to calculate the meat when not all (unit, period) observations are present.
+
+The residual sums above are built from the per-period residuals. On a complete panel every clustering unit is observed at every period, so those residuals are the ordinary least-squares residuals. However, there can be switchbacks where not all (unit, period) observations are present. For example, a user may be exposed to control and purchase on the first day, and then not return to the experiment. When a unit is scheduled for a period but has no observed row, we impute an outcome of $0$ and keep the unit in the denominator. The denominator is the schedule size, not the number of rows observed in that period.
 
 A unit's schedule is which arm it takes first. Schedule $0$ is under control on even offsets from the first scored period and under treatment on odd offsets; schedule $1$ is the reverse. Let $N^0$ and $N^1$ be the number of units on each schedule. The eligible arm counts at period $t$ are the projection of those two sizes,
 
@@ -461,50 +470,48 @@ $$
 
 and the fitted arm mean divides the observed arm sum by this fixed count, $\bar y^a_t = s^a_t / N^a_t$, where $s^a_t$ sums the observed outcomes in arm $a$ at period $t$. An absent unit contributes $0$ to $s^a_t$ and remains inside $N^a_t$.
 
-Let $r_{it}$ be the response indicator, equal to $1$ when unit $i$ is observed at period $t$, and write $a(i,t)$ for the arm its schedule assigns at $t$. The completed residual splits into an observed part and an imputed part with disjoint support, $\hat e_{it} = A_{it} + B_{it}$, where
+Let $\sigma_i \in \{0, 1\}$ be the schedule of unit $i$, write $a(\sigma, t)$ for the arm schedule $\sigma$ takes at period $t$, and write $\bar{y}_{\sigma, t}$ for that arm's fitted mean. Let $r_{it}$ be the response indicator, equal to $1$ when unit $i$ is observed at period $t$. The completed residual splits into an observed part and an imputed part with disjoint support, $\hat e_{it} = A_{it} + B_{it}$, where
 
 $$
 \begin{align*}
-A_{it} &= \begin{cases} y_{it} - \bar y^{a(i,t)}_t, & r_{it} = 1, \\ 0, & r_{it} = 0, \end{cases}
-\qquad
-B_{it} &= \begin{cases} 0, & r_{it} = 1, \\ -\,\bar y^{a(i,t)}_t, & r_{it} = 0. \end{cases}
+A_{it} &= r_{it}\left(y_{it} - \bar{y}_{\sigma_i, t}\right), \\
+B_{it} &= -\left(1 - r_{it}\right)\bar{y}_{\sigma_i, t}.
 \end{align*}
 $$
 
-$\boldsymbol{A}$ holds the ordinary residual on observed cells. $\boldsymbol{B}$ holds the imputed-zero residual $-\bar y^a_t$ on scheduled-but-absent cells.
+$A_{it}$ is the ordinary residual on an observed cell and zero when the unit is absent. $B_{it}$ is the imputed-zero residual $-\bar{y}_{\sigma_i, t}$ on a scheduled-but-absent cell and zero when the unit is present. Every unit on a schedule shares that imputed value.
 
-Because each design row loads on a single period, the $(s, u)$ entry of the meat is a sum over units of a product of two residuals. Within one schedule every unit is on the same arm at a given period, so the imputed residual at that period is a single constant, and the two schedules are expanded separately and then added. For schedule $\sigma \in \{0, 1\}$, with the sums below running over the units on that schedule, expanding $\hat e = A + B$ gives
+On a period the schedule assigns to arm $a$, the completed residual is
 
 $$
 \begin{align*}
-\hat M_{s,u}
-&= \sum_{\sigma \in \{0,1\}} \left( \text{AA}^{(\sigma)}_{s,u} + \text{AB}^{(\sigma)}_{s,u} + \text{BA}^{(\sigma)}_{s,u} + \text{BB}^{(\sigma)}_{s,u} \right).
+A_{it} + B_{it}
+&= r_{it}\left(y_{it} - \bar{y}_{\sigma_i, t}\right) - \left(1 - r_{it}\right)\bar{y}_{\sigma_i, t} \\
+&= r_{it}\left(y_{it} - \bar{y}_{\sigma_i, t}\right) - \bar{y}_{\sigma_i, t} + r_{it}\,\bar{y}_{\sigma_i, t}.
 \end{align*}
 $$
 
-Each block depends only on observed rows and a few period-level constants. Dropping the schedule superscript,
+This decomposition facilitates constructing the meat in SQL while obviating imputation of outcomes equal to 0.
+The score coordinates use this residual. The control coordinate carries it when the unit is on control, and the treatment coordinate carries it when the unit is on treatment:
 
 $$
 \begin{align*}
-\text{AA}_{s,u} &= \sum_{i:\, r_{is} = r_{iu} = 1} \hat e_{is}\, \hat e_{iu}, \\
-\text{AB}_{s,u} &= \left(-\bar y_u\right) \left( E_s - \sum_{i:\, r_{is} = r_{iu} = 1} \hat e_{is} \right), \\
-\text{BB}_{s,u} &= \bar y_s\, \bar y_u \left( N_\sigma - \text{pres}_s - \text{pres}_u + P_{s,u} \right),
+\textbf{s}_{i}[t] &= (1 - W_{it})\left( r_{it}\left(y_{it} - \bar{y}_{\sigma_i, t}\right) - \bar{y}_{\sigma_i, t} + r_{it}\,\bar{y}_{\sigma_i, t} \right), \\
+\textbf{s}_{i}[T+t] &= W_{it}\left( r_{it}\left(y_{it} - \bar{y}_{\sigma_i, t}\right) - \bar{y}_{\sigma_i, t} + r_{it}\,\bar{y}_{\sigma_i, t} \right).
 \end{align*}
 $$
 
-where $E_s = \sum_i \hat e_{is}$ is the residual total at period $s$, $\text{pres}_s = \sum_i r_{is}$ is the number of units present at $s$, $P_{s,u} = \sum_i r_{is} r_{iu}$ is the number present at both $s$ and $u$, $N_\sigma$ is the number of units on the schedule, and $\bar y_s$ is the fitted mean on the arm that schedule takes at period $s$. The BA block is the AB block with $s$ and $u$ exchanged. The AB identity is the step that avoids materializing absent rows: the observed-by-absent product equals the period total $E_s$ minus the sum of residuals over units present at both periods.
+### Incomplete panels in covariance calculation
 
-On a complete panel every $r_{it} = 1$, so $\boldsymbol{B} = \boldsymbol{0}$. Then $P_{s,u} = \text{pres}_s = \text{pres}_u = N_\sigma$, the BB count is $N_\sigma - N_\sigma - N_\sigma + N_\sigma = 0$, and the co-present marginal equals $E_s$, so AB and BA are $0$ as well. The meat reduces to $\sum_i A_{is} A_{iu}$, which is the Liang--Zeger meat of the complete panel.
-
-The covariance of the averaged means is computed in the arm-mean parameterization $\gamma^C_t = \alpha_t$, $\gamma^T_t = \alpha_t + \tau_t$. Each row then loads on a single arm, and $(\boldsymbol{X}^\top\boldsymbol{X})^{-1}$ multiplies the residual at period $t$ by $1/N^a_t$. Summing over the periods unit $i$ spends on arm $a \in \{C, T\}$ gives the arm score
+Now we describe how to calculate the sum of $\textbf{u}_c \textbf{u}_c^\top$ using the incomplete panel decomposition. In [Covariance in SQL](#covariance-in-sql) that sum is built from the arm scores
 
 $$
 \begin{align*}
-s_i^a = \sum_{t:\, a(i,t) = a} \frac{\hat e_{it}}{N^a_t}.
+s_c^C &= \sum_{t=1}^{T} \frac{\textbf{s}_c[t]}{N^C_t}, \qquad s_c^T = \sum_{t=1}^{T} \frac{\textbf{s}_c[T+t]}{N^T_t},
 \end{align*}
 $$
 
-Substituting $\hat e_{it} = A_{it} + B_{it}$ and collecting the fitted-mean terms gives
+and the coordinates $\textbf{s}_i[t]$ and $\textbf{s}_i[T+t]$ are the three-term residual above. Dividing by $N^a_t$ and summing over the periods unit $i$ spends on arm $a$ collects the three terms into
 
 $$
 \begin{align*}
@@ -516,17 +523,38 @@ where
 
 $$
 \begin{align*}
-\mathrm{obs}_i^a &= \sum_{t:\, a(i,t) = a,\, r_{it} = 1} \frac{y_{it} - \bar y^a_t}{N^a_t}, \\
-C_{\mathrm{schedule},i}^a &= \sum_{t:\, a(i,t) = a} \frac{\bar y^a_t}{N^a_t}, \\
-P_{\mathrm{present},i}^a &= \sum_{t:\, a(i,t) = a,\, r_{it} = 1} \frac{\bar y^a_t}{N^a_t}.
+\mathrm{obs}_i^a &= \sum_{t:\, a(\sigma_i, t) = a,\, r_{it} = 1} \frac{y_{it} - \bar{y}_{\sigma_i, t}}{N^a_t}, \\
+C_{\mathrm{schedule},i}^a &= \sum_{t:\, a(\sigma_i, t) = a} \frac{\bar{y}_{\sigma_i, t}}{N^a_t}, \\
+P_{\mathrm{present},i}^a &= \sum_{t:\, a(\sigma_i, t) = a,\, r_{it} = 1} \frac{\bar{y}_{\sigma_i, t}}{N^a_t}.
 \end{align*}
 $$
 
-$\mathrm{obs}_i^a$ sums $(y - \bar y) / N$ over observed rows. $C_{\mathrm{schedule},i}^a$ sums $\bar y^a_t / N^a_t$ over every period the schedule assigns to the arm, and $P_{\mathrm{present},i}^a$ adds that term back once per period the unit was observed on the arm, so an absent period keeps $-\bar y^a_t / N^a_t$. On a period the unit is present the two corrections cancel, and the period contributes $(y_{it} - \bar y^a_t) / N^a_t$. Those two cases are $A_{it} / N^a_t$ and $B_{it} / N^a_t$. The schedule correction depends only on the schedule, so every unit on a schedule shares it. On a complete panel $P_{\mathrm{present},i}^a = C_{\mathrm{schedule},i}^a$ and the arm score reduces to $\mathrm{obs}_i^a$.
+$\mathrm{obs}_i^a$ sums $(y - \bar y) / N$ over observed rows. $C_{\mathrm{schedule},i}^a$ sums $\bar{y}_{\sigma_i, t} / N^a_t$ over every period the schedule assigns to the arm. $P_{\mathrm{present},i}^a$ adds that term back on the periods the unit was observed, so an absent period keeps $-\bar{y}_{\sigma_i, t} / N^a_t$. The schedule correction depends only on the schedule. On a complete panel $P_{\mathrm{present},i}^a = C_{\mathrm{schedule},i}^a$ and the arm score reduces to $\mathrm{obs}_i^a$.
 
-The effect score is the arm difference $s_i^\Delta = s_i^T - s_i^C$. The covariance of $(\mu_C, \mu_T, \Delta)$ is $T^{-2}$ times the sum over units of the outer products of $(s_i^C, s_i^T, s_i^\Delta)$. The factor $T^{-2}$ is the $1/T$ already present in $\textbf{L}$, applied on both sides. These scores are the unit's contribution to the sandwich. The point estimates $\mu_C$, $\mu_T$, and $\Delta$ remain $\textbf{L}\hat{\boldsymbol{\beta}}$, the average of the per-period arm means. With the region as the cluster, add the arm scores across users in the region before the outer product, as with $\boldsymbol{g}_c$.
+With the region as the cluster, add the users' arm scores before the outer product. The schedule constant does not depend on the user, so
 
-For a ratio metric the same split is applied separately to the numerator and to the denominator. A unit is present or absent as a whole at $(i, t)$, so the response indicators, the co-presence counts $P_{s,u}$, and the co-absence counts are shared by the two channels. Only the residuals and the fitted means differ, and the cross block between numerator and denominator uses the same four terms with one factor taken from each channel. Each channel has its own arm scores $\mathrm{obs} - C_{\mathrm{schedule}} + P_{\mathrm{present}}$, and the effect score on a channel is that channel's treatment score minus its control score.
+$$
+\begin{align*}
+s_c^a = \sum_{j \in c} \mathrm{obs}_j^a - N_c\, C_{\mathrm{schedule}}^a + \sum_{j \in c} P_{\mathrm{present},j}^a,
+\end{align*}
+$$
+
+where $N_c$ is the number of users in region $c$ seen on a scored period. Then $\textbf{u}_c = (s_c^C, s_c^T)^\top$, and $\sum_c \textbf{u}_c \textbf{u}_c^\top$ is the sum of the outer products of these pairs. The $3 \times 2$ matrix in [Covariance in SQL](#covariance-in-sql) multiplies that sum on the left and on the right, and $T^{-2}$ returns $\textbf{L}\,\text{Var}(\hat{\boldsymbol{\beta}})\,\textbf{L}^\top$. For a ratio metric each channel has its own arm scores on the same periods, since a unit is present or absent for both channels at once.
+
+`__sbUnitScore` sums $(y - \bar y) / N$ over the observed rows, which is $\sum_j \mathrm{obs}_j^a$. `__sbPresentFold` sums $\bar y / N$ over the periods the cluster was observed, which is $\sum_j P_{\mathrm{present},j}^a$. `__sbSchedConst` holds the shared per-user constant $C_{\mathrm{schedule}}^a$, and `__sbClusterUnits` counts $N_c$. `__sbClusterScore` subtracts $N_c C_{\mathrm{schedule}}^a$ and writes `effect_score` $= s_c^T - s_c^C$, the third row of $\textbf{L}$.
+
+`__sbMeat` sums the distinct entries of the outer product of $(s_c^C, s_c^T, s_c^\Delta)$ over regions. The six stored sums are
+
+$$
+\begin{align*}
+&\sum_c (s_c^C)^2, \quad \sum_c (s_c^T)^2, \quad \sum_c (s_c^\Delta)^2, \\
+&\sum_c s_c^C s_c^T, \quad \sum_c s_c^C s_c^\Delta, \quad \sum_c s_c^T s_c^\Delta,
+\end{align*}
+$$
+
+written to `vaa`, `vdd`, `vbb`, `vad`, `vab`, and `vdb`. The final select divides each by $T^2$.
+
+For a ratio metric the same third row of $\textbf{L}$ is applied to each channel. $\textbf{L}$ has six rows, $(\mu_{M,C}, \mu_{M,T}, \Delta_M, \mu_{D,C}, \mu_{D,T}, \Delta_D)$. The query keeps the control row and the effect row of each channel, $(s^{M,C}, s^{M,\Delta}, s^{D,C}, s^{D,\Delta})$, with $s^{M,\Delta} = s^{M,T} - s^{M,C}$ and likewise for the denominator. `__sbMeat` writes those differences into the sums and stores the ten distinct entries of that $4 \times 4$. The block between numerator and denominator is the cross-covariance the delta method needs. A user-level query uses the user as the cluster, so $N_c = 1$ and the schedule constant is subtracted once.
 
 ## FAQ
 

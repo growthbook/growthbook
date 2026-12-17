@@ -137,8 +137,7 @@ export function getSwitchbackStatisticsFactMetricCTE(
   // obs - C_schedule + P_present: obs sums (y - ybar) / N over observed rows,
   // C sums ybar / N over every period that schedule assigns this arm, and P
   // adds ybar / N back once per period the cluster was observed on that arm.
-  // Absent periods keep -ybar / N. Outer products of these scores are the
-  // AA+AB+BA+BB meat collapsed onto the arm.
+  // Absent periods keep -ybar / N.
   type ScoreChannel = {
     metricAlias: string;
     suffix: string;
@@ -392,7 +391,8 @@ export function getSwitchbackStatisticsFactMetricCTE(
         ${dimensionCols.map((d) => `, c.${d.alias}`).join("")}
     )
     , __sbUnitSchedule AS (
-      SELECT
+      -- maps a unit to schedule values of 0 or 1, depending on the arm at the unit's first scored period.
+    SELECT
         r.${scoreKey} AS ${scoreKey}
         ${dimSelect("r")}
         , ${dialect.ifElse(
@@ -605,7 +605,7 @@ export function getSwitchbackStatisticsFactMetricCTE(
       ${dimGroupBy()}
     )
     , __sbSchedConst AS (
-      -- C_schedule: sum of ybar / N over the periods that schedule assigns to
+      -- C_schedule: sum over periods of ybar / N that schedule assigns to
       -- this arm. One row per dimension; with no dimension, one ungrouped row.
       SELECT
         ${schedConstSelect}
