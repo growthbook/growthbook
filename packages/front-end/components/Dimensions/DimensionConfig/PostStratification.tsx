@@ -53,6 +53,7 @@ import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Checkbox from "@/ui/Checkbox";
 import ConfirmDialog from "@/ui/ConfirmDialog";
+import Frame from "@/ui/Frame";
 import Heading from "@/ui/Heading";
 import HelperText from "@/ui/HelperText";
 import LabelWithHelp from "@/ui/LabelWithHelp";
@@ -329,46 +330,46 @@ function PostStratificationContent({
         </Callout>
       ) : null}
 
-      <Flex
-        align={{ initial: "start", sm: "center" }}
-        direction={{ initial: "column", sm: "row" }}
-        justify="between"
-        gap="3"
-      >
-        <Flex direction="column" gap="1">
-          <Text weight="semibold">Cell limit</Text>
-          <Text color="text-low">
-            Experiments post-stratify by up to{" "}
-            {MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()} cells: the
-            variations times each dimension&apos;s values, plus one for other
-            values. Dimensions are added in the order below until the limit is
-            reached.
-          </Text>
+      <Frame px="4" py="3" mb="0">
+        <Flex
+          align={{ initial: "start", sm: "center" }}
+          direction={{ initial: "column", sm: "row" }}
+          justify="between"
+          gap="4"
+        >
+          <Flex direction="column" gap="1">
+            <Text weight="semibold">Cell limit</Text>
+            <Text color="text-low">
+              Experiments post-stratify by up to{" "}
+              {MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()} cells: the
+              variations times each dimension&apos;s values, plus one for other
+              values. Dimensions are added in the order below until the limit is
+              reached.
+            </Text>
+          </Flex>
+          <Flex align="center" gap="2" flexShrink="0">
+            <Text color="text-low">Preview for</Text>
+            <Box width="72px">
+              <TextField
+                aria-label="Number of variations to preview"
+                type="number"
+                min={2}
+                max={MAX_PREVIEW_VARIATIONS}
+                value={nVariations}
+                onChange={(e) => {
+                  const n = parseInt(e.target.value);
+                  if (!Number.isNaN(n)) {
+                    setNVariations(
+                      Math.min(MAX_PREVIEW_VARIATIONS, Math.max(2, n)),
+                    );
+                  }
+                }}
+              />
+            </Box>
+            <Text color="text-low">variations</Text>
+          </Flex>
         </Flex>
-        <Flex align="center" gap="2" flexShrink="0">
-          <Text as="label" htmlFor="post-stratification-variations">
-            Preview for
-          </Text>
-          <Box width="72px">
-            <TextField
-              id="post-stratification-variations"
-              type="number"
-              min={2}
-              max={MAX_PREVIEW_VARIATIONS}
-              value={nVariations}
-              onChange={(e) => {
-                const n = parseInt(e.target.value);
-                if (!Number.isNaN(n)) {
-                  setNVariations(
-                    Math.min(MAX_PREVIEW_VARIATIONS, Math.max(2, n)),
-                  );
-                }
-              }}
-            />
-          </Box>
-          <Text>variations</Text>
-        </Flex>
-      </Flex>
+      </Frame>
 
       {queries.length === 0 ? (
         <Text color="text-low">
@@ -522,17 +523,22 @@ function QuerySection({
               <TableColumnHeader>Dimension</TableColumnHeader>
               <TableColumnHeader justify="end">Values</TableColumnHeader>
               <TableColumnHeader justify="end">
-                <LabelWithHelp
-                  label="Calculation"
-                  help="A running total: the total from the row above × this dimension's values, plus one for other values. The first row starts from the number of variations, so moving a row changes it and every row below."
-                />
+                {/* LabelWithHelp is a flex box, which ignores the cell's text-align */}
+                <Flex justify="end">
+                  <LabelWithHelp
+                    label="Calculation"
+                    help="A running total: the total from the row above × this dimension's values, plus one for other values. The first row starts from the number of variations, so moving a row changes it and every row below."
+                  />
+                </Flex>
               </TableColumnHeader>
               <TableColumnHeader justify="end">Total cells</TableColumnHeader>
               <TableColumnHeader justify="center" style={{ width: 70 }}>
-                <LabelWithHelp
-                  label="Use"
-                  help="Also pre-computes this dimension, since post-stratification needs it."
-                />
+                <Flex justify="center">
+                  <LabelWithHelp
+                    label="Use"
+                    help="Also pre-computes this dimension, since post-stratification needs it."
+                  />
+                </Flex>
               </TableColumnHeader>
             </TableRow>
           </TableHeader>
