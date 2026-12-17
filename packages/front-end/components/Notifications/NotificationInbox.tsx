@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import clsx from "clsx";
 import { useRouter } from "next/router";
-import { Box, Flex, IconButton } from "@radix-ui/themes";
+import { Box, Flex, IconButton, VisuallyHidden } from "@radix-ui/themes";
 import {
   PiArrowSquareOut,
   PiCheck,
@@ -11,6 +11,9 @@ import {
 import { datetime } from "shared/dates";
 import type { NotificationRecipient, RevisionStatus } from "shared/validators";
 import { notificationEntityTypes } from "shared/validators";
+import { PHONE_QUERY } from "@/components/Layout/constants";
+import useMediaQuery from "@/hooks/useMediaQuery";
+import { SortButton } from "@/services/search";
 import { useUser } from "@/services/UserContext";
 import useDebouncedValue from "@/hooks/useDebouncedValue";
 import LoadingSpinner from "@/components/LoadingSpinner";
@@ -137,6 +140,7 @@ function InboxRow({
   action: { label: string; icon: ReactNode; run: () => Promise<void> } | null;
 }) {
   const [busy, setBusy] = useState(false);
+  const age = compactAge(date);
   return (
     <li className={clsx(styles.row, past && styles.past)}>
       {icon}
@@ -162,7 +166,7 @@ function InboxRow({
             {about.filter(Boolean).join(" · ")}
             {why && <span className={styles.why}> · {why}</span>}
           </span>
-          {badge}
+          {badge && <span className={styles.badge}>{badge}</span>}
           {href && (
             <span className={styles.opens} aria-hidden>
               {opens}
@@ -171,7 +175,9 @@ function InboxRow({
           )}
         </div>
         <Tooltip content={datetime(date)}>
-          <span className={styles.when}>{compactAge(date)}</span>
+          <span className={styles.when}>
+            {age === "now" ? age : `${age} ago`}
+          </span>
         </Tooltip>
       </div>
       <span className={styles.action}>
@@ -201,7 +207,45 @@ function InboxRow({
   );
 }
 
+// A phone has no columns: each age follows its row's details, and the sort is
+// with the filters.
+function InboxList({
+  sort,
+  setSort,
+  stale = false,
+  children,
+}: {
+  sort: InboxSort;
+  setSort: (sort: InboxSort) => void;
+  stale?: boolean;
+  children: ReactNode;
+}) {
+  const phone = useMediaQuery(PHONE_QUERY);
+  return (
+    <div className={styles.table}>
+      {!phone && (
+        <div className={styles.head}>
+          <span>Notification</span>
+          <SortButton
+            active
+            subtle
+            dir={sort === "newest" ? -1 : 1}
+            onClick={() => setSort(sort === "newest" ? "oldest" : "newest")}
+          >
+            Date
+            <VisuallyHidden>
+              {sort === "newest" ? ", newest first" : ", oldest first"}
+            </VisuallyHidden>
+          </SortButton>
+        </div>
+      )}
+      <ul className={clsx(styles.list, stale && styles.stale)}>{children}</ul>
+    </div>
+  );
+}
+
 export default function NotificationInbox() {
+  const phone = useMediaQuery(PHONE_QUERY);
   const { userId, teams } = useUser();
   const { state, applied, update } = useInboxState();
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -274,6 +318,7 @@ export default function NotificationInbox() {
           ? "You’re a reviewer"
           : null);
 
+  const setSort = (sort: InboxSort) => update({ sort });
   const empty = rows.length === 0;
   return (
     <Flex direction="column" gap="4">
@@ -321,12 +366,14 @@ export default function NotificationInbox() {
               value={state.view}
               setValue={(view) => update({ view })}
             />
-            <ChoiceMenu
-              label="Sort by"
-              options={SORT_OPTIONS}
-              value={state.sort}
-              setValue={(sort) => update({ sort })}
-            />
+            {phone && (
+              <ChoiceMenu
+                label="Sort by"
+                options={SORT_OPTIONS}
+                value={state.sort}
+                setValue={(sort) => update({ sort })}
+              />
+            )}
           </CollapsibleFilters>
         }
       />
@@ -343,7 +390,7 @@ export default function NotificationInbox() {
             ) : null
           }
         >
-          <ul className={styles.list}>
+          <InboxList sort={state.sort} setSort={setSort}>
             {work.map((item) => (
               <InboxRow
                 key={item.key}
@@ -366,7 +413,7 @@ export default function NotificationInbox() {
                 }}
               />
             ))}
-          </ul>
+          </InboxList>
         </NotificationSection>
       )}
 
@@ -428,35 +475,39 @@ export default function NotificationInbox() {
                 )}
               </Flex>
             )}
-            <ul className={clsx(styles.list, list.stale && styles.stale)}>
-              {rows.map((n) => (
-                <InboxRow
-                  key={n.id}
-                  icon={<SubjectIcon type={n.target.type} event={n.icon} />}
-                  sentence={<Sentence parts={n.sentence} fallback={n.title} />}
-                  detail={n.detail}
-                  about={about(n.target.type, n.context)}
-                  why={why(n)}
-                  badge={statusBadge(n.state)}
-                  date={n.dateCreated}
-                  href={pathOf(n.url)}
-                  opens={openLabel(n.type)}
-                  onOpen={() => {
-                    list.markRead(n).catch(() => undefined);
-                  }}
-                  past={isPast(n)}
-                  action={
-                    n.unread
-                      ? {
-                          label: "Resolve",
-                          icon: <PiCheck size={16} />,
-                          run: () => list.resolve(n),
-                        }
-                      : null
-                  }
-                />
-              ))}
-            </ul>
+            {!empty && (
+              <InboxList sort={state.sort} setSort={setSort} stale={list.stale}>
+                {rows.map((n) => (
+                  <InboxRow
+                    key={n.id}
+                    icon={<SubjectIcon type={n.target.type} event={n.icon} />}
+                    sentence={
+                      <Sentence parts={n.sentence} fallback={n.title} />
+                    }
+                    detail={n.detail}
+                    about={about(n.target.type, n.context)}
+                    why={why(n)}
+                    badge={statusBadge(n.state)}
+                    date={n.dateCreated}
+                    href={pathOf(n.url)}
+                    opens={openLabel(n.type)}
+                    onOpen={() => {
+                      list.markRead(n).catch(() => undefined);
+                    }}
+                    past={isPast(n)}
+                    action={
+                      n.unread
+                        ? {
+                            label: "Resolve",
+                            icon: <PiCheck size={16} />,
+                            run: () => list.resolve(n),
+                          }
+                        : null
+                    }
+                  />
+                ))}
+              </InboxList>
+            )}
             {list.nextCursor && !list.stale && (
               <Flex direction="column" align="center" gap="1" p="3">
                 <Button

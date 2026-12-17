@@ -1,8 +1,27 @@
+.table {
+  --date-width: 52px;
+  // The icon's own width, so it ends where the section's links do.
+  --action-width: 16px;
+  container-type: inline-size;
+}
+
+// Its last two columns are the rows' own.
+.head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--date-width) var(--action-width);
+  column-gap: var(--space-3);
+  justify-items: start;
+  padding: 6px var(--space-4);
+  border-top: 1px solid var(--gray-a3);
+  color: var(--color-text-mid);
+  font-size: var(--font-size-1);
+  font-weight: 500;
+}
+
 .list {
   margin: 0;
   padding: 0;
   list-style: none;
-  container-type: inline-size;
 }
 
 .stale {
@@ -16,7 +35,7 @@
     "icon sentence when action"
     ".    detail   detail detail"
     ".    meta     meta   meta"
-    / 24px minmax(0, 1fr) auto 24px;
+    / 24px minmax(0, 1fr) var(--date-width) var(--action-width);
   column-gap: var(--space-3);
   align-items: start;
   padding: var(--space-2) var(--space-4);
@@ -37,7 +56,7 @@
       "icon sentence action"
       "icon detail   action"
       "icon meta     action"
-      / 24px minmax(0, 1fr) 16px;
+      / 24px minmax(0, 1fr) var(--action-width);
     padding-block: 6px;
   }
 
@@ -45,7 +64,9 @@
     grid-template:
       "icon sentence meta   when   action"
       ".    detail   detail detail detail"
-      / 24px fit-content(60%) minmax(0, 1fr) auto 24px;
+      / 24px fit-content(60%) minmax(0, 1fr) var(--date-width) var(
+        --action-width
+      );
   }
 }
 
@@ -119,7 +140,10 @@
   }
 
   @container (min-width: 700px) {
+    gap: var(--space-4);
     min-height: 24px;
+    // Room between what ends the line and the date.
+    padding-right: var(--space-3);
   }
 }
 
@@ -136,15 +160,21 @@
   }
 }
 
-// Keeps its space while hidden, so nothing moves when it shows.
+// At the line's end, so the badges line up down the list.
+.badge {
+  display: flex;
+  flex-shrink: 0;
+
+  @container (min-width: 561px) {
+    order: 1;
+  }
+}
+
 .opens {
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
-  justify-content: flex-end;
   gap: var(--space-1);
-  // The longest label's width, so the badges line up.
-  min-width: 102px;
   color: var(--violet-11);
   font-weight: 500;
 
@@ -171,14 +201,11 @@
 
 .when {
   grid-area: when;
-  min-width: 28px;
-  text-align: right;
   color: var(--color-text-low);
   font-size: var(--font-size-1);
   white-space: nowrap;
 
   @container (max-width: 560px) {
-    min-width: 0;
     line-height: 18px;
 
     &::before {
@@ -191,12 +218,11 @@
   grid-area: action;
   display: grid;
   place-items: center;
+  justify-content: center;
   height: 24px;
 
-  // In the middle of the row, its icon flush with the row's end.
   @container (max-width: 560px) {
     align-self: center;
-    justify-content: center;
   }
 }
 
