@@ -375,7 +375,106 @@ describe("json <-> conds", () => {
     expect(condToJson(conds, attributeMap)).toEqual(json);
   });
 
+  it("keeps every includes row in the same AND group", () => {
+    const values = ["electricity", "gas", "heat", "solar"];
+    const rows = values.map((value) => ({
+      field: "str_arr",
+      operator: "$includes",
+      value,
+    }));
+    const json = stringify({
+      $and: values.map((value) => ({
+        str_arr: { $elemMatch: { $eq: value } },
+      })),
+    });
+    expect(condToJson([rows], attributeMap)).toEqual(json);
+    expect(jsonToConds(json, attributeMap)).toEqual([rows]);
+  });
+
+  it("preserves repeated exclusions inside one OR branch and keeps ranges compact", () => {
+    const groups = [
+      [
+        { field: "str", operator: "$ne", value: "a" },
+        { field: "str", operator: "$ne", value: "b" },
+      ],
+      [
+        { field: "num", operator: "$gte", value: "18" },
+        { field: "num", operator: "$lt", value: "25" },
+      ],
+    ];
+    const json = stringify({
+      $or: [
+        { $and: [{ str: { $ne: "a" } }, { str: { $ne: "b" } }] },
+        { num: { $gte: 18, $lt: 25 } },
+      ],
+    });
+    expect(condToJson(groups, attributeMap)).toEqual(json);
+    expect(jsonToConds(json, attributeMap)).toEqual(groups);
+  });
+
+  it("preserves distinct operators that both serialize as $not", () => {
+    const rows = [
+      { field: "str", operator: "$notRegex", value: "^a" },
+      { field: "str", operator: "$notRegexi", value: "z$" },
+    ];
+    const json = stringify({
+      $and: [
+        { str: { $not: { $regex: "^a" } } },
+        { str: { $not: { $regexi: "z$" } } },
+      ],
+    });
+    expect(condToJson([rows], attributeMap)).toEqual(json);
+    expect(jsonToConds(json, attributeMap)).toEqual([rows]);
+  });
+
+  it("keeps contradictory scalar equalities as AND", () => {
+    const json = stringify({ $and: [{ num: 0 }, { num: 1 }] });
+    const rows = [
+      { field: "num", operator: "$eq", value: "0" },
+      { field: "num", operator: "$eq", value: "1" },
+    ];
+    expect(jsonToConds(json, attributeMap)).toEqual([rows]);
+    expect(condToJson([rows], attributeMap)).toEqual(json);
+  });
+
+  it("keeps repeated numeric array exclusions with saved groups", () => {
+    const rows = [
+      { field: "num_arr", operator: "$notIncludes", value: "0" },
+      { field: "$savedGroups", operator: "$in", value: "sg_1" },
+      { field: "num_arr", operator: "$notIncludes", value: "2" },
+      { field: "$savedGroups", operator: "$in", value: "sg_2" },
+    ];
+    const json = condToJson([rows], attributeMap);
+    expect(JSON.parse(json)).toEqual({
+      $and: [
+        {
+          num_arr: { $not: { $elemMatch: { $eq: 0 } } },
+          $savedGroups: ["sg_1", "sg_2"],
+        },
+        { num_arr: { $not: { $elemMatch: { $eq: 2 } } } },
+      ],
+    });
+    expect(jsonToConds(json, attributeMap)).toEqual([
+      [rows[0], { ...rows[1], value: "sg_1, sg_2" }, rows[2]],
+    ]);
+  });
+
   // Advanced mode
+  it.each([
+    { $and: [] },
+    { $and: [{ num: "1" }, { num: "2" }] },
+    {
+      $and: [
+        { $not: { $savedGroups: ["a"] } },
+        { $not: { $savedGroups: ["b"] } },
+      ],
+    },
+    { $and: [{ str: "a" }], num: 2 },
+    { $and: [{ str: "a" }, { $or: [{ num: 2 }, { num: 3 }] }] },
+    { $and: [{ str: "a" }, { unknown: 2 }] },
+  ])("keeps unsupported AND conditions in advanced mode: %j", (condition) => {
+    expect(jsonToConds(stringify(condition), attributeMap)).toBeNull();
+  });
   it("unknown attribute", () => {
     const json = stringify({ unknown: "foo" });
     expect(jsonToConds(json, attributeMap)).toEqual(null);

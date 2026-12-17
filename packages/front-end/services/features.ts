@@ -1245,6 +1245,39 @@ export function jsonToConds(
       return ret;
     }
 
+    if ("$and" in parsed) {
+      const parts = parsed.$and;
+      if (
+        !Array.isArray(parts) ||
+        !parts.length ||
+        Object.keys(parsed).length > 1
+      ) {
+        return null;
+      }
+
+      const rows: Condition[] = [];
+      for (const part of parts) {
+        // The simple editor supports OR of AND groups, not nested expressions.
+        if (
+          !part ||
+          typeof part !== "object" ||
+          Array.isArray(part) ||
+          "$and" in part
+        ) {
+          return null;
+        }
+        const group = jsonToConds(JSON.stringify(part), attributes, true);
+        if (!group || group.length !== 1 || !group[0].length) return null;
+        rows.push(...group[0]);
+      }
+      // Keep advanced/API expressions in advanced mode if the editor would
+      // change them on save (for example, by coercing operand types).
+      if (attributes && !isEqual(serializeAndGroup(rows, attributes), parsed)) {
+        return null;
+      }
+      return [rows];
+    }
+
     const conds: Condition[] = [];
     let valid = true;
 
@@ -1480,100 +1513,113 @@ function parseValue(
   return value;
 }
 
+// Use the actual JSON key for collision detection. Several editor operators
+// write the same key (for example, both negated regex variants use $not).
+function serializeOperator(
+  operator: string,
+  value: string,
+  datatype: AttributeData["datatype"] | undefined,
+): [string, unknown] {
+  switch (operator) {
+    case "$notRegex":
+      return ["$not", { $regex: value }];
+    case "$notRegexi":
+      return ["$not", { $regexi: value }];
+    case "$regexi":
+    case "$inGroup":
+    case "$notInGroup":
+      return [operator, value];
+    case "$exists":
+    case "$notExists":
+      return ["$exists", operator === "$exists"];
+    case "$true":
+    case "$false":
+      return ["$eq", operator === "$true"];
+    case "$includes":
+      return ["$elemMatch", { $eq: parseValue(value, datatype) }];
+    case "$notIncludes":
+      return ["$not", { $elemMatch: { $eq: parseValue(value, datatype) } }];
+    case "$empty":
+      return ["$size", 0];
+    case "$notEmpty":
+      return ["$size", { $gt: 0 }];
+    case "$in":
+    case "$nin":
+    case "$ini":
+    case "$nini":
+      return [
+        operator,
+        value === ""
+          ? []
+          : value.split(",").map((x) => parseValue(x.trim(), datatype)),
+      ];
+    default:
+      return [operator, parseValue(value, datatype)];
+  }
+}
+
+function serializeAndGroup(
+  rows: Condition[],
+  attributes: Map<string, AttributeData>,
+) {
+  const clauses: Record<string, unknown>[] = [];
+  const fields = new Map<string, Record<string, unknown>>();
+  const savedGroups: string[] = [];
+  const notSavedGroups: string[] = [];
+
+  function finishClause() {
+    const clause: Record<string, unknown> = {};
+    for (const [field, operators] of fields) {
+      // Simplify a lone $eq to a literal.
+      clause[field] =
+        Object.keys(operators).length === 1 && "$eq" in operators
+          ? operators.$eq
+          : operators;
+    }
+    clauses.push(clause);
+    fields.clear();
+  }
+
+  for (const { field, operator, value } of rows) {
+    // Saved groups already support multiple IDs in a single list.
+    if (field === "$savedGroups" || field === "$notSavedGroups") {
+      const ids = field === "$savedGroups" ? savedGroups : notSavedGroups;
+      ids.push(
+        ...value
+          .split(",")
+          .map((id) => id.trim())
+          .filter(Boolean),
+      );
+      continue;
+    }
+
+    const [key, operand] = serializeOperator(
+      operator,
+      value,
+      attributes.get(field)?.datatype,
+    );
+    // Split only when this row would overwrite a previous one. Different
+    // operators on the same field (e.g. a range) can share an object.
+    const existing = fields.get(field);
+    if (existing && Object.hasOwn(existing, key)) finishClause();
+    const operators = fields.get(field) ?? {};
+    operators[key] = operand;
+    fields.set(field, operators);
+  }
+  finishClause();
+
+  if (savedGroups.length) clauses[0].$savedGroups = savedGroups;
+  if (notSavedGroups.length) clauses[0].$not = { $savedGroups: notSavedGroups };
+  return clauses.length === 1 ? clauses[0] : { $and: clauses };
+}
+
 export function condToJson(
   conds: Condition[][],
   attributes: Map<string, AttributeData>,
 ) {
-  const or: unknown[] = [];
-  conds.forEach((cond) => {
-    const obj = {};
-    cond.forEach(({ field, operator, value }) => {
-      // Special handling for $savedGroups, $notSavedGroups since they're not real attributes
-      if (field === "$savedGroups" || field === "$notSavedGroups") {
-        const ids = value
-          .split(",")
-          .map((x) => x.trim())
-          .filter((x) => !!x);
-        if (!ids.length) return;
-
-        // $notSavedGroups is a shortcut for $not: { $savedGroups: [...] }
-        if (field === "$notSavedGroups") {
-          obj["$not"] = obj["$not"] || {};
-          obj["$not"]["$savedGroups"] = obj["$not"]["$savedGroups"] || [];
-          obj["$not"]["$savedGroups"] = obj["$not"]["$savedGroups"].concat(ids);
-        } else {
-          // field === "$savedGroups"
-          obj["$savedGroups"] = obj["$savedGroups"] || [];
-          obj["$savedGroups"] = obj["$savedGroups"].concat(ids);
-        }
-        return;
-      }
-
-      obj[field] = obj[field] || {};
-      if (operator === "$notRegex") {
-        obj[field]["$not"] = { $regex: value };
-      } else if (operator === "$notRegexi") {
-        obj[field]["$not"] = { $regexi: value };
-      } else if (operator === "$regexi") {
-        obj[field]["$regexi"] = value;
-      } else if (operator === "$notExists") {
-        obj[field]["$exists"] = false;
-      } else if (operator === "$exists") {
-        obj[field]["$exists"] = true;
-      } else if (operator === "$true") {
-        obj[field]["$eq"] = true;
-      } else if (operator === "$false") {
-        obj[field]["$eq"] = false;
-      } else if (operator === "$includes") {
-        obj[field]["$elemMatch"] = {
-          $eq: parseValue(value, attributes.get(field)?.datatype),
-        };
-      } else if (operator === "$notIncludes") {
-        obj[field]["$not"] = {
-          $elemMatch: {
-            $eq: parseValue(value, attributes.get(field)?.datatype),
-          },
-        };
-      } else if (operator === "$empty") {
-        obj[field]["$size"] = 0;
-      } else if (operator === "$notEmpty") {
-        obj[field]["$size"] = { $gt: 0 };
-      } else if (
-        operator === "$in" ||
-        operator === "$nin" ||
-        operator === "$ini" ||
-        operator === "$nini"
-      ) {
-        // Allow for the empty list
-        if (value === "") {
-          obj[field][operator] = [];
-        } else {
-          obj[field][operator] = value
-            .split(",")
-            .map((x) => x.trim())
-            .map((x) => parseValue(x, attributes.get(field)?.datatype));
-        }
-      } else if (operator === "$inGroup" || operator === "$notInGroup") {
-        obj[field][operator] = value;
-      } else {
-        obj[field][operator] = parseValue(
-          value,
-          attributes.get(field)?.datatype,
-        );
-      }
-    });
-
-    // Simplify {$eg: ""} rules
-    Object.keys(obj).forEach((key) => {
-      if (Object.keys(obj[key]).length === 1 && "$eq" in obj[key]) {
-        obj[key] = obj[key]["$eq"];
-      }
-    });
-
-    if (Object.keys(obj).length) {
-      or.push(obj);
-    }
-  });
+  const or = conds
+    .map((group) => serializeAndGroup(group, attributes))
+    .filter((group) => Object.keys(group).length);
 
   // No conditions
   if (!or.length) return "{}";
