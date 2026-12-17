@@ -82,15 +82,7 @@ export function getPopulationPreviewConfig(
     dimensions: [
       { dimensionType: "date", column: "date", dateGranularity: "day" },
     ],
-    dataset: {
-      type: "population",
-      values: population.steps.map((step) => ({
-        ...step,
-        type: "population",
-        name: "Members",
-        unit,
-      })),
-    },
+    dataset: { type: "population", unit, steps: population.steps },
   };
 }
 

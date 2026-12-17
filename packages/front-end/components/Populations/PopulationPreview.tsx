@@ -154,10 +154,10 @@ export default function PopulationPreview({
                 exploration={exploration}
                 hasAggregateFilter={
                   submittedExploreState.dataset.type === "population" &&
-                  submittedExploreState.dataset.values.some(
-                    (value) =>
-                      isPopulationStepOfType(value, "factTable") &&
-                      !!value.aggregateFilter,
+                  submittedExploreState.dataset.steps.some(
+                    (s) =>
+                      isPopulationStepOfType(s, "factTable") &&
+                      !!s.aggregateFilter,
                   )
                 }
               />

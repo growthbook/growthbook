@@ -86,13 +86,9 @@ describe("an experiment exposure preview's hash", () => {
     dateRange: { predefined: "last7Days" },
     dataset: {
       type: "population",
-      values: [
-        {
-          type: "population",
-          name: "Members",
-          unit: "user_id",
-          source: { type: "experimentExposure", experimentId: "exp_1" },
-        },
+      unit: "user_id",
+      steps: [
+        { source: { type: "experimentExposure", experimentId: "exp_1" } },
       ],
     },
   } as unknown as ExplorationConfig;

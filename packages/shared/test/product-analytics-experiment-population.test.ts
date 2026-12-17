@@ -8,7 +8,6 @@ import {
 import {
   MetricExplorationConfig,
   PopulationExplorationConfig,
-  populationExplorationConfigValidator,
   SinceQualifiedPopulationQueryInput,
 } from "shared/validators";
 import { FactMetricInterface } from "shared/types/fact-table";
@@ -301,13 +300,9 @@ describe("previewing an experiment exposure population", () => {
       dimensions: DAILY,
       dataset: {
         type: "population",
-        values: [
-          {
-            type: "population",
-            name: "Members",
-            unit: "user_id",
-            source: { type: "experimentExposure", experimentId: "exp_1" },
-          },
+        unit: "user_id",
+        steps: [
+          { source: { type: "experimentExposure", experimentId: "exp_1" } },
         ],
       },
     };
@@ -351,38 +346,6 @@ describe("previewing an experiment exposure population", () => {
   it("stays daily for a phase longer than other charts allow daily", () => {
     expect(previewNewMembers("2026-05-01", "2026-09-03")).toEqual(
       dailyNewMembers,
-    );
-  });
-
-  it("is refused alongside other population values", () => {
-    const result = populationExplorationConfigValidator.safeParse({
-      type: "population",
-      datasource: table.datasource,
-      chartType: "bar",
-      dateRange: { predefined: "last7Days" },
-      dimensions: DAILY,
-      dataset: {
-        type: "population",
-        values: [
-          {
-            type: "population",
-            name: "Members",
-            unit: "user_id",
-            source: { type: "experimentExposure", experimentId: "exp_1" },
-          },
-          {
-            type: "population",
-            name: "Purchasers",
-            unit: "user_id",
-            source: { type: "factTable", factTableId: table.id },
-            rowFilters: [],
-          },
-        ],
-      },
-    });
-    expect(result.success).toBe(false);
-    expect(result.error?.issues[0]?.message).toBe(
-      "An experiment exposure population is previewed on its own.",
     );
   });
 });

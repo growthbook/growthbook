@@ -199,23 +199,24 @@ export function explorationConfigReferencesColumn(
   }
 
   if (config.type === "population") {
-    const values = config.dataset.values.flatMap((value) =>
-      isPopulationStepOfType(value, "factTable") &&
-      value.source.factTableId === factTableId
-        ? [value]
+    const { unit, steps } = config.dataset;
+    const factTableSteps = steps.flatMap((step) =>
+      isPopulationStepOfType(step, "factTable") &&
+      step.source.factTableId === factTableId
+        ? [step]
         : [],
     );
-    if (!values.length) return false;
+    if (!factTableSteps.length) return false;
 
-    const valueReferences = values.some(
-      (value) =>
-        value.unit === columnName ||
-        value.aggregateFilterColumn === columnName ||
-        value.rowFilters.some((f) =>
+    const stepReferences = factTableSteps.some(
+      (step) =>
+        unit === columnName ||
+        step.aggregateFilterColumn === columnName ||
+        step.rowFilters.some((f) =>
           rowFilterReferencesColumn(f, columnName, identifierQuote, filters),
         ),
     );
-    if (valueReferences) return true;
+    if (stepReferences) return true;
 
     return config.dimensions.some((d) =>
       dimensionReferencesColumn(d, columnName, identifierQuote, filters),

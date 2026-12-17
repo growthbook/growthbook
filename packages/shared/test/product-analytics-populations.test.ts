@@ -1,4 +1,3 @@
-import { omit } from "lodash";
 import {
   encodeExplorationConfig,
   decodeExplorationConfigJson,
@@ -13,7 +12,6 @@ import {
   metricTypeValidator,
   explorationConfigValidator,
   productAnalyticsExplorationValidator,
-  populationExplorationConfigValidator,
   FactTablePopulationStep,
   factTablePopulationStepValidator,
 } from "shared/validators";
@@ -528,31 +526,6 @@ describe("metric explorations with a population", () => {
           ...change,
         }).success,
       ).toBe(false);
-    });
-
-    it("still requires names on standalone population series", () => {
-      const standalone = {
-        ...config,
-        type: "population",
-        dataset: {
-          type: "population",
-          values: [
-            { ...omit(mobileRevenueOver10, "membership"), type: "population" },
-          ],
-        },
-      };
-      expect(
-        populationExplorationConfigValidator.safeParse(standalone).success,
-      ).toBe(false);
-      expect(
-        populationExplorationConfigValidator.safeParse({
-          ...standalone,
-          dataset: {
-            ...standalone.dataset,
-            values: [{ ...standalone.dataset.values[0], name: "Mobile users" }],
-          },
-        }).success,
-      ).toBe(true);
     });
   });
 

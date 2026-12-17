@@ -54,7 +54,7 @@ export async function canReadExplorationPopulation(
 function getConfigExperimentIds(config: ExplorationConfig): string[] {
   const { dataset } = config;
   if (dataset.type === "population") {
-    return getPopulationExperimentIds(dataset.values);
+    return getPopulationExperimentIds(dataset.steps);
   }
   const population = dataset.type === "metric" ? dataset.population : null;
   return population && !isSavedExplorationPopulation(population)

@@ -28,7 +28,6 @@ import {
   isJourneySupportedDatasourceType,
   buildFactTableStepQueryInput,
   checkSavedPopulation,
-  getExperimentPreviewValue,
   getExperimentPreviewPopulation,
   withRequestedDisplayConfig,
 } from "shared/enterprise";
@@ -149,37 +148,18 @@ async function buildPopulationQueryInput(
 type PopulationStepForUnit = { step: PopulationStep; unit: string };
 
 // Checked before any cache lookup, so a deleted, unreadable or mismatched
-// population can't serve cached results. Fact Table previews have no step.
+// population can't serve cached results.
 async function getPopulationStep(
   context: ReqContext | ApiReqContext,
   config: ExplorationConfig,
 ): Promise<PopulationStepForUnit | null> {
   const { dataset } = config;
-  const previewValue = getExperimentPreviewValue(dataset);
-  if (previewValue) {
-    if (!previewValue.unit) {
-      throw new BadRequestError("Population unit is required.");
-    }
-    return {
-      step: {
-        source: previewValue.source,
-        phase: previewValue.phase,
-        variationIds: previewValue.variationIds,
-      },
-      unit: previewValue.unit,
-    };
-  }
+  if (dataset.type === "population") return getInlinePopulationStep(dataset);
   if (dataset.type !== "metric" || !dataset.population) return null;
 
   const { population } = dataset;
   if (!isSavedExplorationPopulation(population)) {
-    const step = getSinglePopulationStep(population);
-    if (!step) {
-      throw new BadRequestError(
-        "Ad-hoc populations currently support a single experiment exposure step.",
-      );
-    }
-    return { step, unit: population.unit };
+    return getInlinePopulationStep(population);
   }
 
   // Returns null when the Population doesn't exist or can't be read.
@@ -198,6 +178,17 @@ async function getPopulationStep(
     throw new BadRequestError(checked.violations.join(" "));
   }
   return { step: checked.step, unit: population.unit };
+}
+
+function getInlinePopulationStep(population: {
+  steps: PopulationStep[];
+  unit: string;
+}): PopulationStepForUnit {
+  const step = getSinglePopulationStep(population);
+  if (!step) {
+    throw new BadRequestError("Populations currently support a single step.");
+  }
+  return { step, unit: population.unit };
 }
 
 // The latest successful result for a config, or null. Only reads: the model
@@ -568,9 +559,6 @@ export async function runProductAnalyticsExploration(
       );
     }
   } else if (dataset.type === "population") {
-    if (!dataset.values.length) {
-      throw new BadRequestError("No populations provided");
-    }
     if (config.dimensions.some((d) => d.dimensionType !== "date")) {
       throw new BadRequestError(
         "Population previews can only be grouped by date",
@@ -578,18 +566,15 @@ export async function runProductAnalyticsExploration(
     }
     const factTables = await getFactTablesByIds(
       context,
-      getPopulationFactTableIds(dataset.values),
+      getPopulationFactTableIds(dataset.steps),
     );
     factTables.forEach((ft) => factTableMap.set(ft.id, ft));
-    // An experiment value was checked when its query input was built.
-    const violations = dataset.values.flatMap((value) => {
-      if (!value.unit) return [`${value.name}: Population unit is required.`];
-      return getPopulationRuleViolations({
-        datasource: datasource.id,
-        userIdTypes: [value.unit],
-        steps: [value],
-        factTables,
-      }).map((violation) => `${value.name}: ${violation}`);
+    // Experiment steps were checked when the query input was built.
+    const violations = getPopulationRuleViolations({
+      datasource: datasource.id,
+      userIdTypes: [dataset.unit],
+      steps: dataset.steps,
+      factTables,
     });
     if (violations.length) {
       throw new BadRequestError(violations.join(" "));

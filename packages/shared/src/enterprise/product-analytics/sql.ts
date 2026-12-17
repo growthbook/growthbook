@@ -41,13 +41,11 @@ import {
   ProductAnalyticsResult,
   ProductAnalyticsResultRow,
   FunnelDataset,
-  PopulationDataset,
   PopulationQueryInput,
   SinceQualifiedPopulationQueryInput,
   FactTableStepForUnit,
   dateGranularity,
 } from "../../validators/product-analytics";
-import { isPopulationStepOfType } from "../../populations";
 import type { FactTablePopulationStep } from "../../validators/population";
 import {
   getRowFilterSQL,
@@ -316,41 +314,33 @@ function createPopulationCountSeries(population: FactTableStepForUnit): Series {
   };
 }
 
-// Each population value is a distinct-units count with an optional aggregate
-// filter. The aggregate filter is applied per unit within each dimension
-// bucket (e.g. per day), not across the whole date range.
-function getPopulationFactTableGroups(
-  dataset: PopulationDataset,
+// A Fact Table population's members are a distinct-units count with an
+// optional aggregate filter, applied per unit within each dimension bucket
+// (e.g. per day), not across the whole date range.
+function getPopulationFactTableGroup(
+  population: PopulationQueryInput | null,
   factTableMap: FactTableMap,
-): FactTableGroup[] {
-  const groups: Record<string, FactTableGroup> = {};
-  dataset.values.forEach((value, index) => {
-    if (!value.unit) {
-      throw new Error("Population unit is required");
-    }
-    if (!isPopulationStepOfType(value, "factTable")) {
-      throw new Error("An experiment exposure population was not resolved");
-    }
-    const factTable = factTableMap.get(value.source.factTableId);
-    if (!factTable) {
-      throw new Error(`Fact table ${value.source.factTableId} not found`);
-    }
-    groups[factTable.id] ??= {
-      index: Object.keys(groups).length,
-      factTable: toMinimalFactTable(factTable),
-      series: [],
-      units: [],
-    };
-    const group = groups[factTable.id];
-    group.series.push({
-      index,
-      unit: value.unit,
-      metric: createPopulationMetric(value, `population_${index}`, value.name),
-      role: "value",
-    });
-    if (!group.units.includes(value.unit)) group.units.push(value.unit);
-  });
-  return Object.values(groups);
+): FactTableGroup {
+  if (population?.membership !== "perBucket") {
+    throw new Error("The population was not resolved");
+  }
+  const factTable = factTableMap.get(population.source.factTableId);
+  if (!factTable) {
+    throw new Error(`Fact table ${population.source.factTableId} not found`);
+  }
+  return {
+    index: 0,
+    factTable: toMinimalFactTable(factTable),
+    series: [
+      {
+        index: 0,
+        unit: population.unit,
+        metric: createPopulationMetric(population, "population_0", "Members"),
+        role: "value",
+      },
+    ],
+    units: [population.unit],
+  };
 }
 
 function getFactTableGroups({
@@ -433,7 +423,7 @@ function getFactTableGroups({
         ];
       })();
     case "population":
-      return getPopulationFactTableGroups(config.dataset, factTableMap);
+      return [getPopulationFactTableGroup(population, factTableMap)];
     case "funnel":
     case "journey":
       // Dispatched away from this code path in generateProductAnalyticsSQL;
@@ -2182,8 +2172,7 @@ export function generateProductAnalyticsSQL(
   metricMap: Map<string, FactMetricInterface>,
   dialect: SqlDialect,
   datasource: MinimalDatasourceInterface,
-  // The saved Population behind `config.dataset.population`, resolved by the
-  // caller. Null when the config has none.
+  // The config's population, resolved by the caller. Null when it has none.
   population: PopulationQueryInput | null = null,
 ): {
   sql: string;

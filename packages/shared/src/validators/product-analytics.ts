@@ -11,7 +11,7 @@ import {
 } from "./fact-table";
 import {
   experimentExposurePopulationStepValidator,
-  factTablePopulationStepValidator,
+  populationStepValidator,
   type FactTablePopulationStep,
 } from "./population";
 
@@ -319,33 +319,12 @@ const journeyDatasetValidator = z
   .strict();
 export type JourneyDataset = z.infer<typeof journeyDatasetValidator>;
 
-// Populations: one single-step population definition per value.
-const populationValueFields = {
-  name: z.string(),
-  type: z.literal("population"),
-  unit: z.string().nullable(),
-};
-const populationValueValidator = z.union([
-  factTablePopulationStepValidator.extend(populationValueFields),
-  experimentExposurePopulationStepValidator.extend(populationValueFields),
-]);
-export type PopulationValue = z.infer<typeof populationValueValidator>;
-
-// Internal only until the Explorer supports populations.
+// One population, previewed as its members.
 const populationDatasetValidator = z
   .object({
     type: z.literal("population"),
-    values: z.array(populationValueValidator).superRefine((values, ctx) => {
-      if (
-        values.length > 1 &&
-        values.some((v) => v.source.type === "experimentExposure")
-      ) {
-        ctx.addIssue({
-          code: "custom",
-          message: "An experiment exposure population is previewed on its own.",
-        });
-      }
-    }),
+    unit: z.string(),
+    steps: z.array(populationStepValidator).min(1).max(MAX_POPULATION_STEPS),
   })
   .strict();
 export type PopulationDataset = z.infer<typeof populationDatasetValidator>;
@@ -378,12 +357,11 @@ export const explorationDatasetValidator = z.discriminatedUnion("type", [
   journeyDatasetValidator,
 ]);
 
-const _valueValidator = z.union([
+const _valueValidator = z.discriminatedUnion("type", [
   internalMetricValueValidator,
   factTableValueValidator,
   dataSourceValueValidator,
   sqlValueValidator,
-  populationValueValidator,
 ]);
 export type ProductAnalyticsValue = z.infer<typeof _valueValidator>;
 
@@ -801,8 +779,7 @@ export type ValuesDataset =
   | MetricDataset
   | FactTableDataset
   | DataSourceDataset
-  | SqlDataset
-  | PopulationDataset;
+  | SqlDataset;
 
 export function datasetHasValues(
   dataset: ExplorationDataset,
@@ -817,12 +794,12 @@ export function datasetHasValues(
   switch (dataset.type) {
     case "funnel":
     case "journey":
+    case "population":
       return false;
     case "metric":
     case "fact_table":
     case "data_source":
     case "sql":
-    case "population":
       return true;
     default: {
       const exhaustive: never = dataset;
@@ -834,7 +811,7 @@ export function datasetHasValues(
 export function datasetTypeHasValues(
   type: DatasetType,
 ): type is ValuesDataset["type"] {
-  return type !== "funnel" && type !== "journey";
+  return type !== "funnel" && type !== "journey" && type !== "population";
 }
 
 /** Big Numbers drawn as joined tiles. A Tiles style on any other chart type is kept but ignored. */

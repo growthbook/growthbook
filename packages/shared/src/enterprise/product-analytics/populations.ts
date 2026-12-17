@@ -7,7 +7,6 @@ import type {
   PerBucketPopulationQueryInput,
   PopulationInterface,
   PopulationQueryInput,
-  PopulationValue,
   ProductAnalyticsDimension,
   SinceQualifiedPopulationQueryInput,
 } from "shared/validators";
@@ -35,19 +34,8 @@ export function configHasPopulation(config: ExplorationConfig | null): boolean {
 // are rejected.
 const POPULATION_METRIC_TYPES = new Set<FactMetricType>(["proportion", "mean"]);
 
-/** Why a metric can't be combined with any Population. */
-// A population dataset's experiment exposure value is previewed on its own,
-// as members counted on the day they're first exposed.
-export function getExperimentPreviewValue(
-  dataset: ExplorationConfig["dataset"],
-): Extract<PopulationValue, { source: { type: "experimentExposure" } }> | null {
-  if (dataset.type !== "population") return null;
-  const [value] = dataset.values;
-  return value && isPopulationStepOfType(value, "experimentExposure")
-    ? value
-    : null;
-}
-
+// An experiment population is previewed as members counted on the day they're
+// first exposed.
 export function getExperimentPreviewPopulation(
   config: ExplorationConfig,
   population: PopulationQueryInput | null,
@@ -58,6 +46,7 @@ export function getExperimentPreviewPopulation(
     : null;
 }
 
+/** Why a metric can't be combined with any Population. */
 export type PopulationIneligibilityReason = "metricType" | "percentileCap";
 
 /**

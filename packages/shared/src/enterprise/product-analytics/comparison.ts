@@ -10,7 +10,10 @@ import { getValidDate, parseWarehouseDate } from "shared/dates";
 import type { FactMetricInterface } from "shared/types/fact-table";
 // Imported from the module rather than the `shared/validators` barrel: the
 // barrel forms a require cycle with this file, leaving the array undefined.
-import { comparisonMode } from "../../validators/product-analytics";
+import {
+  comparisonMode,
+  datasetHasValues,
+} from "../../validators/product-analytics";
 import { calculateProductAnalyticsDateRange, getDateGranularity } from "./sql";
 import {
   buildExplorationColumns,
@@ -1105,7 +1108,9 @@ export function computeExplorationComparisonPayload(
     };
   }
 
-  const n = submittedConfig.dataset?.values?.length ?? 0;
+  const n = datasetHasValues(submittedConfig.dataset)
+    ? submittedConfig.dataset.values.length
+    : 0;
   const emptyTrends = Array.from({ length: n }, () => null);
 
   if (!primary?.result?.rows?.length || n === 0) {

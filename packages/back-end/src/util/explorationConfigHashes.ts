@@ -11,10 +11,10 @@ import {
 import { journeyFamilyIdentity } from "shared/journeys";
 
 /**
- * `population` is a metric dataset's `population`, or an experiment exposure
- * preview's value, resolved. Required when a metric dataset has a population:
- * the cache is keyed on its definition, so edits to it invalidate cached
- * results and Populations with the same definition share them. `metricDefinitions` maps each saved metric id to its
+ * `population` is the config's population, resolved. Required when a metric
+ * dataset has a population: the cache is keyed on its definition, so edits to
+ * it invalidate cached results and Populations with the same definition share
+ * them. `metricDefinitions` maps each saved metric id to its
  * `EXPLORATION_METRIC_QUERY_FIELDS`, so only query edits invalidate.
  */
 export function getExplorationConfigHashes(
@@ -73,20 +73,22 @@ export function getExplorationConfigHashes(
       ? [md5(JSON.stringify(dataset.steps))]
       : dataset.type === "journey"
         ? [md5("journey")]
-        : config.chartType === "rawTable"
-          ? []
-          : dataset.values.map((value) => {
-              const metric =
-                "metricId" in value
-                  ? metricDefinitions?.get(value.metricId)
-                  : undefined;
-              return md5(
-                JSON.stringify({
-                  ...omitRenderOnlyFields(value),
-                  ...(metric ? { metric } : {}),
-                }),
-              );
-            });
+        : dataset.type === "population"
+          ? [md5(JSON.stringify({ unit: dataset.unit, steps: dataset.steps }))]
+          : config.chartType === "rawTable"
+            ? []
+            : dataset.values.map((value) => {
+                const metric =
+                  "metricId" in value
+                    ? metricDefinitions?.get(value.metricId)
+                    : undefined;
+                return md5(
+                  JSON.stringify({
+                    ...omitRenderOnlyFields(value),
+                    ...(metric ? { metric } : {}),
+                  }),
+                );
+              });
 
   return {
     generalSettingsHash,

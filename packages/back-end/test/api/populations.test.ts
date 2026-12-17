@@ -696,13 +696,9 @@ describe("Experiment exposure Populations", () => {
           dimensions: [],
           dataset: {
             type: "population",
-            values: [
-              {
-                type: "population",
-                name: "Members",
-                unit: "user_id",
-                source: { type: "experimentExposure", experimentId: EXP_ID },
-              },
+            unit: "user_id",
+            steps: [
+              { source: { type: "experimentExposure", experimentId: EXP_ID } },
             ],
           },
         } as unknown as ExplorationConfig,
