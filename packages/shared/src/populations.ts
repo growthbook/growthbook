@@ -39,8 +39,8 @@ export function getPhaseMovesOnDelete(
 }
 
 // Phases have no ids, so a kept phase is found by its start date, in order.
-// An unmatched phase is taken as a start-date edit unless the list shrank,
-// when it may have been dropped, so its pins are marked.
+// An unmatched phase is taken as a start-date edit only when nothing else
+// moved; otherwise it may have been dropped, so its pins are marked.
 export function getPhaseMovesOnReplace(
   previous: { dateStarted?: Date }[],
   next: { dateStarted?: Date }[],
@@ -60,12 +60,11 @@ export function getPhaseMovesOnReplace(
       ? undefined
       : nextIndicesByStart.get(start)?.shift();
   });
-  const taken = new Set(kept);
-  const isStartDateEdit = (from: number) =>
-    next.length >= previous.length && !taken.has(from);
+  const nothingMoved =
+    next.length >= previous.length &&
+    kept.every((to, from) => to === undefined || to === from);
   return previous.flatMap((_, from) => {
-    const to =
-      kept[from] ?? (isStartDateEdit(from) ? from : DELETED_EXPERIMENT_PHASE);
+    const to = kept[from] ?? (nothingMoved ? from : DELETED_EXPERIMENT_PHASE);
     return to === from ? [] : [{ from, to }];
   });
 }
