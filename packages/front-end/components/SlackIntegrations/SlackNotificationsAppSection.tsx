@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
-import { FaSlack } from "react-icons/fa";
+import { PiSlackLogo } from "react-icons/pi";
 import { date } from "shared/dates";
 import { SlackWorkspaceConnectionFrontEndInterface } from "shared/validators";
 import useApi from "@/hooks/useApi";
@@ -91,7 +91,7 @@ export default function SlackNotificationsAppSection() {
           </Box>
           {data && data.configured && connections.length === 0 && (
             <Button
-              icon={<FaSlack />}
+              icon={<PiSlackLogo />}
               onClick={install}
               setError={setActionError}
             >

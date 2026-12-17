@@ -52,7 +52,9 @@ export function useFeatureSides(view: ReviewRequestView) {
   const allEnvironments = useEnvironments();
   const closed = isClosed(view);
   const baseVersion = view.versions.base;
-  const pastRevisions = useFeatureRevisions(featureId, [baseVersion]);
+  const pastRevisions = useFeatureRevisions(featureId, [
+    view.engine === "feature" ? baseVersion : null,
+  ]);
   const base =
     baseVersion === null
       ? null
