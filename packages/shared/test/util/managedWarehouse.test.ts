@@ -575,6 +575,11 @@ describe("keepSavedDimensionSettings", () => {
             { dimension: "revenue", specifiedSlices: ["100"] },
             { dimension: "geo_country", specifiedSlices: ["US"] },
           ],
+          postStratificationDimensions: [
+            "exp:utm_campaign",
+            "exp:revenue",
+            "exp:geo_country",
+          ],
         },
       ],
       buildManagedWarehouseExposureQueries(defaultSchema, [], plan),
@@ -583,6 +588,10 @@ describe("keepSavedDimensionSettings", () => {
     expect(result.dimensions).toEqual([...savedOrder.slice(1), "plan"]);
     expect(result.dimensionMetadata).toEqual([
       { dimension: "geo_country", specifiedSlices: ["US"] },
+    ]);
+    expect(result.postStratificationDimensions).toEqual([
+      "exp:utm_campaign",
+      "exp:geo_country",
     ]);
   });
 });

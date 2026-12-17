@@ -16,6 +16,7 @@ import type {
   JSONColumnFields,
 } from "shared/types/fact-table";
 import { MANAGED_WAREHOUSE_EVENTS_FACT_TABLE_ID } from "../constants";
+import { getExperimentDimensionKey } from "../experiments/dimension-settings";
 
 /**
  * Managed Warehouse derived tables that can be recreated using the license
@@ -853,8 +854,9 @@ WHERE
   }));
 }
 
-// Rebuilt queries drop what users saved from the Health tab, which is what turns on
-// pre-compute, so carry it over from the stored query with the same id.
+// Rebuilt queries drop saved dimension values and post-stratification choices,
+// which are what turn on pre-compute, so carry them over from the stored query
+// with the same id.
 export function keepSavedDimensionSettings(
   stored: ExposureQuery[],
   rebuilt: ExposureQuery[],
@@ -865,6 +867,9 @@ export function keepSavedDimensionSettings(
     if (!prev) return query;
 
     const generated = new Set(query.dimensions);
+    const generatedKeys = new Set(
+      query.dimensions.map(getExperimentDimensionKey),
+    );
     const kept = prev.dimensions.filter((d) => generated.has(d));
     const keptSet = new Set(kept);
 
@@ -877,6 +882,11 @@ export function keepSavedDimensionSettings(
       ...(prev.dimensionMetadata !== undefined && {
         dimensionMetadata: prev.dimensionMetadata.filter((m) =>
           generated.has(m.dimension),
+        ),
+      }),
+      ...(prev.postStratificationDimensions !== undefined && {
+        postStratificationDimensions: prev.postStratificationDimensions.filter(
+          (key) => generatedKeys.has(key),
         ),
       }),
     };
