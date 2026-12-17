@@ -25,6 +25,7 @@ import {
   DefinitionsProvider,
 } from "@/services/DefinitionsContext";
 import {
+  getForcedFeatures,
   getIngestorHost,
   initEnv,
   inTelemetryDebugMode,
@@ -150,6 +151,9 @@ function App({
 
   useEffect(() => {
     if (!ready) return;
+    growthbook.setForcedFeatures(
+      new Map(getForcedFeatures().map((key) => [key, true])),
+    );
     growthbookTrackingPlugin({
       ingestorHost: getIngestorHost(),
       enable: isTelemetryEnabled(),
