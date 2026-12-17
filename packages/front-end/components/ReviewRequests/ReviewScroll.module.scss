@@ -757,8 +757,9 @@ button.decisionBox {
 
 // Beside its line, it leans toward it while pointed at or worked in. The
 // hover is its place's, which holds still, so the card can't slip out from
-// under the pointer.
+// under the pointer. Its open menu takes the hover, so counts as one.
 .railItem:hover .thread,
+.railItem .thread:has([aria-haspopup][data-state="open"]),
 .railItem .threadActive {
   transform: translateX(-4px);
 }
@@ -983,7 +984,8 @@ button.decisionBox {
 }
 
 .thread:hover,
-.thread:focus-within {
+.thread:focus-within,
+.thread:has([aria-haspopup][data-state="open"]) {
   .verdictResolve {
     padding-left: var(--space-2);
   }
