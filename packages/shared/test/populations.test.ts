@@ -691,7 +691,23 @@ describe("moving pinned experiment phases", () => {
     ["the last phase is dropped", [a, b], [{ from: 2, to: deleted }]],
     ["a phase is added", [a, b, c, d], []],
     ["a phase's start date changes", [a, phase(5), c], []],
+    [
+      "an earlier phase is dropped and start dates are reformatted",
+      [b, c].map((p) => ({
+        dateStarted: new Date(p.dateStarted.getTime() + 1),
+      })),
+      [
+        { from: 0, to: deleted },
+        { from: 1, to: deleted },
+        { from: 2, to: deleted },
+      ],
+    ],
   ])("when %s", (_, next, moves) => {
     expect(getPhaseMovesOnReplace([a, b, c], next)).toEqual(moves);
+  });
+
+  it("keeps pins when phases sharing a start date are sent back unchanged", () => {
+    const twin = { dateStarted: new Date(a.dateStarted) };
+    expect(getPhaseMovesOnReplace([a, twin], [a, twin])).toEqual([]);
   });
 });
