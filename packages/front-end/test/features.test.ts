@@ -338,10 +338,15 @@ describe("json <-> conds", () => {
     ];
     expect(condToJson(conds, attributeMap)).toEqual(json);
   });
-  it("$savedGroups merging", () => {
+  it("combines required groups but keeps each exclusion separate", () => {
     const json = stringify({
-      $savedGroups: ["sg_1", "sg_2"],
-      $not: { $savedGroups: ["sg_3", "sg_4"] },
+      $and: [
+        {
+          $savedGroups: ["sg_1", "sg_2"],
+          $not: { $savedGroups: ["sg_3"] },
+        },
+        { $not: { $savedGroups: ["sg_4"] } },
+      ],
     });
     const conds = [
       [
@@ -352,10 +357,17 @@ describe("json <-> conds", () => {
       ],
     ];
     expect(condToJson(conds, attributeMap)).toEqual(json);
+    expect(jsonToConds(json, attributeMap)).toEqual([
+      [conds[0][2], { ...conds[0][0], value: "sg_1, sg_2" }, conds[0][3]],
+    ]);
   });
-  it("multiple $notSavedGroups conditions merge correctly", () => {
-    // Test that multiple $notSavedGroups with $nin operator merge into one $not: { $savedGroups: [...] }
-    const json = stringify({ $not: { $savedGroups: ["sg_1", "sg_2"] } });
+  it("excludes users in either saved group when the rows are joined by AND", () => {
+    const json = stringify({
+      $and: [
+        { $not: { $savedGroups: ["sg_1"] } },
+        { $not: { $savedGroups: ["sg_2"] } },
+      ],
+    });
     const conds = [
       [
         { field: "$notSavedGroups", operator: "$nin", value: "sg_1" },
@@ -363,6 +375,31 @@ describe("json <-> conds", () => {
       ],
     ];
     expect(condToJson(conds, attributeMap)).toEqual(json);
+    expect(jsonToConds(json, attributeMap)).toEqual(conds);
+  });
+  it("preserves multi-group exclusions alongside repeated attributes in an OR branch", () => {
+    const conds = [
+      [
+        { field: "$notSavedGroups", operator: "$nin", value: "sg_1, sg_2" },
+        { field: "str", operator: "$ne", value: "a" },
+        { field: "$notSavedGroups", operator: "$nin", value: "sg_3" },
+        { field: "str", operator: "$ne", value: "b" },
+      ],
+      [{ field: "str", operator: "$eq", value: "c" }],
+    ];
+    const json = condToJson(conds, attributeMap);
+    expect(JSON.parse(json)).toEqual({
+      $or: [
+        {
+          $and: [
+            { str: { $ne: "a" }, $not: { $savedGroups: ["sg_1", "sg_2"] } },
+            { str: { $ne: "b" }, $not: { $savedGroups: ["sg_3"] } },
+          ],
+        },
+        { str: "c" },
+      ],
+    });
+    expect(jsonToConds(json, attributeMap)).toEqual(conds);
   });
 
   it("$or operator", () => {
@@ -466,7 +503,7 @@ describe("json <-> conds", () => {
     {
       $and: [
         { $not: { $savedGroups: ["a"] } },
-        { $not: { $savedGroups: ["b"] } },
+        { $not: { $savedGroups: ["b"], str: "c" } },
       ],
     },
     { $and: [{ str: "a" }], num: 2 },

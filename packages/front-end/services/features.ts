@@ -1565,7 +1565,7 @@ function serializeAndGroup(
   const clauses: Record<string, unknown>[] = [];
   const fields = new Map<string, Record<string, unknown>>();
   const savedGroups: string[] = [];
-  const notSavedGroups: string[] = [];
+  const excludedGroupRows: string[][] = [];
 
   function finishClause() {
     const clause: Record<string, unknown> = {};
@@ -1581,15 +1581,14 @@ function serializeAndGroup(
   }
 
   for (const { field, operator, value } of rows) {
-    // Saved groups already support multiple IDs in a single list.
     if (field === "$savedGroups" || field === "$notSavedGroups") {
-      const ids = field === "$savedGroups" ? savedGroups : notSavedGroups;
-      ids.push(
-        ...value
-          .split(",")
-          .map((id) => id.trim())
-          .filter(Boolean),
-      );
+      const ids = value
+        .split(",")
+        .map((id) => id.trim())
+        .filter(Boolean);
+      if (!ids.length) continue;
+      if (field === "$savedGroups") savedGroups.push(...ids);
+      else excludedGroupRows.push(ids);
       continue;
     }
 
@@ -1609,7 +1608,11 @@ function serializeAndGroup(
   finishClause();
 
   if (savedGroups.length) clauses[0].$savedGroups = savedGroups;
-  if (notSavedGroups.length) clauses[0].$not = { $savedGroups: notSavedGroups };
+  // Combining exclusions under one $not would turn NOT A AND NOT B into NOT (A AND B).
+  excludedGroupRows.forEach((ids, i) => {
+    clauses[i] ??= {};
+    clauses[i].$not = { $savedGroups: ids };
+  });
   return clauses.length === 1 ? clauses[0] : { $and: clauses };
 }
 
