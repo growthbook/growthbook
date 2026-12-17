@@ -191,7 +191,11 @@ function PreviewBody({
               {loading ? "Refreshing…" : "Refresh"}
             </Button>
           ) : (
-            <Button disabled={disabled} onClick={() => handleSubmit()}>
+            <Button
+              disabled={disabled}
+              loading={loading}
+              onClick={() => handleSubmit()}
+            >
               Run query
             </Button>
           )}
