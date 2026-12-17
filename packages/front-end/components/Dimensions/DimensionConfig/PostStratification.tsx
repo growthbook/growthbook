@@ -90,8 +90,8 @@ import {
 import IdentifierTypeBadges from "./IdentifierTypeBadges";
 
 const MAX_PREVIEW_VARIATIONS = 20;
-// The fixed columns, plus room for a dimension name.
-const MIN_TABLE_WIDTH = 76 + 90 + 130 + 234 + 70 + 200;
+// Below this, the percentage columns get too narrow for their headers.
+const MIN_TABLE_WIDTH = 720;
 
 function columnOf(key: string): string {
   return key.slice(getExperimentDimensionKey("").length);
@@ -574,10 +574,10 @@ function QuerySection({
             <TableRow>
               <TableColumnHeader style={{ width: 76 }}>Order</TableColumnHeader>
               <TableColumnHeader>Dimension</TableColumnHeader>
-              <TableColumnHeader justify="end" style={{ width: 90 }}>
+              <TableColumnHeader justify="end" style={{ width: "18%" }}>
                 Values
               </TableColumnHeader>
-              <TableColumnHeader justify="end" style={{ width: 130 }}>
+              <TableColumnHeader justify="end" style={{ width: "22%" }}>
                 {/* LabelWithHelp is a flex box, which ignores the cell's text-align */}
                 <Flex justify="end">
                   <LabelWithHelp
@@ -586,7 +586,7 @@ function QuerySection({
                   />
                 </Flex>
               </TableColumnHeader>
-              <TableColumnHeader justify="end" style={{ width: 234 }}>
+              <TableColumnHeader justify="end" style={{ width: "22%" }}>
                 Total cells
               </TableColumnHeader>
               <TableColumnHeader justify="center" style={{ width: 70 }}>
