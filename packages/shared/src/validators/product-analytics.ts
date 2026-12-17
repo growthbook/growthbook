@@ -809,7 +809,6 @@ export function datasetTypeHasValues(
   return type !== "funnel" && type !== "journey" && type !== "population";
 }
 
-/** Big Numbers drawn as joined tiles. */
 export function isBigNumberTiles(
   config: Pick<Partial<BaseExplorationConfig>, "chartType"> | undefined,
 ): boolean {
