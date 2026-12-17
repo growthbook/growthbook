@@ -368,7 +368,7 @@ export default function EditPrecomputeModal({
 }
 
 type SeparateQuery = {
-  row: PrecomputeRow;
+  row: DimensionConfigRow;
   queryIds: string[];
   confirmOnly: boolean;
 };
@@ -376,7 +376,7 @@ type SeparateQuery = {
 // On incremental refresh, a pre-computed dimension that isn't post-stratified
 // runs as its own warehouse query on every experiment update. Only what the
 // save adds is listed.
-function getSeparateQueries({
+export function getSeparateQueries({
   settings,
   rows,
   dimensionSettings,
@@ -385,12 +385,12 @@ function getSeparateQueries({
   hasIncrementalRefresh,
 }: {
   settings: DataSourceSettings;
-  rows: PrecomputeRow[];
+  rows: DimensionConfigRow[];
   dimensionSettings: { dimension: string; precompute: boolean }[];
   // Dimensions the user changed; any other listed one is only picked up
   // because saving confirms the settings
   changed: string[];
-  turnedOnSql: PrecomputeRow[];
+  turnedOnSql: DimensionConfigRow[];
   hasIncrementalRefresh: boolean;
 }): SeparateQuery[] {
   if (!hasIncrementalRefresh) return [];
@@ -442,7 +442,7 @@ function getSeparateQueries({
   ];
 }
 
-function SeparateQueriesWarning({
+export function SeparateQueriesWarning({
   items,
   queryName,
 }: {
