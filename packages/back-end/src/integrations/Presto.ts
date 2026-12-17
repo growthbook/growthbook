@@ -41,18 +41,15 @@ const prestoQueryInfoSchema = z.object({
   errorCode: z.object({ name: z.string().nullish() }).nullish(),
 });
 
-// presto-client reports failures as plain objects: Trino's QueryError, or
-// { message, error, code } where `error` is the QueryError or a request Error.
-const prestoClientErrorSchema = z.object({
+const prestoErrorDetailsSchema = z.object({
   message: z.string().nullish(),
   errorName: z.string().nullish(),
   code: z.union([z.number(), z.string()]).nullish(),
-  error: z
-    .object({
-      message: z.string().nullish(),
-      errorName: z.string().nullish(),
-    })
-    .nullish(),
+});
+
+// presto-client wraps first-request and cancellation failures but passes polling errors directly.
+const prestoClientErrorSchema = prestoErrorDetailsSchema.extend({
+  error: prestoErrorDetailsSchema.nullish(),
 });
 
 class PrestoQueryError extends Error {
@@ -71,14 +68,13 @@ function toPrestoQueryError(error: unknown): Error {
   if (error instanceof Error) return error;
   const parsed = prestoClientErrorSchema.safeParse(error);
   if (!parsed.success) return new Error("Query failed");
-  const { message, code } = parsed.data;
-  const errorName =
-    parsed.data.errorName || parsed.data.error?.errorName || undefined;
-  const text = message || parsed.data.error?.message || "Query failed";
+  const { error: cause, message, errorName, code } = parsed.data;
+  const name = cause?.errorName || errorName || undefined;
+  const text = cause?.message || message || "Query failed";
   return new PrestoQueryError(
-    errorName && !text.includes(errorName) ? `${text} (${errorName})` : text,
-    errorName,
-    code ?? undefined,
+    name && !text.includes(name) ? `${text} (${name})` : text,
+    name,
+    cause?.code ?? code ?? undefined,
   );
 }
 
@@ -249,9 +245,7 @@ export default class Presto extends SqlIntegration {
             return { name: d.name, ...(dataType && { dataType }) };
           });
         },
-        error: (error) => {
-          reject(toPrestoQueryError(error));
-        },
+        error: reject,
         data: (error, data, _, stats) => {
           if (error) return;
 
@@ -285,6 +279,8 @@ export default class Presto extends SqlIntegration {
       };
 
       client.execute(executeOptions);
+    }).catch((error: unknown) => {
+      throw toPrestoQueryError(error);
     });
   }
   getDefaultDatabase() {
