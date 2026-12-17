@@ -1,4 +1,4 @@
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 import dataclasses
 import re
 import traceback
@@ -149,12 +149,12 @@ StatisticalTests = Union[
 def detect_unknown_variations(
     rows, var_ids: Set[str], ignore_ids: Set[str] = {"__multiple__"}
 ) -> Set[str]:
-    unknown_var_ids = []
-    for row in rows.itertuples(index=False):
-        id = str(row.variation)
-        if id not in ignore_ids and id not in var_ids:
-            unknown_var_ids.append(id)
-    return set(unknown_var_ids)
+    variations = (
+        rows["variation"]
+        if "variation" in rows
+        else (row.variation for row in rows.itertuples(index=False))
+    )
+    return {v for v in map(str, variations) if v not in ignore_ids and v not in var_ids}
 
 
 def get_dimension_column_name(dimension: str) -> str:
@@ -202,29 +202,24 @@ def get_metric_dfs(
     dimension: Optional[str] = None,
     post_stratify: bool = False,
 ) -> List[DimensionMetricData]:
-    dfc = rows.copy()
     dimensions: Dict[str, InitialMetricDataStrata] = {}
     dimension_column_name = (
         "" if not dimension else get_dimension_column_name(dimension)
     )
 
     if post_stratify:
-        # if post-stratifying, then we need to create a strata column
-        # to ensure data is not collapsed across strata
-        precomputed_dimension_df = dfc.filter(like="dim_exp_")
-        dfc["strata"] = precomputed_dimension_df.astype(str).agg("_".join, axis=1)
-    else:
-        # if not post-stratifying, then all rows are in the same strata
-        # and we will collapse all data into one row per dimension
-        dfc["strata"] = ""
+        precomputed_dimension_df = rows.filter(like="dim_exp_")
+        rows = rows.assign(
+            strata=precomputed_dimension_df.astype(str).agg("_".join, axis=1)
+        )
 
     # Each row in the raw SQL result is a dimension/variation combo
     # We want to end up with one row per dimension/strata
-    for row in dfc.itertuples(index=False):
+    for row in rows.itertuples(index=False):
         # if not found, try to find a column with "dimension" for backwards compatibility
         # fall back to one unnamed dimension if even that column is not found
         dim = getattr(row, dimension_column_name, getattr(row, "dimension", ""))
-        strata = getattr(row, "strata", "")
+        strata = getattr(row, "strata", "") if post_stratify else ""
 
         # If this is the first time we're seeing this dimension-strata combo, create an empty dict
         if dim not in dimensions:
@@ -310,10 +305,13 @@ def reduce_dimensionality(
             dimension.data["dimension"] = "(other)"
             current.total_units += dimension.total_units
             current.total_sub_units += dimension.total_sub_units
+            rows = (
+                list(dimension.data.itertuples(index=False)) if combine_strata else None
+            )
             for v in range(num_variations):
                 prefix = f"v{v}" if v > 0 else "baseline"
-                if combine_strata:
-                    for row in dimension.data.itertuples(index=False):
+                if rows is not None:
+                    for row in rows:
                         for col in SUM_COLS:
                             current.data[f"{prefix}_{col}"] += getattr(
                                 row, f"{prefix}_{col}", 0
@@ -623,15 +621,10 @@ def analyze_metric_df(
                 i,
                 metric.statistic_type in ["quantile_event", "quantile_unit"],
             )
-            # Create base variation response first
-            base_variation_response = BaselineResponse(
-                **asdict(metric_response),
-            )
-            # Safely build specific response type from base response
             if isinstance(res, BayesianTestResult):
                 variation_response = BayesianVariationResponseIndividual(
-                    **asdict(base_variation_response),
-                    **asdict(res),
+                    **vars(metric_response),
+                    **vars(res),
                     realizedSettings=realized_settings,
                     power=(
                         power_response
@@ -642,8 +635,8 @@ def analyze_metric_df(
                 variation_data.append(variation_response)
             elif isinstance(res, FrequentistTestResult):
                 variation_response = FrequentistVariationResponseIndividual(
-                    **asdict(base_variation_response),
-                    **asdict(res),
+                    **vars(metric_response),
+                    **vars(res),
                     realizedSettings=realized_settings,
                     power=(
                         power_response
@@ -694,13 +687,11 @@ def get_metric_response(
 ) -> BaselineResponse:
     prefix = f"v{v}" if v > 0 else "baseline"
 
-    count = metric_row[f"{prefix}_count"].sum()
-    if is_quantile:
-        # replace count with quantile_n for quantile metrics
-        count = metric_row[f"{prefix}_quantile_n"].sum()
+    count_column = "quantile_n" if is_quantile else "count"
+    users = metric_row[f"{prefix}_users"].sum()
     stats = MetricStats(
-        users=metric_row[f"{prefix}_users"].sum(),
-        count=count,
+        users=users,
+        count=metric_row[f"{prefix}_{count_column}"].sum(),
         stddev=statistic.stddev,
         mean=statistic.unadjusted_mean,
         sub_count=int(metric_row[f"{prefix}_sub_count"].sum()),
@@ -708,7 +699,7 @@ def get_metric_response(
     return BaselineResponse(
         cr=statistic.unadjusted_mean,
         value=metric_row[f"{prefix}_main_sum"].sum(),
-        users=metric_row[f"{prefix}_users"].sum(),
+        users=users,
         denominator=metric_row[f"{prefix}_denominator_sum"].sum(),
         stats=stats,
     )
@@ -989,9 +980,10 @@ def create_core_and_supplemental_results(
         else:
             result_unstratified = None
     if compute_uncapped_metric:
-        reduced_metric_data_uncapped = copy.deepcopy(reduced_metric_data)
-        for d in reduced_metric_data_uncapped:
-            d.data = replace_with_uncapped(d.data)
+        reduced_metric_data_uncapped = [
+            dataclasses.replace(d, data=replace_with_uncapped(d.data))
+            for d in reduced_metric_data
+        ]
         result_uncapped = analyze_metric_df(
             metric_data=reduced_metric_data_uncapped,
             num_variations=num_variations,
@@ -1055,17 +1047,17 @@ def combine_core_and_supplemental_results(
             # Create the variation response object
             if is_bayesian:
                 variation_response = BayesianVariationResponse(
-                    **asdict(variation),
+                    **vars(variation),
                     supplementalResults=SupplementalResults(),
                 )
             elif is_frequentist:
                 variation_response = FrequentistVariationResponse(
-                    **asdict(variation),
+                    **vars(variation),
                     supplementalResults=SupplementalResults(),
                 )
             else:
                 variation_response = BaselineResponseWithSupplementalResults(
-                    **asdict(variation),
+                    **vars(variation),
                     supplementalResults=SupplementalResults(),
                 )
 
