@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import type { OrganizationInterface } from "shared/types/organization";
+import type { TeamInterface } from "shared/types/team";
 import type { NotificationInterface } from "shared/validators";
 import { ReqContextClass } from "back-end/src/services/context";
 import {
@@ -13,6 +14,8 @@ import { setupApp } from "./api.setup";
 const ORG_ID = "org_notifications_list";
 const me = { type: "user" as const, userId: "u_me" };
 const other = { type: "user" as const, userId: "u_other" };
+const teamA = { type: "team" as const, teamId: "team_a" };
+const teamB = { type: "team" as const, teamId: "team_b" };
 const user = { id: "u_me", email: "me@test.com", name: "Me" };
 
 const org = {
@@ -21,7 +24,14 @@ const org = {
   ownerEmail: "test@test.com",
   url: "",
   dateCreated: new Date(),
-  members: [{ id: "u_me", role: "admin", dateCreated: new Date() }],
+  members: [
+    {
+      id: "u_me",
+      role: "admin",
+      dateCreated: new Date(),
+      teams: ["team_a", "team_b"],
+    },
+  ],
   settings: {},
 } as unknown as OrganizationInterface;
 
@@ -58,15 +68,18 @@ const context = () =>
     org,
     auditUser: { type: "dashboard", ...user },
     user,
-    teams: [],
+    teams: [
+      { id: "team_a", name: "A" },
+      { id: "team_b", name: "B" },
+    ] as TeamInterface[],
   });
 
 async function list(query: Partial<NotificationListQuery> = {}) {
   const { notifications, nextCursor } = await listNotifications(context(), {
     cursor: null,
     limit: 30,
-    all: true,
-    important: false,
+    state: null,
+    inboxOnly: false,
     types: null,
     entityTypes: null,
     recipients: null,
@@ -126,21 +139,59 @@ describe("listNotifications", () => {
     ).toEqual(["ntf_1", "ntf_2"]);
   });
 
-  it("lists and resolves only what matters, leaving the rest", async () => {
-    await insertRows(3, (n) => ({
-      open: true,
-      priority: n === 1 ? "normal" : "important",
-    }));
-    expect((await list({ important: true })).ids).toEqual(["ntf_0", "ntf_2"]);
-    expect((await list()).ids).toHaveLength(3);
+  it("keeps the inbox to what matters, until the settings say otherwise", async () => {
+    const closed = { open: true, type: "reviews.published" as const };
+    const rows: Partial<NotificationInterface>[] = [
+      { open: true, priority: "normal" },
+      { ...closed, priority: "important" },
+      { ...closed, priority: "normal" },
+      { open: true, type: "mentions.created", recipient: teamA },
+      { open: true, type: "mentions.created", recipient: teamB },
+    ];
+    await insertRows(rows.length, (n) => rows[n]);
+    const inbox = async () => (await list({ inboxOnly: true })).ids;
+    expect(await inbox()).toEqual(["ntf_1", "ntf_3", "ntf_4"]);
+
+    await context().models.userNotificationSettings.setMine({
+      typeChannels: [
+        { type: "reviews.commented", priority: "normal", channels: ["in-app"] },
+        { type: "reviews.published", priority: "important", channels: [] },
+      ],
+      teamAsks: [
+        { teamId: "team_a", channels: ["in-app"] },
+        { teamId: "team_b", channels: ["email"] },
+      ],
+    });
+    expect(await inbox()).toEqual(["ntf_0", "ntf_3"]);
+    expect((await list()).ids).toHaveLength(rows.length);
+
     await context().models.notifications.markAllRead(new Date(), {
-      important: true,
+      inboxOnly: true,
     });
     const unread = await mongoose.connection
       .collection("notifications")
       .find({ readBy: [] })
       .toArray();
-    expect(unread.map((n) => n.id)).toEqual(["ntf_1"]);
+    expect(unread.map((n) => n.id)).toEqual(["ntf_1", "ntf_2", "ntf_4"]);
+  });
+
+  it("lists what's resolved, by me or by itself, page by page", async () => {
+    await insertRows(6, (n) => ({
+      open: n % 3 !== 0,
+      readBy: n % 3 === 1 ? ["u_me"] : n % 3 === 2 ? ["u_other"] : [],
+    }));
+    const first = await list({ state: "resolved", limit: 3 });
+    const next = await list({
+      state: "resolved",
+      limit: 3,
+      cursor: parseCursor(first.nextCursor ?? undefined),
+    });
+    expect([...first.ids, ...next.ids]).toEqual([
+      "ntf_0",
+      "ntf_1",
+      "ntf_3",
+      "ntf_4",
+    ]);
   });
 
   it("never lists someone else's, even when asked for by name", async () => {

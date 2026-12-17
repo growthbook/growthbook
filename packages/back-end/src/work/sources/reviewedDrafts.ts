@@ -11,6 +11,7 @@ const TYPE = "drafts.reviewed";
 // changes, or it's approved and nothing is set to publish it.
 export const reviewedDraftsSource: WorkSource = {
   type: TYPE,
+  standsFor: ["reviews.verdict"],
   async list(ctx, limit) {
     const { userId } = ctx;
     if (!userId) return [];
@@ -110,5 +111,7 @@ export const reviewedDraftsSource: WorkSource = {
     await ctx.models.notificationBadgeStates.dismissMyWork(
       workKey(TYPE, subject),
     );
+    // Else the review would show up again as an update.
+    await ctx.models.notifications.markReadAbout(subject, "reviews.verdict");
   },
 };

@@ -2,6 +2,7 @@ import { useFeatureIsOn } from "@growthbook/growthbook-react";
 import { isDevEnvironment } from "@/services/env";
 
 export const NOTIFICATIONS_PATH = "/account/notifications";
+export const NOTIFICATION_SETTINGS_PATH = `${NOTIFICATIONS_PATH}/settings`;
 
 const DEV_OVERRIDE_KEY = "gb-dev-notification-center";
 

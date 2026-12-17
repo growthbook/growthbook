@@ -348,11 +348,17 @@ const unresolvedBy = (userId: string) => ({
   readBy: { $ne: userId },
 });
 
-export const importantOnly = { priority: "important" as const };
+const resolvedBy = (userId: string) => ({
+  $or: [{ open: false }, { readBy: userId }],
+});
+
+export type ResolvedState = "unresolved" | "resolved";
 
 export type PageFilters = {
-  important?: boolean;
-  unresolvedFor?: string | null;
+  // inboxFilter, to list only what's in the inbox.
+  inbox?: Filter<Document> | null;
+  // Resolved or not as this person sees it.
+  state?: { is: ResolvedState; userId: string } | null;
   types?: NotificationType[] | null;
   // Left out unless `types` names them.
   exceptTypes?: string[];
@@ -365,8 +371,8 @@ export function pageQuery(
   mine: NotificationRecipient[],
   cursor: NotificationCursor | null,
   {
-    important = false,
-    unresolvedFor = null,
+    inbox = null,
+    state = null,
     types = null,
     exceptTypes = [],
     entityTypes = null,
@@ -375,12 +381,16 @@ export function pageQuery(
 ) {
   const past = oldestFirst ? "$gt" : "$lt";
   const dir = oldestFirst ? (1 as const) : (-1 as const);
+  const all = [
+    ...(state?.is === "resolved" ? [resolvedBy(state.userId)] : []),
+    ...(inbox ? [inbox] : []),
+  ];
   return {
     filter: {
       organization,
       recipient: { $in: mine },
-      ...(important ? importantOnly : {}),
-      ...(unresolvedFor ? unresolvedBy(unresolvedFor) : {}),
+      ...(state?.is === "unresolved" ? unresolvedBy(state.userId) : {}),
+      ...(all.length ? { $and: all } : {}),
       ...(types
         ? { type: { $in: types } }
         : exceptTypes.length
@@ -405,14 +415,15 @@ export function relevantRowsQuery(
   organization: string,
   mine: NotificationRecipient[],
   userId: string,
+  inbox: Filter<Document>,
   exceptTypes: string[] = [],
 ) {
   return {
     filter: {
       organization,
       recipient: { $in: mine },
-      ...importantOnly,
       ...unresolvedBy(userId),
+      $and: [inbox],
       ...(exceptTypes.length ? { type: { $nin: exceptTypes } } : {}),
     },
     sort: { dateCreated: -1 } as const,

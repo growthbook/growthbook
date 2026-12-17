@@ -1,6 +1,7 @@
 import type {
   NotificationEntity,
   NotificationRecipient,
+  NotificationType,
   WorkSeverity,
 } from "shared/validators";
 import type { Context } from "back-end/src/models/BaseModel";
@@ -20,6 +21,11 @@ export type WorkItem = {
   // Stable across reads: the source and its subject.
   key: string;
   source: string;
+  // Notifications about the subject that say the same thing. They aren't listed
+  // or counted beside it.
+  standsFor: NotificationType[];
+  // Those belong in my inbox, and so does this.
+  inInbox: boolean;
   subject: NotificationEntity;
   // Me, or the team of mine that was asked.
   recipient: NotificationRecipient;
@@ -36,11 +42,12 @@ export type WorkItem = {
 // One kind of work. A new kind is one new source in the registry.
 export type WorkSource = {
   type: string;
+  standsFor: NotificationType[];
   // The caller's open items, at most `limit`.
   list(
     ctx: Context,
     limit: number,
-  ): Promise<Omit<WorkItem, "key" | "source">[]>;
+  ): Promise<Omit<WorkItem, "key" | "source" | "standsFor" | "inInbox">[]>;
   // Declines the caller's item about this subject; nothing open changes
   // nothing.
   dismiss(ctx: Context, subject: NotificationEntity): Promise<void>;

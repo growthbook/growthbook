@@ -1,8 +1,8 @@
-.table {
+.table,
+.list {
   --date-width: 52px;
   // The icon's own width, so it ends where the section's links do.
   --action-width: 16px;
-  container-type: inline-size;
 }
 
 // Its last two columns are the rows' own.
@@ -19,9 +19,29 @@
 }
 
 .list {
+  container-type: inline-size;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.group + .group {
+  border-top: 1px solid var(--gray-a5);
+}
+
+// Under a list: the whole row is its one link.
+.footRow {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 10px var(--space-4);
+  border-top: 1px solid var(--gray-a3);
+
+  &:hover {
+    background: var(--violet-a2);
+  }
 }
 
 .stale {

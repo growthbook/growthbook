@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { createBaseSchemaWithPrimaryKey } from "./base-model";
-import { notificationTypeSchema, pushChannelSchema } from "./notifications";
+import {
+  channelIdSchema,
+  notificationPrioritySchema,
+  notificationTypeSchema,
+} from "./notifications";
 import { revisionTargetType } from "./revisions";
 
 // The user's master switch per push channel. Per-type choices are kept while a
@@ -10,11 +14,14 @@ export const userChannelsEnabledSchema = z
   .strict();
 export type UserChannelsEnabled = z.infer<typeof userChannelsEnabledSchema>;
 
-// Push channels for one notification type, replacing the type's defaults.
+// Where one kind of notification shows up, replacing its defaults: "in-app" is
+// the inbox, and what's left out of it is still listed elsewhere in the app.
+// A type's priority tells a drafter's copy from a reviewer's.
 export const typeChannelsSchema = z
   .object({
     type: notificationTypeSchema,
-    channels: z.array(pushChannelSchema),
+    priority: notificationPrioritySchema,
+    channels: z.array(channelIdSchema),
   })
   .strict();
 export type TypeChannels = z.infer<typeof typeChannelsSchema>;
@@ -28,9 +35,10 @@ export const mutedTargetSchema = z
   .strict();
 export type MutedTarget = z.infer<typeof mutedTargetSchema>;
 
-// Push channels for asks that reach this user through a team.
+// The same for what reaches this user through a team. A team without an entry
+// is in the inbox only.
 export const teamAskChannelsSchema = z
-  .object({ teamId: z.string(), channels: z.array(pushChannelSchema) })
+  .object({ teamId: z.string(), channels: z.array(channelIdSchema) })
   .strict();
 export type TeamAskChannels = z.infer<typeof teamAskChannelsSchema>;
 

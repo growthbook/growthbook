@@ -1,11 +1,9 @@
 import { useContext, useState } from "react";
-import { PiCaretDown } from "react-icons/pi";
 import {
   FiltersLaidOut,
   LaidOutFilter,
 } from "@/components/Search/filtersLaidOut";
 import { FilterHeading, FilterItem } from "@/components/Search/SearchFilters";
-import Button from "@/ui/Button";
 import {
   DropdownMenu,
   DropdownMenuItem,
@@ -19,14 +17,11 @@ export default function ChoiceMenu<T extends string>({
   options,
   value,
   setValue,
-  quiet = false,
 }: {
   label: string;
   options: { value: T; label: string }[];
   value: T;
   setValue: (value: T) => void;
-  // Small and gray, to sit among icon buttons.
-  quiet?: boolean;
 }) {
   const laidOut = useContext(FiltersLaidOut);
   const [open, setOpen] = useState(false);
@@ -44,21 +39,7 @@ export default function ChoiceMenu<T extends string>({
   }
   return (
     <DropdownMenu
-      trigger={
-        quiet ? (
-          <Button
-            variant="ghost"
-            color="gray"
-            size="sm"
-            icon={<PiCaretDown aria-hidden />}
-            iconPosition="right"
-          >
-            {heading}
-          </Button>
-        ) : (
-          FilterHeading({ heading, open })
-        )
-      }
+      trigger={FilterHeading({ heading, open })}
       variant="soft"
       open={open}
       onOpenChange={setOpen}

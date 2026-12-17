@@ -6,8 +6,6 @@ import { PiEnvelopeSimple, PiSlackLogo } from "react-icons/pi";
 import type {
   ChannelId,
   MutedTarget,
-  NotificationType,
-  PushChannel,
   PutUserNotificationSettingsBody,
 } from "shared/validators";
 import { useUser } from "@/services/UserContext";
@@ -21,8 +19,8 @@ import SavedToast from "@/components/StagedEdits/SavedToast";
 import StagedEditsBar from "@/components/StagedEdits/StagedEditsBar";
 import NotificationSection from "@/components/Notifications/NotificationSection";
 import {
-  NOTIFICATION_GROUPS,
-  type NotificationGroup,
+  NOTIFICATION_CHOICES,
+  type NotificationChoice,
 } from "@/components/Notifications/notificationGroups";
 import pickerStyles from "@/components/Notifications/PickerRow.module.scss";
 import type {
@@ -30,6 +28,7 @@ import type {
   SlackState,
 } from "@/components/Notifications/types";
 import { SLACK_NOTIFICATIONS_SECTION_ID } from "@/components/SlackIntegrations/SlackNotificationsAppSection";
+import { useRefreshNotifications } from "@/components/Notifications/useRefreshNotifications";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import Text from "@/ui/Text";
 import Button from "@/ui/Button";
@@ -54,7 +53,15 @@ type SettingsResponse = Omit<NotificationSettingsResponse, "slack"> & {
   };
 };
 
-type Prefs = { email: boolean; slack: boolean };
+type Prefs = { inbox: boolean; email: boolean; slack: boolean };
+
+const NO_TEAM_CHOICE: Prefs = { inbox: true, email: false, slack: false };
+
+const toPrefs = (channels: ChannelId[]): Prefs => ({
+  inbox: channels.includes("in-app"),
+  email: channels.includes("email"),
+  slack: channels.includes("slack-dm"),
+});
 
 type FormState = {
   email: boolean;
@@ -66,19 +73,19 @@ type FormState = {
 
 function toPayload(
   state: FormState,
-  rows: NotificationGroup[],
   teamIds: string[],
   otherMuted: MutedTarget[],
 ): Required<PutUserNotificationSettingsBody> {
   // Per-row choices are kept while a channel is switched off.
-  const channels = (p: Prefs): PushChannel[] => [
+  const channels = (p: Prefs): ChannelId[] => [
+    ...(p.inbox ? (["in-app"] as const) : []),
     ...(p.email ? (["email"] as const) : []),
     ...(p.slack ? (["slack-dm"] as const) : []),
   ];
   return {
-    typeChannels: rows.flatMap((row) =>
-      row.types.map((type) => ({
-        type,
+    typeChannels: NOTIFICATION_CHOICES.flatMap((row) =>
+      row.kinds.map((kind) => ({
+        ...kind,
         channels: channels(state.rows[row.id]),
       })),
     ),
@@ -178,7 +185,7 @@ function ChannelHeader({ title }: { title: string }) {
     <TableHeader>
       <TableRow>
         <TableColumnHeader>{label(title)}</TableColumnHeader>
-        {["In app", "Email", "Slack"].map((channel) => (
+        {["Inbox", "Email", "Slack"].map((channel) => (
           <TableColumnHeader key={channel} style={CHANNEL_COL}>
             {label(channel)}
           </TableColumnHeader>
@@ -188,7 +195,6 @@ function ChannelHeader({ title }: { title: string }) {
   );
 }
 
-// A row's choice for each channel; in app is always on.
 function ChannelCells({
   name,
   prefs,
@@ -204,7 +210,11 @@ function ChannelCells({
 }) {
   return (
     <>
-      <Cell value={true} disabled label={`${name} in app`} />
+      <Cell
+        value={prefs.inbox}
+        setValue={set("inbox")}
+        label={`${name} in your inbox`}
+      />
       <Cell
         value={!emailOff && prefs.email}
         disabled={emailOff}
@@ -233,26 +243,13 @@ export default function NotificationSettings() {
     { autoRevalidate: false },
   );
   const { features } = useFeatureMetaInfo();
+  const refreshNotifications = useRefreshNotifications();
 
   const myTeams = useMemo(
     () => (teams ?? []).filter((t) => t.members?.some((m) => m.id === userId)),
     [teams, userId],
   );
   const teamIds = myTeams.map((t) => t.id);
-
-  const rows = useMemo(() => {
-    if (!data) return [];
-    const known = new Set(data.types.map((t) => t.type));
-    const listed = NOTIFICATION_GROUPS.map((r) => ({
-      ...r,
-      types: r.types.filter((t) => known.has(t)),
-    })).filter((r) => r.types.length > 0);
-    const covered = new Set(listed.flatMap((r) => r.types));
-    const extra = data.types
-      .filter((t) => t.category === "reviews" && !covered.has(t.type))
-      .map((t) => ({ id: t.type, name: t.type, when: "", types: [t.type] }));
-    return [...listed, ...extra];
-  }, [data]);
 
   const otherMuted = useMemo(
     () => (data?.muted ?? []).filter((m) => m.type !== "feature"),
@@ -270,30 +267,29 @@ export default function NotificationSettings() {
 
   if (data && !state) {
     const defaults = new Map(data.types.map((t) => [t.type, t.defaults]));
-    const prefsFor = (type: NotificationType): Prefs => {
-      const chosen = data.typeChannels.find((t) => t.type === type);
+    const prefsFor = ({ kinds: [{ type, priority }] }: NotificationChoice) => {
+      const chosen = data.typeChannels.find(
+        (t) => t.type === type && t.priority === priority,
+      );
+      if (chosen) return toPrefs(chosen.channels);
       const d = defaults.get(type) ?? {};
-      return chosen
-        ? {
-            email: chosen.channels.includes("email"),
-            slack: chosen.channels.includes("slack-dm"),
-          }
-        : { email: !!d.email, slack: !!d["slack-dm"] };
+      return {
+        inbox: priority === "important",
+        email: !!d.email,
+        slack: !!d["slack-dm"],
+      };
     };
-    const teamChannels = (teamId: string) =>
-      data.teamAsks.find((t) => t.teamId === teamId)?.channels ?? [];
     const initial: FormState = {
       email: data.channelsEnabled.email,
       slack: data.channelsEnabled["slack-dm"],
-      rows: Object.fromEntries(rows.map((r) => [r.id, prefsFor(r.types[0])])),
+      rows: Object.fromEntries(
+        NOTIFICATION_CHOICES.map((r) => [r.id, prefsFor(r)]),
+      ),
       teams: Object.fromEntries(
-        teamIds.map((id) => [
-          id,
-          {
-            email: teamChannels(id).includes("email"),
-            slack: teamChannels(id).includes("slack-dm"),
-          },
-        ]),
+        teamIds.map((id) => {
+          const chosen = data.teamAsks.find((t) => t.teamId === id);
+          return [id, chosen ? toPrefs(chosen.channels) : NO_TEAM_CHOICE];
+        }),
       ),
       muted: data.muted.flatMap((m) => (m.type === "feature" ? [m.id] : [])),
     };
@@ -301,9 +297,9 @@ export default function NotificationSettings() {
     setSaved(initial);
   }
 
-  const payload = state ? toPayload(state, rows, teamIds, otherMuted) : null;
+  const payload = state ? toPayload(state, teamIds, otherMuted) : null;
   const dirty =
-    !!saved && !isEqual(payload, toPayload(saved, rows, teamIds, otherMuted));
+    !!saved && !isEqual(payload, toPayload(saved, teamIds, otherMuted));
 
   const save = async () => {
     if (!payload) return;
@@ -317,6 +313,7 @@ export default function NotificationSettings() {
       setSaved(state);
       setSavedMsg("Settings saved");
       void mutate();
+      void refreshNotifications();
     } catch (e) {
       setSubmitError(
         e instanceof Error ? e.message : "The settings weren't saved.",
@@ -340,8 +337,12 @@ export default function NotificationSettings() {
 
   const colState = (key: keyof Prefs): boolean | "indeterminate" => {
     if (!state) return false;
-    const on = rows.filter((r) => state.rows[r.id]?.[key]).length;
-    return on === 0 ? false : on === rows.length ? true : "indeterminate";
+    const on = NOTIFICATION_CHOICES.filter((r) => state.rows[r.id][key]).length;
+    return on === 0
+      ? false
+      : on === NOTIFICATION_CHOICES.length
+        ? true
+        : "indeterminate";
   };
   const setColumn = (key: keyof Prefs) =>
     update((s) => {
@@ -472,6 +473,12 @@ export default function NotificationSettings() {
               </NotificationSection>
 
               <NotificationSection title="Reviews">
+                <Box px="4">
+                  <Text as="div" size="sm" color="text-mid">
+                    Inbox includes the bell. Updates you leave out are still
+                    under Updates and All.
+                  </Text>
+                </Box>
                 <Box mt="2" style={{ borderTop: "1px solid var(--gray-a4)" }}>
                   <Table>
                     <ChannelHeader title="Notify me about" />
@@ -482,7 +489,11 @@ export default function NotificationSettings() {
                             All review notifications
                           </Text>
                         </TableCell>
-                        <Cell value={true} disabled label="All in app" />
+                        <Cell
+                          value={colState("inbox")}
+                          setValue={() => setColumn("inbox")}
+                          label="All in your inbox"
+                        />
                         <Cell
                           value={emailOff ? false : colState("email")}
                           disabled={emailOff}
@@ -496,7 +507,7 @@ export default function NotificationSettings() {
                           label="All Slack"
                         />
                       </TableRow>
-                      {rows.map((row) => {
+                      {NOTIFICATION_CHOICES.map((row) => {
                         const p = state.rows[row.id];
                         const set = (key: keyof Prefs) => (v: boolean) =>
                           update((s) => ({
@@ -510,11 +521,9 @@ export default function NotificationSettings() {
                           <TableRow key={row.id}>
                             <TableCell py="2">
                               <Text as="div">{row.name}</Text>
-                              {row.when && (
-                                <Text as="div" size="sm" color="text-mid">
-                                  {row.when}
-                                </Text>
-                              )}
+                              <Text as="div" size="sm" color="text-mid">
+                                {row.when}
+                              </Text>
                             </TableCell>
                             <ChannelCells
                               name={row.name}
@@ -544,10 +553,7 @@ export default function NotificationSettings() {
                       <ChannelHeader title="Requests sent to a team you are on" />
                       <TableBody>
                         {myTeams.map((team) => {
-                          const p = state.teams[team.id] ?? {
-                            email: false,
-                            slack: false,
-                          };
+                          const p = state.teams[team.id] ?? NO_TEAM_CHOICE;
                           const set = (key: keyof Prefs) => (v: boolean) =>
                             update((s) => ({
                               ...s,

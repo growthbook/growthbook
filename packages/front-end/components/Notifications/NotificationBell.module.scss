@@ -114,12 +114,6 @@
   white-space: nowrap;
 }
 
-.settled {
-  .title {
-    color: var(--gray-11);
-  }
-}
-
 .section {
   display: flex;
   align-items: center;
@@ -127,8 +121,8 @@
   padding: var(--space-3) var(--space-4) var(--space-1);
 }
 
-// The dismiss button beside the row's, not inside it.
-.workRow {
+// The row's action beside its button, not inside it.
+.item {
   position: relative;
 
   .row {
@@ -136,13 +130,18 @@
   }
 }
 
-.dismiss {
+.action {
   position: absolute !important;
   // Radix's negative margin would lift it off the row's center.
   margin-block: 0 !important;
   top: 50%;
   right: 16px;
   transform: translateY(-50%);
+}
+
+// Under the rows' own words, past their icons.
+.more {
+  padding: var(--space-1) var(--space-4) var(--space-2) 50px;
 }
 
 .divider {

@@ -4,6 +4,7 @@ import type {
   ChannelId,
   NotificationEntity,
   NotificationInterface,
+  NotificationPriority,
   NotificationRecipient,
   NotificationType,
   ReviewerRef,
@@ -561,12 +562,13 @@ export function isMuted(
 }
 
 // In order: a muted entity pushes nothing; an ask through a team uses that
-// team's opt-in; otherwise the user's choice for the type; otherwise the
+// team's opt-in; otherwise the user's choice for the kind; otherwise the
 // type's defaults. The org's and the user's channel switches filter every step.
 export function pushChannelsFor({
   settings,
   defaults,
   type,
+  priority,
   entity,
   viaTeamId = null,
   orgEnabled,
@@ -574,6 +576,7 @@ export function pushChannelsFor({
   settings: PushSettings;
   defaults: ChannelSwitches;
   type: string;
+  priority: NotificationPriority;
   entity: NotificationEntity;
   viaTeamId?: string | null;
   orgEnabled: ChannelSwitches;
@@ -584,7 +587,9 @@ export function pushChannelsFor({
     chosen =
       settings.teamAsks.find((t) => t.teamId === viaTeamId)?.channels ?? [];
   } else {
-    const forType = settings.typeChannels.find((t) => t.type === type);
+    const forType = settings.typeChannels.find(
+      (t) => t.type === type && t.priority === priority,
+    );
     chosen = forType
       ? forType.channels
       : (Object.entries(defaults) as [ChannelId, boolean][])
@@ -621,7 +626,10 @@ export function rowPushChannels({
   settings,
   orgEnabled,
 }: {
-  row: Pick<NotificationInterface, "recipient" | "type" | "entity">;
+  row: Pick<
+    NotificationInterface,
+    "recipient" | "type" | "priority" | "entity"
+  >;
   userId: string;
   teamIds: string[] | null;
   def: Pick<NotificationDefinition, "defaults">;
@@ -638,6 +646,7 @@ export function rowPushChannels({
     settings: settings ?? NO_SETTINGS,
     defaults: def.defaults,
     type: row.type,
+    priority: row.priority,
     entity: row.entity,
     viaTeamId: recipient.type === "team" ? recipient.teamId : null,
     orgEnabled,

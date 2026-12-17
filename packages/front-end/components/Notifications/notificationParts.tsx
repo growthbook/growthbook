@@ -11,58 +11,14 @@ import {
   PiRocketLaunchFill,
   PiXBold,
 } from "react-icons/pi";
-import { Flex } from "@radix-ui/themes";
-import Button from "@/ui/Button";
 import type { RadixColor } from "@/ui/HelperText";
 import { withOpticalWeight } from "@/components/Layout/opticalWeight";
 import { entityIcon, entityNoun } from "@/components/ReviewRequests/utils";
 import type { NotificationRow } from "./types";
 import styles from "./notificationParts.module.scss";
 
-export type NotificationView = "relevant" | "all";
-export const VIEW_OPTIONS: { value: NotificationView; label: string }[] = [
-  { value: "relevant", label: "Unresolved" },
-  { value: "all", label: "Include resolved" },
-];
-
-export type UpdatesShown = "important" | "all";
-const UPDATES_SHOWN: { value: UpdatesShown; label: string }[] = [
-  { value: "important", label: "Important" },
-  { value: "all", label: "All" },
-];
-
-export function UpdatesToggle({
-  value,
-  setValue,
-}: {
-  value: UpdatesShown;
-  setValue: (value: UpdatesShown) => void;
-}) {
-  return (
-    <Flex align="center" gap="1" role="group" aria-label="Updates shown">
-      {UPDATES_SHOWN.map((o) => (
-        <Button
-          key={o.value}
-          size="sm"
-          variant={o.value === value ? "soft" : "ghost"}
-          color={o.value === value ? "violet" : "gray"}
-          aria-pressed={o.value === value}
-          onClick={() => setValue(o.value)}
-        >
-          {o.label}
-        </Button>
-      ))}
-    </Flex>
-  );
-}
-
-const TERMINAL = new Set(["published", "merged", "discarded", "closed"]);
-
-// Only "All" lists these: what is unresolved shows at full strength.
 export function isPast(n: NotificationRow): boolean {
-  return (
-    TERMINAL.has(n.state ?? "") || (!n.open && !!n.resolvedAt) || !n.unread
-  );
+  return (!n.open && !!n.resolvedAt) || !n.unread;
 }
 
 export function pathOf(url: string | null): string | null {

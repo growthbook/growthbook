@@ -16,13 +16,13 @@ import {
   entityFilter,
   type FoldFields,
 } from "back-end/src/notifications/entities";
+import { inboxFilter } from "back-end/src/notifications/inbox";
 import type { Answer } from "back-end/src/notifications/definitions/reviews.shared";
 import {
   NOTIFICATION_INDEXES,
   closeWrites,
   foldOps,
   holdOpenWrite,
-  importantOnly,
   isDuplicateKey,
   myMentionsFilter,
   myRowsLikeFilter,
@@ -35,6 +35,7 @@ import {
   settledInsertOps,
   type NotificationCursor,
   type PageFilters,
+  type ResolvedState,
   type RowDraft,
 } from "back-end/src/notifications/rowQueries";
 import { MakeModelClass } from "./BaseModel";
@@ -99,27 +100,35 @@ export class NotificationModel extends BaseClass {
     return this.myTeamIds().includes(recipient.teamId);
   }
 
+  private async myInboxFilter() {
+    return inboxFilter(
+      await this.context.models.userNotificationSettings.getMine(),
+    );
+  }
+
   public async getPage({
     cursor,
     limit,
-    unresolved = false,
+    state = null,
+    inboxOnly = false,
     recipients = null,
     ...filters
   }: {
     cursor: NotificationCursor | null;
     limit: number;
-    // Only what the bell shows by default.
-    unresolved?: boolean;
+    state?: ResolvedState | null;
+    inboxOnly?: boolean;
     // recipientKeys to narrow mine to.
     recipients?: string[] | null;
-  } & Omit<PageFilters, "unresolvedFor">): Promise<NotificationInterface[]> {
+  } & Omit<PageFilters, "state" | "inbox">): Promise<NotificationInterface[]> {
     const mine = this.myRecipients().filter(
       (r) => !recipients || recipients.includes(recipientKey(r)),
     );
     if (!mine.length) return [];
     const { filter, sort } = pageQuery(this.context.org.id, mine, cursor, {
       ...filters,
-      unresolvedFor: unresolved ? this.context.userId : null,
+      inbox: inboxOnly ? await this.myInboxFilter() : null,
+      state: state && { is: state, userId: this.context.userId },
     });
     const docs = await this._dangerousGetCollection()
       .find(filter)
@@ -193,6 +202,7 @@ export class NotificationModel extends BaseClass {
       this.context.org.id,
       mine,
       this.context.userId,
+      await this.myInboxFilter(),
       exceptTypes,
     );
     const docs = await this._dangerousGetCollection()
@@ -259,11 +269,11 @@ export class NotificationModel extends BaseClass {
   // Marks every row for me and my teams created up to `before` read by me.
   public async markAllRead(
     before: Date,
-    { important = false }: { important?: boolean } = {},
+    { inboxOnly = false }: { inboxOnly?: boolean } = {},
   ): Promise<void> {
     const writes = this.readWrites({
       dateCreated: { $lte: before },
-      ...(important ? importantOnly : {}),
+      ...(inboxOnly ? { $and: [await this.myInboxFilter()] } : {}),
     });
     if (!writes) return;
     const collection = this._dangerousGetCollection();

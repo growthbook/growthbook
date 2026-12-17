@@ -25,6 +25,4 @@ router.post(
   workController.postDismiss,
 );
 
-router.post("/dismiss-all", workController.postDismissAll);
-
 export { router as workRouter };

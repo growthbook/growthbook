@@ -41,7 +41,7 @@ export const kindSchema = z.enum(["action", "info"]);
 export type NotificationKind = z.infer<typeof kindSchema>;
 
 // How much a notification matters to the one who gets it, set by its definition
-// and stored on the row. The bell counts and lists only the important ones.
+// and stored on the row. Only important ones are in the inbox by default.
 export const notificationPriorities = ["important", "normal"] as const;
 export const notificationPrioritySchema = z.enum(notificationPriorities);
 export type NotificationPriority = z.infer<typeof notificationPrioritySchema>;
@@ -102,7 +102,7 @@ export const channelIds = ["in-app", "email", "slack-dm"] as const;
 export const channelIdSchema = z.enum(channelIds);
 export type ChannelId = z.infer<typeof channelIdSchema>;
 
-// Channels a user can turn on or off; in-app is always on.
+// Channels that can be switched off altogether.
 export const pushChannelIds = ["email", "slack-dm"] as const;
 export const pushChannelSchema = z.enum(pushChannelIds);
 export type PushChannel = z.infer<typeof pushChannelSchema>;

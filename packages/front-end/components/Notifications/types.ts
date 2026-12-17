@@ -54,6 +54,9 @@ export type NotificationRow = {
 export type WorkItem = {
   key: string;
   source: string;
+  // Notifications about the subject that say the same thing.
+  standsFor: NotificationType[];
+  inInbox: boolean;
   subject: NotificationEntity;
   recipient: NotificationRecipient;
   since: string;

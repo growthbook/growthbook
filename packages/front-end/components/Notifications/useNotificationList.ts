@@ -2,13 +2,7 @@ import { useState } from "react";
 import type { NotificationEntity, NotificationType } from "shared/validators";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
-import type { UpdatesShown } from "./notificationParts";
-import type {
-  NotificationRow,
-  NotificationsResponse,
-  WorkItem,
-  WorkResponse,
-} from "./types";
+import type { NotificationRow, NotificationsResponse } from "./types";
 import {
   bellRows,
   type BellPages,
@@ -21,7 +15,7 @@ import { useRefreshNotifications } from "./useRefreshNotifications";
 
 const NO_PAGES: BellPages = { first: null, older: null };
 
-// My notifications for one query, page by page, and my to-dos. `query` is the
+// My notifications for one query, page by page. `query` is the
 // list's query string, or null when nothing can match it. `repeats` as the
 // query asks the server for them.
 export function useNotificationList({
@@ -62,34 +56,14 @@ export function useNotificationList({
     setPages((p) => withOlderPage(p, nextCursor, page));
   };
 
-  // What I owe, until it's done or dismissed.
-  const { data: workData, mutate: mutateWork } = useApi<WorkResponse>("/work");
-  const work = workData?.items ?? [];
-
   return {
     rows: bellRows(pages, { repeats: held.repeats }),
-    work,
     error: query === null ? undefined : error,
     loaded: query === null || !!pages.first,
     // Showing the last query's rows while this one's load.
     stale: query !== null && !data && !!pages.first,
     nextCursor,
     loadMore,
-    refresh,
-    dismiss: async (item: WorkItem) => {
-      await mutateWork(
-        { items: work.filter((w) => w.key !== item.key) },
-        { revalidate: false },
-      );
-      await apiCall("/work/dismiss", {
-        method: "POST",
-        body: JSON.stringify({ source: item.source, subject: item.subject }),
-      }).finally(refresh);
-    },
-    dismissAll: async () => {
-      await apiCall("/work/dismiss-all", { method: "POST" });
-      await refresh();
-    },
     markRead: async (n: NotificationRow) => {
       if (!n.unread) return;
       await apiCall(`/notifications/${n.id}/read`, { method: "POST" });
@@ -108,10 +82,10 @@ export function useNotificationList({
       setPages((p) => resolveOlder(p, n));
       await refresh();
     },
-    resolveAll: async (shown: UpdatesShown) => {
+    resolveAll: async ({ inboxOnly }: { inboxOnly: boolean }) => {
       await apiCall("/notifications/read-all", {
         method: "POST",
-        body: JSON.stringify({ important: shown === "important" }),
+        body: JSON.stringify({ inboxOnly }),
       });
       setPages((p) => resolveOlder(p));
       await refresh();

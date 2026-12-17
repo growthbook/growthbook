@@ -5,6 +5,7 @@ import {
   type FoldFields,
 } from "back-end/src/notifications/entities";
 import { kindOf } from "back-end/src/notifications/registry";
+import type { WorkItem } from "back-end/src/work/types";
 
 // The badge reads exactly up to here and shows "10+" past it. Its walk stops
 // soon after, so each poll reads a few rows however full the inbox is.
@@ -129,6 +130,15 @@ export function collapseRepeats<
     seen.add(key);
     return true;
   });
+}
+
+export function withoutOwed<
+  T extends Pick<NotificationInterface, "type" | "entity">,
+>(rows: T[], work: Pick<WorkItem, "standsFor" | "subject">[]): T[] {
+  const owed = new Set(
+    work.flatMap((w) => w.standsFor.map((t) => `${t}|${refKey(w.subject)}`)),
+  );
+  return rows.filter((r) => !owed.has(`${r.type}|${refKey(r.entity)}`));
 }
 
 // What the bell shows by default, so the two always agree. `rows` are my

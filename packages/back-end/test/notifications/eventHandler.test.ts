@@ -4,7 +4,11 @@ import { MongoMemoryServer } from "mongodb-memory-server";
 import { Job } from "agenda/dist/job";
 import type { EventInterface } from "shared/types/events/event";
 import type { TeamInterface } from "shared/types/team";
-import { type ReviewerRef, recipientKey } from "shared/validators";
+import {
+  type ChannelId,
+  type ReviewerRef,
+  recipientKey,
+} from "shared/validators";
 import { teamMembersLookup } from "shared/enterprise";
 import type { Response } from "express";
 import { ReqContextClass } from "back-end/src/services/context";
@@ -35,6 +39,7 @@ import { rowsToLazySettle } from "back-end/src/notifications/readSettle";
 import { badgeCount } from "back-end/src/notifications/center";
 import { getBadge } from "back-end/src/routers/notifications/notifications.controller";
 import type { AuthRequest } from "back-end/src/types/AuthRequest";
+import { listNotifications } from "back-end/src/notifications/list";
 import { dismissWork, listWork } from "back-end/src/work/registry";
 import {
   ORG,
@@ -43,6 +48,7 @@ import {
   guy,
   platform,
   priya,
+  row,
   storedEvent,
 } from "./fixtures";
 
@@ -89,6 +95,24 @@ const asUser = (id: string) =>
     auditUser: { id, email: `${id}@example.com`, name: id },
     teams,
   });
+
+const badgeOf = async (userId: string) => {
+  let body: { count?: number } = {};
+  const res = {
+    status: () => res,
+    json: (b: { count: number }) => (body = b),
+  };
+  await getBadge(
+    {
+      organization: context.org,
+      userId,
+      email: "me@example.com",
+      teams,
+    } as unknown as AuthRequest,
+    res as unknown as Response,
+  );
+  return body.count;
+};
 
 const BODY = "Look [@Ana](mention:user/u_ana)";
 const reviewer = (id: string) => ({ type: "dashboard", id });
@@ -652,23 +676,7 @@ test("each kind of row write moves the badge version of the recipients it touche
 });
 
 test("the badge is stored when counted, and counted again after a write for me", async () => {
-  const badge = async () => {
-    let body: { count?: number } = {};
-    const res = {
-      status: () => res,
-      json: (b: { count: number }) => (body = b),
-    };
-    await getBadge(
-      {
-        organization: context.org,
-        userId: "u_priya",
-        email: "p@example.com",
-        teams,
-      } as unknown as AuthRequest,
-      res as unknown as Response,
-    );
-    return body.count;
-  };
+  const badge = () => badgeOf("u_priya");
   const stored = async () =>
     (await context.models.notificationBadgeStates.getFor([priya])).get(
       recipientKey(priya),
@@ -2052,6 +2060,53 @@ test("a draft of mine back from review is a to-do, until it changes or I dismiss
     (await context.models.notificationBadgeStates.getFor([priya])).get(
       recipientKey(priya),
     )?.version ?? 0;
+  // The review that made v2 a to-do isn't counted beside it.
+  await getCollection("notifications").insertOne(
+    row({
+      recipient: priya,
+      type: "reviews.verdict",
+      entity: { type: "feature", id: "feat_back", version: 2 },
+    }),
+  );
+  expect(await badgeOf("u_priya")).toBe(2);
+  // Opening it doesn't resolve it while the to-do stands.
+  const resolved = async () =>
+    (
+      await listNotifications(asUser("u_priya"), {
+        cursor: null,
+        limit: 30,
+        state: "resolved",
+        inboxOnly: false,
+        types: ["reviews.verdict"],
+        entityTypes: null,
+        recipients: null,
+        text: "",
+        oldestFirst: false,
+        repeats: true,
+      })
+    ).notifications.filter((n) => n.target.id === "feat_back").length;
+  await asUser("u_priya").models.notifications.markReadAbout({
+    type: "feature",
+    id: "feat_back",
+    version: 2,
+  });
+  expect(await resolved()).toBe(0);
+
+  // Left out of the inbox, they're still owed but not counted.
+  const verdicts = (channels: ChannelId[]) =>
+    asUser("u_priya").models.userNotificationSettings.setMine({
+      typeChannels: [
+        { type: "reviews.verdict", priority: "important", channels },
+      ],
+    });
+  await verdicts(["email"]);
+  await context.models.notificationBadgeStates.dangerousRecountFor(["u_priya"]);
+  expect(await badgeOf("u_priya")).toBe(0);
+  expect(await work("u_priya")).toHaveLength(2);
+  await verdicts(["in-app"]);
+  await context.models.notificationBadgeStates.dangerousRecountFor(["u_priya"]);
+  expect(await badgeOf("u_priya")).toBe(2);
+
   const before = await badgeVersion();
   await dismissWork(asUser("u_priya"), [
     {
@@ -2060,7 +2115,9 @@ test("a draft of mine back from review is a to-do, until it changes or I dismiss
     },
   ]);
   expect(await badgeVersion()).toBeGreaterThan(before);
+  expect(await resolved()).toBe(1);
   expect(await work("u_priya")).toEqual(["v3 is ready to publish (rocket)"]);
+  expect(await badgeOf("u_priya")).toBe(1);
   // A co-author's is theirs to dismiss.
   expect(await work("u_ana")).toEqual(both);
 

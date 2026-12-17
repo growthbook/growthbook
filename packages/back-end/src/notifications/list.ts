@@ -6,6 +6,7 @@ import type {
 import { recipientKey } from "shared/validators";
 import { matchesWords } from "shared/util";
 import type { Context } from "back-end/src/models/BaseModel";
+import { listWork } from "back-end/src/work/registry";
 import {
   collapseRepeats,
   hideMentionedComments,
@@ -14,6 +15,7 @@ import {
   teamCommentIds,
   unpairedTeamRows,
   visibleRows,
+  withoutOwed,
 } from "back-end/src/notifications/center";
 import { reasonFor } from "back-end/src/notifications/definitions/reviews.shared";
 import { refKey } from "back-end/src/notifications/entities";
@@ -29,7 +31,10 @@ import {
 import { plainDetail } from "back-end/src/notifications/mentions";
 import { settleLazily } from "back-end/src/notifications/readSettle";
 import { kindOf, typesShownAsWork } from "back-end/src/notifications/registry";
-import type { NotificationCursor } from "back-end/src/notifications/rowQueries";
+import type {
+  NotificationCursor,
+  ResolvedState,
+} from "back-end/src/notifications/rowQueries";
 import type { RevisionEvent } from "back-end/src/notifications/types";
 
 export const NOTIFICATION_PAGE = 30;
@@ -41,9 +46,9 @@ const SEARCH_BATCHES = 5;
 export type NotificationListQuery = {
   cursor: NotificationCursor | null;
   limit: number;
-  // History too, not only what's unresolved.
-  all: boolean;
-  important: boolean;
+  // Null for both.
+  state: ResolvedState | null;
+  inboxOnly: boolean;
   // Asked for by name, types the to-dos stand for are listed as well.
   types: NotificationType[] | null;
   entityTypes: NotificationEntity["type"][] | null;
@@ -88,7 +93,7 @@ export function withActors<T extends NotificationInterface>(
 async function renderRows(
   context: Context,
   rows: NotificationInterface[],
-  { all, mineToo }: { all: boolean; mineToo: boolean },
+  { state, mineToo }: { state: ResolvedState | null; mineToo: boolean },
 ) {
   const model = context.models.notifications;
   const [events, paired, mentioned] = await Promise.all([
@@ -111,7 +116,7 @@ async function renderRows(
     hydrated,
   );
   return shown
-    .filter((i) => all || !settled.has(i.row.id))
+    .filter((i) => state !== "unresolved" || !settled.has(i.row.id))
     .map(({ row, event }) => {
       const {
         rendered,
@@ -155,11 +160,14 @@ export async function listNotifications(
   context: Context,
   query: NotificationListQuery,
 ) {
-  const { all, limit, text, recipients } = query;
+  const { state, limit, text, recipients } = query;
   const batch = text ? SEARCH_BATCH : limit;
   const mineToo =
     recipients === null ||
     recipients.includes(recipientKey({ type: "user", userId: context.userId }));
+
+  // Seen isn't resolved while I still owe what it asks.
+  const owed = state === "resolved" ? await listWork(context) : [];
 
   const found: Awaited<ReturnType<typeof renderRows>> = [];
   let cursor = query.cursor;
@@ -168,15 +176,18 @@ export async function listNotifications(
     const rows = await context.models.notifications.getPage({
       cursor,
       limit: batch,
-      unresolved: !all,
-      important: query.important,
+      state,
+      inboxOnly: query.inboxOnly,
       types: query.types,
       exceptTypes: typesShownAsWork(),
       entityTypes: query.entityTypes,
       recipients,
       oldestFirst: query.oldestFirst,
     });
-    const rendered = await renderRows(context, rows, { all, mineToo });
+    const rendered = await renderRows(context, withoutOwed(rows, owed), {
+      state,
+      mineToo,
+    });
     found.push(
       ...(text
         ? rendered.filter(({ json }) =>

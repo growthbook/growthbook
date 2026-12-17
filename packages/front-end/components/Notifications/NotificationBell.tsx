@@ -5,91 +5,65 @@ import {
   useRef,
   useState,
 } from "react";
-import clsx from "clsx";
 import router from "next/router";
-import { Box, Flex, IconButton } from "@radix-ui/themes";
-import { PiArrowsOutSimple, PiBell, PiX } from "react-icons/pi";
+import { Box, IconButton } from "@radix-ui/themes";
+import { PiArrowsOutSimple, PiBell, PiCheck, PiX } from "react-icons/pi";
 import useIdle from "@/hooks/useIdle";
-import Button from "@/ui/Button";
 import { Popover } from "@/ui/Popover";
 import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 import { compactAge } from "@/components/ReviewRequests/utils";
-import type { NotificationRow, WorkItem } from "./types";
-import ChoiceMenu from "./ChoiceMenu";
-import DismissAllDialog from "./DismissAllDialog";
 import {
   dismissLabel,
-  isPast,
-  type NotificationView,
   pathOf,
   Sentence,
   SubjectIcon,
-  type UpdatesShown,
-  UpdatesToggle,
-  VIEW_OPTIONS,
 } from "./notificationParts";
+import { useInbox } from "./useInbox";
 import { useNotificationBadge } from "./useNotificationBadge";
 import {
   NOTIFICATIONS_PATH,
   useNotificationCenter,
 } from "./useNotificationCenter";
-import { useNotificationList } from "./useNotificationList";
 import styles from "./NotificationBell.module.scss";
 
-function Row({
-  n,
-  onOpen,
-}: {
-  n: NotificationRow;
-  onOpen: (n: NotificationRow) => void;
-}) {
-  return (
-    <button
-      type="button"
-      className={clsx(styles.row, isPast(n) && styles.settled)}
-      onClick={() => onOpen(n)}
-    >
-      <SubjectIcon type={n.target.type} event={n.icon} />
-      <span className={styles.title}>
-        <Sentence parts={n.sentence} fallback={n.title} />
-      </span>
-      <span className={styles.when}>{compactAge(n.dateCreated)}</span>
-    </button>
-  );
-}
+// As many as the badge counts before it says "10+".
+const ROWS = 10;
+const TODOS = 5;
 
-function WorkRow({
-  item,
+function Row({
+  icon,
+  sentence,
+  date,
   onOpen,
-  onDismiss,
+  action,
 }: {
-  item: WorkItem;
-  onOpen: (item: WorkItem) => void;
-  onDismiss: (item: WorkItem) => Promise<void>;
+  icon: ReactNode;
+  sentence: ReactNode;
+  date: string;
+  onOpen: () => void;
+  action: { label: string; icon: ReactNode; run: () => Promise<void> };
 }) {
   return (
-    <div className={styles.workRow}>
-      <button type="button" className={styles.row} onClick={() => onOpen(item)}>
-        <SubjectIcon type={item.subject.type} event={item.icon} />
-        <span className={styles.title}>
-          <Sentence parts={item.sentence} />
-        </span>
-        <span className={styles.when}>{compactAge(item.since)}</span>
+    <div className={styles.item}>
+      <button type="button" className={styles.row} onClick={onOpen}>
+        {icon}
+        <span className={styles.title}>{sentence}</span>
+        <span className={styles.when}>{compactAge(date)}</span>
       </button>
-      <Tooltip content={dismissLabel(item.recipient)}>
+      <Tooltip content={action.label}>
         <IconButton
           type="button"
           variant="ghost"
           color="gray"
           size="1"
-          className={styles.dismiss}
-          onClick={() => onDismiss(item)}
-          aria-label={dismissLabel(item.recipient)}
+          className={styles.action}
+          onClick={() => action.run()}
+          aria-label={action.label}
         >
-          <PiX />
+          {action.icon}
         </IconButton>
       </Tooltip>
     </div>
@@ -98,19 +72,16 @@ function WorkRow({
 
 function SectionHeader({
   title,
-  filter,
   children,
 }: {
   title: string;
-  filter?: ReactNode;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <div className={styles.section}>
       <Text size="sm" weight="semibold" color="text-mid">
         {title}
       </Text>
-      {filter}
       <Box flexGrow="1" />
       {children}
     </div>
@@ -124,27 +95,15 @@ function Panel({
   close: () => void;
   panelRef: RefObject<HTMLDivElement>;
 }) {
-  // Unresolved: what I haven't opened, or viewed the subject of. All: history
-  // too.
-  const [view, setView] = useState<NotificationView>("relevant");
-  const [updates, setUpdates] = useState<UpdatesShown>("important");
-  const list = useNotificationList({
-    query: `view=${view}&priority=${updates}`,
-  });
-  const { rows, work, error, nextCursor } = list;
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [confirmDismissAll, setConfirmDismissAll] = useState(false);
+  const { todos, updates, error, loaded, dismiss } = useInbox();
+  const [allTodos, setAllTodos] = useState(false);
+  const firstTodos = todos.slice(0, TODOS);
+  const shownTodos = allTodos ? todos : firstTodos;
+  const shownUpdates = updates.rows.slice(0, ROWS - firstTodos.length);
 
-  const openWork = async (item: WorkItem) => {
+  const go = (path: string | null) => {
     close();
-    if (item.path) await router.push(item.path);
-  };
-
-  const onOpen = async (n: NotificationRow) => {
-    const path = pathOf(n.url);
-    close();
-    list.markRead(n).catch(() => undefined);
-    if (path) await router.push(path);
+    if (path) void router.push(path);
   };
 
   return (
@@ -160,23 +119,13 @@ function Panel({
           Notifications
         </Heading>
         <Box flexGrow="1" />
-        <ChoiceMenu
-          quiet
-          label="Show"
-          options={VIEW_OPTIONS}
-          value={view}
-          setValue={(v) => setView(v)}
-        />
         <Tooltip content="Open notifications page">
           <IconButton
             type="button"
             variant="ghost"
             color="gray"
             size="1"
-            onClick={() => {
-              close();
-              void router.push(NOTIFICATIONS_PATH);
-            }}
+            onClick={() => go(NOTIFICATIONS_PATH)}
             aria-label="Open notifications page"
           >
             <PiArrowsOutSimple size={16} />
@@ -184,79 +133,95 @@ function Panel({
         </Tooltip>
       </div>
       <div className={styles.list}>
-        {work.length > 0 && (
-          <>
-            <SectionHeader title="To Do">
-              {work.length > 1 && (
-                <Link size="sm" onClick={() => setConfirmDismissAll(true)}>
-                  Dismiss all
-                </Link>
-              )}
-            </SectionHeader>
-            {work.map((item) => (
-              <WorkRow
-                key={item.key}
-                item={item}
-                onOpen={openWork}
-                onDismiss={list.dismiss}
-              />
-            ))}
-            <div className={styles.divider} />
-          </>
-        )}
-        <SectionHeader
-          title="Updates"
-          filter={<UpdatesToggle value={updates} setValue={setUpdates} />}
-        >
-          {rows.some((n) => n.unread) && (
-            <Link size="sm" onClick={() => list.resolveAll(updates)}>
-              Resolve all
-            </Link>
-          )}
-        </SectionHeader>
         {error ? (
           <Box p="4">
             <Text color="text-mid">{error.message}</Text>
           </Box>
-        ) : !list.loaded || list.stale ? (
+        ) : !loaded ? (
           <Box p="4">
             <Text color="text-low">Loading…</Text>
           </Box>
-        ) : rows.length === 0 ? (
+        ) : todos.length === 0 && updates.rows.length === 0 ? (
           <Box py="5" px="4" style={{ textAlign: "center" }}>
             <Text color="text-mid" size="sm">
-              {updates === "important"
-                ? "No important updates"
-                : "You’re all caught up"}
+              You’re all caught up
             </Text>
           </Box>
         ) : (
-          rows.map((n) => <Row key={n.id} n={n} onOpen={onOpen} />)
-        )}
-        {!error && !list.stale && nextCursor && (
-          <Flex direction="column" align="center" gap="1" p="2">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={list.loadMore}
-              setError={setLoadError}
-            >
-              Load more
-            </Button>
-            {loadError && (
-              <Text size="sm" color="text-mid">
-                {loadError}
-              </Text>
+          <>
+            {todos.length > 0 && (
+              <>
+                <SectionHeader title="To Do" />
+                {shownTodos.map((item) => (
+                  <Row
+                    key={item.key}
+                    icon={
+                      <SubjectIcon type={item.subject.type} event={item.icon} />
+                    }
+                    sentence={<Sentence parts={item.sentence} />}
+                    date={item.since}
+                    onOpen={() => go(item.path)}
+                    action={{
+                      label: dismissLabel(item.recipient),
+                      icon: <PiX />,
+                      run: () => dismiss(item),
+                    }}
+                  />
+                ))}
+                {shownTodos.length < todos.length && (
+                  <div className={styles.more}>
+                    <Link size="sm" onClick={() => setAllTodos(true)}>
+                      Show {todos.length - shownTodos.length} more
+                    </Link>
+                  </div>
+                )}
+              </>
             )}
-          </Flex>
+            {todos.length > 0 && shownUpdates.length > 0 && (
+              <div className={styles.divider} />
+            )}
+            {shownUpdates.length > 0 && (
+              <>
+                <SectionHeader title="Updates">
+                  <Link size="sm" onClick={() => updates.resolveAll()}>
+                    Resolve all
+                  </Link>
+                </SectionHeader>
+                {shownUpdates.map((n) => (
+                  <Row
+                    key={n.id}
+                    icon={<SubjectIcon type={n.target.type} event={n.icon} />}
+                    sentence={
+                      <Sentence parts={n.sentence} fallback={n.title} />
+                    }
+                    date={n.dateCreated}
+                    onOpen={() => {
+                      updates.markRead(n).catch(() => undefined);
+                      go(pathOf(n.url));
+                    }}
+                    action={{
+                      label: "Resolve",
+                      icon: <PiCheck />,
+                      run: () => updates.resolve(n),
+                    }}
+                  />
+                ))}
+                {(shownUpdates.length < updates.rows.length ||
+                  updates.nextCursor) && (
+                  <div className={styles.more}>
+                    <Link
+                      size="sm"
+                      onClick={() => go(`${NOTIFICATIONS_PATH}?view=updates`)}
+                    >
+                      View all updates
+                    </Link>
+                  </div>
+                )}
+              </>
+            )}
+          </>
         )}
       </div>
-      {confirmDismissAll && (
-        <DismissAllDialog
-          dismissAll={list.dismissAll}
-          close={() => setConfirmDismissAll(false)}
-        />
-      )}
     </div>
   );
 }
@@ -304,7 +269,7 @@ function Bell() {
           type="button"
           className={styles.trigger}
           aria-label={
-            count ? `Notifications, ${count} unresolved` : "Notifications"
+            count ? `Notifications, ${label} unresolved` : "Notifications"
           }
         >
           <PiBell size={16} />

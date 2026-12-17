@@ -26,6 +26,7 @@ import {
   pairTokens,
   teamCommentIds,
   unpairedTeamRows,
+  withoutOwed,
 } from "back-end/src/notifications/center";
 import { emailStateForUser } from "back-end/src/notifications/channels/email";
 import { slackStateForUser } from "back-end/src/notifications/channels/slackDm";
@@ -51,8 +52,13 @@ export async function getNotifications(
         Math.max(Number(query.limit) || NOTIFICATION_PAGE, 1),
         NOTIFICATION_PAGE,
       ),
-      all: query.view === "all",
-      important: query.priority !== "all",
+      state:
+        query.state === "all"
+          ? null
+          : query.state === "resolved"
+            ? "resolved"
+            : "unresolved",
+      inboxOnly: query.state === "inbox",
       types: query.types ?? null,
       entityTypes: query.entityTypes ?? null,
       recipients: query.recipients ?? null,
@@ -108,17 +114,17 @@ export async function getBadge(req: AuthRequest, res: Response) {
   }
   const [rows, work] = await Promise.all([
     model.getRelevantRows(BADGE_WALK, typesShownAsWork()),
-    listWork(context, BADGE_CAP),
+    listWork(context),
   ]);
   // The bell lists both. A full walk shows as the cap without joining
   // anything: past it, the filters below rarely drop enough to matter, and
   // the list has the rest.
   const count = Math.min(
     BADGE_CAP,
-    work.length +
+    work.filter((w) => w.inInbox).length +
       (rows.length === BADGE_WALK
         ? BADGE_CAP
-        : await countShown(context, rows)),
+        : await countShown(context, withoutOwed(rows, work))),
   );
   // Saved with the versions read before counting: a write since leaves them
   // behind, and the next poll counts again.
@@ -153,12 +159,12 @@ export async function postResolve(
 }
 
 export async function postReadAll(
-  req: AuthRequest<{ important: boolean }>,
+  req: AuthRequest<{ inboxOnly: boolean }>,
   res: Response,
 ) {
   const context = getContextFromReq(req);
   await context.models.notifications.markAllRead(new Date(), {
-    important: req.body.important,
+    inboxOnly: req.body.inboxOnly,
   });
   res.status(200).json({ status: 200 });
 }
@@ -214,5 +220,9 @@ export async function putSettings(
     teamAsks,
     channelsEnabled: req.body.channelsEnabled,
   });
+  // What's in the inbox may have changed, and the badge counts it.
+  await context.models.notificationBadgeStates.dangerousRecountFor([
+    context.userId,
+  ]);
   res.status(200).json({ status: 200 });
 }

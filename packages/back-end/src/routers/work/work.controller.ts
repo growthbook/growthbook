@@ -17,9 +17,3 @@ export async function postDismiss(
   await dismissWork(context, [req.body]);
   res.status(200).json({ status: 200 });
 }
-
-export async function postDismissAll(req: AuthRequest, res: Response) {
-  const context = getContextFromReq(req);
-  await dismissWork(context, await listWork(context));
-  res.status(200).json({ status: 200 });
-}

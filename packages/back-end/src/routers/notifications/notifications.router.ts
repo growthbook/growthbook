@@ -28,7 +28,7 @@ router.get("/badge", notificationsController.getBadge);
 router.post(
   "/read-all",
   validateRequestMiddleware({
-    body: z.object({ important: z.boolean() }).strict(),
+    body: z.object({ inboxOnly: z.boolean() }).strict(),
   }),
   notificationsController.postReadAll,
 );

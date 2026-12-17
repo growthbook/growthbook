@@ -13,10 +13,8 @@ export const listNotificationsQuery = z
   .object({
     cursor: z.string().max(100).optional(),
     limit: z.string().regex(/^\d+$/).optional(),
-    // "all" includes read and settled rows.
-    view: z.enum(["relevant", "all"]).optional(),
-    // "important" unless everything is asked for.
-    priority: z.enum(["important", "all"]).optional(),
+    // The inbox is what's unresolved, less what the person left out of it.
+    state: z.enum(["inbox", "unresolved", "resolved", "all"]),
     q: z.string().max(200).optional(),
     types: list.pipe(z.array(notificationTypeSchema)).optional(),
     entityTypes: list.pipe(z.array(z.enum(notificationEntityTypes))).optional(),

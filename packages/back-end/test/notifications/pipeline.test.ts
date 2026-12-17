@@ -315,6 +315,7 @@ describe("push channel resolution", () => {
   const base = {
     defaults: { "slack-dm": true, email: false, "in-app": true },
     type: "reviews.requested",
+    priority: "important" as const,
     entity,
     orgEnabled: {},
   };
@@ -322,7 +323,11 @@ describe("push channel resolution", () => {
   it("pushes nothing for a muted entity, whatever else is set", () => {
     const settings = {
       typeChannels: [
-        { type: "reviews.requested" as const, channels: ["email" as const] },
+        {
+          type: "reviews.requested" as const,
+          priority: "important" as const,
+          channels: ["email" as const],
+        },
       ],
       muted: [{ type: "feature" as const, id: "feat_x" }],
       teamAsks: [{ teamId: "team_a", channels: ["slack-dm" as const] }],
@@ -343,7 +348,11 @@ describe("push channel resolution", () => {
     const settings = {
       ...none,
       typeChannels: [
-        { type: "reviews.requested" as const, channels: ["email" as const] },
+        {
+          type: "reviews.requested" as const,
+          priority: "important" as const,
+          channels: ["email" as const],
+        },
       ],
       teamAsks: [{ teamId: "team_a", channels: ["slack-dm" as const] }],
     };
@@ -363,8 +372,16 @@ describe("push channel resolution", () => {
         settings: {
           ...none,
           typeChannels: [
-            { type: "reviews.requested", channels: ["email"] },
-            { type: "reviews.verdict", channels: [] },
+            {
+              type: "reviews.requested",
+              priority: "important" as const,
+              channels: ["email"],
+            },
+            {
+              type: "reviews.verdict",
+              priority: "important" as const,
+              channels: [],
+            },
           ],
         },
       }),
@@ -375,7 +392,13 @@ describe("push channel resolution", () => {
         type: "reviews.verdict",
         settings: {
           ...none,
-          typeChannels: [{ type: "reviews.verdict", channels: [] }],
+          typeChannels: [
+            {
+              type: "reviews.verdict",
+              priority: "important" as const,
+              channels: [],
+            },
+          ],
         },
       }),
     ).toEqual([]);
@@ -388,6 +411,7 @@ describe("push channel resolution", () => {
       typeChannels: [
         {
           type: "reviews.requested" as const,
+          priority: "important" as const,
           channels: ["slack-dm" as const, "email" as const],
         },
       ],

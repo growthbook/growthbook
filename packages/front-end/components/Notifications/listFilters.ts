@@ -1,4 +1,3 @@
-import { matchesWords } from "shared/util";
 import {
   notificationEntityTypes,
   notificationTypes,
@@ -6,17 +5,22 @@ import {
 } from "shared/validators";
 import { type SyntaxFilter, transformQuery } from "@/services/search";
 import { NOTIFICATION_GROUPS } from "./notificationGroups";
-import type { NotificationView, UpdatesShown } from "./notificationParts";
-import type { WorkItem } from "./types";
 
-export const INBOX_FILTER_FIELDS = ["activity", "entity", "to"];
+const FILTER_FIELDS = ["activity", "entity", "to"];
 
-export type InboxSort = "newest" | "oldest";
-export type InboxState = {
+// To Do and Updates are the inbox's two halves.
+const INBOX_VIEWS = ["inbox", "todo", "updates"] as const;
+export type InboxView = (typeof INBOX_VIEWS)[number];
+export type NotificationView = InboxView | "resolved" | "all";
+
+export const isInboxView = (view: NotificationView): view is InboxView =>
+  INBOX_VIEWS.some((v) => v === view);
+
+export type NotificationSort = "newest" | "oldest";
+export type ListState = {
   search: string;
   view: NotificationView;
-  updates: UpdatesShown;
-  sort: InboxSort;
+  sort: NotificationSort;
 };
 
 // A facet's chosen values, out of every value it has, or null when nothing
@@ -37,28 +41,25 @@ function chosen(
   );
 }
 
-// The kind of notification a to-do is filtered as.
-export const workGroup = (item: Pick<WorkItem, "source">) =>
-  item.source === "reviews.requested" ? "requested" : "verdict";
+// A search looks through everything, so one in the inbox shows what All does.
+export const shownView = (
+  view: NotificationView,
+  filtered: boolean,
+): NotificationView => (isInboxView(view) && filtered ? "all" : view);
 
-// What the inbox asks the server for, and which to-dos it shows: those come
-// all at once, so they're matched here. A null query can match nothing.
-export function inboxQuery(
-  { search, view, updates, sort }: InboxState,
+// What a list of past and present notifications asks the server for. A null
+// query can match nothing.
+export function listQuery(
+  { search, view, sort }: ListState,
   userId: string,
   myTeams: { id: string; name: string }[],
 ): {
   query: string | null;
-  repeats: boolean;
   filtered: boolean;
   syntaxFilters: SyntaxFilter[];
   searchTerm: string;
-  matchesWork: (item: WorkItem) => boolean;
 } {
-  const { searchTerm, syntaxFilters } = transformQuery(
-    search,
-    INBOX_FILTER_FIELDS,
-  );
+  const { searchTerm, syntaxFilters } = transformQuery(search, FILTER_FIELDS);
   const groups = chosen(
     syntaxFilters,
     "activity",
@@ -78,25 +79,19 @@ export function inboxQuery(
         .map((t) => ({ type: "team" as const, teamId: t.id })),
     ].map(recipientKey);
 
-  // The to-dos stand for the open requests; the history lists past ones too.
   const types = notificationTypes.filter(
     (type) =>
-      (view === "all" || type !== "reviews.requested") &&
-      (!groups ||
-        NOTIFICATION_GROUPS.some(
-          (g) => groups.includes(g.id) && g.types.includes(type),
-        )),
+      !groups ||
+      NOTIFICATION_GROUPS.some(
+        (g) => groups.includes(g.id) && g.types.includes(type),
+      ),
   );
-  // What matched a search, and the full history, each show on their own.
-  const repeats = (view === "all" && updates === "all") || !!searchTerm;
-
   const params = new URLSearchParams({
-    view,
-    priority: updates,
+    state: view === "resolved" ? "resolved" : "all",
     sort,
     types: types.join(","),
+    repeats: "show",
   });
-  if (repeats) params.set("repeats", "show");
   if (searchTerm) params.set("q", searchTerm.slice(0, 200));
   if (entityTypes) params.set("entityTypes", entityTypes.join(","));
   if (recipients) params.set("recipients", recipients.join(","));
@@ -105,22 +100,8 @@ export function inboxQuery(
 
   return {
     query: impossible ? null : params.toString(),
-    repeats,
     filtered: !!searchTerm || syntaxFilters.length > 0,
     syntaxFilters,
     searchTerm,
-    matchesWork: (item) =>
-      (!groups || groups.includes(workGroup(item))) &&
-      (!entityTypes || entityTypes.includes(item.subject.type)) &&
-      (!recipients || recipients.includes(recipientKey(item.recipient))) &&
-      (!searchTerm ||
-        matchesWords(searchTerm, [
-          item.sentence.actorName,
-          item.sentence.verb,
-          item.sentence.objectName,
-          item.sentence.title,
-          item.sentence.suffix,
-          item.context?.version,
-        ])),
   };
 }

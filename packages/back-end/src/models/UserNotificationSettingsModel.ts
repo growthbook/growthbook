@@ -1,6 +1,7 @@
 import {
   MutedTarget,
   notificationTypes,
+  pushChannelIds,
   TeamAskChannels,
   TypeChannels,
   UserChannelsEnabled,
@@ -39,7 +40,9 @@ export class UserNotificationSettingsModel extends BaseClass {
     const known = new Set<string>(notificationTypes);
     return {
       ...doc,
-      typeChannels: (doc.typeChannels ?? []).filter((t) => known.has(t.type)),
+      typeChannels: (doc.typeChannels ?? []).filter(
+        (t) => known.has(t.type) && t.priority,
+      ),
       channelsEnabled: { ...DEFAULT_USER_CHANNELS, ...doc.channelsEnabled },
     };
   }
@@ -113,7 +116,7 @@ export class UserNotificationSettingsModel extends BaseClass {
         teamAsks: {
           $elemMatch: {
             teamId: { $in: teamIds },
-            "channels.0": { $exists: true },
+            channels: { $in: [...pushChannelIds] },
           },
         },
       },

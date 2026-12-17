@@ -369,7 +369,7 @@ export async function sendNotificationEmail({
   const settingsUrl =
     APP_ORIGIN +
     (APP_ORIGIN.endsWith("/") ? "" : "/") +
-    "account/notifications#settings";
+    "account/notifications/settings";
   const html = nunjucks.render("notification.jinja", {
     title,
     context,

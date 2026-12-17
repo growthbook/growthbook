@@ -52,6 +52,7 @@ function openAsk(
 // A review someone asked of me, or of a team I'm on, that I haven't given.
 export const reviewRequestsSource: WorkSource = {
   type: "reviews.requested",
+  standsFor: ["reviews.requested"],
   async list(ctx, limit) {
     const userId = ctx.userId;
     if (!userId) return [];
