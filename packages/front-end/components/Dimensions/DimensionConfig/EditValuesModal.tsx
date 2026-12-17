@@ -2,6 +2,7 @@ import { ReactNode, useRef, useState } from "react";
 import { Box, Flex, IconButton, VisuallyHidden } from "@radix-ui/themes";
 import { PiArrowClockwise, PiClock, PiListBullets, PiX } from "react-icons/pi";
 import { ago, datetime } from "shared/dates";
+import { DIMENSION_VALUES_LOOKBACK_DAYS } from "shared/experiments";
 import {
   DimensionValuesEntry,
   DimensionValuesMode,
@@ -32,8 +33,6 @@ import Table, {
   TableRow,
 } from "@/ui/Table";
 import styles from "./EditValuesModal.module.scss";
-
-export const DIMENSION_VALUES_LOOKBACK_DAYS = 14;
 
 const shareFormatter = new Intl.NumberFormat(undefined, {
   style: "percent",

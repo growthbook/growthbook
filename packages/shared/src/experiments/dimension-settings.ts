@@ -20,6 +20,8 @@ export const MAX_PRECOMPUTED_DIMENSION_CELLS = 1000;
 // Data source defaults can't know an experiment's variation count, so the
 // budget is counted for the smallest experiment.
 export const DIMENSION_SETTINGS_BUDGET_VARIATIONS = 2;
+// Values runs from the Dimensions page look back 14 days, like Auto Slices
+export const DIMENSION_VALUES_LOOKBACK_DAYS = 14;
 
 const EXPERIMENT_DIMENSION_KEY_PREFIX = "exp:";
 
