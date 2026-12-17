@@ -27,12 +27,12 @@ A saved Population stores a definition, not a list of users. GrowthBook works ou
 
 Depending on where you use the Population, users qualify either across the whole date range or separately in each day, week, or other date bucket. This matters most with [thresholds](#thresholds), such as "2 or more purchases":
 
-| Where                                                      | Period a user must qualify in                   |
-| :--------------------------------------------------------- | :---------------------------------------------- |
-| Time-series charts (Line, Area, Time Series Table)         | Each date bucket, such as each day or each week |
-| Cumulative charts (Bar, Horizontal Bar, Table, Big Number) | The whole date range                            |
-| Population Preview                                         | Each day                                        |
-| Remote Group imports                                       | The whole date range                            |
+| Where                                                       | Period a user must qualify in                   |
+| :---------------------------------------------------------- | :---------------------------------------------- |
+| Time-series charts (Line, Area, Time Series Table)          | Each date bucket, such as each day or each week |
+| Cumulative charts (Bar, Horizontal Bar, Table, Big Numbers) | The whole date range                            |
+| Population Preview                                          | Each day                                        |
+| Remote Group imports                                        | The whole date range                            |
 
 For example, someone who buys once on Monday and once on Thursday is a repeat buyer in a weekly chart, but not in a daily one.
 
@@ -112,7 +112,7 @@ To compare two Populations, build a chart for each and [save both to a dashboard
 Use this to see how the people in an experiment behaved, including on metrics that weren't part of the experiment.
 
 1. Under **Population**, choose **Users in an experiment**.
-2. Choose an **Experiment**. The list shows experiments in the current Project that use the chart's Data Source, have at least one phase, and share an identifier type with your metrics. Bandits aren't supported.
+2. Choose an **Experiment**. The list shows experiments in the current Project that use the chart's Data Source, have at least one phase, and share an identifier type with your metrics. Bandits, holdouts and archived experiments aren't listed.
 3. If the experiment has more than one phase, choose a **Phase**. The latest phase is selected by default, and the chart moves to the new phase if the experiment starts another.
 4. To include only some variations, click **Filter by variation** and select them. The chart combines the variations you select into one group.
 5. Set the chart's date range to cover the phase, then click **Update**. Choosing a phase doesn't change the date range.
@@ -138,7 +138,7 @@ If a proportion metric has a threshold, such as "3 or more purchases", a member 
 <Note>
 **Mean metrics that use a max or a distinct count**
 
-These can't be added up over time, so **Per Population member** divides each date bucket's value by everyone exposed so far. The line can fall as the experiment grows, even if behavior doesn't change. Use a cumulative chart, such as a **Big Number**, to see the value for the whole date range.
+These can't be added up over time, so **Per Population member** divides each date bucket's value by everyone exposed so far. The line can fall as the experiment grows, even if behavior doesn't change. Use a cumulative chart, such as **Big Numbers**, to see the value for the whole date range.
 
 </Note>
 
@@ -198,6 +198,8 @@ Importing doesn't change who the group targets until you publish. See [Choosing 
 
 The list of IDs can also be up to 500 MB. An import that goes over a limit fails instead of adding a partial list. To bring the size down, shorten the date range or add row filters.
 
+An import also fails if it runs for more than an hour, if any ID is longer than 255 characters, or if the Population has no members in the date range.
+
 Each group can run one import at a time, and each organization can run up to three.
 
 ## Managing Saved Populations
@@ -209,19 +211,19 @@ Open a Population to see its preview and definition. Click **Edit** to change th
 
 Charts and dashboard blocks refer to the saved Population. Editing it changes their results the next time they run. If you delete it, they can't run until you choose another population or **All users**.
 
-Remote Groups aren't affected, because they keep the IDs that were already imported.
+Remote Groups keep the IDs they already imported, but an import that's still running when you delete the Population fails.
 
 </Warning>
 
 ## Permissions
 
-| Action                                       | Required permission                                                       |
-| :------------------------------------------- | :------------------------------------------------------------------------ |
-| View a Population                            | Read access to at least one of its Projects                               |
-| Create, edit, duplicate, or delete           | Populations Full Access                                                   |
-| Run the preview or a chart with a Population | Run Queries on the Data Source                                            |
-| Run a chart of users in an experiment        | Run Queries on the Data Source, and read access to the experiment         |
-| Import members into a Remote Group           | Run Queries on the Data Source, and permission to publish the Saved Group |
+| Action                                       | Required permission                                                                                      |
+| :------------------------------------------- | :------------------------------------------------------------------------------------------------------- |
+| View a Population                            | Read access to at least one of its Projects                                                              |
+| Create, edit, duplicate, or delete           | Populations Full Access                                                                                  |
+| Run the preview or a chart with a Population | Run Queries on the Data Source                                                                           |
+| Run a chart of users in an experiment        | Run Queries on the Data Source, and read access to the experiment                                        |
+| Import members into a Remote Group           | Run Queries on the Data Source, read access to the Population, and permission to publish the Saved Group |
 
 The Analyst, Experimenter, Project Admin, and Admin roles include **Populations Full Access**. See [User Permissions](/account/user-permissions) for what each role can do.
 
