@@ -284,7 +284,7 @@ import {
 } from "back-end/src/enterprise/services/dimensionFindings";
 import { ExperimentIncrementalRefreshExploratoryQueryRunner } from "back-end/src/queryRunners/ExperimentIncrementalRefreshExploratoryQueryRunner";
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
-import { notifyDagRunEnded, trackDagRun } from "back-end/src/services/dagTicks";
+import { startInitialDagNode } from "back-end/src/services/dagTicks";
 import {
   isIncrementalOverallUpdate,
   planSnapshotDimensions,
@@ -2795,12 +2795,22 @@ export async function startPlannedResultsUpdate({
     snapshot: main.snapshot,
   });
 
-  let isRunning = false;
+  let snapshot: ExperimentSnapshotInterface | null = null;
   let queuedDagId: string | null = null;
   let experimentUpdateExecutionLogger: ExperimentUpdateExecutionLogger | null =
     null;
 
-  let queryRunner: ExperimentSnapshotQueryRunner;
+  const cleanUp = (error: unknown) =>
+    cleanUpFailedSnapshotStart({
+      context,
+      experiment,
+      snapshotId: main.snapshot.id,
+      hasLock: lockRole !== null,
+      isRunning: snapshot !== null,
+      error: getErrorMessage(error),
+      experimentUpdateExecutionLogger,
+    });
+
   const newMetricsUpdate = getNewMetricsUpdate(main.snapshot);
   try {
     // Planning read the units table's dimensions before the lock was held. An
@@ -2875,11 +2885,10 @@ export async function startPlannedResultsUpdate({
       });
     }
 
-    const snapshot = await createExperimentSnapshotModel({
+    snapshot = await createExperimentSnapshotModel({
       context,
       data: main.snapshot,
     });
-    isRunning = true;
 
     if (isIncrementalOverallUpdate(main.snapshot.runnerKind)) {
       try {
@@ -2896,7 +2905,12 @@ export async function startPlannedResultsUpdate({
         );
       }
     }
+  } catch (error) {
+    await cleanUp(error);
+    throw error;
+  }
 
+  const start = async () => {
     experimentUpdateExecutionLogger = new ExperimentUpdateExecutionLogger(
       {
         runnerKind: main.snapshot.runnerKind,
@@ -2908,7 +2922,7 @@ export async function startPlannedResultsUpdate({
       { datasource },
     );
 
-    queryRunner = await startSnapshotQueryRunner({
+    return startSnapshotQueryRunner({
       context,
       experiment,
       integration,
@@ -2919,22 +2933,26 @@ export async function startPlannedResultsUpdate({
       metricMap,
       factTableMap,
     });
-  } catch (e) {
-    await cleanUpFailedSnapshotStart({
-      context,
-      experiment,
-      snapshotId: main.snapshot.id,
-      hasLock: lockRole !== null,
-      isRunning,
-      error: e.message,
-      experimentUpdateExecutionLogger,
-    });
-    if (queuedDagId) await notifyDagRunEnded(context.org.id, queuedDagId);
-    throw e;
-  }
+  };
 
+  let queryRunner: ExperimentSnapshotQueryRunner;
   if (queuedDagId) {
-    trackDagRun(context.org.id, queuedDagId, queryRunner.waitForResults());
+    queryRunner = await startInitialDagNode(
+      context.org.id,
+      queuedDagId,
+      async () => {
+        const runner = await start();
+        return { value: runner, running: runner.waitForResults() };
+      },
+      cleanUp,
+    );
+  } else {
+    try {
+      queryRunner = await start();
+    } catch (error) {
+      await cleanUp(error);
+      throw error;
+    }
   }
 
   if (defaultAnalysisSettings) {

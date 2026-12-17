@@ -1,3 +1,4 @@
+import { DagActionResult } from "back-end/src/services/dags";
 import { getAgendaInstance } from "back-end/src/services/queueing";
 import { logger } from "back-end/src/util/logger";
 
@@ -28,7 +29,7 @@ export async function queueDagTick(
   await job.save();
 }
 
-export async function notifyDagRunEnded(
+async function notifyDagRunEnded(
   organization: string,
   dagId: string,
 ): Promise<void> {
@@ -40,12 +41,35 @@ export async function notifyDagRunEnded(
   }
 }
 
-export function trackDagRun(
+export async function executeDagAction<T extends DagActionResult>(
   organization: string,
   dagId: string,
-  running: Promise<void>,
-): void {
-  const onSettled = () => notifyDagRunEnded(organization, dagId);
-  // A failure can trigger a retry or cleanup.
-  running.then(onSettled, onSettled);
+  action: () => Promise<T>,
+): Promise<T> {
+  const result = await action();
+  if (typeof result !== "object") return result;
+  if ("running" in result) {
+    const onSettled = () => notifyDagRunEnded(organization, dagId);
+    // A failure can trigger a retry or cleanup.
+    result.running.then(onSettled, onSettled);
+  } else if ("deferredUntil" in result) {
+    await queueDagTick(organization, dagId, { runAt: result.deferredUntil });
+  }
+  return result;
+}
+
+export async function startInitialDagNode<T>(
+  organization: string,
+  dagId: string,
+  start: () => Promise<{ value: T; running: Promise<void> }>,
+  cleanUp: (error: unknown) => Promise<void>,
+): Promise<T> {
+  try {
+    const result = await executeDagAction(organization, dagId, start);
+    return result.value;
+  } catch (error) {
+    await cleanUp(error);
+    await notifyDagRunEnded(organization, dagId);
+    throw error;
+  }
 }
