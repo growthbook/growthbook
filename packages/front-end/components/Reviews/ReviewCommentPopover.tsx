@@ -19,6 +19,8 @@ import {
   revisionStatusIcon,
 } from "@/components/Reviews/RevisionStatusBadge";
 import { useRefreshNotifications } from "@/components/Notifications/useRefreshNotifications";
+import { TOUCH_PHONE_QUERY } from "@/components/Layout/constants";
+import useMediaQuery from "@/hooks/useMediaQuery";
 import styles from "./ReviewCommentPopover.module.scss";
 
 type ReviewDecision = "Comment" | "Requested Changes" | "Approved";
@@ -205,6 +207,8 @@ export default function ReviewCommentPopover({
 }: Props) {
   const { apiCall } = useAuth();
   const refreshNotifications = useRefreshNotifications();
+  const touchPhone = useMediaQuery(TOUCH_PHONE_QUERY);
+  const tall = sheet && touchPhone;
   const [open, setOpen] = useState(false);
   const editorRef = useRef<RichTextEditorHandle>(null);
   const allowed: Record<ReviewDecision, boolean> = {
@@ -416,7 +420,7 @@ export default function ReviewCommentPopover({
   );
 
   const content = (
-    <Box>
+    <Box className={tall ? styles.tall : undefined}>
       {sheet ? (
         // Actions in the header: away from the bar's button that opened the
         // sheet, and above the keyboard. Out of room, they wrap under it.
@@ -437,19 +441,21 @@ export default function ReviewCommentPopover({
         <Box mb="3">{heading}</Box>
       )}
 
-      <RichTextEditor
-        ref={editorRef}
-        value={comment}
-        onChange={setComment}
-        placeholder="Leave a comment…"
-        height="md"
-        autoGrow
-        maxHeight="xl"
-        simpleToolbar
-        collapsibleToolbar
-        onUploadingChange={setUploading}
-        mentions
-      />
+      <div className={tall ? styles.tallEditor : undefined}>
+        <RichTextEditor
+          ref={editorRef}
+          value={comment}
+          onChange={setComment}
+          placeholder="Leave a comment…"
+          height={tall ? "fill" : "md"}
+          autoGrow={!tall}
+          maxHeight="xl"
+          simpleToolbar
+          collapsibleToolbar
+          onUploadingChange={setUploading}
+          mentions
+        />
+      </div>
 
       <Box mt="5">
         <RadioGroup
@@ -561,6 +567,7 @@ export default function ReviewCommentPopover({
         open={open}
         onOpenChange={onOpenChange}
         title={title}
+        tall={tall}
         trigger={opensItself ? undefined : opener}
       >
         {content}

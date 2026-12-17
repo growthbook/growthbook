@@ -15,7 +15,7 @@ import { PiSidebarSimple, PiSidebarSimpleFill, PiXBold } from "react-icons/pi";
 import usePageTop from "@/hooks/usePageTop";
 import {
   NARROW_LAYOUT_BREAKPOINT_PX,
-  PHONE_QUERY,
+  TOUCH_PHONE_QUERY,
 } from "@/components/Layout/constants";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import Tooltip, { TooltipContainerContext } from "@/ui/Tooltip";
@@ -105,7 +105,7 @@ export default function CollapsiblePanelLayout({
   const left = side === "left";
   const narrowWindow = useMediaQuery(`(max-width: ${narrowBreakpointPx}px)`);
   // A sheet on a phone or phablet; a tablet keeps the overlaid panel.
-  const sheet = useMediaQuery(`${PHONE_QUERY} and (hover: none)`);
+  const sheet = useMediaQuery(TOUCH_PHONE_QUERY);
   const [sheetBox, setSheetBox] = useState<HTMLDivElement | null>(null);
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const [dragWidth, setDragWidth] = useState<number | null>(null);

@@ -1,24 +1,18 @@
-import { ReactNode, useEffect, useRef, useState } from "react";
-import {
-  PiCheckCircleFill,
-  PiTrash,
-  PiWarningCircleFill,
-} from "react-icons/pi";
+import { ReactNode, TransitionEvent, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
-import { formatShortAgo } from "shared/dates";
 import type { FeatureRule } from "shared/types/feature";
-import Markdown from "@/components/Markdown/Markdown";
 import CommentComposer from "@/components/Comments/CommentComposer";
-import UserAvatar from "@/components/Avatar/UserAvatar";
 import type {
   ReviewComment,
   ReviewRequestView,
 } from "@/components/Notifications/types";
 import { PanelSection } from "@/components/DetailsPanel";
+import { TOUCH_PHONE_QUERY } from "@/components/Layout/constants";
+import { prefersReducedMotion } from "@/components/Layout/dom";
+import useMediaQuery from "@/hooks/useMediaQuery";
+import Collapse from "@/ui/Collapse";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
-import Avatar from "@/ui/Avatar";
-import Badge from "@/ui/Badge";
 import {
   DropdownMenu,
   DropdownMenuItem,
@@ -27,14 +21,11 @@ import {
 import { ReviewerRow } from "./ReviewerList";
 import { ruleFieldLabel } from "./ChangeCards";
 import { commentDomId } from "./highlight";
+import CommentContext from "./CommentContext";
+import { CommentBody, CommentHeader, CommentLine } from "./CommentParts";
 import styles from "./ReviewRail.module.scss";
 import { retractLabel } from "./RetractVerdictMenu";
-import {
-  anchorFieldLabel,
-  isVerdictLine,
-  REVIEWER_STATE,
-  type ThreadItem,
-} from "./utils";
+import { anchorFieldLabel, isVerdictLine, type ThreadItem } from "./utils";
 import { ReactionPicker, ReactionRow, type Reacting } from "./Reactions";
 
 // The revision in brief, atop the outline: its name on one line, then who
@@ -90,12 +81,6 @@ const RULE_TYPE_LABEL: Record<FeatureRule["type"], string> = {
   "safe-rollout": "Safe rollout",
 };
 
-const DECISION_STATE = {
-  comment: null,
-  approve: "approved",
-  "request-changes": "changes",
-} as const;
-
 function ruleDescription(
   changes: ReviewRequestView["changes"],
   ruleId: string,
@@ -134,65 +119,6 @@ export function anchorLabel(
   return anchor.field ? `${title} · ${ruleFieldLabel(anchor.field)}` : title;
 }
 
-function CommentHeader({
-  comment: c,
-  reply,
-  actions,
-  aside,
-}: {
-  comment: ReviewComment;
-  reply: boolean;
-  actions?: ReactNode;
-  // At the line's end, after the actions: e.g. its verdict.
-  aside?: ReactNode;
-}) {
-  // A thread's own verdict is shown above it, with what can be done about it.
-  const state = reply ? DECISION_STATE[c.decision] : null;
-  const ago = formatShortAgo(new Date(c.dateCreated));
-  return (
-    <Flex align="center" gap="2" style={{ minHeight: 28 }}>
-      <Flex align="center" gap="2" flexGrow="1" minWidth="0">
-        <Text size="sm" weight="semibold" color="text-high" truncate>
-          {c.author?.name || "Unknown"}
-        </Text>
-        {state && (
-          <Badge
-            color={c.resolved ? "gray" : REVIEWER_STATE[state].color}
-            radius="full"
-            size="xs"
-            label={
-              <Flex as="span" align="center" gap="1">
-                {state === "approved" ? (
-                  <PiCheckCircleFill size={12} />
-                ) : (
-                  <PiWarningCircleFill size={12} />
-                )}
-                {REVIEWER_STATE[state].label}
-              </Flex>
-            }
-          />
-        )}
-        {reply && c.resolved && (
-          <Badge label="Resolved" color="gray" variant="solid" size="xs" />
-        )}
-        <Text size="sm" color="text-low" whiteSpace="nowrap">
-          {c.decision !== "comment" || reply ? ago : `commented ${ago}`}
-        </Text>
-      </Flex>
-      {actions && (
-        <Box flexShrink="0" className={styles.actions}>
-          {actions}
-        </Box>
-      )}
-      {aside && (
-        <Flex align="center" flexShrink="0">
-          {aside}
-        </Flex>
-      )}
-    </Flex>
-  );
-}
-
 export type OwnComments = {
   // Yours to edit or delete.
   isMine: (c: ReviewComment) => boolean;
@@ -218,6 +144,7 @@ function CommentEntry({
   reacting = null,
   aside = null,
   footer = null,
+  about = null,
   editing,
   onEditing,
 }: {
@@ -231,6 +158,8 @@ function CommentEntry({
   aside?: ReactNode;
   // Shares the reactions' row, at its end.
   footer?: ReactNode;
+  // Beside its editor on a phone, which covers the thread.
+  about?: ReactNode;
   editing: boolean;
   onEditing: (editing: boolean) => void;
 }) {
@@ -331,6 +260,11 @@ function CommentEntry({
             mentions
             compact
             cta="Save"
+            phoneSheet={{
+              title: "Edit Comment",
+              about,
+              draftKey: `edit:${c.id}`,
+            }}
             initialValue={c.text}
             onCancel={() => onEditing(false)}
             onSubmit={async (text) => {
@@ -339,21 +273,11 @@ function CommentEntry({
             }}
           />
         </Box>
-      ) : c.text ? (
+      ) : c.text || (c.decision !== "comment" && !isVerdictLine(c)) ? (
         <Box data-comment-card="" mt="1">
-          <Text as="div" size="sm">
-            <Markdown>{c.text}</Markdown>
-          </Text>
+          <CommentBody comment={c} />
         </Box>
-      ) : (
-        c.decision !== "comment" &&
-        !isVerdictLine(c) && (
-          <Text as="div" size="sm" color="text-low" fontStyle="italic" mt="1">
-            {c.decision === "approve" ? "Approved" : "Requested changes"} with
-            no comment
-          </Text>
-        )
-      )}
+      ) : null}
       {!editing && (
         <ReactionRow
           commentId={c.id}
@@ -370,6 +294,7 @@ function CommentEntry({
 // A thread, in its card beside the change it's about.
 export function CommentThread({
   item,
+  label,
   canReply,
   onReply,
   own,
@@ -378,6 +303,8 @@ export function CommentThread({
   after = null,
 }: {
   item: Extract<ThreadItem, { kind: "comment" }>;
+  // What it's about.
+  label: string | null;
   canReply: boolean;
   onReply: (parentId: string, text: string) => Promise<void>;
   own: OwnComments;
@@ -394,11 +321,22 @@ export function CommentThread({
     editing: editingId === id,
     onEditing: (on: boolean) => setEditingId(on ? id : null),
   });
-  // Near the panel's bottom an opened reply box would hide its buttons.
-  const replyBox = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (replying) replyBox.current?.scrollIntoView({ block: "nearest" });
-  }, [replying]);
+  // Each reply starts in a fresh editor.
+  const [replyCount, setReplyCount] = useState(0);
+  const startReply = () => {
+    setReplyCount((n) => n + 1);
+    setReplying(true);
+  };
+  const touchPhone = useMediaQuery(TOUCH_PHONE_QUERY);
+  // Once it has slid open, and so has its full height.
+  const revealReply = (e: TransitionEvent<HTMLDivElement>) => {
+    const slide = e.currentTarget.firstElementChild;
+    if (!replying || e.target !== slide) return;
+    slide.scrollIntoView({
+      block: "nearest",
+      behavior: prefersReducedMotion() ? "auto" : "smooth",
+    });
+  };
   const c = item.comment;
   // A verdict takes replies even with nothing said, and a deleted comment's
   // thread stays open to them.
@@ -407,133 +345,112 @@ export function CommentThread({
     (!!c.text || c.deleted || c.decision !== "comment") &&
     !isVerdictLine(c);
   const replyLink = (
-    <Link size="sm" weight="medium" onClick={() => setReplying(true)}>
+    <Link size="sm" weight="medium" onClick={startReply}>
       Reply
     </Link>
   );
   // Under reactions on the thread's last comment, Reply joins their row.
   const last = item.replies.at(-1) ?? c;
   const replyBeside =
-    replyable &&
-    !composing &&
-    !last.deleted &&
-    !!item.reactions[last.id]?.length;
+    replyable && !last.deleted && !!item.reactions[last.id]?.length;
   const footer = (id: string) =>
-    replyBeside && id === last.id ? (
+    replyBeside && !composing && id === last.id ? (
       <span className={styles.threadReply}>{replyLink}</span>
     ) : null;
+  const replyComposer = (
+    <CommentComposer
+      key={replyCount}
+      autofocus
+      mentions
+      compact
+      cta="Reply"
+      placeholder="Reply…"
+      phoneSheet={{
+        title: "Reply",
+        draftKey: `reply:${c.id}`,
+        about: (
+          <CommentContext
+            label={label}
+            comments={[...new Set([c, last])].filter((r) => !r.deleted)}
+          />
+        ),
+      }}
+      onCancel={() => setReplying(false)}
+      onSubmit={async (text) => {
+        await onReply(c.id, text);
+        setReplying(false);
+      }}
+    />
+  );
   return (
     <Box
       id={commentDomId(c.id)}
       className={composing ? styles.replying : undefined}
       data-thread
     >
-      <Flex
-        align="start"
-        className={styles.comment}
-        style={{ gap: AVATAR_GAP }}
-      >
-        <AvatarSlot>
-          {c.deleted ? (
-            <Avatar size="sm" variant="soft" color="gray">
-              <PiTrash />
-            </Avatar>
-          ) : (
-            <UserAvatar name={c.author?.name ?? ""} size="sm" variant="soft" />
-          )}
-        </AvatarSlot>
-        <Box flexGrow="1" minWidth="0">
-          {c.deleted ? (
-            <Flex align="center" style={{ minHeight: 28 }}>
-              <Text size="sm" color="text-low">
-                Comment deleted
-              </Text>
-            </Flex>
-          ) : (
-            <CommentEntry
-              comment={c}
-              withdrawn={item.withdrawn}
-              superseded={item.superseded}
-              own={own}
-              reactions={item.reactions[c.id]}
-              reacting={reacting}
-              aside={aside}
-              footer={footer(c.id)}
-              {...editingProps(c.id)}
-            />
-          )}
-        </Box>
-      </Flex>
+      <CommentLine comment={c}>
+        {c.deleted ? (
+          <Flex align="center" style={{ minHeight: 28 }}>
+            <Text size="sm" color="text-low">
+              Comment deleted
+            </Text>
+          </Flex>
+        ) : (
+          <CommentEntry
+            comment={c}
+            withdrawn={item.withdrawn}
+            superseded={item.superseded}
+            own={own}
+            reactions={item.reactions[c.id]}
+            reacting={reacting}
+            aside={aside}
+            footer={footer(c.id)}
+            about={<CommentContext label={label} />}
+            {...editingProps(c.id)}
+          />
+        )}
+      </CommentLine>
       {item.replies.map((r) => (
         <Box key={r.id} pt="3">
-          <Flex
-            align="start"
-            id={commentDomId(r.id)}
-            className={styles.comment}
-            style={{ gap: AVATAR_GAP }}
-          >
-            <AvatarSlot>
-              <UserAvatar
-                name={r.author?.name ?? ""}
-                size="sm"
-                variant="soft"
-              />
-            </AvatarSlot>
-            <Box flexGrow="1" minWidth="0">
-              <CommentEntry
-                comment={r}
-                reply
-                own={own}
-                reactions={item.reactions[r.id]}
-                reacting={reacting}
-                footer={footer(r.id)}
-                {...editingProps(r.id)}
-              />
-            </Box>
-          </Flex>
+          <CommentLine comment={r} id={commentDomId(r.id)}>
+            <CommentEntry
+              comment={r}
+              reply
+              own={own}
+              reactions={item.reactions[r.id]}
+              reacting={reacting}
+              footer={footer(r.id)}
+              about={
+                <CommentContext label={label} comments={c.deleted ? [] : [c]} />
+              }
+              {...editingProps(r.id)}
+            />
+          </CommentLine>
         </Box>
       ))}
-      {replying && (
-        <Box pt="3" ref={replyBox}>
-          <CommentComposer
-            autofocus
-            mentions
-            compact
-            cta="Reply"
-            placeholder="Reply…"
-            onCancel={() => setReplying(false)}
-            onSubmit={async (text) => {
-              await onReply(c.id, text);
-              setReplying(false);
-            }}
-          />
-        </Box>
+      {touchPhone ? (
+        replying && replyComposer
+      ) : (
+        <div onTransitionEnd={revealReply} className={styles.replyBox}>
+          <Collapse open={replying}>
+            <Box pt="3">{replyComposer}</Box>
+          </Collapse>
+        </div>
       )}
-      {/* One reply for the whole thread, at its end. */}
-      {replyable && !composing && !replyBeside && (
-        <Flex
-          justify="end"
-          align="center"
-          className={styles.threadReply}
-          style={{ height: 16 }}
-        >
-          {replyLink}
-        </Flex>
-      )}
-      {!composing && after}
-    </Box>
-  );
-}
-
-const AVATAR_GAP = 6;
-// A comment's header line is 28px; its 24px avatar centres on it.
-const LINE_H = 28;
-const AVATAR_TOP = (LINE_H - 24) / 2;
-
-function AvatarSlot({ children }: { children: ReactNode }) {
-  return (
-    <Box flexShrink="0" style={{ marginTop: AVATAR_TOP, lineHeight: 0 }}>
-      {children}
+      <Collapse open={!composing}>
+        {/* One reply for the whole thread, at its end. */}
+        {replyable && !replyBeside && (
+          <Flex
+            justify="end"
+            align="center"
+            className={styles.threadReply}
+            style={{ height: 16 }}
+          >
+            {replyLink}
+          </Flex>
+        )}
+        {after}
+      </Collapse>
     </Box>
   );
 }

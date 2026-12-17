@@ -35,6 +35,14 @@
   }
 }
 
+// Scrolled into view clear of the page's pinned bars.
+.replyBox > * {
+  scroll-margin-top: calc(
+    var(--review-sticky-top, 0px) + var(--review-ribbon-h, 0px) + var(--space-3)
+  );
+  scroll-margin-bottom: var(--space-5);
+}
+
 // While a reply or edit is being written, its thread shows no other actions.
 .replying .actions {
   display: none;

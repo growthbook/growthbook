@@ -488,8 +488,7 @@ button.decisionBox {
   }
 }
 
-// The phone's bar, pinned across the window's foot while the changes
-// scroll, its comment sheet opening above it.
+// The phone's bar, pinned across the window's foot while the changes scroll.
 .dockWrap {
   position: fixed;
   left: 0;
@@ -500,32 +499,6 @@ button.decisionBox {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-}
-
-// The comment sheet slides up from behind the bar, as a bottom sheet rises.
-.sheetSlot {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: calc(100% + var(--space-2));
-  transform: translateY(calc(100% + var(--space-2)));
-  visibility: hidden;
-  transition:
-    transform 0.18s ease-in,
-    visibility 0s 0.18s;
-
-  &.sheetSlotOpen {
-    transform: none;
-    visibility: visible;
-    transition: transform 0.28s $ease;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    &,
-    &.sheetSlotOpen {
-      transition: none;
-    }
-  }
 }
 
 .dock {
@@ -553,8 +526,6 @@ button.decisionBox {
 
 // A new comment's kind, in the color of what it does.
 .draftMode {
-  margin-bottom: var(--space-2);
-
   :global(.rt-SegmentedControlRoot) {
     width: 100%;
   }
@@ -669,8 +640,8 @@ button.decisionBox {
 .ribbonCommentsInline {
   position: static;
   flex: none;
-  // Clear of the actions menu, whose ghost button reaches into the gap.
-  margin-left: var(--space-2);
+  // Its ghost button's own padding is most of the gap.
+  margin-left: calc(-1 * var(--space-1));
 }
 
 .allCommentsTrigger {
@@ -1067,7 +1038,6 @@ button.decisionBox {
 }
 
 .draftLabel {
-  margin-bottom: var(--space-2);
   font-size: var(--font-size-1);
   font-weight: 500;
   color: var(--gray-11);
@@ -1263,16 +1233,6 @@ button.decisionBox {
   opacity: 0.75;
 }
 
-.sheet {
-  max-height: 52vh;
-  overflow-y: auto;
-  padding: var(--space-3);
-  background: var(--color-panel-solid);
-  border: 1px solid var(--gray-a5);
-  border-radius: var(--radius-4);
-  box-shadow: var(--shadow-4);
-}
-
 .pagerMenu {
   all: unset;
   display: inline-flex;
@@ -1310,7 +1270,7 @@ button.decisionBox {
   }
 
   .allCommentsTrigger {
-    margin-right: -6px;
+    margin-right: calc(-1 * var(--space-3));
   }
 }
 

@@ -72,6 +72,19 @@
   }
 }
 
+// Up to a strip of the dimmed page, left to tap away, whether or not the
+// keyboard is up: the height is what it leaves.
+@mixin tall-sheet {
+  display: flex;
+  flex-direction: column;
+  height: calc(
+    var(--sheet-viewport-height, 100dvh) - var(--space-8) - env(
+        safe-area-inset-top
+      )
+  );
+  max-height: none;
+}
+
 // At the root: Radix centers a dialog in a padded scroll layer, while a sheet
 // scrolls itself and meets the bottom edge.
 @mixin sheet-layers($sheet) {
@@ -80,8 +93,9 @@
     overflow: hidden;
   }
 
+  // Clipped, so a field focused as the sheet slides in can't scroll it away.
   :global(.rt-BaseDialogScroll):has(#{$sheet}) {
-    overflow: hidden;
+    overflow: clip;
   }
 
   :global(.rt-BaseDialogScrollPadding):has(> #{$sheet}) {

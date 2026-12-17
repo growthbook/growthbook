@@ -397,6 +397,7 @@ export function RevisionLogRow({
         initialValue={comment ?? ""}
         mentions
         autofocus
+        phoneSheet={{ title: "Edit Comment", draftKey: `edit:${logId}` }}
         onCancel={() => setEditing(false)}
         onSubmit={async (next) => {
           await onEditComment?.(logId, next);

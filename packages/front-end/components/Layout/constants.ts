@@ -16,6 +16,9 @@ export const AGENT_PANEL_OVERLAY_QUERY = "(max-width: 1023px)";
 // Phones and phablets get the phone layouts. The SCSS uses 767px too.
 export const PHONE_QUERY = "(max-width: 767px)";
 
+// An actual phone or phablet, not a narrow browser window.
+export const TOUCH_PHONE_QUERY = `${PHONE_QUERY} and (hover: none)`;
+
 // A phone proper: the title's buttons take a full-width row of their own.
 export const SMALL_PHONE_QUERY = "(max-width: 479px)";
 

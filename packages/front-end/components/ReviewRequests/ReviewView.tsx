@@ -743,8 +743,11 @@ function ReviewContent({
             />
           </Box>
         )}
-        {/* On a phone, or short of room, the same choice as icons. */}
-        <Box className={phone ? undefined : styles.formatNarrow}>
+        {/* On a phone, or short of room, the same choice as icons, over the
+            name of the one picked. */}
+        <Box
+          className={clsx(styles.formatIcons, !phone && styles.formatNarrow)}
+        >
           <SegmentedControl
             aria-label="Show changes as"
             borderless
@@ -753,10 +756,27 @@ function ReviewContent({
             value={formatValue}
             setValue={setDiffFormat}
             options={[
-              { value: "formatted", ariaLabel: "Changes", label: <PiCards /> },
-              { value: "json", ariaLabel: "Raw diff", label: <PiGitDiff /> },
+              {
+                value: "formatted",
+                ariaLabel: "Changes",
+                label: <PiCards size={20} />,
+              },
+              {
+                value: "json",
+                ariaLabel: "Raw diff",
+                label: <PiGitDiff size={20} />,
+              },
             ]}
           />
+          <div
+            className={styles.formatLabel}
+            aria-hidden
+            onClick={() =>
+              setDiffFormat(formatValue === "json" ? "formatted" : "json")
+            }
+          >
+            {formatValue === "json" ? "Raw diff" : "Changes"}
+          </div>
         </Box>
       </Box>
       {canReview &&

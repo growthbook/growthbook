@@ -10,4 +10,36 @@
   &.left {
     @include sheet.left-sheet;
   }
+
+  &.tall {
+    @include sheet.tall-sheet;
+  }
+
+  // The scrollbar runs down the sheet's own edge.
+  &.headed {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 0;
+  }
+}
+
+.header {
+  flex: none;
+  padding: var(--space-4) var(--space-4) var(--space-3);
+}
+
+.body {
+  flex: 0 1 auto;
+  min-height: 0;
+  height: auto;
+
+  > :global(.rt-ScrollAreaViewport) {
+    height: auto;
+    min-height: 0;
+  }
+}
+
+.bodyContent {
+  padding: 0 var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom));
 }

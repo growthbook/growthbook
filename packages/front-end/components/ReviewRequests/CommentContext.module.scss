@@ -1,0 +1,17 @@
+// Framed as the thread it stands in for is.
+.context {
+  flex: none;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--gray-a5);
+  border-radius: var(--radius-4);
+}
+
+.line {
+  // A row on the page is inset as far as this frame already is.
+  margin: 0 calc(-1 * var(--space-3));
+  overflow-wrap: anywhere;
+
+  &[hidden] {
+    display: none;
+  }
+}

@@ -2,6 +2,7 @@ import {
   filterMentionCandidates,
   memberMentionHint,
   mentionFromMatch,
+  mentionsAsText,
   MENTION_TOKEN_IMPORT,
   MENTION_TOKEN_TYPED,
   mentionToken,
@@ -35,6 +36,16 @@ describe("mentionToken", () => {
     const token = mentionToken({ type: "team", id: "t_1", name: "Ops [EU]" });
     expect(token).toBe("[@Ops EU](mention:team/t_1)");
     expect([...token.matchAll(BACKEND_RE)][0][3]).toBe("t_1");
+  });
+});
+
+describe("mentionsAsText", () => {
+  it("names everyone mentioned, leaving other links alone", () => {
+    expect(
+      mentionsAsText(
+        "[@Dana](mention:user/u_1) and [@Ops](mention:team/t_1): [doc](https://x.io)",
+      ),
+    ).toBe("@Dana and @Ops: [doc](https://x.io)");
   });
 });
 

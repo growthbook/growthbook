@@ -10,7 +10,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import clsx from "clsx";
-import { Box, Flex, IconButton, Separator } from "@radix-ui/themes";
+import { Box, Flex, Separator } from "@radix-ui/themes";
 import {
   PiCaretDown,
   PiCaretLeft,
@@ -32,6 +32,7 @@ import {
 } from "shared/validators";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
+import { mentionsAsText } from "@/components/Markdown/mentions";
 import CommentComposer from "@/components/Comments/CommentComposer";
 import UserAvatar from "@/components/Avatar/UserAvatar";
 import { revisionStatusIcon } from "@/components/Reviews/RevisionStatusBadge";
@@ -54,7 +55,11 @@ import Tooltip from "@/ui/Tooltip";
 import { Popover } from "@/ui/Popover";
 import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
 import useMediaQuery from "@/hooks/useMediaQuery";
-import { PHONE_QUERY, SMALL_PHONE_QUERY } from "@/components/Layout/constants";
+import {
+  PHONE_QUERY,
+  SMALL_PHONE_QUERY,
+  TOUCH_PHONE_QUERY,
+} from "@/components/Layout/constants";
 import { prefersReducedMotion } from "@/components/Layout/dom";
 import ReviewerList from "./ReviewerList";
 import ReviewPublishPanel from "./ReviewPublishPanel";
@@ -81,6 +86,7 @@ import {
   sameSpot,
   type SectionState,
 } from "./ChangeCards";
+import CommentContext from "./CommentContext";
 import styles from "./ReviewScroll.module.scss";
 import RetractVerdictMenu, {
   type EditReview,
@@ -108,6 +114,8 @@ type Draft = {
   anchor: ReviewAnchor | null;
   section: string;
   requestChanges: boolean;
+  // From the Summary, whose own buttons request changes.
+  plain?: boolean;
   // The thread it was started under, which holds still above it.
   under?: string;
 };
@@ -383,7 +391,7 @@ function ThreadLine({
       {label && <span className={styles.threadAnchor}>{label}</span>}
       <span className={styles.threadSnippet}>
         {byline && label && <span className={styles.threadSep}>–</span>}
-        {c.deleted ? "Comment deleted" : c.text}
+        {c.deleted ? "Comment deleted" : mentionsAsText(c.text)}
       </span>
       {c.decision === "request-changes" &&
         !c.resolved &&
@@ -470,6 +478,21 @@ function VerdictState({
 
 const openLabel = (count: number) =>
   count === 1 ? "Open comment" : `Open ${count} comments`;
+
+function NewCommentLink({
+  onClick,
+}: {
+  onClick: (e: React.MouseEvent) => void;
+}) {
+  return (
+    <Link size="sm" weight="medium" onClick={onClick}>
+      <Flex as="span" align="center" gap="1">
+        <PiPlus />
+        New comment
+      </Flex>
+    </Link>
+  );
+}
 
 // One comment thread beside the line it's about: one line until it's opened
 // or its change is the one under review.
@@ -558,6 +581,7 @@ function RailThread({
           <div className={styles.threadBody}>
             <CommentThread
               item={item}
+              label={label}
               canReply={canReply}
               onReply={onReply}
               own={own}
@@ -566,20 +590,13 @@ function RailThread({
               after={
                 onNewThread && (
                   <div className={styles.newThread}>
-                    <Link
-                      size="sm"
-                      weight="medium"
+                    <NewCommentLink
                       onClick={(e) => {
                         // Not a click on the card, which goes to its line.
                         e.stopPropagation();
                         onNewThread();
                       }}
-                    >
-                      <Flex as="span" align="center" gap="1">
-                        <PiPlus />
-                        New comment
-                      </Flex>
-                    </Link>
+                    />
                   </div>
                 )
               }
@@ -595,7 +612,8 @@ function DraftCard({
   draft,
   label,
   placed,
-  bare = false,
+  phone,
+  draftKey,
   canRequestChanges,
   onMode,
   onCancel,
@@ -605,8 +623,9 @@ function DraftCard({
   canRequestChanges: boolean;
   onMode: (requestChanges: boolean) => void;
   label: string | null;
-  // Inside the sheet, which is its frame already.
-  bare?: boolean;
+  // Written in a sheet over the page.
+  phone: boolean;
+  draftKey: string;
   // Focus waits until the card sits beside its line, so focusing it doesn't
   // scroll the page to where it was first drawn.
   placed: boolean;
@@ -617,34 +636,27 @@ function DraftCard({
   // Left untouched, it closes when you click elsewhere.
   const written = useRef(false);
   useEffect(() => {
-    if (bare) return;
+    if (phone) return;
     return onPressOutside(
       (target) => written.current || !!box.current?.contains(target),
       onCancel,
     );
-  }, [bare, onCancel]);
+  }, [phone, onCancel]);
   useEffect(() => {
     if (!placed) return;
     box.current
       ?.querySelector<HTMLElement>("[contenteditable='true'], textarea")
       ?.focus({ preventScroll: true });
   }, [placed]);
-  return (
-    <div
-      ref={box}
-      className={
-        bare
-          ? undefined
-          : clsx(
-              styles.thread,
-              styles.threadOpen,
-              styles.threadActive,
-              styles.railItemNew,
-              styles.draft,
-            )
-      }
-    >
-      {label && <div className={styles.draftLabel}>{label}</div>}
+  const touchPhone = useMediaQuery(TOUCH_PHONE_QUERY);
+  const title = "New Comment";
+  const about = (label || canRequestChanges) && (
+    <Flex direction="column" gap="2" mb={phone ? "0" : "2"} flexShrink="0">
+      {phone ? (
+        <CommentContext label={label} anchor={draft.anchor} />
+      ) : (
+        label && <div className={styles.draftLabel}>{label}</div>
+      )}
       {canRequestChanges && (
         <div
           className={styles.draftMode}
@@ -678,19 +690,53 @@ function DraftCard({
           />
         </div>
       )}
-      <CommentComposer
-        mentions
-        compact
-        cta={draft.requestChanges ? "Request changes" : "Comment"}
-        placeholder={
-          draft.requestChanges ? "What needs to change…" : "Leave a comment…"
-        }
-        onCancel={onCancel}
-        onSubmit={onPost}
-        onChange={(text) => {
-          written.current = text.trim().length > 0;
-        }}
-      />
+    </Flex>
+  );
+  const composer = (
+    <CommentComposer
+      mentions
+      compact
+      autofocus={phone}
+      phoneSheet={{ title, about, draftKey }}
+      cta={draft.requestChanges ? "Request changes" : "Comment"}
+      placeholder={
+        draft.requestChanges ? "What needs to change…" : "Leave a comment…"
+      }
+      onCancel={onCancel}
+      onSubmit={onPost}
+      onChange={(text) => {
+        written.current = text.trim().length > 0;
+      }}
+    />
+  );
+  if (phone) {
+    return touchPhone ? (
+      composer
+    ) : (
+      <BottomSheet open onOpenChange={onCancel} title={title}>
+        <Flex direction="column" gap="3">
+          <Heading as="h5" size="sm" mb="0">
+            {title}
+          </Heading>
+          {about}
+          {composer}
+        </Flex>
+      </BottomSheet>
+    );
+  }
+  return (
+    <div
+      ref={box}
+      className={clsx(
+        styles.thread,
+        styles.threadOpen,
+        styles.threadActive,
+        styles.railItemNew,
+        styles.draft,
+      )}
+    >
+      {about}
+      {composer}
     </div>
   );
 }
@@ -1156,9 +1202,7 @@ export default function ReviewScroll({
   // Pointing at another page stands it in for the current one, its actions
   // and all, until the pointer leaves; using it makes it current. Picking a
   // page holds this off until the pointer itself moves, so the page a scroll
-  // ends under doesn't take over. On a phone, the bar carries the comment
-  // sheet, so it stays put.
-  const [sheetOpen, setSheetOpen] = useState(!!linkedComment);
+  // ends under doesn't take over.
   const contentRef = useRef<HTMLDivElement>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const pointer = useRef({ x: 0, y: 0 });
@@ -1203,8 +1247,6 @@ export default function ReviewScroll({
     };
   }, [sections, inline, active]);
   const shown = preview ?? current;
-  // At the summary its own conversation takes comments.
-  const sheetShown = inline && sheetOpen && current !== SUMMARY;
   const commitShown = () => {
     if (shown === current) return;
     lockScroll();
@@ -1387,7 +1429,7 @@ export default function ReviewScroll({
   }, [generalFocus, headingEl]);
   const inThread = activeThread !== null || generalShown;
   useEffect(() => {
-    // A phone's threads are in its sheet, which closes on its own.
+    // A phone's threads are in its sheet, which closes itself.
     if (!inThread || inline) return;
     return onPressOutside(
       (target) => {
@@ -1438,6 +1480,10 @@ export default function ReviewScroll({
     setOpenOverride((o) => ({ ...o, [p.item.comment.id]: true }));
   };
   const [draft, setDraft] = useState<Draft | null>(null);
+  // On a phone, the page whose threads the sheet shows; still them as it slides
+  // away.
+  const [sheet, setSheet] = useState({ open: false, section: OVERVIEW });
+  const openSheet = (section: string) => setSheet({ open: true, section });
   const [allOpen, setAllOpen] = useState(false);
   const commentCount = commentsIn(placed.map((p) => p.item));
 
@@ -1511,13 +1557,40 @@ export default function ReviewScroll({
       }
     : null;
 
-  // A deep link opens its thread, wherever it is, and brings it into view.
+  // A deep link opens its thread, wherever it is, and brings it into view. On a
+  // phone that's in the sheet, once: closed, it stays closed.
   const placedCount = placed.length;
+  const linked = linkedComment
+    ? placed.find((p) => threadHas(p.item, linkedComment))
+    : undefined;
+  const linkedSection = linked?.section;
+  const linkedEl = linked?.el;
+  const sheetLink = useRef<string | null>(null);
   useEffect(() => {
     if (!linkedComment) return;
-    const timer = window.setTimeout(() => flashComment(linkedComment), 450);
+    let timer = window.setTimeout(() => {
+      if (!inline) {
+        flashComment(linkedComment);
+        return;
+      }
+      if (!linkedSection || sheetLink.current === linkedComment) return;
+      sheetLink.current = linkedComment;
+      linkedEl?.scrollIntoView({ block: "center" });
+      setSheet({ open: true, section: linkedSection });
+      timer = window.setTimeout(() => flashComment(linkedComment), 350);
+    }, 450);
     return () => window.clearTimeout(timer);
-  }, [linkedComment, placedCount]);
+  }, [linkedComment, placedCount, inline, linkedSection, linkedEl]);
+  // Of several threads in the sheet, the one you opened is in view.
+  useEffect(() => {
+    if (!sheet.open || !activeThread) return;
+    const thread = document.getElementById(commentDomId(activeThread));
+    const box = thread?.closest(".rt-ScrollAreaViewport");
+    if (!thread || !box) return;
+    const at = thread.getBoundingClientRect();
+    const edge = box.getBoundingClientRect();
+    if (at.bottom > edge.bottom) box.scrollTop += at.top - edge.top;
+  }, [sheet.open, activeThread]);
 
   const draftEl = draft
     ? ((draft.anchor ? changeElement(draft.anchor) : headingEl) ??
@@ -1577,7 +1650,7 @@ export default function ReviewScroll({
   const generalCount = general[0] ? markerCount(general[0]) : 0;
   const railIds = [
     ...marked.map((p) => p.item.comment.id),
-    // Narrow, a draft is written in the sheet.
+    // On a phone, a draft is written over the page.
     ...(draft && draftEl && !inline ? ["draft"] : []),
   ];
   // Level with the icon that shows the thread, else with its line.
@@ -1689,7 +1762,7 @@ export default function ReviewScroll({
     openThread(p);
     focusThread(p);
     revealThread(p);
-    if (inline) setSheetOpen(true);
+    if (inline) openSheet(p.section);
   };
   // Your standing verdict, in the form that gave it.
   const myVerdictThread = decisions.find(
@@ -1719,23 +1792,19 @@ export default function ReviewScroll({
         : 1,
   );
   // A comment on the revision as a whole, beside its heading.
-  const commentOnRevision = (requestChanges = false) => {
-    // On a phone it's written in the overview's sheet.
-    if (inline) {
-      setSheetOpen(true);
-      if (current !== OVERVIEW) go(OVERVIEW);
-    }
+  const commentOnRevision = (requestChanges = false, plain = false) => {
     if (!view.permissions.canComment) return;
     setDraft({
       anchor: null,
       section: firstPage,
       requestChanges,
+      plain,
     });
   };
-  const startComment = (requestChanges = false) => {
+  const startComment = (requestChanges = false, key = current) => {
     // From the summary, one on the revision as a whole, at its top.
-    if (current === SUMMARY || current === OVERVIEW) {
-      commentOnRevision(requestChanges);
+    if (key === SUMMARY || key === OVERVIEW) {
+      commentOnRevision(requestChanges, key === SUMMARY);
       if (!inline) {
         window.scrollTo({
           top: 0,
@@ -1744,9 +1813,7 @@ export default function ReviewScroll({
       }
       return;
     }
-    if (inline) setSheetOpen(true);
     if (!view.permissions.canComment) return;
-    const key = current;
     setDraft({
       anchor: sections.find((s) => s.key === key)?.anchor ?? null,
       section: key,
@@ -1771,8 +1838,7 @@ export default function ReviewScroll({
       lockScroll();
       setCurrent(section.key);
     }
-    if (at && !under) scrollToEl(at, 56);
-    if (inline) setSheetOpen(true);
+    if (at && !under && !inline) scrollToEl(at, 56);
   };
   // The icon on a line with comments opens them, its own thread first, else
   // one inside it; on one without, it starts one.
@@ -1834,13 +1900,14 @@ export default function ReviewScroll({
     );
   const setDraftMode = (requestChanges: boolean) =>
     setDraft((d) => d && { ...d, requestChanges });
-  const draftCard = (d: Draft, ready: boolean, bare = false) => (
+  const draftCard = (d: Draft, ready: boolean) => (
     <DraftCard
-      bare={bare}
+      phone={inline}
+      draftKey={`new:${endpoints.base}:${JSON.stringify(d.anchor)}`}
       draft={d}
       label={labelOf(d.section, { anchor: d.anchor, anchorMissing: false })}
       placed={ready}
-      canRequestChanges={canRequestChanges}
+      canRequestChanges={canRequestChanges && !d.plain}
       onMode={setDraftMode}
       onCancel={() => setDraft(null)}
       onPost={async (text) => {
@@ -1849,13 +1916,8 @@ export default function ReviewScroll({
       }}
     />
   );
-  const closeSheet = () => {
-    setSheetOpen(false);
-    setDraft(null);
-    setActiveThread(null);
-  };
-  const toggleComments = () => {
-    if (sheetShown) closeSheet();
+  const openComments = () => {
+    if (here.length) openSheet(shown);
     else startComment();
   };
 
@@ -1915,7 +1977,7 @@ export default function ReviewScroll({
 
   const railThread = (
     p: Placed,
-    beside?: { active: boolean; onNewThread: (() => void) | null },
+    rest?: Partial<Parameters<typeof RailThread>[0]>,
   ) => (
     <RailThread
       key={p.item.comment.id}
@@ -1927,7 +1989,7 @@ export default function ReviewScroll({
       onReply={reply}
       onOpen={() => openThread(p)}
       reacting={reacting}
-      {...beside}
+      {...rest}
     />
   );
 
@@ -1941,57 +2003,49 @@ export default function ReviewScroll({
       />
     ) : null;
 
-  // On a phone, comments open in a sheet above the bar.
+  const sheetThreads = placed.filter((p) => p.section === sheet.section);
+  const sheetTitle =
+    sheet.section === OVERVIEW
+      ? "General comments"
+      : `Comments on ${
+          sections.find((s) => s.key === sheet.section)?.label ?? "this change"
+        }`;
+  const closeSheet = () => {
+    setSheet((s) => ({ ...s, open: false }));
+    setActiveThread(null);
+  };
   const commentSheet = inline && (
-    <div className={clsx(styles.sheetSlot, sheetShown && styles.sheetSlotOpen)}>
-      <div>
-        <div className={styles.sheet}>
-          <Flex align="center" mb="2">
-            <Text weight="semibold">
-              {shown === SUMMARY || shown === OVERVIEW
-                ? "Comments"
-                : `Comments on ${
-                    sections.find((s) => s.key === shown)?.label ??
-                    "this change"
-                  }`}
-            </Text>
-            <Box ml="auto">
-              <Button variant="ghost" size="sm" onClick={closeSheet}>
-                Close
-              </Button>
-            </Box>
-          </Flex>
-          <Flex direction="column" gap="2">
-            {shown === SUMMARY ? null : (
-              <>
-                {here.map((p) => railThread(p))}
-                {here.length === 0 && !draft && (
-                  <Text size="sm" color="text-low">
-                    {shown === OVERVIEW
-                      ? "No comments yet."
-                      : "No comments on this change yet."}
-                  </Text>
-                )}
-              </>
-            )}
-            {draft &&
-              draft.section === shown &&
-              draftCard(draft, sheetShown, true)}
-            {!draft && shown !== SUMMARY && view.permissions.canComment && (
-              <Box>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => startComment()}
-                >
-                  Add comment
-                </Button>
-              </Box>
-            )}
-          </Flex>
-        </div>
-      </div>
-    </div>
+    <BottomSheet
+      open={sheet.open}
+      onOpenChange={closeSheet}
+      title={sheetTitle}
+      header={
+        <Flex align="center" justify="between" gap="3">
+          <Heading as="h5" size="sm" mb="0">
+            {sheetTitle}
+          </Heading>
+          <Button variant="ghost" size="sm" onClick={closeSheet}>
+            Close
+          </Button>
+        </Flex>
+      }
+    >
+      <Flex direction="column" gap="2">
+        {sheetThreads.map((p) => railThread(p, { open: true }))}
+        {sheetThreads.length === 0 && (
+          <Text size="sm" color="text-low">
+            No comments yet
+          </Text>
+        )}
+        {view.permissions.canComment && (
+          <Box pt="1">
+            <NewCommentLink
+              onClick={() => startComment(false, sheet.section)}
+            />
+          </Box>
+        )}
+      </Flex>
+    </BottomSheet>
   );
   return (
     <div
@@ -2040,30 +2094,22 @@ export default function ReviewScroll({
               contentClassName={styles.allComments}
               trigger={
                 <span className={styles.allCommentsTrigger}>
-                  {inline ? (
-                    <Tooltip content="All comments">
-                      <IconButton
-                        type="button"
-                        size="2"
-                        variant="ghost"
-                        color="gray"
-                        aria-label="All comments"
-                        style={{ margin: 0 }}
-                      >
-                        <PiChatsCircle size={18} />
-                      </IconButton>
-                    </Tooltip>
-                  ) : (
-                    <Button
-                      variant="ghost"
-                      color="gray"
-                      size="sm"
-                      icon={<PiChatsCircle size={16} />}
-                    >
-                      {commentCount}{" "}
-                      {commentCount === 1 ? "comment" : "comments"}
-                    </Button>
-                  )}
+                  <Button
+                    variant="ghost"
+                    color="gray"
+                    size="md"
+                    icon={<PiChatsCircle size={20} />}
+                    aria-label={
+                      inline ? `All comments: ${commentCount}` : undefined
+                    }
+                  >
+                    {commentCount}
+                    {inline
+                      ? null
+                      : commentCount === 1
+                        ? " comment"
+                        : " comments"}
+                  </Button>
                 </span>
               }
               content={
@@ -2189,7 +2235,7 @@ export default function ReviewScroll({
                         <span className={styles.decisionComment}>
                           <Text size="sm" whiteSpace="nowrap">
                             {"\u00a0· "}
-                            {thread.item.comment.text}
+                            {mentionsAsText(thread.item.comment.text)}
                           </Text>
                         </span>
                       )}
@@ -2375,7 +2421,6 @@ export default function ReviewScroll({
               onPointerDown={commitShown}
               onFocus={commitShown}
             >
-              {commentSheet}
               {shown === OVERVIEW ? (
                 // Before the changes: how many there are, and the way in.
                 <div className={styles.dock}>
@@ -2456,7 +2501,7 @@ export default function ReviewScroll({
                           adds={here.length === 0}
                         />
                       }
-                      onClick={toggleComments}
+                      onClick={openComments}
                     >
                       <span className={styles.dockCommentWord}>Comment</span>
                     </Button>
@@ -2572,6 +2617,8 @@ export default function ReviewScroll({
           </div>
         </div>
       </div>
+      {commentSheet}
+      {inline && draft && draftCard(draft, true)}
     </div>
   );
 }

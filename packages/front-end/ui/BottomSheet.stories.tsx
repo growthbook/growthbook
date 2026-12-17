@@ -9,6 +9,7 @@ import TextField from "./TextField";
 export default function BottomSheetStories() {
   const [open, setOpen] = useState(false);
   const [leftOpen, setLeftOpen] = useState(false);
+  const [tallOpen, setTallOpen] = useState(false);
   return (
     <Flex gap="3">
       <BottomSheet
@@ -44,6 +45,29 @@ export default function BottomSheetStories() {
         <Text as="p" color="text-low">
           A list that sits beside the page on a wider screen. Tap the page to
           close it
+        </Text>
+      </BottomSheet>
+      <BottomSheet
+        open={tallOpen}
+        onOpenChange={setTallOpen}
+        title="New comment"
+        tall
+        trigger={<Button variant="outline">Open tall sheet</Button>}
+      >
+        <Flex align="center" justify="between" mb="3">
+          <Heading as="h5" size="sm" mb="0">
+            New Comment
+          </Heading>
+          <Flex gap="3">
+            <Button variant="ghost" onClick={() => setTallOpen(false)}>
+              Cancel
+            </Button>
+            <Button onClick={() => setTallOpen(false)}>Comment</Button>
+          </Flex>
+        </Flex>
+        <Text as="p" color="text-low">
+          For writing on a phone: it keeps the same gap above it when the
+          keyboard opens
         </Text>
       </BottomSheet>
     </Flex>

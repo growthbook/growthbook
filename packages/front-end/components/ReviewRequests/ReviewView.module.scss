@@ -126,6 +126,22 @@ div.prose :is(p, ul, ol) {
   padding: 0;
 }
 
+// The label fits under the icons without making the bar any taller.
+.formatIcons {
+  --gb-segmented-control-segment-padding: 5px;
+  margin-block: -7px -4px;
+}
+
+.formatLabel {
+  text-align: center;
+  cursor: pointer;
+  user-select: none;
+  font-size: 10px;
+  line-height: 10px;
+  color: var(--gray-11);
+  white-space: nowrap;
+}
+
 .formatNarrow {
   display: none;
 }

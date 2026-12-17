@@ -28,6 +28,11 @@ export function mentionToken({ type, id, name }: Mention): string {
   return `[@${mentionLabel(name)}](mention:${type}/${id})`;
 }
 
+// For a line of plain text, which would show the tokens as written.
+export function mentionsAsText(markdown: string): string {
+  return markdown.replace(MENTION_TOKEN, "$1");
+}
+
 export function mentionFromMatch(match: RegExpMatchArray): Mention {
   return {
     name: match[1].replace(/^@/, ""),
