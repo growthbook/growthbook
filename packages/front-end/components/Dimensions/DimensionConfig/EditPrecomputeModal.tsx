@@ -301,16 +301,18 @@ export default function EditPrecomputeModal({
                 {i > 0 && (i === separateQueries.length - 1 ? " and " : ", ")}
                 <Text weight="semibold">{row.name}</Text>
                 {queryIds.length > 0 &&
-                  ` in ${queryIds
+                  ` (${queryIds
                     .map(
                       (id) =>
                         exposureQueries.find((q) => q.id === id)?.name ?? id,
                     )
-                    .join(", ")}`}
+                    .join(", ")})`}
               </Fragment>
             ))}{" "}
-            runs separate warehouse queries on every experiment update, which
-            adds to warehouse costs.
+            {separateQueries.length === 1
+              ? "will run a separate query"
+              : "will run separate queries"}{" "}
+            on every experiment update, which may add to your warehouse costs.
           </Callout>
         )}
         {partlyPrecomputed.length > 0 && (
@@ -397,7 +399,16 @@ function getSeparateQueries({
       const queryIds = separate(after, row.dimension).filter(
         (id) => !before.includes(id),
       );
-      return queryIds.length ? [{ row, queryIds }] : [];
+      if (!queryIds.length) return [];
+      // Naming the queries only helps when some of them are left out
+      return [
+        {
+          row,
+          queryIds: row.exposureQueryIds.every((id) => queryIds.includes(id))
+            ? []
+            : queryIds,
+        },
+      ];
     });
   return [...exposure, ...turnedOnSql.map((row) => ({ row, queryIds: [] }))];
 }
