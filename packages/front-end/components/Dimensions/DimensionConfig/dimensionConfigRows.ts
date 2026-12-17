@@ -10,11 +10,11 @@ import {
 import { getExposureQueryIdentifierTypes } from "shared/util";
 
 export type DimensionConfigRow = {
-  // Dimension key for assignment query columns, dimension id for SQL dimensions
+  // Dimension key for Exposure Dimensions, dimension id for SQL Dimensions
   dimension: string;
   name: string;
-  source: "exposureQuery" | "sql";
-  // Assignment queries that have the column; empty for SQL dimensions
+  type: "exposure" | "sql";
+  // Assignment queries that have the column; empty for SQL Dimensions
   exposureQueryIds: string[];
   identifierTypes: string[];
   precompute: boolean;
@@ -96,7 +96,7 @@ export function getDimensionConfigRows({
     return {
       dimension,
       name: column,
-      source: "exposureQuery",
+      type: "exposure",
       exposureQueryIds: queries.map((q) => q.id),
       identifierTypes: [
         ...new Set(queries.flatMap(getExposureQueryIdentifierTypes)),
@@ -117,7 +117,7 @@ export function getDimensionConfigRows({
     (d): DimensionConfigRow => ({
       dimension: d.id,
       name: d.name,
-      source: "sql",
+      type: "sql",
       exposureQueryIds: [],
       identifierTypes: [d.userIdType],
       precompute: !!d.precompute,

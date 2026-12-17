@@ -58,7 +58,7 @@ import useSelectedDatasource from "./useSelectedDatasource";
 import EditPrecomputeModal, { PrecomputeRow } from "./EditPrecomputeModal";
 import IdentifierTypeBadges from "./IdentifierTypeBadges";
 
-// Whether pre-compute can be turned on or off for assignment query columns
+// Whether pre-compute can be turned on or off for Exposure Dimensions
 export function usePrecomputeAccess(
   datasource: DataSourceInterfaceWithParams | null,
 ) {
@@ -86,8 +86,8 @@ function getDimensionDetailPath(
   return `/dimensions/${encodeURIComponent(datasourceId)}/${encodeURIComponent(dimension)}`;
 }
 
-const SOURCE_LABELS: Record<DimensionConfigRow["source"], string> = {
-  exposureQuery: "Assignment Query",
+const TYPE_LABELS: Record<DimensionConfigRow["type"], string> = {
+  exposure: "Exposure",
   sql: "SQL",
 };
 
@@ -120,10 +120,10 @@ export default function DimensionsList() {
     }).map((row) => ({
       ...row,
       id: row.dimension,
-      sourceLabel: SOURCE_LABELS[row.source],
+      typeLabel: TYPE_LABELS[row.type],
       sqlDimension:
         sqlDimensions.find(
-          (d) => row.source === "sql" && d.id === row.dimension,
+          (d) => row.type === "sql" && d.id === row.dimension,
         ) ?? null,
     }));
   }, [datasource, sqlDimensions]);
@@ -149,7 +149,7 @@ export default function DimensionsList() {
     disableUrlSearchTerm: true,
     searchTermFilters: {
       name: (r) => r.name,
-      source: (r) => [r.source === "sql" ? "sql" : "assignment", r.sourceLabel],
+      type: (r) => r.type,
       identifier: (r) => r.identifierTypes,
     },
   });
@@ -223,7 +223,7 @@ export default function DimensionsList() {
           disabled={!canCreateDimension}
           onClick={() => setDimensionForm({ datasource: datasource.id })}
         >
-          Add SQL dimension
+          Add SQL Dimension
         </Button>
       </Flex>
     </Tooltip>
@@ -238,7 +238,7 @@ export default function DimensionsList() {
     !datasource.settings.exposureDimensionSettingsConfirmed
       ? rows.filter(
           (r) =>
-            r.source === "exposureQuery" &&
+            r.type === "exposure" &&
             r.precompute &&
             getPrecomputeCoverage({
               row: r,
@@ -292,7 +292,7 @@ export default function DimensionsList() {
               are ready on every results update.{" "}
               {!isManagedWarehouse && (
                 <>
-                  Add Assignment Query dimensions as columns in{" "}
+                  Add Exposure Dimensions as columns in{" "}
                   {permissionsUtil.canUpdateDataSourceSettings(datasource) ? (
                     <Link
                       href={`/datasources/${datasource.id}#${EAQ_ANCHOR_ID}`}
@@ -354,7 +354,7 @@ export default function DimensionsList() {
         ) : rows.length === 0 ? (
           <EmptyState
             title="Add your first dimension"
-            description="Add a column to an assignment query, or write a SQL dimension that looks up a property by identifier."
+            description="Add a column to an assignment query, or write a SQL Dimension that looks up a property by identifier."
             leftButton={
               isManagedWarehouse ? null : permissionsUtil.canUpdateDataSourceSettings(
                   datasource,
@@ -466,10 +466,10 @@ export default function DimensionsList() {
                     Dimension
                   </SortableTableColumnHeader>
                   <SortableTableColumnHeader
-                    field="sourceLabel"
-                    help="Assignment Query dimensions are columns in your experiment assignment query, captured at exposure. Only these can be used for post-stratification. SQL dimensions are separate queries joined by identifier type."
+                    field="typeLabel"
+                    help="Exposure Dimensions are columns in your experiment assignment queries, captured at exposure. Only these can be used for post-stratification. SQL Dimensions are separate queries joined by identifier type."
                   >
-                    Source
+                    Type
                   </SortableTableColumnHeader>
                   <TableColumnHeader>Identifier types</TableColumnHeader>
                   <TableColumnHeader justify="center">
@@ -485,7 +485,7 @@ export default function DimensionsList() {
                 {items.map((row) => (
                   <TableRow key={row.id}>
                     <TableCell>
-                      {row.source === "exposureQuery" ? (
+                      {row.type === "exposure" ? (
                         <Link
                           href={getDimensionDetailPath(
                             datasource.id,
@@ -498,7 +498,7 @@ export default function DimensionsList() {
                         <TruncatedText text={row.name} maxWidth={320} />
                       )}
                     </TableCell>
-                    <TableCell>{row.sourceLabel}</TableCell>
+                    <TableCell>{row.typeLabel}</TableCell>
                     <TableCell>
                       <IdentifierTypeBadges types={row.identifierTypes} />
                     </TableCell>
@@ -519,7 +519,7 @@ export default function DimensionsList() {
                     <TableCell justify="center">
                       {row.precompute &&
                         !precomputeOffForOrg &&
-                        (row.source === "exposureQuery" ? (
+                        (row.type === "exposure" ? (
                           <PrecomputeCoverageCell
                             coverage={getPrecomputeCoverage({
                               row,
@@ -604,7 +604,7 @@ function RowActions({
     !dimension.managedBy &&
     permissionsUtil.canDeleteDimension(dimension);
   const canManage = !dimension && !isManagedWarehouse;
-  const hasValues = row.source === "exposureQuery";
+  const hasValues = row.type === "exposure";
   if (!canEdit && !canDelete && !canManage && !hasValues) return null;
   return (
     <DropdownMenu

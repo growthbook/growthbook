@@ -39,7 +39,7 @@ import {
 } from "./dimensionConfigRows";
 
 export type PrecomputeRow = DimensionConfigRow & {
-  sourceLabel: string;
+  typeLabel: string;
   sqlDimension: DimensionInterface | null;
 };
 
@@ -155,7 +155,7 @@ export default function EditPrecomputeModal({
   );
 
   const disabledReason = (row: PrecomputeRow): string | null => {
-    if (row.source === "exposureQuery") {
+    if (row.type === "exposure") {
       return getExposureDimensionPrecomputeDisabledReason({
         row,
         checked: checked(row),
@@ -178,12 +178,12 @@ export default function EditPrecomputeModal({
     // Restoring a saved dimension needs no pipeline
     if (!row.precompute && !hasPipeline) {
       if (!datasource.properties?.supportsWritingTables) {
-        return `${datasource.name} doesn't support Pipeline Mode, so its SQL dimensions can't be pre-computed.`;
+        return `${datasource.name} doesn't support Pipeline Mode, so its SQL Dimensions can't be pre-computed.`;
       }
       if (!hasCommercialFeature("pipeline-mode")) {
-        return "Pre-computing SQL dimensions needs Pipeline Mode, which your plan doesn't include.";
+        return "Pre-computing SQL Dimensions needs Pipeline Mode, which your plan doesn't include.";
       }
-      return "Turn on Pipeline Mode for this Data Source to pre-compute SQL dimensions.";
+      return "Turn on Pipeline Mode for this Data Source to pre-compute SQL Dimensions.";
     }
     // The server only counts the cap when a save turns a dimension on, so a
     // saved one can be restored unless an unsaved one took its place.
@@ -198,7 +198,7 @@ export default function EditPrecomputeModal({
         MAX_PRECOMPUTED_UNIT_DIMENSIONS &&
       (!row.precompute || turnsOnAnother)
     ) {
-      return `Up to ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} SQL dimensions on ${dimension.userIdType} can be pre-computed. Clear another one to pre-compute this one.`;
+      return `Up to ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} SQL Dimensions on ${dimension.userIdType} can be pre-computed. Clear another one to pre-compute this one.`;
     }
     return null;
   };
@@ -231,7 +231,7 @@ export default function EditPrecomputeModal({
     ? []
     : changes.filter(
         (r) =>
-          r.source === "exposureQuery" &&
+          r.type === "exposure" &&
           draft[r.dimension] &&
           getQueriesWithValues(r, datasource).length <
             r.exposureQueryIds.length,
@@ -285,7 +285,7 @@ export default function EditPrecomputeModal({
                   <VisuallyHidden>Pre-compute</VisuallyHidden>
                 </TableColumnHeader>
                 <TableColumnHeader>Dimension</TableColumnHeader>
-                <TableColumnHeader>Source</TableColumnHeader>
+                <TableColumnHeader>Type</TableColumnHeader>
                 <TableColumnHeader>Identifier types</TableColumnHeader>
               </TableRow>
             </TableHeader>
@@ -321,7 +321,7 @@ export default function EditPrecomputeModal({
                         maxWidth={280}
                       />
                     </TableCell>
-                    <TableCell>{row.sourceLabel}</TableCell>
+                    <TableCell>{row.typeLabel}</TableCell>
                     <TableCell>
                       <IdentifierTypeBadges types={row.identifierTypes} />
                     </TableCell>
@@ -395,9 +395,7 @@ function getSeparateQueries({
 }): SeparateQuery[] {
   if (!hasIncrementalRefresh) return [];
   const exposureSettings = dimensionSettings.filter((s) =>
-    rows.some(
-      (r) => r.dimension === s.dimension && r.source === "exposureQuery",
-    ),
+    rows.some((r) => r.dimension === s.dimension && r.type === "exposure"),
   );
   const after = exposureSettings.length
     ? applyDimensionConfigChanges(settings, exposureSettings).settings
@@ -420,7 +418,7 @@ function getSeparateQueries({
     );
   };
   const exposure = rows
-    .filter((r) => r.source === "exposureQuery")
+    .filter((r) => r.type === "exposure")
     .flatMap((row) => {
       const before = separate(settings, row.dimension);
       const queryIds = separate(after, row.dimension).filter(
