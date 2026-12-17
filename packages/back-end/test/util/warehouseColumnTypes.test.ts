@@ -183,6 +183,7 @@ describe("warehouse column types", () => {
       );
       expect(getFactTableTypeFromMssqlDeclaration("varbinary")).toBe("binary");
       expect(getFactTableTypeFromMssqlDeclaration("xml")).toBe("other");
+      expect(getFactTableTypeFromMssqlDeclaration("sql_variant")).toBe("other");
     });
 
     it("returns undefined for names it doesn't know", () => {
