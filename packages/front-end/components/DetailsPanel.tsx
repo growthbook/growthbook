@@ -57,8 +57,7 @@ export function useDetailsPanel({
   defaultWidth?: number;
   minWidth?: number;
   maxWidth?: number;
-  // Can't be closed on the home tabs while it docks; floating, it still opens
-  // on request, as it would cover the content.
+  // Except while it floats, where it would cover the content.
   alwaysOpen?: boolean;
   // The widest window where the panel only opens on request.
   narrowBreakpointPx?: number;
@@ -87,8 +86,7 @@ export function useDetailsPanel({
     open,
     setOpen,
     pinned,
-    // The toggle is a fresh start: a width dragged out earlier is forgotten.
-    // Not for an always-open panel, whose toggle only shows while it floats.
+    // A fresh start, unless the toggle only shows while the panel floats.
     toggle: (next: boolean) => {
       if (!alwaysOpen) setWidth(defaultWidth);
       setOpen(next);

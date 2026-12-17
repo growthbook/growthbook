@@ -71,9 +71,6 @@ export function DisabledPreview({
   );
 }
 
-// A 7-day preview: runs `config` through the explorer and frames the
-// result with stale/error callouts, the controls row, the empty state, and the
-// run/refresh footer.
 export default function PreviewExplorer(props: PreviewExplorerProps) {
   return (
     <ExplorerProvider

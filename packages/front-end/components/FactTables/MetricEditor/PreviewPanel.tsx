@@ -20,8 +20,6 @@ import {
   getMetricPreviewCaveat,
 } from "./draftMetricPreview";
 
-// The metric pages' preview rail, always open while it fits beside the metric,
-// whose rows stack to make room (stacksSetupRows).
 export const PREVIEW_RAIL = {
   widthKey: "factMetricPreviewRailWidth",
   defaultWidth: 640,
@@ -75,8 +73,7 @@ export default function PreviewPanel({
   const previewMetric = draftChanged
     ? liveDraftMetric && debouncedDraftMetric
     : (metric ?? null);
-  // New metrics only, to limit warehouse queries. Until the delay passes, the
-  // debounced draft is still the one before the edit.
+  // Until the delay passes, the debounced draft predates the edit.
   const autoRun =
     !!draft && !metric && previewKey(debouncedDraftMetric) === draftKey;
   const currentMetric = draft ?? metric;

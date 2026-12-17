@@ -175,10 +175,7 @@ export function useDefaultDataSourceId(): string | undefined {
 }
 
 interface ExplorerProviderProps {
-  /**
-   * Passive previews only auto-read cache and retain results on failed cache
-   * reads. Auto previews also run the query on a cache miss.
-   */
+  /** Previews auto-read only the cache; auto-preview also queries on a miss. */
   mode?: "explorer" | "passive-preview" | "auto-preview";
   queryEnabled?: boolean;
   children: ReactNode;
