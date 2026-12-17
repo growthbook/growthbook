@@ -1,5 +1,5 @@
 import { useRouter } from "next/router";
-import { useFeatureIsOn } from "@growthbook/growthbook-react";
+import { useFeatureIsOn, useGrowthBook } from "@growthbook/growthbook-react";
 import DimensionDetail from "@/components/Dimensions/DimensionConfig/DimensionDetail";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import Callout from "@/ui/Callout";
@@ -10,8 +10,10 @@ export default function DimensionDetailPage() {
   const router = useRouter();
   const { datasource, dimension } = router.query;
   const newPage = useFeatureIsOn(DIMENSION_CONFIG_FLAG);
+  const flagsReady = useGrowthBook()?.ready ?? false;
 
-  // No redirect: the flag can read false until feature definitions load
+  // The flag reads false until feature definitions load, as on a new tab
+  if (!newPage && !flagsReady) return <LoadingOverlay />;
   if (!newPage) {
     return (
       <div className="container-fluid pagecontents">
