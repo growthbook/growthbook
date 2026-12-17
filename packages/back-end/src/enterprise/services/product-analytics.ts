@@ -61,9 +61,8 @@ import { ReqContext } from "back-end/types/request";
 import { APP_ORIGIN } from "back-end/src/util/secrets";
 import { FactMetricModel } from "back-end/src/models/FactMetricModel";
 import {
-  countPopulationAction,
-  getExplorationPopulationAction,
-  thrownErrorKind,
+  countExploration,
+  type ExplorationCount,
 } from "back-end/src/services/populationActionMetrics";
 import { resolveExperimentExposurePopulation } from "./product-analytics-populations";
 
@@ -186,27 +185,20 @@ export async function runProductAnalyticsExploration(
   config: ExplorationConfig,
   options: RunExplorationOptions,
 ): Promise<ProductAnalyticsExploration | null> {
-  const loaded: LoadedDatasource = { type: null };
+  const count = countExploration(config);
   try {
-    return await runExploration(context, config, options, loaded);
+    return await runExploration(context, config, options, count);
   } catch (e) {
-    const populationAction = getExplorationPopulationAction(config);
-    if (populationAction) {
-      countPopulationAction(populationAction, loaded.type, {
-        errorKind: thrownErrorKind(e),
-      });
-    }
+    count.failed(e);
     throw e;
   }
 }
-
-type LoadedDatasource = { type: string | null };
 
 async function runExploration(
   context: ReqContext | ApiReqContext,
   config: ExplorationConfig,
   options: RunExplorationOptions,
-  loaded: LoadedDatasource,
+  count: ExplorationCount,
 ): Promise<ProductAnalyticsExploration | null> {
   config = (
     options.allowDraftMetrics
@@ -233,7 +225,7 @@ async function runExploration(
   if (!datasource) {
     throw new NotFoundError("Datasource not found");
   }
-  loaded.type = datasource.type;
+  count.setDatasourceType(datasource.type);
   // Before the cache lookup and any warehouse query (draft row filters are
   // validated against the warehouse below).
   if (
@@ -255,10 +247,7 @@ async function runExploration(
       cacheKeys,
     );
     if (existing) {
-      const populationAction = getExplorationPopulationAction(config);
-      if (populationAction) {
-        countPopulationAction(populationAction, datasource.type, null);
-      }
+      count.succeeded();
       return existing;
     }
   }

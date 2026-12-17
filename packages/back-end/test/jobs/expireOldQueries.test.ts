@@ -29,7 +29,7 @@ import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizatio
 import { getCollection } from "back-end/src/util/mongo.util";
 import { logger } from "back-end/src/util/logger";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
-import { metrics } from "back-end/src/util/metrics";
+import { spyOnPopulationActions } from "back-end/test/test-helpers";
 
 jest.mock("back-end/src/models/ExperimentSnapshotModel", () => ({
   dangerousFindStalledRunningSnapshotsFromAllOrgs: jest.fn(),
@@ -1353,10 +1353,7 @@ describe("expireOldQueries product analytics explorations", () => {
   });
 
   it("counts a reaped Population preview as a failure", async () => {
-    const increment = jest.fn();
-    jest
-      .spyOn(metrics, "getCounter")
-      .mockReturnValue({ increment, decrement: jest.fn() });
+    const increment = spyOnPopulationActions();
     (getDataSourceById as jest.Mock).mockResolvedValue({
       type: "growthbook_clickhouse",
     });

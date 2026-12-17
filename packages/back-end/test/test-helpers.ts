@@ -1,5 +1,6 @@
 import { randomUUID } from "crypto";
 import mongoose from "mongoose";
+import { metrics } from "back-end/src/util/metrics";
 
 /**
  * A test helper that will recursively freeze an object using Object.freeze
@@ -43,4 +44,12 @@ export async function disconnectTestMongo(): Promise<void> {
     await mongoose.connection.dropDatabase();
   }
   await mongoose.connection.close();
+}
+
+export function spyOnPopulationActions(): jest.Mock {
+  const increment = jest.fn();
+  jest
+    .spyOn(metrics, "getCounter")
+    .mockReturnValue({ increment, decrement: jest.fn() });
+  return increment;
 }

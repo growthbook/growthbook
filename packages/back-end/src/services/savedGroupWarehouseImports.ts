@@ -74,8 +74,12 @@ export async function startWarehouseImport(
     await endImport(
       context,
       record,
-      { status: "error", error: e.message },
-      { datasourceType, failure: { stage: "start", errorKind: "internal" } },
+      { error: e.message },
+      {
+        outcome: "error",
+        datasourceType,
+        failure: { stage: "start", errorKind: "internal" },
+      },
     );
     throw e;
   }
@@ -182,11 +186,13 @@ export async function runWarehouseImport(
       systemContext,
       record,
       {
-        status: "error",
         error:
           "The user who started this import is no longer in the organization.",
       },
-      { failure: { stage: "setup", errorKind: "permission" } },
+      {
+        outcome: "error",
+        failure: { stage: "setup", errorKind: "permission" },
+      },
     );
     return;
   }
@@ -224,8 +230,9 @@ export async function runWarehouseImport(
     await endImport(
       context,
       record,
-      { status: "error", error: e.message },
+      { error: e.message },
       {
+        outcome: "error",
         datasourceType,
         failure: { stage: "setup", errorKind: thrownErrorKind(e) },
       },
@@ -363,7 +370,8 @@ async function failImportIfDead(
   const failed =
     await context.models.savedGroupWarehouseImports.failIfDead(importId);
   if (!failed) return null;
-  logImportEnded(context, failed, "expired", {
+  logImportEnded(context, failed, {
+    outcome: "expired",
     failure: {
       stage: failed.runStarted ? "job_lost" : "queue",
       errorKind: "internal",

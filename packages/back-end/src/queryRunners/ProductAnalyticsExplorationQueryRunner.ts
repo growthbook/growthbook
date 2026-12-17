@@ -18,7 +18,7 @@ import SqlIntegration from "back-end/src/integrations/SqlIntegration";
 import {
   countPopulationAction,
   getExplorationPopulationAction,
-  warehouseErrorKind,
+  runnerErrorKind,
 } from "back-end/src/services/populationActionMetrics";
 import { QueryRunner } from "./QueryRunner";
 import { QueryMap } from "./QueryExecutor";
@@ -175,10 +175,7 @@ export class ProductAnalyticsExplorationQueryRunner extends QueryRunner<
       return;
     }
     countPopulationAction(action, datasourceType, {
-      errorKind:
-        failureCause === "query"
-          ? warehouseErrorKind(exploration.error ?? "")
-          : "internal",
+      errorKind: runnerErrorKind(failureCause, exploration.error ?? ""),
     });
   }
 }

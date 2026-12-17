@@ -159,13 +159,13 @@ export function logUnrecordedImportVersion(
   );
 }
 
-type ImportEndDetails = {
-  outcome?: "timeLimit";
+export type ImportEnding = {
   datasourceType?: string;
   bytes?: number;
-  // Null exactly when the import succeeded.
-  failure: ImportFailure | null;
-};
+} & (
+  | { outcome: "success" }
+  | { outcome: "error" | "expired" | "timeLimit"; failure: ImportFailure }
+);
 
 /**
  * Ends a running import with `updates`, and returns it, or null if it had
@@ -175,21 +175,18 @@ type ImportEndDetails = {
 export async function endImport(
   context: Context,
   warehouseImport: SavedGroupWarehouseImportInterface,
-  updates: UpdateProps<SavedGroupWarehouseImportInterface> & {
-    status: "success" | "error";
-  },
-  details: ImportEndDetails,
+  updates: Omit<UpdateProps<SavedGroupWarehouseImportInterface>, "status">,
+  ending: ImportEnding,
 ): Promise<SavedGroupWarehouseImportInterface | null> {
+  const status = ending.outcome === "success" ? "success" : "error";
   const ended = await context.models.savedGroupWarehouseImports.updateIfRunning(
     warehouseImport.id,
-    updates,
+    { ...updates, status },
   );
-  if (updates.status === "error") {
+  if (status === "error") {
     await deleteStagedFile(warehouseImport.stagingKey);
   }
-  if (ended) {
-    logImportEnded(context, ended, details.outcome ?? updates.status, details);
-  }
+  if (ended) logImportEnded(context, ended, ending);
   return ended;
 }
 
@@ -219,29 +216,25 @@ export function logImportRefused(
 export function logImportEnded(
   context: Context,
   warehouseImport: SavedGroupWarehouseImportInterface,
-  outcome: "success" | "error" | "expired" | "timeLimit",
-  details: ImportEndDetails,
+  ending: ImportEnding,
 ): void {
+  const failure = ending.outcome === "success" ? null : ending.failure;
   context.logger.info(
     {
       event: "warehouse_import_ended",
-      outcome,
+      outcome: ending.outcome,
       organization: warehouseImport.organization,
       importId: warehouseImport.id,
       savedGroupId: warehouseImport.savedGroupId,
-      datasourceType: details.datasourceType ?? null,
+      datasourceType: ending.datasourceType ?? null,
       durationMs: Date.now() - warehouseImport.dateCreated.getTime(),
       members: warehouseImport.memberCount,
-      bytes: details.bytes ?? null,
+      bytes: ending.bytes ?? null,
       error: warehouseImport.error,
-      stage: details.failure?.stage ?? null,
-      errorKind: details.failure?.errorKind ?? null,
+      stage: failure?.stage ?? null,
+      errorKind: failure?.errorKind ?? null,
     },
     "Warehouse import ended",
   );
-  countPopulationAction(
-    "import",
-    details.datasourceType ?? null,
-    details.failure,
-  );
+  countPopulationAction("import", ending.datasourceType ?? null, failure);
 }

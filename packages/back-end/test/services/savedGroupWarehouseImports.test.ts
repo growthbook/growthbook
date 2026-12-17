@@ -26,7 +26,7 @@ import {
 import type { QueryMap } from "back-end/src/queryRunners/QueryExecutor";
 import type { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import { logger } from "back-end/src/util/logger";
-import { metrics } from "back-end/src/util/metrics";
+import { spyOnPopulationActions } from "back-end/test/test-helpers";
 
 jest.mock("back-end/src/services/files", () => ({
   deleteFile: jest.fn(async () => undefined),
@@ -46,14 +46,6 @@ jest.mock("back-end/src/util/secrets", () => ({
 
 let mongo: MongoMemoryServer;
 
-// The populations.actions counts made from here on.
-const spyOnPopulationActions = () => {
-  const increment = jest.fn();
-  jest
-    .spyOn(metrics, "getCounter")
-    .mockReturnValue({ increment, decrement: jest.fn() });
-  return increment;
-};
 const makeContext = () =>
   new ReqContextClass({
     org: {
@@ -445,6 +437,21 @@ describe("SavedGroupWarehouseImportQueryRunner", () => {
       return undefined;
     });
     expect(counted).toHaveBeenCalledWith(failedAt("csv_write", "internal"));
+  });
+
+  it("counts a failure after the query as the publish stage's, not the warehouse's", async () => {
+    await insertImport("sgwimp_1", "grp_1", new Date(), 0);
+    const runner = await makeRunner();
+    const counted = spyOnPopulationActions();
+
+    await runner.updateModel({
+      status: "failed",
+      queries: [],
+      error: "Error running analysis: Warehouse import query result not found",
+      failureCause: "analysis",
+    });
+
+    expect(counted).toHaveBeenCalledWith(failedAt("publish", "internal"));
   });
 
   it("doesn't publish an import whose query returned after the time limit", async () => {

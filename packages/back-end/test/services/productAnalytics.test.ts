@@ -16,7 +16,7 @@ import { FactMetricModel } from "back-end/src/models/FactMetricModel";
 import { runProductAnalyticsExploration } from "back-end/src/enterprise/services/product-analytics";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import { ProductAnalyticsExplorationQueryRunner } from "back-end/src/queryRunners/ProductAnalyticsExplorationQueryRunner";
-import { metrics } from "back-end/src/util/metrics";
+import { spyOnPopulationActions } from "back-end/test/test-helpers";
 
 jest.mock("back-end/src/models/DataSourceModel", () => ({
   getDataSourceById: jest.fn(),
@@ -80,15 +80,6 @@ const makePermissions = () => ({
     throw new Error("permission denied");
   }),
 });
-
-// The populations.actions counts made from here on.
-const spyOnPopulationActions = () => {
-  const increment = jest.fn();
-  jest
-    .spyOn(metrics, "getCounter")
-    .mockReturnValue({ increment, decrement: jest.fn() });
-  return increment;
-};
 
 const makeFactTable = (
   id: string,

@@ -46,11 +46,7 @@ import { getErrorMessage } from "back-end/src/util/errors";
 import { logger } from "back-end/src/util/logger";
 import { MetricAnalysisModel } from "back-end/src/models/MetricAnalysisModel";
 import { getCollection } from "back-end/src/util/mongo.util";
-import { getDataSourceById } from "back-end/src/models/DataSourceModel";
-import {
-  countPopulationAction,
-  getExplorationPopulationAction,
-} from "back-end/src/services/populationActionMetrics";
+import { countReapedExploration } from "back-end/src/services/populationActionMetrics";
 import { ApiReqContext } from "back-end/types/api";
 
 const JOB_NAME = "expireOldQueries";
@@ -179,20 +175,8 @@ const PRODUCT_ANALYTICS_EXPLORATIONS: RawRunFamily = {
   errorSubject: "Exploration",
   parentIdField: null,
   reapStalledAnyAge: true,
-  onErrored: countReapedPopulationExploration,
+  onErrored: countReapedExploration,
 };
-
-async function countReapedPopulationExploration(run: RawRun) {
-  const action = run.config ? getExplorationPopulationAction(run.config) : null;
-  if (!action) return;
-  const context = await getContextForAgendaJobByOrgId(run.organization);
-  const datasource = run.datasource
-    ? await getDataSourceById(context, run.datasource)
-    : null;
-  countPopulationAction(action, datasource?.type ?? null, {
-    errorKind: "internal",
-  });
-}
 
 const RAW_RUN_FAMILIES = [
   SAFE_ROLLOUT_SNAPSHOTS,
