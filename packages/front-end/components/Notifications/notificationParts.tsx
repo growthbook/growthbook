@@ -12,7 +12,6 @@ import {
   PiXBold,
 } from "react-icons/pi";
 import { Flex } from "@radix-ui/themes";
-import type { WorkSeverity } from "shared/validators";
 import Button from "@/ui/Button";
 import type { RadixColor } from "@/ui/HelperText";
 import { withOpticalWeight } from "@/components/Layout/opticalWeight";
@@ -95,13 +94,7 @@ export function Sentence({
   );
 }
 
-const SEVERITY_COLORS: Record<WorkSeverity, RadixColor> = {
-  alert: "red",
-  action: "violet",
-  notice: "gray",
-};
-
-// By the icon name the server gives a notification. Phosphor's bold still reads
+// By the icon name the server gives a notification or to-do. Phosphor's bold still reads
 // thin at 9px, so the line icons are thickened.
 const EVENT_BADGES: Record<
   string,
@@ -126,22 +119,11 @@ const solid = (color: RadixColor) => ({
   color: `var(--${color}-contrast)`,
 });
 
-// What it is about, as a tile: solid for something they owe, else with a badge
-// for what happened to it.
-export function SubjectIcon({
-  type,
-  ...what
-}: { type: string } & ({ severity: WorkSeverity } | { event: string })) {
-  const badge = "event" in what ? EVENT_BADGES[what.event] : null;
+// What it is about, as a tile with a badge for what happened to it.
+export function SubjectIcon({ type, event }: { type: string; event: string }) {
+  const badge = EVENT_BADGES[event];
   return (
-    <span
-      className={styles.subject}
-      style={
-        "severity" in what ? solid(SEVERITY_COLORS[what.severity]) : undefined
-      }
-      role="img"
-      aria-label={entityNoun(type)}
-    >
+    <span className={styles.subject} role="img" aria-label={entityNoun(type)}>
       {createElement(entityIcon(type))}
       {badge && (
         <span

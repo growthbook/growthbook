@@ -2035,15 +2035,18 @@ test("a draft of mine back from review is a to-do, until it changes or I dismiss
     (await listWork(asUser(userId)))
       .map((w) =>
         w.subject.type === "feature"
-          ? `v${w.subject.version} ${w.sentence.verb || w.sentence.suffix}`
+          ? `v${w.subject.version} ${w.sentence.verb || w.sentence.suffix} (${w.icon})`
           : "",
       )
       .sort();
 
-  const both = ["v2 requested changes on", "v3 is ready to publish"];
+  const both = [
+    "v2 requested changes on (plus-minus)",
+    "v3 is ready to publish (rocket)",
+  ];
   expect(await work("u_priya")).toEqual(both);
   expect(await work("u_ana")).toEqual(both);
-  expect(await work("u_guy")).toEqual(["v6 is ready to publish"]);
+  expect(await work("u_guy")).toEqual(["v6 is ready to publish (rocket)"]);
 
   const badgeVersion = async () =>
     (await context.models.notificationBadgeStates.getFor([priya])).get(
@@ -2057,7 +2060,7 @@ test("a draft of mine back from review is a to-do, until it changes or I dismiss
     },
   ]);
   expect(await badgeVersion()).toBeGreaterThan(before);
-  expect(await work("u_priya")).toEqual(["v3 is ready to publish"]);
+  expect(await work("u_priya")).toEqual(["v3 is ready to publish (rocket)"]);
   // A co-author's is theirs to dismiss.
   expect(await work("u_ana")).toEqual(both);
 

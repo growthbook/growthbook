@@ -84,6 +84,7 @@ export const reviewedDraftsSource: WorkSource = {
         recipient: { type: "user", userId },
         since,
         severity: "action",
+        icon: approved ? "rocket" : "plus-minus",
         sentence: {
           ...(approved
             ? {

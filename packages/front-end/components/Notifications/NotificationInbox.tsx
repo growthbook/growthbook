@@ -399,10 +399,7 @@ export default function NotificationInbox() {
               <InboxRow
                 key={item.key}
                 icon={
-                  <SubjectIcon
-                    type={item.subject.type}
-                    severity={item.severity}
-                  />
+                  <SubjectIcon type={item.subject.type} event={item.icon} />
                 }
                 sentence={<Sentence parts={item.sentence} />}
                 about={about(item.subject.type, item.context)}

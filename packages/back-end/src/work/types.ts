@@ -27,6 +27,8 @@ export type WorkItem = {
   since: Date;
   severity: WorkSeverity;
   sentence: SentenceParts;
+  // What was asked or happened, by the icon names notifications use.
+  icon: string;
   context: RowContext | null;
   path: string | null;
 };

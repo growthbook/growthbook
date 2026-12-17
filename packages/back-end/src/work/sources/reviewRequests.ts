@@ -133,6 +133,7 @@ export const reviewRequestsSource: WorkSource = {
         recipient: reviewerRef(ask),
         since: new Date(ask.dateRequested),
         severity: "action",
+        icon: "clipboard",
         sentence: {
           actorName: asker,
           verb: team

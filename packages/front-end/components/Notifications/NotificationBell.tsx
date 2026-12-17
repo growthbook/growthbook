@@ -73,7 +73,7 @@ function WorkRow({
   return (
     <div className={styles.workRow}>
       <button type="button" className={styles.row} onClick={() => onOpen(item)}>
-        <SubjectIcon type={item.subject.type} severity={item.severity} />
+        <SubjectIcon type={item.subject.type} event={item.icon} />
         <span className={styles.title}>
           <Sentence parts={item.sentence} />
         </span>

@@ -59,6 +59,7 @@ export type WorkItem = {
   since: string;
   severity: WorkSeverity;
   sentence: NonNullable<NotificationRow["sentence"]>;
+  icon: string;
   context: NotificationRow["context"];
   path: string | null;
 };
