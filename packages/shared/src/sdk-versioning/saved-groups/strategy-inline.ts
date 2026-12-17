@@ -19,10 +19,6 @@ const savedGroupOperatorReplacements = {
   $notInGroup: "$nin",
 };
 
-/**
- * Returns a handler that swaps `$inGroup` and `$notInGroup` for `$in` and
- * `$nin` with the group's values. An unknown group becomes an empty list.
- */
 function createInGroupOperatorHandler(
   groupMap: GroupMap,
   organization: Pick<OrganizationInterface, "settings">,
@@ -37,9 +33,17 @@ function createInGroupOperatorHandler(
             getSavedGroupValueType(group, organization),
           )
         : [];
-      object[savedGroupOperatorReplacements[key]] = values;
-
+      const operator = savedGroupOperatorReplacements[key];
       delete object[key];
+
+      if (operator in object) {
+        // Double negation keeps both checks on the field for SDKs that can't read $and inside $elemMatch.
+        const groupCheck: Record<string, unknown> = { [operator]: values };
+        if ("$not" in object) groupCheck.$not = object.$not;
+        object.$not = { $not: groupCheck };
+      } else {
+        object[operator] = values;
+      }
     }
   };
 }
