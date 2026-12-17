@@ -7,6 +7,7 @@ import {
   toRecipient,
 } from "shared/validators";
 import { isDuplicateKey } from "back-end/src/notifications/rowQueries";
+import { logger } from "back-end/src/util/logger";
 import { MakeModelClass } from "./BaseModel";
 
 const BaseClass = MakeModelClass({
@@ -19,7 +20,10 @@ const BaseClass = MakeModelClass({
   ],
 });
 
-// Written only by the notification pipeline and the badge endpoint.
+const MAX_DISMISSED_WORK = 200;
+
+// Written by the notification pipeline, the badge and to-do endpoints, and
+// draft changes that move someone's to-dos.
 export class NotificationBadgeStateModel extends BaseClass {
   protected canRead(doc: NotificationBadgeState): boolean {
     return this.context.models.notifications.isMine(doc.recipient);
@@ -75,6 +79,57 @@ export class NotificationBadgeStateModel extends BaseClass {
       }),
     );
     await this.upsertAll(ops);
+  }
+
+  // For a draft change no review event reports. Only a stored badge can be out
+  // of date, so nobody gets a doc from this, and it never fails the change.
+  public async dangerousRecountFor(userIds: (string | null | undefined)[]) {
+    const recipients = [...new Set(userIds)].flatMap((userId) =>
+      userId ? [toRecipient({ type: "user", userId })] : [],
+    );
+    if (!recipients.length) return;
+    try {
+      await this._dangerousGetCollection().updateMany(
+        {
+          organization: this.context.org.id,
+          recipient: { $in: recipients },
+        },
+        { $inc: { version: 1 }, $set: { dateUpdated: new Date() } },
+      );
+    } catch (e) {
+      logger.error(e, "Could not mark notification badges for a recount");
+    }
+  }
+
+  // When the caller last set each to-do aside, by WorkItem key.
+  public async getMyDismissedWork(): Promise<Map<string, Date>> {
+    const me = { type: "user" as const, userId: this.context.userId };
+    const state = (await this.getFor([me])).get(recipientKey(me));
+    return new Map(state?.dismissedWork?.map((d) => [d.key, d.at]));
+  }
+
+  public async dismissMyWork(key: string) {
+    const now = new Date();
+    const update: Document = {
+      $inc: { version: 1 },
+      $push: {
+        dismissedWork: {
+          $each: [{ key, at: now }],
+          $slice: -MAX_DISMISSED_WORK,
+        },
+      },
+      $set: { dateUpdated: now },
+      $setOnInsert: { ...this.inserted(now), badge: null },
+    };
+    await this.upsertAll([
+      {
+        updateOne: {
+          filter: this.keyOf({ type: "user", userId: this.context.userId }),
+          update,
+          upsert: true,
+        },
+      },
+    ]);
   }
 
   public async dangerousSaveBadge(

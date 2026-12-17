@@ -4,10 +4,15 @@ import type {
   WorkSeverity,
 } from "shared/validators";
 import type { Context } from "back-end/src/models/BaseModel";
+import { refKey } from "back-end/src/notifications/entities";
 import type {
   RowContext,
   SentenceParts,
 } from "back-end/src/notifications/types";
+
+export function workKey(source: string, subject: NotificationEntity): string {
+  return `${source}:${refKey(subject)}`;
+}
 
 // Something a person owes, read from live state and never stored: it is done
 // when the work is (or they dismiss it), not when they look at it.

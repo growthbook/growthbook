@@ -35,6 +35,7 @@ describe("submitReviewAndComments reports whether the verdict landed", () => {
         create: async () => undefined,
         dangerousCreateBypassPermission: async () => undefined,
       },
+      notificationBadgeStates: { dangerousRecountFor: async () => undefined },
     },
   } as never;
 

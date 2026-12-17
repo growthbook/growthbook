@@ -1977,3 +1977,97 @@ test("a review asked of me or my team is a to-do until I dismiss it", async () =
     featureId: "feat_work",
   });
 });
+
+test("a draft of mine back from review is a to-do, until it changes or I dismiss it", async () => {
+  jest.restoreAllMocks();
+  const now = new Date();
+  const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000);
+  await getCollection("features").insertOne({
+    id: "feat_back",
+    organization: ORG,
+    project: "",
+    valueType: "boolean",
+    defaultValue: "false",
+    dateCreated: now,
+    dateUpdated: now,
+    environmentSettings: {},
+    version: 1,
+  });
+  const revision = (
+    version: number,
+    status: string,
+    over: Record<string, unknown> = {},
+  ) => ({
+    organization: ORG,
+    featureId: "feat_back",
+    version,
+    baseVersion: 1,
+    status,
+    createdBy: reviewer("u_priya"),
+    contributors: ["u_ana"],
+    dateCreated: now,
+    dateUpdated: now,
+    comment: "",
+    defaultValue: "false",
+    rules: {},
+    reviews: [
+      {
+        userId: "u_guy",
+        user: reviewer("u_guy"),
+        status: status === "approved" ? "approved" : "changes-requested",
+        timestamp: ago(10),
+      },
+    ],
+    ...over,
+  });
+  const drafts = getCollection("featurerevisions");
+  await drafts.insertMany([
+    revision(2, "changes-requested"),
+    revision(3, "approved"),
+    revision(4, "pending-review"),
+    revision(5, "approved", { scheduledPublishAt: ago(-60) }),
+    revision(6, "approved", {
+      createdBy: reviewer("u_guy"),
+      contributors: [],
+    }),
+  ]);
+  const work = async (userId: string) =>
+    (await listWork(asUser(userId)))
+      .map((w) =>
+        w.subject.type === "feature"
+          ? `v${w.subject.version} ${w.sentence.verb || w.sentence.suffix}`
+          : "",
+      )
+      .sort();
+
+  const both = ["v2 requested changes on", "v3 is ready to publish"];
+  expect(await work("u_priya")).toEqual(both);
+  expect(await work("u_ana")).toEqual(both);
+  expect(await work("u_guy")).toEqual(["v6 is ready to publish"]);
+
+  const badgeVersion = async () =>
+    (await context.models.notificationBadgeStates.getFor([priya])).get(
+      recipientKey(priya),
+    )?.version ?? 0;
+  const before = await badgeVersion();
+  await dismissWork(asUser("u_priya"), [
+    {
+      source: "drafts.reviewed",
+      subject: { type: "feature", id: "feat_back", version: 2 },
+    },
+  ]);
+  expect(await badgeVersion()).toBeGreaterThan(before);
+  expect(await work("u_priya")).toEqual(["v3 is ready to publish"]);
+  // A co-author's is theirs to dismiss.
+  expect(await work("u_ana")).toEqual(both);
+
+  // A change request since brings it back.
+  await drafts.updateOne(
+    { featureId: "feat_back", version: 2 },
+    { $set: { "reviews.0.timestamp": ago(-1) } },
+  );
+  expect(await work("u_priya")).toEqual(both);
+
+  await getCollection("features").deleteMany({ id: "feat_back" });
+  await drafts.deleteMany({ featureId: "feat_back" });
+});

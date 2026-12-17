@@ -16,6 +16,7 @@ const inbox = (search: string, over: Partial<InboxState> = {}) => {
   return { ...result, params: new URLSearchParams(result.query ?? "") };
 };
 const item = {
+  source: "reviews.requested",
   subject: { type: "config", id: "cfg", revisionId: "rev_1" },
   recipient: { type: "team", teamId: "team_1" },
   sentence: {
@@ -69,6 +70,12 @@ describe("inboxQuery", () => {
     expect(
       ["entity:feature", "to:me", "activity:mentions", "hero v8"].map(shows),
     ).toEqual([false, false, false, false]);
+    const reviewed = { ...item, source: "drafts.reviewed" };
+    expect(
+      ["activity:verdict", "activity:requested"].map((search) =>
+        inbox(search).matchesWork(reviewed),
+      ),
+    ).toEqual([true, false]);
   });
 
   it("can filter to every type of notification", () => {

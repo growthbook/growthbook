@@ -527,6 +527,19 @@ export class RevisionModel extends BaseClass {
     ) as typeof newDoc.target.snapshot;
   }
 
+  protected async afterUpdate(
+    existing: Revision,
+    updates: UpdateProps<Revision>,
+    newDoc: Revision,
+  ) {
+    if (
+      existing.status !== newDoc.status ||
+      !existing.scheduledPublishAt !== !newDoc.scheduledPublishAt
+    ) {
+      await this.recountDraftersBadges(newDoc);
+    }
+  }
+
   // Query helpers
 
   // Open statuses (anything not yet resolved). Used by inbox/badge queries.
@@ -1394,6 +1407,53 @@ export class RevisionModel extends BaseClass {
       id: String(d.id),
       target: { type: d.target.type, id: String(d.target.id) },
     }));
+  }
+
+  // Revisions this member wrote or edited that reviewers approved or requested
+  // changes on, most recently active first, less those scheduled to publish.
+  // Read access is the caller's to decide from each target.
+  async dangerousGetReviewedDraftsOf(
+    userId: string,
+    limit: number,
+  ): Promise<
+    {
+      id: string;
+      target: { type: RevisionTargetType; id: string };
+      dateUpdated: Date;
+    }[]
+  > {
+    const docs = await this._dangerousGetCollection()
+      .find({
+        organization: this.context.org.id,
+        status: { $in: ["approved", "changes-requested"] },
+        scheduledPublishAt: null,
+        $or: [{ authorId: userId }, { contributors: userId }],
+      })
+      .project({
+        _id: 0,
+        id: 1,
+        "target.type": 1,
+        "target.id": 1,
+        dateUpdated: 1,
+      })
+      .sort({ dateUpdated: -1 })
+      .limit(limit)
+      .toArray();
+    return docs.map((d) => ({
+      id: String(d.id),
+      target: { type: d.target.type, id: String(d.target.id) },
+      dateUpdated: d.dateUpdated,
+    }));
+  }
+
+  // The author and contributors have to-dos by its status and schedule.
+  private async recountDraftersBadges(
+    revision: Pick<Revision, "authorId" | "contributors">,
+  ) {
+    await this.context.models.notificationBadgeStates.dangerousRecountFor([
+      revision.authorId,
+      ...(revision.contributors ?? []),
+    ]);
   }
 
   // Bookkeeping only: no audit entry and no dateUpdated, so no CAS guard moves.
@@ -2386,6 +2446,7 @@ export class RevisionModel extends BaseClass {
       // above — the returned doc tells them where it actually landed.
       const updated = await this.getById(id);
       if (!updated) throw new Error("Revision not found");
+      await this.recountDraftersBadges(updated);
       return updated;
     }
 
@@ -2463,6 +2524,7 @@ export class RevisionModel extends BaseClass {
 
     const updated = await this.getById(id);
     if (!updated) throw new Error("Revision not found");
+    await this.recountDraftersBadges(updated);
     return updated;
   }
 
@@ -2607,7 +2669,7 @@ export class RevisionModel extends BaseClass {
     // Returns whether the park took effect. A no-op means the revision moved on —
     // published, or re-armed — so the caller must not report a failure for it.
   ): Promise<boolean> {
-    const res = await this._dangerousGetCollection().updateOne(
+    const parked = await this._dangerousGetCollection().findOneAndUpdate(
       {
         organization: this.context.org.id,
         id,
@@ -2627,8 +2689,14 @@ export class RevisionModel extends BaseClass {
           armAcknowledgments: 1,
         },
       },
+      { projection: { authorId: 1, contributors: 1 } },
     );
-    return res.matchedCount > 0;
+    if (!parked.value) return false;
+    await this.recountDraftersBadges({
+      authorId: parked.value.authorId,
+      contributors: parked.value.contributors,
+    });
+    return true;
   }
 
   // Cross-org poller query for the Agenda job: every armed revision whose date

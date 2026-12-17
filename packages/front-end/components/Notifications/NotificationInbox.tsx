@@ -37,7 +37,12 @@ import { TextField } from "@/ui/TextField";
 import Tooltip from "@/ui/Tooltip";
 import ChoiceMenu from "./ChoiceMenu";
 import DismissAllDialog from "./DismissAllDialog";
-import { inboxQuery, type InboxSort, type InboxState } from "./inboxFilters";
+import {
+  inboxQuery,
+  type InboxSort,
+  type InboxState,
+  workGroup,
+} from "./inboxFilters";
 import { NOTIFICATION_GROUPS } from "./notificationGroups";
 import NotificationSection from "./NotificationSection";
 import {
@@ -404,7 +409,9 @@ export default function NotificationInbox() {
                 why={sentTo(item.recipient)}
                 date={item.since}
                 href={item.path}
-                opens="Review"
+                opens={
+                  workGroup(item) === "requested" ? "Review" : "View draft"
+                }
                 action={{
                   label: dismissLabel(item.recipient),
                   icon: <PiX size={16} />,

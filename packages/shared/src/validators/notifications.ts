@@ -175,6 +175,10 @@ export const notificationBadgeStateSchema = z
       })
       .strict()
       .nullable(),
+    // To-dos (by WorkItem key) this user set aside, oldest first.
+    dismissedWork: z
+      .array(z.object({ key: z.string(), at: z.date() }).strict())
+      .optional(),
     dateCreated: z.date(),
     dateUpdated: z.date(),
   })

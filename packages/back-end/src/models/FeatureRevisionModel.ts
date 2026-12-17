@@ -48,6 +48,7 @@ import {
   requestedReviewerSchema,
   ReviewAnchor,
   eventUserIdentity,
+  eventUserPersonId,
 } from "shared/validators";
 import { isResolvedChangeRequest } from "back-end/src/models/featureRevisionLogValue";
 import {
@@ -1887,6 +1888,9 @@ export async function updateRevision(
     });
 
   const updatedRevision = toInterface(doc, context, feature);
+  if (disarm || status !== revision.status) {
+    await recountDraftersBadges(context, updatedRevision);
+  }
   if (disarm) {
     logScheduledPublishChange(context, revision, {
       action: "cancel scheduled publish",
@@ -2409,6 +2413,43 @@ export async function getFeatureRevisionsAskingReviewers(
   return docs.map((d) => ({ featureId: d.featureId, version: d.version }));
 }
 
+// Drafts this member wrote or edited that reviewers approved or requested
+// changes on, most recently active first, less those scheduled to publish.
+// Read access is the caller's to decide from the parent feature.
+export async function getReviewedFeatureDraftsOf(
+  organization: string,
+  userId: string,
+  limit: number,
+): Promise<{ featureId: string; version: number; dateUpdated: Date }[]> {
+  const docs = await FeatureRevisionModel.find({
+    organization,
+    status: { $in: ["approved", "changes-requested"] },
+    scheduledPublishAt: null,
+    ...revisionPersonFilter({ involvedUserId: userId }),
+  })
+    .select("featureId version dateUpdated")
+    .sort({ dateUpdated: -1 })
+    .limit(limit)
+    .lean();
+  return docs.map((d) => ({
+    featureId: d.featureId,
+    version: d.version,
+    dateUpdated: d.dateUpdated,
+  }));
+}
+
+// A draft's author and contributors have to-dos by its status and schedule.
+// For changes to those that no review event reports.
+export async function recountDraftersBadges(
+  context: ReqContext | ApiReqContext,
+  revision: Pick<FeatureRevisionInterface, "createdBy" | "contributors">,
+): Promise<void> {
+  await context.models.notificationBadgeStates.dangerousRecountFor([
+    eventUserPersonId(revision.createdBy),
+    ...(revision.contributors ?? []),
+  ]);
+}
+
 // Read access is the caller's to decide from the parent feature.
 export async function getRevisionSummariesByPairs(
   organization: string,
@@ -2652,6 +2693,7 @@ export async function setRevisionScheduledPublish(
       },
     );
     if (res.modifiedCount > 0) {
+      await recountDraftersBadges(context, revision);
       logScheduledPublishChange(context, revision, {
         action: "cancel scheduled publish",
       });
@@ -2715,6 +2757,7 @@ export async function setRevisionScheduledPublish(
     throw e;
   }
 
+  await recountDraftersBadges(context, revision);
   logScheduledPublishChange(context, revision, {
     // Distinguish a first-time arm from an edit to an already-armed schedule.
     action: revision.scheduledPublishAt
@@ -3512,6 +3555,10 @@ export async function undoReview(
     );
   }
   const status = resolved;
+  // Resolving a change request sends no event of its own.
+  if (status !== revision.status) {
+    await recountDraftersBadges(context, revision);
+  }
 
   context.models.featureRevisionLogs
     .dangerousCreateBypassPermission({

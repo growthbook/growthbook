@@ -37,6 +37,10 @@ function chosen(
   );
 }
 
+// The kind of notification a to-do is filtered as.
+export const workGroup = (item: Pick<WorkItem, "source">) =>
+  item.source === "reviews.requested" ? "requested" : "verdict";
+
 // What the inbox asks the server for, and which to-dos it shows: those come
 // all at once, so they're matched here. A null query can match nothing.
 export function inboxQuery(
@@ -106,7 +110,7 @@ export function inboxQuery(
     syntaxFilters,
     searchTerm,
     matchesWork: (item) =>
-      (!groups || groups.includes("requested")) &&
+      (!groups || groups.includes(workGroup(item))) &&
       (!entityTypes || entityTypes.includes(item.subject.type)) &&
       (!recipients || recipients.includes(recipientKey(item.recipient))) &&
       (!searchTerm ||
@@ -115,6 +119,7 @@ export function inboxQuery(
           item.sentence.verb,
           item.sentence.objectName,
           item.sentence.title,
+          item.sentence.suffix,
           item.context?.version,
         ])),
   };

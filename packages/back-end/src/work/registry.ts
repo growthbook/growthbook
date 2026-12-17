@@ -1,16 +1,11 @@
-import type { NotificationEntity } from "shared/validators";
 import type { Context } from "back-end/src/models/BaseModel";
-import { refKey } from "back-end/src/notifications/entities";
+import { reviewedDraftsSource } from "./sources/reviewedDrafts";
 import { reviewRequestsSource } from "./sources/reviewRequests";
-import type { WorkItem, WorkSource } from "./types";
+import { workKey, type WorkItem, type WorkSource } from "./types";
 
-const SOURCES: WorkSource[] = [reviewRequestsSource];
+const SOURCES: WorkSource[] = [reviewRequestsSource, reviewedDraftsSource];
 
 export const WORK_LIMIT = 50;
-
-export function workKey(source: string, subject: NotificationEntity): string {
-  return `${source}:${refKey(subject)}`;
-}
 
 export async function listWork(
   ctx: Context,

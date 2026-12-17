@@ -79,6 +79,9 @@ export async function handleRevisionEvent(
       ...event.added,
       ...event.removed,
       ...event.reRequested,
+      ...[event.authorId, ...event.contributorIds].flatMap((userId) =>
+        userId ? [{ type: "user" as const, userId }] : [],
+      ),
     ].map(toRecipient),
   );
   const defs = getDefinitions();
