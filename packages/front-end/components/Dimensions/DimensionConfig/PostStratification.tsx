@@ -15,7 +15,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { isEqual, noop } from "lodash";
-import { PiWarningFill } from "react-icons/pi";
+import { PiDotsSixVertical, PiWarningFill } from "react-icons/pi";
 import {
   applyDimensionConfigChanges,
   DIMENSION_SETTINGS_BUDGET_VARIATIONS,
@@ -69,7 +69,6 @@ import Table, {
   TableColumnHeader,
   TableHeader,
   TableRow,
-  TableRowHeaderCell,
 } from "@/ui/Table";
 import {
   getDimensionConfigRows,
@@ -84,7 +83,6 @@ import {
 import IdentifierTypeBadges from "./IdentifierTypeBadges";
 
 const MAX_PREVIEW_VARIATIONS = 20;
-const COLUMN_COUNT = 6;
 
 function columnOf(key: string): string {
   return key.slice(getExperimentDimensionKey("").length);
@@ -628,15 +626,6 @@ function QuerySection({
                 ))}
               </SortableContext>
             </DndContext>
-            {unused.length > 0 && (
-              <TableRow data-no-hover>
-                <TableRowHeaderCell colSpan={COLUMN_COUNT}>
-                  <Text size="sm" weight="semibold" color="text-low">
-                    Not used
-                  </Text>
-                </TableRowHeaderCell>
-              </TableRow>
-            )}
             {unused.map((column) => {
               const key = getExperimentDimensionKey(column);
               const metadata = query.dimensionMetadata?.find(
@@ -653,7 +642,10 @@ function QuerySection({
               return (
                 <TableRow key={key}>
                   <TableCell>
-                    <Text color="text-low">–</Text>
+                    <Flex align="center" gap="2">
+                      <UnavailableDragHandle />
+                      <Text color="text-low">–</Text>
+                    </Flex>
                   </TableCell>
                   <TableCell>
                     <Flex direction="column" gap="1">
@@ -703,17 +695,22 @@ function QuerySection({
         </Table>
         {notAvailable.length > 0 && (
           <Text color="text-low">
-            Not available:{" "}
-            {notAvailable.map((d, i) => (
-              <Fragment key={d.id}>
-                {i > 0 && ", "}
-                <Text weight="medium" color="text-mid">
-                  {d.name}
-                </Text>
-              </Fragment>
-            ))}
-            . Only Assignment Query dimensions can be used for
-            post-stratification.
+            <LabelWithHelp
+              label={
+                <span>
+                  Not available:{" "}
+                  {notAvailable.map((d, i) => (
+                    <Fragment key={d.id}>
+                      {i > 0 && ", "}
+                      <Text weight="medium" color="text-mid">
+                        {d.name}
+                      </Text>
+                    </Fragment>
+                  ))}
+                </span>
+              }
+              help="Only Assignment Query dimensions can be used for post-stratification."
+            />
           </Text>
         )}
       </section>
@@ -741,9 +738,19 @@ function SortableRow({
       {children(
         reorderable ? (
           <FunnelStepDragHandle handleProps={handle} label={label} />
-        ) : null,
+        ) : (
+          <UnavailableDragHandle />
+        ),
       )}
     </TableRow>
+  );
+}
+
+function UnavailableDragHandle() {
+  return (
+    <Flex aria-hidden flexShrink="0" style={{ cursor: "not-allowed" }}>
+      <PiDotsSixVertical size={14} color="var(--gray-a6)" />
+    </Flex>
   );
 }
 
