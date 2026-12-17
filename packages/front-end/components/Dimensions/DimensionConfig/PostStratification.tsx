@@ -674,7 +674,7 @@ function QuerySection({
                   <TableCell>
                     <Flex align="center" gap="2">
                       <UnavailableDragHandle />
-                      <Text color="text-low">–</Text>
+                      <Text color="text-low">—</Text>
                     </Flex>
                   </TableCell>
                   <TableCell>
@@ -696,11 +696,11 @@ function QuerySection({
                     <Text color="text-low">
                       {hasValues
                         ? (metadata?.specifiedSlices?.length ?? 0)
-                        : "–"}
+                        : "—"}
                     </Text>
                   </TableCell>
                   <TableCell justify="end">
-                    <Text color="text-low">–</Text>
+                    <Text color="text-low">—</Text>
                   </TableCell>
                   <TableCell justify="end">
                     <Text color="text-low">Not used</Text>
