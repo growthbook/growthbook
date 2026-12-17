@@ -498,7 +498,7 @@ function QuerySection({
                 </Flex>
               </Tooltip>
             )}
-            <Box width="160px">
+            <Box width="160px" minWidth="0">
               <Progress
                 size="2"
                 color={overBudget.length ? "amber" : "gray"}
@@ -512,22 +512,23 @@ function QuerySection({
                 }
               />
             </Box>
-            <Text color="text-low">
-              <Box
-                as="span"
-                style={{
-                  color: overBudget.length ? "var(--amber-11)" : undefined,
-                }}
-              >
-                <Text
-                  weight="medium"
-                  color={overBudget.length ? undefined : "text-high"}
+            <Box flexShrink="0" style={{ whiteSpace: "nowrap" }}>
+              <Text color="text-low">
+                <span
+                  style={{
+                    color: overBudget.length ? "var(--amber-11)" : undefined,
+                  }}
                 >
-                  {cells.toLocaleString()}
-                </Text>
-              </Box>{" "}
-              / {MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()} cells
-            </Text>
+                  <Text
+                    weight="medium"
+                    color={overBudget.length ? undefined : "text-high"}
+                  >
+                    {cells.toLocaleString()}
+                  </Text>
+                </span>{" "}
+                / {MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()} cells
+              </Text>
+            </Box>
           </Flex>
         </Flex>
 
