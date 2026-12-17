@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from "react";
 import { useRouter } from "next/router";
 import { Box, Flex } from "@radix-ui/themes";
-import { PiCheck, PiInfo } from "react-icons/pi";
+import { PiCheck, PiInfo, PiWarningFill } from "react-icons/pi";
 import {
   MAX_PRECOMPUTED_DIMENSION_CELLS,
   precomputedDimensionsEnabled,
@@ -700,6 +700,7 @@ function PrecomputeCoverageCell({
       label="Pre-compute"
       used={precomputed}
       all={all}
+      warnIfNone
       description={() =>
         [
           precomputed.length
@@ -722,16 +723,19 @@ function PrecomputeCoverageCell({
   );
 }
 
-// A check when every assignment query uses the dimension, else "1 of 2 queries"
+// A check when every assignment query uses the dimension, else "1 of 2 queries",
+// or a warning when `warnIfNone` and no query uses it
 function QueryCoverage({
   label,
   used,
   all,
+  warnIfNone = false,
   description,
 }: {
   label: string;
   used: string[];
   all: string[];
+  warnIfNone?: boolean;
   description: (used: string[], unused: string[]) => string;
 }) {
   const unused = all.filter((id) => !used.includes(id));
@@ -744,7 +748,9 @@ function QueryCoverage({
         aria-label={`${label}: ${text}`}
         display="inline-flex"
       >
-        {unused.length ? (
+        {warnIfNone && !used.length ? (
+          <PiWarningFill color="var(--amber-11)" />
+        ) : unused.length ? (
           <Text color="text-low">{`${used.length} of ${all.length} ${all.length === 1 ? "query" : "queries"}`}</Text>
         ) : (
           <PiCheck />
