@@ -104,7 +104,7 @@ export type SelectFieldProps = Omit<
   maxMenuHeight?: number;
   /** Under the field when entered text doesn't match `pattern`. */
   patternMessage?: string;
-  /** Joins a button to the select that opens the selected option in a new tab. */
+  /** Joins a button to the select that opens the selected option in a new tab. Not shown for typed-in values. */
   link?: { href: (value: string) => string; label: string };
 };
 
@@ -346,14 +346,11 @@ const SelectField: FC<SelectFieldProps> = ({
   const portalClassNames = portalMenu
     ? { menu: () => "gb-select__menu--field-width" }
     : undefined;
-  let selected = map.get(value);
-
-  if (!selected && value && createable) {
-    selected = {
-      label: value,
-      value: value,
-    };
-  }
+  const selectedOption = map.get(value);
+  const selected =
+    !selectedOption && value && createable
+      ? { label: value, value }
+      : selectedOption;
 
   const [inputValue, setInputValue] = useState("");
 
@@ -479,7 +476,7 @@ const SelectField: FC<SelectFieldProps> = ({
               className={clsx(
                 "gb-select-wrapper position-relative",
                 `gb-select-wrapper--${size}`,
-                link && selected && "gb-select-wrapper--linked",
+                link && selectedOption && "gb-select-wrapper--linked",
                 disabled ? "disabled" : "",
                 className,
               )}
@@ -619,14 +616,14 @@ const SelectField: FC<SelectFieldProps> = ({
                   isOptionDisabled={isOptionDisabled}
                 />
               )}
-              {link && selected && (
+              {link && selectedOption && (
                 <Tooltip content={link.label}>
                   <Link
-                    href={link.href(selected.value)}
+                    href={link.href(selectedOption.value)}
                     external
                     underline="none"
                     className="gb-select__link"
-                    aria-label={`${link.label}: ${selected.label}`}
+                    aria-label={`${link.label}: ${selectedOption.label}`}
                   >
                     <PiArrowSquareOut size={16} />
                   </Link>
