@@ -727,10 +727,10 @@ describe("Experiment exposure Populations", () => {
   });
 
   describe("deleting a phase", () => {
-    const pinPhase = async (phase?: number) => {
+    const pinPhase = async (phase: number) => {
       await insertExperiment();
-      await adminContext().models.populations.create(
-        experimentPopulation([], phase === undefined ? {} : { phase }),
+      return adminContext().models.populations.create(
+        experimentPopulation([], { phase }),
       );
     };
 
@@ -750,78 +750,33 @@ describe("Experiment exposure Populations", () => {
       );
     };
 
-    const phaseCount = async () =>
-      (await collection("experiments").findOne({ id: EXP_ID }))?.phases.length;
+    const pinnedPhase = async (id: string) =>
+      (await collection("populations").findOne({ id }))?.steps[0].phase;
 
-    it.each([0, 1])(
-      "refuses deleting phase %i when a Population pins phase 1",
-      async (phase) => {
-        await pinPhase(1);
-        await expect(deletePhase(phase)).rejects.toThrow(
-          "A Population uses this phase or a later one",
-        );
-        expect(await phaseCount()).toBe(3);
-      },
-    );
-
-    it("allows deleting a phase after the pinned one", async () => {
-      await pinPhase(1);
-      await deletePhase(2);
-      expect(await phaseCount()).toBe(2);
-    });
-
-    it("allows deleting a phase when the Population follows the latest one", async () => {
-      await pinPhase();
+    it("shifts a pin on a later phase onto the same phase", async () => {
+      const saved = await pinPhase(1);
       await deletePhase(0);
-      expect(await phaseCount()).toBe(2);
+      expect(await pinnedPhase(saved.id)).toBe(0);
     });
 
-    const apiPhases = async (keep: number[], added: object[] = []) => {
-      const experiment = await collection("experiments").findOne({
-        id: EXP_ID,
+    it("marks a pin on the deleted phase, which fails until re-pinned", async () => {
+      const saved = await pinPhase(1);
+      await deletePhase(1);
+      expect(await pinnedPhase(saved.id)).toBe(-1);
+
+      const populations = adminContext().models.populations;
+      await expect(
+        populations.updateById(saved.id, { name: "Renamed" }),
+      ).rejects.toThrow(
+        `The phase this Population used in experiment ${EXP_ID} was deleted. Choose another phase.`,
+      );
+      await populations.updateById(saved.id, {
+        steps: experimentPopulation([], { phase: 0 }).steps,
       });
-      adminContext();
-      return request(app)
-        .post(`/api/v1/experiments/${EXP_ID}`)
-        .set("Authorization", "Bearer foo")
-        .send({
-          phases: [
-            ...keep.map((i) => ({
-              name: experiment!.phases[i].name,
-              dateStarted: experiment!.phases[i].dateStarted.toISOString(),
-              ...(experiment!.phases[i].dateEnded && {
-                dateEnded: experiment!.phases[i].dateEnded.toISOString(),
-              }),
-            })),
-            ...added,
-          ],
-        });
-    };
-
-    it("refuses an API update that drops an earlier phase", async () => {
-      await pinPhase(1);
-      const res = await apiPhases([1, 2]);
-      expect(res.status).toBe(400);
-      expect(res.body.message).toContain(
-        "A Population uses this phase or a later one",
-      );
-      expect(await phaseCount()).toBe(3);
+      expect(await pinnedPhase(saved.id)).toBe(0);
     });
 
-    it("refuses an API update that drops an earlier phase and adds one", async () => {
-      await pinPhase(1);
-      const res = await apiPhases(
-        [1, 2],
-        [{ name: "New", dateStarted: new Date().toISOString() }],
-      );
-      expect(res.status).toBe(400);
-      expect(res.body.message).toContain(
-        "A Population uses this phase or a later one",
-      );
-      expect(await phaseCount()).toBe(3);
-    });
-
-    it("allows an API update that changes a pinned phase's start date", async () => {
+    it("allows an API update that drops a pinned phase", async () => {
       await pinPhase(1);
       const experiment = await collection("experiments").findOne({
         id: EXP_ID,
@@ -831,34 +786,15 @@ describe("Experiment exposure Populations", () => {
         .post(`/api/v1/experiments/${EXP_ID}`)
         .set("Authorization", "Bearer foo")
         .send({
-          phases: experiment!.phases.map(
-            (phase: { name: string; dateStarted: Date }, i: number) => ({
-              name: phase.name,
-              dateStarted: new Date(
-                phase.dateStarted.getTime() - (i === 1 ? 3600_000 : 0),
-              ).toISOString(),
-            }),
-          ),
+          phases: [2].map((i) => ({
+            name: experiment!.phases[i].name,
+            dateStarted: experiment!.phases[i].dateStarted.toISOString(),
+          })),
         });
       expect(res.body.message).toBeUndefined();
-      expect(await phaseCount()).toBe(3);
-    });
-
-    it("allows an API update that adds a phase", async () => {
-      await pinPhase(1);
-      const res = await apiPhases(
-        [0, 1, 2],
-        [{ name: "New", dateStarted: new Date().toISOString() }],
-      );
-      expect(res.body.message).toBeUndefined();
-      expect(await phaseCount()).toBe(4);
-    });
-
-    it("allows an API update that drops a phase after the pinned one", async () => {
-      await pinPhase(1);
-      const res = await apiPhases([0, 1]);
-      expect(res.body.message).toBeUndefined();
-      expect(await phaseCount()).toBe(2);
+      expect(
+        (await collection("experiments").findOne({ id: EXP_ID }))?.phases,
+      ).toHaveLength(1);
     });
   });
 });

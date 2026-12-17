@@ -12,6 +12,7 @@ import {
 } from "shared/validators";
 import { CreateProps, UpdateProps } from "shared/types/base-model";
 import {
+  DELETED_EXPERIMENT_PHASE,
   getExperimentStepViolations,
   getPopulationExperimentIds,
   getPopulationFactTableIds,
@@ -103,27 +104,56 @@ export class PopulationModel extends BaseClass {
     }
   }
 
-  // Phases are stored by position, so removing `phase` renumbers or drops it
-  // and every later one. Ignores read permissions: a Population the caller
-  // can't read must still block the change, and isn't named.
-  public async assertNoPopulationPinsPhaseFrom(
+  // Phases are stored by position. Raw writes: the deleted phase's Populations
+  // no longer pass validation, and a Population the caller can't read is
+  // still fixed, like the experiment's snapshots.
+  public async updateOnPhaseDelete(
     experimentId: string,
     phase: number,
   ): Promise<void> {
-    const pinned = await this._countDocuments({
-      steps: {
-        $elemMatch: {
-          "source.type": "experimentExposure",
-          "source.experimentId": experimentId,
-          phase: { $gte: phase },
+    const collection = this._dangerousGetCollection();
+    const stepsPinnedTo = (phases: number | { $gt: number }) => ({
+      filter: {
+        organization: this.context.org.id,
+        steps: {
+          $elemMatch: {
+            "source.type": "experimentExposure",
+            "source.experimentId": experimentId,
+            phase: phases,
+          },
         },
       },
+      arrayFilters: [
+        {
+          "step.source.type": "experimentExposure",
+          "step.source.experimentId": experimentId,
+          "step.phase": phases,
+        },
+      ],
     });
-    if (pinned) {
-      this.context.throwBadRequestError(
-        "A Population uses this phase or a later one, which this change would remove or renumber. Change that Population's phase first.",
-      );
-    }
+
+    // Before the shift, which would move a later pin onto this phase.
+    const deleted = stepsPinnedTo(phase);
+    await collection.updateMany(
+      deleted.filter,
+      {
+        $set: {
+          "steps.$[step].phase": DELETED_EXPERIMENT_PHASE,
+          dateUpdated: new Date(),
+        },
+      },
+      { arrayFilters: deleted.arrayFilters },
+    );
+
+    const later = stepsPinnedTo({ $gt: phase });
+    await collection.updateMany(
+      later.filter,
+      {
+        $inc: { "steps.$[step].phase": -1 },
+        $set: { dateUpdated: new Date() },
+      },
+      { arrayFilters: later.arrayFilters },
+    );
   }
 
   // Both ignore read permissions, so a Population the caller can't read still

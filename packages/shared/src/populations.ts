@@ -21,6 +21,9 @@ import { isResourceAvailableTo } from "./util/projects";
 
 // Multi-step populations aren't supported yet.
 export const MAX_POPULATION_STEPS = 1;
+// Set when the pinned phase is deleted, so the Population fails until re-pinned
+// instead of silently using another phase.
+export const DELETED_EXPERIMENT_PHASE = -1;
 
 /**
  * A Population's only step. Null for any other number of steps, so callers
@@ -272,7 +275,9 @@ export function resolveExperimentExposureStep({
     violations.push(
       step.phase === undefined
         ? `Experiment ${experimentId} has no phases yet.`
-        : `Experiment ${experimentId} has no phase ${step.phase}.`,
+        : step.phase === DELETED_EXPERIMENT_PHASE
+          ? `The phase this Population used in experiment ${experimentId} was deleted. Choose another phase.`
+          : `Experiment ${experimentId} has no phase ${step.phase}.`,
     );
   }
   const variationKeys: string[] = [];

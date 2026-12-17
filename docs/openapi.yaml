@@ -103556,10 +103556,10 @@ components:
                     additionalProperties: false
                   phase:
                     description: >-
-                      Index of the experiment phase. Omit to follow the latest
-                      phase
+                      Index of the experiment phase, or -1 if that phase was
+                      deleted. Omit to follow the latest phase
                     type: integer
-                    minimum: 0
+                    minimum: -1
                   variationIds:
                     description: Limit members to these variations. Omit to include all
                     type: array

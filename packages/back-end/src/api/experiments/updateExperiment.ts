@@ -91,32 +91,6 @@ import {
 } from "./validations";
 import { requireExperiment } from "./requireExperiment";
 
-// Phases are stored by position and have no ids, so a kept phase is found by
-// its start date. Changing a phase's start date moves nothing.
-function getFirstRenumberedPhaseIndex(
-  previous: { dateStarted?: Date }[],
-  next: { dateStarted?: Date }[],
-): number | null {
-  const nextIndexByStart = new Map<number, number>();
-  next.forEach((phase, i) => {
-    const start = phase.dateStarted?.getTime();
-    if (start !== undefined && !nextIndexByStart.has(start)) {
-      nextIndexByStart.set(start, i);
-    }
-  });
-  const moved = previous.flatMap((phase, i) => {
-    const start = phase.dateStarted?.getTime();
-    const nextIndex =
-      start === undefined ? undefined : nextIndexByStart.get(start);
-    return nextIndex === undefined || nextIndex === i
-      ? []
-      : [Math.min(i, nextIndex)];
-  });
-  const removed = next.length < previous.length ? [next.length] : [];
-  const candidates = [...moved, ...removed];
-  return candidates.length ? Math.min(...candidates) : null;
-}
-
 export const updateExperiment = createApiRequestHandler(
   updateExperimentValidator,
 )(async (req) => {
@@ -580,18 +554,6 @@ export const updateExperiment = createApiRequestHandler(
     throw new BadRequestError(
       "An experiment that has started keeps at least one phase.",
     );
-  }
-  if (changes.phases) {
-    const firstRenumbered = getFirstRenumberedPhaseIndex(
-      experiment.phases,
-      changes.phases,
-    );
-    if (firstRenumbered !== null) {
-      await req.context.models.populations.assertNoPopulationPinsPhaseFrom(
-        experiment.id,
-        firstRenumbered,
-      );
-    }
   }
 
   // One weight per variation in the latest phase.

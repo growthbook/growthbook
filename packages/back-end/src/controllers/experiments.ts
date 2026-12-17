@@ -2170,10 +2170,6 @@ export async function deleteExperimentPhase(
   if (phaseIndex === undefined) {
     throw new Error("Invalid phase id");
   }
-  await context.models.populations.assertNoPopulationPinsPhaseFrom(
-    id,
-    phaseIndex,
-  );
 
   // Remove an element from an array without mutating the original
   changes.phases = experiment.phases.filter((phase, i) => i !== phaseIndex);
@@ -2224,6 +2220,7 @@ export async function deleteExperimentPhase(
 
     await updateSnapshotsOnPhaseDelete(context, id, phaseIndex);
     await context.models.dimensionFindings.updateOnPhaseDelete(id, phaseIndex);
+    await context.models.populations.updateOnPhaseDelete(id, phaseIndex);
 
     await context.models.incrementalRefresh.deleteByExperimentIdAndPhase(
       id,

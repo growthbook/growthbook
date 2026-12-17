@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { MAX_POPULATION_STEPS } from "shared/populations";
+import {
+  DELETED_EXPERIMENT_PHASE,
+  MAX_POPULATION_STEPS,
+} from "shared/populations";
 import { apiBaseSchema, baseSchema } from "./base-model";
 import { namedSchema } from "./openapi-helpers";
 import { rowFilterValidator } from "./fact-table";
@@ -52,9 +55,19 @@ export const experimentExposurePopulationStepValidator = z.strictObject({
     .describe("Limit members to these variations. Omit to include all"),
 });
 
+// Only a saved Population's pin is marked when its phase is deleted.
 export const populationStepValidator = z.union([
   factTablePopulationStepValidator,
-  experimentExposurePopulationStepValidator,
+  experimentExposurePopulationStepValidator.extend({
+    phase: z
+      .number()
+      .int()
+      .min(DELETED_EXPERIMENT_PHASE)
+      .optional()
+      .describe(
+        `Index of the experiment phase, or ${DELETED_EXPERIMENT_PHASE} if that phase was deleted. Omit to follow the latest phase`,
+      ),
+  }),
 ]);
 
 export const populationValidator = baseSchema
