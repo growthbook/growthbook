@@ -367,6 +367,7 @@ const experimentSchema = new mongoose.Schema({
         },
       ],
       lookbackStartDate: Date,
+      customFields: {},
     },
   ],
   data: String,

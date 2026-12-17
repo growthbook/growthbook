@@ -561,6 +561,24 @@ describe("getExperimentSettingsHashForIncrementalRefresh — output hash", () =>
     ).toBe("1c14c7b3c695413e66101563d2b606ab");
   });
 
+  it("changes the hash only when a phase custom field is set", () => {
+    const withPhase = (customFields: Record<string, unknown>) =>
+      getExperimentSettingsHashForIncrementalRefresh(
+        { ...GOLDEN_INPUT, phase: { index: "0", customFields } },
+        [],
+      );
+    expect(withPhase({})).toBe("1c14c7b3c695413e66101563d2b606ab");
+    expect(withPhase({ release_id: "" })).toBe(
+      "1c14c7b3c695413e66101563d2b606ab",
+    );
+    expect(withPhase({ release_id: "r-482" })).not.toBe(
+      "1c14c7b3c695413e66101563d2b606ab",
+    );
+    expect(withPhase({ release_id: "r-482" })).not.toBe(
+      withPhase({ release_id: "r-483" }),
+    );
+  });
+
   const EXPOSURE_QUERIES = [
     {
       id: "exposure_1",

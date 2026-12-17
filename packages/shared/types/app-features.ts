@@ -104,6 +104,7 @@ export type AppFeatures = {
   "oe-general-agent-gate": boolean;
   "optimizely-importer": boolean;
   "papercups-config": Record<string, unknown>;
+  "phase-custom-fields": boolean;
   populations: boolean;
   "pre-computed-dimensions": boolean;
   "pricing-phase-1-limits": Record<string, unknown>;
