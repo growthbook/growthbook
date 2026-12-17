@@ -162,13 +162,6 @@ export function commentEditedFields(
   };
 }
 
-export function commentDeletedFields(
-  context: Pick<Context, "org" | "teams">,
-  comment: CommentInput,
-) {
-  return { ...commentFields(context, comment), reviewComment: comment.body };
-}
-
 // An edit that leaves the text as it was (e.g. only the anchor moved) emits
 // no commentEdited event.
 export function commentTextChanged(
@@ -218,11 +211,10 @@ export function reviewEventFields(
         action.previousDecision,
       );
     case "commented":
+    case "commentDeleted":
       return commentFields(context, action.comment);
     case "commentEdited":
       return commentEditedFields(context, action.before, action.after);
-    case "commentDeleted":
-      return commentDeletedFields(context, action.comment);
     case "reviewRequested":
     case "published":
     case "discarded":

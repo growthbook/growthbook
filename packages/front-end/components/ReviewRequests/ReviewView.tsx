@@ -797,7 +797,7 @@ function ReviewContent({
               icon={<PiCaretDown />}
               iconPosition="right"
             >
-              Review
+              Submit review
             </Button>,
           ))}
       {quickAction(tools)}

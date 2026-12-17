@@ -105,7 +105,7 @@ export function excerpt(text: string | undefined | null): string | null {
 }
 
 export const commentExcerpt = (e: RevisionEvent | null) =>
-  e?.verb === "commentDeleted" ? null : excerpt(e?.reviewComment);
+  excerpt(e?.reviewComment);
 
 const user = (userId: string): NotificationRecipient => ({
   type: "user",

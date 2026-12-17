@@ -28,7 +28,7 @@ import { auditDetailsUpdate } from "back-end/src/services/audit";
 import { deriveRevisionEventEnvironments } from "back-end/src/events/eventEnvironments";
 import { getEnvironments } from "back-end/src/util/organization.util";
 import {
-  commentDeletedFields,
+  commentFields,
   commentEditedFields,
   commentTextChanged,
   defaultSnapshotAction,
@@ -369,7 +369,7 @@ export async function deleteFeatureRevisionComment(
     feature,
     revision,
     "revision.commentDeleted",
-    commentDeletedFields(ctx, {
+    commentFields(ctx, {
       id: logId,
       body: logEntryComment(deleted.value),
       anchor: deleted.anchor ?? null,

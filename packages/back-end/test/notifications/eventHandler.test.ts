@@ -402,11 +402,9 @@ test("comments: a mention asks, an edit tells new names, a delete removes rows",
   });
 
   await emit(
-    storedEvent(
-      "commentDeleted",
-      featurePayload({ commentId: "c1", reviewComment: edited }),
-      { actor: "u_guy" },
-    ),
+    storedEvent("commentDeleted", featurePayload({ commentId: "c1" }), {
+      actor: "u_guy",
+    }),
   );
   expect(await rows()).toEqual([]);
 });
@@ -663,11 +661,9 @@ test("each kind of row write moves the badge version of the recipients it touche
   // Only removes the comment's rows.
   expect(
     await moved(
-      storedEvent(
-        "commentDeleted",
-        featurePayload({ commentId: "c1", reviewComment: BODY }),
-        { actor: "u_guy" },
-      ),
+      storedEvent("commentDeleted", featurePayload({ commentId: "c1" }), {
+        actor: "u_guy",
+      }),
     ),
   ).toEqual([true, true]);
 });
@@ -891,7 +887,6 @@ test("an edit of the note a verdict row shows updates it; an older note's edit d
       featurePayload({
         reviewer: reviewer("u_ana"),
         commentId: "c_u_ana",
-        reviewComment: "wait",
       }),
       { actor: "u_ana" },
     ),
@@ -1250,11 +1245,9 @@ describe("events handled out of order", () => {
     const edit = editAnaComment(4);
     await emit(
       at(
-        storedEvent(
-          "commentDeleted",
-          featurePayload({ commentId: "c1", reviewComment: BODY }),
-          { actor: "u_guy" },
-        ),
+        storedEvent("commentDeleted", featurePayload({ commentId: "c1" }), {
+          actor: "u_guy",
+        }),
         2,
       ),
     );
@@ -1268,11 +1261,9 @@ describe("events handled out of order", () => {
 
   test("a delete handled while a late comment's rows are written leaves none", async () => {
     const deleted = at(
-      storedEvent(
-        "commentDeleted",
-        featurePayload({ commentId: "c1", reviewComment: BODY }),
-        { actor: "u_guy" },
-      ),
+      storedEvent("commentDeleted", featurePayload({ commentId: "c1" }), {
+        actor: "u_guy",
+      }),
       2,
     );
     const fold = NotificationModel.prototype.dangerousFold;
@@ -1558,11 +1549,9 @@ describe("events handled out of order", () => {
     const comment = at(commented("u_guy", BODY), 6);
     await emit(
       at(
-        storedEvent(
-          "commentDeleted",
-          featurePayload({ commentId: "c2", reviewComment: "Other" }),
-          { actor: "u_guy" },
-        ),
+        storedEvent("commentDeleted", featurePayload({ commentId: "c2" }), {
+          actor: "u_guy",
+        }),
         2,
       ),
     );
