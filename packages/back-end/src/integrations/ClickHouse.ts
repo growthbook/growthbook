@@ -20,6 +20,7 @@ import {
   FeatureUsageAggregateRow,
   FeatureUsageLookback,
   QueryResponse,
+  QueryRowStream,
 } from "shared/types/integrations";
 import { ClickHouseConnectionParams } from "shared/types/integrations/clickhouse";
 import {
@@ -28,7 +29,7 @@ import {
   ManagedWarehouseOutOfMemoryError,
   ManagedWarehousePendingError,
 } from "shared/util";
-import { QueryStatistics, RunQueryMetadata } from "shared/types/query";
+import { RunQueryMetadata } from "shared/types/query";
 import { decryptDataSourceParams } from "back-end/src/services/datasource";
 import { createGuardedAgent } from "back-end/src/util/egressGuard";
 import { getHost } from "back-end/src/util/sql";
@@ -308,8 +309,9 @@ export default class ClickHouse extends SqlIntegration {
 
   async *streamQuery(
     sql: string,
+    setExternalId: ExternalIdCallback | undefined,
     metadata: RunQueryMetadata,
-  ): AsyncGenerator<Record<string, unknown>[], QueryStatistics | undefined> {
+  ): QueryRowStream {
     const client = await this.createQueryClient();
     const startedAt = Date.now();
     let progress: ProgressRow["progress"] | undefined;

@@ -138,6 +138,7 @@ export function logUnrecordedImportVersion(
 }
 
 type ImportEndDetails = {
+  outcome?: "timeLimit";
   datasourceType?: string;
   bytes?: number;
 };
@@ -162,7 +163,9 @@ export async function endImport(
   if (updates.status === "error") {
     await deleteStagedFile(warehouseImport.stagingKey);
   }
-  if (ended) logImportEnded(context, ended, updates.status, details);
+  if (ended) {
+    logImportEnded(context, ended, details.outcome ?? updates.status, details);
+  }
   return ended;
 }
 
@@ -186,12 +189,13 @@ export function logImportRefused(
 
 /**
  * One line per import when it ends, so we can see how often imports are
- * refused, killed (expired) or slow, and how much they move.
+ * refused, killed (expired), stopped at the time limit or slow, and how much
+ * they move.
  */
 export function logImportEnded(
   context: Context,
   warehouseImport: SavedGroupWarehouseImportInterface,
-  outcome: "success" | "error" | "expired",
+  outcome: "success" | "error" | "expired" | "timeLimit",
   details: ImportEndDetails = {},
 ): void {
   context.logger.info(

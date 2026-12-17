@@ -114,6 +114,7 @@ import {
   PipelineIntegration,
   ResolvedExposureQuery,
   FactMetricData,
+  QueryRowStream,
 } from "shared/types/integrations";
 import { MetricInterface, MetricType } from "shared/types/metric";
 import {
@@ -135,6 +136,7 @@ import {
 import {
   ExplorationConfig,
   ResolvedExplorationPopulation,
+  ResolvedFactTablePopulation,
 } from "shared/validators";
 import {
   AdditionalQueryMetadata,
@@ -386,15 +388,16 @@ export default abstract class SqlIntegration
     setExternalId: ExternalIdCallback | undefined,
     metadata: RunQueryMetadata,
   ): Promise<QueryResponse>;
-  // Chunks of rows as they arrive, then returns the query's statistics if the
-  // warehouse reports them. The caller stopping this iterator ends the query.
-  // No external id is registered, so another request cannot cancel it.
+  // Stopping this iterator early ends the download; on warehouses that finish
+  // the query first (BigQuery, Snowflake) only a cancel of the id they register
+  // through setExternalId stops warehouse work.
   // Rows are raw: unlike runQuery, nothing normalizes their values (such as
   // Managed Warehouse datetimes).
   streamQuery?(
     sql: string,
+    setExternalId: ExternalIdCallback | undefined,
     metadata: RunQueryMetadata,
-  ): AsyncGenerator<Record<string, unknown>[], QueryStatistics | undefined>;
+  ): QueryRowStream;
   getSqlDialect(): SqlDialect {
     const dialect = getDataSourceSqlDialect(this.datasource.type);
     if (!dialect) {
@@ -468,22 +471,32 @@ export default abstract class SqlIntegration
   private wrapStreamQuery() {
     const original = this.streamQuery;
     if (!original) return;
-    this.streamQuery = (sql, metadata) =>
-      this.streamRows(original, sql, metadata);
+    this.streamQuery = (sql, setExternalId, metadata) =>
+      this.streamRows(original, sql, setExternalId, metadata);
   }
 
   private async *streamRows(
     original: NonNullable<SqlIntegration["streamQuery"]>,
     sql: string,
+    setExternalId: ExternalIdCallback | undefined,
     metadata: RunQueryMetadata,
-  ): AsyncGenerator<Record<string, unknown>[], QueryStatistics | undefined> {
+  ): QueryRowStream {
     const stamped = this.gateQuery(sql, metadata);
     const startedAt = new Date();
     // Stays as is when the caller stops reading early, which ends the query.
     let outcome: QueryLogOutcome = {
       error: "The query was stopped before it finished.",
     };
-    const rows = original.call(this, sql, stamped);
+    let externalId: string | undefined;
+    const rows = original.call(
+      this,
+      sql,
+      async (id, idMetadata) => {
+        externalId = id;
+        await setExternalId?.(id, idMetadata);
+      },
+      stamped,
+    );
     let rowsReturned = 0;
     try {
       // Counted as they pass, so the log has the same fields as runQuery's.
@@ -503,10 +516,10 @@ export default abstract class SqlIntegration
       };
       throw e;
     } finally {
-      // Ends the warehouse query when the caller stopped reading early; does
-      // nothing once it finished or failed.
+      // Ends the stream when the caller stopped reading early; does nothing
+      // once it finished or failed.
       await rows.return(undefined);
-      void this.recordQueryLog(stamped, startedAt, undefined, outcome);
+      void this.recordQueryLog(stamped, startedAt, externalId, outcome);
     }
   }
 
@@ -4149,7 +4162,7 @@ export default abstract class SqlIntegration
 
   /** A Population's member ids over `dateRange`, in a `unit_id` column. */
   getPopulationMembersQuery(
-    population: ResolvedExplorationPopulation,
+    population: ResolvedFactTablePopulation,
     factTableMap: FactTableMap,
     dateRange: DateRange,
     limit: number,
