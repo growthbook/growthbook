@@ -108,6 +108,13 @@ function listNames(names: string[]): ReactNode {
   ));
 }
 
+// The field may be cleared mid-edit; the table previews the default meanwhile.
+function clampPreviewVariations(input: string): number {
+  const n = parseInt(input);
+  if (Number.isNaN(n)) return DIMENSION_SETTINGS_BUDGET_VARIATIONS;
+  return Math.min(MAX_PREVIEW_VARIATIONS, Math.max(2, n));
+}
+
 export default function PostStratification({
   datasourceId,
 }: {
@@ -161,9 +168,10 @@ function PostStratificationContent({
     canEditExposureDimensions,
   } = usePrecomputeAccess(datasource);
   const [draft, setDraft] = useState<Record<string, string[]>>({});
-  const [nVariations, setNVariations] = useState(
-    DIMENSION_SETTINGS_BUDGET_VARIATIONS,
+  const [nVariationsInput, setNVariationsInput] = useState(
+    String(DIMENSION_SETTINGS_BUDGET_VARIATIONS),
   );
+  const nVariations = clampPreviewVariations(nVariationsInput);
   const [confirming, setConfirming] = useState(false);
 
   const settings = datasource.settings;
@@ -380,15 +388,9 @@ function PostStratificationContent({
                     type="number"
                     min={2}
                     max={MAX_PREVIEW_VARIATIONS}
-                    value={nVariations}
-                    onChange={(e) => {
-                      const n = parseInt(e.target.value);
-                      if (!Number.isNaN(n)) {
-                        setNVariations(
-                          Math.min(MAX_PREVIEW_VARIATIONS, Math.max(2, n)),
-                        );
-                      }
-                    }}
+                    value={nVariationsInput}
+                    onChange={(e) => setNVariationsInput(e.target.value)}
+                    onBlur={() => setNVariationsInput(String(nVariations))}
                   />
                 </Box>
                 <Text color="text-low">variations</Text>
