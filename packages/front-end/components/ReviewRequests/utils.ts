@@ -215,7 +215,7 @@ export function prerequisiteField(featureId: string): string {
 }
 
 // Metadata is the General card's, as the changes title it.
-export function fieldName(field: string): string {
+function fieldName(field: string): string {
   return field === "metadata" ? "General" : humanizeField(field);
 }
 

@@ -92,6 +92,7 @@ export function metadataRows(before: unknown, after: unknown): string[] {
 const FIELD_TITLES: Record<string, string> = {
   groupName: "Name",
   currentUploadVersion: "Upload Version",
+  metadata: "General",
 };
 
 export function fieldTitle(field: string): string {

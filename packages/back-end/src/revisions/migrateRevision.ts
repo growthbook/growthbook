@@ -1,6 +1,5 @@
 import type { Revision } from "shared/enterprise";
 
-// RevisionModel's read migration.
 export function migrateRevision(legacyDoc: unknown): Revision {
   let doc = legacyDoc as Revision;
   // Clear the legacy synthetic `Revision N` title so it's treated as

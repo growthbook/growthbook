@@ -33,11 +33,7 @@ import Table, {
   TableHeader,
   TableRow,
 } from "@/ui/Table";
-import {
-  expandJsonStrings,
-  fieldName,
-  humanizeField as humanize,
-} from "./utils";
+import { expandJsonStrings, humanizeField as humanize } from "./utils";
 import { fieldTitle, presenceTone } from "./fieldChanges";
 import { ValueFrame, ReadableValue } from "./FieldValues";
 import {
@@ -88,13 +84,13 @@ export function changeSetDiffs(
     );
   return [
     ...changes.fields.map((f) => ({
-      label: fieldName(f.field),
+      label: fieldTitle(f.field),
       a: json(f.before),
       b: json(f.after),
       scope: { kind: "path", field: f.field } as const,
     })),
     ...changes.lists.map((l) => ({
-      label: humanize(l.field),
+      label: fieldTitle(l.field),
       a: json(l.removed),
       b: json(l.added),
       scope: { kind: "list", field: l.field } as const,
@@ -116,7 +112,7 @@ export function changeSetDiffs(
     ...(changes.ruleOrder
       ? [
           {
-            label: "Rule order",
+            label: "Rule Order",
             a: order(changes.ruleOrder.before),
             b: order(changes.ruleOrder.after),
             scope: null,
