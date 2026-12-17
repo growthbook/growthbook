@@ -41,6 +41,47 @@ const prestoQueryInfoSchema = z.object({
   errorCode: z.object({ name: z.string().nullish() }).nullish(),
 });
 
+// presto-client reports failures as plain objects: Trino's QueryError, or
+// { message, error, code } where `error` is the QueryError or a request Error.
+const prestoClientErrorSchema = z.object({
+  message: z.string().nullish(),
+  errorName: z.string().nullish(),
+  code: z.union([z.number(), z.string()]).nullish(),
+  error: z
+    .object({
+      message: z.string().nullish(),
+      errorName: z.string().nullish(),
+    })
+    .nullish(),
+});
+
+class PrestoQueryError extends Error {
+  constructor(
+    message: string,
+    // Read by getWarehouseErrorCode for the query log.
+    readonly errorName: string | undefined,
+    readonly code: number | string | undefined,
+  ) {
+    super(message);
+    this.name = "PrestoQueryError";
+  }
+}
+
+function toPrestoQueryError(error: unknown): Error {
+  if (error instanceof Error) return error;
+  const parsed = prestoClientErrorSchema.safeParse(error);
+  if (!parsed.success) return new Error("Query failed");
+  const { message, code } = parsed.data;
+  const errorName =
+    parsed.data.errorName || parsed.data.error?.errorName || undefined;
+  const text = message || parsed.data.error?.message || "Query failed";
+  return new PrestoQueryError(
+    errorName && !text.includes(errorName) ? `${text} (${errorName})` : text,
+    errorName,
+    code ?? undefined,
+  );
+}
+
 // Only FINISHED and FAILED are terminal in Presto and Trino.
 export function prestoStateToStatus(info: unknown): ExternalQueryStatus {
   const parsed = prestoQueryInfoSchema.safeParse(info);
@@ -139,7 +180,7 @@ export default class Presto extends SqlIntegration {
     return new Promise<void>((resolve, reject) => {
       client.kill(externalId, (error) => {
         if (error) {
-          reject(error);
+          reject(toPrestoQueryError(error));
         } else {
           logger.debug(`Cancelled Presto/Trino query ${externalId}`);
           resolve();
@@ -209,7 +250,7 @@ export default class Presto extends SqlIntegration {
           });
         },
         error: (error) => {
-          reject(error);
+          reject(toPrestoQueryError(error));
         },
         data: (error, data, _, stats) => {
           if (error) return;

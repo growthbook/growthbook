@@ -3,7 +3,8 @@ import { AddressInfo } from "net";
 import { Client } from "presto-client";
 // The subpath escapes jest.config.js's stub for "proxy-agent": these tests need the real one.
 import { ProxyAgent } from "proxy-agent/dist/index";
-import { prestoStateToStatus } from "back-end/src/integrations/Presto";
+import { formatQueryExecutionErrorForApi } from "shared/util";
+import Presto, { prestoStateToStatus } from "back-end/src/integrations/Presto";
 
 // These run the real presto-client with patches/presto-client@1.1.0.patch applied.
 // If the patch is regenerated or ported to a new version without the coordinator
@@ -229,4 +230,61 @@ describe("prestoStateToStatus (status-only mapping)", () => {
       });
     },
   );
+});
+
+describe("Presto.runQuery failures", () => {
+  const trinoError = {
+    message:
+      "aggregation analysis not yet implemented for: io.trino.sql.tree.CurrentUser",
+    errorCode: 65536,
+    errorName: "GENERIC_INTERNAL_ERROR",
+    errorType: "INTERNAL_ERROR",
+    failureInfo: { type: "java.lang.UnsupportedOperationException" },
+  };
+  const coordinator = http.createServer((req, res) => {
+    const base = `http://127.0.0.1:${(coordinator.address() as AddressInfo).port}`;
+    res.setHeader("content-type", "application/json");
+    res.end(
+      JSON.stringify(
+        req.url === "/v1/statement"
+          ? {
+              id: "q1",
+              infoUri: `${base}/ui/query.html?q1`,
+              nextUri: `${base}/v1/statement/queued/q1/1`,
+              stats: { state: "QUEUED" },
+            }
+          : { id: "q1", stats: { state: "FAILED" }, error: trinoError },
+      ),
+    );
+  });
+
+  beforeAll(async () => {
+    await new Promise<void>((r) => coordinator.listen(0, "127.0.0.1", r));
+  });
+  afterAll(() => {
+    coordinator.close();
+  });
+
+  it("rejects with Trino's message and error name in a form the API can show", async () => {
+    // @ts-expect-error -- the query log is the only use of the context here
+    const integration = new Presto({}, { type: "presto", params: "" });
+    integration.params = {
+      engine: "trino",
+      host: "127.0.0.1",
+      port: (coordinator.address() as AddressInfo).port,
+      authType: "none",
+      trinoUser: "u",
+      catalog: "tpch",
+      schema: "tiny",
+    } as Presto["params"];
+
+    const failure = await integration.runQuery("SELECT 1", undefined, {}).then(
+      () => null,
+      (e: unknown) => e,
+    );
+
+    expect(formatQueryExecutionErrorForApi(failure)).toBe(
+      `${trinoError.message} (GENERIC_INTERNAL_ERROR)`,
+    );
+  });
 });
