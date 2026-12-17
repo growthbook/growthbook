@@ -27,6 +27,7 @@ import {
   importStatusForQuery,
   logUnrecordedImportVersion,
   MAX_STREAMED_IMPORT_BYTES,
+  MemberListError,
   streamMembersCsv,
 } from "back-end/src/services/savedGroupWarehouseImports.util";
 import {
@@ -70,7 +71,6 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
   // publishing, or one that published and is retrying the save.
   private publishing = false;
 
-  // Where this run failed, for the count when the import ends.
   private failure: ImportFailure | null = null;
 
   // Every 30 seconds from start until the import's final status is saved, so
@@ -192,7 +192,7 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     );
     // The CSV is written while the query streams, so these say which failed.
     let queryError: string | null = null;
-    let csvFailed = false;
+    let csvFailure: ImportFailure | null = null;
     const rowChunks = (async function* () {
       try {
         if (stream) {
@@ -222,7 +222,7 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
           memberCap,
         );
       } catch (e) {
-        csvFailed = true;
+        if (e instanceof MemberListError) csvFailure = e.failure;
         throw e;
       }
     })();
@@ -234,8 +234,8 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
           stage: "query",
           errorKind: warehouseErrorKind(queryError),
         };
-      } else if (csvFailed) {
-        this.failure = { stage: "csv_limit", errorKind: "limit" };
+      } else if (csvFailure) {
+        this.failure = csvFailure;
       } else {
         this.failure = { stage: "csv_write", errorKind: "internal" };
       }

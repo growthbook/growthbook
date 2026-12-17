@@ -27,6 +27,17 @@ export const MAX_RUNNING_WAREHOUSE_IMPORTS_PER_ORG = 3;
 // Every line is quoted, so commas in an id or the attribute name stay one
 // field. The first line is the attribute name, which the parser reads as a
 // header, so an id equal to it isn't dropped.
+export class MemberListError extends Error {
+  constructor(
+    message: string,
+    readonly failure: ImportFailure,
+  ) {
+    super(message);
+  }
+}
+
+const LIMIT_FAILURE: ImportFailure = { stage: "csv_limit", errorKind: "limit" };
+
 const csvLine = (value: unknown) => `"${String(value).replace(/"/g, '""')}"\n`;
 
 /**
@@ -44,8 +55,9 @@ export async function* streamMembersCsv(
     const chunk = Buffer.from(text);
     written.bytes += chunk.length;
     if (written.bytes > MAX_STREAMED_IMPORT_BYTES) {
-      throw new Error(
+      throw new MemberListError(
         `This Population's member list is larger than ${MAX_STREAMED_IMPORT_BYTES / 1024 / 1024} MB, the most that can be imported. Choose a shorter date range.`,
+        LIMIT_FAILURE,
       );
     }
     return chunk;
@@ -54,26 +66,32 @@ export async function* streamMembersCsv(
   for await (const rows of rowChunks) {
     written.members += rows.length;
     if (written.members > maxMembers) {
-      throw new Error(
+      throw new MemberListError(
         `This Population has more than ${maxMembers.toLocaleString("en-US")} members in the selected date range, the most that can be imported. Choose a shorter date range.`,
+        LIMIT_FAILURE,
       );
     }
     const ids = rows.map((row) => row.unit_id);
     // A row without the column would otherwise become the member "undefined".
     if (ids.includes(undefined)) {
-      throw new Error("The member query returned a row with no unit_id.");
+      throw new MemberListError(
+        "The member query returned a row with no unit_id.",
+        { stage: "query", errorKind: "internal" },
+      );
     }
     // Checked before the ids go into the CSV, which unbounded ids could make huge.
     if (ids.some((id) => String(id).length > MAX_WAREHOUSE_IMPORT_ID_LENGTH)) {
-      throw new Error(
+      throw new MemberListError(
         `This Population has member ids longer than ${MAX_WAREHOUSE_IMPORT_ID_LENGTH} characters, the most that can be imported.`,
+        LIMIT_FAILURE,
       );
     }
     yield write(ids.map(csvLine).join(""));
   }
   if (!written.members) {
-    throw new Error(
+    throw new MemberListError(
       "This Population has no members in the selected date range.",
+      { stage: "query", errorKind: "validation" },
     );
   }
 }

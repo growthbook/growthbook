@@ -554,7 +554,7 @@ describe("metric dataset population validation", () => {
     await expect(runUncached()).rejects.toThrow(NotFoundError);
     expect(counted).toHaveBeenCalledWith({
       action: "scoped_exploration",
-      datasource_type: "unknown",
+      datasource_type: "postgres",
       outcome: "error",
       error_kind: "not_found",
     });

@@ -426,6 +426,15 @@ describe("SavedGroupWarehouseImportQueryRunner", () => {
     expect(counted).toHaveBeenCalledWith(failedAt("csv_limit", "limit"));
   });
 
+  it("counts a Population with no members as invalid, not a CSV limit", async () => {
+    const counted = spyOnPopulationActions();
+    await runImport(async function* () {
+      yield [];
+      return undefined;
+    });
+    expect(counted).toHaveBeenCalledWith(failedAt("query", "validation"));
+  });
+
   it("counts a failed write to storage as a CSV write failure", async () => {
     const counted = spyOnPopulationActions();
     jest

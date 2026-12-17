@@ -7,13 +7,7 @@ import { metrics } from "back-end/src/util/metrics";
 
 // The Datadog dashboard and monitors for Populations filter on these exact
 // tag names and values.
-type PopulationAction =
-  | "create"
-  | "update"
-  | "delete"
-  | "preview"
-  | "scoped_exploration"
-  | "import";
+type PopulationAction = "preview" | "scoped_exploration" | "import";
 
 export type PopulationErrorKind =
   | "timeout"
@@ -44,7 +38,6 @@ export type ImportFailure = Required<PopulationActionFailure>;
 // ClickHouse's TIMEOUT_EXCEEDED (code 159) and its client's socket timeout.
 const WAREHOUSE_TIMEOUT_MESSAGES = ["Timeout exceeded", "Timeout error."];
 
-/** A failed warehouse query's kind, from the error message we keep for it. */
 export function warehouseErrorKind(
   message: string,
 ): "timeout" | "warehouse_error" {
@@ -62,7 +55,6 @@ const ERROR_KIND_BY_HTTP_STATUS: Record<number, PopulationErrorKind> = {
   429: "limit",
 };
 
-/** The kind of an error our own code threw, from its HTTP status. */
 export function thrownErrorKind(e: unknown): PopulationErrorKind {
   if (e instanceof ZodError) return "validation";
   const status =
@@ -72,7 +64,6 @@ export function thrownErrorKind(e: unknown): PopulationErrorKind {
   return (status !== null && ERROR_KIND_BY_HTTP_STATUS[status]) || "internal";
 }
 
-/** Counts one Population action that ended; `failure` is null on success. */
 export function countPopulationAction(
   action: PopulationAction,
   datasourceType: string | null,
@@ -87,7 +78,6 @@ export function countPopulationAction(
   });
 }
 
-/** The Population action a Product Analytics exploration is, if any. */
 export function getExplorationPopulationAction(
   config: ExplorationConfig,
 ): "preview" | "scoped_exploration" | null {

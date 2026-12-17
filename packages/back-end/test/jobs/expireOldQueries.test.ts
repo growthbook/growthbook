@@ -28,6 +28,8 @@ import {
 import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizations";
 import { getCollection } from "back-end/src/util/mongo.util";
 import { logger } from "back-end/src/util/logger";
+import { getDataSourceById } from "back-end/src/models/DataSourceModel";
+import { metrics } from "back-end/src/util/metrics";
 
 jest.mock("back-end/src/models/ExperimentSnapshotModel", () => ({
   dangerousFindStalledRunningSnapshotsFromAllOrgs: jest.fn(),
@@ -69,6 +71,10 @@ jest.mock("back-end/src/models/ReportModel", () => ({
 
 jest.mock("back-end/src/services/organizations", () => ({
   getContextForAgendaJobByOrgId: jest.fn(),
+}));
+
+jest.mock("back-end/src/models/DataSourceModel", () => ({
+  getDataSourceById: jest.fn(),
 }));
 
 jest.mock("back-end/src/models/MetricAnalysisModel", () => ({
@@ -1282,7 +1288,7 @@ describe("expireOldQueries product analytics explorations", () => {
   const DAY = 24 * 60 * 60 * 1000;
   const updateOne = jest.fn();
 
-  it("reaps an orphaned exploration that is older than a day", async () => {
+  const reapOrphanedExploration = async (fields: object = {}) => {
     jest.clearAllMocks();
     const createdAt = new Date(Date.now() - 3 * DAY);
     updateOne.mockResolvedValue({ modifiedCount: 1 });
@@ -1301,6 +1307,7 @@ describe("expireOldQueries product analytics explorations", () => {
               status: "queued",
             },
           ],
+          ...fields,
         },
       ],
       updateOne,
@@ -1323,6 +1330,10 @@ describe("expireOldQueries product analytics explorations", () => {
     ).mockResolvedValue([]);
 
     await runJob();
+  };
+
+  it("reaps an orphaned exploration that is older than a day", async () => {
+    await reapOrphanedExploration();
 
     expect(updateOne).toHaveBeenCalledWith(
       { id: "ae_1", status: "running" },
@@ -1339,6 +1350,28 @@ describe("expireOldQueries product analytics explorations", () => {
       ["qry_1"],
       expect.any(String),
     );
+  });
+
+  it("counts a reaped Population preview as a failure", async () => {
+    const increment = jest.fn();
+    jest
+      .spyOn(metrics, "getCounter")
+      .mockReturnValue({ increment, decrement: jest.fn() });
+    (getDataSourceById as jest.Mock).mockResolvedValue({
+      type: "growthbook_clickhouse",
+    });
+
+    await reapOrphanedExploration({
+      datasource: "ds_1",
+      config: { dataset: { type: "population" } },
+    });
+
+    expect(increment).toHaveBeenCalledWith({
+      action: "preview",
+      datasource_type: "growthbook_clickhouse",
+      outcome: "error",
+      error_kind: "internal",
+    });
   });
 });
 

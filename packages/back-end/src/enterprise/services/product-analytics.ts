@@ -180,19 +180,19 @@ type RunExplorationOptions = ExplorationCacheQuery & {
   allowDraftMetrics?: boolean;
 };
 
-// Population explorations refused before they run are counted here; one
-// that runs is counted by its query runner when it ends.
+// A run is counted by its query runner when it ends; a refusal is counted here.
 export async function runProductAnalyticsExploration(
   context: ReqContext | ApiReqContext,
   config: ExplorationConfig,
   options: RunExplorationOptions,
 ): Promise<ProductAnalyticsExploration | null> {
+  const loaded: LoadedDatasource = { type: null };
   try {
-    return await runExploration(context, config, options);
+    return await runExploration(context, config, options, loaded);
   } catch (e) {
     const populationAction = getExplorationPopulationAction(config);
     if (populationAction) {
-      countPopulationAction(populationAction, null, {
+      countPopulationAction(populationAction, loaded.type, {
         errorKind: thrownErrorKind(e),
       });
     }
@@ -200,10 +200,13 @@ export async function runProductAnalyticsExploration(
   }
 }
 
+type LoadedDatasource = { type: string | null };
+
 async function runExploration(
   context: ReqContext | ApiReqContext,
   config: ExplorationConfig,
   options: RunExplorationOptions,
+  loaded: LoadedDatasource,
 ): Promise<ProductAnalyticsExploration | null> {
   config = (
     options.allowDraftMetrics
@@ -230,6 +233,7 @@ async function runExploration(
   if (!datasource) {
     throw new NotFoundError("Datasource not found");
   }
+  loaded.type = datasource.type;
   // Before the cache lookup and any warehouse query (draft row filters are
   // validated against the warehouse below).
   if (
