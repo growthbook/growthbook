@@ -605,7 +605,6 @@ function RowActions({
   );
 }
 
-// A check when every assignment query uses the dimension, else "1 of 2 queries"
 function NameList({ names }: { names: string[] }) {
   return (
     <>
@@ -660,6 +659,7 @@ function PrecomputeCoverageCell({
   );
 }
 
+// A check when every assignment query uses the dimension, else "1 of 2 queries"
 function QueryCoverage({
   label,
   used,
