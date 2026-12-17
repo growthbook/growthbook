@@ -59,6 +59,12 @@ import Tooltip from "@/components/Tooltip/Tooltip";
 import CaseInsensitiveToggle from "@/components/Features/CaseInsensitiveToggle";
 import FormatJsonAction from "@/components/Features/FormatJsonAction";
 import Callout from "@/ui/Callout";
+import HelperText from "@/ui/HelperText";
+import {
+  describeJsonWarning,
+  describeRowWarning,
+  getPrerequisiteWarnings,
+} from "@/services/conditionWarnings";
 import {
   datatypeSupportsCaseInsensitive,
   getDisplayOperator,
@@ -394,6 +400,11 @@ export default function PrerequisiteInput({
     });
   }, [value, featureNames]);
 
+  const prerequisiteWarnings = useMemo(
+    () => getPrerequisiteWarnings(value, parentValueMaps),
+    [value, parentValueMaps],
+  );
+
   const updateCondition = (i: number, newCondition: string) => {
     setValue([
       ...value.slice(0, i),
@@ -537,6 +548,12 @@ export default function PrerequisiteInput({
             const parentValueMap = parentValueMaps[i];
             const conds = jsonToConds(v.condition, parentValueMap) || [];
             const isAdvanced = advancedMode[i];
+            const warning = prerequisiteWarnings.get(i);
+            const warningText = !warning
+              ? undefined
+              : warning.otherIndex === i
+                ? describeJsonWarning(warning, "condition")
+                : describeRowWarning(warning, i, `${v.id} prerequisite`);
 
             return (
               <React.Fragment key={`${i}-${v.id}-${conditionKeys[i] ?? 0}`}>
@@ -598,8 +615,10 @@ export default function PrerequisiteInput({
                             featureProject={featureProject}
                             environments={environments}
                             hasSDKWithPrerequisites={hasSDKWithPrerequisites}
+                            outlineStyle={warning ? "warning" : undefined}
                           />
                         }
+                        warning={warningText}
                         operatorSlot={
                           !v.id ? null : (
                             <SelectField
@@ -811,6 +830,7 @@ export default function PrerequisiteInput({
                             featureProject={featureProject}
                             environments={environments}
                             hasSDKWithPrerequisites={hasSDKWithPrerequisites}
+                            outlineStyle={warning ? "warning" : undefined}
                           />
                         }
                         operatorSlot={null}
@@ -895,6 +915,11 @@ export default function PrerequisiteInput({
                           </Tooltip>
                         </Text>
                       </Box>
+                      {warningText && (
+                        <HelperText status="warning" mt="2">
+                          {warningText}
+                        </HelperText>
+                      )}
                     </Box>
                   )}
 

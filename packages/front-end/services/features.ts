@@ -1515,7 +1515,7 @@ function parseValue(
 
 // Use the actual JSON key for collision detection. Several editor operators
 // write the same key (for example, both negated regex variants use $not).
-function serializeOperator(
+export function serializeOperator(
   operator: string,
   value: string,
   datatype: AttributeData["datatype"] | undefined,
