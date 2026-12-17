@@ -646,6 +646,7 @@ function ReviewContent({
         }
       }}
       decisionOnOpen={opts?.decisionOnOpen}
+      edit={opts?.edit}
       side={opts?.side}
       // On a phone, every way in opens the form as a sheet.
       sheet={phone}

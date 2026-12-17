@@ -206,8 +206,6 @@ export type OwnComments = {
   // Taking back a verdict that still stands.
   canRetract: boolean;
   onRetract: () => Promise<void>;
-  // Opens this comment's editor from outside its thread; `at` asks again.
-  editRequest: { id: string; at: number } | null;
 };
 
 function CommentEntry({
@@ -392,13 +390,6 @@ export function CommentThread({
   const [replying, setReplying] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const composing = replying || editingId !== null;
-  const asked =
-    own.editRequest?.id === item.comment.id ? own.editRequest : null;
-  const [answered, setAnswered] = useState(asked);
-  if (asked !== answered) {
-    setAnswered(asked);
-    if (asked) setEditingId(asked.id);
-  }
   const editingProps = (id: string) => ({
     editing: editingId === id,
     onEditing: (on: boolean) => setEditingId(on ? id : null),

@@ -35,6 +35,7 @@ import { useUser } from "@/services/UserContext";
 import CommentComposer from "@/components/Comments/CommentComposer";
 import UserAvatar from "@/components/Avatar/UserAvatar";
 import { revisionStatusIcon } from "@/components/Reviews/RevisionStatusBadge";
+import type { EditedReview } from "@/components/Reviews/ReviewCommentPopover";
 import { ReviewerVerdictIcon } from "@/components/Reviews/ReviewPeople";
 import type {
   ReviewComment,
@@ -81,7 +82,10 @@ import {
   type SectionState,
 } from "./ChangeCards";
 import styles from "./ReviewScroll.module.scss";
-import RetractVerdictMenu, { VerdictMenu } from "./RetractVerdictMenu";
+import RetractVerdictMenu, {
+  type EditReview,
+  VerdictMenu,
+} from "./RetractVerdictMenu";
 
 const SUMMARY = "summary";
 // On a phone, the revision's heading is a page of its own, before the changes.
@@ -115,9 +119,10 @@ export type RibbonTools = {
   verdictMenu: ReactNode;
 };
 export type ReviewPopover = (
-  trigger: ReactNode,
+  trigger: ReactNode | ((openForm: () => void) => ReactNode),
   opts?: {
     decisionOnOpen?: "approve" | "request-changes";
+    edit?: EditedReview;
     side?: "top" | "bottom";
   },
 ) => ReactNode;
@@ -894,7 +899,7 @@ function ChosenVerdict({
 }: {
   verdict: "approved" | "changes-requested";
   onRetract: () => Promise<void>;
-  onEdit?: () => void;
+  onEdit?: EditReview;
   short?: boolean;
   side?: "top" | "bottom";
 }) {
@@ -945,7 +950,7 @@ function ReviewDecisions({
   myVerdict: string | null;
   reviewPopover: ReviewPopover;
   onRetract: () => Promise<void>;
-  onEdit?: () => void;
+  onEdit?: EditReview;
   short?: boolean;
   side?: "top" | "bottom";
 }) {
@@ -1458,19 +1463,16 @@ export default function ReviewScroll({
     (!!c.text || c.decision !== "comment") &&
     !isVerdictLine(c) &&
     c.author?.id === userId;
-  const [editRequest, setEditRequest] = useState<{
-    id: string;
-    at: number;
-  } | null>(null);
+  const editComment = async (id: string, text: string) => {
+    await apiCall(endpoints.ownCommentUrl(id), {
+      method: "PUT",
+      body: JSON.stringify({ comment: text }),
+    });
+    await refresh();
+  };
   const own: OwnComments = {
     isMine: mine,
-    onEdit: async (id, text) => {
-      await apiCall(endpoints.ownCommentUrl(id), {
-        method: "PUT",
-        body: JSON.stringify({ comment: text }),
-      });
-      await refresh();
-    },
+    onEdit: editComment,
     onDelete: async (id) => {
       await apiCall(endpoints.ownCommentUrl(id), { method: "DELETE" });
       await refresh();
@@ -1493,7 +1495,6 @@ export default function ReviewScroll({
       view.verdicts.some((v) => v.userId === userId && !v.stale),
     canRetract: RETRACTABLE.includes(view.status),
     onRetract: retractVerdict,
-    editRequest,
   };
   async function retractVerdict() {
     await apiCall(`${endpoints.base}/undo-review`, { method: "POST" });
@@ -1690,19 +1691,24 @@ export default function ReviewScroll({
     revealThread(p);
     if (inline) setSheetOpen(true);
   };
-  // Your standing verdict's own comment, opened to edit in its thread.
+  // Your standing verdict, in the form that gave it.
   const myVerdictThread = decisions.find(
     (d) => d.verdict.userId === userId,
   )?.thread;
-  const editMyReview =
-    myVerdictThread && mine(myVerdictThread.item.comment)
-      ? () => {
-          jumpToThread(myVerdictThread);
-          setEditRequest((r) => ({
-            id: myVerdictThread.item.comment.id,
-            at: (r?.at ?? 0) + 1,
-          }));
-        }
+  const myReview = myVerdictThread?.item.comment;
+  const myDecision = myReview?.decision;
+  const editMyReview: EditReview | undefined =
+    myReview && myDecision && myDecision !== "comment" && mine(myReview)
+      ? (menu, side) =>
+          reviewPopover(menu, {
+            side,
+            edit: {
+              id: myReview.id,
+              decision: myDecision,
+              text: myReview.text,
+              onSave: (text) => editComment(myReview.id, text),
+            },
+          })
       : undefined;
   // As they sit down the page: the revision's own first, then by change.
   const pageOrder = [...placed].sort((a, b) =>

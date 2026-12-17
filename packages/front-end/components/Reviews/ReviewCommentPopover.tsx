@@ -63,6 +63,20 @@ const GENERIC_DECISIONS: Record<ReviewDecision, GenericReviewDecision> = {
   Approved: "approve",
 };
 
+// A review already given, to change here.
+export type EditedReview = {
+  id: string;
+  decision: "approve" | "request-changes";
+  text: string;
+  // Saves its words; a different decision is a new review.
+  onSave: (text: string) => Promise<void>;
+};
+
+const EDIT_TITLES: Record<EditedReview["decision"], string> = {
+  approve: "Edit Approval",
+  "request-changes": "Edit Change Request",
+};
+
 type PersistedReviewDraft = { comment: string; decision: ReviewDecision };
 
 // In-progress review drafts persist in sessionStorage (keyed by feature +
@@ -138,7 +152,8 @@ interface Props {
   };
   // Shown with the publish option, e.g. what publishing leaves out.
   publishNote?: React.ReactNode;
-  trigger: React.ReactNode;
+  // Given as a function, it opens the form itself, e.g. from a menu item.
+  trigger: React.ReactNode | ((openForm: () => void) => React.ReactNode);
   /** Prevents self-approval when blockSelfApproval is set. */
   isBlockedContributor?: boolean;
   // What the endpoint accepts from this viewer, one choice at a time.
@@ -159,6 +174,7 @@ interface Props {
   align?: "start" | "center" | "end";
   // Opening selects this verdict, for a trigger that names one.
   decisionOnOpen?: "approve" | "request-changes";
+  edit?: EditedReview;
   // On a phone: a bottom sheet rather than a popover.
   sheet?: boolean;
 }
@@ -182,8 +198,9 @@ export default function ReviewCommentPopover({
   onSuccess,
   side = "bottom",
   align = "end",
-  storageKey,
+  storageKey: baseStorageKey,
   decisionOnOpen,
+  edit,
   sheet = false,
 }: Props) {
   const { apiCall } = useAuth();
@@ -195,14 +212,20 @@ export default function ReviewCommentPopover({
     "Requested Changes": canRequestChanges,
     Approved: canApprove && !isBlockedContributor,
   };
-  const firstAllowed = REVIEW_DECISIONS.find((d) => allowed[d]) ?? "Comment";
+  const storageKey = edit ? `${baseStorageKey}:${edit.id}` : baseStorageKey;
+  const initialComment = edit?.text ?? "";
+  const initialDecision: ReviewDecision = edit
+    ? edit.decision === "approve"
+      ? "Approved"
+      : "Requested Changes"
+    : (REVIEW_DECISIONS.find((d) => allowed[d]) ?? "Comment");
   const [comment, setComment] = useState<string>(
-    () => readReviewDraft(storageKey)?.comment ?? "",
+    () => readReviewDraft(storageKey)?.comment ?? initialComment,
   );
   const [decision, setDecision] = useState<ReviewDecision>(() => {
     const saved = readReviewDraft(storageKey)?.decision;
     // A draft saved before this viewer's rights changed.
-    return saved && allowed[saved] ? saved : firstAllowed;
+    return saved && allowed[saved] ? saved : initialDecision;
   });
   const [arming, setArming] = useState(false);
   const [publishMode, setPublishMode] = useState<AutoPublishMode>("approve");
@@ -213,12 +236,12 @@ export default function ReviewCommentPopover({
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Persist the in-progress draft as it changes. An empty/default draft is
+  // Persist the in-progress draft as it changes. An untouched draft is
   // removed so we don't leave stale keys around.
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (!open) return;
     try {
-      if (comment.trim().length === 0 && decision === "Comment") {
+      if (comment === initialComment && decision === initialDecision) {
         window.sessionStorage.removeItem(storageKey);
       } else {
         window.sessionStorage.setItem(
@@ -229,17 +252,19 @@ export default function ReviewCommentPopover({
     } catch {
       // ignore storage failures (private mode, quota, etc.)
     }
-  }, [comment, decision, storageKey]);
+  }, [open, comment, decision, initialComment, initialDecision, storageKey]);
 
   // Reset everything and drop the persisted draft (submit / cancel).
   const clearDraft = () => {
-    setComment("");
-    setDecision(firstAllowed);
+    setComment(initialComment);
+    setDecision(initialDecision);
     setError(null);
     clearReviewDraft(storageKey);
   };
 
-  const isApproval = decision === "Approved";
+  // The same decision keeps the review given; only its words are saved.
+  const savesText = !!edit && decision === initialDecision;
+  const isApproval = decision === "Approved" && !savesText;
   // A future-dated schedule fires later, so approving it isn't an immediate publish.
   const willPublish =
     isApproval &&
@@ -264,8 +289,10 @@ export default function ReviewCommentPopover({
   // "Comment" decision with no text would create an empty log entry.
   const canSubmit =
     !uploading &&
-    allowed[decision] &&
-    (decision !== "Comment" || comment.trim().length > 0) &&
+    (savesText || allowed[decision]) &&
+    (savesText
+      ? comment.trim().length > 0 && comment !== initialComment
+      : decision !== "Comment" || comment.trim().length > 0) &&
     (!armsPublish || armMode === "approve" || !!publishDate);
 
   const publishCtaLabel = publishHasMoreSteps
@@ -288,7 +315,9 @@ export default function ReviewCommentPopover({
         });
 
   const submitReview = async () => {
-    if (onSubmit) {
+    if (edit && savesText) {
+      await edit.onSave(comment);
+    } else if (onSubmit) {
       await onSubmit(GENERIC_DECISIONS[decision], comment);
     } else if (submitUrl) {
       await apiCall(submitUrl, {
@@ -352,7 +381,7 @@ export default function ReviewCommentPopover({
       loading={loading}
       disabled={!canSubmit}
     >
-      {willPublish ? publishCtaLabel : "Submit"}
+      {willPublish ? publishCtaLabel : savesText ? "Save" : "Submit"}
     </Button>
   );
 
@@ -375,7 +404,8 @@ export default function ReviewCommentPopover({
       entityNoun={autoPublish.entityNoun}
     />
   );
-  const title = TITLES[decision];
+  const title =
+    edit && savesText ? EDIT_TITLES[edit.decision] : TITLES[decision];
   const heading = (
     <Flex align="center" gap="2">
       <DecisionIcon decision={decision} />
@@ -427,14 +457,19 @@ export default function ReviewCommentPopover({
           value={decision}
           setValue={(val: ReviewDecision) => setDecision(val)}
           options={[
-            {
-              value: "Comment",
-              label: "Comment",
-              description: canComment
-                ? undefined
-                : "You don't have permission to comment on this draft.",
-              disabled: !canComment,
-            },
+            // Editing changes a verdict; a comment would leave it standing.
+            ...(edit
+              ? []
+              : [
+                  {
+                    value: "Comment",
+                    label: "Comment",
+                    description: canComment
+                      ? undefined
+                      : "You don't have permission to comment on this draft.",
+                    disabled: !canComment,
+                  },
+                ]),
             {
               value: "Requested Changes",
               label: "Request changes",
@@ -495,9 +530,9 @@ export default function ReviewCommentPopover({
     // one left it, not where this one was when the page loaded.
     if (o && storageKey) {
       const saved = readReviewDraft(storageKey);
-      setComment(saved?.comment ?? "");
+      setComment(saved?.comment ?? initialComment);
       setDecision(
-        saved && allowed[saved.decision] ? saved.decision : firstAllowed,
+        saved && allowed[saved.decision] ? saved.decision : initialDecision,
       );
     }
     if (o && decisionOnOpen) {
@@ -517,16 +552,27 @@ export default function ReviewCommentPopover({
     );
   };
 
+  const opensItself = typeof trigger === "function";
+  const opener = opensItself ? trigger(() => onOpenChange(true)) : trigger;
+
   if (sheet) {
-    return (
+    const bottomSheet = (
       <BottomSheet
         open={open}
         onOpenChange={onOpenChange}
         title={title}
-        trigger={trigger}
+        trigger={opensItself ? undefined : opener}
       >
         {content}
       </BottomSheet>
+    );
+    return opensItself ? (
+      <>
+        {opener}
+        {bottomSheet}
+      </>
+    ) : (
+      bottomSheet
     );
   }
 
@@ -534,7 +580,11 @@ export default function ReviewCommentPopover({
     <Popover
       open={open}
       onOpenChange={onOpenChange}
-      trigger={trigger}
+      // A grid, so what it holds fills the room a button would.
+      trigger={
+        opensItself ? <span style={{ display: "grid" }}>{opener}</span> : opener
+      }
+      anchorOnly={opensItself}
       content={content}
       side={side}
       align={align}
