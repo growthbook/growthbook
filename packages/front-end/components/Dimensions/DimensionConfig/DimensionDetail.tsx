@@ -3,6 +3,7 @@ import { useRouter } from "next/router";
 import { Box, Flex } from "@radix-ui/themes";
 import { ago, datetime } from "shared/dates";
 import {
+  applyDimensionConfigChanges,
   getColumnsWithValues,
   getExperimentDimensionKey,
   parseDimensionId,
@@ -48,7 +49,11 @@ import Table, {
   TableRow,
 } from "@/ui/Table";
 import { getDimensionConfigRows } from "./dimensionConfigRows";
-import { getExposureDimensionPrecomputeDisabledReason } from "./EditPrecomputeModal";
+import {
+  getExposureDimensionPrecomputeDisabledReason,
+  getSeparateQueries,
+  SeparateQueriesWarning,
+} from "./EditPrecomputeModal";
 import { usePrecomputeAccess } from "./DimensionsList";
 import EditValuesModal from "./EditValuesModal";
 import IdentifierTypeBadges from "./IdentifierTypeBadges";
@@ -375,7 +380,8 @@ function PrecomputeSetting({
     precomputeOffForOrg,
     canEditExposureDimensions,
   } = usePrecomputeAccess(datasource);
-  const [confirmingOff, setConfirmingOff] = useState(false);
+  // The pre-compute value waiting on the user's confirmation
+  const [pending, setPending] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -410,6 +416,24 @@ function PrecomputeSetting({
         hasPipeline,
         hasPipelineFeature: hasCommercialFeature("pipeline-mode"),
       });
+
+  const separateQueries = (precompute: boolean) =>
+    getSeparateQueries({
+      settings: datasource.settings,
+      rows: getDimensionConfigRows({
+        settings: datasource.settings,
+        dimensions: [],
+      }),
+      after: applyDimensionConfigChanges(datasource.settings, [
+        { dimension, precompute },
+      ]).settings,
+      changed: [dimension],
+      turnedOnSql: [],
+      hasIncrementalRefresh,
+    });
+  const pendingQueries = pending === null ? [] : separateQueries(pending);
+  const queryName = (id: string) =>
+    datasource.settings.queries?.exposure?.find((q) => q.id === id)?.name ?? id;
 
   const save = async (precompute: boolean) => {
     setSaving(true);
@@ -452,16 +476,34 @@ function PrecomputeSetting({
 
   return (
     <Frame px="5" py="4" mb="0">
-      {confirmingOff && (
+      {pending !== null && (
         <ConfirmDialog
-          title={`Stop pre-computing ${column}?`}
-          content={`Experiment updates will no longer pre-compute ${column}, and it won't be used for post-stratification.`}
-          yesText="Stop pre-computing"
+          title={
+            pending ? `Pre-compute ${column}?` : `Stop pre-computing ${column}?`
+          }
+          content={
+            <Flex direction="column" gap="3">
+              {!pending && (
+                <Text>
+                  Experiment updates will no longer pre-compute {column}, and it
+                  won&apos;t be used for post-stratification.
+                </Text>
+              )}
+              {pendingQueries.length > 0 && (
+                <SeparateQueriesWarning
+                  items={pendingQueries}
+                  queryName={queryName}
+                />
+              )}
+            </Flex>
+          }
+          yesText={pending ? "Pre-compute" : "Stop pre-computing"}
           onConfirm={async () => {
-            setConfirmingOff(false);
-            await save(false);
+            const precompute = pending;
+            setPending(null);
+            await save(precompute);
           }}
-          onCancel={() => setConfirmingOff(false)}
+          onCancel={() => setPending(null)}
         />
       )}
       <Flex direction="column" gap="2">
@@ -471,8 +513,10 @@ function PrecomputeSetting({
               value={locked || row.precompute}
               disabled={!!disabledReason || saving}
               onChange={(on) => {
-                if (!on) {
-                  setConfirmingOff(true);
+                // Saving can confirm the settings, which may add queries for
+                // other dimensions too
+                if (!on || separateQueries(on).length) {
+                  setPending(on);
                   return;
                 }
                 void save(on);

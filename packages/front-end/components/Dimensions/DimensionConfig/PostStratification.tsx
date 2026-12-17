@@ -781,7 +781,7 @@ function QuerySection({
                   ))}
                 </span>
               }
-              help="Only Assignment Query dimensions can be used for post-stratification."
+              help="Only Exposure Dimensions can be used for post-stratification."
             />
           </Text>
         )}

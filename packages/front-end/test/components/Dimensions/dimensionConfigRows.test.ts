@@ -80,7 +80,7 @@ describe("getDimensionConfigRows", () => {
     expect(overBudget("exp:unlisted")).toEqual([]);
     expect(overBudget("exp:off")).toEqual([]);
     expect(rows.find((r) => r.dimension === "exp:c")).toMatchObject({
-      source: "exposureQuery",
+      type: "exposure",
       exposureQueryIds: ["q1", "q2"],
       identifierTypes: ["user_id", "anonymous_id"],
       // q2 lists it without values, so experiments there skip it
@@ -91,7 +91,7 @@ describe("getDimensionConfigRows", () => {
         ?.postStratifiedExposureQueryIds,
     ).toEqual([]);
     expect(rows.find((r) => r.dimension === "dim_1")).toMatchObject({
-      source: "sql",
+      type: "sql",
       identifierTypes: ["user_id"],
       precompute: true,
     });

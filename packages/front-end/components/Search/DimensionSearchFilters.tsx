@@ -15,17 +15,13 @@ const DimensionSearchFilters: FC<
   return (
     <Flex gap="5" align="center" wrap="wrap">
       <FilterDropdown
-        filter="source"
-        heading="Source"
+        filter="type"
+        heading="Type"
         syntaxFilters={syntaxFilters}
         open={dropdownFilterOpen}
         setOpen={setDropdownFilterOpen}
         items={[
-          {
-            name: "Assignment Query",
-            id: "assignment",
-            searchValue: "assignment",
-          },
+          { name: "Exposure", id: "exposure", searchValue: "exposure" },
           { name: "SQL", id: "sql", searchValue: "sql" },
         ]}
         updateQuery={updateQuery}
