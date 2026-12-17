@@ -665,7 +665,6 @@ export type AppEvents = {
   "Product Analytics Explorer: Refresh Failure": {
     num_dimensions: number;
     chart_type: string;
-    error_message: string;
     error_kind: ExplorationErrorKind;
     population_scope: ExplorationPopulationScope;
     type: string;

@@ -67,8 +67,6 @@ import { SqlEditorProvider } from "@/enterprise/components/ProductAnalytics/SqlE
 import { useExploreData, CacheOption } from "./useExploreData";
 import useExplorationRunner from "./useExplorationRunner";
 
-const MAX_TRACKED_ERROR_LENGTH = 500;
-
 type SetDraftStateAction =
   | ExplorerDraftConfig
   | ((prevState: ExplorerDraftConfig) => ExplorerDraftConfig);
@@ -670,7 +668,6 @@ export function ExplorerProvider({
           if (errorMessage) {
             track("Product Analytics Explorer: Refresh Failure", {
               ...baseProps,
-              error_message: errorMessage.slice(0, MAX_TRACKED_ERROR_LENGTH),
               error_kind: getExplorationErrorKind(errorMessage, resultTimedOut),
             });
           } else if (result) {

@@ -146,13 +146,15 @@ function bestBranch(
 }
 
 /** A union issue's own message is just "Invalid input"; the real ones are per-branch in `errors`. */
-function leafIssues(
+function specificIssues(
   issue: core.$ZodIssue,
   prefix: PropertyKey[] = [],
 ): { path: PropertyKey[]; issue: core.$ZodIssue }[] {
   const path = [...prefix, ...issue.path];
   if (issue.code === "invalid_union" && issue.errors.length) {
-    return bestBranch(issue.errors).flatMap((inner) => leafIssues(inner, path));
+    return bestBranch(issue.errors).flatMap((inner) =>
+      specificIssues(inner, path),
+    );
   }
   return [{ path, issue }];
 }
@@ -184,17 +186,17 @@ function validate<T extends ZodType>(
     } {
   const result = schema.safeParse(value);
   if (!result.success) {
-    const leaves = result.error.issues.flatMap((i) => leafIssues(i));
+    const issues = result.error.issues.flatMap((i) => specificIssues(i));
     return {
       success: false,
       errors: [
         ...new Set(
-          leaves.map(
+          issues.map(
             ({ path, issue }) => `[${path.join(".")}] ${issue.message}`,
           ),
         ),
       ],
-      reasons: [...new Set(leaves.map(issueReason))],
+      reasons: [...new Set(issues.map(issueReason))],
     };
   }
 
