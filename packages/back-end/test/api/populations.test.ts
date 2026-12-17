@@ -639,6 +639,34 @@ describe("Experiment exposure Populations", () => {
       ).toBe(true);
     });
 
+    it("of a preview are hidden from a caller who can't read its experiment", async () => {
+      await insertExperiment({ project: "prj_b" });
+      const preview = {
+        type: "population",
+        datasource: "ds_exp",
+        chartType: "bar",
+        dateRange: { predefined: "last7Days" },
+        dimensions: [],
+        dataset: {
+          type: "population",
+          values: [
+            {
+              type: "population",
+              name: "Members",
+              unit: "user_id",
+              source: { type: "experimentExposure", experimentId: EXP_ID },
+            },
+          ],
+        },
+      } as unknown as ExplorationConfig;
+      expect(
+        await canReadExplorationPopulation(contextFor("u_reader_a"), preview),
+      ).toBe(false);
+      expect(
+        await canReadExplorationPopulation(contextFor("u_reader_b"), preview),
+      ).toBe(true);
+    });
+
     it("don't check the Population's own Projects", async () => {
       const config = await savedThenMoved();
       expect(

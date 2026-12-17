@@ -355,6 +355,46 @@ describe("metric explorations with a population", () => {
         expect(check(saved)).toEqual({ ok: true, population: mobileUsers() });
       });
 
+      describe("of experiment exposures", () => {
+        const experimentPopulation = {
+          ...saved,
+          steps: [
+            {
+              source: {
+                type: "experimentExposure" as const,
+                experimentId: "exp_1",
+              },
+            },
+          ],
+        };
+        const checkOn = (factTable: typeof table) =>
+          parseMetricExplorationPopulation({
+            population: { populationId: POPULATION_ID, unit: "user_id" },
+            savedPopulation: experimentPopulation,
+            values: config.dataset.values,
+            dimensions: config.dimensions,
+            datasource: config.datasource,
+            metricMap: new Map(ALL_METRICS.map((m) => [m.id, m])),
+            factTableMap: new Map([[factTable.id, factTable]]),
+          });
+
+        it("fits a metric on any Fact Table with the identifier type", () => {
+          expect(checkOn(table)).toEqual({
+            ok: true,
+            population: { membership: "sinceQualified", unit: "user_id" },
+          });
+        });
+
+        it("rejects a metric on a Fact Table without the identifier type", () => {
+          expect(checkOn({ ...table, userIdTypes: ["anonymous_id"] })).toEqual({
+            ok: false,
+            violations: [
+              'Metric "Purchasers" is on a Fact Table that doesn\'t support the identifier type "user_id".',
+            ],
+          });
+        });
+      });
+
       it.each<[string, typeof saved, string]>([
         [
           "one on another Data Source",
