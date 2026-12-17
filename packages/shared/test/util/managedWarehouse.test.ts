@@ -19,12 +19,48 @@ import {
   getManagedWarehouseUserIdTypes,
   getManagedWarehouseUserIdTypeSettings,
   isManagedWarehouse,
+  withManagedWarehouseColumnPresets,
   isManagedWarehouseNoEventsGuidanceMessage,
   isManagedWarehousePendingQueryError,
   MANAGED_WAREHOUSE_NO_EVENTS_MESSAGE,
   MANAGED_WAREHOUSE_PENDING_ERROR_CODE,
   MANAGED_WAREHOUSE_SENDING_EVENTS_DOC_URL,
 } from "../../src/util/managedWarehouse";
+
+describe("withManagedWarehouseColumnPresets", () => {
+  const columns = [
+    { column: "ip" },
+    { column: "event_uuid", disableTopValues: false },
+    { column: "url_path" },
+  ];
+
+  it("turns top values off on preset columns of the managed events fact table that never saved the setting", () => {
+    expect(
+      withManagedWarehouseColumnPresets(
+        "growthbook_clickhouse",
+        "ch_events",
+        columns,
+      ),
+    ).toEqual([
+      { column: "ip", disableTopValues: true },
+      { column: "event_uuid", disableTopValues: false },
+      { column: "url_path" },
+    ]);
+  });
+
+  it("leaves other fact tables' columns alone", () => {
+    expect(
+      withManagedWarehouseColumnPresets("clickhouse", "ch_events", columns),
+    ).toEqual(columns);
+    expect(
+      withManagedWarehouseColumnPresets(
+        "growthbook_clickhouse",
+        "ftb_other",
+        columns,
+      ),
+    ).toEqual(columns);
+  });
+});
 
 describe("isManagedWarehouse", () => {
   it("is true only for the growthbook_clickhouse datasource type", () => {
@@ -493,6 +529,13 @@ describe("getManagedWarehouseEventsFactTableColumns", () => {
     expect(byName["device_id"].datatype).toBe("string");
     expect(byName["event_name"].alwaysInlineFilter).toBe(true);
     expect(byName["company_id"]).toBeUndefined();
+  });
+
+  it("turns top values off for the event id and the IP address", () => {
+    const columns = getManagedWarehouseEventsFactTableColumns(defaultSchema);
+    expect(
+      columns.filter((c) => c.disableTopValues).map((c) => c.column),
+    ).toEqual(["event_uuid", "ip"]);
   });
 
   it("appends a string column per custom identifier", () => {

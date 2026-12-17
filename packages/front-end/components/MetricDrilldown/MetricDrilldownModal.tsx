@@ -434,7 +434,7 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
             isReportContext
               ? "Time series data is not available for custom reports."
               : !hasDimensionTimeSeries
-                ? "Configure 'Always computed unit-dimensions' in Analysis Settings to generate time series for this dimension."
+                ? "Configure 'Pre-computed SQL Dimensions' in Analysis Settings to generate time series for this dimension."
                 : undefined
           }
           dimensionInfo={dimensionInfo}
@@ -784,7 +784,7 @@ const MetricDrilldownModal = ({
                   display: "block",
                 }}
               >
-                Unit dimension:{" "}
+                Dimension:{" "}
                 <span style={{ color: "var(--color-text-mid)" }}>
                   {dimensionInfo.name}={dimensionInfo.value}
                 </span>

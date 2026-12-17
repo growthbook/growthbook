@@ -3,7 +3,8 @@ import { Box } from "@radix-ui/themes";
 import { Size, TrackingEventModalProps } from "@/ui/Modal";
 import ModalBase, { CtaColor } from "../internal/ModalBase";
 
-export { focusFirstField } from "../internal/ModalBase";
+// The public path to the focus default, for dialogs outside the design system.
+export { focusFirstField } from "../../internal/dialog";
 
 export type Props = TrackingEventModalProps & {
   open: boolean;
@@ -20,6 +21,8 @@ export type Props = TrackingEventModalProps & {
   size?: Size;
   // With size "max": as tall as its content, up to 95vh.
   fitHeight?: boolean;
+  // On a phone, a sheet over the whole screen.
+  fillOnPhone?: boolean;
   /** Replaces the default of focusing the first field. */
   onOpenAutoFocus?: ComponentProps<typeof ModalBase>["onOpenAutoFocus"];
   submit?: () => void | Promise<void>;
@@ -35,7 +38,7 @@ export type Props = TrackingEventModalProps & {
   close: () => void;
   // Fixed between the header and the scrolling body, e.g. a tab bar.
   aboveBody?: ReactNode;
-  // Edge to edge, for a takeover whose children lay out their own panes.
+  // Edge to edge, for a workspace whose children lay out their own panes.
   flushBody?: boolean;
   // null removes the Close button.
   closeCta?: string | null;
