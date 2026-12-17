@@ -9,6 +9,7 @@ import {
   MULTIPLE_VARIATION_SENTINEL,
 } from "back-end/src/integrations/sql/clauses/cluster-assignment-filter";
 import { getExperimentUnitsQuery } from "back-end/src/integrations/sql/queries/experiment-units-query";
+import { getSwitchbackClusterHealthQuery } from "back-end/src/integrations/sql/queries/switchback-cluster-health-query";
 
 // Discriminator values for the rows returned by the consolidated cluster-health
 // query. `metric_a`/`metric_b` carry different meanings depending on `kind`.
@@ -37,6 +38,10 @@ export function getExperimentClusterHealthQuery(
   datasource: DataSourceInterface,
   params: ExperimentAggregateUnitsQueryParams,
 ): string {
+  if (params.unitsSettings.switchbackSettings) {
+    return getSwitchbackClusterHealthQuery(dialect, datasource, params);
+  }
+
   const { useUnitsTable, unitsSettings } = params;
 
   const exposureQuery = unitsSettings.exposureQuery;
@@ -49,6 +54,22 @@ export function getExperimentClusterHealthQuery(
     : "__experimentUnits";
 
   const unusedSummaryColumn = "''";
+
+  const realClusterVariation = "min_variation";
+  const realClusterWhere = `cluster_id <> '${MULTIPLE_CLUSTER_SENTINEL}'
+          AND min_variation = max_variation
+          AND max_variation <> '${MULTIPLE_VARIATION_SENTINEL}'`;
+
+  const assignmentSelect = `SELECT
+      '${CLUSTER_HEALTH_KIND_ASSIGNMENT}' AS kind
+      , ${unusedSummaryColumn} AS cluster_id
+      , ${unusedSummaryColumn} AS variation
+      , ${dialect.castToFloat("COUNT(*)")} AS metric_a
+      , ${dialect.castToFloat(
+        `SUM(CASE WHEN min_variation <> max_variation OR max_variation = '${MULTIPLE_VARIATION_SENTINEL}' THEN 1 ELSE 0 END)`,
+      )} AS metric_b
+    FROM __clusterAgg
+    WHERE cluster_id <> '${MULTIPLE_CLUSTER_SENTINEL}'`;
 
   return format(
     `-- Cluster Health Query for Health Tab
@@ -77,17 +98,15 @@ export function getExperimentClusterHealthQuery(
           ${clusterIdColumn}
       ),
       __realClusters AS (
-        -- Drop sub-units that map to multiple clusters, and clusters with mixed
-        -- assignment (randomization is per cluster).
+        -- Drop the multi-cluster sentinel and a cluster that never had one real
+        -- variation. A switchback cluster that changes arm across periods stays.
         SELECT
           cluster_id
-          , min_variation AS variation
+          , ${realClusterVariation} AS variation
           , units
           , ${dialect.castToFloat("units")} / SUM(units) OVER () AS pct
         FROM __clusterAgg
-        WHERE cluster_id <> '${MULTIPLE_CLUSTER_SENTINEL}'
-          AND min_variation = max_variation
-          AND max_variation <> '${MULTIPLE_VARIATION_SENTINEL}'
+        WHERE ${realClusterWhere}
       ),
       __topClusters AS (
         ${dialect.selectStarLimit(
@@ -104,16 +123,7 @@ export function getExperimentClusterHealthQuery(
       , ${dialect.castToFloat("pct")} AS metric_b
     FROM __topClusters
     UNION ALL
-    SELECT
-      '${CLUSTER_HEALTH_KIND_ASSIGNMENT}' AS kind
-      , ${unusedSummaryColumn} AS cluster_id
-      , ${unusedSummaryColumn} AS variation
-      , ${dialect.castToFloat("COUNT(*)")} AS metric_a
-      , ${dialect.castToFloat(
-        `SUM(CASE WHEN min_variation <> max_variation OR max_variation = '${MULTIPLE_VARIATION_SENTINEL}' THEN 1 ELSE 0 END)`,
-      )} AS metric_b
-    FROM __clusterAgg
-    WHERE cluster_id <> '${MULTIPLE_CLUSTER_SENTINEL}'
+    ${assignmentSelect}
     UNION ALL
     SELECT
       '${CLUSTER_HEALTH_KIND_MAPPING}' AS kind

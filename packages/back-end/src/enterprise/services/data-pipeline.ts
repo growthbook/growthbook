@@ -94,6 +94,8 @@ export async function assertIncrementalRefreshPrerequisites({
     activationMetric: experiment.activationMetric,
     metrics: selectedMetrics,
     experimentType: experiment.type,
+    isSwitchback:
+      !!experiment.isSwitchback || !!snapshotSettings.switchbackSettings,
   });
 
   if (unsupportedReason) {

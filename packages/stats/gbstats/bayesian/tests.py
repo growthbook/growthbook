@@ -89,36 +89,28 @@ class BayesianABTest(BaseABTest):
             raise ValueError("Cannot scale relative results.")
         if self.phase_length_days == 0 or self.traffic_percentage == 0:
             return self._default_output(ZERO_SCALED_VARIATION_MESSAGE)
-        if self.scaled_impact_eligible:
-            if self.scaled_impact_count and result.ci:
-                daily_traffic = self.scaled_impact_count / (
-                    self.traffic_percentage * self.phase_length_days
-                )
-                lower = (
-                    result.ci[0] * daily_traffic if result.ci[0] is not None else None
-                )
-                upper = (
-                    result.ci[1] * daily_traffic if result.ci[1] is not None else None
-                )
-                return BayesianTestResult(
-                    chanceToWin=result.chanceToWin,
-                    expected=result.expected * daily_traffic,
-                    ci=(lower, upper),
-                    uplift=Uplift(
-                        dist=result.uplift.dist,
-                        mean=result.uplift.mean * daily_traffic,
-                        stddev=result.uplift.stddev * daily_traffic,
-                    ),
-                    risk=result.risk,
-                    riskType=result.riskType,
-                    errorMessage=None,
-                    effectMoments=self.effect_moments_response(daily_traffic),
-                )
-            else:
-                return self._default_output(NO_UNITS_IN_VARIATION_MESSAGE)
-        else:
-            error_str = "For scaled impact the statistic must be of type ProportionStatistic, SampleMeanStatistic, RegressionAdjustedStatistic, or a sub-unit cluster ratio"
+        if not self.scaled_impact_eligible:
+            error_str = "For scaled impact the statistic must be of type ProportionStatistic, SampleMeanStatistic, RegressionAdjustedStatistic, a sub-unit cluster ratio, or a switchback mean"
             return self._default_output(error_str)
+        daily_traffic = self.scaled_impact_adjustment
+        if daily_traffic is None or not result.ci:
+            return self._default_output(NO_UNITS_IN_VARIATION_MESSAGE)
+        lower = result.ci[0] * daily_traffic if result.ci[0] is not None else None
+        upper = result.ci[1] * daily_traffic if result.ci[1] is not None else None
+        return BayesianTestResult(
+            chanceToWin=result.chanceToWin,
+            expected=result.expected * daily_traffic,
+            ci=(lower, upper),
+            uplift=Uplift(
+                dist=result.uplift.dist,
+                mean=result.uplift.mean * daily_traffic,
+                stddev=result.uplift.stddev * daily_traffic,
+            ),
+            risk=result.risk,
+            riskType=result.riskType,
+            errorMessage=None,
+            effectMoments=self.effect_moments_response(daily_traffic),
+        )
 
 
 class EffectBayesianABTest(BayesianABTest):

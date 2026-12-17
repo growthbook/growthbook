@@ -22,7 +22,7 @@ import { getBanditDates } from "back-end/src/integrations/sql/clauses/bandit-var
 import { getBanditStatisticsFactMetricCTE } from "back-end/src/integrations/sql/ctes/bandit-statistics-fact-metric-cte";
 import { getClusterRollupCTE } from "back-end/src/integrations/sql/ctes/cluster-rollup-cte";
 import {
-  getConsistentClusterCondition,
+  getConsistentClusterJoin,
   getSingleClusterPerUnitCondition,
 } from "back-end/src/integrations/sql/clauses/cluster-assignment-filter";
 import { resolveClusterMetricGrain } from "back-end/src/integrations/sql/fact-metrics/cluster-metric-grain";
@@ -32,6 +32,7 @@ import { getUnitDimensionChain } from "back-end/src/integrations/sql/fact-metric
 import { getExperimentEndDate } from "back-end/src/integrations/sql/dates/experiment-end-date";
 import { getExperimentFactMetricStatisticsCTE } from "back-end/src/integrations/sql/ctes/experiment-fact-metric-statistics-cte";
 import { getExperimentUnitsQuery } from "back-end/src/integrations/sql/queries/experiment-units-query";
+import { getSwitchbackFactMetricsQuery } from "back-end/src/integrations/sql/queries/switchback-fact-metrics-query";
 import { getFactMetricCTE } from "back-end/src/integrations/sql/ctes/fact-metric-cte";
 import {
   FunnelMetricForResolution,
@@ -72,6 +73,10 @@ export function getExperimentFactMetricsQuery(
   datasource: DataSourceInterface,
   params: ExperimentFactMetricsQueryParams,
 ): string {
+  if (params.settings.switchbackSettings) {
+    return getSwitchbackFactMetricsQuery(dialect, datasource, params);
+  }
+
   const { settings, segment } = params;
   const metricsWithIndices = cloneDeep(params.metrics).map((m, i) => ({
     metric: m,
@@ -153,6 +158,7 @@ export function getExperimentFactMetricsQuery(
     !!settings.banditSettings?.periodWeighting &&
     (settings.banditSettings?.targetingAttributeColumns?.length ?? 0) > 0;
   const useBanditPeriods = !!banditDates?.length || cbPeriodWeighting;
+
   const hasFunnelMetrics = metricsWithIndices.some((m) =>
     isFactFunnelMetric(m.metric),
   );
@@ -334,16 +340,19 @@ export function getExperimentFactMetricsQuery(
   const clusterConsistencyKey = clusterSubUnit
     ? (clusterIdColumn ?? baseIdType)
     : null;
-  if (clusterConsistencyKey) {
-    distinctUsersWhere.push(
-      getConsistentClusterCondition({
+  const clusterConsistencyJoin = clusterConsistencyKey
+    ? getConsistentClusterJoin({
         sourceTable: factMetricsUnitsSource,
         clusterIdColumn: clusterConsistencyKey,
-      }),
-    );
+        tableAlias: "u",
+        partitionColumns: [],
+      })
+    : "";
+  if (clusterConsistencyKey) {
     distinctUsersWhere.push(
       getSingleClusterPerUnitCondition({
         clusterIdColumn: clusterConsistencyKey,
+        tableAlias: "u",
       }),
     );
   }
@@ -660,7 +669,8 @@ export function getExperimentFactMetricsQuery(
         params.unitsSource === "exposureTable"
           ? `${params.unitsTableFullName}`
           : "__experimentUnits"
-      }
+      }${clusterConsistencyKey ? " u" : ""}
+      ${clusterConsistencyJoin}
       ${
         distinctUsersWhere.length
           ? `WHERE ${distinctUsersWhere.join(" AND ")}`
@@ -1125,9 +1135,7 @@ export function getExperimentFactMetricsQuery(
         : ""
     }
     ${
-      // Cluster experiment: roll the per-sub-unit aggregate up to one row per
-      // cluster, applying per-sub-unit capping and summing to the cluster.
-      clusterIdColumn
+      useClusterRollup && clusterIdColumn
         ? `, ${clusterRollupTable} AS (
           ${getClusterRollupCTE({
             dimensionCols,

@@ -156,6 +156,7 @@ export default function ResultMoreMenu({
         datasource ?? undefined,
         experiment.id,
         experiment.type,
+        experiment.isSwitchback,
       )
     : false;
 

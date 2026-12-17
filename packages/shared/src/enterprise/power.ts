@@ -26,7 +26,7 @@ export interface MidExperimentPowerParams {
 export interface MidExperimentSingleVariationParams {
   // For a single variation, we need to know the power for each metric.
   metrics: {
-    [metricId: string]: MetricPowerResponseFromStatsEngine | undefined;
+    [metricId: string]: MetricPowerResponseFromStatsEngine | undefined | null;
   };
 }
 
@@ -500,16 +500,17 @@ export function calculateMidExperimentPower(
       thisVariation.metrics,
     )) {
       metricVariationCounter += 1;
-      if (variationMetricData === undefined) {
+      const metricVariationData = variationMetricData ?? null;
+      if (metricVariationData === null) {
         metricVariationFailure += 1;
-      } else if (variationMetricData.status === "unsuccessful") {
+      } else if (metricVariationData.status === "unsuccessful") {
         metricVariationFailure += 1;
         metricVariationPowerArray.push({
           metricId: metricId,
           variation: variation,
           power: undefined,
-          effectSize: variationMetricData.targetMDE,
-          errorMessage: variationMetricData.errorMessage,
+          effectSize: metricVariationData.targetMDE,
+          errorMessage: metricVariationData.errorMessage,
         });
       } else {
         const powerParams: MidExperimentPowerParamsSingle = {
@@ -521,7 +522,7 @@ export function calculateMidExperimentPower(
           newDailyUsers: thisNewDailyUsers,
           numGoalMetrics,
           numVariations,
-          variation: variationMetricData,
+          variation: metricVariationData,
         };
         const resultsSingleMetric = calculateMidExperimentPowerSingle(
           powerParams,

@@ -253,6 +253,21 @@ describe("getClusterReliabilityHealthData", () => {
     });
   });
 
+  it("uses the larger arm as the switchback cluster count for the size check", () => {
+    const result = getClusterReliabilityHealthData({
+      clusterTraffic: traffic([3, 3]),
+      clusterUnits: units([0.5, 0.5]),
+      minClustersPerVariation: 20,
+      maxClusterShare: 0.2,
+      switchback: true,
+    });
+    // Three clusters, each on both arms. A 50% share is unavoidable, and each
+    // arm still has only three clusters.
+    expect(result.sizeChecked).toBe(false);
+    expect(result.oversizedCluster).toBeNull();
+    expect(result.tooFewClusters).toEqual({ variationIndex: 0, count: 3 });
+  });
+
   it("has no verdict before any clusters are exposed", () => {
     expect(check([0, 0], []).status).toBe("not-enough-traffic");
   });

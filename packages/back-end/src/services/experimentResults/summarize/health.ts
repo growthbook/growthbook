@@ -82,6 +82,7 @@ export function summarizeHealth({
   if (
     relativeAnalysis &&
     settings.banditSettings === undefined &&
+    !settings.switchbackSettings &&
     rows &&
     rows.length
   ) {

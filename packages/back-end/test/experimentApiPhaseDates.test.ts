@@ -68,3 +68,40 @@ describe("toExperimentApiInterface phase dates", () => {
     expect(api.phases[0].dateEnded).toBe("");
   });
 });
+
+describe("toExperimentApiInterface switchback schedule", () => {
+  it("surfaces the saved switchback schedule so clients can reproduce it", async () => {
+    const experiment = {
+      ...experimentWithPhaseDate(new Date("2024-03-01T00:00:00.000Z")),
+      isSwitchback: true,
+      switchbackScheduleValue: 2,
+      switchbackScheduleUnit: "hours",
+      switchbackBurnInValue: 10,
+      switchbackBurnInUnit: "hours",
+      switchbackBurnOutValue: 1,
+      switchbackBurnOutUnit: "days",
+    } as unknown as ExperimentInterface;
+
+    const api = await toExperimentApiInterface(context, experiment);
+
+    expect(api.settings.isSwitchback).toBe(true);
+    expect(api.settings.switchbackScheduleValue).toBe(2);
+    expect(api.settings.switchbackScheduleUnit).toBe("hours");
+    expect(api.settings.switchbackBurnInValue).toBe(10);
+    expect(api.settings.switchbackBurnInUnit).toBe("hours");
+    expect(api.settings.switchbackBurnOutValue).toBe(1);
+    expect(api.settings.switchbackBurnOutUnit).toBe("days");
+  });
+
+  it("omits switchback schedule fields for a non-switchback experiment", async () => {
+    const api = await toExperimentApiInterface(
+      context,
+      experimentWithPhaseDate(new Date("2024-03-01T00:00:00.000Z")),
+    );
+
+    expect(api.settings.switchbackScheduleValue).toBeUndefined();
+    expect(api.settings.switchbackScheduleUnit).toBeUndefined();
+    expect(api.settings.switchbackBurnInValue).toBeUndefined();
+    expect(api.settings.switchbackBurnOutValue).toBeUndefined();
+  });
+});

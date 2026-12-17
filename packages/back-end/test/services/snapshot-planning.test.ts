@@ -7,6 +7,7 @@ import {
   getPlannedCopiedMetricSettings,
   getResultsOutdatedReasons,
 } from "shared/experiments";
+import { SWITCHBACK_COMBINATION_NOT_SUPPORTED_MESSAGE } from "shared/validators";
 import { getScopedSettings } from "shared/settings";
 import { ExperimentInterface } from "shared/types/experiment";
 import { DataSourceInterface } from "shared/types/datasource";
@@ -42,6 +43,7 @@ import {
   getAdditionalExperimentAnalysisSettings,
   getDefaultExperimentAnalysisSettings,
   getSettingsForSnapshotMetrics,
+  getSnapshotMetricEligibility,
   getSnapshotSettings,
   planExperimentResultsUpdate,
   planResultsUpdate,
@@ -53,11 +55,16 @@ import {
 import { planMetricFanOut } from "back-end/src/services/experimentQueries/planMetricFanOut";
 import { getQueryableMetricsFromSnapshotSettings } from "back-end/src/services/experimentQueries/experimentQueries";
 import {
+  assertLegacyReportExperimentNotSwitchback,
   createReportSnapshot,
   getReportSnapshotSettings,
   getSnapshotSettingsFromReportArgs,
 } from "back-end/src/services/reports";
-import { updateExperiment } from "back-end/src/models/ExperimentModel";
+import {
+  getExperimentById,
+  getExperimentsByTrackingKeys,
+  updateExperiment,
+} from "back-end/src/models/ExperimentModel";
 import { getMetricMap } from "back-end/src/models/MetricModel";
 import {
   createExperimentSnapshotModel,
@@ -80,6 +87,9 @@ import { factTableFactory } from "../factories/FactTable.factory";
 
 jest.mock("back-end/src/models/ExperimentModel", () => ({
   updateExperiment: jest.fn(),
+  getExperimentByTrackingKey: jest.fn(),
+  getExperimentById: jest.fn(),
+  getExperimentsByTrackingKeys: jest.fn(),
 }));
 
 jest.mock("back-end/src/models/ExperimentSnapshotModel", () => ({
@@ -1061,6 +1071,447 @@ describe("snapshot planning", () => {
     expect(snapshotSettings.clusterLevelMetricIds).toBeUndefined();
   });
 
+  it("forces regression adjustment off for a switchback experiment snapshot", () => {
+    const { datasource, factTableMap, metricMap, settingsForSnapshotMetrics } =
+      makeJoinabilityFixture();
+    const experiment = makeExperiment({
+      exposureQueryId: "exposure_user",
+      goalMetrics: ["m_joinable"],
+      metricOverrides: [],
+      isSwitchback: true,
+      switchbackScheduleValue: 24,
+      switchbackScheduleUnit: "hours",
+      switchbackBurnInValue: 1,
+      switchbackBurnInUnit: "hours",
+      switchbackBurnOutValue: 1,
+      switchbackBurnOutUnit: "hours",
+    });
+
+    const snapshotSettings = getSnapshotSettings({
+      experiment,
+      phaseIndex: 0,
+      dimension: null,
+      // CUPED requested at the org/experiment level, but a switchback never
+      // uses it, so the snapshot must not enable it for the SQL/cache plan.
+      regressionAdjustmentEnabled: true,
+      orgPriorSettings: undefined,
+      settingsForSnapshotMetrics,
+      metricMap,
+      factTableMap,
+      metricGroups: [],
+      datasource,
+    });
+
+    expect(snapshotSettings.switchbackSettings).toBeDefined();
+    expect(snapshotSettings.regressionAdjustmentEnabled).toBe(false);
+  });
+
+  it("scrubs a switchback-ineligible metric from a user switchback snapshot", () => {
+    const { datasource, factTableMap, metricMap, settingsForSnapshotMetrics } =
+      makeJoinabilityFixture();
+    // A quantile fact metric joins fine (so isJoinableMetric keeps it) but the
+    // switchback estimator can't analyze it. Without the switchback eligibility
+    // check it would be sent to the stats engine as a switchback statistic and
+    // surface a per-metric error instead of being dropped.
+    const quantileMetric = factMetricFactory.build({
+      id: "m_quantile",
+      numerator: { factTableId: "ft_joinable", column: "value" },
+      metricType: "quantile",
+      quantileSettings: { quantile: 0.9, type: "unit", ignoreZeros: false },
+    });
+    metricMap.set(quantileMetric.id, quantileMetric);
+
+    const experiment = makeExperiment({
+      exposureQueryId: "exposure_user",
+      goalMetrics: ["m_joinable", "m_quantile"],
+      metricOverrides: [],
+      isSwitchback: true,
+      switchbackScheduleValue: 24,
+      switchbackScheduleUnit: "hours",
+      switchbackBurnInValue: 1,
+      switchbackBurnInUnit: "hours",
+      switchbackBurnOutValue: 1,
+      switchbackBurnOutUnit: "hours",
+    });
+
+    const snapshotSettings = getSnapshotSettings({
+      experiment,
+      phaseIndex: 0,
+      dimension: null,
+      regressionAdjustmentEnabled: false,
+      orgPriorSettings: undefined,
+      settingsForSnapshotMetrics,
+      metricMap,
+      factTableMap,
+      metricGroups: [],
+      datasource,
+    });
+
+    expect(snapshotSettings.switchbackSettings).toBeDefined();
+    expect(snapshotSettings.goalMetrics).toEqual(["m_joinable"]);
+    expect(snapshotSettings.metricSettings.map((m) => m.id)).not.toContain(
+      "m_quantile",
+    );
+  });
+
+  it("scrubs a retention metric from a switchback snapshot", () => {
+    const { datasource, factTableMap, metricMap, settingsForSnapshotMetrics } =
+      makeJoinabilityFixture();
+    const retentionMetric = factMetricFactory.build({
+      id: "m_retention",
+      numerator: { factTableId: "ft_joinable", column: "value" },
+      metricType: "retention",
+    });
+    metricMap.set(retentionMetric.id, retentionMetric);
+
+    const experiment = makeExperiment({
+      exposureQueryId: "exposure_user",
+      goalMetrics: ["m_joinable", "m_retention"],
+      metricOverrides: [],
+      isSwitchback: true,
+      switchbackScheduleValue: 24,
+      switchbackScheduleUnit: "hours",
+      switchbackBurnInValue: 1,
+      switchbackBurnInUnit: "hours",
+      switchbackBurnOutValue: 1,
+      switchbackBurnOutUnit: "hours",
+    });
+
+    const snapshotSettings = getSnapshotSettings({
+      experiment,
+      phaseIndex: 0,
+      dimension: null,
+      regressionAdjustmentEnabled: false,
+      orgPriorSettings: undefined,
+      settingsForSnapshotMetrics,
+      metricMap,
+      factTableMap,
+      metricGroups: [],
+      datasource,
+    });
+
+    expect(snapshotSettings.goalMetrics).toEqual(["m_joinable"]);
+    expect(snapshotSettings.metricSettings.map((m) => m.id)).not.toContain(
+      "m_retention",
+    );
+  });
+
+  it("rejects a retention metric on a cluster switchback", () => {
+    const factTable = factTableFactory.build({
+      id: "ft_user",
+      userIdTypes: ["user_id", "region_id"],
+    });
+    const metric = factMetricFactory.build({
+      id: "m_retention",
+      metricType: "retention",
+      numerator: { factTableId: "ft_user", column: "value" },
+    });
+
+    const result = getSnapshotMetricEligibility({
+      metricId: metric.id,
+      metricMap: new Map([[metric.id, metric]]),
+      factTableMap: new Map([[factTable.id, factTable]]),
+      clusterSubUnitIdentifier: "user_id",
+      exposureQueryIdentifierType: "region_id",
+      isSwitchback: true,
+    });
+
+    expect(result.allowed).toBe(false);
+    expect(result.reason).toMatch(/Retention metrics are not supported/);
+  });
+
+  it("keeps the same metric for a non-switchback snapshot", () => {
+    const { datasource, factTableMap, metricMap, settingsForSnapshotMetrics } =
+      makeJoinabilityFixture();
+    const quantileMetric = factMetricFactory.build({
+      id: "m_quantile",
+      numerator: { factTableId: "ft_joinable", column: "value" },
+      metricType: "quantile",
+      quantileSettings: { quantile: 0.9, type: "unit", ignoreZeros: false },
+    });
+    metricMap.set(quantileMetric.id, quantileMetric);
+
+    const experiment = makeExperiment({
+      exposureQueryId: "exposure_user",
+      goalMetrics: ["m_joinable", "m_quantile"],
+      metricOverrides: [],
+    });
+
+    const snapshotSettings = getSnapshotSettings({
+      experiment,
+      phaseIndex: 0,
+      dimension: null,
+      regressionAdjustmentEnabled: false,
+      orgPriorSettings: undefined,
+      settingsForSnapshotMetrics,
+      metricMap,
+      factTableMap,
+      metricGroups: [],
+      datasource,
+    });
+
+    // The eligibility gate is switchback-specific: a non-switchback analysis
+    // still supports quantile metrics, so it must not be scrubbed.
+    expect(snapshotSettings.switchbackSettings).toBeUndefined();
+    expect(snapshotSettings.goalMetrics).toEqual(["m_joinable", "m_quantile"]);
+  });
+
+  // Defense in depth: even if a bad switchback state is persisted (legacy data,
+  // or a write path that forgets the check), the snapshot must fail loudly
+  // rather than silently produce wrong results.
+  it("refuses to plan a switchback snapshot with more than 2 variations", () => {
+    const { datasource, factTableMap, metricMap, settingsForSnapshotMetrics } =
+      makeJoinabilityFixture();
+    const experiment = makeExperiment({
+      exposureQueryId: "exposure_user",
+      goalMetrics: ["m_joinable"],
+      metricOverrides: [],
+      isSwitchback: true,
+      variations: [{ name: "Control" }, { name: "A" }, { name: "B" }],
+      switchbackScheduleValue: 24,
+      switchbackScheduleUnit: "hours",
+      switchbackBurnInValue: 1,
+      switchbackBurnInUnit: "hours",
+      switchbackBurnOutValue: 1,
+      switchbackBurnOutUnit: "hours",
+    });
+
+    expect(() =>
+      getSnapshotSettings({
+        experiment,
+        phaseIndex: 0,
+        dimension: null,
+        regressionAdjustmentEnabled: false,
+        orgPriorSettings: undefined,
+        settingsForSnapshotMetrics,
+        metricMap,
+        factTableMap,
+        metricGroups: [],
+        datasource,
+      }),
+    ).toThrow(/exactly 2 variations/);
+  });
+
+  it("refuses to plan a switchback snapshot on a bandit experiment", () => {
+    const { datasource, factTableMap, metricMap, settingsForSnapshotMetrics } =
+      makeJoinabilityFixture();
+    const experiment = makeExperiment({
+      exposureQueryId: "exposure_user",
+      goalMetrics: ["m_joinable"],
+      metricOverrides: [],
+      isSwitchback: true,
+      type: "multi-armed-bandit",
+      switchbackScheduleValue: 24,
+      switchbackScheduleUnit: "hours",
+      switchbackBurnInValue: 1,
+      switchbackBurnInUnit: "hours",
+      switchbackBurnOutValue: 1,
+      switchbackBurnOutUnit: "hours",
+    });
+
+    expect(() =>
+      getSnapshotSettings({
+        experiment,
+        phaseIndex: 0,
+        dimension: null,
+        regressionAdjustmentEnabled: false,
+        orgPriorSettings: undefined,
+        settingsForSnapshotMetrics,
+        metricMap,
+        factTableMap,
+        metricGroups: [],
+        datasource,
+      }),
+    ).toThrow(SWITCHBACK_COMBINATION_NOT_SUPPORTED_MESSAGE);
+  });
+
+  describe("switchback reports", () => {
+    const switchbackScheduleOverrides = {
+      isSwitchback: true,
+      switchbackScheduleValue: 24,
+      switchbackScheduleUnit: "hours" as const,
+      switchbackBurnInValue: 1,
+      switchbackBurnInUnit: "hours" as const,
+      switchbackBurnOutValue: 1,
+      switchbackBurnOutUnit: "hours" as const,
+    };
+
+    it("refuses to build legacy report settings for a switchback experiment", () => {
+      // Reports are disabled for switchbacks, including the legacy type.
+      const metric = factMetricFactory.build({ id: "m_goal" });
+      const metricMap = new Map<string, ExperimentMetricInterface>([
+        [metric.id, metric],
+      ]);
+      const args: LegacyExperimentReportArgs = {
+        trackingKey: "experiment",
+        datasource: "ds_123",
+        exposureQueryId: "exposure",
+        startDate: new Date(),
+        variations: [
+          { id: "0", index: 0, name: "Control", weight: 0.5 },
+          { id: "1", index: 1, name: "Treatment", weight: 0.5 },
+        ],
+        goalMetrics: ["m_goal"],
+        secondaryMetrics: [],
+        guardrailMetrics: [],
+        decisionFrameworkSettings: {},
+      };
+
+      expect(() =>
+        getSnapshotSettingsFromReportArgs(
+          args,
+          metricMap,
+          undefined,
+          makeExperiment(switchbackScheduleOverrides),
+        ),
+      ).toThrow(/Reports aren't supported for switchback experiments/);
+    });
+
+    it("still builds legacy report settings for a non-switchback experiment", () => {
+      const metric = factMetricFactory.build({ id: "m_goal" });
+      const metricMap = new Map<string, ExperimentMetricInterface>([
+        [metric.id, metric],
+      ]);
+      const args: LegacyExperimentReportArgs = {
+        trackingKey: "experiment",
+        datasource: "ds_123",
+        exposureQueryId: "exposure",
+        startDate: new Date(),
+        variations: [
+          { id: "0", index: 0, name: "Control", weight: 0.5 },
+          { id: "1", index: 1, name: "Treatment", weight: 0.5 },
+        ],
+        goalMetrics: ["m_goal"],
+        secondaryMetrics: [],
+        guardrailMetrics: [],
+        decisionFrameworkSettings: {},
+      };
+
+      const { snapshotSettings } = getSnapshotSettingsFromReportArgs(
+        args,
+        metricMap,
+        undefined,
+        makeExperiment(),
+      );
+
+      expect(snapshotSettings.switchbackSettings).toBeUndefined();
+    });
+
+    // The production callers (report refresh, notebook export) can't pass the
+    // experiment into getSnapshotSettingsFromReportArgs — legacy args don't
+    // record isSwitchback and feeding the live experiment would change metric
+    // expansion — so they resolve it here. Tracking keys are not unique, so
+    // only the report's experiment, or the same data source and assignment
+    // query, can make a legacy report fail.
+    const legacyReport = (experimentId?: string) => ({
+      experimentId,
+      args: {
+        trackingKey: "my-key",
+        datasource: "ds_123",
+        exposureQueryId: "exposure",
+      },
+    });
+    const switchbackForReport = (
+      overrides: { datasource?: string; exposureQueryId?: string } = {},
+    ) =>
+      makeExperiment({
+        ...switchbackScheduleOverrides,
+        datasource: "ds_123",
+        exposureQueryId: "exposure",
+        ...overrides,
+      });
+
+    it("refuses a legacy report whose experiment resolves to a switchback", async () => {
+      jest
+        .mocked(getExperimentsByTrackingKeys)
+        .mockResolvedValue([switchbackForReport()]);
+
+      await expect(
+        assertLegacyReportExperimentNotSwitchback(
+          makeContext(),
+          legacyReport(),
+        ),
+      ).rejects.toThrow(/Reports aren't supported for switchback experiments/);
+    });
+
+    it("allows a legacy report whose experiment is not a switchback", async () => {
+      jest.mocked(getExperimentsByTrackingKeys).mockResolvedValue([
+        makeExperiment({
+          datasource: "ds_123",
+          exposureQueryId: "exposure",
+        }),
+      ]);
+
+      await expect(
+        assertLegacyReportExperimentNotSwitchback(
+          makeContext(),
+          legacyReport(),
+        ),
+      ).resolves.toBeUndefined();
+    });
+
+    it("allows a legacy report with no matching experiment", async () => {
+      jest.mocked(getExperimentsByTrackingKeys).mockResolvedValue([]);
+
+      await expect(
+        assertLegacyReportExperimentNotSwitchback(
+          makeContext(),
+          legacyReport(),
+        ),
+      ).resolves.toBeUndefined();
+    });
+
+    it("allows a legacy report when a switchback shares only the tracking key", async () => {
+      jest
+        .mocked(getExperimentsByTrackingKeys)
+        .mockResolvedValue([
+          switchbackForReport({ datasource: "ds_other" }),
+          switchbackForReport({ exposureQueryId: "other_query" }),
+        ]);
+
+      await expect(
+        assertLegacyReportExperimentNotSwitchback(
+          makeContext(),
+          legacyReport(),
+        ),
+      ).resolves.toBeUndefined();
+    });
+
+    it("refuses a legacy report linked to a switchback experiment", async () => {
+      jest
+        .mocked(getExperimentById)
+        .mockResolvedValue(switchbackForReport({ datasource: "ds_other" }));
+
+      await expect(
+        assertLegacyReportExperimentNotSwitchback(
+          makeContext(),
+          legacyReport("exp_123"),
+        ),
+      ).rejects.toThrow(/Reports aren't supported for switchback experiments/);
+      expect(getExperimentsByTrackingKeys).not.toHaveBeenCalled();
+    });
+
+    it("allows a legacy report linked to a non-switchback with the same key", async () => {
+      jest.mocked(getExperimentById).mockResolvedValue(
+        makeExperiment({
+          id: "exp_123",
+          datasource: "ds_other",
+          exposureQueryId: "other_query",
+        }),
+      );
+      jest
+        .mocked(getExperimentsByTrackingKeys)
+        .mockResolvedValue([switchbackForReport()]);
+
+      await expect(
+        assertLegacyReportExperimentNotSwitchback(
+          makeContext(),
+          legacyReport("exp_123"),
+        ),
+      ).resolves.toBeUndefined();
+    });
+  });
+
   it("rejects a snapshot for an experiment with no metrics without persisting a record", async () => {
     await expect(
       startExperimentResultsUpdate({
@@ -1096,6 +1547,48 @@ describe("snapshot planning", () => {
     ).rejects.toThrow(BadRequestError);
 
     expect(getMetricMapMock).toHaveBeenCalled();
+    expect(createExperimentSnapshotModelMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses to refresh a report for a switchback experiment", async () => {
+    jest.mocked(getExperimentById).mockResolvedValueOnce(
+      makeExperiment({
+        isSwitchback: true,
+      }),
+    );
+
+    await expect(
+      createReportSnapshot({
+        report: {
+          id: "rep_123",
+          experimentId: "exp_123",
+          experimentAnalysisSettings: {
+            datasource: "ds_123",
+            exposureQueryId: "exposure_legacy",
+            trackingKey: "exp_123",
+            goalMetrics: [],
+            secondaryMetrics: [],
+            guardrailMetrics: [],
+            metricOverrides: [],
+          },
+          experimentMetadata: {
+            phases: [{ variationWeights: [0.5, 0.5] }],
+            variations: [
+              { key: "0", name: "Control" },
+              { key: "1", name: "Treatment" },
+            ],
+          },
+        } as unknown as ExperimentSnapshotReportInterface,
+        previousSnapshot: {
+          phase: 0,
+          settings: { datasourceId: "ds_123" },
+        } as unknown as ExperimentSnapshotInterface,
+        context: makeContext(),
+        metricMap: new Map<string, ExperimentMetricInterface>(),
+        factTableMap: new Map() as FactTableMap,
+      }),
+    ).rejects.toThrow("Reports aren't supported for switchback experiments.");
+
     expect(createExperimentSnapshotModelMock).not.toHaveBeenCalled();
   });
 

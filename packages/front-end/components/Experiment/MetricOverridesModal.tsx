@@ -72,6 +72,7 @@ export default function MetricOverridesModal({
     getDatasourceById(datasource) ?? undefined,
     experiment.id,
     experiment.type,
+    experiment.isSwitchback,
   );
   const hasFeature = hasCommercialFeature("override-metrics");
   const canOverride = hasFeature && !incremental;

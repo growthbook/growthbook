@@ -184,6 +184,7 @@ const EXPERIMENT_SECTION_KEYS: Record<
   exposureQueryId: "analysis",
   exposureQueryIdentifierType: "analysis",
   isClusterExperiment: "analysis",
+  isSwitchback: "analysis",
   clusterSubUnitIdentifier: "analysis",
   datasource: "analysis",
   trackingKey: "analysis",
@@ -203,6 +204,12 @@ const EXPERIMENT_SECTION_KEYS: Record<
   lookbackOverride: "analysis",
   banditConversionWindowUnit: "analysis",
   banditConversionWindowValue: "analysis",
+  switchbackScheduleUnit: "analysis",
+  switchbackScheduleValue: "analysis",
+  switchbackBurnInUnit: "analysis",
+  switchbackBurnInValue: "analysis",
+  switchbackBurnOutUnit: "analysis",
+  switchbackBurnOutValue: "analysis",
 
   // — Metadata —
   name: "metadata",

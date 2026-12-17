@@ -10,6 +10,7 @@ import {
   getUserIdTypes,
   getClusterExperimentMetricEligibility,
   getClusterSubUnit,
+  getSwitchbackMetricEligibility,
 } from "shared/experiments";
 import {
   FactMetricType,
@@ -49,6 +50,7 @@ export interface Props {
   experimentId?: string;
   requireDatasource?: boolean;
   experimentType: ExperimentType | undefined;
+  isSwitchback?: boolean | null;
   isClusterExperiment?: boolean;
   clusterSubUnitIdentifier?: string;
   // Each selector beside its label, as on the experiment's setup page.
@@ -82,6 +84,7 @@ export function useMetricDisabledInfo(
     exposureQueryId?: string;
     exposureQueryIdentifierType?: string;
   },
+  isSwitchback?: boolean | null,
 ) {
   const {
     getExperimentMetricById,
@@ -100,6 +103,7 @@ export function useMetricDisabledInfo(
     datasourceObj ?? undefined,
     experimentId,
     experimentType,
+    isSwitchback,
   );
   // Same rule as the back-end and MetricsSelector: cluster checks need a
   // subunit and the selected assignment query.
@@ -137,6 +141,28 @@ export function useMetricDisabledInfo(
             disabled: true,
             reason: "Funnel metrics are not supported in Bandit experiments",
           };
+        }
+      }
+
+      if (isSwitchback) {
+        const ids = isGroup
+          ? expandMetricGroups(
+              metricGroups.find((mg) => mg.id === metricId)?.metrics ?? [],
+              metricGroups,
+            )
+          : [metricId];
+        for (const id of ids) {
+          const metric = getExperimentMetricById(id);
+          if (!metric) continue;
+          const eligibility = getSwitchbackMetricEligibility(metric);
+          if (!eligibility.allowed) {
+            return {
+              disabled: true,
+              reason: isGroup
+                ? `"${metric.name}" can't be used in switchback experiments. ${eligibility.reason}`
+                : eligibility.reason,
+            };
+          }
         }
       }
 
@@ -242,6 +268,7 @@ export function useMetricDisabledInfo(
       datasourceObj,
       incrementalRefresh,
       experimentType,
+      isSwitchback,
       clusterSubUnit,
       clusterIdentifier,
       getFactTableById,
@@ -278,6 +305,7 @@ export default function ExperimentMetricsSelector({
   experimentId,
   requireDatasource = false,
   experimentType,
+  isSwitchback,
   isClusterExperiment = false,
   clusterSubUnitIdentifier,
   asRows = false,
@@ -295,6 +323,7 @@ export default function ExperimentMetricsSelector({
       exposureQueryId,
       exposureQueryIdentifierType,
     },
+    isSwitchback,
   );
 
   const [secondaryCollapsed, setSecondaryCollapsed] = useState<boolean>(

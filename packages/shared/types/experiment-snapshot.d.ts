@@ -203,6 +203,14 @@ export interface SnapshotBanditSettings {
   periodWeighting?: boolean;
 }
 
+export interface SnapshotSwitchbackSettings {
+  periodHours: number;
+  burnInHours: number;
+  burnOutHours: number;
+  randomizationUnit: "cluster" | "user";
+  periodAnchorDate?: Date;
+}
+
 export interface ExperimentSnapshotSettings {
   // Contains the dimensions to compute results for. For an "overall result"
   // this should just contain the post-stratification dimensions from the
@@ -248,6 +256,7 @@ export interface ExperimentSnapshotSettings {
   variations: SnapshotSettingsVariation[];
   coverage?: number;
   banditSettings?: SnapshotBanditSettings;
+  switchbackSettings?: SnapshotSwitchbackSettings;
   // A running phase analyzed through a scheduled update's cutoff: nothing after
   // endDate is read, conversions included. Otherwise conversion windows extend
   // past endDate.
@@ -432,6 +441,10 @@ export interface ExperimentMetricAnalysisParams {
   phaseLengthHours: number;
   coverage: number;
   isClusterExperiment?: boolean;
+  isSwitchback?: boolean;
+  switchbackBurnInProp?: number;
+  switchbackBurnOutProp?: number;
+  switchbackPeriodLengthDays?: number;
 
   analyses: ExperimentSnapshotAnalysisSettings[];
   banditSettings?: SnapshotBanditSettings;

@@ -61,6 +61,16 @@ function withClusterFirstExposure(
       )`;
 }
 
+const GLOBAL_FIRST_EXPOSURE_COLUMN = "global_first_exposure_timestamp";
+function withGlobalFirstExposure(source: string, unitColumn: string): string {
+  return `(
+        SELECT
+          u.*
+          , MIN(u.first_exposure_timestamp) OVER (PARTITION BY u.${unitColumn}) AS ${GLOBAL_FIRST_EXPOSURE_COLUMN}
+        FROM ${source} u
+      )`;
+}
+
 // 'YYYY-MM-DD HH:MM:SS'
 const TIMESTAMP_PREFIX_LENGTH = 19;
 
@@ -127,6 +137,7 @@ export function getUnitDimensionChain(
     carriedColumns,
     stringIds,
     castExposure,
+    switchback = false,
   }: {
     dimensions: UserDimension[];
     getJoinIdType: (d: UserDimension) => string;
@@ -143,6 +154,7 @@ export function getUnitDimensionChain(
     // `sourceCte` stores first_exposure_timestamp as a native TIMESTAMP, which
     // must match the dimension CTE's castUserDateCol'd columns
     castExposure: boolean;
+    switchback?: boolean;
   },
 ): { sql: string; cteName: string } {
   const aliases = dimensions.map((d) => getDimensionCol(dialect, d).alias);
@@ -155,9 +167,12 @@ export function getUnitDimensionChain(
         const timed = isTimedDimension(d.dimension);
         // keyed on the cluster while the rows are its sub-units
         const isClusterKeyed = joinIdType !== rowIdType;
+        const useGlobalFirstExposure = timed && switchback && !isClusterKeyed;
         const exposure = isClusterKeyed
           ? `u.${CLUSTER_FIRST_EXPOSURE_COLUMN}`
-          : "u.first_exposure_timestamp";
+          : useGlobalFirstExposure
+            ? `u.${GLOBAL_FIRST_EXPOSURE_COLUMN}`
+            : "u.first_exposure_timestamp";
         const prevCte = i === 0 ? sourceCte : `${stepPrefix}${i}`;
         const key = `${dimCte}.${joinIdType}`;
         const carried = [...carriedColumns, ...aliases.slice(0, i)].map(
@@ -177,7 +192,13 @@ export function getUnitDimensionChain(
               )
             : getDimensionValuePerUnit(dialect, d)
         } AS ${aliases[i]}
-      FROM ${timed && isClusterKeyed ? withClusterFirstExposure(prevCte, joinIdType) : prevCte} u
+      FROM ${
+        timed && isClusterKeyed
+          ? withClusterFirstExposure(prevCte, joinIdType)
+          : useGlobalFirstExposure
+            ? withGlobalFirstExposure(prevCte, rowIdType)
+            : prevCte
+      } u
       LEFT JOIN ${dimCte} ${dimCte} ON (
         ${stringIds || isClusterKeyed ? dialect.castToString(key) : key} = u.${joinIdType}
       )

@@ -24,6 +24,7 @@ import {
 } from "shared/experiments";
 import {
   assertExposureQueryDeclaresIdentifierType,
+  getExperimentExposureQueryId,
   resolveAnalysisIdentifierType,
   validateClusterExperimentIdentifiers,
   isDefined,
@@ -78,7 +79,10 @@ import {
 } from "back-end/src/models/FactTableModel";
 import { ExperimentResultsQueryRunner } from "back-end/src/queryRunners/ExperimentResultsQueryRunner";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
-import { getExperimentById } from "back-end/src/models/ExperimentModel";
+import {
+  getExperimentById,
+  getExperimentsByTrackingKeys,
+} from "back-end/src/models/ExperimentModel";
 import {
   canReadReport,
   dangerouslyGetReportByIdBypassPermission,
@@ -120,6 +124,53 @@ export function getAnalysisSettingsFromReportArgs(
     numGuardrailMetrics: args.guardrailMetrics.length,
   };
 }
+export const SWITCHBACK_REPORTS_UNSUPPORTED =
+  "Reports aren't supported for switchback experiments.";
+
+export function assertReportsNotSwitchback(
+  experiment?: Pick<ExperimentInterface, "isSwitchback"> | null,
+): void {
+  if (experiment?.isSwitchback) {
+    throw new Error(SWITCHBACK_REPORTS_UNSUPPORTED);
+  }
+}
+
+export function assertLegacyReportNotSwitchback(
+  experiment?: Pick<ExperimentInterface, "isSwitchback"> | null,
+): void {
+  assertReportsNotSwitchback(experiment);
+}
+
+export async function assertLegacyReportExperimentNotSwitchback(
+  context: ReqContext | ApiReqContext,
+  report: {
+    experimentId?: string;
+    args: Pick<
+      LegacyExperimentReportArgs,
+      "trackingKey" | "datasource" | "exposureQueryId" | "userIdType"
+    >;
+  },
+): Promise<void> {
+  if (report.experimentId) {
+    const experiment = await getExperimentById(context, report.experimentId);
+    if (experiment) {
+      assertLegacyReportNotSwitchback(experiment);
+      return;
+    }
+  }
+
+  const reportQueryId = getExperimentExposureQueryId(report.args);
+  const experiments = await getExperimentsByTrackingKeys(context, [
+    report.args.trackingKey,
+  ]);
+  const matched = experiments.find(
+    (experiment) =>
+      experiment.datasource === report.args.datasource &&
+      getExperimentExposureQueryId(experiment) === reportQueryId,
+  );
+  assertLegacyReportNotSwitchback(matched);
+}
+
 export function getSnapshotSettingsFromReportArgs(
   args: LegacyExperimentReportArgs,
   metricMap: Map<string, ExperimentMetricInterface>,
@@ -155,6 +206,8 @@ export function getSnapshotSettingsFromReportArgs(
     });
   }
 
+  assertLegacyReportNotSwitchback(experiment);
+
   const snapshotSettings: ExperimentSnapshotSettings = {
     metricSettings: getAllExpandedMetricIdsFromExperiment({
       exp: expandedArgs,
@@ -168,14 +221,7 @@ export function getSnapshotSettingsFromReportArgs(
           settingsForSnapshotMetrics: args.settingsForSnapshotMetrics,
           metricOverrides: args.metricOverrides,
           decisionFrameworkSettings: args.decisionFrameworkSettings,
-          ...(experiment?.type === "multi-armed-bandit"
-            ? {
-                banditConversionWindowValue:
-                  experiment.banditConversionWindowValue ?? undefined,
-                banditConversionWindowUnit:
-                  experiment.banditConversionWindowUnit ?? undefined,
-              }
-            : {}),
+          forcedWindowSettings: getForcedWindowSettings(experiment),
         }),
       )
       .filter(isDefined),
@@ -228,17 +274,10 @@ function generateWindowSettings(
   metric: ExperimentMetricInterface,
   overrides?: MetricOverride,
   phaseLookbackWindow?: { value: number; unit: ConversionWindowUnit },
-  banditConversionWindowValue?: number,
-  banditConversionWindowUnit?: "hours" | "days",
+  forcedWindowSettings?: MetricWindowSettings,
 ): MetricWindowSettings {
-  if (banditConversionWindowValue && banditConversionWindowUnit) {
-    return {
-      type: "conversion",
-      delayValue: 0,
-      delayUnit: "hours",
-      windowValue: banditConversionWindowValue,
-      windowUnit: banditConversionWindowUnit,
-    };
+  if (forcedWindowSettings) {
+    return forcedWindowSettings;
   }
   if (phaseLookbackWindow) {
     // Convert metric window value to hours if it's a lookback window. Ignore if it's a conversion window.
@@ -310,6 +349,44 @@ function generateWindowSettings(
   };
 }
 
+export function getForcedWindowSettings(
+  experiment?: Pick<
+    ExperimentInterface,
+    | "type"
+    | "banditConversionWindowValue"
+    | "banditConversionWindowUnit"
+    | "isSwitchback"
+  > | null,
+): MetricWindowSettings | undefined {
+  if (!experiment) return undefined;
+
+  if (experiment.isSwitchback) {
+    return {
+      type: "",
+      delayValue: 0,
+      delayUnit: "hours",
+      windowValue: 0,
+      windowUnit: "hours",
+    };
+  }
+
+  if (
+    experiment.type === "multi-armed-bandit" &&
+    experiment.banditConversionWindowValue &&
+    experiment.banditConversionWindowUnit
+  ) {
+    return {
+      type: "conversion",
+      delayValue: 0,
+      delayUnit: "hours",
+      windowValue: experiment.banditConversionWindowValue,
+      windowUnit: experiment.banditConversionWindowUnit,
+    };
+  }
+
+  return undefined;
+}
+
 export function getMetricForSnapshot({
   id,
   metricMap,
@@ -317,8 +394,7 @@ export function getMetricForSnapshot({
   metricOverrides,
   decisionFrameworkSettings,
   phaseLookbackWindow,
-  banditConversionWindowValue,
-  banditConversionWindowUnit,
+  forcedWindowSettings,
 }: {
   id: string | null | undefined;
   metricMap: Map<string, ExperimentMetricInterface>;
@@ -326,8 +402,7 @@ export function getMetricForSnapshot({
   metricOverrides?: MetricOverride[];
   decisionFrameworkSettings: ExperimentDecisionFrameworkSettings;
   phaseLookbackWindow?: { value: number; unit: ConversionWindowUnit };
-  banditConversionWindowValue?: number;
-  banditConversionWindowUnit?: "hours" | "days";
+  forcedWindowSettings?: MetricWindowSettings;
 }): MetricForSnapshot | null {
   if (!id) return null;
   const metric = metricMap.get(id);
@@ -361,8 +436,7 @@ export function getMetricForSnapshot({
         metric,
         overrides,
         phaseLookbackWindow,
-        banditConversionWindowValue,
-        banditConversionWindowUnit,
+        forcedWindowSettings,
       ),
       properPrior: metricSnapshotSettings?.properPrior ?? false,
       properPriorMean: metricSnapshotSettings?.properPriorMean ?? 0,
@@ -423,6 +497,11 @@ export async function createReportSnapshot({
   const experiment = report.experimentId
     ? await getExperimentById(context, report.experimentId)
     : null;
+
+  assertReportsNotSwitchback(experiment);
+  if (report.experimentAnalysisSettings?.isSwitchback) {
+    throw new Error(SWITCHBACK_REPORTS_UNSUPPORTED);
+  }
 
   // Prepare the new snapshot model...
   if (!snapshotData) {
@@ -664,6 +743,8 @@ export function getReportSnapshotSettings({
     }
   }
 
+  const phase = report.experimentMetadata.phases?.[phaseIndex];
+
   // Re-check metric eligibility as the snapshot is built (not just at save
   // time). Memoized so filtering and clusterLevelMetricIds share a single pass.
   const { getMetricEligibility, isEligible } = createMetricEligibilityResolver({
@@ -733,14 +814,7 @@ export function getReportSnapshotSettings({
         metricOverrides: report.experimentAnalysisSettings.metricOverrides,
         decisionFrameworkSettings:
           report.experimentAnalysisSettings.decisionFrameworkSettings,
-        ...(experiment?.type === "multi-armed-bandit"
-          ? {
-              banditConversionWindowValue:
-                experiment.banditConversionWindowValue ?? undefined,
-              banditConversionWindowUnit:
-                experiment.banditConversionWindowUnit ?? undefined,
-            }
-          : {}),
+        forcedWindowSettings: getForcedWindowSettings(experiment),
         phaseLookbackWindow,
       }),
     )
@@ -752,7 +826,6 @@ export function getReportSnapshotSettings({
         .filter((id) => getMetricEligibility(id).clusterLevel === "cluster")
     : [];
 
-  const phase = report.experimentMetadata.phases?.[phaseIndex];
   return {
     activationMetric:
       report.experimentAnalysisSettings.activationMetric || null,

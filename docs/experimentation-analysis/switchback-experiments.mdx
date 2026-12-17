@@ -1,0 +1,18 @@
+---
+title: Switchback Experiments
+description: "Run switchback experiments in GrowthBook: repeatedly switch the same unit between control and treatment over time and analyze the crossover."
+---
+
+import { CommercialFeature } from "/snippets/CommercialFeature.jsx";
+
+<CommercialFeature feature="switchback-experiments" />
+
+A switchback experiment repeatedly switches the same randomization unit between control and treatment over time, so that each unit is observed under both variations during the experiment.
+
+See [technical details](/statistics/switchback-technical).
+
+## Compound metrics
+
+A [compound metric](/app/metrics/compound) is scored once per unit and period, not once across the experiment. Switchbacks ignore the metric's conversion window. A unit passes a period only when every component has a matching event inside that period's active window (after burn-in and before burn-out), and that pass is attributed to the arm assigned for the period.
+
+Events from different periods are not combined. If one component happens while the unit is on control and another while it is on treatment, both periods fail. The unit is not counted as passing in either arm.

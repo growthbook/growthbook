@@ -201,7 +201,7 @@ import { encodeMetricIdForColumnName } from "back-end/src/integrations/sql/fact-
 import { getExperimentAggregateUnitsQuery as getExperimentAggregateUnitsQueryFromSql } from "back-end/src/integrations/sql/queries/experiment-aggregate-units-query";
 import { getExperimentClusterHealthQuery as getExperimentClusterHealthQueryFromSql } from "back-end/src/integrations/sql/queries/experiment-cluster-health-query";
 import {
-  getConsistentClusterCondition,
+  getConsistentClusterJoin,
   getSingleClusterPerUnitCondition,
   MULTIPLE_CLUSTER_SENTINEL,
 } from "back-end/src/integrations/sql/clauses/cluster-assignment-filter";
@@ -3109,15 +3109,15 @@ export default abstract class SqlIntegration
           tableAlias: "e",
         }),
       );
-      // Drop clusters whose members disagree on variation.
-      unitsWhereConditions.push(
-        getConsistentClusterCondition({
+    }
+    // Join, not IN (SELECT ...): some warehouses reject that subquery shape.
+    const clusterConsistencyJoin = unitsClusterColumn
+      ? getConsistentClusterJoin({
           sourceTable: params.unitsSourceTableFullName,
           clusterIdColumn: unitsClusterColumn,
           tableAlias: "e",
-        }),
-      );
-    }
+        })
+      : "";
     const unitsWhere = unitsWhereConditions.length
       ? `WHERE ${unitsWhereConditions.join(" AND ")}`
       : "";
@@ -3501,6 +3501,7 @@ export default abstract class SqlIntegration
             ${unitDimensionCols.map((d) => `, ${d.value} AS ${d.alias}`).join("")}
             ${nonUnitDimensionCols.map((d) => `, MIN(${d.value}) AS ${d.alias}`).join("")}
           FROM ${params.unitsSourceTableFullName} e
+          ${clusterConsistencyJoin}
           ${unitDimensionJoinsSQL}
           ${unitsWhere}
           GROUP BY
@@ -3513,6 +3514,7 @@ export default abstract class SqlIntegration
           , e.first_exposure_timestamp AS first_exposure_timestamp
           ${nonUnitDimensionCols.map((d) => `, ${d.value} AS ${d.alias}`).join("")}
         FROM ${params.unitsSourceTableFullName} e
+        ${clusterConsistencyJoin}
         ${unitsWhere}`
       })
       ${subUnitTimedChain.sql}

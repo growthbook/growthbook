@@ -26,9 +26,13 @@ import { getQueriesByIds } from "back-end/src/models/QueryModel";
 import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
 import { isStandaloneBreakdownSnapshot } from "back-end/src/queryRunners/unitDimensionQueryNaming";
-import { getSnapshotSettingsFromReportArgs } from "./reports";
+import {
+  assertLegacyReportExperimentNotSwitchback,
+  getSnapshotSettingsFromReportArgs,
+} from "./reports";
 import {
   getAnalysisSettingsForStatsEngine,
+  getClusterSwitchbackAnalysisParams,
   getMetricsAndQueryDataForStatsEngine,
   selectAnalysisQueryData,
 } from "./stats";
@@ -67,6 +71,8 @@ export async function generateReportNotebook(
     const metricMap = await getMetricMap(context);
     const factTableMap = await getFactTableMap(context);
     const metricGroups = await context.models.metricGroups.getAll();
+
+    await assertLegacyReportExperimentNotSwitchback(context, report);
 
     const { snapshotSettings, analysisSettings } =
       getSnapshotSettingsFromReportArgs(
@@ -223,6 +229,14 @@ export async function generateNotebook({
     snapshotSettings,
   );
 
+  const {
+    isClusterExperiment,
+    isSwitchback,
+    switchbackBurnInProp,
+    switchbackBurnOutProp,
+    switchbackPeriodLengthDays,
+  } = getClusterSwitchbackAnalysisParams(snapshotSettings);
+
   const data: DataForStatsEngine = {
     analyses: [
       getAnalysisSettingsForStatsEngine(
@@ -234,7 +248,11 @@ export async function generateNotebook({
         })),
         snapshotSettings.coverage ?? 1,
         phaseLengthDays,
-        !!snapshotSettings.isClusterExperiment,
+        isClusterExperiment,
+        isSwitchback,
+        switchbackBurnInProp,
+        switchbackBurnOutProp,
+        switchbackPeriodLengthDays,
       ),
     ],
     metrics: metricSettings,

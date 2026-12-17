@@ -74,6 +74,8 @@ from gbstats.models.statistics import (
     RegressionAdjustedRatioStatistic,
     RegressionAdjustedStatistic,
     SampleMeanStatistic,
+    SwitchbackMeanStatistic,
+    SwitchbackRatioStatistic,
     TestStatistic,
     BanditStatistic,
 )
@@ -86,6 +88,7 @@ TestT = TypeVar("TestT", bound=BaseABTest)
 
 SUM_COLS = [
     "users",
+    "scored_users",
     "count",
     "sub_count",
     "main_sum",
@@ -118,6 +121,41 @@ SUM_COLS = [
     "denominator_post_denominator_pre_sum_product_uncapped",
 ]
 
+SWITCHBACK_MEAN_COLS = [
+    "control_mean",
+    "treatment_mean",
+    "effect",
+    "control_mean_cov",
+    "treatment_mean_cov",
+    "effect_cov",
+    "control_treatment_cov",
+    "effect_control_mean_cov",
+    "treatment_effect_cov",
+]
+
+SWITCHBACK_RATIO_COLS = [
+    "numerator_control_mean",
+    "numerator_treatment_mean",
+    "numerator_effect",
+    "denominator_control_mean",
+    "denominator_treatment_mean",
+    "denominator_effect",
+    "numerator_control_mean_cov",
+    "numerator_effect_cov",
+    "denominator_control_mean_cov",
+    "denominator_effect_cov",
+    "numerator_effect_numerator_control_mean_cov",
+    "numerator_control_mean_denominator_control_mean_cov",
+    "numerator_control_mean_denominator_effect_cov",
+    "numerator_effect_denominator_control_mean_cov",
+    "numerator_effect_denominator_effect_cov",
+    "denominator_effect_denominator_control_mean_cov",
+]
+
+SWITCHBACK_UNCAPPED_COLS = [
+    f"{col}_uncapped" for col in (*SWITCHBACK_MEAN_COLS, *SWITCHBACK_RATIO_COLS)
+]
+
 NON_SUMMABLE_COLS = [
     "quantile_n",
     "quantile_nstar",
@@ -125,6 +163,11 @@ NON_SUMMABLE_COLS = [
     "quantile_lower",
     "quantile_upper",
     "theta",
+    *SWITCHBACK_MEAN_COLS,
+    *SWITCHBACK_RATIO_COLS,
+    *SWITCHBACK_UNCAPPED_COLS,
+    "n_clusters",
+    "n_periods",
 ]
 
 ROW_COLS = SUM_COLS + NON_SUMMABLE_COLS
@@ -194,6 +237,20 @@ class DimensionMetricData:
     data: pd.DataFrame
 
 
+def _strata_key(values: pd.Series) -> str:
+    """Join one row's dimension values so distinct combinations stay distinct."""
+    parts = [str(v) for v in values.to_numpy()]
+    return "\x1f".join(f"{len(part)}:{part}" for part in parts)
+
+
+def _strata_keys(dimension_df: pd.DataFrame) -> pd.Series:
+    # No dimension columns: every row shares the empty key, as ``"_".join`` of
+    # an empty selection did.
+    if dimension_df.shape[1] == 0:
+        return pd.Series("", index=dimension_df.index)
+    return dimension_df.astype(str).agg(_strata_key, axis=1)
+
+
 # Transform raw SQL result for metrics into a dataframe per dimension level
 def get_metric_dfs(
     rows: pd.DataFrame,
@@ -201,6 +258,7 @@ def get_metric_dfs(
     var_names: List[str],
     dimension: Optional[str] = None,
     post_stratify: bool = False,
+    is_switchback: bool = False,
 ) -> List[DimensionMetricData]:
     dfc = rows.copy()
     dimensions: Dict[str, InitialMetricDataStrata] = {}
@@ -208,11 +266,18 @@ def get_metric_dfs(
         "" if not dimension else get_dimension_column_name(dimension)
     )
 
-    if post_stratify:
+    if is_switchback:
+        # Switchback estimator blocks are not column-summable (each carries a
+        # whole cluster-robust estimator), so always keep one row per dimension
+        # value and let the statistic-level combine (sum_stats /
+        # post-stratification) recombine them.
+        dimension_df = dfc.filter(regex="^dim_(unit|exp)_")
+        dfc["strata"] = _strata_keys(dimension_df)
+    elif post_stratify:
         # if post-stratifying, then we need to create a strata column
         # to ensure data is not collapsed across strata
         precomputed_dimension_df = dfc.filter(like="dim_exp_")
-        dfc["strata"] = precomputed_dimension_df.astype(str).agg("_".join, axis=1)
+        dfc["strata"] = _strata_keys(precomputed_dimension_df)
     else:
         # if not post-stratifying, then all rows are in the same strata
         # and we will collapse all data into one row per dimension
@@ -310,16 +375,16 @@ def reduce_dimensionality(
             dimension.data["dimension"] = "(other)"
             current.total_units += dimension.total_units
             current.total_sub_units += dimension.total_sub_units
-            for v in range(num_variations):
-                prefix = f"v{v}" if v > 0 else "baseline"
-                if combine_strata:
+            if combine_strata:
+                for v in range(num_variations):
+                    prefix = f"v{v}" if v > 0 else "baseline"
                     for row in dimension.data.itertuples(index=False):
                         for col in SUM_COLS:
                             current.data[f"{prefix}_{col}"] += getattr(
                                 row, f"{prefix}_{col}", 0
                             )
-                else:
-                    current.data = pd.concat([current.data, dimension.data])
+            else:
+                current.data = pd.concat([current.data, dimension.data])
     # TODO: test that dimension with 21 values collapses correctly
     return new_metric_data
 
@@ -339,6 +404,10 @@ def get_configured_test(
         "phase_length_days": analysis.phase_length_days,
         "difference_type": analysis.difference_type,
         "post_stratify": post_stratify,
+        "switchback_burn_in_prop": analysis.switchback_burn_in_prop,
+        "switchback_burn_out_prop": analysis.switchback_burn_out_prop,
+        "switchback_period_length_days": analysis.switchback_period_length_days,
+        "switchback_reverse": analysis.is_switchback and analysis.baseline_index != 0,
     }
 
     # Sub-unit cluster scaled-impact inputs are set on the test instance after
@@ -421,6 +490,7 @@ def decision_making_conditions(metric, analysis):
         and "goal" in metric.business_metric_type
         and analysis.difference_type == "relative"
         and analysis.dimension == ""
+        and not analysis.is_switchback
     )
 
 
@@ -714,6 +784,21 @@ def get_metric_response(
     )
 
 
+def _row_n_scored(row: pd.Series, prefix: str) -> Optional[int]:
+    """Scored-period observation count, or None when the query did not emit one."""
+    key = f"{prefix}_scored_users"
+    if key not in row.index or pd.isna(row[key]):
+        return None
+    scored = int(row[key])
+    if (
+        scored == 0
+        and int(row[f"{prefix}_users"]) > 0
+        and float(row[f"{prefix}_n_periods"]) > 0
+    ):
+        return None
+    return scored
+
+
 def variation_statistic_from_metric_row(
     row: pd.Series,
     prefix: str,
@@ -800,6 +885,57 @@ def variation_statistic_from_metric_row(
             m_d_sum_of_products=m_d_sum_of_products,
             n=row[f"{prefix}_users"],
         )
+    elif metric.statistic_type == "switchback_mean":
+        return SwitchbackMeanStatistic(
+            n=int(row[f"{prefix}_users"]),
+            n_users=int(row[f"{prefix}_n_clusters"]),
+            n_periods=float(row[f"{prefix}_n_periods"]),
+            n_scored=_row_n_scored(row, prefix),
+            is_baseline=prefix == "baseline",
+            control_mean=row[f"{prefix}_control_mean"],
+            treatment_mean=row[f"{prefix}_treatment_mean"],
+            effect=row[f"{prefix}_effect"],
+            control_mean_cov=row[f"{prefix}_control_mean_cov"],
+            treatment_mean_cov=row[f"{prefix}_treatment_mean_cov"],
+            effect_cov=row[f"{prefix}_effect_cov"],
+            effect_control_mean_cov=row[f"{prefix}_effect_control_mean_cov"],
+        )
+    elif metric.statistic_type == "switchback_ratio":
+        return SwitchbackRatioStatistic(
+            n=int(row[f"{prefix}_users"]),
+            n_users=int(row[f"{prefix}_n_clusters"]),
+            n_periods=float(row[f"{prefix}_n_periods"]),
+            n_scored=_row_n_scored(row, prefix),
+            is_baseline=prefix == "baseline",
+            numerator_control_mean=row[f"{prefix}_numerator_control_mean"],
+            numerator_treatment_mean=row[f"{prefix}_numerator_treatment_mean"],
+            numerator_effect=row[f"{prefix}_numerator_effect"],
+            denominator_control_mean=row[f"{prefix}_denominator_control_mean"],
+            denominator_treatment_mean=row[f"{prefix}_denominator_treatment_mean"],
+            denominator_effect=row[f"{prefix}_denominator_effect"],
+            numerator_control_mean_cov=row[f"{prefix}_numerator_control_mean_cov"],
+            numerator_effect_cov=row[f"{prefix}_numerator_effect_cov"],
+            denominator_control_mean_cov=row[f"{prefix}_denominator_control_mean_cov"],
+            denominator_effect_cov=row[f"{prefix}_denominator_effect_cov"],
+            numerator_effect_numerator_control_mean_cov=row[
+                f"{prefix}_numerator_effect_numerator_control_mean_cov"
+            ],
+            numerator_control_mean_denominator_control_mean_cov=row[
+                f"{prefix}_numerator_control_mean_denominator_control_mean_cov"
+            ],
+            numerator_control_mean_denominator_effect_cov=row[
+                f"{prefix}_numerator_control_mean_denominator_effect_cov"
+            ],
+            numerator_effect_denominator_control_mean_cov=row[
+                f"{prefix}_numerator_effect_denominator_control_mean_cov"
+            ],
+            numerator_effect_denominator_effect_cov=row[
+                f"{prefix}_numerator_effect_denominator_effect_cov"
+            ],
+            denominator_effect_denominator_control_mean_cov=row[
+                f"{prefix}_denominator_effect_denominator_control_mean_cov"
+            ],
+        )
     elif metric.statistic_type == "mean":
         return base_statistic_from_metric_row(
             row, prefix, "main", metric.main_metric_type
@@ -868,6 +1004,7 @@ def process_analysis(
         var_names=var_names,
         dimension=analysis.dimension,
         post_stratify=analysis.post_stratification_enabled,
+        is_switchback=analysis.is_switchback,
     )
     # inputs for reduce_dimensionality method
     # Limit to the top X dimensions with the most users
@@ -885,7 +1022,9 @@ def process_analysis(
         num_variations=num_variations,
         max=max_dimensions,
         keep_other=keep_other,
-        combine_strata=not analysis.post_stratification_enabled,
+        combine_strata=not (
+            analysis.post_stratification_enabled or analysis.is_switchback
+        ),
     )
 
     result = create_core_and_supplemental_results(
@@ -1162,13 +1301,14 @@ def process_single_metric(
             )
             continue
         try:
+            has_dim_exp = any(str(col).startswith("dim_exp_") for col in pdrows.columns)
+            has_dim_unit = any(
+                str(col).startswith("dim_unit_") for col in pdrows.columns
+            )
             if (
                 a.is_cluster_experiment
                 and a.dimension == ""
-                and any(
-                    str(col).startswith("dim_exp_") or str(col).startswith("dim_unit_")
-                    for col in pdrows.columns
-                )
+                and (has_dim_exp or has_dim_unit)
             ):
                 raise ValueError(
                     "Cluster-experiment overall analysis received dimension-bearing "

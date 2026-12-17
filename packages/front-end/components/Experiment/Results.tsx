@@ -251,6 +251,7 @@ const Results: FC<{
       datasource ?? undefined,
       experiment.id,
       experiment.type,
+      experiment.isSwitchback,
     ) && !incrementalPipelineUnsupportedReason;
   const dimensionNeedsOverallResultsFirst =
     !!analysisBarSettings.dimension &&

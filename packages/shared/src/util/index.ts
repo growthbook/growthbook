@@ -78,6 +78,7 @@ export * from "./datasource";
 export * from "./event-forwarder-fact-table";
 export * from "./qa-overrides";
 export * from "./event-forwarder-warehouse-queries";
+export { scheduleValueToHours } from "./schedule-duration";
 
 // URL Redirects and Visual Editor changes serve in every environment. Never
 // empty, which would pass a permission check vacuously.
@@ -244,7 +245,7 @@ export function isAnalysisAllowed(
     return false;
   }
 
-  // CUPED only available if available in snapshot
+  // CUPED available only if available in snapshot
   if (
     !snapshotSettings.regressionAdjustmentEnabled &&
     analysisSettings.regressionAdjusted

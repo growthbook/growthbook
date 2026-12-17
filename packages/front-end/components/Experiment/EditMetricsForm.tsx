@@ -147,6 +147,7 @@ const EditMetricsForm: FC<{
       datasource ?? undefined,
       experiment.id,
       experiment.type,
+      experiment.isSwitchback,
     );
 
   const form = useForm<EditMetricsFormInterface>({
@@ -217,6 +218,7 @@ const EditMetricsForm: FC<{
         filterConversionWindowMetrics={isHoldout}
         experimentId={experiment.id}
         experimentType={experiment.type}
+        isSwitchback={experiment.isSwitchback}
         isClusterExperiment={experiment.isClusterExperiment}
         clusterSubUnitIdentifier={experiment.clusterSubUnitIdentifier}
       />

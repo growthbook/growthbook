@@ -93,6 +93,9 @@ function processRow(
     ...(row.sub_count !== undefined
       ? { sub_count: parseIntWithDefault(row.sub_count, 0) }
       : {}),
+    ...(row.scored_users !== undefined
+      ? { scored_users: parseIntWithDefault(row.scored_users, 0) }
+      : {}),
     ...metricData,
   };
 }

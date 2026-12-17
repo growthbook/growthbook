@@ -40,6 +40,8 @@ import {
   RATIO_METRIC_LOWER_PERCENTILE_CAPPING_FLOAT_COLS,
   RATIO_METRIC_PERCENTILE_CAPPING_FLOAT_COLS,
   RATIO_METRIC_FLOAT_COLS_UNCAPPED,
+  SWITCHBACK_MEAN_ESTIMATOR_FLOAT_COLS,
+  SWITCHBACK_RATIO_ESTIMATOR_FLOAT_COLS,
 } from "./constants";
 
 /**
@@ -205,14 +207,35 @@ export function maxColumnsNeededForMetric({
   regressionAdjusted,
   isBandit,
   efficientQuantileGrid = false,
+  isSwitchback = false,
 }: {
   metric: FactMetricInterface;
   regressionAdjusted: boolean;
   isBandit: boolean;
   efficientQuantileGrid?: boolean;
+  isSwitchback?: boolean;
 }) {
   // id column
   const boilerplateCols = 1;
+
+  // Switchback output replaces the standard float block. Every mean or ratio
+  // metric is budgeted at the ratio width: id, main_sum, denominator_sum,
+  // n_clusters, n_periods, and the longer estimator block. A capped metric
+  // emits that estimator block again with the _uncapped suffix.
+  if (isSwitchback) {
+    if (isFactFunnelMetric(metric) || metric.metricType === "quantile") {
+      return boilerplateCols;
+    }
+    const estimatorCols = Math.max(
+      SWITCHBACK_MEAN_ESTIMATOR_FLOAT_COLS.length,
+      SWITCHBACK_RATIO_ESTIMATOR_FLOAT_COLS.length,
+    );
+    // main_sum, denominator_sum, n_clusters, n_periods. Means omit
+    // denominator_sum; budgeting it keeps a ratio inside the same ceiling.
+    const displayCols = 4;
+    const uncappedCols = eligibleForUncappedMetric(metric) ? estimatorCols : 0;
+    return boilerplateCols + displayCols + estimatorCols + uncappedCols;
+  }
 
   // A funnel occupies one metric slot but emits one sum column per step, so
   // chunkMetrics has to budget for the step count, not for a fixed block.
@@ -257,6 +280,7 @@ export function chunkMetrics({
   maxColumnsPerQuery,
   isBandit,
   efficientQuantileGrid = false,
+  isSwitchback = false,
 }: {
   metrics: {
     metric: FactMetricInterface;
@@ -265,6 +289,7 @@ export function chunkMetrics({
   maxColumnsPerQuery: number;
   isBandit: boolean;
   efficientQuantileGrid?: boolean;
+  isSwitchback?: boolean;
 }): FactMetricInterface[][] {
   const baseColumnsNeeded = BASE_COLUMNS_PER_QUERY;
 
@@ -278,6 +303,7 @@ export function chunkMetrics({
       regressionAdjusted,
       isBandit,
       efficientQuantileGrid,
+      isSwitchback,
     });
     const updatedCols = runningCols + colsNeeded;
     if (
@@ -415,6 +441,7 @@ export function getFactMetricGroups(
       maxColumnsPerQuery: sourceProps.maxColumns,
       isBandit: !!settings.banditSettings,
       efficientQuantileGrid: !!sourceProps.hasArrayQuantileGrid,
+      isSwitchback: !!settings.switchbackSettings,
     });
     groupArrays.push(...chunks);
   });

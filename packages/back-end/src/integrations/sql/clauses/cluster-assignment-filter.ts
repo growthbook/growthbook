@@ -1,30 +1,38 @@
 export const MULTIPLE_VARIATION_SENTINEL = "__multiple__";
 
-/**
- * This returns a boolean condition (for a WHERE clause) that keeps only rows
- * whose cluster has a single, real distinct assignment.
- */
-export function getConsistentClusterCondition({
+const CONSISTENT_CLUSTER_INNER_ALIAS = "__cc";
+
+export function getConsistentClusterJoin({
   sourceTable,
   clusterIdColumn,
   variationColumn = "variation",
   tableAlias,
+  partitionColumns = [],
 }: {
   sourceTable: string;
   clusterIdColumn: string;
   variationColumn?: string;
-  tableAlias?: string;
+  tableAlias: string;
+  partitionColumns?: string[];
 }): string {
-  const outerColumn = tableAlias
-    ? `${tableAlias}.${clusterIdColumn}`
-    : clusterIdColumn;
-  return `${outerColumn} IN (
-      SELECT ${clusterIdColumn}
+  const inner = CONSISTENT_CLUSTER_INNER_ALIAS;
+  const keyColumns = [clusterIdColumn, ...partitionColumns];
+  const groupBy = keyColumns.join(", ");
+  const keyAlias = (col: string) => `${inner}_${col}`;
+  const selectKeys = keyColumns
+    .map((col) => `${col} AS ${keyAlias(col)}`)
+    .join(", ");
+  const joinOn = keyColumns
+    .map((col) => `${inner}.${keyAlias(col)} = ${tableAlias}.${col}`)
+    .join("\n        AND ");
+  return `INNER JOIN (
+      SELECT ${selectKeys}
       FROM ${sourceTable}
-      GROUP BY ${clusterIdColumn}
+      GROUP BY ${groupBy}
       HAVING MIN(${variationColumn}) = MAX(${variationColumn})
         AND MAX(${variationColumn}) <> '${MULTIPLE_VARIATION_SENTINEL}'
-    )`;
+    ) ${inner}
+      ON ${joinOn}`;
 }
 
 export const MULTIPLE_CLUSTER_SENTINEL = "__multiple__";

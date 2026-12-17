@@ -56,6 +56,7 @@ export function assertExperimentPayloadCommercialFeatures(
     metricOverrides?: MetricOverride[];
     defaultDashboardId?: string;
     isClusterExperiment?: boolean;
+    isSwitchback?: boolean;
   },
 ) {
   if (payload.postStratificationEnabled !== undefined) {
@@ -95,6 +96,14 @@ export function assertExperimentPayloadCommercialFeatures(
       context,
       "cluster-experiments",
       "isClusterExperiment requires a higher tier plan.",
+    );
+  }
+
+  if (payload.isSwitchback) {
+    requireFeature(
+      context,
+      "switchback-experiments",
+      "isSwitchback requires a higher tier plan.",
     );
   }
 }

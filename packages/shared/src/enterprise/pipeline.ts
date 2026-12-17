@@ -48,6 +48,16 @@ export type IncrementalFullRefreshComparable = Pick<
   | "clusterSubUnitIdentifier"
 >;
 
+export function getSnapshotRegressionAdjustmentEnabled({
+  isSwitchback,
+  regressionAdjustmentEnabled,
+}: {
+  isSwitchback: boolean;
+  regressionAdjustmentEnabled: boolean;
+}): boolean {
+  return isSwitchback ? false : regressionAdjustmentEnabled;
+}
+
 // Keep this aligned with snapshotSettings so UI labels match backend hash checks.
 export function normalizeIncrementalFullRefreshField(
   field: (typeof INCREMENTAL_FULL_REFRESH_SETTINGS_FIELDS)[number],
@@ -133,6 +143,13 @@ export function getUnsupportedIncrementalExperimentTypeReason(
   return null;
 }
 
+export function getUnsupportedIncrementalSwitchbackReason(
+  isSwitchback: boolean | null | undefined,
+): string | null {
+  if (!isSwitchback) return null;
+  return "Switchback experiments are not supported for Incremental Pipeline mode.";
+}
+
 /**
  * Whether an experiment is *covered* by a data source's Incremental Pipeline
  * configuration and has a supported type. Coverage is the first stage of
@@ -148,10 +165,12 @@ export function isExperimentIncrementalEnabled(
   settings: DataSourcePipelineSettings | undefined,
   experimentId: string,
   experimentType: ExperimentInterface["type"],
+  isSwitchback?: boolean | null,
 ): boolean {
   return (
     isExperimentCoveredByIncrementalPipeline(settings, experimentId) &&
-    getUnsupportedIncrementalExperimentTypeReason(experimentType) === null
+    getUnsupportedIncrementalExperimentTypeReason(experimentType) === null &&
+    getUnsupportedIncrementalSwitchbackReason(isSwitchback) === null
   );
 }
 
@@ -175,6 +194,7 @@ export function getIncrementalPipelineUnsupportedReason(params: {
   activationMetric: string | null | undefined;
   metrics: ExperimentMetricDefinition[];
   experimentType: ExperimentInterface["type"];
+  isSwitchback?: boolean | null;
 }): string | null {
   if (!params.orgHasIncrementalPipelineFeature) {
     return "Organization does not have access to Incremental Pipeline mode.";
@@ -184,11 +204,25 @@ export function getIncrementalPipelineUnsupportedReason(params: {
     return "The data source does not support Incremental Pipeline mode.";
   }
 
+  const switchbackReason = getUnsupportedIncrementalSwitchbackReason(
+    params.isSwitchback,
+  );
+  if (
+    switchbackReason &&
+    isExperimentCoveredByIncrementalPipeline(
+      params.pipelineSettings,
+      params.experimentId,
+    )
+  ) {
+    return switchbackReason;
+  }
+
   if (
     !isExperimentIncrementalEnabled(
       params.pipelineSettings,
       params.experimentId,
       params.experimentType,
+      params.isSwitchback,
     )
   ) {
     return "Incremental Pipeline mode is not enabled for this experiment.";

@@ -93,6 +93,18 @@ describe("processExperimentFactMetricsQueryRows", () => {
     expect(result).toMatchObject({ m0_c0_units: 6, m0_c1_units: 3 });
   });
 
+  it("keeps scored_users for switchback scaled impact", async () => {
+    const [result] = await processExperimentFactMetricsQueryRows([
+      { variation: "0", users: "300", scored_users: "200.0" },
+    ]);
+    expect(result).toEqual({
+      variation: "0",
+      users: 300,
+      count: 300,
+      scored_users: 200,
+    });
+  });
+
   it("returns only shared columns for a row without metrics", async () => {
     expect(
       await processExperimentFactMetricsQueryRows([

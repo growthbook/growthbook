@@ -15,6 +15,7 @@ import {
   MetricForSnapshot,
   SnapshotBanditSettings,
   SnapshotSettingsVariation,
+  SnapshotSwitchbackSettings,
 } from "shared/types/experiment-snapshot";
 import { MetricInterface, MetricType } from "shared/types/metric";
 import { QueryStatistics } from "shared/types/query";
@@ -377,6 +378,7 @@ export interface ExperimentUnitsQuerySettings {
   customFields?: Record<string, unknown>;
   variations: SnapshotSettingsVariation[];
   banditSettings?: SnapshotBanditSettings;
+  switchbackSettings?: SnapshotSwitchbackSettings;
   metricSettings: MetricForSnapshot[];
 }
 
@@ -475,9 +477,6 @@ export interface InsertMetricSourceDataQueryParams {
   metrics: FactMetricInterface[];
   lastMaxTimestamp: Date | null;
   lastMaxTimestampRaw?: string | null;
-  // Latest timestamp the fact table scan may load: the refresh's start time
-  // for an ended phase, the analysis end date for a running one. A row past it
-  // can't become the cache watermark.
   incrementalRefreshStartTime: Date;
 }
 

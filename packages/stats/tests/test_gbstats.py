@@ -13,6 +13,7 @@ from gbstats.gbstats import (
     MetricSettingsForStatsEngine,
     detect_unknown_variations,
     get_dimension_column_name,
+    DimensionMetricData,
     reduce_dimensionality,
     analyze_metric_df,
     get_metric_dfs,
@@ -713,6 +714,34 @@ class TestBanditMinVariationWeightFloor(TestCase):
 
 
 class TestGetMetricDf(TestCase):
+    def test_switchback_strata_keys_do_not_collide_across_dimensions(self):
+        # ("a_b", "c") and ("a", "b_c") both join to "a_b_c". On a switchback
+        # those are separate SQL rows, and the second must not land in the
+        # first's group (the non-summable estimator columns would then error).
+        rows = pd.DataFrame(
+            [
+                {
+                    "variation": "0",
+                    "dim_unit_browser": "a_b",
+                    "dim_exp_country": "c",
+                    "users": 10,
+                    "control_mean": 1.0,
+                },
+                {
+                    "variation": "0",
+                    "dim_unit_browser": "a",
+                    "dim_exp_country": "b_c",
+                    "users": 12,
+                    "control_mean": 2.0,
+                },
+            ]
+        )
+        result = get_metric_dfs(rows, {"0": 0}, ["Control"], is_switchback=True)
+        self.assertEqual(len(result), 1)
+        self.assertEqual(len(result[0].data), 2)
+        means = sorted(result[0].data["baseline_control_mean"].tolist())
+        self.assertEqual(means, [1.0, 2.0])
+
     def test_get_metric_dfs_missing_count(self):
         rows = MULTI_DIMENSION_STATISTICS_DF.drop("count", axis=1)
         dimension_metric_data = get_metric_dfs(
@@ -911,6 +940,37 @@ class TestReduceDimensionality(TestCase):
         self.assertEqual(
             reduced_1[0].data.at[0, "baseline_main_denominator_sum_product"], -900 * 2
         )
+
+    def test_uncombined_strata_are_appended_once(self):
+        # Switchbacks and post-stratification keep strata as rows. The merged
+        # dimension's rows must be appended once, not once per variation.
+        def dim(name: str, users: int) -> DimensionMetricData:
+            return DimensionMetricData(
+                dimension=name,
+                total_units=users,
+                total_sub_units=0,
+                data=pd.DataFrame(
+                    [
+                        {
+                            "dimension": name,
+                            "strata": name,
+                            "baseline_users": users,
+                            "v1_users": users,
+                        }
+                    ]
+                ),
+            )
+
+        reduced = reduce_dimensionality(
+            [dim("a", 10), dim("b", 5)],
+            num_variations=2,
+            max=1,
+            combine_strata=False,
+        )
+        self.assertEqual(len(reduced), 1)
+        self.assertEqual(len(reduced[0].data), 2)
+        self.assertEqual(int(reduced[0].data["baseline_users"].sum()), 15)
+        self.assertEqual(int(reduced[0].data["v1_users"].sum()), 15)
 
 
 class TestAnalyzeMetricDfBayesian(TestCase):

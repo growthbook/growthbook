@@ -21,6 +21,7 @@ import { getConversionWindowClause } from "back-end/src/integrations/sql/clauses
 import { getDimensionCTE } from "back-end/src/integrations/sql/ctes/dimension-cte";
 import { getDimensionInStatement } from "back-end/src/integrations/sql/fact-metrics/dimension-in-statement";
 import { getDimensionValuePerUnit } from "back-end/src/integrations/sql/fact-metrics/dimension-value-per-unit";
+import { getSwitchbackUnitsQuery } from "back-end/src/integrations/sql/queries/switchback-units-query";
 import { getUnitDimensionChain } from "back-end/src/integrations/sql/fact-metrics/timed-unit-dimension-value";
 import { getExperimentEndDate } from "back-end/src/integrations/sql/dates/experiment-end-date";
 import { getFirstVariationValuePerUnit } from "back-end/src/integrations/sql/columns/first-variation-value-per-unit";
@@ -44,6 +45,10 @@ export function getExperimentUnitsQuery(
   datasource: DataSourceInterface,
   params: ExperimentUnitsQueryParams,
 ): string {
+  if (params.unitsSettings.switchbackSettings) {
+    return getSwitchbackUnitsQuery(dialect, datasource, params);
+  }
+
   const {
     unitsSettings,
     segment,
@@ -221,6 +226,7 @@ export function getExperimentUnitsQuery(
     ...coreColumns.map((c) => c.alias),
     ...timedUnitDimensions.map((d) => `dim_unit_${d.dimension.id}`),
   ];
+
   const timedUnitsCte = getUnitDimensionChain(dialect, {
     dimensions: timedUnitDimensions,
     getJoinIdType: getUnitDimensionJoinIdType,
@@ -248,6 +254,24 @@ export function getExperimentUnitsQuery(
           .join("\n,"),
       })
     : "";
+
+  const segmentJoinSql = segment
+    ? `JOIN __segment s ON (s.${segmentJoinIdType} = e.${segmentJoinIdType})`
+    : "";
+  const staticUnitDimensionJoinSql = staticUnitDimensions
+    .map((d) => {
+      const joinIdType = getUnitDimensionJoinIdType(d);
+      return `
+            LEFT JOIN __dim_unit_${d.dimension.id} __dim_unit_${d.dimension.id} ON (
+              __dim_unit_${d.dimension.id}.${joinIdType} = e.${joinIdType}
+            )
+          `;
+    })
+    .join("\n");
+  const activationJoinSql = activationMetric
+    ? `LEFT JOIN __activationMetric a ON (a.${baseIdType} = e.${baseIdType})`
+    : "";
+  const segmentWhereSql = segment ? `WHERE s.date <= e.timestamp` : "";
 
   return `
     ${params.includeIdJoins ? idJoinSQL : ""}
@@ -371,27 +395,10 @@ export function getExperimentUnitsQuery(
         ${coreColumns.map((c) => `${c.expr} AS ${c.alias}`).join("\n        , ")}
       FROM
         __experimentExposures e
-        ${
-          segment
-            ? `JOIN __segment s ON (s.${segmentJoinIdType} = e.${segmentJoinIdType})`
-            : ""
-        }
-        ${staticUnitDimensions
-          .map((d) => {
-            const joinIdType = getUnitDimensionJoinIdType(d);
-            return `
-            LEFT JOIN __dim_unit_${d.dimension.id} __dim_unit_${d.dimension.id} ON (
-              __dim_unit_${d.dimension.id}.${joinIdType} = e.${joinIdType}
-            )
-          `;
-          })
-          .join("\n")}
-        ${
-          activationMetric
-            ? `LEFT JOIN __activationMetric a ON (a.${baseIdType} = e.${baseIdType})`
-            : ""
-        }
-      ${segment ? `WHERE s.date <= e.timestamp` : ""}
+        ${segmentJoinSql}
+        ${staticUnitDimensionJoinSql}
+        ${activationJoinSql}
+      ${segmentWhereSql}
       GROUP BY
         e.${baseIdType}
     )${timedUnitsCte}${contextualAfterUnitsCtes}`;

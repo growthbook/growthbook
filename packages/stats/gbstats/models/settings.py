@@ -6,7 +6,12 @@ DifferenceType = Literal["relative", "absolute", "scaled"]
 StatsEngine = Literal["bayesian", "frequentist"]
 UnadjustedStatisticType = Literal["ratio", "mean", "quantile_event", "quantile_unit"]
 RegressionAdjustedStatisticType = Literal["ratio_ra", "mean_ra"]
-StatisticType = Union[UnadjustedStatisticType, RegressionAdjustedStatisticType]
+SwitchbackStatisticType = Literal["switchback_mean", "switchback_ratio"]
+StatisticType = Union[
+    UnadjustedStatisticType,
+    RegressionAdjustedStatisticType,
+    SwitchbackStatisticType,
+]
 MetricType = Literal["binomial", "count", "quantile"]
 BusinessMetricType = Literal["goal", "guardrail", "secondary"]
 
@@ -35,6 +40,10 @@ class AnalysisSettingsForStatsEngine:
     use_covariate_as_response: bool = False
     post_stratification_enabled: bool = False
     is_cluster_experiment: bool = False
+    is_switchback: bool = False
+    switchback_burn_in_prop: float = 0.0
+    switchback_burn_out_prop: float = 0.0
+    switchback_period_length_days: float = 0.0
 
 
 @dataclass

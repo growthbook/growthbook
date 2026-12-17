@@ -8,7 +8,7 @@ import { MAX_ROWS_UNIT_AGGREGATE_QUERY } from "back-end/src/services/experimentQ
 
 import { getBanditCaseWhen } from "back-end/src/integrations/sql/clauses/bandit-case-when";
 import {
-  getConsistentClusterCondition,
+  getConsistentClusterJoin,
   getSingleClusterPerUnitCondition,
 } from "back-end/src/integrations/sql/clauses/cluster-assignment-filter";
 import {
@@ -17,6 +17,7 @@ import {
 } from "back-end/src/integrations/sql/clauses/bandit-variation-period-weights";
 import { getDimensionInStatement } from "back-end/src/integrations/sql/fact-metrics/dimension-in-statement";
 import { getExperimentUnitsQuery } from "back-end/src/integrations/sql/queries/experiment-units-query";
+import { getSwitchbackAggregateUnitsQuery } from "back-end/src/integrations/sql/queries/switchback-aggregate-units-query";
 import { getIdentitiesCTE } from "back-end/src/integrations/sql/ctes/identities-cte";
 import { getUnitCountCTE } from "back-end/src/integrations/sql/ctes/unit-count-cte";
 
@@ -25,6 +26,10 @@ export function getExperimentAggregateUnitsQuery(
   datasource: DataSourceInterface,
   params: ExperimentAggregateUnitsQueryParams,
 ): string {
+  if (params.unitsSettings.switchbackSettings) {
+    return getSwitchbackAggregateUnitsQuery(dialect, datasource, params);
+  }
+
   const {
     activationMetric,
     segment,
@@ -76,14 +81,19 @@ export function getExperimentAggregateUnitsQuery(
     ? `${params.unitsTableFullName}`
     : "__experimentUnits";
 
+  const clusterConsistencyJoin = isClusterExperiment
+    ? getConsistentClusterJoin({
+        sourceTable: unitsSourceName,
+        clusterIdColumn: baseIdType,
+        tableAlias: "u",
+        partitionColumns: [],
+      })
+    : "";
   const clusterConsistencyWhere = isClusterExperiment
-    ? `WHERE ${[
-        getSingleClusterPerUnitCondition({ clusterIdColumn: baseIdType }),
-        getConsistentClusterCondition({
-          sourceTable: unitsSourceName,
-          clusterIdColumn: baseIdType,
-        }),
-      ].join(" AND ")}`
+    ? `WHERE ${getSingleClusterPerUnitCondition({
+        clusterIdColumn: baseIdType,
+        tableAlias: "u",
+      })}`
     : "";
 
   return format(
@@ -117,7 +127,8 @@ export function getExperimentAggregateUnitsQuery(
               ? `, MIN(first_activation_timestamp) AS first_activation_timestamp`
               : ""
           }
-        FROM ${unitsSourceName}
+        FROM ${unitsSourceName} u
+        ${clusterConsistencyJoin}
         ${clusterConsistencyWhere}
         GROUP BY ${baseIdType}
       ),`
@@ -150,7 +161,14 @@ export function getExperimentAggregateUnitsQuery(
                 )} AS dim_activated`
               : ""
           }
-        FROM ${clusterGrain ? "__clusterCollapsedUnits" : unitsSourceName}
+        FROM ${
+          clusterGrain
+            ? "__clusterCollapsedUnits"
+            : isClusterExperiment
+              ? `${unitsSourceName} u`
+              : unitsSourceName
+        }
+        ${clusterGrain ? "" : clusterConsistencyJoin}
         ${clusterGrain ? "" : clusterConsistencyWhere}
       )
       , __unitsByDimension AS (

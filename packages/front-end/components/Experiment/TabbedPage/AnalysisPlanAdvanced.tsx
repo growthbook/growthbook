@@ -254,6 +254,7 @@ export default function AnalysisPlanAdvanced({
     datasource ?? undefined,
     experiment.id,
     experiment.type,
+    experiment.isSwitchback,
   );
 
   const hasPostStratification = hasCommercialFeature("post-stratification");
