@@ -40,6 +40,7 @@ export default function EditPrecomputeModal({
   canEditExposureDimensions,
   hasPipeline,
   hasIncrementalRefresh,
+  gainsOnConfirm,
   close,
 }: {
   datasource: DataSourceInterfaceWithParams;
@@ -47,6 +48,8 @@ export default function EditPrecomputeModal({
   canEditExposureDimensions: boolean;
   hasPipeline: boolean;
   hasIncrementalRefresh: boolean;
+  // Pre-computed columns that confirming the settings adds queries for
+  gainsOnConfirm: string[];
   close: () => void;
 }) {
   const { apiCall } = useAuth();
@@ -154,6 +157,19 @@ export default function EditPrecomputeModal({
   const changes = editable.filter(
     (r) => r.dimension in draft && draft[r.dimension] !== r.precompute,
   );
+  const confirmed = editable.filter(
+    (r) => gainsOnConfirm.includes(r.dimension) && checked(r),
+  );
+  // Any exposure flag confirms the settings, even an unchanged one
+  const dimensionSettings = [
+    ...changes.map((r) => ({
+      dimension: r.dimension,
+      precompute: draft[r.dimension],
+    })),
+    ...confirmed
+      .filter((r) => !changes.includes(r))
+      .map((r) => ({ dimension: r.dimension, precompute: true })),
+  ];
   const partlyPrecomputed = hasIncrementalRefresh
     ? []
     : changes.filter(
@@ -170,17 +186,12 @@ export default function EditPrecomputeModal({
       header="Edit Pre-Compute"
       subheader="Pre-computed dimensions run with every experiment update, so their results load instantly."
       trackingEventModalType="edit-dimension-precompute"
-      ctaEnabled={changes.length > 0}
+      ctaEnabled={dimensionSettings.length > 0}
       close={close}
       submit={async () => {
         await apiCall(`/datasource/${datasource.id}/dimension-config`, {
           method: "PUT",
-          body: JSON.stringify({
-            dimensionSettings: changes.map((r) => ({
-              dimension: r.dimension,
-              precompute: draft[r.dimension],
-            })),
-          }),
+          body: JSON.stringify({ dimensionSettings }),
         });
         await mutateDefinitions();
       }}
@@ -266,6 +277,20 @@ export default function EditPrecomputeModal({
             Every dimension on {datasource.name} is used for
             post-stratification.
           </Text>
+        )}
+        {confirmed.length > 0 && (
+          <Callout status="info">
+            {confirmed.map((r, i) => (
+              <Fragment key={r.dimension}>
+                {i > 0 && (i === confirmed.length - 1 ? " and " : ", ")}
+                <Text weight="semibold">{r.name}</Text>
+              </Fragment>
+            ))}{" "}
+            will be pre-computed in every assignment query. Where{" "}
+            {confirmed.length === 1 ? "it isn't" : "they aren't"}{" "}
+            post-stratified, {confirmed.length === 1 ? "it runs" : "they run"}{" "}
+            as a separate query on every experiment update.
+          </Callout>
         )}
         {partlyPrecomputed.length > 0 && (
           <Callout status="warning">

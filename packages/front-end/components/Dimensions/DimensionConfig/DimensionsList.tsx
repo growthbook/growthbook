@@ -201,6 +201,23 @@ export default function DimensionsList() {
   );
   const hasIncrementalRefresh =
     hasPipeline && datasource.settings.pipelineSettings?.mode === "incremental";
+  // Until settings are confirmed, incremental refresh pre-computes a column
+  // only where it's post-stratified. Saving them confirms them.
+  const gainsOnConfirm =
+    hasIncrementalRefresh &&
+    canEditExposureDimensions &&
+    !datasource.settings.exposureDimensionSettingsConfirmed
+      ? rows.filter(
+          (r) =>
+            r.source === "exposureQuery" &&
+            r.precompute &&
+            getPrecomputeCoverage({
+              row: r,
+              settings: datasource.settings,
+              hasIncrementalRefresh,
+            }).precomputed.length < r.exposureQueryIds.length,
+        )
+      : [];
   const overBudget = rows.filter((r) => r.overBudgetExposureQueryIds.length);
 
   const queryList = (ids: string[]) =>
@@ -224,6 +241,7 @@ export default function DimensionsList() {
           canEditExposureDimensions={canEditExposureDimensions}
           hasPipeline={hasPipeline}
           hasIncrementalRefresh={hasIncrementalRefresh}
+          gainsOnConfirm={gainsOnConfirm.map((r) => r.dimension)}
           close={() => setEditingPrecompute(false)}
         />
       )}
@@ -349,14 +367,28 @@ export default function DimensionsList() {
                 <Link href="/settings">Change it in General Settings</Link>
               </Callout>
             )}
+            {gainsOnConfirm.length > 0 && (
+              <Callout
+                status="info"
+                action={
+                  <Button
+                    color="inherit"
+                    onClick={() => setEditingPrecompute(true)}
+                  >
+                    Edit Pre-Compute
+                  </Button>
+                }
+              >
+                <NameList names={gainsOnConfirm.map((r) => r.name)} />
+                {gainsOnConfirm.length === 1 ? " is" : " are"} pre-computed in
+                only some assignment queries. Save Edit Pre-Compute to
+                pre-compute {gainsOnConfirm.length === 1 ? "it" : "them"} in
+                every assignment query on incremental refresh.
+              </Callout>
+            )}
             {!precomputeOffForOrg && overBudget.length > 0 && (
               <Callout status="warning">
-                {overBudget.map((r, i) => (
-                  <Fragment key={r.id}>
-                    {i > 0 && (i === overBudget.length - 1 ? " and " : ", ")}
-                    <Text weight="semibold">{r.name}</Text>
-                  </Fragment>
-                ))}
+                <NameList names={overBudget.map((r) => r.name)} />
                 {overBudget.length === 1 ? " doesn't " : " don't "}
                 {`fit within the ${MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()}-cell post-stratification limit in every assignment query, so experiments on those queries skip ${overBudget.length === 1 ? "it" : "them"}. Experiments with more than 2 variations fit fewer dimensions.`}
               </Callout>
@@ -440,7 +472,7 @@ export default function DimensionsList() {
                             queryList={queryList}
                             withoutValuesFix={
                               hasIncrementalRefresh
-                                ? "Add values"
+                                ? "Add values or save Edit Pre-Compute"
                                 : "Add values or turn on incremental refresh"
                             }
                           />
@@ -552,6 +584,19 @@ function RowActions({
 }
 
 // A check when every assignment query uses the dimension, else "1 of 2 queries"
+function NameList({ names }: { names: string[] }) {
+  return (
+    <>
+      {names.map((name, i) => (
+        <Fragment key={name}>
+          {i > 0 && (i === names.length - 1 ? " and " : ", ")}
+          <Text weight="semibold">{name}</Text>
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
 function PrecomputeCoverageCell({
   coverage,
   all,
