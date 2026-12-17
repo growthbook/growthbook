@@ -178,9 +178,11 @@ export default function DimensionsList() {
     datasource,
     hasCommercialFeature("pipeline-mode"),
   );
-  const canEditPipeline =
+  const supportsPipeline =
     !!datasource.properties?.supportsWritingTables &&
     hasCommercialFeature("pipeline-mode");
+  const canEditPipeline =
+    supportsPipeline && permissionsUtil.canUpdateDataSourceSettings(datasource);
   const orgCanCreateDimensions =
     !hasFileConfig() || envAllowsCreatingDimensions();
   const canCreateDimension = permissionsUtil.canCreateDimension({});
@@ -473,7 +475,9 @@ export default function DimensionsList() {
                             withoutValuesFix={
                               hasIncrementalRefresh
                                 ? "Add values or save Edit Pre-Compute"
-                                : "Add values or turn on incremental refresh"
+                                : supportsPipeline
+                                  ? "Add values or turn on incremental refresh"
+                                  : "Add values"
                             }
                           />
                         ) : (
