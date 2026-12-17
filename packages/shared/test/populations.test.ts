@@ -692,6 +692,11 @@ describe("moving pinned experiment phases", () => {
     ["a phase is added", [a, b, c, d], []],
     ["a phase's start date changes", [a, phase(5), c], []],
     [
+      "a phase is added and another's start date changes",
+      [a, phase(5), c, d],
+      [],
+    ],
+    [
       "an earlier phase is dropped and start dates are reformatted",
       [b, c].map((p) => ({
         dateStarted: new Date(p.dateStarted.getTime() + 1),
