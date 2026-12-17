@@ -90,6 +90,8 @@ import {
 import IdentifierTypeBadges from "./IdentifierTypeBadges";
 
 const MAX_PREVIEW_VARIATIONS = 20;
+// The fixed columns, plus room for a dimension name.
+const MIN_TABLE_WIDTH = 76 + 90 + 130 + 234 + 70 + 200;
 
 function columnOf(key: string): string {
   return key.slice(getExperimentDimensionKey("").length);
@@ -560,13 +562,22 @@ function QuerySection({
           )}
         </Flex>
 
-        <Table variant="list" stickyHeader={false} roundedCorners>
+        <Table
+          variant="list"
+          stickyHeader={false}
+          roundedCorners
+          // Fixed widths line the columns up across every query's table.
+          layout="fixed"
+          minTableWidth={MIN_TABLE_WIDTH}
+        >
           <TableHeader>
             <TableRow>
               <TableColumnHeader style={{ width: 76 }}>Order</TableColumnHeader>
               <TableColumnHeader>Dimension</TableColumnHeader>
-              <TableColumnHeader justify="end">Values</TableColumnHeader>
-              <TableColumnHeader justify="end">
+              <TableColumnHeader justify="end" style={{ width: 90 }}>
+                Values
+              </TableColumnHeader>
+              <TableColumnHeader justify="end" style={{ width: 130 }}>
                 {/* LabelWithHelp is a flex box, which ignores the cell's text-align */}
                 <Flex justify="end">
                   <LabelWithHelp
@@ -575,7 +586,9 @@ function QuerySection({
                   />
                 </Flex>
               </TableColumnHeader>
-              <TableColumnHeader justify="end">Total cells</TableColumnHeader>
+              <TableColumnHeader justify="end" style={{ width: 234 }}>
+                Total cells
+              </TableColumnHeader>
               <TableColumnHeader justify="center" style={{ width: 70 }}>
                 <Flex justify="center">
                   <LabelWithHelp
