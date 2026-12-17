@@ -6,7 +6,10 @@ import type {
 } from "shared/validators";
 import type { FactTableInterface } from "shared/types/fact-table";
 import type { ExperimentInterface } from "shared/types/experiment";
-import type { DataSourceInterface } from "shared/types/datasource";
+import type {
+  DataSourceInterface,
+  ExposureQuery,
+} from "shared/types/datasource";
 import {
   findExperimentExposureQuery,
   getExposureQueryIdentifierTypes,
@@ -74,11 +77,12 @@ type PopulationScope = ProjectScoped & { steps: PopulationStep[] };
 
 export type PopulationDependencyType = "datasource" | "factTable";
 export const POPULATION_DEPENDENCY_LABELS: Record<
-  PopulationDependencyType,
+  PopulationDependencyType | "experiment",
   string
 > = {
   datasource: "Data Source",
   factTable: "fact table",
+  experiment: "experiment",
 };
 
 // Like a Feature Flag's Saved Group references, a Population whose Projects,
@@ -133,7 +137,7 @@ export function getPopulationProjectViolations({
       ...factTable,
     })),
     ...experiments.map(({ name, project }) => ({
-      label: "experiment",
+      label: POPULATION_DEPENDENCY_LABELS.experiment,
       name,
       projects: project ? [project] : [],
     })),
@@ -222,8 +226,18 @@ export type PopulationRuleExperiment = Pick<
   | "userIdType"
 >;
 
+export type ResolvedExperimentExposureStep =
+  | {
+      ok: true;
+      phaseIndex: number;
+      phase: PopulationRuleExperiment["phases"][number];
+      exposureQuery: ExposureQuery;
+      variationKeys: string[];
+    }
+  | { ok: false; violations: string[] };
+
 // `experiment` is null when it doesn't exist or the caller can't read it.
-export function getExperimentExposureStepViolations({
+export function resolveExperimentExposureStep({
   step,
   experiment,
   datasource,
@@ -233,32 +247,39 @@ export function getExperimentExposureStepViolations({
   experiment: PopulationRuleExperiment | null;
   datasource: Pick<DataSourceInterface, "id" | "settings">;
   userIdTypes: string[];
-}): string[] {
+}): ResolvedExperimentExposureStep {
   const { experimentId } = step.source;
-  if (!experiment) return [`Experiment ${experimentId} not found.`];
+  const fail = (violation: string) => ({
+    ok: false as const,
+    violations: [violation],
+  });
+  if (!experiment) return fail(`Experiment ${experimentId} not found.`);
   if ((experiment.type ?? "standard") !== "standard") {
-    return [
+    return fail(
       `Experiment ${experimentId} is not a standard experiment. Only standard experiments can be used in a population.`,
-    ];
+    );
   }
   if (experiment.datasource !== datasource.id) {
-    return [
+    return fail(
       `Experiment ${experimentId} is not in Data Source ${datasource.id}.`,
-    ];
+    );
   }
 
   const violations: string[] = [];
-  if (!experiment.phases[step.phase ?? experiment.phases.length - 1]) {
+  const phaseIndex = step.phase ?? experiment.phases.length - 1;
+  const phase = experiment.phases[phaseIndex];
+  if (!phase) {
     violations.push(
       step.phase === undefined
         ? `Experiment ${experimentId} has no phases yet.`
         : `Experiment ${experimentId} has no phase ${step.phase}.`,
     );
   }
+  const variationKeys: string[] = [];
   for (const id of step.variationIds ?? []) {
-    if (!experiment.variations.some((v) => v.id === id)) {
-      violations.push(`Experiment ${experimentId} has no variation ${id}.`);
-    }
+    const variation = experiment.variations.find((v) => v.id === id);
+    if (variation) variationKeys.push(variation.key);
+    else violations.push(`Experiment ${experimentId} has no variation ${id}.`);
   }
   const exposureQuery = findExperimentExposureQuery(datasource, experiment);
   if (!exposureQuery) {
@@ -274,7 +295,34 @@ export function getExperimentExposureStepViolations({
       );
     }
   }
-  return violations;
+  if (violations.length || !phase || !exposureQuery) {
+    return { ok: false, violations };
+  }
+  return { ok: true, phaseIndex, phase, exposureQuery, variationKeys };
+}
+
+export function getExperimentStepViolations({
+  steps,
+  experiments,
+  datasource,
+  userIdTypes,
+}: {
+  steps: PopulationStep[];
+  experiments: PopulationRuleExperiment[];
+  datasource: Pick<DataSourceInterface, "id" | "settings">;
+  userIdTypes: string[];
+}): string[] {
+  return steps.flatMap((step) => {
+    if (!isPopulationStepOfType(step, "experimentExposure")) return [];
+    const resolved = resolveExperimentExposureStep({
+      step,
+      experiment:
+        experiments.find((e) => e.id === step.source.experimentId) ?? null,
+      datasource,
+      userIdTypes,
+    });
+    return resolved.ok ? [] : resolved.violations;
+  });
 }
 
 // Returns every violation so an editor can show them all at once.
@@ -285,14 +333,21 @@ export function getPopulationRuleViolations({
   factTables,
 }: PopulationRuleInput): string[] {
   const factTableMap: FactTableMap = new Map(factTables.map((f) => [f.id, f]));
+  const factTableSteps = steps.flatMap((step, i) =>
+    isPopulationStepOfType(step, "factTable") ? [{ step, number: i + 1 }] : [],
+  );
+  const labelSteps = (stepNumbers: number[]) =>
+    stepLabel(stepNumbers, steps.length);
   return [
     ...getFactTableViolations(steps, factTableMap, datasource, userIdTypes),
-    ...getRowFilterViolations(steps, factTableMap),
-    ...getAggregateFilterViolations(steps, factTableMap),
+    ...getRowFilterViolations(factTableSteps, factTableMap, labelSteps),
+    ...getAggregateFilterViolations(factTableSteps, factTableMap, labelSteps),
   ];
 }
 
 type FactTableMap = Map<string, PopulationRuleFactTable>;
+type NumberedFactTableStep = { step: FactTablePopulationStep; number: number };
+type StepLabel = (stepNumbers: number[]) => string;
 
 function getFactTableViolations(
   steps: PopulationStep[],
@@ -335,14 +390,14 @@ function getFactTableViolations(
 }
 
 function getRowFilterViolations(
-  steps: PopulationStep[],
+  steps: NumberedFactTableStep[],
   factTableMap: FactTableMap,
+  labelSteps: StepLabel,
 ): string[] {
   const violations: string[] = [];
 
-  steps.forEach((step, i) => {
-    if (!isPopulationStepOfType(step, "factTable")) return;
-    const label = stepLabel([i + 1], steps.length);
+  steps.forEach(({ step, number }) => {
+    const label = labelSteps([number]);
     const factTable = factTableMap.get(step.source.factTableId);
 
     step.rowFilters.forEach((filter, j) => {
@@ -408,30 +463,27 @@ export function getRowFilterViolation(
 }
 
 function getAggregateFilterViolations(
-  steps: PopulationStep[],
+  steps: NumberedFactTableStep[],
   factTableMap: FactTableMap,
+  labelSteps: StepLabel,
 ): string[] {
   const violations: string[] = [];
 
   const halfAggregateSteps = steps
-    .map((step, i) =>
-      isPopulationStepOfType(step, "factTable") &&
-      !!step.aggregateFilter !== !!step.aggregateFilterColumn
-        ? i + 1
-        : null,
+    .filter(
+      ({ step }) => !!step.aggregateFilter !== !!step.aggregateFilterColumn,
     )
-    .filter((n): n is number => n !== null);
+    .map(({ number }) => number);
   if (halfAggregateSteps.length) {
     violations.push(
-      `Must specify both "aggregateFilter" and "aggregateFilterColumn" or neither${stepLabel(halfAggregateSteps, steps.length)}.`,
+      `Must specify both "aggregateFilter" and "aggregateFilterColumn" or neither${labelSteps(halfAggregateSteps)}.`,
     );
   }
 
-  steps.forEach((step, i) => {
-    if (!isPopulationStepOfType(step, "factTable")) return;
+  steps.forEach(({ step, number }) => {
     const { aggregateFilter, aggregateFilterColumn } = step;
     if (!aggregateFilter || !aggregateFilterColumn) return;
-    const label = stepLabel([i + 1], steps.length);
+    const label = labelSteps([number]);
 
     if (!isValidAggregateFilter(aggregateFilter)) {
       violations.push(

@@ -1,5 +1,5 @@
 import type {
-  FactTableStepForUnit,
+  FactTablePopulationStep,
   PopulationInterface,
 } from "shared/validators";
 import type {
@@ -51,7 +51,7 @@ export function getWarehouseImportMemberLimit(
 }
 
 export type WarehouseImportCheck =
-  | { ok: true; queryInput: FactTableStepForUnit }
+  | { ok: true; step: FactTablePopulationStep }
   | { ok: false; message: string };
 
 /**
@@ -122,5 +122,5 @@ export function checkWarehouseImportPopulation({
         "Saved Groups can't be imported from experiment Populations yet.",
     };
   }
-  return { ok: true, queryInput: { ...checked.step, unit } };
+  return { ok: true, step: checked.step };
 }

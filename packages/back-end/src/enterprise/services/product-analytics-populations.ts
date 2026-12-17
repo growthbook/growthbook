@@ -9,7 +9,6 @@ import {
   POPULATION_MEMBER_COLUMNS,
 } from "shared/enterprise";
 import {
-  findExperimentExposureQuery,
   getExposureQueryExperimentIdColumn,
   getExposureQueryIdentifierColumn,
   getExposureQueryTimestampColumn,
@@ -17,11 +16,14 @@ import {
 } from "shared/util";
 import { getDataSourceSqlDialect } from "shared/dialects";
 import {
-  getExperimentExposureStepViolations,
   getPopulationExperimentIds,
+  resolveExperimentExposureStep,
 } from "shared/populations";
 import { DataSourceInterface } from "shared/types/datasource";
-import { getExperimentById } from "back-end/src/models/ExperimentModel";
+import {
+  getExperimentById,
+  getExperimentsByIds,
+} from "back-end/src/models/ExperimentModel";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import { compileSqlTemplate } from "back-end/src/util/sql";
 import { ApiReqContext } from "back-end/types/api";
@@ -35,11 +37,9 @@ export async function canReadExplorationPopulation(
   config: ExplorationConfig,
 ): Promise<boolean> {
   const experimentIds = await getExplorationExperimentIds(context, config);
-  for (const experimentId of experimentIds) {
-    // Returns null when the experiment doesn't exist or can't be read.
-    if (!(await getExperimentById(context, experimentId))) return false;
-  }
-  return true;
+  // Leaves out experiments that don't exist or can't be read.
+  const readable = await getExperimentsByIds(context, experimentIds);
+  return readable.length === experimentIds.length;
 }
 
 async function getExplorationExperimentIds(
@@ -79,21 +79,16 @@ export async function buildExperimentExposureStepQueryInput(
   if (!experiment) {
     throw new NotFoundError(`Experiment ${source.experimentId} not found.`);
   }
-  const violations = getExperimentExposureStepViolations({
+  const resolved = resolveExperimentExposureStep({
     step,
     experiment,
     datasource,
     userIdTypes: [unit],
   });
-  const exposureQuery = findExperimentExposureQuery(datasource, experiment);
-  const phaseIndex = step.phase ?? experiment.phases.length - 1;
-  const phase = experiment.phases[phaseIndex];
-  if (violations.length || !exposureQuery || !phase) {
-    throw new BadRequestError(violations.join(" "));
+  if (!resolved.ok) {
+    throw new BadRequestError(resolved.violations.join(" "));
   }
-  const variationKeys = (step.variationIds ?? []).flatMap(
-    (id) => experiment.variations.find((v) => v.id === id)?.key ?? [],
-  );
+  const { phaseIndex, phase, exposureQuery, variationKeys } = resolved;
 
   const dialect = getDataSourceSqlDialect(datasource.type);
   if (!dialect) {

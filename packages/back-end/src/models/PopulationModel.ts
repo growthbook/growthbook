@@ -12,7 +12,7 @@ import {
 } from "shared/validators";
 import { CreateProps, UpdateProps } from "shared/types/base-model";
 import {
-  getExperimentExposureStepViolations,
+  getExperimentStepViolations,
   getPopulationExperimentIds,
   getPopulationFactTableIds,
   getPopulationProjectViolations,
@@ -243,18 +243,12 @@ export class PopulationModel extends BaseClass {
         steps: doc.steps,
         factTables,
       }),
-      ...doc.steps.flatMap((step) =>
-        isPopulationStepOfType(step, "experimentExposure")
-          ? getExperimentExposureStepViolations({
-              step,
-              experiment:
-                experiments.find((e) => e.id === step.source.experimentId) ??
-                null,
-              datasource,
-              userIdTypes: doc.userIdTypes,
-            })
-          : [],
-      ),
+      ...getExperimentStepViolations({
+        steps: doc.steps,
+        experiments,
+        datasource,
+        userIdTypes: doc.userIdTypes,
+      }),
       ...getPopulationProjectViolations({
         population: doc,
         previous: previousDoc ?? null,
