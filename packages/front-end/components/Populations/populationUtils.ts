@@ -158,3 +158,14 @@ export function toStep(values: PopulationFormValues): PopulationStep {
     }),
   };
 }
+
+// Keeps the selected option listed when the options leave it out, or the
+// select shows nothing.
+export function withSelected<T extends { id: string }>(
+  options: T[],
+  selected: T | null,
+): T[] {
+  return selected && !options.some((o) => o.id === selected.id)
+    ? [...options, selected]
+    : options;
+}

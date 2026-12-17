@@ -26,6 +26,7 @@ export type AppFeatures = {
   "datasource-first": boolean;
   "datasource-pipeline-mode": boolean;
   "decision-framework-criteria": boolean;
+  "dimension-config-revamp": boolean;
   "enable-error-tracking": boolean;
   "eppo-importer": boolean;
   "error-tracking-test-page": boolean;
@@ -67,6 +68,7 @@ export type AppFeatures = {
   "hide-optional-get-started-steps": boolean;
   holdouts_feature: boolean;
   "home-marketing-banner": Record<string, unknown>;
+  "home-v13": boolean;
   "hubspot-license-sync": boolean;
   "ideas-feature": boolean;
   "import-from-statsig": boolean;
@@ -84,6 +86,7 @@ export type AppFeatures = {
   "managed-warehouse-migration-sweep": boolean;
   "metric-dimensions": boolean;
   "metric-slices": boolean;
+  "metric-usage-sorting": boolean;
   "my-feature": boolean;
   "new-app-shell": boolean;
   "new-dashboard-builder": boolean;
@@ -107,6 +110,9 @@ export type AppFeatures = {
   "pro-signup-flow": boolean;
   "pro-upgrade-modal": string;
   "product-analytics-funnels": boolean;
+  "data-retention-job": boolean;
+  "data-retention-job-max-batches": number;
+  "data-retention-settings": boolean;
   "proxy-cloud": boolean;
   "proxy-cloud-sse": boolean;
   "pylon-config": Record<string, unknown>;

@@ -195,6 +195,7 @@ import { getResolvableValues } from "back-end/src/services/resolvableValues";
 import {
   getAllFeatures,
   getAllFeaturesWithoutEditorFields,
+  loadLiveRevision,
 } from "back-end/src/models/FeatureModel";
 import {
   getAllExperimentsForStaleGraph,
@@ -4970,13 +4971,7 @@ export async function getLiveRevisionForFeature(
   context: ReqContext | ApiReqContext,
   feature: FeatureInterface,
 ): Promise<FeatureRevisionInterface> {
-  const live = await getRevision({
-    context,
-    organization: feature.organization,
-    featureId: feature.id,
-    feature,
-    version: feature.version,
-  });
+  const live = await loadLiveRevision(context, feature);
   if (!live) {
     throw new Error(`Could not find live revision for feature ${feature.id}`);
   }

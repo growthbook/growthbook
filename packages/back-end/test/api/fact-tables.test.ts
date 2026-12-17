@@ -14,7 +14,10 @@ import {
   isUnchangedColumn,
   needsColumnRefresh,
 } from "back-end/src/api/fact-tables/updateFactTable";
-import { toFactTableColumnApiInterface } from "back-end/src/models/FactTableModel";
+import {
+  mergeUpsertColumns,
+  toFactTableColumnApiInterface,
+} from "back-end/src/models/FactTableModel";
 import { columnsNeedDetection } from "back-end/src/util/factTable";
 import { ReqContext } from "back-end/types/request";
 
@@ -227,6 +230,15 @@ describe("isUnchangedColumn", () => {
 
   it("treats a GET -> PUT round-trip as unchanged", () => {
     expect(isUnchangedColumn(virtualColumn, roundTripped())).toBe(true);
+  });
+
+  it("leaves an unset top values setting unset after a GET -> PUT round-trip", () => {
+    // Unset lets the managed warehouse preset still apply
+    const [merged] = mergeUpsertColumns(
+      [virtualColumn],
+      [roundTripped()],
+    ).columns;
+    expect(merged.disableTopValues).toBeUndefined();
   });
 
   it("treats a column with only its key as unchanged", () => {

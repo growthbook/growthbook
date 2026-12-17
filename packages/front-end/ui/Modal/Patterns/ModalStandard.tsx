@@ -18,9 +18,15 @@ export type Props = TrackingEventModalProps & {
   ctaIcon?: ReactNode;
   ctaIconPosition?: "left" | "right";
   size?: Size;
+  // With size "max": as tall as its content, up to 95vh.
+  fitHeight?: boolean;
+  // On a phone, a sheet over the whole screen.
+  fillOnPhone?: boolean;
   /** Replaces the default of focusing the first field. */
   onOpenAutoFocus?: ComponentProps<typeof ModalBase>["onOpenAutoFocus"];
   submit?: () => void | Promise<void>;
+  // false keeps the modal open after a successful submit.
+  autoCloseOnSubmit?: boolean;
   trackOnSubmit?: boolean;
   dismissible?: boolean;
   // Optional button rendered on the left side of the footer. Use for
@@ -29,7 +35,12 @@ export type Props = TrackingEventModalProps & {
   // Full-bleed strip between the body and the footer, e.g. a ModalWarningBanner.
   aboveFooterContent?: ReactNode;
   close: () => void;
-  closeCta?: string;
+  // Fixed between the header and the scrolling body, e.g. a tab bar.
+  aboveBody?: ReactNode;
+  // Edge to edge, for a workspace whose children lay out their own panes.
+  flushBody?: boolean;
+  // null removes the Close button.
+  closeCta?: string | null;
   children: ReactNode;
 };
 
@@ -39,6 +50,7 @@ export type Props = TrackingEventModalProps & {
 // compose <Modal.Root> primitives directly instead of reaching for more props.
 export default function ModalStandard({
   submit,
+  autoCloseOnSubmit = true,
   close,
   ctaEnabled = true,
   ctaDisabledReason,
@@ -53,7 +65,7 @@ export default function ModalStandard({
         submit
           ? async () => {
               await submit();
-              close();
+              if (autoCloseOnSubmit) close();
             }
           : undefined
       }

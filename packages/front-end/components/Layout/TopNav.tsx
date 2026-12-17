@@ -1,4 +1,4 @@
-import { FC, useEffect, useState } from "react";
+import { FC, useRef } from "react";
 import clsx from "clsx";
 import { PiList } from "react-icons/pi";
 import { IconButton } from "@radix-ui/themes";
@@ -8,6 +8,7 @@ import NoticeStack from "@/components/Notices/NoticeStack";
 import useAccountPlanNotices from "@/components/Notices/useAccountPlanNotices";
 import useKeyExpiryNotices from "@/components/Notices/useKeyExpiryNotices";
 import { usePayloadSizeNotices } from "@/components/Features/SDKConnections/PayloadSizeNotices";
+import { useIsOverflowingX } from "@/hooks/useIsOverflowing";
 import styles from "./TopNav.module.scss";
 import { usePageHead } from "./PageHead";
 import HeaderBreadcrumb from "./HeaderBreadcrumb";
@@ -23,14 +24,9 @@ const TopNav: FC<{
   showNotices?: boolean;
 }> = ({ toggleLeftMenu, menuOpen, pageTitle, showNotices }) => {
   const { breadcrumb } = usePageHead();
-  // The header's fade shows once the page has scrolled under it.
-  const [scrolled, setScrolled] = useState(false);
-  useEffect(() => {
-    const update = () => setScrolled(window.scrollY > 0);
-    update();
-    window.addEventListener("scroll", update, { passive: true });
-    return () => window.removeEventListener("scroll", update);
-  }, []);
+  // Crumbs truncate on their own; only what's left over fades out.
+  const titleRef = useRef<HTMLDivElement>(null);
+  const titleOverflows = useIsOverflowingX(titleRef, true, breadcrumb);
   const notices = [
     ...useAccountPlanNotices(),
     ...usePayloadSizeNotices(),
@@ -42,7 +38,10 @@ const TopNav: FC<{
       breadcrumb.length > 0 ? breadcrumb : [{ display: pageTitle }];
 
     return (
-      <div className={styles.pagetitle}>
+      <div
+        ref={titleRef}
+        className={clsx(styles.pagetitle, titleOverflows && styles.overflows)}
+      >
         {toggleLeftMenu ? (
           <HeaderBreadcrumb pageTitle={pageTitle} />
         ) : (
@@ -63,7 +62,7 @@ const TopNav: FC<{
           left: toggleLeftMenu ? undefined : 0,
         }}
       >
-        <div className={clsx(styles.navbar, toggleLeftMenu && styles.withMenu)}>
+        <div className={styles.navbar}>
           {toggleLeftMenu ? (
             <IconButton
               variant="ghost"
@@ -97,14 +96,6 @@ const TopNav: FC<{
           )}
         </div>
       </div>
-      {/* Outside the header, so whatever pins under it covers the fade. */}
-      <div
-        aria-hidden="true"
-        className={clsx(styles.headerFade, scrolled && styles.scrolled)}
-        style={{
-          left: toggleLeftMenu ? undefined : 0,
-        }}
-      />
     </>
   );
 };
