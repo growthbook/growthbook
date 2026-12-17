@@ -447,10 +447,10 @@ export default function DimensionsList() {
                       <IdentifierTypeBadges types={row.identifierTypes} />
                     </TableCell>
                     <TableCell justify="center">
-                      {row.postStratificationExposureQueryIds.length ? (
+                      {row.postStratifiedExposureQueryIds.length ? (
                         <QueryCoverage
                           label="Post-stratification"
-                          used={row.postStratificationExposureQueryIds}
+                          used={row.postStratifiedExposureQueryIds}
                           all={row.exposureQueryIds}
                           description={(used, unused) =>
                             unused.length

@@ -82,8 +82,13 @@ describe("getDimensionConfigRows", () => {
       source: "exposureQuery",
       exposureQueryIds: ["q1", "q2"],
       identifierTypes: ["user_id", "anonymous_id"],
-      postStratificationExposureQueryIds: ["q1", "q2"],
+      // q2 lists it without values, so experiments there skip it
+      postStratifiedExposureQueryIds: ["q1"],
     });
+    expect(
+      rows.find((r) => r.dimension === "exp:big")
+        ?.postStratifiedExposureQueryIds,
+    ).toEqual([]);
     expect(rows.find((r) => r.dimension === "dim_1")).toMatchObject({
       source: "sql",
       identifierTypes: ["user_id"],

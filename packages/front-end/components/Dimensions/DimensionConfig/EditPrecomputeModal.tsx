@@ -63,7 +63,7 @@ export default function EditPrecomputeModal({
   // turns it on and off, so only columns post-stratified without the flag
   // are locked here.
   const isLocked = (r: PrecomputeRow) =>
-    r.postStratificationExposureQueryIds.length > 0 && !r.precompute;
+    r.postStratifiedExposureQueryIds.length > 0 && !r.precompute;
   const postStratified = rows.filter(isLocked);
   const editable = rows.filter((r) => !isLocked(r));
   const checked = (row: PrecomputeRow) =>

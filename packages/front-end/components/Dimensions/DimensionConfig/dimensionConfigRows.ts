@@ -18,8 +18,9 @@ export type DimensionConfigRow = {
   exposureQueryIds: string[];
   identifierTypes: string[];
   precompute: boolean;
-  // Assignment queries whose post-stratification list includes the dimension
-  postStratificationExposureQueryIds: string[];
+  // Assignment queries that experiments post-stratify by the column: listed,
+  // with values and within the cell budget
+  postStratifiedExposureQueryIds: string[];
   // Assignment queries whose post-stratification list includes the flagged
   // column but can't fit it in the cell budget
   overBudgetExposureQueryIds: string[];
@@ -84,6 +85,9 @@ export function getDimensionConfigRows({
       (q.dimensions ?? []).includes(column),
     );
     const precompute = flags.has(dimension);
+    const listed = queries.filter((q) =>
+      q.postStratificationDimensions?.includes(dimension),
+    );
     const overBudgetExposureQueryIds = precompute
       ? queries
           .filter((q) => overBudget.get(q.id)?.has(column))
@@ -98,8 +102,12 @@ export function getDimensionConfigRows({
         ...new Set(queries.flatMap(getExposureQueryIdentifierTypes)),
       ],
       precompute,
-      postStratificationExposureQueryIds: queries
-        .filter((q) => q.postStratificationDimensions?.includes(dimension))
+      postStratifiedExposureQueryIds: listed
+        .filter(
+          (q) =>
+            getColumnsWithValues(q).has(column) &&
+            !overBudget.get(q.id)?.has(column),
+        )
         .map((q) => q.id),
       overBudgetExposureQueryIds,
     };
@@ -113,7 +121,7 @@ export function getDimensionConfigRows({
       exposureQueryIds: [],
       identifierTypes: [d.userIdType],
       precompute: !!d.precompute,
-      postStratificationExposureQueryIds: [],
+      postStratifiedExposureQueryIds: [],
       overBudgetExposureQueryIds: [],
     }),
   );
