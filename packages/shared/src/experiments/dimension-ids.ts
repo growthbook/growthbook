@@ -53,9 +53,11 @@ export function parseDimensionId(id: string): ParsedDimensionId {
     return { kind: "datecutoff", cutoff };
   }
   if (id.startsWith(COMBO_DIMENSION_PREFIX)) {
+    // Sorted so the same pair gives the same SQL and row values in any order
     const constituentIds = id
       .substring(COMBO_DIMENSION_PREFIX.length)
-      .split(COMBO_DIMENSION_SEPARATOR);
+      .split(COMBO_DIMENSION_SEPARATOR)
+      .sort();
     if (constituentIds.length !== COMBO_DIMENSION_LENGTH) {
       return {
         kind: "invalid",
@@ -111,14 +113,23 @@ export function formatDateCutoffLabel(cutoff: Date): string {
 }
 
 export function buildComboDimensionId(constituentIds: string[]): string {
-  const id = `${COMBO_DIMENSION_PREFIX}${constituentIds.join(
-    COMBO_DIMENSION_SEPARATOR,
-  )}`;
+  const id = `${COMBO_DIMENSION_PREFIX}${[...constituentIds]
+    .sort()
+    .join(COMBO_DIMENSION_SEPARATOR)}`;
   const parsed = parseDimensionId(id);
   if (parsed.kind === "invalid") {
     throw new Error(parsed.reason);
   }
   return id;
+}
+
+// Snapshots are looked up by exact dimension id, so a combo needs one id
+// whichever order its dimensions were given in
+export function canonicalizeDimensionId(id: string): string {
+  const parsed = parseDimensionId(id);
+  return parsed.kind === "combo"
+    ? buildComboDimensionId(parsed.constituentIds)
+    : id;
 }
 
 export function isCustomDimensionId(id: string): boolean {
