@@ -436,7 +436,7 @@ export default function DimensionsList() {
                 queries, so experiments using those queries don&apos;t
                 post-stratify by {overBudget.length === 1 ? "it" : "them"}.{" "}
                 <Link href={getPostStratificationPath(datasource.id)}>
-                  Choose the post-stratification order
+                  Change the post-stratification order
                 </Link>
                 , or reduce {overBudget.length === 1 ? "its" : "their"} values.{" "}
                 <Tooltip
