@@ -2753,6 +2753,18 @@ export async function startPlannedResultsUpdate({
   factTableMap: FactTableMap;
 }): Promise<ExperimentSnapshotQueryRunner> {
   const { main } = plan;
+  const sideEffects = getSnapshotSideEffects(main.snapshot);
+  const refreshDashboards =
+    sideEffects.refreshDashboards &&
+    main.snapshot.type === "standard" &&
+    main.snapshot.triggeredBy !== "manual-dashboard";
+  const defaultAnalysisSettings = refreshDashboards
+    ? main.snapshot.analyses[0]?.settings
+    : null;
+  if (refreshDashboards && !defaultAnalysisSettings) {
+    throw new Error("Snapshot is missing its default analysis settings");
+  }
+
   const datasource = await getDataSourceById(context, experiment.datasource);
   if (!datasource) {
     throw new Error("Could not load data source");
@@ -2788,8 +2800,8 @@ export async function startPlannedResultsUpdate({
   let experimentUpdateExecutionLogger: ExperimentUpdateExecutionLogger | null =
     null;
 
+  let queryRunner: ExperimentSnapshotQueryRunner;
   const newMetricsUpdate = getNewMetricsUpdate(main.snapshot);
-  const sideEffects = getSnapshotSideEffects(main.snapshot);
   try {
     // Planning read the units table's dimensions before the lock was held. An
     // update that writes fewer of them than the table now holds would drop
@@ -2896,7 +2908,7 @@ export async function startPlannedResultsUpdate({
       { datasource },
     );
 
-    const queryRunner = await startSnapshotQueryRunner({
+    queryRunner = await startSnapshotQueryRunner({
       context,
       experiment,
       integration,
@@ -2907,40 +2919,6 @@ export async function startPlannedResultsUpdate({
       metricMap,
       factTableMap,
     });
-
-    const runningSnapshot = queryRunner.model;
-    // Whenever the standard snapshot for an experiment is refreshed, also refresh the associated dashboards in the background
-    if (
-      sideEffects.refreshDashboards &&
-      runningSnapshot.type === "standard" &&
-      runningSnapshot.triggeredBy !== "manual-dashboard"
-    ) {
-      const defaultAnalysisSettings = runningSnapshot.analyses[0]?.settings;
-      if (!defaultAnalysisSettings) {
-        throw new Error("Snapshot is missing its default analysis settings");
-      }
-
-      updateExperimentDashboards({
-        context,
-        experiment,
-        mainSnapshot: runningSnapshot,
-        statsEngine: defaultAnalysisSettings.statsEngine,
-        regressionAdjustmentEnabled:
-          defaultAnalysisSettings.regressionAdjusted ??
-          DEFAULT_REGRESSION_ADJUSTMENT_ENABLED,
-        postStratificationEnabled:
-          defaultAnalysisSettings.postStratificationEnabled ??
-          DEFAULT_POST_STRATIFICATION_ENABLED,
-        settingsForSnapshotMetrics: main.settingsForSnapshotMetrics,
-        metricMap,
-        factTableMap,
-      });
-    }
-
-    if (queuedDagId) {
-      trackDagRun(context.org.id, queuedDagId, queryRunner.waitForResults());
-    }
-    return queryRunner;
   } catch (e) {
     await cleanUpFailedSnapshotStart({
       context,
@@ -2954,6 +2932,30 @@ export async function startPlannedResultsUpdate({
     if (queuedDagId) await notifyDagRunEnded(context.org.id, queuedDagId);
     throw e;
   }
+
+  if (queuedDagId) {
+    trackDagRun(context.org.id, queuedDagId, queryRunner.waitForResults());
+  }
+
+  if (defaultAnalysisSettings) {
+    updateExperimentDashboards({
+      context,
+      experiment,
+      mainSnapshot: queryRunner.model,
+      statsEngine: defaultAnalysisSettings.statsEngine,
+      regressionAdjustmentEnabled:
+        defaultAnalysisSettings.regressionAdjusted ??
+        DEFAULT_REGRESSION_ADJUSTMENT_ENABLED,
+      postStratificationEnabled:
+        defaultAnalysisSettings.postStratificationEnabled ??
+        DEFAULT_POST_STRATIFICATION_ENABLED,
+      settingsForSnapshotMetrics: main.settingsForSnapshotMetrics,
+      metricMap,
+      factTableMap,
+    });
+  }
+
+  return queryRunner;
 }
 
 // Starts a breakdown that an Overall Results update planned and stored as

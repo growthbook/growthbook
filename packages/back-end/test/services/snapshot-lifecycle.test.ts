@@ -859,6 +859,20 @@ describe("snapshot lifecycle", () => {
         await expectWakeup(context.org.id);
       });
 
+      it("rejects missing dashboard settings before starting Overall Results or waking its DAG", async () => {
+        const context = makeContext();
+        const plan = updatePlan();
+        plan.main.snapshot.analyses = [];
+
+        await expect(
+          startPlannedResultsUpdate({ plan, ...args(context) }),
+        ).rejects.toThrow("Snapshot is missing its default analysis settings");
+
+        expect(incrementalQueryRunnerMock).not.toHaveBeenCalled();
+        expect(context.models.dags.create).not.toHaveBeenCalled();
+        expect(await wakeups()).toHaveLength(0);
+      });
+
       it("wakes the DAG after recording an Overall Results startup failure", async () => {
         const context = makeContext();
         const plan = updatePlan();
