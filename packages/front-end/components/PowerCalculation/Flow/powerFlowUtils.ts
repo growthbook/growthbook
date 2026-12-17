@@ -54,6 +54,16 @@ export function getDaysToPower(
     : null;
 }
 
+/** Users exposed by the time every goal metric is powered; null if never. */
+export function getUsersToPower(
+  results: PowerCalculationResults | null,
+): number | null {
+  if (!results || results.type !== "success") return null;
+  if (results.weekThreshold === undefined) return null;
+  const users = results.weeks[results.weekThreshold - 1]?.users;
+  return users === undefined ? null : Math.round(users);
+}
+
 export function getPowerResults(
   calc: PowerCalculationInterface | null,
   edits: Partial<PowerCalculationSettings> = {},

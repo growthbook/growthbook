@@ -84,7 +84,7 @@ export default function PowerResultTable({
                 }}
               >
                 <Tooltip
-                  content={`Day ${weeksToDays(i + 1)}: ${week.users.toLocaleString()} users`}
+                  content={`Day ${weeksToDays(i + 1)}: ${week.users.toLocaleString()} units`}
                 >
                   <span tabIndex={0} className={styles.badgeTrigger}>
                     <Flex direction="column" align="end">

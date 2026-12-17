@@ -19,7 +19,20 @@ import PowerAnalysisDrawer from "./PowerAnalysisDrawer";
 import { MAX_POWER_DAYS } from "./powerFlowUtils";
 import { PowerEntry } from "./usePowerAnalysisEntry";
 
-export default function PowerEntryRow({ entry }: { entry: PowerEntry }) {
+// Removing the analysis a `powered` end follows would leave that end invalid.
+const POWERED_END_BLOCKS_REMOVAL =
+  "This experiment ends when fully powered. Change how it ends before removing the power analysis.";
+
+export default function PowerEntryRow({
+  entry,
+  endType,
+  onEditSchedule,
+}: {
+  entry: PowerEntry;
+  // The schedule's data-driven end, if it has one.
+  endType?: "sample-size" | "powered";
+  onEditSchedule?: () => void;
+}) {
   const {
     experiment,
     editable,
@@ -34,6 +47,7 @@ export default function PowerEntryRow({ entry }: { entry: PowerEntry }) {
     attachedMDEs,
     resultError,
     blockedReason,
+    unsavedCount,
     refresh,
     remove,
     detach,
@@ -43,7 +57,10 @@ export default function PowerEntryRow({ entry }: { entry: PowerEntry }) {
   const [confirmingRemove, setConfirmingRemove] = useState(false);
   const [clearMDEs, setClearMDEs] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-
+  const [removalBlocked, setRemovalBlocked] = useState(false);
+  const rerunLabel = unsavedCount
+    ? "Save changes and re-run analysis"
+    : "Re-run analysis";
   const run = (action: () => Promise<unknown>) => {
     setActionError(null);
     action().catch((e) => setActionError(e.message));
@@ -129,68 +146,85 @@ export default function PowerEntryRow({ entry }: { entry: PowerEntry }) {
           onCancel={() => setConfirmingRemove(false)}
         />
       ) : null}
-      <Flex align="center" gap="3" wrap="wrap">
-        <Text color="text-high">
-          {running ? (
-            "Calculating power…"
-          ) : calc.status === "error" ? (
-            <Tooltip content={calc.error || "The queries failed."}>
-              <span tabIndex={0}>The power analysis failed</span>
-            </Tooltip>
-          ) : resultError ? (
-            <Tooltip content={resultError}>
-              <span tabIndex={0}>Power could not be calculated</span>
-            </Tooltip>
-          ) : days !== null ? (
-            <>
-              Needs <Text weight="semibold">{days} days</Text> to power all goal
-              metrics
-            </>
-          ) : (
-            <>
-              Needs{" "}
-              <Text weight="semibold">more than {MAX_POWER_DAYS} days</Text> to
-              power all goal metrics
-            </>
-          )}
-        </Text>
-        {outOfSync.length && !running ? (
-          <OutOfSyncPopover
-            rows={outOfSync}
-            days={days}
-            onView={() => setOpen(true)}
-            onRerun={editable ? () => run(refresh) : undefined}
-            onReset={
-              resetToExperiment ? () => run(resetToExperiment) : undefined
-            }
-          />
-        ) : null}
-        <DropdownMenu
-          trigger={<MoreMenuTrigger label="Power actions" size="sm" />}
-          menuPlacement="end"
-        >
-          <DropdownMenuItem onClick={() => setOpen(true)}>
-            View analysis
-          </DropdownMenuItem>
-          {editable ? (
-            <>
-              <DropdownMenuItem disabled={running} onClick={() => run(refresh)}>
-                Re-run analysis
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                color="red"
-                onClick={() => {
-                  setClearMDEs(false);
-                  setConfirmingRemove(true);
-                }}
-              >
-                Remove from experiment
-              </DropdownMenuItem>
-            </>
+      <Flex direction="column" gap="2">
+        <Flex align="center" gap="3" wrap="wrap">
+          <Text color="text-high">
+            {running ? (
+              "Calculating power…"
+            ) : calc.status === "error" ? (
+              <Tooltip content={calc.error || "The queries failed."}>
+                <span tabIndex={0}>The power analysis failed</span>
+              </Tooltip>
+            ) : resultError ? (
+              <Tooltip content={resultError}>
+                <span tabIndex={0}>Power could not be calculated</span>
+              </Tooltip>
+            ) : days !== null ? (
+              <>
+                Estimated <Text weight="semibold">{days} days</Text> to power
+              </>
+            ) : (
+              <>
+                Estimated{" "}
+                <Text weight="semibold">more than {MAX_POWER_DAYS} days</Text>{" "}
+                to power
+              </>
+            )}
+          </Text>
+          {outOfSync.length && !running ? (
+            <OutOfSyncPopover
+              rows={outOfSync}
+              days={days}
+              onView={() => setOpen(true)}
+              onRerun={editable ? () => run(refresh) : undefined}
+              rerunLabel={rerunLabel}
+              onReset={
+                resetToExperiment ? () => run(resetToExperiment) : undefined
+              }
+            />
           ) : null}
-        </DropdownMenu>
-        {actionError ? (
-          <HelperText status="error">{actionError}</HelperText>
+          <DropdownMenu
+            trigger={<MoreMenuTrigger label="Power actions" size="sm" />}
+            menuPlacement="end"
+          >
+            <DropdownMenuItem onClick={() => setOpen(true)}>
+              View analysis
+            </DropdownMenuItem>
+            {editable ? (
+              <>
+                <DropdownMenuItem
+                  disabled={running}
+                  onClick={() => run(refresh)}
+                >
+                  {rerunLabel}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  color="red"
+                  onClick={() => {
+                    if (endType === "powered") {
+                      setRemovalBlocked(true);
+                      return;
+                    }
+                    setClearMDEs(false);
+                    setConfirmingRemove(true);
+                  }}
+                >
+                  Remove from experiment
+                </DropdownMenuItem>
+              </>
+            ) : null}
+          </DropdownMenu>
+          {actionError ? (
+            <HelperText status="error">{actionError}</HelperText>
+          ) : null}
+        </Flex>
+        {removalBlocked && endType === "powered" ? (
+          <HelperText status="warning">
+            {POWERED_END_BLOCKS_REMOVAL}{" "}
+            {onEditSchedule ? (
+              <Link onClick={onEditSchedule}>Edit schedule</Link>
+            ) : null}
+          </HelperText>
         ) : null}
       </Flex>
     </>

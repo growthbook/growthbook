@@ -91,7 +91,15 @@ export default function PowerOverTimeChart({
             {
               yAxis: effectSizes[i],
               lineStyle: { type: "dashed" as const, color: getMetricColor(i) },
-              label: { show: false },
+              // Metrics sharing a target share one label.
+              label:
+                effectSizes.indexOf(effectSizes[i]) === i
+                  ? {
+                      formatter: `${formatPercent(effectSizes[i])} target`,
+                      position: "insideEndTop" as const,
+                      color: axisLabelColor,
+                    }
+                  : { show: false },
             },
           ]
         : []),

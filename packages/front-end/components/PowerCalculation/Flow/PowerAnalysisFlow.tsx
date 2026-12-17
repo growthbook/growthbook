@@ -54,6 +54,20 @@ export default function PowerAnalysisFlow({
   // The queries read the saved experiment, so staged edits are saved first.
   const edits = useExperimentEdits();
 
+  const unsavedCount = edits?.staged.length ?? 0;
+  const rerun = async () => {
+    if (edits?.dirty) {
+      const refusal = await edits.saveAll();
+      if (refusal) throw new Error(refusal.message);
+    }
+    return refresh();
+  };
+  const rerunLabel = unsavedCount
+    ? `Save ${unsavedCount} unsaved ${
+        unsavedCount === 1 ? "change" : "changes"
+      } to the experiment and run the queries again`
+    : "Run the queries again";
+
   const { data: populationData } = useApi<{
     populationData: PopulationDataInterface | null;
   }>(`/population-data/${calc?.populationDataId}`, {
@@ -115,7 +129,7 @@ export default function PowerAnalysisFlow({
         <PowerPopulationSetup
           experiment={experiment}
           initialPopulation={calc?.population}
-          unsavedCount={edits?.staged.length ?? 0}
+          unsavedCount={unsavedCount}
           run={async (population) => {
             if (edits?.dirty) {
               const refusal = await edits.saveAll();
@@ -160,10 +174,10 @@ export default function PowerAnalysisFlow({
               <Button
                 setError={setActionError}
                 onClick={async () => {
-                  await refresh();
+                  await rerun();
                 }}
               >
-                Run again
+                {unsavedCount ? "Save and run again" : "Run again"}
               </Button>
             </>
           ) : null
@@ -220,7 +234,8 @@ export default function PowerAnalysisFlow({
           update={async (body) => {
             await update(body);
           }}
-          refresh={refresh}
+          refresh={rerun}
+          refreshLabel={rerunLabel}
           back={() => setView("result")}
         />
       </>
@@ -238,7 +253,8 @@ export default function PowerAnalysisFlow({
         update={async (body) => {
           await update(body);
         }}
-        refresh={refresh}
+        refresh={rerun}
+        refreshLabel={rerunLabel}
         attach={async () => {
           await attach();
         }}

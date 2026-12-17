@@ -30,13 +30,13 @@ export default function PopulationSummary({
             content={`Measured ${formatInteger(calc.measured.usersPerWeek)}`}
           >
             <LabelValueBadge
-              label="Users/week"
+              label="Units/week"
               value={formatInteger(usersPerWeek)}
             />
           </BadgeWithTooltip>
         ) : (
           <LabelValueBadge
-            label="Users/week"
+            label="Units/week"
             value={formatInteger(usersPerWeek)}
           />
         )}

@@ -406,7 +406,16 @@ export const deletePowerCalculation = async (
 ) => {
   const context = getContextFromReq(req);
   const calc = await getCalculationOrThrow(context, req.params.id);
-  await loadEditableContext(context, calc);
+  const { experimentContext } = await loadEditableContext(context, calc);
+  // A `powered` end follows this analysis and is not valid without it.
+  if (
+    experimentContext?.experiment.statusUpdateSchedule?.endCondition?.type ===
+    "powered"
+  ) {
+    return context.throwBadRequestError(
+      "This experiment ends when fully powered. Change how it ends before removing the power analysis.",
+    );
+  }
 
   await cancelPowerCalculation(context, calc);
   await context.models.powerCalculations.deleteById(calc.id);

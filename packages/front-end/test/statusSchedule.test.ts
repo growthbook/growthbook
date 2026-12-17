@@ -1,5 +1,7 @@
 import {
   allDates,
+  dataDrivenEnd,
+  fixedEndCountdown,
   hasStatusSchedule,
   headerDates,
   headerDetails,
@@ -413,5 +415,171 @@ describe("headerDetails", () => {
     ],
   ])("%s", (_, experiment, expected) => {
     expect(headerDetails(experiment, now)).toEqual(expected);
+  });
+});
+
+describe("a data-driven end", () => {
+  const sampleSize = { type: "sample-size" as const, units: 123600 };
+  const now = new Date("2026-11-29T09:00:00");
+  const runningSince = {
+    status: "running" as const,
+    phases: [{ dateStarted: "2026-11-20T09:00:00" }],
+  };
+  const progress = {
+    type: "sample-size" as const,
+    target: 123600,
+    collected: 52400,
+    estimatedDaysRemaining: 12,
+    unreachable: false,
+    met: false,
+    minRuntimeMet: false,
+    minRuntimeDaysRemaining: 5,
+    daysToMax: 19,
+    exceedsMax: false,
+  };
+
+  // Its max run time is a limit, not when it ends.
+  it("reads as its condition, not as the date that caps it", () => {
+    const statusUpdateSchedule = {
+      endCondition: sampleSize,
+      stopAt: "2026-12-18T09:00:00",
+    };
+    expect(scheduleTimes({ ...runningSince, statusUpdateSchedule }).ends).toBe(
+      "At 123,600 units",
+    );
+    expect(
+      scheduleTimes({
+        status: "draft",
+        phases: [],
+        statusUpdateSchedule: { endCondition: { type: "powered" } },
+      }).ends,
+    ).toBe("When fully powered");
+    expect(
+      headerDates({ ...running, statusUpdateSchedule }, now).at(-1),
+    ).toEqual({ label: "Ends", value: "At 123,600 units" });
+  });
+
+  it("gives a draft its limits as durations", () => {
+    expect(
+      dataDrivenEnd({
+        status: "draft",
+        phases: [],
+        statusUpdateSchedule: {
+          endCondition: sampleSize,
+          minRuntime: { value: 14, unit: "days" },
+          stopAfter: { value: 28, unit: "days" },
+        },
+      }),
+    ).toEqual({
+      label: "At 123,600 units",
+      limits: "Runs for at least 14 days and no more than 28 days.",
+      reached: null,
+    });
+  });
+
+  it("gives a running one its limits as dates, and no forecast", () => {
+    expect(
+      dataDrivenEnd({
+        ...runningSince,
+        statusUpdateSchedule: {
+          endCondition: sampleSize,
+          minRuntime: { value: 14, unit: "days" as const },
+          stopAt: "2026-12-18T09:00:00",
+        },
+        analysisSummary: { snapshotId: "s", scheduleProgress: progress },
+      }),
+    ).toEqual({
+      label: "At 123,600 units",
+      limits: "Runs until at least Dec 4 and no later than Dec 18.",
+      reached: null,
+    });
+  });
+
+  it("says when the target is reached but the min run time holds the end", () => {
+    expect(
+      dataDrivenEnd({
+        ...runningSince,
+        statusUpdateSchedule: {
+          endCondition: sampleSize,
+          minRuntime: { value: 14, unit: "days" as const },
+        },
+        analysisSummary: {
+          snapshotId: "s",
+          scheduleProgress: { ...progress, met: true },
+        },
+      })?.reached,
+    ).toBe("Reached. Ends after the min run time, Dec 4");
+  });
+
+  // Until results update, the stored progress is for the target before the edit.
+  it("ignores stored progress that is for another target", () => {
+    expect(
+      dataDrivenEnd({
+        ...runningSince,
+        statusUpdateSchedule: {
+          endCondition: { type: "sample-size", units: 50000 },
+        },
+        analysisSummary: {
+          snapshotId: "s",
+          scheduleProgress: { ...progress, met: true },
+        },
+      }),
+    ).toEqual({ label: "At 50,000 units", limits: null, reached: null });
+  });
+
+  it("says when it was reached", () => {
+    expect(
+      dataDrivenEnd({
+        ...runningSince,
+        statusUpdateSchedule: {
+          endCondition: sampleSize,
+          endConditionMetAt: "2026-11-28T09:00:00",
+        },
+      })?.reached,
+    ).toBe("Reached Nov 28");
+  });
+});
+
+describe("fixedEndCountdown", () => {
+  const now = new Date("2026-11-29T09:00:00");
+  const experiment = {
+    status: "running" as const,
+    phases: [{ dateStarted: "2026-11-20T09:00:00" }],
+  };
+
+  it("counts the days to a fixed end still ahead", () => {
+    expect(
+      fixedEndCountdown(
+        {
+          ...experiment,
+          statusUpdateSchedule: { stopAt: "2026-12-11T09:00:00" },
+        },
+        now,
+      ),
+    ).toEqual({ date: "Dec 11, 2026", daysLeft: "12 days" });
+  });
+
+  it("leaves a passed end, and a data-driven end's max, to their own rows", () => {
+    expect(
+      fixedEndCountdown(
+        {
+          ...experiment,
+          statusUpdateSchedule: { stopAt: "2026-11-28T09:00:00" },
+        },
+        now,
+      ),
+    ).toBeNull();
+    expect(
+      fixedEndCountdown(
+        {
+          ...experiment,
+          statusUpdateSchedule: {
+            endCondition: { type: "powered" },
+            stopAt: "2026-12-11T09:00:00",
+          },
+        },
+        now,
+      ),
+    ).toBeNull();
   });
 });

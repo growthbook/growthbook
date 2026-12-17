@@ -46,7 +46,10 @@ import {
   assertRegisteredAttributesScoped,
   lazyAttributeScope,
 } from "back-end/src/services/attributes";
-import { validateScheduleUpdate } from "back-end/src/services/experimentScheduling";
+import {
+  assertPoweredEndHasPowerAnalysis,
+  validateScheduleUpdate,
+} from "back-end/src/services/experimentScheduling";
 import { validateExperimentChange } from "back-end/src/services/experimentChanges/changeExperimentStatus";
 import {
   generateExperimentEmbeddings,
@@ -536,6 +539,11 @@ export async function planExperimentUpdate(
       goalMetrics: changes.goalMetrics ?? experiment.goalMetrics,
       incoming: data.statusUpdateSchedule,
     });
+    await assertPoweredEndHasPowerAnalysis(
+      context,
+      experiment.id,
+      data.statusUpdateSchedule,
+    );
   }
 
   if (changes.lookbackOverride?.type === "date") {

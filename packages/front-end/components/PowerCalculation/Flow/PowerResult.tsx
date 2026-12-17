@@ -35,6 +35,7 @@ export default function PowerResult({
   editable,
   update,
   refresh,
+  refreshLabel,
   attach: attachToExperiment,
   mutateExperiment,
   openInputs,
@@ -46,6 +47,8 @@ export default function PowerResult({
   editable: boolean;
   update: (body: UpdatePowerCalculationBody) => Promise<unknown>;
   refresh: () => Promise<unknown>;
+  // Says when re-running first saves the page's unsaved edits.
+  refreshLabel: string;
   attach: () => Promise<unknown>;
   mutateExperiment: () => void;
   openInputs: () => void;
@@ -178,12 +181,12 @@ export default function PowerResult({
                 </span>
               </Tooltip>
               {editable ? (
-                <Tooltip content="Run the queries again">
+                <Tooltip content={refreshLabel}>
                   <IconButton
                     variant="outline"
                     color="gray"
                     size="2"
-                    aria-label="Run the queries again"
+                    aria-label={refreshLabel}
                     loading={refreshing}
                     onClick={runAgain}
                   >
@@ -193,21 +196,6 @@ export default function PowerResult({
               ) : null}
             </Flex>
           </Flex>
-
-          {/* Inherited from the experiment's analysis settings; not editable here. */}
-          <Text size="sm" color="text-low">
-            {calc.statsEngineSettings.type === "bayesian"
-              ? "Bayesian"
-              : "Frequentist"}
-            {" · "}α {calc.alpha}
-            {calc.statsEngineSettings.type === "frequentist"
-              ? ` · sequential testing ${
-                  calc.statsEngineSettings.sequentialTesting === false
-                    ? "off"
-                    : "on"
-                }`
-              : ""}
-          </Text>
 
           <PopulationSummary
             calc={calc}

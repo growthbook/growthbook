@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import isEqual from "lodash/isEqual";
 import {
@@ -7,14 +7,13 @@ import {
 } from "shared/types/experiment";
 import { PRESET_DECISION_CRITERIAS } from "shared/enterprise";
 import { DEFAULT_DECISION_FRAMEWORK_ENABLED } from "shared/constants";
-import { getValidDate, resolveScheduleStopAfter } from "shared/dates";
-import { scheduleStagesStatusChange } from "shared/experiments";
+import { getValidDate } from "shared/dates";
+import { scheduleHasEnd, scheduleStagesStatusChange } from "shared/experiments";
 import { Box, Flex, Separator } from "@radix-ui/themes";
 import Tooltip from "@/ui/Tooltip";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import DatePicker from "@/components/DatePicker";
-import Field from "@/components/Forms/Field";
 import { useAuth } from "@/services/auth";
 import Text from "@/ui/Text";
 import Link from "@/ui/Link";
@@ -25,6 +24,7 @@ import ScheduleRow from "@/components/Schedule/ScheduleRow";
 import VariationLabel from "@/ui/VariationLabel";
 import { useUser } from "@/services/UserContext";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import useExperimentIdentifierType from "@/hooks/useExperimentIdentifierType";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useRunningExperimentStatus } from "@/hooks/useExperimentStatusIndicator";
@@ -33,23 +33,31 @@ import DecisionCriteriaModal from "@/components/DecisionCriteria/DecisionCriteri
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
 import Callout from "@/ui/Callout";
 import { RUN_PERMISSION_REASON } from "@/components/Experiment/TabbedPage/useStartExperiment";
+import useSchedulePowerEstimate from "@/components/PowerCalculation/Flow/useSchedulePowerEstimate";
+import ScheduleEndFields from "./ScheduleEndFields";
+import SchedulePowerSummary from "./SchedulePowerSummary";
+import {
+  buildScheduleEnd,
+  EndMode,
+  getEstimatedEndDate,
+  getScheduleEndError,
+  getScheduleEndNotes,
+  getStoredScheduleEnd,
+  isDataDrivenEnd,
+  PowerEstimate,
+  ScheduleEnd,
+} from "./scheduleForm";
 import styles from "./EditScheduleModal.module.scss";
 
 type ScheduledStopMode = "notify" | "auto-ship" | "force-ship" | "stop";
 type ScheduledStopFallback = "notify" | "force-ship";
-type EndMode = "manual" | "on-date" | "after";
-type ScheduleEnd = {
-  mode: EndMode;
-  after: { value: number; unit: "days" | "hours" };
-};
 
 // Fits a date and time with its time zone, so a field keeps its size whether
 // it's empty or set.
 const DATE_FIELD_WIDTH = 250;
 
-// Default end offset, shared by the "After N days" relative preset and the
-// "On date" picker (which prepopulates now + this many days) so they match.
-const DEFAULT_END_AFTER_DAYS = 30;
+// Fits the longest row label, "Power analysis".
+const LABEL_WIDTH = 110;
 
 // Auto-ship's no-clear-winner fallback defaults to shipping a variation so it's
 // a hard cutoff by default. Used for both the form default and the save default
@@ -133,7 +141,11 @@ export default function EditScheduleModal({
 
   const defaultValues = {
     startAt: experiment.statusUpdateSchedule?.startAt ?? "",
-    stopAt: experiment.statusUpdateSchedule?.stopAt ?? "",
+    // Beside a data-driven end a stored date is its max run time, not the
+    // "On a specific date" field.
+    stopAt: experiment.statusUpdateSchedule?.endCondition
+      ? ""
+      : (experiment.statusUpdateSchedule?.stopAt ?? ""),
     mode: (experiment.statusUpdateSchedule?.scheduledStopPlan?.mode ??
       "notify") as ScheduledStopMode,
     tiebreakerMetricId:
@@ -153,12 +165,9 @@ export default function EditScheduleModal({
   const { apiCall } = useAuth();
 
   const now = new Date();
-  const initialStopAfter = experiment.statusUpdateSchedule?.stopAfter ?? null;
-  const hasSchedule = !!(
-    experiment.statusUpdateSchedule?.startAt ||
-    experiment.statusUpdateSchedule?.stopAt ||
-    initialStopAfter
-  );
+  const hasSchedule =
+    !!experiment.statusUpdateSchedule?.startAt ||
+    scheduleHasEnd(experiment.statusUpdateSchedule);
   const isApproved = !!experiment.nextScheduledStatusUpdate;
   const startAt = form.watch("startAt");
   // Its own state, so "On date" can be picked before a date is.
@@ -271,30 +280,86 @@ export default function EditScheduleModal({
     </Callout>
   );
 
-  // "after" stores a relative offset (stopAfter) that the back-end resolves to a
-  // concrete stopAt when the experiment actually starts.
-  const initialEnd: ScheduleEnd = {
-    mode: defaultValues.stopAt
-      ? "on-date"
-      : initialStopAfter
-        ? "after"
-        : "manual",
-    after: {
-      value: initialStopAfter?.value ?? DEFAULT_END_AFTER_DAYS,
-      unit: initialStopAfter?.unit ?? "days",
-    },
-  };
-  const [endMode, setEndMode] = useState<EndMode>(initialEnd.mode);
-  const [endAfterValue, setEndAfterValue] = useState<number>(
-    initialEnd.after.value,
+  const lastPhaseStart =
+    experiment.phases[experiment.phases.length - 1]?.dateStarted;
+  // A duration or a max run time counts from here once the experiment runs.
+  const runStart =
+    experiment.status === "running" && lastPhaseStart
+      ? getValidDate(lastPhaseStart)
+      : null;
+  // Before it runs, they count from the planned start.
+  const plannedStart = startAt ? new Date(startAt) : now;
+  const [storedEnd] = useState(() =>
+    getStoredScheduleEnd(
+      experiment.statusUpdateSchedule,
+      runStart ?? plannedStart,
+    ),
   );
-  const [endAfterUnit, setEndAfterUnit] = useState<"days" | "hours">(
-    initialEnd.after.unit,
-  );
-  const end: ScheduleEnd = {
-    mode: endMode,
-    after: { value: endAfterValue, unit: endAfterUnit },
+  const [end, setEnd] = useState<ScheduleEnd>(storedEnd);
+  const endMode = end.mode;
+  // Fields the user has typed in keep what they typed.
+  const touched = useRef({ after: false, sampleSize: false });
+  const updateEnd = (changes: Partial<ScheduleEnd>) => {
+    if ("after" in changes) touched.current.after = true;
+    if ("sampleSize" in changes) touched.current.sampleSize = true;
+    setEnd((current) => ({ ...current, ...changes }));
   };
+
+  const { offered: powerOffered, estimate: powerEstimate } =
+    useSchedulePowerEstimate(experiment);
+  const identifierType = useExperimentIdentifierType(experiment);
+  const estimateDays = powerEstimate?.days ?? null;
+  const estimateUsers = powerEstimate?.users ?? null;
+  const estimate: PowerEstimate | null =
+    estimateDays !== null ? { days: estimateDays, users: estimateUsers } : null;
+  const estimateBase = runStart ?? plannedStart;
+  const estimatedDate = getEstimatedEndDate(estimate, estimateBase);
+  // An empty field with nothing stored starts at the estimate, once. The
+  // schedule never follows the analysis after that.
+  useEffect(() => {
+    if (estimateDays === null) return;
+    setEnd((current) => ({
+      ...current,
+      after:
+        storedEnd.mode !== "after" &&
+        !touched.current.after &&
+        current.after.value === null
+          ? { value: estimateDays, unit: "days" }
+          : current.after,
+      sampleSize:
+        storedEnd.mode !== "sample-size" &&
+        !touched.current.sampleSize &&
+        current.sampleSize === null
+          ? estimateUsers
+          : current.sampleSize,
+    }));
+  }, [estimateDays, estimateUsers, storedEnd.mode]);
+
+  const changeEndMode = (next: EndMode) => {
+    setEnd((current) => ({ ...current, mode: next }));
+    const suggested = next === "on-date" ? estimatedDate : null;
+    if (suggested && suggested > now) {
+      suggested.setSeconds(0, 0);
+      form.setValue("stopAt", suggested.toISOString());
+    } else {
+      form.setValue("stopAt", "");
+    }
+  };
+  const endNotes = getScheduleEndNotes({
+    end,
+    stopAt,
+    estimate,
+    base: estimateBase,
+    // The analysis's traffic rate is a plan; it says nothing once data is in.
+    unitsPerDay: runStart ? null : (powerEstimate?.usersPerDay ?? null),
+  });
+  const endError = getScheduleEndError({ end, runStart, now });
+  // A powered end set elsewhere stays selectable where it can't be offered.
+  const offerPowered = powerOffered || storedEnd.mode === "powered";
+  const poweredDisabledReason =
+    powerEstimate || storedEnd.mode === "powered"
+      ? null
+      : "Attach a power analysis to this experiment first";
   // Shipping automation is tied to a scheduled end — it never runs on a manual
   // stop — so the "when the experiment ends" controls only apply with an end date.
   const hasEndDate = endMode !== "manual";
@@ -312,37 +377,21 @@ export default function EditScheduleModal({
   // since passed — changing the plan requires committing to a new end.
   const stopInThePast =
     endMode === "on-date" && !!stopAt && new Date(stopAt) <= now;
-  // stopAfter resolves off the phase start for running experiments, so it can
-  // already be in the past. Drafts resolve at start time, so skip them.
-  const lastPhaseStart =
-    experiment.phases[experiment.phases.length - 1]?.dateStarted;
-  const stopAfterInThePast =
-    endMode === "after" &&
-    experiment.status === "running" &&
-    !!lastPhaseStart &&
-    resolveScheduleStopAfter(getValidDate(lastPhaseStart), end.after) <= now;
 
   // What a save sends. Only the fields the chosen mode uses persist, so a stale
   // value can't resurface when the user later switches modes.
   const buildSchedule = (data: typeof defaultValues, end: ScheduleEnd) => {
-    const stopAt =
-      end.mode === "on-date" ? data.stopAt || undefined : undefined;
-    const stopAfter = end.mode === "after" ? end.after : undefined;
-    // This form has no fields for a data-driven end yet. A save replaces the
-    // whole schedule, so one set elsewhere is sent back as stored.
-    const stored = experiment.statusUpdateSchedule;
-    const endCondition = stored?.endCondition ?? undefined;
-    const minRuntime = endCondition
-      ? (stored?.minRuntime ?? undefined)
-      : undefined;
-    const hasEndDate = !!(stopAt || stopAfter || endCondition);
+    const scheduledEnd = buildScheduleEnd({
+      end,
+      stopAt: data.stopAt,
+      stored: experiment.statusUpdateSchedule,
+      storedEnd,
+    });
+    const hasEndDate = Object.keys(scheduledEnd).length > 0;
     if (!data.startAt && !hasEndDate) return null;
     return {
       startAt: data.startAt || undefined,
-      stopAt,
-      stopAfter,
-      ...(endCondition ? { endCondition } : {}),
-      ...(minRuntime ? { minRuntime } : {}),
+      ...scheduledEnd,
       // The stop plan only fires at a scheduled end, so a start-only schedule
       // carries none.
       ...(hasEndDate
@@ -379,7 +428,7 @@ export default function EditScheduleModal({
   // shape doesn't read as a change.
   const scheduleChanged = !isEqual(
     comparableSchedule(buildSchedule(form.watch(), end)),
-    comparableSchedule(buildSchedule(defaultValues, initialEnd)),
+    comparableSchedule(buildSchedule(defaultValues, storedEnd)),
   );
   const { data: criteriaData } = useApi<{
     decisionCriteria: DecisionCriteriaData[];
@@ -396,7 +445,11 @@ export default function EditScheduleModal({
   const modeHelpText = () => {
     switch (mode) {
       case "notify":
-        return `The experiment keeps running past the end date — you'll be notified${
+        return `The experiment keeps running ${
+          isDataDrivenEnd(endMode)
+            ? "once this is reached"
+            : "past the end date"
+        } — you'll be notified${
           decisionFrameworkAvailable ? ", with a recommendation to review" : ""
         }.`;
       case "auto-ship":
@@ -437,7 +490,7 @@ export default function EditScheduleModal({
           !startDateMissing &&
           !endDateMissing &&
           !stopInThePast &&
-          !stopAfterInThePast &&
+          !endError &&
           !statusChangeLocked
         }
         size="lg"
@@ -498,7 +551,11 @@ export default function EditScheduleModal({
       >
         <Flex direction="column" gap="4">
           <Flex direction="column" gap="1">
-            <ScheduleRow label="Start" labelColor="text-high">
+            <ScheduleRow
+              label="Start"
+              labelColor="text-high"
+              labelWidth={LABEL_WIDTH}
+            >
               <SelectField
                 label=""
                 value={startMode}
@@ -543,83 +600,31 @@ export default function EditScheduleModal({
 
             <Separator size="4" my="3" />
 
-            <ScheduleRow label="End" labelColor="text-high">
-              <SelectField
-                label=""
-                value={endMode}
-                sort={false}
-                options={[
-                  { value: "manual", label: "When stopped" },
-                  { value: "after", label: "After" },
-                  { value: "on-date", label: "On date" },
-                ]}
-                onChange={(v) => {
-                  const next = v as EndMode;
-                  setEndMode(next);
-                  // "after" carries its offset in local state; only "on-date"
-                  // uses a concrete stopAt.
-                  if (next === "on-date") {
-                    const d = new Date();
-                    d.setDate(d.getDate() + DEFAULT_END_AFTER_DAYS);
-                    d.setSeconds(0, 0);
-                    form.setValue("stopAt", d.toISOString());
-                  } else {
-                    form.setValue("stopAt", "");
-                  }
-                }}
-                containerStyle={{ width: 150 }}
-              />
-              {endMode === "on-date" && (
-                <DatePicker
-                  label=""
-                  placeholder="Choose a date..."
-                  date={stopAt || undefined}
-                  setDate={(d) =>
-                    form.setValue("stopAt", d ? d.toISOString() : "")
-                  }
-                  precision="datetime"
-                  timeZone="local"
-                  inputWidth={DATE_FIELD_WIDTH}
-                  scheduleStartDate={startAt || undefined}
-                  disableBefore={startAt ? new Date(startAt) : now}
-                />
-              )}
-              {endMode === "after" && (
-                <Flex align="center" gap="3">
-                  <Field
-                    type="number"
-                    min="1"
-                    step="1"
-                    value={endAfterValue}
-                    onFocus={(e) => e.target.select()}
-                    onChange={(e) => {
-                      // Whole units only — the back-end resolver floors fractional
-                      // offsets (date-fns addDays/addHours).
-                      const n = Math.max(
-                        1,
-                        Math.floor(parseFloat(e.target.value) || 1),
-                      );
-                      setEndAfterValue(n);
-                    }}
-                    style={{ width: 78 }}
-                  />
-                  <SelectField
-                    label=""
-                    value={endAfterUnit}
-                    sort={false}
-                    options={[
-                      { value: "hours", label: "hours" },
-                      { value: "days", label: "days" },
-                    ]}
-                    onChange={(v) => setEndAfterUnit(v as "days" | "hours")}
-                    containerStyle={{ width: 110 }}
-                  />
-                  <Text color="text-mid" size="sm">
-                    from start
-                  </Text>
-                </Flex>
-              )}
-            </ScheduleRow>
+            {powerEstimate ? (
+              <ScheduleRow
+                label="Power analysis"
+                labelColor="text-high"
+                labelWidth={LABEL_WIDTH}
+              >
+                <SchedulePowerSummary estimate={powerEstimate} />
+              </ScheduleRow>
+            ) : null}
+
+            <ScheduleEndFields
+              end={end}
+              updateEnd={updateEnd}
+              changeMode={changeEndMode}
+              stopAt={stopAt}
+              setStopAt={(value) => form.setValue("stopAt", value)}
+              startAt={startAt}
+              now={now}
+              labelWidth={LABEL_WIDTH}
+              dateFieldWidth={DATE_FIELD_WIDTH}
+              notes={endNotes}
+              identifierType={identifierType}
+              offerPowered={offerPowered}
+              poweredDisabledReason={poweredDisabledReason}
+            />
           </Flex>
 
           {isApproved && experiment.status === "draft" && (
@@ -651,13 +656,7 @@ export default function EditScheduleModal({
               experiment manually
             </Helpertext>
           )}
-          {stopAfterInThePast && (
-            <Helpertext status="warning">
-              This duration from the phase start has already elapsed — choose a
-              longer duration or a future end date, or stop the experiment
-              manually
-            </Helpertext>
-          )}
+          {endError && <Helpertext status="warning">{endError}</Helpertext>}
         </Flex>
 
         {hasEndDate && (

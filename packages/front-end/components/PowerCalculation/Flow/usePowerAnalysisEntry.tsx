@@ -1,8 +1,10 @@
+import { useEffect } from "react";
 import { useGrowthBook } from "@growthbook/growthbook-react";
 import { expandMetricGroups, quantileMetricType } from "shared/experiments";
 import type { AppFeatures } from "shared/types/app-features";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { PowerCalculationInterface } from "shared/types/power-calculation";
+import { useExperimentEdits } from "@/components/Experiment/TabbedPage/ExperimentEdits";
 import usePowerCalculation from "@/hooks/usePowerCalculation";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
@@ -30,12 +32,35 @@ export type PowerEntry = {
   attachedMDEs: boolean;
   // Why "Add power analysis" is disabled; null when it can be used.
   blockedReason: string | null;
+  // Unsaved edits on the page, which a re-run saves first.
+  unsavedCount: number;
   refresh: () => Promise<unknown>;
   remove: () => Promise<unknown>;
   detach: () => Promise<unknown>;
   // Puts traffic and variations back to the experiment's; null when nothing differs.
   resetToExperiment: (() => Promise<unknown>) | null;
 };
+
+// TEMPORARY LOCAL OVERRIDE. DO NOT COMMIT: set back to false (or delete)
+// before committing. Shows power analysis without the feature flag existing.
+const LOCAL_FORCE_POWER_FLAG = true;
+
+/** Whether power analysis is offered on this experiment, and licensed. */
+export function usePowerAnalysisGate(
+  experiment: Pick<ExperimentInterfaceStringDates, "type">,
+) {
+  const { hasCommercialFeature } = useUser();
+  // Merged ahead of Population support; off until that lands.
+  const flagSet = !!useGrowthBook<AppFeatures>()?.isOn(
+    "power-analysis-in-experiment",
+  );
+  const flagOn = LOCAL_FORCE_POWER_FLAG || flagSet;
+  const applies =
+    flagOn &&
+    experiment.type !== "multi-armed-bandit" &&
+    experiment.type !== "holdout";
+  return { applies, hasFeature: hasCommercialFeature("historical-power") };
+}
 
 export default function usePowerAnalysisEntry({
   experiment,
@@ -46,18 +71,8 @@ export default function usePowerAnalysisEntry({
   editable: boolean;
   mutate: () => void;
 }): PowerEntry | null {
-  const { hasCommercialFeature } = useUser();
   const { metricGroups, getExperimentMetricById } = useDefinitions();
-
-  // Merged ahead of Population support; off until that lands.
-  const flagOn = !!useGrowthBook<AppFeatures>()?.isOn(
-    "power-analysis-in-experiment",
-  );
-  const applies =
-    flagOn &&
-    experiment.type !== "multi-armed-bandit" &&
-    experiment.type !== "holdout";
-  const hasFeature = hasCommercialFeature("historical-power");
+  const { applies, hasFeature } = usePowerAnalysisGate(experiment);
 
   const {
     powerCalculation: calc,
@@ -71,6 +86,23 @@ export default function usePowerAnalysisEntry({
     remove,
     detach,
   } = usePowerCalculation(experiment.id, { enabled: applies && hasFeature });
+  // Out of Sync is judged by the server against the saved experiment, so a
+  // save of the experiment needs it judged again.
+  const enabled = applies && hasFeature;
+  const savedAt = experiment.dateUpdated;
+  useEffect(() => {
+    if (enabled) retryLoad();
+  }, [enabled, savedAt, retryLoad]);
+
+  // The queries read the saved experiment, so staged edits are saved first.
+  const edits = useExperimentEdits();
+  const rerun = async () => {
+    if (edits?.dirty) {
+      const refusal = await edits.saveAll();
+      if (refusal) throw new Error(refusal.message);
+    }
+    return refresh();
+  };
 
   if (!applies) return null;
   // A failed fetch is shown, to editors and viewers alike, rather than
@@ -114,6 +146,7 @@ export default function usePowerAnalysisEntry({
         (attached ? o.id in attached : o.id in calc.metrics),
     );
 
+  const days = getDaysToPower(results);
   return {
     experiment,
     editable,
@@ -122,7 +155,7 @@ export default function usePowerAnalysisEntry({
     calc,
     loadError: error ? error.message || "Unknown error" : null,
     retryLoad,
-    days: getDaysToPower(results),
+    days,
     resultError:
       calc?.status === "success" && results?.type === "error"
         ? results.description
@@ -131,7 +164,8 @@ export default function usePowerAnalysisEntry({
     outOfSync,
     attachedMDEs,
     blockedReason,
-    refresh,
+    unsavedCount: edits?.staged.length ?? 0,
+    refresh: rerun,
     remove,
     detach,
     resetToExperiment,

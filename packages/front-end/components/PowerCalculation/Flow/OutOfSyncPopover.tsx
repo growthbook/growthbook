@@ -19,12 +19,14 @@ export default function OutOfSyncPopover({
   days,
   onView,
   onRerun,
+  rerunLabel = "Re-run analysis",
   onReset,
 }: {
   rows: OutOfSyncRow[];
   days: number | null;
   onView: () => void;
   onRerun?: () => void;
+  rerunLabel?: string;
   onReset?: () => void;
 }) {
   const { needsRerun, needsExperiment, advice } = describeOutOfSync(rows);
@@ -85,7 +87,7 @@ export default function OutOfSyncPopover({
             <Flex gap="3">
               {needsRerun && onRerun ? (
                 <Button variant="outline" size="sm" onClick={onRerun}>
-                  Re-run analysis
+                  {rerunLabel}
                 </Button>
               ) : null}
               {needsExperiment && onReset ? (

@@ -150,11 +150,13 @@ export default function PowerInputs({
   calc,
   update,
   refresh,
+  refreshLabel,
   back,
 }: {
   calc: PowerCalculationInterface;
   update: (body: UpdatePowerCalculationBody) => Promise<unknown>;
   refresh: () => Promise<unknown>;
+  refreshLabel: string;
   back: () => void;
 }) {
   const [error, setError] = useState<string | null>(null);
@@ -329,12 +331,12 @@ export default function PowerInputs({
             <Heading as="h3" size="md" mb="0">
               Traffic and Metric Inputs
             </Heading>
-            <Tooltip content="Run the queries again">
+            <Tooltip content={refreshLabel}>
               <IconButton
                 variant="outline"
                 color="gray"
                 size="2"
-                aria-label="Run the queries again"
+                aria-label={refreshLabel}
                 loading={refreshing}
                 onClick={() => {
                   setError(null);
@@ -370,11 +372,11 @@ export default function PowerInputs({
           <FlowCard p="5">
             <Flex align="center" gap="4" wrap="wrap">
               <Text size="lg" weight="semibold" color="text-high">
-                Estimated users per week
+                Estimated units per week
               </Text>
               <Box pl="3">
                 <ValueField
-                  label="Estimated users per week"
+                  label="Estimated units per week"
                   integer
                   size="lg"
                   width="170px"

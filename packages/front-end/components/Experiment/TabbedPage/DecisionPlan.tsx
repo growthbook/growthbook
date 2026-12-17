@@ -6,6 +6,7 @@ import {
 } from "shared/types/experiment";
 import { ExperimentAnalysisSettingsDraft } from "shared/validators";
 import { hasPendingScheduledStart } from "shared/util";
+import useExperimentIdentifierType from "@/hooks/useExperimentIdentifierType";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import DecisionCriteriaModal from "@/components/DecisionCriteria/DecisionCriteriaModal";
 import DecisionCriteriaSelectorModal from "@/components/DecisionCriteria/DecisionCriteriaSelectorModal";
@@ -22,8 +23,9 @@ import {
   useStagedState,
 } from "./ExperimentEdits";
 import { QuickEditRow } from "./QuickEditButton";
+import ScheduleEnd from "./ScheduleEnd";
 import SetupFieldRow, { InfoTip } from "./SetupFieldRow";
-import { scheduledEnd, scheduleTimes } from "./statusSchedule";
+import { scheduleDay, scheduledEnd, scheduleTimes } from "./statusSchedule";
 
 const INNER_LABEL_WIDTH = "128px";
 
@@ -119,6 +121,10 @@ export default function DecisionPlan({
   const close = () => setEditing(null);
   const times = scheduleTimes(experiment);
   const scheduled = !!(times.starts || times.ends);
+  const runningSince =
+    experiment.status === "running"
+      ? experiment.phases.at(-1)?.dateStarted
+      : undefined;
   // The schedule's Power row, or null when there is nothing to show in it.
   const powerEntry = usePowerAnalysisEntry({
     experiment: plan,
@@ -130,6 +136,7 @@ export default function DecisionPlan({
   // scheduled, so the three line up.
   const asRows = scheduled || !!powerEntry;
   const hasEnd = !!scheduledEnd(experiment.statusUpdateSchedule);
+  const identifierType = useExperimentIdentifierType(experiment);
 
   return (
     <>
@@ -195,10 +202,18 @@ export default function DecisionPlan({
               {asRows ? (
                 <Flex direction="column" gap="3" flexGrow="1">
                   <InnerRow label={times.started ? "Started" : "Starts"}>
-                    <Text color="text-high">{times.starts ?? "Manually"}</Text>
+                    <Text color="text-high">
+                      {runningSince
+                        ? scheduleDay(runningSince)
+                        : (times.starts ?? "Manually")}
+                    </Text>
                   </InnerRow>
                   <InnerRow label={times.ended ? "Ended" : "Ends"}>
-                    <Text color="text-high">{times.ends ?? "Manually"}</Text>
+                    <ScheduleEnd
+                      experiment={experiment}
+                      fallback={times.ends ?? "Manually"}
+                      identifierType={identifierType}
+                    />
                   </InnerRow>
                 </Flex>
               ) : (
@@ -208,7 +223,13 @@ export default function DecisionPlan({
             {/* Outside the schedule's click-to-edit row. */}
             {powerEntry ? (
               <InnerRow label="Power">
-                <PowerEntryRow entry={powerEntry} />
+                <PowerEntryRow
+                  entry={powerEntry}
+                  endType={experiment.statusUpdateSchedule?.endCondition?.type}
+                  onEditSchedule={
+                    scheduleEditable ? () => setEditing("schedule") : undefined
+                  }
+                />
               </InnerRow>
             ) : null}
           </Flex>

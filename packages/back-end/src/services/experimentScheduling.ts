@@ -372,6 +372,25 @@ export type ScheduleUpdateInput = {
   scheduledStopPlan?: ScheduledStopPlan | null;
 };
 
+// A `powered` end follows the experiment's power analysis, so every write
+// path requires one. Kept apart from validateScheduleUpdate, which is
+// synchronous.
+export async function assertPoweredEndHasPowerAnalysis(
+  context: Context,
+  experimentId: string | undefined,
+  incoming: { endCondition?: { type: string } | null } | null | undefined,
+): Promise<void> {
+  if (incoming?.endCondition?.type !== "powered") return;
+  const calculation = experimentId
+    ? await context.models.powerCalculations.getByExperimentId(experimentId)
+    : null;
+  if (!calculation) {
+    throw new BadRequestError(
+      "Attach a power analysis to this experiment before ending it when fully powered.",
+    );
+  }
+}
+
 // Shared schedule validation for every write path. Throws BadRequestError on
 // hard errors; returns soft warnings from the stop-plan check. `existingSchedule`
 // is the stored schedule (null on create) and drives the "changed" guards;
@@ -607,6 +626,9 @@ export async function setExperimentSchedule({
       endCondition,
       scheduledStopPlan,
     },
+  });
+  await assertPoweredEndHasPowerAnalysis(context, experiment.id, {
+    endCondition,
   });
 
   const startAtDate = startAt ? getValidDate(startAt) : null;
