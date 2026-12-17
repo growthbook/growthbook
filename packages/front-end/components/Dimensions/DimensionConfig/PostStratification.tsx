@@ -44,6 +44,7 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import useSortableItem from "@/hooks/useSortableItem";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
+import useBottomBarClearance from "@/hooks/useBottomBarClearance";
 import PageHead from "@/components/Layout/PageHead";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import FunnelStepDragHandle from "@/components/FactTables/FunnelStepDragHandle";
@@ -53,6 +54,7 @@ import Callout from "@/ui/Callout";
 import Checkbox from "@/ui/Checkbox";
 import ConfirmDialog from "@/ui/ConfirmDialog";
 import Heading from "@/ui/Heading";
+import HelperText from "@/ui/HelperText";
 import LabelWithHelp from "@/ui/LabelWithHelp";
 import Link from "@/ui/Link";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
@@ -171,6 +173,7 @@ function PostStratificationContent({
   const hasChanges = changedQueries.length > 0;
   const discard = () => setDraft({});
   const navigationGuard = useUnsavedChangesGuard(hasChanges, discard);
+  const saveBarRef = useBottomBarClearance<HTMLDivElement>();
 
   const flagged = new Set(
     (settings.exposureDimensionSettings ?? [])
@@ -293,19 +296,6 @@ function PostStratificationContent({
             results.
           </Text>
         </Flex>
-        {hasChanges && (
-          <Flex align="center" gap="3" flexShrink="0">
-            <Text color="text-low">
-              {changedQueries.length === 1
-                ? "1 assignment query changed"
-                : `${changedQueries.length} assignment queries changed`}
-            </Text>
-            <Button variant="ghost" onClick={discard}>
-              Discard
-            </Button>
-            <Button onClick={() => setConfirming(true)}>Save</Button>
-          </Flex>
-        )}
       </Flex>
 
       {!hasCommercialFeature("post-stratification") ? (
@@ -401,6 +391,37 @@ function PostStratificationContent({
             sqlDimensions={sqlDimensions}
           />
         ))
+      )}
+
+      {hasChanges && (
+        <Flex
+          ref={saveBarRef}
+          align="center"
+          justify="end"
+          gap="3"
+          mx="-3"
+          px={{ initial: "3", sm: "5" }}
+          py="3"
+          style={{
+            position: "sticky",
+            bottom: 0,
+            background: "var(--color-panel-solid)",
+            borderTop: "1px solid var(--gray-a4)",
+            zIndex: 1,
+          }}
+        >
+          <Box aria-live="polite" mr="auto">
+            <HelperText status="warning">
+              {changedQueries.length === 1
+                ? "1 assignment query has unsaved changes"
+                : `${changedQueries.length} assignment queries have unsaved changes`}
+            </HelperText>
+          </Box>
+          <Button variant="ghost" onClick={discard}>
+            Discard
+          </Button>
+          <Button onClick={() => setConfirming(true)}>Save</Button>
+        </Flex>
       )}
     </Flex>
   );
