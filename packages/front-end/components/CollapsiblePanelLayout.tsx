@@ -427,22 +427,24 @@ export default function CollapsiblePanelLayout({
       }}
     >
       {sheet ? null : (
-        <RailResizeHandle
-          label={`Resize ${side} panel`}
-          min={minPanelWidth}
-          max={maxPanelWidth}
-          value={panelWidth}
-          dragging={dragWidth !== null}
-          onRight={left}
-          onKeyDown={resizeByKey}
-          onPointerDown={startDrag}
-          onDoubleClick={onWidthReset}
-          title={
-            onWidthReset
-              ? "Drag to resize. Double-click or press Enter to reset."
-              : undefined
-          }
-        />
+        <Tooltip
+          content="Drag to resize. Double-click or press Enter to reset."
+          side={left ? "right" : "left"}
+          enabled={!!onWidthReset && dragWidth === null}
+          touchReveal={false}
+        >
+          <RailResizeHandle
+            label={`Resize ${side} panel`}
+            min={minPanelWidth}
+            max={maxPanelWidth}
+            value={panelWidth}
+            dragging={dragWidth !== null}
+            onRight={left}
+            onKeyDown={resizeByKey}
+            onPointerDown={startDrag}
+            onDoubleClick={onWidthReset}
+          />
+        </Tooltip>
       )}
       {/* Clips the contents mid-slide, pinned to the panel's inner edge so
           they slide off the page's. The handle sits outside to straddle the
