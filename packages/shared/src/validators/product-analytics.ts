@@ -327,7 +327,6 @@ const populationValueFields = {
 };
 const populationValueValidator = z.union([
   factTablePopulationStepValidator.extend(populationValueFields),
-  // Previews one at a time: its value is the only one in the dataset.
   experimentExposurePopulationStepValidator.extend(populationValueFields),
 ]);
 export type PopulationValue = z.infer<typeof populationValueValidator>;
@@ -336,7 +335,17 @@ export type PopulationValue = z.infer<typeof populationValueValidator>;
 const populationDatasetValidator = z
   .object({
     type: z.literal("population"),
-    values: z.array(populationValueValidator),
+    values: z.array(populationValueValidator).superRefine((values, ctx) => {
+      if (
+        values.length > 1 &&
+        values.some((v) => v.source.type === "experimentExposure")
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          message: "An experiment exposure population is previewed on its own.",
+        });
+      }
+    }),
   })
   .strict();
 export type PopulationDataset = z.infer<typeof populationDatasetValidator>;

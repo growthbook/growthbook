@@ -62,6 +62,7 @@ import { getCappingTailState, FunnelStep } from "../../validators/fact-table";
 import { hasTimestampColumn } from "./utils";
 import { buildJourneySql, transformJourneyRowsToResult } from "./journey-sql";
 import { factTableHasResolvableColumn } from "./columns";
+import { getExperimentPreviewPopulation } from "./populations";
 
 // Internal Type definitions
 type MinimalFactTable = Pick<
@@ -2211,12 +2212,10 @@ export function generateProductAnalyticsSQL(
 
   const dateRange = calculateProductAnalyticsDateRange(config.dateRange);
 
-  if (
-    config.dataset.type === "population" &&
-    population?.membership === "sinceQualified"
-  ) {
+  const experimentPreview = getExperimentPreviewPopulation(config, population);
+  if (experimentPreview) {
     return {
-      sql: generateNewMembersSQL(config, population, dialect),
+      sql: generateNewMembersSQL(config, experimentPreview, dialect),
       orderedMetricIds: ["population_0"],
     };
   }
