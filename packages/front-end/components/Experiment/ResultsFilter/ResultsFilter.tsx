@@ -641,7 +641,7 @@ export default function ResultsFilter({
           <FilterRow
             label={
               dimension && (sliceTagsFilter?.length || 0) > 0 ? (
-                <Tooltip body="Slice filters are ignored when a unit dimension is set">
+                <Tooltip body="Slice filters are ignored when a dimension is set">
                   <HelperText status="warning">Slices</HelperText>
                 </Tooltip>
               ) : (

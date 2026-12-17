@@ -87,6 +87,8 @@ export interface ColumnInterface {
   topValueCounts?: { value: string; count?: number }[];
   jsonFields?: JSONColumnFields;
   deleted: boolean;
+  // Unset is no saved choice, so a managed warehouse preset may turn them off
+  disableTopValues?: boolean;
   isAutoSliceColumn?: boolean;
   autoSlices?: string[];
   lockedAutoSlices?: string[];

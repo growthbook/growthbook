@@ -86,6 +86,7 @@ export type AppFeatures = {
   "managed-warehouse-migration-sweep": boolean;
   "metric-dimensions": boolean;
   "metric-slices": boolean;
+  "metric-usage-sorting": boolean;
   "my-feature": boolean;
   "new-app-shell": boolean;
   "new-dashboard-builder": boolean;
@@ -109,6 +110,9 @@ export type AppFeatures = {
   "pro-signup-flow": boolean;
   "pro-upgrade-modal": string;
   "product-analytics-funnels": boolean;
+  "data-retention-job": boolean;
+  "data-retention-job-max-batches": number;
+  "data-retention-settings": boolean;
   "proxy-cloud": boolean;
   "proxy-cloud-sse": boolean;
   "pylon-config": Record<string, unknown>;

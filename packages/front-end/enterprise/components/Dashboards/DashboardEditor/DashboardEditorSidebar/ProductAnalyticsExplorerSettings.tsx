@@ -22,6 +22,7 @@ import type {
   ProductAnalyticsExploration,
 } from "shared/validators";
 import useApi from "@/hooks/useApi";
+import { isNotFoundError } from "@/services/apiCallError";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import Callout from "@/ui/Callout";
 import { ExplorerProvider } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
@@ -113,7 +114,8 @@ export default function ProductAnalyticsExplorerSettings({
     return <LoadingSpinner />;
   }
 
-  if (block.explorerAnalysisId && error) {
+  // A result past retention is deleted; the block's own config still applies
+  if (block.explorerAnalysisId && error && !isNotFoundError(error)) {
     return (
       <Callout status="error">
         Failed to load explorer analysis: {error.message}

@@ -289,6 +289,7 @@ export function Popover({
                     color="gray"
                     size="1"
                     radius="full"
+                    aria-label="Close"
                   >
                     <PiX />
                   </IconButton>
