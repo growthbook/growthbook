@@ -687,7 +687,7 @@ function QuerySection({
                       {!hasValues && (
                         <Text size="sm" color="text-low">
                           No values in this query.{" "}
-                          <Link href={valuesPath(column)}>Edit values</Link>
+                          <Link href={valuesPath(column)}>Add values</Link>
                         </Text>
                       )}
                     </Flex>
