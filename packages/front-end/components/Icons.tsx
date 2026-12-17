@@ -838,7 +838,7 @@ const bracedIcon = (inside: IconTree[]): IconType =>
     attr: {
       viewBox: "0 0 256 256",
       fill: "none",
-      strokeWidth: "15",
+      strokeWidth: "14",
       strokeLinecap: "round",
       strokeLinejoin: "round",
     },
@@ -846,7 +846,7 @@ const bracedIcon = (inside: IconTree[]): IconType =>
       {
         tag: "path",
         attr: {
-          d: "M62 40c-24 0-26 16-26 44s-4 44-24 44c20 0 24 16 24 44s2 44 26 44M194 40c24 0 26 16 26 44s4 44 24 44c-20 0-24 16-24 44s-2 44-26 44",
+          d: "M54 32c-24 0-26 18-26 48s-4 48-20 48c16 0 20 18 20 48s2 48 26 48M202 32c24 0 26 18 26 48s4 48 20 48c-16 0-20 18-20 48s-2 48-26 48",
         },
         child: [],
       },
@@ -868,8 +868,8 @@ export const GBConstant = bracedIcon([
 export const GBConfig = bracedIcon([
   {
     tag: "rect",
-    attr: { x: "80", y: "80", width: "96", height: "96", rx: "6" },
+    attr: { x: "68", y: "68", width: "120", height: "120", rx: "8" },
     child: [],
   },
-  { tag: "path", attr: { d: "M128 80v96M80 128h96" }, child: [] },
+  { tag: "path", attr: { d: "M128 68v120M68 108h120M68 148h120" }, child: [] },
 ]);
