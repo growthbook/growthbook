@@ -119,6 +119,8 @@ export default function CollapsiblePanelLayout({
   const [sheetBox, setSheetBox] = useState<HTMLDivElement | null>(null);
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const [dragWidth, setDragWidth] = useState<number | null>(null);
+  // Focusing the handle can scroll the page, which closes a tooltip.
+  const [handleFocused, setHandleFocused] = useState(false);
   const layout = useRef<HTMLDivElement>(null);
   const footerBox = useRef<HTMLDivElement>(null);
   const contentBox = useRef<HTMLDivElement>(null);
@@ -253,6 +255,7 @@ export default function CollapsiblePanelLayout({
   };
 
   const resizeByKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Escape") setHandleFocused(false);
     if (e.key === "Enter" && onWidthReset) {
       e.preventDefault();
       onWidthReset();
@@ -430,7 +433,9 @@ export default function CollapsiblePanelLayout({
         <Tooltip
           content="Drag to resize. Double-click or press Enter to reset."
           side={left ? "right" : "left"}
-          enabled={!!onWidthReset && dragWidth === null}
+          enabled={!!onWidthReset}
+          // Disabling it mid-drag would remount the handle.
+          open={dragWidth === null ? handleFocused || undefined : false}
           touchReveal={false}
         >
           <RailResizeHandle
@@ -441,6 +446,8 @@ export default function CollapsiblePanelLayout({
             dragging={dragWidth !== null}
             onRight={left}
             onKeyDown={resizeByKey}
+            onFocus={() => setHandleFocused(true)}
+            onBlur={() => setHandleFocused(false)}
             onPointerDown={startDrag}
             onDoubleClick={onWidthReset}
           />
