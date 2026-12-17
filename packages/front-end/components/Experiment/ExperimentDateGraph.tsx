@@ -1,5 +1,4 @@
 import { FC, useMemo, useState } from "react";
-import { ParentSizeModern } from "@visx/responsive";
 import { Group } from "@visx/group";
 import { GridColumns, GridRows } from "@visx/grid";
 import { scaleLinear, scaleTime } from "@visx/scale";
@@ -15,8 +14,9 @@ import { date, getValidDate } from "shared/dates";
 import type { ExperimentReportVariation } from "shared/types/report";
 import { StatsEngine } from "shared/types/stats";
 import cloneDeep from "lodash/cloneDeep";
-import { ScaleLinear } from "d3-scale";
+import type { ScaleLinear } from "@visx/vendor/d3-scale";
 import { BiCheckbox, BiCheckboxSquare } from "react-icons/bi";
+import ChartSize from "@/components/ChartSize";
 import { pValueFormatter } from "@/services/experiments";
 import { getVariationColor } from "@/services/features";
 import styles from "./ExperimentDateGraph.module.scss";
@@ -363,7 +363,7 @@ const ExperimentDateGraph: FC<ExperimentDateGraphProps> = ({
   const max = Math.max(...datapoints.map((d) => d.d.getTime()));
 
   return (
-    <ParentSizeModern>
+    <ChartSize>
       {({ width }) => {
         const yMax = height - margin[0] - margin[2];
         const xMax = width - margin[1] - margin[3];
@@ -624,6 +624,7 @@ const ExperimentDateGraph: FC<ExperimentDateGraphProps> = ({
                     textAnchor: "end",
                   })}
                   label={label}
+                  labelProps={{ fill: "var(--text-color-table)" }}
                   labelClassName="h5"
                 />
               </Group>
@@ -631,7 +632,7 @@ const ExperimentDateGraph: FC<ExperimentDateGraphProps> = ({
           </div>
         );
       }}
-    </ParentSizeModern>
+    </ChartSize>
   );
 };
 export default ExperimentDateGraph;

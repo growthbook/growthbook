@@ -1,6 +1,5 @@
 import React, { FC, useMemo } from "react";
 import { format } from "date-fns";
-import { ParentSizeModern } from "@visx/responsive";
 import { Group } from "@visx/group";
 import { Box, Flex, Text } from "@radix-ui/themes";
 import { GridColumns, GridRows } from "@visx/grid";
@@ -12,7 +11,12 @@ import { useTooltip, useTooltipInPortal } from "@visx/tooltip";
 import { datetime, getValidDate } from "shared/dates";
 import { StatsEngine } from "shared/types/stats";
 import cloneDeep from "lodash/cloneDeep";
-import { NumberValue, ScaleLinear, ScaleTime } from "d3-scale";
+import type {
+  NumberValue,
+  ScaleLinear,
+  ScaleTime,
+} from "@visx/vendor/d3-scale";
+import ChartSize from "@/components/ChartSize";
 import { pValueFormatter } from "@/services/experiments";
 import { getVariationColor } from "@/services/features";
 import { RadixTheme } from "@/services/RadixTheme";
@@ -664,14 +668,16 @@ const ExperimentTimeSeriesGraph: FC<ExperimentTimeSeriesGraphProps> = ({
   }, [lastDataPointIndexWithHelperText, sortedDatesWithData]);
 
   return (
-    <ParentSizeModern>
+    <ChartSize>
       {({ width }) => {
         const yMax = Math.max(0, height - margin[0] - margin[2]);
         const xMax = Math.max(0, width - margin[1] - margin[3]);
-        const numXTicks =
-          datapoints.length < 7 ? datapoints.length : width > 768 ? 7 : 4;
+        const numXTicks = width > 768 ? 7 : 4;
         const numYTicks = 5;
-        const allXTicks = datapoints.map((p) => p.d.getTime());
+        const xTickValues =
+          datapoints.length < numXTicks
+            ? datapoints.map((p) => p.d.getTime())
+            : undefined;
 
         const xScale = scaleTime({
           domain: [min, max],
@@ -844,7 +850,7 @@ const ExperimentTimeSeriesGraph: FC<ExperimentTimeSeriesGraphProps> = ({
                   stroke="var(--slate-a3)"
                   height={yMax}
                   numTicks={numXTicks}
-                  tickValues={numXTicks < 7 ? allXTicks : undefined}
+                  tickValues={xTickValues}
                 />
 
                 <Group clipPath="url(#experiment-date-graph-clip)">
@@ -1077,7 +1083,7 @@ const ExperimentTimeSeriesGraph: FC<ExperimentTimeSeriesGraphProps> = ({
 
                     return format(date, "MMM d");
                   }}
-                  tickValues={numXTicks < 7 ? allXTicks : undefined}
+                  tickValues={xTickValues}
                   axisLineClassName={timeSeriesStyles.axisLine}
                   tickLineProps={{
                     stroke: "var(--slate-a3)",
@@ -1096,6 +1102,8 @@ const ExperimentTimeSeriesGraph: FC<ExperimentTimeSeriesGraphProps> = ({
                   })}
                   label={label}
                   labelProps={{
+                    fontFamily: "inherit",
+                    fontSize: "inherit",
                     fill: "var(--color-text-mid)",
                     textAnchor: "middle",
                   }}
@@ -1110,7 +1118,7 @@ const ExperimentTimeSeriesGraph: FC<ExperimentTimeSeriesGraphProps> = ({
           </div>
         );
       }}
-    </ParentSizeModern>
+    </ChartSize>
   );
 };
 export default ExperimentTimeSeriesGraph;

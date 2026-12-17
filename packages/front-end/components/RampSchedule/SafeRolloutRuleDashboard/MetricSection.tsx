@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { AlertDialog, Box, Flex } from "@radix-ui/themes";
 import { scaleTime } from "@visx/scale";
-import { ParentSizeModern } from "@visx/responsive";
 import { localPoint } from "@visx/event";
 import { MetricTimeSeries, RampEvent } from "shared/validators";
 import { getValidDate } from "shared/dates";
@@ -18,6 +17,7 @@ import {
 import { getSRMHealthData, getMultipleExposureHealthData } from "shared/health";
 import { PiCaretDownBold, PiInfo } from "react-icons/pi";
 import { ExperimentReportVariation } from "shared/types/report";
+import ChartSize from "@/components/ChartSize";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -193,7 +193,7 @@ function EventMarkerLabels({
   const xPad = timeRange * 0.05;
 
   return (
-    <ParentSizeModern>
+    <ChartSize>
       {({ width }) => {
         const xScale = scaleTime<number>({
           domain: [
@@ -336,7 +336,7 @@ function EventMarkerLabels({
           </div>
         );
       }}
-    </ParentSizeModern>
+    </ChartSize>
   );
 }
 

@@ -2,7 +2,6 @@ import React, { useMemo } from "react";
 import { Group } from "@visx/group";
 import { BarRounded, BarStack } from "@visx/shape";
 import { scaleBand, scaleLinear, scaleOrdinal } from "@visx/scale";
-import { ParentSizeModern } from "@visx/responsive";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { green, red, amber, slate } from "@radix-ui/colors";
 import { Box, Flex, Heading } from "@radix-ui/themes";
@@ -11,6 +10,7 @@ import { TooltipWithBounds, useTooltip } from "@visx/tooltip";
 import format from "date-fns/format";
 import { GridRows } from "@visx/grid";
 import { AxisBottom, AxisLeft } from "@visx/axis";
+import ChartSize from "@/components/ChartSize";
 import styles from "@/components/Experiment/ExperimentGraph.module.scss";
 
 export default function ExecExperimentsGraph({
@@ -156,7 +156,7 @@ export default function ExecExperimentsGraph({
       {/* Shrinkable, so the chart re-measures when the card narrows. */}
       <Box flexGrow="1" minWidth="0">
         <Heading size="3">Experiment Status</Heading>
-        <ParentSizeModern>
+        <ChartSize>
           {({ width }) => {
             // Vertical Stacked Bar Graph
             const yMax = height - margin.top - margin.bottom;
@@ -381,7 +381,7 @@ export default function ExecExperimentsGraph({
               </>
             );
           }}
-        </ParentSizeModern>
+        </ChartSize>
       </Box>
     </Flex>
   );

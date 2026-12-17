@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { MetricType } from "shared/types/metric";
 import { FC, Fragment, useEffect, useMemo, useState } from "react";
-import { ParentSizeModern } from "@visx/responsive";
 import { Group } from "@visx/group";
 import { GridColumns, GridRows } from "@visx/grid";
 import { scaleLinear, scaleTime } from "@visx/scale";
@@ -18,7 +17,8 @@ import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { date, getValidDate, getValidDateOffsetByUTC } from "shared/dates";
 import { addDays, setHours, setMinutes } from "date-fns";
 import cloneDeep from "lodash/cloneDeep";
-import { ScaleLinear } from "d3-scale";
+import type { ScaleLinear } from "@visx/vendor/d3-scale";
+import ChartSize from "@/components/ChartSize";
 import { getMetricFormatter } from "@/services/metrics";
 import { useCurrency } from "@/hooks/useCurrency";
 import styles from "./DateGraph.module.scss";
@@ -475,7 +475,7 @@ const DateGraph: FC<DateGraphProps> = ({
   ]);
 
   return (
-    <ParentSizeModern style={{ position: "relative" }}>
+    <ChartSize layout="content">
       {({ width }) => {
         const xMax = width - marginRight - marginLeft;
 
@@ -871,7 +871,7 @@ const DateGraph: FC<DateGraphProps> = ({
           </>
         );
       }}
-    </ParentSizeModern>
+    </ChartSize>
   );
 };
 export default DateGraph;

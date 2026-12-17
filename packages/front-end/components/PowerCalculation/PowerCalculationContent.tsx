@@ -19,7 +19,7 @@ import {
   useTooltip,
   defaultStyles,
 } from "@visx/tooltip";
-import { ParentSize } from "@visx/responsive";
+import ChartSize from "@/components/ChartSize";
 import Text from "@/ui/Text";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import Button from "@/ui/Button";
@@ -668,7 +668,7 @@ const PowerLineGraph = ({
   dataType: "power" | "effectSize";
 }) => (
   <Box className="position-relative">
-    <ParentSize>
+    <ChartSize>
       {({ width }) => (
         <ResponsivePowerLineGraph
           width={width}
@@ -680,7 +680,7 @@ const PowerLineGraph = ({
           dataType={dataType}
         />
       )}
-    </ParentSize>
+    </ChartSize>
   </Box>
 );
 
@@ -845,6 +845,7 @@ const ResponsivePowerLineGraph = ({
             tickFormat={(week) => `${week}`}
             label="Week"
             labelProps={{
+              fontFamily: "inherit",
               fill: "var(--slate-12)",
               fontSize: 12,
               textAnchor: "middle",
@@ -864,6 +865,7 @@ const ResponsivePowerLineGraph = ({
             tickFormat={(value) => `${value}%`}
             label={dataType === "power" ? "Power" : "Minimum Detectable Effect"}
             labelProps={{
+              fontFamily: "inherit",
               fill: "var(--slate-12)",
               fontSize: 12,
               textAnchor: "middle",

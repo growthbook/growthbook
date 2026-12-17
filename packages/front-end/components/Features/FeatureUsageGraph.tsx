@@ -1,6 +1,5 @@
 import { BarStack } from "@visx/shape";
 import { scaleBand, scaleLinear, scaleOrdinal } from "@visx/scale";
-import { ParentSizeModern } from "@visx/responsive";
 import { Group } from "@visx/group";
 import { LegendItem, LegendLabel, LegendOrdinal } from "@visx/legend";
 import { AxisBottom, AxisLeft } from "@visx/axis";
@@ -33,6 +32,7 @@ import { datetime } from "shared/dates";
 import stringify from "json-stringify-pretty-compact";
 import { FaBoltLightning } from "react-icons/fa6";
 import { PiXBold } from "react-icons/pi";
+import ChartSize from "@/components/ChartSize";
 import useApi from "@/hooks/useApi";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { growthbook } from "@/services/utils";
@@ -639,10 +639,10 @@ export default function FeatureUsageGraph({
   return (
     <div style={{ marginBottom: -10, position: "relative" }}>
       <div style={{ width }}>
-        <ParentSizeModern style={{ position: "relative" }}>
+        <ChartSize layout="content">
           {({ width }) => {
             const yMax = height - margin[0] - margin[2];
-            const xMax = width - margin[1] - margin[3];
+            const xMax = Math.max(0, width - margin[1] - margin[3]);
 
             const xScale = scaleBand({
               domain: xDomain,
@@ -998,7 +998,7 @@ export default function FeatureUsageGraph({
               </div>
             );
           }}
-        </ParentSizeModern>
+        </ChartSize>
         {showLegend && (
           <div className="mt-2">
             {grandTotal > 0 && (

@@ -2,7 +2,6 @@ import React, { useCallback, useMemo, useState } from "react";
 import { BarRounded, BarStack } from "@visx/shape";
 import { AxisBottom, AxisLeft } from "@visx/axis";
 import { Group } from "@visx/group";
-import { ParentSizeModern } from "@visx/responsive";
 import { scaleBand, scaleLinear } from "@visx/scale";
 import { GridRows } from "@visx/grid";
 import format from "date-fns/format";
@@ -10,6 +9,7 @@ import { TooltipWithBounds, useTooltip } from "@visx/tooltip";
 import { localPoint } from "@visx/event";
 import { getValidDate } from "shared/dates";
 import { Parser } from "json2csv";
+import ChartSize from "@/components/ChartSize";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import useApi from "@/hooks/useApi";
 import SelectField from "@/components/Forms/SelectField";
@@ -347,7 +347,7 @@ export default function ExperimentGraph({
         </div>
       </div>
 
-      <ParentSizeModern>
+      <ChartSize>
         {({ width }) => {
           const margin = [15, 30, 30, 30];
           const yMax = height - margin[0] - margin[2];
@@ -624,7 +624,7 @@ export default function ExperimentGraph({
             </div>
           );
         }}
-      </ParentSizeModern>
+      </ChartSize>
     </>
   );
 }

@@ -3,7 +3,6 @@ import { extent } from "@visx/vendor/d3-array";
 import { Group } from "@visx/group";
 import { Line, LinePath } from "@visx/shape";
 import { scaleTime, scaleLinear } from "@visx/scale";
-import { ParentSizeModern } from "@visx/responsive";
 import { useTooltip, useTooltipInPortal } from "@visx/tooltip";
 import { localPoint } from "@visx/event";
 import { curveLinear } from "@visx/curve";
@@ -11,6 +10,7 @@ import { Flex, Text } from "@radix-ui/themes";
 import { MetricTimeSeries } from "shared/validators";
 import { datetime, getValidDate } from "shared/dates";
 import { isFactMetricId } from "shared/experiments";
+import ChartSize from "@/components/ChartSize";
 import { RadixTheme } from "@/services/RadixTheme";
 import Table, { TableBody, TableRow, TableRowHeaderCell } from "@/ui/Table";
 import {
@@ -43,7 +43,7 @@ export default function SafeRolloutTimeSeriesGraph({
   ssrPolyfills,
 }: SafeRolloutTimeSeriesGraphProps) {
   return (
-    <ParentSizeModern>
+    <ChartSize>
       {({ width, height }) => (
         <SafeRolloutTimeSeriesGraphContent
           data={data}
@@ -54,7 +54,7 @@ export default function SafeRolloutTimeSeriesGraph({
           ssrPolyfills={ssrPolyfills}
         />
       )}
-    </ParentSizeModern>
+    </ChartSize>
   );
 }
 

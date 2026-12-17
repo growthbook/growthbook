@@ -1,7 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { FC, useEffect, useMemo, useState } from "react";
-import { ParentSizeModern } from "@visx/responsive";
 import { Group } from "@visx/group";
 import { GridColumns, GridRows } from "@visx/grid";
 import { scaleLinear, scaleTime } from "@visx/scale";
@@ -15,7 +14,7 @@ import {
 } from "@visx/tooltip";
 import { datetime } from "shared/dates";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
-import { ScaleLinear } from "d3-scale";
+import type { ScaleLinear } from "@visx/vendor/d3-scale";
 import {
   ExperimentMetricDefinition,
   getLatestPhaseVariations,
@@ -24,6 +23,7 @@ import { BanditEvent } from "shared/validators";
 import { BiCheckbox, BiCheckboxSquare } from "react-icons/bi";
 import cloneDeep from "lodash/cloneDeep";
 import { Flex } from "@radix-ui/themes";
+import ChartSize from "@/components/ChartSize";
 import { formatNumber, getExperimentMetricFormatter } from "@/services/metrics";
 import { getVariationColor } from "@/services/features";
 import { useCurrency } from "@/hooks/useCurrency";
@@ -567,7 +567,7 @@ const BanditDateGraph: FC<BanditDateGraphProps> = ({
   ));
 
   return (
-    <ParentSizeModern>
+    <ChartSize>
       {({ width }) => {
         const xMax = width - margin[1] - margin[3];
 
@@ -978,6 +978,7 @@ const BanditDateGraph: FC<BanditDateGraphProps> = ({
                     dy: 3,
                   })}
                   label={label}
+                  labelProps={{ fill: "var(--text-color-table)" }}
                   labelClassName="h5"
                 />
               </Group>
@@ -985,7 +986,7 @@ const BanditDateGraph: FC<BanditDateGraphProps> = ({
           </div>
         );
       }}
-    </ParentSizeModern>
+    </ChartSize>
   );
 };
 export default BanditDateGraph;
