@@ -245,13 +245,21 @@ export function stageVisualTargeting(
 export function stageVisualChange(
   draft: LinkedChangesDraft,
   stored: VisualChangesetInterface,
-  change: Pick<VisualChange, "id" | "css" | "js" | "domMutations">,
+  change: Pick<VisualChange, "id" | "css" | "js" | "domMutations"> &
+    Partial<Pick<VisualChange, "variation">>,
 ): LinkedChangesDraft {
   const storedChange = stored.visualChanges.find((c) => c.id === change.id);
-  if (!storedChange) return draft;
+  if (!storedChange && !change.variation) return draft;
+  const variation = storedChange?.variation ?? change.variation ?? "";
+  const baseChange = storedChange ?? {
+    id: change.id,
+    css: "",
+    js: "",
+    domMutations: [] as VisualChange["domMutations"],
+  };
   const edit = draft.editedVisual[stored.id];
   const changes = edit?.changes ?? {};
-  const base = changes[change.id]?.base ?? editablePartsOf(storedChange);
+  const base = changes[change.id]?.base ?? editablePartsOf(baseChange);
   const value = editablePartsOf(change);
   return withVisualEdit(draft, stored.id, {
     ...edit,
@@ -259,7 +267,7 @@ export function stageVisualChange(
       ? omit(changes, change.id)
       : {
           ...changes,
-          [change.id]: { variation: storedChange.variation, value, base },
+          [change.id]: { variation, value, base },
         },
   });
 }
