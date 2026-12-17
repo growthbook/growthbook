@@ -10,6 +10,7 @@ import {
   isSavedExplorationPopulation,
 } from "shared/validators";
 import {
+  getPopulationExperimentIds,
   getPopulationFactTableIds,
   getPopulationRuleViolations,
   getSinglePopulationStep,
@@ -75,6 +76,7 @@ const PRODUCT_ANALYTICS_SYNC_TIMEOUT_MS = 5000;
 
 type ExplorationCacheKeys = {
   population: PopulationQueryInput | null;
+  populationExperimentIds: string[];
   savedFactMetrics: FactMetricInterface[];
   metricDefinitions: Map<string, object>;
 };
@@ -88,11 +90,15 @@ export async function loadExplorationCacheKeys(
   // Pass the Data Source when it's already loaded.
   datasource?: DataSourceInterface,
 ): Promise<ExplorationCacheKeys> {
-  const population = await buildPopulationQueryInput(
-    context,
-    config,
-    datasource,
-  );
+  const populationStep = await getPopulationStep(context, config);
+  const population = populationStep
+    ? await buildPopulationQueryInput(
+        context,
+        config,
+        populationStep,
+        datasource,
+      )
+    : null;
   const dataset = config.dataset;
   const savedFactMetrics =
     dataset?.type === "metric"
@@ -108,21 +114,22 @@ export async function loadExplorationCacheKeys(
       pick(fm, EXPLORATION_METRIC_QUERY_FIELDS),
     ]),
   );
-  return { population, savedFactMetrics, metricDefinitions };
+  return {
+    population,
+    populationExperimentIds: populationStep
+      ? getPopulationExperimentIds([populationStep.step])
+      : [],
+    savedFactMetrics,
+    metricDefinitions,
+  };
 }
 
-// Checked before any cache lookup: a population whose Population or
-// experiment was deleted, can't be read, or no longer fits the request must
-// not serve cached results.
 async function buildPopulationQueryInput(
   context: ReqContext | ApiReqContext,
   config: ExplorationConfig,
+  { step, unit }: PopulationStepForUnit,
   datasource?: DataSourceInterface,
-): Promise<PopulationQueryInput | null> {
-  const resolved = await getPopulationStep(context, config);
-  if (!resolved) return null;
-  const { step, unit } = resolved;
-
+): Promise<PopulationQueryInput> {
   if (isPopulationStepOfType(step, "factTable")) {
     return buildFactTableStepQueryInput(step, unit);
   }
@@ -139,12 +146,14 @@ async function buildPopulationQueryInput(
   );
 }
 
-// Fact Table previews are counted per date bucket from the dataset itself, so
-// only an experiment preview has a step here.
+type PopulationStepForUnit = { step: PopulationStep; unit: string };
+
+// Checked before any cache lookup, so a deleted, unreadable or mismatched
+// population can't serve cached results. Fact Table previews have no step.
 async function getPopulationStep(
   context: ReqContext | ApiReqContext,
   config: ExplorationConfig,
-): Promise<{ step: PopulationStep; unit: string } | null> {
+): Promise<PopulationStepForUnit | null> {
   const { dataset } = config;
   const previewValue = getExperimentPreviewValue(dataset);
   if (previewValue) {
@@ -262,7 +271,12 @@ export async function runProductAnalyticsExploration(
   }
 
   const cacheKeys = await loadExplorationCacheKeys(context, config, datasource);
-  const { population, savedFactMetrics, metricDefinitions } = cacheKeys;
+  const {
+    population,
+    populationExperimentIds,
+    savedFactMetrics,
+    metricDefinitions,
+  } = cacheKeys;
   // An experiment's members can only join during its phase, which may have
   // ended long before the requested dates.
   const experimentPreview = getExperimentPreviewPopulation(config, population);
@@ -607,6 +621,7 @@ export async function runProductAnalyticsExploration(
     runStarted: null,
     status: "running",
     error: null,
+    populationExperimentIds,
   });
 
   // Start queries

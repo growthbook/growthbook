@@ -715,6 +715,9 @@ export const productAnalyticsExplorationValidator = z.object({
   status: z.enum(["running", "success", "error"]),
   error: z.string().nullable().optional(),
   queries: z.array(queryPointerValidator),
+  // The experiments the population used when it ran. A saved Population can
+  // change later, so reads check these. Absent on runs before it was recorded.
+  populationExperimentIds: z.array(z.string()).optional(),
 });
 
 export const explorationCacheQuerySchema = z.object({

@@ -1,6 +1,7 @@
 import {
   ExperimentExposurePopulationStep,
   ExplorationConfig,
+  ProductAnalyticsExploration,
   SinceQualifiedPopulationQueryInput,
   isSavedExplorationPopulation,
 } from "shared/validators";
@@ -34,33 +35,30 @@ import { ReqContext } from "back-end/types/request";
 // as stored results don't check their metrics' or Fact Tables'.
 export async function canReadExplorationPopulation(
   context: ReqContext | ApiReqContext,
-  config: ExplorationConfig,
+  exploration: Pick<
+    ProductAnalyticsExploration,
+    "config" | "populationExperimentIds"
+  >,
 ): Promise<boolean> {
-  const experimentIds = await getExplorationExperimentIds(context, config);
+  const experimentIds = [
+    ...new Set([
+      ...getConfigExperimentIds(exploration.config),
+      ...(exploration.populationExperimentIds ?? []),
+    ]),
+  ];
   // Leaves out experiments that don't exist or can't be read.
   const readable = await getExperimentsByIds(context, experimentIds);
   return readable.length === experimentIds.length;
 }
 
-async function getExplorationExperimentIds(
-  context: ReqContext | ApiReqContext,
-  config: ExplorationConfig,
-): Promise<string[]> {
+function getConfigExperimentIds(config: ExplorationConfig): string[] {
   const { dataset } = config;
   if (dataset.type === "population") {
     return getPopulationExperimentIds(dataset.values);
   }
   const population = dataset.type === "metric" ? dataset.population : null;
-  if (!population) return [];
-  if (!isSavedExplorationPopulation(population)) {
-    return getPopulationExperimentIds(population.steps);
-  }
-  const savedPopulation =
-    await context.models.populations.dangerousGetByIdForResultsReadCheck(
-      population.populationId,
-    );
-  return savedPopulation
-    ? getPopulationExperimentIds(savedPopulation.steps)
+  return population && !isSavedExplorationPopulation(population)
+    ? getPopulationExperimentIds(population.steps)
     : [];
 }
 

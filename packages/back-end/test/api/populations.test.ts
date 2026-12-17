@@ -8,6 +8,7 @@ import type {
 } from "shared/validators";
 import { ReqContextClass } from "back-end/src/services/context";
 import { canReadExplorationPopulation } from "back-end/src/enterprise/services/product-analytics-populations";
+import { loadExplorationCacheKeys } from "back-end/src/enterprise/services/product-analytics";
 import { deleteExperimentPhase } from "back-end/src/controllers/experiments";
 import {
   getFactTable,
@@ -593,8 +594,11 @@ describe("Experiment exposure Populations", () => {
   });
 
   describe("stored results", () => {
-    const results = (populationId: string) =>
-      ({
+    const results = (
+      populationId: string,
+      populationExperimentIds?: string[],
+    ) => ({
+      config: {
         type: "metric",
         datasource: "ds_exp",
         chartType: "line",
@@ -605,7 +609,9 @@ describe("Experiment exposure Populations", () => {
           values: [],
           population: { populationId, unit: "user_id" },
         },
-      }) as unknown as ExplorationConfig;
+      } as unknown as ExplorationConfig,
+      populationExperimentIds,
+    });
 
     // In prj_b, using an experiment moved to prj_a after it was saved.
     const savedThenMoved = async () => {
@@ -617,13 +623,53 @@ describe("Experiment exposure Populations", () => {
         { id: EXP_ID },
         { $set: { project: "prj_a" } },
       );
-      return results(saved.id);
+      return saved;
     };
 
+    it("record the experiments a saved Population used", async () => {
+      await insertExperiment();
+      const saved = await adminContext().models.populations.create(
+        experimentPopulation([]),
+      );
+      const { populationExperimentIds } = await loadExplorationCacheKeys(
+        adminContext(),
+        results(saved.id).config,
+      );
+      expect(populationExperimentIds).toEqual([EXP_ID]);
+    });
+
     it("are hidden from a reader of the Population who can't read its experiment", async () => {
-      const config = await savedThenMoved();
+      const saved = await savedThenMoved();
       expect(
-        await canReadExplorationPopulation(contextFor("u_reader_b"), config),
+        await canReadExplorationPopulation(
+          contextFor("u_reader_b"),
+          results(saved.id, [EXP_ID]),
+        ),
+      ).toBe(false);
+    });
+
+    it("stay hidden after the Population is deleted", async () => {
+      const saved = await savedThenMoved();
+      await adminContext().models.populations.deleteById(saved.id);
+      expect(
+        await canReadExplorationPopulation(
+          contextFor("u_reader_b"),
+          results(saved.id, [EXP_ID]),
+        ),
+      ).toBe(false);
+    });
+
+    it("stay hidden after the Population stops using the experiment", async () => {
+      const saved = await savedThenMoved();
+      await collection("populations").updateOne(
+        { id: saved.id },
+        { $set: { steps: population([], "ft_all").steps } },
+      );
+      expect(
+        await canReadExplorationPopulation(
+          contextFor("u_reader_b"),
+          results(saved.id, [EXP_ID]),
+        ),
       ).toBe(false);
     });
 
@@ -634,7 +680,7 @@ describe("Experiment exposure Populations", () => {
       expect(
         await canReadExplorationPopulation(
           contextFor("u_reader_a"),
-          results(saved.id),
+          results(saved.id, []),
         ),
       ).toBe(true);
     });
@@ -642,23 +688,25 @@ describe("Experiment exposure Populations", () => {
     it("of a preview are hidden from a caller who can't read its experiment", async () => {
       await insertExperiment({ project: "prj_b" });
       const preview = {
-        type: "population",
-        datasource: "ds_exp",
-        chartType: "bar",
-        dateRange: { predefined: "last7Days" },
-        dimensions: [],
-        dataset: {
+        config: {
           type: "population",
-          values: [
-            {
-              type: "population",
-              name: "Members",
-              unit: "user_id",
-              source: { type: "experimentExposure", experimentId: EXP_ID },
-            },
-          ],
-        },
-      } as unknown as ExplorationConfig;
+          datasource: "ds_exp",
+          chartType: "bar",
+          dateRange: { predefined: "last7Days" },
+          dimensions: [],
+          dataset: {
+            type: "population",
+            values: [
+              {
+                type: "population",
+                name: "Members",
+                unit: "user_id",
+                source: { type: "experimentExposure", experimentId: EXP_ID },
+              },
+            ],
+          },
+        } as unknown as ExplorationConfig,
+      };
       expect(
         await canReadExplorationPopulation(contextFor("u_reader_a"), preview),
       ).toBe(false);
@@ -668,9 +716,12 @@ describe("Experiment exposure Populations", () => {
     });
 
     it("don't check the Population's own Projects", async () => {
-      const config = await savedThenMoved();
+      const saved = await savedThenMoved();
       expect(
-        await canReadExplorationPopulation(contextFor("u_reader_a"), config),
+        await canReadExplorationPopulation(
+          contextFor("u_reader_a"),
+          results(saved.id, [EXP_ID]),
+        ),
       ).toBe(true);
     });
   });

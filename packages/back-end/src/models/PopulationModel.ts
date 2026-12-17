@@ -74,18 +74,6 @@ export class PopulationModel extends BaseClass {
     return this._find({}, { bypassReadPermissionChecks: true });
   }
 
-  // Ignores read permissions: stored results don't check the Population's own
-  // Projects, only the experiments its steps use. Never return it to the caller.
-  public async dangerousGetByIdForResultsReadCheck(
-    id: string,
-  ): Promise<PopulationInterface | null> {
-    const [population] = await this._find(
-      { id },
-      { bypassReadPermissionChecks: true, limit: 1 },
-    );
-    return population ?? null;
-  }
-
   // Refuses a change to a Data Source's or fact table's Projects that would
   // leave a Population unable to use it. `projects` is undefined when the save
   // doesn't change them.

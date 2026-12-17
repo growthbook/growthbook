@@ -78,25 +78,25 @@ describe("canReadExplorationPopulation", () => {
 
   it("allows a reader of the experiment's Project", async () => {
     expect(
-      await canReadExplorationPopulation(
-        contextReading(["proj_experiment"]),
-        experimentPopulation,
-      ),
+      await canReadExplorationPopulation(contextReading(["proj_experiment"]), {
+        config: experimentPopulation,
+      }),
     ).toBe(true);
   });
 
   it("refuses a caller who can't read the experiment's Project", async () => {
     expect(
-      await canReadExplorationPopulation(
-        contextReading(["proj_other"]),
-        experimentPopulation,
-      ),
+      await canReadExplorationPopulation(contextReading(["proj_other"]), {
+        config: experimentPopulation,
+      }),
     ).toBe(false);
   });
 
   it("doesn't look for an experiment when there is no population", async () => {
     expect(
-      await canReadExplorationPopulation(contextReading([]), metricConfig()),
+      await canReadExplorationPopulation(contextReading([]), {
+        config: metricConfig(),
+      }),
     ).toBe(true);
   });
 });
