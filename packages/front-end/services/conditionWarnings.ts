@@ -3,6 +3,7 @@ import isPlainObject from "lodash/isPlainObject";
 import { FeaturePrerequisite, SavedGroupTargeting } from "shared/types/feature";
 import {
   Atom,
+  atomIgnoresCase,
   atomImplies,
   atomMatchesValue,
   parseAttrConstraint,
@@ -72,8 +73,7 @@ type Row = Condition & {
   index: number;
   array: boolean;
   atom: Atom | null;
-  // Some SDKs compare numeric strings as numbers, so a string range has to
-  // hold in both orders.
+  // Some SDKs compare numeric strings as numbers, so string ranges need both.
   numericAtom: Atom | null;
   // What a "version is not" row rules out.
   excludedAtom: Atom | null;
@@ -116,11 +116,9 @@ function toAtoms(
 }
 
 const isRange = (atom: Atom) => atom.op !== "in" && atom.op !== "notIn";
-const ignoresCase = (atom: Atom) =>
-  (atom.op === "in" || atom.op === "notIn") && !!atom.insensitive;
 // Other casings of a case-insensitive value fall elsewhere in a range.
 const comparable = (a: Atom, b: Atom) =>
-  !(ignoresCase(a) && isRange(b)) && !(ignoresCase(b) && isRange(a));
+  !(atomIgnoresCase(a) && isRange(b)) && !(atomIgnoresCase(b) && isRange(a));
 
 function everyOrder(
   a: Row,
@@ -184,6 +182,14 @@ function implies(a: Row, b: Row): boolean {
   return everyOrder(a, b, atomImplies);
 }
 
+function flagOnce(
+  found: Map<number, ConditionWarning>,
+  index: number,
+  warning: ConditionWarning,
+) {
+  if (!found.has(index)) found.set(index, warning);
+}
+
 function unmatchableValues(list: Row, other: Row): string[] {
   const { atom, numericAtom, excludedAtom } = other;
   if (list.atom?.op !== "in") return [];
@@ -197,9 +203,7 @@ function unmatchableValues(list: Row, other: Row): string[] {
   if (!atom) return [];
   // A list can hold a listed value alongside one the other row wants.
   if (list.array && atom.op !== "notIn") return [];
-  const otherIgnoresCase =
-    (atom.op === "in" || atom.op === "notIn") && atom.insensitive;
-  if (list.atom.insensitive && !otherIgnoresCase) return [];
+  if (list.atom.insensitive && !atomIgnoresCase(atom)) return [];
   return [...list.atom.values].filter(
     (value) =>
       !atomMatchesValue(atom, value) &&
@@ -232,14 +236,6 @@ export function getConditionWarnings(
   const conflicting = new Map<number, ConditionWarning>();
   const redundant = new Map<number, ConditionWarning>();
   const partial = new Map<number, ConditionWarning>();
-  const flag = (
-    found: Map<number, ConditionWarning>,
-    row: Row,
-    warning: ConditionWarning,
-  ) => {
-    if (!found.has(row.index)) found.set(row.index, warning);
-  };
-
   const ruledOut = new Map<Row, { values: Set<string>; by: Row[] }>();
   const ruleOut = (list: Row, by: Row, values: string[]) => {
     if (!values.length) return;
@@ -253,17 +249,17 @@ export function getConditionWarnings(
     for (const earlier of rows.slice(0, position)) {
       if (earlier.field !== later.field) continue;
       if (conflicts(earlier, later)) {
-        flag(conflicting, later, {
+        flagOnce(conflicting, later.index, {
           type: "conflict",
           otherIndex: earlier.index,
         });
       } else if (implies(earlier, later)) {
-        flag(redundant, later, {
+        flagOnce(redundant, later.index, {
           type: "redundant",
           otherIndex: earlier.index,
         });
       } else if (implies(later, earlier)) {
-        flag(redundant, earlier, {
+        flagOnce(redundant, earlier.index, {
           type: "redundant",
           otherIndex: later.index,
         });
@@ -274,7 +270,7 @@ export function getConditionWarnings(
         ruleOut(later, earlier, fromLater);
         const unmatchable = [...fromEarlier, ...fromLater];
         if (unmatchable.length) {
-          flag(partial, later, {
+          flagOnce(partial, later.index, {
             type: "partial",
             otherIndex: earlier.index,
             unmatchable,
@@ -288,7 +284,7 @@ export function getConditionWarnings(
   for (const [list, { values, by }] of ruledOut) {
     if (list.atom?.op !== "in" || values.size < list.atom.values.size) continue;
     const last = [list, ...by].reduce((a, b) => (a.index > b.index ? a : b));
-    flag(conflicting, last, {
+    flagOnce(conflicting, last.index, {
       type: "conflict",
       otherIndex: (last === list ? by[0] : list).index,
     });
@@ -356,8 +352,7 @@ function listOrBranches(condition: unknown): unknown[] {
   return Array.isArray(or) ? or : [condition];
 }
 
-// No rows when they would save with different operands, such as "1" for 1,
-// since the SDK tells those apart.
+// The SDK tells "1" from 1, so no rows when saving would change an operand.
 export function getJsonConditionRows(
   json: string,
   attributes: Map<string, AttributeData>,
@@ -372,8 +367,7 @@ export function getJsonConditionRows(
   return sameOperands ? groups : [];
 }
 
-// Keyed by the prerequisite's index. Prerequisites on one feature must all
-// pass, so their conditions on its value are checked together.
+// Keyed by the prerequisite's index; one feature's prerequisites are ANDed.
 export function getPrerequisiteWarnings(
   prerequisites: FeaturePrerequisite[],
   valueAttributes: Map<string, AttributeData>[],
@@ -424,8 +418,7 @@ function savedGroupRowImplies(
     : within(a.ids, b.ids);
 }
 
-// Keyed by the row's index. Rows are ANDed, and only the rows themselves are
-// compared: who is in each group is never looked at.
+// Keyed by the row's index. Compares the rows as written, never group members.
 export function getSavedGroupTargetingWarnings(
   savedGroups: SavedGroupTargeting[],
 ): Map<number, ConditionWarning> {
@@ -439,13 +432,15 @@ export function getSavedGroupTargetingWarnings(
     savedGroups.slice(0, index).forEach((earlier, earlierIndex) => {
       if (!earlier.ids.length) return;
       if (savedGroupRowImplies(earlier, row)) {
-        if (!redundant.has(index)) {
-          redundant.set(index, { type: "redundant", otherIndex: earlierIndex });
-        }
+        flagOnce(redundant, index, {
+          type: "redundant",
+          otherIndex: earlierIndex,
+        });
       } else if (savedGroupRowImplies(row, earlier)) {
-        if (!redundant.has(earlierIndex)) {
-          redundant.set(earlierIndex, { type: "redundant", otherIndex: index });
-        }
+        flagOnce(redundant, earlierIndex, {
+          type: "redundant",
+          otherIndex: index,
+        });
       }
     });
 
@@ -463,8 +458,8 @@ export function getSavedGroupTargetingWarnings(
     const otherIndex = flagged === index ? excluders[0] : index;
     if (row.match === "all" || unmatchable.length === row.ids.length) {
       conflicting.set(flagged, { type: "conflict", otherIndex });
-    } else if (!partial.has(flagged)) {
-      partial.set(flagged, { type: "partial", otherIndex, unmatchable });
+    } else {
+      flagOnce(partial, flagged, { type: "partial", otherIndex, unmatchable });
     }
   });
 

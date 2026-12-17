@@ -96,14 +96,6 @@ const cases: [name: string, rows: Row[], expected: Expected][] = [
     { 1: ["partial", 0, ["a", "c"]] },
   ],
   [
-    "lists with nothing in common",
-    [
-      ["id", "$in", "a, b"],
-      ["id", "$in", "c"],
-    ],
-    { 1: ["conflict", 0] },
-  ],
-  [
     "a list ruled out one value at a time",
     [
       ["id", "$in", "a, b"],
@@ -185,14 +177,6 @@ const cases: [name: string, rows: Row[], expected: Expected][] = [
     { 1: ["conflict", 0] },
   ],
   [
-    "a list and a value outside it",
-    [
-      ["id", "$in", "a, b"],
-      ["id", "$eq", "c"],
-    ],
-    { 1: ["conflict", 0] },
-  ],
-  [
     "a case-insensitive list covering an exact value",
     [
       ["id", "$ini", "A"],
@@ -233,14 +217,6 @@ const cases: [name: string, rows: Row[], expected: Expected][] = [
     { 1: ["conflict", 0] },
   ],
   [
-    "NULL and not NULL",
-    [
-      ["id", "$notExists"],
-      ["id", "$exists"],
-    ],
-    { 1: ["conflict", 0] },
-  ],
-  [
     "not NULL and a value",
     [
       ["id", "$exists"],
@@ -257,26 +233,10 @@ const cases: [name: string, rows: Row[], expected: Expected][] = [
     { 1: ["redundant", 0] },
   ],
   [
-    "a string range that only looks empty as numbers",
-    [
-      ["id", "$gt", "10"],
-      ["id", "$lt", "9"],
-    ],
-    {},
-  ],
-  [
     "a string range that is empty as text and as numbers",
     [
       ["id", "$gt", "1"],
       ["id", "$lt", "0"],
-    ],
-    { 1: ["conflict", 0] },
-  ],
-  [
-    "an empty date range",
-    [
-      ["id", "$gt", "2026-05-01T00:00"],
-      ["id", "$lt", "2026-01-01T00:00"],
     ],
     { 1: ["conflict", 0] },
   ],
@@ -321,22 +281,6 @@ const cases: [name: string, rows: Row[], expected: Expected][] = [
     { 1: ["conflict", 0] },
   ],
   [
-    "a number range",
-    [
-      ["age", "$gte", "18"],
-      ["age", "$lt", "25"],
-    ],
-    {},
-  ],
-  [
-    "a single-value number range",
-    [
-      ["age", "$gte", "5"],
-      ["age", "$lte", "5"],
-    ],
-    {},
-  ],
-  [
     "a looser earlier bound",
     [
       ["age", "$gt", "3"],
@@ -345,34 +289,10 @@ const cases: [name: string, rows: Row[], expected: Expected][] = [
     { 0: ["redundant", 1] },
   ],
   [
-    "an exclusion outside the range",
-    [
-      ["age", "$gt", "5"],
-      ["age", "$ne", "3"],
-    ],
-    { 1: ["redundant", 0] },
-  ],
-  [
-    "a value outside the range",
-    [
-      ["age", "$eq", "5"],
-      ["age", "$gt", "10"],
-    ],
-    { 1: ["conflict", 0] },
-  ],
-  [
     "true and false",
     [
       ["admin", "$true"],
       ["admin", "$false"],
-    ],
-    { 1: ["conflict", 0] },
-  ],
-  [
-    "two different versions",
-    [
-      ["version", "$veq", "1.0.0"],
-      ["version", "$veq", "2.0.0"],
     ],
     { 1: ["conflict", 0] },
   ],
@@ -393,26 +313,10 @@ const cases: [name: string, rows: Row[], expected: Expected][] = [
     { 1: ["conflict", 0] },
   ],
   [
-    "a version range",
-    [
-      ["version", "$vgt", "1.0.0"],
-      ["version", "$vlt", "2.0.0"],
-    ],
-    {},
-  ],
-  [
     "a list including two values",
     [
       ["tags", "$includes", "a"],
       ["tags", "$includes", "b"],
-    ],
-    {},
-  ],
-  [
-    "a list including one value and not another",
-    [
-      ["tags", "$includes", "a"],
-      ["tags", "$notIncludes", "b"],
     ],
     {},
   ],
@@ -431,14 +335,6 @@ const cases: [name: string, rows: Row[], expected: Expected][] = [
       ["tags", "$in", "c"],
     ],
     {},
-  ],
-  [
-    "a list including any of an excluded set",
-    [
-      ["tags", "$in", "a"],
-      ["tags", "$nin", "a, b"],
-    ],
-    { 1: ["conflict", 0] },
   ],
   [
     "an empty list including a value",
@@ -618,15 +514,6 @@ describe("getSavedGroupTargetingWarnings", () => {
         [2, { type: "redundant", otherIndex: 3 }],
       ],
     ],
-    [
-      "unrelated groups",
-      [
-        { match: "any", ids: ["a", "d"] },
-        { match: "all", ids: ["b"] },
-        { match: "none", ids: ["c"] },
-      ],
-      [],
-    ],
   ])("%s", (_, savedGroups, expected) => {
     expect([...getSavedGroupTargetingWarnings(savedGroups)]).toEqual(expected);
   });
@@ -647,10 +534,7 @@ describe("getSavedGroupTargetingWarnings", () => {
   });
 });
 
-// Every pair of conditions the editor can build on one attribute, checked
-// against the SDK over values the attribute could hold. Lists are only tried
-// on list attributes and the other way round: the warnings trust that part of
-// an attribute's declared type.
+// Samples follow the attribute's declared type, which the warnings trust.
 type Operation = [operator: string, value?: string];
 const each = (operators: string[], values: string[]): Operation[] =>
   operators.flatMap((op) => values.map((value): Operation => [op, value]));

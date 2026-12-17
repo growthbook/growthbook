@@ -900,12 +900,13 @@ export function provablyDisjoint(a: Atom, b: Atom): boolean {
   return false; // notIn/notIn, mismatched range types, … → can't prove disjoint
 }
 
-// Can we *prove* every value matching `a` also matches `b`? Unhandled
-// combinations conservatively return false.
+export const atomIgnoresCase = (atom: Atom) =>
+  (atom.op === "in" || atom.op === "notIn") && !!atom.insensitive;
+
+// Can we *prove* every value matching `a` also matches `b`? If unsure, false.
 export function atomImplies(a: Atom, b: Atom): boolean {
   if (a.op === "in") {
-    const bIgnoresCase = (b.op === "in" || b.op === "notIn") && b.insensitive;
-    if (a.insensitive && !bIgnoresCase) {
+    if (a.insensitive && !atomIgnoresCase(b)) {
       // Every casing of a's values still has to miss b's excluded values.
       return (
         b.op === "notIn" &&
