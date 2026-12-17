@@ -253,6 +253,11 @@ export default function CollapsiblePanelLayout({
   };
 
   const resizeByKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Enter" && onWidthReset) {
+      e.preventDefault();
+      onWidthReset();
+      return;
+    }
     const next = keyPanelWidth(
       panelWidth,
       (left && MIRRORED_KEYS[e.key]) || e.key,
@@ -432,6 +437,11 @@ export default function CollapsiblePanelLayout({
           onKeyDown={resizeByKey}
           onPointerDown={startDrag}
           onDoubleClick={onWidthReset}
+          title={
+            onWidthReset
+              ? "Drag to resize. Double-click or press Enter to reset."
+              : undefined
+          }
         />
       )}
       {/* Clips the contents mid-slide, pinned to the panel's inner edge so
