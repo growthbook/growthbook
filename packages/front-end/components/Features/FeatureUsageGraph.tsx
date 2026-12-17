@@ -639,7 +639,7 @@ export default function FeatureUsageGraph({
   return (
     <div style={{ marginBottom: -10, position: "relative" }}>
       <div style={{ width }}>
-        <ChartSize style={{ position: "relative" }}>
+        <ChartSize layout="content">
           {({ width }) => {
             const yMax = height - margin[0] - margin[2];
             const xMax = Math.max(0, width - margin[1] - margin[3]);

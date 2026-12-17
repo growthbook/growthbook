@@ -475,7 +475,7 @@ const DateGraph: FC<DateGraphProps> = ({
   ]);
 
   return (
-    <ChartSize style={{ position: "relative" }}>
+    <ChartSize layout="content">
       {({ width }) => {
         const xMax = width - marginRight - marginLeft;
 

@@ -707,7 +707,7 @@ function DailyGraph({
   return (
     <div>
       <div style={{ width: width }}>
-        <ChartSize style={{ position: "relative" }}>
+        <ChartSize layout="content">
           {({ width }) => {
             const yMax = height - margin[0] - margin[2];
             const xMax = width - margin[1] - margin[3];

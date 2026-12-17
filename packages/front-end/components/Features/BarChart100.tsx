@@ -44,7 +44,7 @@ export default function BarChart100({
 
   return (
     <div>
-      <ChartSize style={{ position: "relative" }}>
+      <ChartSize layout="content">
         {({ width }) => {
           const yMax = height - margin[0] - margin[2];
           const xMax = Math.max(0, width - margin[1] - margin[3]);

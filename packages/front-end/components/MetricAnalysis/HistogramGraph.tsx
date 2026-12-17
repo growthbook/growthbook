@@ -230,7 +230,7 @@ const HistogramGraph: FC<HistogramGraphProps> = ({
   );
 
   return (
-    <ChartSize style={{ position: "relative" }}>
+    <ChartSize layout="content">
       {({ width: parentWidth }) => {
         const currentXMax = parentWidth - marginRight - marginLeft; // This is the actual drawable xMax
 

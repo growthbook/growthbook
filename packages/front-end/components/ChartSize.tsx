@@ -1,22 +1,24 @@
 import { useParentSize } from "@visx/responsive";
-import type { CSSProperties, ReactNode } from "react";
+import clsx from "clsx";
+import type { ReactNode } from "react";
+import styles from "./ChartSize.module.scss";
 
 export default function ChartSize({
   children,
   className,
   debounceTime = 0,
-  style = { width: "100%", height: "100%" },
+  layout = "fill",
 }: {
   children: (size: { width: number; height: number }) => ReactNode;
   className?: string;
   debounceTime?: number;
-  style?: CSSProperties;
+  layout?: "fill" | "content";
 }) {
   // Visx ParentSize takes children out of flow and clips overflowing labels and tooltips.
   const { parentRef, width, height } = useParentSize({ debounceTime });
 
   return (
-    <div ref={parentRef} className={className} style={style}>
+    <div ref={parentRef} className={clsx(styles[layout], className)}>
       {children({ width, height })}
     </div>
   );
