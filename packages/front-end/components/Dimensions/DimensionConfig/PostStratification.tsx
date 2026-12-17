@@ -1,5 +1,5 @@
 import { Fragment, ReactNode, useMemo, useState } from "react";
-import { Box, Flex, VisuallyHidden } from "@radix-ui/themes";
+import { Box, Flex, Progress, VisuallyHidden } from "@radix-ui/themes";
 import {
   DndContext,
   KeyboardSensor,
@@ -479,7 +479,7 @@ function QuerySection({
             </Heading>
             <IdentifierTypeBadges types={identifierTypes} />
           </Flex>
-          <Flex align="center" gap="1">
+          <Flex align="center" gap="2">
             {overBudget.length > 0 && (
               <Tooltip
                 content={overBudgetText(
@@ -498,18 +498,36 @@ function QuerySection({
                 </Flex>
               </Tooltip>
             )}
-            <Box
-              style={{
-                color: overBudget.length
-                  ? "var(--amber-11)"
-                  : "var(--color-text-low)",
-              }}
-            >
-              <Text color={overBudget.length ? undefined : "text-low"}>
-                {cells.toLocaleString()} /{" "}
-                {MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()} cells
-              </Text>
+            <Box width="160px">
+              <Progress
+                size="2"
+                color={overBudget.length ? "amber" : "gray"}
+                value={Math.min(
+                  100,
+                  (cells / MAX_PRECOMPUTED_DIMENSION_CELLS) * 100,
+                )}
+                aria-label={`Cells used in ${query.name}`}
+                getValueLabel={() =>
+                  `${cells.toLocaleString()} of ${MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()} cells`
+                }
+              />
             </Box>
+            <Text color="text-low">
+              <Box
+                as="span"
+                style={{
+                  color: overBudget.length ? "var(--amber-11)" : undefined,
+                }}
+              >
+                <Text
+                  weight="medium"
+                  color={overBudget.length ? undefined : "text-high"}
+                >
+                  {cells.toLocaleString()}
+                </Text>
+              </Box>{" "}
+              / {MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()} cells
+            </Text>
           </Flex>
         </Flex>
 
@@ -589,7 +607,19 @@ function QuerySection({
                           </Text>
                         </TableCell>
                         <TableCell justify="end">
-                          <Flex align="center" justify="end" gap="1">
+                          <Flex
+                            align="center"
+                            justify="end"
+                            gap="1"
+                            style={
+                              row.fits
+                                ? undefined
+                                : {
+                                    color: "var(--amber-11)",
+                                    fontWeight: 500,
+                                  }
+                            }
+                          >
                             {!row.fits && (
                               <Tooltip content={overBudgetText("it")}>
                                 <Flex
