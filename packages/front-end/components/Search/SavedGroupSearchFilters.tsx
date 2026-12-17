@@ -1,4 +1,5 @@
 import { FC, useMemo } from "react";
+import { useNotificationCenter } from "@/components/Notifications/useNotificationCenter";
 import CollapsibleFilters from "@/components/Search/CollapsibleFilters";
 import {
   BaseSearchFiltersProps,
@@ -19,6 +20,7 @@ const SavedGroupSearchFilters: FC<
   groups,
   hasArchived,
 }) => {
+  const notificationCenter = useNotificationCenter();
   const {
     dropdownFilterOpen,
     setDropdownFilterOpen,
@@ -73,12 +75,16 @@ const SavedGroupSearchFilters: FC<
         open={dropdownFilterOpen}
         setOpen={setDropdownFilterOpen}
         items={[
-          {
-            id: "watched",
-            name: "Watched Saved Groups",
-            filter: "is",
-            searchValue: "watched",
-          },
+          ...(notificationCenter
+            ? [
+                {
+                  id: "watched",
+                  name: "Watched Saved Groups",
+                  filter: "is",
+                  searchValue: "watched",
+                },
+              ]
+            : []),
           {
             id: "archived",
             name: "Archived saved groups",

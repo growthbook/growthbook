@@ -143,6 +143,7 @@ const ExperimentsListTable: React.FC<ExperimentsListTableProps> = ({
                     href={`${hrefBase}/${e.id}`}
                     style={{
                       display: "block",
+                      flexGrow: notificationCenter ? 0 : 1,
                       padding: "var(--space-3)",
                       paddingRight: "var(--space-2)",
                       color: "var(--gray-12)",

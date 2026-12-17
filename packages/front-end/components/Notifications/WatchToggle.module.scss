@@ -2,8 +2,14 @@
   opacity: 0;
 
   &[aria-pressed="true"],
+  &[data-failed],
   &:focus-visible,
   tr:hover & {
+    opacity: 1;
+  }
+
+  // Touch screens can't hover over the row.
+  @media (hover: none) {
     opacity: 1;
   }
 }

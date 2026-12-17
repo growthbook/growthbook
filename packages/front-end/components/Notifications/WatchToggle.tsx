@@ -24,6 +24,7 @@ function Toggle({
   const watching = isWatching(type, id);
 
   const toggle = async () => {
+    if (saving) return;
     setSaving(true);
     setFailed(false);
     try {
@@ -48,14 +49,16 @@ function Toggle({
     >
       <IconButton
         variant="ghost"
-        color="gray"
+        color={failed ? "red" : "gray"}
         radius="full"
         size="1"
         className={styles.toggle}
         style={{ margin: 0, flexShrink: 0 }}
         aria-pressed={watching}
         aria-label={`Watch ${name}`}
-        disabled={saving}
+        // Disabling it would drop keyboard focus.
+        aria-disabled={saving}
+        data-failed={failed || undefined}
         onClick={toggle}
       >
         {watching ? <PiBellFill size={14} /> : <PiBell size={14} />}

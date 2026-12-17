@@ -118,25 +118,25 @@ Reviews and mentions reach you because you're involved. To hear about everything
 
 Click the bell at the top of an item's page and pick one:
 
-- **Watching**: every change to the item, and anything that involves you.
+- **Watching**: changes to the item, and anything that involves you.
 - **Only when I'm involved**: review requests, mentions, and drafts you work on. This is the default.
-- **Muted**: no email or Slack messages about the item, even when you're involved. Its notifications still appear in the app.
+- **Muted**: no email or Slack messages about the item, even when you're involved. Notifications that involve you still appear in the app.
 
-The menu also lists who is watching. On list pages, a bell beside the name marks what you're watching. Hover over a row to watch or stop watching it, or filter the list with `is:watched`.
+The menu also lists who is watching. On list pages, a bell beside the name marks what you're watching. Hover over a row to watch or stop watching it (on a touch screen, the bell always shows), or filter the list with `is:watched`.
 
 You start watching what you create. Editing something doesn't make you watch it.
 
 Updates about watched items come in five kinds:
 
-| Kind                                      | What it covers                                                                                                   | Shown under   |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------- |
-| **Published and rollout changes**         | A draft was published, or a running experiment's targeting, traffic, split, or prerequisites changed             | **Important** |
-| **Started, stopped, archived or deleted** | An experiment started or stopped, ends soon, or has run a long time. Any item was archived, restored, or deleted | **Important** |
-| **Experiment results**                    | Significant results, and experiments that are ready for a decision                                               | **Important** |
-| **Experiment health**                     | Failing guardrails, sample ratio mismatch, multiple exposures, and missing data                                  | **Important** |
-| **Other edits**                           | Changes users don't notice, such as metrics, owner, or tags                                                      | **All**       |
+| Kind                                      | What it covers                                                                                                                     | Shown under   |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| **Published and rollout changes**         | Published changes, a running experiment's targeting, traffic, or split changed, or a temporary rollout changed                     | **Important** |
+| **Started, stopped, archived or deleted** | An experiment started, stopped, went back to draft, ends soon, or has run a long time. Any item was archived, restored, or deleted | **Important** |
+| **Experiment results**                    | Significant results, and experiments that are ready for a decision                                                                 | **Important** |
+| **Experiment health**                     | Failing guardrails, sample ratio mismatch, multiple exposures, missing data, low power, and updates or schedules that failed       | **Important** |
+| **Other edits**                           | Changes users don't notice, such as metrics, owner, or tags                                                                        | **All**       |
 
-You aren't told about changes you make. When you wrote a draft that someone else publishes, you get one notification, not two. You only hear about items you have access to.
+You aren't told about changes you make. When you wrote or reviewed a draft that someone else publishes, you get one notification, not two. You only hear about items you have access to.
 
 ## Webhooks and Slack channels
 
@@ -152,7 +152,7 @@ Open the **Settings** tab on the Notifications page (`/account/notifications#set
 - **Reviews**: choose email and Slack for each type of notification. The types are review requests, approvals or changes requested on your drafts, comments, mentions, and drafts that are published or discarded.
 - **Team review requests**: requests sent to a team show up in the app for every member. Turn on email or Slack for each team you want to hear about outside the app. These are off by default.
 - **Watched items**: choose email and Slack for each kind of update about the items you watch. Emails about experiment results are on by default. The rest are in the app only until you turn them on.
-- **Muted items**: everything you muted. Search for a Feature Flag to mute it here, or mute any item from the bell on its page. You won't get email or Slack messages about it. Its notifications still appear in the app.
+- **Muted items**: everything you muted. Search for a Feature Flag to mute it here, or mute any item from the bell on its page. You won't get email or Slack messages about it, and you stop watching it. Notifications that involve you still appear in the app.
 
 By default, Slack messages are on for review requests, verdicts on your drafts, and mentions. Email is off until you turn it on, except for the results of experiments you watch.
 

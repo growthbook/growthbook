@@ -431,6 +431,7 @@ export default function FeaturesPage() {
                             padding: "var(--space-3)",
                             paddingRight: "var(--space-2)",
                             display: "block",
+                            flexGrow: notificationCenter ? 0 : 1,
                             // On one line: too wide, the table scrolls sideways
                             // instead (Table).
                             whiteSpace: "nowrap",

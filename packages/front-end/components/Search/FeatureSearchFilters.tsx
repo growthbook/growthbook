@@ -11,6 +11,7 @@ import {
 } from "react";
 import { Box, Flex, IconButton, TextField } from "@radix-ui/themes";
 import { PiX } from "react-icons/pi";
+import { useNotificationCenter } from "@/components/Notifications/useNotificationCenter";
 import Text from "@/ui/Text";
 import {
   FEATURE_HEALTH_FILTER_OPTIONS,
@@ -389,6 +390,7 @@ const FeatureSearchFilters: FC<
   setSearchValue,
   hasArchived,
 }) => {
+  const notificationCenter = useNotificationCenter();
   const {
     dropdownFilterOpen,
     setDropdownFilterOpen,
@@ -770,12 +772,16 @@ const FeatureSearchFilters: FC<
         updateQuery={updateQuery}
         menuPlacement="end"
         items={[
-          {
-            id: "watched",
-            name: "Watched Feature Flags",
-            filter: "is",
-            searchValue: "watched",
-          },
+          ...(notificationCenter
+            ? [
+                {
+                  id: "watched",
+                  name: "Watched Feature Flags",
+                  filter: "is",
+                  searchValue: "watched",
+                },
+              ]
+            : []),
           {
             id: "archived",
             name: "Archived features",

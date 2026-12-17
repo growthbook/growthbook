@@ -29,7 +29,7 @@ const LEVELS: Record<
 > = {
   watching: {
     label: "Watching",
-    description: "Every change, and anything that involves you",
+    description: "Changes to it, and anything that involves you",
     tooltip: "Watching",
     Icon: PiBellFill,
   },
@@ -47,6 +47,8 @@ const LEVELS: Record<
   },
 };
 
+const UNKNOWN = { tooltip: "Notifications", Icon: PiBell };
+
 const NAMES_SHOWN = 5;
 
 function Menu({ type, id }: { type: WatchedEntityType; id: string }) {
@@ -59,13 +61,13 @@ function Menu({ type, id }: { type: WatchedEntityType; id: string }) {
   );
   useResolveNotificationsAbout({ type, id });
 
-  const level = data?.level ?? (isWatching(type, id) ? "watching" : "involved");
+  const level = data?.level ?? (isWatching(type, id) ? "watching" : null);
   const names = (data?.watcherIds ?? [])
     .map((userId) => users.get(userId))
     .filter(isDefined)
     .map((u) => u.name || u.email);
   const more = names.length - NAMES_SHOWN;
-  const { tooltip, Icon } = LEVELS[level];
+  const { tooltip, Icon } = level ? LEVELS[level] : UNKNOWN;
 
   const choose = async (chosen: WatchLevel) => {
     if (chosen !== level) {
@@ -87,7 +89,7 @@ function Menu({ type, id }: { type: WatchedEntityType; id: string }) {
               radius="full"
               size="3"
               highContrast
-              aria-label={`Notifications: ${tooltip}`}
+              aria-label={level ? `Notifications: ${tooltip}` : tooltip}
               // Its vertical outset stays, as on the menu button beside it.
               style={{ marginLeft: 0, marginRight: 0 }}
             >
