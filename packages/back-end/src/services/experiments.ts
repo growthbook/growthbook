@@ -6958,12 +6958,8 @@ export async function getChangesToStartExperiment(
 
   // Keep a past start only when results exist; a future start would hide data
   const now = new Date();
-  const lastStart = phases[lastIndex]?.dateStarted;
-  if (
-    !experiment.analysisSummary?.snapshotId ||
-    !lastStart ||
-    getValidDate(lastStart) > now
-  ) {
+  const lastStart = getValidDate(phases[lastIndex]?.dateStarted, now);
+  if (!experiment.analysisSummary?.snapshotId || lastStart > now) {
     phases[lastIndex] = {
       ...phases[lastIndex],
       dateStarted: now,

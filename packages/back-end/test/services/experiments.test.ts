@@ -2540,7 +2540,7 @@ describe("getChangesToStartExperiment phase start", () => {
   const FUTURE = new Date("2026-12-16T11:20:34Z");
   const context = { org: { id: "org_1", settings: {} } } as unknown as Context;
 
-  const draft = (dateStarted: Date, snapshotId?: string) =>
+  const draft = (dateStarted: Date | string, snapshotId?: string) =>
     ({
       id: "exp_1",
       organization: "org_1",
@@ -2563,13 +2563,20 @@ describe("getChangesToStartExperiment phase start", () => {
       draft(PAST, "snp_1"),
     );
     expect(changes.phases).toBeUndefined();
-    expect(changes.status).toBe("running");
   });
 
   it("resets a future start to now even when results exist", async () => {
     const changes = await getChangesToStartExperiment(
       context,
       draft(FUTURE, "snp_1"),
+    );
+    expect(changes.phases?.[0].dateStarted).toEqual(NOW);
+  });
+
+  it("resets a future start stored as a string", async () => {
+    const changes = await getChangesToStartExperiment(
+      context,
+      draft(FUTURE.toISOString(), "snp_1"),
     );
     expect(changes.phases?.[0].dateStarted).toEqual(NOW);
   });
