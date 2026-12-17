@@ -40,7 +40,11 @@ const attributes = new Map([
 type Row = [field: string, operator: string, value?: string];
 type Expected = Record<
   number,
-  [type: ConditionWarning["type"], otherIndex: number, unmatchable?: string[]]
+  [
+    type: ConditionWarning["type"],
+    otherIndex: number,
+    unmatchableOrFurtherIndexes?: string[] | number[],
+  ]
 >;
 
 const toConds = (rows: Row[]): Condition[] =>
@@ -102,7 +106,7 @@ const cases: [name: string, rows: Row[], expected: Expected][] = [
       ["id", "$ne", "a"],
       ["id", "$ne", "b"],
     ],
-    { 1: ["partial", 0, ["a"]], 2: ["conflict", 0] },
+    { 1: ["partial", 0, ["a"]], 2: ["conflict", 0, [1]] },
   ],
   [
     "a case-insensitive list and an unrelated exclusion",
@@ -373,7 +377,9 @@ describe("getConditionWarnings", () => {
           i,
           w.type === "partial"
             ? [w.type, w.otherIndex, w.unmatchable]
-            : [w.type, w.otherIndex],
+            : w.type === "conflict" && w.furtherIndexes
+              ? [w.type, w.otherIndex, w.furtherIndexes]
+              : [w.type, w.otherIndex],
         ]),
       ),
     ).toEqual(expected);
@@ -491,7 +497,19 @@ describe("getSavedGroupTargetingWarnings", () => {
         { match: "any", ids: ["a", "b"] },
         { match: "none", ids: ["b"] },
       ],
-      [[2, { type: "conflict", otherIndex: 1 }]],
+      [[2, { type: "conflict", otherIndex: 1, furtherIndexes: [0] }]],
+    ],
+    [
+      "an any-of row one exclusion rules out, beside a narrower exclusion",
+      [
+        { match: "any", ids: ["a", "b"] },
+        { match: "none", ids: ["a", "b"] },
+        { match: "none", ids: ["a"] },
+      ],
+      [
+        [2, { type: "redundant", otherIndex: 1 }],
+        [1, { type: "conflict", otherIndex: 0 }],
+      ],
     ],
     [
       "excluding some of the groups an any-of row lists",
@@ -758,20 +776,28 @@ describe.each(SWEEPS)(
       expect(wrong).toEqual([]);
     });
 
+    const triples = operations.flatMap((a) =>
+      operations.flatMap((b) => operations.map((c) => toSweepConds([a, b, c]))),
+    );
+
     it("is still right with a third row", () => {
-      const setOperations = operations.filter(([operator]) =>
-        ["$eq", "$ne", ...LISTS_ANY_CASE, "$notIncludes", "$vne"].includes(
-          operator,
-        ),
-      );
-      const wrong = setOperations.flatMap((a) =>
-        setOperations.flatMap((b) =>
-          setOperations.flatMap((c) =>
-            wrongWarnings(toSweepConds([a, b, c]), attribute),
-          ),
-        ),
-      );
+      const wrong = triples.flatMap((conds) => wrongWarnings(conds, attribute));
       expect(wrong).toEqual([]);
+    });
+
+    it.runIf(complete)("is flagged whenever three rows match no one", () => {
+      const missed = triples.filter((conds) => {
+        const ignoresCase = conds.some((c) => c.operator.endsWith("ini"));
+        const types = [
+          ...getConditionWarnings(conds, new Map([["x", attribute]])).values(),
+        ].map((warning) => warning.type);
+        return (
+          !ignoresCase &&
+          matching(conds, attribute) === NO_MATCH(attribute) &&
+          !types.includes("conflict")
+        );
+      });
+      expect(missed.map(describeConds)).toEqual([]);
     });
 
     it.runIf(complete)("is flagged whenever part of it is dead", () => {
@@ -784,6 +810,92 @@ describe.each(SWEEPS)(
     });
   },
 );
+
+describe("every combination of prerequisites on one feature", () => {
+  const CONDITIONS = [
+    `{"value": {"$gt": 10}}`,
+    `{"value": {"$gt": 5}}`,
+    `{"value": {"$lt": 20}}`,
+    `{"value": {"$lt": 3}}`,
+    `{"value": 7}`,
+    `{"value": {"$ne": 7}}`,
+    `{"value": {"$ne": 15}}`,
+    `{"value": {"$in": [7, 15]}}`,
+    `{"value": {"$gt": 5, "$lt": 20}}`,
+    `{"value": {"$gt": 10, "$lt": 3}}`,
+    `{"value": {"$gt": 5, "$ne": 7}}`,
+    `{"value": {"$in": [7, 15], "$ne": 15}}`,
+  ];
+  const SAMPLES = [undefined, 0, 2, 3, 4, 5, 6, 7, 8, 10, 11, 15, 19, 20, 25];
+  const passing = (conditions: string[]) =>
+    JSON.stringify(
+      SAMPLES.filter((value) =>
+        conditions.every((condition) =>
+          evalCondition(
+            value === undefined ? {} : { value },
+            JSON.parse(condition),
+          ),
+        ),
+      ),
+    );
+  const getWarnings = (conditions: string[]) =>
+    getPrerequisiteWarnings(
+      conditions.map((condition) => ({ id: "f", condition })),
+      conditions.map(() => new Map([attribute("value", "number")])),
+    );
+
+  function wrongPrerequisiteWarnings(conditions: string[]): string[] {
+    const all = passing(conditions);
+    return [...getWarnings(conditions)].flatMap(([index, w]) => {
+      const holds =
+        w.type === "conflict"
+          ? passing(
+              [index, w.otherIndex, ...(w.furtherIndexes ?? [])].map(
+                (i) => conditions[i],
+              ),
+            ) === "[]"
+          : // Within one prerequisite, the row sweeps above apply.
+            w.otherIndex === index ||
+            (w.type === "redundant"
+              ? all === passing(conditions.filter((_, i) => i !== index))
+              : w.unmatchable.every(
+                  (value) => !JSON.parse(all).includes(Number(value)),
+                ));
+      return holds
+        ? []
+        : [`${w.type} on ${index}: ${conditions.join(" AND ")}`];
+    });
+  }
+
+  it("is only flagged when the SDK agrees", () => {
+    const wrong = CONDITIONS.flatMap((a) =>
+      CONDITIONS.flatMap((b) => [
+        ...wrongPrerequisiteWarnings([a, b]),
+        ...CONDITIONS.flatMap((c) => wrongPrerequisiteWarnings([a, b, c])),
+      ]),
+    );
+    expect(wrong).toEqual([]);
+  });
+
+  it("flags every pair no one can pass or with a prerequisite to spare", () => {
+    const missed = CONDITIONS.flatMap((a) =>
+      CONDITIONS.flatMap((b) => {
+        const all = passing([a, b]);
+        const types = [...getWarnings([a, b]).values()].map((w) => w.type);
+        const expected =
+          all === "[]"
+            ? "conflict"
+            : [a, b].some((condition) => passing([condition]) === all)
+              ? "redundant"
+              : null;
+        return !expected || types.includes(expected)
+          ? []
+          : [`${expected}: ${a} AND ${b}`];
+      }),
+    );
+    expect(missed).toEqual([]);
+  });
+});
 
 describe("every combination of saved group rows", () => {
   const groups = ["a", "b", "c"];

@@ -494,7 +494,8 @@ export default function PrerequisiteInput({
           slimMode={slimMode}
           advancedToggle={
             value.length > 0 &&
-            featureNames.find((f) => f.id === value[0].id) ? (
+            featureNames.find((f) => f.id === value[0].id) &&
+            hasAtMostOneRow(value[0].condition, parentValueMaps[0]) ? (
               <Switch
                 value={advancedMode[0]}
                 onChange={(checked) => {
@@ -545,7 +546,11 @@ export default function PrerequisiteInput({
 
             const parentValueMap = parentValueMaps[i];
             const conds = jsonToConds(v.condition, parentValueMap) || [];
-            const isAdvanced = advancedMode[i];
+            const fitsSimpleEditor = hasAtMostOneRow(
+              v.condition,
+              parentValueMap,
+            );
+            const isAdvanced = advancedMode[i] || !fitsSimpleEditor;
             const warning = prerequisiteWarnings.get(i);
             const warningText = !warning
               ? undefined
@@ -569,7 +574,7 @@ export default function PrerequisiteInput({
                     <ConditionRowHeader
                       label="AND"
                       advancedToggle={
-                        parentFeature ? (
+                        parentFeature && fitsSimpleEditor ? (
                           <Switch
                             value={isAdvanced}
                             onChange={(checked) => {

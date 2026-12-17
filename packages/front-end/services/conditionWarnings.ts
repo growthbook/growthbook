@@ -1,11 +1,13 @@
 import isEqual from "lodash/isEqual";
 import isPlainObject from "lodash/isPlainObject";
+import uniq from "lodash/uniq";
 import { FeaturePrerequisite, SavedGroupTargeting } from "shared/types/feature";
 import {
   Atom,
   atomIgnoresCase,
   atomImplies,
   atomMatchesValue,
+  getOnlySharedValue,
   parseAttrConstraint,
   provablyDisjoint,
 } from "@/services/rule-conflicts";
@@ -17,11 +19,13 @@ import {
   serializeOperator,
 } from "@/services/features";
 
-export type ConditionWarning = { otherIndex: number } & (
-  | { type: "conflict" | "redundant" }
-  // Some listed values can never match, though the rows can match together.
-  | { type: "partial"; unmatchable: string[] }
-);
+export type ConditionWarning = { otherIndex: number } &
+  // `furtherIndexes`: rows it also takes, beyond these two, to rule everyone out.
+  (| { type: "conflict"; furtherIndexes?: number[] }
+    | { type: "redundant" }
+    // Some listed values can never match, though the rows can match together.
+    | { type: "partial"; unmatchable: string[] }
+  );
 
 const MISSING = 1;
 const EMPTY_LIST = 2;
@@ -190,6 +194,17 @@ function flagOnce(
   if (!found.has(index)) found.set(index, warning);
 }
 
+function remapIndexes(
+  warning: ConditionWarning,
+  remap: (index: number) => number,
+): ConditionWarning {
+  const remapped = { ...warning, otherIndex: remap(warning.otherIndex) };
+  if (remapped.type === "conflict" && remapped.furtherIndexes) {
+    remapped.furtherIndexes = remapped.furtherIndexes.map(remap);
+  }
+  return remapped;
+}
+
 function unmatchableValues(list: Row, other: Row): string[] {
   const { atom, numericAtom, excludedAtom } = other;
   if (list.atom?.op !== "in") return [];
@@ -211,12 +226,11 @@ function unmatchableValues(list: Row, other: Row): string[] {
   );
 }
 
-// Keyed by the row's index in `conds`. Rows it can't reason about get no warning.
-export function getConditionWarnings(
+function toRows(
   conds: Condition[],
   attributes: Map<string, AttributeData>,
-): Map<number, ConditionWarning> {
-  const rows: Row[] = conds.flatMap((cond, index) => {
+): Row[] {
+  return conds.flatMap((cond, index) => {
     const attribute = attributes.get(cond.field);
     if (!attribute) return [];
     const isUnfinished =
@@ -232,6 +246,14 @@ export function getConditionWarnings(
       },
     ];
   });
+}
+
+// Keyed by the row's index in `conds`. Rows it can't reason about get no warning.
+export function getConditionWarnings(
+  conds: Condition[],
+  attributes: Map<string, AttributeData>,
+): Map<number, ConditionWarning> {
+  const rows = toRows(conds, attributes);
 
   const conflicting = new Map<number, ConditionWarning>();
   const redundant = new Map<number, ConditionWarning>();
@@ -284,10 +306,42 @@ export function getConditionWarnings(
   for (const [list, { values, by }] of ruledOut) {
     if (list.atom?.op !== "in" || values.size < list.atom.values.size) continue;
     const last = [list, ...by].reduce((a, b) => (a.index > b.index ? a : b));
+    const other = last === list ? by[0] : list;
     flagOnce(conflicting, last.index, {
       type: "conflict",
-      otherIndex: (last === list ? by[0] : list).index,
+      otherIndex: other.index,
+      furtherIndexes: by
+        .filter((row) => row !== last && row !== other)
+        .map((row) => row.index),
     });
+  }
+
+  // Two bounds can leave a single value that a third row excludes.
+  for (const [position, upper] of rows.entries()) {
+    for (const lower of rows.slice(0, position)) {
+      const only =
+        lower.field === upper.field && lower.atom && upper.atom
+          ? getOnlySharedValue(lower.atom, upper.atom)
+          : null;
+      if (only === null) continue;
+      for (const excluder of rows) {
+        // A version list excludes exact strings, not every spelling of one.
+        const excludesIt = excluder.excludedAtom
+          ? atomMatchesValue(excluder.excludedAtom, only)
+          : lower.atom?.op === "num" &&
+            excluder.atom?.op === "notIn" &&
+            !atomMatchesValue(excluder.atom, only);
+        if (excluder.field !== upper.field || !excludesIt) continue;
+        const [last, other, further] = [lower, upper, excluder].sort(
+          (a, b) => b.index - a.index,
+        );
+        flagOnce(conflicting, last.index, {
+          type: "conflict",
+          otherIndex: other.index,
+          furtherIndexes: [further.index],
+        });
+      }
+    }
   }
 
   return new Map([
@@ -319,7 +373,7 @@ function getSavedGroupRowWarnings(
   return new Map(
     [...getSavedGroupTargetingWarnings(rows)].map(([row, warning]) => [
       rows[row].index,
-      { ...warning, otherIndex: rows[warning.otherIndex].index },
+      remapIndexes(warning, (other) => rows[other].index),
     ]),
   );
 }
@@ -387,14 +441,54 @@ export function getPrerequisiteWarnings(
     }
   });
 
+  // A prerequisite has no effect only when another covers each of its rows.
+  const analysed = toRows(rows, attributes);
+  const coveredBy = new Map<number, number>();
+  const findCoveringOwner = (row: Row, owner: number): number | null => {
+    const covering = analysed.find((other) => {
+      const otherOwner = owners[other.index];
+      return (
+        otherOwner !== owner &&
+        !coveredBy.has(otherOwner) &&
+        other.field === row.field &&
+        implies(other, row)
+      );
+    });
+    return covering ? owners[covering.index] : null;
+  };
+  for (let owner = prerequisites.length - 1; owner >= 0; owner--) {
+    const own = analysed.filter((row) => owners[row.index] === owner);
+    const coveringOwners = own.map((row) => findCoveringOwner(row, owner));
+    const first = coveringOwners[0] ?? null;
+    const isWhollyAnalysed =
+      own.length === owners.filter((rowOwner) => rowOwner === owner).length;
+    if (first !== null && isWhollyAnalysed && !coveringOwners.includes(null)) {
+      coveredBy.set(owner, first);
+    }
+  }
+
   const warnings = new Map<number, ConditionWarning>();
-  for (const [row, warning] of getConditionWarnings(rows, attributes)) {
+  for (const [row, rowWarning] of getConditionWarnings(rows, attributes)) {
     const owner = owners[row];
+    const warning = remapIndexes(rowWarning, (other) => owners[other]);
+    if (warning.type === "conflict" && warning.furtherIndexes) {
+      const others = uniq([
+        warning.otherIndex,
+        ...warning.furtherIndexes,
+      ]).filter((other) => other !== owner);
+      warning.otherIndex = others[0] ?? owner;
+      warning.furtherIndexes = others.slice(1);
+    }
+    const coversOneRow =
+      warning.type === "redundant" && warning.otherIndex !== owner;
+    if (coversOneRow) continue;
     if (warning.type === "conflict" || !warnings.has(owner)) {
-      warnings.set(owner, {
-        ...warning,
-        otherIndex: owners[warning.otherIndex],
-      });
+      warnings.set(owner, warning);
+    }
+  }
+  for (const [owner, otherIndex] of coveredBy) {
+    if (warnings.get(owner)?.type !== "conflict") {
+      warnings.set(owner, { type: "redundant", otherIndex });
     }
   }
   return warnings;
@@ -451,13 +545,32 @@ export function getSavedGroupTargetingWarnings(
         : [],
     );
     if (!excluders.length) return;
+    const excludes = (excluder: number, id: string) =>
+      savedGroups[excluder].ids.includes(id);
+    const sufficient = excluders.find(
+      (excluder) =>
+        row.match === "all" || row.ids.every((id) => excludes(excluder, id)),
+    );
+    if (sufficient !== undefined) {
+      conflicting.set(Math.max(index, sufficient), {
+        type: "conflict",
+        otherIndex: Math.min(index, sufficient),
+      });
+      return;
+    }
     const unmatchable = row.ids.filter((id) =>
-      excluders.some((excluder) => savedGroups[excluder].ids.includes(id)),
+      excluders.some((excluder) => excludes(excluder, id)),
     );
     const flagged = Math.max(index, ...excluders);
-    const otherIndex = flagged === index ? excluders[0] : index;
-    if (row.match === "all" || unmatchable.length === row.ids.length) {
-      conflicting.set(flagged, { type: "conflict", otherIndex });
+    const [otherIndex, ...furtherIndexes] = [index, ...excluders].filter(
+      (involved) => involved !== flagged,
+    );
+    if (unmatchable.length === row.ids.length) {
+      flagOnce(conflicting, flagged, {
+        type: "conflict",
+        otherIndex,
+        furtherIndexes,
+      });
     } else {
       flagOnce(partial, flagged, { type: "partial", otherIndex, unmatchable });
     }
@@ -473,10 +586,13 @@ export function describeRowWarning(
   subject: string,
   describeUnmatchable = (values: string[]) => values.join(", "),
 ): string {
-  const other = `the ${subject} ${warning.otherIndex < index ? "above" : "below"}`;
+  const direction = warning.otherIndex < index ? "above" : "below";
+  const other = `the ${subject} ${direction}`;
   switch (warning.type) {
     case "conflict":
-      return `Conflicts with ${other}, so no one can match both`;
+      return warning.furtherIndexes?.length
+        ? `Conflicts with the ${subject}s ${direction}, so no one can match them all`
+        : `Conflicts with ${other}, so no one can match both`;
     case "partial":
       return `Partly conflicts with ${other}, so ${describeUnmatchable(warning.unmatchable)} can never match`;
     case "redundant":

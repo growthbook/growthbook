@@ -900,6 +900,28 @@ export function provablyDisjoint(a: Atom, b: Atom): boolean {
   return false; // notIn/notIn, mismatched range types, … → can't prove disjoint
 }
 
+// The only value two ranges share, such as 5 for ">= 5" and "<= 5".
+export function getOnlySharedValue(a: Atom, b: Atom): string | null {
+  const onlyValue = <T,>(
+    x: RangeBounds<T>,
+    y: RangeBounds<T>,
+    cmp: (p: T, q: T) => number,
+  ) => {
+    const shared = rangeIntersection(x, y, cmp);
+    const isOneValue =
+      shared !== null &&
+      shared.lo !== null &&
+      shared.hi !== null &&
+      cmp(shared.lo, shared.hi) === 0;
+    return isOneValue ? String(shared.lo) : null;
+  };
+  if (a.op === "num" && b.op === "num") {
+    return onlyValue(a, b, (p, q) => p - q);
+  }
+  if (a.op === "ver" && b.op === "ver") return onlyValue(a, b, versionCmp);
+  return null;
+}
+
 export const atomIgnoresCase = (atom: Atom) =>
   (atom.op === "in" || atom.op === "notIn") && !!atom.insensitive;
 
