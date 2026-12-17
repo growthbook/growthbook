@@ -174,9 +174,8 @@ export default function PreviewPanel({
             />
           ) : (
             <MetricPerformance
-              // A different metric type is a different query shape: start
-              // over from the empty state instead of flagging stale results.
-              key={currentMetric?.metricType}
+              // Remounting a new metric would lose track of its running query.
+              key={metric ? currentMetric?.metricType : "new"}
               metric={previewMetric}
               datasourceId={currentMetric?.datasource ?? ""}
               draft={draftChanged}
