@@ -22,8 +22,23 @@
   padding: var(--space-2) var(--space-4);
   border-top: 1px solid var(--gray-a3);
 
+  > :first-child {
+    grid-area: icon;
+  }
+
   &:has(.open):hover {
     background: var(--violet-a2);
+  }
+
+  // A phone's whole row opens on tap, so its age takes the opening label's
+  // place, and the sentence the age's.
+  @container (max-width: 560px) {
+    grid-template:
+      "icon sentence sentence action"
+      "icon detail   detail   detail"
+      "icon meta     when     when"
+      / 24px minmax(0, 1fr) auto 24px;
+    padding-block: 6px;
   }
 
   @container (min-width: 700px) {
@@ -40,6 +55,10 @@
   overflow-wrap: anywhere;
   font-size: var(--font-size-2);
   line-height: 24px;
+
+  @container (max-width: 560px) {
+    line-height: 20px;
+  }
 
   b {
     font-weight: 600;
@@ -83,6 +102,11 @@
   font-size: var(--font-size-1);
   line-height: 20px;
 
+  @container (max-width: 560px) {
+    min-height: 18px;
+    line-height: 18px;
+  }
+
   @container (min-width: 700px) {
     min-height: 24px;
   }
@@ -113,6 +137,10 @@
   color: var(--violet-11);
   font-weight: 500;
 
+  @container (max-width: 560px) {
+    display: none;
+  }
+
   @media (hover: hover) {
     opacity: 0;
 
@@ -137,6 +165,10 @@
   color: var(--color-text-low);
   font-size: var(--font-size-1);
   white-space: nowrap;
+
+  @container (max-width: 560px) {
+    line-height: 18px;
+  }
 }
 
 .action {
@@ -144,6 +176,10 @@
   display: grid;
   place-items: center;
   height: 24px;
+
+  @container (max-width: 560px) {
+    height: 20px;
+  }
 }
 
 .past {
