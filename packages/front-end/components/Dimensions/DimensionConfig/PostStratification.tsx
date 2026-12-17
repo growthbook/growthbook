@@ -14,7 +14,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import { isEqual } from "lodash";
+import { isEqual, noop } from "lodash";
 import { PiWarningFill } from "react-icons/pi";
 import {
   applyDimensionConfigChanges,
@@ -44,18 +44,17 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import useSortableItem from "@/hooks/useSortableItem";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
-import useBottomBarClearance from "@/hooks/useBottomBarClearance";
 import PageHead from "@/components/Layout/PageHead";
+import CollapsiblePanelLayout from "@/components/CollapsiblePanelLayout";
+import StagedEditsBar from "@/components/StagedEdits/StagedEditsBar";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import FunnelStepDragHandle from "@/components/FactTables/FunnelStepDragHandle";
 import { EVENT_FORWARDER_MANAGED_TOOLTIP } from "@/components/Settings/EditDataSource/EventForwarderManaged";
-import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Checkbox from "@/ui/Checkbox";
 import ConfirmDialog from "@/ui/ConfirmDialog";
 import Frame from "@/ui/Frame";
 import Heading from "@/ui/Heading";
-import HelperText from "@/ui/HelperText";
 import LabelWithHelp from "@/ui/LabelWithHelp";
 import Link from "@/ui/Link";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
@@ -125,20 +124,24 @@ export default function PostStratification({
   ];
 
   if (!ready && !error) return <LoadingOverlay />;
-  return (
-    <Box className="container-fluid pagecontents" p="3">
-      <PageHead breadcrumb={breadcrumb} />
-      {error || !datasource ? (
+  if (error || !datasource) {
+    return (
+      <Box className="container-fluid pagecontents" p="3">
+        <PageHead breadcrumb={breadcrumb} />
         <Callout status={error ? "error" : "warning"}>
           {error
             ? "There was an error loading this Data Source."
             : "This Data Source doesn't exist."}{" "}
           <Link href="/dimensions">Back to Dimensions</Link>
         </Callout>
-      ) : (
-        <PostStratificationContent datasource={datasource} />
-      )}
-    </Box>
+      </Box>
+    );
+  }
+  return (
+    <>
+      <PageHead breadcrumb={breadcrumb} />
+      <PostStratificationContent datasource={datasource} />
+    </>
   );
 }
 
@@ -174,7 +177,6 @@ function PostStratificationContent({
   const hasChanges = changedQueries.length > 0;
   const discard = () => setDraft({});
   const navigationGuard = useUnsavedChangesGuard(hasChanges, discard);
-  const saveBarRef = useBottomBarClearance<HTMLDivElement>();
 
   const flagged = new Set(
     (settings.exposureDimensionSettings ?? [])
@@ -234,197 +236,192 @@ function PostStratificationContent({
       : null;
 
   return (
-    <Flex direction="column" gap="4">
-      {navigationGuard.pendingHref ? (
-        <ConfirmDialog
-          title="Leave without saving?"
-          content="You have unsaved post-stratification changes. Leaving this page discards them."
-          yesText="Keep editing"
-          noText="Leave page"
-          onConfirm={navigationGuard.cancelNavigation}
-          onCancel={navigationGuard.confirmNavigation}
-          onDismiss={navigationGuard.cancelNavigation}
-        />
-      ) : null}
-      {confirming && (
-        <SaveConfirmation
-          datasource={datasource}
-          changedQueries={changedQueries}
-          listOf={listOf}
-          turnedOn={turnedOn}
-          after={
-            applyDimensionConfigChanges(
-              settings,
-              dimensionSettings,
-              postStratification,
-            ).settings
-          }
-          hasIncrementalRefresh={hasIncrementalRefresh}
-          close={() => setConfirming(false)}
-          submit={async () => {
-            await apiCall(`/datasource/${datasource.id}/dimension-config`, {
-              method: "PUT",
-              body: JSON.stringify({
-                dimensionSettings,
-                postStratification: postStratification.map((l) => ({
-                  source: { type: "exposureQuery", id: l.exposureQueryId },
-                  dimensions: l.dimensions,
-                })),
-              }),
-            });
-            navigationGuard.allowUnload();
-            await mutateDefinitions();
-            discard();
-          }}
-        />
-      )}
-
-      <Flex
-        direction={{ initial: "column", sm: "row" }}
-        align="start"
-        justify="between"
-        gap="4"
-      >
-        <Flex direction="column" gap="1" flexGrow="1" minWidth="0">
-          <Heading as="h1" size="xl">
-            Post-Stratification
-          </Heading>
-          {datasources.filter((d) => d.properties?.dimensions).length > 1 && (
-            <Text color="text-low">{datasource.name}</Text>
-          )}
-          <Text as="div" color="text-low">
-            Pre-computed dimensions that are also used to build the overall
-            results.
-          </Text>
-        </Flex>
-      </Flex>
-
-      {!hasCommercialFeature("post-stratification") ? (
-        <PremiumCallout
-          commercialFeature="post-stratification"
-          id="dimensions-post-stratification"
-          docSection="dimensions"
-        >
-          Post-stratify experiment results by pre-computed dimensions to reduce
-          variance.
-        </PremiumCallout>
-      ) : !hasPrecomputeFeature ? (
-        <PremiumCallout
-          commercialFeature="precomputed-dimensions"
-          id="dimensions-post-stratification-precompute"
-          docSection="dimensions"
-        >
-          Post-stratification uses pre-computed dimensions.
-        </PremiumCallout>
-      ) : precomputeOffForOrg ? (
-        <Callout status="info">
-          Pre-computed dimensions are turned off for your organization, so
-          experiments don&apos;t post-stratify.{" "}
-          <Link href="/settings">Change it in General Settings</Link>
-        </Callout>
-      ) : !postStratificationOn ? (
-        <Callout status="info">
-          Post-stratification is off by default for your organization, so only
-          experiments that turn it on use these settings.{" "}
-          <Link href="/settings">Change it in General Settings</Link>
-        </Callout>
-      ) : null}
-
-      <Frame px="4" py="3" mb="0">
-        <Flex
-          align={{ initial: "start", sm: "center" }}
-          direction={{ initial: "column", sm: "row" }}
-          justify="between"
-          gap="4"
-        >
-          <Flex direction="column" gap="1">
-            <Text weight="semibold">Cell limit</Text>
-            <Text color="text-low">
-              Experiments post-stratify by up to{" "}
-              {MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()} cells: the
-              variations times each dimension&apos;s values, plus one for other
-              values. Dimensions are added in the order below until the limit is
-              reached.
-            </Text>
-          </Flex>
-          <Flex align="center" gap="2" flexShrink="0">
-            <Text color="text-low">Preview for</Text>
-            <Box width="72px">
-              <TextField
-                aria-label="Number of variations to preview"
-                type="number"
-                min={2}
-                max={MAX_PREVIEW_VARIATIONS}
-                value={nVariations}
-                onChange={(e) => {
-                  const n = parseInt(e.target.value);
-                  if (!Number.isNaN(n)) {
-                    setNVariations(
-                      Math.min(MAX_PREVIEW_VARIATIONS, Math.max(2, n)),
-                    );
-                  }
-                }}
-              />
-            </Box>
-            <Text color="text-low">variations</Text>
-          </Flex>
-        </Flex>
-      </Frame>
-
-      {queries.length === 0 ? (
-        <Text color="text-low">
-          None of {datasource.name}&apos;s assignment queries have dimensions.
-        </Text>
-      ) : (
-        queries.map((q) => (
-          <QuerySection
-            key={q.id}
-            datasource={datasource}
-            query={q}
-            list={listOf(q)}
-            setList={(list) =>
-              setDraft((current) => ({ ...current, [q.id]: list }))
+    // No panel: used for its footer, which sticks to the window's bottom
+    <CollapsiblePanelLayout
+      open={false}
+      panel={null}
+      onWidthChange={noop}
+      onCollapse={noop}
+      footer={
+        hasChanges ? (
+          <StagedEditsBar
+            changes={
+              <Text weight="medium">
+                {changedQueries.length === 1
+                  ? "1 assignment query changed"
+                  : `${changedQueries.length} assignment queries changed`}
+              </Text>
             }
-            nVariations={nVariations}
-            flagged={flagged}
-            editReason={sectionReason(q)}
-            turnOnReason={turnOnReason}
-            sqlDimensions={sqlDimensions}
+            saving={false}
+            onDiscard={discard}
+            onSave={() => setConfirming(true)}
           />
-        ))
-      )}
+        ) : null
+      }
+    >
+      <Box className="container-fluid pagecontents" p="3">
+        <Flex direction="column" gap="4">
+          {navigationGuard.pendingHref ? (
+            <ConfirmDialog
+              title="Leave without saving?"
+              content="You have unsaved post-stratification changes. Leaving this page discards them."
+              yesText="Keep editing"
+              noText="Leave page"
+              onConfirm={navigationGuard.cancelNavigation}
+              onCancel={navigationGuard.confirmNavigation}
+              onDismiss={navigationGuard.cancelNavigation}
+            />
+          ) : null}
+          {confirming && (
+            <SaveConfirmation
+              datasource={datasource}
+              changedQueries={changedQueries}
+              listOf={listOf}
+              turnedOn={turnedOn}
+              after={
+                applyDimensionConfigChanges(
+                  settings,
+                  dimensionSettings,
+                  postStratification,
+                ).settings
+              }
+              hasIncrementalRefresh={hasIncrementalRefresh}
+              close={() => setConfirming(false)}
+              submit={async () => {
+                await apiCall(`/datasource/${datasource.id}/dimension-config`, {
+                  method: "PUT",
+                  body: JSON.stringify({
+                    dimensionSettings,
+                    postStratification: postStratification.map((l) => ({
+                      source: { type: "exposureQuery", id: l.exposureQueryId },
+                      dimensions: l.dimensions,
+                    })),
+                  }),
+                });
+                navigationGuard.allowUnload();
+                await mutateDefinitions();
+                discard();
+              }}
+            />
+          )}
 
-      {hasChanges && (
-        <Flex
-          ref={saveBarRef}
-          align="center"
-          justify="end"
-          gap="3"
-          mx="-3"
-          px={{ initial: "3", sm: "5" }}
-          py="3"
-          style={{
-            position: "sticky",
-            bottom: 0,
-            background: "var(--color-panel-solid)",
-            borderTop: "1px solid var(--gray-a4)",
-            zIndex: 1,
-          }}
-        >
-          <Box aria-live="polite" mr="auto">
-            <HelperText status="warning">
-              {changedQueries.length === 1
-                ? "1 assignment query has unsaved changes"
-                : `${changedQueries.length} assignment queries have unsaved changes`}
-            </HelperText>
-          </Box>
-          <Button variant="ghost" onClick={discard}>
-            Discard
-          </Button>
-          <Button onClick={() => setConfirming(true)}>Save</Button>
+          <Flex
+            direction={{ initial: "column", sm: "row" }}
+            align="start"
+            justify="between"
+            gap="4"
+          >
+            <Flex direction="column" gap="1" flexGrow="1" minWidth="0">
+              <Heading as="h1" size="xl">
+                Post-Stratification
+              </Heading>
+              {datasources.filter((d) => d.properties?.dimensions).length >
+                1 && <Text color="text-low">{datasource.name}</Text>}
+              <Text as="div" color="text-low">
+                Pre-computed dimensions that are also used to build the overall
+                results.
+              </Text>
+            </Flex>
+          </Flex>
+
+          {!hasCommercialFeature("post-stratification") ? (
+            <PremiumCallout
+              commercialFeature="post-stratification"
+              id="dimensions-post-stratification"
+              docSection="dimensions"
+            >
+              Post-stratify experiment results by pre-computed dimensions to
+              reduce variance.
+            </PremiumCallout>
+          ) : !hasPrecomputeFeature ? (
+            <PremiumCallout
+              commercialFeature="precomputed-dimensions"
+              id="dimensions-post-stratification-precompute"
+              docSection="dimensions"
+            >
+              Post-stratification uses pre-computed dimensions.
+            </PremiumCallout>
+          ) : precomputeOffForOrg ? (
+            <Callout status="info">
+              Pre-computed dimensions are turned off for your organization, so
+              experiments don&apos;t post-stratify.{" "}
+              <Link href="/settings">Change it in General Settings</Link>
+            </Callout>
+          ) : !postStratificationOn ? (
+            <Callout status="info">
+              Post-stratification is off by default for your organization, so
+              only experiments that turn it on use these settings.{" "}
+              <Link href="/settings">Change it in General Settings</Link>
+            </Callout>
+          ) : null}
+
+          <Frame px="4" py="3" mb="0">
+            <Flex
+              align={{ initial: "start", sm: "center" }}
+              direction={{ initial: "column", sm: "row" }}
+              justify="between"
+              gap="4"
+            >
+              <Flex direction="column" gap="1">
+                <Text weight="semibold">Cell limit</Text>
+                <Text color="text-low">
+                  Experiments post-stratify by up to{" "}
+                  {MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()} cells: the
+                  variations times each dimension&apos;s values, plus one for
+                  other values. Dimensions are added in the order below until
+                  the limit is reached.
+                </Text>
+              </Flex>
+              <Flex align="center" gap="2" flexShrink="0">
+                <Text color="text-low">Preview for</Text>
+                <Box width="72px">
+                  <TextField
+                    aria-label="Number of variations to preview"
+                    type="number"
+                    min={2}
+                    max={MAX_PREVIEW_VARIATIONS}
+                    value={nVariations}
+                    onChange={(e) => {
+                      const n = parseInt(e.target.value);
+                      if (!Number.isNaN(n)) {
+                        setNVariations(
+                          Math.min(MAX_PREVIEW_VARIATIONS, Math.max(2, n)),
+                        );
+                      }
+                    }}
+                  />
+                </Box>
+                <Text color="text-low">variations</Text>
+              </Flex>
+            </Flex>
+          </Frame>
+
+          {queries.length === 0 ? (
+            <Text color="text-low">
+              None of {datasource.name}&apos;s assignment queries have
+              dimensions.
+            </Text>
+          ) : (
+            queries.map((q) => (
+              <QuerySection
+                key={q.id}
+                datasource={datasource}
+                query={q}
+                list={listOf(q)}
+                setList={(list) =>
+                  setDraft((current) => ({ ...current, [q.id]: list }))
+                }
+                nVariations={nVariations}
+                flagged={flagged}
+                editReason={sectionReason(q)}
+                turnOnReason={turnOnReason}
+                sqlDimensions={sqlDimensions}
+              />
+            ))
+          )}
         </Flex>
-      )}
-    </Flex>
+      </Box>
+    </CollapsiblePanelLayout>
   );
 }
 
