@@ -390,7 +390,7 @@ export default {
   },
   ruby: {
     name: "Ruby SDK",
-    version: "2.1.1",
+    version: "2.1.2",
     github: "https://github.com/growthbook/growthbook-ruby",
     examples: [
       {
@@ -647,7 +647,7 @@ export default {
   },
   java: {
     name: "Java SDK",
-    version: "0.13.1",
+    version: "0.13.2",
     github: "https://github.com/growthbook/growthbook-sdk-java",
     examples: [
       {
