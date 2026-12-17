@@ -5,6 +5,8 @@ import {
 } from "shared/enterprise";
 import { DagNode } from "shared/validators";
 import { DimensionFindingsModel } from "back-end/src/enterprise/models/DimensionFindingsModel";
+import { experimentSnapshotDagNodeHandler } from "back-end/src/services/experimentSnapshotDagNode";
+import { encryptParams } from "back-end/src/services/datasource";
 import { RUN_DAG_TICK } from "back-end/src/services/dagTicks";
 import { destroyGrowthBookClient } from "back-end/src/services/growthbook";
 import { getAgendaInstance } from "back-end/src/services/queueing";
@@ -110,6 +112,79 @@ async function createBreakdownDag(status: "queued" | "success") {
 }
 
 describe("runDagTick with stored targets", () => {
+  it("shares a pending wakeup across blocked breakdowns without spending attempts", async () => {
+    const experiment = "exp_locked";
+    const datasource = "ds_locked";
+    await getCollection("datasources").insertOne({
+      id: datasource,
+      organization,
+      name: "Warehouse",
+      type: "postgres",
+      params: encryptParams({}),
+      settings: {},
+      projects: [],
+    });
+    await getCollection("experiments").insertOne({
+      id: experiment,
+      organization,
+      datasource,
+      variations: [],
+      phases: [],
+    });
+    await context.models.incrementalRefresh.acquireLock({
+      experimentId: experiment,
+      phase: 0,
+      snapshotId: "snp_writer",
+      legacyExperimentSettingsHash: "hash",
+    });
+    const nodes: DagNode[] = [];
+    for (const dimension of ["country", "device"]) {
+      const snapshot = await createExperimentSnapshotModel({
+        context,
+        data: snapshotFactory.build({
+          organization,
+          experiment,
+          dimension,
+          status: "queued",
+          runnerKind: "incremental-exploratory",
+          settings: { datasourceId: datasource },
+        }),
+      });
+      nodes.push(snapshotNode(dimension, snapshot.id));
+    }
+    const dag = await context.models.dags.create({ status: "active", nodes });
+    const pending = () =>
+      getAgendaInstance().jobs({
+        name: RUN_DAG_TICK,
+        "data.dagId": dag.id,
+        nextRunAt: { $ne: null },
+      });
+
+    const before = Date.now();
+    await tick(dag.id);
+    const jobs = await pending();
+    expect(jobs).toHaveLength(1);
+    const runAt = jobs[0].attrs.nextRunAt;
+    expect(runAt?.getTime()).toBeGreaterThanOrEqual(before + 10_000);
+    expect(runAt?.getTime()).toBeLessThanOrEqual(Date.now() + 10_000);
+
+    expect(await tick(dag.id)).toMatchObject({ status: "active", nodes });
+    expect((await pending()).map((job) => job.attrs.nextRunAt)).toEqual([
+      runAt,
+    ]);
+
+    getAgendaInstance().define(RUN_DAG_TICK, runDagTick);
+    await jobs[0].run();
+    const next = await pending();
+    expect(next).toHaveLength(1);
+    expect(next[0].attrs._id).not.toEqual(jobs[0].attrs._id);
+    expect(
+      await dangerousFindSnapshotStatusesByIds(
+        nodes.map((node) => node.targetId),
+      ),
+    ).toMatchObject([{ status: "queued" }, { status: "queued" }]);
+  });
+
   it("drops a queued breakdown when its parent snapshot is missing", async () => {
     const { dag, snapshot } = await createBreakdownDag("queued");
 
@@ -211,6 +286,91 @@ describe("runDagTick with stored targets", () => {
   });
 });
 
+it.each([
+  [1, 10_000],
+  [2, 30_000],
+  [3, 45_000],
+  [4, 45_000],
+])(
+  "schedules retry %i for %i ms after creation",
+  async (retryNumber, delay) => {
+    const failed = await createExperimentSnapshotModel({
+      context,
+      data: snapshotFactory.build({
+        organization,
+        status: "error",
+        error: "Timeout",
+      }),
+    });
+    const dag = await context.models.dags.create({
+      status: "active",
+      nodes: [
+        {
+          ...snapshotNode("a", failed.id),
+          previousTargetIds: Array.from(
+            { length: retryNumber - 1 },
+            (_, i) => `snp_prior_${i}`,
+          ),
+          maxAttempts: 5,
+        },
+      ],
+    });
+
+    const current = await tick(dag.id);
+    if (!current) throw new Error("Missing DAG after retry");
+    const [retry] = await findSnapshotsByIds(context, [
+      current.nodes[0].targetId,
+    ]);
+    const wakeups = await getAgendaInstance().jobs({
+      name: RUN_DAG_TICK,
+      "data.dagId": dag.id,
+    });
+    expect(wakeups).toHaveLength(1);
+    expect(wakeups[0].attrs.nextRunAt).toEqual(
+      new Date(retry.dateCreated.getTime() + delay),
+    );
+  },
+);
+
+it("keeps the original deadline when two workers recover the same retry", async () => {
+  const failed = await createExperimentSnapshotModel({
+    context,
+    data: snapshotFactory.build({
+      organization,
+      status: "error",
+      error: "Timeout",
+    }),
+  });
+  const retry = snapshotFactory.build({
+    organization,
+    experiment: failed.experiment,
+    status: "queued",
+    retryOf: failed.id,
+    dateCreated: new Date(Date.now() - 5_000),
+  });
+  const dag = await context.models.dags.create({
+    status: "active",
+    nodes: [
+      {
+        ...snapshotNode("a", retry.id),
+        previousTargetIds: ["snp_original", failed.id],
+        retryPending: true,
+        maxAttempts: 3,
+      },
+    ],
+  });
+  // The first worker inserts after the second has already read the reservation.
+  await createExperimentSnapshotModel({ context, data: retry });
+  const result = await experimentSnapshotDagNodeHandler.actions.retry({
+    context,
+    dag,
+    node: dag.nodes[0],
+  });
+  expect(result).toEqual({
+    deferredUntil: new Date(retry.dateCreated.getTime() + 30_000),
+  });
+});
+
 it("recovers a reserved retry after a worker crash and waits before starting it", async () => {
   const failed = snapshotFactory.build({
     organization,
@@ -275,6 +435,9 @@ it("recovers a reserved retry after a worker crash and waits before starting it"
     });
     expect(wakeups).toHaveLength(1);
     expect(wakeups[0].attrs.data).toEqual(data);
-    expect(wakeups[0].attrs.nextRunAt?.getTime()).toBeGreaterThan(Date.now());
+    const [retry] = await findSnapshotsByIds(context, [retryId]);
+    expect(wakeups[0].attrs.nextRunAt).toEqual(
+      new Date(retry.dateCreated.getTime() + 10_000),
+    );
   }
 });

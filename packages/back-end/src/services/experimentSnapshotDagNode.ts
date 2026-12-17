@@ -41,7 +41,10 @@ const NON_RETRYABLE_EXPERIMENT_SNAPSHOT_ERRORS = [
 ];
 
 // A retry that started at once would spend every attempt on one short outage.
-const RETRY_START_DELAY_MS = 40 * 1000;
+function retryStartAt(createdAt: Date, retryNumber: number): Date {
+  const seconds = retryNumber === 1 ? 10 : retryNumber === 2 ? 30 : 45;
+  return new Date(createdAt.getTime() + seconds * 1000);
+}
 
 // How long a snapshot may stay running without saving any queries before the
 // DAG marks it as failed.
@@ -50,16 +53,16 @@ const UNSTARTED_EXPERIMENT_SNAPSHOT_STALE_MS = INCREMENTAL_LOCK_STALE_MS;
 export function getExperimentSnapshotNodeState(
   snapshot: SnapshotRunStatus,
   now: Date,
-  isRetry = false,
+  retryNumber = 0,
 ): DagNodeFoundState {
   switch (snapshot.status) {
     case "queued":
       return {
         status: "queued",
         deferred:
-          isRetry &&
+          retryNumber > 0 &&
           !!snapshot.dateCreated &&
-          now.getTime() - snapshot.dateCreated.getTime() < RETRY_START_DELAY_MS,
+          now < retryStartAt(snapshot.dateCreated, retryNumber),
       };
     case "success":
       return { status: snapshot.status };
@@ -92,7 +95,7 @@ async function startQueuedExperimentSnapshotNode(
 ): Promise<DagActionResult> {
   const snapshotId = node.targetId;
   const [snapshot] = await findSnapshotsByIds(context, [snapshotId]);
-  if (!snapshot || snapshot.status !== "queued") return "unchanged";
+  if (!snapshot || snapshot.status !== "queued") return "skipped";
 
   // A worker can crash between inserting the retry and clearing its reservation.
   if (
@@ -103,7 +106,7 @@ async function startQueuedExperimentSnapshotNode(
       snapshotId,
     ))
   ) {
-    return "unchanged";
+    return "skipped";
   }
 
   const { runnerKind } = snapshot;
@@ -119,10 +122,9 @@ async function startQueuedExperimentSnapshotNode(
       context,
       experiment,
     });
-    return { finished: queryRunner.waitForResults() };
+    return { running: queryRunner.waitForResults() };
   } catch (e) {
-    // An immediate retry would spin on the same lock.
-    if (e instanceof SnapshotInProgressError) return "unchanged";
+    if (e instanceof SnapshotInProgressError) return { blocked: "lock-busy" };
     if (e instanceof QueuedSnapshotSupersededError) {
       await deleteQueuedSnapshots(context, { ids: [snapshotId] });
       return "completed";
@@ -160,7 +162,7 @@ async function retryExperimentSnapshotNode(
     ) {
       return "completed";
     }
-    return "unchanged";
+    return "skipped";
   }
 
   const clone = cloneSnapshotAsQueued(failed);
@@ -169,27 +171,34 @@ async function retryExperimentSnapshotNode(
     !node.retryPending &&
     !(await context.models.dags.reserveRetry(dag.id, node, retry.id))
   ) {
-    return "unchanged";
+    return "skipped";
   }
+  let createdAt = retry.dateCreated;
   try {
     await createExperimentSnapshotModel({ context, data: retry });
   } catch (e) {
     // Another worker may have recovered the same reservation.
     if (!isDuplicateKeyError(e)) throw e;
+    const [stored] = await findSnapshotsByIds(context, [retry.id]);
+    createdAt = stored?.dateCreated ?? createdAt;
   }
   if (
     !(await context.models.dags.endRetryReservation(dag.id, node.id, retry.id))
   ) {
     await deleteQueuedSnapshots(context, { ids: [retry.id] });
-    return "unchanged";
+    return "skipped";
   }
-  return { delayMs: RETRY_START_DELAY_MS };
+  const retryNumber =
+    node.previousTargetIds.length + (node.retryPending ? 0 : 1);
+  return { deferredUntil: retryStartAt(createdAt, retryNumber) };
 }
 
 export const experimentSnapshotDagNodeHandler: DagNodeHandler = {
   dangerousGetFoundStates: async (nodes) => {
-    const targets = new Map(nodes.map((node) => [node.targetId, node]));
-    const targetIds = [...targets.keys()];
+    const retryNumbers = new Map(
+      nodes.map((node) => [node.targetId, node.previousTargetIds.length]),
+    );
+    const targetIds = [...retryNumbers.keys()];
     const snapshots = await dangerousFindSnapshotStatusesByIds(targetIds);
     const now = new Date();
     return new Map(
@@ -198,7 +207,7 @@ export const experimentSnapshotDagNodeHandler: DagNodeHandler = {
         getExperimentSnapshotNodeState(
           snapshot,
           now,
-          !!targets.get(snapshot.id)?.previousTargetIds.length,
+          retryNumbers.get(snapshot.id),
         ),
       ]),
     );
@@ -222,7 +231,7 @@ export const experimentSnapshotDagNodeHandler: DagNodeHandler = {
         "unknown",
         { concludedBy: "dag" },
       );
-      return changed ? "completed" : "unchanged";
+      return changed ? "completed" : "skipped";
     },
   },
 };

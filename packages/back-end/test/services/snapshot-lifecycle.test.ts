@@ -25,6 +25,7 @@ import {
   createExperimentSnapshotModel,
   findQueuedSnapshotId,
   startQueuedSnapshot,
+  updateSnapshot,
 } from "back-end/src/models/ExperimentSnapshotModel";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getSourceIntegrationObject } from "back-end/src/services/datasource";
@@ -855,6 +856,27 @@ describe("snapshot lifecycle", () => {
         expect(exploratoryQueryRunnerMock).not.toHaveBeenCalled();
         expect(await wakeups()).toHaveLength(0);
         finishRun();
+        await expectWakeup(context.org.id);
+      });
+
+      it("wakes the DAG after recording an Overall Results startup failure", async () => {
+        const context = makeContext();
+        const plan = updatePlan();
+        const failure = new Error("Failed to start analysis");
+        incrementalQueryRunnerMock.mockImplementationOnce(() => {
+          throw failure;
+        });
+
+        await expect(
+          startPlannedResultsUpdate({ plan, ...args(context) }),
+        ).rejects.toBe(failure);
+
+        expect(updateSnapshot).toHaveBeenCalledWith(
+          expect.objectContaining({
+            id: plan.main.snapshot.id,
+            updates: { status: "error", error: failure.message },
+          }),
+        );
         await expectWakeup(context.org.id);
       });
 

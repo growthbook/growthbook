@@ -26,10 +26,11 @@ export type DagAction =
 export type DagNodeAction = Exclude<DagAction["type"], "done">;
 
 export type DagActionResult =
-  | "unchanged"
   | "completed"
-  | { finished: Promise<void> }
-  | { delayMs: number };
+  | "skipped"
+  | { blocked: "lock-busy" }
+  | { running: Promise<void> }
+  | { deferredUntil: Date };
 
 /** What a node type supplies so the DAG job can run its nodes. */
 export type DagNodeHandler = {

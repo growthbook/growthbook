@@ -284,7 +284,7 @@ import {
 } from "back-end/src/enterprise/services/dimensionFindings";
 import { ExperimentIncrementalRefreshExploratoryQueryRunner } from "back-end/src/queryRunners/ExperimentIncrementalRefreshExploratoryQueryRunner";
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
-import { queueDagTickAfter } from "back-end/src/services/dagTicks";
+import { notifyDagRunEnded, trackDagRun } from "back-end/src/services/dagTicks";
 import {
   isIncrementalOverallUpdate,
   planSnapshotDimensions,
@@ -2784,6 +2784,7 @@ export async function startPlannedResultsUpdate({
   });
 
   let isRunning = false;
+  let queuedDagId: string | null = null;
   let experimentUpdateExecutionLogger: ExperimentUpdateExecutionLogger | null =
     null;
 
@@ -2868,7 +2869,6 @@ export async function startPlannedResultsUpdate({
     });
     isRunning = true;
 
-    let queuedDagId: string | null = null;
     if (isIncrementalOverallUpdate(main.snapshot.runnerKind)) {
       try {
         // Whatever is still queued belongs to the cycle this update supersedes
@@ -2907,13 +2907,6 @@ export async function startPlannedResultsUpdate({
       metricMap,
       factTableMap,
     });
-    if (queuedDagId) {
-      queueDagTickAfter(
-        context.org.id,
-        queuedDagId,
-        queryRunner.waitForResults(),
-      );
-    }
 
     const runningSnapshot = queryRunner.model;
     // Whenever the standard snapshot for an experiment is refreshed, also refresh the associated dashboards in the background
@@ -2944,6 +2937,9 @@ export async function startPlannedResultsUpdate({
       });
     }
 
+    if (queuedDagId) {
+      trackDagRun(context.org.id, queuedDagId, queryRunner.waitForResults());
+    }
     return queryRunner;
   } catch (e) {
     await cleanUpFailedSnapshotStart({
@@ -2955,6 +2951,7 @@ export async function startPlannedResultsUpdate({
       error: e.message,
       experimentUpdateExecutionLogger,
     });
+    if (queuedDagId) await notifyDagRunEnded(context.org.id, queuedDagId);
     throw e;
   }
 }

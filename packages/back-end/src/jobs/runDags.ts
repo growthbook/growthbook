@@ -13,12 +13,13 @@ import { experimentSnapshotDagNodeHandler } from "back-end/src/services/experime
 import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizations";
 import {
   queueDagTick,
-  queueDagTickAfter,
+  trackDagRun,
   RUN_DAG_TICK,
 } from "back-end/src/services/dagTicks";
 import { logger } from "back-end/src/util/logger";
 
 const QUEUE_DAG_TICKS = "queueDagTicks";
+const LOCK_RECHECK_MS = 10_000;
 
 type RunDagTickJob = Job<{ organization: string; dagId: string }>;
 
@@ -113,7 +114,7 @@ export async function sweepDags() {
       continue;
     }
     if (!getActions(dag, stateOf, now).length) continue;
-    await queueDagTick(dag.organization, dag.id, { coalesce: true });
+    await queueDagTick(dag.organization, dag.id, { coalesce: "sweep" });
   }
 }
 
@@ -127,7 +128,7 @@ export async function runDagTick(job: RunDagTickJob) {
 
   const actions = getActions(dag, await readNodeStates(dag.nodes), new Date());
   let failed = false;
-  let advance = false;
+  let followUp: "immediate" | "blocked" | null = null;
   for (const action of actions) {
     try {
       if (action.type === "done") {
@@ -142,13 +143,17 @@ export async function runDagTick(job: RunDagTickJob) {
         dag,
         node,
       });
-      if (result === "unchanged") continue;
+      if (result === "skipped") continue;
       if (result === "completed") {
-        advance = true;
-      } else if ("finished" in result) {
-        queueDagTickAfter(organization, dagId, result.finished);
+        followUp = "immediate";
+      } else if ("blocked" in result) {
+        followUp ??= "blocked";
+      } else if ("running" in result) {
+        trackDagRun(organization, dagId, result.running);
       } else {
-        await queueDagTick(organization, dagId, result);
+        await queueDagTick(organization, dagId, {
+          runAt: result.deferredUntil,
+        });
       }
     } catch (e) {
       failed = true;
@@ -158,5 +163,12 @@ export async function runDagTick(job: RunDagTickJob) {
       );
     }
   }
-  if (advance) await queueDagTick(organization, dagId);
+  if (followUp === "immediate") {
+    await queueDagTick(organization, dagId);
+  } else if (followUp === "blocked") {
+    await queueDagTick(organization, dagId, {
+      coalesce: "lock",
+      runAt: new Date(Date.now() + LOCK_RECHECK_MS),
+    });
+  }
 }

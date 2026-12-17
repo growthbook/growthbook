@@ -91,7 +91,7 @@ describe("getExperimentSnapshotNodeState", () => {
   it("reports an ordinary queued snapshot and a successful one", () => {
     expect(
       getExperimentSnapshotNodeState(
-        snapshot({ status: "queued", runStarted: null }),
+        snapshot({ status: "queued", runStarted: null, dateCreated: now }),
         now,
       ),
     ).toEqual({ status: "queued", deferred: false });
@@ -102,20 +102,24 @@ describe("getExperimentSnapshotNodeState", () => {
     });
   });
 
-  it("holds a queued retry back until its start delay has passed", () => {
-    const state = (secondsAgo: number, isRetry: boolean) =>
+  it.each([
+    [1, 10_000],
+    [2, 30_000],
+    [3, 45_000],
+    [4, 45_000],
+  ])("holds retry %i for exactly %i ms", (retryNumber, delay) => {
+    const state = (age: number) =>
       getExperimentSnapshotNodeState(
         snapshot({
           status: "queued",
           runStarted: null,
-          dateCreated: new Date(now.getTime() - secondsAgo * 1000),
+          dateCreated: new Date(now.getTime() - age),
         }),
         now,
-        isRetry,
+        retryNumber,
       );
-    expect(state(39, true)).toEqual({ status: "queued", deferred: true });
-    expect(state(40, true)).toEqual({ status: "queued", deferred: false });
-    expect(state(1, false)).toEqual({ status: "queued", deferred: false });
+    expect(state(delay - 1)).toEqual({ status: "queued", deferred: true });
+    expect(state(delay)).toEqual({ status: "queued", deferred: false });
   });
 
   it("is stalled only after ten minutes with no queries saved", () => {
@@ -546,7 +550,10 @@ describe("runDagTick", () => {
   describe("retrying a failed node", () => {
     const reserveRetry = jest.fn();
     const endRetryReservation = jest.fn();
-    const retry = { id: "snp_retry" } as ExperimentSnapshotInterface;
+    const retry = {
+      id: "snp_retry",
+      dateCreated: now,
+    } as ExperimentSnapshotInterface;
     const msUntilScheduled = () =>
       (schedule.mock.calls[0][0] as Date).getTime() - Date.now();
 
@@ -635,7 +642,7 @@ describe("runDagTick", () => {
       expect(deleteQueuedSnapshots).not.toHaveBeenCalled();
     });
 
-    it("queues a tick of its own to start the stored retry, 40 seconds on", async () => {
+    it("queues a tick of its own when the first retry becomes eligible", async () => {
       reserveRetry.mockResolvedValue(true);
       endRetryReservation.mockResolvedValue(true);
 
@@ -647,8 +654,7 @@ describe("runDagTick", () => {
       });
       expect(unique).not.toHaveBeenCalled();
       expect(save).toHaveBeenCalledTimes(1);
-      expect(msUntilScheduled()).toBeGreaterThan(39_000);
-      expect(msUntilScheduled()).toBeLessThanOrEqual(40_000);
+      expect(schedule).toHaveBeenCalledWith(new Date(now.getTime() + 10_000));
     });
 
     it("deletes the retry when the DAG was closed before it was stored", async () => {
@@ -735,7 +741,7 @@ describe("runDagTick", () => {
         );
         expect(markDone).not.toHaveBeenCalled();
         expect(save).toHaveBeenCalledTimes(1);
-        expect(msUntilScheduled()).toBeGreaterThan(39_000);
+        expect(schedule).toHaveBeenCalledWith(new Date(now.getTime() + 10_000));
       });
 
       it("ends the reservation when the failed attempt is gone", async () => {
@@ -871,7 +877,8 @@ describe("runDagTick", () => {
       });
     });
 
-    it("leaves the snapshot queued when the lock is refused", async () => {
+    it("rechecks the queued snapshot in ten seconds when the lock is refused", async () => {
+      const before = Date.now();
       jest
         .mocked(startQueuedBreakdown)
         .mockRejectedValue(new SnapshotInProgressError("snp_main"));
@@ -885,7 +892,10 @@ describe("runDagTick", () => {
       );
       expect(deleteQueuedSnapshots).not.toHaveBeenCalled();
       expect(errorQueuedSnapshot).not.toHaveBeenCalled();
-      expect(save).not.toHaveBeenCalled();
+      expect(save).toHaveBeenCalledTimes(1);
+      const [runAt] = schedule.mock.calls[0];
+      expect(runAt.getTime()).toBeGreaterThanOrEqual(before + 10_000);
+      expect(runAt.getTime()).toBeLessThanOrEqual(Date.now() + 10_000);
     });
 
     it("deletes a snapshot whose tables a newer update rebuilt", async () => {
