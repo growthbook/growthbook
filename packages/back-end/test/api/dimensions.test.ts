@@ -221,7 +221,7 @@ describe("SQL dimension write rules", () => {
 
     await expect(
       assertDimensionWriteAllowed(context, datasource, fields({ id: "dim_4" })),
-    ).rejects.toThrow("A maximum of 3 SQL dimensions");
+    ).rejects.toThrow("A maximum of 3 SQL Dimensions");
     // Another identifier type has its own budget, and the three can be edited
     await expect(
       assertDimensionWriteAllowed(
@@ -494,7 +494,7 @@ describe("Data Source dimension settings REST endpoints", () => {
     expect(res.body.details.errors).toEqual([
       {
         path: "dimensions[1].column",
-        message: "Unknown exposure dimension: missing",
+        message: "Unknown Exposure Dimension: missing",
       },
       {
         path: "dimensions[2].precompute",
@@ -755,7 +755,7 @@ describe("Data Source dimension settings REST endpoints", () => {
     expect(res.body.details.errors).toEqual([
       {
         path: "dimensions[0].dimensionId",
-        message: "Unknown SQL dimension: exp:country",
+        message: "Unknown SQL Dimension: exp:country",
       },
     ]);
     expect((await storedSettings())?.exposureDimensionSettings).toBeUndefined();
@@ -772,7 +772,7 @@ describe("Data Source dimension settings REST endpoints", () => {
     expect(res.body.details.errors).toEqual([
       {
         path: "dimensions[0].column",
-        message: "Unknown exposure dimension: contry",
+        message: "Unknown Exposure Dimension: contry",
       },
     ]);
   });

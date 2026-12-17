@@ -50,6 +50,13 @@ export async function authorizeAndPersistFactTableUpdate({
     context.permissions.throwPermissionError();
   }
 
+  // updateFactTableInDb checks this too, but only after the columns are saved.
+  await context.models.populations.assertSourceProjectsChangeAllowed(
+    "factTable",
+    factTable,
+    parentUpdateData.projects,
+  );
+
   if (incomingColumns) {
     await upsertColumns({
       context,

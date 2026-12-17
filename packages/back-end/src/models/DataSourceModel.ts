@@ -911,6 +911,11 @@ export async function updateDataSource(
       updates.projects !== undefined ? (datasource.projects ?? []) : undefined,
     );
   }
+  await context.models.populations.assertSourceProjectsChangeAllowed(
+    "datasource",
+    datasource,
+    updates.projects,
+  );
 
   if (updates.settings) {
     // The stored copy was read with its derived dimension settings, so a writer
