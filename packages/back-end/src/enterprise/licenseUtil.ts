@@ -791,8 +791,7 @@ const lock = new AsyncLock();
 // in-memory cache to avoid hitting the license server on every request
 const keyToLicenseData: Record<string, Partial<LicenseInterface>> = {};
 const keyToCacheDate: Record<string, Date> = {};
-// An air-gapped license's id is not its key, and the env var fallback caches
-// it under the org's key, so the key it was read from is kept with the data.
+// The env var fallback caches an air-gapped license under the org's key
 const airGappedSourceKey = new WeakMap<Partial<LicenseInterface>, string>();
 
 export let backgroundUpdateLicenseFromServerForTests: Promise<void | LicenseInterface>;
@@ -906,8 +905,7 @@ export async function licenseInit(
     }
   }
 
-  // If an organization replaces an expired or archived org.licenseKey with an
-  // env var license key, use the env var license key instead.
+  // An env var license key replaces an expired or archived org.licenseKey
   if (
     process.env.LICENSE_KEY &&
     key != process.env.LICENSE_KEY &&
@@ -1029,9 +1027,7 @@ export function getLicenseError(org: MinimalOrganization): string {
     return "License archived";
   }
 
-  // Use licenseData.id, not the org's key: licenseInit may have fallen back to
-  // the LICENSE_KEY env var license and cached it under the org's key, so
-  // `key` can describe a different license than the data.
+  // The env var fallback caches its license under the org's key
   const isAirGapped = isAirGappedLicenseKey(licenseData.id);
 
   if (shouldLimitAccessDueToExpiredLicense(licenseData, isAirGapped)) {
