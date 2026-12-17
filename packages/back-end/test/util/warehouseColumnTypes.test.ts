@@ -168,6 +168,18 @@ describe("warehouse column types", () => {
   });
 
   describe("getFactTableTypeFromMssqlDeclaration", () => {
+    // The bare "mssql" import resolves to Jest's driver stub.
+    const { TYPES } = jest.requireActual<{
+      TYPES: Record<string, { declaration: string }>;
+    }>("mssql/index.js");
+
+    it.each(Object.values(TYPES).map((type) => type.declaration))(
+      "recognizes the driver's %s declaration",
+      (declaration) => {
+        expect(getFactTableTypeFromMssqlDeclaration(declaration)).toBeDefined();
+      },
+    );
+
     it("maps the T-SQL type names", () => {
       expect(getFactTableTypeFromMssqlDeclaration("bit")).toBe("boolean");
       expect(getFactTableTypeFromMssqlDeclaration("int")).toBe("number");
