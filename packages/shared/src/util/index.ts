@@ -28,6 +28,7 @@ import {
   SafeRolloutSnapshotAnalysisSettings,
   SafeRolloutSnapshotInterface,
 } from "../validators/safe-rollout-snapshot";
+import { canonicalizeDimensionId } from "../experiments/dimension-ids";
 import {
   featureHasEnvironment,
   getAttributeScopeProjectIds,
@@ -229,11 +230,17 @@ export function isAnalysisAllowed(
   analysisSettings: ExperimentSnapshotAnalysisSettings,
 ): boolean {
   // Analysis dimensions must be subset of snapshot dimensions
+  // Compared in sorted form: a combo saved before ids were sorted may name its
+  // dimensions in the other order than the snapshot does
   const snapshotDimIds = [
     ...snapshotSettings.dimensions.map((d) => d.id),
     ...(snapshotSettings.precomputedUnitDimensionIds ?? []),
-  ];
-  if (!analysisSettings.dimensions.every((d) => snapshotDimIds.includes(d))) {
+  ].map(canonicalizeDimensionId);
+  if (
+    !analysisSettings.dimensions.every((d) =>
+      snapshotDimIds.includes(canonicalizeDimensionId(d)),
+    )
+  ) {
     return false;
   }
 
