@@ -49,7 +49,6 @@ export function getWarehouseImportMemberLimit(
     : MAX_IN_MEMORY_IMPORT_MEMBERS;
 }
 
-/** A Population's step as an import queries it, by the group's unit. */
 export type WarehouseImportQueryInput = FactTablePopulationStep & {
   unit: string;
 };
