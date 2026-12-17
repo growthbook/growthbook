@@ -157,12 +157,12 @@ export class ProductAnalyticsExplorationQueryRunner extends QueryRunner<
       updates,
     );
     if (latest.status === "running" && updates.status !== "running") {
-      this.countPopulationAction(updated, failureCause);
+      this.countEnded(updated, failureCause);
     }
     return updated;
   }
 
-  private countPopulationAction(
+  private countEnded(
     exploration: ProductAnalyticsExploration,
     failureCause: QueryRunnerFailureCause | undefined,
   ): void {

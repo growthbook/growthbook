@@ -478,13 +478,22 @@ describe("metric dataset population validation", () => {
   };
   const findLatestByConfig = jest.fn();
   const create = jest.fn();
+  const update = jest.fn();
   const permissions = makePermissions();
   const context = {
     permissions,
     models: {
       factMetrics: { getByIds: jest.fn(async () => [metric]) },
       populations: { getById: getPopulationById },
-      analyticsExplorations: { findLatestByConfig, create },
+      analyticsExplorations: {
+        findLatestByConfig,
+        create,
+        update,
+        getConfigHashes: () => ({
+          generalSettingsHash: "hash",
+          valueHashes: [],
+        }),
+      },
     },
   } as unknown as ReqContext;
   beforeEach(() => {
@@ -549,6 +558,26 @@ describe("metric dataset population validation", () => {
       outcome: "error",
       error_kind: "not_found",
     });
+  });
+  it("ends a scoped exploration whose Data Source can't be loaded, and counts it once", async () => {
+    const counted = spyOnPopulationActions();
+    const exploration = { id: "ae_1", status: "running" };
+    create.mockResolvedValue(exploration);
+    getDataSourceByIdMock.mockResolvedValue({
+      id: "ds_1",
+      type: "postgres",
+      params: "not encrypted",
+    });
+
+    await expect(
+      runProductAnalyticsExploration(context, config, { cache: "preferred" }),
+    ).rejects.toThrow("Could not decrypt");
+
+    expect(update).toHaveBeenCalledWith(
+      exploration,
+      expect.objectContaining({ status: "error" }),
+    );
+    expect(counted).toHaveBeenCalledTimes(1);
   });
   it("never serves cached results for a missing Population", async () => {
     getPopulationById.mockResolvedValue(null);

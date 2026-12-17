@@ -6,7 +6,6 @@ import {
 import type { QueryRunnerFailureCause } from "shared/types/query";
 import { metrics } from "back-end/src/util/metrics";
 import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizations";
-import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 
 // The Datadog dashboard and monitors for Populations filter on these exact
 // tag names and values.
@@ -110,27 +109,60 @@ export function getExplorationPopulationAction(
   return null;
 }
 
-export type ExplorationCount = ReturnType<typeof countExploration>;
+// A request's count until it ends, or until a record that something else
+// counts when it ends exists.
+export type PendingCount = {
+  setDatasourceType(type: string): void;
+  handOff(): void;
+  succeeded(): void;
+  failed(e: unknown): void;
+};
 
-// For a request that may end before a query runner takes over the count.
-export function countExploration(config: ExplorationConfig) {
-  const action = getExplorationPopulationAction(config);
+function pendingCount(
+  record: (
+    datasourceType: string | null,
+    thrown: { e: unknown } | null,
+  ) => void,
+): PendingCount {
   let datasourceType: string | null = null;
+  let counted = false;
+  const once = (thrown: { e: unknown } | null) => {
+    if (counted) return;
+    counted = true;
+    record(datasourceType, thrown);
+  };
   return {
-    setDatasourceType(type: string) {
+    setDatasourceType: (type) => {
       datasourceType = type;
     },
-    succeeded() {
-      if (action) countPopulationAction(action, datasourceType, null);
+    handOff: () => {
+      counted = true;
     },
-    failed(e: unknown) {
-      if (action) {
-        countPopulationAction(action, datasourceType, {
-          errorKind: thrownErrorKind(e),
-        });
-      }
-    },
+    succeeded: () => once(null),
+    failed: (e) => once({ e }),
   };
+}
+
+export function countExploration(config: ExplorationConfig): PendingCount {
+  const action = getExplorationPopulationAction(config);
+  return pendingCount((datasourceType, thrown) => {
+    if (!action) return;
+    countPopulationAction(
+      action,
+      datasourceType,
+      thrown && { errorKind: thrownErrorKind(thrown.e) },
+    );
+  });
+}
+
+export function countImportStart(): PendingCount {
+  return pendingCount((datasourceType, thrown) => {
+    if (!thrown) return;
+    countPopulationAction("import", datasourceType, {
+      stage: "start",
+      errorKind: thrownErrorKind(thrown.e),
+    });
+  });
 }
 
 export async function countReapedExploration(run: {
@@ -141,9 +173,9 @@ export async function countReapedExploration(run: {
   const action = run.config ? getExplorationPopulationAction(run.config) : null;
   if (!action) return;
   const context = await getContextForAgendaJobByOrgId(run.organization);
-  const datasource = run.datasource
-    ? await getDataSourceById(context, run.datasource)
-    : null;
+  const datasourceId = run.datasource ?? "";
+  await context.populateForeignRefs({ datasource: [datasourceId] });
+  const datasource = context.foreignRefs.datasource.get(datasourceId);
   countPopulationAction(action, datasource?.type ?? null, {
     errorKind: "internal",
   });

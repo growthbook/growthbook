@@ -28,7 +28,6 @@ import {
 import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizations";
 import { getCollection } from "back-end/src/util/mongo.util";
 import { logger } from "back-end/src/util/logger";
-import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { spyOnPopulationActions } from "back-end/test/test-helpers";
 
 jest.mock("back-end/src/models/ExperimentSnapshotModel", () => ({
@@ -71,10 +70,6 @@ jest.mock("back-end/src/models/ReportModel", () => ({
 
 jest.mock("back-end/src/services/organizations", () => ({
   getContextForAgendaJobByOrgId: jest.fn(),
-}));
-
-jest.mock("back-end/src/models/DataSourceModel", () => ({
-  getDataSourceById: jest.fn(),
 }));
 
 jest.mock("back-end/src/models/MetricAnalysisModel", () => ({
@@ -1288,7 +1283,10 @@ describe("expireOldQueries product analytics explorations", () => {
   const DAY = 24 * 60 * 60 * 1000;
   const updateOne = jest.fn();
 
-  const reapOrphanedExploration = async (fields: object = {}) => {
+  const reapOrphanedExploration = async (
+    fields: object = {},
+    context: object = { org: { id: "org_1" } },
+  ) => {
     jest.clearAllMocks();
     const createdAt = new Date(Date.now() - 3 * DAY);
     updateOne.mockResolvedValue({ modifiedCount: 1 });
@@ -1322,9 +1320,7 @@ describe("expireOldQueries product analytics explorations", () => {
       },
     ]);
     (markPendingQueriesAsFailed as jest.Mock).mockResolvedValue(1);
-    (getContextForAgendaJobByOrgId as jest.Mock).mockResolvedValue({
-      org: { id: "org_1" },
-    });
+    (getContextForAgendaJobByOrgId as jest.Mock).mockResolvedValue(context);
     (
       dangerousFindStalledRunningSnapshotsFromAllOrgs as jest.Mock
     ).mockResolvedValue([]);
@@ -1354,14 +1350,16 @@ describe("expireOldQueries product analytics explorations", () => {
 
   it("counts a reaped Population preview as a failure", async () => {
     const increment = spyOnPopulationActions();
-    (getDataSourceById as jest.Mock).mockResolvedValue({
-      type: "growthbook_clickhouse",
-    });
-
-    await reapOrphanedExploration({
-      datasource: "ds_1",
-      config: { dataset: { type: "population" } },
-    });
+    await reapOrphanedExploration(
+      { datasource: "ds_1", config: { dataset: { type: "population" } } },
+      {
+        org: { id: "org_1" },
+        populateForeignRefs: jest.fn(),
+        foreignRefs: {
+          datasource: new Map([["ds_1", { type: "growthbook_clickhouse" }]]),
+        },
+      },
+    );
 
     expect(increment).toHaveBeenCalledWith({
       action: "preview",

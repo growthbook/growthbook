@@ -62,7 +62,7 @@ import { APP_ORIGIN } from "back-end/src/util/secrets";
 import { FactMetricModel } from "back-end/src/models/FactMetricModel";
 import {
   countExploration,
-  type ExplorationCount,
+  type PendingCount,
 } from "back-end/src/services/populationActionMetrics";
 import { resolveExperimentExposurePopulation } from "./product-analytics-populations";
 
@@ -198,7 +198,7 @@ async function runExploration(
   context: ReqContext | ApiReqContext,
   config: ExplorationConfig,
   options: RunExplorationOptions,
-  count: ExplorationCount,
+  count: PendingCount,
 ): Promise<ProductAnalyticsExploration | null> {
   config = (
     options.allowDraftMetrics
@@ -578,14 +578,17 @@ async function runExploration(
   });
 
   // Start queries
-  const integration = getSourceIntegrationObject(
+  const integration = await sqlIntegrationFor(
     context,
     datasource,
     options.cache !== "never",
-  );
-  if (!(integration instanceof SqlIntegration)) {
-    throw new BadRequestError("This Data Source does not support SQL queries");
-  }
+  ).catch(async (e) => {
+    await context.models.analyticsExplorations.update(exploration, {
+      status: "error",
+      error: getErrorMessage(e),
+    });
+    throw e;
+  });
 
   const queryRunner = new ProductAnalyticsExplorationQueryRunner(
     context,
@@ -593,6 +596,7 @@ async function runExploration(
     integration,
     true,
   );
+  count.handOff();
 
   let syncTimer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -642,6 +646,18 @@ async function runExploration(
   }
 
   return withRequestedDisplayConfig(queryRunner.model, config);
+}
+
+async function sqlIntegrationFor(
+  context: ReqContext | ApiReqContext,
+  datasource: DataSourceInterface,
+  useCache: boolean,
+): Promise<SqlIntegration> {
+  const integration = getSourceIntegrationObject(context, datasource, useCache);
+  if (!(integration instanceof SqlIntegration)) {
+    throw new BadRequestError("This Data Source does not support SQL queries");
+  }
+  return integration;
 }
 
 const DATASET_TYPE_PATH: Record<

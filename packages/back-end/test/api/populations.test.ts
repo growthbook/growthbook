@@ -425,4 +425,22 @@ describe("Population save rejections", () => {
       "Rejected createPopulation",
     );
   });
+
+  it("sends a repeated refusal to Sentry once, not once per request", async () => {
+    adminContext();
+    const logError = jest.spyOn(logger, "error");
+    const refusedSave = () =>
+      request(app)
+        .post("/api/v1/populations")
+        .set("Authorization", "Bearer foo")
+        .send(population(["prj_b"], "ft_a"));
+
+    expect((await refusedSave()).status).toBe(400);
+    expect((await refusedSave()).status).toBe(400);
+
+    const reports = logError.mock.calls.filter(
+      ([, message]) => message === "Rejected createPopulation",
+    );
+    expect(reports).toHaveLength(1);
+  });
 });

@@ -31,6 +31,7 @@ import {
   recordRefusal,
 } from "back-end/src/services/confirmations";
 import { logger } from "back-end/src/util/logger";
+import { reportRejection } from "back-end/src/util/rejectionReports";
 import {
   ApiError,
   BulkImportPartialFailureError,
@@ -532,14 +533,12 @@ export function createApiRequestHandler<
           );
         }
         if (reportRejections && status >= 400 && status < 500) {
-          logger.error(
-            {
-              status,
-              reason: (body as ApiErrorResponse).message,
-              path: req.path,
-            },
-            `Rejected ${operationId}`,
-          );
+          reportRejection({
+            operationId,
+            status,
+            reason: (body as ApiErrorResponse).message,
+            path: req.path,
+          });
         }
         if (headers) res.set(headers);
         return res

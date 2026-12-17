@@ -24,9 +24,6 @@ export const MAX_WAREHOUSE_IMPORT_ID_LENGTH = 255;
 // Running or queued imports, so one organization can't fill the job queue.
 export const MAX_RUNNING_WAREHOUSE_IMPORTS_PER_ORG = 3;
 
-// Every line is quoted, so commas in an id or the attribute name stay one
-// field. The first line is the attribute name, which the parser reads as a
-// header, so an id equal to it isn't dropped.
 export class MemberListError extends Error {
   constructor(
     message: string,
@@ -38,6 +35,9 @@ export class MemberListError extends Error {
 
 const LIMIT_FAILURE: ImportFailure = { stage: "csv_limit", errorKind: "limit" };
 
+// Every line is quoted, so commas in an id or the attribute name stay one
+// field. The first line is the attribute name, which the parser reads as a
+// header, so an id equal to it isn't dropped.
 const csvLine = (value: unknown) => `"${String(value).replace(/"/g, '""')}"\n`;
 
 /**

@@ -31,7 +31,8 @@ import {
 } from "back-end/src/services/organizations";
 import { queueWarehouseImport } from "back-end/src/jobs/runSavedGroupWarehouseImport";
 import {
-  countPopulationAction,
+  countImportStart,
+  type PendingCount,
   thrownErrorKind,
 } from "back-end/src/services/populationActionMetrics";
 import {
@@ -53,17 +54,14 @@ export async function startWarehouseImport(
   savedGroupId: string,
   source: SavedGroupWarehouseImportSource,
 ): Promise<SavedGroupWarehouseImportInterface> {
-  const loaded: { datasourceType: string | null } = { datasourceType: null };
+  const count = countImportStart();
   const { record, datasourceType } = await createImport(
     context,
     savedGroupId,
     source,
-    loaded,
+    count,
   ).catch((e) => {
-    countPopulationAction("import", loaded.datasourceType, {
-      errorKind: thrownErrorKind(e),
-      stage: "start",
-    });
+    count.failed(e);
     throw e;
   });
 
@@ -90,7 +88,7 @@ async function createImport(
   context: ReqContext,
   savedGroupId: string,
   source: SavedGroupWarehouseImportSource,
-  loaded: { datasourceType: string | null },
+  count: PendingCount,
 ) {
   // The job runs the import as whoever started it, which only works for
   // members. A super admin can open an organization they aren't in, so they
@@ -106,7 +104,7 @@ async function createImport(
     source.populationId,
     source.unit,
   );
-  loaded.datasourceType = datasource.type;
+  count.setDatasourceType(datasource.type);
   const imports = context.models.savedGroupWarehouseImports;
 
   // So one organization can't fill the job queue and hold up the others.
