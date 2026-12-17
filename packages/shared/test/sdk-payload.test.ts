@@ -1,3 +1,4 @@
+import { evalCondition } from "@growthbook/growthbook";
 import { OrganizationInterface } from "shared/types/organization";
 import { GroupMap, SavedGroupInterface } from "shared/types/saved-group";
 import { SDKCapability } from "../src/sdk-versioning/types";
@@ -1099,6 +1100,7 @@ describe("createInlineStrategy", () => {
 
   const groupMap: GroupMap = new Map([
     ["list_1", { type: "list", attributeKey: "country", values: ["US", "CA"] }],
+    ["nl_be", { type: "list", attributeKey: "country", values: ["NL", "BE"] }],
     ["list_num", { type: "list", attributeKey: "age", values: ["21", "30"] }],
     [
       "cond_1",
@@ -1127,6 +1129,41 @@ describe("createInlineStrategy", () => {
     const condition = { country: { $notInGroup: "list_1" } };
     strategy().finalizeCondition(condition);
     expect(condition).toEqual({ country: { $nin: ["US", "CA"] } });
+  });
+
+  it("requires both $in and $inGroup to match the same attribute", () => {
+    const condition = { country: { $in: ["NL", "DE"], $inGroup: "nl_be" } };
+    strategy().finalizeCondition(condition);
+
+    expect(evalCondition({ country: "NL" }, condition)).toBe(true);
+    expect(evalCondition({ country: "BE" }, condition)).toBe(false);
+    expect(evalCondition({ country: "DE" }, condition)).toBe(false);
+    expect(evalCondition({ country: ["DE", "BE"] }, condition)).toBe(true);
+  });
+
+  it("keeps both exclusions and the existing $and when inlining $notInGroup", () => {
+    const condition = {
+      $and: [{ plan: "pro" }],
+      country: { $notInGroup: "nl_be", $nin: ["NL", "DE"] },
+    };
+    strategy().finalizeCondition(condition);
+
+    const matches = (country: string, plan: string) =>
+      evalCondition({ country, plan }, condition);
+    expect(matches("DE", "pro")).toBe(false);
+    expect(matches("BE", "pro")).toBe(false);
+    expect(matches("FR", "pro")).toBe(true);
+    expect(matches("FR", "free")).toBe(false);
+  });
+
+  it("keeps both membership checks inside an attribute-level $not", () => {
+    const condition = {
+      country: { $not: { $in: ["NL", "DE"], $inGroup: "nl_be" } },
+    };
+    strategy().finalizeCondition(condition);
+
+    expect(evalCondition({ country: "BE" }, condition)).toBe(true);
+    expect(evalCondition({ country: "NL" }, condition)).toBe(false);
   });
 
   it("coerces values to the attribute's datatype", () => {
