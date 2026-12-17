@@ -4,7 +4,7 @@ import {
   condToJson,
   getDefaultOperator,
   getHoldoutRuleId,
-  isSingleRowCondition,
+  hasAtMostOneRow,
   jsonToConds,
 } from "@/services/features";
 
@@ -581,7 +581,7 @@ describe("json <-> conds", () => {
   */
 });
 
-describe("isSingleRowCondition", () => {
+describe("hasAtMostOneRow", () => {
   const value = new Map<string, AttributeData>([
     [
       "value",
@@ -597,6 +597,7 @@ describe("isSingleRowCondition", () => {
   ]);
 
   it.each([
+    ["{}", true],
     ['{"value": "pro"}', true],
     [
       '{"$and": [{"value": {"$ne": "free"}}, {"value": {"$ne": "trial"}}]}',
@@ -605,7 +606,7 @@ describe("isSingleRowCondition", () => {
     ['{"value": {"$gt": "a", "$lt": "c"}}', false],
     ['{"value": {"$type": "string"}}', false],
   ])("%s -> %s", (json, expected) => {
-    expect(isSingleRowCondition(json, value)).toBe(expected);
+    expect(hasAtMostOneRow(json, value)).toBe(expected);
   });
 });
 

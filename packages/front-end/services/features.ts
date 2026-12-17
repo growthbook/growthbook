@@ -1211,12 +1211,12 @@ export function getDefaultRuleValue({
   throw new Error("Unknown Rule Type: " + ruleType);
 }
 
-export function isSingleRowCondition(
+export function hasAtMostOneRow(
   json: string,
   attributes?: Map<string, AttributeData>,
 ): boolean {
   const conds = jsonToConds(json, attributes);
-  return conds?.length === 1 && conds[0].length === 1;
+  return conds !== null && conds.flat().length <= 1;
 }
 
 export function jsonToConds(
