@@ -156,22 +156,24 @@ function InboxRow({
         )}
       </div>
       {detail && <div className={styles.detail}>{detail}</div>}
-      <div className={styles.meta}>
-        <span className={styles.about}>
-          {about.filter(Boolean).join(" · ")}
-          {why && <span className={styles.why}> · {why}</span>}
-        </span>
-        {badge}
-        {href && (
-          <span className={styles.opens} aria-hidden>
-            {opens}
-            <PiArrowSquareOut />
+      <div className={styles.facts}>
+        <div className={styles.meta}>
+          <span className={styles.about}>
+            {about.filter(Boolean).join(" · ")}
+            {why && <span className={styles.why}> · {why}</span>}
           </span>
-        )}
+          {badge}
+          {href && (
+            <span className={styles.opens} aria-hidden>
+              {opens}
+              <PiArrowSquareOut />
+            </span>
+          )}
+        </div>
+        <Tooltip content={datetime(date)}>
+          <span className={styles.when}>{compactAge(date)}</span>
+        </Tooltip>
       </div>
-      <Tooltip content={datetime(date)}>
-        <span className={styles.when}>{compactAge(date)}</span>
-      </Tooltip>
       <span className={styles.action}>
         {action && (
           <Tooltip content={action.label}>

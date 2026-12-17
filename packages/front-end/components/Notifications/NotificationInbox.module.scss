@@ -30,14 +30,14 @@
     background: var(--violet-a2);
   }
 
-  // A phone's whole row opens on tap, so its age takes the opening label's
-  // place, and the sentence the age's.
+  // A phone's whole row opens on tap, so it drops the opening label, and the
+  // age follows the details.
   @container (max-width: 560px) {
     grid-template:
-      "icon sentence sentence action"
-      "icon detail   detail   action"
-      "icon meta     when     action"
-      / 24px minmax(0, 1fr) auto 16px;
+      "icon sentence action"
+      "icon detail   action"
+      "icon meta     action"
+      / 24px minmax(0, 1fr) 16px;
     padding-block: 6px;
   }
 
@@ -91,6 +91,17 @@
   white-space: nowrap;
 }
 
+// One line on a phone; two cells of the row otherwise.
+.facts {
+  display: contents;
+
+  @container (max-width: 560px) {
+    grid-area: meta;
+    display: flex;
+    min-width: 0;
+  }
+}
+
 .meta {
   grid-area: meta;
   display: flex;
@@ -113,7 +124,7 @@
 }
 
 .about {
-  flex: 1;
+  flex: 1 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -167,7 +178,12 @@
   white-space: nowrap;
 
   @container (max-width: 560px) {
+    min-width: 0;
     line-height: 18px;
+
+    &::before {
+      content: "\00a0·\00a0";
+    }
   }
 }
 
