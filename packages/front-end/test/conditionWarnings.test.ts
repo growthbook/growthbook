@@ -553,9 +553,12 @@ describe("getPrerequisiteWarnings", () => {
     expect([...warnings]).toEqual([[2, { type: "conflict", otherIndex: 0 }]]);
   });
 
-  it("flags a prerequisite whose own conditions conflict", () => {
+  it.each([
+    `{"value": {"$gt": 3, "$lt": 1}}`,
+    `{"$and": [{"value": {"$gt": 3}}, {"value": {"$lt": 1}}]}`,
+  ])("flags a prerequisite whose own conditions conflict: %s", (condition) => {
     const warnings = getPrerequisiteWarnings(
-      [{ id: "limit", condition: `{"value": {"$gt": 3, "$lt": 1}}` }],
+      [{ id: "limit", condition }],
       [valueAttribute("number")],
     );
     expect([...warnings]).toEqual([[0, { type: "conflict", otherIndex: 0 }]]);

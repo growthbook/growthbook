@@ -180,9 +180,7 @@ export function ConditionRow({
         )}
         {message && (
           <Flex gap="3">
-            {prefixSlot !== undefined && (
-              <Box flexShrink="0" style={{ width: 35 }} />
-            )}
+            {prefixSlot !== undefined && <Box flexShrink="0" width="35px" />}
             <HelperText status={messageStatus}>{message}</HelperText>
           </Flex>
         )}

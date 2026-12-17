@@ -336,7 +336,9 @@ export function getPrerequisiteWarnings(
   const owners: number[] = [];
   prerequisites.forEach(({ id, condition }, owner) => {
     const valueAttribute = valueAttributes[owner]?.get("value");
-    const andGroups = jsonToConds(condition, valueAttributes[owner]);
+    const andGroups = jsonToConds(condition, valueAttributes[owner], {
+      mustRoundTrip: false,
+    });
     if (!id || !valueAttribute || andGroups?.length !== 1) return;
     attributes.set(id, valueAttribute);
     for (const cond of andGroups[0]) {

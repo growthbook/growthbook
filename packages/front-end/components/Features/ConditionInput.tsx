@@ -154,7 +154,8 @@ function getJsonConditionWarnings(
   json: string,
   attributes: Map<string, AttributeData>,
 ): string[] {
-  const andGroups = jsonToConds(json, attributes) ?? [];
+  const andGroups =
+    jsonToConds(json, attributes, { mustRoundTrip: false }) ?? [];
   return uniq(
     andGroups.flatMap((conds) =>
       [...getConditionWarnings(conds, attributes)].map(([i, warning]) =>

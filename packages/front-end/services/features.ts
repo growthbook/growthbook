@@ -1222,7 +1222,10 @@ export function hasAtMostOneRow(
 export function jsonToConds(
   json: string,
   attributes?: Map<string, AttributeData>,
-  isNested: boolean = false,
+  {
+    isNested = false,
+    mustRoundTrip = true,
+  }: { isNested?: boolean; mustRoundTrip?: boolean } = {},
 ): null | Condition[][] {
   if (!json || json === "{}") return [];
   // Advanced use case where we can't use the simple editor
@@ -1239,7 +1242,10 @@ export function jsonToConds(
 
       const ret: Condition[][] = [];
       for (const part of parsed["$or"]) {
-        const conds = jsonToConds(JSON.stringify(part), attributes, true);
+        const conds = jsonToConds(JSON.stringify(part), attributes, {
+          isNested: true,
+          mustRoundTrip,
+        });
 
         // If any of the sub conditions could not be parsed
         if (!conds) return null;
@@ -1274,12 +1280,19 @@ export function jsonToConds(
         ) {
           return null;
         }
-        const group = jsonToConds(JSON.stringify(part), attributes, true);
+        const group = jsonToConds(JSON.stringify(part), attributes, {
+          isNested: true,
+          mustRoundTrip,
+        });
         if (!group || group.length !== 1 || !group[0].length) return null;
         rows.push(...group[0]);
       }
       // The editor would change this on save, e.g. by coercing operand types.
-      if (attributes && !isEqual(serializeAndGroup(rows, attributes), parsed)) {
+      if (
+        mustRoundTrip &&
+        attributes &&
+        !isEqual(serializeAndGroup(rows, attributes), parsed)
+      ) {
         return null;
       }
       return [rows];
