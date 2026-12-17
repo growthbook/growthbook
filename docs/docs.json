@@ -164,6 +164,7 @@
                       "app/metrics/legacy"
                     ]
                   },
+                  "app/populations",
                   "app/query-optimization",
                   "app/sql-templates",
                   "app/data-pipeline",
