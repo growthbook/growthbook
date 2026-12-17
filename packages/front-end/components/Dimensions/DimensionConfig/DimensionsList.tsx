@@ -393,10 +393,12 @@ export default function DimensionsList() {
                 <NameList names={overBudget.map((r) => r.name)} />
                 {overBudget.length === 1 ? " has" : " have"} too many values to
                 post-stratify alongside your other dimensions in some assignment
-                queries, so experiments using those queries skip{" "}
-                {overBudget.length === 1 ? "it" : "them"}.{" "}
+                queries, so experiments using those queries don&apos;t
+                post-stratify by {overBudget.length === 1 ? "it" : "them"}. To
+                make room, turn off pre-compute for another dimension or reduce{" "}
+                {overBudget.length === 1 ? "its" : "their"} values.{" "}
                 <Tooltip
-                  content={`Post-stratification is limited to ${MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()} cells: the number of values of each dimension (plus one for other values) multiplied together, times the number of variations. This assumes 2 variations, so experiments with more fit fewer dimensions.`}
+                  content={`Post-stratification is limited to ${MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()} cells: the number of values of each dimension (plus one for other values) multiplied together, times the number of variations. This assumes 2 variations, so experiments with more fit fewer dimensions. When dimensions don't all fit, the ones listed last in the assignment query are dropped first.`}
                 >
                   <span
                     tabIndex={0}

@@ -182,6 +182,7 @@ export default function EditPrecomputeModal({
     settings: datasource.settings,
     rows,
     dimensionSettings,
+    changed: changes.map((r) => r.dimension),
     turnedOnSql: changes.filter((r) => r.sqlDimension && draft[r.dimension]),
     hasIncrementalRefresh,
   });
@@ -294,26 +295,12 @@ export default function EditPrecomputeModal({
           </Text>
         )}
         {separateQueries.length > 0 && (
-          <Callout status="warning">
-            Pre-computing{" "}
-            {separateQueries.map(({ row, queryIds }, i) => (
-              <Fragment key={row.dimension}>
-                {i > 0 && (i === separateQueries.length - 1 ? " and " : ", ")}
-                <Text weight="semibold">{row.name}</Text>
-                {queryIds.length > 0 &&
-                  ` (${queryIds
-                    .map(
-                      (id) =>
-                        exposureQueries.find((q) => q.id === id)?.name ?? id,
-                    )
-                    .join(", ")})`}
-              </Fragment>
-            ))}{" "}
-            {separateQueries.length === 1
-              ? "will run a separate query"
-              : "will run separate queries"}{" "}
-            on every experiment update, which may add to your warehouse costs.
-          </Callout>
+          <SeparateQueriesWarning
+            items={separateQueries}
+            queryName={(id) =>
+              exposureQueries.find((q) => q.id === id)?.name ?? id
+            }
+          />
         )}
         {partlyPrecomputed.length > 0 && (
           <Callout status="warning">
@@ -337,6 +324,12 @@ export default function EditPrecomputeModal({
   );
 }
 
+type SeparateQuery = {
+  row: PrecomputeRow;
+  queryIds: string[];
+  confirmOnly: boolean;
+};
+
 // On incremental refresh, a pre-computed dimension that isn't post-stratified
 // runs as its own warehouse query on every experiment update. Only what the
 // save adds is listed.
@@ -344,15 +337,19 @@ function getSeparateQueries({
   settings,
   rows,
   dimensionSettings,
+  changed,
   turnedOnSql,
   hasIncrementalRefresh,
 }: {
   settings: DataSourceSettings;
   rows: PrecomputeRow[];
   dimensionSettings: { dimension: string; precompute: boolean }[];
+  // Dimensions the user changed; any other listed one is only picked up
+  // because saving confirms the settings
+  changed: string[];
   turnedOnSql: PrecomputeRow[];
   hasIncrementalRefresh: boolean;
-}): { row: PrecomputeRow; queryIds: string[] }[] {
+}): SeparateQuery[] {
   if (!hasIncrementalRefresh) return [];
   const exposureSettings = dimensionSettings.filter((s) =>
     rows.some(
@@ -394,8 +391,55 @@ function getSeparateQueries({
           queryIds: row.exposureQueryIds.every((id) => queryIds.includes(id))
             ? []
             : queryIds,
+          confirmOnly: !changed.includes(row.dimension),
         },
       ];
     });
-  return [...exposure, ...turnedOnSql.map((row) => ({ row, queryIds: [] }))];
+  return [
+    ...exposure,
+    ...turnedOnSql.map((row) => ({ row, queryIds: [], confirmOnly: false })),
+  ];
+}
+
+function SeparateQueriesWarning({
+  items,
+  queryName,
+}: {
+  items: SeparateQuery[];
+  queryName: (id: string) => string;
+}) {
+  const list = (shown: SeparateQuery[], inQueries: boolean) =>
+    shown.map(({ row, queryIds }, i) => (
+      <Fragment key={row.dimension}>
+        {i > 0 && (i === shown.length - 1 ? " and " : ", ")}
+        <Text weight="semibold">{row.name}</Text>
+        {queryIds.length > 0 &&
+          (inQueries
+            ? ` in ${queryIds.map(queryName).join(", ")}`
+            : ` (${queryIds.map(queryName).join(", ")})`)}
+      </Fragment>
+    ));
+  const fromConfirm = items.filter((item) => item.confirmOnly);
+  const one = items.length === 1;
+  const cost = `${one ? "a separate query" : "separate queries"} on every experiment update, which may add to your warehouse costs.`;
+  return (
+    <Callout status="warning">
+      {fromConfirm.length > 0 && (
+        <>
+          Saving pre-computes {list(fromConfirm, true)}, where{" "}
+          {fromConfirm.length === 1 ? "it's" : "they're"} currently
+          skipped.{" "}
+        </>
+      )}
+      {fromConfirm.length === items.length ? (
+        <>
+          {one ? "It" : "They"} will run {cost}
+        </>
+      ) : (
+        <>
+          Pre-computing {list(items, false)} will run {cost}
+        </>
+      )}
+    </Callout>
+  );
 }
