@@ -770,6 +770,29 @@ describe("Experiment exposure Populations", () => {
       expect(await phaseCount()).toBe(3);
     });
 
+    it("allows an API update that changes a pinned phase's start date", async () => {
+      await pinPhase(1);
+      const experiment = await collection("experiments").findOne({
+        id: EXP_ID,
+      });
+      adminContext();
+      const res = await request(app)
+        .post(`/api/v1/experiments/${EXP_ID}`)
+        .set("Authorization", "Bearer foo")
+        .send({
+          phases: experiment!.phases.map(
+            (phase: { name: string; dateStarted: Date }, i: number) => ({
+              name: phase.name,
+              dateStarted: new Date(
+                phase.dateStarted.getTime() - (i === 1 ? 3600_000 : 0),
+              ).toISOString(),
+            }),
+          ),
+        });
+      expect(res.body.message).toBeUndefined();
+      expect(await phaseCount()).toBe(3);
+    });
+
     it("allows an API update that adds a phase", async () => {
       await pinPhase(1);
       const res = await apiPhases(

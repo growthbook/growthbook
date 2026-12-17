@@ -91,15 +91,30 @@ import {
 } from "./validations";
 import { requireExperiment } from "./requireExperiment";
 
-// Phases are stored by position; legacy ones can lack a start date.
-function getFirstReplacedPhaseIndex(
+// Phases are stored by position and have no ids, so a kept phase is found by
+// its start date. Changing a phase's start date moves nothing.
+function getFirstRenumberedPhaseIndex(
   previous: { dateStarted?: Date }[],
   next: { dateStarted?: Date }[],
-): number {
-  return previous.findIndex(
-    (phase, i) =>
-      next[i]?.dateStarted?.getTime() !== phase.dateStarted?.getTime(),
-  );
+): number | null {
+  const nextIndexByStart = new Map<number, number>();
+  next.forEach((phase, i) => {
+    const start = phase.dateStarted?.getTime();
+    if (start !== undefined && !nextIndexByStart.has(start)) {
+      nextIndexByStart.set(start, i);
+    }
+  });
+  const moved = previous.flatMap((phase, i) => {
+    const start = phase.dateStarted?.getTime();
+    const nextIndex =
+      start === undefined ? undefined : nextIndexByStart.get(start);
+    return nextIndex === undefined || nextIndex === i
+      ? []
+      : [Math.min(i, nextIndex)];
+  });
+  const removed = next.length < previous.length ? [next.length] : [];
+  const candidates = [...moved, ...removed];
+  return candidates.length ? Math.min(...candidates) : null;
 }
 
 export const updateExperiment = createApiRequestHandler(
@@ -567,14 +582,14 @@ export const updateExperiment = createApiRequestHandler(
     );
   }
   if (changes.phases) {
-    const firstReplaced = getFirstReplacedPhaseIndex(
+    const firstRenumbered = getFirstRenumberedPhaseIndex(
       experiment.phases,
       changes.phases,
     );
-    if (firstReplaced !== -1) {
+    if (firstRenumbered !== null) {
       await req.context.models.populations.assertNoPopulationPinsPhaseFrom(
         experiment.id,
-        firstReplaced,
+        firstRenumbered,
       );
     }
   }
