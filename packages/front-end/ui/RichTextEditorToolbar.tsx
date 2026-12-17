@@ -362,10 +362,14 @@ export default function RichTextEditorToolbar({
 
   return (
     <Flex
-      className={clsx(styles.toolbar, inset && styles.toolbarInset)}
+      className={clsx(
+        styles.toolbar,
+        inset && styles.toolbarInset,
+        simple && styles.toolbarSimple,
+      )}
       align="center"
-      gap="1"
-      wrap="wrap"
+      gap={simple ? "0" : "1"}
+      wrap={simple ? "nowrap" : "wrap"}
     >
       {TEXT_FORMATS.filter(
         ({ format }) => !simple || format !== "strikethrough",
