@@ -1,5 +1,4 @@
 import React, { FC, useCallback, useEffect, useMemo, useState } from "react";
-import { ParentSizeModern } from "@visx/responsive";
 import { Group } from "@visx/group";
 import { scaleLinear } from "@visx/scale";
 import { AxisBottom, AxisLeft } from "@visx/axis";
@@ -9,7 +8,8 @@ import {
   useTooltip,
   useTooltipInPortal,
 } from "@visx/tooltip";
-import { ScaleLinear } from "d3-scale";
+import type { ScaleLinear } from "@visx/vendor/d3-scale";
+import ChartSize from "@/components/ChartSize";
 import styles from "@/components/Metrics/DateGraph.module.scss";
 import { useCurrency } from "@/hooks/useCurrency";
 
@@ -230,9 +230,8 @@ const HistogramGraph: FC<HistogramGraphProps> = ({
   );
 
   return (
-    <ParentSizeModern style={{ position: "relative" }}>
+    <ChartSize style={{ position: "relative" }}>
       {({ width: parentWidth }) => {
-        // parentWidth is the width from ParentSizeModern
         const currentXMax = parentWidth - marginRight - marginLeft; // This is the actual drawable xMax
 
         const contentXScale = getContentXScale(currentXMax);
@@ -369,6 +368,9 @@ const HistogramGraph: FC<HistogramGraphProps> = ({
                   labelClassName="h5"
                   labelOffset={25}
                   labelProps={{
+                    fontFamily: "inherit",
+                    fontSize: "inherit",
+                    textAnchor: "start",
                     style: { fill: "var(--slate-11)" },
                   }}
                   tickFormat={(value) =>
@@ -388,6 +390,9 @@ const HistogramGraph: FC<HistogramGraphProps> = ({
                   })}
                   label="Count"
                   labelProps={{
+                    fontFamily: "inherit",
+                    fontSize: "inherit",
+                    textAnchor: "start",
                     style: { fill: "var(--slate-11)", translate: "0 15px" },
                   }}
                   labelClassName="h5"
@@ -417,7 +422,7 @@ const HistogramGraph: FC<HistogramGraphProps> = ({
           </>
         );
       }}
-    </ParentSizeModern>
+    </ChartSize>
   );
 };
 

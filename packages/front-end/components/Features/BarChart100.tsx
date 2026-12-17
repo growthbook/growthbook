@@ -1,9 +1,9 @@
 import React from "react";
 import { BarStackHorizontal } from "@visx/shape";
 import { scaleBand, scaleLinear, scaleOrdinal } from "@visx/scale";
-import { ParentSizeModern } from "@visx/responsive";
 import { Group } from "@visx/group";
 import { truncateString } from "shared/util";
+import ChartSize from "@/components/ChartSize";
 import ScrollArea from "@/ui/ScrollArea";
 
 const formatter = Intl.NumberFormat("en-US", {
@@ -44,10 +44,10 @@ export default function BarChart100({
 
   return (
     <div>
-      <ParentSizeModern style={{ position: "relative" }}>
+      <ChartSize style={{ position: "relative" }}>
         {({ width }) => {
           const yMax = height - margin[0] - margin[2];
-          const xMax = width - margin[1] - margin[3];
+          const xMax = Math.max(0, width - margin[1] - margin[3]);
           const graphHeight = yMax;
 
           const xScale = scaleLinear<number>({
@@ -93,7 +93,7 @@ export default function BarChart100({
             </svg>
           );
         }}
-      </ParentSizeModern>
+      </ChartSize>
       <ScrollArea edgeCue="fade" style={{ maxHeight: 200 }}>
         <table className="w-100 gbtable table table-sm">
           <tbody>

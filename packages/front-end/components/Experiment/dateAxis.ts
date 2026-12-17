@@ -1,5 +1,5 @@
 import { format } from "date-fns";
-import type { NumberValue, ScaleTime } from "d3-scale";
+import type { NumberValue, ScaleTime } from "@visx/vendor/d3-scale";
 
 // Room for one date label, so they never run into each other.
 const TICK_SPACING = 90;

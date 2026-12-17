@@ -2,9 +2,9 @@ import React from "react";
 import { Group } from "@visx/group";
 import { Arc, Line } from "@visx/shape";
 import { LinearGradient } from "@visx/gradient";
-import { ParentSizeModern } from "@visx/responsive";
 import { Text } from "@visx/text";
 import { Box } from "@radix-ui/themes";
+import ChartSize from "@/components/ChartSize";
 
 interface RateDialProps {
   winRate: number;
@@ -45,7 +45,7 @@ const RateDial: React.FC<RateDialProps> = ({
 
   return (
     <Box>
-      <ParentSizeModern>
+      <ChartSize>
         {({ width }) => {
           const heightRadius =
             height / (1 + Math.cos((Math.PI / 180) * (180 - dialDegrees / 2)));
@@ -195,7 +195,7 @@ const RateDial: React.FC<RateDialProps> = ({
             </svg>
           );
         }}
-      </ParentSizeModern>
+      </ChartSize>
     </Box>
   );
 };

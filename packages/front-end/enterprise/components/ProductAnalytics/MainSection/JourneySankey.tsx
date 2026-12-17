@@ -1,11 +1,11 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PiArrowRight } from "react-icons/pi";
 import { Box } from "@radix-ui/themes";
-import { ParentSizeModern } from "@visx/responsive";
 import { Group } from "@visx/group";
 import { useTooltip, TooltipWithBounds, defaultStyles } from "@visx/tooltip";
 import { JOURNEY_OTHER, JOURNEY_TERMINALS } from "shared/journeys";
 import type { JourneyHeightScale } from "shared/validators";
+import ChartSize from "@/components/ChartSize";
 import { formatNumber, formatPercent } from "@/services/metrics";
 import { CHART_COLORS } from "@/components/DataViz/chart-theme";
 import {
@@ -940,7 +940,7 @@ export default function JourneySankey({
   disabled: boolean;
 }) {
   return (
-    <ParentSizeModern>
+    <ChartSize>
       {({ width, height }) => {
         if (width < 10 || height < 10) return null;
         return (
@@ -959,6 +959,6 @@ export default function JourneySankey({
           />
         );
       }}
-    </ParentSizeModern>
+    </ChartSize>
   );
 }

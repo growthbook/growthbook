@@ -1,7 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { FC, Fragment, useMemo, useState } from "react";
-import { ParentSizeModern } from "@visx/responsive";
 import { Group } from "@visx/group";
 import { GridColumns, GridRows } from "@visx/grid";
 import { scaleLinear, scaleTime } from "@visx/scale";
@@ -20,6 +19,7 @@ import {
 } from "shared/types/experiment";
 import { getLatestPhaseVariations } from "shared/experiments";
 import { BiRadioCircle, BiRadioCircleMarked } from "react-icons/bi";
+import ChartSize from "@/components/ChartSize";
 import { formatNumber } from "@/services/metrics";
 import { getVariationColor } from "@/services/features";
 import styles from "@/components/Experiment/ExperimentDateGraph.module.scss";
@@ -288,7 +288,7 @@ const BanditSRMGraph: FC<BanditSRMGraphProps> = ({
     data.length > 0 ? Math.max(...data.map((d) => d.date.getTime())) : 0;
 
   return (
-    <ParentSizeModern>
+    <ChartSize>
       {({ width }) => {
         const xMax = width - margin[1] - margin[3];
 
@@ -585,6 +585,7 @@ const BanditSRMGraph: FC<BanditSRMGraphProps> = ({
                     dy: 3,
                   })}
                   label={mode === "users" ? "Users" : "Traffic Split"}
+                  labelProps={{ fill: "var(--text-color-table)" }}
                   labelClassName="h5"
                 />
               </Group>
@@ -592,7 +593,7 @@ const BanditSRMGraph: FC<BanditSRMGraphProps> = ({
           </div>
         );
       }}
-    </ParentSizeModern>
+    </ChartSize>
   );
 };
 export default BanditSRMGraph;

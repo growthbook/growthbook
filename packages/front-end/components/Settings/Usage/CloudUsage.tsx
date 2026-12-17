@@ -6,7 +6,6 @@ import {
   UsageLimits,
 } from "shared/types/organization";
 import { SDKConnectionInterface } from "shared/types/sdk-connection";
-import { ParentSizeModern } from "@visx/responsive";
 import { Group } from "@visx/group";
 import { AreaStack } from "@visx/shape";
 import { scaleLinear, scaleTime } from "@visx/scale";
@@ -22,6 +21,7 @@ import {
   PiCaretRight,
   PiDownloadSimple,
 } from "react-icons/pi";
+import ChartSize from "@/components/ChartSize";
 import useApi from "@/hooks/useApi";
 import useSDKConnections from "@/hooks/useSDKConnections";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -707,7 +707,7 @@ function DailyGraph({
   return (
     <div>
       <div style={{ width: width }}>
-        <ParentSizeModern style={{ position: "relative" }}>
+        <ChartSize style={{ position: "relative" }}>
           {({ width }) => {
             const yMax = height - margin[0] - margin[2];
             const xMax = width - margin[1] - margin[3];
@@ -908,7 +908,7 @@ function DailyGraph({
               </div>
             );
           }}
-        </ParentSizeModern>
+        </ChartSize>
       </div>
     </div>
   );

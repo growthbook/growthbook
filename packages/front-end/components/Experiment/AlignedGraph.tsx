@@ -2,12 +2,12 @@ import React, { DetailedHTMLProps, FC, HTMLAttributes } from "react";
 import { GridColumns } from "@visx/grid";
 import { Axis, Orientation, AxisLeft } from "@visx/axis";
 import { scaleLinear } from "@visx/scale";
-import ParentSize from "@visx/responsive/lib/components/ParentSize";
 import { Line } from "@visx/shape";
 import { ViolinPlot } from "@visx/stats";
 import normal from "@stdlib/stats/base/dists/normal";
 import clsx from "clsx";
 import { ExperimentMetricDefinition } from "shared/experiments";
+import ChartSize from "@/components/ChartSize";
 import { getExperimentMetricFormatter } from "@/services/metrics";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useCurrency } from "@/hooks/useCurrency";
@@ -118,14 +118,9 @@ const AlignedGraph: FC<Props> = ({
     [sigBarColorNeg, sigBarColorPos] = [sigBarColorPos, sigBarColorNeg];
   }
 
-  if (barType == "violin" && !uplift) {
-    barType = "pill";
-  }
-
-  // One-sided intervals have a fake (±Infinity) bound, so the symmetric violin
-  // drawn from the uplift distribution would misrepresent them. Force a pill,
-  // which renders from the finite bound out to the open plot edge.
-  if (oneSided) {
+  // A violin needs a two-sided interval and a finite, positive standard deviation.
+  const stddev = uplift?.stddev ?? 0;
+  if (oneSided || !Number.isFinite(stddev) || stddev <= 0) {
     barType = "pill";
   }
 
@@ -224,7 +219,7 @@ const AlignedGraph: FC<Props> = ({
         className,
       )}
     >
-      <ParentSize className="graph-container" debounceTime={1000}>
+      <ChartSize className="graph-container" debounceTime={1000}>
         {({ height: visHeight }) => {
           const graphHeight = fillRowHeight
             ? Math.max(height, visHeight)
@@ -359,16 +354,8 @@ const AlignedGraph: FC<Props> = ({
                         0.025, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8,
                         0.9, 0.95, 0.975,
                       ].map((n) => {
-                        let x = normal.quantile(
-                          n,
-                          uplift?.mean || 0,
-                          uplift?.stddev || 0,
-                        );
-                        const y = normal.pdf(
-                          x,
-                          uplift?.mean || 0,
-                          uplift?.stddev || 0,
-                        );
+                        let x = normal.quantile(n, uplift?.mean || 0, stddev);
+                        const y = normal.pdf(x, uplift?.mean || 0, stddev);
 
                         if (uplift?.dist === "lognormal") {
                           x = Math.exp(x) - 1;
@@ -446,7 +433,7 @@ const AlignedGraph: FC<Props> = ({
             </svg>
           );
         }}
-      </ParentSize>
+      </ChartSize>
     </div>
   );
 };
