@@ -14,6 +14,6 @@ export async function postDismiss(
   res: Response,
 ) {
   const context = getContextFromReq(req);
-  await dismissWork(context, [req.body]);
+  await dismissWork(context, req.body);
   res.status(200).json({ status: 200 });
 }

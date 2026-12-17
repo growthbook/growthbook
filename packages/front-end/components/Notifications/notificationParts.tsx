@@ -50,8 +50,8 @@ export function Sentence({
   );
 }
 
-// By the icon name the server gives a notification or to-do. Phosphor's bold still reads
-// thin at 9px, so the line icons are thickened.
+// By the icon name the server gives. Phosphor's bold still reads thin at 9px,
+// so the line icons are thickened.
 const EVENT_BADGES: Record<
   string,
   // ownShape: the icon is the badge, rather than sitting on a disc.

@@ -1,6 +1,6 @@
 import type { NotificationPriority, NotificationType } from "shared/validators";
 
-export type NotificationGroup = {
+type NotificationGroup = {
   id: string;
   name: string;
   types: NotificationType[];

@@ -69,6 +69,7 @@ import {
 import Badge from "@/ui/Badge";
 import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
 import useMediaQuery from "@/hooks/useMediaQuery";
+import useMyTeams from "@/hooks/useMyTeams";
 import { PHONE_QUERY } from "@/components/Layout/constants";
 import { revealWhenDrawn } from "./highlight";
 import ReviewChanges, {
@@ -393,7 +394,8 @@ function ReviewContent({
 } & HostProps) {
   const router = useRouter();
   const { apiCall } = useAuth();
-  const { userId, teams, organization, hasCommercialFeature } = useUser();
+  const { userId, organization, hasCommercialFeature } = useUser();
+  const myTeams = useMyTeams();
   const history = useReviewHistory(view);
 
   const [editingTitle, setEditingTitle] = useState<string | null>(null);
@@ -436,15 +438,12 @@ function ReviewContent({
   const canReopen = p.canReopen && view.status === "discarded";
   // Review leads for whoever it's asked of, by name or through a team; for
   // everyone else it's secondary.
-  const myTeams = new Set(
-    (teams ?? [])
-      .filter((t) => !!t.members?.some((m) => m.id === userId))
-      .map((t) => t.id),
-  );
   const myAsk = view.reviewers.find(
     (r) =>
       r.state === "awaiting" &&
-      (r.type === "user" ? r.userId === userId : myTeams.has(r.teamId)),
+      (r.type === "user"
+        ? r.userId === userId
+        : myTeams.some((t) => t.id === r.teamId)),
   );
   const reviewAskedOfMe = !!myAsk;
   const lastActivity = [

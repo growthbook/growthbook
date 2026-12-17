@@ -61,9 +61,9 @@ export function reviewApiPath(engine: ReviewEngine, ref: string): string {
   return `/reviews/${engine}/${encodeURIComponent(ref)}`;
 }
 
+type EntityInfo = { noun: string; route: string; Icon: IconType };
 // Every type a review can be about, so a new revision target type fails the
 // type-check here instead of leaving its notifications without a link.
-type EntityInfo = { noun: string; route: string; Icon: IconType };
 const ENTITY: Record<RevisionTargetType | "feature", EntityInfo> = {
   feature: { noun: "Feature Flag", route: "/features/", Icon: PiFlag },
   "saved-group": {

@@ -1,6 +1,9 @@
-import type { NotificationEntity } from "shared/validators";
 import { getReviewedFeatureDraftsOf } from "back-end/src/models/FeatureRevisionModel";
-import { refKey } from "back-end/src/notifications/entities";
+import {
+  featureDraftEntity,
+  refKey,
+  revisionEntity,
+} from "back-end/src/notifications/entities";
 import { hydrateRefs, rowContext } from "back-end/src/notifications/hydrate";
 import { getFactory } from "back-end/src/notifications/registry";
 import { workKey, type WorkSource } from "back-end/src/work/types";
@@ -23,19 +26,9 @@ export const reviewedDraftsSource: WorkSource = {
       getReviewedFeatureDraftsOf(ctx.org.id, userId, most),
       ctx.models.revisions.dangerousGetReviewedDraftsOf(userId, most),
     ]);
-    const drafts: { subject: NotificationEntity; dateUpdated: Date }[] = [
-      ...features.map((r) => ({
-        subject: {
-          type: "feature" as const,
-          id: r.featureId,
-          version: r.version,
-        },
-        dateUpdated: r.dateUpdated,
-      })),
-      ...generic.map((r) => ({
-        subject: { type: r.target.type, id: r.target.id, revisionId: r.id },
-        dateUpdated: r.dateUpdated,
-      })),
+    const drafts = [
+      ...features.map((r) => ({ ...r, subject: featureDraftEntity(r) })),
+      ...generic.map((r) => ({ ...r, subject: revisionEntity(r) })),
     ];
     const live = await hydrateRefs(
       ctx,

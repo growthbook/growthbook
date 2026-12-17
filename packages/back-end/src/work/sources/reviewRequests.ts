@@ -3,13 +3,18 @@ import {
   askFulfilled,
   isInReviewCycle,
   liveReviewers,
+  reviewerKey,
   reviewerRef,
   teamMembersLookup,
   type ReviewerVerdict,
 } from "shared/enterprise";
 import type { NotificationEntity, RequestedReviewer } from "shared/validators";
 import { getFeatureRevisionsAskingReviewers } from "back-end/src/models/FeatureRevisionModel";
-import { refKey } from "back-end/src/notifications/entities";
+import {
+  featureDraftEntity,
+  refKey,
+  revisionEntity,
+} from "back-end/src/notifications/entities";
 import { hydrateRefs, rowContext } from "back-end/src/notifications/hydrate";
 import { getFactory } from "back-end/src/notifications/registry";
 import { recipientsOf } from "back-end/src/notifications/rowQueries";
@@ -57,29 +62,15 @@ export const reviewRequestsSource: WorkSource = {
     const userId = ctx.userId;
     if (!userId) return [];
     const mine = recipientsOf(userId, ctx.org, ctx.teams ?? []);
-    const keys = mine.map((r) =>
-      r.type === "user" ? `user:${r.userId}` : `team:${r.teamId}`,
-    );
+    const keys = mine.map(reviewerKey);
     const teamIds = mine.flatMap((r) => (r.type === "team" ? [r.teamId] : []));
     const [features, generic] = await Promise.all([
       getFeatureRevisionsAskingReviewers(ctx.org.id, keys, limit),
       ctx.models.revisions.dangerousGetAskingReviewers(keys, limit),
     ]);
-    const subjects: NotificationEntity[] = [
-      ...features.map(
-        (r): NotificationEntity => ({
-          type: "feature",
-          id: r.featureId,
-          version: r.version,
-        }),
-      ),
-      ...generic.map(
-        (r): NotificationEntity => ({
-          type: r.target.type,
-          id: r.target.id,
-          revisionId: r.id,
-        }),
-      ),
+    const subjects = [
+      ...features.map(featureDraftEntity),
+      ...generic.map(revisionEntity),
     ];
     const live = await hydrateRefs(ctx, subjects);
     const membersOf = teamMembersLookup(ctx.org);
@@ -128,7 +119,6 @@ export const reviewRequestsSource: WorkSource = {
             v.userId === userId &&
             time(v.dateCreated) <= time(ask.dateRequested),
         );
-      const factory = getFactory(subject.type);
       return {
         subject,
         recipient: reviewerRef(ask),
@@ -145,7 +135,7 @@ export const reviewRequestsSource: WorkSource = {
           ...(again ? { suffix: "again" } : {}),
         },
         context: rowContext(subject, entity),
-        path: factory ? factory.route(subject, null, entity) : null,
+        path: getFactory(subject.type)?.route(subject, null, entity) ?? null,
       };
     });
   },

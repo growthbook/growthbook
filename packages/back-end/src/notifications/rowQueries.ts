@@ -418,16 +418,13 @@ export function relevantRowsQuery(
   inbox: Filter<Document>,
   exceptTypes: string[] = [],
 ) {
-  return {
-    filter: {
-      organization,
-      recipient: { $in: mine },
-      ...unresolvedBy(userId),
-      $and: [inbox],
-      ...(exceptTypes.length ? { type: { $nin: exceptTypes } } : {}),
-    },
-    sort: { dateCreated: -1 } as const,
-  };
+  const { filter } = pageQuery(organization, mine, null, {
+    inbox,
+    state: { is: "unresolved", userId },
+    exceptTypes,
+  });
+  // As the badge's index is ordered, which has no id.
+  return { filter, sort: { dateCreated: -1 } as const };
 }
 
 export function myRowsLikeFilter(

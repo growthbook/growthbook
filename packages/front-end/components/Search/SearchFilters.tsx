@@ -286,7 +286,7 @@ export const FilterDropdown: FC<{
               <FilterSection label={i.section ?? ""} />
             )}
             <Checkbox
-              label={typeof i.name === "string" ? i.name : <>{i.name}</>}
+              label={i.name}
               weight="regular"
               disabled={i.disabled}
               value={isChosen(i)}

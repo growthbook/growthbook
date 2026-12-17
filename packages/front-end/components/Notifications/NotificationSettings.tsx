@@ -13,6 +13,7 @@ import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import useApi from "@/hooks/useApi";
 import { useFeatureMetaInfo } from "@/hooks/useFeatureMetaInfo";
+import useMyTeams from "@/hooks/useMyTeams";
 import { docUrl } from "@/components/DocLink";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import SavedToast from "@/components/StagedEdits/SavedToast";
@@ -158,7 +159,7 @@ function Cell({
 }: {
   value: boolean | "indeterminate";
   disabled?: boolean;
-  setValue?: (v: boolean) => void;
+  setValue: (v: boolean) => void;
   label: string;
 }) {
   return (
@@ -168,7 +169,7 @@ function Cell({
           label={<VisuallyHidden>{label}</VisuallyHidden>}
           value={value}
           disabled={disabled}
-          setValue={setValue ?? (() => undefined)}
+          setValue={setValue}
         />
       </Flex>
     </TableCell>
@@ -206,25 +207,25 @@ function ChannelCells({
   prefs: Prefs;
   emailOff: boolean;
   slackOff: boolean;
-  set: (key: keyof Prefs) => (value: boolean) => void;
+  set: (key: keyof Prefs, value: boolean) => void;
 }) {
   return (
     <>
       <Cell
         value={prefs.inbox}
-        setValue={set("inbox")}
+        setValue={(v) => set("inbox", v)}
         label={`${name} in your inbox`}
       />
       <Cell
         value={!emailOff && prefs.email}
         disabled={emailOff}
-        setValue={set("email")}
+        setValue={(v) => set("email", v)}
         label={`${name} by email`}
       />
       <Cell
         value={!slackOff && prefs.slack}
         disabled={slackOff}
-        setValue={set("slack")}
+        setValue={(v) => set("slack", v)}
         label={`${name} in Slack`}
       />
     </>
@@ -232,7 +233,7 @@ function ChannelCells({
 }
 
 export default function NotificationSettings() {
-  const { email, userId, teams } = useUser();
+  const { email } = useUser();
   const permissionsUtil = usePermissionsUtil();
   const canManageIntegrations = permissionsUtil.canManageIntegrations();
   const canManageOrgSettings = permissionsUtil.canManageOrgSettings();
@@ -245,10 +246,7 @@ export default function NotificationSettings() {
   const { features } = useFeatureMetaInfo();
   const refreshNotifications = useRefreshNotifications();
 
-  const myTeams = useMemo(
-    () => (teams ?? []).filter((t) => t.members?.some((m) => m.id === userId)),
-    [teams, userId],
-  );
+  const myTeams = useMyTeams();
   const teamIds = myTeams.map((t) => t.id);
 
   const otherMuted = useMemo(
@@ -331,6 +329,17 @@ export default function NotificationSettings() {
 
   const update = (fn: (s: FormState) => FormState) =>
     setState((s) => (s ? fn(s) : s));
+
+  const setPref =
+    (group: "rows" | "teams", id: string) =>
+    (key: keyof Prefs, value: boolean) =>
+      update((s) => ({
+        ...s,
+        [group]: {
+          ...s[group],
+          [id]: { ...(s[group][id] ?? NO_TEAM_CHOICE), [key]: value },
+        },
+      }));
 
   const emailOff = !state?.email || !emailAvailable;
   const slackOff = !state?.slack || !slackLinked;
@@ -507,34 +516,23 @@ export default function NotificationSettings() {
                           label="All Slack"
                         />
                       </TableRow>
-                      {NOTIFICATION_CHOICES.map((row) => {
-                        const p = state.rows[row.id];
-                        const set = (key: keyof Prefs) => (v: boolean) =>
-                          update((s) => ({
-                            ...s,
-                            rows: {
-                              ...s.rows,
-                              [row.id]: { ...s.rows[row.id], [key]: v },
-                            },
-                          }));
-                        return (
-                          <TableRow key={row.id}>
-                            <TableCell py="2">
-                              <Text as="div">{row.name}</Text>
-                              <Text as="div" size="sm" color="text-mid">
-                                {row.when}
-                              </Text>
-                            </TableCell>
-                            <ChannelCells
-                              name={row.name}
-                              prefs={p}
-                              emailOff={emailOff}
-                              slackOff={slackOff}
-                              set={set}
-                            />
-                          </TableRow>
-                        );
-                      })}
+                      {NOTIFICATION_CHOICES.map((row) => (
+                        <TableRow key={row.id}>
+                          <TableCell py="2">
+                            <Text as="div">{row.name}</Text>
+                            <Text as="div" size="sm" color="text-mid">
+                              {row.when}
+                            </Text>
+                          </TableCell>
+                          <ChannelCells
+                            name={row.name}
+                            prefs={state.rows[row.id]}
+                            emailOff={emailOff}
+                            slackOff={slackOff}
+                            set={setPref("rows", row.id)}
+                          />
+                        </TableRow>
+                      ))}
                     </TableBody>
                   </Table>
                 </Box>
@@ -552,53 +550,42 @@ export default function NotificationSettings() {
                     <Table>
                       <ChannelHeader title="Requests sent to a team you are on" />
                       <TableBody>
-                        {myTeams.map((team) => {
-                          const p = state.teams[team.id] ?? NO_TEAM_CHOICE;
-                          const set = (key: keyof Prefs) => (v: boolean) =>
-                            update((s) => ({
-                              ...s,
-                              teams: {
-                                ...s.teams,
-                                [team.id]: { ...p, [key]: v },
-                              },
-                            }));
-                          return (
-                            <TableRow key={team.id}>
-                              <TableCell py="2">
-                                <Flex align="center" gap="2">
-                                  <Flex
-                                    align="center"
-                                    justify="center"
-                                    style={{
-                                      width: 20,
-                                      height: 20,
-                                      borderRadius: 4,
-                                      background: "var(--violet-3)",
-                                      color: "var(--violet-11)",
-                                      fontSize: 11,
-                                      fontWeight: 600,
-                                    }}
-                                  >
-                                    {team.name.charAt(0)}
-                                  </Flex>
-                                  <Text>
-                                    {team.name}{" "}
-                                    <Text size="sm" color="text-mid">
-                                      · {team.members?.length ?? 0} members
-                                    </Text>
-                                  </Text>
+                        {myTeams.map((team) => (
+                          <TableRow key={team.id}>
+                            <TableCell py="2">
+                              <Flex align="center" gap="2">
+                                <Flex
+                                  align="center"
+                                  justify="center"
+                                  style={{
+                                    width: 20,
+                                    height: 20,
+                                    borderRadius: 4,
+                                    background: "var(--violet-3)",
+                                    color: "var(--violet-11)",
+                                    fontSize: 11,
+                                    fontWeight: 600,
+                                  }}
+                                >
+                                  {team.name.charAt(0)}
                                 </Flex>
-                              </TableCell>
-                              <ChannelCells
-                                name={team.name}
-                                prefs={p}
-                                emailOff={emailOff}
-                                slackOff={slackOff}
-                                set={set}
-                              />
-                            </TableRow>
-                          );
-                        })}
+                                <Text>
+                                  {team.name}{" "}
+                                  <Text size="sm" color="text-mid">
+                                    · {team.members?.length ?? 0} members
+                                  </Text>
+                                </Text>
+                              </Flex>
+                            </TableCell>
+                            <ChannelCells
+                              name={team.name}
+                              prefs={state.teams[team.id] ?? NO_TEAM_CHOICE}
+                              emailOff={emailOff}
+                              slackOff={slackOff}
+                              set={setPref("teams", team.id)}
+                            />
+                          </TableRow>
+                        ))}
                       </TableBody>
                     </Table>
                   )}

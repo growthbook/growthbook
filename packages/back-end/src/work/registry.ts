@@ -37,12 +37,7 @@ export async function listWork(ctx: Context): Promise<WorkItem[]> {
 
 export async function dismissWork(
   ctx: Context,
-  items: Pick<WorkItem, "source" | "subject">[],
+  { source, subject }: Pick<WorkItem, "source" | "subject">,
 ): Promise<void> {
-  for (const item of items) {
-    await SOURCES.find((s) => s.type === item.source)?.dismiss(
-      ctx,
-      item.subject,
-    );
-  }
+  await SOURCES.find((s) => s.type === source)?.dismiss(ctx, subject);
 }

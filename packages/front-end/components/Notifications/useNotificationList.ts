@@ -15,9 +15,8 @@ import { useRefreshNotifications } from "./useRefreshNotifications";
 
 const NO_PAGES: BellPages = { first: null, older: null };
 
-// My notifications for one query, page by page. `query` is the
-// list's query string, or null when nothing can match it. `repeats` as the
-// query asks the server for them.
+// `query` is the list's query string, or null when nothing can match it.
+// `repeats` is as the query asks the server for them.
 export function useNotificationList({
   query,
   repeats = false,

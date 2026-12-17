@@ -1970,12 +1970,10 @@ test("a review asked of me or my team is a to-do until I dismiss it", async () =
   );
   expect(await work()).toHaveLength(2);
 
-  await dismissWork(asUser("u_guy"), [
-    {
-      source: "reviews.requested",
-      subject: { type: "feature", id: "feat_work", version: 2 },
-    },
-  ]);
+  await dismissWork(asUser("u_guy"), {
+    source: "reviews.requested",
+    subject: { type: "feature", id: "feat_work", version: 2 },
+  });
   expect((await work()).map(([subject]) => subject)).toEqual([
     { type: "feature", id: "feat_work", version: 3 },
   ]);
@@ -2108,12 +2106,10 @@ test("a draft of mine back from review is a to-do, until it changes or I dismiss
   expect(await badgeOf("u_priya")).toBe(2);
 
   const before = await badgeVersion();
-  await dismissWork(asUser("u_priya"), [
-    {
-      source: "drafts.reviewed",
-      subject: { type: "feature", id: "feat_back", version: 2 },
-    },
-  ]);
+  await dismissWork(asUser("u_priya"), {
+    source: "drafts.reviewed",
+    subject: { type: "feature", id: "feat_back", version: 2 },
+  });
   expect(await badgeVersion()).toBeGreaterThan(before);
   expect(await resolved()).toBe(1);
   expect(await work("u_priya")).toEqual(["v3 is ready to publish (rocket)"]);

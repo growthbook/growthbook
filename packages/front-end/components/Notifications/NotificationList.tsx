@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import clsx from "clsx";
 import { useRouter } from "next/router";
 import { Box, Flex, VisuallyHidden } from "@radix-ui/themes";
@@ -7,6 +7,7 @@ import { notificationEntityTypes } from "shared/validators";
 import { PHONE_QUERY } from "@/components/Layout/constants";
 import ListPageTitle from "@/components/Layout/ListPageTitle";
 import useMediaQuery from "@/hooks/useMediaQuery";
+import useMyTeams from "@/hooks/useMyTeams";
 import { SortButton } from "@/services/search";
 import { useUser } from "@/services/UserContext";
 import useDebouncedValue from "@/hooks/useDebouncedValue";
@@ -45,12 +46,10 @@ import { useNotificationList } from "./useNotificationList";
 import { saysTheSame, useTodos } from "./useTodos";
 import styles from "./NotificationInbox.module.scss";
 
-const INBOX_VIEWS: { value: NotificationView; label: string }[] = [
+const VIEWS: { value: NotificationView; label: string }[] = [
   { value: "inbox", label: "Inbox" },
   { value: "todo", label: "To Do" },
   { value: "updates", label: "Updates" },
-];
-const PAST_VIEWS: { value: NotificationView; label: string }[] = [
   { value: "resolved", label: "Resolved" },
   { value: "all", label: "All" },
 ];
@@ -63,10 +62,7 @@ function readState(url: string): ListState {
   const params = new URLSearchParams(url.split("#")[0].split("?")[1]);
   return {
     search: params.get("q") ?? "",
-    view:
-      [...INBOX_VIEWS, ...PAST_VIEWS].find(
-        (v) => v.value === params.get("view"),
-      )?.value ?? "inbox",
+    view: VIEWS.find((v) => v.value === params.get("view"))?.value ?? "inbox",
     sort: params.get("sort") === "oldest" ? "oldest" : "newest",
   };
 }
@@ -201,13 +197,10 @@ function ByDate({
 
 export default function NotificationList() {
   const phone = useMediaQuery(PHONE_QUERY);
-  const { userId, teams } = useUser();
+  const { userId } = useUser();
   const { state, applied, update } = useListState();
 
-  const myTeams = useMemo(
-    () => (teams ?? []).filter((t) => t.members?.some((m) => m.id === userId)),
-    [teams, userId],
-  );
+  const myTeams = useMyTeams();
   const filters = listQuery(applied, userId ?? "", myTeams);
   const view = shownView(applied.view, filters.filtered);
 
@@ -248,16 +241,11 @@ export default function NotificationList() {
       }}
       style={{ width: 120, flexShrink: 0 }}
     >
-      {INBOX_VIEWS.map(({ value, label }) => (
-        <SelectItem key={value} value={value}>
-          {label}
-        </SelectItem>
-      ))}
-      <SelectSeparator />
-      {PAST_VIEWS.map(({ value, label }) => (
-        <SelectItem key={value} value={value}>
-          {label}
-        </SelectItem>
+      {VIEWS.map(({ value, label }) => (
+        <Fragment key={value}>
+          {value === "resolved" && <SelectSeparator />}
+          <SelectItem value={value}>{label}</SelectItem>
+        </Fragment>
       ))}
     </Select>
   );
