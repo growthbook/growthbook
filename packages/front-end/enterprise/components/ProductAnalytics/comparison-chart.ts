@@ -1243,11 +1243,7 @@ export function buildExplorerChartComparisonSeriesList(params: {
     .filter((series) => series !== undefined);
 }
 
-/**
- * A value's aggregate (first-row) value in the comparison period, or null when
- * it has none. A previous value of 0 comes through, since a change in
- * percentage points is defined from 0.
- */
+// Keeps a previous value of 0: a change in percentage points is defined from 0.
 export function getComparisonPeriodValue(
   comparisonExploration: ProductAnalyticsExploration | null,
   renderOpts: RenderOpts,
@@ -1802,10 +1798,6 @@ export function getBigNumberDelta({
   };
 }
 
-/**
- * The Big Numbers tiles for a result, or null when the chart isn't Big Numbers:
- * each value's label, formatted value and change from the previous period.
- */
 export function buildBigNumberTiles({
   config,
   bigNumberValues,

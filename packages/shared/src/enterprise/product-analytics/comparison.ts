@@ -1136,8 +1136,7 @@ export function computeExplorationComparisonPayload(
         typeof rawCurr === "number" &&
         rawPrev !== 0
       ) {
-        // Magnitude: a signed denominator flips the sign for negative metrics
-        // (net margin, revenue after refunds).
+        // A signed denominator flips the sign for negative metrics.
         trend = round2(((rawCurr - rawPrev) / Math.abs(rawPrev)) * 100);
       }
       trendRecord[trendKey] = trend;

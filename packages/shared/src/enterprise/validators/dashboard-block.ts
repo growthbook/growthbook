@@ -127,7 +127,6 @@ export function getBigNumberTileCount(config?: BlockSizeConfig): number {
   return datasetHasValues(config?.dataset) ? config.dataset.values.length : 0;
 }
 
-/** The size bounds for a block, including its chart type's. */
 export function getBlockSizeBoundsForBlock(block: {
   type: DashboardBlockType | string;
   config?: BlockSizeConfig;
