@@ -220,13 +220,13 @@ export default function PopulationPicker({
     !populationsLoading && (!populationsError || populations.length > 0);
 
   const getPopulationViolations = (): string[] => {
-    if (!population) return [];
+    if (!population || !datasource) return [];
     if (!isSavedExplorationPopulation(population)) {
       return getMetricChartExperimentPopulationViolations({
         unit: population.unit,
         values,
         dimensions: draftExploreState.dimensions,
-        datasource: draftExploreState.datasource,
+        datasource,
         getFactMetricById,
         factTables,
       });
@@ -238,7 +238,7 @@ export default function PopulationPicker({
       savedPopulation,
       values,
       dimensions: draftExploreState.dimensions,
-      datasource: draftExploreState.datasource,
+      datasource,
       getFactMetricById,
       factTables,
     });

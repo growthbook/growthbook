@@ -14,6 +14,7 @@ import {
   getPopulationRuleViolations,
   getSinglePopulationStep,
   isPopulationStepOfType,
+  type PopulationRuleDatasource,
   type PopulationRuleFactTable,
 } from "shared/populations";
 import type {
@@ -224,14 +225,14 @@ export function parseMetricExplorationPopulation({
   savedPopulation: SavedPopulationForExploration;
   values: MetricDataset["values"];
   dimensions: ProductAnalyticsDimension[];
-  datasource: string;
+  datasource: PopulationRuleDatasource;
   metricMap: Map<string, FactMetricInterface>;
   factTableMap: Map<string, PopulationRuleFactTable>;
 }): ParsedMetricExplorationPopulation {
   const checked = checkSavedPopulation({
     savedPopulation,
     unit: population.unit,
-    datasource,
+    datasource: datasource.id,
   });
   if (!checked.ok) return checked;
 
@@ -276,7 +277,7 @@ export function getExplorationPopulationViolations({
   isSaved: boolean;
   values: MetricDataset["values"];
   dimensions: ProductAnalyticsDimension[];
-  datasource: string;
+  datasource: PopulationRuleDatasource;
   metricMap: Map<string, FactMetricInterface>;
   factTableMap: Map<string, PopulationRuleFactTable>;
 }): string[] {
@@ -356,5 +357,6 @@ export function getExplorationPopulationViolations({
     userIdTypes: [unit],
     steps: [perBucketPopulation],
     factTables: [...factTableMap.values()],
+    experiments: [],
   });
 }

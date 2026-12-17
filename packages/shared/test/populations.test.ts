@@ -16,6 +16,8 @@ import {
   wouldPopulationLoseDependency,
   MAX_POPULATION_FACT_TABLES,
   MAX_POPULATION_STEPS,
+  type PopulationRuleDatasource,
+  type PopulationRuleExperiment,
   type PopulationRuleFactTable,
 } from "shared/populations";
 import type { ColumnInterface } from "shared/types/fact-table";
@@ -74,6 +76,10 @@ const orders: PopulationRuleFactTable = {
   columns: [],
   filters: [],
 };
+const mainDatasource: PopulationRuleDatasource = {
+  id: "ds_main",
+  settings: {},
+};
 const otherWarehouse: PopulationRuleFactTable = {
   id: "ftb_other",
   datasource: "ds_other",
@@ -114,7 +120,8 @@ describe("getPopulationRuleViolations", () => {
   it("accepts a valid multi-step population", () => {
     expect(
       getPopulationRuleViolations({
-        datasource: "ds_main",
+        datasource: mainDatasource,
+        experiments: [],
         userIdTypes: ["user_id"],
         steps: [step("ftb_events"), step("ftb_orders")],
         factTables: [events, orders],
@@ -125,7 +132,8 @@ describe("getPopulationRuleViolations", () => {
   it("reports a fact table that was not found", () => {
     expect(
       getPopulationRuleViolations({
-        datasource: "ds_main",
+        datasource: mainDatasource,
+        experiments: [],
         userIdTypes: ["user_id"],
         steps: [step("ftb_missing")],
         factTables: [],
@@ -140,7 +148,8 @@ describe("getPopulationRuleViolations", () => {
     });
     const check = (id: string) =>
       getPopulationRuleViolations({
-        datasource: "ds_main",
+        datasource: mainDatasource,
+        experiments: [],
         userIdTypes: ["user_id"],
         steps: [savedFilter(id)],
         factTables: [events],
@@ -154,7 +163,8 @@ describe("getPopulationRuleViolations", () => {
   it("reports row filters that would add no SQL", () => {
     const check = (rowFilters: FactTablePopulationStep["rowFilters"]) =>
       getPopulationRuleViolations({
-        datasource: "ds_main",
+        datasource: mainDatasource,
+        experiments: [],
         userIdTypes: ["user_id"],
         steps: [{ ...step("ftb_events"), rowFilters }],
         factTables: [events],
@@ -177,7 +187,8 @@ describe("getPopulationRuleViolations", () => {
   it("reports a date filter whose values are all blank", () => {
     expect(
       getPopulationRuleViolations({
-        datasource: "ds_main",
+        datasource: mainDatasource,
+        experiments: [],
         userIdTypes: ["user_id"],
         steps: [
           {
@@ -196,7 +207,8 @@ describe("getPopulationRuleViolations", () => {
   it("reports a range whose two bounds are blank on any column", () => {
     expect(
       getPopulationRuleViolations({
-        datasource: "ds_main",
+        datasource: mainDatasource,
+        experiments: [],
         userIdTypes: ["user_id"],
         steps: [
           {
@@ -221,7 +233,8 @@ describe("getPopulationRuleViolations", () => {
   it("reports the filters the editor leaves untouched", () => {
     expect(
       getPopulationRuleViolations({
-        datasource: "ds_main",
+        datasource: mainDatasource,
+        experiments: [],
         userIdTypes: ["user_id"],
         steps: [
           {
@@ -244,7 +257,8 @@ describe("getPopulationRuleViolations", () => {
   it("reports filters missing the parts getRowFilterSQL reads", () => {
     expect(
       getPopulationRuleViolations({
-        datasource: "ds_main",
+        datasource: mainDatasource,
+        experiments: [],
         userIdTypes: ["user_id"],
         steps: [
           {
@@ -272,7 +286,8 @@ describe("getPopulationRuleViolations", () => {
   it("reports a fact table from a different Data Source", () => {
     expect(
       getPopulationRuleViolations({
-        datasource: "ds_main",
+        datasource: mainDatasource,
+        experiments: [],
         userIdTypes: ["user_id"],
         steps: [step("ftb_other")],
         factTables: [otherWarehouse],
@@ -283,7 +298,8 @@ describe("getPopulationRuleViolations", () => {
   it("lists every identifier type a fact table is missing", () => {
     expect(
       getPopulationRuleViolations({
-        datasource: "ds_main",
+        datasource: mainDatasource,
+        experiments: [],
         userIdTypes: ["user_id", "anonymous_id", "device_id"],
         steps: [step("ftb_orders")],
         factTables: [orders],
@@ -296,7 +312,8 @@ describe("getPopulationRuleViolations", () => {
   it("reports a fact table used by several steps only once", () => {
     expect(
       getPopulationRuleViolations({
-        datasource: "ds_main",
+        datasource: mainDatasource,
+        experiments: [],
         userIdTypes: ["user_id"],
         steps: [step("ftb_missing"), step("ftb_missing")],
         factTables: [],
@@ -319,7 +336,8 @@ describe("getPopulationRuleViolations", () => {
 
     expect(
       getPopulationRuleViolations({
-        datasource: "ds_main",
+        datasource: mainDatasource,
+        experiments: [],
         userIdTypes: ["user_id"],
         steps: [...atCap, ...atCap].map((t) => step(t.id)),
         factTables: atCap,
@@ -327,7 +345,8 @@ describe("getPopulationRuleViolations", () => {
     ).toEqual([]);
     expect(
       getPopulationRuleViolations({
-        datasource: "ds_main",
+        datasource: mainDatasource,
+        experiments: [],
         userIdTypes: ["user_id"],
         steps: tables.map((t) => step(t.id)),
         factTables: tables,
@@ -340,7 +359,8 @@ describe("getPopulationRuleViolations", () => {
   it("requires aggregateFilter and aggregateFilterColumn together", () => {
     const run = (steps: FactTablePopulationStep[]) =>
       getPopulationRuleViolations({
-        datasource: "ds_main",
+        datasource: mainDatasource,
+        experiments: [],
         userIdTypes: ["user_id"],
         steps,
         factTables: [events],
@@ -379,7 +399,8 @@ describe("getPopulationRuleViolations", () => {
     });
     const run = (...steps: FactTablePopulationStep[]) =>
       getPopulationRuleViolations({
-        datasource: "ds_main",
+        datasource: mainDatasource,
+        experiments: [],
         userIdTypes: ["user_id"],
         steps,
         factTables: [events, orders],
@@ -439,7 +460,8 @@ describe("getPopulationRuleViolations", () => {
       };
       expect(
         getPopulationRuleViolations({
-          datasource: "ds_main",
+          datasource: mainDatasource,
+          experiments: [],
           userIdTypes: ["user_id"],
           steps: [withAggregate("props.quantity")],
           factTables: [slimEvents],
@@ -452,7 +474,8 @@ describe("getPopulationRuleViolations", () => {
     it("leaves a missing fact table to the existence check", () => {
       expect(
         getPopulationRuleViolations({
-          datasource: "ds_main",
+          datasource: mainDatasource,
+          experiments: [],
           userIdTypes: ["user_id"],
           steps: [withAggregate("amount", ">=3", "ftb_missing")],
           factTables: [],
@@ -464,7 +487,8 @@ describe("getPopulationRuleViolations", () => {
   it("returns every violation together", () => {
     expect(
       getPopulationRuleViolations({
-        datasource: "ds_main",
+        datasource: mainDatasource,
+        experiments: [],
         userIdTypes: ["anonymous_id"],
         steps: [step("ftb_events"), step("ftb_orders"), step("ftb_other")],
         factTables: [events, orders, otherWarehouse],
@@ -472,6 +496,37 @@ describe("getPopulationRuleViolations", () => {
     ).toEqual([
       "Fact table ftb_orders does not support identifier types: anonymous_id.",
       "Fact table ftb_other is not in Data Source ds_main.",
+    ]);
+  });
+
+  it("checks experiment exposure steps", () => {
+    const experiment: PopulationRuleExperiment = {
+      id: "exp_signup",
+      type: "standard",
+      datasource: "ds_main",
+      phases: [],
+      variations: [],
+      exposureQueryId: "user_id",
+      userIdType: "user",
+    };
+    const rules = (experiments: PopulationRuleExperiment[]) =>
+      getPopulationRuleViolations({
+        datasource: mainDatasource,
+        userIdTypes: ["user_id"],
+        steps: [
+          step("ftb_events"),
+          {
+            source: { type: "experimentExposure", experimentId: "exp_signup" },
+          },
+        ],
+        factTables: [events],
+        experiments,
+      });
+
+    expect(rules([])).toEqual(["Experiment exp_signup not found."]);
+    expect(rules([experiment])).toEqual([
+      "Experiment exp_signup has no phases yet.",
+      "The assignment query of experiment exp_signup was not found on the Data Source.",
     ]);
   });
 });

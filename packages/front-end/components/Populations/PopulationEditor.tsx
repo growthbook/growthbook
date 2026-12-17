@@ -157,10 +157,10 @@ export default function PopulationEditor({
   // The same rules the server enforces on save. They need a fact table and
   // identifier types to check against.
   const problems =
-    missing.factTable || missing.identifierType
+    missing.factTable || missing.identifierType || !selectedDatasource
       ? []
       : getPopulationRuleViolations({
-          datasource: values.datasource,
+          datasource: selectedDatasource,
           userIdTypes: values.userIdTypes,
           // Unfinished filters already block Save through missing.rowFilters
           // and get their own cue, so the rules only see finished ones.
@@ -171,6 +171,7 @@ export default function PopulationEditor({
             }),
           ],
           factTables: factTable ? [factTable] : [],
+          experiments: [],
         });
 
   // The preview runs without a name; saving needs one.

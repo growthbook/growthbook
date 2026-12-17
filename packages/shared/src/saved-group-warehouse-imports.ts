@@ -102,18 +102,8 @@ export function checkWarehouseImportPopulation({
     unit,
     datasource: datasource.id,
   });
-  // A Population can break after it's saved, e.g. when a Saved Filter it uses
-  // is deleted, and the SQL would then drop that filter and widen the group.
-  const violations = checked.ok
-    ? getPopulationRuleViolations({
-        datasource: datasource.id,
-        userIdTypes: [unit],
-        steps: [checked.step],
-        factTables,
-      })
-    : checked.violations;
-  if (!checked.ok || violations.length) {
-    return { ok: false, message: violations.join(" ") };
+  if (!checked.ok) {
+    return { ok: false, message: checked.violations.join(" ") };
   }
   if (!isPopulationStepOfType(checked.step, "factTable")) {
     return {
@@ -121,6 +111,18 @@ export function checkWarehouseImportPopulation({
       message:
         "Saved Groups can't be imported from experiment Populations yet.",
     };
+  }
+  // A Population can break after it's saved, e.g. when a Saved Filter it uses
+  // is deleted, and the SQL would then drop that filter and widen the group.
+  const violations = getPopulationRuleViolations({
+    datasource,
+    userIdTypes: [unit],
+    steps: [checked.step],
+    factTables,
+    experiments: [],
+  });
+  if (violations.length) {
+    return { ok: false, message: violations.join(" ") };
   }
   return { ok: true, step: checked.step };
 }

@@ -12,7 +12,6 @@ import {
 } from "shared/validators";
 import { CreateProps, UpdateProps } from "shared/types/base-model";
 import {
-  getExperimentStepViolations,
   getPopulationExperimentIds,
   getPopulationFactTableIds,
   getPopulationProjectViolations,
@@ -239,16 +238,11 @@ export class PopulationModel extends BaseClass {
     );
     const violations = [
       ...getPopulationRuleViolations({
-        datasource: doc.datasource,
+        datasource,
         userIdTypes: doc.userIdTypes,
         steps: doc.steps,
         factTables,
-      }),
-      ...getExperimentStepViolations({
-        steps: doc.steps,
         experiments,
-        datasource,
-        userIdTypes: doc.userIdTypes,
       }),
       ...getPopulationProjectViolations({
         population: doc,

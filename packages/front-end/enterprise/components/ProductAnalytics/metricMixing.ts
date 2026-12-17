@@ -24,6 +24,7 @@ import {
 } from "shared/enterprise";
 import {
   isPopulationStepOfType,
+  type PopulationRuleDatasource,
   type PopulationRuleFactTable,
 } from "shared/populations";
 import {
@@ -308,7 +309,7 @@ export function getMetricChartExperimentPopulationViolations({
   unit: string;
   values: MetricDataset["values"];
   dimensions: ProductAnalyticsDimension[];
-  datasource: string;
+  datasource: PopulationRuleDatasource;
   getFactMetricById: (id: string) => FactMetricInterface | null;
   factTables: PopulationRuleFactTable[];
 }): string[] {
@@ -394,7 +395,7 @@ export function getMetricChartPopulationViolations({
   > | null;
   values: MetricDataset["values"];
   dimensions: ProductAnalyticsDimension[];
-  datasource: string;
+  datasource: PopulationRuleDatasource;
   getFactMetricById: (id: string) => FactMetricInterface | null;
   factTables: PopulationRuleFactTable[];
 }): string[] {

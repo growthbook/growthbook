@@ -47,6 +47,7 @@ import {
   getFactTablesByIds,
 } from "back-end/src/models/FactTableModel";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
+import { getExperimentsByIds } from "back-end/src/models/ExperimentModel";
 import {
   BadRequestError,
   NotFoundError,
@@ -376,7 +377,7 @@ export async function runProductAnalyticsExploration(
           isSavedExplorationPopulation(dataset.population),
         values: dataset.values,
         dimensions: config.dimensions,
-        datasource: datasource.id,
+        datasource,
         metricMap,
         factTableMap,
       });
@@ -569,12 +570,15 @@ export async function runProductAnalyticsExploration(
       getPopulationFactTableIds(dataset.steps),
     );
     factTables.forEach((ft) => factTableMap.set(ft.id, ft));
-    // Experiment steps were checked when the query input was built.
     const violations = getPopulationRuleViolations({
-      datasource: datasource.id,
+      datasource,
       userIdTypes: [dataset.unit],
       steps: dataset.steps,
       factTables,
+      experiments: await getExperimentsByIds(
+        context,
+        getPopulationExperimentIds(dataset.steps),
+      ),
     });
     if (violations.length) {
       throw new BadRequestError(violations.join(" "));

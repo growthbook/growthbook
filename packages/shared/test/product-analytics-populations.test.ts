@@ -344,7 +344,7 @@ describe("metric explorations with a population", () => {
           savedPopulation,
           values: config.dataset.values,
           dimensions: config.dimensions,
-          datasource: config.datasource,
+          datasource: { id: config.datasource, settings: {} },
           metricMap: new Map(ALL_METRICS.map((m) => [m.id, m])),
           factTableMap: new Map([[table.id, table]]),
         });
@@ -371,7 +371,7 @@ describe("metric explorations with a population", () => {
             savedPopulation: experimentPopulation,
             values: config.dataset.values,
             dimensions: config.dimensions,
-            datasource: config.datasource,
+            datasource: { id: config.datasource, settings: {} },
             metricMap: new Map(ALL_METRICS.map((m) => [m.id, m])),
             factTableMap: new Map([[factTable.id, factTable]]),
           });
