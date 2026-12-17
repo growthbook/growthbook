@@ -219,10 +219,16 @@ export default function EditPrecomputeModal({
       .filter((r) => !changes.includes(r))
       .map((r) => ({ dimension: r.dimension, precompute: true })),
   ];
+  const exposureSettings = dimensionSettings.filter((s) =>
+    rows.some((r) => r.dimension === s.dimension && r.type === "exposure"),
+  );
   const separateQueries = getSeparateQueries({
     settings: datasource.settings,
+    after: exposureSettings.length
+      ? applyDimensionConfigChanges(datasource.settings, exposureSettings)
+          .settings
+      : datasource.settings,
     rows,
-    dimensionSettings,
     changed: changes.map((r) => r.dimension),
     turnedOnSql: changes.filter((r) => r.sqlDimension && draft[r.dimension]),
     hasIncrementalRefresh,
@@ -367,8 +373,8 @@ export default function EditPrecomputeModal({
   );
 }
 
-type SeparateQuery = {
-  row: DimensionConfigRow;
+export type SeparateQuery = {
+  row: Pick<PrecomputeRow, "dimension" | "name" | "exposureQueryIds">;
   queryIds: string[];
   confirmOnly: boolean;
 };
@@ -378,28 +384,26 @@ type SeparateQuery = {
 // save adds is listed.
 export function getSeparateQueries({
   settings,
+  after,
   rows,
-  dimensionSettings,
   changed,
   turnedOnSql,
   hasIncrementalRefresh,
 }: {
   settings: DataSourceSettings;
-  rows: DimensionConfigRow[];
-  dimensionSettings: { dimension: string; precompute: boolean }[];
+  // The settings as the save would leave them
+  after: DataSourceSettings;
+  rows: Pick<
+    PrecomputeRow,
+    "dimension" | "name" | "exposureQueryIds" | "type"
+  >[];
   // Dimensions the user changed; any other listed one is only picked up
   // because saving confirms the settings
   changed: string[];
-  turnedOnSql: DimensionConfigRow[];
+  turnedOnSql: SeparateQuery["row"][];
   hasIncrementalRefresh: boolean;
 }): SeparateQuery[] {
   if (!hasIncrementalRefresh) return [];
-  const exposureSettings = dimensionSettings.filter((s) =>
-    rows.some((r) => r.dimension === s.dimension && r.type === "exposure"),
-  );
-  const after = exposureSettings.length
-    ? applyDimensionConfigChanges(settings, exposureSettings).settings
-    : settings;
   const separate = (
     current: DataSourceSettings,
     dimension: string,

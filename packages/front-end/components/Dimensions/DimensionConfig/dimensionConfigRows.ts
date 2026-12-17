@@ -2,6 +2,7 @@ import { DimensionInterface } from "shared/types/dimension";
 import { ExperimentDimensionWithSpecifiedSlices } from "shared/types/integrations";
 import { DataSourceSettings, ExposureQuery } from "shared/types/datasource";
 import {
+  countDimensionLevels,
   DIMENSION_SETTINGS_BUDGET_VARIATIONS,
   getColumnsWithValues,
   getExperimentDimensionKey,
@@ -26,25 +27,35 @@ export type DimensionConfigRow = {
   overBudgetExposureQueryIds: string[];
 };
 
+function getListedDimensionsWithValues(
+  exposureQuery: ExposureQuery,
+  list: string[],
+): ExperimentDimensionWithSpecifiedSlices[] {
+  return [...new Set(list)].flatMap(
+    (key): ExperimentDimensionWithSpecifiedSlices[] => {
+      const metadata = exposureQuery.dimensionMetadata?.find(
+        (m) => getExperimentDimensionKey(m.dimension) === key,
+      );
+      return metadata?.specifiedSlices?.length
+        ? [
+            {
+              type: "experiment",
+              id: metadata.dimension,
+              specifiedSlices: metadata.specifiedSlices,
+            },
+          ]
+        : [];
+    },
+  );
+}
+
 // Only post-stratified dimensions count against the cell budget. The list is
 // kept in order, so the ones at the end are the first to go.
 function getOverBudgetColumns(exposureQuery: ExposureQuery): Set<string> {
-  const listed = [
-    ...new Set(exposureQuery.postStratificationDimensions ?? []),
-  ].flatMap((key): ExperimentDimensionWithSpecifiedSlices[] => {
-    const metadata = exposureQuery.dimensionMetadata?.find(
-      (m) => getExperimentDimensionKey(m.dimension) === key,
-    );
-    return metadata?.specifiedSlices?.length
-      ? [
-          {
-            type: "experiment",
-            id: metadata.dimension,
-            specifiedSlices: metadata.specifiedSlices,
-          },
-        ]
-      : [];
-  });
+  const listed = getListedDimensionsWithValues(
+    exposureQuery,
+    exposureQuery.postStratificationDimensions ?? [],
+  );
   const fits = new Set(
     trimPrecomputedDimensionsToMaxCells(
       listed,
@@ -52,6 +63,35 @@ function getOverBudgetColumns(exposureQuery: ExposureQuery): Set<string> {
     ).map((d) => d.id),
   );
   return new Set(listed.map((d) => d.id).filter((id) => !fits.has(id)));
+}
+
+export type PostStratificationBudgetRow = {
+  dimension: string;
+  column: string;
+  values: number;
+  // Cells with this dimension and every one above it
+  cells: number;
+  fits: boolean;
+};
+
+// Listed dimensions without values in the query take no cells and are left out
+export function getPostStratificationBudget(
+  exposureQuery: ExposureQuery,
+  list: string[],
+  nVariations: number,
+): { rows: PostStratificationBudgetRow[]; cells: number } {
+  const listed = getListedDimensionsWithValues(exposureQuery, list);
+  const fits = new Set(
+    trimPrecomputedDimensionsToMaxCells(listed, nVariations).map((d) => d.id),
+  );
+  const rows = listed.map((d, i) => ({
+    dimension: getExperimentDimensionKey(d.id),
+    column: d.id,
+    values: d.specifiedSlices.length,
+    cells: countDimensionLevels(listed.slice(0, i + 1), nVariations),
+    fits: fits.has(d.id),
+  }));
+  return { rows, cells: rows.at(-1)?.cells ?? nVariations };
 }
 
 // Expects settings as returned by the API, where unconfirmed settings are

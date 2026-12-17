@@ -2,7 +2,10 @@ import mongoose from "mongoose";
 import type { Request } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
 import { getRolePermissions } from "shared/permissions";
-import type { DimensionValuesUpdate } from "shared/validators";
+import type {
+  DimensionValuesUpdate,
+  PostStratificationListUpdate,
+} from "shared/validators";
 import { ReqContextClass } from "back-end/src/services/context";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { findDimensionsByDataSource } from "back-end/src/models/DimensionModel";
@@ -122,11 +125,29 @@ async function save(
   role: Role,
   settings: { dimension: string; precompute: boolean }[],
   projectRole?: string,
+  postStratification: PostStratificationListUpdate[] = [],
 ) {
   const context = makeContext(role, projectRole);
   const datasource = await getDataSourceById(context, DS_ID);
   if (!datasource) throw new Error("seed missing");
-  return saveDimensionConfig(context, datasource, settings);
+  return saveDimensionConfig(context, datasource, settings, postStratification);
+}
+
+function q1List(dimensions: string[]): PostStratificationListUpdate[] {
+  return [{ source: { type: "exposureQuery", id: "q1" }, dimensions }];
+}
+
+async function giveBrowserValues() {
+  await datasources().updateOne(
+    { id: DS_ID },
+    {
+      $set: {
+        "settings.queries.exposure.0.dimensionMetadata.1.specifiedSlices": [
+          "Chrome",
+        ],
+      },
+    },
+  );
 }
 
 async function stored() {
@@ -230,6 +251,59 @@ describe("saveDimensionConfig", () => {
     await expect(
       save("admin", [{ dimension: "a", precompute: false }], "noaccess"),
     ).rejects.toThrow("Unknown SQL dimension: a");
+  });
+
+  it("saves a post-stratification order and confirms the settings", async () => {
+    await seed({ sqlPrecomputed: [] });
+    await giveBrowserValues();
+
+    await save("admin", [], undefined, q1List(["exp:browser", "exp:country"]));
+
+    const { read } = await stored();
+    expect(read?.exposureDimensionSettingsConfirmed).toBe(true);
+    expect(read?.queries?.exposure?.[0].postStratificationDimensions).toEqual([
+      "exp:browser",
+      "exp:country",
+    ]);
+
+    await save("admin", [], undefined, q1List(["exp:country", "exp:browser"]));
+
+    expect(
+      (await stored()).read?.queries?.exposure?.[0]
+        .postStratificationDimensions,
+    ).toEqual(["exp:country", "exp:browser"]);
+  });
+
+  it("post-stratifies only pre-computed dimensions with values in the query", async () => {
+    await seed({ sqlPrecomputed: [] });
+    await save("admin", [{ dimension: "exp:country", precompute: false }]);
+
+    await expect(
+      save("admin", [], undefined, q1List(["exp:country"])),
+    ).rejects.toThrow("country must be pre-computed");
+    await expect(
+      save("admin", [], undefined, q1List(["exp:browser"])),
+    ).rejects.toThrow("browser has no values in the Users assignment query");
+
+    await save(
+      "admin",
+      [{ dimension: "exp:country", precompute: true }],
+      undefined,
+      q1List(["exp:country"]),
+    );
+    expect(
+      (await stored()).read?.queries?.exposure?.[0]
+        .postStratificationDimensions,
+    ).toEqual(["exp:country"]);
+  });
+
+  it("needs permission on the assignment query whose post-stratification list is replaced", async () => {
+    await seed({ sqlPrecomputed: [], projects: ["p1"] });
+    await giveBrowserValues();
+
+    await expect(
+      save("admin", [], "readonly", q1List(["exp:browser", "exp:country"])),
+    ).rejects.toThrow("You do not have permission");
   });
 
   it("pre-computes exposure dimensions without values only on incremental refresh", async () => {

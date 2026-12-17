@@ -439,6 +439,45 @@ describe("Data Source dimension settings REST endpoints", () => {
     expect((await precomputeByName())["country"]).toBe(true);
   });
 
+  it("replaces an assignment query's post-stratification list in order", async () => {
+    contextFor("u_admin");
+
+    const res = await api.post(settingsPath, {
+      postStratification: [
+        { assignmentQueryId: "eq_users", columns: ["device", "country"] },
+      ],
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body.dimensionSettings.postStratification).toEqual([
+      { assignmentQueryId: "eq_users", columns: ["device", "country"] },
+    ]);
+
+    const reordered = await api.post(settingsPath, {
+      postStratification: [
+        { assignmentQueryId: "eq_users", columns: ["country", "device"] },
+      ],
+    });
+    expect(reordered.status).toBe(200);
+    expect(
+      (await storedSettings())?.queries?.exposure?.[0]
+        .postStratificationDimensions,
+    ).toEqual(["exp:country", "exp:device"]);
+
+    const refused = await api.post(settingsPath, {
+      postStratification: [
+        { assignmentQueryId: "eq_users", columns: ["device", "browser"] },
+      ],
+    });
+    expect(refused.status).toBe(400);
+    expect(refused.body.details.errors).toEqual([
+      {
+        path: "postStratification[0].columns[1]",
+        message: expect.stringContaining("browser has no values"),
+      },
+    ]);
+  });
+
   it("stores settings, and exposure dimensions not listed keep their derived flags", async () => {
     contextFor("u_admin");
     expect(await precomputeByName()).toEqual({

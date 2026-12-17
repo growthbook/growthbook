@@ -1,6 +1,7 @@
 import { DataSourceSettings, ExposureQuery } from "shared/types/datasource";
 import {
   getDimensionConfigRows,
+  getPostStratificationBudget,
   getPrecomputeCoverage,
 } from "@/components/Dimensions/DimensionConfig/dimensionConfigRows";
 
@@ -162,5 +163,38 @@ describe("getPrecomputeCoverage", () => {
       notPostStratified: ["q2"],
     });
     expect(coverage(settings, false, "exp:os").withoutValues).toEqual(["q2"]);
+  });
+});
+
+describe("getPostStratificationBudget", () => {
+  const query = makeQuery("q", [
+    ["a", 19],
+    ["empty", 0],
+    ["b", 19],
+    ["c", 1],
+  ]);
+  const list = ["exp:a", "exp:empty", "exp:b", "exp:c"];
+
+  it("counts cells in list order and marks the rows past the budget", () => {
+    expect(getPostStratificationBudget(query, list, 2)).toEqual({
+      rows: [
+        { dimension: "exp:a", column: "a", values: 19, cells: 40, fits: true },
+        { dimension: "exp:b", column: "b", values: 19, cells: 800, fits: true },
+        {
+          dimension: "exp:c",
+          column: "c",
+          values: 1,
+          cells: 1600,
+          fits: false,
+        },
+      ],
+      cells: 1600,
+    });
+  });
+
+  it("fits fewer dimensions with more variations", () => {
+    expect(
+      getPostStratificationBudget(query, list, 3).rows.map((r) => r.fits),
+    ).toEqual([true, false, false]);
   });
 });
