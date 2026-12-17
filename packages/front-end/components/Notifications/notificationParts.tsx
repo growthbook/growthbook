@@ -19,6 +19,7 @@ import {
   PiXBold,
 } from "react-icons/pi";
 import { Flex } from "@radix-ui/themes";
+import { watchTopics } from "shared/validators";
 import Button from "@/ui/Button";
 import type { RadixColor } from "@/ui/HelperText";
 import { withOpticalWeight } from "@/components/Layout/opticalWeight";
@@ -163,11 +164,7 @@ const OPEN_LABELS: Record<string, string> = {
   "reviews.verdict": "View review",
   "reviews.commented": "View comment",
   "mentions.created": "View comment",
-  "watched.rollout": "View",
-  "watched.lifecycle": "View",
-  "watched.results": "View",
-  "watched.health": "View",
-  "watched.details": "View",
+  ...Object.fromEntries(watchTopics.map((topic) => [topic, "View"])),
 };
 
 export const openLabel = (type: string) => OPEN_LABELS[type] ?? "View changes";

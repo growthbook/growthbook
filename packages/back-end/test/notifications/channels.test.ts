@@ -80,14 +80,19 @@ function render(
 
 const comment = { commentId: "c1", reviewComment: BODY };
 
-// Every type, as each channel would send it.
 const item = (
   topic: ItemEvent["topic"],
   says: Pick<ItemEvent["says"], "active" | "passive">,
 ): ItemEvent => {
   const { id, date, name, actor, actorId, entity } = ev("published");
   return {
-    ...{ id, date, name, actor, actorId, entity, topic },
+    id,
+    date,
+    name,
+    actor,
+    actorId,
+    entity,
+    topic,
     says: { icon: "", detail: null, ...says },
     version: null,
     drafters: [],
@@ -96,6 +101,7 @@ const item = (
   };
 };
 
+// Every type, as each channel would send it.
 const cases: [string, string, NotificationEvent, NotificationRecipient][] = [
   [
     "watched.rollout",

@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { IconButton } from "@radix-ui/themes";
 import { PiBell, PiBellFill } from "react-icons/pi";
-import type { PutWatchLevelBody, WatchedEntityType } from "shared/validators";
+import type { WatchedEntityType } from "shared/validators";
 import { useWatching } from "@/services/WatchProvider";
-import { useAuth } from "@/services/auth";
 import Tooltip from "@/ui/Tooltip";
 import { useNotificationCenter } from "./useNotificationCenter";
+import { useSetWatchLevel } from "./useSetWatchLevel";
 import styles from "./WatchToggle.module.scss";
 
 function Toggle({
@@ -17,25 +17,17 @@ function Toggle({
   id: string;
   name: string;
 }) {
-  const { apiCall } = useAuth();
+  const setWatchLevel = useSetWatchLevel(type, id);
   const { isWatching, refreshWatching } = useWatching();
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const watching = isWatching(type, id);
 
   const toggle = async () => {
-    const body: PutWatchLevelBody = {
-      type,
-      id,
-      level: watching ? "involved" : "watching",
-    };
     setSaving(true);
     setFailed(false);
     try {
-      await apiCall("/notifications/watching", {
-        method: "PUT",
-        body: JSON.stringify(body),
-      });
+      await setWatchLevel(watching ? "involved" : "watching");
       await refreshWatching();
     } catch {
       setFailed(true);

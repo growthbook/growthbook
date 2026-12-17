@@ -3,7 +3,6 @@ import { Box, Flex, IconButton } from "@radix-ui/themes";
 import type { IconType } from "react-icons";
 import { PiBell, PiBellFill, PiBellSlash, PiCheck } from "react-icons/pi";
 import {
-  type PutWatchLevelBody,
   type WatchedEntityType,
   type WatchLevel,
   watchLevels,
@@ -11,7 +10,6 @@ import {
 import { isDefined } from "shared/util";
 import { useUser } from "@/services/UserContext";
 import { useWatching } from "@/services/WatchProvider";
-import { useAuth } from "@/services/auth";
 import useApi from "@/hooks/useApi";
 import {
   DropdownMenu,
@@ -23,6 +21,7 @@ import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 import { useNotificationCenter } from "./useNotificationCenter";
 import { useResolveNotificationsAbout } from "./useResolveNotificationsAbout";
+import { useSetWatchLevel } from "./useSetWatchLevel";
 
 const LEVELS: Record<
   WatchLevel,
@@ -51,7 +50,7 @@ const LEVELS: Record<
 const NAMES_SHOWN = 5;
 
 function Menu({ type, id }: { type: WatchedEntityType; id: string }) {
-  const { apiCall } = useAuth();
+  const setWatchLevel = useSetWatchLevel(type, id);
   const { users } = useUser();
   const { isWatching, refreshWatching } = useWatching();
   const [open, setOpen] = useState(false);
@@ -70,11 +69,7 @@ function Menu({ type, id }: { type: WatchedEntityType; id: string }) {
 
   const choose = async (chosen: WatchLevel) => {
     if (chosen !== level) {
-      const body: PutWatchLevelBody = { type, id, level: chosen };
-      await apiCall("/notifications/watching", {
-        method: "PUT",
-        body: JSON.stringify(body),
-      });
+      await setWatchLevel(chosen);
       await mutate();
       refreshWatching();
     }

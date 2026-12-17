@@ -194,7 +194,7 @@ function ChannelCells({
   set,
 }: {
   name: string;
-  prefs: Prefs;
+  prefs: Record<keyof Prefs, boolean | "indeterminate">;
   emailOff: boolean;
   slackOff: boolean;
   set: (key: keyof Prefs) => (value: boolean) => void;
@@ -494,26 +494,15 @@ export default function NotificationSettings() {
                           <TableCell py="2">
                             <Text weight="semibold">{section.all}</Text>
                           </TableCell>
-                          <Cell
-                            value={true}
-                            disabled
-                            label={`${section.all} in app`}
-                          />
-                          <Cell
-                            value={
-                              emailOff ? false : colState(section.rows, "email")
-                            }
-                            disabled={emailOff}
-                            setValue={() => setColumn(section.rows, "email")}
-                            label={`${section.all} by email`}
-                          />
-                          <Cell
-                            value={
-                              slackOff ? false : colState(section.rows, "slack")
-                            }
-                            disabled={slackOff}
-                            setValue={() => setColumn(section.rows, "slack")}
-                            label={`${section.all} in Slack`}
+                          <ChannelCells
+                            name={section.all}
+                            prefs={{
+                              email: colState(section.rows, "email"),
+                              slack: colState(section.rows, "slack"),
+                            }}
+                            emailOff={emailOff}
+                            slackOff={slackOff}
+                            set={(key) => () => setColumn(section.rows, key)}
                           />
                         </TableRow>
                         {section.rows.map((row) => {

@@ -1,5 +1,4 @@
 import type { NotificationPriority, WatchTopic } from "shared/validators";
-import { ANALYSIS_MS } from "back-end/src/notifications/analysisWindow";
 import { defineNotification } from "back-end/src/notifications/define";
 import {
   ITEM_EVENTS,
@@ -12,6 +11,9 @@ import type {
 } from "back-end/src/notifications/types";
 import { actorName, said } from "./reviews.shared";
 
+// How far apart the events of one analysis can be stored.
+export const ANALYSIS_MS = 60_000;
+
 const asItem = (e: NotificationEvent | null) =>
   e && "verb" in e ? publishedItem(e) : e;
 
@@ -20,10 +22,14 @@ const asItem = (e: NotificationEvent | null) =>
 function watched(
   type: WatchTopic,
   priority: NotificationPriority,
-  extra: Partial<Pick<NotificationDefinition, "reportsEnd" | "batchMs">> = {},
-  // Nothing reaches the people already watching when this shipped by email
-  // except the results that always did.
-  email = false,
+  {
+    // Off for people already watching when this shipped, except for the
+    // results that always reached them by email.
+    email = false,
+    ...extra
+  }: Partial<Pick<NotificationDefinition, "reportsEnd" | "batchMs">> & {
+    email?: boolean;
+  } = {},
 ) {
   return defineNotification<NotificationEvent>({
     type,
@@ -73,7 +79,7 @@ function watched(
 
 watched("watched.rollout", "important");
 watched("watched.lifecycle", "important", { reportsEnd: true });
-watched("watched.results", "important", { batchMs: ANALYSIS_MS }, true);
+watched("watched.results", "important", { batchMs: ANALYSIS_MS, email: true });
 watched("watched.health", "important");
 watched("watched.details", "normal");
 listenFor(ITEM_EVENTS);

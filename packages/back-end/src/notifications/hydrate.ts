@@ -22,7 +22,7 @@ import type {
   RevisionEvent,
   RowContext,
 } from "back-end/src/notifications/types";
-import { ANALYSIS_MS } from "back-end/src/notifications/analysisWindow";
+import { ANALYSIS_MS } from "back-end/src/notifications/definitions/watched";
 import { refKey } from "back-end/src/notifications/entities";
 import { rowAnchor } from "back-end/src/notifications/anchors";
 import { toRevisionEvent } from "back-end/src/notifications/revisionEvent";

@@ -1,7 +1,11 @@
 import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import type { EventInterface } from "shared/types/events/event";
-import type { WatchedEntityType, WatchTopic } from "shared/validators";
+import {
+  WATCH_LISTS,
+  type WatchedEntityType,
+  type WatchTopic,
+} from "shared/validators";
 import { ReqContextClass } from "back-end/src/services/context";
 import { waitForIndexes } from "back-end/src/models/BaseModel";
 import { getCollection } from "back-end/src/util/mongo.util";
@@ -139,22 +143,17 @@ async function emit(event: EventInterface) {
   await getCollection("events").insertOne({ ...event });
   await notificationsEventHandler(event, system());
 }
-const watch = (
+async function watch(
   userId: string,
   type: WatchedEntityType,
   id: string,
   topics?: WatchTopic[],
-) => {
-  const ctx = asUser(userId);
-  const mine = {
-    userId,
-    type: type === "feature" ? ("features" as const) : ("experiments" as const),
-    item: id,
-  };
-  return ctx.models.watch
-    .upsertWatch(mine)
-    .then(() => ctx.models.watch.setTopics(mine, topics ?? null));
-};
+) {
+  const { watch } = asUser(userId).models;
+  const mine = { userId, type: WATCH_LISTS[type], item: id };
+  await watch.upsertWatch(mine);
+  await watch.setTopics(mine, topics ?? null);
+}
 const told = async () =>
   (await getCollection("notifications").find({}).toArray())
     .map((r) => `${r.recipient.userId ?? r.recipient.teamId} ${r.type}`)
