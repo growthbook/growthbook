@@ -35,9 +35,12 @@ import {
   getExposureQueryIdentifierTypes,
   isEventForwarderManaged,
 } from "shared/util";
-import { useAuth } from "@/services/auth";
+import { useRouter } from "next/router";
 import { useUser } from "@/services/UserContext";
+import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import { useLocalStorage } from "@/hooks/useLocalStorage";
+import DataSourcePicker from "@/components/DataSourcePicker";
 import { hasFileConfig } from "@/services/env";
 import { datasourceHasWritablePipeline } from "@/services/experiments";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
@@ -70,12 +73,16 @@ import Table, {
   TableHeader,
   TableRow,
 } from "@/ui/Table";
+import { LAST_DATASOURCE_KEY } from "./useSelectedDatasource";
 import {
   getDimensionConfigRows,
   getPostStratificationBudget,
   getPrecomputeCoverage,
 } from "./dimensionConfigRows";
-import { usePrecomputeAccess } from "./DimensionsList";
+import {
+  getPostStratificationPath,
+  usePrecomputeAccess,
+} from "./DimensionsList";
 import {
   getSeparateQueries,
   SeparateQueriesWarning,
@@ -145,7 +152,7 @@ export default function PostStratification({
   return (
     <>
       <PageHead breadcrumb={breadcrumb} />
-      <PostStratificationContent datasource={datasource} />
+      <PostStratificationContent key={datasource.id} datasource={datasource} />
     </>
   );
 }
@@ -157,6 +164,12 @@ function PostStratificationContent({
 }) {
   const { apiCall } = useAuth();
   const { datasources, dimensions, mutateDefinitions } = useDefinitions();
+  const router = useRouter();
+  const [, setLastDatasource] = useLocalStorage<string>(
+    LAST_DATASOURCE_KEY,
+    "",
+  );
+  const datasourceOptions = datasources.filter((d) => d.properties?.dimensions);
   const { hasCommercialFeature } = useUser();
   const orgSettings = useOrgSettings();
   const permissionsUtil = usePermissionsUtil();
@@ -321,12 +334,25 @@ function PostStratificationContent({
               <Heading as="h1" size="xl">
                 Post-Stratification
               </Heading>
-              {datasources.filter((d) => d.properties?.dimensions).length >
-                1 && <Text color="text-low">{datasource.name}</Text>}
               <Text as="div" color="text-low">
                 Pre-computed dimensions that are also used to build the overall
                 results.
               </Text>
+              {datasourceOptions.length > 1 && (
+                // Lines the ghost button's icon up with the title.
+                <Box ml="-3">
+                  <DataSourcePicker
+                    value={datasource.id}
+                    options={datasourceOptions}
+                    onChange={(id) => {
+                      setLastDatasource(id);
+                      router.push(getPostStratificationPath(id));
+                    }}
+                    // The unsaved-changes guard asks before leaving.
+                    confirmMessage={null}
+                  />
+                </Box>
+              )}
             </Flex>
           </Flex>
 

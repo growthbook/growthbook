@@ -79,7 +79,7 @@ export function usePrecomputeAccess(
   };
 }
 
-function getPostStratificationPath(datasourceId: string): string {
+export function getPostStratificationPath(datasourceId: string): string {
   return `/dimensions/${encodeURIComponent(datasourceId)}/post-stratification`;
 }
 
