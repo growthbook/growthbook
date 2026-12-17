@@ -37,6 +37,8 @@ type PreviewExplorerProps = {
   /** Empty-state copy when `config` is null. Defaults to `emptyDescription`. */
   incompleteDescription?: string;
   warehouseUnavailableText: string;
+  /** False hides a result that says nothing about the current draft. */
+  isRelevantResult?: (submitted: ExplorationConfig) => boolean;
   /** Called only when a result is available to render. */
   renderChart: (state: {
     exploration: ProductAnalyticsExploration;
@@ -91,6 +93,7 @@ function PreviewBody({
   emptyDescription,
   incompleteDescription,
   warehouseUnavailableText,
+  isRelevantResult = () => true,
   renderChart,
 }: PreviewExplorerProps) {
   const {
@@ -108,14 +111,17 @@ function PreviewBody({
   useEffect(() => {
     if (config) setDraftExploreState(config);
   }, [config, setDraftExploreState]);
+  const irrelevant =
+    !!submittedExploreState && !isRelevantResult(submittedExploreState);
   const stale = !!exploration && (!config || isStale || needsFetch);
   // A stale empty result says nothing about the draft, so the draft reads as
   // never run instead.
   const result =
-    stale &&
-    !exploration.result?.rows?.some(
-      (row) => row.values?.length || row.steps?.length || row.journey,
-    )
+    irrelevant ||
+    (stale &&
+      !exploration.result?.rows?.some(
+        (row) => row.values?.length || row.steps?.length || row.journey,
+      ))
       ? null
       : exploration;
   const outdated = stale && !!result;
@@ -135,7 +141,7 @@ function PreviewBody({
   return (
     <Flex direction="column" gap="3" minHeight="0" aria-busy={loading}>
       {(config || result) && controls}
-      {error && !loading ? (
+      {error && !loading && !irrelevant ? (
         <Callout status="error" size="sm">
           {error}
         </Callout>

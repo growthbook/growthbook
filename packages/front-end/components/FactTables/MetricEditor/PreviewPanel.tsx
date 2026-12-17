@@ -174,6 +174,7 @@ export default function PreviewPanel({
               // Remounting a new metric would lose track of its running query.
               key={metric ? currentMetric?.metricType : "new"}
               metric={previewMetric}
+              metricType={currentMetric?.metricType}
               datasourceId={currentMetric?.datasource ?? ""}
               draft={draftChanged}
               autoRun={autoRun}
