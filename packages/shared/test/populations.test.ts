@@ -5,6 +5,9 @@ import {
   populationValidator,
 } from "shared/validators";
 import {
+  DELETED_EXPERIMENT_PHASE,
+  getPhaseMovesOnDelete,
+  getPhaseMovesOnReplace,
   getPopulationFactTableIds,
   getPopulationProjectViolations,
   getPopulationRuleViolations,
@@ -648,5 +651,47 @@ describe("getPopulationSourceOptions", () => {
       datasources: ["ds_all"],
       factTables: ["ft_all", "ft_on_a", "ft_on_b"],
     });
+  });
+});
+
+describe("moving pinned experiment phases", () => {
+  const phase = (month: number) => ({
+    dateStarted: new Date(`2026-0${month}-01`),
+  });
+  const [a, b, c, d] = [1, 2, 3, 4].map(phase);
+  const deleted = DELETED_EXPERIMENT_PHASE;
+
+  it("marks a deleted phase and shifts later ones down", () => {
+    expect(getPhaseMovesOnDelete(1, 4)).toEqual([
+      { from: 1, to: deleted },
+      { from: 2, to: 1 },
+      { from: 3, to: 2 },
+    ]);
+  });
+
+  it.each([
+    [
+      "an earlier phase is dropped",
+      [b, c],
+      [
+        { from: 0, to: deleted },
+        { from: 1, to: 0 },
+        { from: 2, to: 1 },
+      ],
+    ],
+    [
+      "an earlier phase is dropped and one added",
+      [b, c, d],
+      [
+        { from: 0, to: deleted },
+        { from: 1, to: 0 },
+        { from: 2, to: 1 },
+      ],
+    ],
+    ["the last phase is dropped", [a, b], [{ from: 2, to: deleted }]],
+    ["a phase is added", [a, b, c, d], []],
+    ["a phase's start date changes", [a, phase(5), c], []],
+  ])("when %s", (_, next, moves) => {
+    expect(getPhaseMovesOnReplace([a, b, c], next)).toEqual(moves);
   });
 });

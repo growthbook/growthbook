@@ -1,5 +1,6 @@
 import { Response } from "express";
 import uniqid from "uniqid";
+import { getPhaseMovesOnDelete } from "shared/populations";
 import { z } from "zod";
 import format from "date-fns/format";
 import cloneDeep from "lodash/cloneDeep";
@@ -2220,7 +2221,10 @@ export async function deleteExperimentPhase(
 
     await updateSnapshotsOnPhaseDelete(context, id, phaseIndex);
     await context.models.dimensionFindings.updateOnPhaseDelete(id, phaseIndex);
-    await context.models.populations.updateOnPhaseDelete(id, phaseIndex);
+    await context.models.populations.movePinnedPhases(
+      id,
+      getPhaseMovesOnDelete(phaseIndex, experiment.phases.length),
+    );
 
     await context.models.incrementalRefresh.deleteByExperimentIdAndPhase(
       id,

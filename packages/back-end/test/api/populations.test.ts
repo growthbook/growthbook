@@ -772,25 +772,54 @@ describe("Experiment exposure Populations", () => {
       expect(await pinnedPhase(saved.id)).toBe(0);
     });
 
-    it("allows an API update that drops a pinned phase", async () => {
-      await pinPhase(1);
+    const updatePhasesViaApi = async (
+      phases: (current: { name: string; dateStarted: Date }[]) => object[],
+    ) => {
       const experiment = await collection("experiments").findOne({
         id: EXP_ID,
       });
       adminContext();
-      const res = await request(app)
+      return request(app)
         .post(`/api/v1/experiments/${EXP_ID}`)
         .set("Authorization", "Bearer foo")
-        .send({
-          phases: [2].map((i) => ({
-            name: experiment!.phases[i].name,
-            dateStarted: experiment!.phases[i].dateStarted.toISOString(),
-          })),
-        });
+        .send({ phases: phases(experiment!.phases) });
+    };
+    const apiPhase = (name: string, dateStarted: Date) => ({
+      name,
+      dateStarted: dateStarted.toISOString(),
+    });
+
+    it("lets an API update drop a pinned phase, and marks the pin", async () => {
+      const saved = await pinPhase(1);
+      const res = await updatePhasesViaApi((current) => [
+        apiPhase(current[2].name, current[2].dateStarted),
+      ]);
       expect(res.body.message).toBeUndefined();
       expect(
         (await collection("experiments").findOne({ id: EXP_ID }))?.phases,
       ).toHaveLength(1);
+      expect(await pinnedPhase(saved.id)).toBe(-1);
+    });
+
+    it("shifts a pin when an API update drops an earlier phase", async () => {
+      const saved = await pinPhase(1);
+      await updatePhasesViaApi((current) =>
+        current.slice(1).map((p) => apiPhase(p.name, p.dateStarted)),
+      );
+      expect(await pinnedPhase(saved.id)).toBe(0);
+    });
+
+    it("keeps a pin when an API update changes its phase's start date", async () => {
+      const saved = await pinPhase(1);
+      await updatePhasesViaApi((current) =>
+        current.map((p, i) =>
+          apiPhase(
+            p.name,
+            new Date(p.dateStarted.getTime() - (i === 1 ? 3600_000 : 0)),
+          ),
+        ),
+      );
+      expect(await pinnedPhase(saved.id)).toBe(1);
     });
   });
 });

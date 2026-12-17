@@ -16,6 +16,7 @@ import {
   updateExperimentValidator,
   postExperimentArchiveValidator,
 } from "shared/validators";
+import { getPhaseMovesOnReplace } from "shared/populations";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import {
   canBypassReviewChecks,
@@ -795,6 +796,15 @@ export const updateExperiment = createApiRequestHandler(
 
   if (updatedExperiment === null) {
     throw new Error("Error happened during updating experiment.");
+  }
+  const phaseMoves = changes.phases
+    ? getPhaseMovesOnReplace(experiment.phases, changes.phases)
+    : [];
+  if (phaseMoves.length) {
+    await req.context.models.populations.movePinnedPhases(
+      experiment.id,
+      phaseMoves,
+    );
   }
   if (changes.variations) {
     await syncVisualChangesetsAndUrlRedirectsForExperiment({

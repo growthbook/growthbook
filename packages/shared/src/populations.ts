@@ -25,6 +25,48 @@ export const MAX_POPULATION_STEPS = 1;
 // instead of silently using another phase.
 export const DELETED_EXPERIMENT_PHASE = -1;
 
+// Where a pinned phase index moves to. Phases are stored by position.
+export type PhaseMove = { from: number; to: number };
+
+export function getPhaseMovesOnDelete(
+  deleted: number,
+  phaseCount: number,
+): PhaseMove[] {
+  return Array.from({ length: phaseCount - deleted }, (_, i) => ({
+    from: deleted + i,
+    to: i === 0 ? DELETED_EXPERIMENT_PHASE : deleted + i - 1,
+  }));
+}
+
+// Phases have no ids, so a kept phase is found by its start date. A phase
+// whose start date changed stays where it is unless a kept phase took its
+// place.
+export function getPhaseMovesOnReplace(
+  previous: { dateStarted?: Date }[],
+  next: { dateStarted?: Date }[],
+): PhaseMove[] {
+  const nextIndexByStart = new Map<number, number>();
+  next.forEach((phase, i) => {
+    const start = phase.dateStarted?.getTime();
+    if (start !== undefined && !nextIndexByStart.has(start)) {
+      nextIndexByStart.set(start, i);
+    }
+  });
+  const kept = previous.map((phase) => {
+    const start = phase.dateStarted?.getTime();
+    return start === undefined ? undefined : nextIndexByStart.get(start);
+  });
+  const taken = new Set(kept);
+  return previous.flatMap((_, from) => {
+    const to =
+      kept[from] ??
+      (from < next.length && !taken.has(from)
+        ? from
+        : DELETED_EXPERIMENT_PHASE);
+    return to === from ? [] : [{ from, to }];
+  });
+}
+
 /**
  * A Population's only step. Null for any other number of steps, so callers
  * reject or skip a multi-step Population instead of reading just its first

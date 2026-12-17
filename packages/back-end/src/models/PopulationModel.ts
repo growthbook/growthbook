@@ -12,13 +12,13 @@ import {
 } from "shared/validators";
 import { CreateProps, UpdateProps } from "shared/types/base-model";
 import {
-  DELETED_EXPERIMENT_PHASE,
   getExperimentStepViolations,
   getPopulationExperimentIds,
   getPopulationFactTableIds,
   getPopulationProjectViolations,
   getPopulationRuleViolations,
   isPopulationStepOfType,
+  PhaseMove,
   POPULATION_DEPENDENCY_LABELS,
   PopulationDependencyType,
   wouldPopulationLoseDependency,
@@ -104,55 +104,38 @@ export class PopulationModel extends BaseClass {
     }
   }
 
-  // Phases are stored by position. Raw writes: the deleted phase's Populations
-  // no longer pass validation, and a Population the caller can't read is
-  // still fixed, like the experiment's snapshots.
-  public async updateOnPhaseDelete(
+  // Phases are stored by position. Raw writes: a Population pinned to a
+  // deleted phase no longer passes validation, and one the caller can't read
+  // is still fixed, like the experiment's snapshots.
+  public async movePinnedPhases(
     experimentId: string,
-    phase: number,
+    moves: PhaseMove[],
   ): Promise<void> {
-    const collection = this._dangerousGetCollection();
-    const stepsPinnedTo = (phases: number | { $gt: number }) => ({
-      filter: {
+    if (!moves.length) return;
+    const pinnedStep = (prefix: string, phase: object | number) => ({
+      [`${prefix}source.type`]: "experimentExposure",
+      [`${prefix}source.experimentId`]: experimentId,
+      [`${prefix}phase`]: phase,
+    });
+    // One write, so a pin isn't moved again by a later move.
+    await this._dangerousGetCollection().updateMany(
+      {
         organization: this.context.org.id,
         steps: {
-          $elemMatch: {
-            "source.type": "experimentExposure",
-            "source.experimentId": experimentId,
-            phase: phases,
-          },
+          $elemMatch: pinnedStep("", { $in: moves.map((m) => m.from) }),
         },
       },
-      arrayFilters: [
-        {
-          "step.source.type": "experimentExposure",
-          "step.source.experimentId": experimentId,
-          "step.phase": phases,
-        },
-      ],
-    });
-
-    // Before the shift, which would move a later pin onto this phase.
-    const deleted = stepsPinnedTo(phase);
-    await collection.updateMany(
-      deleted.filter,
       {
         $set: {
-          "steps.$[step].phase": DELETED_EXPERIMENT_PHASE,
+          ...Object.fromEntries(
+            moves.map(({ to }, i) => [`steps.$[move${i}].phase`, to]),
+          ),
           dateUpdated: new Date(),
         },
       },
-      { arrayFilters: deleted.arrayFilters },
-    );
-
-    const later = stepsPinnedTo({ $gt: phase });
-    await collection.updateMany(
-      later.filter,
       {
-        $inc: { "steps.$[step].phase": -1 },
-        $set: { dateUpdated: new Date() },
+        arrayFilters: moves.map(({ from }, i) => pinnedStep(`move${i}.`, from)),
       },
-      { arrayFilters: later.arrayFilters },
     );
   }
 
