@@ -163,10 +163,10 @@ function WithWarningStory() {
 function WithLinkStory() {
   const [value, setValue] = useState("apple");
   const [value2, setValue2] = useState("");
-  const link = (fruit: string) =>
-    fruit
-      ? { href: `/design-system?fruit=${fruit}`, label: "Open fruit page" }
-      : null;
+  const link = {
+    href: (fruit: string) => `/design-system?fruit=${fruit}`,
+    label: "Open fruit page",
+  };
   return (
     <>
       <SelectField
@@ -175,14 +175,14 @@ function WithLinkStory() {
         value={value}
         options={FRUIT_OPTIONS}
         onChange={setValue}
-        link={link(value)}
+        link={link}
       />
       <SelectField
         label="With link, nothing selected"
         value={value2}
         options={FRUIT_OPTIONS}
         onChange={setValue2}
-        link={link(value2)}
+        link={link}
       />
       <SelectField
         label="With link, disabled and lg"
@@ -190,7 +190,7 @@ function WithLinkStory() {
         value="apple"
         options={FRUIT_OPTIONS}
         onChange={() => {}}
-        link={link("apple")}
+        link={link}
         disabled
       />
     </>

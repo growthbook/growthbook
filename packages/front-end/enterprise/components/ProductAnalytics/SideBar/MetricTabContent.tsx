@@ -341,12 +341,7 @@ export default function MetricTabContent() {
                 size="legacy"
                 className={styles.metricSelect}
                 value={v.metricId}
-                link={
-                  selectedMetric && {
-                    href: getMetricLink(selectedMetric.id),
-                    label: "Open Fact Metric page",
-                  }
-                }
+                link={{ href: getMetricLink, label: "Open Fact Metric page" }}
                 disabled={
                   !permissionsUtil.canRunMetricQueries({
                     projects: [project],

@@ -104,8 +104,8 @@ export type SelectFieldProps = Omit<
   maxMenuHeight?: number;
   /** Under the field when entered text doesn't match `pattern`. */
   patternMessage?: string;
-  /** Joins a button to the select that opens the selected item in a new tab. */
-  link?: { href: string; label: string } | null;
+  /** Joins a button to the select that opens the selected option in a new tab. */
+  link?: { href: (value: string) => string; label: string };
 };
 
 // The shared ladder, plus `legacy` for the un-migrated default.
@@ -479,7 +479,7 @@ const SelectField: FC<SelectFieldProps> = ({
               className={clsx(
                 "gb-select-wrapper position-relative",
                 `gb-select-wrapper--${size}`,
-                link && "gb-select-wrapper--linked",
+                link && selected && "gb-select-wrapper--linked",
                 disabled ? "disabled" : "",
                 className,
               )}
@@ -619,16 +619,14 @@ const SelectField: FC<SelectFieldProps> = ({
                   isOptionDisabled={isOptionDisabled}
                 />
               )}
-              {link && (
+              {link && selected && (
                 <Tooltip content={link.label}>
                   <Link
-                    href={link.href}
+                    href={link.href(selected.value)}
                     external
                     underline="none"
                     className="gb-select__link"
-                    aria-label={
-                      selected ? `${link.label}: ${selected.label}` : link.label
-                    }
+                    aria-label={`${link.label}: ${selected.label}`}
                   >
                     <PiArrowSquareOut size={16} />
                   </Link>
