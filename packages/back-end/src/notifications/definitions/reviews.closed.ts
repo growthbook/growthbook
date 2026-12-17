@@ -19,7 +19,6 @@ const VERBS = {
 
 type ReviewClosedVerb = keyof typeof VERBS;
 
-// The asks this closes are settled by the definitions that own them.
 function closedDefinition(
   verb: ReviewClosedVerb,
   settles: Pick<NotificationDefinition, "closesOn" | "reportsEnd">,

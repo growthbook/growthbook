@@ -91,6 +91,8 @@ import {
   getConstantValuesBadges,
 } from "@/components/Constants/ConstantDiffRenders";
 import { useConstantRevision } from "@/hooks/useConstantRevision";
+import { INITIAL_REVISION_ID } from "@/hooks/useEntityRevision";
+import { useRevisionMetadata } from "@/hooks/useRevisionMetadata";
 import ConstantModal from "@/components/Constants/ConstantModal";
 import ConstantValueModal from "@/components/Constants/ConstantValueModal";
 import ConstantArchiveModal from "@/components/Constants/ConstantArchiveModal";
@@ -167,6 +169,10 @@ export default function ConstantDetailPage(): React.ReactElement {
     selectionSettled,
     revisionsError,
   } = useConstantRevision(constant?.id, mutate, constant);
+  const revisionMetadata = useRevisionMetadata(
+    selectedRevision?.id,
+    mutateRevisions,
+  );
 
   // ── Page-level tabs: Overview | Review & Publish, driven by the URL hash.
   // The hash may carry a sub-tab after a comma (`#review,changes`); only the
@@ -206,12 +212,11 @@ export default function ConstantDetailPage(): React.ReactElement {
     [allRevisions],
   );
   const panelRevision = selectedRevision ?? liveRevision;
-  // The synthetic first revision has no review to show.
   const hostsReview =
     reviewsEnabled &&
     tab === "review" &&
     !!panelRevision &&
-    panelRevision.id !== "__initial__";
+    panelRevision.id !== INITIAL_REVISION_ID;
 
   // The environments the pending change actually touches. A base-value change
   // carries no footprint, but a per-environment override does — calling this
@@ -563,8 +568,6 @@ export default function ConstantDetailPage(): React.ReactElement {
         badges={
           constant.archived ? <Badge label="Archived" color="gray" /> : null
         }
-        // A draft's way to review is on the status bar under the tabs;
-        // other tabs aren't about a revision.
         actions={tab === "overview" && !isDraft ? newDraft : null}
         menu={menu}
       >
@@ -650,29 +653,12 @@ export default function ConstantDetailPage(): React.ReactElement {
               isLive={!selectedRevision}
               requiresApproval={approvalRequired}
               canEditRevision={canDraft}
-              onRenameRevision={async (title) => {
-                if (!selectedRevision) return;
-                await apiCall(`/revision/${selectedRevision.id}/title`, {
-                  method: "PATCH",
-                  body: JSON.stringify({ title }),
-                });
-                await mutateRevisions();
-              }}
-              onDescribeRevision={async (description) => {
-                if (!selectedRevision) return;
-                await apiCall(`/revision/${selectedRevision.id}/description`, {
-                  method: "PATCH",
-                  body: JSON.stringify({ description }),
-                });
-                await mutateRevisions();
-              }}
+              {...revisionMetadata}
             />
           )
         }
       >
         <div className="details-column">
-          {/* Not in the tab's container, so it sits where the Feature Flag
-              page's does. */}
           {hostsReview && panelRevision && (
             <GenericReviewTab
               revision={panelRevision}

@@ -27,18 +27,36 @@ import type {
   ReviewViewReviewer,
 } from "@/components/Notifications/types";
 
-type ReviewVersions = {
-  before: string;
-  after: string;
+const CLOSED_AS: Record<string, string> = {
+  published: "Published",
+  merged: "Published",
+  discarded: "Discarded",
 };
 
+// Once published, live is the draft itself, and a discarded draft stops
+// following live: both are compared against their base revision.
+export const isClosed = (view: Pick<ReviewRequestView, "status">) =>
+  view.status in CLOSED_AS;
+
+// What the two sides of a change are called.
+export function sideLabels(view: Parameters<typeof reviewVersions>[0]): {
+  before: string;
+  after: string;
+} {
+  const { before, after } = reviewVersions(view);
+  const was = isClosed(view) ? "Before" : "Live";
+  return {
+    before: before === "live" ? was : `${was} · ${before}`,
+    after: `${CLOSED_AS[view.status] ?? "Draft"} · ${after}`,
+  };
+}
+
 export function reviewVersions(
-  view: Pick<ReviewRequestView, "status" | "versions" | "liveNow">,
-): ReviewVersions {
-  const closed = ["published", "merged", "discarded"].includes(view.status);
-  const before = closed
+  view: Pick<ReviewRequestView, "status" | "versions">,
+): { before: string; after: string } {
+  const before = isClosed(view)
     ? view.versions.base
-    : (view.liveNow.version ?? view.versions.live ?? view.versions.base);
+    : (view.versions.live ?? view.versions.base);
   return {
     before: before !== null ? `v${before}` : "live",
     after: view.versions.draft !== null ? `v${view.versions.draft}` : "draft",
@@ -385,7 +403,6 @@ function logComment(value: string): string {
   return typeof comment === "string" ? comment : "";
 }
 
-// A deleted comment's card: no text, author or verdict.
 function placeholder(id: string, dateCreated: string): ReviewComment {
   return {
     id,

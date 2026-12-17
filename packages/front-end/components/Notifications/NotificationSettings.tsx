@@ -24,10 +24,7 @@ import {
   type NotificationChoice,
 } from "@/components/Notifications/notificationGroups";
 import pickerStyles from "@/components/Notifications/PickerRow.module.scss";
-import type {
-  NotificationSettingsResponse,
-  SlackState,
-} from "@/components/Notifications/types";
+import type { NotificationSettingsResponse } from "@/components/Notifications/types";
 import { SLACK_NOTIFICATIONS_SECTION_ID } from "@/components/SlackIntegrations/SlackNotificationsAppSection";
 import { useRefreshNotifications } from "@/components/Notifications/useRefreshNotifications";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
@@ -37,7 +34,6 @@ import LinkButton from "@/ui/LinkButton";
 import Badge from "@/ui/Badge";
 import Callout from "@/ui/Callout";
 import Checkbox from "@/ui/Checkbox";
-import Switch from "@/ui/Switch";
 import HelperText from "@/ui/HelperText";
 import { TextField } from "@/ui/TextField";
 import Table, {
@@ -47,12 +43,6 @@ import Table, {
   TableHeader,
   TableRow,
 } from "@/ui/Table";
-
-type SettingsResponse = Omit<NotificationSettingsResponse, "slack"> & {
-  slack: SlackState & {
-    reason?: "no-slack-user" | "unverified-email" | "lookup-failed";
-  };
-};
 
 type Prefs = { inbox: boolean; email: boolean; slack: boolean };
 
@@ -239,7 +229,7 @@ export default function NotificationSettings() {
   const canManageOrgSettings = permissionsUtil.canManageOrgSettings();
   const { apiCall } = useAuth();
   const { getProjectById } = useDefinitions();
-  const { data, error, mutate } = useApi<SettingsResponse>(
+  const { data, error, mutate } = useApi<NotificationSettingsResponse>(
     "/notifications/settings",
     { autoRevalidate: false },
   );
@@ -409,9 +399,10 @@ export default function NotificationSettings() {
                   }
                   right={
                     emailAvailable ? (
-                      <Switch
+                      <Checkbox
+                        aria-label="Email"
                         value={state.email}
-                        onChange={(v) => update((s) => ({ ...s, email: v }))}
+                        setValue={(v) => update((s) => ({ ...s, email: v }))}
                       />
                     ) : data.email === "not-configured" ? (
                       canManageOrgSettings ? (
@@ -436,10 +427,11 @@ export default function NotificationSettings() {
                     name="Slack"
                     sub={slackSub}
                     right={
-                      <Switch
+                      <Checkbox
+                        aria-label="Slack"
                         value={state.slack && slackLinked}
                         disabled={!slackLinked}
-                        onChange={(v) => update((s) => ({ ...s, slack: v }))}
+                        setValue={(v) => update((s) => ({ ...s, slack: v }))}
                       />
                     }
                   />

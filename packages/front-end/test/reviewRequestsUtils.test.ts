@@ -25,6 +25,7 @@ import {
   reviewStamp,
   reviewTodoSummary,
   reviewVersions,
+  sideLabels,
   supersededVerdicts,
   threadHas,
   type ReviewEvent,
@@ -752,27 +753,30 @@ describe("reviewHistory", () => {
   });
 });
 
+describe("sideLabels", () => {
+  const versions = { draft: 4, base: 2, live: 5 };
+
+  it.each([
+    ["draft", { before: "Live · v5", after: "Draft · v4" }],
+    ["merged", { before: "Before · v2", after: "Published · v4" }],
+    ["discarded", { before: "Before · v2", after: "Discarded · v4" }],
+  ])("names both sides of a %s revision", (status, labels) => {
+    expect(sideLabels({ status, versions })).toEqual(labels);
+  });
+});
+
 describe("reviewVersions", () => {
-  const liveNow = {
-    version: 5,
-    dateUpdated: null,
-    publishedBy: null,
-    datePublished: null,
-    defaultValue: null,
-    environments: [],
-    summary: null,
-  };
   const versions = { draft: 4, base: 2, live: 5 };
 
   it("compares an open draft with what is live now", () => {
-    expect(reviewVersions({ status: "draft", versions, liveNow })).toEqual({
+    expect(reviewVersions({ status: "draft", versions })).toEqual({
       before: "v5",
       after: "v4",
     });
   });
 
   it("compares a closed request with its base", () => {
-    expect(reviewVersions({ status: "discarded", versions, liveNow })).toEqual({
+    expect(reviewVersions({ status: "discarded", versions })).toEqual({
       before: "v2",
       after: "v4",
     });
@@ -783,7 +787,6 @@ describe("reviewVersions", () => {
       reviewVersions({
         status: "merged",
         versions: { draft: 2, base: null, live: null },
-        liveNow: { ...liveNow, version: null },
       }).before,
     ).toBe("live");
   });

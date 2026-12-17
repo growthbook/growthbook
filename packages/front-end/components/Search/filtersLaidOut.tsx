@@ -16,7 +16,6 @@ export const FiltersLaidOut = createContext(false);
 // As long as Collapse takes to open.
 const OPEN_MS = 200;
 
-// One filter in the sheet: its name and what's chosen, over its options.
 export function LaidOutFilter({
   label,
   chosen,

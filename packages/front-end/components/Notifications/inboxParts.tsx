@@ -41,6 +41,33 @@ export type RowAction = {
   run: () => Promise<void>;
 };
 
+function useBusyAttempt() {
+  const { attempt, error } = useAttempt();
+  const [busy, setBusy] = useState(false);
+  const run = async (task: () => Promise<void> | void) => {
+    setBusy(true);
+    await attempt(task);
+    setBusy(false);
+  };
+  return { run, busy, error };
+}
+
+export function ResolveAll({ run: resolveAll }: { run: () => Promise<void> }) {
+  const { run, busy, error } = useBusyAttempt();
+  return (
+    <Flex align="center" justify="end" gap="2" wrap="wrap">
+      {error && (
+        <HelperText status="error" size="sm">
+          {error}
+        </HelperText>
+      )}
+      <Link size="sm" disabled={busy} onClick={() => run(resolveAll)}>
+        Resolve all
+      </Link>
+    </Flex>
+  );
+}
+
 export function RowActionButton({
   action,
   attempt,
@@ -82,8 +109,7 @@ export function LoadMore({
   label: string;
   load: () => void | Promise<void>;
 }) {
-  const { attempt, error } = useAttempt();
-  const [busy, setBusy] = useState(false);
+  const { run, busy, error } = useBusyAttempt();
   return (
     <div className={styles.footRow}>
       <Link
@@ -91,11 +117,7 @@ export function LoadMore({
         underline="none"
         className={styles.open}
         disabled={busy}
-        onClick={async () => {
-          setBusy(true);
-          await attempt(load);
-          setBusy(false);
-        }}
+        onClick={() => run(load)}
       >
         <Flex as="span" align="center" gap="1">
           {label}

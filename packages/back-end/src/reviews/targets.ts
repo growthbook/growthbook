@@ -57,7 +57,6 @@ export function reviewRefKey(ref: ReviewRef): string {
 
 export type ReviewTarget = {
   ref: ReviewRef;
-  // The entity and revision under review, as notifications name it.
   target: NotificationEntity;
   status: string;
   reviewCycle: number;

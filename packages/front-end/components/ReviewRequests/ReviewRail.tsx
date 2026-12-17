@@ -29,8 +29,6 @@ import { retractLabel } from "./RetractVerdictMenu";
 import { anchorFieldLabel, isVerdictLine, type ThreadItem } from "./utils";
 import { ReactionPicker, ReactionRow, type Reacting } from "./Reactions";
 
-// The revision in brief, atop the outline: its name on one line, then who
-// wrote it.
 export function RevisionAbout({
   view,
   title,
@@ -58,7 +56,6 @@ export function RevisionAbout({
   );
 }
 
-// Who else wrote it, besides its author.
 export function RevisionCoAuthors({ view }: { view: ReviewRequestView }) {
   if (!view.contributors.length) return null;
   return (
@@ -292,7 +289,6 @@ function CommentEntry({
   );
 }
 
-// A thread, in its card beside the change it's about.
 export function CommentThread({
   item,
   label,
@@ -305,7 +301,6 @@ export function CommentThread({
   after = null,
 }: {
   item: Extract<ThreadItem, { kind: "comment" }>;
-  // What it's about.
   label: string | null;
   canReply: boolean;
   onReply: (parentId: string, text: string) => Promise<void>;

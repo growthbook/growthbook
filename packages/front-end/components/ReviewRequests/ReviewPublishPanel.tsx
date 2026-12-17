@@ -2,16 +2,9 @@ import { useRouter } from "next/router";
 import type { Revision } from "shared/enterprise";
 import { NO_ENVIRONMENT_BINDING, revisionPanelAtoms } from "shared/permissions";
 import { configPublishEnvironments } from "shared/util";
-import type { FeatureInterface } from "shared/types/feature";
-import type { FeatureRevisionInterface } from "shared/types/feature-revision";
-import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import type { SavedGroupInterface } from "shared/types/saved-group";
 import type { ConstantInterface } from "shared/types/constant";
 import type { ConfigInterface } from "shared/types/config";
-import type {
-  MinimalFeatureRevisionInterface,
-  RampScheduleInterface,
-} from "shared/validators";
 import useApi from "@/hooks/useApi";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import type { RevisionDiffConfig } from "@/components/Revision/useRevisionDiff";
@@ -27,16 +20,9 @@ import {
 import type { ReviewRequestView } from "@/components/Notifications/types";
 import type { ReviewTodoSummary } from "@/components/Reviews/ApprovalStatusBand";
 import Callout from "@/ui/Callout";
-import { reviewHref, reviewStamp, splitFeatureRef } from "./utils";
+import { reviewHref, reviewStamp } from "./utils";
+import { useReviewFeature } from "./useReviewFeature";
 import { useRefetchOnChange } from "./useRefetchOnChange";
-
-type FeaturePageResponse = {
-  feature: FeatureInterface | null;
-  revisionList: MinimalFeatureRevisionInterface[];
-  revisions: FeatureRevisionInterface[];
-  experiments: ExperimentInterfaceStringDates[];
-  rampSchedules: RampScheduleInterface[];
-};
 
 function FeaturePublish({
   view,
@@ -52,13 +38,15 @@ function FeaturePublish({
   dateOnly?: boolean;
 }) {
   const router = useRouter();
-  const { featureId, version } = splitFeatureRef(view.ref);
-  const { data, error, mutate } = useApi<FeaturePageResponse>(
-    `/feature/${encodeURIComponent(featureId)}?v=${version}`,
-  );
+  const { featureId, version, data, error, mutate } = useReviewFeature(view);
   useRefetchOnChange(reviewStamp(view), mutate);
-  if (error) return <Callout status="error">{error.message}</Callout>;
-  if (!data) return <LoadingSpinner />;
+  if (!data) {
+    return error ? (
+      <Callout status="error">{error.message}</Callout>
+    ) : (
+      <LoadingSpinner />
+    );
+  }
   if (!data.feature) return null;
   const refresh = async () => {
     await Promise.all([mutate(), refreshView()]);
@@ -77,7 +65,7 @@ function FeaturePublish({
         const href = reviewHref({ type: "feature", key: featureId }, v);
         if (v !== version && href) void router.push(href);
       }}
-      experiments={data.experiments}
+      experiments={data.experiments ?? []}
       rampSchedules={data.rampSchedules}
       mutate={() => void refresh()}
       onPublish={() => void refresh()}
@@ -141,9 +129,7 @@ function GenericPublish<T extends ProjectScoped>({
     data: current,
     error: entityError,
     mutate: mutateEntity,
-  } = useApi<Record<string, unknown>>(entity.path, {
-    shouldRun: () => !!view.parent?.key,
-  });
+  } = useApi<Record<string, unknown>>(entity.path);
   const currentState = current ? entity.pick(current) : undefined;
   const refetch = () =>
     Promise.all([mutateRevision(), mutateList(), mutateEntity()]);
@@ -175,7 +161,7 @@ function GenericPublish<T extends ProjectScoped>({
       allRevisions={list.revisions}
       currentState={currentState}
       diffConfig={entity.diffConfig}
-      entityName={view.parent?.name || view.name}
+      entityName={view.parent.name || view.name}
       entityNoun={entity.noun}
       requiresApproval={view.publish.requiresReview}
       canEditEntity={atoms.draft}
@@ -232,7 +218,6 @@ export default function ReviewPublishPanel({
   if (view.engine === "feature") {
     return <FeaturePublish {...panel} dateOnly={dateOnly} />;
   }
-  if (!view.parent) return null;
   const key = encodeURIComponent(view.parent.key);
   switch (view.parent.type) {
     case "saved-group":

@@ -17,10 +17,7 @@ import {
   featureChangeSet,
   featureReviewSides,
 } from "back-end/src/reviews/changeSet";
-import {
-  featureDraftEnvironments,
-  liveEnvironments,
-} from "back-end/src/reviews/footprint";
+import { featureDraftEnvironments } from "back-end/src/reviews/footprint";
 import { featureReviewRights } from "back-end/src/reviews/rights";
 import { featurePolicyRules } from "back-end/src/reviews/requestedReviewers";
 import { requiredApproverTeamIds } from "back-end/src/reviews/targets";
@@ -153,22 +150,10 @@ export async function featureEngineReview(
     publish: {
       requiresReview: approval.requiresReview,
       satisfied: approval.satisfied,
-      unmet: approval.requiredApproverTeams.unmet,
     },
     divergence:
       revision.status !== "published" &&
       revision.baseVersion !== feature.version,
-    liveNow: {
-      version: feature.version,
-      dateUpdated: feature.dateUpdated,
-      publishedById: live.publishedBy
-        ? eventUserPersonId(live.publishedBy)
-        : null,
-      datePublished: live.datePublished ?? null,
-      defaultValue: feature.defaultValue,
-      environments: liveEnvironments(feature, environmentIds),
-      summary: null,
-    },
     changes,
     // A removed rule is still commented on, on the side it is removed from.
     ruleIds: [
@@ -181,7 +166,6 @@ export async function featureEngineReview(
     dateCreated: revision.dateCreated ?? null,
     schedule: reviewSchedule(revision),
     projectId: feature.project || null,
-    environments,
     rights,
     policyTeamIds: requiredApproverTeamIds(
       featurePolicyRules(context, feature, revision, live),

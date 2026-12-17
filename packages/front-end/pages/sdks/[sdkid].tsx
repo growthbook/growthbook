@@ -34,6 +34,7 @@ import SDKConnectionRevertModal from "@/components/Features/SDKConnections/SDKCo
 import useSDKConnections from "@/hooks/useSDKConnections";
 import useApi from "@/hooks/useApi";
 import { useSDKConnectionRevision } from "@/hooks/useSDKConnectionRevision";
+import { useRevisionMetadata } from "@/hooks/useRevisionMetadata";
 import PageHead from "@/components/Layout/PageHead";
 import SdkWebhooks from "@/components/Features/SDKConnections/SdkWebhooks";
 import CustomHooksSection from "@/components/CustomHooks/CustomHooksSection";
@@ -244,6 +245,10 @@ export default function SDKConnectionPage() {
     handleReopen,
     mutateApprovalFlows: mutateRevisions,
   } = useSDKConnectionRevision(connection?.id, mutateLive, connection);
+  const revisionMetadata = useRevisionMetadata(
+    selectedRevision?.id,
+    mutateRevisions,
+  );
   const refreshAll = async () => {
     await Promise.all([mutateRevisions(), mutate()]);
   };
@@ -775,22 +780,7 @@ export default function SDKConnectionPage() {
             isLive={!selectedRevision}
             requiresApproval={approvalRequired}
             canEditRevision={canUpdate}
-            onRenameRevision={async (title) => {
-              if (!selectedRevision) return;
-              await apiCall(`/revision/${selectedRevision.id}/title`, {
-                method: "PATCH",
-                body: JSON.stringify({ title }),
-              });
-              await mutateRevisions();
-            }}
-            onDescribeRevision={async (description) => {
-              if (!selectedRevision) return;
-              await apiCall(`/revision/${selectedRevision.id}/description`, {
-                method: "PATCH",
-                body: JSON.stringify({ description }),
-              });
-              await mutateRevisions();
-            }}
+            {...revisionMetadata}
           />
         }
       >

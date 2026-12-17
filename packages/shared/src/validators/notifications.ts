@@ -18,7 +18,6 @@ export function toRecipient(r: NotificationRecipient): NotificationRecipient {
     : { type: "team", teamId: r.teamId };
 }
 
-// An in-memory key for de-duplicating recipients.
 export function recipientKey(r: NotificationRecipient): string {
   return r.type === "user" ? `user:${r.userId}` : `team:${r.teamId}`;
 }
@@ -197,12 +196,6 @@ export const orgNotificationSettingsSchema = z
         "slack-dm": z.boolean().optional(),
       })
       .strict()
-      .optional(),
-    reviewSlaHours: z
-      .number()
-      .int()
-      .min(1)
-      .max(24 * 90)
       .optional(),
   })
   .strict();

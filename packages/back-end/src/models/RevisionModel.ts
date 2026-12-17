@@ -532,11 +532,16 @@ export class RevisionModel extends BaseClass {
     updates: UpdateProps<Revision>,
     newDoc: Revision,
   ) {
+    const standing = (r: Revision) =>
+      standingReviews(r.reviews)
+        .map((review) => review.id)
+        .join();
     if (
       existing.status !== newDoc.status ||
-      !existing.scheduledPublishAt !== !newDoc.scheduledPublishAt
+      !existing.scheduledPublishAt !== !newDoc.scheduledPublishAt ||
+      standing(existing) !== standing(newDoc)
     ) {
-      await this.recountDraftersBadges(newDoc);
+      await this.recountReviewBadges(newDoc);
     }
   }
 
@@ -1374,18 +1379,23 @@ export class RevisionModel extends BaseClass {
   }
 
   // Hydration only: existence regardless of read access, which the caller
-  // decides from the live entity.
+  // decides from the live entity. Without the content, which can be huge.
   async dangerousGetByIdsForHydration(ids: string[]): Promise<Revision[]> {
     if (!ids.length) return [];
-    return this._find(
-      { id: { $in: ids } },
-      { bypassReadPermissionChecks: true },
-    );
+    const docs = await this._dangerousGetCollection()
+      .find({ organization: this.context.org.id, id: { $in: ids } })
+      .project({
+        _id: 0,
+        "target.snapshot": 0,
+        "target.proposedChanges": 0,
+        "activityLog.proposedChangesSnapshot": 0,
+        "activityLog.targetSnapshot": 0,
+      })
+      .toArray();
+    return docs.map(migrateRevision);
   }
 
-  // Revisions in review that ask any of these reviewers ("user:<id>",
-  // "team:<id>"), most recently active first. Read access is the caller's to
-  // decide from each target.
+  // Read access is the caller's to decide from each target.
   async dangerousGetAskingReviewers(
     reviewerKeys: string[],
     { limit, skip }: { limit: number; skip: number },
@@ -1410,9 +1420,6 @@ export class RevisionModel extends BaseClass {
     }));
   }
 
-  // Revisions this member wrote or edited that reviewers approved or requested
-  // changes on, most recently active first, less those scheduled to publish.
-  // Read access is the caller's to decide from each target.
   async dangerousGetReviewedDraftsOf(
     userId: string,
     limit: number,
@@ -1447,14 +1454,18 @@ export class RevisionModel extends BaseClass {
     }));
   }
 
-  // The author and contributors have to-dos by its status and schedule.
-  private async recountDraftersBadges(
-    revision: Pick<Revision, "authorId" | "contributors">,
+  // Its author, contributors and reviewers have to-dos by its status, verdicts
+  // and schedule.
+  private async recountReviewBadges(
+    revision: Pick<
+      Revision,
+      "authorId" | "contributors" | "requestedReviewers"
+    >,
   ) {
-    await this.context.models.notificationBadgeStates.dangerousRecountFor([
-      revision.authorId,
-      ...(revision.contributors ?? []),
-    ]);
+    await this.context.models.notificationBadgeStates.dangerousRecountFor(
+      [revision.authorId, ...(revision.contributors ?? [])],
+      revision.requestedReviewers,
+    );
   }
 
   // Bookkeeping only: no audit entry and no dateUpdated, so no CAS guard moves.
@@ -1490,6 +1501,7 @@ export class RevisionModel extends BaseClass {
           lastActivityAt: new Date(),
         } as UpdateProps<Revision>;
       },
+      { dangerouslyBypassCanUpdate: true },
     );
   }
 
@@ -1786,10 +1798,6 @@ export class RevisionModel extends BaseClass {
     return updated;
   }
 
-  /**
-   * Delete a comment the calling user authored, or the card of their verdict
-   * once it no longer counts (see `deleteRevisionThreadEntry`).
-   */
   async deleteComment(
     id: string,
     reviewId: string,
@@ -2447,7 +2455,7 @@ export class RevisionModel extends BaseClass {
       // above — the returned doc tells them where it actually landed.
       const updated = await this.getById(id);
       if (!updated) throw new Error("Revision not found");
-      await this.recountDraftersBadges(updated);
+      await this.recountReviewBadges(updated);
       return updated;
     }
 
@@ -2525,7 +2533,7 @@ export class RevisionModel extends BaseClass {
 
     const updated = await this.getById(id);
     if (!updated) throw new Error("Revision not found");
-    await this.recountDraftersBadges(updated);
+    await this.recountReviewBadges(updated);
     return updated;
   }
 
@@ -2690,12 +2698,15 @@ export class RevisionModel extends BaseClass {
           armAcknowledgments: 1,
         },
       },
-      { projection: { authorId: 1, contributors: 1 } },
+      {
+        projection: { authorId: 1, contributors: 1, requestedReviewers: 1 },
+      },
     );
     if (!parked.value) return false;
-    await this.recountDraftersBadges({
+    await this.recountReviewBadges({
       authorId: parked.value.authorId,
       contributors: parked.value.contributors,
+      requestedReviewers: parked.value.requestedReviewers,
     });
     return true;
   }

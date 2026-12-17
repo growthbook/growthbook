@@ -57,6 +57,7 @@ import {
 import { useRefetchOnChange } from "@/components/ReviewRequests/useRefetchOnChange";
 import ReviewPublishPanel from "@/components/ReviewRequests/ReviewPublishPanel";
 import { FeatureChangeSummary } from "@/components/ReviewRequests/ChangeCards";
+import { useNotificationCenter } from "@/components/Notifications/useNotificationCenter";
 
 /**
  * The viewed revision's state, fixed under the page's tabs: what it is, what
@@ -81,6 +82,7 @@ export default function RevisionStatusBar({
 }) {
   const { apiCall } = useAuth();
   const { userId } = useUser();
+  const notificationCenter = useNotificationCenter();
   const permissionsUtil = usePermissionsUtil();
   const [confirmDiscard, setConfirmDiscard] = useState(false);
 
@@ -137,7 +139,7 @@ export default function RevisionStatusBar({
   const { data: reviewData, mutate: mutateReview } = useApi<{
     review: ReviewRequestView;
   }>(reviewApiPath("feature", `${baseFeature.id}:${revision.version}`), {
-    shouldRun: () => isDraft,
+    shouldRun: () => isDraft && notificationCenter,
   });
   useRefetchOnChange(String(revision.dateUpdated), mutateReview);
   const view = reviewData?.review;

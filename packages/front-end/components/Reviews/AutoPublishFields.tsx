@@ -58,8 +58,6 @@ function InlineSelect<T extends string>({
   );
 }
 
-// Whether and when the draft publishes on its own, with a date's settings
-// under it. Saving is the caller's.
 export default function AutoPublishFields({
   approving = false,
   armed,

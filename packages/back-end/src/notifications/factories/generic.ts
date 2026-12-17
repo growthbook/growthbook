@@ -100,6 +100,9 @@ export function genericFactory(
                 ? { version: revision.version }
                 : {}),
               status: revision.status,
+              ...(revision.resolution
+                ? { endedAt: revision.resolution.dateCreated }
+                : {}),
               fulfilledTeams: fulfilledTeamIds(
                 revision.requestedReviewers,
                 verdicts,

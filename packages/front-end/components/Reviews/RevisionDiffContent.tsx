@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import Text from "@/ui/Text";
 import {
@@ -34,7 +33,6 @@ export function RevisionDiffContent({
   entityNoun = "revision",
   formats = ["json", "raw"],
   showCopyAs = true,
-  section,
 }: {
   diffs: DiffItem[];
   // Gutter comment wiring for the JSON diffs (see ExpandableDiff).
@@ -50,8 +48,6 @@ export function RevisionDiffContent({
   // Changes tab; the Conversation tab renders the formatted summary itself).
   formats?: DiffFormat[];
   showCopyAs?: boolean;
-  // Per diff: a scroll target for its section and an action beside its title.
-  section?: (d: DiffItem) => { target?: string; action?: ReactNode };
 }) {
   const [format, setFormat] = useDiffFormat();
   const allowed = formats;
@@ -126,25 +122,20 @@ export function RevisionDiffContent({
         />
       ) : (
         <Flex direction="column">
-          {diffsWithChanges.map((d, i) => {
-            const extra = section?.(d);
-            return (
-              <Box key={i} data-review-target={extra?.target}>
-                <ExpandableDiff
-                  title={d.label}
-                  a={d.a}
-                  b={d.b}
-                  defaultOpen={true}
-                  styles={COMPACT_DIFF_STYLES}
-                  anchorKey={
-                    diffComments ? diffSectionAnchorKey(d.label) : undefined
-                  }
-                  comments={diffComments}
-                  headerAction={extra?.action}
-                />
-              </Box>
-            );
-          })}
+          {diffsWithChanges.map((d, i) => (
+            <ExpandableDiff
+              key={i}
+              title={d.label}
+              a={d.a}
+              b={d.b}
+              defaultOpen={true}
+              styles={COMPACT_DIFF_STYLES}
+              anchorKey={
+                diffComments ? diffSectionAnchorKey(d.label) : undefined
+              }
+              comments={diffComments}
+            />
+          ))}
         </Flex>
       )}
     </Box>

@@ -13,7 +13,6 @@ export type RuleChange = {
   environments: string[];
   before: unknown;
   after: unknown;
-  commentCount: number;
 };
 
 export type FieldChange = { field: string; before: unknown; after: unknown };
@@ -107,7 +106,6 @@ export function featureChangeSet(
         environments: ruleEnvs(rule),
         before: null,
         after: rule,
-        commentCount: 0,
       });
       return;
     }
@@ -122,7 +120,6 @@ export function featureChangeSet(
         ],
         before: prior.rule,
         after: rule,
-        commentCount: 0,
       });
     }
   });
@@ -134,7 +131,6 @@ export function featureChangeSet(
       environments: ruleEnvs(rule),
       before: rule,
       after: null,
-      commentCount: 0,
     });
   });
 
@@ -244,17 +240,4 @@ export function patchChangeSet(
     fields.push({ field, before, after });
   }
   return { fields, rules: [], lists, ruleOrder: null };
-}
-
-export function withRuleCommentCounts(
-  changes: ChangeSet,
-  counts: Map<string, number>,
-): ChangeSet {
-  return {
-    ...changes,
-    rules: changes.rules.map((r) => ({
-      ...r,
-      commentCount: counts.get(r.ruleId) ?? 0,
-    })),
-  };
 }

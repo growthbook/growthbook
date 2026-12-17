@@ -73,7 +73,6 @@ const isVerdict = (r: Pick<Review, "decision">) => r.decision !== "comment";
 export const legacyRetractedVerdictId = (activityId: string) =>
   `${activityId}-verdict`;
 
-// The review-retracted entry behind a retracted verdict's card.
 export function retractedVerdictEntry(
   activityLog: ActivityEntry[],
   cardId: string,
@@ -91,10 +90,7 @@ export function retractedVerdictEntry(
   return null;
 }
 
-// Deletes one of `userId`'s cards from a generic revision's thread. A verdict
-// that still counts is refused. One that doesn't stays as a record: kept in
-// reviews[] marked deleted (its decision still folds into the standing
-// verdicts), or, once retracted, marked on its review-retracted entry.
+// A retracted or stale verdict is marked deleted, not removed: it still folds into the standing verdicts.
 export function deleteRevisionThreadEntry(
   thread: RevisionThread,
   id: string,

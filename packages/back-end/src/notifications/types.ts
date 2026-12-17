@@ -79,6 +79,8 @@ export type Hydrated = {
   // The generic revision's version number, when it has one.
   version?: number;
   status?: string;
+  // When a closed revision closed.
+  endedAt?: Date;
   // Teams whose live review ask on this entity a member has fulfilled.
   fulfilledTeams?: string[];
   // The verdicts given on the revision.
@@ -96,10 +98,8 @@ export type Hydrated = {
 // Which draft a row is about, as the bell and push channels show it beside
 // the sentence. Null when the recipient cannot see the draft.
 export type RowContext = {
-  // The entity's name, e.g. the Feature Flag key.
   name: string;
   title: string | null;
-  // "v4".
   version: string | null;
 };
 
@@ -110,7 +110,6 @@ export type SentenceParts = {
   verb: string;
   objectName: string;
   title: string | null;
-  // Words after the object, e.g. "again".
   suffix?: string;
 };
 
@@ -127,7 +126,6 @@ export type Rendered = {
 export type RenderView = {
   recipient: NotificationRecipient;
   actor: Hydrated | null;
-  // The recipient team, for team rows.
   team: Hydrated | null;
 };
 
@@ -144,7 +142,6 @@ export type AskCheck = {
 export interface NotificationDefinition {
   type: NotificationType;
   kind: NotificationKind;
-  // Events that write this definition's rows.
   on: EventName[];
   recipients(event: RevisionEvent): NotificationRecipient[];
   // How much it matters to someone who gets it for this reason.

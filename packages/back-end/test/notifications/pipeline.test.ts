@@ -365,6 +365,31 @@ describe("push channel resolution", () => {
     );
   });
 
+  it("pushes a team's news only to who chose both that kind and the team", () => {
+    const news = {
+      ...base,
+      type: "reviews.commented",
+      priority: "normal" as const,
+      defaults: { "slack-dm": false },
+      viaTeamId: "team_a",
+    };
+    const settings = {
+      ...none,
+      teamAsks: [{ teamId: "team_a", channels: ["slack-dm" as const] }],
+    };
+    expect(pushChannelsFor({ ...news, settings })).toEqual([]);
+    const typeChannels = [
+      {
+        type: "reviews.commented" as const,
+        priority: "normal" as const,
+        channels: ["slack-dm" as const, "email" as const],
+      },
+    ];
+    expect(
+      pushChannelsFor({ ...news, settings: { ...settings, typeChannels } }),
+    ).toEqual(["slack-dm"]);
+  });
+
   it("uses the type's channels for a direct ask, then the defaults", () => {
     expect(
       pushChannelsFor({

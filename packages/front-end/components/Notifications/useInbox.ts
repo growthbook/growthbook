@@ -2,8 +2,6 @@ import type { InboxView } from "./listFilters";
 import { useNotificationList } from "./useNotificationList";
 import { saysTheSame, useTodos } from "./useTodos";
 
-// What I owe, and the updates I haven't resolved. The inbox, like the badge,
-// has only what my settings put in it.
 export function useInbox(view: InboxView = "inbox") {
   const inboxOnly = view === "inbox";
   const { todos, error, loaded, dismiss } = useTodos();

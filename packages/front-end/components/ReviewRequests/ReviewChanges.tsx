@@ -3,6 +3,7 @@ import { Box, Flex } from "@radix-ui/themes";
 import type { SchemaField } from "shared/types/feature";
 import type { SavedGroupInterface } from "shared/types/saved-group";
 import type { ConstantInterface } from "shared/types/constant";
+import type { ConfigInterface } from "shared/types/config";
 import { parsePlainJSONObject } from "shared/util";
 import type { ReviewAnchor } from "shared/validators";
 import useApi from "@/hooks/useApi";
@@ -13,6 +14,10 @@ import { fieldTypeLabel } from "@/components/Configs/fieldSchema";
 import ConstantValueDisplay, {
   ConstantEnvironmentValues,
 } from "@/components/Constants/ConstantValueDisplay";
+import {
+  renderConfigInvariants,
+  SCHEMA_FIELD_PROP_LABELS,
+} from "@/components/Constants/ConstantDiffRenders";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import {
   CopyAsButton,
@@ -23,6 +28,7 @@ import type {
   ChangeSet,
   ReviewRequestView,
 } from "@/components/Notifications/types";
+import { capitalizeFirstLetter } from "@/services/utils";
 import Badge from "@/ui/Badge";
 import Text from "@/ui/Text";
 import Link from "@/ui/Link";
@@ -33,8 +39,18 @@ import Table, {
   TableHeader,
   TableRow,
 } from "@/ui/Table";
-import { expandJsonStrings, humanizeField as humanize } from "./utils";
-import { fieldTitle, presenceTone } from "./fieldChanges";
+import {
+  expandJsonStrings,
+  humanizeField as humanize,
+  sideLabels,
+} from "./utils";
+import {
+  changedKeys,
+  fieldTitle,
+  isRecord,
+  presenceTone,
+} from "./fieldChanges";
+import { useReviewRampDiffs } from "./useReviewFeature";
 import { ValueFrame, ReadableValue } from "./FieldValues";
 import {
   BeforeAfter,
@@ -47,7 +63,6 @@ import {
   DiffLineSpot,
   KeyedChanges,
   SectionMeta,
-  sideLabels,
 } from "./ChangeCards";
 import {
   type DiffSectionScope,
@@ -126,7 +141,7 @@ type Props = {
   view: ReviewRequestView;
   entityName: string;
   entityNoun: string;
-  onComment: (anchor: ReviewAnchor) => void;
+  onComment?: (anchor: ReviewAnchor) => void;
 };
 
 function strings(v: unknown): string[] {
@@ -134,6 +149,28 @@ function strings(v: unknown): string[] {
 }
 
 const KEPT_LIMIT = 3;
+const CHANGED_LIMIT = 50;
+
+function MoreRow({
+  hidden,
+  open,
+  setOpen,
+}: {
+  hidden: number;
+  open: boolean;
+  setOpen: (open: boolean) => void;
+}) {
+  if (hidden <= 0) return null;
+  return (
+    <TableRow>
+      <TableCell>
+        <Link onClick={() => setOpen(!open)}>
+          {open ? "Show less" : `+ ${hidden.toLocaleString()} more`}
+        </Link>
+      </TableCell>
+    </TableRow>
+  );
+}
 
 function ListItems({
   label,
@@ -146,6 +183,7 @@ function ListItems({
   status: "new" | "removed";
   kept: string[];
 }) {
+  const [allChanged, setAllChanged] = useState(false);
   const [open, setOpen] = useState(false);
   const shown = open ? kept : kept.slice(0, KEPT_LIMIT);
   return (
@@ -156,7 +194,7 @@ function ListItems({
         </TableRow>
       </TableHeader>
       <TableBody>
-        {changed.map((v) => (
+        {(allChanged ? changed : changed.slice(0, CHANGED_LIMIT)).map((v) => (
           <TableRow key={`${status}:${v}`}>
             <TableCell>
               <Flex align="center" justify="between" gap="2">
@@ -171,22 +209,21 @@ function ListItems({
             </TableCell>
           </TableRow>
         ))}
+        <MoreRow
+          hidden={changed.length - CHANGED_LIMIT}
+          open={allChanged}
+          setOpen={setAllChanged}
+        />
         {shown.map((v) => (
           <TableRow key={v}>
             <TableCell>{v}</TableCell>
           </TableRow>
         ))}
-        {kept.length > KEPT_LIMIT && (
-          <TableRow>
-            <TableCell>
-              <Link onClick={() => setOpen(!open)}>
-                {open
-                  ? "Show less"
-                  : `+ ${(kept.length - KEPT_LIMIT).toLocaleString()} more`}
-              </Link>
-            </TableCell>
-          </TableRow>
-        )}
+        <MoreRow
+          hidden={kept.length - KEPT_LIMIT}
+          open={open}
+          setOpen={setOpen}
+        />
         {!changed.length && !kept.length && (
           <TableRow>
             <TableCell>
@@ -208,25 +245,57 @@ function stringRecord(v: unknown): [string, string][] {
   return Object.entries(v).map(([k, x]) => [k, text(x)]);
 }
 
-// "2 added, 1 removed", leaving out what there's none of.
-function counts(...parts: [number, string][]): string {
+function counts(...parts: [number, string][]): string | undefined {
   return (
     parts
       .filter(([n]) => n)
       .map(([n, verb]) => `${n} ${verb}`)
-      .join(", ") || "Changed"
+      .join(", ") || undefined
   );
 }
 
-function schemaFields(v: unknown): Record<string, SchemaField> | null {
-  if (!v || typeof v !== "object" || !("fields" in v)) return null;
-  const fields = (v as { fields: unknown }).fields;
-  if (!Array.isArray(fields)) return null;
+function schemaFields(v: unknown): Record<string, SchemaField> {
+  const fields = isRecord(v) && Array.isArray(v.fields) ? v.fields : [];
   const out: Record<string, SchemaField> = {};
   for (const f of fields as SchemaField[]) {
     if (f && typeof f.key === "string") out[f.key] = f;
   }
   return out;
+}
+
+// A field's type, and against its other version, whatever else differs.
+function SchemaFieldValue({
+  field,
+  other,
+}: {
+  field: SchemaField;
+  other?: SchemaField;
+}) {
+  const values = field as Record<string, unknown>;
+  const differs = other
+    ? changedKeys(field, other).filter((k) => k !== "type")
+    : [];
+  const shown = (v: unknown) =>
+    Array.isArray(v)
+      ? v.join(", ") || "None"
+      : (v ?? "") === ""
+        ? "None"
+        : typeof v === "string"
+          ? v
+          : JSON.stringify(v);
+  return (
+    <>
+      <code style={{ color: "var(--slate-9)", fontSize: "0.8em" }}>
+        {fieldTypeLabel(field)}
+      </code>
+      {differs.map((k) => (
+        <Text as="div" key={k} overflowWrap="anywhere">
+          {capitalizeFirstLetter(SCHEMA_FIELD_PROP_LABELS[k] ?? k)}:{" "}
+          {shown(values[k])}
+        </Text>
+      ))}
+    </>
+  );
 }
 
 function ConditionIf({ condition }: { condition: string }) {
@@ -245,25 +314,24 @@ function ConditionIf({ condition }: { condition: string }) {
   );
 }
 
-// A Saved Group's, Constant's or Config's changes; the host puts
-// ReviewChangesCopyAs beside its heading.
 export default function ReviewChanges({
   view,
   onComment,
 }: Pick<Props, "view" | "onComment">) {
-  const isSavedGroup = view.parent?.type === "saved-group";
+  const { type: parentType } = view.parent;
+  const parentKey = encodeURIComponent(view.parent.key);
   const { data } = useApi<{ savedGroup: SavedGroupInterface }>(
-    `/saved-groups/${encodeURIComponent(view.parent?.key ?? "")}`,
-    { shouldRun: () => isSavedGroup && !!view.parent?.key },
+    `/saved-groups/${parentKey}`,
+    { shouldRun: () => parentType === "saved-group" },
   );
   const group = data?.savedGroup;
   const { getProjectById } = useDefinitions();
   const merged = view.status === "merged" || view.status === "published";
-  const isConstant = view.parent?.type === "constant";
-  const isConfig = view.parent?.type === "config";
+  const isConstant = parentType === "constant";
+  const isConfig = parentType === "config";
   const { data: constantData } = useApi<{ constant: ConstantInterface }>(
-    `/constants/${encodeURIComponent(view.parent?.key ?? "")}`,
-    { shouldRun: () => isConstant && !!view.parent?.key },
+    `/constants/${parentKey}`,
+    { shouldRun: () => isConstant },
   );
   const field = (name: string) =>
     view.changes.fields.find((f) => f.field === name);
@@ -289,7 +357,7 @@ export default function ReviewChanges({
     title,
     // Named as the JSON diff it replaces named it.
     on = "this change",
-    summary = "Changed",
+    summary = title,
     ...change
   }: {
     field: string;
@@ -478,19 +546,16 @@ export default function ReviewChanges({
     );
   }
   const schema = field("schema");
-  const schemas =
-    isConfig && schema
-      ? [schemaFields(schema.before) ?? {}, schemaFields(schema.after) ?? {}]
-      : null;
-  if (
-    schema &&
-    schemas &&
-    (schemaFields(schema.before) || schemaFields(schema.after))
-  ) {
-    const type = (v: unknown) => (
-      <code style={{ color: "var(--slate-9)", fontSize: "0.8em" }}>
-        {fieldTypeLabel(v as SchemaField)}
-      </code>
+  if (isConfig && schema) {
+    const extraKeys = (v: unknown) =>
+      isRecord(v) && v.additionalProperties === true;
+    const was = extraKeys(schema.before);
+    const now = extraKeys(schema.after);
+    const schemaOf = (v: unknown) =>
+      ({ schema: isRecord(v) ? v : undefined }) as Partial<ConfigInterface>;
+    const invariants = renderConfigInvariants(
+      schemaOf(schema.before),
+      schemaOf(schema.after),
     );
     cards.push(
       card({
@@ -498,13 +563,37 @@ export default function ReviewChanges({
         title: "Schema",
         on: "schema",
         body: (
-          <KeyedChanges
-            before={schemas[0]}
-            after={schemas[1]}
-            field="schema"
-            render={type}
-            ctx={{ view, onComment }}
-          />
+          <>
+            <KeyedChanges
+              before={schemaFields(schema.before)}
+              after={schemaFields(schema.after)}
+              field="schema"
+              noun="field"
+              render={(v, other) => (
+                <SchemaFieldValue
+                  field={v as SchemaField}
+                  other={other as SchemaField | undefined}
+                />
+              )}
+              ctx={{ view, onComment }}
+            />
+            {was !== now && (
+              <BeforeAfter
+                label="Other fields"
+                view={view}
+                before={was ? "Allowed" : "Not allowed"}
+                after={now ? "Allowed" : "Not allowed"}
+              />
+            )}
+            {invariants && (
+              <Box px="3" py="2">
+                <Text as="div" weight="semibold" mb="1">
+                  Validation rules
+                </Text>
+                {invariants}
+              </Box>
+            )}
+          </>
         ),
       }),
     );
@@ -546,12 +635,21 @@ export default function ReviewChanges({
   );
 }
 
+function useCodeDiffs(view: ReviewRequestView) {
+  const environments = useEnvironments();
+  const ramps = useReviewRampDiffs(view);
+  return [
+    ...changeSetDiffs(view.changes, { firstEnv: environments[0]?.id ?? "" }),
+    ...ramps.map((d) => ({ label: d.title, a: d.a, b: d.b, scope: null })),
+  ].filter((d) => d.a !== d.b);
+}
+
 export function ReviewChangesCopyAs({
   view,
   entityName,
   entityNoun,
 }: Pick<Props, "view" | "entityName" | "entityNoun">) {
-  const diffs = changeSetDiffs(view.changes).filter((d) => d.a !== d.b);
+  const diffs = useCodeDiffs(view);
   if (!diffs.length) return null;
   return (
     <CopyAsButton
@@ -573,7 +671,6 @@ export function CodeChangeSections({
   view: ReviewRequestView;
   onComment?: (anchor: ReviewAnchor) => void;
 }) {
-  const environments = useEnvironments();
   // Side by side only once the column leaves each half room for a line.
   const [column, setColumn] = useState<HTMLDivElement | null>(null);
   const [narrow, setNarrow] = useState(true);
@@ -585,9 +682,7 @@ export function CodeChangeSections({
     observer.observe(column);
     return () => observer.disconnect();
   }, [column]);
-  const diffs = changeSetDiffs(view.changes, {
-    firstEnv: environments[0]?.id ?? "",
-  }).filter((d) => d.a !== d.b);
+  const diffs = useCodeDiffs(view);
   return (
     <Flex ref={setColumn} direction="column">
       {diffs.map((d, i) => (

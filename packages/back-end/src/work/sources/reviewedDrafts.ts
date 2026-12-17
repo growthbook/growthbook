@@ -10,8 +10,6 @@ import { workKey, type WorkSource } from "back-end/src/work/types";
 
 const TYPE = "drafts.reviewed";
 
-// A draft I wrote or edited that came back from review: someone requested
-// changes, or it's approved and nothing is set to publish it.
 export const reviewedDraftsSource: WorkSource = {
   type: TYPE,
   standsFor: ["reviews.verdict"],

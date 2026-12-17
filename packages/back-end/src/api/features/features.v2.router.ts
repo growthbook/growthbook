@@ -84,7 +84,6 @@ export const featureV2Routes: OpenApiRoute[] = [
   putFeatureRevisionRuleRampScheduleV2,
   deleteFeatureRevisionRuleRampScheduleV2,
 
-  // Experiments the draft starts
   putFeatureRevisionExperimentStartV2,
   deleteFeatureRevisionExperimentStartV2,
 

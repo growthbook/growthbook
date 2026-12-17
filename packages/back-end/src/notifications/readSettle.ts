@@ -37,8 +37,7 @@ export function rowStateDate(
   return row.stateEventDate ?? row.eventDate ?? row.dateCreated;
 }
 
-// Closed by an event after `date`. A close on read leaves the state date as
-// it was, so it never counts.
+// A close on read leaves the state date as it was, so it never counts.
 export function closedAfter(
   row: Pick<
     NotificationInterface,
@@ -63,7 +62,7 @@ export function rowsToLazySettle(
   rows: (NotificationInterface & { actorId?: string | null })[],
   hydrated: Map<string, Hydrated>,
   membersOf: (teamId: string) => string[],
-): string[] {
+): NotificationInterface[] {
   return rows
     .filter((r) => r.open && r.resolvedAt === null)
     .filter((r) => {
@@ -73,7 +72,8 @@ export function rowsToLazySettle(
       const ended =
         !entity.exists ||
         (entity.status !== undefined && TERMINAL_STATUSES.has(entity.status));
-      if (ended) return !def?.reportsEnd;
+      const sinceEnd = !!entity.endedAt && rowStateDate(r) > entity.endedAt;
+      if (ended && !sinceEnd) return !def?.reportsEnd;
       if (isOldNews(r, entity)) return true;
       if (kindOf(r.type) !== "action") return false;
       // A team's ask is answered once any member's verdict fulfills it.
@@ -85,8 +85,7 @@ export function rowsToLazySettle(
         return true;
       }
       return settledSince(def, r.recipient, rowStateDate(r), entity, membersOf);
-    })
-    .map((r) => r.id);
+    });
 }
 
 // A settle that was missed (REST publish, migration, a failed or late event)
@@ -97,11 +96,11 @@ export function settleLazily(
   rows: Parameters<typeof rowsToLazySettle>[0],
   hydrated: Map<string, Hydrated>,
 ): Set<string> {
-  const ids = rowsToLazySettle(rows, hydrated, teamMembersLookup(ctx.org));
-  if (ids.length) {
+  const settled = rowsToLazySettle(rows, hydrated, teamMembersLookup(ctx.org));
+  if (settled.length) {
     ctx.models.notifications
-      .dangerousSettleByIds(ids, new Date())
+      .dangerousSettle(settled, new Date())
       .catch((e) => logger.error(e, "notifications: lazy settle failed"));
   }
-  return new Set(ids);
+  return new Set(settled.map((r) => r.id));
 }

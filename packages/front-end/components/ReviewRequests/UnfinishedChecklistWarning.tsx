@@ -3,7 +3,6 @@ import { Box } from "@radix-ui/themes";
 import type { FeatureInterface } from "shared/types/feature";
 import type { FeatureRevisionInterface } from "shared/types/feature-revision";
 import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
-import useApi from "@/hooks/useApi";
 import { useFeatureExperimentChecklists } from "@/services/features";
 import type { ReviewRequestView } from "@/components/Notifications/types";
 import {
@@ -12,7 +11,7 @@ import {
 } from "@/components/PreLaunchChecklist/PreLaunchChecklist";
 import Collapse from "@/ui/Collapse";
 import HelperText from "@/ui/HelperText";
-import { splitFeatureRef } from "./utils";
+import { useReviewFeature } from "./useReviewFeature";
 
 // Nobody is there to finish a checklist when a draft publishes on its own, so
 // it publishes without starting that experiment.
@@ -23,13 +22,7 @@ export default function UnfinishedChecklistWarning({
   view: ReviewRequestView;
   show: boolean;
 }) {
-  const { featureId, version } = splitFeatureRef(view.ref);
-  const { data } = useApi<{
-    feature: FeatureInterface | null;
-    revisions: FeatureRevisionInterface[];
-    experiments?: ExperimentInterfaceStringDates[];
-  }>(`/feature/${encodeURIComponent(featureId)}?v=${version}`);
-  const draft = data?.revisions.find((r) => r.version === version);
+  const { data, draft } = useReviewFeature(view);
   if (!data?.feature || !draft?.experimentActions?.length) return null;
   return (
     <Warning

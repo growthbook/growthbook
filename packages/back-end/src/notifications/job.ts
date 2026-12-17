@@ -6,6 +6,7 @@ import {
   getContextForUserIdInOrg,
 } from "back-end/src/services/organizations";
 import { logger } from "back-end/src/util/logger";
+import { scheduleJobRetry } from "back-end/src/util/jobRetry";
 import {
   currentTeamIds,
   NOTIFICATION_SEND_JOB,
@@ -23,6 +24,7 @@ import {
   loadRowEvents,
   renderRow,
   rowRefs,
+  shownEventId,
 } from "back-end/src/notifications/hydrate";
 import { notificationsEnabled } from "back-end/src/notifications/eventHandler";
 import {
@@ -36,28 +38,7 @@ import {
   settledSince,
 } from "back-end/src/notifications/readSettle";
 
-export const MAX_NOTIFICATION_ATTEMPTS = 3;
-const RETRY_DELAYS_MS = [30_000, 300_000];
-
 let defined = false;
-
-// Re-schedules the job and rethrows so Agenda records the failure. After the
-// last attempt the failed job is the record.
-async function retryOrFail<T extends { attempt: number }>(
-  job: Job<T>,
-  err: unknown,
-): Promise<never> {
-  const attempt = job.attrs.data.attempt ?? 0;
-  if (attempt + 1 < MAX_NOTIFICATION_ATTEMPTS) {
-    job.attrs.data.attempt = attempt + 1;
-    job.attrs.nextRunAt = new Date(
-      Date.now() +
-        RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)],
-    );
-    await job.save();
-  }
-  throw err;
-}
 
 function recordSend(
   organization: string,
@@ -93,8 +74,13 @@ export async function runSendJob(job: Job<NotificationSendJobData>) {
     type = row.type;
     // What happened, from the event this send was queued for: a later event
     // on the row queued a send of its own.
-    const event =
-      (await loadRowEvents(systemCtx, [{ eventId }])).get(eventId) ?? null;
+    const queuedFor = {
+      eventId,
+      editEventId: row.eventId === eventId ? row.editEventId : undefined,
+    };
+    const events = await loadRowEvents(systemCtx, [{ eventId }, queuedFor]);
+    const event = events.get(eventId) ?? null;
+    const shown = events.get(shownEventId(queuedFor)) ?? event;
     // An event after this one closed the ask. A close on read does not count:
     // the bell showed the row, and what it says still stands.
     if (
@@ -130,13 +116,17 @@ export async function runSendJob(job: Job<NotificationSendJobData>) {
       return;
     }
     // What is true now, as the recipient.
-    const hydrated = await hydrateRefs(userCtx, rowRefs(row, event));
+    const hydrated = await hydrateRefs(userCtx, rowRefs(row, shown));
     if ([...hydrated.values()].some((h) => h.failed)) {
       throw new Error("notifications: hydration failed");
     }
     // Answered or withdrawn, though the event that closes the row is not
     // handled yet.
     const live = hydrated.get(refKey(row.entity));
+    if (live?.exists && !live.canView) {
+      recordSend(organization, row.type, channelId, "skipped_unavailable");
+      return;
+    }
     if (
       live &&
       settledSince(
@@ -150,7 +140,7 @@ export async function runSendJob(job: Job<NotificationSendJobData>) {
       recordSend(organization, row.type, channelId, "skipped_settled");
       return;
     }
-    const { rendered, path, context } = renderRow(row, event, hydrated);
+    const { rendered, path, context } = renderRow(row, shown, hydrated);
     const delivery = await channel.deliver(userCtx, {
       row,
       userId,
@@ -170,7 +160,8 @@ export async function runSendJob(job: Job<NotificationSendJobData>) {
       { err: e, rowId, userId, channel: channelId },
       "notifications: send job failed",
     );
-    await retryOrFail(job, e);
+    await scheduleJobRetry(job);
+    throw e;
   }
 }
 

@@ -135,7 +135,7 @@ async function renderRows(
           reason: reasonFor(row.type, event, row.recipient),
           recipient: row.recipient,
           target: row.entity,
-          anchor: event?.anchor ?? null,
+          anchor: entity.canView ? (event?.anchor ?? null) : null,
           detail: plainDetail(rendered.detail),
           open: resolved ? false : row.open,
           resolvedAt: resolved ? new Date() : row.resolvedAt,

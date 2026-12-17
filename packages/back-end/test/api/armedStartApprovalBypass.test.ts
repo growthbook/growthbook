@@ -14,6 +14,10 @@ import { maybePublishScheduledRevision } from "back-end/src/api/features/autoPub
 import { getFeature } from "back-end/src/models/FeatureModel";
 import { getRevision } from "back-end/src/models/FeatureRevisionModel";
 import { logger } from "back-end/src/util/logger";
+import {
+  applyExperimentStarts,
+  planExperimentStarts,
+} from "back-end/src/services/experimentStartsOnPublish";
 import { postApproveScheduledExperimentStart } from "back-end/src/controllers/experiments";
 import { getLiveAndBaseRevisionsForFeature } from "back-end/src/services/features";
 import {
@@ -546,6 +550,26 @@ describe("a flag draft set to start its experiment when it publishes", () => {
     });
   });
 
+  it("lets only someone who can start it skip its checklist", async () => {
+    await seed({ draftStatus: "approved", schedule: false });
+    setReqContext(asKey(engineerKey, reviewOrg));
+    expect((await auth(request(app).put(startPath)).send({})).status).toBe(200);
+    const skipping = await auth(request(app).put(startPath)).send({
+      skipChecklist: true,
+    });
+    expect(skipping.status).toBe(403);
+    expect((await draft())?.experimentActions).toEqual(starts);
+  });
+
+  it("can be unset once its experiment is gone", async () => {
+    await seedStart();
+    await experiments().deleteMany({});
+    setReqContext(asKey(adminKey, reviewOrg));
+    const unset = await auth(request(app).delete(startPath)).send({});
+    expect(unset.status).toBe(200);
+    expect((await draft())?.experimentActions).toEqual([]);
+  });
+
   it("keeps both choices when two are made at once", async () => {
     const other = "exp_other";
     await seed({
@@ -624,6 +648,46 @@ describe("a flag draft set to start its experiment when it publishes", () => {
     expect(await staged()).toMatchObject({
       type: "stop",
       date: started?.statusUpdateSchedule.stopAt,
+    });
+  });
+
+  it("starts the experiment as it is once the draft is live", async () => {
+    await seedStart({ schedule: false });
+    const { context, feature, revision } = await load();
+    const plan = await planExperimentStarts(context, feature, revision, {
+      bypassApproval: true,
+    });
+    expect(plan.startNow.map((e) => e.id)).toEqual([EXP_ID]);
+    const apply = () =>
+      applyExperimentStarts({
+        context,
+        feature,
+        revision,
+        plan,
+        adminBypass: true,
+        audit: async () => undefined,
+      });
+    const stopAt = new Date(Date.now() + 48 * HOUR);
+    const set = (statusUpdateSchedule: Record<string, Date>) =>
+      experiments().updateOne(
+        { id: EXP_ID },
+        { $set: { statusUpdateSchedule } },
+      );
+
+    await set({ startAt: new Date(Date.now() + HOUR) });
+    expect((await apply()).skipped).toEqual([
+      {
+        experimentId: EXP_ID,
+        reason: "It changed while this draft was publishing",
+      },
+    ]);
+    expect(await status()).toBe("draft");
+
+    await set({ stopAt });
+    expect((await apply()).started).toEqual([EXP_ID]);
+    expect(await experiments().findOne({ id: EXP_ID })).toMatchObject({
+      status: "running",
+      nextScheduledStatusUpdate: { type: "stop", date: stopAt },
     });
   });
 

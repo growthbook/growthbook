@@ -1888,8 +1888,14 @@ export async function updateRevision(
     });
 
   const updatedRevision = toInterface(doc, context, feature);
-  if (disarm || status !== revision.status) {
-    await recountDraftersBadges(context, updatedRevision);
+  const verdicts = (r: FeatureRevisionInterface) =>
+    (r.reviews ?? []).map((review) => review.status);
+  if (
+    disarm ||
+    status !== revision.status ||
+    !isEqual(verdicts(revision), verdicts(updatedRevision))
+  ) {
+    await recountReviewBadges(context, updatedRevision);
   }
   if (disarm) {
     logScheduledPublishChange(context, revision, {
@@ -2319,6 +2325,9 @@ export async function markRevisionAsReviewRequested(
         featureId: revision.featureId,
         version: revision.version,
         status: "draft",
+        ...(requestedReviewers
+          ? { requestedReviewers: sameReviewers(revision) }
+          : {}),
       },
       {
         $set: {
@@ -2356,8 +2365,8 @@ export async function markRevisionAsReviewRequested(
       },
     );
     if (!matchedCount) {
-      throw new Error(
-        "This revision is no longer a draft — it was published or discarded while the request was in flight.",
+      throw new ConflictError(
+        "This revision is no longer a draft, or its reviewers changed, while the request was in flight. Reload and try again.",
       );
     }
   } catch (e) {
@@ -2414,8 +2423,6 @@ export async function getFeatureRevisionsAskingReviewers(
   return docs.map((d) => ({ featureId: d.featureId, version: d.version }));
 }
 
-// Drafts this member wrote or edited that reviewers approved or requested
-// changes on, most recently active first, less those scheduled to publish.
 // Read access is the caller's to decide from the parent feature.
 export async function getReviewedFeatureDraftsOf(
   organization: string,
@@ -2439,16 +2446,19 @@ export async function getReviewedFeatureDraftsOf(
   }));
 }
 
-// A draft's author and contributors have to-dos by its status and schedule.
-// For changes to those that no review event reports.
-export async function recountDraftersBadges(
+// Its author, contributors and reviewers have to-dos by a draft's status,
+// verdicts and schedule. For changes to those that no review event reports.
+export async function recountReviewBadges(
   context: ReqContext | ApiReqContext,
-  revision: Pick<FeatureRevisionInterface, "createdBy" | "contributors">,
+  revision: Pick<
+    FeatureRevisionInterface,
+    "createdBy" | "contributors" | "requestedReviewers"
+  >,
 ): Promise<void> {
-  await context.models.notificationBadgeStates.dangerousRecountFor([
-    eventUserPersonId(revision.createdBy),
-    ...(revision.contributors ?? []),
-  ]);
+  await context.models.notificationBadgeStates.dangerousRecountFor(
+    [eventUserPersonId(revision.createdBy), ...(revision.contributors ?? [])],
+    revision.requestedReviewers,
+  );
 }
 
 // Read access is the caller's to decide from the parent feature.
@@ -2456,7 +2466,7 @@ export async function getRevisionSummariesByPairs(
   organization: string,
   pairs: { featureId: string; version: number }[],
 ): Promise<
-  Pick<
+  (Pick<
     FeatureRevisionInterface,
     | "featureId"
     | "version"
@@ -2465,7 +2475,7 @@ export async function getRevisionSummariesByPairs(
     | "dateUpdated"
     | "requestedReviewers"
     | "reviews"
-  >[]
+  > & { endedAt?: Date })[]
 > {
   if (!pairs.length) return [];
   const docs = await FeatureRevisionModel.find({
@@ -2473,7 +2483,7 @@ export async function getRevisionSummariesByPairs(
     $or: pairs.map((p) => ({ featureId: p.featureId, version: p.version })),
   })
     .select(
-      "featureId version title status dateUpdated requestedReviewers reviews",
+      "featureId version title status dateUpdated datePublished requestedReviewers reviews",
     )
     .lean();
   return docs.map((d) => ({
@@ -2482,6 +2492,11 @@ export async function getRevisionSummariesByPairs(
     ...(d.title ? { title: d.title } : {}),
     status: d.status || "published",
     dateUpdated: d.dateUpdated,
+    ...((d.status || "published") === "published"
+      ? { endedAt: d.datePublished ?? d.dateUpdated }
+      : d.status === "discarded"
+        ? { endedAt: d.dateUpdated }
+        : {}),
     requestedReviewers: d.requestedReviewers ?? [],
     reviews: d.reviews ?? [],
   }));
@@ -2494,8 +2509,16 @@ function parsedReviewerFields(requestedReviewers: RequestedReviewer[]) {
   );
 }
 
-// Compare-and-set on the list the caller read, so two editors cannot drop each
-// other's changes.
+// Matches the list the caller read, so two editors cannot drop each other's
+// changes.
+function sameReviewers(
+  revision: Pick<FeatureRevisionInterface, "requestedReviewers">,
+) {
+  return revision.requestedReviewers?.length
+    ? revision.requestedReviewers
+    : { $in: [null, []] };
+}
+
 export async function setFeatureRevisionRequestedReviewers(
   revision: FeatureRevisionInterface,
   next: RequestedReviewer[],
@@ -2507,9 +2530,7 @@ export async function setFeatureRevisionRequestedReviewers(
       featureId: revision.featureId,
       version: revision.version,
       status: { $in: [...ACTIVE_DRAFT_STATUSES] },
-      requestedReviewers: revision.requestedReviewers?.length
-        ? revision.requestedReviewers
-        : { $in: [null, []] },
+      requestedReviewers: sameReviewers(revision),
     },
     { $set: { ...parsedReviewerFields(next), lastActivityAt: now } },
   );
@@ -2694,7 +2715,7 @@ export async function setRevisionScheduledPublish(
       },
     );
     if (res.modifiedCount > 0) {
-      await recountDraftersBadges(context, revision);
+      await recountReviewBadges(context, revision);
       logScheduledPublishChange(context, revision, {
         action: "cancel scheduled publish",
       });
@@ -2758,7 +2779,7 @@ export async function setRevisionScheduledPublish(
     throw e;
   }
 
-  await recountDraftersBadges(context, revision);
+  await recountReviewBadges(context, revision);
   logScheduledPublishChange(context, revision, {
     // Distinguish a first-time arm from an edit to an already-armed schedule.
     action: revision.scheduledPublishAt
@@ -3568,7 +3589,7 @@ export async function undoReview(
   const status = resolved;
   // Resolving a change request sends no event of its own.
   if (status !== revision.status) {
-    await recountDraftersBadges(context, revision);
+    await recountReviewBadges(context, revision);
   }
 
   context.models.featureRevisionLogs

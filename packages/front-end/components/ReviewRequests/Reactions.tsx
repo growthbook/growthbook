@@ -131,6 +131,7 @@ export function ReactionPicker({ onPick }: { onPick: (char: string) => void }) {
         <div>
           <TextField
             size="sm"
+            aria-label="Search emoji"
             placeholder="Search emoji"
             value={query}
             autoFocus

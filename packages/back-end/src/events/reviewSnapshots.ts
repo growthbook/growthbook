@@ -190,7 +190,6 @@ export function reviewEntryComment(
     : null;
 }
 
-// A verdict or comment just appended to a generic revision's reviews.
 export function latestReviewComment(
   revision: Pick<Revision, "reviews">,
   text: string | null | undefined,
@@ -251,7 +250,6 @@ export function defaultSnapshotAction(
   }
 }
 
-// The verdict a user had standing on a revision, before they withdraw it.
 export function standingDecision(
   revision: Pick<Revision, "reviews">,
   userId: string | null | undefined,

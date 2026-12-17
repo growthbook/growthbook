@@ -14,7 +14,6 @@ describe("changeSetDiffs", () => {
           environments: ["production"],
           before: rule,
           after: rule,
-          commentCount: 0,
         },
       ],
       ruleOrder: {

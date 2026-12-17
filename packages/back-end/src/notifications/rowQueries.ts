@@ -47,9 +47,7 @@ export const NOTIFICATION_INDEXES: NotificationIndex[] = [
     name: NOTIFICATION_FOLD_INDEX,
     partialFilterExpression: { open: true },
   },
-  // The badge.
   { fields: { organization: 1, recipient: 1, open: 1, dateCreated: 1 } },
-  // The bell list.
   { fields: { organization: 1, recipient: 1, dateCreated: -1, id: -1 } },
   // Closing everything about one draft; the variant field filters on top.
   { fields: { organization: 1, "entity.id": 1, open: 1 } },
@@ -108,14 +106,7 @@ export const stateNewerThan = (date: Date): Filter<Document> => ({
   ],
 });
 
-// Two ops per draft on its open fold row. The first inserts the row when there
-// is none open; the second folds a different, not newer event into the open
-// row, so a replayed older event never moves a row back. A fold makes the row
-// float (dateCreated) and empties readBy so it is unread again for everyone;
-// the row's state date moves only forward, and the new event shows as written,
-// not under an edit of the one before. Recipient and entity are rebuilt in
-// their fixed field order, since the filter's equality fields become the
-// inserted document. Op 2i inserts draft i.
+// Op 2i inserts draft i, op 2i+1 folds it; a replayed older event never moves a row back.
 export function foldOps(
   organization: string,
   drafts: RowDraft[],
@@ -410,7 +401,6 @@ export function pageQuery(
   };
 }
 
-// The badge's walk: the rows the bell shows by default.
 export function relevantRowsQuery(
   organization: string,
   mine: NotificationRecipient[],
@@ -466,10 +456,3 @@ export function recipientsOf(
 }
 
 // The fold index refused the write: another open row for the key stands.
-export function isDuplicateKey(err: unknown): boolean {
-  return (
-    !!err &&
-    typeof err === "object" &&
-    (err as { code?: unknown }).code === 11000
-  );
-}

@@ -27,7 +27,6 @@ export type WorkItem = {
   // Those belong in my inbox, and so does this.
   inInbox: boolean;
   subject: NotificationEntity;
-  // Me, or the team of mine that was asked.
   recipient: NotificationRecipient;
   // When it became theirs.
   since: Date;
@@ -43,7 +42,6 @@ export type WorkItem = {
 export type WorkSource = {
   type: string;
   standsFor: NotificationType[];
-  // The caller's open items, at most `limit`.
   list(
     ctx: Context,
     limit: number,

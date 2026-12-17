@@ -33,7 +33,6 @@ export function NoReviewStatus() {
   );
 }
 
-// That a change needs no review, with why on hover.
 export default function NoReviewNote({ why = WHY }: { why?: string }) {
   return (
     <Flex align="center" gap="1">

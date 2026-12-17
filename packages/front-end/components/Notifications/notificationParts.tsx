@@ -75,7 +75,6 @@ const solid = (color: RadixColor) => ({
   color: `var(--${color}-contrast)`,
 });
 
-// What it is about, as a tile with a badge for what happened to it.
 export function SubjectIcon({ type, event }: { type: string; event: string }) {
   const badge = EVENT_BADGES[event];
   return (

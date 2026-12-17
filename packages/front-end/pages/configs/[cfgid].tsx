@@ -162,6 +162,8 @@ import {
   getConstantSchemaBadges,
 } from "@/components/Constants/ConstantDiffRenders";
 import { useConstantRevision } from "@/hooks/useConstantRevision";
+import { INITIAL_REVISION_ID } from "@/hooks/useEntityRevision";
+import { useRevisionMetadata } from "@/hooks/useRevisionMetadata";
 import {
   useConfigFamilyReferences,
   useConfigKeyUsage,
@@ -606,6 +608,10 @@ export default function ConfigDetailPage(): React.ReactElement {
     mutateRevisions,
     userOpenRevision,
   } = useConstantRevision(config?.id, mutate, config, "config");
+  const revisionMetadata = useRevisionMetadata(
+    selectedRevision?.id,
+    mutateRevisions,
+  );
 
   const liveRevision = useMemo(
     () => getLiveRevision(allRevisions) ?? null,
@@ -617,7 +623,7 @@ export default function ConfigDetailPage(): React.ReactElement {
     reviewsEnabled &&
     tab === "review" &&
     !!panelRevision &&
-    panelRevision.id !== "__initial__";
+    panelRevision.id !== INITIAL_REVISION_ID;
 
   // The page instance is reused across configs (and the selected revision can
   // change under an open editor), so clear in-progress edits when either changes.
@@ -2259,22 +2265,7 @@ export default function ConfigDetailPage(): React.ReactElement {
               isLive={!selectedRevision}
               requiresApproval={approvalRequired}
               canEditRevision={canDraft}
-              onRenameRevision={async (title) => {
-                if (!selectedRevision) return;
-                await apiCall(`/revision/${selectedRevision.id}/title`, {
-                  method: "PATCH",
-                  body: JSON.stringify({ title }),
-                });
-                await mutateRevisions();
-              }}
-              onDescribeRevision={async (description) => {
-                if (!selectedRevision) return;
-                await apiCall(`/revision/${selectedRevision.id}/description`, {
-                  method: "PATCH",
-                  body: JSON.stringify({ description }),
-                });
-                await mutateRevisions();
-              }}
+              {...revisionMetadata}
             />
           )
         }

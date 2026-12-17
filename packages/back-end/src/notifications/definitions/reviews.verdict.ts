@@ -35,7 +35,7 @@ function verdictVerb(e: RevisionEvent | null, entity: Hydrated): string {
 }
 
 // Tells the author and contributors, one row per draft: a later verdict folds
-// in and shows its own note, and an edit of the note it shows updates it. The
+// in and shows its own note, which follows that note's edits and deletion. The
 // reviewer's ask is closed by reviews.requested.
 export const reviewVerdict = defineNotification({
   type: "reviews.verdict",
@@ -52,7 +52,12 @@ export const reviewVerdict = defineNotification({
       live.verdicts.some(
         (v) => v.userId === actorId && !(v.stale && v.decision === "approved"),
       )),
-  updatesOn: [{ events: revisionEvents(["commentEdited"]), match: "note" }],
+  updatesOn: [
+    {
+      events: revisionEvents(["commentEdited", "commentDeleted"]),
+      match: "note",
+    },
+  ],
   render: (e, entity, { actor }) => {
     const verb = verdictVerb(e, entity);
     return said({

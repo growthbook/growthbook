@@ -139,8 +139,6 @@ function ClampedDescription({ markdown }: { markdown: string }) {
   );
 }
 
-// The revision's description, edited in place, under its title. The way to
-// comment on the revision follows it, or shares the row that adds one.
 function RevisionDescription({
   view,
   endpoints,
@@ -266,8 +264,6 @@ function AskNotice({
   );
 }
 
-// The revision's state; with something to do about it, the badge opens those
-// actions.
 function RevisionStateBadge({
   status,
   actions,
@@ -356,14 +352,15 @@ export default function ReviewView({
     ]);
     return latest?.review ?? null;
   };
-  if (error) {
-    return (
+  if (!data) {
+    return error ? (
       <Box p="5">
         <Callout status="error">{error.message}</Callout>
       </Box>
+    ) : (
+      <LoadingSpinner />
     );
   }
-  if (!data) return <LoadingSpinner />;
   return (
     <ReviewContent
       key={`${engine}:${refKey}`}
@@ -426,9 +423,7 @@ function ReviewContent({
     return revealWhenDrawn(linked);
   }, [anchorParam]);
 
-  const noun = entityNoun(
-    view.parent?.type ?? (engine === "feature" ? "feature" : undefined),
-  );
+  const noun = entityNoun(view.parent.type);
   // Untitled, it would repeat the entity's name the page already heads with.
   const title =
     view.title ||
@@ -586,12 +581,12 @@ function ReviewContent({
     hasCommercialFeature("require-approvals") &&
     (view.target.type === "feature"
       ? getFeatureAutopublishOnApproval(organization.settings?.requireReviews, {
-          project: view.project?.id,
+          project: view.projectId ?? undefined,
         })
       : isAutopublishOnApprovalEnabled(
           organization.settings,
           view.target.type,
-          view.project ? [view.project.id] : [],
+          view.projectId ? [view.projectId] : [],
         ));
   const reviewPopover: ReviewPopover = (trigger, opts) => (
     <ReviewCommentPopover
@@ -815,7 +810,7 @@ function ReviewContent({
           copyAs={
             <ReviewChangesCopyAs
               view={view}
-              entityName={view.parent?.name || view.name}
+              entityName={view.parent.name || view.name}
               entityNoun={noun}
             />
           }
@@ -920,23 +915,16 @@ function ReviewContent({
               )}
             </>
           }
-          changes={(onComment) =>
-            diffFormat !== "formatted" ? (
-              <CodeChangeSections
-                view={view}
-                onComment={p.canComment ? onComment : undefined}
-              />
+          changes={(comment) => {
+            const onComment = p.canComment ? comment : undefined;
+            return diffFormat !== "formatted" ? (
+              <CodeChangeSections view={view} onComment={onComment} />
             ) : view.engine === "feature" ? (
-              <FeatureChangeSections
-                ctx={{
-                  view,
-                  onComment: p.canComment ? onComment : undefined,
-                }}
-              />
+              <FeatureChangeSections ctx={{ view, onComment }} />
             ) : (
               <ReviewChanges view={view} onComment={onComment} />
-            )
-          }
+            );
+          }}
         />
       </Box>
     </RebaseActionSlot.Provider>

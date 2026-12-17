@@ -4,7 +4,6 @@ import {
   featureChangeSet,
   featureReviewSides,
   patchChangeSet,
-  withRuleCommentCounts,
 } from "back-end/src/reviews/changeSet";
 import {
   placeComments,
@@ -362,7 +361,7 @@ describe("comment anchors", () => {
     deleted: false,
   });
 
-  it("counts comments per rule and falls back when the rule is gone", () => {
+  it("marks a comment whose rule is gone", () => {
     const placed = placeComments(
       [
         comment("c1", "r1"),
@@ -372,31 +371,12 @@ describe("comment anchors", () => {
       ],
       ["r1", "r2"],
     );
-    expect(placed.comments.map((c) => c.anchorMissing)).toEqual([
+    expect(placed.map((c) => c.anchorMissing)).toEqual([
       false,
       false,
       true,
       false,
     ]);
-    const changes = withRuleCommentCounts(
-      {
-        fields: [],
-        lists: [],
-        ruleOrder: null,
-        rules: [
-          {
-            ruleId: "r1",
-            change: "modified",
-            environments: [],
-            before: null,
-            after: null,
-            commentCount: 0,
-          },
-        ],
-      },
-      placed.counts,
-    );
-    expect(changes.rules[0].commentCount).toBe(2);
   });
 
   it("reads a feature log comment with its anchor", () => {

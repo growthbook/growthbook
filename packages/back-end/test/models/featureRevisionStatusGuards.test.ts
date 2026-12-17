@@ -366,6 +366,26 @@ describe("feature revision status guards", () => {
     },
   );
 
+  it("requesting review refuses rather than drop a reviewer added meanwhile", async () => {
+    await seed("draft");
+    const added = { type: "user", userId: "u_carol" };
+    await mongoose.connection
+      .collection("featurerevisions")
+      .updateOne(
+        { organization: ORG_ID, featureId: FEATURE_ID, version: 2 },
+        { $set: { requestedReviewers: [added] } },
+      );
+    await expect(
+      markRevisionAsReviewRequested(context, asRead("draft"), user, "go", {
+        requestedReviewers: [],
+      }),
+    ).rejects.toThrow(/reviewers changed/);
+    expect(await stored()).toMatchObject({
+      status: "draft",
+      requestedReviewers: [added],
+    });
+  });
+
   it("keeps a draft's saved auto-publish and its armer when asked to", async () => {
     await seed("draft");
     await setAutoPublishOnApproval(asRead("draft"), true, "u_armer");

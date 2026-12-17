@@ -6,7 +6,6 @@ type NotificationGroup = {
   types: NotificationType[];
 };
 
-// What the list's Activity filter offers.
 export const NOTIFICATION_GROUPS: NotificationGroup[] = [
   {
     id: "requested",

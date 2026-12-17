@@ -56,7 +56,6 @@ function openAsk(
   return open.find((a) => a.type === "user") ?? open[0] ?? null;
 }
 
-// A review someone asked of me, or of a team I'm on, that I haven't given.
 export const reviewRequestsSource: WorkSource = {
   type: "reviews.requested",
   standsFor: ["reviews.requested"],

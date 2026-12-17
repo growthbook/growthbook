@@ -1,3 +1,4 @@
+import { uniqueReviewerRefs } from "shared/enterprise";
 import { z } from "zod";
 import {
   eventUserPersonId,
@@ -5,7 +6,6 @@ import {
   reviewerRefSchema,
   toEntity,
   type NotificationEntity,
-  type ReviewerRef,
 } from "shared/validators";
 import type { EventInterface } from "shared/types/events/event";
 import {
@@ -86,16 +86,6 @@ function entityOf(
   });
 }
 
-function uniqueRefs(list: ReviewerRef[]): ReviewerRef[] {
-  const seen = new Set<string>();
-  return list.filter((r) => {
-    const key = r.type === "user" ? `u:${r.userId}` : `t:${r.teamId}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
-
 export function toRevisionEvent(event: EventInterface): RevisionEvent | null {
   if (!event.version) return null;
   const name = event.data.event;
@@ -120,14 +110,14 @@ export function toRevisionEvent(event: EventInterface): RevisionEvent | null {
     contributorIds: [...new Set(d.contributors ?? [])].filter(
       (id) => id !== authorId,
     ),
-    requestedReviewers: uniqueRefs(d.requestedReviewers ?? []),
+    requestedReviewers: uniqueReviewerRefs(d.requestedReviewers),
     added: d.added ?? [],
     removed: d.removed ?? [],
     reRequested: d.reRequested ?? [],
     fulfilledTeamIds: d.fulfilledTeamIds ?? [],
     commentId: d.commentId ?? null,
     anchor: d.anchor ?? null,
-    mentioned: uniqueRefs([
+    mentioned: uniqueReviewerRefs([
       ...(d.mentionedUserIds ?? []).map((userId) => ({
         type: "user" as const,
         userId,

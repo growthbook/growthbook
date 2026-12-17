@@ -245,7 +245,6 @@ function previousVerdict(
 
 export type ReviewerEntry =
   | {
-      // Someone who reviewed, under their own name, asked or not.
       kind: "user";
       userId: string;
       state: "approved" | "changes" | "stale" | "commented";
@@ -437,7 +436,9 @@ export type ReviewersPatchResult =
       reviewer: ReviewerRef;
     };
 
-function uniqueRefs(refs: ReviewerRef[] | undefined): ReviewerRef[] {
+export function uniqueReviewerRefs(
+  refs: ReviewerRef[] | undefined,
+): ReviewerRef[] {
   const seen = new Map<string, ReviewerRef>();
   for (const r of refs ?? []) seen.set(reviewerKey(r), reviewerRef(r));
   return [...seen.values()];
@@ -463,9 +464,9 @@ export function applyReviewersPatch(
   },
 ): ReviewersPatchResult {
   const lists = {
-    add: uniqueRefs(patch.add),
-    remove: uniqueRefs(patch.remove),
-    reRequest: uniqueRefs(patch.reRequest),
+    add: uniqueReviewerRefs(patch.add),
+    remove: uniqueReviewerRefs(patch.remove),
+    reRequest: uniqueReviewerRefs(patch.reRequest),
   };
   const seen = new Set<string>();
   for (const ref of [...lists.add, ...lists.remove, ...lists.reRequest]) {

@@ -3,7 +3,6 @@ import {
   NOTIFICATION_INDEXES,
   closeWrites,
   holdOpenWrite,
-  isDuplicateKey,
   myMentionsFilter,
   notClosedAfter,
   myRowsLikeFilter,
@@ -20,8 +19,7 @@ import { supersededFilter } from "back-end/src/notifications/pipeline";
 import { ORG, entity, guy, platform } from "./fixtures";
 
 // The queries and writes NotificationModel sends to Mongo, checked as data.
-// What Mongo then does with them is covered by the handler tests and by
-// scripts/notifications-harness.
+// What Mongo then does with them is covered by the handler tests.
 
 const now = new Date("2026-10-22T10:00:00Z");
 const at = new Date("2026-10-22T09:00:00Z");
@@ -355,12 +353,5 @@ describe("dated pipeline writes", () => {
         },
       ],
     });
-  });
-
-  it("treat only a duplicate key on the fold index as another open row", () => {
-    expect(isDuplicateKey({ code: 11000 })).toBe(true);
-    expect(isDuplicateKey({ code: 121 })).toBe(false);
-    expect(isDuplicateKey(new Error("x"))).toBe(false);
-    expect(isDuplicateKey(null)).toBe(false);
   });
 });

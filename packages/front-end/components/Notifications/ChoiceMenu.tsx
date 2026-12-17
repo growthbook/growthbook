@@ -11,7 +11,6 @@ import {
 } from "@/ui/DropdownMenu";
 import RadioGroup from "@/ui/RadioGroup";
 
-// One choice out of a few, as a filter menu that shows the one picked.
 export default function ChoiceMenu<T extends string>({
   label,
   options,

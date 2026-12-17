@@ -361,7 +361,6 @@ export function PreLaunchChecklistPanel() {
   );
 }
 
-// An experiment's checklist as of publishing this Feature Flag's draft.
 function useDraftFeatureChecklist(
   experiment: ExperimentInterfaceStringDates,
   feature: FeatureInterface,
@@ -411,7 +410,6 @@ function useDraftFeatureChecklist(
   return { summary, isLoading, loadError };
 }
 
-/** Reports a checklist's status without drawing it. */
 export function DraftFeatureChecklistStatus({
   experiment,
   feature,

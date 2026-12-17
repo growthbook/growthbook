@@ -28,7 +28,7 @@ import { getContextForArmedPublisherInOrg } from "back-end/src/services/organiza
 import {
   recordScheduledPublishFailure,
   parkScheduledPublish,
-  recountDraftersBadges,
+  recountReviewBadges,
   setScheduledPublishNextAttempt,
   setAutoPublishOnApproval,
   getRevision,
@@ -473,7 +473,7 @@ async function handleScheduledPublishFailure(
   // A no-op park means the revision moved on — a concurrent publish succeeded, or the
   // schedule was replaced — so this attempt's failure is not this revision's outcome.
   if (!parked) return;
-  await recountDraftersBadges(context, revision);
+  await recountReviewBadges(context, revision);
   logger.error(
     { featureId: feature.id, version: revision.version, attempts, terminal },
     `scheduled-publish gave up (${terminal ? "terminal failure" : "max attempts reached"}): ${message}`,

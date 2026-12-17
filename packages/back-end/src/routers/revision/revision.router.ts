@@ -354,7 +354,6 @@ router.post(
   revisionController.postUndoReview,
 );
 
-// Answer your own open review asks without a verdict
 router.post(
   "/:id/dismiss-ask",
   validateRequestMiddleware({
@@ -378,7 +377,6 @@ router.put(
   revisionController.putComment,
 );
 
-// Resolve a change request you made
 router.post(
   "/:id/comment/:reviewId/resolve",
   validateRequestMiddleware({

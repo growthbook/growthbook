@@ -2,8 +2,6 @@ import {
   answerAsks,
   isInReviewCycle,
   teamMembersLookup,
-  verdictsFromFeatureReviews,
-  verdictsFromRevisionReviews,
 } from "shared/enterprise";
 import type { ReviewerRef } from "shared/validators";
 import type { Context } from "back-end/src/models/BaseModel";
@@ -13,6 +11,7 @@ import {
   canCommentOnFeatureReview,
   holdsAnyFeatureReview,
 } from "back-end/src/reviews/rights";
+import { targetVerdicts } from "back-end/src/reviews/requestedReviewers";
 import {
   loadReviewTarget,
   type ReviewRef,
@@ -28,10 +27,7 @@ async function answerOpenAsks(
 ): Promise<void> {
   const userId = context.actorId;
   if (!userId || !isInReviewCycle(target.status)) return;
-  const verdicts =
-    target.engine === "feature"
-      ? verdictsFromFeatureReviews(target.revision.reviews)
-      : verdictsFromRevisionReviews(target.revision.reviews);
+  const verdicts = targetVerdicts(target);
   const opts = {
     userId,
     verdicts,
@@ -61,7 +57,6 @@ function canComment(context: Context, target: ReviewTarget): boolean {
   );
 }
 
-// Nothing waiting on the caller changes nothing.
 export async function dismissOwnAsks(
   context: Context,
   ref: ReviewRef,

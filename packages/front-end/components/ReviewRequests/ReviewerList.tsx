@@ -17,7 +17,7 @@ import {
   type ReviewersPatch,
   isInReviewCycle,
 } from "shared/enterprise";
-import type { ReviewerRef } from "shared/validators";
+import { isActiveDraftStatus, type ReviewerRef } from "shared/validators";
 import { useUser } from "@/services/UserContext";
 import { useAttempt } from "@/hooks/useAttempt";
 import { useAuth } from "@/services/auth";
@@ -228,8 +228,8 @@ export function AskReviewers({
   const relevance = (t: NonNullable<typeof teams>[number]) =>
     Number(!!t.members?.some((m) => m.id === view.author?.id)) +
     Number(
-      !!view.project &&
-        !!t.projectRoles?.some((pr) => pr.project === view.project?.id),
+      !!view.projectId &&
+        !!t.projectRoles?.some((pr) => pr.project === view.projectId),
     );
   const candidates: Candidate[] = [
     ...[...(teams ?? [])]
@@ -348,6 +348,7 @@ export function AskReviewers({
         <TextField
           ref={search}
           autoFocus={!sheet}
+          aria-label="Request a person or team"
           placeholder="Request a person or team…"
           prepend={<PiMagnifyingGlassBold size={14} />}
           value={query}
@@ -484,19 +485,13 @@ export default function ReviewerList({
 }: {
   view: ReviewRequestView;
   mutate: () => Promise<unknown>;
-  // Asks someone from a sheet, as a phone does.
   sheet?: boolean;
 }) {
   const { apiCall } = useAuth();
   const { teams, userId } = useUser();
   const { attempt, error } = useAttempt();
   const base = reviewApiPath(view.engine, view.ref);
-  const active = [
-    "draft",
-    "pending-review",
-    "approved",
-    "changes-requested",
-  ].includes(view.status);
+  const active = isActiveDraftStatus(view.status);
   const editable = view.permissions.canManageAsks && active;
   const [openTeams, setOpenTeams] = useState<Set<string>>(new Set());
   const toggleTeam = (id: string) =>

@@ -6,6 +6,9 @@ import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import { mergedNewestFirst } from "@/components/ReviewRequests/utils";
 
+// The synthetic first revision the pages show before anything is published.
+export const INITIAL_REVISION_ID = "__initial__";
+
 type RevisableEntity = {
   id: string;
   organization: string;
@@ -237,7 +240,7 @@ export function useEntityRevision<T extends RevisableEntity>({
   const syntheticInitialRevision = useMemo((): Revision | null => {
     if (!entity || !data || data.revisions.length > 0) return null;
     return {
-      id: "__initial__",
+      id: INITIAL_REVISION_ID,
       authorId: "",
       version: 1,
       title: "Revision 1",

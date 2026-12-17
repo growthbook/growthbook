@@ -40,7 +40,6 @@ export function inInbox(
   );
 }
 
-// inInbox, as a query.
 export function inboxFilter(settings: InboxSettings): Filter<Document> {
   return {
     recipient: {

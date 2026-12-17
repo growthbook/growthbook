@@ -1,6 +1,3 @@
-// One long page of changes: outline on the left, comments beside the lines
-// they're about, and a dock that pages through the changes.
-
 $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 
 .layout {
@@ -34,7 +31,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   visibility: hidden;
 }
 
-// The review's own actions, pinned under the tabs from the start.
 .ribbon {
   grid-column: 1 / -1;
   position: sticky;
@@ -488,7 +484,6 @@ button.decisionBox {
   }
 }
 
-// The phone's bar, pinned across the window's foot while the changes scroll.
 .dockWrap {
   position: fixed;
   left: 0;
@@ -669,7 +664,6 @@ button.decisionBox {
   }
 }
 
-// Every thread, one line each, in page order; picking one goes to it.
 .allComments {
   width: min(460px, calc(100vw - var(--space-6)));
 

@@ -180,7 +180,6 @@ export function UpdateRow({
 }: {
   n: NotificationRow;
   view?: NotificationView;
-  // The to-do this is also listed as.
   todo?: WorkItem;
   dismiss?: (item: WorkItem) => Promise<void>;
   markRead: (n: NotificationRow) => Promise<void>;

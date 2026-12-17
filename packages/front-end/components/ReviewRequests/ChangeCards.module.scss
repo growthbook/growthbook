@@ -1,5 +1,3 @@
-// Each change as its own card: what it is, its fields, and what it was.
-
 $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 
 .section {
@@ -590,7 +588,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 }
 
-// Just under the value it adds to, as a subheading.
 .overridesTitle {
   margin-top: calc(-1 * var(--space-1));
   font-size: var(--font-size-1);
@@ -888,7 +885,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 }
 
-// A draft's changes in brief: a heading for each, a line for each change.
 .changeSummary {
   position: relative;
   display: flex;
@@ -898,7 +894,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   overflow-wrap: anywhere;
 }
 
-// A change's lines, under its heading.
 .summaryRows {
   padding-left: var(--space-3);
 }

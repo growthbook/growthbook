@@ -12,7 +12,6 @@ export type EditReview = (
   side?: "top" | "bottom",
 ) => ReactNode;
 
-// To take your verdict back, or to edit it or what it says.
 export function VerdictMenu({
   approved,
   onRetract,
@@ -66,7 +65,6 @@ export function VerdictMenu({
   );
 }
 
-// Your own verdict's icon, wherever it shows, opening its menu.
 export default function RetractVerdictMenu({
   approved,
   onRetract,

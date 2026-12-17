@@ -147,18 +147,6 @@ export class FeatureRevisionLogModel extends BaseClass {
     return await this._find({ featureId, version });
   }
 
-  // Review-thread entries for many revisions in one query, for list counts.
-  public async getReviewEntriesForRevisions(
-    pairs: { featureId: string; version: number }[],
-  ) {
-    if (!pairs.length) return [];
-    return await this._find({
-      $or: pairs.map((p) => ({ featureId: p.featureId, version: p.version })),
-      action: { $in: ["Comment", "Approved", "Requested Changes"] },
-      deleted: { $ne: true },
-    } as Parameters<typeof this._find>[0]);
-  }
-
   // The route addresses an entry as feature/version/logId, but the document
   // lookup is by logId alone — verify the entry actually belongs to the
   // feature+revision in the URL so callers can't mutate entries on other
@@ -231,10 +219,7 @@ export class FeatureRevisionLogModel extends BaseClass {
     return await this.updateById(id, { value: JSON.stringify(payload) });
   }
 
-  // Delete an owned plain comment, or the card of an owned verdict that no
-  // longer counts. A verdict entry is the review's history, so it stays,
-  // marked: the review view shows it as a placeholder while it has replies,
-  // and not at all once it has none. `active` is the revision's verdicts.
+  // A verdict entry is the review's history, so it is marked, not removed.
   public async deleteOwnedEntry(
     id: string,
     scope: { featureId: string; version: number },

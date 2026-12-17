@@ -1,3 +1,4 @@
+import { MENTION_TOKEN_SOURCE } from "shared/util";
 // [@Name](mention:user/u_123) and [@Team](mention:team/team_123), the tokens
 // the back-end parses to notify whoever is mentioned in a review comment.
 export type MentionType = "user" | "team";
@@ -6,7 +7,6 @@ export type MentionCandidate = {
   type: MentionType;
   id: string;
   name: string;
-  // Muted text after the name in the picker: an email prefix or a team size.
   hint?: string;
 };
 
@@ -14,11 +14,11 @@ export type Mention = Pick<MentionCandidate, "type" | "id" | "name">;
 
 const MENTION_ID = /^[A-Za-z0-9_-]+$/;
 const MENTION_HREF = /^mention:(user|team)\/([A-Za-z0-9_-]+)$/;
-const MENTION_TOKEN = /\[(@[^\]]*)\]\(mention:(user|team)\/([A-Za-z0-9_-]+)\)/g;
+const MENTION_TOKEN = new RegExp(MENTION_TOKEN_SOURCE, "g");
 // One token anywhere in a string, for the editor's markdown import.
-export const MENTION_TOKEN_IMPORT = new RegExp(MENTION_TOKEN.source);
+export const MENTION_TOKEN_IMPORT = new RegExp(MENTION_TOKEN_SOURCE);
 // One token ending the string, for the editor's as-you-type conversion.
-export const MENTION_TOKEN_TYPED = new RegExp(`${MENTION_TOKEN.source}$`);
+export const MENTION_TOKEN_TYPED = new RegExp(`${MENTION_TOKEN_SOURCE}$`);
 
 export function mentionLabel(name: string): string {
   return name.replace(/[[\]]/g, "").trim();

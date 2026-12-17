@@ -106,6 +106,9 @@ function render(
 
 const BODY = "Look [@Ana](mention:user/u_ana)";
 
+const settledIds = (...args: Parameters<typeof rowsToLazySettle>) =>
+  rowsToLazySettle(...args).map((r) => r.id);
+
 describe("event registry", () => {
   it("listens to every resource's review events, and only those", () => {
     for (const r of ["feature", "savedGroup", "constant", "config"]) {
@@ -314,7 +317,7 @@ describe.each<{
     ],
   },
   {
-    name: "a deleted comment removes its rows",
+    name: "a deleted comment removes its rows, or its text where it was a verdict's note",
     event: () =>
       ev("commentDeleted", {
         actor: dashboardUser("u_guy"),
@@ -325,6 +328,7 @@ describe.each<{
     rules: [
       "remove mentions.created by comment",
       "remove reviews.commented by comment",
+      "update reviews.verdict by note",
     ],
   },
   ...(["published", "discarded", "recalled"] as const).map((verb) => ({
@@ -659,7 +663,7 @@ describe("asks against the live revision", () => {
       }),
     ];
     const settle = (over: Partial<Hydrated>) =>
-      rowsToLazySettle(rows, live(over), membersOf);
+      settledIds(rows, live(over), membersOf);
     expect(settle({})).toEqual([]);
     expect(
       settle({
@@ -806,7 +810,7 @@ describe("center read helpers", () => {
         }),
       ],
     ]);
-    expect(rowsToLazySettle(rows, map, noTeams)).toEqual(["ntf_t"]);
+    expect(settledIds(rows, map, noTeams)).toEqual(["ntf_t"]);
   });
 
   it("lazily settles open rows whose entity is finished, but not the news of its end", () => {
@@ -816,14 +820,14 @@ describe("center read helpers", () => {
       row({ id: "ntf_p", type: "reviews.published" }),
     ];
     expect(
-      rowsToLazySettle(
+      settledIds(
         rows,
         new Map([["feature:feat_x@5", hydrated({ status: "published" })]]),
         noTeams,
       ),
     ).toEqual(["ntf_u", "ntf_b"]);
     expect(
-      rowsToLazySettle(
+      settledIds(
         rows,
         new Map([["feature:feat_x@5", hydrated({ status: "pending-review" })]]),
         noTeams,
@@ -831,17 +835,39 @@ describe("center read helpers", () => {
     ).toEqual([]);
   });
 
+  it("keeps what was said after the draft closed", () => {
+    const closed = new Date("2026-12-02T00:00:00Z");
+    const said = (id: string, day: string) =>
+      row({
+        id,
+        type: "reviews.commented",
+        eventDate: new Date(`2026-12-0${day}T00:00:00Z`),
+      });
+    expect(
+      settledIds(
+        [said("ntf_before", "1"), said("ntf_after", "3")],
+        new Map([
+          [
+            "feature:feat_x@5",
+            hydrated({ status: "published", endedAt: closed }),
+          ],
+        ]),
+        noTeams,
+      ),
+    ).toEqual(["ntf_before"]);
+  });
+
   it("never settles on a lookup that failed, only on one that found nothing", () => {
     const gone = { exists: false, canView: false };
     expect(
-      rowsToLazySettle(
+      settledIds(
         [mine],
         new Map([["feature:feat_x@5", hydrated({ ...gone, failed: true })]]),
         noTeams,
       ),
     ).toEqual([]);
     expect(
-      rowsToLazySettle(
+      settledIds(
         [mine],
         new Map([["feature:feat_x@5", hydrated(gone)]]),
         noTeams,

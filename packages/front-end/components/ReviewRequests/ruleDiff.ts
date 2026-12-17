@@ -30,7 +30,7 @@ function draftOver(
 // Both sides of a Feature Flag review, as the server's featureReviewSides draws
 // them. Open: live, then what publishing writes — the publish panel's own
 // merge, so a rule live changed since the draft's base is not shown reverting.
-// `asDrafted`: an open draft that could not be merged, shown as written.
+// An open draft that could not be merged is shown as written.
 export function featureReviewSides({
   closed,
   feature,
@@ -48,7 +48,6 @@ export function featureReviewSides({
 }): {
   before: FeatureReviewSide;
   after: FeatureReviewSide;
-  asDrafted: boolean;
 } {
   const liveOn = (env: string) => !!feature.environmentSettings?.[env]?.enabled;
   if (closed) {
@@ -57,7 +56,7 @@ export function featureReviewSides({
       defaultValue: base?.defaultValue ?? feature.defaultValue,
       enabled: (env) => base?.environmentsEnabled?.[env] ?? liveOn(env),
     };
-    return { before, after: draftOver(draft, before), asDrafted: false };
+    return { before, after: draftOver(draft, before) };
   }
   const before: FeatureReviewSide = {
     rules: feature.rules ?? [],
@@ -75,7 +74,7 @@ export function featureReviewSides({
         )
       : null;
   if (!merge?.success) {
-    return { before, after: draftOver(draft, before), asDrafted: true };
+    return { before, after: draftOver(draft, before) };
   }
   const { result } = merge;
   return {
@@ -86,7 +85,6 @@ export function featureReviewSides({
       enabled: (env) =>
         result.environmentsEnabled?.[env] ?? before.enabled(env),
     },
-    asDrafted: false,
   };
 }
 

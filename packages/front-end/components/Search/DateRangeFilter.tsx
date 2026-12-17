@@ -12,7 +12,6 @@ type DateRange = {
   setEndDate: (date: Date | undefined) => void;
 };
 
-// From and To, beside a list's search box or in its phone filter sheet.
 export default function DateRangeFilter({
   startDate,
   endDate,

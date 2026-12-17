@@ -1131,15 +1131,15 @@ export async function getFeatureProjectsByIds(
   return new Map(features.map((f) => [f.id, f.project || undefined]));
 }
 
-// The fields a read check consults, for the readable features among `ids`:
-// what a listing needs to decide visibility without loading whole features.
+// What a listing needs of the readable features among `ids`, without loading
+// whole features.
 export async function getFeatureReadScopesByIds(
   context: ReqContext | ApiReqContext,
   ids: string[],
 ): Promise<
   Pick<
     FeatureInterface,
-    "id" | "project" | "targetingProjects" | "targetingAllProjects"
+    "id" | "project" | "targetingProjects" | "targetingAllProjects" | "archived"
   >[]
 > {
   if (!ids.length) return [];
@@ -1151,11 +1151,16 @@ export async function getFeatureReadScopesByIds(
       project: 1,
       targetingProjects: 1,
       targetingAllProjects: 1,
+      archived: 1,
     },
   ).lean<
     Pick<
       FeatureInterface,
-      "id" | "project" | "targetingProjects" | "targetingAllProjects"
+      | "id"
+      | "project"
+      | "targetingProjects"
+      | "targetingAllProjects"
+      | "archived"
     >[]
   >();
   return docs.filter((doc) =>

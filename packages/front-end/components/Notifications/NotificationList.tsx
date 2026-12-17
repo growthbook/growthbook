@@ -112,7 +112,6 @@ function useListState() {
   };
 }
 
-// Notifications past and present, by date.
 function ByDate({
   filters,
   view,

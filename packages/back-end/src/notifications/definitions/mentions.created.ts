@@ -18,9 +18,7 @@ import {
 
 const VERDICTS = new Set(["approved", "changesRequested"]);
 
-// Someone was @mentioned in a comment. An ask of that person, whatever kind of
-// comment it sat in. Editing a comment to add a mention tells only the new
-// names.
+// Editing a comment to add a mention tells only the new names.
 export const mentionCreated = defineNotification({
   type: "mentions.created",
   kind: "action",

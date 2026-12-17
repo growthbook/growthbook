@@ -17,6 +17,15 @@ export default function MentionChipStories() {
         </MentionChip>
         , publishing now
       </Text>
+      <Text size="md">
+        While writing, its card opens on hover only:{" "}
+        <MentionChip
+          hoverOnly
+          card={<Text size="sm">Platform team · 4 members (hover card)</Text>}
+        >
+          @Platform
+        </MentionChip>
+      </Text>
     </Flex>
   );
 }

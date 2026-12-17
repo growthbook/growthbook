@@ -3,10 +3,9 @@ import { Box } from "@radix-ui/themes";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import Callout from "@/ui/Callout";
 import Frame from "@/ui/Frame";
-import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import { TodoRow, UpdateRow } from "./InboxRow";
-import { EmptyList, GroupHeader, LoadMore } from "./inboxParts";
+import { EmptyList, GroupHeader, LoadMore, ResolveAll } from "./inboxParts";
 import type { InboxView } from "./listFilters";
 import { useInbox } from "./useInbox";
 import styles from "./NotificationInbox.module.scss";
@@ -19,8 +18,6 @@ const CAUGHT_UP: Record<InboxView, string> = {
   updates: "No unresolved updates",
 };
 
-// What I owe, then updates. The inbox holds what my settings put in it; a half
-// on its own lists everything unresolved.
 export default function NotificationInbox({ view }: { view: InboxView }) {
   const { todos, updates, error, loaded, dismiss } = useInbox(view);
   const capped = view === "inbox";
@@ -58,11 +55,7 @@ export default function NotificationInbox({ view }: { view: InboxView }) {
         <Box className={styles.group}>
           <GroupHeader
             title="Updates"
-            action={
-              <Link size="sm" onClick={updates.resolveAll}>
-                Resolve all
-              </Link>
-            }
+            action={<ResolveAll run={updates.resolveAll} />}
           />
           <ul className={styles.list}>
             {shownUpdates.map((n) => (

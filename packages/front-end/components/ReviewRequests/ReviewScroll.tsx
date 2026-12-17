@@ -70,7 +70,6 @@ import { anchorCovers } from "./diffAnchors";
 import { changeElement, commentDomId, flashComment } from "./highlight";
 import type { ReviewEndpoints } from "./useReviewTarget";
 import {
-  anchorFieldLabel,
   commentsIn,
   commentThreads,
   isVerdictLine,
@@ -135,23 +134,6 @@ export type ReviewPopover = (
     side?: "top" | "bottom";
   },
 ) => ReactNode;
-
-function sectionLabel(key: string): string {
-  if (key.startsWith("env:")) return key.slice(4);
-  if (key.startsWith("field:")) {
-    return anchorFieldLabel({ type: "field", field: key.slice(6) });
-  }
-  if (key.startsWith("path:")) {
-    return anchorFieldLabel({ type: "path", path: key.slice(5) });
-  }
-  return key;
-}
-
-function sectionAnchor(key: string): ReviewAnchor | null {
-  if (key.startsWith("field:")) return { type: "field", field: key.slice(6) };
-  if (key.startsWith("path:")) return { type: "path", path: key.slice(5) };
-  return null;
-}
 
 function parseAnchor(raw: string | undefined): ReviewAnchor | null {
   if (!raw) return null;
@@ -232,39 +214,22 @@ function readOnChange(
   };
 }
 
-// The changes as the page draws them, in page order: the sections the cards
-// mark, else each top-level block a reviewer reads as one change. Unchanged
-// environments opened for context aren't changes.
 function useReviewSections(root: RefObject<HTMLElement | null>): Section[] {
   const [sections, setSections] = useState<Section[]>([]);
   useEffect(() => {
     const el = root.current;
     if (!el) return;
     return readOnChange(el, "data-review-label", () => {
-      const marked = [
+      const next = [
         ...el.querySelectorAll<HTMLElement>("[data-review-section]"),
-      ];
-      const found = marked.length
-        ? marked
-        : [...el.querySelectorAll<HTMLElement>("[data-review-target]")].filter(
-            (t) => {
-              const outer = t.parentElement?.closest("[data-review-target]");
-              return (
-                (!outer || !el.contains(outer)) &&
-                !t.closest("[data-review-unchanged]") &&
-                t.getClientRects().length > 0
-              );
-            },
-          );
-      const next = found.map((t): Section => {
-        const key = t.dataset.reviewSection ?? t.dataset.reviewTarget ?? "";
-        return {
-          key,
-          label: t.dataset.reviewLabel ?? sectionLabel(key),
-          anchor: parseAnchor(t.dataset.reviewAnchor) ?? sectionAnchor(key),
+      ].map(
+        (t): Section => ({
+          key: t.dataset.reviewSection ?? "",
+          label: t.dataset.reviewLabel ?? "",
+          anchor: parseAnchor(t.dataset.reviewAnchor),
           el: t,
-        };
-      });
+        }),
+      );
       setSections((prev) =>
         prev.length === next.length &&
         prev.every((s, i) => s.el === next[i].el && s.label === next[i].label)
@@ -319,8 +284,6 @@ function placeOf(
   return section ? { section: section.key, el } : null;
 }
 
-// A change in the outline: changes requested on it, else comments on it,
-// else a dot.
 function SectionGlyph({
   commented,
   flagged,
@@ -369,7 +332,6 @@ function isVerdictOf(
   );
 }
 
-// A thread in one line: who, what about, how it starts, how many.
 function ThreadLine({
   item,
   label,
@@ -409,7 +371,6 @@ function ThreadLine({
   );
 }
 
-// What a thread's verdict came to, at the top of its card.
 function VerdictState({
   comment: c,
   withdrawn,
@@ -495,8 +456,6 @@ function NewCommentLink({
   );
 }
 
-// One comment thread beside the line it's about: one line until it's opened
-// or its change is the one under review.
 function RailThread({
   placed: { item },
   label,
@@ -877,7 +836,6 @@ function useRailLayout({
   return { layout, cardRef };
 }
 
-// The publish panel's to-do rows as a checklist, with how many are met.
 function PublishChecklist({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [counts, setCounts] = useState({ met: 0, total: 0 });
@@ -945,7 +903,6 @@ function PublishChecklist({ children }: { children: ReactNode }) {
   );
 }
 
-// Your standing verdict, with a menu to edit or take it back.
 function ChosenVerdict({
   verdict,
   onRetract,
@@ -993,8 +950,6 @@ function ChosenVerdict({
   );
 }
 
-// Request changes and Approve. The one you chose wears a check and opens a
-// menu to edit or take it back.
 function ReviewDecisions({
   myVerdict,
   reviewPopover,
@@ -2432,7 +2387,6 @@ export default function ReviewScroll({
               onFocus={commitShown}
             >
               {shown === OVERVIEW ? (
-                // Before the changes: how many there are, and the way in.
                 <div className={styles.dock}>
                   <Text>
                     <Text weight="semibold">{changeCount}</Text>{" "}

@@ -64,7 +64,6 @@ import { auditDetailsUpdate } from "back-end/src/services/audit";
 import { logger } from "back-end/src/util/logger";
 
 type Context = ReqContext | ApiReqContext;
-type Changes = Awaited<ReturnType<typeof getStartChanges>>;
 
 type Skip = {
   experimentId: string;
@@ -75,7 +74,7 @@ type Skip = {
 };
 
 export type ExperimentStartPlan = {
-  startNow: { experiment: ExperimentInterface; changes: Changes }[];
+  startNow: ExperimentInterface[];
   scheduled: ExperimentInterface[];
   skipped: Skip[];
 };
@@ -178,10 +177,7 @@ const checklistReason = (gate: StartGate) =>
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-// Sorts the draft's starts before it publishes: what starts now, what approves
-// a scheduled start, and what is skipped. Never throws for one experiment: a
-// start that no longer applies, or that this publisher can't make, is left
-// out and the draft publishes without it.
+// Never throws for one experiment: a start that can't be made is left out and the draft still publishes.
 export async function planExperimentStarts(
   context: Context,
   feature: FeatureInterface,
@@ -285,7 +281,7 @@ export async function planExperimentStarts(
         true,
       );
       await validateExperimentChange({ context, experiment, changes });
-      plan.startNow.push({ experiment, changes });
+      plan.startNow.push(experiment);
     } catch (e) {
       skip(message(e));
     }
@@ -349,8 +345,7 @@ async function assertOtherDraftsCanPublish(
   }
 }
 
-// Runs the planned starts once the draft is live. A start that fails here is
-// skipped like one the plan left out: the publish already landed.
+// A start that fails here is skipped: the publish already landed.
 export async function applyExperimentStarts({
   context,
   feature,
@@ -373,7 +368,7 @@ export async function applyExperimentStarts({
   };
   const skipped = [...plan.skipped];
 
-  for (const { experiment, changes } of plan.startNow) {
+  for (const experiment of plan.startNow) {
     try {
       const reloaded =
         (await getExperimentById(context, experiment.id)) ?? experiment;
@@ -385,15 +380,29 @@ export async function applyExperimentStarts({
       if (drafts.failed.length > 0) {
         throw new Error(formatPendingDraftFailureMessage(drafts.failed));
       }
+      // Edits made while the draft was publishing count, so it starts from here.
+      const current = await getExperimentById(context, experiment.id);
+      if (
+        !current ||
+        current.status !== "draft" ||
+        current.archived ||
+        futureStart(current)
+      ) {
+        throw new Error("It changed while this draft was publishing");
+      }
       const updated = await updateExperiment({
         context,
-        experiment,
-        changes: { ...changes, ...scheduledStopOnStart(context, experiment) },
+        experiment: current,
+        changes: {
+          ...(await getStartChanges(context, current)),
+          ...scheduledStopOnStart(context, current),
+        },
+        guard: { dateUpdated: current.dateUpdated },
       });
       await audit({
         event: "experiment.status",
         entity: { object: "experiment", id: experiment.id },
-        details: auditDetailsUpdate(experiment, updated),
+        details: auditDetailsUpdate(current, updated),
       });
       result.started.push(experiment.id);
     } catch (e) {
@@ -452,8 +461,7 @@ export async function applyExperimentStarts({
   return result;
 }
 
-// Sets whether publishing the draft starts one of the draft experiments it puts
-// live. Anyone who can edit the draft may, at any stage: it changes no review.
+// Anyone who can edit the draft may, at any stage: it changes no review.
 export async function setExperimentStartOnPublish(
   context: Context,
   {
@@ -487,8 +495,6 @@ export async function setExperimentStartOnPublish(
   if (!(ACTIVE_DRAFT_STATUSES as readonly string[]).includes(revision.status)) {
     throw new BadRequestError("Only an open draft can start experiments");
   }
-  const experiment = await getExperimentById(context, experimentId);
-  if (!experiment) throw new NotFoundError("Could not find experiment");
 
   const current = (revision.experimentActions ?? []).find(
     (a) => a.experimentId === experimentId,
@@ -497,6 +503,16 @@ export async function setExperimentStartOnPublish(
     return { feature, revision };
   }
   if (start) {
+    const experiment = await getExperimentById(context, experimentId);
+    if (!experiment) throw new NotFoundError("Could not find experiment");
+    // The publish may run with someone else's authority.
+    if (
+      skipChecklist &&
+      !current?.skipChecklist &&
+      !(await canStartExperiment(context, experiment))
+    ) {
+      context.permissions.throwPermissionError();
+    }
     const launched = await draftExperimentsLaunchedByRevision(
       context,
       feature,

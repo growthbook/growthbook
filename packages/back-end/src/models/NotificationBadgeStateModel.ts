@@ -5,8 +5,9 @@ import {
   notificationBadgeStateSchema,
   recipientKey,
   toRecipient,
+  type ReviewerRef,
 } from "shared/validators";
-import { isDuplicateKey } from "back-end/src/notifications/rowQueries";
+import { isDuplicateKeyError } from "back-end/src/util/mongo.util";
 import { logger } from "back-end/src/util/logger";
 import { MakeModelClass } from "./BaseModel";
 
@@ -22,8 +23,6 @@ const BaseClass = MakeModelClass({
 
 const MAX_DISMISSED_WORK = 200;
 
-// Written by the notification pipeline, the badge and to-do endpoints, and
-// draft changes that move someone's to-dos.
 export class NotificationBadgeStateModel extends BaseClass {
   protected canRead(doc: NotificationBadgeState): boolean {
     return this.context.models.notifications.isMine(doc.recipient);
@@ -60,7 +59,6 @@ export class NotificationBadgeStateModel extends BaseClass {
     );
   }
 
-  // Marks these recipients' badges as needing a recount.
   public async dangerousBump(recipients: NotificationRecipient[]) {
     const unique = new Map(recipients.map((r) => [recipientKey(r), r]));
     if (!unique.size) return;
@@ -83,10 +81,16 @@ export class NotificationBadgeStateModel extends BaseClass {
 
   // For a draft change no review event reports. Only a stored badge can be out
   // of date, so nobody gets a doc from this, and it never fails the change.
-  public async dangerousRecountFor(userIds: (string | null | undefined)[]) {
-    const recipients = [...new Set(userIds)].flatMap((userId) =>
-      userId ? [toRecipient({ type: "user", userId })] : [],
-    );
+  public async dangerousRecountFor(
+    userIds: (string | null | undefined)[],
+    reviewers: ReviewerRef[] = [],
+  ) {
+    const recipients = [
+      ...[...new Set(userIds)].flatMap((userId) =>
+        userId ? [{ type: "user" as const, userId }] : [],
+      ),
+      ...reviewers,
+    ].map(toRecipient);
     if (!recipients.length) return;
     try {
       await this._dangerousGetCollection().updateMany(
@@ -101,7 +105,6 @@ export class NotificationBadgeStateModel extends BaseClass {
     }
   }
 
-  // When the caller last set each to-do aside, by WorkItem key.
   public async getMyDismissedWork(): Promise<Map<string, Date>> {
     const me = { type: "user" as const, userId: this.context.userId };
     const state = (await this.getFor([me])).get(recipientKey(me));
@@ -166,7 +169,7 @@ export class NotificationBadgeStateModel extends BaseClass {
     try {
       await collection.bulkWrite(ops, { ordered: false });
     } catch (e) {
-      if (!isDuplicateKey(e)) throw e;
+      if (!isDuplicateKeyError(e)) throw e;
       await collection.bulkWrite(ops, { ordered: false });
     }
   }

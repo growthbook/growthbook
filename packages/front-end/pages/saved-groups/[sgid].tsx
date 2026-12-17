@@ -100,6 +100,8 @@ import Table, {
 } from "@/ui/Table";
 import CompareSavedGroupRevisionsModal from "@/components/SavedGroups/CompareSavedGroupRevisionsModal";
 import { useSavedGroupRevision } from "@/hooks/useSavedGroupRevision";
+import { INITIAL_REVISION_ID } from "@/hooks/useEntityRevision";
+import { useRevisionMetadata } from "@/hooks/useRevisionMetadata";
 import { useSavedGroupReferences } from "@/hooks/useSavedGroupReferences";
 import { REVISION_SAVED_GROUP_DIFF_CONFIG } from "@/components/Revision/RevisionDiffConfig";
 import { useUser } from "@/services/UserContext";
@@ -222,6 +224,10 @@ export default function EditSavedGroupPage() {
     mutateApprovalFlows: mutateRevisions,
     userOpenFlow: userOpenRevision,
   } = revisionState;
+  const revisionMetadata = useRevisionMetadata(
+    selectedRevision?.id,
+    mutateRevisions,
+  );
 
   // ── Page-level tabs: Overview | Review & Publish, driven by the URL hash.
   // The hash may carry a sub-tab after a comma (`#review,changes`); only the
@@ -447,12 +453,11 @@ export default function EditSavedGroupPage() {
     [allRevisions],
   );
   const panelRevision = selectedRevision ?? liveRevision;
-  // The synthetic first revision has no review to show.
   const hostsReview =
     reviewsEnabled &&
     tab === "review" &&
     !!panelRevision &&
-    panelRevision.id !== "__initial__";
+    panelRevision.id !== INITIAL_REVISION_ID;
 
   if (error) {
     return (
@@ -1192,8 +1197,6 @@ export default function EditSavedGroupPage() {
         badges={
           savedGroup.archived ? <Badge label="Archived" color="gray" /> : null
         }
-        // A draft's way to review is on the status bar under the tabs;
-        // other tabs aren't about a revision.
         actions={tab === "overview" && !isDraft ? newDraft : null}
         menu={menu}
       >
@@ -1281,29 +1284,12 @@ export default function EditSavedGroupPage() {
               isLive={isLive}
               requiresApproval={approvalRequired}
               canEditRevision={canDraft}
-              onRenameRevision={async (title) => {
-                if (!selectedRevision) return;
-                await apiCall(`/revision/${selectedRevision.id}/title`, {
-                  method: "PATCH",
-                  body: JSON.stringify({ title }),
-                });
-                await mutateRevisions();
-              }}
-              onDescribeRevision={async (description) => {
-                if (!selectedRevision) return;
-                await apiCall(`/revision/${selectedRevision.id}/description`, {
-                  method: "PATCH",
-                  body: JSON.stringify({ description }),
-                });
-                await mutateRevisions();
-              }}
+              {...revisionMetadata}
             />
           )
         }
       >
         <div className="details-column">
-          {/* Not in the tab's container, so it sits where the Feature Flag
-              page's does. */}
           {hostsReview && panelRevision && (
             <GenericReviewTab
               revision={panelRevision}

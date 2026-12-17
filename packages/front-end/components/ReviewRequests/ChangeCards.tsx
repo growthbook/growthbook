@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Box } from "@radix-ui/themes";
 import clsx from "clsx";
 import isEqual from "lodash/isEqual";
 import startCase from "lodash/startCase";
@@ -28,9 +29,8 @@ import type {
   FeaturePrerequisite,
   FeatureRule,
 } from "shared/types/feature";
-import type { FeatureRevisionInterface } from "shared/types/feature-revision";
 import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
-import type { HoldoutInterface, ReviewAnchor } from "shared/validators";
+import type { ReviewAnchor } from "shared/validators";
 import {
   filterEnvironmentsByFeature,
   getFeatureBaseConfigKey,
@@ -49,6 +49,8 @@ import Badge from "@/ui/Badge";
 import useApi from "@/hooks/useApi";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useFeatureRevisions } from "@/hooks/useFeatureRevisions";
+import { isHoldoutEnabledAnyEnv } from "@/hooks/useHoldouts";
+import type { FeatureRevisionDiff } from "@/hooks/useFeatureRevisionDiff";
 import { useEnvironments } from "@/services/features";
 import ConditionDisplay from "@/components/Features/ConditionDisplay";
 import LoadingSpinner from "@/components/LoadingSpinner";
@@ -100,11 +102,13 @@ import {
 import { listDiff, orderChange, planRules, wordDiff } from "./changePlan";
 import {
   envToggleField,
+  isClosed,
   joinNames,
   keyPath,
   prerequisiteField,
-  splitFeatureRef,
+  sideLabels,
 } from "./utils";
+import { useReviewFeature, useReviewRampDiffs } from "./useReviewFeature";
 import { keyChanges, valueKeys, type KeyChange } from "./valueKeys";
 import styles from "./ChangeCards.module.scss";
 
@@ -316,7 +320,6 @@ export function DiffLineSpot({
   );
 }
 
-// For a button that starts a comment.
 export function CommentPlusIcon() {
   return (
     <span className={styles.commentPlus}>
@@ -736,7 +739,6 @@ function ruleName(rule: FeatureRule, experiments: Experiments): string | null {
   return null;
 }
 
-// A rule's kind and name, or for one with no name, what kind of rule it is.
 function ruleTitle(rule: FeatureRule, experiments: Experiments): string {
   const name = ruleName(rule, experiments);
   if (name) return `${RULE_KIND[rule.type]} · ${name}`;
@@ -831,6 +833,8 @@ type Served = {
   id: string;
   name: string;
   value: string;
+  // An inline experiment's own split; a linked one keeps it itself.
+  weight?: number;
 };
 
 // A rule's variations, each with its place in the rule. None for a rule that
@@ -845,6 +849,7 @@ function servedVariations(
       id: String(i),
       name: v.name || `Variation ${i}`,
       value: v.value,
+      weight: v.weight,
     }));
   }
   if (rule.type !== "experiment-ref" && rule.type !== "contextual-bandit-ref") {
@@ -865,7 +870,8 @@ function servedVariations(
 function ServedVariation({ v }: { v: Served }) {
   return (
     <span className={styles.inline}>
-      {v.name} <Val v={v.value} />
+      {v.name}
+      {v.weight !== undefined && ` (${pct(v.weight)})`} <Val v={v.value} />
     </span>
   );
 }
@@ -921,8 +927,6 @@ function Mono({ children }: { children: ReactNode }) {
   return <span className={styles.mono}>{children}</span>;
 }
 
-// The fields a rule card lists, each as a reviewer reads it, under the
-// labels the Feature Flag page uses.
 type RuleField = {
   label: string;
   keys: string[];
@@ -963,6 +967,11 @@ const RULE_FIELDS: RuleField[] = [
         <>
           {pct("coverage" in r ? r.coverage : undefined)} of matching users ·
           split by <Mono>{r.hashAttribute}</Mono>
+          {"fallbackAttribute" in r && r.fallbackAttribute && (
+            <>
+              , or <Mono>{r.fallbackAttribute}</Mono> without it
+            </>
+          )}
         </>
       ) : (
         <Text color="text-low">All matching users</Text>
@@ -1332,9 +1341,6 @@ function RuleCard({ row, ctx }: { row: RuleRow<FeatureRule>; ctx: RuleCtx }) {
   );
 }
 
-// What a rule serves: one row, or a row for each variation, each with its
-// own comments. A JSON value adds a row for each setting in it. Against an
-// earlier version, only what changed.
 function ServeRows({
   rule,
   before,
@@ -1353,6 +1359,11 @@ function ServeRows({
   const key = serveKey(rule);
   const served = servedVariations(rule, ctx.experiments);
   const prevServed = before ? servedVariations(before, ctx.experiments) : null;
+  // Which variations it serves, and how it splits them.
+  const split = (list: Served[] | null) =>
+    list?.map((v) => [v.id, v.name, v.weight]);
+  const splitChanged =
+    !!before && !!served && !isEqual(split(served), split(prevServed));
   const single = singleValue(rule);
   const items: ServeItem[] = served
     ? served.map((v) => ({
@@ -1387,7 +1398,17 @@ function ServeRows({
   // one value.
   const whole = (a: ReviewAnchor) =>
     onRuleKeys(rule, SERVE_KEYS)(a) && (!served || !ownRows(a));
+  const bothSides = before && splitChanged && (
+    <BeforeAfter
+      label="Serve"
+      view={ctx.view}
+      {...bubble(key, "serve", whole)}
+      before={<Serve rule={before} experiments={ctx.experiments} />}
+      after={<Serve rule={rule} experiments={ctx.experiments} />}
+    />
+  );
   if (!shown.length) {
+    if (bothSides) return bothSides;
     return (
       <Row label="Serve" muted={removed} {...bubble(key, "serve", whole)}>
         <span className={clsx(styles.inline, removed && styles.struck)}>
@@ -1399,11 +1420,12 @@ function ServeRows({
   }
   return (
     <div className={styles.serveRows} data-review-target={`rule-field:${key}`}>
-      {served && (
-        <Row label="Serve" muted={removed} {...bubble(key, "serve", whole)}>
-          {null}
-        </Row>
-      )}
+      {bothSides ||
+        (served && (
+          <Row label="Serve" muted={removed} {...bubble(key, "serve", whole)}>
+            {null}
+          </Row>
+        ))}
       {shown.map((it, n) => (
         <ServeItemRows
           key={it.field}
@@ -1449,8 +1471,6 @@ function singleValue(rule: FeatureRule): string | null {
 
 const KEYS_SHOWN = 8;
 
-// One field a value sets on its Config, marked where it differs from the
-// Config's own value.
 function ConfigFieldValue({
   configKey,
   feature,
@@ -1547,8 +1567,6 @@ function FieldOnBase({ base, value }: { base?: unknown; value: unknown }) {
   );
 }
 
-// A value served: its row, then a row for each setting it sets, each shown as
-// on the rule card. Its whole value, config and all, opens up for context.
 function ServeItemRows({
   item,
   rule,
@@ -1592,6 +1610,8 @@ function ServeItemRows({
     ? keyChanges(prevKeys ?? { configKey: null, keys: [] }, keys)
     : [];
   const configKey = keys?.configKey ?? null;
+  const prevConfigKey = prevKeys?.configKey ?? null;
+  const configChanged = !!keys && !!prevKeys && prevConfigKey !== configKey;
   // What each version serves: for the full value, and for settings that only
   // moved between the rule and what it's merged onto.
   const addsOrDrops = rows.some((k) => k.status !== "changed");
@@ -1701,6 +1721,13 @@ function ServeItemRows({
         {...bubble(item.field, name.toLowerCase())}
       >
         <span className={struck}>
+          {configChanged && (
+            <>
+              {prevConfigKey ? configLink(prevConfigKey) : "No config"}
+              <PiArrowRight aria-hidden />
+              {!configKey && "No config"}
+            </>
+          )}
           {whole}
           {changes && item.prev === undefined && <Tag tone="new">New</Tag>}
           {!listed.length && !keys && note}
@@ -1850,7 +1877,6 @@ function ServeItemRows({
   );
 }
 
-// Who a rule targets and what it serves, for a rule shown only for context.
 function RuleSummary({
   rule,
   experiments,
@@ -1915,7 +1941,6 @@ function UnchangedRule({
 
 const SHOW_STEP = 5;
 
-// Rules folded to a line until asked for, a few at a time.
 function GapLine({
   total,
   shown,
@@ -1972,7 +1997,6 @@ function GapLine({
   );
 }
 
-// Unchanged rules between changes, folded to a line until asked for.
 function Gap({
   rows,
   where,
@@ -2270,7 +2294,6 @@ function OrderCard({
   );
 }
 
-// A card's title and what happened to it: added, removed, or changed.
 export function CardTitle({
   title,
   tone,
@@ -2292,7 +2315,6 @@ export function CardTitle({
   );
 }
 
-// A Feature Flag field with a card of its own: what changed, then the two sides.
 function FieldCard({
   field,
   title,
@@ -2525,8 +2547,6 @@ function SchemaCard({ row, ctx }: { row: GeneralRow; ctx: CardContext }) {
   );
 }
 
-// A setting with parts of its own: a card of its own, one row for each part
-// that changed.
 function StructuredFieldCard({
   row,
   ctx,
@@ -2678,8 +2698,6 @@ function prerequisiteList(v: unknown): FeaturePrerequisite[] {
   );
 }
 
-// Prerequisites one by one: those removed, those added, and those whose
-// condition changed.
 function PrerequisitesCard({
   before,
   after,
@@ -2793,64 +2811,57 @@ const OWN_CARDS = new Set([
 ]);
 
 function useFeatureSides(view: ReviewRequestView) {
-  const { featureId, version } = splitFeatureRef(view.ref);
-  const { data, error } = useApi<{
-    feature: FeatureInterface | null;
-    revisions: FeatureRevisionInterface[];
-    experiments?: ExperimentInterfaceStringDates[];
-    holdout?: HoldoutInterface;
-  }>(`/feature/${encodeURIComponent(featureId)}?v=${version}`);
+  const { featureId, data, error, draft } = useReviewFeature(view);
   const allEnvironments = useEnvironments();
-  // Once published, live is the draft itself, and a discarded draft stops
-  // following live: both are compared against their base revision.
-  const closed = ["published", "merged", "discarded"].includes(view.status);
+  const closed = isClosed(view);
   const baseVersion = view.versions.base;
   const pastRevisions = useFeatureRevisions(featureId, [baseVersion]);
-  const experiments = useMemo(
-    () => new Map((data?.experiments ?? []).map((e) => [e.id, e])),
-    [data?.experiments],
-  );
-  if (error) return { error: error.message } as const;
-  if (!data) return { loading: true } as const;
-  const feature = data.feature;
-  const draft = data.revisions.find((r) => r.version === version);
-  if (!feature || !draft)
-    return { error: "This revision is no longer available." } as const;
-  const revisionAt = (v: number | null) =>
-    v === null
+  const base =
+    baseVersion === null
       ? null
-      : (data.revisions.find((r) => r.version === v) ??
-        pastRevisions.get(v) ??
+      : (data?.revisions.find((r) => r.version === baseVersion) ??
+        pastRevisions.get(baseVersion) ??
         null);
-  const base = revisionAt(baseVersion);
-  if (baseVersion !== null && !base && pastRevisions.isLoading(baseVersion)) {
-    return { loading: true } as const;
-  }
-  const live = closed ? null : revisionAt(feature.version);
-  const environments = filterEnvironmentsByFeature(allEnvironments, feature);
-  const envIds = environments.map((e) => e.id);
-  const sides = featureReviewSides({
-    closed,
-    feature,
-    draft,
-    base,
-    live,
-    environmentIds: envIds,
-  });
-  return {
-    feature,
-    sides,
-    envIds,
-    experiments,
-    holdoutOffset: data.holdout ? 1 : 0,
-    startsOnPublish: new Set(
-      closed
-        ? []
-        : (draft.experimentActions ?? [])
-            .filter((a) => experiments.get(a.experimentId)?.status === "draft")
-            .map((a) => a.experimentId),
-    ),
-  } as const;
+  const loading =
+    !data ||
+    (baseVersion !== null && !base && pastRevisions.isLoading(baseVersion));
+  return useMemo(() => {
+    if (!data && error) return { error: error.message } as const;
+    if (!data || loading) return { loading: true } as const;
+    const { feature } = data;
+    if (!feature || !draft)
+      return { error: "This revision is no longer available." } as const;
+    const experiments = new Map((data.experiments ?? []).map((e) => [e.id, e]));
+    const envIds = filterEnvironmentsByFeature(allEnvironments, feature).map(
+      (e) => e.id,
+    );
+    return {
+      feature,
+      sides: featureReviewSides({
+        closed,
+        feature,
+        draft,
+        base,
+        live: closed
+          ? null
+          : (data.revisions.find((r) => r.version === feature.version) ??
+            (baseVersion === feature.version ? base : null)),
+        environmentIds: envIds,
+      }),
+      envIds,
+      experiments,
+      holdoutOffset: isHoldoutEnabledAnyEnv(data.holdout, envIds) ? 1 : 0,
+      startsOnPublish: new Set(
+        closed
+          ? []
+          : (draft.experimentActions ?? [])
+              .filter(
+                (a) => experiments.get(a.experimentId)?.status === "draft",
+              )
+              .map((a) => a.experimentId),
+      ),
+    } as const;
+  }, [data, error, loading, draft, base, baseVersion, closed, allEnvironments]);
 }
 
 export function keyStatus(
@@ -2870,12 +2881,15 @@ export function KeyedChanges({
   after,
   field,
   render,
+  noun = "key",
   ctx,
 }: {
   before: Record<string, unknown>;
   after: Record<string, unknown>;
   field: string;
-  render: (value: unknown) => ReactNode;
+  // `other`: its value on the other side, when it changed.
+  render: (value: unknown, other?: unknown) => ReactNode;
+  noun?: string;
   ctx: CardContext;
 }) {
   const [showSame, setShowSame] = useState(false);
@@ -2897,8 +2911,8 @@ export function KeyedChanges({
             label={k}
             mono
             view={ctx.view}
-            before={render(before[k])}
-            after={render(after[k])}
+            before={render(before[k], after[k])}
+            after={render(after[k], before[k])}
             aside={aside}
           />
         </div>
@@ -2934,7 +2948,8 @@ export function KeyedChanges({
           {showSame && same.map(row)}
           <div className={styles.gap}>
             <span>
-              {same.length} unchanged key{same.length === 1 ? "" : "s"}
+              {same.length} unchanged {noun}
+              {same.length === 1 ? "" : "s"}
             </span>
             <Link size="sm" onClick={() => setShowSame(!showSame)}>
               {showSame ? "Hide" : "Show"}
@@ -2944,18 +2959,6 @@ export function KeyedChanges({
       )}
     </>
   );
-}
-
-// What the two sides of a change are called.
-export function sideLabels(view: ReviewRequestView): {
-  before: string;
-  after: string;
-} {
-  const { base, live, draft } = view.versions;
-  return {
-    before: base !== null ? `Live · v${live ?? base}` : "Live",
-    after: `Draft · v${draft ?? "?"}`,
-  };
 }
 
 // A rule whose only difference is a key spelled out at its default hasn't
@@ -2982,12 +2985,16 @@ function holdoutTitle(after: unknown): string {
   return isRecord(after) && after.id ? "Joins a holdout" : "Leaves its holdout";
 }
 
+const rampSummary = (d: FeatureRevisionDiff) =>
+  d.badges?.map((b) => b.label).join(", ") || d.title;
+
 // A Feature Flag draft, one change at a time: environments, the default
 // value, prerequisites, holdout and details, then the rules top to bottom and
 // their order.
 export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
   const { view } = ctx;
   const loaded = useFeatureSides(view);
+  const ramps = useReviewRampDiffs(view);
   if ("loading" in loaded) return <LoadingSpinner />;
   if ("error" in loaded) {
     return (
@@ -3014,7 +3021,8 @@ export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
     env,
     before: sides.before.enabled(env),
     after: sides.after.enabled(env),
-    rules: sides.after.rules.filter((r) => inEnv(r, env)).length,
+    rules: sides.after.rules.filter((r) => r.enabled !== false && inEnv(r, env))
+      .length,
   }));
   const field = (name: string) =>
     view.changes.fields.find((f) => f.field === name);
@@ -3153,6 +3161,24 @@ export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
       </ChangeSection>,
     );
   }
+  ramps.forEach((d) =>
+    sections.push(
+      <ChangeSection key={d.key} id={`ramp:${d.key}`} label={d.title}>
+        <Card
+          head={
+            <>
+              <b>{rampSummary(d)}</b>
+              {d.titleSuffix}
+            </>
+          }
+        >
+          <Box px="3" py="2">
+            {d.customRender}
+          </Box>
+        </Card>
+      </ChangeSection>,
+    ),
+  );
   if (!sections.length) {
     return (
       <Text size="sm" color="text-low">
@@ -3198,7 +3224,6 @@ function summaryValue(key: string, v: unknown): string | null {
 
 type SummaryGroup = { title: string; rows: string[] };
 
-// A rule's change as a heading and a row for each thing that changed.
 function ruleChangeGroup(
   row: RuleRow<FeatureRule>,
   n: number,
@@ -3307,10 +3332,9 @@ function SummaryGroups({ groups }: { groups: SummaryGroup[] }) {
   );
 }
 
-// What publishing a Feature Flag draft changes, in the review's order: for a
-// glance before publishing without reading the full review.
 export function FeatureChangeSummary({ view }: { view: ReviewRequestView }) {
   const loaded = useFeatureSides(view);
+  const ramps = useReviewRampDiffs(view);
   if ("loading" in loaded || "error" in loaded) return null;
   const { sides, envIds, experiments, holdoutOffset } = loaded;
   const rows = reviewRows(sides);
@@ -3380,6 +3404,7 @@ export function FeatureChangeSummary({ view }: { view: ReviewRequestView }) {
         ),
       ),
     ...(orderChange(rows) ? [{ title: "Rule order changed", rows: [] }] : []),
+    ...ramps.map((d) => ({ title: rampSummary(d), rows: [] })),
   ];
   if (!groups.length) return null;
   return <SummaryGroups groups={groups} />;

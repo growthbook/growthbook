@@ -9,9 +9,11 @@ import {
   recipientKey,
   recipientSchema,
   toEntity,
-  toRecipient,
 } from "shared/validators";
-import { dbSafeBulkWrite } from "back-end/src/util/mongo.util";
+import {
+  dbSafeBulkWrite,
+  isDuplicateKeyError,
+} from "back-end/src/util/mongo.util";
 import {
   entityFilter,
   type FoldFields,
@@ -23,7 +25,6 @@ import {
   closeWrites,
   foldOps,
   holdOpenWrite,
-  isDuplicateKey,
   myMentionsFilter,
   myRowsLikeFilter,
   relevantRowsQuery,
@@ -46,13 +47,6 @@ const BaseClass = MakeModelClass({
   idPrefix: "ntf_",
   globallyUniquePrimaryKeys: true,
   additionalIndexes: NOTIFICATION_INDEXES,
-  // The recipientKey/groupKey/kind indexes of the first row shape.
-  indexesToRemove: [
-    "ntf_open_recipient_key_group",
-    "organization_1_recipientKey_1_kind_1_resolvedAt_1_dateCreated_1",
-    "organization_1_recipientKey_1_dateCreated_-1_id_-1",
-    "organization_1_target.id_1_kind_1_resolvedAt_1",
-  ],
 });
 
 // Rows are written only by the notification pipeline; the API reads them.
@@ -70,11 +64,6 @@ export class NotificationModel extends BaseClass {
     return false;
   }
 
-  protected async beforeCreate(doc: NotificationInterface) {
-    doc.recipient = toRecipient(doc.recipient);
-    doc.entity = toEntity(doc.entity);
-  }
-
   public myTeamIds(): string[] {
     if (!this.context.userId) return [];
     return teamsForMember(
@@ -84,7 +73,6 @@ export class NotificationModel extends BaseClass {
     ).map((t) => t.id);
   }
 
-  // Every recipient a row for me can carry: me and my teams.
   public myRecipients(): NotificationRecipient[] {
     if (!this.context.userId) return [];
     return recipientsOf(
@@ -138,7 +126,6 @@ export class NotificationModel extends BaseClass {
     return this.toRows(docs).filter((r) => this.canRead(r));
   }
 
-  // My own rows with any of these fold keys, wherever they sit in the list.
   public async myRowsLike(
     rows: FoldFields[],
   ): Promise<
@@ -173,7 +160,6 @@ export class NotificationModel extends BaseClass {
     });
   }
 
-  // Comments among `commentIds` that mentioned me.
   public async myMentionedCommentIds(
     commentIds: string[],
   ): Promise<Set<string>> {
@@ -191,7 +177,6 @@ export class NotificationModel extends BaseClass {
     );
   }
 
-  // Bounded walk for the badge: what the bell shows by default.
   public async getRelevantRows(
     limit: number,
     exceptTypes: string[] = [],
@@ -241,8 +226,6 @@ export class NotificationModel extends BaseClass {
     return changed;
   }
 
-  // Resolves my rows about one entity (a revision), or only one type of them.
-  // Whether any changed.
   public async markReadAbout(
     entity: NotificationEntity,
     type?: NotificationType,
@@ -266,7 +249,6 @@ export class NotificationModel extends BaseClass {
     return changed;
   }
 
-  // Marks every row for me and my teams created up to `before` read by me.
   public async markAllRead(
     before: Date,
     { inboxOnly = false }: { inboxOnly?: boolean } = {},
@@ -347,10 +329,16 @@ export class NotificationModel extends BaseClass {
     return res.modifiedCount;
   }
 
-  // The read-time settle: open rows of these types whose reason has ended.
-  public async dangerousSettleByIds(ids: string[], now: Date) {
-    if (!ids.length) return 0;
-    return this.dangerousClose({ id: { $in: ids } }, now);
+  // Each row as it was judged: one that newer news folded into stays open.
+  public async dangerousSettle(
+    rows: Pick<NotificationInterface, "id" | "eventId">[],
+    now: Date,
+  ) {
+    if (!rows.length) return 0;
+    return this.dangerousClose(
+      { $or: rows.map(({ id, eventId }) => ({ id, eventId })) },
+      now,
+    );
   }
 
   public async dangerousPointAt(
@@ -396,7 +384,7 @@ export class NotificationModel extends BaseClass {
         );
         reopened += res.modifiedCount;
       } catch (e) {
-        if (!isDuplicateKey(e)) throw e;
+        if (!isDuplicateKeyError(e)) throw e;
       }
     }
     return this.changed(reopened, recipients);
@@ -409,8 +397,6 @@ export class NotificationModel extends BaseClass {
     return this.dangerousFind({ eventId });
   }
 
-  // Inserts or folds the drafts (see foldOps). Returns the driver's result so
-  // callers can tell inserts from folds.
   public async dangerousFold(drafts: RowDraft[], now: Date): Promise<unknown> {
     if (!drafts.length) return null;
     try {

@@ -127,11 +127,11 @@ describe("a verdict on a generic revision", () => {
       .collection("revisions")
       .findOne({ organization: ORG_ID, id: REV_ID });
 
-  const adminContext = () =>
+  const contextAs = (role: string) =>
     new ReqContextClass({
       org,
       auditUser: { type: "api_key", apiKey: "key_test" },
-      role: "admin",
+      role,
       req: { query: {}, headers: {} } as unknown as Request,
     });
 
@@ -192,7 +192,7 @@ describe("a verdict on a generic revision", () => {
         { $set: { status: "draft" } },
       );
 
-    const context = adminContext();
+    const context = contextAs("admin");
     await expect(
       context.models.revisions.addReview(REV_ID, "u_reviewer", "approve", "", {
         authorizedByFlow:
@@ -205,11 +205,21 @@ describe("a verdict on a generic revision", () => {
     expect(row?.reviews).toEqual([]);
   });
 
+  it("lets a reviewer who can only comment answer their own ask", async () => {
+    await seed("pending-review");
+    await contextAs("collaborator").models.revisions.setRequestedReviewers(
+      REV_ID,
+      () => [],
+      { authorizedByFlow: "test fixture" },
+    );
+    expect((await stored())?.requestedReviewers).toEqual([]);
+  });
+
   it("stays a verdict, with its own date, through edits and later comments", async () => {
     await seed("pending-review");
     await review("approve");
     await review("comment");
-    const context = adminContext();
+    const context = contextAs("admin");
     const load = async () =>
       (await context.models.revisions.getByIdReadable(REV_ID))!;
     const [verdict] = (await load()).reviews;

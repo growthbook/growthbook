@@ -13,12 +13,8 @@ import {
   revisionApprovalsCoverChange,
   revisionRequiredApproverTeams,
 } from "back-end/src/revisions/revisionActions";
-import { getEnvironmentIdsFromOrg } from "back-end/src/util/organization.util";
 import { patchChangeSet, type ChangeSet } from "back-end/src/reviews/changeSet";
-import {
-  genericDraftEnvironments,
-  liveTargetSummary,
-} from "back-end/src/reviews/footprint";
+import {} from "back-end/src/reviews/footprint";
 import { genericReviewRights } from "back-end/src/reviews/rights";
 import {
   genericPolicyRules,
@@ -115,7 +111,7 @@ export async function genericEngineReview(
     versions: {
       draft: revision.version ?? null,
       base: baseVersion || null,
-      live: null,
+      live: merged?.version ?? null,
     },
     contributors: revision.contributors ?? [],
     verdicts: verdictsFromRevisionReviews(revision.reviews).map((v) => ({
@@ -130,22 +126,11 @@ export async function genericEngineReview(
         (revision.status === "approved" &&
           coverage.hasCoveringApproval &&
           required.satisfied),
-      unmet: required.unmet,
     },
     divergence:
       revision.status !== "merged" && live
         ? isRevisionDiverged(adapter, snapshot, live)
         : false,
-    liveNow: {
-      version: merged?.version ?? null,
-      dateUpdated:
-        live && live.dateUpdated instanceof Date ? live.dateUpdated : null,
-      publishedById: merged?.resolution?.userId || null,
-      datePublished: merged?.resolution?.dateCreated ?? null,
-      defaultValue: null,
-      environments: [],
-      summary: liveTargetSummary(live),
-    },
     changes: genericReviewChangeSet(adapter, revision, live),
     ruleIds: [],
     description: revision.comment ?? "",
@@ -155,13 +140,6 @@ export async function genericEngineReview(
       stringField(live ?? snapshot, "project") ??
       entityProjects(revision.target.snapshot)[0] ??
       null,
-    // Open, measured on live, as the publish endpoint measures it.
-    environments: genericDraftEnvironments(
-      revision.target.type,
-      openOnLive(revision, live) ?? snapshot,
-      revision.target.proposedChanges,
-      getEnvironmentIdsFromOrg(context.org),
-    ),
     rights,
     policyTeamIds: requiredApproverTeamIds(
       genericPolicyRules(context, revision),

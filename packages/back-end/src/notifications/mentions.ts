@@ -1,9 +1,8 @@
+import { MENTION_TOKEN_SOURCE } from "shared/util";
 import { NOTIFICATION_DETAIL_MAX, type ReviewerRef } from "shared/validators";
 
-// [@Name](mention:user/u_123) tokens, as the comment editor writes them. A
-// stored excerpt keeps them so each channel can render the mention its way.
-const MENTION_SOURCE = String.raw`\[(@[^\]]*)\]\(mention:(user|team)\/([A-Za-z0-9_-]+)\)`;
-const mentionRegex = () => new RegExp(MENTION_SOURCE, "g");
+// A stored excerpt keeps its tokens so each channel can render them its way.
+const mentionRegex = () => new RegExp(MENTION_TOKEN_SOURCE, "g");
 
 export function parseMentions(text: string): ReviewerRef[] {
   const seen = new Set<string>();

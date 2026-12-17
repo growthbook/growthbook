@@ -7,6 +7,7 @@ import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import { mergedNewestFirst } from "@/components/ReviewRequests/utils";
+import { INITIAL_REVISION_ID } from "@/hooks/useEntityRevision";
 
 // Revision/approval state for a single constant or config. The revision
 // endpoints are generic by entity type; pass entityType "config" for configs.
@@ -246,7 +247,7 @@ export function useConstantRevision(
   const syntheticInitialRevision = useMemo((): Revision | null => {
     if (!constant || !data || data.revisions.length > 0) return null;
     return {
-      id: "__initial__",
+      id: INITIAL_REVISION_ID,
       authorId: constant.owner,
       version: 1,
       title: "Revision 1",

@@ -583,8 +583,8 @@ test("a retry after the bell closed a row still queues its push", async () => {
   // Ana's ask closes when the bell settles it; Priya's verdict row when she
   // reads it.
   const mention = await find("u_ana", "mentions.created");
-  await context.models.notifications.dangerousSettleByIds(
-    [String(mention?.id)],
+  await context.models.notifications.dangerousSettle(
+    [{ id: String(mention?.id), eventId: String(mention?.eventId) }],
     new Date(),
   );
   const told = await find("u_priya", "reviews.verdict");
@@ -859,6 +859,22 @@ test("an edit of the note a verdict row shows updates it; an older note's edit d
       })
     )[0];
 
+  const note = async () =>
+    (
+      await listNotifications(context, {
+        cursor: null,
+        limit: 10,
+        state: "unresolved",
+        inboxOnly: false,
+        types: null,
+        entityTypes: null,
+        recipients: null,
+        text: "",
+        oldestFirst: false,
+        repeats: false,
+      })
+    ).notifications.map((r) => r.detail);
+
   await emit(verdictBy("u_guy", "approved", "lgtm"));
   const edit = await emit(editBy("u_guy", "lgtm", "lgtm, ship it"));
   expect(await authorRow()).toMatchObject({
@@ -870,6 +886,38 @@ test("an edit of the note a verdict row shows updates it; an older note's edit d
   await emit(editBy("u_guy", "lgtm, ship it", "lgtm!"));
   expect(await authorRow()).toMatchObject({ eventId: later.id });
   expect((await authorRow()).editEventId).toBeUndefined();
+  expect(await note()).toEqual(["wait"]);
+
+  await emit(
+    storedEvent(
+      "commentDeleted",
+      featurePayload({
+        reviewer: reviewer("u_ana"),
+        commentId: "c_u_ana",
+        reviewComment: "wait",
+      }),
+      { actor: "u_ana" },
+    ),
+  );
+  expect(await note()).toEqual([null]);
+});
+
+test("settling a row leaves it open once newer news folded into it", async () => {
+  const approved = (actor: string) =>
+    storedEvent(
+      "approved",
+      featurePayload({ reviewer: reviewer(actor), reviewComment: null }),
+      { actor },
+    );
+  await emit(approved("u_guy"));
+  const [judged] = await context.models.notifications.dangerousFind({
+    type: "reviews.verdict",
+  });
+  await emit(approved("u_ana"));
+  await context.models.notifications.dangerousSettle([judged], new Date());
+  expect(await find("u_priya", "reviews.verdict")).toMatchObject({
+    open: true,
+  });
 });
 
 test("a note added later to a verdict that had none reaches the author's row", async () => {
@@ -1625,6 +1673,38 @@ describe("send jobs", () => {
     expect(delivered[1].title).toContain("approved feat_x");
   });
 
+  test("a send that goes out after its comment was edited shows the edit", async () => {
+    await emit(at(commented("u_guy", `${BODY} old words`), 2));
+    await emit(
+      at(
+        storedEvent(
+          "commentEdited",
+          featurePayload({
+            commentId: "c1",
+            mentionedUserIds: ["u_ana"],
+            previousComment: `${BODY} old words`,
+            reviewComment: `${BODY} new words`,
+          }),
+          { actor: "u_guy" },
+        ),
+        1,
+      ),
+    );
+    const [data] = await queued("u_ana");
+    await send(data);
+    expect(delivered.map((d) => d.detail)).toEqual([
+      expect.stringContaining("new words"),
+    ]);
+  });
+
+  test("nothing is sent about a draft the person can't read", async () => {
+    await emit(commented("u_guy", BODY));
+    const [data] = await queued("u_ana");
+    mockLive({ canView: false, name: "" });
+    await send(data);
+    expect(delivered).toEqual([]);
+  });
+
   test("a send queued before a mute or a channel switch-off does not go", async () => {
     await emit(verdict("approved", "lgtm", 1));
     const [data] = await queued("u_priya");
@@ -1842,12 +1922,9 @@ describe("send jobs", () => {
           [row!],
           new Map([[refKey(row!.entity), { ...live, ...now }]]),
           teamMembersLookup({ members }),
-        ),
+        ).map((r) => r.id),
       ).toEqual([data.rowId]);
-      await context.models.notifications.dangerousSettleByIds(
-        [data.rowId],
-        new Date(),
-      );
+      await context.models.notifications.dangerousSettle([row!], new Date());
       expect(await outcome()).toBe(pushed);
     },
   );

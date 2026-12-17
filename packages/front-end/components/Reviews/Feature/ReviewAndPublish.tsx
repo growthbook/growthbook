@@ -50,7 +50,6 @@ import {
   isPureFeatureArchive,
   isPureFeatureRevert,
   MergeStrategy,
-  getRevertRampDetachActions,
 } from "shared/util";
 import {
   isScheduledPublishPending,
@@ -94,6 +93,7 @@ import Revisionlog, {
 } from "@/components/Reviews/Feature/RevisionLog";
 import useApi from "@/hooks/useApi";
 import { useFeatureRevisions } from "@/hooks/useFeatureRevisions";
+import { useRevertRampDetaches } from "@/hooks/useRevertRampDetaches";
 import RevisionLabel from "@/components/Reviews/RevisionLabel";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import {
@@ -856,27 +856,10 @@ export default function ReviewAndPublish({
     governingRules,
   });
 
-  // An open revert draft also removes the ramps its target predates; they show
-  // and count as changes like the draft's own ramp removals.
-  const revertDraftTargetVersion =
-    revision &&
-    revision.status !== "published" &&
-    revision.status !== "discarded"
-      ? revision.revertedFrom
-      : undefined;
-  const revertDraftTarget = useFeatureRevisions(feature.id, [
-    revertDraftTargetVersion,
-  ]).get(revertDraftTargetVersion);
-  const revertDraftDetaches = useMemo(
-    () =>
-      revertDraftTarget
-        ? getRevertRampDetachActions(
-            feature.id,
-            revertDraftTarget,
-            rampSchedules ?? [],
-          )
-        : [],
-    [feature.id, revertDraftTarget, rampSchedules],
+  const revertDraftDetaches = useRevertRampDetaches(
+    feature.id,
+    revision,
+    rampSchedules,
   );
 
   // Fall back to all applicable environments until the merge footprint is known.

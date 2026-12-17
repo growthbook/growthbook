@@ -23,7 +23,7 @@ import {
   Sentence,
   SubjectIcon,
 } from "./notificationParts";
-import { type RowAction, RowActionButton } from "./inboxParts";
+import { ResolveAll, type RowAction, RowActionButton } from "./inboxParts";
 import { useInbox } from "./useInbox";
 import { useNotificationBadge } from "./useNotificationBadge";
 import {
@@ -146,8 +146,8 @@ function Panel({
             <Text color="text-low">Loading…</Text>
           </Box>
         ) : todos.length === 0 && updates.rows.length === 0 ? (
-          <Box py="5" px="4" style={{ textAlign: "center" }}>
-            <Text color="text-mid" size="sm">
+          <Box py="5" px="4">
+            <Text as="div" align="center" color="text-mid" size="sm">
               You’re all caught up
             </Text>
           </Box>
@@ -188,9 +188,7 @@ function Panel({
             {shownUpdates.length > 0 && (
               <>
                 <SectionHeader title="Updates">
-                  <Link size="sm" onClick={() => updates.resolveAll()}>
-                    Resolve all
-                  </Link>
+                  <ResolveAll run={updates.resolveAll} />
                 </SectionHeader>
                 {shownUpdates.map((n) => (
                   <Row

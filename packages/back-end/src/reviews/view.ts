@@ -22,9 +22,7 @@ import { refKey, reviewerEntity } from "back-end/src/notifications/entities";
 import type { EntityRef } from "back-end/src/notifications/types";
 import { reviewerChecks } from "back-end/src/reviews/requestedReviewers";
 import type { ChangeSet } from "back-end/src/reviews/changeSet";
-import { withRuleCommentCounts } from "back-end/src/reviews/changeSet";
 import { reviewRefKey, type ReviewTarget } from "back-end/src/reviews/targets";
-import type { LiveEnvironment } from "back-end/src/reviews/footprint";
 import type { ReviewRights } from "back-end/src/reviews/rights";
 
 export type Person = { id: string; name: string };
@@ -86,74 +84,36 @@ export type ReviewComment = Omit<RawComment, "authorId"> & {
 export type ReviewSchedule = {
   autoPublishOnApproval: boolean;
   scheduledPublishAt: Date | null;
-  scheduledPublishLockEdits: boolean;
-  scheduledPublishLockOthers: boolean;
-  scheduledPublishBypassApproval: boolean;
-  scheduledPublishLastError: string | null;
-  scheduledPublishGaveUpAt: Date | null;
 };
 
 export function reviewSchedule(r: {
   autoPublishOnApproval?: boolean | null;
   scheduledPublishAt?: Date | null;
-  scheduledPublishLockEdits?: boolean | null;
-  scheduledPublishLockOthers?: boolean | null;
-  scheduledPublishBypassApproval?: boolean | null;
-  scheduledPublishLastError?: string | null;
-  scheduledPublishGaveUpAt?: Date | null;
 }): ReviewSchedule {
   return {
     autoPublishOnApproval: !!r.autoPublishOnApproval,
     scheduledPublishAt: r.scheduledPublishAt ?? null,
-    scheduledPublishLockEdits: !!r.scheduledPublishLockEdits,
-    scheduledPublishLockOthers: !!r.scheduledPublishLockOthers,
-    scheduledPublishBypassApproval: !!r.scheduledPublishBypassApproval,
-    scheduledPublishLastError: r.scheduledPublishLastError || null,
-    scheduledPublishGaveUpAt: r.scheduledPublishGaveUpAt ?? null,
   };
 }
-
-// Feature Flags fill the default value and per-environment state; generic
-// targets fill a one-line summary.
-export type EngineLiveNow = {
-  version: number | null;
-  dateUpdated: Date | null;
-  publishedById: string | null;
-  datePublished: Date | null;
-  defaultValue: string | null;
-  environments: LiveEnvironment[];
-  summary: string | null;
-};
 
 export type EngineReview = {
   versions: { draft: number | null; base: number | null; live: number | null };
   contributors: string[];
   verdicts: (ReviewerVerdict & { dateCreated: Date | null })[];
   comments: RawComment[];
-  publish: {
-    requiresReview: boolean;
-    satisfied: boolean;
-    unmet: { id: string; name: string }[][];
-  };
+  publish: { requiresReview: boolean; satisfied: boolean };
   divergence: boolean;
-  liveNow: EngineLiveNow;
   changes: ChangeSet;
-  // Rule ids present on the draft, for anchor fallback.
   ruleIds: string[];
   description: string;
   dateCreated: Date | null;
   schedule: ReviewSchedule;
   projectId: string | null;
-  environments: string[];
   rights: ReviewRights;
   // Teams the approval rules require, judged on the state the engine read.
   policyTeamIds: string[];
   canPublish: boolean;
   canBypassApproval: boolean;
-};
-
-export type ReviewLiveNow = Omit<EngineLiveNow, "publishedById"> & {
-  publishedBy: Person | null;
 };
 
 export type ReviewViewReviewer = ReviewerRef & {
@@ -193,13 +153,11 @@ export type ReviewRequestView = {
   comments: ReviewComment[];
   publish: EngineReview["publish"];
   divergence: boolean;
-  liveNow: ReviewLiveNow;
   changes: ChangeSet;
   description: string;
   opened: Date | null;
   schedule: ReviewSchedule;
-  project: { id: string; name: string } | null;
-  environments: string[];
+  projectId: string | null;
   permissions: ReviewRights & {
     canManageAsks: boolean;
     canPublish: boolean;
@@ -210,20 +168,12 @@ export type ReviewRequestView = {
 export function placeComments(
   comments: RawComment[],
   ruleIds: string[],
-): {
-  comments: (RawComment & { anchorMissing: boolean })[];
-  counts: Map<string, number>;
-} {
+): (RawComment & { anchorMissing: boolean })[] {
   const present = new Set(ruleIds);
-  const counts = new Map<string, number>();
-  const placed = comments.map((c) => {
+  return comments.map((c) => {
     const ruleId = c.anchor?.type === "rule" ? c.anchor.ruleId : undefined;
-    const anchorMissing = !!ruleId && !present.has(ruleId);
-    if (ruleId && !anchorMissing)
-      counts.set(ruleId, (counts.get(ruleId) ?? 0) + 1);
-    return { ...c, anchorMissing };
+    return { ...c, anchorMissing: !!ruleId && !present.has(ruleId) };
   });
-  return { comments: placed, counts };
 }
 
 export async function buildReviewView(
@@ -238,17 +188,11 @@ export async function buildReviewView(
     ...engine.contributors,
     ...engine.verdicts.map((v) => v.userId),
     ...comments.flatMap((c) => (c.authorId ? [c.authorId] : [])),
-    ...(engine.liveNow.publishedById ? [engine.liveNow.publishedById] : []),
   ];
-  const [hydrated, project] = await Promise.all([
-    hydrateRefs(context, [
-      target.target,
-      ...personIds.map((id): EntityRef => ({ type: "user", id })),
-      ...live.map(reviewerEntity),
-    ]),
-    engine.projectId
-      ? context.models.projects.getById(engine.projectId)
-      : Promise.resolve(null),
+  const hydrated = await hydrateRefs(context, [
+    target.target,
+    ...personIds.map((id): EntityRef => ({ type: "user", id })),
+    ...live.map(reviewerEntity),
   ]);
   const policyTeams = new Set(engine.policyTeamIds);
   const nameOf = (type: "user" | "team", id: string) =>
@@ -258,11 +202,9 @@ export async function buildReviewView(
   const hydratedTarget = hydrated.get(refKey(target.target));
   const membersOf = teamMembersLookup(context.org);
   const { canReview } = reviewerChecks(context, target.reviewerScope);
-  const placed = placeComments(comments, engine.ruleIds);
   const closed = !(ACTIVE_DRAFT_STATUSES as readonly string[]).includes(
     target.status,
   );
-  const { publishedById, ...liveNow } = engine.liveNow;
 
   return {
     engine: target.engine,
@@ -324,21 +266,19 @@ export async function buildReviewView(
       ...v,
       name: nameOf("user", v.userId),
     })),
-    comments: placed.comments.map(({ authorId, ...c }) => ({
-      ...c,
-      author: person(authorId),
-    })),
+    comments: placeComments(comments, engine.ruleIds).map(
+      ({ authorId, ...c }) => ({
+        ...c,
+        author: person(authorId),
+      }),
+    ),
     publish: engine.publish,
     divergence: engine.divergence,
-    liveNow: { ...liveNow, publishedBy: person(publishedById) },
-    changes: withRuleCommentCounts(engine.changes, placed.counts),
+    changes: engine.changes,
     description: engine.description,
     opened: engine.dateCreated,
     schedule: engine.schedule,
-    project: engine.projectId
-      ? { id: engine.projectId, name: project?.name ?? engine.projectId }
-      : null,
-    environments: engine.environments,
+    projectId: engine.projectId,
     permissions: {
       ...engine.rights,
       canManageAsks: target.canManageAsks,
