@@ -140,6 +140,16 @@ function useScopedAttributes(
   }, [allAttributes, scopedSchema, allSchema, referencedKey]);
 }
 
+function isSavedGroupField(field: string): boolean {
+  return field === "$savedGroups" || field === "$notSavedGroups";
+}
+
+function describeConditionSubject(field: string): string {
+  return isSavedGroupField(field)
+    ? "Saved Group condition"
+    : `${field} condition`;
+}
+
 function getJsonConditionWarnings(
   json: string,
   attributes: Map<string, AttributeData>,
@@ -148,7 +158,7 @@ function getJsonConditionWarnings(
   return uniq(
     andGroups.flatMap((conds) =>
       [...getConditionWarnings(conds, attributes)].map(([i, warning]) =>
-        describeJsonWarning(warning, `${conds[i].field} condition`),
+        describeJsonWarning(warning, describeConditionSubject(conds[i].field)),
       ),
     ),
   );
@@ -754,15 +764,9 @@ function ConditionAndGroupInput({
       {conds.flatMap(({ field, operator, value }, i) => {
         const attribute = attributes.get(field);
         const warning = warnings.get(i);
-        const isSavedGroupRow =
-          field === "$savedGroups" || field === "$notSavedGroups";
         const warningText =
           warning &&
-          describeRowWarning(
-            warning,
-            i,
-            isSavedGroupRow ? "saved group condition" : `${field} condition`,
-          );
+          describeRowWarning(warning, i, describeConditionSubject(field));
 
         const handleCondsChange = (value: string, name: string) => {
           const newConds = [...conds];
@@ -878,7 +882,7 @@ function ConditionAndGroupInput({
           />
         );
 
-        if (isSavedGroupRow) {
+        if (isSavedGroupField(field)) {
           const groupOptions = savedGroups
             .filter((g) => g.id !== props.excludeSavedGroupId)
             .filter(

@@ -1211,6 +1211,14 @@ export function getDefaultRuleValue({
   throw new Error("Unknown Rule Type: " + ruleType);
 }
 
+export function isSingleRowCondition(
+  json: string,
+  attributes?: Map<string, AttributeData>,
+): boolean {
+  const conds = jsonToConds(json, attributes);
+  return conds?.length === 1 && conds[0].length === 1;
+}
+
 export function jsonToConds(
   json: string,
   attributes?: Map<string, AttributeData>,
@@ -1270,8 +1278,7 @@ export function jsonToConds(
         if (!group || group.length !== 1 || !group[0].length) return null;
         rows.push(...group[0]);
       }
-      // Keep advanced/API expressions in advanced mode if the editor would
-      // change them on save (for example, by coercing operand types).
+      // The editor would change this on save, e.g. by coercing operand types.
       if (attributes && !isEqual(serializeAndGroup(rows, attributes), parsed)) {
         return null;
       }
@@ -1513,8 +1520,7 @@ function parseValue(
   return value;
 }
 
-// Use the actual JSON key for collision detection. Several editor operators
-// write the same key (for example, both negated regex variants use $not).
+// Several editor operators write the same JSON key, e.g. $not.
 export function serializeOperator(
   operator: string,
   value: string,
@@ -1570,7 +1576,6 @@ function serializeAndGroup(
   function finishClause() {
     const clause: Record<string, unknown> = {};
     for (const [field, operators] of fields) {
-      // Simplify a lone $eq to a literal.
       clause[field] =
         Object.keys(operators).length === 1 && "$eq" in operators
           ? operators.$eq
@@ -1597,8 +1602,7 @@ function serializeAndGroup(
       value,
       attributes.get(field)?.datatype,
     );
-    // Split only when this row would overwrite a previous one. Different
-    // operators on the same field (e.g. a range) can share an object.
+    // Different operators on one field, e.g. a range, can share an object.
     const existing = fields.get(field);
     if (existing && Object.hasOwn(existing, key)) finishClause();
     const operators = fields.get(field) ?? {};
@@ -1608,7 +1612,7 @@ function serializeAndGroup(
   finishClause();
 
   if (savedGroups.length) clauses[0].$savedGroups = savedGroups;
-  // Combining exclusions under one $not would turn NOT A AND NOT B into NOT (A AND B).
+  // One shared $not would turn NOT A AND NOT B into NOT (A AND B).
   excludedGroupRows.forEach((ids, i) => {
     clauses[i] ??= {};
     clauses[i].$not = { $savedGroups: ids };

@@ -45,7 +45,11 @@ import {
   useBatchPrerequisiteStates,
   PrerequisiteStateResult,
 } from "@/hooks/usePrerequisiteStates";
-import { condToJson, jsonToConds } from "@/services/features";
+import {
+  condToJson,
+  isSingleRowCondition,
+  jsonToConds,
+} from "@/services/features";
 import SelectField, {
   FormatOptionLabelType,
 } from "@/components/Forms/SelectField";
@@ -163,7 +167,7 @@ export default function PrerequisiteInput({
 
       setAdvancedMode(
         value.map(
-          (v, i) => jsonToConds(v.condition, parentValueMaps[i]) === null,
+          (v, i) => !isSingleRowCondition(v.condition, parentValueMaps[i]),
         ),
       );
     }

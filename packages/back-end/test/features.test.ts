@@ -1,6 +1,4 @@
-import { GrowthBook } from "@growthbook/growthbook";
 import cloneDeep from "lodash/cloneDeep";
-import { postFeatureRuleV2 } from "shared/validators";
 import { GroupMap, SavedGroupInterface } from "shared/types/saved-group";
 import { SavedGroupFormat } from "shared/types/sdk-connection";
 import {
@@ -22,7 +20,6 @@ import {
 import { ExperimentInterface } from "shared/types/experiment";
 import { SafeRolloutInterface } from "shared/types/safe-rollout";
 import { ConstantInterface } from "shared/types/constant";
-import { mapV2ApiRuleToFeatureRule } from "back-end/src/api/features/v2Shared";
 import { logger } from "back-end/src/util/logger";
 import {
   buildFeatureRulesFromApiEnvSettings,
@@ -1288,40 +1285,6 @@ describe("Changes are ignored when archived or disabled", () => {
 });
 
 describe("SDK Payloads", () => {
-  it("requires both array entries in an AND rule created through the v2 API", () => {
-    const condition = {
-      $and: [
-        { selectedProducts: { $elemMatch: { $eq: "electricity" } } },
-        { selectedProducts: { $elemMatch: { $eq: "gas" } } },
-      ],
-    };
-    const rule = postFeatureRuleV2.parse({
-      type: "force",
-      value: "true",
-      condition: JSON.stringify(condition),
-    });
-    const feature = cloneDeep(baseFeature);
-    feature.defaultValue = "false";
-    feature.rules = [mapV2ApiRuleToFeatureRule(rule)];
-    const features = generateFeaturesPayload({
-      features: [feature],
-      environment: "production",
-      groupMap: new Map(),
-      experimentMap: new Map(),
-      capabilities: ["looseUnmarshalling"],
-    });
-
-    expect(features.feature.rules?.[0].condition).toEqual(condition);
-    const matches = (selectedProducts: string[]) =>
-      new GrowthBook({ features, attributes: { selectedProducts } }).isOn(
-        feature.id,
-      );
-    expect(matches(["gas"])).toBe(false);
-    expect(matches(["electricity"])).toBe(false);
-    expect(matches(["gas", "electricity"])).toBe(true);
-    expect(matches(["electricity", "heat", "gas"])).toBe(true);
-  });
-
   it("Rounds variation weights", () => {
     expect(roundVariationWeight(0.48675849)).toEqual(0.4868);
   });

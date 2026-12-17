@@ -4,6 +4,7 @@ import {
   condToJson,
   getDefaultOperator,
   getHoldoutRuleId,
+  isSingleRowCondition,
   jsonToConds,
 } from "@/services/features";
 
@@ -578,6 +579,34 @@ describe("json <-> conds", () => {
     expect(jsonToConds(json, attributeMap)).toEqual(null);
   });
   */
+});
+
+describe("isSingleRowCondition", () => {
+  const value = new Map<string, AttributeData>([
+    [
+      "value",
+      {
+        attribute: "value",
+        datatype: "string",
+        array: false,
+        identifier: false,
+        enum: [],
+        archived: false,
+      },
+    ],
+  ]);
+
+  it.each([
+    ['{"value": "pro"}', true],
+    [
+      '{"$and": [{"value": {"$ne": "free"}}, {"value": {"$ne": "trial"}}]}',
+      false,
+    ],
+    ['{"value": {"$gt": "a", "$lt": "c"}}', false],
+    ['{"value": {"$type": "string"}}', false],
+  ])("%s -> %s", (json, expected) => {
+    expect(isSingleRowCondition(json, value)).toBe(expected);
+  });
 });
 
 describe("getDefaultOperator", () => {
