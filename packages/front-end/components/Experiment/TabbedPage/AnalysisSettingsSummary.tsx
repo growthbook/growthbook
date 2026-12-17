@@ -102,6 +102,7 @@ import { useResultsRedesign } from "@/components/Experiment/ResultsRedesign";
 import MigrateResultsToDashboardModal from "@/components/Experiment/ResultsFilter/MigrateResultsToDashboardModal";
 import UpdateDimensionBreakdownModal from "@/components/Experiment/UpdateDimensionBreakdownModal";
 import SplitButton from "@/ui/SplitButton";
+import FindingsViewOptions from "@/components/Experiment/TabbedPage/FindingsViewOptions";
 import ResultsViewOptions from "./ResultsViewOptions";
 
 export interface Props {
@@ -136,6 +137,8 @@ export interface Props {
   sortDirection?: "asc" | "desc" | null;
   onSnapshotSuccessfulUpdate?: () => void;
   showValue?: boolean;
+  showAllValues?: boolean;
+  setShowAllValues?: (show: boolean) => void;
   setShowValue?: (show: boolean) => void;
   setBaselineRow?: (baselineRow: number) => void;
   setDifferenceType?: (differenceType: DifferenceType) => void;
@@ -232,6 +235,8 @@ export default function AnalysisSettingsSummary({
   sortDirection,
   onSnapshotSuccessfulUpdate,
   showValue = true,
+  showAllValues = false,
+  setShowAllValues,
   setShowValue,
   setBaselineRow,
   setDifferenceType,
@@ -1198,13 +1203,14 @@ export default function AnalysisSettingsSummary({
                       ? {
                           // This toolbar sits above the results, not below.
                           side: "bottom" as const,
+                          activeViewOptionCount:
+                            onFindings && showAllValues ? 1 : 0,
                           variations,
                           baselineRow: baselineRow ?? 0,
                           variationFilter,
-                          setVariationFilter:
-                            isDateCohort || onFindings
-                              ? undefined
-                              : setVariationFilter,
+                          setVariationFilter: isDateCohort
+                            ? undefined
+                            : setVariationFilter,
                           dimensionValues:
                             breakdownDimensionId && !isDateCohort && !onFindings
                               ? (analysis?.results ?? []).map((r) => r.name)
@@ -1218,7 +1224,12 @@ export default function AnalysisSettingsSummary({
                               activeFilterCount={activeFilterCount}
                             />
                           ),
-                          viewOptions: onFindings ? undefined : (
+                          viewOptions: onFindings ? (
+                            <FindingsViewOptions
+                              showAllValues={showAllValues}
+                              setShowAllValues={setShowAllValues}
+                            />
+                          ) : (
                             <ResultsViewOptions
                               variations={variations}
                               baselineRow={baselineRow ?? 0}

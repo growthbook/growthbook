@@ -21,11 +21,11 @@ import { ExperimentMetricDefinition } from "shared/experiments";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { getDimensionDisplayName } from "@/components/Dimensions/DimensionChooser";
 import ResultsTable, {
-  REDESIGN_CHILD_INDENT,
   REDESIGN_DIMENSION_VALUE_INDENT,
   RESULTS_TABLE_COLUMNS,
 } from "@/components/Experiment/ResultsTable";
 import resultsTableStyles from "@/components/Experiment/ResultsTable.module.scss";
+import Badge from "@/ui/Badge";
 import Callout from "@/ui/Callout";
 import Text from "@/ui/Text";
 import HelperText from "@/ui/HelperText";
@@ -96,7 +96,7 @@ export type FindingsResultsProps = {
   metricsFilter?: string[];
   metricTagFilter?: string[];
   metricIdFilter?: string;
-  expandAll?: boolean;
+  expandNonFindings?: boolean;
   hideGroupHeader?: boolean;
   // Off inside the metric drilldown, which is where a row click would lead.
   enableDrilldown?: boolean;
@@ -106,6 +106,8 @@ export type FindingsResultsProps = {
   // metric.
   hideMetricColumn?: boolean;
   showIntro?: boolean;
+  dimensionFilter?: string;
+  tableIdPrefix?: string;
 };
 
 export default function FindingsResults({
@@ -142,12 +144,14 @@ export default function FindingsResults({
   metricsFilter,
   metricTagFilter,
   metricIdFilter,
-  expandAll = false,
+  expandNonFindings = false,
   hideGroupHeader = false,
   enableDrilldown = true,
   noStickyHeader = false,
   hideMetricColumn = false,
   showIntro = true,
+  dimensionFilter,
+  tableIdPrefix = "",
 }: FindingsResultsProps) {
   const { getExperimentMetricById, dimensions, metricGroups } =
     useDefinitions();
@@ -232,6 +236,7 @@ export default function FindingsResults({
               // The Overall row is the overall result, so it opens on it.
               initialTab: row.isOverallRow ? "overview" : "findings",
               resultsFrom: "findings",
+              findingsDimensionId: row.dimensionId,
             });
           }
         : null,
@@ -283,7 +288,15 @@ export default function FindingsResults({
     );
   }, [findings?.rows, metricIdFilter, expandedMetrics]);
 
-  const { tables, findingsByRowId } = useFindingsRows({
+  const checkedDimensionIds = useMemo(
+    () =>
+      Object.entries(findings?.dimensions ?? {})
+        .filter(([, entry]) => entry.status === "succeeded" && entry.snapshotId)
+        .map(([id]) => id),
+    [findings?.dimensions],
+  );
+
+  const { tables } = useFindingsRows({
     findings: visibleFindings,
     overallResult: overallIsComparable ? overallResult : undefined,
     variations,
@@ -294,25 +307,26 @@ export default function FindingsResults({
     getExperimentMetricById,
     metricOverrides,
     settingsForSnapshotMetrics,
-    getBreakdownResults: expandAll ? getBreakdownResults : undefined,
+    getBreakdownResults: expandNonFindings ? getBreakdownResults : undefined,
+    dimensionFilter,
+    allDimensionIds: checkedDimensionIds,
   });
 
   const { load } = breakdowns;
   useEffect(() => {
-    if (!expandAll || !findings) return;
-    const seen = new Set<string>();
-    visibleFindings.forEach((row) => {
-      if (seen.has(row.dimensionId)) return;
-      seen.add(row.dimensionId);
-      const snapshotId = breakdownSnapshotId(row.dimensionId);
-      if (snapshotId && !getSnapshot(row.dimensionId, snapshotId)) {
-        load(row.dimensionId, snapshotId);
+    if (!expandNonFindings || !findings) return;
+    const wanted = dimensionFilter ? [dimensionFilter] : checkedDimensionIds;
+    wanted.forEach((dimensionId) => {
+      const snapshotId = breakdownSnapshotId(dimensionId);
+      if (snapshotId && !getSnapshot(dimensionId, snapshotId)) {
+        load(dimensionId, snapshotId);
       }
     });
   }, [
-    expandAll,
+    expandNonFindings,
     findings,
-    visibleFindings,
+    dimensionFilter,
+    checkedDimensionIds,
     getSnapshot,
     breakdownSnapshotId,
     load,
@@ -401,7 +415,7 @@ export default function FindingsResults({
             />
           </Box>
         ) : (
-          <FindingsEmptyState ran={runState.kind !== "running" && !!findings} />
+          <FindingsEmptyState ran={findings?.status === "done"} />
         )}
       </Box>
     );
@@ -412,15 +426,12 @@ export default function FindingsResults({
     rows: tables
       .filter((t) => t.resultGroup === resultGroup)
       .flatMap((t) => t.rows)
-      .filter((row) => !row.isChildRow || expandAll),
+      .filter((row) => !row.isChildRow || expandNonFindings),
   })).filter((g) => g.rows.length > 0);
 
   const rowDimensionName = (row: ExperimentTableRow) => {
-    const dimensionId = row.parentRowId
-      ? findingsByRowId.get(row.parentRowId)?.dimensionId
-      : undefined;
-    const name = dimensionId
-      ? getDimensionDisplayName(dimensionId, resolveDimensionName)
+    const name = row.dimensionId
+      ? getDimensionDisplayName(row.dimensionId, resolveDimensionName)
       : "";
     return name && name !== "None" ? name : "";
   };
@@ -472,8 +483,10 @@ export default function FindingsResults({
     row: ExperimentTableRow;
   }) => {
     if (row.isChildRow) {
+      // Same indent as a finding: ordering and the toggle separate them, not
+      // a parent/child relationship they do not have.
       return (
-        <Box pl={`${REDESIGN_CHILD_INDENT}px`}>
+        <Box pl={`${REDESIGN_DIMENSION_VALUE_INDENT}px`}>
           {dimensionLabel(row, label)}
         </Box>
       );
@@ -487,7 +500,7 @@ export default function FindingsResults({
         </Box>
       );
     }
-    if (!row.parentRowId) {
+    if (!row.dimensionId) {
       return (
         <Box pl={`${REDESIGN_DIMENSION_VALUE_INDENT}px`}>
           {openable(
@@ -499,19 +512,24 @@ export default function FindingsResults({
         </Box>
       );
     }
-    const dimensionId = findingsByRowId.get(row.parentRowId)?.dimensionId ?? "";
+    const dimensionId = row.dimensionId;
     const snapshotId = breakdownSnapshotId(dimensionId);
     return (
       <Flex align="center" gap="1" pl={`${REDESIGN_DIMENSION_VALUE_INDENT}px`}>
         {dimensionLabel(row, label)}
-        {expandAll && breakdowns.isLoading(dimensionId, snapshotId) && (
+        {/* Only where non-findings are listed too; alone it marks every row. */}
+        {expandNonFindings && (
+          <Badge label="Finding" color="gray" variant="soft" size="sm" />
+        )}
+        {expandNonFindings && breakdowns.isLoading(dimensionId, snapshotId) && (
           <LoadingSpinner />
         )}
-        {expandAll && !!breakdowns.getError(dimensionId, snapshotId) && (
-          <HelperText status="error" size="sm">
-            {breakdowns.getError(dimensionId, snapshotId)}
-          </HelperText>
-        )}
+        {expandNonFindings &&
+          !!breakdowns.getError(dimensionId, snapshotId) && (
+            <HelperText status="error" size="sm">
+              {breakdowns.getError(dimensionId, snapshotId)}
+            </HelperText>
+          )}
       </Flex>
     );
   };
@@ -532,7 +550,7 @@ export default function FindingsResults({
       {groups.map((group) => (
         <Fragment key={group.resultGroup}>
           <ResultsTable
-            id={`${experimentId}_findings_${group.resultGroup}`}
+            id={`${tableIdPrefix}${experimentId}_findings_${group.resultGroup}`}
             experimentId={experimentId}
             redesign={{ showValue: false }}
             rows={group.rows}

@@ -9,40 +9,47 @@ import FindingsResults, {
 
 export default function MetricDrilldownFindings({
   metric,
+  findingsDimensionId,
   ...props
 }: Omit<
   FindingsResultsProps,
   | "metricIdFilter"
-  | "expandAll"
+  | "expandNonFindings"
   | "hideGroupHeader"
   | "enableDrilldown"
   | "noStickyHeader"
   | "hideMetricColumn"
   | "showIntro"
+  | "tableIdPrefix"
+  | "dimensionFilter"
 > & {
   metric: ExperimentMetricDefinition;
+  // The dimension the row that opened this belonged to.
+  findingsDimensionId?: string;
 }) {
-  const [showAllValues, setShowAllValues] = useState(false);
+  const [showAllDimensions, setShowAllDimensions] = useState(false);
 
   return (
     // mt matches the Slices and Stats Adjustments tabs, which set their own.
     <Box mt="4">
       <Flex align="center" justify="between" gap="4" mb="3">
         <Text color="text-mid">
-          Dimension values whose lift on this metric differs most from its
-          overall result.
+          Every value checked on this metric. Findings are the ones whose lift
+          differs most from the overall result.
         </Text>
         <Checkbox
-          value={showAllValues}
-          setValue={setShowAllValues}
-          label="Show all values"
+          value={showAllDimensions}
+          setValue={setShowAllDimensions}
+          label="Show all dimensions"
           align="center"
         />
       </Flex>
       <FindingsResults
         {...props}
         metricIdFilter={metric.id}
-        expandAll={showAllValues}
+        tableIdPrefix={`drilldown_${metric.id}_`}
+        expandNonFindings
+        dimensionFilter={showAllDimensions ? undefined : findingsDimensionId}
         hideGroupHeader
         // The modal body is the scroll container, so the page-offset sticky
         // header would pin mid-table. Every sibling tab opts out the same way.

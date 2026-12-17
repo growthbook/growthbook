@@ -21,6 +21,7 @@ export interface DrilldownOptions {
   initialSliceSearchTerm?: string;
   dimensionInfo?: DrilldownDimensionInfo;
   resultsFrom?: "findings";
+  findingsDimensionId?: string;
 }
 
 export interface MetricDrilldownContextValue {

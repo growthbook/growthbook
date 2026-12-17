@@ -7,7 +7,6 @@ import {
   StatsEngine,
 } from "shared/types/stats";
 import { getValidDate, ago, relativeDate } from "shared/dates";
-import { getSnapshotAnalysis } from "shared/util";
 import {
   DEFAULT_PROPER_PRIOR_STDDEV,
   DEFAULT_STATS_ENGINE,
@@ -51,6 +50,7 @@ import Button from "@/ui/Button";
 import AsyncQueriesModal from "@/components/Queries/AsyncQueriesModal";
 import { MetricDrilldownProvider } from "@/components/MetricDrilldown/MetricDrilldownContext";
 import {
+  getFindingsAnalysis,
   getFindingsSnapshot,
   getIsExperimentIncludedInIncrementalRefresh,
   NewMetricRowState,
@@ -95,6 +95,7 @@ const Results: FC<{
   sortDirection?: "asc" | "desc" | null;
   setSortDirection?: (d: "asc" | "desc" | null) => void;
   showValue?: boolean;
+  showAllValues?: boolean;
   resultsView?: "all" | "findings";
   findings?: ResolvedDimensionFindings | null;
   findingsEnabled?: boolean;
@@ -121,6 +122,7 @@ const Results: FC<{
   sortDirection,
   setSortDirection,
   showValue = true,
+  showAllValues = false,
   resultsView = "all",
   findings = null,
   findingsEnabled = false,
@@ -228,12 +230,7 @@ const Results: FC<{
     })) || [];
 
   const findingsSnapshot = getFindingsSnapshot(dimensionless, snapshot);
-  const findingsAnalysis =
-    findingsSnapshot === snapshot
-      ? analysis
-      : findingsSnapshot
-        ? getSnapshotAnalysis(findingsSnapshot)
-        : null;
+  const findingsAnalysis = getFindingsAnalysis(findingsSnapshot);
 
   const showFindings =
     resultsRedesign &&
@@ -468,6 +465,7 @@ const Results: FC<{
               experimentId={experiment.id}
               findings={findings}
               latest={latestFindings}
+              expandNonFindings={showAllValues}
               enabled={findingsEnabled}
               isLoading={findingsLoading}
               loadError={findingsError}

@@ -33,6 +33,7 @@ import {
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import {
   ExperimentTableRow,
+  getFindingsAnalysis,
   getFindingsSnapshot,
   getHonoredPrecomputedUnitDimensionIds,
 } from "@/services/experiments";
@@ -127,6 +128,7 @@ interface MetricDrilldownModalProps {
   dimensionInfo?: DrilldownDimensionInfo;
 
   resultsFrom?: "findings";
+  findingsDimensionId?: string;
 
   // When true, timeseries is unavailable and a message is shown instead
   isReportContext?: boolean;
@@ -183,6 +185,7 @@ interface MetricDrilldownContentProps {
   initialTab?: MetricDrilldownTab;
   dimensionInfo?: DrilldownDimensionInfo;
   resultsFrom?: "findings";
+  findingsDimensionId?: string;
   isReportContext: boolean;
   findings?: ResolvedDimensionFindings | null;
   findingsEnabled?: boolean;
@@ -234,6 +237,7 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
   initialTab,
   dimensionInfo,
   resultsFrom,
+  findingsDimensionId,
   isReportContext,
 }) => {
   const { isAuthenticated } = useAuth();
@@ -500,6 +504,7 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
             endDate={endDate}
             reportDate={reportDate}
             isTabActive
+            findingsDimensionId={findingsDimensionId}
           />
         </TabsContent>
       )}
@@ -606,6 +611,7 @@ const MetricDrilldownModal = ({
   // Dimension info
   dimensionInfo,
   resultsFrom,
+  findingsDimensionId,
   // Report context
   isReportContext: isReportContextProp,
   // Snapshot for report context (no parent SnapshotProvider)
@@ -629,7 +635,6 @@ const MetricDrilldownModal = ({
     phase: contextPhase,
     dimension: contextDimension,
     analysisSettings: parentAnalysisSettings,
-    analysis: parentAnalysis,
   } = useSnapshot();
 
   // Use prop values when parent context is empty (report context)
@@ -647,12 +652,7 @@ const MetricDrilldownModal = ({
     parentDimensionless,
     effectiveSnapshot,
   );
-  const findingsAnalysis =
-    findingsSnapshot === effectiveSnapshot
-      ? parentAnalysis
-      : findingsSnapshot
-        ? (getSnapshotAnalysis(findingsSnapshot) ?? undefined)
-        : undefined;
+  const findingsAnalysis = getFindingsAnalysis(findingsSnapshot) ?? undefined;
 
   const {
     hasFeature: findingsEnabled,
@@ -726,6 +726,7 @@ const MetricDrilldownModal = ({
     initialTab,
     dimensionInfo,
     resultsFrom,
+    findingsDimensionId,
     isReportContext,
   };
 

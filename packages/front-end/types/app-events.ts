@@ -409,6 +409,9 @@ export type AppEvents = {
     view: "all" | "findings";
     findingCount: number;
   };
+  "Experiment Results: toggle findings show all values": {
+    showAllValues: boolean;
+  };
   "Experiment Results: toggle show values": {
     showValue: boolean;
   };

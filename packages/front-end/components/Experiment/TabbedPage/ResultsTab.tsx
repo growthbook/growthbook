@@ -86,6 +86,8 @@ export interface Props {
   sortDirection: "asc" | "desc" | null;
   setSortDirection: (d: "asc" | "desc" | null) => void;
   showValue: boolean;
+  showAllValues: boolean;
+  setShowAllValues: (show: boolean) => void;
   setShowValue: (show: boolean) => void;
 }
 
@@ -162,6 +164,8 @@ export default function ResultsTab({
   setSortDirection,
   holdoutProjects,
   showValue,
+  showAllValues,
+  setShowAllValues,
   setShowValue,
 }: Props) {
   const {
@@ -441,6 +445,8 @@ export default function ResultsTab({
       sortDirection={sortDirection}
       onSnapshotSuccessfulUpdate={onSnapshotSuccessfulUpdate}
       showValue={showValue}
+      showAllValues={showAllValues}
+      setShowAllValues={setShowAllValues}
       setShowValue={setShowValue}
       setBaselineRow={(baselineRow) =>
         setAnalysisBarSettings((prev) => ({ ...prev, baselineRow }))
@@ -715,6 +721,7 @@ export default function ResultsTab({
                   sortDirection={sortDirection}
                   setSortDirection={setSortDirection}
                   showValue={showValue}
+                  showAllValues={showAllValues}
                   resultsView={effectiveResultsView}
                   findings={findings}
                   findingsEnabled={findingsEnabled}

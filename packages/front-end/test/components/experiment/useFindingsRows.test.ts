@@ -122,6 +122,7 @@ function rows(
 function rowsWithBreakdown(
   findings: DimensionFindingComputedRow[],
   breakdown: Record<string, ExperimentReportResultDimension[]>,
+  options: { allDimensionIds?: string[]; dimensionFilter?: string } = {},
 ) {
   return renderHook(() =>
     useFindingsRows({
@@ -134,6 +135,7 @@ function rowsWithBreakdown(
       guardrailMetrics: ["latency"],
       getExperimentMetricById: (id) => METRICS[id] ?? null,
       getBreakdownResults: (dimensionId) => breakdown[dimensionId],
+      ...options,
     }),
   ).result.current;
 }
@@ -261,8 +263,8 @@ describe("useFindingsRows", () => {
     ]);
   });
 
-  it("attaches the dimension's other values under the finding", () => {
-    const { tables, findingsByRowId } = rowsWithBreakdown(
+  it("lists the dimension's other values after the finding", () => {
+    const { tables } = rowsWithBreakdown(
       [
         finding({
           metricId: "purchases",
@@ -289,16 +291,15 @@ describe("useFindingsRows", () => {
       "Safari",
     ]);
 
-    const [, , parent, chrome] = tables[0].rows;
-    // The finding itself is not repeated as one of its own siblings.
-    expect(parent.isChildRow).toBeUndefined();
+    const [, , firefox, chrome] = tables[0].rows;
+    // The finding itself is not repeated among the other values.
+    expect(firefox.isChildRow).toBeUndefined();
     expect(chrome.isChildRow).toBe(true);
-    expect(chrome.parentRowId).toBe(parent.parentRowId);
-    // A sibling's stats come from the breakdown, not the document.
+    // Every row says which dimension it came from, findings or not.
+    expect(firefox.dimensionId).toBe("exp:browser");
+    expect(chrome.dimensionId).toBe("exp:browser");
+    // A non-finding's stats come from the breakdown, not the document.
     expect(chrome.variations[1].value).toBe(900);
-    expect(findingsByRowId.get(parent.parentRowId ?? "")?.value).toBe(
-      "Firefox",
-    );
   });
 
   it("does not repeat a sibling that is a finding in its own right", () => {
@@ -317,16 +318,70 @@ describe("useFindingsRows", () => {
     );
 
     const labels = tables[0].rows.map((r) => r.label);
-    // Chrome has its own finding row, so it is not also listed under Firefox.
+    // Chrome has its own finding row, so it is not also listed as another value.
     expect(labels.filter((l) => l === "Chrome")).toHaveLength(1);
+    // And a dimension's other values are listed once, not once per finding.
+    expect(labels.filter((l) => l === "Safari")).toHaveLength(1);
     expect(labels).toEqual([
       "Purchases",
       "Overall",
       "Firefox",
-      "Safari",
       "Chrome",
       "Safari",
     ]);
+  });
+
+  it("lists a dimension that found nothing when all are asked for", () => {
+    const { tables } = rowsWithBreakdown(
+      [
+        finding({
+          metricId: "purchases",
+          variationId: "v1",
+          value: "Firefox",
+          dimensionId: "exp:browser",
+        }),
+      ],
+      {
+        "exp:browser": [breakdownValue("Firefox", { purchases: stat(500) })],
+        "exp:country": [breakdownValue("Brazil", { purchases: stat(700) })],
+      },
+      { allDimensionIds: ["exp:browser", "exp:country"] },
+    );
+
+    const labels = tables[0].rows.map((r) => r.label);
+    // Brazil is in no finding, so only an all-dimensions pass reaches it.
+    expect(labels).toContain("Brazil");
+    expect(tables[0].rows.find((r) => r.label === "Brazil")?.dimensionId).toBe(
+      "exp:country",
+    );
+  });
+
+  it("shows one dimension only when filtered to it", () => {
+    const { tables } = rowsWithBreakdown(
+      [
+        finding({
+          metricId: "purchases",
+          variationId: "v1",
+          value: "Firefox",
+          dimensionId: "exp:browser",
+        }),
+      ],
+      {
+        "exp:browser": [
+          breakdownValue("Firefox", { purchases: stat(500) }),
+          breakdownValue("Chrome", { purchases: stat(900) }),
+        ],
+        "exp:country": [breakdownValue("Brazil", { purchases: stat(700) })],
+      },
+      {
+        allDimensionIds: ["exp:browser", "exp:country"],
+        dimensionFilter: "exp:browser",
+      },
+    );
+
+    const labels = tables[0].rows.map((r) => r.label);
+    expect(labels).toContain("Chrome");
+    expect(labels).not.toContain("Brazil");
   });
 
   it("keeps an interval with one open side", () => {

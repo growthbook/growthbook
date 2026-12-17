@@ -27,16 +27,6 @@ type FindingsTable = {
   rows: ExperimentTableRow[];
 };
 
-// A findings row identifies one metric, variation and dimension value.
-function findingRowKey(row: {
-  metricId: string;
-  variationId: string;
-  dimensionId: string;
-  value: string;
-}): string {
-  return `${row.metricId}:${row.variationId}:${row.dimensionId}:${row.value}`;
-}
-
 function armStats(arm: DimensionFindingArm | undefined): SnapshotMetric {
   return {
     value: arm?.value ?? 0,
@@ -57,6 +47,8 @@ function statsFromFinding(row: DimensionFindingComputedRow): SnapshotMetric {
         ? undefined
         : [slice.ciLower ?? -Infinity, slice.ciUpper ?? Infinity],
     pValue: slice.pValue,
+    pValueAdjusted: slice.pValueAdjusted,
+    ciAdjusted: slice.ciAdjusted,
     chanceToWin: slice.chanceToWin,
     uplift: slice.uplift,
   };
@@ -91,6 +83,8 @@ export default function useFindingsRows({
   metricOverrides,
   settingsForSnapshotMetrics,
   getBreakdownResults,
+  dimensionFilter,
+  allDimensionIds,
 }: {
   findings: DimensionFindingComputedRow[];
   overallResult: ExperimentReportResultDimension | undefined;
@@ -105,10 +99,11 @@ export default function useFindingsRows({
   getBreakdownResults?: (
     dimensionId: string,
   ) => ExperimentReportResultDimension[] | undefined;
+  dimensionFilter?: string;
+  allDimensionIds?: string[];
 }): {
   tables: FindingsTable[];
   findingCount: number;
-  findingsByRowId: Map<string, DimensionFindingComputedRow>;
 } {
   return useMemo(() => {
     const variationIndexById = new Map(
@@ -139,7 +134,6 @@ export default function useFindingsRows({
     });
 
     const tables: FindingsTable[] = [];
-    const findingsByRowId = new Map<string, DimensionFindingComputedRow>();
     let findingCount = 0;
 
     sortedMetricIds.forEach((metricId) => {
@@ -212,28 +206,39 @@ export default function useFindingsRows({
           flaggedValues.set(row.dimensionId, values);
         });
 
-        variationRows.forEach((row) => {
-          findingCount++;
-          const parentRowId = findingRowKey(row);
-          findingsByRowId.set(parentRowId, row);
-          rows.push({
-            ...base,
-            label: formatDimensionValueForDisplay(row.value),
-            dimensionValue: row.value,
-            variationIndexes: [variationIndex],
-            parentRowId,
-            variations: variationArray(
-              arrayLength,
-              baselineRow,
-              variationIndex,
-              statsFromFinding(row),
-              baselineFromFinding(row),
-            ),
-          });
+        // Dimensions that found something first, in rank order, then the rest.
+        const renderedDimensionIds = dimensionFilter
+          ? [dimensionFilter]
+          : [
+              ...new Set(variationRows.map((row) => row.dimensionId)),
+              ...(allDimensionIds ?? []).filter((id) => !flaggedValues.has(id)),
+            ];
 
-          const breakdown = getBreakdownResults?.(row.dimensionId);
-          const flagged = flaggedValues.get(row.dimensionId);
-          breakdown
+        renderedDimensionIds.forEach((dimensionId) => {
+          variationRows
+            .filter((row) => row.dimensionId === dimensionId)
+            .forEach((row) => {
+              findingCount++;
+              rows.push({
+                ...base,
+                label: formatDimensionValueForDisplay(row.value),
+                dimensionValue: row.value,
+                dimensionId,
+                variationIndexes: [variationIndex],
+                variations: variationArray(
+                  arrayLength,
+                  baselineRow,
+                  variationIndex,
+                  statsFromFinding(row),
+                  baselineFromFinding(row),
+                ),
+              });
+            });
+
+          // Once per dimension. Reading them per finding repeated every value
+          // when a dimension found more than one.
+          const flagged = flaggedValues.get(dimensionId);
+          getBreakdownResults?.(dimensionId)
             ?.filter((result) => !flagged?.has(result.name))
             .forEach((result) => {
               const stats =
@@ -245,9 +250,9 @@ export default function useFindingsRows({
                 ...base,
                 label: formatDimensionValueForDisplay(result.name),
                 dimensionValue: result.name,
+                dimensionId,
                 variationIndexes: [variationIndex],
                 isChildRow: true,
-                parentRowId,
                 variations: variationArray(
                   arrayLength,
                   baselineRow,
@@ -263,7 +268,7 @@ export default function useFindingsRows({
       if (rows.length > 1) tables.push({ resultGroup, metric, rows });
     });
 
-    return { tables, findingCount, findingsByRowId };
+    return { tables, findingCount };
   }, [
     findings,
     overallResult,
@@ -276,5 +281,7 @@ export default function useFindingsRows({
     metricOverrides,
     settingsForSnapshotMetrics,
     getBreakdownResults,
+    dimensionFilter,
+    allDimensionIds,
   ]);
 }

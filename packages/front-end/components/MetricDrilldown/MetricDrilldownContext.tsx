@@ -94,6 +94,7 @@ interface OpenModalInfo {
   initialSliceSearchTerm?: string;
   dimensionInfo?: DrilldownDimensionInfo;
   resultsFrom?: "findings";
+  findingsDimensionId?: string;
 }
 
 export const MetricDrilldownProvider: FC<MetricDrilldownProviderProps> = ({
@@ -174,6 +175,7 @@ export const MetricDrilldownProvider: FC<MetricDrilldownProviderProps> = ({
             (typeof row.label === "string" ? row.label : ""),
           dimensionInfo: resolvedDimensionInfo,
           resultsFrom: options?.resultsFrom,
+          findingsDimensionId: options?.findingsDimensionId,
         });
       } else if (row.childRowType === "funnelStep") {
         setOpenModalInfo({
@@ -182,6 +184,7 @@ export const MetricDrilldownProvider: FC<MetricDrilldownProviderProps> = ({
           initialTab: options?.initialTab ?? "funnel",
           dimensionInfo: resolvedDimensionInfo,
           resultsFrom: options?.resultsFrom,
+          findingsDimensionId: options?.findingsDimensionId,
         });
       } else {
         setOpenModalInfo({
@@ -190,6 +193,7 @@ export const MetricDrilldownProvider: FC<MetricDrilldownProviderProps> = ({
           initialTab: options?.initialTab ?? "overview",
           dimensionInfo: resolvedDimensionInfo,
           resultsFrom: options?.resultsFrom,
+          findingsDimensionId: options?.findingsDimensionId,
         });
       }
     },
@@ -240,6 +244,7 @@ export const MetricDrilldownProvider: FC<MetricDrilldownProviderProps> = ({
           initialSliceSearchTerm={openModalInfo.initialSliceSearchTerm}
           dimensionInfo={openModalInfo.dimensionInfo}
           resultsFrom={openModalInfo.resultsFrom}
+          findingsDimensionId={openModalInfo.findingsDimensionId}
           lookbackOverride={lookbackOverride}
           ssrPolyfills={ssrPolyfills}
           isReportContext={isReportContext}
