@@ -51,6 +51,7 @@ import {
   describeJsonWarning,
   describeRowWarning,
   getConditionWarnings,
+  getJsonConditionRows,
 } from "@/services/conditionWarnings";
 import SDKCapabilityWarning from "./SDKCapabilityWarning";
 import {
@@ -154,10 +155,8 @@ function getJsonConditionWarnings(
   json: string,
   attributes: Map<string, AttributeData>,
 ): string[] {
-  const andGroups =
-    jsonToConds(json, attributes, { mustRoundTrip: false }) ?? [];
   return uniq(
-    andGroups.flatMap((conds) =>
+    getJsonConditionRows(json, attributes).flatMap((conds) =>
       [...getConditionWarnings(conds, attributes)].map(([i, warning]) =>
         describeJsonWarning(warning, describeConditionSubject(conds[i].field)),
       ),

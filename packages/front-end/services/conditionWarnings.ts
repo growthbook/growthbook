@@ -1,3 +1,5 @@
+import isEqual from "lodash/isEqual";
+import isPlainObject from "lodash/isPlainObject";
 import { FeaturePrerequisite, SavedGroupTargeting } from "shared/types/feature";
 import {
   Atom,
@@ -9,6 +11,7 @@ import {
 import {
   AttributeData,
   Condition,
+  condToJson,
   jsonToConds,
   serializeOperator,
 } from "@/services/features";
@@ -325,6 +328,50 @@ function getSavedGroupRowWarnings(
   );
 }
 
+function isOperatorObject(value: unknown): value is Record<string, unknown> {
+  return (
+    isPlainObject(value) &&
+    Object.keys(value as object).every((key) => key.startsWith("$"))
+  );
+}
+
+function listOperands(group: unknown): string[] {
+  if (!isPlainObject(group)) return [];
+  const { $and, ...fields } = group as Record<string, unknown>;
+  const own = Object.entries(fields).flatMap(([field, value]) =>
+    isOperatorObject(value)
+      ? Object.entries(value).map(([operator, operand]) =>
+          JSON.stringify([field, operator, operand]),
+        )
+      : [JSON.stringify([field, "$eq", value])],
+  );
+  const nested = Array.isArray($and) ? $and.flatMap(listOperands) : [];
+  return [...own, ...nested].sort();
+}
+
+function listOrBranches(condition: unknown): unknown[] {
+  const or = isPlainObject(condition)
+    ? (condition as Record<string, unknown>).$or
+    : undefined;
+  return Array.isArray(or) ? or : [condition];
+}
+
+// No rows when they would save with different operands, such as "1" for 1,
+// since the SDK tells those apart.
+export function getJsonConditionRows(
+  json: string,
+  attributes: Map<string, AttributeData>,
+): Condition[][] {
+  const groups = jsonToConds(json, attributes, { mustRoundTrip: false });
+  if (!groups?.length) return [];
+  const saved = condToJson(groups, attributes);
+  const sameOperands = isEqual(
+    listOrBranches(JSON.parse(json)).map(listOperands),
+    listOrBranches(JSON.parse(saved)).map(listOperands),
+  );
+  return sameOperands ? groups : [];
+}
+
 // Keyed by the prerequisite's index. Prerequisites on one feature must all
 // pass, so their conditions on its value are checked together.
 export function getPrerequisiteWarnings(
@@ -336,10 +383,9 @@ export function getPrerequisiteWarnings(
   const owners: number[] = [];
   prerequisites.forEach(({ id, condition }, owner) => {
     const valueAttribute = valueAttributes[owner]?.get("value");
-    const andGroups = jsonToConds(condition, valueAttributes[owner], {
-      mustRoundTrip: false,
-    });
-    if (!id || !valueAttribute || andGroups?.length !== 1) return;
+    if (!id || !valueAttribute) return;
+    const andGroups = getJsonConditionRows(condition, valueAttributes[owner]);
+    if (andGroups.length !== 1) return;
     attributes.set(id, valueAttribute);
     for (const cond of andGroups[0]) {
       rows.push({ ...cond, field: id });

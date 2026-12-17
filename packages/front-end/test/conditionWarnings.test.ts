@@ -563,6 +563,19 @@ describe("getPrerequisiteWarnings", () => {
     );
     expect([...warnings]).toEqual([[0, { type: "conflict", otherIndex: 0 }]]);
   });
+
+  it("ignores operands the SDK would not treat as the same value", () => {
+    const warnings = getPrerequisiteWarnings(
+      [
+        {
+          id: "limit",
+          condition: `{"$and": [{"value": 1}, {"value": {"$ne": "1"}}]}`,
+        },
+      ],
+      [valueAttribute("number")],
+    );
+    expect([...warnings]).toEqual([]);
+  });
 });
 
 describe("getSavedGroupTargetingWarnings", () => {
