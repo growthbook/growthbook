@@ -47,6 +47,9 @@ const reportSchema = new mongoose.Schema({
   experimentAnalysisSettings: {},
 });
 
+// Public share links look a report up by uid, across organizations.
+reportSchema.index({ uid: 1 });
+
 type ReportDocument = mongoose.Document & ReportInterface;
 
 type ExperimentSnapshotReportDocument = mongoose.Document &

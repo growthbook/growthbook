@@ -263,7 +263,8 @@ export function SettingsFormProvider({ children }: { children: ReactNode }) {
       maxConcurrentDrafts: 0,
       defaultDataSource: "",
       testQueryDays: DEFAULT_TEST_QUERY_DAYS,
-      disablePrecomputedDimensions: true,
+      disablePrecomputedDimensions: false,
+      showExperimentResultsValues: true,
       useStickyBucketing: false,
       stickyBucketingOnByDefault: false,
       useFallbackAttributes: false,
@@ -302,6 +303,7 @@ export function SettingsFormProvider({ children }: { children: ReactNode }) {
         DEFAULT_REQUIRE_PROJECT_FOR_SDK_CONNECTIONS,
       requireRegisteredAttributes:
         getRequireRegisteredAttributesSettings(undefined),
+      productAnalyticsResultRetentionEnabled: false,
       aiEnabled: false,
       aiAskDataEnabled: false,
       aiAutocompleteEnabled: true,

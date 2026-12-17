@@ -120,25 +120,9 @@ jest.mock("back-end/src/models/FactTableModel", () => ({
   getFactTableMap: jest.fn(),
 }));
 
-// No dimension is pre-computed only yet, so a test stands some in here
-let mockQueuedExposureDimensions: string[] | null = null;
-jest.mock("back-end/src/services/dimensions", () => {
-  const actual = jest.requireActual("back-end/src/services/dimensions");
-  return {
-    ...actual,
-    planSnapshotDimensions: async (args: unknown) => {
-      const planned = await actual.planSnapshotDimensions(args);
-      return {
-        ...planned,
-        queuedExposureDimensions:
-          mockQueuedExposureDimensions ?? planned.queuedExposureDimensions,
-      };
-    },
-  };
-});
-
 jest.mock("back-end/src/models/DimensionModel", () => ({
   findDimensionsByIds: jest.fn(),
+  findDimensionsByOrganization: jest.fn().mockResolvedValue([]),
 }));
 
 jest.mock("back-end/src/services/datasource", () => ({
@@ -1639,9 +1623,21 @@ describe("snapshot planning", () => {
                     ),
                   },
                 ],
+                // Device is over the cell limit, so it is pre-computed only
+                postStratificationDimensions: [
+                  "exp:country",
+                  "exp:browser",
+                  "exp:device",
+                ],
               },
             ],
           },
+          exposureDimensionSettings: [
+            { dimension: "exp:country", precompute: true },
+            { dimension: "exp:browser", precompute: true },
+            { dimension: "exp:device", precompute: true },
+          ],
+          exposureDimensionSettingsConfirmed: true,
           pipelineSettings: {
             allowWriting: true,
             mode: "incremental",
@@ -1650,7 +1646,7 @@ describe("snapshot planning", () => {
       }),
     );
 
-    let queuedSnapshots: PlannedResultsUpdate["queuedSnapshots"] = [];
+    let queuedBreakdowns: PlannedResultsUpdate["queuedBreakdowns"] = [];
     const planWith = async (
       unitsTableFullName: string | null,
       type: "standard" | "exploratory" = "standard",
@@ -1671,6 +1667,7 @@ describe("snapshot planning", () => {
         experiment: makeExperiment({
           exposureQueryId: "eq_1",
           precomputedUnitDimensionIds: ["dim_deleted", "dim_a", "dim_a"],
+          overridePrecomputedUnitDimensions: true,
         }),
         context,
         type,
@@ -1684,7 +1681,7 @@ describe("snapshot planning", () => {
         factTableMap: new Map() as FactTableMap,
         cutoff,
       });
-      queuedSnapshots = update.queuedSnapshots;
+      queuedBreakdowns = update.queuedBreakdowns;
       const plan = update.main;
       const { settings } = plan.snapshot;
       return {
@@ -1693,7 +1690,7 @@ describe("snapshot planning", () => {
         health: settings.exposureDimensions?.healthQuery?.map((d) => d.id),
         postStratification: settings.exposureDimensions?.postStratification,
         dimensions: settings.dimensions,
-        queued: update.queuedSnapshots.map((s) => s.dimension),
+        queued: update.queuedBreakdowns.map((b) => b.dimension),
       };
     };
     const country = { id: "country", slices: ["US"] };
@@ -1722,20 +1719,21 @@ describe("snapshot planning", () => {
       health: ["country", "device"],
       postStratification: [country],
       dimensions: [precomputed(country)],
-      queued: ["dim_a"],
+      queued: ["exp:device", "dim_a"],
     };
     expect(await planWith("db.schema.units_exp_123")).toEqual(update);
-    // A failed lookup queues nothing and the update is still planned
+    // A failed lookup queues no SQL dimension and the update is still planned
     jest.mocked(findDimensionsByIds).mockRejectedValueOnce(new Error("down"));
     expect(await planWith("db.schema.units_exp_123")).toEqual({
       ...update,
-      queued: [],
+      queued: ["exp:device"],
     });
     // A dashboard update's dimensions are not expanded but it still
     // post-stratifies
     expect(await planWith("db.schema.units_exp_123", "exploratory")).toEqual({
       ...update,
       dimensions: [],
+      queued: ["dim_a"],
     });
 
     const unlimited = {
@@ -1744,18 +1742,14 @@ describe("snapshot planning", () => {
       postStratification: [country, browser],
       dimensions: [precomputed(country), precomputed(browser)],
     };
-    // No dimension is pre-computed only yet, so one is stood in to check that
-    // the plan queues them ahead of the standalone dimensions
-    mockQueuedExposureDimensions = ["exp:device"];
     const cutoff = new Date("2025-02-03T00:00:00.000Z");
     expect(await planWith(null, "standard", cutoff)).toEqual({
       ...unlimited,
       runnerKind: "incremental-full",
       queued: ["exp:device", "dim_a"],
     });
-    mockQueuedExposureDimensions = null;
     // Each analyzes what the update does, as of its cutoff, by one dimension
-    expect(queuedSnapshots.map((s) => s.settings)).toMatchObject(
+    expect(queuedBreakdowns.map((b) => b.snapshot.settings)).toMatchObject(
       ["exp:device", "dim_a"].map((dimension) => ({
         dimensions: [{ id: dimension }],
         endDate: cutoff,
@@ -1763,6 +1757,10 @@ describe("snapshot planning", () => {
         exposureQueryId: "eq_1",
       })),
     );
+    // Grouped by its saved values, as the main update would
+    expect(
+      queuedBreakdowns[0].snapshot.settings.dimensions[0].slices,
+    ).toHaveLength(300);
 
     assertIncrementalRefreshPrerequisitesMock.mockRejectedValue(
       new Error("unsupported"),
@@ -2554,7 +2552,7 @@ describe("planUpdateSnapshots", () => {
   const planWith = (queuedDimensions: string[]) =>
     planUpdateSnapshots({
       main: makeMainPlan(),
-      queuedDimensions,
+      queuedDimensions: queuedDimensions.map((id) => ({ id })),
       queuedSettings: settings,
     });
 
@@ -2562,13 +2560,27 @@ describe("planUpdateSnapshots", () => {
     const update = planWith([]);
 
     expect(update.main.snapshot.id).toBe("snp_main");
-    expect(update.queuedSnapshots).toEqual([]);
-    expect(update.dag).toBeNull();
+    expect(update.queuedBreakdowns).toEqual([]);
+    expect(update.dag.nodes).toEqual([
+      {
+        id: "main",
+        dependsOn: [],
+        type: "experiment-snapshot",
+        targetId: "snp_main",
+        previousTargetIds: [],
+        maxAttempts: 1,
+      },
+    ]);
   });
 
   it("plans each queued breakdown in full, behind a DAG the main snapshot starts", () => {
-    const { queuedSnapshots, dag } = planWith(["exp:device", "dim_a"]);
+    const { queuedBreakdowns, dag } = planWith(["exp:device", "dim_a"]);
+    const queuedSnapshots = queuedBreakdowns.map((b) => b.snapshot);
 
+    expect(queuedBreakdowns.map((b) => b.dimension)).toEqual([
+      "exp:device",
+      "dim_a",
+    ]);
     expect(queuedSnapshots).toMatchObject(
       ["exp:device", "dim_a"].map((dimension) => ({
         organization: "org_123",
@@ -2620,7 +2632,7 @@ describe("planUpdateSnapshots", () => {
     const update = planWith(["dim_a"]);
     const baseDateCreated = new Date("2025-02-02T20:00:00.000Z");
 
-    const { main, queuedSnapshots, dag } = replaceMainSnapshot(update, {
+    const { main, queuedBreakdowns, dag } = replaceMainSnapshot(update, {
       ...update.main.snapshot,
       updateScope: {
         kind: "new_metrics",
@@ -2637,14 +2649,17 @@ describe("planUpdateSnapshots", () => {
     expect(main.snapshot.updateScope?.kind).toBe("new_metrics");
     expect(dag).toBe(update.dag);
 
-    expect(queuedSnapshots).toMatchObject([
+    expect(queuedBreakdowns).toMatchObject([
       {
-        sourceSnapshotId: "snp_main",
-        sourceSnapshotDateCreated: baseDateCreated,
-        sourceSnapshotEndDate: cutoff,
+        dimension: "dim_a",
+        snapshot: {
+          sourceSnapshotId: "snp_main",
+          sourceSnapshotDateCreated: baseDateCreated,
+          sourceSnapshotEndDate: cutoff,
+        },
       },
     ]);
-    expect(queuedSnapshots[0].updateScope).toBeUndefined();
+    expect(queuedBreakdowns[0].snapshot.updateScope).toBeUndefined();
   });
 });
 
@@ -2824,6 +2839,23 @@ describe("planExperimentResultsUpdate", () => {
 
     return { context, experiment, datasource };
   }
+
+  it("plans a combo dimension under its sorted id", async () => {
+    const { context, experiment, datasource } = makeFixture();
+
+    const plan = await planExperimentResultsUpdate({
+      context: context as never,
+      experiment,
+      datasource,
+      dimension: "combo:exp:country::dim_abc123",
+      phase: 0,
+    });
+
+    expect(plan.main.snapshot.dimension).toBe("combo:dim_abc123::exp:country");
+    expect(plan.main.snapshot.settings.dimensions).toEqual([
+      { id: "combo:dim_abc123::exp:country" },
+    ]);
+  });
 
   describe("with new metrics only", () => {
     const refreshTime = new Date("2025-02-15T15:00:00.000Z");

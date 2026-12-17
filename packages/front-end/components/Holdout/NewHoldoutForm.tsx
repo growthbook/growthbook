@@ -40,8 +40,8 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useDemoDataSourceProject } from "@/hooks/useDemoDataSourceProject";
 import { useIncrementer } from "@/hooks/useIncrementer";
 import TagsInput from "@/components/Tags/TagsInput";
-import Page from "@/components/Modal/Page";
-import PagedModal from "@/components/Modal/PagedModal";
+import ModalPaged from "@/ui/Modal/Patterns/ModalPaged";
+import { DocHeaderIcon } from "@/components/DocLink";
 import Field from "@/components/Forms/Field";
 import SelectField, {
   GroupedValue,
@@ -73,7 +73,6 @@ const weekAgo = new Date();
 weekAgo.setDate(weekAgo.getDate() - 7);
 
 export type NewHoldoutFormProps = {
-  initialStep?: number;
   initialHoldout?: Partial<HoldoutInterfaceStringDates>;
   initialExperiment?: Partial<ExperimentInterfaceStringDates>;
   includeDescription?: boolean;
@@ -82,7 +81,6 @@ export type NewHoldoutFormProps = {
   msg?: string;
   onClose?: () => void;
   onCreate?: (id: string) => void;
-  inline?: boolean;
   mutate?: () => void;
 };
 
@@ -150,7 +148,6 @@ export const genEnvironmentSettings = ({
 };
 
 const NewHoldoutForm: FC<NewHoldoutFormProps> = ({
-  initialStep = 0,
   initialHoldout,
   initialExperiment = {
     type: "holdout",
@@ -161,11 +158,10 @@ const NewHoldoutForm: FC<NewHoldoutFormProps> = ({
   duplicate,
   source,
   msg,
-  inline,
   mutate,
 }) => {
   const router = useRouter();
-  const [step, setStep] = useState(initialStep || 0);
+  const [page, setPage] = useState("overview");
 
   const {
     datasources,
@@ -266,7 +262,7 @@ const NewHoldoutForm: FC<NewHoldoutFormProps> = ({
     const value = { ...rawValue, name: rawValue.name?.trim() };
 
     if ((value.name?.length ?? 0) < 1) {
-      setStep(0);
+      setPage("overview");
       throw new Error("Name must not be empty");
     }
 
@@ -404,6 +400,10 @@ const NewHoldoutForm: FC<NewHoldoutFormProps> = ({
     />
   );
 
+  const prerequisiteBlock =
+    !hasSDKWithPrerequisites &&
+    "Add an SDK Connection that supports Prerequisites";
+
   const remoteEvalAlert = hasSDKWithRemoteEval ? (
     <Callout status="info" mb="4">
       When using a Remote Evaluated SDK Connection with Holdouts, you must use a
@@ -414,111 +414,114 @@ const NewHoldoutForm: FC<NewHoldoutFormProps> = ({
 
   return (
     <FormProvider {...form}>
-      <PagedModal
+      <ModalPaged
+        open={true}
         trackingEventModalType={trackingEventModalType}
         trackingEventModalSource={source}
-        header={header}
-        close={onClose}
-        docSection="holdouts"
-        submit={onSubmit}
-        cta="Save"
-        ctaEnabled={hasSDKWithPrerequisites && hasProjectPermission}
-        disabledMessage={
-          !hasProjectPermission
-            ? !selectedProjects.length && availableProjects.length > 0
-              ? "Select a project to continue."
-              : "You don't have permission to create holdouts."
-            : undefined
+        header={
+          <>
+            {header}
+            <DocHeaderIcon docSection="holdouts" />
+          </>
         }
-        closeCta="Cancel"
+        close={() => onClose?.()}
+        submit={onSubmit}
         size="lg"
-        step={step}
-        setStep={setStep}
-        inline={inline}
-        backButton={true}
-      >
-        <Page display="Overview">
-          <div className="px-2">
-            {msg && <Callout status="info">{msg}</Callout>}
+        page={page}
+        setPage={setPage}
+        pages={[
+          {
+            id: "overview",
+            label: "Overview",
+            blocked: !hasProjectPermission
+              ? !selectedProjects.length && availableProjects.length > 0
+                ? "Select a Project to continue"
+                : "You don't have permission to create holdouts"
+              : prerequisiteBlock,
+            content: (
+              <div className="px-2">
+                {msg && <Callout status="info">{msg}</Callout>}
 
-            {currentProjectIsDemo && (
-              <Callout status="warning">
-                You are creating a holdout in the Sample Data Project.
-              </Callout>
-            )}
+                {currentProjectIsDemo && (
+                  <Callout status="warning">
+                    You are creating a holdout in the Sample Data Project.
+                  </Callout>
+                )}
 
-            {prerequisiteAlert}
-            {remoteEvalAlert}
+                {prerequisiteAlert}
+                {remoteEvalAlert}
 
-            <Field
-              size="legacy"
-              label={"Holdout Name"}
-              required
-              minLength={2}
-              {...nameFieldHandlers}
-            />
-            {projects?.length > 0 && (
-              <div className="form-group">
-                <MultiSelectField
-                  legacyHeight
-                  label={
-                    <>
-                      Projects{" "}
-                      <Tooltip
-                        content={
-                          "The dropdown below has been filtered to only include projects where you have permission to create Holdouts."
-                        }
-                      />
-                    </>
-                  }
-                  placeholder={
-                    canCreateWithoutProject
-                      ? "All Projects"
-                      : "Select projects..."
-                  }
-                  value={form.watch("projects") || []}
-                  options={availableProjects}
-                  onChange={(v) => form.setValue("projects", v)}
-                  customClassName="label-overflow-ellipsis"
-                  helpText="Assign this holdout to specific projects"
+                <Field
+                  size="legacy"
+                  label={"Holdout Name"}
+                  required
+                  minLength={2}
+                  {...nameFieldHandlers}
                 />
-              </div>
-            )}
+                {projects?.length > 0 && (
+                  <div className="form-group">
+                    <MultiSelectField
+                      legacyHeight
+                      label={
+                        <>
+                          Projects{" "}
+                          <Tooltip
+                            content={
+                              "The dropdown below has been filtered to only include projects where you have permission to create Holdouts."
+                            }
+                          />
+                        </>
+                      }
+                      placeholder={
+                        canCreateWithoutProject
+                          ? "All Projects"
+                          : "Select projects..."
+                      }
+                      value={form.watch("projects") || []}
+                      options={availableProjects}
+                      onChange={(v) => form.setValue("projects", v)}
+                      customClassName="label-overflow-ellipsis"
+                      helpText="Assign this holdout to specific projects"
+                    />
+                  </div>
+                )}
 
-            {includeDescription && (
-              <Field
-                size="legacy"
-                label="Description"
-                textarea
-                minRows={1}
-                maxLength={MAX_DESCRIPTION_LENGTH}
-                {...form.register("description")}
-                placeholder={"Short human-readable description of the Holdout"}
-              />
-            )}
-            <div className="form-group">
-              <label>Tags</label>
-              <TagsInput
-                value={form.watch("tags") ?? []}
-                onChange={(tags) => form.setValue("tags", tags)}
-              />
-            </div>
-            <EnvironmentSelect
-              // No per-environment rule: the create endpoint authorizes via
-              // canCreateHoldout, project-scoped — requiring Feature Publish
-              // here blocked holdout users who hold no feature permissions.
-              environmentSettings={environmentSettings}
-              environments={environments}
-              setValue={(env, on) => {
-                // Read live: enabling every environment calls this once per environment.
-                const current = form.getValues("environmentSettings") || {};
-                form.setValue("environmentSettings", {
-                  ...current,
-                  [env.id]: { ...current[env.id], enabled: on },
-                });
-              }}
-            />
-            {/* {hasCommercialFeature("custom-metadata") && !!customFields?.length && (
+                {includeDescription && (
+                  <Field
+                    size="legacy"
+                    label="Description"
+                    textarea
+                    minRows={1}
+                    maxLength={MAX_DESCRIPTION_LENGTH}
+                    {...form.register("description")}
+                    placeholder={
+                      "Short human-readable description of the Holdout"
+                    }
+                  />
+                )}
+                <div className="form-group">
+                  <label>Tags</label>
+                  <TagsInput
+                    value={form.watch("tags") ?? []}
+                    onChange={(tags) => form.setValue("tags", tags)}
+                  />
+                </div>
+                <EnvironmentSelect
+                  // No per-environment rule: the create endpoint authorizes via
+                  // canCreateHoldout, project-scoped — requiring Feature Publish
+                  // here blocked holdout users who hold no feature permissions.
+                  environmentSettings={environmentSettings}
+                  environments={environments}
+                  setValue={(env, on) => {
+                    // Read live: enabling every environment calls this once per environment.
+                    const current = form.getValues("environmentSettings") || {};
+                    form.setValue("environmentSettings", {
+                      ...current,
+                      [env.id]: { ...current[env.id], enabled: on },
+                    });
+                  }}
+                />
+                {/* {hasCommercialFeature("custom-metadata") && !!customFields?.length && (
               <CustomFieldInput
                 customFields={customFields}
                 currentCustomFields={form.watch("customFields") || {}}
@@ -529,198 +532,219 @@ const NewHoldoutForm: FC<NewHoldoutFormProps> = ({
                 project={selectedProject}
               />
             )} */}
-          </div>
-        </Page>
-
-        <Page display="Traffic">
-          <div className="px-2">
-            {prerequisiteAlert}
-
-            <div className="mb-4">
-              <Text as="label" weight="semibold" mb="1">
-                Assign Variation by Attribute
-              </Text>
-              <Text as="div" color="text-mid" mb="2">
-                Will be hashed together with the Tracking Key to determine which
-                variation to assign
-              </Text>
-              <SelectField
-                size="legacy"
-                withRadixThemedPortal
-                containerClassName="flex-1"
-                options={hashAttributeOptions}
-                value={form.watch("hashAttribute") ?? ""}
-                onChange={(v) => {
-                  form.setValue("hashAttribute", v);
-                }}
-                formatOptionLabel={formatAttributeOptionLabel}
-              />
-            </div>
-
-            <div>
-              <Text as="label" weight="medium" mb="1">
-                Holdout Size
-              </Text>
-              <Text as="div" color="text-mid" mb="2">
-                Enter the percent of traffic that you would like to be in the
-                holdout. The same amount of traffic will be in the control.
-              </Text>
-              <div
-                className={`${variationInputStyles.percentInputWrap} ${variationInputStyles.hideArrows}`}
-              >
-                <Field
-                  size="legacy"
-                  style={{ width: 95 }}
-                  value={
-                    isNaN(form.watch("phases.0.coverage") ?? 0)
-                      ? ""
-                      : coverageToPercent(
-                          coverageToHoldoutSize(
-                            form.watch("phases.0.coverage") ?? 0,
-                          ),
-                        )
-                  }
-                  onChange={(e) => {
-                    let holdoutSize = typedPercentToCoverage(e.target.value);
-                    if (holdoutSize > MAX_HOLDOUT_SIZE)
-                      holdoutSize = MAX_HOLDOUT_SIZE;
-                    if (holdoutSize < 0) holdoutSize = 0;
-                    form.setValue(
-                      "phases.0.coverage",
-                      holdoutSizeToCoverage(holdoutSize),
-                    );
-                  }}
-                  type="number"
-                  min={0}
-                  max={decimalToPercent(MAX_HOLDOUT_SIZE)}
-                  step="any"
-                />
-                <span>%</span>
               </div>
-            </div>
-          </div>
-        </Page>
+            ),
+          },
+          {
+            id: "traffic",
+            label: "Traffic",
+            content: (
+              <div className="px-2">
+                {prerequisiteAlert}
 
-        <Page display="Targeting">
-          <div>
-            {prerequisiteAlert}
-
-            <SavedGroupTargetingField
-              value={form.watch("phases.0.savedGroups") || []}
-              setValue={(savedGroups) =>
-                form.setValue("phases.0.savedGroups", savedGroups)
-              }
-              project={project || ""}
-            />
-            <Separator size="4" my="5" />
-            <ConditionInput
-              defaultValue={form.watch("phases.0.condition") || ""}
-              onChange={(value) => form.setValue("phases.0.condition", value)}
-              key={conditionKey}
-              project={project || ""}
-            />
-          </div>
-        </Page>
-
-        <Page display="Metrics">
-          <div className="px-2">
-            {prerequisiteAlert}
-
-            <div className="rounded px-3 pt-3 pb-1 bg-highlight mb-4">
-              <SelectField
-                size="legacy"
-                label="Data Source"
-                labelClassName="font-weight-bold"
-                value={form.watch("datasource") ?? ""}
-                onChange={(newDatasource) => {
-                  form.setValue("datasource", newDatasource);
-
-                  // If unsetting the datasource, leave all the other settings alone
-                  // That way, it will be restored if the user switches back to the previous value
-                  if (!newDatasource) return;
-
-                  const isValidMetric = (id: string) =>
-                    getExperimentMetricById(id)?.datasource === newDatasource;
-
-                  // If the activationMetric is now invalid
-                  const activationMetric = form.watch("activationMetric");
-                  if (activationMetric && !isValidMetric(activationMetric)) {
-                    form.setValue("activationMetric", "");
-                  }
-                }}
-                options={datasources.map((d) => {
-                  const isDefaultDataSource =
-                    d.id === settings.defaultDataSource;
-                  return {
-                    value: d.id,
-                    label: `${d.name}${
-                      d.description ? ` — ${d.description}` : ""
-                    }${isDefaultDataSource ? " (default)" : ""}`,
-                  };
-                })}
-                className="portal-overflow-ellipsis"
-              />
-
-              {datasource?.properties?.exposureQueries ? (
-                <AssignmentQueryFields
-                  selection={assignmentQuerySelection}
-                  size="legacy"
-                  notice={getCopiedAssignmentQueryNotice(
-                    datasource,
-                    assignmentQueryCopySource,
-                    {
-                      exposureQueryId,
-                      identifierType: exposureQueryIdentifierType,
-                    },
-                  )}
-                />
-              ) : null}
-            </div>
-
-            <ExperimentMetricsSelector
-              datasource={datasource?.id}
-              exposureQueryId={exposureQueryId}
-              exposureQueryIdentifierType={exposureQueryIdentifierType}
-              project={project}
-              goalMetrics={form.watch("goalMetrics") ?? []}
-              secondaryMetrics={form.watch("secondaryMetrics") ?? []}
-              guardrailMetrics={[]}
-              setGoalMetrics={(goalMetrics) =>
-                form.setValue("goalMetrics", goalMetrics)
-              }
-              setSecondaryMetrics={(secondaryMetrics) =>
-                form.setValue("secondaryMetrics", secondaryMetrics)
-              }
-              collapseSecondary={true}
-              goalMetricsDescription="The primary metrics you are trying to improve within this holdout. "
-              filterConversionWindowMetrics={true}
-              experimentType="holdout"
-            />
-
-            <hr className="mt-4" />
-
-            <Collapsible
-              trigger={
-                <div className="link-purple font-weight-bold mt-4 mb-2">
-                  <PiCaretRightFill className="chevron mr-1" />
-                  Advanced Settings
+                <div className="mb-4">
+                  <Text as="label" weight="semibold" mb="1">
+                    Assign Variation by Attribute
+                  </Text>
+                  <Text as="div" color="text-mid" mb="2">
+                    Will be hashed together with the Tracking Key to determine
+                    which variation to assign
+                  </Text>
+                  <SelectField
+                    size="legacy"
+                    withRadixThemedPortal
+                    containerClassName="flex-1"
+                    options={hashAttributeOptions}
+                    value={form.watch("hashAttribute") ?? ""}
+                    onChange={(v) => {
+                      form.setValue("hashAttribute", v);
+                    }}
+                    formatOptionLabel={formatAttributeOptionLabel}
+                  />
                 </div>
-              }
-              transitionTime={100}
-            >
-              <div className="rounded px-3 pt-3 pb-1 bg-highlight">
-                <StatsEngineSelect
-                  className="mb-4"
-                  label={<div>Statistics Engine</div>}
-                  value={form.watch("statsEngine") ?? orgStatsEngine}
-                  onChange={(v) => form.setValue("statsEngine", v)}
-                  allowUndefined={false}
+
+                <div>
+                  <Text as="label" weight="medium" mb="1">
+                    Holdout Size
+                  </Text>
+                  <Text as="div" color="text-mid" mb="2">
+                    Enter the percent of traffic that you would like to be in
+                    the holdout. The same amount of traffic will be in the
+                    control.
+                  </Text>
+                  <div
+                    className={`${variationInputStyles.percentInputWrap} ${variationInputStyles.hideArrows}`}
+                  >
+                    <Field
+                      size="legacy"
+                      style={{ width: 95 }}
+                      value={
+                        isNaN(form.watch("phases.0.coverage") ?? 0)
+                          ? ""
+                          : coverageToPercent(
+                              coverageToHoldoutSize(
+                                form.watch("phases.0.coverage") ?? 0,
+                              ),
+                            )
+                      }
+                      onChange={(e) => {
+                        let holdoutSize = typedPercentToCoverage(
+                          e.target.value,
+                        );
+                        if (holdoutSize > MAX_HOLDOUT_SIZE)
+                          holdoutSize = MAX_HOLDOUT_SIZE;
+                        if (holdoutSize < 0) holdoutSize = 0;
+                        form.setValue(
+                          "phases.0.coverage",
+                          holdoutSizeToCoverage(holdoutSize),
+                        );
+                      }}
+                      type="number"
+                      min={0}
+                      max={decimalToPercent(MAX_HOLDOUT_SIZE)}
+                      step="any"
+                    />
+                    <span>%</span>
+                  </div>
+                </div>
+              </div>
+            ),
+          },
+          {
+            id: "targeting",
+            label: "Targeting",
+            content: (
+              <div>
+                {prerequisiteAlert}
+
+                <SavedGroupTargetingField
+                  value={form.watch("phases.0.savedGroups") || []}
+                  setValue={(savedGroups) =>
+                    form.setValue("phases.0.savedGroups", savedGroups)
+                  }
+                  project={project || ""}
+                />
+                <Separator size="4" my="5" />
+                <ConditionInput
+                  defaultValue={form.watch("phases.0.condition") || ""}
+                  onChange={(value) =>
+                    form.setValue("phases.0.condition", value)
+                  }
+                  key={conditionKey}
+                  project={project || ""}
                 />
               </div>
-            </Collapsible>
-          </div>
-        </Page>
-      </PagedModal>
+            ),
+          },
+          {
+            id: "metrics",
+            label: "Metrics",
+            blocked: prerequisiteBlock,
+            content: (
+              <div className="px-2">
+                {prerequisiteAlert}
+
+                <div className="rounded px-3 pt-3 pb-1 bg-highlight mb-4">
+                  <SelectField
+                    size="legacy"
+                    label="Data Source"
+                    labelClassName="font-weight-bold"
+                    value={form.watch("datasource") ?? ""}
+                    onChange={(newDatasource) => {
+                      form.setValue("datasource", newDatasource);
+
+                      // If unsetting the datasource, leave all the other settings alone
+                      // That way, it will be restored if the user switches back to the previous value
+                      if (!newDatasource) return;
+
+                      const isValidMetric = (id: string) =>
+                        getExperimentMetricById(id)?.datasource ===
+                        newDatasource;
+
+                      // If the activationMetric is now invalid
+                      const activationMetric = form.watch("activationMetric");
+                      if (
+                        activationMetric &&
+                        !isValidMetric(activationMetric)
+                      ) {
+                        form.setValue("activationMetric", "");
+                      }
+                    }}
+                    options={datasources.map((d) => {
+                      const isDefaultDataSource =
+                        d.id === settings.defaultDataSource;
+                      return {
+                        value: d.id,
+                        label: `${d.name}${
+                          d.description ? ` — ${d.description}` : ""
+                        }${isDefaultDataSource ? " (default)" : ""}`,
+                      };
+                    })}
+                    className="portal-overflow-ellipsis"
+                  />
+
+                  {datasource?.properties?.exposureQueries ? (
+                    <AssignmentQueryFields
+                      selection={assignmentQuerySelection}
+                      size="legacy"
+                      notice={getCopiedAssignmentQueryNotice(
+                        datasource,
+                        assignmentQueryCopySource,
+                        {
+                          exposureQueryId,
+                          identifierType: exposureQueryIdentifierType,
+                        },
+                      )}
+                    />
+                  ) : null}
+                </div>
+
+                <ExperimentMetricsSelector
+                  datasource={datasource?.id}
+                  exposureQueryId={exposureQueryId}
+                  exposureQueryIdentifierType={exposureQueryIdentifierType}
+                  project={project}
+                  goalMetrics={form.watch("goalMetrics") ?? []}
+                  secondaryMetrics={form.watch("secondaryMetrics") ?? []}
+                  guardrailMetrics={[]}
+                  setGoalMetrics={(goalMetrics) =>
+                    form.setValue("goalMetrics", goalMetrics)
+                  }
+                  setSecondaryMetrics={(secondaryMetrics) =>
+                    form.setValue("secondaryMetrics", secondaryMetrics)
+                  }
+                  collapseSecondary={true}
+                  goalMetricsDescription="The primary metrics you are trying to improve within this holdout. "
+                  filterConversionWindowMetrics={true}
+                  experimentType="holdout"
+                />
+
+                <hr className="mt-4" />
+
+                <Collapsible
+                  trigger={
+                    <div className="link-purple font-weight-bold mt-4 mb-2">
+                      <PiCaretRightFill className="chevron mr-1" />
+                      Advanced Settings
+                    </div>
+                  }
+                  transitionTime={100}
+                >
+                  <div className="rounded px-3 pt-3 pb-1 bg-highlight">
+                    <StatsEngineSelect
+                      className="mb-4"
+                      label={<div>Statistics Engine</div>}
+                      value={form.watch("statsEngine") ?? orgStatsEngine}
+                      onChange={(v) => form.setValue("statsEngine", v)}
+                      allowUndefined={false}
+                    />
+                  </div>
+                </Collapsible>
+              </div>
+            ),
+          },
+        ]}
+      />
     </FormProvider>
   );
 };

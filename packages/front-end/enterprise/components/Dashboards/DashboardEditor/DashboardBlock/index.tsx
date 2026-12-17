@@ -10,11 +10,18 @@ import {
   isDashboardGlobalControlSupportedBlock,
   isDashboardExperimentBlock,
   experimentBlockOptedOutOfGlobalFilters,
-  getBlockSizeBounds,
+  getBlockSizeBoundsForBlock,
   DASHBOARD_GRID_ROW_HEIGHT_DEFAULT,
+  BLOCK_CHROME_PX,
 } from "shared/enterprise";
 import { Flex, IconButton, Text } from "@radix-ui/themes";
-import { PiDotsSixVertical, PiPencilSimpleFill } from "react-icons/pi";
+import {
+  PiCheck,
+  PiDotsSixVertical,
+  PiPencilSimple,
+  PiPencilSimpleFill,
+  PiX,
+} from "react-icons/pi";
 import clsx from "clsx";
 import { isNumber, isString, isDefined } from "shared/util";
 import {
@@ -29,6 +36,9 @@ import {
 import { ErrorBoundary } from "@sentry/nextjs";
 import { MetricAnalysisInterface } from "shared/types/metric-analysis";
 import { FactMetricInterface } from "shared/types/fact-table";
+import { useFeatureIsOn } from "@growthbook/growthbook-react";
+import type { AppFeatures } from "shared/types/app-features";
+import styles from "@/enterprise/components/Dashboards/DashboardBuilder.module.scss";
 import { SSRPolyfills } from "@/hooks/useSSRPolyfills";
 import {
   DropdownMenu,
@@ -47,6 +57,8 @@ import { useDefinitions } from "@/services/DefinitionsContext";
 import useApi from "@/hooks/useApi";
 import Field from "@/components/Forms/Field";
 import Badge from "@/ui/Badge";
+import TextField from "@/ui/TextField";
+import Tooltip from "@/ui/Tooltip";
 import ScrollArea from "@/ui/ScrollArea";
 import { isSubmittableConfig } from "@/enterprise/components/ProductAnalytics/util";
 import { DashboardBlockTypeMenuItems } from "@/enterprise/components/Dashboards/DashboardEditor/DashboardBlockTypeMenu";
@@ -161,9 +173,6 @@ const BLOCK_COMPONENTS: {
   "funnel-exploration": ProductAnalyticsExplorerBlock,
 };
 
-// The title and padding around a block's content.
-const BLOCK_CHROME_PX = 60;
-
 export default function DashboardBlock<T extends DashboardBlockInterface>({
   isTabActive,
   block,
@@ -214,6 +223,19 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
   );
 
   const [editTitle, setEditTitle] = useState(false);
+  const [editDescription, setEditDescription] = useState(false);
+  const [descriptionDraft, setDescriptionDraft] = useState("");
+  const startDescription = () => {
+    setDescriptionDraft(block.description);
+    setEditDescription(true);
+  };
+  const saveDescription = () => {
+    setEditDescription(false);
+    const description = descriptionDraft.trim();
+    if (description !== block.description) {
+      setBlock?.({ ...block, description });
+    }
+  };
   const [headerActionSlot, setHeaderActionSlot] =
     useState<HTMLDivElement | null>(null);
   const shouldShowGlobalControlOptOutBadge =
@@ -426,7 +448,9 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
     block.showTimeseries &&
     !snapshot?.health?.traffic;
 
+  const builderOn = useFeatureIsOn<AppFeatures>("new-dashboard-builder");
   const canEditTitle = isEditing && disableBlock === "none" && !isFocused;
+  const canEditDescription = builderOn && canEditTitle && !!setBlock;
 
   // Only experiment-result blocks require experiment snapshots/analysis.
   // Non-experiment blocks (e.g., markdown, experiment-metadata) should not show
@@ -480,8 +504,13 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
       position="relative"
     >
       {editOverlay}
-      <Text>{block.description}</Text>
-      <Flex direction="column" flexGrow="1" minHeight="0">
+      {builderOn ? null : <Text>{block.description}</Text>}
+      <Flex
+        direction="column"
+        flexGrow="1"
+        minHeight="0"
+        mt={builderOn ? "2" : undefined}
+      >
         {/* Check for possible error states to ensure block component has all necessary data */}
         {!definitionsReady ||
         experimentsLoading ||
@@ -547,7 +576,13 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
       style={{ overflow: "hidden", height: "100%", width: "100%" }}
       direction="column"
     >
-      <Flex align="center" mb="2" px="4" pt="3">
+      <Flex
+        align="center"
+        mb={builderOn ? undefined : "2"}
+        px="4"
+        pt="3"
+        className={builderOn ? styles.hoverReveal : undefined}
+      >
         {isEditing && canMoveBlock && disableBlock !== "full" && (
           <IconButton
             className="dashboard-block-drag-handle"
@@ -616,7 +651,7 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
                   e.preventDefault();
                   setEditTitle(true);
                 }}
-                className="ml-2"
+                className={clsx("ml-2", builderOn && styles.revealOnHover)}
                 style={{ color: "var(--violet-9)" }}
                 title="Edit Title"
               >
@@ -749,6 +784,98 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
           </div>
         ) : null}
       </Flex>
+      {/* Above the content, whose edit overlay would take the click. */}
+      {builderOn && (block.description || canEditDescription) ? (
+        // As tall as the field, so switching to it moves nothing.
+        <Flex
+          px="4"
+          pt="1"
+          align="center"
+          minHeight={
+            canEditDescription
+              ? "calc(var(--space-1) + var(--space-5))"
+              : undefined
+          }
+          className={styles.hoverReveal}
+        >
+          {canEditDescription && editDescription ? (
+            // Leaving the editor drops the change; tabbing to Save or Cancel stays inside it.
+            <Flex
+              align="center"
+              gap="3"
+              flexGrow="1"
+              minWidth="0"
+              mr="4"
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget)) {
+                  setEditDescription(false);
+                }
+              }}
+            >
+              <Flex direction="column" flexGrow="1" minWidth="0">
+                <TextField
+                  size="sm"
+                  autoFocus
+                  aria-label="Block description"
+                  placeholder="Add a description"
+                  value={descriptionDraft}
+                  onChange={(e) => setDescriptionDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") saveDescription();
+                    if (e.key === "Escape") setEditDescription(false);
+                  }}
+                />
+              </Flex>
+              <Tooltip content="Save">
+                <IconButton
+                  variant="ghost"
+                  size="1"
+                  aria-label="Save description"
+                  // Keeps the field focused, so the click lands before the blur resets it.
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={saveDescription}
+                >
+                  <PiCheck />
+                </IconButton>
+              </Tooltip>
+              <Tooltip content="Cancel">
+                <IconButton
+                  variant="ghost"
+                  color="gray"
+                  size="1"
+                  aria-label="Cancel description edit"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => setEditDescription(false)}
+                >
+                  <PiX />
+                </IconButton>
+              </Tooltip>
+            </Flex>
+          ) : canEditDescription ? (
+            <Flex align="center" gap="1" minWidth="0">
+              <Text size="1" color="gray">
+                {block.description || "Add a description"}
+              </Text>
+              <Tooltip content="Edit description">
+                <IconButton
+                  variant="ghost"
+                  color="gray"
+                  size="1"
+                  aria-label={`Edit description of ${block.title || getDefaultValueForTitle(block.type)}`}
+                  className={styles.revealOnHover}
+                  onClick={startDescription}
+                >
+                  <PiPencilSimple />
+                </IconButton>
+              </Tooltip>
+            </Flex>
+          ) : (
+            <Text size="1" color="gray">
+              {block.description}
+            </Text>
+          )}
+        </Flex>
+      ) : null}
       {/* The title and its menu stay put while the content scrolls, unless
           the block's own content does. */}
       {fills ? (
@@ -758,7 +885,7 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
           fill
           fillMinHeight={`${
             gridRowsToPixels(
-              getBlockSizeBounds(block.type).minH,
+              getBlockSizeBoundsForBlock(block).minH,
               DASHBOARD_GRID_ROW_HEIGHT_DEFAULT,
             ) - BLOCK_CHROME_PX
           }px`}

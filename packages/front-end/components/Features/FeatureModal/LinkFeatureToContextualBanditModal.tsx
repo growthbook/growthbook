@@ -458,7 +458,6 @@ export default function LinkFeatureToContextualBanditModal({
               selectedEnvironments={ruleSelectedEnvironments}
               setSelectedEnvironments={setRuleSelectedEnvironments}
               label="Environments"
-              collapsible
               my="5"
             />
 
@@ -494,6 +493,16 @@ export default function LinkFeatureToContextualBanditModal({
               setAllEnvironments={setRuleAllEnvironments}
               selectedEnvironments={ruleSelectedEnvironments}
               setSelectedEnvironments={setRuleSelectedEnvironments}
+              disabledEnvironmentIds={
+                existingFeature
+                  ? environments
+                      .filter(
+                        (e) =>
+                          !existingFeature.environmentSettings[e.id]?.enabled,
+                      )
+                      .map((e) => e.id)
+                  : undefined
+              }
               label="Environments"
               my="5"
             />

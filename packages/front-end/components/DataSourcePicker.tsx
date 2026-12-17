@@ -5,8 +5,7 @@ import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
 import Button from "@/ui/Button";
 import TruncatedText from "@/ui/TruncatedText";
 
-// Ghost-button Data Source menu shared by the Product Analytics Explorer and
-// the new-metric page.
+// Ghost-button Data Source menu, for toolbars such as the Explorer's.
 export default function DataSourcePicker({
   value,
   options,
@@ -33,6 +32,10 @@ export default function DataSourcePicker({
           variant="ghost"
           icon={<PiDatabase />}
           disabled={isDisabled}
+          // The button shows only the name, so say what it picks.
+          aria-label={
+            current ? `Data Source: ${current.name}` : "Select a Data Source"
+          }
           truncate
         >
           <Flex align="center" gap="2">

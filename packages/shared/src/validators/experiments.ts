@@ -57,7 +57,7 @@ export const customMetricSlice = z.object({
 });
 export type CustomMetricSlice = z.infer<typeof customMetricSlice>;
 
-const maxPrecomputedUnitDimensionsError = `A maximum of ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} precomputed unit dimensions are allowed`;
+const maxPrecomputedUnitDimensionsError = `A maximum of ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} pre-computed SQL Dimensions are allowed`;
 
 export const experimentResultsType = [
   "dnf",
@@ -340,6 +340,7 @@ export const experimentAnalysisSettingsDraft = experimentAnalysisSettings
       .array(z.string())
       .max(MAX_PRECOMPUTED_UNIT_DIMENSIONS, maxPrecomputedUnitDimensionsError)
       .optional(),
+    overridePrecomputedUnitDimensions: z.boolean().optional(),
   })
   .strip();
 export type ExperimentAnalysisSettingsDraft = z.infer<
@@ -655,6 +656,7 @@ export const experimentInterface = z
       .array(z.string())
       .max(MAX_PRECOMPUTED_UNIT_DIMENSIONS, maxPrecomputedUnitDimensionsError)
       .optional(),
+    overridePrecomputedUnitDimensions: z.boolean().optional(),
   })
   .strict()
   .merge(experimentAnalysisSettings);
@@ -1115,6 +1117,12 @@ const apiExperimentShape = z.object({
     .array(z.string())
     .max(MAX_PRECOMPUTED_UNIT_DIMENSIONS, maxPrecomputedUnitDimensionsError)
     .optional(),
+  overridePrecomputedUnitDimensions: z
+    .boolean()
+    .optional()
+    .describe(
+      "Whether `precomputedUnitDimensionIds` replaces the SQL Dimensions the Data Source pre-computes for every experiment.",
+    ),
   defaultDashboardId: z
     .string()
     .describe("ID of the default dashboard for this experiment.")
@@ -1450,7 +1458,7 @@ export const apiExperimentResultsValidator = namedSchema(
       dimension: z.object({
         type: z.string(),
         id: z.string().optional(),
-        // Constituents of a "combo" dimension, in the order they were combined
+        // Constituents of a "combo" dimension, sorted by dimension id
         dimensions: z
           .array(z.object({ type: z.string(), id: z.string().optional() }))
           .optional(),
@@ -1639,7 +1647,7 @@ export const apiExperimentBulkResultValidator = componentSchema(
         type: z.string(),
         id: z.string().optional(),
         precomputed: z.boolean(),
-        // Constituents of a "combo" dimension, in the order they were combined
+        // Constituents of a "combo" dimension, sorted by dimension id
         dimensions: z
           .array(z.object({ type: z.string(), id: z.string().optional() }))
           .optional(),
@@ -1958,10 +1966,16 @@ const postExperimentBody = z
     precomputedUnitDimensionIds: z
       .array(z.string())
       .describe(
-        "A list of unit dimension ids that will be calculated every update and generate timeseries data. Requires the datasource to have pipeline mode enabled.",
+        "SQL Dimension IDs pre-computed on every update, with timeseries data. Requires the datasource to have pipeline mode enabled. Used instead of the Data Source's pre-computed SQL Dimensions while `overridePrecomputedUnitDimensions` is true. If a request leaves `overridePrecomputedUnitDimensions` out, a non-empty list sets it to true.",
       )
       .max(MAX_PRECOMPUTED_UNIT_DIMENSIONS, maxPrecomputedUnitDimensionsError)
       .optional(),
+    overridePrecomputedUnitDimensions: z
+      .boolean()
+      .optional()
+      .describe(
+        "Whether `precomputedUnitDimensionIds` replaces the SQL Dimensions the Data Source pre-computes for every experiment. When false, the Data Source's are used.",
+      ),
     statusUpdateSchedule: apiStatusUpdateScheduleInput.optional(),
     ignoreWarnings: ignoreWarningsBodyField,
   })
@@ -1995,7 +2009,7 @@ const updateExperimentBody = z
     datasourceId: z
       .string()
       .describe(
-        "Changing it needs an `assignmentQueryId` from the new one, and drops the metrics, segment and unit dimensions that aren't from it.",
+        "Changing it needs an `assignmentQueryId` from the new one, and drops the metrics, segment and SQL Dimensions that aren't from it.",
       )
       .optional(),
     ...apiAssignmentQueryInputFields("assignmentQuery"),
@@ -2215,10 +2229,16 @@ const updateExperimentBody = z
     precomputedUnitDimensionIds: z
       .array(z.string())
       .describe(
-        "A list of unit dimension ids that will be calculated every update and generate timeseries data. Requires the datasource to have pipeline mode enabled.",
+        "SQL Dimension IDs pre-computed on every update, with timeseries data. Requires the datasource to have pipeline mode enabled. Used instead of the Data Source's pre-computed SQL Dimensions while `overridePrecomputedUnitDimensions` is true. If a request leaves `overridePrecomputedUnitDimensions` out, a non-empty list sets it to true.",
       )
       .max(MAX_PRECOMPUTED_UNIT_DIMENSIONS, maxPrecomputedUnitDimensionsError)
       .optional(),
+    overridePrecomputedUnitDimensions: z
+      .boolean()
+      .optional()
+      .describe(
+        "Whether `precomputedUnitDimensionIds` replaces the SQL Dimensions the Data Source pre-computes for every experiment. When false, the Data Source's are used.",
+      ),
     ignoreWarnings: ignoreWarningsBodyField,
     skipChecklist: z
       .boolean()
@@ -2983,7 +3003,7 @@ export const postExperimentSnapshotValidator = {
       dimension: z
         .string()
         .describe(
-          'Dimension to break results down by. For Unit Dimensions, use the dimension id (e.g. "dim_abc123"). For Experiment Dimensions, use "exp:<dimensionName>" (e.g. "exp:country"). Built-in pre-exposure dimensions include "pre:date" and, when configured, "pre:activation". Use "cutoff:<ISO datetime>" (e.g. "cutoff:2026-01-15T00:12:00.000Z") to split units by whether they were first exposed before or after the cutoff; it must fall within the phase dates. Use "combo:<dimA>::<dimB>" (e.g. "combo:exp:country::dim_abc123") to break down by the intersection of two dimensions, each an Experiment Dimension or Unit Dimension id; values beyond the top 20 combined slices are merged into "(other)". Omit this field to create a standard snapshot.',
+          'Dimension to break results down by. For SQL Dimensions, use the dimension id (e.g. "dim_abc123"). For Exposure Dimensions, use "exp:<dimensionName>" (e.g. "exp:country"). Built-in pre-Exposure Dimensions include "pre:date" and, when configured, "pre:activation". Use "cutoff:<ISO datetime>" (e.g. "cutoff:2026-01-15T00:12:00.000Z") to split units by whether they were first exposed before or after the cutoff; it must fall within the phase dates. Use "combo:<dimA>::<dimB>" (e.g. "combo:exp:country::dim_abc123") to break down by the intersection of two dimensions, each an Exposure Dimension or SQL Dimension id; values beyond the top 20 combined slices are merged into "(other)". Omit this field to create a standard snapshot.',
         )
         .optional(),
       phase: z
@@ -3098,7 +3118,7 @@ export const deleteVariationScreenshotValidator = {
   },
 };
 
-export const MAX_API_ADVISORIES = 10;
+export const MAX_API_ADVISORIES = 20;
 
 export const advisoryKinds = ["caution", "insight"] as const;
 
@@ -3153,11 +3173,25 @@ export const getExperimentResultsValidator = {
   responseSchema: z
     .object({
       experiment: apiExperimentWithEnhancedStatus,
-      advisories: z
-        .array(apiAdvisoryValidator)
+      advisories: namedSchema(
+        "Advisories",
+        z.object({
+          status: z
+            .enum(["analyzing", "done"])
+            .optional()
+            .describe(
+              "Whether everything behind `items` has finished computing. `analyzing` means more advisories may still appear for this snapshot, so it is worth asking again; `done` means the list is complete. Absent when nothing beyond the results themselves was checked.",
+            ),
+          items: z
+            .array(apiAdvisoryValidator)
+            .describe(
+              `Interesting findings about these results that are worth a look, most important first. At most ${MAX_API_ADVISORIES} are returned, so less important findings may be left out. An empty list means there is nothing to surface.`,
+            ),
+        }),
+      )
         .optional()
         .describe(
-          `Interesting findings about these results that are worth a look, most important first. At most ${MAX_API_ADVISORIES} are returned, so less important findings may be left out. An empty list means there is nothing to surface.`,
+          "Interesting findings about these results, and whether the list is complete. Absent when there was nothing to check.",
         ),
       result: apiExperimentResultsValidator,
     })

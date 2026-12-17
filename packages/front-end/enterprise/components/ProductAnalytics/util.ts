@@ -29,6 +29,7 @@ import {
   SqlDataset,
   MAX_JOURNEY_STEP_COLUMNS,
   datasetHasValues,
+  isSavedExplorationPopulation,
   omitRenderOnlyFields,
 } from "shared/validators";
 import {
@@ -58,6 +59,7 @@ import {
   getAnnotatedName,
   getExplorationRenderOpts,
   getValueName,
+  resolveDateDimensions,
 } from "shared/enterprise";
 import type {
   DimensionFactTable,
@@ -851,10 +853,16 @@ export function removeIncompleteInputs(
   dataset: ExplorationDataset,
 ): ExplorationDataset {
   if (dataset.type === "metric") {
-    return {
+    const cleaned = {
       ...dataset,
       values: dataset.values.filter((v) => v.metricId).map(cleanRowFilters),
     };
+    // An ad-hoc population with no experiment chosen yet isn't applied.
+    return dataset.population &&
+      !isSavedExplorationPopulation(dataset.population) &&
+      dataset.population.steps.some((step) => !step.source.experimentId)
+      ? omit(cleaned, "population")
+      : cleaned;
   } else if (dataset.type === "fact_table") {
     return {
       ...dataset,
@@ -924,6 +932,10 @@ function cleanChartSettings(
   // Only persist the non-default: one shared chart is the default.
   if (chartSettings.separateValueCharts) {
     next.separateValueCharts = true;
+  }
+  // Only persist the non-default: Cards is the default.
+  if (chartSettings.bigNumberStyle === "tiles") {
+    next.bigNumberStyle = "tiles";
   }
   return Object.keys(next).length ? next : undefined;
 }
@@ -1052,8 +1064,10 @@ export function applyTimestampColumn<T extends ExplorerDraftConfig>(
     if (chartType === "bar" || chartType === "table") {
       chartType = "line";
     }
+    // Big Numbers show one value per metric, so they never take a date.
     if (
       chartType !== "rawTable" &&
+      chartType !== "bigNumber" &&
       !dimensions.some((dimension) => dimension.dimensionType === "date")
     ) {
       dimensions = [DEFAULT_DATE_DIMENSION, ...dimensions];
@@ -1211,7 +1225,8 @@ export function toFetchKey(
       ? stripExplorerDraftFields(config)
       : config;
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { showAs, chartSettings, ...rest } = base;
+  const { showAs, chartSettings, ...unresolved } = base;
+  const rest = { ...unresolved, dimensions: resolveDateDimensions(base) };
   if (base.dataset.type === "sql" && base.chartType === "rawTable") {
     return {
       ...rest,

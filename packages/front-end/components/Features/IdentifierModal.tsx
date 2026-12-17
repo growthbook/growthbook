@@ -429,7 +429,6 @@ export default function IdentifierModal({
           legacyLabelFormatting={false}
           value={tags}
           onChange={setTags}
-          autoFocus={false}
         />
         {availableCustomFields.length > 0 && (
           <CustomFieldInput
@@ -470,7 +469,7 @@ export default function IdentifierModal({
               </Text>
             </Box>
             {mappable.length > 0 && (
-              <Table variant="surface" size="sm">
+              <Table variant="list" roundedCorners>
                 <TableHeader>
                   <TableRow>
                     <TableColumnHeader>
@@ -525,7 +524,7 @@ export default function IdentifierModal({
                                     : undefined
                                 }
                               >
-                                <PiDatabase />
+                                <PiDatabase style={{ flexShrink: 0 }} />
                                 <Text color={locked ? "text-low" : undefined}>
                                   {d.name}
                                 </Text>

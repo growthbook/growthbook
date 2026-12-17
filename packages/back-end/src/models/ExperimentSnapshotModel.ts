@@ -16,6 +16,7 @@ import {
 import {
   fillLegacyPValueCorrection,
   getNewMetricsUpdate,
+  getStoredDimensionIds,
 } from "shared/experiments";
 import {
   SnapshotType,
@@ -512,14 +513,7 @@ export async function updateSnapshotsOnPhaseDelete(
   );
 }
 
-export async function updateSnapshot({
-  context,
-  id,
-  updates,
-  failureCause,
-  conclusion,
-  experimentUpdateExecutionLogger,
-}: {
+type SnapshotWriteArgs = {
   context: Context;
   id: string;
   updates: Partial<ExperimentSnapshotInterface>;
@@ -528,7 +522,17 @@ export async function updateSnapshot({
   // updates that never change its status.
   conclusion: SnapshotConclusion | null;
   experimentUpdateExecutionLogger?: ExperimentUpdateExecutionLogger | null;
-}) {
+};
+
+async function writeSnapshot({
+  context,
+  id,
+  updates,
+  failureCause,
+  conclusion,
+  experimentUpdateExecutionLogger,
+  requireRunning,
+}: SnapshotWriteArgs & { requireRunning: boolean }): Promise<boolean> {
   const organization = context.org.id;
 
   const existingSnapshotModel = await ExperimentSnapshotModel.findOne({
@@ -536,6 +540,7 @@ export async function updateSnapshot({
     id,
   });
   if (!existingSnapshotModel) {
+    if (requireRunning) return false;
     throw "Cannot update snapshot that does not exist.";
   }
 
@@ -613,15 +618,33 @@ export async function updateSnapshot({
       };
     }
 
-    await ExperimentSnapshotModel.updateOne(
+    const applied = await ExperimentSnapshotModel.updateOne(
       {
         organization,
         id,
+        ...(requireRunning ? { status: "running" } : {}),
       },
       {
         $set: updatesForDb,
       },
     );
+    if (requireRunning && applied.matchedCount === 0) {
+      if (chunkResult) {
+        const current = await ExperimentSnapshotModel.findOne(
+          { organization, id },
+          { hasChunkedAnalyses: 1 },
+        ).lean<Pick<
+          ExperimentSnapshotInterface,
+          "hasChunkedAnalyses"
+        > | null>();
+        if (!current?.hasChunkedAnalyses) {
+          await context.models.experimentSnapshotAnalysisChunks.deleteBySnapshotId(
+            id,
+          );
+        }
+      }
+      return false;
+    }
 
     if (deleteExistingChunksAfterUpdate) {
       await context.models.experimentSnapshotAnalysisChunks.deleteBySnapshotId(
@@ -793,6 +816,18 @@ export async function updateSnapshot({
       await updateDashboardWithSnapshot(dashboard);
     }
   }
+
+  return true;
+}
+
+export async function updateSnapshot(args: SnapshotWriteArgs): Promise<void> {
+  await writeSnapshot({ ...args, requireRunning: false });
+}
+
+export async function finalizeSnapshotIfRunning(
+  args: SnapshotWriteArgs,
+): Promise<boolean> {
+  return writeSnapshot({ ...args, requireRunning: true });
 }
 
 export type AddOrUpdateSnapshotAnalysisParams = {
@@ -1008,6 +1043,7 @@ export async function updateSnapshotAnalysis({
 
 export async function deleteSnapshotById(context: Context, id: string) {
   await context.models.experimentSnapshotAnalysisChunks.deleteBySnapshotId(id);
+  await context.models.dimensionFindings.deleteBySnapshotIds([id]);
   await ExperimentSnapshotModel.deleteOne({
     organization: context.org.id,
     id,
@@ -1026,6 +1062,7 @@ export async function deleteSnapshotIfRunning(
   });
   if (!deleted) return false;
   await context.models.experimentSnapshotAnalysisChunks.deleteBySnapshotId(id);
+  await context.models.dimensionFindings.deleteBySnapshotIds([id]);
   logExperimentUpdated(context, {
     snapshot: toInterface(deleted),
     snapshotStatus: "deleted",
@@ -1047,11 +1084,63 @@ export async function deleteAllSnapshotsForExperiment(
     await context.models.experimentSnapshotAnalysisChunks.deleteBySnapshotIds(
       snapshots.map((s) => s.id),
     );
+    await context.models.dimensionFindings.deleteBySnapshotIds(
+      snapshots.map((s) => s.id),
+    );
   }
   await ExperimentSnapshotModel.deleteMany({
     organization: context.org.id,
     experiment: experimentId,
   });
+}
+
+export async function getSnapshotStatusById(
+  context: Context,
+  id: string,
+): Promise<ExperimentSnapshotInterface["status"] | null> {
+  if (id && typeof id !== "string") return null;
+  const doc = await ExperimentSnapshotModel.findOne(
+    { organization: context.org.id, id },
+    { status: 1 },
+  ).lean<Pick<ExperimentSnapshotInterface, "status"> | null>();
+  return doc?.status ?? null;
+}
+
+// The two fields that place a snapshot, without hydrating its analyses.
+export type SnapshotSummary = Pick<
+  ExperimentSnapshotInterface,
+  "experiment" | "phase"
+> & {
+  // Already expanded from any metric groups, unlike the experiment's own lists.
+  settings: Pick<
+    ExperimentSnapshotSettings,
+    "goalMetrics" | "guardrailMetrics"
+  >;
+};
+
+export async function getSnapshotSummaryById(
+  context: Context,
+  id: string,
+): Promise<SnapshotSummary | null> {
+  if (id && typeof id !== "string") return null;
+  const doc = await ExperimentSnapshotModel.findOne(
+    { organization: context.org.id, id },
+    {
+      experiment: 1,
+      phase: 1,
+      "settings.goalMetrics": 1,
+      "settings.guardrailMetrics": 1,
+    },
+  ).lean<Partial<ExperimentSnapshotInterface> | null>();
+  if (!doc) return null;
+  return {
+    experiment: doc.experiment ?? "",
+    phase: doc.phase ?? 0,
+    settings: {
+      goalMetrics: doc.settings?.goalMetrics ?? [],
+      guardrailMetrics: doc.settings?.guardrailMetrics ?? [],
+    },
+  };
 }
 
 export async function findSnapshotById(
@@ -1269,7 +1358,7 @@ export async function findQueuedSnapshotId(
       organization: context.org.id,
       experiment,
       phase,
-      dimension,
+      dimension: { $in: getStoredDimensionIds(dimension) },
       status: "queued",
     },
     { id: 1 },
@@ -1572,7 +1661,7 @@ export async function getLatestSuccessfulSnapshot({
     organization: context.org.id,
     experiment,
     phase,
-    dimension: dimension || null,
+    dimension: dimension ? { $in: getStoredDimensionIds(dimension) } : null,
   };
   if (type) {
     query.type = type;
@@ -1682,7 +1771,7 @@ export async function getLatestSnapshotStatus({
     organization: context.org.id,
     experiment,
     phase,
-    dimension: dimension || null,
+    dimension: dimension ? { $in: getStoredDimensionIds(dimension) } : null,
   };
   if (type) {
     query.type = type;
@@ -1762,7 +1851,9 @@ export async function getLatestSnapshotMultipleExperiments(
             organization: context.org.id,
             experiment,
             phase,
-            dimension: dimension || null,
+            dimension: dimension
+              ? { $in: getStoredDimensionIds(dimension) }
+              : null,
           };
           if (!withResults) {
             return ExperimentSnapshotModel.findOne(query, null, { sort })
