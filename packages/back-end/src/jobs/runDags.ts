@@ -12,8 +12,8 @@ import { dimensionFindingsCleanupDagNodeHandler } from "back-end/src/enterprise/
 import { experimentSnapshotDagNodeHandler } from "back-end/src/services/experimentSnapshotDagNode";
 import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizations";
 import {
+  executeDagAction,
   queueDagTick,
-  trackDagRun,
   RUN_DAG_TICK,
 } from "back-end/src/services/dagTicks";
 import { logger } from "back-end/src/util/logger";
@@ -138,22 +138,15 @@ export async function runDagTick(job: RunDagTickJob) {
       }
       const node = dag.nodes.find((n) => n.id === action.nodeId);
       if (!node) continue;
-      const result = await DAG_NODE_HANDLERS[node.type].actions[action.type]({
-        context,
-        dag,
-        node,
-      });
+      const handler = DAG_NODE_HANDLERS[node.type].actions[action.type];
+      const result = await executeDagAction(organization, dagId, () =>
+        handler({ context, dag, node }),
+      );
       if (result === "skipped") continue;
       if (result === "completed") {
         followUp = "immediate";
       } else if ("blocked" in result) {
         followUp ??= "blocked";
-      } else if ("running" in result) {
-        trackDagRun(organization, dagId, result.running);
-      } else {
-        await queueDagTick(organization, dagId, {
-          runAt: result.deferredUntil,
-        });
       }
     } catch (e) {
       failed = true;
