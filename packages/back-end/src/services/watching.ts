@@ -1,5 +1,7 @@
 import {
   WATCH_LISTS,
+  watchedEntityTypeSchema,
+  type MuteChanges,
   type PutWatchLevelBody,
   type WatchedEntityType,
   type WatchLevel,
@@ -53,12 +55,43 @@ export async function setWatchLevel(
   } else {
     await context.models.watch.deleteWatchedByEntity(mine);
   }
-  const { muted } = await context.models.userNotificationSettings.getMine();
-  const isMuted = muted.some(isItem(item));
-  if (isMuted === (level === "muted")) return;
-  await context.models.userNotificationSettings.setMine({
-    muted: isMuted ? muted.filter((m) => !isItem(item)(m)) : [...muted, item],
-  });
+  await context.models.userNotificationSettings.changeMutes(
+    level === "muted"
+      ? { add: [item], remove: [] }
+      : { add: [], remove: [item] },
+  );
+}
+
+// Muting an item stops watching it, wherever it's muted from.
+export async function changeMutes(
+  context: Context,
+  changes: MuteChanges,
+): Promise<void> {
+  await context.models.userNotificationSettings.changeMutes(changes);
+  for (const { type, id } of changes.add) {
+    const watched = watchedEntityTypeSchema.safeParse(type).data;
+    if (!watched) continue;
+    await context.models.watch.deleteWatchedByEntity({
+      userId: context.userId,
+      type: WATCH_LISTS[watched],
+      item: id,
+    });
+  }
+}
+
+// With notifications on, a deleted item's watchers are forgotten once they've
+// been told (forgetDeletedItem). Non-fatal: a stale watch must not undo the
+// delete.
+export async function forgetWatchers(
+  context: Context,
+  { type, id }: Item,
+): Promise<void> {
+  if (notificationsEnabled(context)) return;
+  await context.models.watch
+    .removeEntityFromAllWatchers({ type: WATCH_LISTS[type], item: id })
+    .catch((e) => {
+      context.logger.error(e, "Error removing watchers of a deleted item");
+    });
 }
 
 // Creating something is a reason to follow it.

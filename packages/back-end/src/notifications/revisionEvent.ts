@@ -47,6 +47,10 @@ const reviewFields = z
     mentionedTeamIds: z.array(z.string()).optional(),
     reviewComment: z.string().nullable().optional(),
     previousComment: z.string().optional(),
+    proposedChanges: z
+      .array(z.object({ path: z.string(), value: z.unknown().optional() }))
+      .optional()
+      .catch(undefined),
     previousDecision: z
       .enum(["approve", "request-changes"])
       .nullable()
@@ -84,6 +88,13 @@ function entityOf(
     id: ref.id,
     ...(d.id ? { revisionId: d.id } : {}),
   });
+}
+
+function archivesOf({ proposedChanges = [] }: ReviewFields): boolean | null {
+  const last = proposedChanges[proposedChanges.length - 1];
+  return last && proposedChanges.every((c) => c.path === "/archived")
+    ? last.value === true
+    : null;
 }
 
 function uniqueRefs(list: ReviewerRef[]): ReviewerRef[] {
@@ -139,5 +150,6 @@ export function toRevisionEvent(event: EventInterface): RevisionEvent | null {
     ]),
     reviewComment: d.reviewComment ?? null,
     previousComment: d.previousComment ?? null,
+    archives: verb === "published" ? archivesOf(d) : null,
   };
 }

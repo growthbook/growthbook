@@ -46,6 +46,8 @@ export type RevisionEvent = {
   reviewComment: string | null;
   // The comment's text before an edit.
   previousComment: string | null;
+  // What a publish that did nothing else archived (true) or unarchived (false).
+  archives: boolean | null;
 };
 
 // Something that happened to an item, for the people watching it.
@@ -61,11 +63,14 @@ export type ItemEvent = Pick<
     // After the item's name, when no person did it.
     passive: string;
     detail: string | null;
+    // Everything the detail is cut from, a line each.
+    body?: string;
   };
-  // The Feature Flag revision that was published.
+  // The Feature Flag's live revision.
   version: number | null;
-  // Who wrote it: their own notification about it stands for this one.
-  drafters: string[];
+  // Who wrote or reviewed it: their own notification about it stands for this
+  // one.
+  participants: string[];
   // The item's projects at the time, which decide who may hear about it.
   projects: string[];
   // The item's name, once it can only be read from here.
@@ -149,6 +154,8 @@ export type Rendered = {
   icon: string;
   // The label on an email or Slack button; a review's when left out.
   opens?: string;
+  // The tab of the page to land on.
+  tab?: string;
   sentence?: SentenceParts;
   // The event's comment, clipped, with mention tokens kept for each channel.
   detail: string | null;
@@ -192,7 +199,8 @@ export interface NotificationDefinition<
   // Reports its subject ending (a publish), so that end doesn't settle it.
   // Every other row settles once its subject is gone or has ended.
   reportsEnd?: boolean;
-  // Sends wait this long for more of the same, then go out as one.
+  // Events this close together are one story: a row tells all of them, and
+  // sends wait this long so that only the last one goes.
   batchMs?: number;
   // Reopen the reviewer's latest settled row, when the entity still wants it.
   reopensOn?: EventRule<"reviewer">[];

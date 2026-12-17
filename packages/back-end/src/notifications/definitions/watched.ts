@@ -26,9 +26,11 @@ function watched(
     // Off for people already watching when this shipped, except for the
     // results that always reached them by email.
     email = false,
+    tab,
     ...extra
   }: Partial<Pick<NotificationDefinition, "reportsEnd" | "batchMs">> & {
     email?: boolean;
+    tab?: string;
   } = {},
 ) {
   return defineNotification<NotificationEvent>({
@@ -71,7 +73,12 @@ function watched(
               icon,
               detail,
             });
-      return { ...rendered, opens: "View" };
+      return {
+        ...rendered,
+        opens: "View",
+        ...(tab ? { tab } : {}),
+        ...(item.says.body && rendered.detail ? { body: item.says.body } : {}),
+      };
     },
     defaults: { email, "slack-dm": false },
   });
@@ -79,7 +86,11 @@ function watched(
 
 watched("watched.rollout", "important");
 watched("watched.lifecycle", "important", { reportsEnd: true });
-watched("watched.results", "important", { batchMs: ANALYSIS_MS, email: true });
-watched("watched.health", "important");
+watched("watched.results", "important", {
+  batchMs: ANALYSIS_MS,
+  email: true,
+  tab: "results",
+});
+watched("watched.health", "important", { batchMs: ANALYSIS_MS });
 watched("watched.details", "normal");
 listenFor(ITEM_EVENTS);

@@ -28,6 +28,7 @@ import {
   countSend,
   type SendOutcome,
 } from "back-end/src/notifications/metrics";
+import { reasonFor } from "back-end/src/notifications/definitions/reviews.shared";
 import { refKey } from "back-end/src/notifications/entities";
 import {
   closedAfter,
@@ -103,6 +104,10 @@ export async function runSendJob(job: Job<NotificationSendJobData>) {
       recordSend(organization, row.type, channelId, "skipped_settled");
       return;
     }
+    if (def.batchMs && row.eventId !== eventId) {
+      recordSend(organization, row.type, channelId, "skipped_batched");
+      return;
+    }
     const settings =
       (
         await systemCtx.models.userNotificationSettings.dangerousGetForUsers([
@@ -136,6 +141,15 @@ export async function runSendJob(job: Job<NotificationSendJobData>) {
     // Answered or withdrawn, though the event that closes the row is not
     // handled yet.
     const live = hydrated.get(refKey(row.entity));
+    // They can't see the item any more, so what happens to it isn't theirs.
+    if (
+      reasonFor(row.type, null, row.recipient) === "watcher" &&
+      !live?.canView &&
+      !live?.deletedName
+    ) {
+      recordSend(organization, row.type, channelId, "skipped_unwanted");
+      return;
+    }
     if (
       live &&
       settledSince(

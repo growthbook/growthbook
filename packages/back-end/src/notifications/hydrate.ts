@@ -6,10 +6,7 @@ import {
 } from "shared/validators";
 import type { EventUser } from "shared/types/events/event-types";
 import type { Context } from "back-end/src/models/BaseModel";
-import {
-  getEventsByIds,
-  getSignificanceEventsNear,
-} from "back-end/src/models/EventModel";
+import { getEventsByIds, getEventsNear } from "back-end/src/models/EventModel";
 import { APP_ORIGIN } from "back-end/src/util/secrets";
 import { logger } from "back-end/src/util/logger";
 import { getDefinition, getFactory } from "back-end/src/notifications/registry";
@@ -27,12 +24,15 @@ import { refKey } from "back-end/src/notifications/entities";
 import { rowAnchor } from "back-end/src/notifications/anchors";
 import { toRevisionEvent } from "back-end/src/notifications/revisionEvent";
 import {
-  SIGNIFICANCE_EVENT,
+  ANALYSIS_EVENTS,
   toItemEvent,
 } from "back-end/src/notifications/itemEvent";
 import { clipDetail } from "back-end/src/notifications/mentions";
 import "back-end/src/notifications/factories";
 import "back-end/src/notifications/definitions";
+
+// Slack refuses a longer block.
+const BODY_MAX = 2800;
 
 const MISSING: Hydrated = { name: "", exists: false, canView: false };
 const FAILED: Hydrated = { ...MISSING, failed: true };
@@ -54,32 +54,55 @@ export function asRevisionEvent(
   return event && "verb" in event ? event : null;
 }
 
-// One analysis sends an event per significant metric, and a row shows only the
+// One analysis sends an event for each thing it finds, and a row shows only the
 // last of them, so it speaks for all of them.
 async function withWholeAnalysis(
   ctx: Context,
   events: Map<string, NotificationEvent>,
 ): Promise<void> {
   const shown = [...events.values()].filter(
-    (e): e is ItemEvent => e.name === SIGNIFICANCE_EVENT && "says" in e,
+    (e): e is ItemEvent => "topic" in e && ANALYSIS_EVENTS.includes(e.name),
   );
   const near = (
-    await getSignificanceEventsNear(
+    await getEventsNear(
       ctx.org.id,
+      ANALYSIS_EVENTS,
       shown.map((e) => ({ objectId: e.entity.id, date: e.date })),
       ANALYSIS_MS,
     )
   ).flatMap((e) => toItemEvent(e) ?? []);
   for (const e of shown) {
-    const lines = near
-      .filter(
-        (n) =>
-          n.entity.id === e.entity.id &&
-          Math.abs(n.date.getTime() - e.date.getTime()) <= ANALYSIS_MS,
-      )
-      .flatMap((n) => n.says.detail ?? []);
-    const detail = clipDetail([...new Set(lines)].join(" · "));
-    events.set(e.id, { ...e, says: { ...e.says, detail } });
+    const found = new Map<string, Set<string>>([[e.says.passive, new Set()]]);
+    for (const n of near) {
+      if (
+        n.topic !== e.topic ||
+        n.entity.id !== e.entity.id ||
+        Math.abs(n.date.getTime() - e.date.getTime()) > ANALYSIS_MS
+      ) {
+        continue;
+      }
+      const details = found.get(n.says.passive) ?? new Set();
+      if (n.says.detail) details.add(n.says.detail);
+      found.set(n.says.passive, details);
+    }
+    const lines = [...found].flatMap(([passive, details]) =>
+      passive === e.says.passive
+        ? [...details]
+        : [
+            [`Also ${passive}`, [...details].join(", ")]
+              .filter(Boolean)
+              .join(": "),
+          ],
+    );
+    if (!lines.length) continue;
+    const says = {
+      ...e.says,
+      detail: clipDetail(lines.join(" · ")),
+      ...(lines.length > 1
+        ? { body: clipDetail(lines.join("\n"), BODY_MAX) }
+        : {}),
+    };
+    events.set(e.id, { ...e, says });
   }
 }
 
@@ -222,9 +245,10 @@ function publishedVersion(
   { entity }: NotificationInterface,
   event: NotificationEvent | null,
 ): number | null {
-  const ref = event?.entity;
-  return entity.type === "feature" && ref?.type === "feature"
-    ? (entity.version ?? ref.version ?? null)
+  if (!event || entity.type !== "feature") return null;
+  if ("topic" in event) return event.version;
+  return event.entity.type === "feature"
+    ? (entity.version ?? event.entity.version ?? null)
     : null;
 }
 
@@ -259,7 +283,8 @@ export function renderRow(
   const factory = getFactory(row.entity.type);
   const path =
     entity.exists && entity.canView && factory
-      ? factory.route(row.entity, rowAnchor(asRevisionEvent(event)), entity)
+      ? factory.route(row.entity, rowAnchor(asRevisionEvent(event)), entity) +
+        (rendered.tab ? `#${rendered.tab}` : "")
       : null;
   return {
     rendered,

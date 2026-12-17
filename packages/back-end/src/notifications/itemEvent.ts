@@ -17,6 +17,7 @@ import type { EventInterface } from "shared/types/events/event";
 import type { EventName } from "shared/types/events/base-types";
 import { isBookkeepingExperimentUpdate } from "back-end/src/events/experimentUpdateNoise";
 import { revisionEvents } from "back-end/src/notifications/define";
+import { participants } from "back-end/src/notifications/definitions/reviews.shared";
 import { toRevisionEvent } from "back-end/src/notifications/revisionEvent";
 import type {
   ItemEvent,
@@ -56,6 +57,9 @@ const record = z.record(z.string(), z.unknown());
 const eventData = z.object({
   object: record,
   previous_attributes: record.optional(),
+  // Names the fields that had no value before, which a stored
+  // previous_attributes leaves out.
+  changes: z.object({ added: record.optional() }).optional(),
 });
 
 const ROLLOUT_LABELS: Record<string, string> = {
@@ -75,6 +79,17 @@ const PHASE_LABELS: Record<string, string> = {
   targetingCondition: "Targeting",
   savedGroupTargeting: "Targeting",
   prerequisites: "Prerequisites",
+};
+const FLAG_LABELS: Record<string, string> = {
+  defaultValue: "Default value",
+  baseConfig: "Config",
+  rules: "Rules",
+  enabled: "Environments",
+  prerequisites: "Prerequisites",
+  holdout: "Holdout",
+  project: "Projects",
+  targetingProjects: "Projects",
+  targetingAllProjects: "Projects",
 };
 const DETAIL_LABELS: Record<string, string> = {
   settings: "Metrics and analysis settings",
@@ -107,10 +122,25 @@ const servedVariations = (v: unknown) =>
     return { variationId, key };
   });
 
+// The variation a stopped experiment still serves.
+const releasedVariation = (v: unknown) => {
+  const { releasedVariationId, excludeFromPayload } = asRecord(v);
+  return (!excludeFromPayload && releasedVariationId) || null;
+};
+
 function experimentRollout(
   now: Record<string, unknown>,
   before: Record<string, unknown>,
 ): string | null {
+  if (now.status === "stopped") {
+    return "resultSummary" in before &&
+      releasedVariation(now.resultSummary) !==
+        releasedVariation(before.resultSummary)
+      ? "Temporary rollout"
+      : null;
+  }
+  // Until it runs, nothing an experiment says is served.
+  if (now.status !== "running") return null;
   const phase = latestPhase(now.phases);
   const was = "phases" in before ? latestPhase(before.phases) : phase;
   const phaseKeys = Object.keys(PHASE_LABELS).filter(
@@ -131,34 +161,86 @@ function experimentRollout(
   });
 }
 
-// A publish has its own event, so this reports only what that one doesn't
-// say. A change of status does too.
+function flagRollout(
+  now: Record<string, unknown>,
+  before: Record<string, unknown>,
+): string | null {
+  const each = (environments: unknown, field: string) =>
+    Object.entries(asRecord(environments)).map(([env, settings]) => [
+      env,
+      asRecord(settings)[field],
+    ]);
+  const inEnvironments = ["rules", "enabled"].filter(
+    (field) =>
+      "environments" in before &&
+      !isEqual(each(now.environments, field), each(before.environments, field)),
+  );
+  return labels([...inEnvironments, ...Object.keys(before)], FLAG_LABELS);
+}
+
+const versionOf = (feature: Record<string, unknown>) => {
+  const { version } = asRecord(feature.revision);
+  return typeof version === "number" ? version : null;
+};
+
+const archiving = (archived: boolean) =>
+  archived
+    ? by("watched.lifecycle", "archive", "archived", "was archived")
+    : by("watched.lifecycle", "undo", "unarchived", "was unarchived");
+
+const edited = (detail: string | null) =>
+  by("watched.details", "pencil", "edited", "was edited", detail);
+
+const published = (detail: string | null = null) =>
+  by(
+    "watched.rollout",
+    "rocket",
+    "published changes to",
+    "has newly published changes",
+    detail,
+  );
+
+// Saved Groups, Configs and Constants change only through a publish, which has
+// its own event. So does an experiment that starts or stops.
 function updateNews(
   type: WatchedEntityType,
   event: EventInterface,
 ): News | null {
   const parsed = eventData.safeParse(event.data.data);
-  if (!parsed.success) return null;
-  const { object: now, previous_attributes: before = {} } = parsed.data;
+  if (!parsed.success || (type !== "feature" && type !== "experiment")) {
+    return null;
+  }
+  const { object: now, previous_attributes = {}, changes } = parsed.data;
+  const before: Record<string, unknown> = {
+    ...Object.fromEntries(
+      Object.keys(changes?.added ?? {}).map((key) => [key, undefined]),
+    ),
+    ...previous_attributes,
+  };
   if ("archived" in before && !!before.archived !== !!now.archived) {
-    return now.archived
-      ? by("watched.lifecycle", "archive", "archived", "was archived")
-      : by("watched.lifecycle", "undo", "unarchived", "was unarchived");
+    return archiving(!!now.archived);
   }
-  const edited = (detail: string | null) =>
-    detail
-      ? by("watched.details", "pencil", "edited", "was edited", detail)
-      : null;
+  const detail = labels(Object.keys(before), DETAIL_LABELS);
   if (type === "feature") {
-    return "revision" in before
-      ? null
-      : edited(labels(Object.keys(before), DETAIL_LABELS));
+    if (!("revision" in before) || versionOf(before) === versionOf(now)) {
+      return detail ? edited(detail) : null;
+    }
+    const rollout = flagRollout(now, before);
+    return rollout ? published(rollout) : edited(detail);
   }
-  if (type !== "experiment") return null;
-  if ("status" in before || isBookkeepingExperimentUpdate(event)) return null;
-  // Until it runs, nothing an experiment says is served.
-  const rollout =
-    now.status === "running" ? experimentRollout(now, before) : null;
+  if ("status" in before) {
+    return now.status === "draft"
+      ? by(
+          "watched.lifecycle",
+          "undo",
+          "changed the status of",
+          "went back to draft",
+          "Back to draft",
+        )
+      : null;
+  }
+  if (isBookkeepingExperimentUpdate(event)) return null;
+  const rollout = experimentRollout(now, before);
   return rollout
     ? by(
         "watched.rollout",
@@ -167,7 +249,9 @@ function updateNews(
         "has a new rollout",
         rollout,
       )
-    : edited(labels(Object.keys(before), DETAIL_LABELS));
+    : detail
+      ? edited(detail)
+      : null;
 }
 
 const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
@@ -193,6 +277,7 @@ function warningNews(data: unknown): News | null {
     case "update-failed":
       return health("couldn't update its results");
     case "scheduled-status-update-failed":
+      if (w.willRetry) return null;
       return health(
         `couldn't ${w.scheduledStatusUpdateType} on schedule`,
         w.reason,
@@ -287,6 +372,11 @@ export const ITEM_EVENTS: EventName[] = [
   ...revisionEvents(["published"]),
 ];
 
+// What one analysis can report, each with an event of its own.
+export const ANALYSIS_EVENTS = Object.keys(EXPERIMENT_NEWS).filter(
+  (name) => !name.startsWith("experiment.status."),
+);
+
 function experimentNews(event: EventInterface): News | null {
   const { data, event: name } = event.data;
   if (!(name in EXPERIMENT_NEWS)) return null;
@@ -307,15 +397,12 @@ export function publishedItem(e: RevisionEvent): ItemEvent | null {
     actorId: e.actorId,
     entity: { type, id } as NotificationEntity,
     version: "version" in e.entity ? (e.entity.version ?? null) : null,
-    drafters: [e.authorId, ...e.contributorIds].filter((u) => u !== null),
+    participants: participants(e, { includeReviewers: true }).flatMap((r) =>
+      r.type === "user" ? [r.userId] : [],
+    ),
     projects: [],
     deletedName: null,
-    ...by(
-      "watched.rollout",
-      "rocket",
-      "published changes to",
-      "has newly published changes",
-    ),
+    ...(e.archives === null ? published() : archiving(e.archives)),
   };
 }
 
@@ -328,15 +415,15 @@ const subject = z.object({
 function subjectOf(event: EventInterface) {
   const [resource] = event.data.event.split(".");
   if (!(resource in RESOURCES)) return null;
-  const object = subject.safeParse(
-    eventData.safeParse(event.data.data).data?.object,
-  ).data;
+  const data = eventData.safeParse(event.data.data).data?.object;
+  const object = subject.safeParse(data).data;
   const id = object?.experimentId ?? object?.id;
   return id
     ? {
         type: RESOURCES[resource as keyof typeof RESOURCES],
         id,
         name: object?.name ?? id,
+        version: versionOf(data ?? {}),
       }
     : null;
 }
@@ -346,13 +433,29 @@ export function deletedItem(event: EventInterface) {
   return event.data.event.endsWith(".deleted") ? subjectOf(event) : null;
 }
 
+// Without a project, these take read access to everything.
+const ONE_PROJECT: WatchedEntityType[] = ["experiment", "config", "constant"];
+
+const readScope = (
+  type: NotificationEntity["type"],
+  projects: string[] = [],
+) =>
+  !projects.length && ONE_PROJECT.some((t) => t === type) ? [""] : projects;
+
 export function toItemEvent(event: EventInterface): ItemEvent | null {
   if (!event.version) return null;
-  const projects = event.data.projects ?? [];
   const revision = toRevisionEvent(event);
   if (revision) {
+    // Ramps, kill switches and other publishes nobody reviews have no such
+    // event, so a Feature Flag's news is the update every publish makes.
+    if (revision.entity.type === "feature") return null;
     const item = publishedItem(revision);
-    return item && { ...item, projects };
+    return (
+      item && {
+        ...item,
+        projects: readScope(item.entity.type, event.data.projects),
+      }
+    );
   }
   const name = event.data.event;
   const item = subjectOf(event);
@@ -372,9 +475,9 @@ export function toItemEvent(event: EventInterface): ItemEvent | null {
     actor: event.data.user,
     actorId: eventUserPersonId(event.data.user),
     entity: { type, id },
-    version: null,
-    drafters: [],
-    projects,
+    version: type === "feature" && !deleted ? item.version : null,
+    participants: [],
+    projects: readScope(type, event.data.projects),
     deletedName: deleted?.name ?? null,
     ...news,
   };

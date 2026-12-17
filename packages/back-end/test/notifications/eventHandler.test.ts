@@ -1621,13 +1621,18 @@ describe("send jobs", () => {
     await emit(verdict("approved", "lgtm", 1));
     const [data] = await queued("u_priya");
 
-    await context.models.userNotificationSettings.setMine({
-      muted: [{ type: "feature", id: "feat_x" }],
+    const item = { type: "feature" as const, id: "feat_x" };
+    await context.models.userNotificationSettings.changeMutes({
+      add: [item],
+      remove: [],
     });
     await send(data);
     expect(delivered).toEqual([]);
 
-    await context.models.userNotificationSettings.setMine({ muted: [] });
+    await context.models.userNotificationSettings.changeMutes({
+      add: [],
+      remove: [item],
+    });
     await withOrg({
       settings: { notifications: { channelsEnabled: { "slack-dm": false } } },
     });

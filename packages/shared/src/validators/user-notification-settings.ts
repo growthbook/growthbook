@@ -50,10 +50,19 @@ export type UserNotificationSettingsInterface = z.infer<
   typeof userNotificationSettingsSchema
 >;
 
+// Only what changed, since an item can also be muted from its own page.
+export const muteChangesSchema = z
+  .object({
+    add: z.array(mutedTargetSchema).max(200),
+    remove: z.array(mutedTargetSchema).max(200),
+  })
+  .strict();
+export type MuteChanges = z.infer<typeof muteChangesSchema>;
+
 export const putUserNotificationSettingsBody = z
   .object({
     typeChannels: z.array(typeChannelsSchema).max(100),
-    muted: z.array(mutedTargetSchema).max(200),
+    muted: muteChangesSchema,
     teamAsks: z.array(teamAskChannelsSchema).max(200).optional(),
     channelsEnabled: userChannelsEnabledSchema.optional(),
   })

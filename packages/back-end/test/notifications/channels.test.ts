@@ -95,7 +95,7 @@ const item = (
     topic,
     says: { icon: "", detail: null, ...says },
     version: null,
-    drafters: [],
+    participants: [],
     projects: [],
     deletedName: null,
   };

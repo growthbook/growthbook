@@ -1,4 +1,7 @@
+import isEqual from "lodash/isEqual";
+import type { UpdateFilter } from "mongodb";
 import {
+  MuteChanges,
   MutedTarget,
   notificationTypes,
   TeamAskChannels,
@@ -72,7 +75,6 @@ export class UserNotificationSettingsModel extends BaseClass {
   // Single atomic upsert so concurrent writers cannot collide on the key.
   public async setMine(update: {
     typeChannels?: TypeChannels[];
-    muted?: MutedTarget[];
     channelsEnabled?: UserChannelsEnabled;
     teamAsks?: TeamAskChannels[];
   }): Promise<void> {
@@ -80,12 +82,13 @@ export class UserNotificationSettingsModel extends BaseClass {
     const now = new Date();
     const $set: Record<string, unknown> = { dateUpdated: now };
     if (update.typeChannels) $set.typeChannels = update.typeChannels;
-    if (update.muted) $set.muted = update.muted;
     if (update.teamAsks) $set.teamAsks = update.teamAsks;
     if (update.channelsEnabled) $set.channelsEnabled = update.channelsEnabled;
-    const $setOnInsert: Record<string, unknown> = { dateCreated: now };
+    const $setOnInsert: Record<string, unknown> = {
+      dateCreated: now,
+      muted: [],
+    };
     if (!update.typeChannels) $setOnInsert.typeChannels = [];
-    if (!update.muted) $setOnInsert.muted = [];
     if (!update.teamAsks) $setOnInsert.teamAsks = [];
     if (!update.channelsEnabled) {
       $setOnInsert.channelsEnabled = DEFAULT_USER_CHANNELS;
@@ -95,6 +98,43 @@ export class UserNotificationSettingsModel extends BaseClass {
       { $set, $setOnInsert },
       { upsert: true },
     );
+  }
+
+  // Item by item, so a mute made elsewhere in the meantime stays.
+  public async changeMutes({ add, remove }: MuteChanges): Promise<void> {
+    if (!this.context.userId) return;
+    const collection = this._dangerousGetCollection();
+    const mine = {
+      organization: this.context.org.id,
+      userId: this.context.userId,
+    };
+    const { muted } = await this.getMine();
+    const has = (t: MutedTarget) => muted.some((m) => isEqual(m, t));
+    const gone = remove.filter(has);
+    const fresh = add.filter((t) => !has(t));
+    const now = new Date();
+    if (gone.length) {
+      const $pull: UpdateFilter<UserNotificationSettingsInterface> = {
+        muted: { $in: gone },
+      };
+      await collection.updateOne(mine, { $pull, $set: { dateUpdated: now } });
+    }
+    if (fresh.length) {
+      await collection.updateOne(
+        mine,
+        {
+          $addToSet: { muted: { $each: fresh } },
+          $set: { dateUpdated: now },
+          $setOnInsert: {
+            dateCreated: now,
+            typeChannels: [],
+            teamAsks: [],
+            channelsEnabled: DEFAULT_USER_CHANNELS,
+          },
+        },
+        { upsert: true },
+      );
+    }
   }
 
   // Pipeline readers: the job routes for other users, so no user is behind it.

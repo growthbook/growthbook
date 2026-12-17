@@ -38,7 +38,11 @@ import {
   typesShownAsWork,
 } from "back-end/src/notifications/registry";
 import { listNotificationsQuery } from "back-end/src/routers/notifications/notifications.validators";
-import { getWatchLevel, setWatchLevel } from "back-end/src/services/watching";
+import {
+  changeMutes,
+  getWatchLevel,
+  setWatchLevel,
+} from "back-end/src/services/watching";
 import { listWork } from "back-end/src/work/registry";
 
 export async function getNotifications(
@@ -236,9 +240,9 @@ export async function putSettings(
   const teamAsks = req.body.teamAsks?.filter((t) => myTeams.has(t.teamId));
   await context.models.userNotificationSettings.setMine({
     typeChannels: req.body.typeChannels,
-    muted: req.body.muted,
     teamAsks,
     channelsEnabled: req.body.channelsEnabled,
   });
+  await changeMutes(context, req.body.muted);
   res.status(200).json({ status: 200 });
 }

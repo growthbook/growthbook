@@ -6,13 +6,15 @@ type EventOutcome = "handled" | "skipped_flag_off" | "invalid" | "not_news";
 type RowOutcome = "created" | "folded";
 // skipped_settled: the ask was closed, answered or withdrawn while the send
 // waited. skipped_unwanted: the recipient's or the org's choices, or their
-// membership, no longer want it.
+// membership, no longer want it. skipped_batched: newer news on the row goes
+// out for both.
 export type SendOutcome =
   | "sent"
   | "failed"
   | "skipped_unavailable"
   | "skipped_settled"
-  | "skipped_unwanted";
+  | "skipped_unwanted"
+  | "skipped_batched";
 
 const counters = new Map<string, Counter>();
 

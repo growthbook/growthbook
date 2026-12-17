@@ -773,11 +773,9 @@ export async function route(
             "data.organization": ctx.org.id,
             "data.userId": plan.userId,
             "data.channel": plan.channel,
-            ...(def.batchMs
-              ? { "data.rowId": plan.rowId }
-              : { "data.eventId": event.id }),
+            "data.eventId": event.id,
           },
-          { insertOnly: !def.batchMs },
+          { insertOnly: true },
         );
         job.schedule(new Date(Date.now() + (def.batchMs ?? 0)));
         await job.save();

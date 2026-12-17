@@ -96,6 +96,7 @@ import {
   shouldNotifyLicenseServer,
   notifyLicenseServerEvent,
 } from "back-end/src/enterprise/licenseUtil";
+import { forgetWatchers } from "back-end/src/services/watching";
 import { getObjectDiff } from "back-end/src/events/handlers/webhooks/event-webhooks-utils";
 import { runValidateExperimentHooks } from "back-end/src/enterprise/sandbox/sandbox-eval";
 import {
@@ -2933,6 +2934,8 @@ const onExperimentDelete = async (
       experiment,
       organization: context.org,
     });
+
+  await forgetWatchers(context, { type: "experiment", id: experiment.id });
 };
 
 export async function hasNonDemoExperiment(

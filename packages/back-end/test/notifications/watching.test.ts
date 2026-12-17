@@ -1,3 +1,5 @@
+import partition from "lodash/partition";
+import pick from "lodash/pick";
 import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import type { EventInterface } from "shared/types/events/event";
@@ -12,7 +14,17 @@ import { getCollection } from "back-end/src/util/mongo.util";
 import { notificationsEventHandler } from "back-end/src/notifications/eventHandler";
 import { toItemEvent } from "back-end/src/notifications/itemEvent";
 import { listNotifications } from "back-end/src/notifications/list";
-import { getWatchLevel, setWatchLevel } from "back-end/src/services/watching";
+import {
+  changeMutes,
+  forgetWatchers,
+  getWatchLevel,
+  setWatchLevel,
+  watchCreatedItem,
+  watchEditedExperiment,
+} from "back-end/src/services/watching";
+import { runSendJob } from "back-end/src/notifications/job";
+import "back-end/src/notifications/channels/email";
+import { sendNotificationEmail } from "back-end/src/services/email";
 import {
   ORG,
   dashboardUser,
@@ -27,6 +39,11 @@ jest.mock("back-end/src/services/growthbook", () => ({
   ...jest.requireActual("back-end/src/services/growthbook"),
   getBackendFeatureValue: (key: string, fallback: unknown) =>
     key === "notification-center" ? mockCenterOn : fallback,
+}));
+jest.mock("back-end/src/services/email", () => ({
+  ...jest.requireActual("back-end/src/services/email"),
+  isEmailEnabled: () => true,
+  sendNotificationEmail: jest.fn(async () => undefined),
 }));
 
 let mongo: MongoMemoryServer;
@@ -73,7 +90,11 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   mockCenterOn = true;
+  jest.mocked(sendNotificationEmail).mockClear();
   for (const c of [
+    "featurerevisions",
+    "organizations",
+    "users",
     "notifications",
     "agendaJobs",
     "events",
@@ -102,7 +123,11 @@ function itemEvent(
     at?: Date;
   } = {},
 ): EventInterface {
-  const added = Object.keys(before ?? {});
+  // A field's first value is stored as added, and not among the previous ones.
+  const [modified, added] = partition(
+    Object.keys(before ?? {}),
+    (key) => before?.[key] !== undefined,
+  );
   return {
     id: nextEventId(),
     version: 1,
@@ -117,11 +142,11 @@ function itemEvent(
         object,
         ...(before
           ? {
-              previous_attributes: before,
+              previous_attributes: pick(before, modified),
               changes: {
-                added: {},
+                added: pick(object, added),
                 removed: {},
-                modified: added.map((key) => ({
+                modified: modified.map((key) => ({
                   key,
                   oldValue: before[key],
                   newValue: object[key],
@@ -193,6 +218,33 @@ const experiment = {
   phases: [phase],
 };
 
+// As stored after a publish took the flag from version 5 to 6.
+const flagPublish = (
+  rule: Record<string, unknown>,
+  actor: string | null = "u_priya",
+) => {
+  const flag = (version: number, rules: unknown[]) => ({
+    environments: { production: { enabled: true, rules } },
+    revision: { version },
+  });
+  return itemEvent(
+    "feature.updated",
+    { id: "feat_x", ...flag(6, [{ id: "r", ...rule }]) },
+    { before: flag(5, [{ id: "r" }]), actor },
+  );
+};
+const configPublish = (proposedChanges: unknown[]) =>
+  storedEvent(
+    "published",
+    {
+      ...featurePayload({ feature: undefined }),
+      id: "rev_1",
+      config: { id: "cfg_1" },
+      proposedChanges,
+    },
+    { resource: "config" },
+  );
+
 describe("what counts as news about an item", () => {
   const says = (event: EventInterface) => {
     const item = toItemEvent(event);
@@ -222,6 +274,11 @@ describe("what counts as news about an item", () => {
       "its metrics",
       () => edit({ settings: { goals: ["m"] } }, { settings: { goals: [] } }),
       ["watched.details", "edited", "Metrics and analysis settings"],
+    ],
+    [
+      "a description it never had",
+      () => edit({ description: "New" }, { description: undefined }),
+      ["watched.details", "edited", "Description"],
     ],
     [
       "a variation's name alone",
@@ -272,14 +329,89 @@ describe("what counts as news about an item", () => {
       ["watched.details", "edited", "Owner"],
     ],
     [
-      "a flag update that a publish made",
+      "a flag's rules, whatever published them",
+      () => says(flagPublish({ coverage: 0.5 })),
+      ["watched.rollout", "published changes to", "Rules"],
+    ],
+    [
+      "a publish that changes only a flag's details",
       () =>
         says(
           itemEvent(
             "feature.updated",
-            { id: "feat_x", defaultValue: "b", description: "b" },
-            { before: { defaultValue: "a", description: "a", revision: {} } },
+            { id: "feat_x", tags: ["a"], revision: { version: 6 } },
+            { before: { tags: [], revision: { version: 5 } } },
           ),
+        ),
+      ["watched.details", "edited", "Tags"],
+    ],
+    [
+      "the publish event some flag publishes also have",
+      () => says(storedEvent("published", featurePayload())),
+      null,
+    ],
+    [
+      "a published Config",
+      () => says(configPublish([{ op: "replace", path: "/value", value: {} }])),
+      ["watched.rollout", "published changes to", null],
+    ],
+    [
+      "a publish that only archives a Config",
+      () =>
+        says(configPublish([{ op: "add", path: "/archived", value: true }])),
+      ["watched.lifecycle", "archived", null],
+    ],
+    [
+      "the update behind a Config's publish",
+      () =>
+        says(
+          itemEvent(
+            "config.updated",
+            { id: "cfg_1", archived: true },
+            { before: { archived: false } },
+          ),
+        ),
+      null,
+    ],
+    [
+      "an experiment going back to draft",
+      () => edit({ status: "draft" }, { status: "running" }),
+      ["watched.lifecycle", "changed the status of", "Back to draft"],
+    ],
+    [
+      "the end of a temporary rollout",
+      () =>
+        edit(
+          {
+            status: "stopped",
+            resultSummary: {
+              releasedVariationId: "b",
+              excludeFromPayload: true,
+            },
+          },
+          {
+            resultSummary: {
+              releasedVariationId: "b",
+              excludeFromPayload: false,
+            },
+          },
+        ),
+      ["watched.rollout", "changed the rollout of", "Temporary rollout"],
+    ],
+    [
+      "a scheduled start that will be tried again",
+      () =>
+        says(
+          itemEvent("experiment.warning", {
+            type: "scheduled-status-update-failed",
+            experimentId: "exp_1",
+            experimentName: "Checkout",
+            scheduledStatusUpdateType: "start",
+            attempts: 1,
+            maxAttempts: 3,
+            willRetry: true,
+            reason: "No data source",
+          }),
         ),
       null,
     ],
@@ -303,20 +435,52 @@ describe("who is told", () => {
     expect(await told()).toEqual(["u_ana watched.lifecycle"]);
   });
 
-  test("a publish reaches each person once: its author as author, a watching reviewer as a watcher", async () => {
+  test("a publish reaches each person once, and a watching reviewer as important", async () => {
     for (const u of ["u_priya", "u_guy", "u_ana"]) {
       await watch(u, "feature", "feat_x");
     }
+    await getCollection("featurerevisions").insertOne({
+      organization: ORG,
+      featureId: "feat_x",
+      version: 6,
+      createdBy: dashboardUser("u_priya"),
+      requestedReviewers: [guy],
+    });
+    await emit(flagPublish({ coverage: 0.5 }, "u_bryce"));
     await emit(
-      storedEvent("published", featurePayload({ requestedReviewers: [guy] }), {
-        actor: "u_bryce",
-      }),
+      storedEvent(
+        "published",
+        featurePayload({ version: 6, requestedReviewers: [guy] }),
+        { actor: "u_bryce" },
+      ),
     );
     expect(await told()).toEqual([
       "u_ana watched.rollout",
-      "u_guy watched.rollout",
+      "u_guy reviews.published",
       "u_priya reviews.published",
     ]);
+    expect(
+      await getCollection("notifications").countDocuments({
+        priority: "important",
+      }),
+    ).toBe(3);
+  });
+
+  test("whoever refreshed the results that found a problem", async () => {
+    await watch("u_ana", "experiment", "exp_1");
+    await emit(
+      itemEvent(
+        "experiment.warning",
+        {
+          type: "srm",
+          experimentId: "exp_1",
+          experimentName: "Checkout",
+          threshold: 0.001,
+        },
+        { actor: "u_ana" },
+      ),
+    );
+    expect(await told()).toEqual(["u_ana watched.health"]);
   });
 
   test("only the topics picked for that item", async () => {
@@ -364,6 +528,10 @@ describe("who is told", () => {
     expect(await told()).toEqual([]);
     await archive(["prj_growth"]);
     expect(await told()).toEqual(["u_bryce watched.lifecycle"]);
+    // Without a project, an experiment is only for people who can read them all.
+    await watch("u_bryce", "experiment", "exp_1");
+    await emit(itemEvent("experiment.deleted", experiment));
+    expect(await told()).toEqual(["u_bryce watched.lifecycle"]);
   });
 });
 
@@ -381,14 +549,35 @@ test("a deletion names the item, then nobody watches it", async () => {
   ).toEqual([]);
 });
 
-test("with notifications off a deletion still clears its watchers, and tells nobody", async () => {
+test("with notifications off, the delete itself clears the watchers and nobody is told", async () => {
+  const item = { type: "feature" as const, id: "feat_x" };
+  const ana = asUser("u_ana");
+  const watchers = () => ana.models.watch.getWatchers("features", "feat_x");
+  await watch("u_ana", "feature", "feat_x");
+  await forgetWatchers(ana, item);
+  expect(await watchers()).toHaveLength(1);
   mockCenterOn = false;
+  await forgetWatchers(ana, item);
+  expect(await watchers()).toEqual([]);
   await watch("u_ana", "feature", "feat_x");
   await emit(itemEvent("feature.deleted", { id: "feat_x" }));
   expect(await told()).toEqual([]);
-  expect(
-    await asUser("u_ana").models.watch.getWatchers("features", "feat_x"),
-  ).toEqual([]);
+});
+
+test("creating watches with notifications on, editing only with them off", async () => {
+  const ana = asUser("u_ana");
+  const watched = async () => {
+    const mine = await ana.models.watch.getWatchedByUser("u_ana");
+    return [...(mine?.configs ?? []), ...(mine?.experiments ?? [])];
+  };
+  await watchEditedExperiment(ana, "u_ana", "exp_1");
+  expect(await watched()).toEqual([]);
+  await watchCreatedItem(ana, { type: "config", id: "cfg_1" });
+  expect(await watched()).toEqual(["cfg_1"]);
+  mockCenterOn = false;
+  await watchCreatedItem(ana, { type: "config", id: "cfg_2" });
+  await watchEditedExperiment(ana, "u_ana", "exp_1");
+  expect(await watched()).toEqual(["cfg_1", "exp_1"]);
 });
 
 test("one analysis is one notification and one email, naming every metric", async () => {
@@ -427,10 +616,68 @@ test("one analysis is one notification and one email, naming every metric", asyn
       "Revenue: Blue is beating the baseline · Signups: Blue is beating the baseline",
     ],
   ]);
+
+  // The decision comes last and takes the row, so it names the metrics too.
+  await emit(
+    itemEvent(
+      "experiment.decision.ship",
+      {
+        experimentId: "exp_1",
+        experimentName: "Checkout",
+        decisionDescription: "All goals are met",
+        source: "analysis",
+      },
+      { actor: null, at: new Date(now + 5) },
+    ),
+  );
+  await getCollection("organizations").insertOne({ ...org, settings: {} });
+  await getCollection("users").insertOne({
+    id: "u_ana",
+    email: "ana@example.com",
+    name: "Ana",
+    verified: true,
+  });
   const jobs = await getCollection("agendaJobs").find({}).toArray();
-  expect(jobs.map((j) => [j.data.userId, j.data.channel])).toEqual([
-    ["u_ana", "email"],
+  for (const { data } of jobs) {
+    await runSendJob({ attrs: { data } } as Parameters<typeof runSendJob>[0]);
+  }
+  expect(jest.mocked(sendNotificationEmail).mock.calls).toEqual([
+    [
+      expect.objectContaining({
+        to: "ana@example.com",
+        title: "Checkout is ready to ship",
+        body: [
+          "All goals are met",
+          "Also has significant results: Revenue: Blue is beating the baseline, Signups: Blue is beating the baseline",
+        ].join("\n"),
+        url: expect.stringMatching(/\/experiment\/exp_1#results$/),
+      }),
+    ],
   ]);
+});
+
+test("no email about an item its watcher can't see any more", async () => {
+  await watch("u_ana", "experiment", "exp_gone");
+  await emit(
+    itemEvent(
+      "experiment.decision.ship",
+      { experimentId: "exp_gone", experimentName: "Gone", source: "analysis" },
+      { actor: null },
+    ),
+  );
+  await getCollection("organizations").insertOne({ ...org, settings: {} });
+  await getCollection("users").insertOne({
+    id: "u_ana",
+    email: "ana@example.com",
+    name: "Ana",
+    verified: true,
+  });
+  const jobs = await getCollection("agendaJobs").find({}).toArray();
+  expect(jobs).toHaveLength(1);
+  for (const { data } of jobs) {
+    await runSendJob({ attrs: { data } } as Parameters<typeof runSendJob>[0]);
+  }
+  expect(sendNotificationEmail).not.toHaveBeenCalled();
 });
 
 test("watching, muting and going back to the default replace each other", async () => {
@@ -451,8 +698,15 @@ test("watching, muting and going back to the default replace each other", async 
   expect(await level()).toEqual({ level: "muted", watcherIds: [] });
   await set("watching");
   expect(await level()).toEqual({ level: "watching", watcherIds: ["u_ana"] });
+  // Muted from the settings page instead, along with something else.
+  const other = { type: "config" as const, id: "cfg_1" };
+  await changeMutes(asUser("u_ana"), { add: [item, other], remove: [] });
+  expect(await level()).toEqual({ level: "muted", watcherIds: [] });
   await set("involved");
   expect(await level()).toEqual({ level: "involved", watcherIds: [] });
+  expect(
+    (await asUser("u_ana").models.userNotificationSettings.getMine()).muted,
+  ).toEqual([other]);
   await expect(
     setWatchLevel(asUser("u_ana"), { ...item, id: "nope", level: "watching" }),
   ).rejects.toThrow("Could not find");

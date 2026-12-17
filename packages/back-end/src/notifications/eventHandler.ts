@@ -14,6 +14,7 @@ import { toItemEvent } from "back-end/src/notifications/itemEvent";
 import {
   forgetDeletedItem,
   notifyWatchers,
+  watchersOf,
   watchersToTell,
 } from "back-end/src/notifications/watchers";
 import {
@@ -66,8 +67,6 @@ export async function handleRevisionEvent(
   ctx: Context,
   event: RevisionEvent,
   now: Date = new Date(),
-  // Watchers, told of a publish as watchers rather than as its reviewers.
-  watchers: Set<string> = new Set(),
 ): Promise<void> {
   // Any review event can change who owes this review (back-end/src/work).
   await ctx.models.notificationBadgeStates.dangerousBump(
@@ -83,15 +82,21 @@ export async function handleRevisionEvent(
   );
   const defs = getDefinitions();
   await applyRules(ctx, defs, event, now);
+  // This is all a watching reviewer hears of a publish, so it counts as much as
+  // it does to any other watcher.
+  const watching = new Set(
+    event.verb === "published"
+      ? await watchersOf(ctx, event.entity, "watched.rollout")
+      : [],
+  );
   const writes: Write[] = defs
     .filter((def) => def.on.includes(event.name))
     .map((def) => ({
       def,
-      drafts: buildRows(event, def).filter(
-        ({ recipient: r }) =>
-          def.type !== "reviews.published" ||
-          r.type !== "user" ||
-          !watchers.has(r.userId),
+      drafts: buildRows(event, def).map((draft) =>
+        draft.recipient.type === "user" && watching.has(draft.recipient.userId)
+          ? { ...draft, priority: "important" }
+          : draft,
       ),
       rows: [],
     }));
@@ -131,14 +136,12 @@ export async function notificationsEventHandler(
   const name = event.data.event;
   if (!isNotificationEvent(name)) return;
   if (!notificationsEnabled(ctx)) {
-    await forgetDeletedItem(ctx, event);
     countEvent(name, "skipped_flag_off");
     return;
   }
   const revisionEvent = toRevisionEvent(event);
   const item = toItemEvent(event);
-  const watchers = item ? await watchersToTell(ctx, item) : [];
-  if (item) await notifyWatchers(ctx, item, watchers);
+  if (item) await notifyWatchers(ctx, item, await watchersToTell(ctx, item));
   await forgetDeletedItem(ctx, event);
   if (!revisionEvent && !name.includes(".revision.")) {
     countEvent(name, item ? "handled" : "not_news");
@@ -152,6 +155,6 @@ export async function notificationsEventHandler(
     );
     return;
   }
-  await handleRevisionEvent(ctx, revisionEvent, new Date(), new Set(watchers));
+  await handleRevisionEvent(ctx, revisionEvent);
   countEvent(name, "handled");
 }

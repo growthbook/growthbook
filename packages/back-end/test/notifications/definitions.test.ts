@@ -152,6 +152,7 @@ describe("toRevisionEvent", () => {
       authorId: "u_priya",
       contributorIds: ["u_bryce"],
       requestedReviewers: [guy, platform],
+      archives: null,
       added: [],
       removed: [],
       reRequested: [],

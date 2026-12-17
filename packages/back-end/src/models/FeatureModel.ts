@@ -156,6 +156,7 @@ import {
   getErrorMessage,
   NotFoundError,
 } from "back-end/src/util/errors";
+import { forgetWatchers } from "back-end/src/services/watching";
 import { logger } from "back-end/src/util/logger";
 import {
   applyFeatureContextualBanditLinkage,
@@ -1335,6 +1336,7 @@ export async function deleteFeature(
       contextualBanditLinkagePlan,
     );
   }
+  await forgetWatchers(context, { type: "feature", id: feature.id });
 }
 
 /**

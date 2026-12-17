@@ -60,7 +60,16 @@ export class WatchModel extends BaseClass {
     type: WatchList,
     item: string,
   ): Promise<{ userId: string; topics: WatchTopic[] | null }[]> {
-    return (await this._find({ [type]: item })).map((w) => ({
+    // Each list can hold everything a person ever watched.
+    const projection = {
+      experiments: 0,
+      features: 0,
+      configs: 0,
+      constants: 0,
+      savedGroups: 0,
+    } as const satisfies Record<WatchList, 0>;
+    const watchers = await this._find({ [type]: item }, { projection });
+    return watchers.map((w) => ({
       userId: w.userId,
       topics:
         w.topics?.find((t) => t.type === type && t.item === item)?.topics ??

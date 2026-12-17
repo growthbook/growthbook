@@ -1,4 +1,5 @@
 import { ReactNode, useCallback, useMemo, useState } from "react";
+import differenceBy from "lodash/differenceBy";
 import isEqual from "lodash/isEqual";
 import router from "next/router";
 import { Box, Flex, VisuallyHidden } from "@radix-ui/themes";
@@ -66,8 +67,14 @@ type FormState = {
   muted: Muted[];
 };
 
+const mutedKey = ({ type, id }: Muted) => `${type}:${id}`;
+
+const muteTargets = (muted: Muted[], except: Muted[]) =>
+  differenceBy(muted, except, mutedKey).map(({ type, id }) => ({ type, id }));
+
 function toPayload(
   state: FormState,
+  saved: FormState,
   rows: NotificationGroup[],
   teamIds: string[],
 ): Required<PutUserNotificationSettingsBody> {
@@ -83,7 +90,10 @@ function toPayload(
         channels: channels(state.rows[row.id]),
       })),
     ),
-    muted: state.muted.map(({ type, id }) => ({ type, id })),
+    muted: {
+      add: muteTargets(state.muted, saved.muted),
+      remove: muteTargets(saved.muted, state.muted),
+    },
     teamAsks: teamIds.map((teamId) => ({
       teamId,
       channels: channels(state.teams[teamId]),
@@ -259,6 +269,7 @@ export default function NotificationSettings() {
 
   const [state, setState] = useState<FormState | null>(null);
   const [saved, setSaved] = useState<FormState | null>(null);
+  const [loaded, setLoaded] = useState<SettingsResponse | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const clearSavedMsg = useCallback(() => setSavedMsg(null), []);
@@ -266,7 +277,12 @@ export default function NotificationSettings() {
   const [query, setQuery] = useState("");
   const [picking, setPicking] = useState(false);
 
-  if (data && !state) {
+  const payload = state && saved && toPayload(state, saved, rows, teamIds);
+  const dirty =
+    !!saved && !isEqual(payload, toPayload(saved, saved, rows, teamIds));
+
+  // Newer data than the form shows, e.g. an item muted from its own page.
+  if (data && data !== loaded && !dirty) {
     const defaults = new Map(data.types.map((t) => [t.type, t.defaults]));
     const prefsFor = (type: NotificationType): Prefs => {
       const chosen = data.typeChannels.find((t) => t.type === type);
@@ -295,12 +311,10 @@ export default function NotificationSettings() {
       ),
       muted: data.muted,
     };
+    setLoaded(data);
     setState(initial);
     setSaved(initial);
   }
-
-  const payload = state ? toPayload(state, rows, teamIds) : null;
-  const dirty = !!saved && !isEqual(payload, toPayload(saved, rows, teamIds));
 
   const save = async () => {
     if (!payload) return;
@@ -623,7 +637,7 @@ export default function NotificationSettings() {
                 ) : (
                   state.muted.map((m) => (
                     <Flex
-                      key={`${m.type}:${m.id}`}
+                      key={mutedKey(m)}
                       align="center"
                       justify="between"
                       gap="3"

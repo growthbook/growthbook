@@ -325,22 +325,24 @@ export const getEventsByIds = async (
   return docs.map(toInterface) as EventInterface[];
 };
 
-// The significance events stored within this long of each date.
-export const getSignificanceEventsNear = async (
+// The named events stored within this long of each date. Every branch names the
+// organization, so each can use the index.
+export const getEventsNear = async (
   organizationId: string,
+  names: string[],
   around: { objectId: string; date: Date }[],
   withinMs: number,
 ): Promise<EventInterface[]> => {
   if (!around.length) return [];
   const docs = await EventModel.find({
-    organizationId,
-    event: "experiment.info.significance",
     $or: around.map(({ objectId, date }) => ({
-      objectId,
+      organizationId,
       dateCreated: {
         $gte: new Date(date.getTime() - withinMs),
         $lte: new Date(date.getTime() + withinMs),
       },
+      event: { $in: names },
+      objectId,
     })),
   }).sort({ dateCreated: 1 });
   return docs.map(toInterface) as EventInterface[];
