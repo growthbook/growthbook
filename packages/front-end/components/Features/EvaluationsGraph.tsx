@@ -1,18 +1,25 @@
 import {
-  cloneElement,
-  Fragment,
-  HTMLAttributes,
-  ReactElement,
+  AnimationEvent,
   ReactNode,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
-import { PiChartBar, PiChartLine } from "react-icons/pi";
+import clsx from "clsx";
+import {
+  PiChartBar,
+  PiChartLine,
+  PiSquareSplitHorizontal,
+  PiSquareSplitVertical,
+  PiXSquare,
+} from "react-icons/pi";
 import { Box, Flex } from "@radix-ui/themes";
 import { ago, datetime } from "shared/dates";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";
+import track from "@/services/track";
 import { Select, SelectItem } from "@/ui/Select";
 import SegmentedControl from "@/ui/SegmentedControl";
 import Frame from "@/ui/Frame";
@@ -22,10 +29,12 @@ import Button from "@/ui/Button";
 import LinkButton from "@/ui/LinkButton";
 import Link from "@/ui/Link";
 import Callout from "@/ui/Callout";
+import { CollapseTrigger } from "@/ui/Collapse";
 import LoadingSpinner from "@/components/LoadingSpinner";
+import { AreaChartIcon } from "@/components/Icons";
 import Tooltip from "@/ui/Tooltip";
 import { Popover } from "@/ui/Popover";
-import TruncatedText from "@/ui/TruncatedText";
+import { MoreMenuTrigger } from "@/ui/DropdownMenu";
 import ManagedWarehouseNoEventsCallout from "@/components/ManagedWarehouse/ManagedWarehouseNoEventsCallout";
 import { FEATURE_USAGE_ANCHOR_ID } from "@/components/Settings/EditDataSource/anchorIds";
 import {
@@ -41,12 +50,38 @@ import {
   OTHER,
   percent,
   RANGE_LABELS,
+  swatchBackground,
 } from "./featureUsageGraphUtil";
 import EvaluationsChart from "./EvaluationsChart";
+import EvaluationsSummary from "./EvaluationsSummary";
 import FeatureUsageEnvironmentPicker from "./FeatureUsageEnvironmentPicker";
 import SeriesHoverCard from "./SeriesHoverCard";
+import RuleName from "./RuleName";
 import useHoverCard from "./useHoverCard";
 import styles from "./EvaluationsGraph.module.scss";
+
+type LegendPosition = "below" | "side" | "hidden";
+
+// The card width at which the Environments cards below lose their third
+// column: three 240px cards and their 12px gaps, plus the card's 24px padding
+// and border
+const NARROW_CARD_WIDTH = 3 * 240 + 2 * 12 + 2 * 24 + 2;
+
+/** Whether the element is narrower than minWidth, kept up to date as it resizes. */
+function useNarrowerThan(minWidth: number) {
+  const [element, setElement] = useState<HTMLDivElement | null>(null);
+  const [narrow, setNarrow] = useState(false);
+  useLayoutEffect(() => {
+    if (!element) return;
+    const update = () =>
+      setNarrow(element.getBoundingClientRect().width < minWidth);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element, minWidth]);
+  return [setElement, narrow] as const;
+}
 
 const BREAKDOWN_LABELS: Record<Breakdown, string> = {
   value: "By value",
@@ -112,29 +147,132 @@ function SetupPrompt({ setupHref }: { setupHref: string }) {
 }
 
 /**
- * A legend item's card, on hover or keyboard focus. Anchored rather than a
- * trigger, so a click still only hides or shows the series.
+ * A legend item with a card: on hover or keyboard focus with a mouse, on a tap
+ * on a touch screen. Anchored rather than a trigger, so a mouse click on an
+ * item that does something else (Other) only does that.
  */
-function LegendHoverCard({
-  trigger,
-  content,
+function LegendCardItem({
+  label,
+  ariaLabel,
+  onClick,
+  card,
 }: {
-  trigger: ReactElement<HTMLAttributes<HTMLElement>>;
-  content: ReactNode;
+  label: ReactNode;
+  ariaLabel: string;
+  onClick?: () => void;
+  card: ReactNode;
+}) {
+  const { open, setOpen, triggerProps, cardProps } = useHoverCard(200);
+  const touch = useRef(false);
+  // A press on the item counts as outside the card, but the click decides
+  const pressedItem = useRef(false);
+  const openAtTap = useRef(false);
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        // Consumed here, so a press that never becomes a click can't stick
+        if (!next && pressedItem.current) {
+          pressedItem.current = false;
+          return;
+        }
+        setOpen(next);
+      }}
+      // The card is read-only, so focus stays on the legend item
+      onOpenAutoFocus={(e) => e.preventDefault()}
+      onCloseAutoFocus={(e) => e.preventDefault()}
+      anchorOnly
+      side="bottom"
+      trigger={
+        <button
+          type="button"
+          className={clsx(styles.legendItem, onClick && styles.expands)}
+          aria-label={ariaLabel}
+          {...triggerProps}
+          onPointerEnter={(e) => {
+            touch.current = e.pointerType === "touch";
+          }}
+          onPointerDown={(e) => {
+            touch.current = e.pointerType === "touch";
+            pressedItem.current = true;
+            openAtTap.current = open;
+          }}
+          onPointerCancel={() => {
+            pressedItem.current = false;
+          }}
+          // Touch screens send a mouse enter with each tap
+          onMouseEnter={() => {
+            if (!touch.current) triggerProps.onMouseEnter();
+          }}
+          onClick={() => {
+            pressedItem.current = false;
+            if (onClick) onClick();
+            else if (touch.current) setOpen(!openAtTap.current);
+          }}
+        >
+          {label}
+        </button>
+      }
+      content={<div {...cardProps}>{card}</div>}
+    />
+  );
+}
+
+function CollapsedChart({
+  ariaLabel,
+  onClick,
+  chart,
+  card,
+}: {
+  ariaLabel: string;
+  onClick: () => void;
+  chart: ReactNode;
+  card: ReactNode;
 }) {
   const { open, setOpen, triggerProps, cardProps } = useHoverCard(200);
   return (
     <Popover
       open={open}
       onOpenChange={setOpen}
-      // The card is read-only, so focus stays on the legend item
       onOpenAutoFocus={(e) => e.preventDefault()}
       onCloseAutoFocus={(e) => e.preventDefault()}
       anchorOnly
       side="bottom"
-      trigger={cloneElement(trigger, triggerProps)}
-      content={<div {...cardProps}>{content}</div>}
+      align="end"
+      contentStyle={{ minWidth: 220, maxWidth: 320, padding: "12px 14px" }}
+      maxHeight={480}
+      showArrow={false}
+      trigger={
+        <button
+          type="button"
+          className={styles.ruleChart}
+          aria-label={ariaLabel}
+          {...triggerProps}
+          onClick={() => {
+            setOpen(false);
+            onClick();
+          }}
+        >
+          <Box className={styles.ruleChartGraph} aria-hidden>
+            {chart}
+          </Box>
+        </button>
+      }
+      content={
+        <Flex direction="column" gap="2" {...cardProps}>
+          {card}
+        </Flex>
+      }
     />
+  );
+}
+
+// The tooltip's trigger fills the segment, not just its icon
+function SegmentIcon({ tip, children }: { tip: string; children: ReactNode }) {
+  return (
+    <Tooltip content={tip}>
+      <span className={styles.segmentIcon}>{children}</span>
+    </Tooltip>
   );
 }
 
@@ -145,11 +283,72 @@ function LegendHoverCard({
 export default function EvaluationsGraph() {
   const settings = useOrgSettings();
   const graph = useFeatureUsageGraph();
-  // Series hidden from the legend, cleared when the breakdown changes
-  const [hidden, setHidden] = useState<{
-    breakdown: Breakdown | null;
-    keys: Set<string>;
-  }>({ breakdown: null, keys: new Set() });
+  const [open, setOpen] = useLocalStorage("evaluations-graph-open", true);
+  const [controlsOpen, setControlsOpen] = useLocalStorage(
+    "evaluations-graph-controls-open",
+    false,
+  );
+  // The controls stay mounted until their fade-out ends
+  const [controlsClosing, setControlsClosing] = useState(false);
+  const controlsClass = controlsClosing
+    ? styles.controlsOut
+    : styles.controlsIn;
+  const onControlsAnimationEnd = (e: AnimationEvent) => {
+    if (e.target !== e.currentTarget || !controlsClosing) return;
+    setControlsClosing(false);
+    setControlsOpen(false);
+  };
+  const [legendPosition, setLegendPosition] = useLocalStorage<LegendPosition>(
+    "evaluations-graph-legend",
+    "below",
+  );
+  const [measureCard, narrow] = useNarrowerThan(NARROW_CARD_WIDTH);
+  // A narrow card has no room beside the chart, so a side legend goes below
+  const sideLegend = legendPosition === "side" && !narrow;
+  const showLegend = legendPosition !== "hidden";
+  const shownLegendPosition = (position: LegendPosition) =>
+    narrow && position === "side" ? "below" : position;
+  const chartBody = useRef<HTMLDivElement>(null);
+  // Shown on the control while the old layout fades out
+  const [pendingLegend, setPendingLegend] = useState<LegendPosition | null>(
+    null,
+  );
+  // Fades out, switches the layout while hidden, then fades back in
+  const changeLegendPosition = (next: LegendPosition) => {
+    if (next === (pendingLegend ?? legendPosition)) return;
+    track("Feature Overview Evaluations Graph: Legend Position Changed", {
+      from: pendingLegend ?? legendPosition,
+      to: next,
+    });
+    const body = chartBody.current;
+    if (
+      !body ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      setLegendPosition(next);
+      return;
+    }
+    setPendingLegend(next);
+    const fadeOut = body.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: 120,
+      easing: "ease-in",
+      fill: "forwards",
+    });
+    fadeOut.finished
+      .then(() => {
+        setLegendPosition(next);
+        setPendingLegend(null);
+        requestAnimationFrame(() => {
+          body.animate([{ opacity: 0 }, { opacity: 1 }], {
+            duration: 200,
+            easing: "ease-out",
+          });
+          fadeOut.cancel();
+        });
+      })
+      // Rejects only when the fade is cancelled
+      .catch(() => undefined);
+  };
   // Series colors read CSS variables, so a theme change has to rebuild them
   const { theme } = useAppearanceUITheme();
   const graphResult = graph?.data?.result ?? null;
@@ -197,6 +396,8 @@ export default function EvaluationsGraph() {
     data,
     error,
   } = graph;
+  // Rule numbers for series that are rules
+  const seriesRules = breakdown === "rule" ? graph.ruleNumbers : undefined;
   const { projectDataSources, datasource, environments } = source;
 
   const result = data?.result ?? null;
@@ -231,26 +432,10 @@ export default function EvaluationsGraph() {
   const canCollapse =
     showAllSeries &&
     series.filter((s) => s.value !== OTHER).length > COLLAPSED_SERIES;
-  const keptKeys =
-    hidden.breakdown === breakdown ? hidden.keys : new Set<string>();
-  // A filter change can leave only hidden values, so show them all then
-  const hiddenKeys = series.every((s) => keptKeys.has(s.value))
-    ? new Set<string>()
-    : keptKeys;
-  const visibleSeries = series.filter((s) => !hiddenKeys.has(s.value));
   const seriesTotal = series.reduce((sum, s) => sum + s.total, 0);
-  // Hides or shows a series, but never hides all of them
-  const toggleSeries = (key: string) => {
-    const keys = new Set(hiddenKeys);
-    if (keys.has(key)) keys.delete(key);
-    else if (visibleSeries.length > 1) keys.add(key);
-    else return;
-    setHidden({ breakdown, keys });
-  };
   const total = result ? getTotal(result) : null;
   const headline = [
-    // The buckets and labels are in UTC, like Product Analytics
-    `${RANGE_LABELS[range]} (UTC)`,
+    RANGE_LABELS[range],
     ...(range === "1h" ? ["Live"] : []),
     ...(total !== null
       ? [
@@ -262,203 +447,471 @@ export default function EvaluationsGraph() {
   ].join(" · ");
   const queryError = data?.error;
 
-  return (
-    <SectionFrame
-      title="Evaluations"
-      titleAddon={
-        <Tooltip
-          content={
-            result?.ranAt
-              ? `${datasource.name} · Updated ${ago(result.ranAt)} (${datetime(result.ranAt)})`
-              : datasource.name
-          }
+  // A narrow card is most likely on a phone, so it gets larger touch targets
+  const controlSize = narrow ? "md" : "sm";
+  const selectClass = narrow ? styles.fullWidthSelect : undefined;
+  const environmentPicker = (
+    <FeatureUsageEnvironmentPicker
+      source={source}
+      size={controlSize}
+      triggerClassName={selectClass}
+      onChange={() =>
+        track("Feature Overview Evaluations Graph: Environment Changed")
+      }
+    />
+  );
+  const rangeSelect = (
+    <Tooltip content="Time range">
+      <Select
+        size={controlSize}
+        triggerClassName={selectClass}
+        aria-label="Time range"
+        value={range}
+        setValue={(r) => {
+          const picked = ranges.find((x) => x === r);
+          if (!picked || picked === range) return;
+          track("Feature Overview Evaluations Graph: Range Changed", {
+            from: range,
+            to: picked,
+          });
+          setRange(picked);
+        }}
+      >
+        {ranges.map((r) => (
+          <SelectItem key={r} value={r}>
+            {r === "1h" ? `${RANGE_LABELS[r]} (live)` : RANGE_LABELS[r]}
+          </SelectItem>
+        ))}
+      </Select>
+    </Tooltip>
+  );
+  const breakdownSelect =
+    breakdowns.length > 1 ? (
+      <Tooltip content="Break down by">
+        <Select
+          size={controlSize}
+          triggerClassName={selectClass}
+          aria-label="Break down by"
+          value={breakdown}
+          setValue={(b) => {
+            const picked = breakdowns.find((x) => x === b);
+            if (!picked || picked === breakdown) return;
+            track("Feature Overview Evaluations Graph: Breakdown Changed", {
+              from: breakdown,
+              to: picked,
+            });
+            setBreakdown(picked);
+          }}
         >
-          <span
-            tabIndex={0}
-            aria-label={`${headline}, from ${datasource.name}`}
+          {breakdowns.map((b) => (
+            <SelectItem key={b} value={b}>
+              {BREAKDOWN_LABELS[b]}
+            </SelectItem>
+          ))}
+        </Select>
+      </Tooltip>
+    ) : null;
+  const controlsShown = controlsOpen && !controlsClosing;
+  const controlsLabel = controlsShown ? "Hide chart options" : "Chart options";
+  const controlsToggle = (
+    <Tooltip content={controlsLabel}>
+      <MoreMenuTrigger
+        label={controlsLabel}
+        // A menu trigger's open state, so it's shaded as an open ⋮ menu is
+        data-state={controlsShown ? "open" : "closed"}
+        aria-expanded={controlsShown}
+        onClick={() => {
+          track("Feature Overview Evaluations Graph: Options Toggled", {
+            open: !controlsShown,
+          });
+          if (controlsOpen) setControlsClosing(true);
+          else setControlsOpen(true);
+        }}
+      />
+    </Tooltip>
+  );
+  const legendControl = (
+    <SegmentedControl<LegendPosition>
+      size={controlSize}
+      aria-label="Legend position"
+      value={shownLegendPosition(pendingLegend ?? legendPosition)}
+      setValue={changeLegendPosition}
+      options={[
+        {
+          value: "below",
+          label: (
+            <SegmentIcon tip="Legend below the chart">
+              <PiSquareSplitVertical aria-hidden />
+            </SegmentIcon>
+          ),
+          ariaLabel: "Legend below the chart",
+        },
+        ...(narrow
+          ? []
+          : [
+              {
+                value: "side" as const,
+                label: (
+                  <SegmentIcon tip="Legend beside the chart">
+                    <PiSquareSplitHorizontal aria-hidden />
+                  </SegmentIcon>
+                ),
+                ariaLabel: "Legend beside the chart",
+              },
+            ]),
+        {
+          value: "hidden",
+          label: (
+            <SegmentIcon tip="No legend">
+              <PiXSquare aria-hidden />
+            </SegmentIcon>
+          ),
+          ariaLabel: "No legend",
+        },
+      ]}
+    />
+  );
+  const chartTypeControl = (
+    <SegmentedControl<ChartType>
+      size={controlSize}
+      aria-label="Chart type"
+      value={chartType}
+      setValue={(next) => {
+        if (next === chartType) return;
+        track("Feature Overview Evaluations Graph: Chart Type Changed", {
+          from: chartType,
+          to: next,
+        });
+        setChartType(next);
+      }}
+      options={[
+        {
+          value: "bar",
+          label: (
+            <SegmentIcon tip="Stacked bars">
+              <PiChartBar aria-hidden />
+            </SegmentIcon>
+          ),
+          ariaLabel: "Stacked bars",
+        },
+        {
+          value: "area",
+          label: (
+            <SegmentIcon tip="Stacked area">
+              <AreaChartIcon />
+            </SegmentIcon>
+          ),
+          ariaLabel: "Stacked area",
+        },
+        {
+          value: "line",
+          label: (
+            <SegmentIcon tip="Lines">
+              <PiChartLine aria-hidden />
+            </SegmentIcon>
+          ),
+          ariaLabel: "Lines",
+        },
+      ]}
+    />
+  );
+
+  return (
+    <div ref={measureCard}>
+      <SectionFrame
+        title={
+          <CollapseTrigger
+            open={open}
+            onOpenChange={(next) => {
+              // Collapsing unmounts the controls before their fade-out ends
+              if (controlsClosing) {
+                setControlsClosing(false);
+                setControlsOpen(false);
+              }
+              if (next)
+                track("Feature Overview Evaluations Graph: Expanded", {
+                  source: "caret",
+                });
+              else track("Feature Overview Evaluations Graph: Collapsed");
+              setOpen(next);
+            }}
+            caret="start"
           >
-            <Text size="sm" color="text-mid">
-              {headline}
-            </Text>
-          </span>
-        </Tooltip>
-      }
-      actions={
-        <Flex align="center" gap="2" wrap="wrap" justify="end">
-          <Flex align="center" gap="2" wrap="wrap">
-            <FeatureUsageEnvironmentPicker source={source} />
-            <Select
-              size="sm"
-              aria-label="Time range"
-              value={range}
-              setValue={(r) => {
-                const picked = ranges.find((x) => x === r);
-                if (picked) setRange(picked);
-              }}
+            Evaluations
+          </CollapseTrigger>
+        }
+        collapsed={!open}
+        titleAddon={
+          // No room beside the title and actions on a narrow card
+          !narrow && (
+            <Tooltip
+              content={
+                result?.ranAt
+                  ? `${datasource.name} · Updated ${ago(result.ranAt)} (${datetime(result.ranAt)})`
+                  : datasource.name
+              }
             >
-              {ranges.map((r) => (
-                <SelectItem key={r} value={r}>
-                  {r === "1h" ? `${RANGE_LABELS[r]} (live)` : RANGE_LABELS[r]}
-                </SelectItem>
-              ))}
-            </Select>
-          </Flex>
-          <Flex align="center" gap="2" wrap="wrap">
-            {breakdowns.length > 1 && (
-              <Select
-                size="sm"
-                aria-label="Break down by"
-                value={breakdown}
-                setValue={(b) => {
-                  const picked = breakdowns.find((x) => x === b);
-                  if (picked) setBreakdown(picked);
+              <span
+                tabIndex={0}
+                aria-label={`${headline}, from ${datasource.name}`}
+              >
+                <Text size="sm" color="text-mid">
+                  {headline}
+                </Text>
+              </span>
+            </Tooltip>
+          )
+        }
+        actions={
+          !open ? (
+            result?.rows.length && !queryError ? (
+              <CollapsedChart
+                ariaLabel={`Show the Evaluations graph: ${headline}`}
+                onClick={() => {
+                  track("Feature Overview Evaluations Graph: Expanded", {
+                    source: "small chart",
+                  });
+                  setOpen(true);
                 }}
-              >
-                {breakdowns.map((b) => (
-                  <SelectItem key={b} value={b}>
-                    {BREAKDOWN_LABELS[b]}
-                  </SelectItem>
-                ))}
-              </Select>
-            )}
-            <SegmentedControl<ChartType>
-              size="sm"
-              aria-label="Chart type"
-              value={chartType}
-              setValue={setChartType}
-              options={[
-                {
-                  value: "bar",
-                  label: <PiChartBar aria-hidden />,
-                  ariaLabel: "Stacked bars",
-                },
-                {
-                  value: "area",
-                  label: <PiChartLine aria-hidden />,
-                  ariaLabel: "Stacked area",
-                },
-              ]}
-            />
-          </Flex>
-        </Flex>
-      }
-    >
-      {unavailable ? (
-        <ManagedWarehouseNoEventsCallout />
-      ) : error && !data ? (
-        <Callout status="error">{error.message}</Callout>
-      ) : !data ? (
-        <Flex height="100px" align="center" justify="center">
-          <LoadingSpinner />
-        </Flex>
-      ) : (
-        <>
-          {queryError && (
-            <Callout status="error" mb="2">
-              {queryError}{" "}
-              <Link
-                href={`/datasources/${datasource.id}#${FEATURE_USAGE_ANCHOR_ID}`}
-              >
-                View feature usage query
-              </Link>
-            </Callout>
-          )}
-          {data.result?.rows.length ? (
-            // Lets the chart shrink with the page instead of keeping its first width
-            <Box minWidth="0" overflow="hidden">
-              <EvaluationsChart
-                result={data.result}
-                series={visibleSeries}
-                chartType={chartType}
+                chart={
+                  <EvaluationsChart
+                    result={result}
+                    series={series}
+                    chartType={chartType}
+                    mini
+                  />
+                }
+                card={
+                  <EvaluationsSummary
+                    title={`Evaluations · ${RANGE_LABELS[range].toLowerCase()}, ${
+                      environments.length
+                        ? environments.join(", ")
+                        : "all environments"
+                    }`}
+                    series={series}
+                    rules={seriesRules}
+                  />
+                }
               />
-              {/* Most evaluated first, with Other last */}
-              <Box className={styles.legendGrid} mt="3">
-                {series.map((s) => {
-                  const off = hiddenKeys.has(s.value);
-                  // Other expands to every series instead of hiding
-                  const expands = s.value === OTHER && groupedCount > 0;
-                  const legendItem = (
-                    <button
-                      type="button"
-                      className={styles.legendItem}
-                      aria-pressed={expands ? undefined : !off}
-                      aria-label={
-                        expands
-                          ? `Show ${s.label}`
-                          : `${off ? "Show" : "Hide"} ${s.label}`
+            ) : null
+          ) : (
+            <Flex align="center" gap="2" wrap="wrap" justify="end">
+              {controlsOpen && !narrow && (
+                <Flex
+                  align="center"
+                  gap="2"
+                  wrap="wrap"
+                  justify="end"
+                  className={controlsClass}
+                  onAnimationEnd={onControlsAnimationEnd}
+                >
+                  <Flex align="center" gap="2" wrap="wrap">
+                    {environmentPicker}
+                    {rangeSelect}
+                  </Flex>
+                  <Flex align="center" gap="2" wrap="wrap">
+                    {breakdownSelect}
+                    {chartTypeControl}
+                    {legendControl}
+                  </Flex>
+                </Flex>
+              )}
+              {controlsToggle}
+            </Flex>
+          )
+        }
+      >
+        {narrow && controlsOpen && (
+          <Box
+            className={`${styles.narrowControls} ${controlsClass}`}
+            mb="3"
+            onAnimationEnd={onControlsAnimationEnd}
+          >
+            {environmentPicker}
+            {rangeSelect}
+            {breakdownSelect}
+            {chartTypeControl}
+            {legendControl}
+          </Box>
+        )}
+        {unavailable ? (
+          <ManagedWarehouseNoEventsCallout />
+        ) : error && !data ? (
+          <Callout status="error">{error.message}</Callout>
+        ) : !data ? (
+          <Flex height="100px" align="center" justify="center">
+            <LoadingSpinner />
+          </Flex>
+        ) : (
+          <>
+            {queryError && (
+              <Callout status="error" mb="2">
+                {queryError}{" "}
+                <Link
+                  href={`/datasources/${datasource.id}#${FEATURE_USAGE_ANCHOR_ID}`}
+                >
+                  View feature usage query
+                </Link>
+              </Callout>
+            )}
+            {data.result?.rows.length ? (
+              // Lets the chart shrink with the page instead of keeping its first width
+              <Box
+                ref={chartBody}
+                minWidth="0"
+                overflow="hidden"
+                className={sideLegend ? styles.chartWithSideLegend : undefined}
+              >
+                <Box minWidth="0">
+                  <EvaluationsChart
+                    result={data.result}
+                    series={series}
+                    chartType={chartType}
+                    rules={seriesRules}
+                  />
+                </Box>
+                {/* Most evaluated first, with Other last */}
+                {showLegend && (
+                  <Box
+                    className={
+                      sideLegend ? styles.legendColumn : styles.legendGrid
+                    }
+                    mt={sideLegend ? "0" : "3"}
+                  >
+                    {series.map((s) => {
+                      // Other expands to every series
+                      const expands = s.value === OTHER && groupedCount > 0;
+                      const hasCard = !!(
+                        s.json ||
+                        s.detail ||
+                        s.grouped ||
+                        s.values
+                      );
+                      const name = (
+                        <Flex align="center" gap="2" minWidth="0">
+                          <Box
+                            width="10px"
+                            height="10px"
+                            flexShrink="0"
+                            className={styles.swatch}
+                            style={{ background: swatchBackground(s) }}
+                          />
+                          <RuleName
+                            label={s.label}
+                            rule={seriesRules?.get(s.value)}
+                            maxWidth={180}
+                            focusable={false}
+                          />
+                        </Flex>
+                      );
+                      // Beside the chart the numbers form a right-aligned
+                      // column; below it they follow each name
+                      const label = sideLegend ? (
+                        <Flex align="center" justify="between" gap="3">
+                          {name}
+                          {/* A fixed-width share keeps the counts lined up */}
+                          <Flex flexShrink="0">
+                            <Text
+                              size="sm"
+                              color="text-low"
+                              whiteSpace="nowrap"
+                            >
+                              {compactNumber.format(s.total)} ·
+                            </Text>
+                            <Box width="36px">
+                              <Text
+                                size="sm"
+                                color="text-low"
+                                align="right"
+                                as="div"
+                              >
+                                {percent(s.total, seriesTotal)}
+                              </Text>
+                            </Box>
+                          </Flex>
+                        </Flex>
+                      ) : (
+                        <Flex align="center" gap="2" minWidth="0">
+                          {name}
+                          <Text size="sm" color="text-low" whiteSpace="nowrap">
+                            {compactNumber.format(s.total)} ·{" "}
+                            {percent(s.total, seriesTotal)}
+                          </Text>
+                        </Flex>
+                      );
+                      if (!expands && !hasCard) {
+                        return (
+                          <Box key={s.value} className={styles.legendItem}>
+                            {label}
+                          </Box>
+                        );
                       }
-                      onClick={() =>
-                        expands ? setShowAllSeries(true) : toggleSeries(s.value)
+                      const ariaLabel = expands ? `Show ${s.label}` : s.label;
+                      if (!hasCard) {
+                        return (
+                          <button
+                            key={s.value}
+                            type="button"
+                            className={clsx(styles.legendItem, styles.expands)}
+                            aria-label={ariaLabel}
+                            onClick={() => setShowAllSeries(true)}
+                          >
+                            {label}
+                          </button>
+                        );
                       }
-                      style={{ opacity: off ? 0.4 : 1 }}
-                    >
-                      <Flex align="center" gap="2">
-                        <Box
-                          width="10px"
-                          height="10px"
-                          flexShrink="0"
-                          className={styles.swatch}
-                          style={{
-                            background: off ? "var(--gray-6)" : s.color,
-                          }}
+                      return (
+                        <LegendCardItem
+                          key={s.value}
+                          label={label}
+                          ariaLabel={ariaLabel}
+                          onClick={
+                            expands ? () => setShowAllSeries(true) : undefined
+                          }
+                          card={
+                            <SeriesHoverCard
+                              series={s}
+                              total={seriesTotal}
+                              rules={seriesRules}
+                            />
+                          }
                         />
-                        <TruncatedText
-                          text={s.label}
-                          maxWidth={180}
-                          focusable={false}
-                        />
-                        <Text size="sm" color="text-low">
-                          {compactNumber.format(s.total)} ·{" "}
-                          {percent(s.total, seriesTotal)}
-                        </Text>
-                      </Flex>
-                    </button>
-                  );
-                  if (!s.json && !s.detail && !s.grouped && !s.values) {
-                    return <Fragment key={s.value}>{legendItem}</Fragment>;
-                  }
-                  return (
-                    <LegendHoverCard
-                      key={s.value}
-                      trigger={legendItem}
-                      content={
-                        <SeriesHoverCard series={s} total={seriesTotal} />
-                      }
-                    />
-                  );
-                })}
-                {canCollapse && (
-                  <Box>
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      onClick={() => setShowAllSeries(false)}
-                    >
-                      Show fewer
-                    </Button>
+                      );
+                    })}
+                    {canCollapse && (
+                      <Box>
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          onClick={() => setShowAllSeries(false)}
+                        >
+                          Show fewer
+                        </Button>
+                      </Box>
+                    )}
                   </Box>
                 )}
               </Box>
-            </Box>
-          ) : data.result && !queryError ? (
-            <Flex
-              height="120px"
-              direction="column"
-              align="center"
-              justify="center"
-              gap="1"
-            >
-              <Text color="text-mid">
-                No evaluations in{" "}
-                {environments.length
-                  ? environments.join(", ")
-                  : "any environment"}{" "}
-                in the {RANGE_LABELS[range].toLowerCase()}.
-              </Text>
-            </Flex>
-          ) : null}
-        </>
-      )}
-    </SectionFrame>
+            ) : data.result && !queryError ? (
+              <Flex
+                height="120px"
+                direction="column"
+                align="center"
+                justify="center"
+                gap="1"
+              >
+                <Text color="text-mid">
+                  No evaluations in{" "}
+                  {environments.length
+                    ? environments.join(", ")
+                    : "any environment"}{" "}
+                  in the {RANGE_LABELS[range].toLowerCase()}.
+                </Text>
+              </Flex>
+            ) : null}
+          </>
+        )}
+      </SectionFrame>
+    </div>
   );
 }

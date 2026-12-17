@@ -37,6 +37,16 @@ export const COLLAPSED_SERIES = 4;
 // An internal key, so a real value can't collide with the grouped series
 export const OTHER = FEATURE_USAGE_OTHER_VALUE;
 const OTHER_LABEL = "Other values";
+
+/**
+ * A swatch's CSS background. Other is hatched, as in the chart, so the many
+ * small values it groups don't read as one big one.
+ */
+export function swatchBackground(s: { value: string; color: string }) {
+  return s.value === OTHER
+    ? `repeating-linear-gradient(135deg, ${s.color} 0 1.5px, color-mix(in srgb, ${s.color} 35%, transparent) 1.5px 3px)`
+    : s.color;
+}
 /** Values listed in a rule's or source's hover card before the rest combine */
 const MAX_LISTED_VALUES = 5;
 

@@ -6,14 +6,37 @@ import Badge from "@/ui/Badge";
 import Text from "@/ui/Text";
 import CopyableCode from "@/components/Settings/CopyableCode";
 import Tooltip from "@/ui/Tooltip";
+import Button from "@/ui/Button";
 import cornerStyles from "./CornerActions.module.scss";
 import styles from "./RuleCard.module.scss";
 
 // A header's title or actions row.
 export const ruleHeaderRowClass = styles.headerRow;
 
-// A rule card's ⋮, which holds Edit and the card's other actions.
+// A rule card's ⋮, with the card's other actions.
 export const ruleRowMenuClass = styles.rowMenu;
+
+// A rule card's Edit, always shown so the header's chart stays in place
+export function RuleEditButton({
+  name,
+  onClick,
+}: {
+  /** What it edits, for screen readers, such as "rule 2" */
+  name: string;
+  onClick: () => void;
+}) {
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      className={styles.editButton}
+      aria-label={`Edit ${name}`}
+      onClick={onClick}
+    >
+      Edit
+    </Button>
+  );
+}
 
 // A rule card's id under its title, for "Show rule IDs".
 export function RuleIdLine({ id }: { id: string }) {

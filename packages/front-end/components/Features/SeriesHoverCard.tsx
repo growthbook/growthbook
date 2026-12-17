@@ -1,6 +1,7 @@
 import { Box, Flex } from "@radix-ui/themes";
 import Text from "@/ui/Text";
-import TruncatedText from "@/ui/TruncatedText";
+import { RuleNumbers } from "./FeatureUsageGraphContext";
+import RuleName from "./RuleName";
 import ValueDisplay from "./ValueDisplay";
 import { compactNumber, percent, Series } from "./featureUsageGraphUtil";
 import styles from "./EvaluationsGraph.module.scss";
@@ -14,23 +15,32 @@ import styles from "./EvaluationsGraph.module.scss";
 export default function SeriesHoverCard({
   series,
   total,
+  rules,
 }: {
   series: Series[number];
   total: number;
+  /** Rule numbers, when the series are rules. */
+  rules?: RuleNumbers;
 }) {
   const { json } = series;
 
   return (
     <Flex direction="column" gap="2" maxWidth="360px">
       <Flex direction="column" gap="1">
-        <Text weight="medium">{series.detail ?? series.label}</Text>
+        <RuleName
+          label={series.detail ?? series.label}
+          rule={rules?.get(series.value)}
+          weight="medium"
+        />
         <Text size="sm" color="text-mid">
           {compactNumber.format(series.total)}{" "}
           {series.total === 1 ? "evaluation" : "evaluations"} (
           {percent(series.total, total)})
         </Text>
       </Flex>
-      {series.grouped && <CountList items={series.grouped} total={total} />}
+      {series.grouped && (
+        <CountList items={series.grouped} total={total} rules={rules} />
+      )}
       {series.values && (
         <Flex direction="column" gap="1">
           <Text size="sm" weight="medium" color="text-mid">
@@ -55,15 +65,22 @@ export default function SeriesHoverCard({
 function CountList({
   items,
   total,
+  rules,
 }: {
-  items: { label: string; total: number }[];
+  items: { key?: string; label: string; total: number }[];
   total: number;
+  rules?: RuleNumbers;
 }) {
   return (
     <Flex direction="column" gap="1" className={styles.groupedList}>
       {items.map((g, i) => (
         <Flex key={i} justify="between" align="center" gap="3">
-          <TruncatedText text={g.label} maxWidth={220} size="sm" />
+          <RuleName
+            label={g.label}
+            rule={g.key === undefined ? undefined : rules?.get(g.key)}
+            maxWidth={220}
+            size="sm"
+          />
           <Flex gap="2" flexShrink="0">
             <Text size="sm" weight="semibold">
               {compactNumber.format(g.total)}

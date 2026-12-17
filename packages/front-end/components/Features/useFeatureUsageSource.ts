@@ -28,8 +28,8 @@ function filtersEnvironments(datasource: DataSourceInterfaceWithParams) {
 /**
  * The environments a Feature Flag's evaluations are read from, and the Data
  * Source that holds them. Only Data Sources with a feature usage query (or the
- * Managed Warehouse) count. Production environments are shown until someone
- * picks.
+ * Managed Warehouse) count. One environment is read at a time, a production
+ * one until someone picks.
  */
 export default function useFeatureUsageSource(
   feature: Pick<FeatureInterface, "project">,
@@ -89,8 +89,11 @@ export default function useFeatureUsageSource(
   const datasource = selection?.datasource ?? null;
 
   const canFilterEnvironments = !!datasource && filtersEnvironments(datasource);
+  // A saved or default choice can hold several environments
   const environments =
-    datasource && canFilterEnvironments ? (selection?.environments ?? []) : [];
+    datasource && canFilterEnvironments
+      ? (selection?.environments ?? []).slice(0, 1)
+      : [];
 
   // Each Data Source with the environments read from it, in org order
   const environmentGroups = candidates
@@ -109,20 +112,9 @@ export default function useFeatureUsageSource(
     setSaved({ datasourceId: id, environments: group.environments });
   };
 
-  // Environments combine within one Data Source; one from another Data Source
-  // starts a new choice, since a graph reads a single Data Source
-  const toggleEnvironment = (env: string, datasourceId: string) => {
-    if (!datasource || !served.get(datasourceId)?.includes(env)) return;
-    if (datasourceId !== datasource.id) {
-      setSaved({ datasourceId, environments: [env] });
-      return;
-    }
-    const next = environments.includes(env)
-      ? environments.filter((e) => e !== env)
-      : [...environments, env];
-    // At least one environment stays picked
-    if (!next.length) return;
-    setSaved({ datasourceId, environments: next });
+  const selectEnvironment = (env: string, datasourceId: string) => {
+    if (!served.get(datasourceId)?.includes(env)) return;
+    setSaved({ datasourceId, environments: [env] });
   };
 
   // The Managed Warehouse holds every environment, so it needs no list
@@ -136,7 +128,7 @@ export default function useFeatureUsageSource(
     projectDataSources,
     datasource,
     environments,
-    toggleEnvironment,
+    selectEnvironment,
     selectDataSource,
     canFilterEnvironments,
     environmentGroups,

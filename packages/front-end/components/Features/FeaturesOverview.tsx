@@ -43,6 +43,7 @@ import ForceSummary from "@/components/Features/ForceSummary";
 import RuleCard, {
   RuleCardSideColor,
   ruleRowMenuClass,
+  RuleEditButton,
   ruleHeaderRowClass,
 } from "@/components/Features/RuleCard";
 import Heading from "@/ui/Heading";
@@ -1011,20 +1012,10 @@ export default function FeaturesOverview({
               {!canEditDrafts || !showsControls ? null : lockReason ? (
                 <LockedRowMenu className={ruleRowMenuClass} />
               ) : (
-                <DropdownMenu
-                  trigger={
-                    <MoreMenuTrigger
-                      label="Default value actions"
-                      className={ruleRowMenuClass}
-                    />
-                  }
-                  menuPlacement="end"
-                  variant="soft"
-                >
-                  <DropdownMenuItem onClick={() => setEdit(true)}>
-                    Edit
-                  </DropdownMenuItem>
-                </DropdownMenu>
+                <RuleEditButton
+                  name="the default value"
+                  onClick={() => setEdit(true)}
+                />
               )}
             </Flex>
           </Flex>
@@ -1200,8 +1191,8 @@ export default function FeaturesOverview({
             canEditDrafts && showsControls ? (
               <UITooltip content={lockReason} enabled={!!lockReason}>
                 <Button
-                  variant="ghost"
-                  size="md"
+                  variant="outline"
+                  size="sm"
                   disabled={!!lockReason}
                   onClick={() => setEdit(true)}
                 >

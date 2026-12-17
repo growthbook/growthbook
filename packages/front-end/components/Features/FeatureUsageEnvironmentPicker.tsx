@@ -1,110 +1,107 @@
-import { PiCaretDown } from "react-icons/pi";
-import { Flex } from "@radix-ui/themes";
-import { Popover } from "@/ui/Popover";
-import Button from "@/ui/Button";
-import Checkbox from "@/ui/Checkbox";
-import Text from "@/ui/Text";
+import { Fragment } from "react";
+import {
+  Select,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectSeparator,
+} from "@/ui/Select";
+import Tooltip from "@/ui/Tooltip";
 import useFeatureUsageSource from "./useFeatureUsageSource";
 
 /**
- * Picks the environments to read evaluations from. Only environments in one
- * Data Source combine. Environments are grouped under their Data Source's
- * name only when that's needed to tell which one is read: when an environment
- * is in more than one, or a Data Source's query can't filter environments and
- * is offered as a whole.
+ * Picks the one environment to read evaluations from, in one Data Source.
+ * Environments are grouped under their Data Source's name only when that's
+ * needed to tell which one is read: when an environment is in more than one,
+ * or a Data Source's query can't filter environments and is offered as a
+ * whole. Hidden when there's only one choice.
  */
 export default function FeatureUsageEnvironmentPicker({
   source,
   size = "sm",
+  triggerClassName,
+  onChange,
 }: {
   source: ReturnType<typeof useFeatureUsageSource>;
   size?: "sm" | "md";
+  triggerClassName?: string;
+  /** Called after the user picks a different environment. */
+  onChange?: () => void;
 }) {
   const {
     datasource,
     environments,
-    toggleEnvironment,
+    selectEnvironment,
     selectDataSource,
-    canFilterEnvironments,
     environmentGroups,
   } = source;
-  const grouped = environmentGroups.length > 1;
-  // With one Data Source that reads every environment, there's nothing to pick
-  if (!datasource || (!canFilterEnvironments && !grouped)) return null;
-  const listedEnvironments = environmentGroups.flatMap((g) =>
-    g.canFilterEnvironments ? g.environments : [],
-  );
+  if (!datasource) return null;
+
+  const groups = environmentGroups.map((g) => ({
+    datasource: g.datasource,
+    canFilterEnvironments: g.canFilterEnvironments,
+    options: g.canFilterEnvironments
+      ? g.environments.map((env) => ({
+          value: `${g.datasource.id}:${env}`,
+          label: env,
+          select: () => selectEnvironment(env, g.datasource.id),
+        }))
+      : [
+          {
+            value: g.datasource.id,
+            label: "All Environments",
+            select: () => selectDataSource(g.datasource.id),
+          },
+        ],
+  }));
+  const options = groups.flatMap((g) => g.options);
+  if (options.length < 2) return null;
+
+  const labels = options.map((o) => o.label);
   const showDataSources =
-    grouped &&
-    (environmentGroups.some((g) => !g.canFilterEnvironments) ||
-      new Set(listedEnvironments).size < listedEnvironments.length);
-  // A Data Source read whole is named, so it's clear which one is read
-  const label = environments.length
-    ? environments.join(", ")
-    : !canFilterEnvironments
-      ? datasource.name
-      : "All Environments";
+    groups.length > 1 &&
+    (groups.some((g) => !g.canFilterEnvironments) ||
+      new Set(labels).size < labels.length);
+  const value = environments.length
+    ? `${datasource.id}:${environments[0]}`
+    : datasource.id;
 
   return (
-    <Popover
-      side="bottom"
-      align="start"
-      trigger={
-        <Button
-          variant="outline"
-          color="gray"
-          size={size}
-          icon={<PiCaretDown />}
-          iconPosition="right"
-          truncate
-          aria-label={`Environments: ${label}`}
-        >
-          {label}
-        </Button>
-      }
-      content={
-        <Flex
-          direction="column"
-          gap={showDataSources ? "3" : "2"}
-          aria-label="Environments"
-        >
-          {environmentGroups.map((g) => (
-            <Flex key={g.datasource.id} direction="column" gap="2">
-              {showDataSources && (
-                <Text size="sm" weight="medium" color="text-mid">
-                  {g.datasource.name}
-                </Text>
-              )}
-              {!g.canFilterEnvironments ? (
-                <Checkbox
-                  label="All Environments"
-                  size="sm"
-                  value={g.datasource.id === datasource.id}
-                  disabled={g.datasource.id === datasource.id}
-                  setValue={() => selectDataSource(g.datasource.id)}
-                />
-              ) : (
-                g.environments.map((env) => {
-                  const checked =
-                    g.datasource.id === datasource.id &&
-                    environments.includes(env);
-                  return (
-                    <Checkbox
-                      key={env}
-                      label={env}
-                      size="sm"
-                      value={checked}
-                      // At least one environment stays picked
-                      disabled={checked && environments.length === 1}
-                      setValue={() => toggleEnvironment(env, g.datasource.id)}
-                    />
-                  );
-                })
-              )}
-            </Flex>
-          ))}
-        </Flex>
-      }
-    />
+    <Tooltip content="Environment">
+      <Select
+        size={size}
+        triggerClassName={triggerClassName}
+        aria-label="Environment"
+        value={value}
+        setValue={(v) => {
+          const picked = options.find((o) => o.value === v);
+          if (!picked || v === value) return;
+          picked.select();
+          onChange?.();
+        }}
+      >
+        {groups.map((g, i) =>
+          showDataSources ? (
+            <Fragment key={g.datasource.id}>
+              {i > 0 && <SelectSeparator />}
+              <SelectGroup>
+                <SelectLabel>{g.datasource.name}</SelectLabel>
+                {g.options.map((o) => (
+                  <SelectItem key={o.value} value={o.value}>
+                    {o.label}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </Fragment>
+          ) : (
+            g.options.map((o) => (
+              <SelectItem key={o.value} value={o.value}>
+                {o.label}
+              </SelectItem>
+            ))
+          ),
+        )}
+      </Select>
+    </Tooltip>
   );
 }

@@ -23,6 +23,7 @@ import RuleCard, {
   ruleHeaderRowClass,
   RuleIdLine,
   ruleRowMenuClass,
+  RuleEditButton,
 } from "@/components/Features/RuleCard";
 import useApi from "@/hooks/useApi";
 import Callout from "@/ui/Callout";
@@ -189,6 +190,12 @@ export const HoldoutRule = forwardRef<HTMLDivElement, Props>(
                   />
                 )}
 
+                {canEdit && !isLocked && !isDeleted && (
+                  <RuleEditButton
+                    name="the holdout"
+                    onClick={() => setRuleModal()}
+                  />
+                )}
                 {canEdit && lockedBySchedule ? (
                   <LockedRowMenu className={ruleRowMenuClass} />
                 ) : null}
@@ -206,16 +213,6 @@ export const HoldoutRule = forwardRef<HTMLDivElement, Props>(
                     variant="soft"
                   >
                     <DropdownMenuGroup>
-                      {!isDeleted && (
-                        <DropdownMenuItem
-                          onClick={() => {
-                            setDropdownOpen(false);
-                            setRuleModal();
-                          }}
-                        >
-                          Edit
-                        </DropdownMenuItem>
-                      )}
                       {isDeleted ? (
                         <DropdownMenuItem
                           onClick={() => {

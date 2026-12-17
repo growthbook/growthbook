@@ -95,6 +95,7 @@ import RuleCard, {
   ruleHeaderRowClass,
   RuleIdLine,
   ruleRowMenuClass,
+  RuleEditButton,
 } from "@/components/Features/RuleCard";
 import DraftSelectorForChanges, {
   DraftMode,
@@ -482,6 +483,7 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
       !locked &&
       !rampControlsLocked &&
       rule.type !== "contextual-bandit-ref";
+    const ruleName = `rule ${holdout ? globalRuleIdx + 2 : globalRuleIdx + 1}`;
     const editRule = () =>
       setRuleModal({ environment, i, ruleId: rule.id, mode: "edit" });
 
@@ -985,11 +987,12 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
                   className={ruleHeaderRowClass}
                 >
                   {!narrow && (
-                    <RuleEvaluations
-                      ruleId={rule.id}
-                      name={`rule ${holdout ? globalRuleIdx + 2 : globalRuleIdx + 1}`}
-                    />
+                    <RuleEvaluations ruleId={rule.id} name={ruleName} />
                   )}
+                  {/* Ahead of the ramp's buttons, which stay by the menu */}
+                  {canEditRule ? (
+                    <RuleEditButton name={ruleName} onClick={editRule} />
+                  ) : null}
                   {rampSchedule &&
                     safeRollout &&
                     canControlRamp &&
@@ -1069,16 +1072,6 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
                       >
                         {canEdit && !locked && (
                           <DropdownMenuGroup>
-                            {canEditRule && (
-                              <DropdownMenuItem
-                                onClick={() => {
-                                  setDropdownOpen(false);
-                                  editRule();
-                                }}
-                              >
-                                Edit
-                              </DropdownMenuItem>
-                            )}
                             {rule.type !== "experiment-ref" &&
                               rule.type !== "contextual-bandit-ref" && (
                                 <DropdownMenuItem
@@ -1634,11 +1627,7 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
                 </Flex>
               </Flex>
               {narrow && (
-                <RuleEvaluations
-                  ownRow
-                  ruleId={rule.id}
-                  name={`rule ${holdout ? globalRuleIdx + 2 : globalRuleIdx + 1}`}
-                />
+                <RuleEvaluations ownRow ruleId={rule.id} name={ruleName} />
               )}
             </Box>
           }

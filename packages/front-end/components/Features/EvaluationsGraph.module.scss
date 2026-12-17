@@ -17,7 +17,7 @@
 
 .legendItem {
   all: unset;
-  cursor: pointer;
+  cursor: default;
   font-size: var(--font-size-2);
   color: var(--color-text-mid);
   border-radius: var(--radius-1);
@@ -28,8 +28,14 @@
   }
 }
 
+.expands {
+  cursor: pointer;
+}
+
 .ruleChartGraph {
   width: 124px;
+  // ECharts sets its own cursor on the canvas; the button around it acts
+  pointer-events: none;
 }
 
 .ruleChart {
@@ -50,8 +56,32 @@
   }
 }
 
-.popoverFooter {
-  border-top: 1px solid var(--gray-a5);
+.chartWithSideLegend {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: var(--space-5);
+  align-items: start;
+
+  // The chart sits level with the middle of a long legend
+  > :first-child {
+    align-self: center;
+  }
+}
+
+// As tall as the chart; a long legend scrolls
+.legendColumn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  // 10 rows of 20px plus their gaps; longer lists scroll
+  max-height: calc(10 * 20px + 9 * var(--space-1));
+  overflow-x: hidden;
+  overflow-y: auto;
+
+  // Long labels truncate instead of widening the column
+  > * {
+    max-width: 100%;
+  }
 }
 
 .legendGrid {
@@ -63,4 +93,53 @@
 .groupedList {
   max-height: 240px;
   overflow-y: auto;
+}
+
+// Shaded like a pressed toggle; a ghost button keeps its size, unlike "soft"
+
+.narrowControls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.fullWidthSelect {
+  width: 100%;
+}
+
+.segmentIcon {
+  display: inline-flex;
+  padding: 6px 14px;
+  margin: -6px -14px;
+}
+
+.controlsIn {
+  animation: controls-in 150ms ease-out;
+}
+
+.controlsOut {
+  animation: controls-out 150ms ease-in forwards;
+}
+
+// Still runs, so the hide waits for its animationend
+.controlsIn,
+.controlsOut {
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: 1ms;
+  }
+}
+
+@keyframes controls-in {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+}
+
+// A separate name, since switching class alone doesn't restart the animation
+@keyframes controls-out {
+  to {
+    opacity: 0;
+    transform: translateX(8px);
+  }
 }

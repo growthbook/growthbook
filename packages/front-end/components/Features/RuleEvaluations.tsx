@@ -1,18 +1,15 @@
 import { useMemo, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { stemRuleId } from "shared/util";
-import { FEATURE_USAGE_OTHER_VALUE } from "shared/validators";
 import { Popover } from "@/ui/Popover";
-import Text from "@/ui/Text";
-import Link from "@/ui/Link";
-import TruncatedText from "@/ui/TruncatedText";
 import EvaluationsChart from "./EvaluationsChart";
+import EvaluationsSummary from "./EvaluationsSummary";
 import useHoverCard from "./useHoverCard";
 import {
   getBreakdownKey,
   useFeatureUsageGraph,
 } from "./FeatureUsageGraphContext";
-import { getSeries, percent, RANGE_LABELS } from "./featureUsageGraphUtil";
+import { getSeries, RANGE_LABELS } from "./featureUsageGraphUtil";
 import styles from "./EvaluationsGraph.module.scss";
 
 /**
@@ -42,18 +39,14 @@ export default function RuleEvaluations({
   // Keyboard users open it with Enter, which pins it and moves focus inside
   const { onMouseEnter, onMouseLeave } = triggerProps;
   const result = graph?.data?.result;
-  const valueSeries = graph?.valueSeries;
+  const valueSeries = graph?.ruleValueSeries;
   const key = stemRuleId(ruleId);
-  // Values keep the colors and grouping they have in the Evaluations graph
+  // Each value keeps one color on every rule, whatever the graph shows
   const series = useMemo(() => {
     if (!result || !valueSeries) return [];
     const colors = new Map(valueSeries.map((s) => [s.value, s.color]));
     const labels = new Map(valueSeries.map((s) => [s.value, s.label]));
-    const rows = result.rows
-      .filter((r) => getBreakdownKey(r, "rule") === key)
-      .map((r) =>
-        colors.has(r.value) ? r : { ...r, value: FEATURE_USAGE_OTHER_VALUE },
-      );
+    const rows = result.rows.filter((r) => getBreakdownKey(r, "rule") === key);
     return getSeries(
       rows,
       result.bucket,
@@ -64,15 +57,14 @@ export default function RuleEvaluations({
         colors,
         labels,
         defaultValue: graph.defaultValue,
-        // Expanded along with the Evaluations graph
-        maxSeries: graph.showAllSeries ? Infinity : undefined,
+        maxSeries: Infinity,
       },
     );
     // graph's other fields only change along with valueSeries
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [result, valueSeries, key]);
   if (!graph?.canBreakDownByRule || !result) return null;
-  const { featureId, chartType, range, source } = graph;
+  const { chartType, range, source } = graph;
 
   const total = series.reduce((sum, s) => sum + s.total, 0);
   const where = source.environments.length
@@ -95,6 +87,7 @@ export default function RuleEvaluations({
       align="end"
       // The chart's hover tooltip matches this padding and row layout
       contentStyle={{ minWidth: 220, maxWidth: 320, padding: "12px 14px" }}
+      maxHeight={480}
       showArrow={false}
       trigger={
         <button
@@ -123,42 +116,10 @@ export default function RuleEvaluations({
       }
       content={
         <Flex direction="column" gap="2" {...cardProps}>
-          <Text size="sm" color="text-mid">
-            Evaluations · {summary.toLowerCase()}
-          </Text>
-          {total === 0 ? (
-            <Text size="sm">No evaluations.</Text>
-          ) : (
-            series.map((s) => (
-              <Flex key={s.value} justify="between" align="center" gap="3">
-                <Flex align="center" gap="2" minWidth="0">
-                  <Box
-                    width="10px"
-                    height="10px"
-                    flexShrink="0"
-                    className={styles.swatch}
-                    style={{ background: s.color }}
-                  />
-                  <TruncatedText text={s.label} maxWidth={200} size="sm" />
-                </Flex>
-                <Flex gap="2" flexShrink="0">
-                  <Text size="sm" weight="semibold">
-                    {s.total.toLocaleString()}
-                  </Text>
-                  <Box width="36px">
-                    <Text size="sm" color="text-mid" align="right" as="div">
-                      {percent(s.total, total)}
-                    </Text>
-                  </Box>
-                </Flex>
-              </Flex>
-            ))
-          )}
-          <Box pt="2" className={styles.popoverFooter}>
-            <Link href={`/features/${featureId}#diagnostics`}>
-              Open in Diagnostics
-            </Link>
-          </Box>
+          <EvaluationsSummary
+            title={`Evaluations · ${summary.toLowerCase()}`}
+            series={series}
+          />
         </Flex>
       }
     />

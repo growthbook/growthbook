@@ -39,7 +39,7 @@ import {
   mergeEquivalentJsonValues,
 } from "./featureUsageGraphUtil";
 
-export type ChartType = "bar" | "area";
+export type ChartType = "bar" | "area" | "line";
 
 /** What the evaluations are stacked by. */
 export type Breakdown = "value" | "source" | "rule";
@@ -95,6 +95,32 @@ export function getRuleLabels(
     }
   });
   return labels;
+}
+
+/** A rule's number as its card shows it, and whether it has a description. */
+export type RuleNumber = { number: number; described: boolean };
+/** Rule numbers keyed like getRuleLabels. */
+export type RuleNumbers = Map<string, RuleNumber>;
+
+export function getRuleNumbers(
+  revision: Pick<FeatureRevisionInterface, "rules"> | undefined,
+  hasHoldout: boolean,
+): RuleNumbers {
+  const numbers: RuleNumbers = new Map();
+  if (hasHoldout) numbers.set(HOLDOUT_RULE_ID, { number: 1, described: true });
+  const rules = Array.isArray(revision?.rules) ? revision.rules : [];
+  const offset = hasHoldout ? 2 : 1;
+  rules.forEach((rule, i) => {
+    if (!rule.id) return;
+    const stem = stemRuleId(rule.id);
+    if (!numbers.has(stem)) {
+      numbers.set(stem, {
+        number: i + offset,
+        described: !!rule.description?.trim(),
+      });
+    }
+  });
+  return numbers;
 }
 
 /** The key a row is stacked under for a breakdown. */
@@ -255,6 +281,10 @@ function useFeatureUsageGraphState(
     () => getRuleLabels(revision, !!feature.holdout),
     [revision, feature.holdout],
   );
+  const ruleNumbers = useMemo(
+    () => getRuleNumbers(revision, !!feature.holdout),
+    [revision, feature.holdout],
+  );
 
   // Booleans by value. JSON by rule, to show which rules were hit, unless no
   // evaluations came from the flag's current rules. Other types by value
@@ -286,8 +316,8 @@ function useFeatureUsageGraphState(
       ? pickedBreakdown
       : defaultBreakdown;
 
-  // Each value's color, label and grouping, shared by the Evaluations graph's
-  // value breakdown and every rule's chart, so it's built once per result
+  // Each value's color, label and grouping in the Evaluations graph's value
+  // breakdown
   const result = data?.result ?? null;
   // Colors are resolved when the series are built, so a theme change rebuilds
   const { theme } = useAppearanceUITheme();
@@ -310,6 +340,25 @@ function useFeatureUsageGraphState(
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [result, ruleLabels, feature.valueType, defaultValue, showAllSeries, theme],
   );
+  // Every value with its own color, for the rules' charts: they don't group
+  // values or follow the graph's expanded legend. The top values get the same
+  // colors as in the graph, since both take the palette in order.
+  const ruleValueSeries = useMemo(
+    () =>
+      result
+        ? getSeries(
+            result.rows,
+            result.bucket,
+            "value",
+            ruleLabels,
+            feature.valueType,
+            { defaultValue, maxSeries: Infinity },
+          )
+        : null,
+    // theme: colors are resolved when the series are built
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [result, ruleLabels, feature.valueType, defaultValue, theme],
+  );
 
   return {
     featureId: feature.id,
@@ -328,7 +377,9 @@ function useFeatureUsageGraphState(
     setBreakdown,
     canBreakDownByRule: breakdowns.includes("rule"),
     ruleLabels,
+    ruleNumbers,
     valueSeries,
+    ruleValueSeries,
     unavailable,
     data,
     error,
