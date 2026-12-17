@@ -370,7 +370,7 @@ function PostStratificationContent({
             >
               <Flex direction="column" gap="1">
                 <Text weight="semibold">Cell limit</Text>
-                <Text color="text-low">
+                <Text color="text-mid">
                   Experiments post-stratify by up to{" "}
                   {MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()} cells: the
                   variations times each dimension&apos;s values, plus one for
@@ -379,7 +379,7 @@ function PostStratificationContent({
                 </Text>
               </Flex>
               <Flex align="center" gap="2" flexShrink="0">
-                <Text color="text-low">Preview for</Text>
+                <Text>Preview for</Text>
                 <Box width="72px">
                   <TextField
                     aria-label="Number of variations to preview"
@@ -391,7 +391,7 @@ function PostStratificationContent({
                     onBlur={() => setNVariationsInput(String(nVariations))}
                   />
                 </Box>
-                <Text color="text-low">variations</Text>
+                <Text>variations</Text>
               </Flex>
             </Flex>
           </Frame>
