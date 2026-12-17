@@ -1458,7 +1458,7 @@ export const apiExperimentResultsValidator = namedSchema(
       dimension: z.object({
         type: z.string(),
         id: z.string().optional(),
-        // Constituents of a "combo" dimension, in the order they were combined
+        // Constituents of a "combo" dimension, sorted by dimension id
         dimensions: z
           .array(z.object({ type: z.string(), id: z.string().optional() }))
           .optional(),
@@ -1647,7 +1647,7 @@ export const apiExperimentBulkResultValidator = componentSchema(
         type: z.string(),
         id: z.string().optional(),
         precomputed: z.boolean(),
-        // Constituents of a "combo" dimension, in the order they were combined
+        // Constituents of a "combo" dimension, sorted by dimension id
         dimensions: z
           .array(z.object({ type: z.string(), id: z.string().optional() }))
           .optional(),

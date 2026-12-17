@@ -74,13 +74,14 @@ export function isSavedExplorationPopulation(
   return "populationId" in population;
 }
 
+export type FactTableStepForUnit = FactTablePopulationStep & { unit: string };
+
 // A population as one query runs it, counted by the exploration's identifier
 // type. Built on the server for each run; never stored on a config.
 // `membership` says when a unit is a member on a given date.
-export type PerBucketPopulationQueryInput = FactTablePopulationStep & {
+export type PerBucketPopulationQueryInput = FactTableStepForUnit & {
   /** A member in each date bucket where it qualifies. */
   membership: "perBucket";
-  unit: string;
 };
 export type SinceQualifiedPopulationQueryInput = {
   /** A member from the date it first qualifies. */

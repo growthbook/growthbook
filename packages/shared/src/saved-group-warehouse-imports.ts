@@ -1,5 +1,5 @@
 import type {
-  FactTablePopulationStep,
+  FactTableStepForUnit,
   PopulationInterface,
 } from "shared/validators";
 import type {
@@ -50,13 +50,8 @@ export function getWarehouseImportMemberLimit(
     : MAX_IN_MEMORY_IMPORT_MEMBERS;
 }
 
-/** A Population's step as an import queries it, by the group's unit. */
-export type WarehouseImportQueryInput = FactTablePopulationStep & {
-  unit: string;
-};
-
 export type WarehouseImportCheck =
-  | { ok: true; queryInput: WarehouseImportQueryInput }
+  | { ok: true; queryInput: FactTableStepForUnit }
   | { ok: false; message: string };
 
 /**

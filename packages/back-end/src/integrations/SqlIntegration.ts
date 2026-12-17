@@ -133,8 +133,11 @@ import {
   FactMetricInterface,
   MetricQuantileSettings,
 } from "shared/types/fact-table";
-import { ExplorationConfig, PopulationQueryInput } from "shared/validators";
-import type { WarehouseImportQueryInput } from "shared/saved-group-warehouse-imports";
+import {
+  ExplorationConfig,
+  FactTableStepForUnit,
+  PopulationQueryInput,
+} from "shared/validators";
 import {
   AdditionalQueryMetadata,
   QueryStatistics,
@@ -4159,7 +4162,7 @@ export default abstract class SqlIntegration
 
   /** A Population's member ids over `dateRange`, in a `unit_id` column. */
   getPopulationMembersQuery(
-    population: WarehouseImportQueryInput,
+    population: FactTableStepForUnit,
     factTableMap: FactTableMap,
     dateRange: DateRange,
     limit: number,
