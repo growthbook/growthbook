@@ -60,7 +60,7 @@ export const customMetricSlice = z.object({
 });
 export type CustomMetricSlice = z.infer<typeof customMetricSlice>;
 
-const maxPrecomputedUnitDimensionsError = `A maximum of ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} precomputed unit dimensions are allowed`;
+const maxPrecomputedUnitDimensionsError = `A maximum of ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} pre-computed SQL Dimensions are allowed`;
 
 export const experimentResultsType = [
   "dnf",
@@ -1233,7 +1233,7 @@ const apiExperimentShape = z.object({
     .boolean()
     .optional()
     .describe(
-      "Whether `precomputedUnitDimensionIds` replaces the SQL dimensions the Data Source pre-computes for every experiment.",
+      "Whether `precomputedUnitDimensionIds` replaces the SQL Dimensions the Data Source pre-computes for every experiment.",
     ),
   defaultDashboardId: z
     .string()
@@ -1570,7 +1570,7 @@ export const apiExperimentResultsValidator = namedSchema(
       dimension: z.object({
         type: z.string(),
         id: z.string().optional(),
-        // Constituents of a "combo" dimension, in the order they were combined
+        // Constituents of a "combo" dimension, sorted by dimension id
         dimensions: z
           .array(z.object({ type: z.string(), id: z.string().optional() }))
           .optional(),
@@ -1759,7 +1759,7 @@ export const apiExperimentBulkResultValidator = componentSchema(
         type: z.string(),
         id: z.string().optional(),
         precomputed: z.boolean(),
-        // Constituents of a "combo" dimension, in the order they were combined
+        // Constituents of a "combo" dimension, sorted by dimension id
         dimensions: z
           .array(z.object({ type: z.string(), id: z.string().optional() }))
           .optional(),
@@ -2103,7 +2103,7 @@ const postExperimentBody = z
     precomputedUnitDimensionIds: z
       .array(z.string())
       .describe(
-        "SQL dimension IDs pre-computed on every update, with timeseries data. Requires the datasource to have pipeline mode enabled. Used instead of the Data Source's pre-computed SQL dimensions while `overridePrecomputedUnitDimensions` is true. If a request leaves `overridePrecomputedUnitDimensions` out, a non-empty list sets it to true.",
+        "SQL Dimension IDs pre-computed on every update, with timeseries data. Requires the datasource to have pipeline mode enabled. Used instead of the Data Source's pre-computed SQL Dimensions while `overridePrecomputedUnitDimensions` is true. If a request leaves `overridePrecomputedUnitDimensions` out, a non-empty list sets it to true.",
       )
       .max(MAX_PRECOMPUTED_UNIT_DIMENSIONS, maxPrecomputedUnitDimensionsError)
       .optional(),
@@ -2111,7 +2111,7 @@ const postExperimentBody = z
       .boolean()
       .optional()
       .describe(
-        "Whether `precomputedUnitDimensionIds` replaces the SQL dimensions the Data Source pre-computes for every experiment. When false, the Data Source's are used.",
+        "Whether `precomputedUnitDimensionIds` replaces the SQL Dimensions the Data Source pre-computes for every experiment. When false, the Data Source's are used.",
       ),
     statusUpdateSchedule: apiStatusUpdateScheduleInput.optional(),
     ignoreWarnings: ignoreWarningsBodyField,
@@ -2167,7 +2167,7 @@ const updateExperimentBody = z
     datasourceId: z
       .string()
       .describe(
-        "Changing it needs an `assignmentQueryId` from the new one, and drops the metrics, segment and unit dimensions that aren't from it.",
+        "Changing it needs an `assignmentQueryId` from the new one, and drops the metrics, segment and SQL Dimensions that aren't from it.",
       )
       .optional(),
     ...apiAssignmentQueryInputFields("assignmentQuery"),
@@ -2412,7 +2412,7 @@ const updateExperimentBody = z
     precomputedUnitDimensionIds: z
       .array(z.string())
       .describe(
-        "SQL dimension IDs pre-computed on every update, with timeseries data. Requires the datasource to have pipeline mode enabled. Used instead of the Data Source's pre-computed SQL dimensions while `overridePrecomputedUnitDimensions` is true. If a request leaves `overridePrecomputedUnitDimensions` out, a non-empty list sets it to true.",
+        "SQL Dimension IDs pre-computed on every update, with timeseries data. Requires the datasource to have pipeline mode enabled. Used instead of the Data Source's pre-computed SQL Dimensions while `overridePrecomputedUnitDimensions` is true. If a request leaves `overridePrecomputedUnitDimensions` out, a non-empty list sets it to true.",
       )
       .max(MAX_PRECOMPUTED_UNIT_DIMENSIONS, maxPrecomputedUnitDimensionsError)
       .optional(),
@@ -2420,7 +2420,7 @@ const updateExperimentBody = z
       .boolean()
       .optional()
       .describe(
-        "Whether `precomputedUnitDimensionIds` replaces the SQL dimensions the Data Source pre-computes for every experiment. When false, the Data Source's are used.",
+        "Whether `precomputedUnitDimensionIds` replaces the SQL Dimensions the Data Source pre-computes for every experiment. When false, the Data Source's are used.",
       ),
     ignoreWarnings: ignoreWarningsBodyField,
     skipChecklist: z
@@ -3198,7 +3198,7 @@ export const postExperimentSnapshotValidator = {
       dimension: z
         .string()
         .describe(
-          'Dimension to break results down by. For Unit Dimensions, use the dimension id (e.g. "dim_abc123"). For Experiment Dimensions, use "exp:<dimensionName>" (e.g. "exp:country"). Built-in pre-exposure dimensions include "pre:date" and, when configured, "pre:activation". Use "cutoff:<ISO datetime>" (e.g. "cutoff:2026-01-15T00:12:00.000Z") to split units by whether they were first exposed before or after the cutoff; it must fall within the phase dates. Use "combo:<dimA>::<dimB>" (e.g. "combo:exp:country::dim_abc123") to break down by the intersection of two dimensions, each an Experiment Dimension or Unit Dimension id; values beyond the top 20 combined slices are merged into "(other)". Omit this field to create a standard snapshot.',
+          'Dimension to break results down by. For SQL Dimensions, use the dimension id (e.g. "dim_abc123"). For Exposure Dimensions, use "exp:<dimensionName>" (e.g. "exp:country"). Built-in pre-Exposure Dimensions include "pre:date" and, when configured, "pre:activation". Use "cutoff:<ISO datetime>" (e.g. "cutoff:2026-01-15T00:12:00.000Z") to split units by whether they were first exposed before or after the cutoff; it must fall within the phase dates. Use "combo:<dimA>::<dimB>" (e.g. "combo:exp:country::dim_abc123") to break down by the intersection of two dimensions, each an Exposure Dimension or SQL Dimension id; values beyond the top 20 combined slices are merged into "(other)". Omit this field to create a standard snapshot.',
         )
         .optional(),
       phase: z

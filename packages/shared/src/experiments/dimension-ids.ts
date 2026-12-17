@@ -53,9 +53,11 @@ export function parseDimensionId(id: string): ParsedDimensionId {
     return { kind: "datecutoff", cutoff };
   }
   if (id.startsWith(COMBO_DIMENSION_PREFIX)) {
+    // Sorted so the same pair gives the same SQL and row values in any order
     const constituentIds = id
       .substring(COMBO_DIMENSION_PREFIX.length)
-      .split(COMBO_DIMENSION_SEPARATOR);
+      .split(COMBO_DIMENSION_SEPARATOR)
+      .sort();
     if (constituentIds.length !== COMBO_DIMENSION_LENGTH) {
       return {
         kind: "invalid",
@@ -75,7 +77,7 @@ export function parseDimensionId(id: string): ParsedDimensionId {
       return {
         kind: "invalid",
         id,
-        reason: `Invalid combination dimension "${invalid}". Each must be an experiment dimension ("exp:<name>") or a unit dimension id`,
+        reason: `Invalid combination dimension "${invalid}". Each must be an Exposure Dimension ("exp:<name>") or a SQL Dimension id`,
       };
     }
     return { kind: "combo", constituentIds };
@@ -111,14 +113,33 @@ export function formatDateCutoffLabel(cutoff: Date): string {
 }
 
 export function buildComboDimensionId(constituentIds: string[]): string {
-  const id = `${COMBO_DIMENSION_PREFIX}${constituentIds.join(
-    COMBO_DIMENSION_SEPARATOR,
-  )}`;
+  const id = `${COMBO_DIMENSION_PREFIX}${[...constituentIds]
+    .sort()
+    .join(COMBO_DIMENSION_SEPARATOR)}`;
   const parsed = parseDimensionId(id);
   if (parsed.kind === "invalid") {
     throw new Error(parsed.reason);
   }
   return id;
+}
+
+// Snapshots are looked up by exact dimension id, so a combo needs one id
+// whichever order its dimensions were given in
+export function canonicalizeDimensionId(id: string): string {
+  const parsed = parseDimensionId(id);
+  return parsed.kind === "combo"
+    ? buildComboDimensionId(parsed.constituentIds)
+    : id;
+}
+
+// Returns every id a saved record of this dimension can have. Combos saved
+// before ids were sorted keep the order their two dimensions were picked in.
+export function getStoredDimensionIds(id: string): string[] {
+  const parsed = parseDimensionId(id);
+  if (parsed.kind !== "combo") return [id];
+  return [parsed.constituentIds, [...parsed.constituentIds].reverse()].map(
+    (ids) => `${COMBO_DIMENSION_PREFIX}${ids.join(COMBO_DIMENSION_SEPARATOR)}`,
+  );
 }
 
 export function isCustomDimensionId(id: string): boolean {

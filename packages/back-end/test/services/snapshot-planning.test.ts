@@ -3333,6 +3333,23 @@ describe("planExperimentResultsUpdate", () => {
     return { context, experiment, datasource };
   }
 
+  it("plans a combo dimension under its sorted id", async () => {
+    const { context, experiment, datasource } = makeFixture();
+
+    const plan = await planExperimentResultsUpdate({
+      context: context as never,
+      experiment,
+      datasource,
+      dimension: "combo:exp:country::dim_abc123",
+      phase: 0,
+    });
+
+    expect(plan.main.snapshot.dimension).toBe("combo:dim_abc123::exp:country");
+    expect(plan.main.snapshot.settings.dimensions).toEqual([
+      { id: "combo:dim_abc123::exp:country" },
+    ]);
+  });
+
   describe("with new metrics only", () => {
     const refreshTime = new Date("2025-02-15T15:00:00.000Z");
 

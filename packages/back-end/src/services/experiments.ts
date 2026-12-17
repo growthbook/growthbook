@@ -87,6 +87,7 @@ import {
   isFactMetricId,
   isFactMetricJoinable,
   isMetricJoinable,
+  canonicalizeDimensionId,
   parseDimensionId,
   isSwitchbackBreakdownDimensionId,
   parseFunnelStepMetricId,
@@ -1134,7 +1135,7 @@ async function parseComboConstituent(
     throw new Error(`Dimension "${constituentId}" not found`);
   }
   throw new Error(
-    `Invalid combination dimension "${constituentId}". Each must be an experiment dimension ("exp:<name>") or a unit dimension id`,
+    `Invalid combination dimension "${constituentId}". Each must be an Exposure Dimension ("exp:<name>") or a SQL Dimension id`,
   );
 }
 
@@ -3745,6 +3746,8 @@ export async function planExperimentResultsUpdate({
       EXPERIMENT_RESULTS_UPDATE_DISABLED_MESSAGE,
     ]);
   }
+
+  dimension = dimension && canonicalizeDimensionId(dimension);
 
   const snapshotType =
     type ??

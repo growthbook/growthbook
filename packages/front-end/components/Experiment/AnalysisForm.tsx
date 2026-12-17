@@ -1242,7 +1242,7 @@ const AnalysisForm: FC<{
                   {hasEligiblePrecomputedSqlDimensions && (
                     <SettingsCard title="Dimensions">
                       <SetupFieldRow
-                        label="Pre-computed SQL dimensions"
+                        label="Pre-computed SQL Dimensions"
                         tooltip={`Computed on every update, so their breakdowns are ready without a refresh. Up to ${MAX_PRECOMPUTED_UNIT_DIMENSIONS}.`}
                         content="text"
                       >
