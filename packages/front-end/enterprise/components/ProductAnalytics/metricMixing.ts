@@ -11,6 +11,7 @@ import type {
   ProductAnalyticsDimension,
 } from "shared/validators";
 import {
+  checkSavedPopulation,
   getChosenUnits,
   getExplorationPopulationViolations,
   getMetricIdentifierTypes,
@@ -20,7 +21,6 @@ import {
   isPopulationEligible,
   metricSupportsUnitSelection,
   parseMetricExplorationPopulation,
-  resolveSavedPopulation,
 } from "shared/enterprise";
 import type { PopulationRuleFactTable } from "shared/populations";
 import {
@@ -317,7 +317,8 @@ export function getMetricChartExperimentPopulationViolations({
     if (metric) metricMap.set(metric.id, metric);
   }
   return getExplorationPopulationViolations({
-    population: { unit, source: { type: "experimentExposure" } },
+    population: { unit, membership: "sinceQualified" },
+    isSaved: false,
     // Metrics that haven't loaded yet aren't known to be missing.
     values: chosenValues.filter((value) => metricMap.has(value.metricId)),
     dimensions,
@@ -329,7 +330,7 @@ export function getMetricChartExperimentPopulationViolations({
 
 /**
  * Whether a saved Population can be offered for a metric chart: it's in the
- * current Project, the query would accept it (`resolveSavedPopulation`: the
+ * current Project, the query would accept it (`checkSavedPopulation`: the
  * chart's Data Source, a single step, the chart's identifier type, or any
  * when none is chosen yet), and its step reads from the metrics' shared Fact
  * Table. Before any metric is chosen (`anyFactTable`), every Fact Table fits.
@@ -354,15 +355,15 @@ export function populationFitsMetricChart(
   }
   const units = chart.unit ? [chart.unit] : candidate.userIdTypes;
   return units.some((unit) => {
-    const resolved = resolveSavedPopulation({
-      population: { unit },
+    const checked = checkSavedPopulation({
       savedPopulation: candidate,
+      unit,
       datasource: chart.datasource,
     });
     return (
-      resolved.ok &&
+      checked.ok &&
       (chart.anyFactTable ||
-        resolved.population.source.factTableId === chart.factTableId)
+        checked.step.source.factTableId === chart.factTableId)
     );
   });
 }

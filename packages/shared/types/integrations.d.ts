@@ -5,7 +5,7 @@ import type {
   autoMetricToCreateValidator,
   InterleavingAnalysis,
   InterleavingVariationRole,
-  ResolvedExplorationPopulation,
+  PopulationQueryInput,
 } from "shared/validators";
 import { MetricAnalysisSettings } from "shared/types/metric-analysis";
 import { DimensionInterface } from "shared/types/dimension";
@@ -696,7 +696,7 @@ export type ProductAnalyticsExplorationParams = {
   factTableMap: FactTableMap;
   factMetricMap: Map<string, FactMetricInterface>;
   /** The saved Population behind a metric dataset's `population`, if any. */
-  population: ResolvedExplorationPopulation | null;
+  population: PopulationQueryInput | null;
 };
 
 export type DimensionColumnData = {

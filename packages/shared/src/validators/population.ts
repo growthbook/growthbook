@@ -10,39 +10,13 @@ import {
   requiredUnlessPersonOwnerInputField,
 } from "./owner-field";
 
-// Members are the units exposed to the experiment during one phase.
-export const experimentExposurePopulationSourceValidator = z.strictObject({
-  type: z.literal("experimentExposure"),
-  experimentId: z.string(),
-  phase: z
-    .number()
-    .int()
-    .min(0)
-    .optional()
-    .describe("Index of the experiment phase. Omit to follow the latest phase"),
-  variationIds: z
-    .array(z.string())
-    .optional()
-    .describe("Limit members to these variations. Omit to include all"),
+export const factTablePopulationSourceValidator = z.strictObject({
+  type: z.literal("factTable"),
+  factTableId: z.string(),
 });
 
-// Its own step type rather than another `populationStepValidator` source:
-// membership is exposure alone, so it has none of that step's filters. Only
-// usable in an exploration's ad-hoc population for now, not a saved Population.
-export const experimentExposurePopulationStepValidator = z.strictObject({
-  source: experimentExposurePopulationSourceValidator,
-});
-
-// Only fact table sources for now, which is why this is a discriminated union.
-export const populationStepSourceValidator = z.discriminatedUnion("type", [
-  z.strictObject({
-    type: z.literal("factTable"),
-    factTableId: z.string(),
-  }),
-]);
-
-export const populationStepValidator = z.strictObject({
-  source: populationStepSourceValidator,
+export const factTablePopulationStepValidator = z.strictObject({
+  source: factTablePopulationSourceValidator,
   rowFilters: z.array(rowFilterValidator),
   aggregateFilter: z
     .string()
@@ -58,6 +32,27 @@ export const populationStepValidator = z.strictObject({
     ),
 });
 
+export const experimentExposurePopulationSourceValidator = z.strictObject({
+  type: z.literal("experimentExposure"),
+  experimentId: z.string(),
+});
+
+// Members are the units exposed to the experiment during one phase. Only
+// usable in an exploration's ad-hoc population for now, not a saved Population.
+export const experimentExposurePopulationStepValidator = z.strictObject({
+  source: experimentExposurePopulationSourceValidator,
+  phase: z
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .describe("Index of the experiment phase. Omit to follow the latest phase"),
+  variationIds: z
+    .array(z.string())
+    .optional()
+    .describe("Limit members to these variations. Omit to include all"),
+});
+
 export const populationValidator = baseSchema
   .extend({
     projects: z.array(z.string()).optional(),
@@ -66,18 +61,23 @@ export const populationValidator = baseSchema
     description: z.string(),
     datasource: z.string(),
     userIdTypes: z.array(z.string()).min(1),
-    steps: z.array(populationStepValidator).min(1).max(MAX_POPULATION_STEPS),
+    steps: z
+      .array(factTablePopulationStepValidator)
+      .min(1)
+      .max(MAX_POPULATION_STEPS),
   })
   .strict();
 
 export type PopulationInterface = z.infer<typeof populationValidator>;
-export type PopulationStep = z.infer<typeof populationStepValidator>;
-export type ExperimentExposurePopulationSource = z.infer<
-  typeof experimentExposurePopulationSourceValidator
+export type FactTablePopulationStep = z.infer<
+  typeof factTablePopulationStepValidator
 >;
 export type ExperimentExposurePopulationStep = z.infer<
   typeof experimentExposurePopulationStepValidator
 >;
+export type PopulationStep =
+  | FactTablePopulationStep
+  | ExperimentExposurePopulationStep;
 
 /* ------------------------------------------------------------------ the API */
 
@@ -92,14 +92,14 @@ export const apiPopulationValidator = namedSchema(
       description: z.string(),
       datasource: z.string(),
       userIdTypes: z.array(z.string()),
-      steps: z.array(populationStepValidator),
+      steps: z.array(factTablePopulationStepValidator),
     })
     .strict(),
 );
 
 export type ApiPopulation = z.infer<typeof apiPopulationValidator>;
 
-const apiPopulationStepInput = populationStepValidator.extend({
+const apiPopulationStepInput = factTablePopulationStepValidator.extend({
   rowFilters: z.array(rowFilterValidator).optional(),
 });
 

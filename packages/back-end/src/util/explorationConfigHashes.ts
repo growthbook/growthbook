@@ -1,7 +1,7 @@
 import md5 from "md5";
 import type {
   ExplorationConfig,
-  ResolvedExplorationPopulation,
+  PopulationQueryInput,
 } from "shared/validators";
 import { omitRenderOnlyFields } from "shared/validators";
 import {
@@ -19,7 +19,7 @@ import { journeyFamilyIdentity } from "shared/journeys";
  */
 export function getExplorationConfigHashes(
   config: ExplorationConfig,
-  population: ResolvedExplorationPopulation | null = null,
+  population: PopulationQueryInput | null = null,
   metricDefinitions: Map<string, object> | null = null,
 ) {
   const dataset = config.dataset;

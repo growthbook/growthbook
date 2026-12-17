@@ -11,9 +11,8 @@ import {
 } from "./fact-table";
 import {
   experimentExposurePopulationStepValidator,
-  populationStepValidator,
-  type ExperimentExposurePopulationStep,
-  type PopulationStep,
+  factTablePopulationStepValidator,
+  type FactTablePopulationStep,
 } from "./population";
 
 import { componentSchema, namedSchema } from "./openapi-helpers";
@@ -75,39 +74,33 @@ export function isSavedExplorationPopulation(
   return "populationId" in population;
 }
 
-// A population step counted by the exploration's identifier type. Built on the
-// server at run time; never stored on a config.
-export type ResolvedFactTablePopulation = PopulationStep & {
+// A population as one query runs it, counted by the exploration's identifier
+// type. Built on the server for each run; never stored on a config.
+// `membership` says when a unit is a member on a given date.
+export type PerBucketPopulationQueryInput = FactTablePopulationStep & {
+  /** A member in each date bucket where it qualifies. */
+  membership: "perBucket";
   unit: string;
 };
-export type ResolvedExperimentExposurePopulation =
-  ExperimentExposurePopulationStep & {
-    unit: string;
-    /** The experiment assignment query, compiled for the phase's dates. */
-    exposuresSql: string;
-    /**
-     * One row per member, read from the exposures. Its columns are
-     * `POPULATION_MEMBER_COLUMNS`.
-     */
-    membersSql: string;
-    /** Everything `membersSql` was built from, for the results cache key. */
-    cacheKey: object;
-    /** The phase members were exposed in. Events after it ends aren't counted. */
-    phase: ExplorationPopulationPhase;
-  };
-export type ResolvedExplorationPopulation =
-  | ResolvedFactTablePopulation
-  | ResolvedExperimentExposurePopulation;
-export function isFactTablePopulation(
-  population: ResolvedExplorationPopulation | null,
-): population is ResolvedFactTablePopulation {
-  return population !== null && population.source.type === "factTable";
-}
-export function isExperimentExposurePopulation(
-  population: ResolvedExplorationPopulation | null,
-): population is ResolvedExperimentExposurePopulation {
-  return population !== null && population.source.type === "experimentExposure";
-}
+export type SinceQualifiedPopulationQueryInput = {
+  /** A member from the date it first qualifies. */
+  membership: "sinceQualified";
+  unit: string;
+  /** The experiment assignment query, compiled for the phase's dates. */
+  exposuresSql: string;
+  /**
+   * One row per member, read from the exposures. Its columns are
+   * `POPULATION_MEMBER_COLUMNS`.
+   */
+  membersSql: string;
+  /** Everything `membersSql` was built from, for the results cache key. */
+  cacheKey: object;
+  /** The phase members were exposed in. Events after it ends aren't counted. */
+  phase: ExplorationPopulationPhase;
+};
+export type PopulationQueryInput =
+  | PerBucketPopulationQueryInput
+  | SinceQualifiedPopulationQueryInput;
 
 export const showAsValidator = z.enum([
   "total",
@@ -326,7 +319,7 @@ const journeyDatasetValidator = z
 export type JourneyDataset = z.infer<typeof journeyDatasetValidator>;
 
 // Populations: one single-step population definition per value.
-const populationValueValidator = populationStepValidator.extend({
+const populationValueValidator = factTablePopulationStepValidator.extend({
   name: z.string(),
   type: z.literal("population"),
   unit: z.string().nullable(),

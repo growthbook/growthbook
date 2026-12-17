@@ -1,7 +1,7 @@
 import {
   apiCreatePopulationBody,
   apiUpdatePopulationBody,
-  type PopulationStep,
+  type FactTablePopulationStep,
   populationValidator,
 } from "shared/validators";
 import {
@@ -10,7 +10,7 @@ import {
   getPopulationRuleViolations,
   getSinglePopulationStep,
   getPopulationSourceOptions,
-  wouldPopulationLoseSource,
+  wouldPopulationLoseDependency,
   MAX_POPULATION_FACT_TABLES,
   MAX_POPULATION_STEPS,
   type PopulationRuleFactTable,
@@ -35,7 +35,7 @@ function column(
   };
 }
 
-function step(factTableId: string): PopulationStep {
+function step(factTableId: string): FactTablePopulationStep {
   return {
     source: { type: "factTable", factTableId },
     rowFilters: [],
@@ -131,7 +131,7 @@ describe("getPopulationRuleViolations", () => {
   });
 
   it("reports a saved filter the fact table doesn't have", () => {
-    const savedFilter = (id: string): PopulationStep => ({
+    const savedFilter = (id: string): FactTablePopulationStep => ({
       ...step("ftb_events"),
       rowFilters: [{ operator: "saved_filter", values: [id] }],
     });
@@ -149,7 +149,7 @@ describe("getPopulationRuleViolations", () => {
   });
 
   it("reports row filters that would add no SQL", () => {
-    const check = (rowFilters: PopulationStep["rowFilters"]) =>
+    const check = (rowFilters: FactTablePopulationStep["rowFilters"]) =>
       getPopulationRuleViolations({
         datasource: "ds_main",
         userIdTypes: ["user_id"],
@@ -335,7 +335,7 @@ describe("getPopulationRuleViolations", () => {
   });
 
   it("requires aggregateFilter and aggregateFilterColumn together", () => {
-    const run = (steps: PopulationStep[]) =>
+    const run = (steps: FactTablePopulationStep[]) =>
       getPopulationRuleViolations({
         datasource: "ds_main",
         userIdTypes: ["user_id"],
@@ -369,12 +369,12 @@ describe("getPopulationRuleViolations", () => {
       aggregateFilterColumn: string,
       aggregateFilter = ">=3",
       factTableId = "ftb_events",
-    ): PopulationStep => ({
+    ): FactTablePopulationStep => ({
       ...step(factTableId),
       aggregateFilter,
       aggregateFilterColumn,
     });
-    const run = (...steps: PopulationStep[]) =>
+    const run = (...steps: FactTablePopulationStep[]) =>
       getPopulationRuleViolations({
         datasource: "ds_main",
         userIdTypes: ["user_id"],
@@ -581,16 +581,16 @@ describe("getPopulationProjectViolations", () => {
   });
 });
 
-describe("wouldPopulationLoseSource", () => {
+describe("wouldPopulationLoseDependency", () => {
   it("is true only when the Population could use the source before and can't after", () => {
     const population = { projects: ["prj_a"] };
-    expect(wouldPopulationLoseSource(population, [], ["prj_b"])).toBe(true);
-    expect(wouldPopulationLoseSource(population, [], ["prj_a", "prj_b"])).toBe(
-      false,
-    );
-    expect(wouldPopulationLoseSource(population, ["prj_b"], ["prj_c"])).toBe(
-      false,
-    );
+    expect(wouldPopulationLoseDependency(population, [], ["prj_b"])).toBe(true);
+    expect(
+      wouldPopulationLoseDependency(population, [], ["prj_a", "prj_b"]),
+    ).toBe(false);
+    expect(
+      wouldPopulationLoseDependency(population, ["prj_b"], ["prj_c"]),
+    ).toBe(false);
   });
 });
 

@@ -71041,18 +71041,17 @@ paths:
                     type: object
                     properties:
                       source:
-                        oneOf:
-                          - type: object
-                            properties:
-                              type:
-                                type: string
-                                const: factTable
-                              factTableId:
-                                type: string
-                            required:
-                              - type
-                              - factTableId
-                            additionalProperties: false
+                        type: object
+                        properties:
+                          type:
+                            type: string
+                            const: factTable
+                          factTableId:
+                            type: string
+                        required:
+                          - type
+                          - factTableId
+                        additionalProperties: false
                       rowFilters:
                         type: array
                         items:
@@ -71217,18 +71216,17 @@ paths:
                     type: object
                     properties:
                       source:
-                        oneOf:
-                          - type: object
-                            properties:
-                              type:
-                                type: string
-                                const: factTable
-                              factTableId:
-                                type: string
-                            required:
-                              - type
-                              - factTableId
-                            additionalProperties: false
+                        type: object
+                        properties:
+                          type:
+                            type: string
+                            const: factTable
+                          factTableId:
+                            type: string
+                        required:
+                          - type
+                          - factTableId
+                        additionalProperties: false
                       rowFilters:
                         type: array
                         items:
@@ -91653,21 +91651,21 @@ components:
                         const: experimentExposure
                       experimentId:
                         type: string
-                      phase:
-                        description: >-
-                          Index of the experiment phase. Omit to follow the
-                          latest phase
-                        type: integer
-                        minimum: 0
-                      variationIds:
-                        description: Limit members to these variations. Omit to include all
-                        type: array
-                        items:
-                          type: string
                     required:
                       - type
                       - experimentId
                     additionalProperties: false
+                  phase:
+                    description: >-
+                      Index of the experiment phase. Omit to follow the latest
+                      phase
+                    type: integer
+                    minimum: 0
+                  variationIds:
+                    description: Limit members to these variations. Omit to include all
+                    type: array
+                    items:
+                      type: string
                 required:
                   - source
                 additionalProperties: false
@@ -103404,18 +103402,17 @@ components:
             type: object
             properties:
               source:
-                oneOf:
-                  - type: object
-                    properties:
-                      type:
-                        type: string
-                        const: factTable
-                      factTableId:
-                        type: string
-                    required:
-                      - type
-                      - factTableId
-                    additionalProperties: false
+                type: object
+                properties:
+                  type:
+                    type: string
+                    const: factTable
+                  factTableId:
+                    type: string
+                required:
+                  - type
+                  - factTableId
+                additionalProperties: false
               rowFilters:
                 type: array
                 items:
