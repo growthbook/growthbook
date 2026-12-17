@@ -79,6 +79,10 @@ export function usePrecomputeAccess(
   };
 }
 
+function getPostStratificationPath(datasourceId: string): string {
+  return `/dimensions/${encodeURIComponent(datasourceId)}/post-stratification`;
+}
+
 function getDimensionDetailPath(
   datasourceId: string,
   dimension: string,
@@ -331,6 +335,15 @@ export default function DimensionsList() {
                     Edit Pre-Compute
                   </DropdownMenuItem>
                 )}
+                {canEditPrecompute && exposureQueries.length > 0 && (
+                  <DropdownMenuItem
+                    onClick={() => {
+                      router.push(getPostStratificationPath(datasource.id));
+                    }}
+                  >
+                    Edit Post-Stratification
+                  </DropdownMenuItem>
+                )}
                 {canEditPipeline && (
                   <DropdownMenuItem
                     onClick={() => {
@@ -421,11 +434,13 @@ export default function DimensionsList() {
                 {overBudget.length === 1 ? " has" : " have"} too many values to
                 post-stratify alongside your other dimensions in some assignment
                 queries, so experiments using those queries don&apos;t
-                post-stratify by {overBudget.length === 1 ? "it" : "them"}. To
-                make room, turn off pre-compute for another dimension or reduce{" "}
-                {overBudget.length === 1 ? "its" : "their"} values.{" "}
+                post-stratify by {overBudget.length === 1 ? "it" : "them"}.{" "}
+                <Link href={getPostStratificationPath(datasource.id)}>
+                  Choose the post-stratification order
+                </Link>
+                , or reduce {overBudget.length === 1 ? "its" : "their"} values.{" "}
                 <Tooltip
-                  content={`Post-stratification is limited to ${MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()} cells: the number of values of each dimension (plus one for other values) multiplied together, times the number of variations. This assumes 2 variations, so experiments with more fit fewer dimensions. When dimensions don't all fit, the ones listed last in the assignment query are dropped first.`}
+                  content={`Post-stratification is limited to ${MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()} cells: the number of values of each dimension (plus one for other values) multiplied together, times the number of variations. This assumes 2 variations, so experiments with more fit fewer dimensions. When dimensions don't all fit, the ones last in the post-stratification order are dropped first.`}
                 >
                   <span
                     tabIndex={0}
