@@ -467,6 +467,7 @@ export function createApiRequestHandler<
     confirmation,
     confirmationInHandler,
     secretBodyFields,
+    reportRejections,
   } = data;
 
   return (
@@ -528,6 +529,16 @@ export function createApiRequestHandler<
               e,
               "Failed to keep a refused request for confirmation",
             ),
+          );
+        }
+        if (reportRejections && status >= 400 && status < 500) {
+          logger.error(
+            {
+              status,
+              reason: (body as ApiErrorResponse).message,
+              path: req.path,
+            },
+            `Rejected ${operationId}`,
           );
         }
         if (headers) res.set(headers);

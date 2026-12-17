@@ -14,6 +14,7 @@ import {
 import { cleanupProjectReferences } from "back-end/src/services/projects";
 import { deleteProject } from "back-end/src/routers/project/project.controller";
 import { factTableFactory } from "back-end/test/factories/FactTable.factory";
+import { logger } from "back-end/src/util/logger";
 import { setupApp } from "./api.setup";
 
 const org = {
@@ -405,5 +406,23 @@ describe("Deleting a Project's Populations", () => {
 
     expect(await projectsOf(onlyInA.id)).toEqual(["prj_a"]);
     expect(await projectsOf(inBoth.id)).toEqual(["prj_b"]);
+  });
+});
+
+describe("Population save rejections", () => {
+  it("sends a refused save's reason to Sentry", async () => {
+    adminContext();
+    const logError = jest.spyOn(logger, "error");
+
+    const res = await request(app)
+      .post("/api/v1/populations")
+      .set("Authorization", "Bearer foo")
+      .send(population(["prj_a"], "ft_b"));
+
+    expect(res.status).toBe(400);
+    expect(logError).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 400, reason: res.body.message }),
+      "Rejected createPopulation",
+    );
   });
 });

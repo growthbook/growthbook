@@ -50,4 +50,6 @@ export type ApiEndpointSpec<
   confirmationInHandler?: boolean;
   /** Top-level body fields stored encrypted, and redacted on the confirm page, while held. */
   secretBodyFields?: readonly string[];
+  /** Send each 4xx answer, with its message, to Sentry. */
+  reportRejections?: boolean;
 };
