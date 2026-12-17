@@ -222,10 +222,7 @@ export type PopulationRuleExperiment = Pick<
   | "userIdType"
 >;
 
-/**
- * Why an experiment exposure step can't run, or an empty list when it can.
- * `experiment` is null when it doesn't exist or the caller can't read it.
- */
+// `experiment` is null when it doesn't exist or the caller can't read it.
 export function getExperimentExposureStepViolations({
   step,
   experiment,

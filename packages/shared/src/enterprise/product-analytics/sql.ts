@@ -2216,7 +2216,7 @@ export function generateProductAnalyticsSQL(
     population?.membership === "sinceQualified"
   ) {
     return {
-      sql: generateNewMembersSQL(config, population, dialect, dateRange),
+      sql: generateNewMembersSQL(config, population, dialect),
       orderedMetricIds: ["population_0"],
     };
   }
@@ -2503,19 +2503,15 @@ function generateNewMembersSQL(
   config: ExplorationConfig,
   population: SinceQualifiedPopulationQueryInput,
   dialect: SqlDialect,
-  dateRange: DateRange,
 ): string {
   const dateDimensionIndex = config.dimensions.findIndex(
     (d) => d.dimensionType === "date",
   );
-  const dateDimension = config.dimensions[dateDimensionIndex];
+  // Daily across the whole phase, which can outrun getDateGranularity's limit.
   const bucket =
-    dateDimension?.dimensionType === "date"
-      ? dialect.dateTrunc(
-          POPULATION_MEMBER_COLUMNS.enteredAt,
-          getDateGranularity(dateDimension.dateGranularity, dateRange),
-        )
-      : null;
+    dateDimensionIndex === -1
+      ? null
+      : dialect.dateTrunc(POPULATION_MEMBER_COLUMNS.enteredAt, "day");
   return format(
     `
   WITH

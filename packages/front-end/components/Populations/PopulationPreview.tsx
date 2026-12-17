@@ -26,8 +26,6 @@ import Heading from "@/ui/Heading";
 import PermissionBlocker from "@/ui/PermissionBlocker";
 import Text from "@/ui/Text";
 
-// An experiment's members are counted once, on the day of their first
-// exposure during the phase.
 function NewMembersChart({
   exploration,
 }: {

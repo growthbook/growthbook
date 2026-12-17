@@ -291,16 +291,12 @@ describe("metric explorations with an experiment exposure population", () => {
 });
 
 describe("previewing an experiment exposure population", () => {
-  it("counts each member once, on the day of its first exposure", () => {
+  function previewNewMembers(startDate: string, endDate: string) {
     const config: PopulationExplorationConfig = {
       type: "population",
       datasource: table.datasource,
       chartType: "bar",
-      dateRange: {
-        predefined: "customDateRange",
-        startDate: "2026-08-30",
-        endDate: "2026-09-03",
-      },
+      dateRange: { predefined: "customDateRange", startDate, endDate },
       dimensions: DAILY,
       dataset: {
         type: "population",
@@ -329,19 +325,31 @@ describe("previewing an experiment exposure population", () => {
         db.prepare(sql).all(),
         orderedMetricIds,
       );
-      expect(
-        Object.fromEntries(
-          rows.map((row) => [row.dimensions[0], row.values?.[0]?.numerator]),
-        ),
-      ).toEqual({
-        "2026-08-30": 1,
-        "2026-08-31": 1,
-        // Exposed again on 9/2
-        "2026-09-01": 1,
-        "2026-09-03": 2,
-      });
+      return Object.fromEntries(
+        rows.map((row) => [row.dimensions[0], row.values?.[0]?.numerator]),
+      );
     } finally {
       db.close();
     }
+  }
+
+  const dailyNewMembers = {
+    "2026-08-30": 1,
+    "2026-08-31": 1,
+    // Exposed again on 9/2
+    "2026-09-01": 1,
+    "2026-09-03": 2,
+  };
+
+  it("counts each member once, on the day of its first exposure", () => {
+    expect(previewNewMembers("2026-08-30", "2026-09-03")).toEqual(
+      dailyNewMembers,
+    );
+  });
+
+  it("stays daily for a phase longer than other charts allow daily", () => {
+    expect(previewNewMembers("2026-05-01", "2026-09-03")).toEqual(
+      dailyNewMembers,
+    );
   });
 });
