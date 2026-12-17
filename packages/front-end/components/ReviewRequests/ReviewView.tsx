@@ -30,6 +30,7 @@ import useApi from "@/hooks/useApi";
 import { dismissLabel } from "@/components/Notifications/notificationParts";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
+import { pluralize } from "@/services/factTableColumns";
 import { useAttempt } from "@/hooks/useAttempt";
 import CommentComposer from "@/components/Comments/CommentComposer";
 import { PanelSection } from "@/components/DetailsPanel";
@@ -49,6 +50,7 @@ import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 import Link from "@/ui/Link";
 import Button from "@/ui/Button";
+import ConfirmDialog from "@/ui/ConfirmDialog";
 import SegmentedControl from "@/ui/SegmentedControl";
 import { useDiffFormat } from "@/components/Reviews/Feature/RevisionDiffUtils";
 import Callout from "@/ui/Callout";
@@ -398,6 +400,7 @@ function ReviewContent({
 
   const [editingTitle, setEditingTitle] = useState<string | null>(null);
   const [inviting, setInviting] = useState(false);
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const {
     attempt,
     error: actionError,
@@ -536,6 +539,13 @@ function ReviewContent({
     </div>
   );
 
+  const currentVerdicts = view.verdicts.filter((v) => !v.stale);
+  const approvals = currentVerdicts.filter(
+    (v) => v.decision === "approved",
+  ).length;
+  const changeRequests = currentVerdicts.length - approvals;
+  const recallUrl = `${endpoints.base}/recall-review`;
+
   const stateActions: ReviewStateAction[] = [
     ...(view.status === "draft" && canRequestReviewNow(view)
       ? [
@@ -547,14 +557,17 @@ function ReviewContent({
       : []),
     ...(canRecall
       ? [
-          {
-            // Standing verdicts go stale; they're asked again on resubmitting.
-            label: view.verdicts.some((v) => !v.stale)
-              ? "Discard reviews and revert to draft"
-              : "Revert to draft",
-            onSelect: post(`${endpoints.base}/recall-review`),
-            color: "red" as const,
-          },
+          currentVerdicts.length
+            ? {
+                label: "Discard reviews and revert to draft",
+                onSelect: () => setConfirmingDiscard(true),
+                color: "red" as const,
+              }
+            : {
+                label: "Revert to draft",
+                onSelect: post(recallUrl),
+                color: "red" as const,
+              },
         ]
       : []),
     ...(canReopen
@@ -927,6 +940,25 @@ function ReviewContent({
           }}
         />
       </Box>
+      {confirmingDiscard && (
+        <ConfirmDialog
+          title="Discard reviews and revert to draft?"
+          content={`This discards ${[
+            approvals && pluralize(approvals, "approval"),
+            changeRequests && pluralize(changeRequests, "change request"),
+          ]
+            .filter(Boolean)
+            .join(" and ")}, so reviewers will need to review again`}
+          yesText="Discard reviews"
+          color="red"
+          onConfirm={async () => {
+            await apiCall(recallUrl, { method: "POST" });
+            setConfirmingDiscard(false);
+            await refresh();
+          }}
+          onCancel={() => setConfirmingDiscard(false)}
+        />
+      )}
     </RebaseActionSlot.Provider>
   );
 }
