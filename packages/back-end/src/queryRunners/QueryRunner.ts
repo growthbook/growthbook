@@ -772,7 +772,8 @@ export abstract class QueryRunner<
     }
   }
 
-  public async cancelQueries(): Promise<void> {
+  /** Pass a reason when something other than a user stops the queries. */
+  public async cancelQueries(reason?: string): Promise<void> {
     if (
       !this.model.queries.some(
         (q) => q.status === "running" || q.status === "queued",
@@ -781,17 +782,17 @@ export abstract class QueryRunner<
       return;
     }
 
-    await this.executor.cancelPending(this.model.queries);
+    await this.executor.cancelPending(this.model.queries, reason);
     this.abortPendingWork();
     const newModel = await this.updateModel({
       queries: [],
       status: "failed",
-      error: "",
+      error: reason ?? "",
       failureCause: "cancelled",
     });
     this.model = newModel;
 
-    this.setStatus("finished", "Queries cancelled by user");
+    this.setStatus("finished", reason ?? "Queries cancelled by user");
   }
 
   /** Create one query of the run. Called by subclasses from startQueries. */

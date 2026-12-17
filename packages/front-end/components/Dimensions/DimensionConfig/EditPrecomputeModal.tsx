@@ -237,6 +237,15 @@ export default function EditPrecomputeModal({
             r.exposureQueryIds.length,
       );
 
+  const stopsPostStratification = changes.filter(
+    (r) =>
+      r.type === "exposure" &&
+      !draft[r.dimension] &&
+      r.postStratifiedExposureQueryIds.length > 0,
+  );
+  const queryName = (id: string) =>
+    datasource.settings.queries?.exposure?.find((q) => q.id === id)?.name ?? id;
+
   return (
     <ModalStandard
       open
@@ -339,11 +348,26 @@ export default function EditPrecomputeModal({
         {separateQueries.length > 0 && (
           <SeparateQueriesWarning
             items={separateQueries}
-            queryName={(id) =>
-              datasource.settings.queries?.exposure?.find((q) => q.id === id)
-                ?.name ?? id
-            }
+            queryName={queryName}
           />
+        )}
+        {stopsPostStratification.length > 0 && (
+          <Callout status="warning">
+            Turning off pre-compute for{" "}
+            {stopsPostStratification.map((r, i) => (
+              <Fragment key={r.dimension}>
+                {i > 0 &&
+                  (i === stopsPostStratification.length - 1 ? " and " : ", ")}
+                <Text weight="semibold">{r.name}</Text>
+                {r.postStratifiedExposureQueryIds.length <
+                  r.exposureQueryIds.length &&
+                  ` (${r.postStratifiedExposureQueryIds.map(queryName).join(", ")})`}
+              </Fragment>
+            ))}{" "}
+            also turns off{" "}
+            {stopsPostStratification.length === 1 ? "its" : "their"}{" "}
+            post-stratification, which may make results less precise.
+          </Callout>
         )}
         {partlyPrecomputed.length > 0 && (
           <Callout status="warning">

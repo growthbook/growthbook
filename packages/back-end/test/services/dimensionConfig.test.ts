@@ -173,7 +173,7 @@ describe("saveDimensionConfig", () => {
         { dimension: "c", precompute: true },
         { dimension: "d", precompute: true },
       ]),
-    ).rejects.toThrow("A maximum of 3 SQL dimensions");
+    ).rejects.toThrow("A maximum of 3 SQL Dimensions");
 
     const { datasource, precomputed } = await stored();
     expect(datasource?.exposureDimensionSettings).toBeUndefined();
@@ -229,7 +229,7 @@ describe("saveDimensionConfig", () => {
 
     await expect(
       save("admin", [{ dimension: "a", precompute: false }], "noaccess"),
-    ).rejects.toThrow("Unknown SQL dimension: a");
+    ).rejects.toThrow("Unknown SQL Dimension: a");
   });
 
   it("pre-computes exposure dimensions without values only on incremental refresh", async () => {

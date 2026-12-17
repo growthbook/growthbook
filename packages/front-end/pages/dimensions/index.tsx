@@ -154,7 +154,7 @@ const LegacyDimensionsPage: FC = () => {
     return (
       <Box className="container-fluid pagecontents" p="3">
         <Flex align="center" gap="2" mb="3">
-          <h1 style={{ margin: 0 }}>User Dimensions</h1>
+          <h1 style={{ margin: 0 }}>Dimensions</h1>
           <DocLink useRadix={false} docSection="dimensions">
             View Documentation
           </DocLink>
@@ -187,14 +187,15 @@ const LegacyDimensionsPage: FC = () => {
       )}
       <Flex mb="3" direction="column">
         <Box>
-          <h1 style={{ margin: 0 }}>Experiment Dimensions</h1>
+          <h1 style={{ margin: 0 }}>Exposure Dimensions</h1>
         </Box>
         <Box mb="3">
           <Text as="p" m="0">
-            Experiment Dimensions are specific to the point-in-time that a unit
-            is put into an experiment - for example, &quot;browser&quot; or
-            &quot;referrer&quot;. They are defined via the experiment assignment
-            queries and are the preferred way to specify dimensions.
+            Exposure Dimensions are columns in your experiment assignment
+            queries, captured at the point-in-time that a unit is put into an
+            experiment - for example, &quot;browser&quot; or
+            &quot;referrer&quot;. They are the preferred way to specify
+            dimensions.
           </Text>
         </Box>
         <Table
@@ -268,7 +269,7 @@ const LegacyDimensionsPage: FC = () => {
         {pagination}
       </Flex>
       <Flex align="center" justify="between" mb="3" wrap="wrap" gap="3">
-        <h1 style={{ margin: 0 }}>Unit Dimensions</h1>
+        <h1 style={{ margin: 0 }}>SQL Dimensions</h1>
         {orgCanCreateDimensions && (
           <Tooltip
             body="You don't have permission to add dimensions."
@@ -280,7 +281,7 @@ const LegacyDimensionsPage: FC = () => {
                 setDimensionForm({});
               }}
             >
-              Add Unit Dimension
+              Add SQL Dimension
             </Button>
           </Tooltip>
         )}
@@ -288,10 +289,11 @@ const LegacyDimensionsPage: FC = () => {
       {dimensions.length > 0 && (
         <Box mb="4">
           <Text as="p" mb="3">
-            Unit Dimensions are attributes of your units - for example,
-            &quot;subscription plan&quot; or &quot;age group&quot;. GrowthBook
-            will join these dimensions to your units in the exposure query to
-            let you drill down into experiment results.
+            SQL Dimensions are separate queries that look up an attribute of
+            your units by identifier - for example, &quot;subscription
+            plan&quot; or &quot;age group&quot;. GrowthBook will join these
+            dimensions to your units in the exposure query to let you drill down
+            into experiment results.
           </Text>
           <Table
             variant="list"
@@ -425,7 +427,7 @@ const LegacyDimensionsPage: FC = () => {
       )}
       {!error && dimensions.length === 0 && orgCanCreateDimensions && (
         <Callout status="info">
-          You don&apos;t have any user dimensions defined yet.{" "}
+          You don&apos;t have any SQL Dimensions defined yet.{" "}
           {hasCreateDimensionPermission &&
             "Click the button above to create your first one."}
         </Callout>

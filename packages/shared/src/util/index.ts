@@ -57,6 +57,7 @@ export * from "./deep-merge";
 export * from "./config-schema";
 export * from "./managedWarehouse";
 export * from "./saved-groups";
+export * from "./projects";
 export * from "./metric-time-series";
 export * from "./ruleId";
 export * from "./revertRampDetach";

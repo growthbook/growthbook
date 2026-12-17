@@ -43,13 +43,13 @@ export default function PrecomputedSqlDimensionsField({
     onSelect: (value: string[]) => PrecomputedSqlDimensionsChange,
   ) => (
     <MultiSelectField
-      aria-label="Pre-computed SQL dimensions"
+      aria-label="Pre-computed SQL Dimensions"
       value={selectedIds}
       options={options.map((option) => ({
         ...option,
         tooltip:
           limitReached && !selectedIds.includes(option.value)
-            ? `You can select up to ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} SQL dimensions.`
+            ? `You can select up to ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} SQL Dimensions.`
             : option.tooltip,
       }))}
       isOptionDisabled={(option) =>
@@ -78,7 +78,7 @@ export default function PrecomputedSqlDimensionsField({
   return (
     <Flex direction="column" gap="2">
       <Checkbox
-        label="Override the Data Source's SQL dimensions"
+        label="Override the Data Source's SQL Dimensions"
         weight="regular"
         value={override}
         disabled={disabled}
