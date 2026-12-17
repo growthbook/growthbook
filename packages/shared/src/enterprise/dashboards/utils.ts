@@ -1,3 +1,4 @@
+import isEqual from "lodash/isEqual";
 import {
   DashboardBlockInterface,
   DashboardBlockData,
@@ -837,7 +838,20 @@ export function getBlockSnapshotAnalysis<
     block,
     defaultAnalysis.settings,
   );
-  return getSnapshotAnalysis(snapshot, blockAnalysisSettings);
+  // Compared with combo ids sorted: a block saved before they were sorted
+  // names its dimensions in the other order than the analysis does
+  const withSortedDimensions = (
+    settings: ExperimentSnapshotAnalysisSettings,
+  ) => ({
+    ...settings,
+    dimensions: settings.dimensions.map(canonicalizeDimensionId),
+  });
+  const blockSettings = withSortedDimensions(blockAnalysisSettings);
+  return (
+    snapshot.analyses.find((a) =>
+      isEqual(withSortedDimensions(a.settings), blockSettings),
+    ) ?? null
+  );
 }
 
 type CreateBlock<T extends DashboardBlockInterface> = (args: {
