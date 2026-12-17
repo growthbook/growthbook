@@ -6,11 +6,20 @@ import {
   isExperimentExposurePopulation,
 } from "shared/validators";
 import { FactMetricInterface, FactTableMap } from "shared/types/fact-table";
-import { Queries, QueryStatus } from "shared/types/query";
+import {
+  Queries,
+  QueryRunnerFailureCause,
+  QueryStatus,
+} from "shared/types/query";
 import { transformProductAnalyticsRowsToResult } from "shared/enterprise";
 import { UpdateProps } from "shared/types/base-model";
 import { SQL_ROW_LIMIT } from "shared/sql";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
+import {
+  countPopulationAction,
+  getExplorationPopulationAction,
+  warehouseErrorKind,
+} from "back-end/src/services/populationActionMetrics";
 import { QueryRunner } from "./QueryRunner";
 import { QueryMap } from "./QueryExecutor";
 
@@ -118,12 +127,14 @@ export class ProductAnalyticsExplorationQueryRunner extends QueryRunner<
     runStarted,
     result,
     error,
+    failureCause,
   }: {
     status: QueryStatus;
     queries: Queries;
     runStarted?: Date | undefined;
     result?: ProductAnalyticsResult | undefined;
     error?: string | undefined;
+    failureCause?: QueryRunnerFailureCause;
   }): Promise<ProductAnalyticsExploration> {
     const updates: UpdateProps<ProductAnalyticsExploration> = {
       queries,
@@ -145,6 +156,29 @@ export class ProductAnalyticsExplorationQueryRunner extends QueryRunner<
       latest,
       updates,
     );
+    if (latest.status === "running" && updates.status !== "running") {
+      this.countPopulationAction(updated, failureCause);
+    }
     return updated;
+  }
+
+  private countPopulationAction(
+    exploration: ProductAnalyticsExploration,
+    failureCause: QueryRunnerFailureCause | undefined,
+  ): void {
+    const action = getExplorationPopulationAction(exploration.config);
+    // A cancelled run neither succeeded nor failed.
+    if (!action || failureCause === "cancelled") return;
+    const datasourceType = this.integration.datasource.type;
+    if (exploration.status === "success") {
+      countPopulationAction(action, datasourceType, null);
+      return;
+    }
+    countPopulationAction(action, datasourceType, {
+      errorKind:
+        failureCause === "query"
+          ? warehouseErrorKind(exploration.error ?? "")
+          : "internal",
+    });
   }
 }

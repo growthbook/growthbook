@@ -1,5 +1,6 @@
 import {
   ExplorationConfig,
+  ProductAnalyticsExploration,
   draftExplorationMetricValidator,
   explorationConfigValidator,
   internalExplorationConfigValidator,
@@ -15,6 +16,7 @@ import { FactMetricModel } from "back-end/src/models/FactMetricModel";
 import { runProductAnalyticsExploration } from "back-end/src/enterprise/services/product-analytics";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import { ProductAnalyticsExplorationQueryRunner } from "back-end/src/queryRunners/ProductAnalyticsExplorationQueryRunner";
+import { metrics } from "back-end/src/util/metrics";
 
 jest.mock("back-end/src/models/DataSourceModel", () => ({
   getDataSourceById: jest.fn(),
@@ -78,6 +80,15 @@ const makePermissions = () => ({
     throw new Error("permission denied");
   }),
 });
+
+// The populations.actions counts made from here on.
+const spyOnPopulationActions = () => {
+  const increment = jest.fn();
+  jest
+    .spyOn(metrics, "getCounter")
+    .mockReturnValue({ increment, decrement: jest.fn() });
+  return increment;
+};
 
 const makeFactTable = (
   id: string,
@@ -537,6 +548,17 @@ describe("metric dataset population validation", () => {
     await expect(result).rejects.toThrow("Population pop_1 not found.");
     expect(create).not.toHaveBeenCalled();
   });
+  it("counts a scoped exploration refused before it runs", async () => {
+    const counted = spyOnPopulationActions();
+    getPopulationById.mockResolvedValue(null);
+    await expect(runUncached()).rejects.toThrow(NotFoundError);
+    expect(counted).toHaveBeenCalledWith({
+      action: "scoped_exploration",
+      datasource_type: "unknown",
+      outcome: "error",
+      error_kind: "not_found",
+    });
+  });
   it("never serves cached results for a missing Population", async () => {
     getPopulationById.mockResolvedValue(null);
     await expect(run()).rejects.toThrow("Population pop_1 not found.");
@@ -586,5 +608,55 @@ describe("metric dataset population validation", () => {
     permissions.canRunProductAnalyticsExplorationQueries.mockReturnValue(false);
     await expect(run()).rejects.toThrow("permission denied");
     expect(findLatestByConfig).not.toHaveBeenCalled();
+  });
+});
+
+describe("Population exploration counts", () => {
+  it("counts a preview once when it ends, as a timeout when the warehouse ran out of time", async () => {
+    const counted = spyOnPopulationActions();
+    let stored = {
+      id: "ae_1",
+      status: "running",
+      queries: [],
+      config: { ...makeConfig(), dataset: { type: "population", values: [] } },
+    };
+    const context = {
+      permissions: makePermissions(),
+      models: {
+        analyticsExplorations: {
+          getById: jest.fn(async () => stored),
+          update: jest.fn(async (existing, updates) => {
+            stored = { ...existing, ...updates };
+            return stored;
+          }),
+        },
+      },
+    } as unknown as ReqContext;
+    const runner = new ProductAnalyticsExplorationQueryRunner(
+      context,
+      stored as unknown as ProductAnalyticsExploration,
+      {
+        datasource: { type: "growthbook_clickhouse" },
+      } as unknown as SqlIntegration,
+      false,
+    );
+    // What ClickHouse's client keeps of a TIMEOUT_EXCEEDED (code 159) error
+    const failed = {
+      status: "failed",
+      queries: [],
+      error: "Timeout exceeded: elapsed 1800.21 seconds, maximum: 1800. ",
+      failureCause: "query",
+    } as const;
+
+    await runner.updateModel(failed);
+    await runner.updateModel(failed);
+
+    expect(counted).toHaveBeenCalledTimes(1);
+    expect(counted).toHaveBeenCalledWith({
+      action: "preview",
+      datasource_type: "growthbook_clickhouse",
+      outcome: "error",
+      error_kind: "timeout",
+    });
   });
 });

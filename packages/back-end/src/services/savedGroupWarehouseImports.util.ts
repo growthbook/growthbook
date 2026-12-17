@@ -6,6 +6,10 @@ import type { QueryStatus } from "shared/types/query";
 import type { UpdateProps } from "shared/types/base-model";
 import type { Context } from "back-end/src/models/BaseModel";
 import { deleteStagedFile } from "back-end/src/services/remoteSavedGroups";
+import {
+  countPopulationAction,
+  type ImportFailure,
+} from "back-end/src/services/populationActionMetrics";
 
 // Imports streamed to storage stop at whichever limit comes first: this or
 // the member limit in shared/saved-group-warehouse-imports. The byte limit is
@@ -141,6 +145,8 @@ type ImportEndDetails = {
   outcome?: "timeLimit";
   datasourceType?: string;
   bytes?: number;
+  // Null exactly when the import succeeded.
+  failure: ImportFailure | null;
 };
 
 /**
@@ -154,7 +160,7 @@ export async function endImport(
   updates: UpdateProps<SavedGroupWarehouseImportInterface> & {
     status: "success" | "error";
   },
-  details: ImportEndDetails = {},
+  details: ImportEndDetails,
 ): Promise<SavedGroupWarehouseImportInterface | null> {
   const ended = await context.models.savedGroupWarehouseImports.updateIfRunning(
     warehouseImport.id,
@@ -188,15 +194,15 @@ export function logImportRefused(
 }
 
 /**
- * One line per import when it ends, so we can see how often imports are
- * refused, killed (expired), stopped at the time limit or slow, and how much
- * they move.
+ * One log line and one `populations.actions` count per import when it ends,
+ * so we can see how often imports fail and where, are killed (expired),
+ * stopped at the time limit or slow, and how much they move.
  */
 export function logImportEnded(
   context: Context,
   warehouseImport: SavedGroupWarehouseImportInterface,
   outcome: "success" | "error" | "expired" | "timeLimit",
-  details: ImportEndDetails = {},
+  details: ImportEndDetails,
 ): void {
   context.logger.info(
     {
@@ -210,7 +216,14 @@ export function logImportEnded(
       members: warehouseImport.memberCount,
       bytes: details.bytes ?? null,
       error: warehouseImport.error,
+      stage: details.failure?.stage ?? null,
+      errorKind: details.failure?.errorKind ?? null,
     },
     "Warehouse import ended",
+  );
+  countPopulationAction(
+    "import",
+    details.datasourceType ?? null,
+    details.failure,
   );
 }

@@ -60,6 +60,11 @@ import { ApiReqContext } from "back-end/types/api";
 import { ReqContext } from "back-end/types/request";
 import { APP_ORIGIN } from "back-end/src/util/secrets";
 import { FactMetricModel } from "back-end/src/models/FactMetricModel";
+import {
+  countPopulationAction,
+  getExplorationPopulationAction,
+  thrownErrorKind,
+} from "back-end/src/services/populationActionMetrics";
 import { resolveExperimentExposurePopulation } from "./product-analytics-populations";
 
 // Max time to wait synchronously for an exploration's queries before
@@ -169,14 +174,36 @@ export async function findCachedProductAnalyticsExploration(
   return existing ? withRequestedDisplayConfig(existing, config) : null;
 }
 
+type RunExplorationOptions = ExplorationCacheQuery & {
+  // Only the internal app endpoint (metric editor preview) may run unsaved
+  // `draftMetric` definitions; every other caller gets them stripped.
+  allowDraftMetrics?: boolean;
+};
+
+// Population explorations refused before they run are counted here; one
+// that runs is counted by its query runner when it ends.
 export async function runProductAnalyticsExploration(
   context: ReqContext | ApiReqContext,
   config: ExplorationConfig,
-  options: ExplorationCacheQuery & {
-    // Only the internal app endpoint (metric editor preview) may run unsaved
-    // `draftMetric` definitions; every other caller gets them stripped.
-    allowDraftMetrics?: boolean;
-  },
+  options: RunExplorationOptions,
+): Promise<ProductAnalyticsExploration | null> {
+  try {
+    return await runExploration(context, config, options);
+  } catch (e) {
+    const populationAction = getExplorationPopulationAction(config);
+    if (populationAction) {
+      countPopulationAction(populationAction, null, {
+        errorKind: thrownErrorKind(e),
+      });
+    }
+    throw e;
+  }
+}
+
+async function runExploration(
+  context: ReqContext | ApiReqContext,
+  config: ExplorationConfig,
+  options: RunExplorationOptions,
 ): Promise<ProductAnalyticsExploration | null> {
   config = (
     options.allowDraftMetrics
@@ -223,7 +250,13 @@ export async function runProductAnalyticsExploration(
       config,
       cacheKeys,
     );
-    if (existing) return existing;
+    if (existing) {
+      const populationAction = getExplorationPopulationAction(config);
+      if (populationAction) {
+        countPopulationAction(populationAction, datasource.type, null);
+      }
+      return existing;
+    }
   }
 
   if (options.cache === "required") {
