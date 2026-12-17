@@ -1089,6 +1089,8 @@ export type DimensionConfigPlan = DimensionChangeChecks & {
   changes: DimensionConfigChange[];
   // Any explicit flag saves settings never saved, so derivation can't undo it
   confirms: boolean;
+  // A reorder alone changes no flag, so it needs its own signal to be written
+  listsChanged: boolean;
   sqlUpdates: { dimension: DimensionInterface; precompute: boolean }[];
   // The Data Source's SQL dimensions the user can read, as they'd be saved
   sqlDimensions: DimensionInterface[];
@@ -1224,6 +1226,7 @@ export async function planDimensionConfig(
   );
   let changes: DimensionConfigChange[] = [];
   let settings = datasource.settings;
+  let changedListIds: string[] = [];
   const confirms =
     (exposureDimensionSettings.length > 0 || postStratification.length > 0) &&
     !datasource.settings.exposureDimensionSettingsConfirmed;
@@ -1256,7 +1259,7 @@ export async function planDimensionConfig(
         });
       }
     });
-    const changedListIds = (settings.queries?.exposure ?? [])
+    changedListIds = (settings.queries?.exposure ?? [])
       .filter(
         (q, i) =>
           !isEqual(
@@ -1295,6 +1298,7 @@ export async function planDimensionConfig(
     settings,
     changes,
     confirms,
+    listsChanged: changedListIds.length > 0,
     sqlUpdates,
     sqlDimensions: sqlDimensions.map((d) => {
       const update = sqlUpdates.find((u) => u.dimension.id === d.id);
@@ -1992,6 +1996,7 @@ export type DimensionSettingsPlan = DimensionChangeChecks & {
   warnings: DimensionSettingsWarning[];
   changes: DimensionConfigChange[];
   confirms: boolean;
+  listsChanged: boolean;
   sqlUpdates: DimensionConfigPlan["sqlUpdates"];
   sqlDimensions: DimensionInterface[];
   valuesChanged: boolean;
@@ -2034,6 +2039,7 @@ export async function planDimensionSettings(
     ),
     changes: configPlan.changes,
     confirms: configPlan.confirms,
+    listsChanged: configPlan.listsChanged,
     sqlUpdates: configPlan.sqlUpdates,
     sqlDimensions: configPlan.sqlDimensions,
     valuesChanged: valuesPlan.changed,
@@ -2045,7 +2051,12 @@ export async function writeDimensionSettings(
   datasource: DataSourceInterface,
   plan: DimensionConfigPlan & { valuesChanged?: boolean },
 ): Promise<void> {
-  if (plan.valuesChanged || plan.changes.length || plan.confirms) {
+  if (
+    plan.valuesChanged ||
+    plan.changes.length ||
+    plan.confirms ||
+    plan.listsChanged
+  ) {
     await updateDataSource(
       context,
       datasource,

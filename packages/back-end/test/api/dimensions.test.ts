@@ -453,6 +453,17 @@ describe("Data Source dimension settings REST endpoints", () => {
       { assignmentQueryId: "eq_users", columns: ["device", "country"] },
     ]);
 
+    const reordered = await api.post(settingsPath, {
+      postStratification: [
+        { assignmentQueryId: "eq_users", columns: ["country", "device"] },
+      ],
+    });
+    expect(reordered.status).toBe(200);
+    expect(
+      (await storedSettings())?.queries?.exposure?.[0]
+        .postStratificationDimensions,
+    ).toEqual(["exp:country", "exp:device"]);
+
     const refused = await api.post(settingsPath, {
       postStratification: [
         { assignmentQueryId: "eq_users", columns: ["device", "browser"] },

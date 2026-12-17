@@ -265,6 +265,13 @@ describe("saveDimensionConfig", () => {
       "exp:browser",
       "exp:country",
     ]);
+
+    await save("admin", [], undefined, q1List(["exp:country", "exp:browser"]));
+
+    expect(
+      (await stored()).read?.queries?.exposure?.[0]
+        .postStratificationDimensions,
+    ).toEqual(["exp:country", "exp:browser"]);
   });
 
   it("post-stratifies only pre-computed dimensions with values in the query", async () => {
