@@ -27,7 +27,7 @@ Most of this is already handled by the shared components. Use them, and the narr
 
 ## Tables
 
-- **List page titles** that stand alone on their row use `ListPageTitle`, which phones show only in the app header. Check that the header names the page first.
+- **List page titles** use `ListPageTitle`, with the page's buttons in `actions`. Phones show the title only in the app header and keep the buttons at the top right. Check that the header names the page first.
 - **List page tabs** set `narrowSize="sm"` on `TabsList`.
 - **List search and filters** go in `SearchFilterRow`, with the menus in `CollapsibleFilters`: a row of menus, or on a phone a Filters button inside the search box, whose sheet has a section to expand for each menu. Build each menu with `FilterDropdown`, which handles both, rather than a `DropdownMenu`.
 - **List pages** use `Table variant="list"`. Its header sticks under the app header, and it handles narrow widths itself.

@@ -2756,11 +2756,6 @@
       "count": 1
     }
   },
-  "packages/front-end/pages/experiments/templates.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
   "packages/front-end/pages/exposure-debugger.tsx": {
     "no-restricted-syntax": {
       "count": 4

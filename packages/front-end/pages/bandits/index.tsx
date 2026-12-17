@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
+import ListPageTitle from "@/components/Layout/ListPageTitle";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
 import { useExperiments } from "@/hooks/useExperiments";
@@ -144,18 +145,10 @@ const ExperimentsPage = (): React.ReactElement => {
   return (
     <>
       <Box className="contents container-fluid pagecontents" mb="3" mt="2">
-        <Flex
-          className="filters md-form"
+        <ListPageTitle
+          size="xl"
           mb="3"
-          align="center"
-          gap="3"
-          wrap="wrap"
-        >
-          <Flex align="center">
-            <h1>Bandits</h1>
-          </Flex>
-          <Box style={{ flex: 1 }} />
-          <Box>
+          actions={
             <PremiumTooltip
               tipPosition="left"
               commercialFeature="multi-armed-bandits"
@@ -174,8 +167,10 @@ const ExperimentsPage = (): React.ReactElement => {
                 </Button>
               </Tooltip>
             </PremiumTooltip>
-          </Box>
-        </Flex>
+          }
+        >
+          Bandits
+        </ListPageTitle>
         <CustomMarkdown page={"experimentList"} />
         {!hasExperiments ? (
           <Box className="box" py="5" style={{ textAlign: "center" }}>

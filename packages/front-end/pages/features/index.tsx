@@ -11,6 +11,7 @@ import { FeatureInterface, FeatureMetaInfo } from "shared/types/feature";
 import { date, datetime } from "shared/dates";
 import { featureHasEnvironment } from "shared/util";
 import { getDemoDatasourceProjectIdForOrganization } from "shared/demo-datasource";
+import ListPageTitle from "@/components/Layout/ListPageTitle";
 import Link from "@/ui/Link";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import LoadingSpinner from "@/components/LoadingSpinner";
@@ -684,31 +685,35 @@ export default function FeaturesPage() {
           }}
         />
       )}
-      <Flex align="center" justify="between" gap="3" mt="4" mb="2">
-        <Box style={{ flex: 1 }}>
-          <h1>Feature Flags</h1>
-        </Box>
-        {!showSetUpFlow && (
-          <Box>
-            <Tooltip
-              body="You don't have permission to add features in this project."
-              shouldDisplay={!canViewFeatureModal || !canCreateFeatures}
-            >
-              <Button
-                disabled={!canViewFeatureModal || !canCreateFeatures}
-                onClick={() => {
-                  setModalOpen(true);
-                  track("Viewed Feature Modal", {
-                    source: "feature-list",
-                  });
-                }}
+      <ListPageTitle
+        size="xl"
+        mt="4"
+        mb="2"
+        actions={
+          !showSetUpFlow && (
+            <Box>
+              <Tooltip
+                body="You don't have permission to add features in this project."
+                shouldDisplay={!canViewFeatureModal || !canCreateFeatures}
               >
-                Add Feature
-              </Button>
-            </Tooltip>
-          </Box>
-        )}
-      </Flex>
+                <Button
+                  disabled={!canViewFeatureModal || !canCreateFeatures}
+                  onClick={() => {
+                    setModalOpen(true);
+                    track("Viewed Feature Modal", {
+                      source: "feature-list",
+                    });
+                  }}
+                >
+                  Add Feature
+                </Button>
+              </Tooltip>
+            </Box>
+          )
+        }
+      >
+        Feature Flags
+      </ListPageTitle>
       <Box mt="3">
         <CustomMarkdown page={"featureList"} />
       </Box>

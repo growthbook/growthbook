@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/router";
 import { PiCaretDown } from "react-icons/pi";
-import { Box } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import { getDemoDatasourceProjectIdForOrganization } from "shared/demo-datasource";
+import ListPageTitle from "@/components/Layout/ListPageTitle";
 import Link from "@/ui/Link";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -184,16 +185,18 @@ const ExperimentsPage = (): React.ReactElement => {
     <>
       <div className="contents experiments container-fluid pagecontents">
         <div className="my-3">
-          <div
-            className={`filters md-form row align-items-center${hasExperiments ? "" : " mb-3"}`}
+          <ListPageTitle
+            size="xl"
+            mb={hasExperiments ? "1" : "3"}
+            actions={
+              <Flex align="center" gap="3">
+                {showViewSampleButton && <ViewSampleDataButton />}
+                {addExperimentDropdownButton}
+              </Flex>
+            }
           >
-            <div className="col-auto">
-              <h1>Experiments</h1>
-            </div>
-            <div style={{ flex: 1 }} />
-            {showViewSampleButton && <ViewSampleDataButton />}
-            <div className="col-auto">{addExperimentDropdownButton}</div>
-          </div>
+            Experiments
+          </ListPageTitle>
           <CustomMarkdown page={"experimentList"} />
           {!hasExperiments && analyzeExisting ? (
             <EmptyState

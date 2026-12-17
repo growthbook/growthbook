@@ -8,6 +8,7 @@ import React, {
 import { date, datetime } from "shared/dates";
 import Link from "next/link";
 import { Box, Flex } from "@radix-ui/themes";
+import ListPageTitle from "@/components/Layout/ListPageTitle";
 import {
   ComputedContextualBanditInterface,
   contextualBanditStatusIndicatorData,
@@ -223,33 +224,33 @@ const ContextualBanditsPage = (): React.ReactElement => {
     <>
       <Box className="contents experiments container-fluid pagecontents">
         <Box mb="3" mt="2">
-          <Flex
-            className="filters md-form"
-            align="center"
-            mb="3"
-            gap="3"
-            wrap="wrap"
-          >
-            <Flex align="center" flexGrow="1" gap="3" mb="2">
-              <h1 className="mb-0">Contextual Bandits</h1>
+          <ListPageTitle
+            size="xl"
+            mb="4"
+            beside={
               <Badge color="indigo" label="Beta" variant="solid" size="lg" />
-            </Flex>
-            {canAdd && hasExperiments && (
-              <PremiumTooltip
-                tipPosition="left"
-                commercialFeature="contextual-bandits"
-              >
-                <Button
-                  onClick={() => {
-                    setOpenNewModal(true);
-                  }}
-                  disabled={!hasContextualBanditFeature}
+            }
+            actions={
+              canAdd &&
+              hasExperiments && (
+                <PremiumTooltip
+                  tipPosition="left"
+                  commercialFeature="contextual-bandits"
                 >
-                  Add Contextual Bandit
-                </Button>
-              </PremiumTooltip>
-            )}
-          </Flex>
+                  <Button
+                    onClick={() => {
+                      setOpenNewModal(true);
+                    }}
+                    disabled={!hasContextualBanditFeature}
+                  >
+                    Add Contextual Bandit
+                  </Button>
+                </PremiumTooltip>
+              )
+            }
+          >
+            Contextual Bandits
+          </ListPageTitle>
           <CustomMarkdown page={"experimentList"} />
           {!hasExperiments ? (
             <ContextualBanditEmptyState

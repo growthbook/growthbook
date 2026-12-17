@@ -3,7 +3,7 @@ import { date, datetime } from "shared/dates";
 import { useGrowthBook } from "@growthbook/growthbook-react";
 import { truncateString } from "shared/util";
 import { Box, Flex } from "@radix-ui/themes";
-import Heading from "@/ui/Heading";
+import ListPageTitle from "@/components/Layout/ListPageTitle";
 import Text from "@/ui/Text";
 import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
@@ -134,21 +134,20 @@ export default function PopulationsPage() {
   return (
     <Box className="pagecontents" style={{ margin: "0 auto" }}>
       <PageHead breadcrumb={[{ display: "Populations" }]} />
-      <Flex justify="between" align="start" gap="3" mb="4">
-        <Box>
-          <Heading as="h1" size="xl" mb="1">
-            Populations
-          </Heading>
-          <Box style={{ maxWidth: 640 }}>
-            <Text color="text-mid">
-              Groups of users defined by the rows they have in your fact tables.
-              Use them to filter and compare charts in Product Analytics.
-              Membership is recalculated each time a Population refreshes.
-            </Text>
-          </Box>
-        </Box>
-        {populations.length > 0 && addPopulationButton}
-      </Flex>
+      <ListPageTitle
+        size="xl"
+        mb="1"
+        actions={populations.length > 0 && addPopulationButton}
+      >
+        Populations
+      </ListPageTitle>
+      <Box mb="4" maxWidth="640px">
+        <Text color="text-mid">
+          Groups of users defined by the rows they have in your fact tables. Use
+          them to filter and compare charts in Product Analytics. Membership is
+          recalculated each time a Population refreshes.
+        </Text>
+      </Box>
 
       {error ? (
         <Callout

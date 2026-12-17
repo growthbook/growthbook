@@ -5,6 +5,7 @@ import { ComputedExperimentInterface } from "shared/types/experiment";
 import { LearningWithCanManage } from "shared/validators";
 import { useRouter } from "next/router";
 import { PiArrowsClockwise, PiSparkleFill } from "react-icons/pi";
+import ListPageTitle from "@/components/Layout/ListPageTitle";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import LoadingOverlay from "@/components/LoadingOverlay";
@@ -144,43 +145,41 @@ const LearningsPage = (): React.ReactElement => {
     <>
       <div className="contents experiments container-fluid pagecontents">
         <div className="mb-3">
-          <Flex
-            align="center"
-            justify="between"
-            gap="3"
-            mb={{ initial: "2", sm: "4" }}
-            wrap="wrap"
-          >
-            <Heading as="h1" size="2xl" narrowSize="lg" weight="medium" mb="0">
-              Experiment Learnings
-            </Heading>
-            {allStoppedExperiments.length > 0 && (
-              <Flex gap="2" align="center">
-                {canManageLearnings && learnings.length > 0 && (
-                  <Tooltip
-                    body={
-                      aiEnabled
-                        ? "Re-checks each saved Learning against experiments that finished since it was last reviewed, and suggests updated wording plus any new supporting or contradicting experiments. Nothing changes until you review and apply."
-                        : "AI features are not enabled for this organization. An admin can enable them in General Settings."
-                    }
-                  >
-                    <Button
-                      variant="outline"
-                      disabled={!aiEnabled}
-                      onClick={() => setRefreshOpen(true)}
+          <ListPageTitle
+            size="2xl"
+            weight="medium"
+            mb="4"
+            actions={
+              allStoppedExperiments.length > 0 && (
+                <Flex gap="2" align="center">
+                  {canManageLearnings && learnings.length > 0 && (
+                    <Tooltip
+                      body={
+                        aiEnabled
+                          ? "Re-checks each saved Learning against experiments that finished since it was last reviewed, and suggests updated wording plus any new supporting or contradicting experiments. Nothing changes until you review and apply."
+                          : "AI features are not enabled for this organization. An admin can enable them in General Settings."
+                      }
                     >
-                      <PiArrowsClockwise /> Refresh Learnings
+                      <Button
+                        variant="outline"
+                        disabled={!aiEnabled}
+                        onClick={() => setRefreshOpen(true)}
+                      >
+                        <PiArrowsClockwise /> Refresh Learnings
+                      </Button>
+                    </Tooltip>
+                  )}
+                  {canManageLearnings && (
+                    <Button onClick={() => setShowNewLearning(true)}>
+                      New Learning
                     </Button>
-                  </Tooltip>
-                )}
-                {canManageLearnings && (
-                  <Button onClick={() => setShowNewLearning(true)}>
-                    New Learning
-                  </Button>
-                )}
-              </Flex>
-            )}
-          </Flex>
+                  )}
+                </Flex>
+              )
+            }
+          >
+            Experiment Learnings
+          </ListPageTitle>
 
           {allStoppedExperiments.length === 0 ? (
             <EmptyState

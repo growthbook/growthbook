@@ -4,10 +4,10 @@ import { useGrowthBook } from "@growthbook/growthbook-react";
 import { Box, Flex } from "@radix-ui/themes";
 import type { ApiInterleavingInterface } from "shared/validators";
 import { date, datetime } from "shared/dates";
+import ListPageTitle from "@/components/Layout/ListPageTitle";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import PageHead from "@/components/Layout/PageHead";
 import { docUrl } from "@/components/DocLink";
-import Heading from "@/ui/Heading";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
 import { tagFilterOnClick, useSearch } from "@/services/search";
@@ -162,16 +162,22 @@ const InterleavingsPage = (): React.ReactElement => {
       <PageHead breadcrumb={[{ display: "Interleaving" }]} />
       <div className="contents experiments container-fluid pagecontents">
         <div className="my-3">
-          <Flex align="center" justify="between" gap="3" mb="3" wrap="wrap">
-            <Heading as="h1" size="xl" mb="0">
-              Interleaving Experiments
-            </Heading>
-            {hasInterleavings && (
-              <Button onClick={() => setOpenNewModal(true)} disabled={!canAdd}>
-                Add interleaving experiment
-              </Button>
-            )}
-          </Flex>
+          <ListPageTitle
+            size="xl"
+            mb="3"
+            actions={
+              hasInterleavings && (
+                <Button
+                  onClick={() => setOpenNewModal(true)}
+                  disabled={!canAdd}
+                >
+                  Add interleaving experiment
+                </Button>
+              )
+            }
+          >
+            Interleaving Experiments
+          </ListPageTitle>
           {!hasInterleavings ? (
             <EmptyState
               title="Create Your First Interleaving Experiment"

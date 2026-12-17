@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { date, datetime } from "shared/dates";
 import Link from "next/link";
-import { Box, Flex } from "@radix-ui/themes";
+import { Box } from "@radix-ui/themes";
+import ListPageTitle from "@/components/Layout/ListPageTitle";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
@@ -195,19 +196,25 @@ const HoldoutsPage = (): React.ReactElement => {
   return (
     <>
       <Box className="contents container-fluid pagecontents" mb="3" mt="2">
-        <Flex mb="3" mt="2" align="center" justify="between">
-          <h1>Holdouts</h1>
-          {canAdd && (
-            <PremiumTooltip tipPosition="left" commercialFeature="holdouts">
-              <Button
-                onClick={() => setOpenNewHoldoutModal(true)}
-                disabled={!hasHoldoutFeature}
-              >
-                Add Holdout
-              </Button>
-            </PremiumTooltip>
-          )}
-        </Flex>
+        <ListPageTitle
+          size="xl"
+          mt="2"
+          mb="3"
+          actions={
+            canAdd && (
+              <PremiumTooltip tipPosition="left" commercialFeature="holdouts">
+                <Button
+                  onClick={() => setOpenNewHoldoutModal(true)}
+                  disabled={!hasHoldoutFeature}
+                >
+                  Add Holdout
+                </Button>
+              </PremiumTooltip>
+            )
+          }
+        >
+          Holdouts
+        </ListPageTitle>
 
         {!hasHoldoutsCreated ? (
           <EmptyState
