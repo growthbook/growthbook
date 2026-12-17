@@ -12,7 +12,6 @@ import {
   createV1Condition,
 } from "./strategy-references-v1";
 import { SavedGroupPayloadStrategy } from "./types";
-import { andConditionsInto } from "./walk";
 
 /** The value operator each reference operator becomes when inlined. */
 const savedGroupOperatorReplacements = {
@@ -20,25 +19,11 @@ const savedGroupOperatorReplacements = {
   $notInGroup: "$nin",
 };
 
-const operatorPairs = Object.entries(savedGroupOperatorReplacements);
-
 function createInGroupOperatorHandler(
   groupMap: GroupMap,
   organization: Pick<OrganizationInterface, "settings">,
 ): NodeHandler {
   return ([key, value], object) => {
-    if (!key.startsWith("$") && value && typeof value === "object") {
-      // Different array elements can satisfy each $in, so keep the checks separate.
-      for (const [reference, operator] of operatorPairs) {
-        if (reference in value && operator in value) {
-          const groupId = value[reference];
-          delete value[reference];
-          andConditionsInto(object, [{ [key]: { [reference]: groupId } }]);
-        }
-      }
-      return;
-    }
-
     if (key === "$inGroup" || key === "$notInGroup") {
       const group = groupMap.get(value);
 
@@ -52,10 +37,10 @@ function createInGroupOperatorHandler(
       delete object[key];
 
       if (operator in object) {
-        // Value predicates can't use $and, so double negation gives the extra check its own scope.
-        const extra: Record<string, unknown> = { [operator]: values };
-        if ("$not" in object) extra.$not = object.$not;
-        object.$not = { $not: extra };
+        // Double negation keeps both checks on the field for SDKs that can't read $and inside $elemMatch.
+        const groupCheck: Record<string, unknown> = { [operator]: values };
+        if ("$not" in object) groupCheck.$not = object.$not;
+        object.$not = { $not: groupCheck };
       } else {
         object[operator] = values;
       }

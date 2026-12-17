@@ -1141,6 +1141,25 @@ describe("createInlineStrategy", () => {
     expect(evalCondition({ country: ["DE", "BE"] }, condition)).toBe(true);
   });
 
+  it("keeps the field under $elemMatch so older SDKs check each order", () => {
+    const condition = {
+      orders: {
+        $elemMatch: { country: { $in: ["NL", "DE"], $inGroup: "nl_be" } },
+      },
+    };
+    strategy().finalizeCondition(condition);
+
+    // JS SDK 1.x treats a lone $and here as an unknown value operator.
+    expect(condition.orders.$elemMatch).toHaveProperty("country");
+    const matches = (...countries: string[]) =>
+      evalCondition(
+        { orders: countries.map((country) => ({ country })) },
+        condition,
+      );
+    expect(matches("BE", "NL")).toBe(true);
+    expect(matches("BE", "DE")).toBe(false);
+  });
+
   it("keeps both exclusions and the existing $and when inlining $notInGroup", () => {
     const condition = {
       $and: [{ plan: "pro" }],
