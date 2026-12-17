@@ -305,7 +305,6 @@ export default function NotificationInbox() {
       : null;
   const about = (type: string, context: NotificationRow["context"]) => [
     entityNoun(type),
-    context?.title,
     context?.version,
   ];
   const why = (n: NotificationRow) =>

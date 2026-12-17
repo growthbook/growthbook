@@ -24,7 +24,7 @@ const item = {
     objectName: "homepage",
     title: "New hero",
   },
-  context: { title: "New hero", version: "v7" },
+  context: { version: "v7" },
 } as WorkItem;
 
 describe("inboxQuery", () => {
