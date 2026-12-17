@@ -20,7 +20,7 @@ import {
 } from "react";
 import clsx from "clsx";
 import { ModalEventName } from "@/types/app-events";
-import { Size as SharedSize } from "@/ui/sizes";
+import { Fill, Size as SharedSize } from "@/ui/sizes";
 import useVisibleViewport from "@/hooks/useVisibleViewport";
 import ErrorDisplay from "../ErrorDisplay";
 import { TrackingEventModalProps, useDialogTracking } from "../internal/dialog";
@@ -29,7 +29,7 @@ import useResizeAnimation from "./useResizeAnimation";
 
 // "max" and "fill" are not steps on the t-shirt scale: "max" floats at 95% of
 // the viewport, up to 1400px wide, "fill" takes it over edge to edge.
-export type Size = SharedSize<"md" | "lg" | "xl"> | "max" | "fill";
+export type Size = SharedSize<"md" | "lg" | "xl"> | "max" | Fill;
 
 // "gutter" leaves the content box unpadded so Modal.Body's scrollbar sits at
 // the edge, and each section pads itself. "even" pads the content box on all

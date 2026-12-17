@@ -28,7 +28,7 @@ import {
   TrackingEventModalProps,
   useDialogTracking,
 } from "@/ui/internal/dialog";
-import { Size as SharedSize } from "@/ui/sizes";
+import { Fill, Size as SharedSize } from "@/ui/sizes";
 import styles from "./Drawer.module.scss";
 
 // A panel that slides in from an edge of the screen. Built on Radix Dialog,
@@ -38,26 +38,26 @@ import styles from "./Drawer.module.scss";
 
 export type Side = "right" | "left" | "top" | "bottom";
 
-export type Size = SharedSize<"sm" | "md" | "lg" | "xl"> | "full";
+export type Size = SharedSize<"sm" | "md" | "lg" | "xl"> | Fill;
 
-// "full" fills the window.
+// "fill" takes over the window, as Modal's does.
 const WIDTHS: Record<Size, string> = {
   sm: "400px",
   md: "560px",
   lg: "800px",
   xl: "1120px",
-  full: "100%",
+  fill: "100%",
 };
 const HEIGHTS: Record<Size, string> = {
   sm: "25dvh",
   md: "40dvh",
   lg: "60dvh",
   xl: "80dvh",
-  full: "100%",
+  fill: "100%",
 };
 
 // On a phone these take the whole screen; smaller drawers are a sheet.
-const FULL_SCREEN_ON_PHONE = new Set<Size>(["lg", "xl", "full"]);
+const FULL_SCREEN_ON_PHONE = new Set<Size>(["lg", "xl", "fill"]);
 
 function getDrawerSize(side: Side, size: Size): string {
   return side === "left" || side === "right" ? WIDTHS[size] : HEIGHTS[size];

@@ -13,7 +13,7 @@ import Text from "../Text";
 import TextField from "../TextField";
 
 const SIDES: Side[] = ["right", "left", "top", "bottom"];
-const SIZES: Size[] = ["sm", "md", "lg", "xl", "full"];
+const SIZES: Size[] = ["sm", "md", "lg", "xl", "fill"];
 const FOOTER_JUSTIFY = ["start", "center", "end", "between"] as const;
 type FooterJustify = (typeof FOOTER_JUSTIFY)[number];
 
