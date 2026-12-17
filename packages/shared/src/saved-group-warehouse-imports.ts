@@ -1,6 +1,6 @@
 import type {
   PopulationInterface,
-  ResolvedExplorationPopulation,
+  ResolvedFactTablePopulation,
 } from "shared/validators";
 import type {
   DataSourceInterface,
@@ -50,7 +50,7 @@ export function getWarehouseImportMemberLimit(
 }
 
 export type ResolvedWarehouseImportPopulation =
-  | { ok: true; population: ResolvedExplorationPopulation }
+  | { ok: true; population: ResolvedFactTablePopulation }
   | { ok: false; message: string };
 
 /**
@@ -97,7 +97,7 @@ export function resolveWarehouseImportPopulation({
     };
   }
   const resolved = resolveSavedPopulation({
-    population: { populationId: population.id, unit },
+    population: { unit },
     savedPopulation: population,
     datasource: datasource.id,
   });

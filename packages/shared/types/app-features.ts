@@ -86,6 +86,7 @@ export type AppFeatures = {
   "managed-warehouse-migration-sweep": boolean;
   "metric-dimensions": boolean;
   "metric-slices": boolean;
+  "metric-usage-sorting": boolean;
   "my-feature": boolean;
   "new-app-shell": boolean;
   "new-dashboard-builder": boolean;

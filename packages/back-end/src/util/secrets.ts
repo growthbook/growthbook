@@ -296,6 +296,12 @@ export const AUTO_SLICE_UPDATE_FREQUENCY_HOURS = parseEnvInt(
   { min: 1, name: "AUTO_SLICE_UPDATE_FREQUENCY_HOURS" },
 ); // Default: 7 days
 
+export const FACT_TABLE_COLUMNS_REFRESH_FREQUENCY_HOURS = parseEnvInt(
+  process.env.FACT_TABLE_COLUMNS_REFRESH_FREQUENCY_HOURS,
+  168,
+  { min: 1, name: "FACT_TABLE_COLUMNS_REFRESH_FREQUENCY_HOURS" },
+); // Default: 7 days
+
 export const QUERY_CACHE_TTL_MINS = parseEnvInt(
   process.env.QUERY_CACHE_TTL_MINS,
   60,

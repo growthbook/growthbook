@@ -2,28 +2,28 @@ import { apiErrorRegistry } from "shared/validators";
 
 // Thrown by apiCall so callers can read the structured code/details off a failed response.
 export class ApiCallError extends Error {
+  readonly status?: number;
   readonly code?: string;
   readonly details?: unknown;
   // The request flag that gets past this failure, for callers allowed to send it.
   readonly override?: string;
-  readonly status?: number;
 
   constructor(
     responseData: {
+      status?: number;
       message?: string;
       code?: string;
       details?: unknown;
       override?: string;
-      status?: number;
     },
     fallbackMessage = "There was an error",
   ) {
     super(responseData.message || fallbackMessage);
     this.name = "ApiCallError";
+    this.status = responseData.status;
     this.code = responseData.code;
     this.details = responseData.details;
     this.override = responseData.override;
-    this.status = responseData.status;
   }
 }
 
