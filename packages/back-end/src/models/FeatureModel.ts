@@ -209,6 +209,7 @@ import {
 } from "./ExperimentModel";
 import {
   createInitialRevision,
+  ensureLiveRevision,
   createRevisionFromLegacyDraft,
   deleteAllRevisionsForFeature,
   getLinkageSyncRevisionSummaries,
@@ -949,10 +950,53 @@ export async function getFeature(
     id,
   });
   if (!feature) return null;
+  if (!context.permissions.canReadTargetingScopedResource(feature)) return null;
 
-  return context.permissions.canReadTargetingScopedResource(feature)
-    ? toInterface(feature, context)
-    : null;
+  const migrated = toInterface(feature, context);
+  // No stored version: last published before revisions existed
+  if ((feature.version ?? null) === null) {
+    await upgradePreRevisionsFlag(context, migrated);
+  }
+  return migrated;
+}
+
+async function upgradePreRevisionsFlag(
+  context: ReqContext | ApiReqContext,
+  feature: FeatureInterface,
+): Promise<boolean> {
+  if (!(await ensureLiveRevision(context, feature))) return false;
+  // Only while still unset, so it can't land over a publish
+  await FeatureModel.updateOne(
+    { organization: feature.organization, id: feature.id, version: null },
+    { $set: { version: feature.version } },
+  );
+  return true;
+}
+
+export async function loadLiveRevision(
+  context: ReqContext | ApiReqContext,
+  feature: FeatureInterface,
+): Promise<FeatureRevisionInterface | null> {
+  const load = () =>
+    getRevision({
+      context,
+      organization: feature.organization,
+      featureId: feature.id,
+      feature,
+      version: feature.version,
+    });
+  const live = await load();
+  if (live) return live;
+  // A flag loaded in bulk skips the upgrade its own read would have made
+  const preRevisions = await FeatureModel.exists({
+    organization: feature.organization,
+    id: feature.id,
+    version: null,
+  });
+  if (!preRevisions || !(await upgradePreRevisionsFlag(context, feature))) {
+    return null;
+  }
+  return load();
 }
 
 export async function migrateDraft(
@@ -4206,13 +4250,7 @@ export async function getLiveBaselineRevision(
   context: ReqContext | ApiReqContext,
   feature: FeatureInterface,
 ): Promise<FeatureRevisionInterface> {
-  const liveRevision = await getRevision({
-    context,
-    organization: feature.organization,
-    featureId: feature.id,
-    feature,
-    version: feature.version,
-  });
+  const liveRevision = await loadLiveRevision(context, feature);
   if (!liveRevision) throw new Error("Could not load live revision");
   return {
     ...liveRevision,

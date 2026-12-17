@@ -7,6 +7,7 @@ import {
 import { DataSourceSettings, ExposureQuery } from "shared/types/datasource";
 import {
   applyDerivedExposureDimensionSettings,
+  applyDimensionConfigChanges,
   countDimensionLevels,
   deriveExposureDimensionSettings,
   derivePostStratificationDimensions,
@@ -247,12 +248,13 @@ describe("deriving dimension settings", () => {
 });
 
 describe("syncExposureDimensionSettingsWithSavedValues", () => {
-  it("turns on only columns that get their first values", () => {
+  it("post-stratifies first values without overriding an exposure dimension turned off", () => {
     const previous = makeQuery(
       "q",
       [
         ["kept", 2],
         ["fresh", 0],
+        ["off", 0],
       ],
       { postStratificationDimensions: [] },
     );
@@ -261,6 +263,7 @@ describe("syncExposureDimensionSettingsWithSavedValues", () => {
       [
         ["kept", 5],
         ["fresh", 3],
+        ["off", 3],
         ["added", 1],
       ],
       { postStratificationDimensions: [] },
@@ -270,7 +273,8 @@ describe("syncExposureDimensionSettingsWithSavedValues", () => {
         settings: {
           exposureDimensionSettings: [
             { dimension: "exp:kept", precompute: false },
-            { dimension: "exp:fresh", precompute: false },
+            { dimension: "exp:fresh", precompute: true },
+            { dimension: "exp:off", precompute: false },
           ],
         },
         previous,
@@ -280,6 +284,7 @@ describe("syncExposureDimensionSettingsWithSavedValues", () => {
       exposureDimensionSettings: [
         { dimension: "exp:kept", precompute: false },
         { dimension: "exp:fresh", precompute: true },
+        { dimension: "exp:off", precompute: false },
         { dimension: "exp:added", precompute: true },
       ],
       postStratificationDimensions: ["exp:fresh", "exp:added"],
@@ -294,6 +299,112 @@ describe("queries without a dimensions list", () => {
     applyDerivedExposureDimensionSettings(settings);
     expect(settings.exposureDimensionSettings).toEqual([]);
     expect(query.postStratificationDimensions).toEqual([]);
+  });
+});
+
+describe("applyDimensionConfigChanges", () => {
+  const current: DataSourceSettings = {
+    exposureDimensionSettings: [
+      { dimension: "exp:on", precompute: true },
+      { dimension: "exp:off", precompute: false },
+    ],
+    queries: {
+      exposure: [
+        makeQuery(
+          "q1",
+          [
+            ["on", 2],
+            ["off", 2],
+          ],
+          { postStratificationDimensions: ["exp:on"] },
+        ),
+        makeQuery(
+          "q2",
+          [
+            ["on", 2],
+            ["off", 0],
+          ],
+          { postStratificationDimensions: ["exp:on"] },
+        ),
+      ],
+    },
+  };
+
+  it("moves post-stratification with the flag and confirms the settings", () => {
+    const before = cloneDeep(current);
+    const { settings, changes } = applyDimensionConfigChanges(current, [
+      { dimension: "exp:on", precompute: false },
+      { dimension: "exp:off", precompute: true },
+    ]);
+
+    expect(current).toEqual(before);
+    expect(settings.exposureDimensionSettingsConfirmed).toBe(true);
+    expect(settings.exposureDimensionSettings).toEqual([
+      { dimension: "exp:on", precompute: false },
+      { dimension: "exp:off", precompute: true },
+    ]);
+    expect(
+      settings.queries?.exposure?.map((q) => q.postStratificationDimensions),
+    ).toEqual([["exp:off"], []]);
+    expect(changes).toEqual([
+      {
+        dimension: "exp:on",
+        precompute: false,
+        postStratificationExposureQueryIds: ["q1", "q2"],
+      },
+      {
+        dimension: "exp:off",
+        precompute: true,
+        postStratificationExposureQueryIds: ["q1"],
+      },
+    ]);
+  });
+
+  it("stores derived flags that are off only once settings are confirmed", () => {
+    const changeOn = [{ dimension: "exp:on", precompute: false }];
+    expect(
+      applyDimensionConfigChanges(current, changeOn).settings
+        .exposureDimensionSettings,
+    ).toEqual([{ dimension: "exp:on", precompute: false }]);
+    expect(
+      applyDimensionConfigChanges(
+        { ...current, exposureDimensionSettingsConfirmed: true },
+        changeOn,
+      ).settings.exposureDimensionSettings,
+    ).toEqual([
+      { dimension: "exp:on", precompute: false },
+      { dimension: "exp:off", precompute: false },
+    ]);
+  });
+
+  it("stores an explicit off flag for an exposure dimension with no stored setting", () => {
+    const { settings, changes } = applyDimensionConfigChanges(
+      { ...current, exposureDimensionSettings: [] },
+      [{ dimension: "exp:off", precompute: false }],
+    );
+    expect(settings.exposureDimensionSettings).toEqual([
+      { dimension: "exp:off", precompute: false },
+    ]);
+    expect(changes).toEqual([
+      {
+        dimension: "exp:off",
+        precompute: false,
+        postStratificationExposureQueryIds: [],
+      },
+    ]);
+  });
+
+  it("drops unchanged flags and rejects unknown dimensions", () => {
+    expect(
+      applyDimensionConfigChanges(current, [
+        { dimension: "exp:on", precompute: true },
+      ]).changes,
+    ).toEqual([]);
+    expect(() =>
+      applyDimensionConfigChanges(current, [
+        { dimension: "exp:missing", precompute: true },
+      ]),
+    ).toThrow("Unknown dimension: exp:missing");
   });
 });
 
