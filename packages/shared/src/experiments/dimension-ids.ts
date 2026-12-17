@@ -132,6 +132,16 @@ export function canonicalizeDimensionId(id: string): string {
     : id;
 }
 
+// Returns every id a saved record of this dimension can have. Combos saved
+// before ids were sorted keep the order their two dimensions were picked in.
+export function getStoredDimensionIds(id: string): string[] {
+  const parsed = parseDimensionId(id);
+  if (parsed.kind !== "combo") return [id];
+  return [parsed.constituentIds, [...parsed.constituentIds].reverse()].map(
+    (ids) => `${COMBO_DIMENSION_PREFIX}${ids.join(COMBO_DIMENSION_SEPARATOR)}`,
+  );
+}
+
 export function isCustomDimensionId(id: string): boolean {
   return (
     id.startsWith(DATE_CUTOFF_DIMENSION_PREFIX) ||

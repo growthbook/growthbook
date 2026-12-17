@@ -723,6 +723,33 @@ describe("ExperimentSnapshotModel", () => {
 
       expect(result?.id).toBe(combo.id);
     });
+
+    it("finds a combo snapshot saved before combo ids were sorted", async () => {
+      const legacy = snapshotFactory.build({
+        experiment,
+        phase,
+        type: "exploratory",
+        status: "success",
+        dimension: "combo:exp:region::dim_plan",
+      });
+      await createExperimentSnapshotModel({
+        data: legacy,
+        context: snapshotTestContext,
+      });
+
+      for (const dimension of [
+        "combo:exp:region::dim_plan",
+        "combo:dim_plan::exp:region",
+      ]) {
+        const result = await getLatestSuccessfulSnapshot({
+          context: snapshotTestContext,
+          experiment,
+          phase,
+          dimension,
+        });
+        expect(result?.id).toBe(legacy.id);
+      }
+    });
   });
 
   describe("getLatestSnapshotMultipleExperiments", () => {
