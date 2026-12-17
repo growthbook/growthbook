@@ -2,6 +2,7 @@ import { VisualChangesetInterface } from "shared/types/visual-changeset";
 import { ReqContext } from "shared/types/organization";
 import {
   VisualChangesetModel,
+  findVisualChangesetsByExperiment,
   updateVisualChange,
   updateVisualChangeset,
 } from "back-end/src/models/VisualChangesetModel";
@@ -483,5 +484,46 @@ describe("updateVisualChange", () => {
         },
       },
     );
+  });
+});
+
+describe("findVisualChangesetsByExperiment", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it.each([
+    ["undefined", undefined],
+    ["null", null],
+    ["false", false],
+    ["0", 0],
+    ["an operator object", { $ne: "" }],
+  ])("returns [] without querying for %s", async (_, experiment) => {
+    const findFn = jest.spyOn(VisualChangesetModel, "find");
+
+    const result = await findVisualChangesetsByExperiment(
+      // @ts-expect-error non-string input from an untyped caller
+      experiment,
+      "org_123",
+    );
+
+    expect(result).toEqual([]);
+    expect(findFn).not.toHaveBeenCalled();
+  });
+
+  it("queries by experiment id and organization for a string id", async () => {
+    const findFn = jest
+      .spyOn(VisualChangesetModel, "find")
+      .mockResolvedValue([
+        { toJSON: () => ({ id: "vc_123", experiment: "exp_123" }) },
+      ]);
+
+    const result = await findVisualChangesetsByExperiment("exp_123", "org_123");
+
+    expect(findFn).toHaveBeenCalledWith({
+      experiment: "exp_123",
+      organization: "org_123",
+    });
+    expect(result).toEqual([{ id: "vc_123", experiment: "exp_123" }]);
   });
 });
