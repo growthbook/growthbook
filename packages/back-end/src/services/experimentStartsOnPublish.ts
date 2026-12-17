@@ -44,7 +44,6 @@ import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import {
   assertCanPublishPendingFeatureDrafts,
   assertValidExperimentPhases,
-  getChangesToStartExperiment,
 } from "back-end/src/services/experiments";
 import {
   formatPendingDraftFailureMessage,
@@ -52,7 +51,9 @@ import {
 } from "back-end/src/services/experiment-feature";
 import {
   approveScheduledExperimentStart,
+  getStartChanges,
   planStartGates,
+  scheduledStopOnStart,
   validateExperimentChange,
 } from "back-end/src/services/experimentChanges/changeExperimentStatus";
 import { StartGate } from "back-end/src/services/experimentChanges/startGates";
@@ -62,7 +63,7 @@ import { auditDetailsUpdate } from "back-end/src/services/audit";
 import { logger } from "back-end/src/util/logger";
 
 type Context = ReqContext | ApiReqContext;
-type Changes = Awaited<ReturnType<typeof getChangesToStartExperiment>>;
+type Changes = Awaited<ReturnType<typeof getStartChanges>>;
 
 type Skip = {
   experimentId: string;
@@ -262,7 +263,7 @@ export async function planExperimentStarts(
         continue;
       }
 
-      const changes = await getChangesToStartExperiment(context, experiment);
+      const changes = await getStartChanges(context, experiment);
       if (!(await canStartExperiment(context, experiment, changes))) {
         skip("The publisher can't start it");
         continue;
@@ -383,7 +384,11 @@ export async function applyExperimentStarts({
       if (drafts.failed.length > 0) {
         throw new Error(formatPendingDraftFailureMessage(drafts.failed));
       }
-      const updated = await updateExperiment({ context, experiment, changes });
+      const updated = await updateExperiment({
+        context,
+        experiment,
+        changes: { ...changes, ...scheduledStopOnStart(context, experiment) },
+      });
       await audit({
         event: "experiment.status",
         entity: { object: "experiment", id: experiment.id },

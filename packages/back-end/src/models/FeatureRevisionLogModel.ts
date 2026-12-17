@@ -20,6 +20,7 @@ import {
 import { NotFoundError } from "back-end/src/util/errors";
 import { logPayload } from "back-end/src/models/featureRevisionLogValue";
 import {
+  deletedCommentPayload,
   featureVerdictStands,
   isCommentDeletedLogEntry,
   isVerdictLogEntry,
@@ -252,10 +253,7 @@ export class FeatureRevisionLogModel extends BaseClass {
         throw new Error(STANDING_VERDICT_MESSAGE);
       }
       await this.updateById(id, {
-        value: JSON.stringify({
-          ...logPayload(existing.value),
-          commentDeleted: true,
-        }),
+        value: deletedCommentPayload(logPayload(existing.value)),
       });
     } else if (plan.placeholder) {
       await this._updateOne(existing, {

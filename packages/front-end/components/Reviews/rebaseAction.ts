@@ -13,6 +13,7 @@ import {
 export type RebaseAction = {
   conflict: boolean;
   loading: boolean;
+  error: string | null;
   run: (() => void) | null;
 };
 
@@ -44,6 +45,7 @@ export function useOfferRebase(action: RebaseAction | null) {
   const offered = action !== null;
   const conflict = action?.conflict ?? false;
   const loading = action?.loading ?? false;
+  const error = action?.error ?? null;
   const runnable = !!action?.run;
   useEffect(() => {
     if (!offer) return;
@@ -53,10 +55,11 @@ export function useOfferRebase(action: RebaseAction | null) {
         ? {
             conflict,
             loading,
+            error,
             run: runnable ? () => run.current?.() : null,
           }
         : null,
     );
     return () => offer(id, null);
-  }, [offer, id, offered, conflict, loading, runnable]);
+  }, [offer, id, offered, conflict, loading, error, runnable]);
 }

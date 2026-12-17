@@ -1,9 +1,11 @@
 import { type ReactNode, useState } from "react";
-import { Flex } from "@radix-ui/themes";
+import { Flex, IconButton } from "@radix-ui/themes";
 import { PiCaretDown } from "react-icons/pi";
+import { useAttempt } from "@/hooks/useAttempt";
 import Heading from "@/ui/Heading";
+import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
-import Text from "@/ui/Text";
+import Tooltip from "@/ui/Tooltip";
 import styles from "./NotificationInbox.module.scss";
 
 export function GroupHeader({
@@ -31,6 +33,48 @@ export function EmptyList({ children }: { children: ReactNode }) {
   );
 }
 
+export type RowAction = {
+  label: string;
+  // What its row is about, for a screen reader hearing only the button.
+  about: string;
+  icon: ReactNode;
+  run: () => Promise<void>;
+};
+
+export function RowActionButton({
+  action,
+  attempt,
+  size,
+  className,
+}: {
+  action: RowAction;
+  attempt: ReturnType<typeof useAttempt>["attempt"];
+  size: "1" | "2";
+  className?: string;
+}) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Tooltip content={action.label}>
+      <IconButton
+        type="button"
+        variant="ghost"
+        color="gray"
+        size={size}
+        className={className}
+        aria-label={`${action.label}: ${action.about}`}
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          await attempt(action.run);
+          setBusy(false);
+        }}
+      >
+        {action.icon}
+      </IconButton>
+    </Tooltip>
+  );
+}
+
 export function LoadMore({
   label,
   load,
@@ -38,7 +82,7 @@ export function LoadMore({
   label: string;
   load: () => void | Promise<void>;
 }) {
-  const [error, setError] = useState<string | null>(null);
+  const { attempt, error } = useAttempt();
   const [busy, setBusy] = useState(false);
   return (
     <div className={styles.footRow}>
@@ -49,14 +93,8 @@ export function LoadMore({
         disabled={busy}
         onClick={async () => {
           setBusy(true);
-          setError(null);
-          try {
-            await load();
-          } catch (e) {
-            setError(e.message);
-          } finally {
-            setBusy(false);
-          }
+          await attempt(load);
+          setBusy(false);
         }}
       >
         <Flex as="span" align="center" gap="1">
@@ -65,9 +103,9 @@ export function LoadMore({
         </Flex>
       </Link>
       {error && (
-        <Text size="sm" color="text-mid">
+        <HelperText status="error" size="sm">
           {error}
-        </Text>
+        </HelperText>
       )}
     </div>
   );

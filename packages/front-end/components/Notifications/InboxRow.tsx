@@ -1,16 +1,17 @@
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import clsx from "clsx";
-import { IconButton } from "@radix-ui/themes";
-import { PiArrowSquareOut, PiCheck, PiX } from "react-icons/pi";
+import { PiArrowRight, PiCheck, PiX } from "react-icons/pi";
 import { datetime } from "shared/dates";
 import type { NotificationRecipient, RevisionStatus } from "shared/validators";
 import { useUser } from "@/services/UserContext";
+import { useAttempt } from "@/hooks/useAttempt";
 import { compactAge, entityNoun } from "@/components/ReviewRequests/utils";
 import {
   revisionStatusColor,
   revisionStatusLabel,
 } from "@/components/Reviews/RevisionStatusBadge";
 import Badge from "@/ui/Badge";
+import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
 import Tooltip from "@/ui/Tooltip";
 import {
@@ -21,6 +22,7 @@ import {
   Sentence,
   SubjectIcon,
 } from "./notificationParts";
+import { type RowAction, RowActionButton } from "./inboxParts";
 import type { NotificationView } from "./listFilters";
 import type { NotificationRow, WorkItem } from "./types";
 import styles from "./NotificationInbox.module.scss";
@@ -66,9 +68,9 @@ function InboxRow({
   opens: string;
   onOpen?: () => void;
   past?: boolean;
-  action: { label: string; icon: ReactNode; run: () => Promise<void> } | null;
+  action: RowAction | null;
 }) {
-  const [busy, setBusy] = useState(false);
+  const { attempt, error } = useAttempt();
   const age = compactAge(date);
   return (
     <li className={clsx(styles.row, past && styles.past)}>
@@ -88,7 +90,15 @@ function InboxRow({
           sentence
         )}
       </div>
-      {detail && <div className={styles.detail}>{detail}</div>}
+      {error ? (
+        <div className={styles.detail}>
+          <HelperText status="error" size="sm">
+            {error}
+          </HelperText>
+        </div>
+      ) : (
+        detail && <div className={styles.detail}>{detail}</div>
+      )}
       <div className={styles.facts}>
         <div className={styles.meta}>
           <span className={styles.about}>
@@ -99,7 +109,7 @@ function InboxRow({
           {href && (
             <span className={styles.opens} aria-hidden>
               {opens}
-              <PiArrowSquareOut />
+              <PiArrowRight />
             </span>
           )}
         </div>
@@ -111,25 +121,7 @@ function InboxRow({
       </div>
       <span className={styles.action}>
         {action && (
-          <Tooltip content={action.label}>
-            <IconButton
-              type="button"
-              variant="ghost"
-              color="gray"
-              size="2"
-              aria-label={action.label}
-              disabled={busy}
-              onClick={async () => {
-                setBusy(true);
-                await action
-                  .run()
-                  .catch(() => undefined)
-                  .finally(() => setBusy(false));
-              }}
-            >
-              {action.icon}
-            </IconButton>
-          </Tooltip>
+          <RowActionButton action={action} attempt={attempt} size="2" />
         )}
       </span>
     </li>
@@ -164,6 +156,7 @@ export function TodoRow({
       opens={item.source === "reviews.requested" ? "Review" : "View draft"}
       action={{
         label: dismissLabel(item.recipient),
+        about: item.sentence.objectName,
         icon: <PiX size={16} />,
         run: () => dismiss(item),
       }}
@@ -196,6 +189,7 @@ export function UpdateRow({
   const sentTo = useSentTo();
   const resolved = !todo && isPast(n);
   const marked = resolved && view === "all";
+  const about = n.sentence?.objectName ?? n.title;
   return (
     <InboxRow
       icon={<SubjectIcon type={n.target.type} event={n.icon} />}
@@ -219,6 +213,7 @@ export function UpdateRow({
         todo && dismiss
           ? {
               label: dismissLabel(todo.recipient),
+              about,
               icon: <PiX size={16} />,
               run: () => dismiss(todo),
             }
@@ -226,6 +221,7 @@ export function UpdateRow({
             ? null
             : {
                 label: "Resolve",
+                about,
                 icon: <PiCheck size={16} />,
                 run: () => resolve(n),
               }

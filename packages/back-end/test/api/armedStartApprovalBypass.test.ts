@@ -572,6 +572,31 @@ describe("a flag draft set to start its experiment when it publishes", () => {
     expect(await status()).toBe("running");
   });
 
+  it("stages the experiment's scheduled end when it starts it", async () => {
+    await seedStart();
+    await experiments().updateOne(
+      { id: EXP_ID },
+      {
+        $set: {
+          statusUpdateSchedule: { stopAfter: { value: 7, unit: "days" } },
+        },
+      },
+    );
+    setReqContext(asKey(adminKey, reviewOrg));
+
+    await publish();
+
+    const started = await experiments().findOne({ id: EXP_ID });
+    expect(started?.status).toBe("running");
+    expect(started?.statusUpdateSchedule).toEqual({
+      stopAt: expect.any(Date),
+    });
+    expect(await staged()).toMatchObject({
+      type: "stop",
+      date: started?.statusUpdateSchedule.stopAt,
+    });
+  });
+
   it("starts the experiment on a dashboard publish", async () => {
     await seedStart({ orgDoc: org });
     const { context, feature, revision } = await load();

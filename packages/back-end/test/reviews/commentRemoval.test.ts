@@ -195,7 +195,6 @@ describe("deleteRevisionThreadEntry", () => {
       decision: "approve",
       verdictDate: at(1).toISOString(),
       reviewId: "v1",
-      comment: "Ship it",
       commentDeleted: true,
     });
   });

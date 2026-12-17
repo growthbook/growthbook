@@ -1,3 +1,4 @@
+import omit from "lodash/omit";
 import { isReaction, standingReviews, type Revision } from "shared/enterprise";
 import { eventUserIdentity, type ReviewAnchor } from "shared/validators";
 import type { FeatureRevisionLogInterface } from "back-end/src/validators/feature-revision-log";
@@ -53,6 +54,13 @@ export function planCommentRemoval<T extends CommentEntry>(
   }
   if (target && isRecord(target)) remove.delete(id);
   return { placeholder: false, remove: [...remove] };
+}
+
+// What a deleted verdict card keeps in its log entry: all but what it said.
+export function deletedCommentPayload(
+  payload: Record<string, unknown>,
+): string {
+  return JSON.stringify({ ...omit(payload, "comment"), commentDeleted: true });
 }
 
 type Review = Revision["reviews"][number];
@@ -148,10 +156,7 @@ export function deleteRevisionThreadEntry(
       a === retracted.entry
         ? {
             ...a,
-            description: JSON.stringify({
-              ...retracted.payload,
-              commentDeleted: true,
-            }),
+            description: deletedCommentPayload(retracted.payload),
           }
         : a,
     ),

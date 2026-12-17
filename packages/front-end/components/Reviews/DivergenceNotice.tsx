@@ -14,6 +14,7 @@ export interface DivergenceNoticeProps {
   // diverged/stale-approval states (no manual conflict resolution required).
   onUpdateFromLive?: () => void | Promise<void>;
   updating?: boolean;
+  updateError?: string | null;
   canRebase?: boolean;
   // Invoked when the user opts to open the conflict-resolution flow. Used for
   // the hard-conflict state where rebasing requires picking strategies.
@@ -42,6 +43,7 @@ export default function DivergenceNotice({
   baseVersion,
   onUpdateFromLive,
   updating = false,
+  updateError = null,
   canRebase = true,
   onResolveConflicts,
   approvedAt = null,
@@ -56,6 +58,7 @@ export default function DivergenceNotice({
       ? {
           conflict,
           loading: updating,
+          error: updateError,
           run: canRebase && fix ? () => void fix() : null,
         }
       : null,

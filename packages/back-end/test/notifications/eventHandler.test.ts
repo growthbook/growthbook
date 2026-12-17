@@ -40,7 +40,7 @@ import { badgeCount } from "back-end/src/notifications/center";
 import { getBadge } from "back-end/src/routers/notifications/notifications.controller";
 import type { AuthRequest } from "back-end/src/types/AuthRequest";
 import { listNotifications } from "back-end/src/notifications/list";
-import { dismissWork, listWork } from "back-end/src/work/registry";
+import { dismissWork, listWork, WORK_LIMIT } from "back-end/src/work/registry";
 import {
   ORG,
   ana,
@@ -1974,6 +1974,25 @@ test("a review asked of me or my team is a to-do until I dismiss it", async () =
     source: "reviews.requested",
     subject: { type: "feature", id: "feat_work", version: 2 },
   });
+  expect((await work()).map(([subject]) => subject)).toEqual([
+    { type: "feature", id: "feat_work", version: 3 },
+  ]);
+
+  // Newer requests I've answered don't hide an older one still open.
+  await getCollection("featurerevisions").insertMany(
+    Array.from({ length: WORK_LIMIT }, (_, i) => ({
+      ...revision(10 + i, [ask(guy)]),
+      dateUpdated: new Date(now.getTime() + 60_000),
+      reviews: [
+        {
+          userId: "u_guy",
+          user: reviewer("u_guy"),
+          status: "approved",
+          timestamp: new Date(now.getTime() + 60_000),
+        },
+      ],
+    })),
+  );
   expect((await work()).map(([subject]) => subject)).toEqual([
     { type: "feature", id: "feat_work", version: 3 },
   ]);

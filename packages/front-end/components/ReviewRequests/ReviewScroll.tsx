@@ -54,6 +54,7 @@ import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 import { Popover } from "@/ui/Popover";
 import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
+import { useAttempt } from "@/hooks/useAttempt";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import {
   PHONE_QUERY,
@@ -521,6 +522,7 @@ function RailThread({
   onNewThread?: (() => void) | null;
 }) {
   const c = item.comment;
+  const { attempt, error } = useAttempt();
   // Open, the header names what the thread is about. Its verdict, and what
   // you can do about it, sit there too, or on the author's line without one.
   const headless = open && !label;
@@ -533,7 +535,7 @@ function RailThread({
         stale={item.stale}
         onResolve={
           own.canResolve(c) && !item.withdrawn && !item.superseded
-            ? () => own.onResolve(c.id)
+            ? () => void attempt(() => own.onResolve(c.id))
             : null
         }
       />
@@ -585,8 +587,15 @@ function RailThread({
               canReply={canReply}
               onReply={onReply}
               own={own}
-              reacting={reacting}
+              reacting={
+                reacting && {
+                  userId: reacting.userId,
+                  onAdd: (id, char) => attempt(() => reacting.onAdd(id, char)),
+                  onRemove: (id) => attempt(() => reacting.onRemove(id)),
+                }
+              }
               aside={headless ? verdict : null}
+              error={error}
               after={
                 onNewThread && (
                   <div className={styles.newThread}>
@@ -926,7 +935,8 @@ function PublishChecklist({ children }: { children: ReactNode }) {
         </Heading>
         {counts.total > 0 && (
           <Text size="md" color="text-low" ml="auto">
-            {counts.met} of {counts.total} checks met
+            {counts.met} of {counts.total}{" "}
+            {counts.total === 1 ? "check" : "checks"} met
           </Text>
         )}
       </Flex>
@@ -2084,16 +2094,16 @@ export default function ReviewScroll({
                 : undefined
             }
           >
-            <Popover
-              open={allOpen}
-              onOpenChange={setAllOpen}
-              side="bottom"
-              align="end"
-              showArrow={false}
-              maxHeight={420}
-              contentClassName={styles.allComments}
-              trigger={
-                <span className={styles.allCommentsTrigger}>
+            <span className={styles.allCommentsTrigger}>
+              <Popover
+                open={allOpen}
+                onOpenChange={setAllOpen}
+                side="bottom"
+                align="end"
+                showArrow={false}
+                maxHeight={420}
+                contentClassName={styles.allComments}
+                trigger={
                   <Button
                     variant="ghost"
                     color="gray"
@@ -2110,34 +2120,34 @@ export default function ReviewScroll({
                         ? " comment"
                         : " comments"}
                   </Button>
-                </span>
-              }
-              content={
-                pageOrder.length ? (
-                  pageOrder.map((p) => (
-                    <button
-                      key={p.item.comment.id}
-                      type="button"
-                      className={styles.threadHead}
-                      onClick={() => {
-                        setAllOpen(false);
-                        jumpToThread(p);
-                      }}
-                    >
-                      <ThreadLine
-                        item={p.item}
-                        label={p.item.comment.author?.name || null}
-                        byline
-                      />
-                    </button>
-                  ))
-                ) : (
-                  <Text as="div" size="sm" color="text-low">
-                    No comments yet
-                  </Text>
-                )
-              }
-            />
+                }
+                content={
+                  pageOrder.length ? (
+                    pageOrder.map((p) => (
+                      <button
+                        key={p.item.comment.id}
+                        type="button"
+                        className={styles.threadHead}
+                        onClick={() => {
+                          setAllOpen(false);
+                          jumpToThread(p);
+                        }}
+                      >
+                        <ThreadLine
+                          item={p.item}
+                          label={p.item.comment.author?.name || null}
+                          byline
+                        />
+                      </button>
+                    ))
+                  ) : (
+                    <Text as="div" size="sm" color="text-low">
+                      No comments yet
+                    </Text>
+                  )
+                }
+              />
+            </span>
           </div>
         )}
       </div>
@@ -2344,7 +2354,7 @@ export default function ReviewScroll({
                   )) && (
                   <div className={styles.card}>
                     <Heading as="h4" size="sm" mb="1">
-                      Your review
+                      Your Review
                     </Heading>
                     <Flex align="center" justify="between" gap="3" wrap="wrap">
                       <Flex

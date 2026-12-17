@@ -859,7 +859,7 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 // one.
 @media (hover: none) {
   .bub:not(.bubShown, .bubOn) {
-    color: var(--gray-8);
+    color: var(--gray-9);
     opacity: 0;
     pointer-events: none;
   }

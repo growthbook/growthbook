@@ -1,4 +1,4 @@
-import { useContext } from "react";
+import { useContext, useId } from "react";
 import { Flex, Grid } from "@radix-ui/themes";
 import { date } from "shared/dates";
 import DatePicker from "@/components/DatePicker";
@@ -20,8 +20,11 @@ export default function DateRangeFilter({
   setEndDate,
 }: DateRange) {
   const laidOut = useContext(FiltersLaidOut);
+  const fromId = useId();
+  const toId = useId();
   const from = (
     <DatePicker
+      id={fromId}
       date={startDate}
       setDate={setStartDate}
       scheduleEndDate={endDate}
@@ -32,6 +35,7 @@ export default function DateRangeFilter({
   );
   const to = (
     <DatePicker
+      id={toId}
       date={endDate}
       setDate={setEndDate}
       scheduleStartDate={startDate}
@@ -64,13 +68,13 @@ export default function DateRangeFilter({
   return (
     <Flex align="center" gap="4" style={{ fontSize: "0.8rem" }}>
       <Flex align="center">
-        <Text as="label" mr="2" mb="0">
+        <Text as="label" htmlFor={fromId} mr="2" mb="0">
           From
         </Text>
         {from}
       </Flex>
       <Flex align="center">
-        <Text as="label" mr="2" mb="0">
+        <Text as="label" htmlFor={toId} mr="2" mb="0">
           To
         </Text>
         {to}

@@ -8,9 +8,11 @@ import {
 import router from "next/router";
 import { Box, IconButton } from "@radix-ui/themes";
 import { PiArrowsOutSimple, PiBell, PiCheck, PiX } from "react-icons/pi";
+import { useAttempt } from "@/hooks/useAttempt";
 import useIdle from "@/hooks/useIdle";
 import { Popover } from "@/ui/Popover";
 import Heading from "@/ui/Heading";
+import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
@@ -21,6 +23,7 @@ import {
   Sentence,
   SubjectIcon,
 } from "./notificationParts";
+import { type RowAction, RowActionButton } from "./inboxParts";
 import { useInbox } from "./useInbox";
 import { useNotificationBadge } from "./useNotificationBadge";
 import {
@@ -44,8 +47,9 @@ function Row({
   sentence: ReactNode;
   date: string;
   onOpen: () => void;
-  action: { label: string; icon: ReactNode; run: () => Promise<void> };
+  action: RowAction;
 }) {
+  const { attempt, error } = useAttempt();
   return (
     <div className={styles.item}>
       <button type="button" className={styles.row} onClick={onOpen}>
@@ -53,19 +57,19 @@ function Row({
         <span className={styles.title}>{sentence}</span>
         <span className={styles.when}>{compactAge(date)}</span>
       </button>
-      <Tooltip content={action.label}>
-        <IconButton
-          type="button"
-          variant="ghost"
-          color="gray"
-          size="1"
-          className={styles.action}
-          onClick={() => action.run()}
-          aria-label={action.label}
-        >
-          {action.icon}
-        </IconButton>
-      </Tooltip>
+      <RowActionButton
+        action={action}
+        attempt={attempt}
+        size="1"
+        className={styles.action}
+      />
+      {error && (
+        <div className={styles.more}>
+          <HelperText status="error" size="sm">
+            {error}
+          </HelperText>
+        </div>
+      )}
     </div>
   );
 }
@@ -135,7 +139,7 @@ function Panel({
       <div className={styles.list}>
         {error ? (
           <Box p="4">
-            <Text color="text-mid">{error.message}</Text>
+            <HelperText status="error">{error.message}</HelperText>
           </Box>
         ) : !loaded ? (
           <Box p="4">
@@ -163,6 +167,7 @@ function Panel({
                     onOpen={() => go(item.path)}
                     action={{
                       label: dismissLabel(item.recipient),
+                      about: item.sentence.objectName,
                       icon: <PiX />,
                       run: () => dismiss(item),
                     }}
@@ -201,6 +206,7 @@ function Panel({
                     }}
                     action={{
                       label: "Resolve",
+                      about: n.sentence?.objectName ?? n.title,
                       icon: <PiCheck />,
                       run: () => updates.resolve(n),
                     }}

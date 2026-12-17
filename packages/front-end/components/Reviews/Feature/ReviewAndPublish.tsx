@@ -566,7 +566,9 @@ export default function ReviewAndPublish({
   const [submitErrorDetails, setSubmitErrorDetails] = useState<string | null>(
     null,
   );
-  const failSubmit = (e: unknown, fallback: string) => {
+  const [rebaseFailed, setRebaseFailed] = useState(false);
+  const failSubmit = (e: unknown, fallback: string, rebase = false) => {
+    setRebaseFailed(rebase);
     setSubmitError((e as Error).message || fallback);
     setSubmitErrorDetails(getErrorDetails(e));
   };
@@ -1381,7 +1383,7 @@ export default function ReviewAndPublish({
       await mutate();
     } catch (e) {
       await mutate();
-      failSubmit(e, "Failed to update from live");
+      failSubmit(e, "Failed to update from live", true);
     } finally {
       setRebasing(false);
     }
@@ -2346,6 +2348,7 @@ export default function ReviewAndPublish({
             value={selectedExperiments.has(experiment.id)}
             setValue={(e) => setExperimentStart(experiment.id, e === true)}
             disabled={!canSetExperimentStarts}
+            disabledMessage="You don't have permission to edit this draft"
             label={experiment.name}
             weight="regular"
           />
@@ -3121,6 +3124,7 @@ export default function ReviewAndPublish({
                     baseVersion={revision.baseVersion}
                     onUpdateFromLive={onUpdateFromLive}
                     updating={rebasing}
+                    updateError={rebaseFailed ? submitError : null}
                     canRebase={permissionsUtil.canEditFeatureDrafts(feature)}
                     onResolveConflicts={() => setResolveConflicts(true)}
                     approvedAt={approvedAt}
@@ -3372,6 +3376,7 @@ export default function ReviewAndPublish({
                           baseVersion={revision.baseVersion}
                           onUpdateFromLive={onUpdateFromLive}
                           updating={rebasing}
+                          updateError={rebaseFailed ? submitError : null}
                           canRebase={permissionsUtil.canEditFeatureDrafts(
                             feature,
                           )}

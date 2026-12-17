@@ -110,11 +110,11 @@
     border-color 0.15s ease,
     background 0.15s ease;
 
-  &:hover:not(:disabled) {
+  &:hover:not([aria-disabled="true"]) {
     border-color: var(--violet-7);
   }
 
-  &:disabled {
+  &[aria-disabled="true"] {
     cursor: default;
   }
 

@@ -22,6 +22,8 @@ import { dismissOwnAsks } from "back-end/src/reviews/answerAsks";
 import type { ReviewRef } from "back-end/src/reviews/targets";
 import type { WorkSource } from "back-end/src/work/types";
 
+const MAX_PAGES = 5;
+
 const time = (d: Date | string | null | undefined) =>
   d ? new Date(d).getTime() : 0;
 
@@ -64,31 +66,42 @@ export const reviewRequestsSource: WorkSource = {
     const mine = recipientsOf(userId, ctx.org, ctx.teams ?? []);
     const keys = mine.map(reviewerKey);
     const teamIds = mine.flatMap((r) => (r.type === "team" ? [r.teamId] : []));
-    const [features, generic] = await Promise.all([
-      getFeatureRevisionsAskingReviewers(ctx.org.id, keys, limit),
-      ctx.models.revisions.dangerousGetAskingReviewers(keys, limit),
-    ]);
-    const subjects = [
-      ...features.map(featureDraftEntity),
-      ...generic.map(revisionEntity),
-    ];
-    const live = await hydrateRefs(ctx, subjects);
     const membersOf = teamMembersLookup(ctx.org);
 
-    const found = subjects.flatMap((subject) => {
-      const entity = live.get(refKey(subject));
-      if (!entity?.exists || !entity.canView) return [];
-      if (!isInReviewCycle(entity.status)) return [];
-      const verdicts = entity.verdicts ?? [];
-      const ask = openAsk(
-        entity.asks ?? [],
-        verdicts,
-        userId,
-        teamIds,
-        membersOf,
+    const openIn = async (subjects: NotificationEntity[]) => {
+      const live = await hydrateRefs(ctx, subjects);
+      return subjects.flatMap((subject) => {
+        const entity = live.get(refKey(subject));
+        if (!entity?.exists || !entity.canView) return [];
+        if (!isInReviewCycle(entity.status)) return [];
+        const verdicts = entity.verdicts ?? [];
+        const ask = openAsk(
+          entity.asks ?? [],
+          verdicts,
+          userId,
+          teamIds,
+          membersOf,
+        );
+        return ask ? [{ subject, entity, ask, verdicts }] : [];
+      });
+    };
+
+    // The query can't tell an ask I already settled, so read on past those.
+    const found: Awaited<ReturnType<typeof openIn>> = [];
+    for (let page = 0; page < MAX_PAGES && found.length < limit; page++) {
+      const range = { limit, skip: page * limit };
+      const [features, generic] = await Promise.all([
+        getFeatureRevisionsAskingReviewers(ctx.org.id, keys, range),
+        ctx.models.revisions.dangerousGetAskingReviewers(keys, range),
+      ]);
+      found.push(
+        ...(await openIn([
+          ...features.map(featureDraftEntity),
+          ...generic.map(revisionEntity),
+        ])),
       );
-      return ask ? [{ subject, entity, ask, verdicts }] : [];
-    });
+      if (features.length < limit && generic.length < limit) break;
+    }
 
     const people = await hydrateRefs(ctx, [
       ...found.flatMap(({ ask }) =>

@@ -63,9 +63,11 @@ function insertRows(
   );
 }
 
-const context = () =>
+const context = (
+  member: Partial<OrganizationInterface["members"][number]> = {},
+) =>
   new ReqContextClass({
-    org,
+    org: { ...org, members: org.members.map((m) => ({ ...m, ...member })) },
     auditUser: { type: "dashboard", ...user },
     user,
     teams: [
@@ -74,8 +76,11 @@ const context = () =>
     ] as TeamInterface[],
   });
 
-async function list(query: Partial<NotificationListQuery> = {}) {
-  const { notifications, nextCursor } = await listNotifications(context(), {
+async function notificationsFor(
+  query: Partial<NotificationListQuery> = {},
+  ctx = context(),
+) {
+  return listNotifications(ctx, {
     cursor: null,
     limit: 30,
     state: null,
@@ -88,6 +93,10 @@ async function list(query: Partial<NotificationListQuery> = {}) {
     repeats: true,
     ...query,
   });
+}
+
+async function list(query: Partial<NotificationListQuery> = {}) {
+  const { notifications, nextCursor } = await notificationsFor(query);
   return { ids: notifications.map((n) => n.id), nextCursor };
 }
 
@@ -207,5 +216,27 @@ describe("listNotifications", () => {
     await insertRows(3, () => ({ entity }));
     expect((await list({ repeats: false })).ids).toEqual(["ntf_0"]);
     expect((await list()).ids).toHaveLength(3);
+  });
+
+  it("gives a draft's status only to someone who can still read it", async () => {
+    await mongoose.connection.collection("features").insertOne({
+      id: "feat_0",
+      organization: ORG_ID,
+      project: "prj_a",
+      version: 1,
+      valueType: "boolean",
+      defaultValue: "false",
+    });
+    await mongoose.connection.collection("featurerevisions").insertOne({
+      organization: ORG_ID,
+      featureId: "feat_0",
+      version: 1,
+      status: "approved",
+    });
+    await insertRows(1, () => ({}));
+    const stateFor = async (ctx: ReqContextClass) =>
+      (await notificationsFor({}, ctx)).notifications[0].state;
+    expect(await stateFor(context())).toBe("approved");
+    expect(await stateFor(context({ role: "noaccess", teams: [] }))).toBe(null);
   });
 });

@@ -18,7 +18,6 @@ import {
   withoutOwed,
 } from "back-end/src/notifications/center";
 import { reasonFor } from "back-end/src/notifications/definitions/reviews.shared";
-import { refKey } from "back-end/src/notifications/entities";
 import {
   absoluteUrl,
   eventActor,
@@ -121,6 +120,7 @@ async function renderRows(
       const {
         rendered,
         path,
+        entity,
         actor,
         context: draft,
       } = renderRow(row, event, hydrated);
@@ -147,7 +147,7 @@ async function renderRows(
           body: rendered.body ?? null,
           icon: rendered.icon,
           url: absoluteUrl(path),
-          state: hydrated.get(refKey(row.entity))?.status ?? null,
+          state: entity.status ?? null,
           context: draft
             ? { title: draft.title, version: draft.version }
             : null,

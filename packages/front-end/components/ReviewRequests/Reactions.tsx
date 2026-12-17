@@ -191,7 +191,7 @@ export function ReactionRow({
             type="button"
             className={clsx(styles.reaction, g.mine && styles.reactionMine)}
             aria-pressed={!!g.mine}
-            disabled={!reacting}
+            aria-disabled={!reacting}
             onClick={() => {
               if (!reacting) return;
               if (g.mine) void reacting.onRemove(g.mine.id);

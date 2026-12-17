@@ -19,6 +19,7 @@ import {
 } from "shared/enterprise";
 import type { ReviewerRef } from "shared/validators";
 import { useUser } from "@/services/UserContext";
+import { useAttempt } from "@/hooks/useAttempt";
 import { useAuth } from "@/services/auth";
 import UserAvatar from "@/components/Avatar/UserAvatar";
 import type {
@@ -488,7 +489,7 @@ export default function ReviewerList({
 }) {
   const { apiCall } = useAuth();
   const { teams, userId } = useUser();
-  const [error, setError] = useState<string | null>(null);
+  const { attempt, error } = useAttempt();
   const base = reviewApiPath(view.engine, view.ref);
   const active = [
     "draft",
@@ -513,15 +514,11 @@ export default function ReviewerList({
       body: JSON.stringify(patch),
     });
 
-  const run = async (fn: () => Promise<unknown>) => {
-    setError(null);
-    try {
+  const run = (fn: () => Promise<unknown>) =>
+    attempt(async () => {
       await fn();
       await mutate();
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  };
+    });
 
   // A row like a reviewer's, last in the list.
   const add = editable ? (

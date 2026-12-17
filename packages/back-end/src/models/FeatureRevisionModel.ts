@@ -2398,7 +2398,7 @@ export async function markRevisionAsReviewRequested(
 export async function getFeatureRevisionsAskingReviewers(
   organization: string,
   reviewerKeys: string[],
-  limit: number,
+  { limit, skip }: { limit: number; skip: number },
 ): Promise<{ featureId: string; version: number }[]> {
   if (!reviewerKeys.length) return [];
   const docs = await FeatureRevisionModel.find({
@@ -2408,6 +2408,7 @@ export async function getFeatureRevisionsAskingReviewers(
   })
     .select("featureId version")
     .sort({ dateUpdated: -1 })
+    .skip(skip)
     .limit(limit)
     .lean();
   return docs.map((d) => ({ featureId: d.featureId, version: d.version }));

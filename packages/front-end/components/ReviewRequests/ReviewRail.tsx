@@ -11,6 +11,7 @@ import { TOUCH_PHONE_QUERY } from "@/components/Layout/constants";
 import { prefersReducedMotion } from "@/components/Layout/dom";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import Collapse from "@/ui/Collapse";
+import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import {
@@ -300,6 +301,7 @@ export function CommentThread({
   own,
   reacting = null,
   aside = null,
+  error = null,
   after = null,
 }: {
   item: Extract<ThreadItem, { kind: "comment" }>;
@@ -311,6 +313,8 @@ export function CommentThread({
   reacting?: Reacting | null;
   // At the end of its author's line.
   aside?: ReactNode;
+  // What went wrong with something done in it.
+  error?: string | null;
   // Below the thread, while nothing in it is being written.
   after?: ReactNode;
 }) {
@@ -428,6 +432,11 @@ export function CommentThread({
           </CommentLine>
         </Box>
       ))}
+      {error && (
+        <HelperText status="error" size="sm" mt="2">
+          {error}
+        </HelperText>
+      )}
       {touchPhone ? (
         replying && replyComposer
       ) : (

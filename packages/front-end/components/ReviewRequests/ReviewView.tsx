@@ -30,6 +30,7 @@ import useApi from "@/hooks/useApi";
 import { dismissLabel } from "@/components/Notifications/notificationParts";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
+import { useAttempt } from "@/hooks/useAttempt";
 import CommentComposer from "@/components/Comments/CommentComposer";
 import { PanelSection } from "@/components/DetailsPanel";
 import { PanelEditButton } from "@/components/DetailsPanelFields";
@@ -400,7 +401,11 @@ function ReviewContent({
 
   const [editingTitle, setEditingTitle] = useState<string | null>(null);
   const [inviting, setInviting] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const {
+    attempt,
+    error: actionError,
+    setError: setActionError,
+  } = useAttempt();
   // The Summary's rebase, offered again beside the out-of-date notice.
   const [rebase, offerRebase] = useRebaseActionHost();
   const anchorParam =
@@ -466,15 +471,11 @@ function ReviewContent({
       : null,
   ].flatMap((d) => (d ? [d] : []));
 
-  const post = (url: string, body?: string) => async () => {
-    setActionError(null);
-    try {
+  const post = (url: string, body?: string) => () =>
+    attempt(async () => {
       await apiCall(url, { method: "POST", ...(body ? { body } : {}) });
       await refresh();
-    } catch (e) {
-      setActionError((e as Error).message);
-    }
-  };
+    });
 
   const requestReview = post(
     endpoints.requestReview.url,
@@ -494,11 +495,13 @@ function ReviewContent({
     const next = (editingTitle ?? "").trim();
     setEditingTitle(null);
     if (!next || next === title) return;
-    await apiCall(endpoints.title.url, {
-      method: endpoints.title.method,
-      body: endpoints.title.body(next),
+    await attempt(async () => {
+      await apiCall(endpoints.title.url, {
+        method: endpoints.title.method,
+        body: endpoints.title.body(next),
+      });
+      await refresh();
     });
-    await refresh();
   };
 
   const titleBlock = (
@@ -707,7 +710,7 @@ function ReviewContent({
     if (!publishable || !(reviewMet || p.canBypassApproval)) return null;
     return publishPopover(
       <Button
-        variant={reviewMet ? "solid" : "outline"}
+        variant={reviewMet && !reviewAskedOfMe ? "solid" : "outline"}
         icon={<PiCaretDown />}
         iconPosition="right"
       >
@@ -909,6 +912,11 @@ function ReviewContent({
                     </Button>
                   )}
                 </Flex>
+              )}
+              {rebase?.error && (
+                <HelperText status="error" mt="2">
+                  {rebase.error}
+                </HelperText>
               )}
             </>
           }

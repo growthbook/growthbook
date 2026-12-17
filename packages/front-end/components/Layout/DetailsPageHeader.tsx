@@ -304,7 +304,7 @@ export function ReviewTabDot({
         <span
           className={styles.reviewDot}
           role="img"
-          aria-label="Waiting on review"
+          aria-label={revisionStatusLabel(status)}
         />
       </Tooltip>
     </span>

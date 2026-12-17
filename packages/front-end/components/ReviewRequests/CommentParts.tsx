@@ -5,13 +5,14 @@ import {
   PiTrash,
   PiWarningCircleFill,
 } from "react-icons/pi";
-import { formatShortAgo } from "shared/dates";
+import { datetime, formatShortAgo } from "shared/dates";
 import type { ReviewComment } from "@/components/Notifications/types";
 import UserAvatar from "@/components/Avatar/UserAvatar";
 import Markdown from "@/components/Markdown/Markdown";
 import Avatar from "@/ui/Avatar";
 import Badge from "@/ui/Badge";
 import Text from "@/ui/Text";
+import Tooltip from "@/ui/Tooltip";
 import styles from "./ReviewRail.module.scss";
 import { isVerdictLine, REVIEWER_STATE } from "./utils";
 
@@ -62,9 +63,11 @@ export function CommentHeader({
         {reply && c.resolved && (
           <Badge label="Resolved" color="gray" variant="solid" size="xs" />
         )}
-        <Text size="sm" color="text-low" whiteSpace="nowrap">
-          {c.decision !== "comment" || reply ? ago : `commented ${ago}`}
-        </Text>
+        <Tooltip content={datetime(c.dateCreated)}>
+          <Text size="sm" color="text-low" whiteSpace="nowrap">
+            {c.decision !== "comment" || reply ? ago : `commented ${ago}`}
+          </Text>
+        </Tooltip>
       </Flex>
       {actions && (
         <Box flexShrink="0" className={styles.actions}>

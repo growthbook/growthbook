@@ -80,11 +80,11 @@
     padding-block: 6px;
   }
 
-  @container (min-width: 700px) {
+  @container (min-width: 860px) {
     grid-template:
       "icon sentence meta   when   action"
       ".    detail   detail detail detail"
-      / 24px fit-content(60%) minmax(0, 1fr) var(--date-width) var(
+      / 24px fit-content(60%) minmax(max-content, 1fr) var(--date-width) var(
         --action-width
       );
   }
@@ -159,8 +159,9 @@
     line-height: 18px;
   }
 
-  @container (min-width: 700px) {
+  @container (min-width: 860px) {
     gap: var(--space-4);
+    min-width: auto;
     min-height: 24px;
     // Room between what ends the line and the date.
     padding-right: var(--space-3);
@@ -172,6 +173,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+
+  // Takes only the room the badges leave, so they never run into the date.
+  @container (min-width: 860px) {
+    flex-basis: 0;
+    width: 0;
+  }
 }
 
 .why {

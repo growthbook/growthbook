@@ -1388,7 +1388,7 @@ export class RevisionModel extends BaseClass {
   // decide from each target.
   async dangerousGetAskingReviewers(
     reviewerKeys: string[],
-    limit: number,
+    { limit, skip }: { limit: number; skip: number },
   ): Promise<
     { id: string; target: { type: RevisionTargetType; id: string } }[]
   > {
@@ -1401,6 +1401,7 @@ export class RevisionModel extends BaseClass {
       })
       .project({ _id: 0, id: 1, "target.type": 1, "target.id": 1 })
       .sort({ dateUpdated: -1 })
+      .skip(skip)
       .limit(limit)
       .toArray();
     return docs.map((d) => ({

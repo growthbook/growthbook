@@ -68,7 +68,7 @@ type FormState = {
   email: boolean;
   slack: boolean;
   rows: Record<string, Prefs>;
-  teams: Record<string, Prefs>;
+  teams: Partial<Record<string, Prefs>>;
   muted: string[];
 };
 
@@ -97,7 +97,7 @@ function toPayload(
     ],
     teamAsks: teamIds.map((teamId) => ({
       teamId,
-      channels: channels(state.teams[teamId]),
+      channels: channels(state.teams[teamId] ?? NO_TEAM_CHOICE),
     })),
     channelsEnabled: { email: state.email, "slack-dm": state.slack },
   };
@@ -617,7 +617,7 @@ export default function NotificationSettings() {
                       }}
                     >
                       <Flex align="baseline" gap="2" minWidth="0">
-                        <Text>{id}</Text>
+                        <Text mono>{id}</Text>
                         <Text size="sm" color="text-mid">
                           {projectName(id)}
                         </Text>
@@ -699,7 +699,7 @@ export default function NotificationSettings() {
                                 setPicking(false);
                               }}
                             >
-                              <Text>{f.id}</Text>
+                              <Text mono>{f.id}</Text>
                             </button>
                           </Box>
                         ))}

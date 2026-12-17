@@ -52,6 +52,7 @@ import { useFeatureRevisions } from "@/hooks/useFeatureRevisions";
 import { useEnvironments } from "@/services/features";
 import ConditionDisplay from "@/components/Features/ConditionDisplay";
 import LoadingSpinner from "@/components/LoadingSpinner";
+import HelperText from "@/ui/HelperText";
 import { useConfigResolver } from "@/components/Features/ConfigBackedSummary";
 import ValueDisplay, {
   LISTED_VALUE_STYLE,
@@ -738,20 +739,24 @@ function ruleTitle(rule: FeatureRule, experiments: Experiments): string {
   return `${RULE_KIND[rule.type]} rule ${hasTargeting(rule) ? "with targeting" : "for everyone"}`;
 }
 
+// Named resources keep their capital mid-sentence.
+const inSentence = (label: string) =>
+  ["Bandit", "Projects"].includes(label) ? label : label.toLowerCase();
+
 // A change's title for a rule with no name: what happened to what kind of rule.
 function untitledChange(row: RuleRow<FeatureRule>): string {
   const rule = row.after ?? row.before;
   if (!rule) return "";
   const kind = RULE_KIND[rule.type];
-  if (row.status === "new") return `New ${kind.toLowerCase()} rule`;
-  if (row.status === "removed") return `Removed ${kind.toLowerCase()} rule`;
+  if (row.status === "new") return `New ${inSentence(kind)} rule`;
+  if (row.status === "removed") return `Removed ${inSentence(kind)} rule`;
   const { before, after } = row;
   if (!before || !after) return `${kind} rule`;
   const keys = changedKeys(before, after);
   const changed = [
     ...(sameScope(before, after) ? [] : ["environments"]),
     ...RULE_FIELDS.filter((f) => f.keys.some((k) => keys.includes(k))).map(
-      (f) => (f.label === "Serve" ? "value" : f.label.toLowerCase()),
+      (f) => (f.label === "Serve" ? "value" : inSentence(f.label)),
     ),
   ];
   return changed.length
@@ -1467,20 +1472,23 @@ function ConfigFieldValue({
 function useServe(
   feature: FeatureInterface,
   values: string[] | null,
-): ((value: string, sparse: boolean) => string) | null {
+): {
+  serve: ((value: string, sparse: boolean) => string) | null;
+  error: Error | undefined;
+} {
   const baseConfig = getFeatureBaseConfigKey(feature);
   const keys = useMemo(
     () => resolvableKeys([feature.defaultValue, ...(values ?? [])], baseConfig),
     [feature.defaultValue, values, baseConfig],
   );
   const needed = !!values && !!(keys.constants || keys.configs);
-  const { data } = useApi<{ constants: ResolvableInput[] }>(
+  const { data, error } = useApi<{ constants: ResolvableInput[] }>(
     `/constants-resolvables?project=${feature.project || ""}&constants=${
       keys.constants
     }&configs=${keys.configs}`,
     { shouldRun: () => needed },
   );
-  return useMemo(() => {
+  const serve = useMemo(() => {
     if (!values || (needed && !data)) return null;
     const inputs = data?.constants;
     let map: ConstantValueMap | undefined;
@@ -1505,6 +1513,7 @@ function useServe(
         resolver.serve(value, sparse || resolver.configBacked),
       );
   }, [values, needed, data, feature]);
+  return { serve, error };
 }
 
 const FULL_WIDTH_VALUE = { ...LISTED_VALUE_STYLE, width: "100%" };
@@ -1591,7 +1600,7 @@ function ServeItemRows({
           : null,
     [showValue, addsOrDrops, item.prev, item.value],
   );
-  const serve = useServe(feature, servedValues);
+  const { serve, error: serveError } = useServe(feature, servedValues);
   const served = useMemo(
     () =>
       serve && item.prev !== undefined
@@ -1801,17 +1810,23 @@ function ServeItemRows({
             item.valueField,
           ])}
         >
-          {item.prev !== undefined
-            ? serve && (
-                <div className={styles.valueKey}>
-                  <BeforeAfter
-                    view={ctx.view}
-                    before={<PlainJson value={serve(item.prev, prevSparse)} />}
-                    after={<PlainJson value={serve(item.value, sparse)} />}
-                  />
-                </div>
-              )
-            : serve && <PlainJson value={serve(item.value, sparse)} />}
+          {!serve ? (
+            serveError ? (
+              <HelperText status="error">{serveError.message}</HelperText>
+            ) : (
+              <LoadingSpinner />
+            )
+          ) : item.prev !== undefined ? (
+            <div className={styles.valueKey}>
+              <BeforeAfter
+                view={ctx.view}
+                before={<PlainJson value={serve(item.prev, prevSparse)} />}
+                after={<PlainJson value={serve(item.value, sparse)} />}
+              />
+            </div>
+          ) : (
+            <PlainJson value={serve(item.value, sparse)} />
+          )}
         </Row>
       )}
       {rows.length > listed.length ||
@@ -1941,7 +1956,7 @@ function GapLine({
           </Link>
         </>
       )}
-      {onHide && (
+      {onHide && shown > 0 && (
         <>
           {left > 0 && <span>·</span>}
           <Link size="sm" onClick={onHide}>
@@ -2134,7 +2149,11 @@ function OrderCard({
         </>
       }
       foot={
-        <Link size="sm" onClick={() => setComparing(!comparing)}>
+        <Link
+          size="sm"
+          aria-expanded={comparing}
+          onClick={() => setComparing(!comparing)}
+        >
           {comparing ? "Hide before and after" : "Compare before and after"}
         </Link>
       }

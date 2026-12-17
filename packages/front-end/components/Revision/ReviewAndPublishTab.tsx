@@ -376,7 +376,9 @@ function ReviewAndPublishRevision<T>({
   // A publish the schema refused, which an admin may push through.
   const [schemaBlocked, setSchemaBlocked] = useState(false);
   const [skipSchemaValidation, setSkipSchemaValidation] = useState(false);
-  const failSubmit = (e: unknown, fallback: string) => {
+  const [rebaseFailed, setRebaseFailed] = useState(false);
+  const failSubmit = (e: unknown, fallback: string, rebase = false) => {
+    setRebaseFailed(rebase);
     setSubmitError((e as Error).message || fallback);
     setSubmitErrorDetails(getErrorDetails(e));
     const refusedBySchema =
@@ -869,7 +871,7 @@ function ReviewAndPublishRevision<T>({
       if (res?.revision) selectRevision(res.revision);
       await mutate();
     } catch (e) {
-      failSubmit(e, "Failed to rebase");
+      failSubmit(e, "Failed to rebase", true);
     } finally {
       setSubmitting(false);
     }
@@ -1724,6 +1726,7 @@ function ReviewAndPublishRevision<T>({
                       baseVersion={liveVersion}
                       canRebase={canDraftOrEdit}
                       updating={submitting}
+                      updateError={rebaseFailed ? submitError : null}
                       onResolveConflicts={() => setShowFixConflicts(true)}
                       onUpdateFromLive={doRebase}
                       approvedAt={approvedAt}
