@@ -385,7 +385,7 @@ function PrecomputeSetting({
     hasPipeline && datasource.settings.pipelineSettings?.mode === "incremental";
   // Post-stratified without the flag, so pre-computed regardless
   const locked =
-    row.postStratificationExposureQueryIds.length > 0 && !row.precompute;
+    row.postStratifiedExposureQueryIds.length > 0 && !row.precompute;
   const disabledReason = locked
     ? "Used for post-stratification, which pre-computes it."
     : getExposureDimensionPrecomputeDisabledReason({

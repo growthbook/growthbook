@@ -1,6 +1,7 @@
 import { Fragment, useState } from "react";
 import { Flex, VisuallyHidden } from "@radix-ui/themes";
 import {
+  applyDimensionConfigChanges,
   countPrecomputedSqlDimensions,
   getColumnsWithValues,
 } from "shared/experiments";
@@ -8,6 +9,7 @@ import { MAX_PRECOMPUTED_UNIT_DIMENSIONS } from "shared/constants";
 import { DimensionInterface } from "shared/types/dimension";
 import {
   DataSourceInterfaceWithParams,
+  DataSourceSettings,
   ExposureQuery,
 } from "shared/types/datasource";
 import { useAuth } from "@/services/auth";
@@ -30,7 +32,11 @@ import Table, {
   TableRow,
 } from "@/ui/Table";
 import IdentifierTypeBadges from "./IdentifierTypeBadges";
-import { DimensionConfigRow } from "./dimensionConfigRows";
+import {
+  DimensionConfigRow,
+  getDimensionConfigRows,
+  getPrecomputeCoverage,
+} from "./dimensionConfigRows";
 
 export type PrecomputeRow = DimensionConfigRow & {
   sourceLabel: string;
@@ -112,6 +118,7 @@ export default function EditPrecomputeModal({
   canEditExposureDimensions,
   hasPipeline,
   hasIncrementalRefresh,
+  gainsOnConfirm,
   close,
 }: {
   datasource: DataSourceInterfaceWithParams;
@@ -119,6 +126,8 @@ export default function EditPrecomputeModal({
   canEditExposureDimensions: boolean;
   hasPipeline: boolean;
   hasIncrementalRefresh: boolean;
+  // Pre-computed columns that confirming the settings adds queries for
+  gainsOnConfirm: string[];
   close: () => void;
 }) {
   const { apiCall } = useAuth();
@@ -132,7 +141,7 @@ export default function EditPrecomputeModal({
   // turns it on and off, so only columns post-stratified without the flag
   // are locked here.
   const isLocked = (r: PrecomputeRow) =>
-    r.postStratificationExposureQueryIds.length > 0 && !r.precompute;
+    r.postStratifiedExposureQueryIds.length > 0 && !r.precompute;
   const postStratified = rows.filter(isLocked);
   const editable = rows.filter((r) => !isLocked(r));
   const checked = (row: PrecomputeRow) =>
@@ -197,6 +206,27 @@ export default function EditPrecomputeModal({
   const changes = editable.filter(
     (r) => r.dimension in draft && draft[r.dimension] !== r.precompute,
   );
+  const confirmed = editable.filter(
+    (r) => gainsOnConfirm.includes(r.dimension) && checked(r),
+  );
+  // Any exposure flag confirms the settings, even an unchanged one
+  const dimensionSettings = [
+    ...changes.map((r) => ({
+      dimension: r.dimension,
+      precompute: draft[r.dimension],
+    })),
+    ...confirmed
+      .filter((r) => !changes.includes(r))
+      .map((r) => ({ dimension: r.dimension, precompute: true })),
+  ];
+  const separateQueries = getSeparateQueries({
+    settings: datasource.settings,
+    rows,
+    dimensionSettings,
+    changed: changes.map((r) => r.dimension),
+    turnedOnSql: changes.filter((r) => r.sqlDimension && draft[r.dimension]),
+    hasIncrementalRefresh,
+  });
   const partlyPrecomputed = hasIncrementalRefresh
     ? []
     : changes.filter(
@@ -214,17 +244,12 @@ export default function EditPrecomputeModal({
       header="Edit Pre-Compute"
       subheader="Pre-computed dimensions run with every experiment update, so their results load instantly."
       trackingEventModalType="edit-dimension-precompute"
-      ctaEnabled={changes.length > 0}
+      ctaEnabled={dimensionSettings.length > 0}
       close={close}
       submit={async () => {
         await apiCall(`/datasource/${datasource.id}/dimension-config`, {
           method: "PUT",
-          body: JSON.stringify({
-            dimensionSettings: changes.map((r) => ({
-              dimension: r.dimension,
-              precompute: draft[r.dimension],
-            })),
-          }),
+          body: JSON.stringify({ dimensionSettings }),
         });
         await mutateDefinitions();
       }}
@@ -311,6 +336,15 @@ export default function EditPrecomputeModal({
             post-stratification.
           </Text>
         )}
+        {separateQueries.length > 0 && (
+          <SeparateQueriesWarning
+            items={separateQueries}
+            queryName={(id) =>
+              datasource.settings.queries?.exposure?.find((q) => q.id === id)
+                ?.name ?? id
+            }
+          />
+        )}
         {partlyPrecomputed.length > 0 && (
           <Callout status="warning">
             {partlyPrecomputed.map((r, i) => (
@@ -319,29 +353,136 @@ export default function EditPrecomputeModal({
                 <Text weight="semibold">{r.name}</Text>
               </Fragment>
             ))}{" "}
-            will only be pre-computed in assignment queries with values
-            {!datasource.properties?.supportsWritingTables ? (
-              <>
-                , since {datasource.name} doesn&apos;t support incremental
-                refresh.
-              </>
-            ) : !hasCommercialFeature("pipeline-mode") ? (
-              <>
-                . Incremental refresh pre-computes{" "}
-                {partlyPrecomputed.length === 1 ? "it" : "them"} in every
-                assignment query, but your plan doesn&apos;t include it.
-              </>
-            ) : (
-              <>
-                , since {datasource.name} isn&apos;t on incremental refresh.
-                Turn on incremental refresh to pre-compute{" "}
-                {partlyPrecomputed.length === 1 ? "it" : "them"} in every
-                assignment query.
-              </>
-            )}
+            will only be pre-computed in assignment queries that have values for{" "}
+            {partlyPrecomputed.length === 1 ? "it" : "them"}.{" "}
+            {!datasource.properties?.supportsWritingTables
+              ? `Add values to the other queries to pre-compute ${partlyPrecomputed.length === 1 ? "it" : "them"} there.`
+              : !hasCommercialFeature("pipeline-mode")
+                ? `Add values to the other queries to pre-compute ${partlyPrecomputed.length === 1 ? "it" : "them"} there, or upgrade to use incremental refresh.`
+                : `Add values to the other queries or turn on incremental refresh to pre-compute ${partlyPrecomputed.length === 1 ? "it" : "them"} in every query.`}
           </Callout>
         )}
       </Flex>
     </ModalStandard>
+  );
+}
+
+type SeparateQuery = {
+  row: PrecomputeRow;
+  queryIds: string[];
+  confirmOnly: boolean;
+};
+
+// On incremental refresh, a pre-computed dimension that isn't post-stratified
+// runs as its own warehouse query on every experiment update. Only what the
+// save adds is listed.
+function getSeparateQueries({
+  settings,
+  rows,
+  dimensionSettings,
+  changed,
+  turnedOnSql,
+  hasIncrementalRefresh,
+}: {
+  settings: DataSourceSettings;
+  rows: PrecomputeRow[];
+  dimensionSettings: { dimension: string; precompute: boolean }[];
+  // Dimensions the user changed; any other listed one is only picked up
+  // because saving confirms the settings
+  changed: string[];
+  turnedOnSql: PrecomputeRow[];
+  hasIncrementalRefresh: boolean;
+}): SeparateQuery[] {
+  if (!hasIncrementalRefresh) return [];
+  const exposureSettings = dimensionSettings.filter((s) =>
+    rows.some(
+      (r) => r.dimension === s.dimension && r.source === "exposureQuery",
+    ),
+  );
+  const after = exposureSettings.length
+    ? applyDimensionConfigChanges(settings, exposureSettings).settings
+    : settings;
+  const separate = (
+    current: DataSourceSettings,
+    dimension: string,
+  ): string[] => {
+    const row = getDimensionConfigRows({
+      settings: current,
+      dimensions: [],
+    }).find((r) => r.dimension === dimension);
+    if (!row?.precompute) return [];
+    return getPrecomputeCoverage({
+      row,
+      settings: current,
+      hasIncrementalRefresh,
+    }).precomputed.filter(
+      (id) => !row.postStratifiedExposureQueryIds.includes(id),
+    );
+  };
+  const exposure = rows
+    .filter((r) => r.source === "exposureQuery")
+    .flatMap((row) => {
+      const before = separate(settings, row.dimension);
+      const queryIds = separate(after, row.dimension).filter(
+        (id) => !before.includes(id),
+      );
+      if (!queryIds.length) return [];
+      // Naming the queries only helps when some of them are left out
+      return [
+        {
+          row,
+          queryIds: row.exposureQueryIds.every((id) => queryIds.includes(id))
+            ? []
+            : queryIds,
+          confirmOnly: !changed.includes(row.dimension),
+        },
+      ];
+    });
+  return [
+    ...exposure,
+    ...turnedOnSql.map((row) => ({ row, queryIds: [], confirmOnly: false })),
+  ];
+}
+
+function SeparateQueriesWarning({
+  items,
+  queryName,
+}: {
+  items: SeparateQuery[];
+  queryName: (id: string) => string;
+}) {
+  const list = (shown: SeparateQuery[], inQueries: boolean) =>
+    shown.map(({ row, queryIds }, i) => (
+      <Fragment key={row.dimension}>
+        {i > 0 && (i === shown.length - 1 ? " and " : ", ")}
+        <Text weight="semibold">{row.name}</Text>
+        {queryIds.length > 0 &&
+          (inQueries
+            ? ` in ${queryIds.map(queryName).join(", ")}`
+            : ` (${queryIds.map(queryName).join(", ")})`)}
+      </Fragment>
+    ));
+  const fromConfirm = items.filter((item) => item.confirmOnly);
+  const one = items.length === 1;
+  const cost = `${one ? "a separate query" : "separate queries"} on every experiment update, which may add to your warehouse costs.`;
+  return (
+    <Callout status="warning">
+      {fromConfirm.length > 0 && (
+        <>
+          Saving pre-computes {list(fromConfirm, true)}, where{" "}
+          {fromConfirm.length === 1 ? "it's" : "they're"} currently
+          skipped.{" "}
+        </>
+      )}
+      {fromConfirm.length === items.length ? (
+        <>
+          {one ? "It" : "They"} will run {cost}
+        </>
+      ) : (
+        <>
+          Pre-computing {list(items, false)} will run {cost}
+        </>
+      )}
+    </Callout>
   );
 }

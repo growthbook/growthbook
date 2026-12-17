@@ -1,5 +1,5 @@
 import { FC, useState } from "react";
-import { Separator } from "@radix-ui/themes";
+import { Flex, Separator } from "@radix-ui/themes";
 import {
   ExperimentInterfaceStringDates,
   ExperimentPhaseStringDates,
@@ -21,7 +21,8 @@ import { useAuth } from "@/services/auth";
 import { variationWeightsTotalPercent } from "@/services/utils";
 import { useWatching } from "@/services/WatchProvider";
 import { useIncrementer } from "@/hooks/useIncrementer";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import Field from "@/components/Forms/Field";
 import FeatureVariationsInput from "@/components/Features/FeatureVariationsInput";
 import ConditionInput from "@/components/Features/ConditionInput";
@@ -113,7 +114,7 @@ const NewPhaseForm: FC<{
 
   const [conditionKey, forceConditionRender] = useIncrementer();
 
-  const submit = form.handleSubmit(async (value) => {
+  const submit = validatedSubmit(form, async (value) => {
     if (!isValid) throw new Error("Variation weights must add up to 100%.");
 
     validateSavedGroupTargeting(value.savedGroups);
@@ -137,8 +138,9 @@ const NewPhaseForm: FC<{
   const hasLinkedChanges =
     !!experiment.linkedFeatures?.length || experiment.hasVisualChangesets;
 
+  const flush = { marginBottom: 0 };
   return (
-    <Modal
+    <ModalStandard
       trackingEventModalType="new-phase-form"
       trackingEventModalSource={source}
       header={firstPhase ? "Start Experiment" : "New Experiment Phase"}
@@ -146,102 +148,102 @@ const NewPhaseForm: FC<{
       open={true}
       submit={submit}
       cta={"Start"}
-      closeCta="Cancel"
       size="lg"
     >
-      {hasLinkedChanges && experiment.status !== "stopped" && (
-        <Callout status="warning">
-          <strong>Warning:</strong> Starting a new phase will immediately affect
-          all linked Feature Flags and Visual Changes.
-        </Callout>
-      )}
-      <div className="row">
+      <Flex direction="column" gap="4">
+        {hasLinkedChanges && experiment.status !== "stopped" && (
+          <Callout status="warning">
+            <strong>Warning:</strong> Starting a new phase will immediately
+            affect all linked Feature Flags and Visual Changes.
+          </Callout>
+        )}
         <Field
-          size="legacy"
           label="Name"
-          containerClassName="col-lg"
           required
           {...form.register("name")}
+          containerStyle={flush}
         />
-      </div>
-      {!firstPhase && (
-        <Field
-          size="legacy"
-          label="Reason for Starting New Phase"
-          textarea
-          {...form.register("reason")}
-          placeholder="(optional)"
-        />
-      )}
-      {!hasLinkedChanges && (
-        <DatePicker
-          label="Start time"
-          timeZone="utc"
-          date={form.watch("dateStarted")}
-          setDate={(v) => {
-            form.setValue("dateStarted", v ? v.toISOString() : "");
-          }}
-        />
-      )}
+        {!firstPhase && (
+          <Field
+            label="Reason for Starting New Phase"
+            textarea
+            {...form.register("reason")}
+            placeholder="(optional)"
+            containerStyle={flush}
+          />
+        )}
+        {!hasLinkedChanges && (
+          <DatePicker
+            label="Start time"
+            timeZone="utc"
+            date={form.watch("dateStarted")}
+            setDate={(v) => {
+              form.setValue("dateStarted", v ? v.toISOString() : "");
+            }}
+          />
+        )}
 
-      {hasLinkedChanges && (
-        <SavedGroupTargetingField
-          value={form.watch("savedGroups") || []}
-          setValue={(savedGroups) => form.setValue("savedGroups", savedGroups)}
-          project={experiment.project || ""}
-        />
-      )}
+        {hasLinkedChanges && (
+          <SavedGroupTargetingField
+            value={form.watch("savedGroups") || []}
+            setValue={(savedGroups) =>
+              form.setValue("savedGroups", savedGroups)
+            }
+            project={experiment.project || ""}
+          />
+        )}
 
-      {hasLinkedChanges && <Separator size="4" my="5" />}
+        {hasLinkedChanges && <Separator size="4" />}
 
-      {hasLinkedChanges && (
-        <ConditionInput
-          defaultValue={form.watch("condition")}
-          onChange={(condition) => form.setValue("condition", condition)}
-          key={conditionKey}
-          project={experiment.project || ""}
-          attributeProjects={effectiveAttributeProjects}
-          attributeSelectIndicator={attributeScopeToggle}
-        />
-      )}
+        {hasLinkedChanges && (
+          <ConditionInput
+            defaultValue={form.watch("condition")}
+            onChange={(condition) => form.setValue("condition", condition)}
+            key={conditionKey}
+            project={experiment.project || ""}
+            attributeProjects={effectiveAttributeProjects}
+            attributeSelectIndicator={attributeScopeToggle}
+          />
+        )}
 
-      <FeatureVariationsInput
-        valueType={"string"}
-        coverage={form.watch("coverage")}
-        setCoverage={(coverage) => form.setValue("coverage", coverage)}
-        setWeight={(i, weight) =>
-          form.setValue(`variationWeights.${i}`, weight)
-        }
-        variations={
-          getLatestPhaseVariations(experiment).map((v, i) => {
-            return {
-              value: v.key || i + "",
-              name: v.name,
-              weight: form.watch(`variationWeights.${i}`),
-              id: v.id,
-            };
-          }) || []
-        }
-        showPreview={false}
-        hideCoverage={!hasLinkedChanges}
-      />
-      {!isValid && (
-        <Callout status="warning" mb="3">
-          Variation weights add up to{" "}
-          {variationWeightsTotalPercent(variationWeights)}%. Adjust them to add
-          up to 100% to start the new phase.
-        </Callout>
-      )}
-      {hasLinkedChanges && (
-        <NamespaceSelector
-          form={form}
-          featureId={experiment.trackingKey}
-          trackingKey={experiment.trackingKey}
-          experimentHashAttribute={experiment.hashAttribute}
-          fallbackAttribute={experiment.fallbackAttribute}
+        <FeatureVariationsInput
+          valueType={"string"}
+          coverage={form.watch("coverage")}
+          setCoverage={(coverage) => form.setValue("coverage", coverage)}
+          setWeight={(i, weight) =>
+            form.setValue(`variationWeights.${i}`, weight)
+          }
+          variations={
+            getLatestPhaseVariations(experiment).map((v, i) => {
+              return {
+                value: v.key || i + "",
+                name: v.name,
+                weight: form.watch(`variationWeights.${i}`),
+                id: v.id,
+              };
+            }) || []
+          }
+          showPreview={false}
+          hideCoverage={!hasLinkedChanges}
         />
-      )}
-    </Modal>
+        {!isValid && (
+          <Callout status="warning">
+            Variation weights add up to{" "}
+            {variationWeightsTotalPercent(variationWeights)}%. Adjust them to
+            add up to 100% to start the new phase.
+          </Callout>
+        )}
+        {hasLinkedChanges && (
+          <NamespaceSelector
+            form={form}
+            featureId={experiment.trackingKey}
+            trackingKey={experiment.trackingKey}
+            experimentHashAttribute={experiment.hashAttribute}
+            fallbackAttribute={experiment.fallbackAttribute}
+          />
+        )}
+      </Flex>
+    </ModalStandard>
   );
 };
 

@@ -3,6 +3,7 @@ import { ExperimentDimensionWithSpecifiedSlices } from "shared/types/integration
 import { DataSourceSettings, ExposureQuery } from "shared/types/datasource";
 import {
   DIMENSION_SETTINGS_BUDGET_VARIATIONS,
+  getColumnsWithValues,
   getExperimentDimensionKey,
   trimPrecomputedDimensionsToMaxCells,
 } from "shared/experiments";
@@ -17,8 +18,9 @@ export type DimensionConfigRow = {
   exposureQueryIds: string[];
   identifierTypes: string[];
   precompute: boolean;
-  // Assignment queries whose post-stratification list includes the dimension
-  postStratificationExposureQueryIds: string[];
+  // Assignment queries that experiments post-stratify by the column: listed,
+  // with values and within the cell budget
+  postStratifiedExposureQueryIds: string[];
   // Assignment queries whose post-stratification list includes the flagged
   // column but can't fit it in the cell budget
   overBudgetExposureQueryIds: string[];
@@ -83,6 +85,9 @@ export function getDimensionConfigRows({
       (q.dimensions ?? []).includes(column),
     );
     const precompute = flags.has(dimension);
+    const listed = queries.filter((q) =>
+      q.postStratificationDimensions?.includes(dimension),
+    );
     const overBudgetExposureQueryIds = precompute
       ? queries
           .filter((q) => overBudget.get(q.id)?.has(column))
@@ -97,8 +102,12 @@ export function getDimensionConfigRows({
         ...new Set(queries.flatMap(getExposureQueryIdentifierTypes)),
       ],
       precompute,
-      postStratificationExposureQueryIds: queries
-        .filter((q) => q.postStratificationDimensions?.includes(dimension))
+      postStratifiedExposureQueryIds: listed
+        .filter(
+          (q) =>
+            getColumnsWithValues(q).has(column) &&
+            !overBudget.get(q.id)?.has(column),
+        )
         .map((q) => q.id),
       overBudgetExposureQueryIds,
     };
@@ -112,10 +121,58 @@ export function getDimensionConfigRows({
       exposureQueryIds: [],
       identifierTypes: [d.userIdType],
       precompute: !!d.precompute,
-      postStratificationExposureQueryIds: [],
+      postStratifiedExposureQueryIds: [],
       overBudgetExposureQueryIds: [],
     }),
   );
 
   return [...columnRows, ...sqlRows];
+}
+
+export type PrecomputeCoverage = {
+  precomputed: string[];
+  withoutValues: string[];
+  overBudget: string[];
+  notPostStratified: string[];
+};
+
+// Which assignment queries pre-compute a flagged column, as experiment updates
+// plan it. Only confirmed settings on incremental refresh queue columns
+// outside the post-stratification list; otherwise a query pre-computes the
+// column only by post-stratifying it within the cell budget.
+export function getPrecomputeCoverage({
+  row,
+  settings,
+  hasIncrementalRefresh,
+}: {
+  row: DimensionConfigRow;
+  settings: DataSourceSettings;
+  hasIncrementalRefresh: boolean;
+}): PrecomputeCoverage {
+  const coverage: PrecomputeCoverage = {
+    precomputed: [],
+    withoutValues: [],
+    overBudget: [],
+    notPostStratified: [],
+  };
+  const confirmed = !!settings.exposureDimensionSettingsConfirmed;
+  (settings.queries?.exposure ?? [])
+    .filter((q) => row.exposureQueryIds.includes(q.id))
+    .forEach((q) => {
+      if (confirmed && hasIncrementalRefresh) {
+        coverage.precomputed.push(q.id);
+      } else if (!getColumnsWithValues(q).has(row.name)) {
+        coverage.withoutValues.push(q.id);
+      } else if (row.overBudgetExposureQueryIds.includes(q.id)) {
+        coverage.overBudget.push(q.id);
+      } else if (!q.postStratificationDimensions?.includes(row.dimension)) {
+        // Derived lists leave out only the columns that don't fit
+        (confirmed ? coverage.notPostStratified : coverage.overBudget).push(
+          q.id,
+        );
+      } else {
+        coverage.precomputed.push(q.id);
+      }
+    });
+  return coverage;
 }

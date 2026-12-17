@@ -4,7 +4,9 @@ import { QueryResponse } from "shared/types/integrations";
 import { FactTableColumnType } from "shared/types/fact-table";
 import { DataSourceType } from "shared/types/datasource";
 import { PostgresConnectionParams } from "shared/types/integrations/postgres";
+import { createGuardedSocket } from "back-end/src/util/egressGuard";
 import { logger } from "back-end/src/util/logger";
+import { IS_CLOUD } from "back-end/src/util/secrets";
 
 type TLSParams = Pick<
   PostgresConnectionParams,
@@ -77,9 +79,16 @@ export async function runPostgresQuery(
     ssl,
     // Give it 10 seconds to connect
     connectionTimeoutMillis: 10000,
+    ...(IS_CLOUD && { stream: () => createGuardedSocket() }),
   };
 
   const client = new Client(settings);
+  // pg dials a host that starts with "/" as a Unix socket, which has no address to block
+  if (IS_CLOUD && client.host.startsWith("/")) {
+    throw new Error(
+      "Enter a hostname or IP address as the host. Unix socket paths are not supported on GrowthBook Cloud.",
+    );
+  }
 
   // Unhandled pg "error" events crash the process; race them into a rejection
   const socketError = new Promise<never>((_, reject) => {

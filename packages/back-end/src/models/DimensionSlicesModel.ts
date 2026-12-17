@@ -33,6 +33,7 @@ const dimensionSlicesSchema = new mongoose.Schema({
   ],
   error: String,
   cancelledAt: Date,
+  applyWhenFinished: Boolean,
 });
 
 // Matches and sorts the latest-run-per-query lookup
@@ -79,8 +80,6 @@ export async function getDimensionSlicesById(
   return doc ? toInterface(doc) : null;
 }
 
-// The newest run per assignment query, from either the Dimensions page or the
-// data source page
 export async function getLatestDimensionSlicesByQuery(
   organization: string,
   datasource: string,
@@ -93,6 +92,23 @@ export async function getLatestDimensionSlicesByQuery(
     { $project: { _id: 0, __v: 0 } },
   ]);
   return new Map(docs.map((d) => [d.exposureQueryId, d]));
+}
+
+// Newest first
+export async function getRecentDimensionSlicesForQuery(
+  organization: string,
+  datasource: string,
+  exposureQueryId: string,
+  limit: number,
+): Promise<DimensionSlicesInterface[]> {
+  const docs = await DimensionSlicesModel.find({
+    organization,
+    datasource,
+    exposureQueryId,
+  })
+    .sort({ runStarted: -1 })
+    .limit(limit);
+  return docs.map(toInterface);
 }
 
 export async function getDimensionSlicesByIds(
@@ -111,10 +127,12 @@ export async function createDimensionSlices({
   organization,
   dataSourceId,
   queryId,
+  applyWhenFinished = false,
 }: {
   organization: string;
   dataSourceId: string;
   queryId: string;
+  applyWhenFinished?: boolean;
 }) {
   const now = new Date();
   const doc = await DimensionSlicesModel.create({
@@ -125,6 +143,7 @@ export async function createDimensionSlices({
     runStarted: now,
     error: "",
     queries: [],
+    applyWhenFinished,
   });
 
   return toInterface(doc);

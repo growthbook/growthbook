@@ -13,6 +13,7 @@ import {
   getDimensionSlicesById,
   updateDimensionSlices,
 } from "back-end/src/models/DimensionSlicesModel";
+import { logger } from "back-end/src/util/logger";
 import { QueryRunner } from "./QueryRunner";
 import { QueryMap } from "./QueryExecutor";
 export type DimensionSlicesParams = {
@@ -147,11 +148,21 @@ export class DimensionSlicesQueryRunner extends QueryRunner<
     result?: DimensionSlicesResult[] | undefined;
     error?: string | undefined;
   }): Promise<DimensionSlicesInterface> {
-    return updateDimensionSlices(this.model, {
+    const model = await updateDimensionSlices(this.model, {
       queries,
       runStarted,
       results,
       error,
     });
+    if (results?.length && !error && model.applyWhenFinished) {
+      // Imported here because the dimensions service imports this runner
+      const { applyFinishedDimensionValuesRun } = await import(
+        "back-end/src/services/dimensions"
+      );
+      await applyFinishedDimensionValuesRun(this.context, model).catch((e) =>
+        logger.error(e, "Failed to save a finished Top Values refresh"),
+      );
+    }
+    return model;
   }
 }

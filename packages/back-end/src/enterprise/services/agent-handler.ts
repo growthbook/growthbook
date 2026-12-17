@@ -118,6 +118,9 @@ export interface AgentConfig<TParams = unknown> {
    */
   resolveSkill?: (ctx: ReqContext, name: string) => SkillLoadResult | undefined;
 
+  /** Skills every conversation needs, seeded on its first message to save the steps that load them. */
+  initialSkills?: (params: TParams) => string[];
+
   /**
    * Annotate @-mentions with `stale` when they're out of scope for this turn.
    * Stale mentions still reach the model so it can say they're unavailable.
@@ -477,7 +480,10 @@ async function executeAgentTurn<TParams>({
     const { resolveSkill } = config;
     if (resolveSkill) {
       const seeded = new Set<string>();
-      for (const name of skills) {
+      const initial = isFirstMessage
+        ? (config.initialSkills?.(params) ?? [])
+        : [];
+      for (const name of new Set([...initial, ...skills])) {
         // A leaf picked from the `/` menu arrives without the domain router the
         // model would have read on its way there, so its shared conventions
         // would be missing. Seed the router first, as the two-step flow does.

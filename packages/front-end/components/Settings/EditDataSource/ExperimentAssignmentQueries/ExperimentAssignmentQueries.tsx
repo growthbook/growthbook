@@ -6,13 +6,12 @@ import {
 import cloneDeep from "lodash/cloneDeep";
 import { useFeatureIsOn } from "@growthbook/growthbook-react";
 import { PiCaretRight, PiDotsThreeVertical, PiPlus } from "react-icons/pi";
-import { Box, Card, Flex, IconButton } from "@radix-ui/themes";
+import { Box, Card, Flex, Heading, IconButton } from "@radix-ui/themes";
 import { DimensionSlicesInterface } from "shared/types/dimension";
 import {
   getExposureQueryIdentifierTypes,
   isEventForwarderManaged,
 } from "shared/util";
-import Heading from "@/ui/Heading";
 import {
   EVENT_FORWARDER_MANAGED_TOOLTIP,
   EventForwarderManagedBadge,
@@ -131,21 +130,21 @@ export const ExperimentAssignmentQueries: FC<
 
   return (
     <Box>
-      <Flex align="center" gap="2" mb="3" justify="between">
+      <Flex align="start" gap="2" mb="3" justify="between">
         <Box>
-          <Flex align="center" gap="3" mb="0">
-            <Heading as="h3" size="md" mb="0">
-              Experiment Assignment Queries
-            </Heading>
+          <Heading as="h3" size="4" mb="0">
+            Experiment Assignment Queries
             <Badge
+              ml="2"
+              style={{ verticalAlign: "middle" }}
               label={experimentExposureQueries.length + ""}
               color="gray"
               radius="medium"
             />
-          </Flex>
+          </Heading>
         </Box>
 
-        <Box>
+        <Box mt="-1">
           <UITooltip
             content="Needs an identifier type"
             enabled={canAdd && !hasIdentifiers}
@@ -201,7 +200,7 @@ export const ExperimentAssignmentQueries: FC<
             <Flex align="start" justify="between" py="2" px="3" gap="3">
               {/* region Title Bar */}
               <Box width="100%">
-                <Heading as="h4" size="sm" mb="0">
+                <Heading as="h4" size="3" mb="0">
                   {query.name}
                   {isManaged && (
                     <EventForwarderManagedBadge type="assignment query" />

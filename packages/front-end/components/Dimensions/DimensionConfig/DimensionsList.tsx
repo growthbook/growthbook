@@ -1,10 +1,10 @@
 import { Fragment, useMemo, useState } from "react";
 import { useRouter } from "next/router";
 import { Box, Flex } from "@radix-ui/themes";
-import { PiCheck } from "react-icons/pi";
+import { PiCheck, PiInfo } from "react-icons/pi";
 import {
   MAX_PRECOMPUTED_DIMENSION_CELLS,
-  getColumnsWithValues,
+  precomputedDimensionsEnabled,
 } from "shared/experiments";
 import { DimensionInterface } from "shared/types/dimension";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
@@ -51,6 +51,8 @@ import LoadingOverlay from "@/components/LoadingOverlay";
 import {
   DimensionConfigRow,
   getDimensionConfigRows,
+  getPrecomputeCoverage,
+  PrecomputeCoverage,
 } from "./dimensionConfigRows";
 import useSelectedDatasource from "./useSelectedDatasource";
 import EditPrecomputeModal, { PrecomputeRow } from "./EditPrecomputeModal";
@@ -64,10 +66,8 @@ export function usePrecomputeAccess(
   const orgSettings = useOrgSettings();
   const permissionsUtil = usePermissionsUtil();
   const hasPrecomputeFeature = hasCommercialFeature("precomputed-dimensions");
-  // A missing setting counts as off, to match the snapshot code
   const precomputeOffForOrg =
-    !hasPrecomputeFeature ||
-    orgSettings?.disablePrecomputedDimensions !== false;
+    !hasPrecomputeFeature || !precomputedDimensionsEnabled(orgSettings);
   return {
     hasPrecomputeFeature,
     precomputeOffForOrg,
@@ -205,9 +205,11 @@ export default function DimensionsList() {
     datasource,
     hasCommercialFeature("pipeline-mode"),
   );
-  const canEditPipeline =
+  const supportsPipeline =
     !!datasource.properties?.supportsWritingTables &&
     hasCommercialFeature("pipeline-mode");
+  const canEditPipeline =
+    supportsPipeline && permissionsUtil.canUpdateDataSourceSettings(datasource);
   const orgCanCreateDimensions =
     !hasFileConfig() || envAllowsCreatingDimensions();
   const canCreateDimension = permissionsUtil.canCreateDimension({});
@@ -226,19 +228,25 @@ export default function DimensionsList() {
       </Flex>
     </Tooltip>
   );
-  // Without it, only the assignment queries with values pre-compute a column
   const hasIncrementalRefresh =
     hasPipeline && datasource.settings.pipelineSettings?.mode === "incremental";
-  const precomputedQueryIds = (row: ListRow) =>
-    row.source === "exposureQuery" && !hasIncrementalRefresh
-      ? exposureQueries
-          .filter(
-            (q) =>
-              row.exposureQueryIds.includes(q.id) &&
-              getColumnsWithValues(q).has(row.name),
-          )
-          .map((q) => q.id)
-      : row.exposureQueryIds;
+  // Until settings are confirmed, incremental refresh pre-computes a column
+  // only where it's post-stratified. Saving them confirms them.
+  const gainsOnConfirm =
+    hasIncrementalRefresh &&
+    canEditExposureDimensions &&
+    !datasource.settings.exposureDimensionSettingsConfirmed
+      ? rows.filter(
+          (r) =>
+            r.source === "exposureQuery" &&
+            r.precompute &&
+            getPrecomputeCoverage({
+              row: r,
+              settings: datasource.settings,
+              hasIncrementalRefresh,
+            }).precomputed.length < r.exposureQueryIds.length,
+        )
+      : [];
   const overBudget = rows.filter((r) => r.overBudgetExposureQueryIds.length);
 
   const queryList = (ids: string[]) =>
@@ -262,6 +270,7 @@ export default function DimensionsList() {
           canEditExposureDimensions={canEditExposureDimensions}
           hasPipeline={hasPipeline}
           hasIncrementalRefresh={hasIncrementalRefresh}
+          gainsOnConfirm={gainsOnConfirm.map((r) => r.dimension)}
           close={() => setEditingPrecompute(false)}
         />
       )}
@@ -387,16 +396,48 @@ export default function DimensionsList() {
                 <Link href="/settings">Change it in General Settings</Link>
               </Callout>
             )}
+            {gainsOnConfirm.length > 0 && (
+              <Callout
+                status="info"
+                action={
+                  <Button
+                    color="inherit"
+                    onClick={() => setEditingPrecompute(true)}
+                  >
+                    Edit Pre-Compute
+                  </Button>
+                }
+              >
+                <NameList names={gainsOnConfirm.map((r) => r.name)} />
+                {gainsOnConfirm.length === 1 ? " is" : " are"} only pre-computed
+                in some assignment queries. Save your pre-compute settings to
+                pre-compute {gainsOnConfirm.length === 1 ? "it" : "them"} in
+                every assignment query.
+              </Callout>
+            )}
             {!precomputeOffForOrg && overBudget.length > 0 && (
               <Callout status="warning">
-                {overBudget.map((r, i) => (
-                  <Fragment key={r.id}>
-                    {i > 0 && (i === overBudget.length - 1 ? " and " : ", ")}
-                    <Text weight="semibold">{r.name}</Text>
-                  </Fragment>
-                ))}
-                {overBudget.length === 1 ? " doesn't " : " don't "}
-                {`fit within the ${MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()}-cell post-stratification limit in every assignment query, so experiments on those queries skip ${overBudget.length === 1 ? "it" : "them"}. Experiments with more than 2 variations fit fewer dimensions.`}
+                <NameList names={overBudget.map((r) => r.name)} />
+                {overBudget.length === 1 ? " has" : " have"} too many values to
+                post-stratify alongside your other dimensions in some assignment
+                queries, so experiments using those queries don&apos;t
+                post-stratify by {overBudget.length === 1 ? "it" : "them"}. To
+                make room, turn off pre-compute for another dimension or reduce{" "}
+                {overBudget.length === 1 ? "its" : "their"} values.{" "}
+                <Tooltip
+                  content={`Post-stratification is limited to ${MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()} cells: the number of values of each dimension (plus one for other values) multiplied together, times the number of variations. This assumes 2 variations, so experiments with more fit fewer dimensions. When dimensions don't all fit, the ones listed last in the assignment query are dropped first.`}
+                >
+                  <span
+                    tabIndex={0}
+                    role="img"
+                    aria-label="More information about the post-stratification limit"
+                  >
+                    <PiInfo
+                      color="var(--color-text-low)"
+                      style={{ verticalAlign: "middle" }}
+                    />
+                  </span>
+                </Tooltip>
               </Callout>
             )}
 
@@ -462,10 +503,10 @@ export default function DimensionsList() {
                       <IdentifierTypeBadges types={row.identifierTypes} />
                     </TableCell>
                     <TableCell justify="center">
-                      {row.postStratificationExposureQueryIds.length ? (
+                      {row.postStratifiedExposureQueryIds.length ? (
                         <QueryCoverage
                           label="Post-stratification"
-                          used={row.postStratificationExposureQueryIds}
+                          used={row.postStratifiedExposureQueryIds}
                           all={row.exposureQueryIds}
                           description={(used, unused) =>
                             unused.length
@@ -479,21 +520,20 @@ export default function DimensionsList() {
                       {row.precompute &&
                         !precomputeOffForOrg &&
                         (row.source === "exposureQuery" ? (
-                          <QueryCoverage
-                            label="Pre-compute"
-                            used={precomputedQueryIds(row)}
+                          <PrecomputeCoverageCell
+                            coverage={getPrecomputeCoverage({
+                              row,
+                              settings: datasource.settings,
+                              hasIncrementalRefresh,
+                            })}
                             all={row.exposureQueryIds}
-                            description={(used, unused) =>
-                              [
-                                used.length
-                                  ? `Pre-computed in ${queryList(used)}.`
-                                  : "",
-                                unused.length
-                                  ? `Not pre-computed in ${queryList(unused)}, which ${unused.length === 1 ? "has" : "have"} no values, since ${datasource.name} isn't on incremental refresh.`
-                                  : "",
-                              ]
-                                .filter(Boolean)
-                                .join(" ")
+                            queryList={queryList}
+                            withoutValuesFix={
+                              hasIncrementalRefresh
+                                ? "Add values or save Edit Pre-Compute"
+                                : supportsPipeline
+                                  ? "Add values or turn on incremental refresh"
+                                  : "Add values"
                             }
                           />
                         ) : (
@@ -610,6 +650,60 @@ function RowActions({
         </DropdownMenuItem>
       )}
     </DropdownMenu>
+  );
+}
+
+function NameList({ names }: { names: string[] }) {
+  return (
+    <>
+      {names.map((name, i) => (
+        <Fragment key={name}>
+          {i > 0 && (i === names.length - 1 ? " and " : ", ")}
+          <Text weight="semibold">{name}</Text>
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
+function PrecomputeCoverageCell({
+  coverage,
+  all,
+  queryList,
+  withoutValuesFix,
+}: {
+  coverage: PrecomputeCoverage;
+  all: string[];
+  queryList: (ids: string[]) => string;
+  withoutValuesFix: string;
+}) {
+  const { precomputed, withoutValues, overBudget, notPostStratified } =
+    coverage;
+  const has = (ids: string[]) => (ids.length === 1 ? "has" : "have");
+  return (
+    <QueryCoverage
+      label="Pre-compute"
+      used={precomputed}
+      all={all}
+      description={() =>
+        [
+          precomputed.length
+            ? `Pre-computed in ${queryList(precomputed)}.`
+            : "",
+          withoutValues.length
+            ? `Not pre-computed in ${queryList(withoutValues)}, which ${has(withoutValues)} no saved values. ${withoutValuesFix} to pre-compute it there.`
+            : "",
+          overBudget.length
+            ? `Not pre-computed in ${queryList(overBudget)}, where it doesn't fit within the ${MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()}-cell post-stratification limit.`
+            : "",
+          notPostStratified.length
+            ? `Not pre-computed in ${queryList(notPostStratified)}, where it isn't post-stratified.`
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" ")
+      }
+    />
   );
 }
 

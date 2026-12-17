@@ -144,7 +144,7 @@ async function stored() {
 setupApp();
 
 describe("saveDimensionConfig", () => {
-  it("stores confirmed column settings and SQL flags together", async () => {
+  it("stores confirmed exposure dimension settings and SQL flags together", async () => {
     await seed({ sqlPrecomputed: [] });
 
     await save("admin", [
@@ -153,7 +153,7 @@ describe("saveDimensionConfig", () => {
     ]);
 
     const { datasource, precomputed, read } = await stored();
-    expect(datasource?.exposureDimensionSettingsConfirmed).toBe(true);
+    expect(datasource?.exposureDimensionSettings).toBeDefined();
     // browser had no values, so its derived "off" isn't stored as a choice
     expect(read?.exposureDimensionSettings).toEqual([
       { dimension: "exp:country", precompute: false },
@@ -173,10 +173,10 @@ describe("saveDimensionConfig", () => {
         { dimension: "c", precompute: true },
         { dimension: "d", precompute: true },
       ]),
-    ).rejects.toThrow("A maximum of 3 dimensions");
+    ).rejects.toThrow("A maximum of 3 SQL dimensions");
 
     const { datasource, precomputed } = await stored();
-    expect(datasource?.exposureDimensionSettingsConfirmed).toBeUndefined();
+    expect(datasource?.exposureDimensionSettings).toBeUndefined();
     expect(precomputed).toEqual(["a", "b"]);
   });
 
@@ -196,16 +196,16 @@ describe("saveDimensionConfig", () => {
     expect((await stored()).precomputed).toEqual(["a"]);
   });
 
-  it("needs permission to edit the Data Source's settings for column flags", async () => {
+  it("needs permission to edit the Data Source's settings for exposure dimension flags", async () => {
     await seed({ sqlPrecomputed: [] });
 
     await expect(
       save("engineer", [{ dimension: "exp:country", precompute: false }]),
     ).rejects.toThrow("You do not have permission");
 
-    expect(
-      (await stored()).datasource?.exposureDimensionSettingsConfirmed,
-    ).toBe(undefined);
+    expect((await stored()).datasource?.exposureDimensionSettings).toBe(
+      undefined,
+    );
   });
 
   it("needs permission on the assignment queries whose post-stratification changes", async () => {
@@ -219,9 +219,9 @@ describe("saveDimensionConfig", () => {
       ),
     ).rejects.toThrow("You do not have permission");
 
-    expect(
-      (await stored()).datasource?.exposureDimensionSettingsConfirmed,
-    ).toBe(undefined);
+    expect((await stored()).datasource?.exposureDimensionSettings).toBe(
+      undefined,
+    );
   });
 
   it("treats SQL dimensions the user can't read as unknown", async () => {
@@ -229,17 +229,17 @@ describe("saveDimensionConfig", () => {
 
     await expect(
       save("admin", [{ dimension: "a", precompute: false }], "noaccess"),
-    ).rejects.toThrow("Unknown dimension: a");
+    ).rejects.toThrow("Unknown SQL dimension: a");
   });
 
-  it("pre-computes columns without values only on incremental refresh", async () => {
+  it("pre-computes exposure dimensions without values only on incremental refresh", async () => {
     await seed({ sqlPrecomputed: [] });
     await expect(
       save("admin", [{ dimension: "exp:browser", precompute: true }]),
-    ).rejects.toThrow("without values requires");
-    expect(
-      (await stored()).datasource?.exposureDimensionSettingsConfirmed,
-    ).toBe(undefined);
+    ).rejects.toThrow("has no values on any assignment query");
+    expect((await stored()).datasource?.exposureDimensionSettings).toBe(
+      undefined,
+    );
 
     await datasources().deleteMany({});
     await dimensions().deleteMany({});
@@ -372,7 +372,7 @@ describe("saveDimensionValues", () => {
     ]);
   });
 
-  it("keeps a column turned off when it gets its first values", async () => {
+  it("keeps an exposure dimension turned off when it gets its first values", async () => {
     await seedValues({ confirmed: true, queryProjects: ["p1"] });
     const update: DimensionValuesUpdate = {
       source,
@@ -394,7 +394,7 @@ describe("saveDimensionValues", () => {
 });
 
 describe("dimension values runs", () => {
-  it("saves a finished refresh only with the values, to Top Values columns", async () => {
+  it("saves a finished refresh only with the values, to Top Values exposure dimensions", async () => {
     await seedValues();
     await dimensionSlices().insertOne({
       id: "run2",
