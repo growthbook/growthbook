@@ -117,11 +117,19 @@ function GenericPublish<T extends ProjectScoped>({
 }) {
   const { apiCall } = useAuth();
   const permissionsUtil = usePermissionsUtil();
-  const { data: rev, mutate: mutateRevision } = useApi<{
+  const {
+    data: rev,
+    error: revisionError,
+    mutate: mutateRevision,
+  } = useApi<{
     revision: Revision;
   }>(`/revision/${encodeURIComponent(view.ref)}`);
   const revision = rev?.revision;
-  const { data: list, mutate: mutateList } = useApi<{
+  const {
+    data: list,
+    error: listError,
+    mutate: mutateList,
+  } = useApi<{
     revisions: Revision[];
   }>(
     revision
@@ -129,16 +137,25 @@ function GenericPublish<T extends ProjectScoped>({
       : "",
     { shouldRun: () => !!revision },
   );
-  const { data: current, mutate: mutateEntity } = useApi<
-    Record<string, unknown>
-  >(entity.path, {
+  const {
+    data: current,
+    error: entityError,
+    mutate: mutateEntity,
+  } = useApi<Record<string, unknown>>(entity.path, {
     shouldRun: () => !!view.parent?.key,
   });
   const currentState = current ? entity.pick(current) : undefined;
   const refetch = () =>
     Promise.all([mutateRevision(), mutateList(), mutateEntity()]);
   useRefetchOnChange(reviewStamp(view), refetch);
-  if (!revision || !list || !currentState) return <LoadingSpinner />;
+  if (!revision || !list || !currentState) {
+    const error = revisionError ?? listError ?? entityError;
+    return error ? (
+      <Callout status="error">{error.message}</Callout>
+    ) : (
+      <LoadingSpinner />
+    );
+  }
 
   const refresh = async () => {
     await Promise.all([refetch(), refreshView()]);

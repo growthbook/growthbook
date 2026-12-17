@@ -126,7 +126,7 @@ export class MentionNode extends DecoratorNode<ReactNode> {
 
   decorate(): ReactNode {
     return (
-      <InlineMention type={this.__mentionType} id={this.__mentionId}>
+      <InlineMention type={this.__mentionType} id={this.__mentionId} hoverOnly>
         @{this.__name}
       </InlineMention>
     );

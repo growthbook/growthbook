@@ -57,6 +57,12 @@ describe("featureChangeSet", () => {
       ["r3", "modified"],
       ["r4", "added"],
     ]);
+    const named = (...ids: string[]) =>
+      ids.map((id) => ({ id, description: "" }));
+    expect(changes.ruleOrder).toEqual({
+      before: named("r1", "r2", "r3"),
+      after: named("r2", "r1", "r3"),
+    });
   });
 
   it("ignores undefined keys, Date vs string and absent-off environments", () => {
@@ -269,7 +275,7 @@ describe("patchChangeSet", () => {
   it("skips no-op replaces", () => {
     expect(
       patchChangeSet({ x: 1 }, [{ op: "replace", path: "/x", value: 1 }]),
-    ).toEqual({ fields: [], rules: [], lists: [] });
+    ).toEqual({ fields: [], rules: [], lists: [], ruleOrder: null });
   });
 });
 
@@ -376,6 +382,7 @@ describe("comment anchors", () => {
       {
         fields: [],
         lists: [],
+        ruleOrder: null,
         rules: [
           {
             ruleId: "r1",

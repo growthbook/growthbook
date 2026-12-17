@@ -23,14 +23,22 @@ export type ListChange = {
   removed: unknown[];
 };
 
+// Rules both sides have, in each side's order.
+export type RuleOrderChange = {
+  before: { id: string; description: string }[];
+  after: { id: string; description: string }[];
+};
+
 export type ChangeSet = {
   fields: FieldChange[];
   rules: RuleChange[];
   lists: ListChange[];
+  ruleOrder: RuleOrderChange | null;
 };
 
 type RuleLike = {
   id: string;
+  description?: string;
   environments?: string[];
   allEnvironments?: boolean;
 };
@@ -130,7 +138,19 @@ export function featureChangeSet(
     });
   });
 
-  return { fields, rules, lists: [] };
+  const named = (ids: string[]) =>
+    ids.map((id) => ({
+      id,
+      description: after.find((r) => r.id === id)?.description ?? "",
+    }));
+  return {
+    fields,
+    rules,
+    lists: [],
+    ruleOrder: isEqual(beforeOrder, afterOrder)
+      ? null
+      : { before: named(beforeOrder), after: named(afterOrder) },
+  };
 }
 
 function mergedOverLive(
@@ -223,7 +243,7 @@ export function patchChangeSet(
     }
     fields.push({ field, before, after });
   }
-  return { fields, rules: [], lists };
+  return { fields, rules: [], lists, ruleOrder: null };
 }
 
 export function withRuleCommentCounts(

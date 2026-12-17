@@ -3467,6 +3467,8 @@ export async function undoReview(
   context: ReqContext | ApiReqContext,
   revision: FeatureRevisionInterface,
   user: EventUser,
+  // Withdraws only the verdict given then, not one given since.
+  { verdictAt }: { verdictAt?: Date } = {},
 ) {
   const allowed = ["approved", "changes-requested"] as const;
   if (!(allowed as readonly string[]).includes(revision.status)) {
@@ -3526,6 +3528,14 @@ export async function undoReview(
       );
       if (!mine) {
         throw new Error("You have no active review verdict to undo");
+      }
+      if (
+        verdictAt &&
+        new Date(mine.timestamp).getTime() !== new Date(verdictAt).getTime()
+      ) {
+        throw new Error(
+          "You reviewed this draft again in the meantime, so your latest review still counts",
+        );
       }
       const remaining = activeReviews.filter((r) => r !== mine);
       withdrawn.verdict = {

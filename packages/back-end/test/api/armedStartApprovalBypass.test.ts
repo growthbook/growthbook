@@ -546,6 +546,36 @@ describe("a flag draft set to start its experiment when it publishes", () => {
     });
   });
 
+  it("keeps both choices when two are made at once", async () => {
+    const other = "exp_other";
+    await seed({
+      draftStatus: "approved",
+      schedule: false,
+      draftRules: [
+        expRule,
+        { ...expRule, id: "fr_other", experimentId: other },
+      ],
+    });
+    await insertExperiment({
+      id: other,
+      trackingKey: other,
+      linkedFeatures: [FLAG],
+    });
+    setReqContext(asKey(adminKey, reviewOrg));
+
+    const saved = await Promise.all(
+      [startPath, startPath.replace(EXP_ID, other)].map((path) =>
+        auth(request(app).put(path)).send({}),
+      ),
+    );
+
+    expect(saved.map((r) => r.status)).toEqual([200, 200]);
+    const ids = (await draft())?.experimentActions.map(
+      (a: { experimentId: string }) => a.experimentId,
+    );
+    expect(ids.sort()).toEqual([other, EXP_ID].sort());
+  });
+
   it("can't be set for an experiment the draft doesn't put live, or without draft access", async () => {
     await seed({ draftStatus: "draft", draftRules: [], schedule: false });
     setReqContext(asKey(adminKey, reviewOrg));

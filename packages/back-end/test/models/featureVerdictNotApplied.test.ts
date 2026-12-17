@@ -270,6 +270,37 @@ describe("submitReviewAndComments reports whether the verdict landed", () => {
     expect((row?.reviews as unknown[]).length).toBe(1);
   });
 
+  it("withdraws only the verdict it names, not one given since", async () => {
+    const revision = await seed("changes-requested");
+    const given = new Date("2026-12-01T00:00:00Z");
+    const set = (timestamp: Date) =>
+      mongoose.connection.collection("featurerevisions").updateOne(
+        { organization: ORG_ID, featureId: "feat_applied", version: 2 },
+        {
+          $set: {
+            reviews: [
+              {
+                userId: "u_reviewer",
+                user,
+                status: "changes-requested",
+                timestamp,
+              },
+            ],
+          },
+        },
+      );
+    const undo = () =>
+      undoReview(context, revision, user, { verdictAt: given });
+
+    await set(new Date("2026-12-02T00:00:00Z"));
+    await expect(undo()).rejects.toThrow(/latest review still counts/);
+    expect((await stored())?.reviews).toHaveLength(1);
+
+    await set(given);
+    await undo();
+    expect((await stored())?.reviews).toEqual([]);
+  });
+
   it("still retracts within the caller's own cycle", async () => {
     // The control. A guard that refused everything would pass the case above and
     // break every real retraction.

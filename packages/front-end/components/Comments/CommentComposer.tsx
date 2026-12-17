@@ -8,6 +8,8 @@ import Heading from "@/ui/Heading";
 import HelperText from "@/ui/HelperText";
 import { PHONE_QUERY, TOUCH_PHONE_QUERY } from "@/components/Layout/constants";
 import useMediaQuery from "@/hooks/useMediaQuery";
+import { useAuth } from "@/services/auth";
+import { useUser } from "@/services/UserContext";
 import styles from "./CommentComposer.module.scss";
 
 export interface CommentComposerProps {
@@ -88,7 +90,12 @@ export default function CommentComposer({
   const touchPhone = useMediaQuery(TOUCH_PHONE_QUERY);
   const phone = useMediaQuery(PHONE_QUERY);
   const tall = touchPhone && !!phoneSheet;
-  const draftKey = phone ? phoneSheet?.draftKey : undefined;
+  const { orgId } = useAuth();
+  const { userId } = useUser();
+  const draftKey =
+    phone && phoneSheet
+      ? `${orgId}:${userId}:${phoneSheet.draftKey}`
+      : undefined;
   const buttonSize = compact && !tall ? "sm" : "md";
   const [value, setValue] = useState(() => readDraft(draftKey) ?? initialValue);
   const [loading, setLoading] = useState(false);

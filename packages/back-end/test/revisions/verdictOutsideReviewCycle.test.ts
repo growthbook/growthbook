@@ -3,6 +3,7 @@ import type { Response, Request } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
 import { ReqContextClass } from "back-end/src/services/context";
 import { postReview } from "back-end/src/routers/revision/revision.controller";
+import { genericEngineReview } from "back-end/src/reviews/adapters/generic";
 import { setupApp } from "../api/api.setup";
 
 /**
@@ -43,7 +44,7 @@ const org = {
   settings: {},
 } as unknown as OrganizationInterface;
 
-describe("a verdict is refused outside the review cycle", () => {
+describe("a verdict on a generic revision", () => {
   setupApp();
 
   const REV_ID = "rev_verdict_cycle";
@@ -126,6 +127,14 @@ describe("a verdict is refused outside the review cycle", () => {
       .collection("revisions")
       .findOne({ organization: ORG_ID, id: REV_ID });
 
+  const adminContext = () =>
+    new ReqContextClass({
+      org,
+      auditUser: { type: "api_key", apiKey: "key_test" },
+      role: "admin",
+      req: { query: {}, headers: {} } as unknown as Request,
+    });
+
   it("refuses an approval on a recalled (draft) revision", async () => {
     await seed("draft");
     const captured = await review("approve");
@@ -183,12 +192,7 @@ describe("a verdict is refused outside the review cycle", () => {
         { $set: { status: "draft" } },
       );
 
-    const context = new ReqContextClass({
-      org,
-      auditUser: { type: "api_key", apiKey: "key_test" },
-      role: "admin",
-      req: { query: {}, headers: {} } as unknown as Request,
-    });
+    const context = adminContext();
     await expect(
       context.models.revisions.addReview(REV_ID, "u_reviewer", "approve", "", {
         authorizedByFlow:
@@ -199,5 +203,34 @@ describe("a verdict is refused outside the review cycle", () => {
     const row = await stored();
     expect(row?.status).toBe("draft");
     expect(row?.reviews).toEqual([]);
+  });
+
+  it("stays a verdict, with its own date, through edits and later comments", async () => {
+    await seed("pending-review");
+    await review("approve");
+    await review("comment");
+    const context = adminContext();
+    const load = async () =>
+      (await context.models.revisions.getByIdReadable(REV_ID))!;
+    const [verdict] = (await load()).reviews;
+
+    await expect(
+      context.models.revisions.editComment(
+        REV_ID,
+        verdict.id,
+        "u_reviewer",
+        "👍",
+        { authorizedByFlow: "test fixture" },
+        { type: "comment", id: verdict.id, reaction: true },
+      ),
+    ).rejects.toThrow();
+
+    const { verdicts } = await genericEngineReview(context, await load());
+    expect(verdicts).toEqual([
+      expect.objectContaining({
+        decision: "approved",
+        dateCreated: verdict.dateCreated,
+      }),
+    ]);
   });
 });

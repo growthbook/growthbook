@@ -81,7 +81,11 @@ const CHANGE_LABEL = {
 export function changeSetDiffs(
   changes: ChangeSet,
   { firstEnv = "" }: { firstEnv?: string } = {},
-): (DiffItem & { scope: DiffSectionScope })[] {
+): (DiffItem & { scope: DiffSectionScope | null })[] {
+  const order = (rules: { id: string; description: string }[]) =>
+    json(
+      rules.map((r) => (r.description ? `${r.description} (${r.id})` : r.id)),
+    );
   return [
     ...changes.fields.map((f) => ({
       label: fieldName(f.field),
@@ -109,6 +113,16 @@ export function changeSetDiffs(
         } as const,
       };
     }),
+    ...(changes.ruleOrder
+      ? [
+          {
+            label: "Rule order",
+            a: order(changes.ruleOrder.before),
+            b: order(changes.ruleOrder.after),
+            scope: null,
+          },
+        ]
+      : []),
   ];
 }
 
@@ -579,7 +593,7 @@ export function CodeChangeSections({
     firstEnv: environments[0]?.id ?? "",
   }).filter((d) => d.a !== d.b);
   return (
-    <div ref={setColumn} style={{ display: "flex", flexDirection: "column" }}>
+    <Flex ref={setColumn} direction="column">
       {diffs.map((d, i) => (
         <ChangeSection
           key={`${i}:${d.label}`}
@@ -595,7 +609,7 @@ export function CodeChangeSections({
           />
         </ChangeSection>
       ))}
-    </div>
+    </Flex>
   );
 }
 
@@ -626,14 +640,16 @@ function CodeSection({
   narrow,
 }: {
   id: string;
-  diff: DiffItem & { scope: DiffSectionScope };
+  diff: DiffItem & { scope: DiffSectionScope | null };
   ctx: CardContext;
   narrow: boolean;
 }) {
   const { a, b, scope, label } = diff;
   const sides = sideLabels(ctx.view);
   const lines = useMemo(() => {
-    const spots = lineSpots(scope, a, b);
+    const spots = scope
+      ? lineSpots(scope, a, b)
+      : { L: new Map(), R: new Map() };
     const paths = { L: jsonLinePaths(a), R: jsonLinePaths(b) };
     return {
       spots,
@@ -646,7 +662,7 @@ function CodeSection({
   const lineCell = useCallback(
     (side: Side, line: number) => {
       const path = lines.paths[side][line - 1];
-      if (path === undefined) return null;
+      if (!scope || path === undefined) return null;
       // Stacked, a removed line and the line that replaced it are one change:
       // only the replacement takes comments.
       if (narrow && side === "L" && lines.after.has(path)) return null;
@@ -675,11 +691,11 @@ function CodeSection({
         .map(([line]) => `${side}-${line}`),
     );
   }, [view.comments, lines]);
-  const wrapper = sectionTarget(scope);
+  const wrapper = scope && sectionTarget(scope);
   return (
     <div
-      data-review-rule={wrapper.rule ?? undefined}
-      data-review-target={wrapper.target ?? undefined}
+      data-review-rule={wrapper?.rule ?? undefined}
+      data-review-target={wrapper?.target ?? undefined}
     >
       <ExpandableDiff
         title={label}
@@ -692,7 +708,7 @@ function CodeSection({
         // One column holds both sides, so its title names both.
         leftTitle={narrow ? `${sides.before} → ${sides.after}` : sides.before}
         rightTitle={narrow ? undefined : sides.after}
-        lineCell={lineCell}
+        lineCell={scope ? lineCell : undefined}
         alwaysShowLines={commentedLines}
         styles={CODE_DIFF_STYLES}
       />

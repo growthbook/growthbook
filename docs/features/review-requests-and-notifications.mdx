@@ -124,7 +124,7 @@ On a phone, the filters and the sort order are behind the **Filters** button in 
 
 Review events sent to [event webhooks](/app/webhooks/event-webhooks/events) and Slack channels carry a record of what happened: the draft's title, status and author, the reviewers involved, and the full comment with the people it mentions.
 
-Adding, removing, or asking a reviewer again, and editing or deleting a comment, only notify people. These events are never sent to webhooks or Slack channels, and they don't appear on the **Events** page.
+Changes to reviewers and edits or deletions of comments are sent too. Pick them by name on the webhook or Slack channel, or leave them out. A subscription to all events, or to all of a resource's events, includes them. An event for a deleted comment holds its text.
 
 ## Notification settings
 

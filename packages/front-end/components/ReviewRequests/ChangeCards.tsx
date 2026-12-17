@@ -515,6 +515,8 @@ export function Card({
   );
 }
 
+const TAG_COLOR = { changed: "amber", new: "green", removed: "red" } as const;
+
 export function Tag({
   tone,
   children,
@@ -523,9 +525,11 @@ export function Tag({
   children: ReactNode;
 }) {
   return (
-    <span className={clsx(styles.bd, tone && styles[`bd_${tone}`])}>
-      {children}
-    </span>
+    <Badge
+      label={<>{children}</>}
+      color={tone ? TAG_COLOR[tone] : "gray"}
+      radius="full"
+    />
   );
 }
 
@@ -535,8 +539,8 @@ function Num({ n, tone }: { n: number | null; tone?: "new" | "removed" }) {
     <span
       className={clsx(
         styles.num,
-        tone === "new" && styles.bd_new,
-        tone === "removed" && styles.bd_removed,
+        tone === "new" && styles.numNew,
+        tone === "removed" && styles.numRemoved,
       )}
     >
       {n}
@@ -3039,7 +3043,7 @@ export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
       <ChangeSection
         key="default"
         id="field:defaultValue"
-        label="Default value"
+        label="Default Value"
         anchor={{ type: "field", field: "defaultValue" }}
       >
         <FieldCard
@@ -3144,7 +3148,7 @@ export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
   });
   if (order) {
     sections.push(
-      <ChangeSection key="order" id="order" label="Rule order">
+      <ChangeSection key="order" id="order" label="Rule Order">
         <OrderCard order={order} rows={rows} ctx={rctx} />
       </ChangeSection>,
     );

@@ -134,7 +134,11 @@ export type ChangeSet = {
   fields: { field: string; before: unknown; after: unknown }[];
   rules: RuleChange[];
   lists: { field: string; added: unknown[]; removed: unknown[] }[];
+  // Rules both sides have, in each side's order, when that changed.
+  ruleOrder: { before: RuleName[]; after: RuleName[] } | null;
 };
+
+type RuleName = { id: string; description: string };
 
 export type ReviewComment = {
   id: string;

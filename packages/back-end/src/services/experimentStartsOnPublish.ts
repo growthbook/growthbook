@@ -37,6 +37,7 @@ import {
 } from "back-end/src/models/FeatureModel";
 import {
   getRevision,
+  RevisionContentChangedError,
   updateRevision,
 } from "back-end/src/models/FeatureRevisionModel";
 import { recordRevisionUpdate } from "back-end/src/services/featureRevisionEvents";
@@ -468,6 +469,7 @@ export async function setExperimentStartOnPublish(
     start: boolean;
     skipChecklist?: boolean;
   },
+  attempt = 1,
 ): Promise<{ feature: FeatureInterface; revision: FeatureRevisionInterface }> {
   const feature = await getFeature(context, featureId);
   if (!feature) throw new NotFoundError("Could not find Feature Flag");
@@ -521,18 +523,30 @@ export async function setExperimentStartOnPublish(
       : []),
   ];
 
-  await updateRevision(
-    context,
-    feature,
-    revision,
-    { experimentActions },
-    {
-      user: context.auditUser,
-      action: start ? "start experiment on publish" : "don't start experiment",
-      subject: experimentId,
-      value: JSON.stringify(experimentActions),
-    },
-  );
+  try {
+    await updateRevision(
+      context,
+      feature,
+      revision,
+      { experimentActions },
+      {
+        user: context.auditUser,
+        action: start
+          ? "start experiment on publish"
+          : "don't start experiment",
+        subject: experimentId,
+        value: JSON.stringify(experimentActions),
+      },
+      { guardDateUpdated: true },
+    );
+  } catch (e) {
+    if (!(e instanceof RevisionContentChangedError) || attempt >= 3) throw e;
+    return setExperimentStartOnPublish(
+      context,
+      { featureId, version, experimentId, start, skipChecklist },
+      attempt + 1,
+    );
+  }
   const updated =
     (await getRevision({
       context,

@@ -52,6 +52,16 @@ export default function TabsStories() {
       </Box>
 
       <Box>
+        With narrowSize, the tabs shrink in a phone-width window
+        <Tabs defaultValue="tab1">
+          <TabsList narrowSize="sm">
+            <TabsTrigger value="tab1">Tab 1</TabsTrigger>
+            <TabsTrigger value="tab2">Tab 2</TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </Box>
+
+      <Box>
         Tabs that don&apos;t fit fold into a More menu, keeping the selected one
         in view
         <Box style={{ width: 360 }}>

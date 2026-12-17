@@ -176,14 +176,11 @@ export default function RevisionStatusBar({
             )}
           </Flex>
           <FeatureChangeSummary view={view} />
-          <Button
-            variant="outline"
-            mt="4"
-            style={{ width: "100%" }}
-            onClick={() => setTab("review")}
-          >
-            Review full changes
-          </Button>
+          <Flex direction="column" mt="4">
+            <Button variant="outline" onClick={() => setTab("review")}>
+              Review full changes
+            </Button>
+          </Flex>
         </Box>
         <Box p={sheet ? undefined : "4"} pt="4">
           <Heading as="h4" size="sm" mb="3">

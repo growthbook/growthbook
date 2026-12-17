@@ -1914,12 +1914,14 @@ async function retractFeatureVerdict(
   feature: FeatureInterface,
   revision: FeatureRevisionInterface,
   user: EventUser,
+  opts: Parameters<typeof undoReview>[3] = {},
 ) {
   await assertCanUndoFeatureReview({ context, feature, revision, user });
   const { status: newStatus, previousDecision } = await undoReview(
     context,
     revision,
     user,
+    opts,
   );
 
   const afterUndo =
@@ -2009,6 +2011,7 @@ export async function postFeatureResolveChangeRequest(
       feature,
       revision,
       res.locals.eventAudit,
+      { verdictAt: standing.timestamp },
     );
   }
   res.status(200).json({ status: 200 });

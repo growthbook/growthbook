@@ -1772,7 +1772,7 @@ export class RevisionModel extends BaseClass {
         // undefined keeps the anchor, null clears it.
         const { anchor: prior, ...rest } = entry;
         const nextAnchor = anchor === undefined ? prior : (anchor ?? undefined);
-        assertReaction(nextAnchor, true, comment);
+        assertReaction(nextAnchor, entry.decision === "comment", comment);
         newReviews[idx] = {
           ...rest,
           comment,

@@ -110,9 +110,6 @@ export async function genericEngineReview(
   const requiresReview = adapter.isApprovalRequiredForRevision
     ? adapter.isApprovalRequiredForRevision(context, revision)
     : adapter.isApprovalRequired(context);
-  const verdictDates = new Map(
-    (revision.reviews ?? []).map((r) => [r.userId, r.dateCreated]),
-  );
 
   return {
     versions: {
@@ -123,7 +120,7 @@ export async function genericEngineReview(
     contributors: revision.contributors ?? [],
     verdicts: verdictsFromRevisionReviews(revision.reviews).map((v) => ({
       ...v,
-      dateCreated: verdictDates.get(v.userId) ?? null,
+      dateCreated: v.dateCreated ?? null,
     })),
     comments: revisionComments(revision),
     publish: {

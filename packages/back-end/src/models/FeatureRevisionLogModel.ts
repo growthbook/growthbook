@@ -195,7 +195,7 @@ export class FeatureRevisionLogModel extends BaseClass {
     }
     assertReaction(
       anchor === undefined ? existing.anchor : anchor,
-      true,
+      !isVerdictLogEntry(existing),
       newComment,
     );
     const payload = logPayload(existing.value);

@@ -41,10 +41,12 @@ function Card({
 export default function InlineMention({
   type,
   id,
+  hoverOnly,
   children,
 }: {
   type: MentionType;
   id: string;
+  hoverOnly?: boolean;
   children: ReactNode;
 }) {
   const { users, teams } = useUser();
@@ -96,5 +98,9 @@ export default function InlineMention({
     }
   }
 
-  return <MentionChip card={card}>{children}</MentionChip>;
+  return (
+    <MentionChip card={card} hoverOnly={hoverOnly}>
+      {children}
+    </MentionChip>
+  );
 }

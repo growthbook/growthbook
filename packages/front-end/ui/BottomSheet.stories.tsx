@@ -10,6 +10,7 @@ export default function BottomSheetStories() {
   const [open, setOpen] = useState(false);
   const [leftOpen, setLeftOpen] = useState(false);
   const [tallOpen, setTallOpen] = useState(false);
+  const [headedOpen, setHeadedOpen] = useState(false);
   return (
     <Flex gap="3">
       <BottomSheet
@@ -69,6 +70,23 @@ export default function BottomSheetStories() {
           For writing on a phone: it keeps the same gap above it when the
           keyboard opens
         </Text>
+      </BottomSheet>
+      <BottomSheet
+        open={headedOpen}
+        onOpenChange={setHeadedOpen}
+        title="General comments"
+        trigger={<Button variant="outline">Open sheet with a header</Button>}
+        header={
+          <Heading as="h5" size="sm" mb="0">
+            General Comments
+          </Heading>
+        }
+      >
+        {Array.from({ length: 30 }, (_, i) => (
+          <Text key={i} as="p" color="text-low">
+            Line {i + 1} scrolls under the header
+          </Text>
+        ))}
       </BottomSheet>
     </Flex>
   );
