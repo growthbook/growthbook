@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from "react";
 import { useRouter } from "next/router";
 import { Box, Flex } from "@radix-ui/themes";
-import { PiCheck } from "react-icons/pi";
+import { PiCheck, PiInfo } from "react-icons/pi";
 import {
   MAX_PRECOMPUTED_DIMENSION_CELLS,
   precomputedDimensionsEnabled,
@@ -382,17 +382,33 @@ export default function DimensionsList() {
                 }
               >
                 <NameList names={gainsOnConfirm.map((r) => r.name)} />
-                {gainsOnConfirm.length === 1 ? " is" : " are"} pre-computed in
-                only some assignment queries. Save Edit Pre-Compute to
+                {gainsOnConfirm.length === 1 ? " is" : " are"} only pre-computed
+                in some assignment queries. Save your pre-compute settings to
                 pre-compute {gainsOnConfirm.length === 1 ? "it" : "them"} in
-                every assignment query on incremental refresh.
+                every assignment query.
               </Callout>
             )}
             {!precomputeOffForOrg && overBudget.length > 0 && (
               <Callout status="warning">
                 <NameList names={overBudget.map((r) => r.name)} />
-                {overBudget.length === 1 ? " doesn't " : " don't "}
-                {`fit within the ${MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()}-cell post-stratification limit in every assignment query, so experiments on those queries skip ${overBudget.length === 1 ? "it" : "them"}. Experiments with more than 2 variations fit fewer dimensions.`}
+                {overBudget.length === 1 ? " has" : " have"} too many values to
+                post-stratify alongside your other dimensions in some assignment
+                queries, so experiments using those queries skip{" "}
+                {overBudget.length === 1 ? "it" : "them"}.{" "}
+                <Tooltip
+                  content={`Post-stratification is limited to ${MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()} cells: the number of values of each dimension (plus one for other values) multiplied together, times the number of variations. This assumes 2 variations, so experiments with more fit fewer dimensions.`}
+                >
+                  <span
+                    tabIndex={0}
+                    role="img"
+                    aria-label="More information about the post-stratification limit"
+                  >
+                    <PiInfo
+                      color="var(--color-text-low)"
+                      style={{ verticalAlign: "middle" }}
+                    />
+                  </span>
+                </Tooltip>
               </Callout>
             )}
 

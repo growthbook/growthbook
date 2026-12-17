@@ -323,26 +323,13 @@ export default function EditPrecomputeModal({
                 <Text weight="semibold">{r.name}</Text>
               </Fragment>
             ))}{" "}
-            will only be pre-computed in assignment queries with values
-            {!datasource.properties?.supportsWritingTables ? (
-              <>
-                , since {datasource.name} doesn&apos;t support incremental
-                refresh.
-              </>
-            ) : !hasCommercialFeature("pipeline-mode") ? (
-              <>
-                . Incremental refresh pre-computes{" "}
-                {partlyPrecomputed.length === 1 ? "it" : "them"} in every
-                assignment query, but your plan doesn&apos;t include it.
-              </>
-            ) : (
-              <>
-                , since {datasource.name} isn&apos;t on incremental refresh.
-                Turn on incremental refresh to pre-compute{" "}
-                {partlyPrecomputed.length === 1 ? "it" : "them"} in every
-                assignment query.
-              </>
-            )}
+            will only be pre-computed in assignment queries that have values for{" "}
+            {partlyPrecomputed.length === 1 ? "it" : "them"}.{" "}
+            {!datasource.properties?.supportsWritingTables
+              ? `Add values to the other queries to pre-compute ${partlyPrecomputed.length === 1 ? "it" : "them"} there.`
+              : !hasCommercialFeature("pipeline-mode")
+                ? `Add values to the other queries to pre-compute ${partlyPrecomputed.length === 1 ? "it" : "them"} there, or upgrade to use incremental refresh.`
+                : `Add values to the other queries or turn on incremental refresh to pre-compute ${partlyPrecomputed.length === 1 ? "it" : "them"} in every query.`}
           </Callout>
         )}
       </Flex>
