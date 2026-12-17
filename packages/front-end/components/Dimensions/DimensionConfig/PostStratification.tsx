@@ -1,5 +1,5 @@
 import { Fragment, ReactNode, useMemo, useState } from "react";
-import { Box, Flex, Progress, VisuallyHidden } from "@radix-ui/themes";
+import { Box, Flex, Progress } from "@radix-ui/themes";
 import {
   DndContext,
   KeyboardSensor,
@@ -637,19 +637,18 @@ function QuerySection({
                           </Flex>
                         </TableCell>
                         <TableCell justify="center">
-                          <Checkbox
-                            value
-                            setValue={() =>
-                              setList(list.filter((d) => d !== row.dimension))
-                            }
-                            disabled={!!editReason}
-                            disabledMessage={editReason ?? undefined}
-                            label={
-                              <VisuallyHidden>
-                                Use {row.column} in {query.name}
-                              </VisuallyHidden>
-                            }
-                          />
+                          <Flex justify="center">
+                            <Checkbox
+                              value
+                              setValue={() =>
+                                setList(list.filter((d) => d !== row.dimension))
+                              }
+                              disabled={!!editReason}
+                              disabledMessage={editReason ?? undefined}
+                              align="center"
+                              aria-label={`Use ${row.column} in ${query.name}`}
+                            />
+                          </Flex>
                         </TableCell>
                       </>
                     )}
@@ -707,17 +706,16 @@ function QuerySection({
                     <Text color="text-low">Not used</Text>
                   </TableCell>
                   <TableCell justify="center">
-                    <Checkbox
-                      value={false}
-                      setValue={() => setList([...list, key])}
-                      disabled={!!reason}
-                      disabledMessage={reason ?? undefined}
-                      label={
-                        <VisuallyHidden>
-                          Use {column} in {query.name}
-                        </VisuallyHidden>
-                      }
-                    />
+                    <Flex justify="center">
+                      <Checkbox
+                        value={false}
+                        setValue={() => setList([...list, key])}
+                        disabled={!!reason}
+                        disabledMessage={reason ?? undefined}
+                        align="center"
+                        aria-label={`Use ${column} in ${query.name}`}
+                      />
+                    </Flex>
                   </TableCell>
                 </TableRow>
               );
