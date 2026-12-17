@@ -379,7 +379,7 @@ function PostStratificationContent({
                 </Text>
               </Flex>
               <Flex align="center" gap="2" flexShrink="0">
-                <Text>Preview for</Text>
+                <Text color="text-mid">Preview for</Text>
                 <Box width="72px">
                   <TextField
                     aria-label="Number of variations to preview"
@@ -391,7 +391,7 @@ function PostStratificationContent({
                     onBlur={() => setNVariationsInput(String(nVariations))}
                   />
                 </Box>
-                <Text>variations</Text>
+                <Text color="text-mid">variations</Text>
               </Flex>
             </Flex>
           </Frame>
