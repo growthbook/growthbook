@@ -868,22 +868,25 @@ export function keepSavedDimensionSettings(
     const generatedKeys = new Set(
       query.dimensions.map(getExperimentDimensionKey),
     );
-    const kept = prev.dimensions.filter((d) => generated.has(d));
+    const kept = (prev.dimensions ?? []).filter((d) => generated.has(d));
     const keptSet = new Set(kept);
+    const {
+      dimensionSlicesId,
+      dimensionMetadata,
+      postStratificationDimensions,
+    } = prev;
 
     return {
       ...query,
       dimensions: [...kept, ...query.dimensions.filter((d) => !keptSet.has(d))],
-      ...(prev.dimensionSlicesId !== undefined && {
-        dimensionSlicesId: prev.dimensionSlicesId,
-      }),
-      ...(prev.dimensionMetadata !== undefined && {
-        dimensionMetadata: prev.dimensionMetadata.filter((m) =>
+      ...((dimensionSlicesId ?? null) !== null && { dimensionSlicesId }),
+      ...((dimensionMetadata ?? null) !== null && {
+        dimensionMetadata: dimensionMetadata?.filter((m) =>
           generated.has(m.dimension),
         ),
       }),
-      ...(prev.postStratificationDimensions !== undefined && {
-        postStratificationDimensions: prev.postStratificationDimensions.filter(
+      ...((postStratificationDimensions ?? null) !== null && {
+        postStratificationDimensions: postStratificationDimensions?.filter(
           (key) => generatedKeys.has(key),
         ),
       }),
