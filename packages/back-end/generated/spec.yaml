@@ -25597,10 +25597,9 @@ paths:
         After that, pre-compute flags are no longer derived from saved values.
 
 
-        For now, post-stratification follows pre-compute and values: an exposure
-        dimension is post-stratified on an assignment query when it's
-        pre-computed and has values there. Results of running experiments change
-        at their next update.
+        Values are applied first, then pre-compute, then `postStratification`
+        lists, which replace what pre-compute changes would make of them.
+        Results of running experiments change at their next update.
 
 
         Every problem is checked before anything is saved. If any change can't
@@ -25714,13 +25713,40 @@ paths:
                   description: >-
                     Dimensions to change. Dimensions not listed keep their
                     settings
+                postStratification:
+                  maxItems: 200
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      assignmentQueryId:
+                        type: string
+                      columns:
+                        maxItems: 200
+                        type: array
+                        items:
+                          type: string
+                        description: >-
+                          Replaces the assignment query's post-stratification
+                          list, in priority order. Each column must have values
+                          on this assignment query and be pre-computed, which
+                          can be set in the same request. Send an empty list to
+                          stop post-stratifying
+                    required:
+                      - assignmentQueryId
+                      - columns
+                    additionalProperties: false
+                  description: >-
+                    Assignment queries whose post-stratification list to
+                    replace. Assignment queries not listed keep theirs, except
+                    that turning an exposure dimension's pre-compute on adds it
+                    to the end of every list where it has values, and turning it
+                    off removes it
                 dryRun:
                   type: boolean
                   description: >-
                     Run every check and return the response the write would
                     produce, without saving anything
-              required:
-                - dimensions
               additionalProperties: false
       responses:
         '200':
@@ -25785,7 +25811,7 @@ paths:
             \
               -H 'Authorization: Bearer YOUR_API_KEY' \
               -H 'Content-Type: application/json' \
-              -d '{"dimensions":[{"type":"exposure","column":"country","precompute":true,"assignmentQueries":[{"id":"user_id","valuesSource":"custom","values":["US","CA","GB"]}]},{"type":"exposure","column":"browser","assignmentQueries":[{"id":"user_id","valuesSource":"topValues"}]},{"type":"sql","dimensionId":"dim_123","precompute":false}],"dryRun":true}'
+              -d '{"dimensions":[{"type":"exposure","column":"country","precompute":true,"assignmentQueries":[{"id":"user_id","valuesSource":"custom","values":["US","CA","GB"]}]},{"type":"exposure","column":"browser","assignmentQueries":[{"id":"user_id","valuesSource":"topValues"}]},{"type":"sql","dimensionId":"dim_123","precompute":false}],"postStratification":[{"assignmentQueryId":"user_id","columns":["country","browser"]}],"dryRun":true}'
   /v1/data-sources/{id}/dimension-settings/top-values/refresh:
     post:
       operationId: postTopValuesRefresh
@@ -80957,11 +80983,11 @@ components:
                         postStratified:
                           type: boolean
                           description: >-
-                            Read-only for now. True when the dimension is
-                            pre-computed and has values on this assignment
-                            query. Experiments on the assignment query then try
-                            to post-stratify on it, and one that is over its
-                            cell limit can still drop it
+                            Read-only. True when the dimension is in this
+                            assignment query's `postStratification` list.
+                            Experiments on the assignment query then try to
+                            post-stratify on it, and one that is over its cell
+                            limit can still drop it
                         valuesSource:
                           type: string
                           enum:
@@ -81049,8 +81075,29 @@ components:
           description: >-
             Every exposure dimension of the Data Source's assignment queries,
             then every SQL dimension on it
+        postStratification:
+          type: array
+          items:
+            type: object
+            properties:
+              assignmentQueryId:
+                type: string
+              columns:
+                type: array
+                items:
+                  type: string
+                description: >-
+                  The exposure dimensions experiments on this assignment query
+                  post-stratify by, in priority order. They're used in this
+                  order until the 1,000-cell limit is reached
+            required:
+              - assignmentQueryId
+              - columns
+            additionalProperties: false
+          description: Every assignment query's post-stratification list
       required:
         - dimensions
+        - postStratification
       additionalProperties: false
     TopValuesRun:
       type: object

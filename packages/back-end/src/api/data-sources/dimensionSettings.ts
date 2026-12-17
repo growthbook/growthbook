@@ -88,7 +88,7 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
 )(async (req) => {
   const dryRun = req.body.dryRun === true;
   const datasource = await getEditableDataSource(req.context, req.params.id);
-  const { dimensions } = req.body;
+  const dimensions = req.body.dimensions ?? [];
   const keyOf = (d: (typeof dimensions)[number]) =>
     d.type === "exposure" ? getExperimentDimensionKey(d.column) : d.dimensionId;
 
@@ -167,11 +167,20 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
   const plan = await planDimensionSettings(req.context, datasource, {
     precompute,
     values,
+    postStratification: (req.body.postStratification ?? []).map((l) => ({
+      source: { type: "exposureQuery", id: l.assignmentQueryId },
+      dimensions: l.columns.map(getExperimentDimensionKey),
+    })),
   });
   plan.problems.push(...requestProblems.keys());
   assertNoDimensionProblems(req.context, plan, (p) => {
     const requestPath = requestProblems.get(p);
     if (requestPath) return requestPath;
+    if (p.list) {
+      return p.list.entry === undefined
+        ? `postStratification[${p.list.index}].assignmentQueryId`
+        : `postStratification[${p.list.index}].columns[${p.list.entry}]`;
+    }
     if (p.index !== undefined) return valuesPaths[p.index];
     const i = indexByKey.get(p.key) ?? 0;
     const field = p.unknown

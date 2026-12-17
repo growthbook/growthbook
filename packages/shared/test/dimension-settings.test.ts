@@ -292,6 +292,36 @@ describe("syncExposureDimensionSettingsWithSavedValues", () => {
   });
 });
 
+describe("syncExposureDimensionSettingsWithSavedValues order", () => {
+  it("keeps the stored post-stratification order and adds new values at the end", () => {
+    const previous = makeQuery(
+      "q",
+      [
+        ["a", 2],
+        ["b", 2],
+        ["c", 0],
+      ],
+      { postStratificationDimensions: ["exp:b", "exp:a"] },
+    );
+    const updated = makeQuery(
+      "q",
+      [
+        ["a", 2],
+        ["b", 2],
+        ["c", 2],
+      ],
+      { postStratificationDimensions: ["exp:b", "exp:a"] },
+    );
+    expect(
+      syncExposureDimensionSettingsWithSavedValues({
+        settings: { exposureDimensionSettings: [] },
+        previous,
+        updated,
+      }).postStratificationDimensions,
+    ).toEqual(["exp:b", "exp:a", "exp:c"]);
+  });
+});
+
 describe("queries without a dimensions list", () => {
   it("derive no settings instead of throwing", () => {
     const query = omit(makeQuery("q", []), "dimensions") as ExposureQuery;

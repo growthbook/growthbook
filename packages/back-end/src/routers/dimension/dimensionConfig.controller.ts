@@ -41,7 +41,12 @@ export const putDimensionConfig = async (
 ) => {
   const context = getContextFromReq(req);
   const datasource = await getEditableDataSource(context, req.params.id);
-  await saveDimensionConfig(context, datasource, req.body.dimensionSettings);
+  await saveDimensionConfig(
+    context,
+    datasource,
+    req.body.dimensionSettings,
+    req.body.postStratification,
+  );
   res.status(200).json({ status: 200 });
 };
 

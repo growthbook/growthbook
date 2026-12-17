@@ -212,7 +212,7 @@ export function omitUnconfirmedExposureDimensionSettings(
   };
 }
 
-// Post-stratification keeps Exposure dimensions while they fit the cell budget, so the
+// Derived lists keep Exposure dimensions while they fit the cell budget, so the
 // query's column order is their priority.
 export function orderByExposureQueryColumns(
   exposureQuery: Pick<ExposureQuery, "dimensions">,
@@ -274,12 +274,15 @@ export function syncExposureDimensionSettingsWithSavedValues({
         postStratificationDimensions.push(dimension);
       }
     });
+  const added = postStratificationDimensions.filter(
+    (d) => !updated.postStratificationDimensions?.includes(d),
+  );
   return {
     exposureDimensionSettings,
-    postStratificationDimensions: orderByExposureQueryColumns(
-      updated,
-      postStratificationDimensions,
-    ),
+    postStratificationDimensions: [
+      ...(updated.postStratificationDimensions ?? []),
+      ...orderByExposureQueryColumns(updated, added),
+    ],
   };
 }
 
@@ -388,9 +391,16 @@ export type DimensionConfigChange = {
   postStratificationExposureQueryIds: string[];
 };
 
+export type PostStratificationList = {
+  exposureQueryId: string;
+  dimensions: string[];
+};
+
+// Lists given in `postStratification` replace what the flags would make of them
 export function applyDimensionConfigChanges(
   current: DataSourceSettings,
   columnSettings: ExposureDimensionSetting[],
+  postStratification: PostStratificationList[] = [],
 ): { settings: DataSourceSettings; changes: DimensionConfigChange[] } {
   const settings = cloneDeep(current);
   const exposureQueries = settings.queries?.exposure ?? [];
@@ -442,6 +452,14 @@ export function applyDimensionConfigChanges(
       postStratificationExposureQueryIds,
     });
   }
+
+  postStratification.forEach(({ exposureQueryId, dimensions }) => {
+    exposureQueries
+      .filter((q) => q.id === exposureQueryId)
+      .forEach((q) => {
+        q.postStratificationDimensions = [...dimensions];
+      });
+  });
 
   settings.exposureDimensionSettings = stored;
   settings.exposureDimensionSettingsConfirmed = true;

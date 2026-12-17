@@ -24,10 +24,6 @@ export type DimensionConfigSetting = z.infer<
   typeof dimensionConfigSettingValidator
 >;
 
-export const putDimensionConfigBodyValidator = z
-  .object({ dimensionSettings: z.array(dimensionConfigSettingValidator) })
-  .strict();
-
 // Lets another kind of dimension source reuse the values endpoints
 export const dimensionValuesSourceValidator = z
   .object({ type: z.literal("exposureQuery"), id: z.string() })
@@ -35,6 +31,24 @@ export const dimensionValuesSourceValidator = z
 export type DimensionValuesSource = z.infer<
   typeof dimensionValuesSourceValidator
 >;
+
+// A source's whole post-stratification list, in order
+export const postStratificationListValidator = z
+  .object({
+    source: dimensionValuesSourceValidator,
+    dimensions: z.array(z.string()),
+  })
+  .strict();
+export type PostStratificationListUpdate = z.infer<
+  typeof postStratificationListValidator
+>;
+
+export const putDimensionConfigBodyValidator = z
+  .object({
+    dimensionSettings: z.array(dimensionConfigSettingValidator),
+    postStratification: z.array(postStratificationListValidator).optional(),
+  })
+  .strict();
 
 // Must match the dimension-slices query's per-dimension limit
 export const MAX_DIMENSION_VALUES = 20;
@@ -363,7 +377,7 @@ const apiDimensionSettingsExposureValidator = z
             postStratified: z
               .boolean()
               .describe(
-                "Read-only for now. True when the dimension is pre-computed and has values on this assignment query. Experiments on the assignment query then try to post-stratify on it, and one that is over its cell limit can still drop it",
+                "Read-only. True when the dimension is in this assignment query's `postStratification` list. Experiments on the assignment query then try to post-stratify on it, and one that is over its cell limit can still drop it",
               ),
             valuesSource: dimensionValuesModeValidator.describe(
               "`topValues`: the most common values from a refresh. `custom`: a list someone set",
@@ -415,6 +429,20 @@ export const apiDimensionSettingsValidator = namedSchema(
         .describe(
           "Every exposure dimension of the Data Source's assignment queries, then every SQL dimension on it",
         ),
+      postStratification: z
+        .array(
+          z
+            .object({
+              assignmentQueryId: z.string(),
+              columns: z
+                .array(z.string())
+                .describe(
+                  "The exposure dimensions experiments on this assignment query post-stratify by, in priority order. They're used in this order until the 1,000-cell limit is reached",
+                ),
+            })
+            .strict(),
+        )
+        .describe("Every assignment query's post-stratification list"),
     })
     .strict(),
 );
@@ -501,7 +529,27 @@ export const postDataSourceDimensionSettingsValidator = {
         .max(MAX_DIMENSION_CHANGES)
         .describe(
           "Dimensions to change. Dimensions not listed keep their settings",
-        ),
+        )
+        .optional(),
+      postStratification: z
+        .array(
+          z
+            .object({
+              assignmentQueryId: z.string(),
+              columns: z
+                .array(z.string())
+                .max(MAX_DIMENSION_CHANGES)
+                .describe(
+                  "Replaces the assignment query's post-stratification list, in priority order. Each column must have values on this assignment query and be pre-computed, which can be set in the same request. Send an empty list to stop post-stratifying",
+                ),
+            })
+            .strict(),
+        )
+        .max(MAX_DIMENSION_CHANGES)
+        .describe(
+          "Assignment queries whose post-stratification list to replace. Assignment queries not listed keep theirs, except that turning an exposure dimension's pre-compute on adds it to the end of every list where it has values, and turning it off removes it",
+        )
+        .optional(),
       dryRun: z
         .boolean()
         .describe(
@@ -548,7 +596,7 @@ export const postDataSourceDimensionSettingsValidator = {
     "Sets pre-compute for exposure and SQL dimensions, and the values of exposure dimensions per assignment query, in one call. Everything merges: anything not listed keeps its current value.",
     "Values are applied before pre-compute. An exposure dimension's first values on an assignment query turn its pre-compute on, unless it was turned off, so an explicit `precompute: false` in the same request wins.",
     "The first request that sets `precompute` on an exposure dimension saves the Data Source's settings, even when the flag matches the current one. After that, pre-compute flags are no longer derived from saved values.",
-    "For now, post-stratification follows pre-compute and values: an exposure dimension is post-stratified on an assignment query when it's pre-computed and has values there. Results of running experiments change at their next update.",
+    "Values are applied first, then pre-compute, then `postStratification` lists, which replace what pre-compute changes would make of them. Results of running experiments change at their next update.",
     "Every problem is checked before anything is saved. If any change can't be made, nothing is saved and one 400 lists each problem by field.",
   ].join("\n\n"),
   confirmation: ["settings.dataSources", "dimension.edit"] as const,
@@ -582,6 +630,9 @@ export const postDataSourceDimensionSettingsValidator = {
           ],
         },
         { type: "sql" as const, dimensionId: "dim_123", precompute: false },
+      ],
+      postStratification: [
+        { assignmentQueryId: "user_id", columns: ["country", "browser"] },
       ],
       dryRun: true,
     },
