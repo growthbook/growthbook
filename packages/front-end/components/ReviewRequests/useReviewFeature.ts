@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { filterEnvironmentsByFeature } from "shared/util";
 import type { FeatureInterface } from "shared/types/feature";
 import type { FeatureRevisionInterface } from "shared/types/feature-revision";
 import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
@@ -8,11 +9,14 @@ import type {
   RampScheduleInterface,
 } from "shared/validators";
 import useApi from "@/hooks/useApi";
-import { useHoldouts } from "@/hooks/useHoldouts";
+import { isHoldoutEnabledAnyEnv } from "@/hooks/useHoldouts";
+import { useFeatureRevisions } from "@/hooks/useFeatureRevisions";
+import { useEnvironments } from "@/services/features";
 import { useRevertRampDetaches } from "@/hooks/useRevertRampDetaches";
 import { buildRampDiffs } from "@/components/Reviews/Feature/RevisionDiffUtils";
 import type { ReviewRequestView } from "@/components/Notifications/types";
-import { splitFeatureRef } from "./utils";
+import { featureReviewSides } from "./ruleDiff";
+import { isClosed, splitFeatureRef } from "./utils";
 
 type FeaturePageResponse = {
   feature: FeatureInterface | null;
@@ -43,11 +47,82 @@ export function useReviewFeature(view: FeatureReview) {
   };
 }
 
+export function useFeatureSides(view: ReviewRequestView) {
+  const { featureId, data, error, draft } = useReviewFeature(view);
+  const allEnvironments = useEnvironments();
+  const closed = isClosed(view);
+  const baseVersion = view.versions.base;
+  const pastRevisions = useFeatureRevisions(featureId, [baseVersion]);
+  const base =
+    baseVersion === null
+      ? null
+      : (data?.revisions.find((r) => r.version === baseVersion) ??
+        pastRevisions.get(baseVersion) ??
+        null);
+  const loading =
+    !data ||
+    (baseVersion !== null && !base && pastRevisions.isLoading(baseVersion));
+  const baseMissing =
+    baseVersion !== null && !base && pastRevisions.isUnavailable(baseVersion);
+  return useMemo(() => {
+    if (!data && error) return { error: error.message } as const;
+    if (!data || loading) return { loading: true } as const;
+    const { feature } = data;
+    if (!feature || !draft)
+      return { error: "This revision is no longer available." } as const;
+    if (baseMissing)
+      return {
+        error: `Could not load revision ${baseVersion}, which this one changes.`,
+      } as const;
+    const experiments = new Map((data.experiments ?? []).map((e) => [e.id, e]));
+    const envIds = filterEnvironmentsByFeature(allEnvironments, feature).map(
+      (e) => e.id,
+    );
+    return {
+      feature,
+      sides: featureReviewSides({
+        closed,
+        feature,
+        draft,
+        base,
+        live: closed
+          ? null
+          : (data.revisions.find((r) => r.version === feature.version) ??
+            (baseVersion === feature.version ? base : null)),
+        environmentIds: envIds,
+      }),
+      envIds,
+      experiments,
+      holdoutOffset: isHoldoutEnabledAnyEnv(data.holdout, envIds) ? 1 : 0,
+      startsOnPublish: new Set(
+        closed
+          ? []
+          : (draft.experimentActions ?? [])
+              .filter(
+                (a) => experiments.get(a.experimentId)?.status === "draft",
+              )
+              .map((a) => a.experimentId),
+      ),
+    } as const;
+  }, [
+    data,
+    error,
+    loading,
+    baseMissing,
+    draft,
+    base,
+    baseVersion,
+    closed,
+    allEnvironments,
+  ]);
+}
+
 // The ramps and schedules publishing the draft starts, changes or removes: no
 // field of the draft holds them, so the change set doesn't either.
-export function useReviewRampDiffs(view: FeatureReview) {
+export function useReviewRampDiffs(view: ReviewRequestView) {
   const { data, draft } = useReviewFeature(view);
-  const { holdoutsMap } = useHoldouts();
+  const loaded = useFeatureSides(view);
+  const { sides, holdoutOffset } = loaded;
   const feature = data?.feature ?? null;
   const rampSchedules = data?.rampSchedules;
   const revertDetaches = useRevertRampDetaches(
@@ -57,15 +132,16 @@ export function useReviewRampDiffs(view: FeatureReview) {
   );
   return useMemo(
     () =>
-      feature && draft
+      feature && draft && sides
         ? buildRampDiffs({
             feature,
-            revision: draft,
+            // Numbered as the rule cards number them.
+            revision: { ...draft, rules: sides.after.rules },
+            firstRuleNumber: holdoutOffset + 1,
             rampSchedules,
-            holdoutsMap,
             revertDetaches,
           })
         : [],
-    [feature, draft, rampSchedules, holdoutsMap, revertDetaches],
+    [feature, draft, rampSchedules, sides, holdoutOffset, revertDetaches],
   );
 }

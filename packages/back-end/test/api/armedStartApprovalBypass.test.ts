@@ -684,10 +684,24 @@ describe("a flag draft set to start its experiment when it publishes", () => {
     expect(await status()).toBe("draft");
 
     await set({ stopAt });
+    const canRun = jest
+      .spyOn(context.permissions, "canRunExperiment")
+      .mockReturnValue(false);
+    expect((await apply()).skipped).toEqual([
+      { experimentId: EXP_ID, reason: "The publisher can't start it" },
+    ]);
+    canRun.mockRestore();
     expect((await apply()).started).toEqual([EXP_ID]);
     expect(await experiments().findOne({ id: EXP_ID })).toMatchObject({
       status: "running",
       nextScheduledStatusUpdate: { type: "stop", date: stopAt },
+    });
+
+    // As another Feature Flag in the same bulk publish would find it.
+    expect(await apply()).toEqual({
+      started: [EXP_ID],
+      scheduled: [],
+      skipped: [],
     });
   });
 

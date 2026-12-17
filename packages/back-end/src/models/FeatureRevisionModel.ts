@@ -3587,7 +3587,6 @@ export async function undoReview(
     );
   }
   const status = resolved;
-  // Resolving a change request sends no event of its own.
   if (status !== revision.status) {
     await recountReviewBadges(context, revision);
   }

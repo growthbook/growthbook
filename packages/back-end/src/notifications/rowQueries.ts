@@ -454,5 +454,3 @@ export function recipientsOf(
     ),
   ];
 }
-
-// The fold index refused the write: another open row for the key stands.

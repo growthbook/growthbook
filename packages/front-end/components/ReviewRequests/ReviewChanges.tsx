@@ -164,7 +164,7 @@ function MoreRow({
   return (
     <TableRow>
       <TableCell>
-        <Link onClick={() => setOpen(!open)}>
+        <Link aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? "Show less" : `+ ${hidden.toLocaleString()} more`}
         </Link>
       </TableCell>

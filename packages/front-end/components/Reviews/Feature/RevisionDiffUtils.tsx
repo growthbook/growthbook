@@ -34,7 +34,6 @@ import {
 } from "shared/types/feature-revision";
 import {
   RampScheduleInterface,
-  HoldoutInterface,
   RevisionRampDetachAction,
 } from "shared/validators";
 import LazyDiffViewer from "@/components/AuditHistoryExplorer/LazyDiffViewer";
@@ -87,7 +86,6 @@ import {
   legacyEnvironmentRefs,
   type FeatureRevisionDiff,
 } from "@/hooks/useFeatureRevisionDiff";
-import { holdoutOccupiesRuleSlot } from "@/hooks/useHoldouts";
 import CoAuthors from "@/components/Reviews/Feature/CoAuthors";
 import { Popover } from "@/ui/Popover";
 import {
@@ -1257,13 +1255,14 @@ export function buildRampDiffs({
   feature,
   revision,
   rampSchedules,
-  holdoutsMap,
+  firstRuleNumber,
   revertDetaches = [],
 }: {
   feature: FeatureInterface;
   revision: FeatureRevisionInterface;
   rampSchedules?: RampScheduleInterface[];
-  holdoutsMap: Map<string, HoldoutInterface>;
+  // 2 when a holdout takes the first place in the rules list.
+  firstRuleNumber: number;
   // Ramps a revert draft removes because its target predates them.
   revertDetaches?: RevisionRampDetachAction[];
 }): FeatureRevisionDiff[] {
@@ -1278,17 +1277,9 @@ export function buildRampDiffs({
       ),
   );
 
-  // 1-based rule indices for `Rule #N` refs. Holdout occupies #1 only when it
-  // is enabled in some env.
   const draftRules = Array.isArray(revision.rules) ? revision.rules : [];
-  const draftRuleNumberOffset = holdoutOccupiesRuleSlot(
-    revision.holdout,
-    holdoutsMap,
-  )
-    ? 2
-    : 1;
   const draftRuleIndexById = new Map<string, number>(
-    draftRules.map((r, i) => [r.id, i + draftRuleNumberOffset]),
+    draftRules.map((r, i) => [r.id, i + firstRuleNumber]),
   );
   const ruleRef = (ruleId: string): string => {
     const idx = draftRuleIndexById.get(ruleId);

@@ -14,7 +14,6 @@ import {
   revisionRequiredApproverTeams,
 } from "back-end/src/revisions/revisionActions";
 import { patchChangeSet, type ChangeSet } from "back-end/src/reviews/changeSet";
-import {} from "back-end/src/reviews/footprint";
 import { genericReviewRights } from "back-end/src/reviews/rights";
 import {
   genericPolicyRules,

@@ -583,10 +583,7 @@ test("a retry after the bell closed a row still queues its push", async () => {
   // Ana's ask closes when the bell settles it; Priya's verdict row when she
   // reads it.
   const mention = await find("u_ana", "mentions.created");
-  await context.models.notifications.dangerousSettle(
-    [{ id: String(mention?.id), eventId: String(mention?.eventId) }],
-    new Date(),
-  );
+  await context.models.notifications.dangerousSettle([mention!], new Date());
   const told = await find("u_priya", "reviews.verdict");
   await context.models.notifications.markRead(String(told?.id));
   expect(await find("u_ana", "mentions.created")).toMatchObject({
@@ -914,6 +911,29 @@ test("settling a row leaves it open once newer news folded into it", async () =>
     type: "reviews.verdict",
   });
   await emit(approved("u_ana"));
+  await context.models.notifications.dangerousSettle([judged], new Date());
+  expect(await find("u_priya", "reviews.verdict")).toMatchObject({
+    open: true,
+  });
+});
+
+test("settling a row leaves it open once it was held open again", async () => {
+  await emit(
+    storedEvent(
+      "approved",
+      featurePayload({ reviewer: reviewer("u_guy"), reviewComment: null }),
+      { actor: "u_guy" },
+    ),
+  );
+  const [judged] = await context.models.notifications.dangerousFind({
+    type: "reviews.verdict",
+  });
+  const later = new Date(Date.now() + 60_000);
+  await context.models.notifications.dangerousHoldOpen(
+    [judged.id],
+    later,
+    later,
+  );
   await context.models.notifications.dangerousSettle([judged], new Date());
   expect(await find("u_priya", "reviews.verdict")).toMatchObject({
     open: true,

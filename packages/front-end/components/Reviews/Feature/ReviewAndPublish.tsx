@@ -123,7 +123,7 @@ import MarkdownLinks from "@/components/Markdown/MarkdownLinks";
 import ErrorDisplay from "@/ui/ErrorDisplay";
 import { getErrorDetails } from "@/services/apiCallError";
 import Checkbox from "@/ui/Checkbox";
-import { useHoldouts } from "@/hooks/useHoldouts";
+import { holdoutOccupiesRuleSlot, useHoldouts } from "@/hooks/useHoldouts";
 import {
   ChecklistReadyStatus,
   PreLaunchChecklistForDraftFeature,
@@ -1344,7 +1344,12 @@ export default function ReviewAndPublish({
             feature,
             revision,
             rampSchedules,
-            holdoutsMap,
+            firstRuleNumber: holdoutOccupiesRuleSlot(
+              revision.holdout,
+              holdoutsMap,
+            )
+              ? 2
+              : 1,
             revertDetaches: revertDraftDetaches,
           })
         : [],

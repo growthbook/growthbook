@@ -260,11 +260,7 @@ export async function planExperimentStarts(
         continue;
       }
 
-      const changes = await getStartChanges(context, experiment);
-      if (!(await canStartExperiment(context, experiment, changes))) {
-        skip("The publisher can't start it");
-        continue;
-      }
+      await checkedStartChanges(context, experiment);
       if (gate) {
         skip(checklistReason(gate));
         continue;
@@ -275,18 +271,29 @@ export async function planExperimentStarts(
         experiment,
         environmentIds,
       );
-      assertValidExperimentPhases(
-        changes.phases ?? experiment.phases,
-        experiment.phases,
-        true,
-      );
-      await validateExperimentChange({ context, experiment, changes });
       plan.startNow.push(experiment);
     } catch (e) {
       skip(message(e));
     }
   }
   return plan;
+}
+
+async function checkedStartChanges(
+  context: Context,
+  experiment: ExperimentInterface,
+) {
+  const changes = await getStartChanges(context, experiment);
+  if (!(await canStartExperiment(context, experiment, changes))) {
+    throw new Error("The publisher can't start it");
+  }
+  assertValidExperimentPhases(
+    changes.phases ?? experiment.phases,
+    experiment.phases,
+    true,
+  );
+  await validateExperimentChange({ context, experiment, changes });
+  return changes;
 }
 
 // Starting the experiment also publishes its other Feature Flags' drafts, so
@@ -382,6 +389,11 @@ export async function applyExperimentStarts({
       }
       // Edits made while the draft was publishing count, so it starts from here.
       const current = await getExperimentById(context, experiment.id);
+      // Another flag in the same bulk publish may start it first.
+      if (current?.status === "running") {
+        result.started.push(experiment.id);
+        continue;
+      }
       if (
         !current ||
         current.status !== "draft" ||
@@ -394,7 +406,7 @@ export async function applyExperimentStarts({
         context,
         experiment: current,
         changes: {
-          ...(await getStartChanges(context, current)),
+          ...(await checkedStartChanges(context, current)),
           ...scheduledStopOnStart(context, current),
         },
         guard: { dateUpdated: current.dateUpdated },

@@ -331,12 +331,18 @@ export class NotificationModel extends BaseClass {
 
   // Each row as it was judged: one that newer news folded into stays open.
   public async dangerousSettle(
-    rows: Pick<NotificationInterface, "id" | "eventId">[],
+    rows: Pick<NotificationInterface, "id" | "eventId" | "stateEventDate">[],
     now: Date,
   ) {
     if (!rows.length) return 0;
     return this.dangerousClose(
-      { $or: rows.map(({ id, eventId }) => ({ id, eventId })) },
+      {
+        $or: rows.map(({ id, eventId, stateEventDate }) => ({
+          id,
+          eventId,
+          stateEventDate: stateEventDate ?? null,
+        })),
+      },
       now,
     );
   }
