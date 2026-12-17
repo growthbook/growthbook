@@ -1,14 +1,12 @@
 import { useEffect } from "react";
 import { useRouter } from "next/router";
 import { FactTableInterface } from "shared/types/fact-table";
+import { isExternallyManaged } from "shared/validators";
 import { getFactMetricFactTableIds } from "shared/experiments";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
 import useApi from "@/hooks/useApi";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
-
-// Fact tables managed outside the UI can't be edited or deleted here
-const LOCKED_MANAGERS = ["api", "dbt", "config"];
 
 // The one controller for a fact table page: loading, the full fact table, its
 // metrics and data source, and what the viewer may do.
@@ -50,8 +48,7 @@ export default function useFactTableDetailsPage() {
     getFactMetricFactTableIds(m).includes(factTable.id),
   );
   const datasource = getDatasourceById(factTable.datasource);
-  const locked =
-    !!factTable.managedBy && LOCKED_MANAGERS.includes(factTable.managedBy);
+  const locked = isExternallyManaged(factTable.managedBy);
   const canEdit =
     !locked && permissionsUtil.canUpdateFactTable(factTable, factTable);
   const pipelineSettings = datasource?.settings?.pipelineSettings;
