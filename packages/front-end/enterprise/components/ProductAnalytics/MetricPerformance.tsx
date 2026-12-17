@@ -20,18 +20,13 @@ import PreviewExplorer, { DisabledPreview } from "./PreviewExplorer";
 
 export default function MetricPerformance({
   metric,
-  metricType,
   datasourceId,
   draft = false,
-  autoRun = false,
   note,
 }: {
   metric: FactMetricInterface | null;
-  /** The draft's type, known even while `metric` is null. */
-  metricType?: FactMetricInterface["metricType"];
   datasourceId: string;
   draft?: boolean;
-  autoRun?: boolean;
   note?: ReactNode;
 }) {
   const definitions = useDefinitions();
@@ -98,18 +93,10 @@ export default function MetricPerformance({
     <DefinitionsContext.Provider value={previewDefinitions}>
       <PreviewExplorer
         config={config}
-        autoRun={autoRun}
         trackingSource="metric-preview"
         emptyDescription="Run the query to see live sample data"
         incompleteDescription="Complete the metric definition to see live sample data"
         warehouseUnavailableText="Metric performance will be available when the warehouse is ready"
-        isRelevantResult={({ dataset }) => {
-          const draftMetric =
-            dataset.type === "metric" ? dataset.values[0]?.draftMetric : null;
-          const resultType =
-            dataset.type === "funnel" ? "funnel" : draftMetric?.metricType;
-          return !resultType || resultType === metricType;
-        }}
         renderChart={(state) => <MetricPreviewChart {...state} />}
         note={note}
         controls={

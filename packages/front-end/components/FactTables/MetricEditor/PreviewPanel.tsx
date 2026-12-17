@@ -73,9 +73,6 @@ export default function PreviewPanel({
   const previewMetric = draftChanged
     ? liveDraftMetric && debouncedDraftMetric
     : (metric ?? null);
-  // Until the delay passes, the debounced draft predates the edit.
-  const autoRun =
-    !!draft && !metric && previewKey(debouncedDraftMetric) === draftKey;
   const currentMetric = draft ?? metric;
   const caveatMetric = draft ? liveDraftMetric : (metric ?? null);
   const caveat = caveatMetric ? getMetricPreviewCaveat(caveatMetric) : null;
@@ -171,13 +168,12 @@ export default function PreviewPanel({
             />
           ) : (
             <MetricPerformance
-              // Remounting a new metric would lose track of its running query.
-              key={metric ? currentMetric?.metricType : "new"}
+              // A different metric type is a different query shape: start
+              // over from the empty state instead of flagging stale results.
+              key={currentMetric?.metricType}
               metric={previewMetric}
-              metricType={currentMetric?.metricType}
               datasourceId={currentMetric?.datasource ?? ""}
               draft={draftChanged}
-              autoRun={autoRun}
               note={
                 caveat ? (
                   <Callout status="info" size="sm">

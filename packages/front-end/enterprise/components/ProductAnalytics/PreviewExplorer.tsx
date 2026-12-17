@@ -26,8 +26,6 @@ const EMPTY_CONFIG: ExplorationConfig = {
 type PreviewExplorerProps = {
   /** Null while the definition is incomplete; only the footer is interactive. */
   config: ExplorationConfig | null;
-  /** Runs the query whenever `config` changes, instead of only reading cache. */
-  autoRun?: boolean;
   trackingSource: string;
   /** Rendered above the chart. */
   controls?: ReactNode;
@@ -37,8 +35,6 @@ type PreviewExplorerProps = {
   /** Empty-state copy when `config` is null. Defaults to `emptyDescription`. */
   incompleteDescription?: string;
   warehouseUnavailableText: string;
-  /** False hides a result that says nothing about the current draft. */
-  isRelevantResult?: (submitted: ExplorationConfig) => boolean;
   /** Called only when a result is available to render. */
   renderChart: (state: {
     exploration: ProductAnalyticsExploration;
@@ -73,10 +69,13 @@ export function DisabledPreview({
   );
 }
 
+// A passive 7-day preview: runs `config` through the explorer and frames the
+// result with stale/error callouts, the controls row, the empty state, and the
+// run/refresh footer.
 export default function PreviewExplorer(props: PreviewExplorerProps) {
   return (
     <ExplorerProvider
-      mode={props.autoRun ? "auto-preview" : "passive-preview"}
+      mode="passive-preview"
       initialConfig={props.config ?? EMPTY_CONFIG}
       queryEnabled={props.config !== null}
       trackingSource={props.trackingSource}
@@ -93,7 +92,6 @@ function PreviewBody({
   emptyDescription,
   incompleteDescription,
   warehouseUnavailableText,
-  isRelevantResult = () => true,
   renderChart,
 }: PreviewExplorerProps) {
   const {
@@ -111,17 +109,14 @@ function PreviewBody({
   useEffect(() => {
     if (config) setDraftExploreState(config);
   }, [config, setDraftExploreState]);
-  const irrelevant =
-    !!submittedExploreState && !isRelevantResult(submittedExploreState);
   const stale = !!exploration && (!config || isStale || needsFetch);
   // A stale empty result says nothing about the draft, so the draft reads as
   // never run instead.
   const result =
-    irrelevant ||
-    (stale &&
-      !exploration.result?.rows?.some(
-        (row) => row.values?.length || row.steps?.length || row.journey,
-      ))
+    stale &&
+    !exploration.result?.rows?.some(
+      (row) => row.values?.length || row.steps?.length || row.journey,
+    )
       ? null
       : exploration;
   const outdated = stale && !!result;
@@ -141,7 +136,7 @@ function PreviewBody({
   return (
     <Flex direction="column" gap="3" minHeight="0" aria-busy={loading}>
       {(config || result) && controls}
-      {error && !loading && !irrelevant ? (
+      {error && !loading ? (
         <Callout status="error" size="sm">
           {error}
         </Callout>
@@ -194,11 +189,7 @@ function PreviewBody({
               {loading ? "Refreshing…" : "Refresh"}
             </Button>
           ) : (
-            <Button
-              disabled={disabled}
-              loading={loading}
-              onClick={() => handleSubmit()}
-            >
+            <Button disabled={disabled} onClick={() => handleSubmit()}>
               Run query
             </Button>
           )}

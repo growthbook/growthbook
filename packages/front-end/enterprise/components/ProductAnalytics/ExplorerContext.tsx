@@ -175,8 +175,8 @@ export function useDefaultDataSourceId(): string | undefined {
 }
 
 interface ExplorerProviderProps {
-  /** Previews auto-read only the cache; auto-preview also queries on a miss. */
-  mode?: "explorer" | "passive-preview" | "auto-preview";
+  /** Passive previews only auto-read cache and retain results on failed cache reads. */
+  mode?: "explorer" | "passive-preview";
   queryEnabled?: boolean;
   children: ReactNode;
   initialConfig: ExplorerDraftConfig;
@@ -218,8 +218,7 @@ export function ExplorerProvider({
     datasources,
     getDatasourceById,
   } = useDefinitions();
-  const isPreview = mode !== "explorer";
-  const isAutoPreview = mode === "auto-preview";
+  const isPassivePreview = mode === "passive-preview";
 
   const [, setDefaultDataSourceId] = useLocalStorage<string>(
     LOCALSTORAGE_EXPLORER_DATASOURCE_KEY,
@@ -279,7 +278,6 @@ export function ExplorerProvider({
   const skipNextAutoSubmitRef = useRef(false);
   const consumeFunnelAutoSubmitRef = useRef(autoSubmitOnLoad);
   const funnelAnalyzeCollapseRef = useRef<(() => void) | null>(null);
-  const lastAutoPreviewRef = useRef<ExplorationConfig | null>(null);
 
   const draftExploreState: ExplorerDraftConfig = explorerState.draftState;
 
@@ -556,7 +554,7 @@ export function ExplorerProvider({
 
       // A failed automatic preview refresh must keep the last successful graph.
       if (
-        isPreview &&
+        isPassivePreview &&
         cache === "required" &&
         (fetchError || fetchResult?.status === "error")
       ) {
@@ -812,7 +810,7 @@ export function ExplorerProvider({
       isManagedWarehouse,
       managedWarehouseUnavailable,
       trackingSource,
-      isPreview,
+      isPassivePreview,
       getDatasourceById,
       getFactMetricById,
     ],
@@ -864,9 +862,6 @@ export function ExplorerProvider({
     ],
   );
 
-  // Explorer mode must not rerun the auto-submit when a request starts or ends.
-  const previewLoading = isPreview && loading;
-
   /** Handle auto-submit based on needsFetch and needsUpdate */
   useEffect(() => {
     if (managedWarehouseUnavailable) return;
@@ -898,20 +893,11 @@ export function ExplorerProvider({
       !forceFunnelAutoSubmit;
 
     if (needsFetch) {
-      if (isPreview) {
-        // A new submit would supersede the run in flight and drop its result.
-        if (previewLoading || polling) return;
-        if (!isAutoPreview || deferUntilManualRefresh) {
-          lastAutoPreviewRef.current = null;
-          doSubmit({ cache: "required" });
-          return;
-        }
-        // Once per config: a run without a result leaves needsFetch set.
-        if (isEqual(lastAutoPreviewRef.current, cleanedDraftExploreState)) {
-          return;
-        }
-        lastAutoPreviewRef.current = cleanedDraftExploreState;
-        doSubmit({ cache: "preferred" });
+      if (isPassivePreview) {
+        // Each submit cancels the in-flight poll, so a draft edit would drop
+        // a running "Run query" result. Wait for it; this effect reruns when
+        // polling ends and checks the cache for the latest draft.
+        if (!polling) doSubmit({ cache: "required" });
       } else if (deferUntilManualRefresh) {
         setIsStale(true);
       } else if (
@@ -943,9 +929,7 @@ export function ExplorerProvider({
     }
   }, [
     needsFetch,
-    isPreview,
-    isAutoPreview,
-    previewLoading,
+    isPassivePreview,
     polling,
     needsUpdate,
     doSubmit,
