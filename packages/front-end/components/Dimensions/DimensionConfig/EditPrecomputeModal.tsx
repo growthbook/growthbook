@@ -1,12 +1,16 @@
 import { Fragment, useState } from "react";
 import { Flex, VisuallyHidden } from "@radix-ui/themes";
 import {
+  applyDimensionConfigChanges,
   countPrecomputedSqlDimensions,
   getColumnsWithValues,
 } from "shared/experiments";
 import { MAX_PRECOMPUTED_UNIT_DIMENSIONS } from "shared/constants";
 import { DimensionInterface } from "shared/types/dimension";
-import { DataSourceInterfaceWithParams } from "shared/types/datasource";
+import {
+  DataSourceInterfaceWithParams,
+  DataSourceSettings,
+} from "shared/types/datasource";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -27,7 +31,11 @@ import Table, {
   TableRow,
 } from "@/ui/Table";
 import IdentifierTypeBadges from "./IdentifierTypeBadges";
-import { DimensionConfigRow } from "./dimensionConfigRows";
+import {
+  DimensionConfigRow,
+  getDimensionConfigRows,
+  getPrecomputeCoverage,
+} from "./dimensionConfigRows";
 
 export type PrecomputeRow = DimensionConfigRow & {
   sourceLabel: string;
@@ -170,6 +178,13 @@ export default function EditPrecomputeModal({
       .filter((r) => !changes.includes(r))
       .map((r) => ({ dimension: r.dimension, precompute: true })),
   ];
+  const separateQueries = getSeparateQueries({
+    settings: datasource.settings,
+    rows,
+    dimensionSettings,
+    turnedOnSql: changes.filter((r) => r.sqlDimension && draft[r.dimension]),
+    hasIncrementalRefresh,
+  });
   const partlyPrecomputed = hasIncrementalRefresh
     ? []
     : changes.filter(
@@ -278,18 +293,24 @@ export default function EditPrecomputeModal({
             post-stratification.
           </Text>
         )}
-        {confirmed.length > 0 && (
-          <Callout status="info">
-            {confirmed.map((r, i) => (
-              <Fragment key={r.dimension}>
-                {i > 0 && (i === confirmed.length - 1 ? " and " : ", ")}
-                <Text weight="semibold">{r.name}</Text>
+        {separateQueries.length > 0 && (
+          <Callout status="warning">
+            Pre-computing{" "}
+            {separateQueries.map(({ row, queryIds }, i) => (
+              <Fragment key={row.dimension}>
+                {i > 0 && (i === separateQueries.length - 1 ? " and " : ", ")}
+                <Text weight="semibold">{row.name}</Text>
+                {queryIds.length > 0 &&
+                  ` in ${queryIds
+                    .map(
+                      (id) =>
+                        exposureQueries.find((q) => q.id === id)?.name ?? id,
+                    )
+                    .join(", ")}`}
               </Fragment>
             ))}{" "}
-            will be pre-computed in every assignment query. Where{" "}
-            {confirmed.length === 1 ? "it isn't" : "they aren't"}{" "}
-            post-stratified, {confirmed.length === 1 ? "it runs" : "they run"}{" "}
-            as a separate query on every experiment update.
+            runs separate warehouse queries on every experiment update, which
+            adds to warehouse costs.
           </Callout>
         )}
         {partlyPrecomputed.length > 0 && (
@@ -325,4 +346,58 @@ export default function EditPrecomputeModal({
       </Flex>
     </ModalStandard>
   );
+}
+
+// On incremental refresh, a pre-computed dimension that isn't post-stratified
+// runs as its own warehouse query on every experiment update. Only what the
+// save adds is listed.
+function getSeparateQueries({
+  settings,
+  rows,
+  dimensionSettings,
+  turnedOnSql,
+  hasIncrementalRefresh,
+}: {
+  settings: DataSourceSettings;
+  rows: PrecomputeRow[];
+  dimensionSettings: { dimension: string; precompute: boolean }[];
+  turnedOnSql: PrecomputeRow[];
+  hasIncrementalRefresh: boolean;
+}): { row: PrecomputeRow; queryIds: string[] }[] {
+  if (!hasIncrementalRefresh) return [];
+  const exposureSettings = dimensionSettings.filter((s) =>
+    rows.some(
+      (r) => r.dimension === s.dimension && r.source === "exposureQuery",
+    ),
+  );
+  const after = exposureSettings.length
+    ? applyDimensionConfigChanges(settings, exposureSettings).settings
+    : settings;
+  const separate = (
+    current: DataSourceSettings,
+    dimension: string,
+  ): string[] => {
+    const row = getDimensionConfigRows({
+      settings: current,
+      dimensions: [],
+    }).find((r) => r.dimension === dimension);
+    if (!row?.precompute) return [];
+    return getPrecomputeCoverage({
+      row,
+      settings: current,
+      hasIncrementalRefresh,
+    }).precomputed.filter(
+      (id) => !row.postStratifiedExposureQueryIds.includes(id),
+    );
+  };
+  const exposure = rows
+    .filter((r) => r.source === "exposureQuery")
+    .flatMap((row) => {
+      const before = separate(settings, row.dimension);
+      const queryIds = separate(after, row.dimension).filter(
+        (id) => !before.includes(id),
+      );
+      return queryIds.length ? [{ row, queryIds }] : [];
+    });
+  return [...exposure, ...turnedOnSql.map((row) => ({ row, queryIds: [] }))];
 }
