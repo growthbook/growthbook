@@ -134,7 +134,7 @@ export type OpenApiModelSpec<
   confirmation?: Partial<Record<CrudAction, readonly ConfirmAction[]>>;
   /** CRUD actions whose handler holds for confirmation itself, once it knows the change. */
   confirmationInHandler?: Partial<Record<CrudAction, boolean>>;
-  /** CRUD actions whose 4xx answers go to Sentry with their message. */
+  /** CRUD actions whose 4xx answers go to Sentry, with codes but no request values. */
   reportRejections?: Partial<Record<CrudAction, boolean>>;
   /** Human-readable label shown in the docs nav (e.g. "Ramp Schedule Templates"). Defaults to the raw tag name. */
   navDisplayName?: string;

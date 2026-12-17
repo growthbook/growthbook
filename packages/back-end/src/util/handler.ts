@@ -146,17 +146,27 @@ function bestBranch(
 }
 
 /** A union issue's own message is just "Invalid input"; the real ones are per-branch in `errors`. */
-function describeIssue(
+function leafIssues(
   issue: core.$ZodIssue,
   prefix: PropertyKey[] = [],
-): string[] {
+): { path: PropertyKey[]; issue: core.$ZodIssue }[] {
   const path = [...prefix, ...issue.path];
   if (issue.code === "invalid_union" && issue.errors.length) {
-    return bestBranch(issue.errors).flatMap((inner) =>
-      describeIssue(inner, path),
-    );
+    return bestBranch(issue.errors).flatMap((inner) => leafIssues(inner, path));
   }
-  return ["[" + path.join(".") + "] " + issue.message];
+  return [{ path, issue }];
+}
+
+// Issue messages can quote the values sent, so a report gets codes only.
+function issueReason({
+  path,
+  issue,
+}: {
+  path: PropertyKey[];
+  issue: core.$ZodIssue;
+}): string {
+  const fields = path.map((p) => (typeof p === "number" ? "#" : String(p)));
+  return `[${fields.join(".")}] ${issue.code}`;
 }
 
 function validate<T extends ZodType>(
@@ -170,14 +180,21 @@ function validate<T extends ZodType>(
   | {
       success: false;
       errors: string[];
+      reasons: string[];
     } {
   const result = schema.safeParse(value);
   if (!result.success) {
+    const leaves = result.error.issues.flatMap((i) => leafIssues(i));
     return {
       success: false,
       errors: [
-        ...new Set(result.error.issues.flatMap((i) => describeIssue(i))),
+        ...new Set(
+          leaves.map(
+            ({ path, issue }) => `[${path.join(".")}] ${issue.message}`,
+          ),
+        ),
       ],
+      reasons: [...new Set(leaves.map(issueReason))],
     };
   }
 
@@ -249,12 +266,16 @@ export async function runApiHandler(
   headers?: Record<string, string>;
   // What a handler's refusal said, for a held retry that skips past it.
   refusal?: ConfirmationNotice[];
+  // Names the failed check without any value from the request.
+  rejectionReason?: string;
 }> {
   const allErrors: string[] = [];
+  const reasons: string[] = [];
   if (schemas.params && !(schemas.params instanceof ZodNever)) {
     const validated = validate(schemas.params, req.params);
     if (!validated.success) {
       allErrors.push(`Request params: ` + validated.errors.join(", "));
+      reasons.push(...validated.reasons.map((r) => `params ${r}`));
     } else {
       req.params = validated.data;
     }
@@ -263,6 +284,7 @@ export async function runApiHandler(
     const validated = validate(schemas.query, req.query);
     if (!validated.success) {
       allErrors.push(`Querystring: ` + validated.errors.join(", "));
+      reasons.push(...validated.reasons.map((r) => `query ${r}`));
     } else {
       req.query = validated.data;
     }
@@ -271,12 +293,17 @@ export async function runApiHandler(
     const validated = validate(schemas.body, req.body);
     if (!validated.success) {
       allErrors.push(`Request body: ` + validated.errors.join(", "));
+      reasons.push(...validated.reasons.map((r) => `body ${r}`));
     } else {
       req.body = validated.data;
     }
   }
   if (allErrors.length > 0) {
-    return { status: 400, body: { message: allErrors.join("\n") } };
+    return {
+      status: 400,
+      body: { message: allErrors.join("\n") },
+      rejectionReason: reasons.join(", "),
+    };
   }
 
   try {
@@ -346,6 +373,7 @@ export async function runApiHandler(
     return {
       status,
       body,
+      rejectionReason: e instanceof ApiError ? e.code : e.constructor.name,
       // Something missing isn't a check a later try could skip.
       ...(status < 500 && status !== 404 && { refusal: refusalNotices(e) }),
     };
@@ -513,15 +541,16 @@ export function createApiRequestHandler<
       ResponseSchema
     > = async (req, res, next) => {
       try {
-        const { status, body, headers, refusal } = await runApiHandler(
-          req,
-          {
-            params: paramsSchema,
-            body: bodySchema,
-            query: querySchema,
-          },
-          handler,
-        );
+        const { status, body, headers, refusal, rejectionReason } =
+          await runApiHandler(
+            req,
+            {
+              params: paramsSchema,
+              body: bodySchema,
+              query: querySchema,
+            },
+            handler,
+          );
         const { context } = req as unknown as ApiRequestLocals;
         // No context for a super admin token acting on the whole instance
         if (refusal && context) {
@@ -536,8 +565,8 @@ export function createApiRequestHandler<
           reportRejection({
             operationId,
             status,
-            reason: (body as ApiErrorResponse).message,
-            path: req.path,
+            reason: rejectionReason,
+            route: path,
           });
         }
         if (headers) res.set(headers);

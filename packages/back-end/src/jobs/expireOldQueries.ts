@@ -46,7 +46,6 @@ import { getErrorMessage } from "back-end/src/util/errors";
 import { logger } from "back-end/src/util/logger";
 import { MetricAnalysisModel } from "back-end/src/models/MetricAnalysisModel";
 import { getCollection } from "back-end/src/util/mongo.util";
-import { countReapedExploration } from "back-end/src/services/populationActionMetrics";
 import { ApiReqContext } from "back-end/types/api";
 
 const JOB_NAME = "expireOldQueries";
@@ -105,8 +104,7 @@ type RawRun = Pick<
     Pick<SafeRolloutSnapshotInterface, "safeRolloutId"> &
       Pick<ContextualBanditSnapshotInterface, "contextualBandit"> &
       Pick<InterleavingSnapshotInterface, "interleavingId">
-  > &
-  Partial<Pick<ProductAnalyticsExploration, "config" | "datasource">>;
+  >;
 
 // Collections of query-driven runs that are BaseModels. Those need an org-bound
 // context, which a cross-org job does not have, so it reaches them through
@@ -126,7 +124,6 @@ type RawRunFamily = {
   // Called after a run is errored, for families whose scheduler defers
   // while the latest one is running and so needs a nudge to try again.
   scheduleRetry?: (run: RawRun) => Promise<void>;
-  onErrored?: (run: RawRun) => Promise<void>;
 };
 
 const SAFE_ROLLOUT_SNAPSHOTS: RawRunFamily = {
@@ -175,7 +172,6 @@ const PRODUCT_ANALYTICS_EXPLORATIONS: RawRunFamily = {
   errorSubject: "Exploration",
   parentIdField: null,
   reapStalledAnyAge: true,
-  onErrored: countReapedExploration,
 };
 
 const RAW_RUN_FAMILIES = [
@@ -307,7 +303,7 @@ const expireOldQueries = async () => {
     for (const run of rawRuns) {
       logger.info(`Updating status of ${family.label} ${run.id}`);
       updateQueryStatus(run.queries, queryIds);
-      await errorRawRunIfStillRunning(family, run, {
+      await errorRawRunIfStillRunning(family, run.id, {
         error: INTERRUPTED_QUERIES_ERROR,
         queries: run.queries,
       });
@@ -761,18 +757,14 @@ function dangerousFindStalledRunningRawRunsFromAllOrgs(
 // guards on, or its in-flight write would still match and undo this.
 async function errorRawRunIfStillRunning(
   family: RawRunFamily,
-  run: RawRun,
+  id: string,
   updates: { error: string; queries?: Queries },
 ): Promise<boolean> {
   const res = await getCollection<RawRun>(family.collection).updateOne(
-    { id: run.id, status: "running" },
+    { id, status: "running" },
     { $set: { ...updates, status: "error", dateUpdated: new Date() } },
   );
-  if (res.modifiedCount === 0) return false;
-  await family
-    .onErrored?.(run)
-    .catch((e) => logger.warn(e, `Failed to count reaped ${run.id}`));
-  return true;
+  return res.modifiedCount > 0;
 }
 
 function rawRunName(family: RawRunFamily, run: RawRun) {
@@ -789,7 +781,7 @@ async function reapRawRun(
   updates: { error: string; queries?: Queries },
   logLine: string,
 ): Promise<boolean> {
-  const reaped = await errorRawRunIfStillRunning(family, run, updates);
+  const reaped = await errorRawRunIfStillRunning(family, run.id, updates);
   if (!reaped) return false;
   logger.warn(logLine);
   if (family.scheduleRetry) {

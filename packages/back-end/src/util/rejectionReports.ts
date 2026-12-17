@@ -1,8 +1,7 @@
 import { logger } from "back-end/src/util/logger";
 
 // Logged-in app requests skip the API rate limiter, and each report is a
-// Sentry event. A refusal's message can carry request values, so each
-// operation also has a budget per window, whatever its messages.
+// Sentry event, so each operation has a budget per window.
 const REPORT_WINDOW_MS = 10 * 60 * 1000;
 const MAX_REPORTS_PER_OPERATION = 20;
 
@@ -12,7 +11,7 @@ export function reportRejection(rejection: {
   operationId: string;
   status: number;
   reason: string | undefined;
-  path: string;
+  route: string;
 }): void {
   const now = Date.now();
   let window = windows.get(rejection.operationId);
@@ -32,7 +31,7 @@ export function reportRejection(rejection: {
     {
       status: rejection.status,
       reason: rejection.reason,
-      path: rejection.path,
+      route: rejection.route,
     },
     `Rejected ${rejection.operationId}`,
   );

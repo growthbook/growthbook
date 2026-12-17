@@ -7,7 +7,6 @@ import type {
 import type { FactTableMap } from "shared/types/fact-table";
 import type {
   Queries,
-  QueryRunnerFailureCause,
   QueryStatus,
   RunQueryMetadata,
 } from "shared/types/query";
@@ -28,16 +27,8 @@ import {
   importStatusForQuery,
   logUnrecordedImportVersion,
   MAX_STREAMED_IMPORT_BYTES,
-  MemberListError,
   streamMembersCsv,
 } from "back-end/src/services/savedGroupWarehouseImports.util";
-import {
-  type ImportFailure,
-  runnerErrorKind,
-  thrownErrorKind,
-  warehouseErrorKind,
-} from "back-end/src/services/populationActionMetrics";
-import { getErrorMessage } from "back-end/src/util/errors";
 import { QueryRunner } from "./QueryRunner";
 import { QueryMap } from "./QueryExecutor";
 
@@ -73,8 +64,6 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
   // publishing, or one that published and is retrying the save.
   private publishing = false;
 
-  private failure: ImportFailure | null = null;
-
   // Every 30 seconds from start until the import's final status is saved, so
   // the hand-off after the query keeps the heartbeat too.
   protected override onHeartbeat(): void {
@@ -103,11 +92,10 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     await endImport(
       this.context,
       this.model,
-      { error },
+      { status: "error", error },
       {
         outcome: "timeLimit",
         datasourceType: this.integration.datasource.type,
-        failure: { stage: "query", errorKind: "limit" },
       },
     );
     await this.cancelQueries(error);
@@ -192,51 +180,26 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
       setExternalId,
       queryMetadata,
     );
-    // The CSV is written while the query streams, so whichever fails first
-    // says so here; storage may wrap the error it rethrows.
-    let failure: ImportFailure | null = null;
     const rowChunks = (async function* () {
-      try {
-        if (stream) {
-          statistics = yield* stream;
-          return;
-        }
-        const result = await integration.runQuery(
-          query,
-          setExternalId,
-          queryMetadata,
-        );
-        statistics = result.statistics;
-        yield result.rows;
-      } catch (e) {
-        failure = {
-          stage: "query",
-          errorKind: warehouseErrorKind(getErrorMessage(e)),
-        };
-        throw e;
+      if (stream) {
+        statistics = yield* stream;
+        return;
       }
+      const result = await integration.runQuery(
+        query,
+        setExternalId,
+        queryMetadata,
+      );
+      statistics = result.statistics;
+      yield result.rows;
     })();
 
     const written = { members: 0, bytes: 0 };
-    const csv = (async function* () {
-      try {
-        yield* streamMembersCsv(
-          rowChunks,
-          params.attributeKey,
-          written,
-          memberCap,
-        );
-      } catch (e) {
-        if (e instanceof MemberListError) failure = e.failure;
-        throw e;
-      }
-    })();
-    try {
-      await writeFileStream(this.model.stagingKey, "text/csv", csv);
-    } catch (e) {
-      this.failure = failure ?? { stage: "csv_write", errorKind: "internal" };
-      throw e;
-    }
+    await writeFileStream(
+      this.model.stagingKey,
+      "text/csv",
+      streamMembersCsv(rowChunks, params.attributeKey, written, memberCap),
+    );
     await this.assertStillRunning();
     return {
       rows: [{ memberCount: written.members, bytes: written.bytes }],
@@ -266,10 +229,7 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
       this.model.fileName,
       { type: "warehouseImport", warehouseImportId: this.model.id },
       MAX_STREAMED_IMPORT_BYTES,
-    ).catch((e) => {
-      this.failure = { stage: "publish", errorKind: thrownErrorKind(e) };
-      throw e;
-    });
+    );
     return { ...rows[0], uploadVersion: upload.version };
   }
 
@@ -287,14 +247,12 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     runStarted,
     result,
     error,
-    failureCause,
   }: {
     status: QueryStatus;
     queries: Queries;
     runStarted?: Date | undefined;
     result?: SavedGroupWarehouseImportResult | undefined;
     error?: string | undefined;
-    failureCause?: QueryRunnerFailureCause;
   }): Promise<SavedGroupWarehouseImportInterface> {
     const importStatus = importStatusForQuery(status);
     const updates: UpdateProps<SavedGroupWarehouseImportInterface> = {
@@ -312,19 +270,15 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
             this.model.id,
             updates,
           )
-        : await endImport(this.context, this.model, updates, {
-            datasourceType: this.integration.datasource.type,
-            bytes: result?.bytes,
-            ...(importStatus === "success"
-              ? { outcome: "success" }
-              : {
-                  outcome: "error",
-                  failure: this.failure ?? {
-                    stage: failureCause === "analysis" ? "publish" : "query",
-                    errorKind: runnerErrorKind(failureCause, error ?? ""),
-                  },
-                }),
-          });
+        : await endImport(
+            this.context,
+            this.model,
+            { ...updates, status: importStatus },
+            {
+              datasourceType: this.integration.datasource.type,
+              bytes: result?.bytes,
+            },
+          );
     // A lost update is expected once the import is stale. Logging is for the
     // case that already created a version, which the import then can't name.
     // A process that died before this runs is logged when the import expires.

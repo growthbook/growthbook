@@ -410,37 +410,57 @@ describe("Deleting a Project's Populations", () => {
 });
 
 describe("Population save rejections", () => {
-  it("sends a refused save's reason to Sentry", async () => {
-    adminContext();
-    const logError = jest.spyOn(logger, "error");
-
-    const res = await request(app)
-      .post("/api/v1/populations")
-      .set("Authorization", "Bearer foo")
-      .send(population(["prj_a"], "ft_b"));
-
-    expect(res.status).toBe(400);
-    expect(logError).toHaveBeenCalledWith(
-      expect.objectContaining({ status: 400, reason: res.body.message }),
-      "Rejected createPopulation",
+  const reportsOf = (logError: jest.SpyInstance) =>
+    logError.mock.calls.filter(
+      ([, message]) => message === "Rejected createPopulation",
     );
-  });
 
-  it("sends a repeated refusal to Sentry once, not once per request", async () => {
+  it("sends a refused save to Sentry once, without the names in its message", async () => {
     adminContext();
     const logError = jest.spyOn(logger, "error");
     const refusedSave = () =>
       request(app)
         .post("/api/v1/populations")
         .set("Authorization", "Bearer foo")
-        .send(population(["prj_b"], "ft_a"));
+        .send(population(["prj_a"], "ft_b"));
 
-    expect((await refusedSave()).status).toBe(400);
+    const res = await refusedSave();
+    expect(res.status).toBe(400);
+    expect(res.body.message).toContain("B events");
     expect((await refusedSave()).status).toBe(400);
 
-    const reports = logError.mock.calls.filter(
-      ([, message]) => message === "Rejected createPopulation",
-    );
-    expect(reports).toHaveLength(1);
+    expect(reportsOf(logError)).toEqual([
+      [
+        { status: 400, reason: "BadRequestError", route: "/populations" },
+        "Rejected createPopulation",
+      ],
+    ]);
+  });
+
+  it("sends an invalid request's fields to Sentry, not its values", async () => {
+    adminContext();
+    const logError = jest.spyOn(logger, "error");
+
+    const res = await request(app)
+      .post("/api/v1/populations")
+      .set("Authorization", "Bearer foo")
+      .send({
+        ...population(["prj_a"], "ft_a"),
+        name: 42,
+        steps: [{ source: "alice@example.com", rowFilters: [] }],
+      });
+
+    expect(res.status).toBe(400);
+    expect(reportsOf(logError)).toEqual([
+      [
+        {
+          status: 400,
+          reason:
+            "body [name] invalid_type, body [steps.#.source] invalid_type",
+          route: "/populations",
+        },
+        "Rejected createPopulation",
+      ],
+    ]);
   });
 });

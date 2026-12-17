@@ -60,10 +60,6 @@ import { ApiReqContext } from "back-end/types/api";
 import { ReqContext } from "back-end/types/request";
 import { APP_ORIGIN } from "back-end/src/util/secrets";
 import { FactMetricModel } from "back-end/src/models/FactMetricModel";
-import {
-  countExploration,
-  type PendingCount,
-} from "back-end/src/services/populationActionMetrics";
 import { resolveExperimentExposurePopulation } from "./product-analytics-populations";
 
 // Max time to wait synchronously for an exploration's queries before
@@ -173,32 +169,14 @@ export async function findCachedProductAnalyticsExploration(
   return existing ? withRequestedDisplayConfig(existing, config) : null;
 }
 
-type RunExplorationOptions = ExplorationCacheQuery & {
-  // Only the internal app endpoint (metric editor preview) may run unsaved
-  // `draftMetric` definitions; every other caller gets them stripped.
-  allowDraftMetrics?: boolean;
-};
-
-// A run is counted by its query runner when it ends; a refusal is counted here.
 export async function runProductAnalyticsExploration(
   context: ReqContext | ApiReqContext,
   config: ExplorationConfig,
-  options: RunExplorationOptions,
-): Promise<ProductAnalyticsExploration | null> {
-  const count = countExploration(config);
-  try {
-    return await runExploration(context, config, options, count);
-  } catch (e) {
-    count.failed(e);
-    throw e;
-  }
-}
-
-async function runExploration(
-  context: ReqContext | ApiReqContext,
-  config: ExplorationConfig,
-  options: RunExplorationOptions,
-  count: PendingCount,
+  options: ExplorationCacheQuery & {
+    // Only the internal app endpoint (metric editor preview) may run unsaved
+    // `draftMetric` definitions; every other caller gets them stripped.
+    allowDraftMetrics?: boolean;
+  },
 ): Promise<ProductAnalyticsExploration | null> {
   config = (
     options.allowDraftMetrics
@@ -225,7 +203,6 @@ async function runExploration(
   if (!datasource) {
     throw new NotFoundError("Datasource not found");
   }
-  count.setDatasourceType(datasource.type);
   // Before the cache lookup and any warehouse query (draft row filters are
   // validated against the warehouse below).
   if (
@@ -246,10 +223,7 @@ async function runExploration(
       config,
       cacheKeys,
     );
-    if (existing) {
-      count.succeeded();
-      return existing;
-    }
+    if (existing) return existing;
   }
 
   if (options.cache === "required") {
@@ -578,17 +552,14 @@ async function runExploration(
   });
 
   // Start queries
-  const integration = await sqlIntegrationFor(
+  const integration = getSourceIntegrationObject(
     context,
     datasource,
     options.cache !== "never",
-  ).catch(async (e) => {
-    await context.models.analyticsExplorations.update(exploration, {
-      status: "error",
-      error: getErrorMessage(e),
-    });
-    throw e;
-  });
+  );
+  if (!(integration instanceof SqlIntegration)) {
+    throw new BadRequestError("This Data Source does not support SQL queries");
+  }
 
   const queryRunner = new ProductAnalyticsExplorationQueryRunner(
     context,
@@ -596,7 +567,6 @@ async function runExploration(
     integration,
     true,
   );
-  count.handOff();
 
   let syncTimer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -646,18 +616,6 @@ async function runExploration(
   }
 
   return withRequestedDisplayConfig(queryRunner.model, config);
-}
-
-async function sqlIntegrationFor(
-  context: ReqContext | ApiReqContext,
-  datasource: DataSourceInterface,
-  useCache: boolean,
-): Promise<SqlIntegration> {
-  const integration = getSourceIntegrationObject(context, datasource, useCache);
-  if (!(integration instanceof SqlIntegration)) {
-    throw new BadRequestError("This Data Source does not support SQL queries");
-  }
-  return integration;
 }
 
 const DATASET_TYPE_PATH: Record<

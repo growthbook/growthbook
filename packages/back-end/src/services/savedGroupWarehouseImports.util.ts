@@ -6,10 +6,7 @@ import type { QueryStatus } from "shared/types/query";
 import type { UpdateProps } from "shared/types/base-model";
 import type { Context } from "back-end/src/models/BaseModel";
 import { deleteStagedFile } from "back-end/src/services/remoteSavedGroups";
-import {
-  countPopulationAction,
-  type ImportFailure,
-} from "back-end/src/services/populationActionMetrics";
+import { trackEventForContext } from "back-end/src/services/growthbook";
 
 // Imports streamed to storage stop at whichever limit comes first: this or
 // the member limit in shared/saved-group-warehouse-imports. The byte limit is
@@ -23,17 +20,6 @@ export const MAX_WAREHOUSE_IMPORT_ID_LENGTH = 255;
 
 // Running or queued imports, so one organization can't fill the job queue.
 export const MAX_RUNNING_WAREHOUSE_IMPORTS_PER_ORG = 3;
-
-export class MemberListError extends Error {
-  constructor(
-    message: string,
-    readonly failure: ImportFailure,
-  ) {
-    super(message);
-  }
-}
-
-const LIMIT_FAILURE: ImportFailure = { stage: "csv_limit", errorKind: "limit" };
 
 // Every line is quoted, so commas in an id or the attribute name stay one
 // field. The first line is the attribute name, which the parser reads as a
@@ -55,9 +41,8 @@ export async function* streamMembersCsv(
     const chunk = Buffer.from(text);
     written.bytes += chunk.length;
     if (written.bytes > MAX_STREAMED_IMPORT_BYTES) {
-      throw new MemberListError(
+      throw new Error(
         `This Population's member list is larger than ${MAX_STREAMED_IMPORT_BYTES / 1024 / 1024} MB, the most that can be imported. Choose a shorter date range.`,
-        LIMIT_FAILURE,
       );
     }
     return chunk;
@@ -66,32 +51,26 @@ export async function* streamMembersCsv(
   for await (const rows of rowChunks) {
     written.members += rows.length;
     if (written.members > maxMembers) {
-      throw new MemberListError(
+      throw new Error(
         `This Population has more than ${maxMembers.toLocaleString("en-US")} members in the selected date range, the most that can be imported. Choose a shorter date range.`,
-        LIMIT_FAILURE,
       );
     }
     const ids = rows.map((row) => row.unit_id);
     // A row without the column would otherwise become the member "undefined".
     if (ids.includes(undefined)) {
-      throw new MemberListError(
-        "The member query returned a row with no unit_id.",
-        { stage: "query", errorKind: "internal" },
-      );
+      throw new Error("The member query returned a row with no unit_id.");
     }
     // Checked before the ids go into the CSV, which unbounded ids could make huge.
     if (ids.some((id) => String(id).length > MAX_WAREHOUSE_IMPORT_ID_LENGTH)) {
-      throw new MemberListError(
+      throw new Error(
         `This Population has member ids longer than ${MAX_WAREHOUSE_IMPORT_ID_LENGTH} characters, the most that can be imported.`,
-        LIMIT_FAILURE,
       );
     }
     yield write(ids.map(csvLine).join(""));
   }
   if (!written.members) {
-    throw new MemberListError(
+    throw new Error(
       "This Population has no members in the selected date range.",
-      { stage: "query", errorKind: "validation" },
     );
   }
 }
@@ -159,13 +138,11 @@ export function logUnrecordedImportVersion(
   );
 }
 
-export type ImportEnding = {
+type ImportEndDetails = {
+  outcome?: "timeLimit";
   datasourceType?: string;
   bytes?: number;
-} & (
-  | { outcome: "success" }
-  | { outcome: "error" | "expired" | "timeLimit"; failure: ImportFailure }
-);
+};
 
 /**
  * Ends a running import with `updates`, and returns it, or null if it had
@@ -175,18 +152,21 @@ export type ImportEnding = {
 export async function endImport(
   context: Context,
   warehouseImport: SavedGroupWarehouseImportInterface,
-  updates: Omit<UpdateProps<SavedGroupWarehouseImportInterface>, "status">,
-  ending: ImportEnding,
+  updates: UpdateProps<SavedGroupWarehouseImportInterface> & {
+    status: "success" | "error";
+  },
+  details: ImportEndDetails = {},
 ): Promise<SavedGroupWarehouseImportInterface | null> {
-  const status = ending.outcome === "success" ? "success" : "error";
   const ended = await context.models.savedGroupWarehouseImports.updateIfRunning(
     warehouseImport.id,
-    { ...updates, status },
+    updates,
   );
-  if (status === "error") {
+  if (updates.status === "error") {
     await deleteStagedFile(warehouseImport.stagingKey);
   }
-  if (ended) logImportEnded(context, ended, ending);
+  if (ended) {
+    logImportEnded(context, ended, details.outcome ?? updates.status, details);
+  }
   return ended;
 }
 
@@ -206,35 +186,40 @@ export function logImportRefused(
     },
     "Warehouse import refused",
   );
+  trackEventForContext(context, "Saved Group Import Ended", {
+    outcome: "refused",
+    datasourceType,
+  });
 }
 
 /**
- * One log line and one `populations.actions` count per import when it ends,
- * so we can see how often imports fail and where, are killed (expired),
- * stopped at the time limit or slow, and how much they move.
+ * One log line and one product event per import when it ends, so we can see how often imports are
+ * refused, killed (expired), stopped at the time limit or slow, and how much
+ * they move.
  */
 export function logImportEnded(
   context: Context,
   warehouseImport: SavedGroupWarehouseImportInterface,
-  ending: ImportEnding,
+  outcome: "success" | "error" | "expired" | "timeLimit",
+  details: ImportEndDetails = {},
 ): void {
-  const failure = ending.outcome === "success" ? null : ending.failure;
+  const measures = {
+    outcome,
+    datasourceType: details.datasourceType ?? null,
+    durationMs: Date.now() - warehouseImport.dateCreated.getTime(),
+    members: warehouseImport.memberCount,
+    bytes: details.bytes ?? null,
+  };
   context.logger.info(
     {
       event: "warehouse_import_ended",
-      outcome: ending.outcome,
+      ...measures,
       organization: warehouseImport.organization,
       importId: warehouseImport.id,
       savedGroupId: warehouseImport.savedGroupId,
-      datasourceType: ending.datasourceType ?? null,
-      durationMs: Date.now() - warehouseImport.dateCreated.getTime(),
-      members: warehouseImport.memberCount,
-      bytes: ending.bytes ?? null,
       error: warehouseImport.error,
-      stage: failure?.stage ?? null,
-      errorKind: failure?.errorKind ?? null,
     },
     "Warehouse import ended",
   );
-  countPopulationAction("import", ending.datasourceType ?? null, failure);
+  trackEventForContext(context, "Saved Group Import Ended", measures);
 }

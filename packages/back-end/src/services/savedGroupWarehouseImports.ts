@@ -31,11 +31,6 @@ import {
 } from "back-end/src/services/organizations";
 import { queueWarehouseImport } from "back-end/src/jobs/runSavedGroupWarehouseImport";
 import {
-  countImportStart,
-  type PendingCount,
-  thrownErrorKind,
-} from "back-end/src/services/populationActionMetrics";
-import {
   BadRequestError,
   ConflictError,
   ForbiddenError,
@@ -54,42 +49,6 @@ export async function startWarehouseImport(
   savedGroupId: string,
   source: SavedGroupWarehouseImportSource,
 ): Promise<SavedGroupWarehouseImportInterface> {
-  const count = countImportStart();
-  const { record, datasourceType } = await createImport(
-    context,
-    savedGroupId,
-    source,
-    count,
-  ).catch((e) => {
-    count.failed(e);
-    throw e;
-  });
-
-  try {
-    await queueWarehouseImport(context.org.id, record.id);
-  } catch (e) {
-    // Don't leave the group blocked by an import that will never run.
-    await endImport(
-      context,
-      record,
-      { error: e.message },
-      {
-        outcome: "error",
-        datasourceType,
-        failure: { stage: "start", errorKind: "internal" },
-      },
-    );
-    throw e;
-  }
-  return record;
-}
-
-async function createImport(
-  context: ReqContext,
-  savedGroupId: string,
-  source: SavedGroupWarehouseImportSource,
-  count: PendingCount,
-) {
   // The job runs the import as whoever started it, which only works for
   // members. A super admin can open an organization they aren't in, so they
   // are refused here rather than failing once the import is queued.
@@ -104,7 +63,6 @@ async function createImport(
     source.populationId,
     source.unit,
   );
-  count.setDatasourceType(datasource.type);
   const imports = context.models.savedGroupWarehouseImports;
 
   // So one organization can't fill the job queue and hold up the others.
@@ -148,7 +106,20 @@ async function createImport(
       "This Saved Group already has a warehouse import running. Try again when it finishes.",
     );
   }
-  return { record, datasourceType: datasource.type };
+
+  try {
+    await queueWarehouseImport(context.org.id, record.id);
+  } catch (e) {
+    // Don't leave the group blocked by an import that will never run.
+    await endImport(
+      context,
+      record,
+      { status: "error", error: e.message },
+      { datasourceType: datasource.type },
+    );
+    throw e;
+  }
+  return record;
 }
 
 /**
@@ -180,18 +151,11 @@ export async function runWarehouseImport(
     record.createdBy,
   );
   if (!context) {
-    await endImport(
-      systemContext,
-      record,
-      {
-        error:
-          "The user who started this import is no longer in the organization.",
-      },
-      {
-        outcome: "error",
-        failure: { stage: "setup", errorKind: "permission" },
-      },
-    );
+    await endImport(systemContext, record, {
+      status: "error",
+      error:
+        "The user who started this import is no longer in the organization.",
+    });
     return;
   }
 
@@ -228,12 +192,8 @@ export async function runWarehouseImport(
     await endImport(
       context,
       record,
-      { error: e.message },
-      {
-        outcome: "error",
-        datasourceType,
-        failure: { stage: "setup", errorKind: thrownErrorKind(e) },
-      },
+      { status: "error", error: e.message },
+      { datasourceType },
     );
   }
 }
@@ -368,13 +328,7 @@ async function failImportIfDead(
   const failed =
     await context.models.savedGroupWarehouseImports.failIfDead(importId);
   if (!failed) return null;
-  logImportEnded(context, failed, {
-    outcome: "expired",
-    failure: {
-      stage: failed.runStarted ? "job_lost" : "queue",
-      errorKind: "internal",
-    },
-  });
+  logImportEnded(context, failed, "expired");
   await deleteStagedFile(failed.stagingKey);
   await logIfVersionPublishedUnrecorded(context, failed);
   return failed;

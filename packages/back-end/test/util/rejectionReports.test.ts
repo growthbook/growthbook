@@ -9,8 +9,8 @@ describe("reportRejection", () => {
       reportRejection({
         operationId: "createThing",
         status: 400,
-        reason: `Fact Table ft_${i} isn't in this Project`,
-        path: "/things",
+        reason: `body [field${i}] invalid_type`,
+        route: "/things",
       });
     }
 

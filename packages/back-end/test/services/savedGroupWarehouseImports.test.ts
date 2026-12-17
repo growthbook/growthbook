@@ -5,7 +5,7 @@ import type { QueryInterface } from "shared/types/query";
 import { ReqContextClass } from "back-end/src/services/context";
 import { waitForIndexes } from "back-end/src/models/BaseModel";
 import { getCollection } from "back-end/src/util/mongo.util";
-import { deleteFile, writeFileStream } from "back-end/src/services/files";
+import { deleteFile } from "back-end/src/services/files";
 import { encryptParams } from "back-end/src/services/datasource";
 import {
   failDeadImportsAndCount,
@@ -26,7 +26,18 @@ import {
 import type { QueryMap } from "back-end/src/queryRunners/QueryExecutor";
 import type { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import { logger } from "back-end/src/util/logger";
-import { spyOnPopulationActions } from "back-end/test/test-helpers";
+
+const mockLogEvent = jest.fn();
+jest.mock("@growthbook/growthbook", () => ({
+  ...jest.requireActual("@growthbook/growthbook"),
+  GrowthBookClient: jest.fn().mockImplementation(() => ({
+    logEvent: mockLogEvent,
+    init: jest.fn().mockResolvedValue({ success: true }),
+  })),
+}));
+jest.mock("@growthbook/growthbook/plugins", () => ({
+  growthbookTrackingPlugin: jest.fn(),
+}));
 
 jest.mock("back-end/src/services/files", () => ({
   deleteFile: jest.fn(async () => undefined),
@@ -45,7 +56,6 @@ jest.mock("back-end/src/util/secrets", () => ({
 }));
 
 let mongo: MongoMemoryServer;
-
 const makeContext = () =>
   new ReqContextClass({
     org: {
@@ -367,99 +377,25 @@ describe("SavedGroupWarehouseImportQueryRunner", () => {
     ).toMatchObject({ status: "failed", error: timeLimitError });
   });
 
-  // Runs an import whose query streams `rows`, until it ends.
-  const runImport = async (
-    rows: () => AsyncGenerator<Record<string, unknown>[], undefined>,
-  ) => {
-    await insertImport("sgwimp_1", "grp_1", new Date(), 0);
-    const integration = new Snowflake(makeContext(), {
-      id: "ds_1",
-      type: "snowflake",
-      organization: "org_1",
-      params: encryptParams({}),
-      projects: [],
-      settings: {},
-    } as unknown as DataSourceInterface);
-    jest
-      .spyOn(integration, "getPopulationMembersQuery")
-      .mockReturnValue("SELECT unit_id");
-    integration.streamQuery = rows;
-    const runner = await makeRunner(integration);
-    await runner.startAnalysis({
-      attributeKey: "user_id",
-    } as SavedGroupWarehouseImportParams);
-    await runner.waitForResults().catch(() => undefined);
-  };
-  const failedAt = (stage: string, errorKind: string) => ({
-    action: "import",
-    datasource_type: "snowflake",
-    outcome: "error",
-    stage,
-    error_kind: errorKind,
-  });
-
-  it("counts a warehouse timeout while streaming as the query's failure", async () => {
-    const counted = spyOnPopulationActions();
-    await runImport(async function* () {
-      yield [{ unit_id: "u_1" }];
-      // The ClickHouse client's socket timeout
-      throw new Error("Timeout error.");
-    });
-    expect(counted).toHaveBeenCalledTimes(1);
-    expect(counted).toHaveBeenCalledWith(failedAt("query", "timeout"));
-  });
-
-  it("counts members the CSV can't take as a CSV limit, not a query failure", async () => {
-    const counted = spyOnPopulationActions();
-    await runImport(async function* () {
-      yield [{ unit_id: "x".repeat(256) }];
-      return undefined;
-    });
-    expect(counted).toHaveBeenCalledWith(failedAt("csv_limit", "limit"));
-  });
-
-  it("counts a Population with no members as invalid, not a CSV limit", async () => {
-    const counted = spyOnPopulationActions();
-    await runImport(async function* () {
-      yield [];
-      return undefined;
-    });
-    expect(counted).toHaveBeenCalledWith(failedAt("query", "validation"));
-  });
-
-  it("counts a failed write to storage as a CSV write failure", async () => {
-    const counted = spyOnPopulationActions();
-    jest
-      .mocked(writeFileStream)
-      .mockRejectedValueOnce(new Error("Access Denied"));
-    await runImport(async function* () {
-      yield [{ unit_id: "u_1" }];
-      return undefined;
-    });
-    expect(counted).toHaveBeenCalledWith(failedAt("csv_write", "internal"));
-  });
-
-  it("counts a failure after the query as the publish stage's, not the warehouse's", async () => {
-    await insertImport("sgwimp_1", "grp_1", new Date(), 0);
-    const runner = await makeRunner();
-    const counted = spyOnPopulationActions();
-
-    await runner.updateModel({
-      status: "failed",
-      queries: [],
-      error: "Error running analysis: Warehouse import query result not found",
-      failureCause: "analysis",
-    });
-
-    expect(counted).toHaveBeenCalledWith(failedAt("publish", "internal"));
-  });
-
   it("doesn't publish an import whose query returned after the time limit", async () => {
     await insertImport("sgwimp_1", "grp_1", overTimeLimit(), 0);
     const runner = await makeRunner();
     const logInfo = jest.spyOn(logger, "info");
+    mockLogEvent.mockClear();
 
     await expect(runner.runAnalysis(writtenMembers)).rejects.toThrow();
+
+    expect(mockLogEvent).toHaveBeenCalledWith(
+      "Saved Group Import Ended",
+      {
+        outcome: "timeLimit",
+        datasourceType: "snowflake",
+        durationMs: expect.any(Number),
+        members: null,
+        bytes: null,
+      },
+      expect.anything(),
+    );
 
     expect(logInfo).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -597,25 +533,6 @@ describe("startWarehouseImport", () => {
     expect(
       await getCollection("savedgroupwarehouseimports").countDocuments(),
     ).toBe(0);
-  });
-
-  it("counts an import refused before it's created, as a failure to start", async () => {
-    const counted = spyOnPopulationActions();
-    await expect(
-      startWarehouseImport(makeContext(), "grp_1", {
-        type: "population",
-        populationId: "pop_missing",
-        unit: "user_id",
-        dateRange: { predefined: "last30Days" },
-      }),
-    ).rejects.toThrow("Population not found.");
-    expect(counted).toHaveBeenCalledWith({
-      action: "import",
-      datasource_type: "unknown",
-      outcome: "error",
-      stage: "start",
-      error_kind: "not_found",
-    });
   });
 
   it("refuses a Population that isn't in every Project the group is in", async () => {
