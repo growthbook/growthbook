@@ -91,6 +91,17 @@ import {
 } from "./validations";
 import { requireExperiment } from "./requireExperiment";
 
+// Phases are stored by position; legacy ones can lack a start date.
+function getFirstReplacedPhaseIndex(
+  previous: { dateStarted?: Date }[],
+  next: { dateStarted?: Date }[],
+): number {
+  return previous.findIndex(
+    (phase, i) =>
+      next[i]?.dateStarted?.getTime() !== phase.dateStarted?.getTime(),
+  );
+}
+
 export const updateExperiment = createApiRequestHandler(
   updateExperimentValidator,
 )(async (req) => {
@@ -555,17 +566,17 @@ export const updateExperiment = createApiRequestHandler(
       "An experiment that has started keeps at least one phase.",
     );
   }
-  // Phases are replaced as a list, so the first one whose start moved is the
-  // earliest that could have been deleted.
-  const keptPhases = changes.phases;
-  if (keptPhases && keptPhases.length < experiment.phases.length) {
-    await req.context.models.populations.assertNoPopulationPinsPhaseFrom(
-      experiment.id,
-      experiment.phases.findIndex(
-        (phase, i) =>
-          keptPhases[i]?.dateStarted.getTime() !== phase.dateStarted.getTime(),
-      ),
+  if (changes.phases) {
+    const firstReplaced = getFirstReplacedPhaseIndex(
+      experiment.phases,
+      changes.phases,
     );
+    if (firstReplaced !== -1) {
+      await req.context.models.populations.assertNoPopulationPinsPhaseFrom(
+        experiment.id,
+        firstReplaced,
+      );
+    }
   }
 
   // One weight per variation in the latest phase.

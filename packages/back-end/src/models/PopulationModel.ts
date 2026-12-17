@@ -133,7 +133,7 @@ export class PopulationModel extends BaseClass {
     });
     if (pinned) {
       this.context.throwBadRequestError(
-        "A Population uses this phase or a later one, which deleting it would change. Change that Population's phase first.",
+        "A Population uses this phase or a later one, which this change would remove or renumber. Change that Population's phase first.",
       );
     }
   }

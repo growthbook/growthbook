@@ -725,7 +725,7 @@ describe("Experiment exposure Populations", () => {
       expect(await phaseCount()).toBe(2);
     });
 
-    const apiPhases = async (keep: number[]) => {
+    const apiPhases = async (keep: number[], added: object[] = []) => {
       const experiment = await collection("experiments").findOne({
         id: EXP_ID,
       });
@@ -734,13 +734,16 @@ describe("Experiment exposure Populations", () => {
         .post(`/api/v1/experiments/${EXP_ID}`)
         .set("Authorization", "Bearer foo")
         .send({
-          phases: keep.map((i) => ({
-            name: experiment!.phases[i].name,
-            dateStarted: experiment!.phases[i].dateStarted.toISOString(),
-            ...(experiment!.phases[i].dateEnded && {
-              dateEnded: experiment!.phases[i].dateEnded.toISOString(),
-            }),
-          })),
+          phases: [
+            ...keep.map((i) => ({
+              name: experiment!.phases[i].name,
+              dateStarted: experiment!.phases[i].dateStarted.toISOString(),
+              ...(experiment!.phases[i].dateEnded && {
+                dateEnded: experiment!.phases[i].dateEnded.toISOString(),
+              }),
+            })),
+            ...added,
+          ],
         });
     };
 
@@ -752,6 +755,29 @@ describe("Experiment exposure Populations", () => {
         "A Population uses this phase or a later one",
       );
       expect(await phaseCount()).toBe(3);
+    });
+
+    it("refuses an API update that drops an earlier phase and adds one", async () => {
+      await pinPhase(1);
+      const res = await apiPhases(
+        [1, 2],
+        [{ name: "New", dateStarted: new Date().toISOString() }],
+      );
+      expect(res.status).toBe(400);
+      expect(res.body.message).toContain(
+        "A Population uses this phase or a later one",
+      );
+      expect(await phaseCount()).toBe(3);
+    });
+
+    it("allows an API update that adds a phase", async () => {
+      await pinPhase(1);
+      const res = await apiPhases(
+        [0, 1, 2],
+        [{ name: "New", dateStarted: new Date().toISOString() }],
+      );
+      expect(res.body.message).toBeUndefined();
+      expect(await phaseCount()).toBe(4);
     });
 
     it("allows an API update that drops a phase after the pinned one", async () => {
