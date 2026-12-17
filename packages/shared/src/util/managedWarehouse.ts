@@ -854,9 +854,7 @@ WHERE
   }));
 }
 
-// Rebuilt queries drop saved dimension values and post-stratification choices,
-// which are what turn on pre-compute, so carry them over from the stored query
-// with the same id.
+// Saved dimension choices turn on pre-compute, so they must survive identifier syncs
 export function keepSavedDimensionSettings(
   stored: ExposureQuery[],
   rebuilt: ExposureQuery[],
