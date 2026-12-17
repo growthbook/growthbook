@@ -1,9 +1,9 @@
 import type { DateRange } from "shared/enterprise";
-import {
-  getWarehouseImportMemberLimit,
-  type WarehouseImportQueryInput,
-} from "shared/saved-group-warehouse-imports";
-import type { SavedGroupWarehouseImportInterface } from "shared/validators";
+import { getWarehouseImportMemberLimit } from "shared/saved-group-warehouse-imports";
+import type {
+  FactTableStepForUnit,
+  SavedGroupWarehouseImportInterface,
+} from "shared/validators";
 import type { FactTableMap } from "shared/types/fact-table";
 import type {
   Queries,
@@ -33,7 +33,7 @@ import { QueryRunner } from "./QueryRunner";
 import { QueryMap } from "./QueryExecutor";
 
 export interface SavedGroupWarehouseImportParams {
-  population: WarehouseImportQueryInput;
+  population: FactTableStepForUnit;
   factTableMap: FactTableMap;
   dateRange: DateRange;
   attributeKey: string;

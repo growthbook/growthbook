@@ -43,6 +43,7 @@ import {
   FunnelDataset,
   PopulationDataset,
   PopulationQueryInput,
+  FactTableStepForUnit,
   dateGranularity,
 } from "../../validators/product-analytics";
 import type { FactTablePopulationStep } from "../../validators/population";
@@ -304,9 +305,7 @@ function createPopulationMetric(
 }
 
 // The Population count series, placed after a metric dataset's other series.
-function createPopulationCountSeries(
-  population: FactTablePopulationStep & { unit: string },
-): Series {
+function createPopulationCountSeries(population: FactTableStepForUnit): Series {
   return {
     metric: createPopulationMetric(population, "population", "Population"),
     unit: population.unit,
@@ -2638,7 +2637,7 @@ function generateSinceQualifiedPopulationColumns(
  * compiled into `factTableMap`. Returns at most `limit` rows.
  */
 export function generateFactTableMembersSQL(
-  population: FactTablePopulationStep & { unit: string },
+  population: FactTableStepForUnit,
   factTableMap: FactTableMap,
   dialect: SqlDialect,
   dateRange: DateRange,
