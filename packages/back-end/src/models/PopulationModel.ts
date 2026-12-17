@@ -103,6 +103,15 @@ export class PopulationModel extends BaseClass {
     }
   }
 
+  // Only those the caller can read: the rules report the rest as missing.
+  public async loadDependencies(steps: PopulationStep[]) {
+    const [factTables, experiments] = await Promise.all([
+      getFactTablesByIds(this.context, getPopulationFactTableIds(steps)),
+      getExperimentsByIds(this.context, getPopulationExperimentIds(steps)),
+    ]);
+    return { factTables, experiments };
+  }
+
   // Phases are stored by position. Raw writes: a Population pinned to a
   // deleted phase no longer passes validation, and one the caller can't read
   // is still fixed, like the experiment's snapshots.
@@ -227,15 +236,7 @@ export class PopulationModel extends BaseClass {
       );
     }
 
-    const factTables = await getFactTablesByIds(
-      this.context,
-      getPopulationFactTableIds(doc.steps),
-    );
-    // Only experiments the caller can read.
-    const experiments = await getExperimentsByIds(
-      this.context,
-      getPopulationExperimentIds(doc.steps),
-    );
+    const { factTables, experiments } = await this.loadDependencies(doc.steps);
     const violations = [
       ...getPopulationRuleViolations({
         datasource,

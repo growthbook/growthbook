@@ -91,6 +91,18 @@ export function isPopulationStepOfType<
   return step.source.type === type;
 }
 
+/**
+ * The Fact Table every metric combined with this step must use, or null when
+ * metrics on any Fact Table can join its members by identifier type.
+ */
+export function getPopulationRequiredFactTableId(
+  step: PopulationStep,
+): string | null {
+  return isPopulationStepOfType(step, "factTable")
+    ? step.source.factTableId
+    : null;
+}
+
 /** Distinct fact tables a population's steps may read from. */
 export const MAX_POPULATION_FACT_TABLES = 5;
 

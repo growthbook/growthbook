@@ -23,7 +23,7 @@ import {
   parseMetricExplorationPopulation,
 } from "shared/enterprise";
 import {
-  isPopulationStepOfType,
+  getPopulationRequiredFactTableId,
   type PopulationRuleDatasource,
   type PopulationRuleFactTable,
 } from "shared/populations";
@@ -364,12 +364,12 @@ export function populationFitsMetricChart(
       unit,
       datasource: chart.datasource,
     });
-    // An experiment's members join any Fact Table on the identifier type.
+    if (!checked.ok) return false;
+    const requiredFactTableId = getPopulationRequiredFactTableId(checked.step);
     return (
-      checked.ok &&
-      (chart.anyFactTable ||
-        !isPopulationStepOfType(checked.step, "factTable") ||
-        checked.step.source.factTableId === chart.factTableId)
+      chart.anyFactTable ||
+      requiredFactTableId === null ||
+      requiredFactTableId === chart.factTableId
     );
   });
 }

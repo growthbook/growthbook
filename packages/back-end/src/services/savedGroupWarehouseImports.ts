@@ -5,10 +5,8 @@ import type {
   SavedGroupWarehouseImportInterface,
   SavedGroupWarehouseImportSource,
 } from "shared/validators";
-import { getPopulationFactTableIds } from "shared/populations";
 import { ReqContext } from "back-end/types/request";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
-import { getFactTablesByIds } from "back-end/src/models/FactTableModel";
 import { getSourceIntegrationObject } from "back-end/src/services/datasource";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
 import { SavedGroupWarehouseImportQueryRunner } from "back-end/src/queryRunners/SavedGroupWarehouseImportQueryRunner";
@@ -238,9 +236,8 @@ async function loadImportInputs(
     context.permissions.throwPermissionError();
   }
   const integration = getSourceIntegrationObject(context, datasource, true);
-  const factTables = await getFactTablesByIds(
-    context,
-    getPopulationFactTableIds(savedPopulation.steps),
+  const { factTables } = await context.models.populations.loadDependencies(
+    savedPopulation.steps,
   );
   // Checked after query permission, so its message can't reveal the Data
   // Source's links to someone who can't query it.

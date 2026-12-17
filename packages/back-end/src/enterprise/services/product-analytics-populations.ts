@@ -1,6 +1,8 @@
 import {
   ExperimentExposurePopulationStep,
   ExplorationConfig,
+  PopulationQueryInput,
+  PopulationStep,
   ProductAnalyticsExploration,
   SinceQualifiedPopulationQueryInput,
   isSavedExplorationPopulation,
@@ -8,6 +10,8 @@ import {
 import {
   POPULATION_EXPOSURES_CTE,
   POPULATION_MEMBER_COLUMNS,
+  buildFactTableStepQueryInput,
+  checkSavedPopulation,
 } from "shared/enterprise";
 import {
   getExposureQueryExperimentIdColumn,
@@ -18,6 +22,8 @@ import {
 import { getDataSourceSqlDialect } from "shared/dialects";
 import {
   getPopulationExperimentIds,
+  getSinglePopulationStep,
+  isPopulationStepOfType,
   resolveExperimentExposureStep,
 } from "shared/populations";
 import { DataSourceInterface } from "shared/types/datasource";
@@ -25,6 +31,7 @@ import {
   getExperimentById,
   getExperimentsByIds,
 } from "back-end/src/models/ExperimentModel";
+import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import { compileSqlTemplate } from "back-end/src/util/sql";
 import { ApiReqContext } from "back-end/types/api";
@@ -60,6 +67,99 @@ function getConfigExperimentIds(config: ExplorationConfig): string[] {
   return population && !isSavedExplorationPopulation(population)
     ? getPopulationExperimentIds(population.steps)
     : [];
+}
+
+export type ResolvedExplorationPopulation = {
+  queryInput: PopulationQueryInput;
+  /** The experiments its members come from, so stored results check them. */
+  experimentIds: string[];
+};
+
+// Checked before any cache lookup, so a deleted, unreadable or mismatched
+// population can't serve cached results. Null when the config has none.
+export async function resolveExplorationPopulation(
+  context: ReqContext | ApiReqContext,
+  config: ExplorationConfig,
+  // Pass the Data Source when it's already loaded.
+  datasource?: DataSourceInterface,
+): Promise<ResolvedExplorationPopulation | null> {
+  const populationStep = await getPopulationStep(context, config);
+  if (!populationStep) return null;
+  return {
+    queryInput: await buildPopulationQueryInput(
+      context,
+      config,
+      populationStep,
+      datasource,
+    ),
+    experimentIds: getPopulationExperimentIds([populationStep.step]),
+  };
+}
+
+async function buildPopulationQueryInput(
+  context: ReqContext | ApiReqContext,
+  config: ExplorationConfig,
+  { step, unit }: PopulationStepForUnit,
+  datasource?: DataSourceInterface,
+): Promise<PopulationQueryInput> {
+  if (isPopulationStepOfType(step, "factTable")) {
+    return buildFactTableStepQueryInput(step, unit);
+  }
+  const populationDatasource =
+    datasource ?? (await getDataSourceById(context, config.datasource));
+  if (!populationDatasource) {
+    throw new NotFoundError("Datasource not found");
+  }
+  return buildExperimentExposureStepQueryInput(
+    context,
+    step,
+    unit,
+    populationDatasource,
+  );
+}
+
+type PopulationStepForUnit = { step: PopulationStep; unit: string };
+
+async function getPopulationStep(
+  context: ReqContext | ApiReqContext,
+  config: ExplorationConfig,
+): Promise<PopulationStepForUnit | null> {
+  const { dataset } = config;
+  if (dataset.type === "population") return getInlinePopulationStep(dataset);
+  if (dataset.type !== "metric" || !dataset.population) return null;
+
+  const { population } = dataset;
+  if (!isSavedExplorationPopulation(population)) {
+    return getInlinePopulationStep(population);
+  }
+
+  // Returns null when the Population doesn't exist or can't be read.
+  const savedPopulation = await context.models.populations.getById(
+    population.populationId,
+  );
+  if (!savedPopulation) {
+    throw new NotFoundError(`Population ${population.populationId} not found.`);
+  }
+  const checked = checkSavedPopulation({
+    savedPopulation,
+    unit: population.unit,
+    datasource: config.datasource,
+  });
+  if (!checked.ok) {
+    throw new BadRequestError(checked.violations.join(" "));
+  }
+  return { step: checked.step, unit: population.unit };
+}
+
+function getInlinePopulationStep(population: {
+  steps: PopulationStep[];
+  unit: string;
+}): PopulationStepForUnit {
+  const step = getSinglePopulationStep(population);
+  if (!step) {
+    throw new BadRequestError("Populations currently support a single step.");
+  }
+  return { step, unit: population.unit };
 }
 
 // Membership follows experiment results: units seen in more than one variation
