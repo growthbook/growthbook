@@ -3,16 +3,19 @@ import type { EventInterface } from "shared/types/events/event";
 import type { Context } from "back-end/src/models/BaseModel";
 import { getCommentEventsSince } from "back-end/src/models/EventModel";
 import { revisionEvents } from "back-end/src/notifications/define";
-import {
-  getBackendFeatureValue,
-  getTrustedOrgAttributes,
-} from "back-end/src/services/growthbook";
 import { logger } from "back-end/src/util/logger";
 import {
   getDefinitions,
   isNotificationEvent,
 } from "back-end/src/notifications/registry";
 import { countEvent } from "back-end/src/notifications/metrics";
+import { notificationsEnabled } from "back-end/src/notifications/enabled";
+import { toItemEvent } from "back-end/src/notifications/itemEvent";
+import {
+  forgetDeletedItem,
+  notifyWatchers,
+  watchersToTell,
+} from "back-end/src/notifications/watchers";
 import {
   applyRules,
   buildRows,
@@ -33,14 +36,6 @@ import type {
 } from "back-end/src/notifications/types";
 // The handler can run without app.ts (jobs, scripts, tests): register here too.
 import "back-end/src/notifications/definitions";
-
-export function notificationsEnabled(ctx: Context): boolean {
-  return getBackendFeatureValue(
-    "notification-center",
-    false,
-    getTrustedOrgAttributes(ctx.org),
-  );
-}
 
 // Edits and deletes of the event's comment stored after it, oldest first.
 async function laterCommentEvents(
@@ -71,6 +66,8 @@ export async function handleRevisionEvent(
   ctx: Context,
   event: RevisionEvent,
   now: Date = new Date(),
+  // Watchers, told of a publish as watchers rather than as its reviewers.
+  watchers: Set<string> = new Set(),
 ): Promise<void> {
   // Any review event can change who owes this review (back-end/src/work).
   await ctx.models.notificationBadgeStates.dangerousBump(
@@ -88,7 +85,16 @@ export async function handleRevisionEvent(
   await applyRules(ctx, defs, event, now);
   const writes: Write[] = defs
     .filter((def) => def.on.includes(event.name))
-    .map((def) => ({ def, drafts: buildRows(event, def), rows: [] }));
+    .map((def) => ({
+      def,
+      drafts: buildRows(event, def).filter(
+        ({ recipient: r }) =>
+          def.type !== "reviews.published" ||
+          r.type !== "user" ||
+          !watchers.has(r.userId),
+      ),
+      rows: [],
+    }));
   const deleted =
     writes.some((w) => w.def.perComment && w.drafts.length > 0) &&
     (await laterCommentEvents(ctx, event)).some(
@@ -125,10 +131,19 @@ export async function notificationsEventHandler(
   const name = event.data.event;
   if (!isNotificationEvent(name)) return;
   if (!notificationsEnabled(ctx)) {
+    await forgetDeletedItem(ctx, event);
     countEvent(name, "skipped_flag_off");
     return;
   }
   const revisionEvent = toRevisionEvent(event);
+  const item = toItemEvent(event);
+  const watchers = item ? await watchersToTell(ctx, item) : [];
+  if (item) await notifyWatchers(ctx, item, watchers);
+  await forgetDeletedItem(ctx, event);
+  if (!revisionEvent && !name.includes(".revision.")) {
+    countEvent(name, item ? "handled" : "not_news");
+    return;
+  }
   if (!revisionEvent) {
     countEvent(name, "invalid");
     logger.warn(
@@ -137,6 +152,6 @@ export async function notificationsEventHandler(
     );
     return;
   }
-  await handleRevisionEvent(ctx, revisionEvent);
+  await handleRevisionEvent(ctx, revisionEvent, new Date(), new Set(watchers));
   countEvent(name, "handled");
 }

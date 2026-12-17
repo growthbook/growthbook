@@ -1,7 +1,10 @@
 import { z } from "zod";
 import { createBaseSchemaWithPrimaryKey } from "./base-model";
-import { notificationTypeSchema, pushChannelSchema } from "./notifications";
-import { revisionTargetType } from "./revisions";
+import {
+  notificationEntityTypes,
+  notificationTypeSchema,
+  pushChannelSchema,
+} from "./notifications";
 
 // The user's master switch per push channel. Per-type choices are kept while a
 // channel is off, so turning it back on restores them.
@@ -22,7 +25,7 @@ export type TypeChannels = z.infer<typeof typeChannelsSchema>;
 // An entity whose notifications never push; they still show in-app.
 export const mutedTargetSchema = z
   .object({
-    type: z.enum(["feature", ...revisionTargetType]),
+    type: z.enum(notificationEntityTypes),
     id: z.string(),
   })
   .strict();

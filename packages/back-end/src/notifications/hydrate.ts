@@ -6,20 +6,31 @@ import {
 } from "shared/validators";
 import type { EventUser } from "shared/types/events/event-types";
 import type { Context } from "back-end/src/models/BaseModel";
-import { getEventsByIds } from "back-end/src/models/EventModel";
+import {
+  getEventsByIds,
+  getSignificanceEventsNear,
+} from "back-end/src/models/EventModel";
 import { APP_ORIGIN } from "back-end/src/util/secrets";
 import { logger } from "back-end/src/util/logger";
 import { getDefinition, getFactory } from "back-end/src/notifications/registry";
 import type {
   EntityRef,
   Hydrated,
+  ItemEvent,
+  NotificationEvent,
   Rendered,
   RevisionEvent,
   RowContext,
 } from "back-end/src/notifications/types";
+import { ANALYSIS_MS } from "back-end/src/notifications/analysisWindow";
 import { refKey } from "back-end/src/notifications/entities";
 import { rowAnchor } from "back-end/src/notifications/anchors";
 import { toRevisionEvent } from "back-end/src/notifications/revisionEvent";
+import {
+  SIGNIFICANCE_EVENT,
+  toItemEvent,
+} from "back-end/src/notifications/itemEvent";
+import { clipDetail } from "back-end/src/notifications/mentions";
 import "back-end/src/notifications/factories";
 import "back-end/src/notifications/definitions";
 
@@ -37,18 +48,54 @@ export function shownEventId(
   return row.editEventId ?? row.eventId;
 }
 
+export function asRevisionEvent(
+  event: NotificationEvent | null,
+): RevisionEvent | null {
+  return event && "verb" in event ? event : null;
+}
+
+// One analysis sends an event per significant metric, and a row shows only the
+// last of them, so it speaks for all of them.
+async function withWholeAnalysis(
+  ctx: Context,
+  events: Map<string, NotificationEvent>,
+): Promise<void> {
+  const shown = [...events.values()].filter(
+    (e): e is ItemEvent => e.name === SIGNIFICANCE_EVENT && "says" in e,
+  );
+  const near = (
+    await getSignificanceEventsNear(
+      ctx.org.id,
+      shown.map((e) => ({ objectId: e.entity.id, date: e.date })),
+      ANALYSIS_MS,
+    )
+  ).flatMap((e) => toItemEvent(e) ?? []);
+  for (const e of shown) {
+    const lines = near
+      .filter(
+        (n) =>
+          n.entity.id === e.entity.id &&
+          Math.abs(n.date.getTime() - e.date.getTime()) <= ANALYSIS_MS,
+      )
+      .flatMap((n) => n.says.detail ?? []);
+    const detail = clipDetail([...new Set(lines)].join(" · "));
+    events.set(e.id, { ...e, says: { ...e.says, detail } });
+  }
+}
+
 // Keyed by shownEventId. A row whose event is gone (or no longer validates) is
 // simply absent; a failed query throws, so it never reads as gone.
 export async function loadRowEvents(
   ctx: Context,
   rows: Pick<NotificationInterface, "eventId" | "editEventId">[],
-): Promise<Map<string, RevisionEvent>> {
-  const out = new Map<string, RevisionEvent>();
+): Promise<Map<string, NotificationEvent>> {
+  const out = new Map<string, NotificationEvent>();
   const events = await getEventsByIds(ctx.org.id, rows.map(shownEventId));
   for (const e of events) {
-    const parsed = toRevisionEvent(e);
+    const parsed = toRevisionEvent(e) ?? toItemEvent(e);
     if (parsed) out.set(e.id, parsed);
   }
+  await withWholeAnalysis(ctx, out);
   return out;
 }
 
@@ -108,9 +155,34 @@ export async function hydrateRefs(
   );
 }
 
+// hydrateRefs for rows, with the name of an item its own event deleted.
+export async function hydrateRows(
+  ctx: Context,
+  rows: { row: NotificationInterface; event: NotificationEvent | null }[],
+): Promise<Map<string, Hydrated>> {
+  const hydrated = await hydrateRefs(
+    ctx,
+    rows.flatMap(({ row, event }) => rowRefs(row, event)),
+  );
+  for (const { row, event } of rows) {
+    if (!event || !("deletedName" in event) || !event.deletedName) continue;
+    const key = refKey(row.entity);
+    const entity = hydrated.get(key);
+    if (
+      entity &&
+      !entity.exists &&
+      !entity.failed &&
+      ctx.permissions.canReadMultiProjectResource(event.projects)
+    ) {
+      hydrated.set(key, { ...entity, deletedName: event.deletedName });
+    }
+  }
+  return hydrated;
+}
+
 export function rowRefs(
   row: NotificationInterface,
-  event: RevisionEvent | null,
+  event: NotificationEvent | null,
 ): EntityRef[] {
   const actor = actorRef(event ? eventActor(event.actor) : null);
   return [
@@ -130,15 +202,30 @@ export function absoluteUrl(path: string | null): string | null {
 export function rowContext(
   ref: NotificationInterface["entity"],
   entity: Hydrated,
+  // The version a watched item just had published.
+  published: number | null = null,
 ): RowContext | null {
   if (!entity.exists || !entity.canView) return null;
   const version =
-    ref.type === "feature" ? (ref.version ?? null) : (entity.version ?? null);
+    published ??
+    (ref.type === "feature" ? ref.version : entity.version) ??
+    null;
   return {
     name: entity.name,
     title: entity.title ?? null,
     version: version === null ? null : `v${version}`,
   };
+}
+
+// The row names the item alone, so its event says which version.
+function publishedVersion(
+  { entity }: NotificationInterface,
+  event: NotificationEvent | null,
+): number | null {
+  const ref = event?.entity;
+  return entity.type === "feature" && ref?.type === "feature"
+    ? (entity.version ?? ref.version ?? null)
+    : null;
 }
 
 export type RenderedRow = {
@@ -153,7 +240,7 @@ export type RenderedRow = {
 // "Then" from the row's event, "now" from the hydrated entity.
 export function renderRow(
   row: NotificationInterface,
-  event: RevisionEvent | null,
+  event: NotificationEvent | null,
   hydrated: Map<string, Hydrated>,
 ): RenderedRow {
   const entity = hydrated.get(refKey(row.entity)) ?? MISSING;
@@ -172,13 +259,13 @@ export function renderRow(
   const factory = getFactory(row.entity.type);
   const path =
     entity.exists && entity.canView && factory
-      ? factory.route(row.entity, rowAnchor(event), entity)
+      ? factory.route(row.entity, rowAnchor(asRevisionEvent(event)), entity)
       : null;
   return {
     rendered,
     path,
     entity,
-    context: rowContext(row.entity, entity),
+    context: rowContext(row.entity, entity, publishedVersion(row, event)),
     actor: actorId ? { ...actorId, name: actor?.name ?? "" } : null,
   };
 }

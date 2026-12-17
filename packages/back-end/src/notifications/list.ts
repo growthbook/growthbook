@@ -19,18 +19,18 @@ import { reasonFor } from "back-end/src/notifications/definitions/reviews.shared
 import { refKey } from "back-end/src/notifications/entities";
 import {
   absoluteUrl,
+  asRevisionEvent,
   eventActor,
-  hydrateRefs,
+  hydrateRows,
   loadRowEvents,
   renderRow,
-  rowRefs,
   shownEventId,
 } from "back-end/src/notifications/hydrate";
 import { plainDetail } from "back-end/src/notifications/mentions";
 import { settleLazily } from "back-end/src/notifications/readSettle";
 import { kindOf, typesShownAsWork } from "back-end/src/notifications/registry";
 import type { NotificationCursor } from "back-end/src/notifications/rowQueries";
-import type { RevisionEvent } from "back-end/src/notifications/types";
+import type { NotificationEvent } from "back-end/src/notifications/types";
 
 export const NOTIFICATION_PAGE = 30;
 // The words a row shows aren't stored on it, so a text search renders rows to
@@ -71,7 +71,7 @@ function writeCursor({ dateCreated, id }: NotificationCursor): string {
 
 export function withActors<T extends NotificationInterface>(
   rows: T[],
-  events: Map<string, RevisionEvent>,
+  events: Map<string, NotificationEvent>,
 ) {
   return rows.map((row) => {
     const event = events.get(shownEventId(row)) ?? null;
@@ -101,10 +101,7 @@ async function renderRows(
     visibleRows(withActors(rows, events), context.userId, pairTokens(paired)),
     mentioned,
   );
-  const hydrated = await hydrateRefs(
-    context,
-    shown.flatMap((i) => rowRefs(i.row, i.event)),
-  );
+  const hydrated = await hydrateRows(context, shown);
   const settled = settleLazily(
     context,
     shown.map((i) => ({ ...i.row, actorId: i.actorId })),
@@ -127,10 +124,10 @@ async function renderRows(
           id: row.id,
           type: row.type,
           kind: kindOf(row.type),
-          reason: reasonFor(row.type, event, row.recipient),
+          reason: reasonFor(row.type, asRevisionEvent(event), row.recipient),
           recipient: row.recipient,
           target: row.entity,
-          anchor: event?.anchor ?? null,
+          anchor: asRevisionEvent(event)?.anchor ?? null,
           detail: plainDetail(rendered.detail),
           open: resolved ? false : row.open,
           resolvedAt: resolved ? new Date() : row.resolvedAt,

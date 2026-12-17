@@ -19,12 +19,11 @@ import {
 } from "back-end/src/notifications/registry";
 import {
   absoluteUrl,
-  hydrateRefs,
+  hydrateRows,
   loadRowEvents,
   renderRow,
-  rowRefs,
 } from "back-end/src/notifications/hydrate";
-import { notificationsEnabled } from "back-end/src/notifications/eventHandler";
+import { notificationsEnabled } from "back-end/src/notifications/enabled";
 import {
   countSend,
   type SendOutcome,
@@ -130,7 +129,7 @@ export async function runSendJob(job: Job<NotificationSendJobData>) {
       return;
     }
     // What is true now, as the recipient.
-    const hydrated = await hydrateRefs(userCtx, rowRefs(row, event));
+    const hydrated = await hydrateRows(userCtx, [{ row, event }]);
     if ([...hydrated.values()].some((h) => h.failed)) {
       throw new Error("notifications: hydration failed");
     }

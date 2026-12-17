@@ -26,7 +26,7 @@ function reviewRef(subject: NotificationEntity): ReviewRef | null {
       ? null
       : { engine: "feature", featureId: subject.id, version: subject.version };
   }
-  return subject.revisionId
+  return "revisionId" in subject && subject.revisionId
     ? { engine: "generic", id: subject.revisionId }
     : null;
 }

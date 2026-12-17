@@ -33,6 +33,7 @@ import {
   pendingMember,
   projectMemberRole,
   SdkPayloadSizeAlert,
+  WatchList,
 } from "shared/validators";
 import { SSOConnectionInterface } from "shared/types/sso-connection";
 import { ApiKeyInterface } from "shared/types/apikey";
@@ -598,10 +599,7 @@ export type GetOrganizationResponse = {
   licenseKey?: string;
   currentUserPermissions: UserPermissions;
   teams: TeamInterface[];
-  watching: {
-    experiments: string[];
-    features: string[];
-  };
+  watching: Record<WatchList, string[]>;
   usage: OrganizationUsage;
   // SDK Connections the viewer manages whose payload is large enough to warn about
   sdkPayloadSizeAlerts: SdkPayloadSizeAlert[];

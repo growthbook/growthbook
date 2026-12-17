@@ -26,6 +26,7 @@ import { isActiveDraftStatus } from "shared/validators";
 import { PiPlus } from "react-icons/pi";
 import { isIdListSupportedAttribute, restoredProjectScope } from "shared/util";
 import { Box, Flex } from "@radix-ui/themes";
+import WatchMenu from "@/components/Notifications/WatchMenu";
 import Link from "@/ui/Link";
 import Field from "@/components/Forms/Field";
 import PageHead from "@/components/Layout/PageHead";
@@ -1195,7 +1196,12 @@ export default function EditSavedGroupPage() {
         // A draft's way to review is on the status bar under the tabs;
         // other tabs aren't about a revision.
         actions={tab === "overview" && !isDraft ? newDraft : null}
-        menu={menu}
+        menu={
+          <>
+            <WatchMenu type="saved-group" id={savedGroup.id} />
+            {menu}
+          </>
+        }
       >
         <ArchiveStateCallout
           noun="Saved Group"

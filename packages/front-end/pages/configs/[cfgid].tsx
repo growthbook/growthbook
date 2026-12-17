@@ -76,6 +76,7 @@ import {
   PiTable,
   PiBracketsCurly,
 } from "react-icons/pi";
+import WatchMenu from "@/components/Notifications/WatchMenu";
 import useApi from "@/hooks/useApi";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
@@ -2159,7 +2160,12 @@ export default function ConfigDetailPage(): React.ReactElement {
         // A draft's way to review is on the status bar under the tabs;
         // other tabs aren't about a revision.
         actions={tab === "overview" && !isDraft ? newDraft : null}
-        menu={menu}
+        menu={
+          <>
+            <WatchMenu type="config" id={config.id} />
+            {menu}
+          </>
+        }
       >
         <ArchiveStateCallout
           noun="Config"

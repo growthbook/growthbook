@@ -7,6 +7,8 @@ import {
 } from "shared/types/saved-group";
 import { isProjectListValidForProject, truncateString } from "shared/util";
 import { Box, Flex } from "@radix-ui/themes";
+import WatchToggle from "@/components/Notifications/WatchToggle";
+import { useWatching } from "@/services/WatchProvider";
 import Heading from "@/ui/Heading";
 import { useAuth } from "@/services/auth";
 import { useAddComputedFields, useSearch } from "@/services/search";
@@ -65,6 +67,7 @@ export default function ConditionGroups({ groups, mutate }: Props) {
     [conditionGroups, project],
   );
 
+  const { isWatching } = useWatching();
   const [showArchived, setShowArchived] = useState(false);
 
   const conditionGroupsWithOwners = useAddComputedFields(
@@ -94,7 +97,7 @@ export default function ConditionGroups({ groups, mutate }: Props) {
   } = useSearch({
     items: conditionGroupsWithOwners,
     localStorageKey: "savedGroupsRuntime",
-    searchTermFilterDeps: [draftHook.draftStates],
+    searchTermFilterDeps: [draftHook.draftStates, isWatching],
     defaultSortField: "dateCreated",
     defaultSortDir: -1,
     searchFields: ["groupName^3", "condition^2", "ownerNameDisplay"],
@@ -107,6 +110,7 @@ export default function ConditionGroups({ groups, mutate }: Props) {
       is: (item) => {
         const is: string[] = [];
         if (item.archived) is.push("archived");
+        if (isWatching("saved-group", item.id)) is.push("watched");
         return is;
       },
       has: (item) => {
@@ -258,6 +262,11 @@ export default function ConditionGroups({ groups, mutate }: Props) {
                           >
                             {s.groupName}
                           </Link>
+                          <WatchToggle
+                            type="saved-group"
+                            id={s.id}
+                            name={s.groupName}
+                          />
                         </Flex>
                       </TableCell>
                       <TableCell style={{ width: 400 }}>

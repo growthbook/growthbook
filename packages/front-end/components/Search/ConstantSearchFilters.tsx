@@ -88,6 +88,12 @@ const ConstantSearchFilters: FC<
         setOpen={setDropdownFilterOpen}
         items={[
           {
+            id: "watched",
+            name: "Watched Constants",
+            filter: "is",
+            searchValue: "watched",
+          },
+          {
             id: "archived",
             name: "Archived Constants",
             filter: "is",

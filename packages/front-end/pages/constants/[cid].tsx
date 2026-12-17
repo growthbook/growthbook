@@ -31,6 +31,7 @@ import {
 } from "shared/util";
 import { isActiveDraftStatus } from "shared/validators";
 import { Box } from "@radix-ui/themes";
+import WatchMenu from "@/components/Notifications/WatchMenu";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -566,7 +567,12 @@ export default function ConstantDetailPage(): React.ReactElement {
         // A draft's way to review is on the status bar under the tabs;
         // other tabs aren't about a revision.
         actions={tab === "overview" && !isDraft ? newDraft : null}
-        menu={menu}
+        menu={
+          <>
+            <WatchMenu type="constant" id={constant.id} />
+            {menu}
+          </>
+        }
       >
         <ArchiveStateCallout
           noun="Constant"

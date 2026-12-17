@@ -118,6 +118,7 @@ export const createEventWithPayload = async <
   organizationId,
   objectId,
   notify = true,
+  listen = true,
 }: {
   payload: Omit<EventPayload<Resource, Event>, "api_version" | "created">;
   organizationId: string;
@@ -125,6 +126,8 @@ export const createEventWithPayload = async <
   // False saves the event without delivering it to webhooks or Slack.
   // Registered event listeners still see it.
   notify?: boolean;
+  // False when the caller knows no listener has anything to do for it.
+  listen?: boolean;
 }) => {
   // Set once saved, so a failed dispatch still reports the event as created
   let savedEventId: string | null = null;
@@ -148,7 +151,7 @@ export const createEventWithPayload = async <
     >;
     savedEventId = event.id;
 
-    if (notify || hasEventListener(payload.event)) {
+    if (notify || (listen && hasEventListener(payload.event))) {
       await new EventNotifier(event.id, undefined, notify).perform();
     }
 
@@ -243,6 +246,7 @@ export type CreateEventParams<
   relatedEntities?: EventRelatedEntity[];
   approvers?: EventApprover[];
   notify?: boolean;
+  listen?: boolean;
 };
 
 export const createEvent = async <
@@ -261,6 +265,7 @@ export const createEvent = async <
   relatedEntities,
   approvers,
   notify = true,
+  listen = true,
 }: CreateEventParams<Resource, Event>) => {
   trackRevisionActivity(context, object, event, objectId ?? null, data);
   return createEventWithPayload<Resource, Event>({
@@ -279,6 +284,7 @@ export const createEvent = async <
     },
     organizationId: context.org.id,
     notify,
+    listen,
     ...(objectId ? { objectId } : {}),
   });
 };
@@ -316,6 +322,27 @@ export const getEventsByIds = async (
     organizationId,
     id: { $in: [...new Set(ids)] },
   });
+  return docs.map(toInterface) as EventInterface[];
+};
+
+// The significance events stored within this long of each date.
+export const getSignificanceEventsNear = async (
+  organizationId: string,
+  around: { objectId: string; date: Date }[],
+  withinMs: number,
+): Promise<EventInterface[]> => {
+  if (!around.length) return [];
+  const docs = await EventModel.find({
+    organizationId,
+    event: "experiment.info.significance",
+    $or: around.map(({ objectId, date }) => ({
+      objectId,
+      dateCreated: {
+        $gte: new Date(date.getTime() - withinMs),
+        $lte: new Date(date.getTime() + withinMs),
+      },
+    })),
+  }).sort({ dateCreated: 1 });
   return docs.map(toInterface) as EventInterface[];
 };
 

@@ -2,13 +2,20 @@ import { createElement } from "react";
 import clsx from "clsx";
 import type { IconType } from "react-icons";
 import {
+  PiArchiveFill,
   PiArrowCounterClockwiseBold,
   PiAtBold,
+  PiChartBarFill,
   PiChatCircleDotsFill,
   PiCheckBold,
+  PiClockBold,
   PiEyeBold,
+  PiPencilSimpleFill,
+  PiPlayFill,
   PiPlusMinusBold,
   PiRocketLaunchFill,
+  PiStopFill,
+  PiWarningFill,
   PiXBold,
 } from "react-icons/pi";
 import { Flex } from "@radix-ui/themes";
@@ -111,6 +118,13 @@ const EVENT_BADGES: Record<
   message: { Icon: PiChatCircleDotsFill, color: "violet", ownShape: true },
   "at-sign": { Icon: PiAtBold, color: "violet" },
   rocket: { Icon: PiRocketLaunchFill, color: "indigo" },
+  archive: { Icon: PiArchiveFill, color: "gray" },
+  play: { Icon: PiPlayFill, color: "green" },
+  stop: { Icon: PiStopFill, color: "gray" },
+  clock: { Icon: PiClockBold, color: "amber" },
+  pencil: { Icon: PiPencilSimpleFill, color: "gray" },
+  chart: { Icon: PiChartBarFill, color: "indigo" },
+  warning: { Icon: PiWarningFill, color: "amber", ownShape: true },
   trash: { Icon: withOpticalWeight(PiXBold, 20), color: "gray" },
 };
 
@@ -149,6 +163,11 @@ const OPEN_LABELS: Record<string, string> = {
   "reviews.verdict": "View review",
   "reviews.commented": "View comment",
   "mentions.created": "View comment",
+  "watched.rollout": "View",
+  "watched.lifecycle": "View",
+  "watched.results": "View",
+  "watched.health": "View",
+  "watched.details": "View",
 };
 
 export const openLabel = (type: string) => OPEN_LABELS[type] ?? "View changes";

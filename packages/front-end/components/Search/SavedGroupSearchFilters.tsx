@@ -74,6 +74,12 @@ const SavedGroupSearchFilters: FC<
         setOpen={setDropdownFilterOpen}
         items={[
           {
+            id: "watched",
+            name: "Watched Saved Groups",
+            filter: "is",
+            searchValue: "watched",
+          },
+          {
             id: "archived",
             name: "Archived saved groups",
             filter: "is",

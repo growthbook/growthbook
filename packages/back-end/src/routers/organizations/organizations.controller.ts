@@ -1002,6 +1002,9 @@ export async function getOrganization(
     watching: {
       experiments: watch?.experiments || [],
       features: watch?.features || [],
+      configs: watch?.configs || [],
+      constants: watch?.constants || [],
+      savedGroups: watch?.savedGroups || [],
     },
     organization: {
       invites: filteredInvites as Invite[],

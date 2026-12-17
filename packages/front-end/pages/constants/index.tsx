@@ -5,6 +5,8 @@ import { date, datetime } from "shared/dates";
 import { Box, Flex } from "@radix-ui/themes";
 import { ConstantWithoutValue } from "shared/types/constant";
 import { isProjectListValidForProject, truncateString } from "shared/util";
+import WatchToggle from "@/components/Notifications/WatchToggle";
+import { useWatching } from "@/services/WatchProvider";
 import ListPageTitle from "@/components/Layout/ListPageTitle";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -109,6 +111,7 @@ export default function ConstantsPage(): React.ReactElement {
   );
 
   const draftHook = useConstantDraftStates();
+  const { isWatching } = useWatching();
 
   const {
     items,
@@ -131,11 +134,12 @@ export default function ConstantsPage(): React.ReactElement {
       : undefined,
     // The `has:draft` filter reads async-loaded draft states; declare the dep so
     // results recompute when they arrive (even when `filterResults` is stable).
-    searchTermFilterDeps: [draftHook.draftStates],
+    searchTermFilterDeps: [draftHook.draftStates, isWatching],
     searchTermFilters: {
       is: (item) => {
         const is: string[] = [];
         if (item.archived) is.push("archived");
+        if (isWatching("constant", item.id)) is.push("watched");
         return is;
       },
       has: (item) => {
@@ -320,6 +324,11 @@ export default function ConstantsPage(): React.ReactElement {
                               >
                                 {c.name}
                               </Link>
+                              <WatchToggle
+                                type="constant"
+                                id={c.id}
+                                name={c.name}
+                              />
                               {c.archived && (
                                 <Badge label="Archived" color="gray" />
                               )}

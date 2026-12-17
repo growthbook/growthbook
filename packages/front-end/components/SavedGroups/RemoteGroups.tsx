@@ -6,6 +6,8 @@ import {
   SavedGroupWithoutValues,
 } from "shared/types/saved-group";
 import { Box, Flex } from "@radix-ui/themes";
+import WatchToggle from "@/components/Notifications/WatchToggle";
+import { useWatching } from "@/services/WatchProvider";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import { useAuth } from "@/services/auth";
@@ -71,6 +73,7 @@ export default function RemoteGroups({ groups, mutate }: Props) {
     [remoteGroups, project],
   );
 
+  const { isWatching } = useWatching();
   const [showArchived, setShowArchived] = useState(false);
 
   const remoteGroupsWithOwners = useAddComputedFields(
@@ -115,11 +118,12 @@ export default function RemoteGroups({ groups, mutate }: Props) {
       : undefined,
     // The `has:draft` filter reads async-loaded draft states; declare the dep so
     // results recompute when they arrive (even when `filterResults` is stable).
-    searchTermFilterDeps: [draftHook.draftStates],
+    searchTermFilterDeps: [draftHook.draftStates, isWatching],
     searchTermFilters: {
       is: (item) => {
         const is: string[] = [];
         if (item.archived) is.push("archived");
+        if (isWatching("saved-group", item.id)) is.push("watched");
         return is;
       },
       has: (item) => {
@@ -268,6 +272,11 @@ export default function RemoteGroups({ groups, mutate }: Props) {
                           <Link color="dark" href={`/saved-groups/${s.id}`}>
                             {s.groupName}
                           </Link>
+                          <WatchToggle
+                            type="saved-group"
+                            id={s.id}
+                            name={s.groupName}
+                          />
                         </Flex>
                       </TableCell>
                       <TableCell>{s.attributeKey}</TableCell>

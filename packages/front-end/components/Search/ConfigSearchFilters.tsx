@@ -74,6 +74,12 @@ const ConfigSearchFilters: FC<
         setOpen={setDropdownFilterOpen}
         items={[
           {
+            id: "watched",
+            name: "Watched Configs",
+            filter: "is",
+            searchValue: "watched",
+          },
+          {
             id: "archived",
             name: "Archived Configs",
             filter: "is",

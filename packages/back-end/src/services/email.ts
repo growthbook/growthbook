@@ -358,6 +358,7 @@ export async function sendNotificationEmail({
   context,
   body,
   url,
+  opens,
 }: {
   to: string;
   title: string;
@@ -365,6 +366,8 @@ export async function sendNotificationEmail({
   context: string | null;
   body: string | null;
   url: string | null;
+  // The button's label.
+  opens: string;
 }) {
   const settingsUrl =
     APP_ORIGIN +
@@ -375,6 +378,7 @@ export async function sendNotificationEmail({
     context,
     body,
     url,
+    opens,
     settingsUrl,
   });
   await sendMail({

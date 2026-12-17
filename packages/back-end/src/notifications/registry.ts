@@ -24,8 +24,12 @@ export function registerDefinition(def: NotificationDefinition): void {
     ...(def.updatesOn ?? []),
     ...(def.removesOn ?? []),
   ]) {
-    rule.events.forEach((e) => heard.add(e));
+    listenFor(rule.events);
   }
+}
+
+export function listenFor(events: string[]): void {
+  events.forEach((e) => heard.add(e));
 }
 
 export function isNotificationEvent(name: string): boolean {

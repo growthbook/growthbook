@@ -88,7 +88,7 @@ export type SlackState = {
 
 export type NotificationSettingsResponse = {
   typeChannels: TypeChannels[];
-  muted: MutedTarget[];
+  muted: (MutedTarget & { name: string })[];
   teamAsks: TeamAskChannels[];
   channelsEnabled: UserChannelsEnabled;
   email: "ready" | "not-configured" | "unverified";
@@ -150,7 +150,7 @@ export type ReviewComment = {
 export type ReviewRequestView = {
   engine: ReviewEngine;
   ref: string;
-  target: NotificationEntity;
+  target: Exclude<NotificationEntity, { type: "experiment" }>;
   status: string;
   reviewCycle: number;
   name: string;

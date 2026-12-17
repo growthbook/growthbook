@@ -2,7 +2,7 @@ import { Counter, metrics } from "back-end/src/util/metrics";
 import { logger } from "back-end/src/util/logger";
 
 // Low-cardinality attributes only: never an org, user or row id.
-type EventOutcome = "handled" | "skipped_flag_off" | "invalid";
+type EventOutcome = "handled" | "skipped_flag_off" | "invalid" | "not_news";
 type RowOutcome = "created" | "folded";
 // skipped_settled: the ask was closed, answered or withdrawn while the send
 // waited. skipped_unwanted: the recipient's or the org's choices, or their

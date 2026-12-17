@@ -44,6 +44,7 @@ import {
   getExperimentMetricById,
 } from "back-end/src/services/experiments";
 import { getOwnerEmail } from "back-end/src/services/owner";
+import { notificationsEnabled } from "back-end/src/notifications/enabled";
 import { hasEventSubscribers } from "back-end/src/events/hasEventSubscribers";
 import {
   getEnvironmentIdsFromOrg,
@@ -64,12 +65,14 @@ const dispatchEvent = async <T extends ResourceEvents<"experiment">>({
   event,
   data,
   notify = true,
+  listen = true,
 }: {
   context: Context;
   experiment: ExperimentInterface;
   event: T;
   data: CreateEventData<"experiment", T>;
   notify?: boolean;
+  listen?: boolean;
 }) => {
   if (!isNotifiableExperiment(experiment)) return;
   const changedEnvs = includeExperimentInPayload(experiment)
@@ -98,6 +101,7 @@ const dispatchEvent = async <T extends ResourceEvents<"experiment">>({
     tags: experiment.tags || [],
     containsSecrets: false,
     notify,
+    listen,
   });
 };
 
@@ -857,12 +861,13 @@ const sendSignificanceEmail = async (
 
   try {
     // send an email to any subscribers on this test:
-    const watchers = await context.models.watch.getExperimentWatchers(
+    const watchers = await context.models.watch.getWatchers(
+      "experiments",
       experiment.id,
     );
 
     await sendExperimentChangesEmail(
-      watchers,
+      watchers.map((w) => w.userId),
       experiment.id,
       experiment.name,
       messages,
@@ -1025,8 +1030,11 @@ export const notifySignificance = async ({
   // no notifications for bandits yet, will add 95% event later
   if (experiment.type === "multi-armed-bandit") return false;
 
+  const inNotifications = notificationsEnabled(context);
   // send email if enabled and the snapshot is scheduled standard analysis
   if (
+    // Watchers get a notification instead, on the channels they chose.
+    !inNotifications &&
     isEmailEnabled() &&
     snapshot.triggeredBy === "schedule" &&
     snapshot.type === "standard"
@@ -1034,6 +1042,11 @@ export const notifySignificance = async ({
     await sendSignificanceEmail(context, experiment, experimentChanges);
   }
 
+  // One event per metric and variation, so only when someone is there to tell.
+  const listen =
+    inNotifications &&
+    (await context.models.watch.getWatchers("experiments", experiment.id))
+      .length > 0;
   const notify = await hasEventSubscribers({
     organizationId: context.org.id,
     eventName: "experiment.info.significance",
@@ -1051,6 +1064,7 @@ export const notifySignificance = async ({
         experiment,
         event: "info.significance",
         notify,
+        listen,
         data: {
           object: change,
         },

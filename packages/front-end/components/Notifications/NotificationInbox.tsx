@@ -320,7 +320,9 @@ export default function NotificationInbox() {
         ? "You worked on this draft"
         : n.reason === "direct"
           ? "You’re a reviewer"
-          : null);
+          : n.reason === "watcher"
+            ? "You’re watching this"
+            : null);
 
   const setSort = (sort: InboxSort) => update({ sort });
   const empty = rows.length === 0;

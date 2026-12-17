@@ -1,15 +1,11 @@
 import type { IconType } from "react-icons";
-import { PiBell, PiCode, PiFlag, PiUsersThree } from "react-icons/pi";
-import {
-  reviewerRef,
-  type ReviewerState,
-  type RevisionTargetType,
-  isReaction,
-} from "shared/enterprise";
+import { PiBell, PiCode, PiFlag, PiFlask, PiUsersThree } from "react-icons/pi";
+import { reviewerRef, type ReviewerState, isReaction } from "shared/enterprise";
 import { formatShortAgo } from "shared/dates";
 import {
   eventUserIdentity,
   type EventUser,
+  type NotificationEntity,
   type ReviewerRef,
 } from "shared/validators";
 import type { RevisionLog } from "shared/types/feature-revision";
@@ -61,10 +57,10 @@ export function reviewApiPath(engine: ReviewEngine, ref: string): string {
   return `/reviews/${engine}/${encodeURIComponent(ref)}`;
 }
 
-// Every type a review can be about, so a new revision target type fails the
-// type-check here instead of leaving its notifications without a link.
+// Every type a notification can be about, so a new one fails the type-check
+// here instead of leaving its notifications without a link.
 type EntityInfo = { noun: string; route: string; Icon: IconType };
-const ENTITY: Record<RevisionTargetType | "feature", EntityInfo> = {
+const ENTITY: Record<NotificationEntity["type"], EntityInfo> = {
   feature: { noun: "Feature Flag", route: "/features/", Icon: PiFlag },
   "saved-group": {
     noun: "Saved Group",
@@ -72,6 +68,7 @@ const ENTITY: Record<RevisionTargetType | "feature", EntityInfo> = {
     Icon: PiUsersThree,
   },
   constant: { noun: "Constant", route: "/constants/", Icon: GBConstant },
+  experiment: { noun: "Experiment", route: "/experiment/", Icon: PiFlask },
   config: { noun: "Config", route: "/configs/", Icon: GBConfig },
   "sdk-connection": { noun: "SDK Connection", route: "/sdks/", Icon: PiCode },
 };

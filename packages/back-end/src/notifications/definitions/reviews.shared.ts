@@ -7,6 +7,7 @@ import {
 } from "shared/enterprise";
 import {
   recipientKey,
+  watchTopicSchema,
   type NotificationPriority,
   type NotificationReason,
   type NotificationRecipient,
@@ -32,11 +33,15 @@ export function actorName(actor: Hydrated | null): string {
   return actor.name || "Someone";
 }
 
-export function objectName(entity: Hydrated): string {
+export function objectName(
+  entity: Hydrated,
+  noun: "draft" | "item" = "draft",
+): string {
+  const any = noun === "item" ? "an item" : "a draft";
   // Not loaded this time: claim neither that it is gone nor hidden.
-  if (entity.failed) return "a draft";
-  if (!entity.exists) return "a deleted draft";
-  if (!entity.canView) return "a draft you no longer have access to";
+  if (entity.failed) return any;
+  if (!entity.exists) return entity.deletedName ?? `a deleted ${noun}`;
+  if (!entity.canView) return `${any} you no longer have access to`;
   return entity.name;
 }
 
@@ -70,6 +75,7 @@ export function said({
   icon,
   suffix,
   detail = null,
+  noun,
 }: {
   actor: string | null;
   verb: string;
@@ -77,11 +83,12 @@ export function said({
   icon: string;
   suffix?: string;
   detail?: string | null;
+  noun?: "draft" | "item";
 }): Rendered {
   const sentence: SentenceParts = {
     actorName: actor,
     verb,
-    objectName: objectName(entity),
+    objectName: objectName(entity, noun),
     title: entityTitle(entity),
     ...(suffix ? { suffix } : {}),
   };
@@ -150,6 +157,7 @@ export function reasonFor(
   e: RevisionEvent | null,
   recipient: NotificationRecipient,
 ): NotificationReason {
+  if (watchTopicSchema.safeParse(type).success) return "watcher";
   if (type === "mentions.created") return "mention";
   if (recipient.type === "team") return "team";
   if (e && recipient.userId === e.authorId) return "author";

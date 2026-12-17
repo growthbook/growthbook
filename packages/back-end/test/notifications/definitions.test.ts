@@ -107,13 +107,13 @@ function render(
 const BODY = "Look [@Ana](mention:user/u_ana)";
 
 describe("event registry", () => {
-  it("listens to every resource's review events, and only those", () => {
+  it("listens to every resource's review events, but not to every event", () => {
     for (const r of ["feature", "savedGroup", "constant", "config"]) {
       expect(isNotificationEvent(`${r}.revision.reviewersChanged`)).toBe(true);
       expect(isNotificationEvent(`${r}.revision.commentDeleted`)).toBe(true);
     }
     expect(isNotificationEvent("feature.revision.rebased")).toBe(false);
-    expect(isNotificationEvent("feature.updated")).toBe(false);
+    expect(isNotificationEvent("feature.created")).toBe(false);
   });
 
   it("lists exactly the registered definitions", () => {

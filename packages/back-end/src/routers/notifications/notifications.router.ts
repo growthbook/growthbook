@@ -4,6 +4,8 @@ import {
   notificationEntitySchema,
   notificationTypeSchema,
   putUserNotificationSettingsBody,
+  putWatchLevelBody,
+  watchedEntityTypeSchema,
 } from "shared/validators";
 import { requireNotificationCenter } from "back-end/src/middleware/requireNotificationCenter";
 import { wrapController } from "back-end/src/routers/wrapController";
@@ -54,6 +56,22 @@ router.post(
     params: z.object({ id: z.string().startsWith("ntf_") }).strict(),
   }),
   notificationsController.postRead,
+);
+
+router.get(
+  "/watching/:type/:id",
+  validateRequestMiddleware({
+    params: z
+      .object({ type: watchedEntityTypeSchema, id: z.string() })
+      .strict(),
+  }),
+  notificationsController.getWatching,
+);
+
+router.put(
+  "/watching",
+  validateRequestMiddleware({ body: putWatchLevelBody }),
+  notificationsController.putWatching,
 );
 
 router.get("/settings", notificationsController.getSettings);

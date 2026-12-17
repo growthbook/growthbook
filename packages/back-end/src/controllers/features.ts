@@ -7772,9 +7772,9 @@ export async function getFeatureWatchers(
   if (!(await getFeature(context, id))) {
     throw new NotFoundError("Could not find feature");
   }
-  const watchers = await context.models.watch.getFeatureWatchers(id);
+  const watchers = await context.models.watch.getWatchers("features", id);
   res.status(200).json({
     status: 200,
-    userIds: watchers,
+    userIds: watchers.map((w) => w.userId),
   });
 }

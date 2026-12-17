@@ -5,13 +5,16 @@ import type {
   NotificationEntity,
   NotificationInterface,
   NotificationType,
+  PutWatchLevelBody,
   putUserNotificationSettingsBody,
+  WatchedEntityType,
 } from "shared/validators";
 import { recipientKey } from "shared/validators";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { getContextFromReq } from "back-end/src/services/organizations";
 import { NotFoundError } from "back-end/src/util/errors";
-import { loadRowEvents } from "back-end/src/notifications/hydrate";
+import { refKey } from "back-end/src/notifications/entities";
+import { hydrateRefs, loadRowEvents } from "back-end/src/notifications/hydrate";
 import {
   listNotifications,
   NOTIFICATION_PAGE,
@@ -35,6 +38,7 @@ import {
   typesShownAsWork,
 } from "back-end/src/notifications/registry";
 import { listNotificationsQuery } from "back-end/src/routers/notifications/notifications.validators";
+import { getWatchLevel, setWatchLevel } from "back-end/src/services/watching";
 import { listWork } from "back-end/src/work/registry";
 
 export async function getNotifications(
@@ -163,6 +167,24 @@ export async function postReadAll(
   res.status(200).json({ status: 200 });
 }
 
+export async function getWatching(
+  req: AuthRequest<unknown, { type: WatchedEntityType; id: string }>,
+  res: Response,
+) {
+  res.status(200).json({
+    status: 200,
+    ...(await getWatchLevel(getContextFromReq(req), req.params)),
+  });
+}
+
+export async function putWatching(
+  req: AuthRequest<PutWatchLevelBody>,
+  res: Response,
+) {
+  await setWatchLevel(getContextFromReq(req), req.body);
+  res.status(200).json({ status: 200 });
+}
+
 export async function getSettings(req: AuthRequest, res: Response) {
   const context = getContextFromReq(req);
   const [{ typeChannels, muted, teamAsks, channelsEnabled }, slack, email] =
@@ -171,6 +193,7 @@ export async function getSettings(req: AuthRequest, res: Response) {
       slackStateForUser(context, context.userId),
       emailStateForUser(context.userId),
     ]);
+  const mutedItems = await hydrateRefs(context, muted);
   const enabled: Partial<Record<ChannelId, boolean>> =
     context.org.settings?.notifications?.channelsEnabled ?? {};
   const channels = await Promise.all(
@@ -186,7 +209,10 @@ export async function getSettings(req: AuthRequest, res: Response) {
   res.status(200).json({
     status: 200,
     typeChannels,
-    muted,
+    muted: muted.map((m) => ({
+      ...m,
+      name: mutedItems.get(refKey(m))?.name || m.id,
+    })),
     teamAsks,
     channelsEnabled,
     email: email.state,

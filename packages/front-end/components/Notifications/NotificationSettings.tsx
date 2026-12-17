@@ -5,7 +5,6 @@ import { Box, Flex, VisuallyHidden } from "@radix-ui/themes";
 import { PiEnvelopeSimple, PiSlackLogo } from "react-icons/pi";
 import type {
   ChannelId,
-  MutedTarget,
   NotificationType,
   PushChannel,
   PutUserNotificationSettingsBody,
@@ -29,6 +28,7 @@ import type {
   NotificationSettingsResponse,
   SlackState,
 } from "@/components/Notifications/types";
+import { entityNoun } from "@/components/ReviewRequests/utils";
 import { SLACK_NOTIFICATIONS_SECTION_ID } from "@/components/SlackIntegrations/SlackNotificationsAppSection";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import Text from "@/ui/Text";
@@ -56,19 +56,20 @@ type SettingsResponse = Omit<NotificationSettingsResponse, "slack"> & {
 
 type Prefs = { email: boolean; slack: boolean };
 
+type Muted = NotificationSettingsResponse["muted"][number];
+
 type FormState = {
   email: boolean;
   slack: boolean;
   rows: Record<string, Prefs>;
   teams: Record<string, Prefs>;
-  muted: string[];
+  muted: Muted[];
 };
 
 function toPayload(
   state: FormState,
   rows: NotificationGroup[],
   teamIds: string[],
-  otherMuted: MutedTarget[],
 ): Required<PutUserNotificationSettingsBody> {
   // Per-row choices are kept while a channel is switched off.
   const channels = (p: Prefs): PushChannel[] => [
@@ -82,11 +83,7 @@ function toPayload(
         channels: channels(state.rows[row.id]),
       })),
     ),
-    // This page mutes Feature Flags; other muted entities are kept as they are.
-    muted: [
-      ...otherMuted,
-      ...state.muted.map((id) => ({ type: "feature" as const, id })),
-    ],
+    muted: state.muted.map(({ type, id }) => ({ type, id })),
     teamAsks: teamIds.map((teamId) => ({
       teamId,
       channels: channels(state.teams[teamId]),
@@ -250,14 +247,15 @@ export default function NotificationSettings() {
     const covered = new Set(listed.flatMap((r) => r.types));
     const extra = data.types
       .filter((t) => t.category === "reviews" && !covered.has(t.type))
-      .map((t) => ({ id: t.type, name: t.type, when: "", types: [t.type] }));
+      .map((t) => ({
+        id: t.type,
+        section: "reviews" as const,
+        name: t.type,
+        when: "",
+        types: [t.type],
+      }));
     return [...listed, ...extra];
   }, [data]);
-
-  const otherMuted = useMemo(
-    () => (data?.muted ?? []).filter((m) => m.type !== "feature"),
-    [data],
-  );
 
   const [state, setState] = useState<FormState | null>(null);
   const [saved, setSaved] = useState<FormState | null>(null);
@@ -295,15 +293,14 @@ export default function NotificationSettings() {
           },
         ]),
       ),
-      muted: data.muted.flatMap((m) => (m.type === "feature" ? [m.id] : [])),
+      muted: data.muted,
     };
     setState(initial);
     setSaved(initial);
   }
 
-  const payload = state ? toPayload(state, rows, teamIds, otherMuted) : null;
-  const dirty =
-    !!saved && !isEqual(payload, toPayload(saved, rows, teamIds, otherMuted));
+  const payload = state ? toPayload(state, rows, teamIds) : null;
+  const dirty = !!saved && !isEqual(payload, toPayload(saved, rows, teamIds));
 
   const save = async () => {
     if (!payload) return;
@@ -338,20 +335,34 @@ export default function NotificationSettings() {
   const emailOff = !state?.email || !emailAvailable;
   const slackOff = !state?.slack || !slackLinked;
 
-  const colState = (key: keyof Prefs): boolean | "indeterminate" => {
+  const sections = [
+    {
+      id: "reviews",
+      title: "Reviews",
+      heading: "Notify me about",
+      all: "All review notifications",
+    },
+    {
+      id: "watched",
+      title: "Watched Items",
+      heading: "When something I’m watching changes",
+      all: "All watched item notifications",
+    },
+  ].map((s) => ({ ...s, rows: rows.filter((r) => r.section === s.id) }));
+
+  const colState = (
+    group: NotificationGroup[],
+    key: keyof Prefs,
+  ): boolean | "indeterminate" => {
     if (!state) return false;
-    const on = rows.filter((r) => state.rows[r.id]?.[key]).length;
-    return on === 0 ? false : on === rows.length ? true : "indeterminate";
+    const on = group.filter((r) => state.rows[r.id]?.[key]).length;
+    return on === 0 ? false : on === group.length ? true : "indeterminate";
   };
-  const setColumn = (key: keyof Prefs) =>
+  const setColumn = (group: NotificationGroup[], key: keyof Prefs) =>
     update((s) => {
-      const v = colState(key) !== true;
-      return {
-        ...s,
-        rows: Object.fromEntries(
-          Object.entries(s.rows).map(([id, p]) => [id, { ...p, [key]: v }]),
-        ),
-      };
+      const v = colState(group, key) !== true;
+      const changed = group.map((r) => [r.id, { ...s.rows[r.id], [key]: v }]);
+      return { ...s, rows: { ...s.rows, ...Object.fromEntries(changed) } };
     });
 
   const q = query.trim().toLowerCase();
@@ -361,13 +372,15 @@ export default function NotificationSettings() {
           (f) =>
             !f.archived &&
             f.id.toLowerCase().includes(q) &&
-            !state.muted.includes(f.id),
+            !state.muted.some((m) => m.type === "feature" && m.id === f.id),
         )
         .slice(0, 6)
     : [];
-  const projectName = (id: string) => {
-    const project = features.find((f) => f.id === id)?.project;
-    return project ? (getProjectById(project)?.name ?? "") : "";
+  const about = ({ type, id }: Muted) => {
+    const project =
+      type === "feature" && features.find((f) => f.id === id)?.project;
+    const projectName = project && getProjectById(project)?.name;
+    return [entityNoun(type), projectName].filter(Boolean).join(" · ");
   };
 
   const slackSub = data?.slack.slackHandle
@@ -471,65 +484,73 @@ export default function NotificationSettings() {
                 )}
               </NotificationSection>
 
-              <NotificationSection title="Reviews">
-                <Box mt="2" style={{ borderTop: "1px solid var(--gray-a4)" }}>
-                  <Table>
-                    <ChannelHeader title="Notify me about" />
-                    <TableBody>
-                      <TableRow style={{ background: "var(--gray-2)" }}>
-                        <TableCell py="2">
-                          <Text weight="semibold">
-                            All review notifications
-                          </Text>
-                        </TableCell>
-                        <Cell value={true} disabled label="All in app" />
-                        <Cell
-                          value={emailOff ? false : colState("email")}
-                          disabled={emailOff}
-                          setValue={() => setColumn("email")}
-                          label="All email"
-                        />
-                        <Cell
-                          value={slackOff ? false : colState("slack")}
-                          disabled={slackOff}
-                          setValue={() => setColumn("slack")}
-                          label="All Slack"
-                        />
-                      </TableRow>
-                      {rows.map((row) => {
-                        const p = state.rows[row.id];
-                        const set = (key: keyof Prefs) => (v: boolean) =>
-                          update((s) => ({
-                            ...s,
-                            rows: {
-                              ...s.rows,
-                              [row.id]: { ...s.rows[row.id], [key]: v },
-                            },
-                          }));
-                        return (
-                          <TableRow key={row.id}>
-                            <TableCell py="2">
-                              <Text as="div">{row.name}</Text>
-                              {row.when && (
-                                <Text as="div" size="sm" color="text-mid">
-                                  {row.when}
-                                </Text>
-                              )}
-                            </TableCell>
-                            <ChannelCells
-                              name={row.name}
-                              prefs={p}
-                              emailOff={emailOff}
-                              slackOff={slackOff}
-                              set={set}
-                            />
-                          </TableRow>
-                        );
-                      })}
-                    </TableBody>
-                  </Table>
-                </Box>
-              </NotificationSection>
+              {sections.map((section) => (
+                <NotificationSection key={section.id} title={section.title}>
+                  <Box mt="2" style={{ borderTop: "1px solid var(--gray-a4)" }}>
+                    <Table>
+                      <ChannelHeader title={section.heading} />
+                      <TableBody>
+                        <TableRow style={{ background: "var(--gray-2)" }}>
+                          <TableCell py="2">
+                            <Text weight="semibold">{section.all}</Text>
+                          </TableCell>
+                          <Cell
+                            value={true}
+                            disabled
+                            label={`${section.all} in app`}
+                          />
+                          <Cell
+                            value={
+                              emailOff ? false : colState(section.rows, "email")
+                            }
+                            disabled={emailOff}
+                            setValue={() => setColumn(section.rows, "email")}
+                            label={`${section.all} by email`}
+                          />
+                          <Cell
+                            value={
+                              slackOff ? false : colState(section.rows, "slack")
+                            }
+                            disabled={slackOff}
+                            setValue={() => setColumn(section.rows, "slack")}
+                            label={`${section.all} in Slack`}
+                          />
+                        </TableRow>
+                        {section.rows.map((row) => {
+                          const p = state.rows[row.id];
+                          const set = (key: keyof Prefs) => (v: boolean) =>
+                            update((s) => ({
+                              ...s,
+                              rows: {
+                                ...s.rows,
+                                [row.id]: { ...s.rows[row.id], [key]: v },
+                              },
+                            }));
+                          return (
+                            <TableRow key={row.id}>
+                              <TableCell py="2">
+                                <Text as="div">{row.name}</Text>
+                                {row.when && (
+                                  <Text as="div" size="sm" color="text-mid">
+                                    {row.when}
+                                  </Text>
+                                )}
+                              </TableCell>
+                              <ChannelCells
+                                name={row.name}
+                                prefs={p}
+                                emailOff={emailOff}
+                                slackOff={slackOff}
+                                set={set}
+                              />
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                  </Box>
+                </NotificationSection>
+              ))}
 
               <NotificationSection title="Team Review Requests">
                 <Box mt="2" style={{ borderTop: "1px solid var(--gray-a4)" }}>
@@ -599,7 +620,7 @@ export default function NotificationSettings() {
                 </Box>
               </NotificationSection>
 
-              <NotificationSection title="Muted Feature Flags">
+              <NotificationSection title="Muted Items">
                 {state.muted.length === 0 ? (
                   <Box
                     px="4"
@@ -607,13 +628,13 @@ export default function NotificationSettings() {
                     style={{ borderTop: "1px solid var(--gray-a3)" }}
                   >
                     <Text size="sm" color="text-mid">
-                      No muted Feature Flags
+                      Nothing is muted
                     </Text>
                   </Box>
                 ) : (
-                  state.muted.map((id) => (
+                  state.muted.map((m) => (
                     <Flex
-                      key={id}
+                      key={`${m.type}:${m.id}`}
                       align="center"
                       justify="between"
                       gap="3"
@@ -624,9 +645,9 @@ export default function NotificationSettings() {
                       }}
                     >
                       <Flex align="baseline" gap="2" minWidth="0">
-                        <Text>{id}</Text>
-                        <Text size="sm" color="text-mid">
-                          {projectName(id)}
+                        <Text truncate>{m.name}</Text>
+                        <Text size="sm" color="text-mid" whiteSpace="nowrap">
+                          {about(m)}
                         </Text>
                       </Flex>
                       <Button
@@ -636,7 +657,7 @@ export default function NotificationSettings() {
                         onClick={() =>
                           update((s) => ({
                             ...s,
-                            muted: s.muted.filter((m) => m !== id),
+                            muted: s.muted.filter((other) => other !== m),
                           }))
                         }
                       >
@@ -700,7 +721,10 @@ export default function NotificationSettings() {
                               onClick={() => {
                                 update((s) => ({
                                   ...s,
-                                  muted: [...s.muted, f.id],
+                                  muted: [
+                                    ...s.muted,
+                                    { type: "feature", id: f.id, name: f.id },
+                                  ],
                                 }));
                                 setQuery("");
                                 setPicking(false);

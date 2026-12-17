@@ -25,7 +25,10 @@ import {
   typesShownAsWork,
 } from "back-end/src/notifications/registry";
 import { countRow, upsertedIndexes } from "back-end/src/notifications/metrics";
-import { loadRowEvents } from "back-end/src/notifications/hydrate";
+import {
+  asRevisionEvent,
+  loadRowEvents,
+} from "back-end/src/notifications/hydrate";
 import {
   answerSince,
   askStillOpen,
@@ -43,6 +46,7 @@ import {
 import type {
   Hydrated,
   NotificationDefinition,
+  NotificationEvent,
   RevisionEvent,
   RowMatch,
 } from "back-end/src/notifications/types";
@@ -143,7 +147,9 @@ async function rowFilter(
     rows.map((r) => ({ eventId: r.eventId })),
   );
   const hits = rows.filter(
-    (r) => decided.get(r.eventId)?.commentId === event.commentId,
+    (r) =>
+      asRevisionEvent(decided.get(r.eventId) ?? null)?.commentId ===
+      event.commentId,
   );
   return hits.length
     ? {
@@ -212,7 +218,8 @@ export async function settleOldNews(
       {
         "entity.type": event.entity.type,
         "entity.id": event.entity.id,
-        type: { $nin: typesShownAsWork() },
+        // The archive itself is still news to whoever watches it.
+        type: { $nin: [...typesShownAsWork(), "watched.lifecycle"] },
         eventId: { $ne: event.id },
       },
       now,
@@ -710,7 +717,7 @@ export type NotificationSendJobData = {
 export async function route(
   ctx: Context,
   def: NotificationDefinition,
-  event: Pick<RevisionEvent, "id" | "actorId">,
+  event: Pick<NotificationEvent, "id" | "actorId">,
   rows: NotificationInterface[],
 ): Promise<SendPlan[]> {
   if (!rows.length) return [];
@@ -766,11 +773,13 @@ export async function route(
             "data.organization": ctx.org.id,
             "data.userId": plan.userId,
             "data.channel": plan.channel,
-            "data.eventId": event.id,
+            ...(def.batchMs
+              ? { "data.rowId": plan.rowId }
+              : { "data.eventId": event.id }),
           },
-          { insertOnly: true },
+          { insertOnly: !def.batchMs },
         );
-        job.schedule(new Date());
+        job.schedule(new Date(Date.now() + (def.batchMs ?? 0)));
         await job.save();
       } catch (e) {
         logger.error(

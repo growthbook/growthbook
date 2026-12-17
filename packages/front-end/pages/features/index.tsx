@@ -11,6 +11,8 @@ import { FeatureInterface, FeatureMetaInfo } from "shared/types/feature";
 import { date, datetime } from "shared/dates";
 import { featureHasEnvironment } from "shared/util";
 import { getDemoDatasourceProjectIdForOrganization } from "shared/demo-datasource";
+import { useNotificationCenter } from "@/components/Notifications/useNotificationCenter";
+import WatchToggle from "@/components/Notifications/WatchToggle";
 import ListPageTitle from "@/components/Layout/ListPageTitle";
 import Link from "@/ui/Link";
 import LoadingOverlay from "@/components/LoadingOverlay";
@@ -109,6 +111,7 @@ const FEATURE_TABLE_COLUMN_WIDTH = {
 } as const;
 
 export default function FeaturesPage() {
+  const notificationCenter = useNotificationCenter();
   const router = useRouter();
   const { organization } = useUser();
   const { data: sdkConnectionData } = useSDKConnections();
@@ -354,9 +357,11 @@ export default function FeaturesPage() {
           <Table variant="list" stickyHeader roundedCorners>
             <TableHeader>
               <TableRow>
-                <TableColumnHeader
-                  style={{ width: FEATURE_TABLE_COLUMN_WIDTH.WATCHING }}
-                />
+                {!notificationCenter && (
+                  <TableColumnHeader
+                    style={{ width: FEATURE_TABLE_COLUMN_WIDTH.WATCHING }}
+                  />
+                )}
                 <SortableTableColumnHeader field="id" style={{ width: "20%" }}>
                   Feature Key
                 </SortableTableColumnHeader>
@@ -404,34 +409,44 @@ export default function FeaturesPage() {
                       color: feature.archived ? "var(--gray-11)" : undefined,
                     }}
                   >
-                    <TableCell className="watching">
-                      <WatchButton
-                        item={feature.id}
-                        itemType="feature"
-                        type="icon"
-                      />
-                    </TableCell>
+                    {!notificationCenter && (
+                      <TableCell className="watching">
+                        <WatchButton
+                          item={feature.id}
+                          itemType="feature"
+                          type="icon"
+                        />
+                      </TableCell>
+                    )}
                     <TableCell
                       style={{
                         padding: "var(--space-0)",
                       }}
                     >
-                      <Link
-                        href={`/features/${feature.id}`}
-                        className="featurename"
-                        style={{
-                          padding: "var(--space-3)",
-                          display: "block",
-                          // On one line: too wide, the table scrolls sideways
-                          // instead (Table).
-                          whiteSpace: "nowrap",
-                          color: feature.archived
-                            ? "var(--gray-11)"
-                            : undefined,
-                        }}
-                      >
-                        {feature.id}
-                      </Link>
+                      <Flex align="center" pr="3">
+                        <Link
+                          href={`/features/${feature.id}`}
+                          className="featurename"
+                          style={{
+                            padding: "var(--space-3)",
+                            paddingRight: "var(--space-2)",
+                            display: "block",
+                            // On one line: too wide, the table scrolls sideways
+                            // instead (Table).
+                            whiteSpace: "nowrap",
+                            color: feature.archived
+                              ? "var(--gray-11)"
+                              : undefined,
+                          }}
+                        >
+                          {feature.id}
+                        </Link>
+                        <WatchToggle
+                          type="feature"
+                          id={feature.id}
+                          name={feature.id}
+                        />
+                      </Flex>
                     </TableCell>
                     {showProjectColumn && (
                       <TableCell>

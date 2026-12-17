@@ -1,0 +1,9 @@
+.toggle {
+  opacity: 0;
+
+  &[aria-pressed="true"],
+  &:focus-visible,
+  tr:hover & {
+    opacity: 1;
+  }
+}

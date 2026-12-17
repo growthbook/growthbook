@@ -3,6 +3,8 @@ import {
   UpdateWatchOptions,
   WatchInterface,
   watchSchema,
+  WatchList,
+  WatchTopic,
 } from "shared/validators";
 import { MakeModelClass } from "./BaseModel";
 
@@ -12,7 +14,14 @@ const BaseClass = MakeModelClass({
   collectionName: "watches",
   idPrefix: "watch_",
   readonlyFields: [],
-  additionalIndexes: [{ fields: { organization: 1, experiments: 1 } }],
+  // Each change to an item asks who watches it.
+  additionalIndexes: [
+    { fields: { organization: 1, experiments: 1 } },
+    { fields: { organization: 1, features: 1 } },
+    { fields: { organization: 1, configs: 1 } },
+    { fields: { organization: 1, constants: 1 } },
+    { fields: { organization: 1, savedGroups: 1 } },
+  ],
 });
 
 export class WatchModel extends BaseClass {
@@ -46,20 +55,17 @@ export class WatchModel extends BaseClass {
     });
   }
 
-  public async getExperimentWatchers(experimentId: string): Promise<string[]> {
-    return (
-      await this._find({
-        experiments: experimentId,
-      })
-    ).map((watcher) => watcher.userId);
-  }
-
-  public async getFeatureWatchers(featureId: string): Promise<string[]> {
-    return (
-      await this._find({
-        features: featureId,
-      })
-    ).map((watcher) => watcher.userId);
+  // Null topics means all of them.
+  public async getWatchers(
+    type: WatchList,
+    item: string,
+  ): Promise<{ userId: string; topics: WatchTopic[] | null }[]> {
+    return (await this._find({ [type]: item })).map((w) => ({
+      userId: w.userId,
+      topics:
+        w.topics?.find((t) => t.type === type && t.item === item)?.topics ??
+        null,
+    }));
   }
 
   // A re-watch writes nothing (FerretDB 2.x duplicates the array on a no-op
@@ -80,11 +86,28 @@ export class WatchModel extends BaseClass {
         $set: { dateUpdated: now },
         $setOnInsert: {
           dateCreated: now,
-          [type === "experiments" ? "features" : "experiments"]: [],
+          ...(type === "experiments" ? {} : { experiments: [] }),
+          ...(type === "features" ? {} : { features: [] }),
         },
       },
       { upsert: true },
     );
+  }
+
+  // Watches the item for just these topics, or for every one when null.
+  public async setTopics(
+    { userId, item, type }: UpdateWatchOptions,
+    topics: WatchTopic[] | null,
+  ) {
+    const collection = this._dangerousGetCollection();
+    const watcher = { organization: this.context.org.id, userId };
+    const $pull: UpdateFilter<WatchInterface> = { topics: { type, item } };
+    await collection.updateOne(watcher, { $pull });
+    if (!topics) return;
+    const $push: UpdateFilter<WatchInterface> = {
+      topics: { type, item, topics },
+    };
+    await collection.updateOne(watcher, { $push });
   }
 
   public async deleteWatchedByEntity({
@@ -92,22 +115,29 @@ export class WatchModel extends BaseClass {
     type,
     item,
   }: UpdateWatchOptions) {
-    const existing = await this.getWatchedByUser(userId);
-    if (!existing) this.context.throwNotFoundError();
-    await this._updateOne(existing, {
-      [type]: existing[type].filter((el) => el !== item),
-    });
+    await this.unwatch({ userId }, type, item);
   }
 
-  // A single $pull, so a concurrent watch or unwatch is not overwritten.
   public async removeEntityFromAllWatchers({
     type,
     item,
   }: Omit<UpdateWatchOptions, "userId">) {
-    const pullOperation: UpdateFilter<WatchInterface> = { [type]: item };
+    await this.unwatch({}, type, item);
+  }
+
+  // A single $pull, so a concurrent watch or unwatch is not overwritten.
+  private async unwatch(
+    who: { userId?: string },
+    type: WatchList,
+    item: string,
+  ) {
+    const $pull: UpdateFilter<WatchInterface> = {
+      [type]: item,
+      topics: { type, item },
+    };
     await this._dangerousGetCollection().updateMany(
-      { organization: this.context.org.id, [type]: item },
-      { $pull: pullOperation, $set: { dateUpdated: new Date() } },
+      { organization: this.context.org.id, ...who, [type]: item },
+      { $pull, $set: { dateUpdated: new Date() } },
     );
   }
 }

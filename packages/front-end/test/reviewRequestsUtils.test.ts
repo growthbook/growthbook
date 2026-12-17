@@ -545,7 +545,7 @@ describe("reviewHref", () => {
 
   it("has nowhere to go without a known entity", () => {
     expect(reviewHref(null, 1)).toBeNull();
-    expect(reviewHref({ type: "experiment", key: "e" }, 1)).toBeNull();
+    expect(reviewHref({ type: "metric", key: "m" }, 1)).toBeNull();
     expect(reviewHref({ type: "toString", key: "e" }, 1)).toBeNull();
   });
 

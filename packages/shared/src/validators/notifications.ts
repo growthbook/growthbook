@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { revisionTargetType } from "./revisions";
+import { watchTopics } from "./watch";
 
 export const NOTIFICATION_DETAIL_MAX = 280;
 
@@ -32,6 +33,7 @@ export const notificationReasons = [
   "owner",
   "contributor",
   "team",
+  "watcher",
 ] as const;
 export const reasonSchema = z.enum(notificationReasons);
 export type NotificationReason = z.infer<typeof reasonSchema>;
@@ -70,11 +72,13 @@ export const notificationEntitySchema = z.discriminatedUnion("type", [
       revisionId: z.string().min(1).optional(),
     })
     .strict(),
+  z.object({ type: z.literal("experiment"), id: z.string().min(1) }).strict(),
 ]);
 export type NotificationEntity = z.infer<typeof notificationEntitySchema>;
 export const notificationEntityTypes = [
   "feature",
   ...revisionTargetType,
+  "experiment",
 ] as const;
 
 // Like toRecipient: a fixed field order, so the fold index sees one entity.
@@ -84,6 +88,7 @@ export function toEntity(e: NotificationEntity): NotificationEntity {
       ? { type: e.type, id: e.id }
       : { type: e.type, id: e.id, version: e.version };
   }
+  if (e.type === "experiment") return { type: e.type, id: e.id };
   return e.revisionId === undefined
     ? { type: e.type, id: e.id }
     : { type: e.type, id: e.id, revisionId: e.revisionId };
@@ -117,6 +122,7 @@ export const notificationTypes = [
   "reviews.published",
   "reviews.discarded",
   "reviews.recalled",
+  ...watchTopics,
 ] as const;
 export const notificationTypeSchema = z.enum(notificationTypes);
 export type NotificationType = z.infer<typeof notificationTypeSchema>;

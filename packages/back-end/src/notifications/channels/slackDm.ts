@@ -105,7 +105,7 @@ export function slackBlocks(
             elements: [
               {
                 type: "button",
-                text: { type: "plain_text", text: "Review" },
+                text: { type: "plain_text", text: rendered.opens ?? "Review" },
                 url,
               },
             ],

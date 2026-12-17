@@ -771,6 +771,12 @@ const FeatureSearchFilters: FC<
         menuPlacement="end"
         items={[
           {
+            id: "watched",
+            name: "Watched Feature Flags",
+            filter: "is",
+            searchValue: "watched",
+          },
+          {
             id: "archived",
             name: "Archived features",
             filter: "is",

@@ -38,6 +38,7 @@ export const emailChannel: Channel = {
       context: context ? contextLine([context.title, context.version]) : null,
       body: rendered.body ?? plainDetail(rendered.detail),
       url,
+      opens: rendered.opens ?? "Open review",
     });
     return "sent";
   },

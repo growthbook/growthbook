@@ -15,8 +15,9 @@ import {
 import { plainDetail, slackDetail } from "back-end/src/notifications/mentions";
 import type {
   Hydrated,
+  ItemEvent,
+  NotificationEvent,
   Rendered,
-  RevisionEvent,
 } from "back-end/src/notifications/types";
 import { getUserById, getUsersByIds } from "back-end/src/models/UserModel";
 import {
@@ -65,7 +66,7 @@ const platformH: Hydrated = { name: "Platform", exists: true, canView: true };
 
 function render(
   type: string,
-  e: RevisionEvent,
+  e: NotificationEvent,
   recipient: NotificationRecipient = guy,
 ): Rendered {
   const def = getDefinition(type);
@@ -80,7 +81,58 @@ function render(
 const comment = { commentId: "c1", reviewComment: BODY };
 
 // Every type, as each channel would send it.
-const cases: [string, string, RevisionEvent, NotificationRecipient][] = [
+const item = (
+  topic: ItemEvent["topic"],
+  says: Pick<ItemEvent["says"], "active" | "passive">,
+): ItemEvent => {
+  const { id, date, name, actor, actorId, entity } = ev("published");
+  return {
+    ...{ id, date, name, actor, actorId, entity, topic },
+    says: { icon: "", detail: null, ...says },
+    version: null,
+    drafters: [],
+    projects: [],
+    deletedName: null,
+  };
+};
+
+const cases: [string, string, NotificationEvent, NotificationRecipient][] = [
+  [
+    "watched.rollout",
+    "Priya published changes to checkout-flow (Raise rollout)",
+    ev("published"),
+    guy,
+  ],
+  [
+    "watched.lifecycle",
+    "checkout-flow (Raise rollout) was archived",
+    {
+      ...item("watched.lifecycle", {
+        active: "archived",
+        passive: "was archived",
+      }),
+      actor: { type: "system" },
+    },
+    guy,
+  ],
+  [
+    "watched.results",
+    "checkout-flow (Raise rollout) is ready to ship",
+    item("watched.results", { active: null, passive: "is ready to ship" }),
+    guy,
+  ],
+  [
+    "watched.health",
+    "checkout-flow (Raise rollout) has no data",
+    item("watched.health", { active: null, passive: "has no data" }),
+    guy,
+  ],
+  [
+    "watched.details",
+    "Priya edited checkout-flow (Raise rollout)",
+    item("watched.details", { active: "edited", passive: "was edited" }),
+    guy,
+  ],
   [
     "reviews.requested",
     "Priya asked you to review checkout-flow (Raise rollout)",
@@ -337,6 +389,7 @@ describe("channel delivery", () => {
       context: "Raise rollout · v5",
       body: "Can @Ana check this?\nSecond line",
       url: "https://app/x",
+      opens: "Open review",
     });
   });
 

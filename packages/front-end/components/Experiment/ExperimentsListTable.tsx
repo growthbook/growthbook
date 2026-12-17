@@ -6,6 +6,8 @@ import { BsFlag } from "react-icons/bs";
 import { PiShuffle } from "react-icons/pi";
 import { ComputedExperimentInterface } from "shared/types/experiment";
 import { date, datetime } from "shared/dates";
+import { useNotificationCenter } from "@/components/Notifications/useNotificationCenter";
+import WatchToggle from "@/components/Notifications/WatchToggle";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import WatchButton from "@/components/WatchButton";
 import SortedTags from "@/components/Tags/SortedTags";
@@ -59,6 +61,7 @@ const ExperimentsListTable: React.FC<ExperimentsListTableProps> = ({
   setSearchValue,
   hrefBase = "/experiment",
 }) => {
+  const notificationCenter = useNotificationCenter();
   const [currentPage, setCurrentPage] = useState(1);
   const NUM_PER_PAGE = 20;
   const start = (currentPage - 1) * NUM_PER_PAGE;
@@ -88,7 +91,7 @@ const ExperimentsListTable: React.FC<ExperimentsListTableProps> = ({
       <Table variant="list" stickyHeader roundedCorners>
         <TableHeader>
           <TableRow>
-            <TableColumnHeader style={{ width: 40 }} />
+            {!notificationCenter && <TableColumnHeader style={{ width: 40 }} />}
             <SortableTableColumnHeader field="name" style={{ maxWidth: 320 }}>
               Experiment
             </SortableTableColumnHeader>
@@ -129,77 +132,83 @@ const ExperimentsListTable: React.FC<ExperimentsListTableProps> = ({
         <TableBody>
           {filtered.slice(start, end).map((e) => (
             <TableRow key={e.id}>
-              <TableCell className="watching">
-                <WatchButton item={e.id} itemType="experiment" type="icon" />
-              </TableCell>
+              {!notificationCenter && (
+                <TableCell className="watching">
+                  <WatchButton item={e.id} itemType="experiment" type="icon" />
+                </TableCell>
+              )}
               <TableCell style={{ padding: "var(--space-0)" }}>
-                <Link
-                  href={`${hrefBase}/${e.id}`}
-                  style={{
-                    display: "block",
-                    padding: "var(--space-3)",
-                    color: "var(--gray-12)",
-                  }}
-                >
-                  <div style={{ display: "flex", flexDirection: "column" }}>
-                    <div style={{ display: "flex", alignItems: "center" }}>
-                      <span className="testname">{e.name}</span>
-                      {e.hasVisualChangesets ? (
-                        <Tooltip
-                          flipTheme={false}
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            marginLeft: "var(--space-2)",
-                          }}
-                          body="Visual experiment"
-                        >
-                          <RxDesktop className="text-blue" />
-                        </Tooltip>
-                      ) : null}
-                      {(e.linkedFeatures || []).length > 0 ? (
-                        <Tooltip
-                          flipTheme={false}
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            marginLeft: "var(--space-2)",
-                          }}
-                          body="Linked Feature Flag"
-                        >
-                          <BsFlag className="text-blue" />
-                        </Tooltip>
-                      ) : null}
-                      {e.hasURLRedirects ? (
-                        <Tooltip
-                          flipTheme={false}
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            marginLeft: "var(--space-2)",
-                          }}
-                          body="URL Redirect experiment"
-                        >
-                          <PiShuffle className="text-blue" />
-                        </Tooltip>
-                      ) : null}
+                <Flex align="center" pr="3">
+                  <Link
+                    href={`${hrefBase}/${e.id}`}
+                    style={{
+                      display: "block",
+                      padding: "var(--space-3)",
+                      paddingRight: "var(--space-2)",
+                      color: "var(--gray-12)",
+                    }}
+                  >
+                    <div style={{ display: "flex", flexDirection: "column" }}>
+                      <div style={{ display: "flex", alignItems: "center" }}>
+                        <span className="testname">{e.name}</span>
+                        {e.hasVisualChangesets ? (
+                          <Tooltip
+                            flipTheme={false}
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              marginLeft: "var(--space-2)",
+                            }}
+                            body="Visual experiment"
+                          >
+                            <RxDesktop className="text-blue" />
+                          </Tooltip>
+                        ) : null}
+                        {(e.linkedFeatures || []).length > 0 ? (
+                          <Tooltip
+                            flipTheme={false}
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              marginLeft: "var(--space-2)",
+                            }}
+                            body="Linked Feature Flag"
+                          >
+                            <BsFlag className="text-blue" />
+                          </Tooltip>
+                        ) : null}
+                        {e.hasURLRedirects ? (
+                          <Tooltip
+                            flipTheme={false}
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              marginLeft: "var(--space-2)",
+                            }}
+                            body="URL Redirect experiment"
+                          >
+                            <PiShuffle className="text-blue" />
+                          </Tooltip>
+                        ) : null}
+                      </div>
+                      {isFiltered &&
+                        e.trackingKey &&
+                        e.trackingKey !== e.name && (
+                          <span
+                            className="testid"
+                            title="Experiment Id"
+                            style={{
+                              fontSize: "var(--font-size-1)",
+                              color: "var(--gray-10)",
+                            }}
+                          >
+                            {e.trackingKey}
+                          </span>
+                        )}
                     </div>
-                    {isFiltered &&
-                      e.trackingKey &&
-                      e.trackingKey !== e.name && (
-                        <span
-                          className="testid"
-                          title="Experiment Id"
-                          style={{
-                            fontSize: "var(--font-size-1)",
-                            color: "var(--gray-10)",
-                          }}
-                        >
-                          {e.trackingKey}
-                        </span>
-                      )}
-                  </div>
-                </Link>
+                  </Link>
+                  <WatchToggle type="experiment" id={e.id} name={e.name} />
+                </Flex>
               </TableCell>
               {showProjectColumn && (
                 <TableCell>

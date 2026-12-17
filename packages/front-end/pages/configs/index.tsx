@@ -10,6 +10,8 @@ import {
   orderConfigsByLineage,
   truncateString,
 } from "shared/util";
+import WatchToggle from "@/components/Notifications/WatchToggle";
+import { useWatching } from "@/services/WatchProvider";
 import ListPageTitle from "@/components/Layout/ListPageTitle";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -119,6 +121,7 @@ export default function ConfigsPage(): React.ReactElement {
   );
 
   const draftHook = useConfigDraftStates();
+  const { isWatching } = useWatching();
 
   const {
     items,
@@ -141,11 +144,12 @@ export default function ConfigsPage(): React.ReactElement {
       : undefined,
     // The `has:draft` filter reads async-loaded draft states; declare the dep so
     // results recompute when they arrive (even when `filterResults` is stable).
-    searchTermFilterDeps: [draftHook.draftStates],
+    searchTermFilterDeps: [draftHook.draftStates, isWatching],
     searchTermFilters: {
       is: (item) => {
         const is: string[] = [];
         if (item.archived) is.push("archived");
+        if (isWatching("config", item.id)) is.push("watched");
         return is;
       },
       has: (item) => {
@@ -363,6 +367,11 @@ export default function ConfigsPage(): React.ReactElement {
                               >
                                 {c.name}
                               </Link>
+                              <WatchToggle
+                                type="config"
+                                id={c.id}
+                                name={c.name}
+                              />
                               {c.archived && (
                                 <Badge label="Archived" color="gray" />
                               )}

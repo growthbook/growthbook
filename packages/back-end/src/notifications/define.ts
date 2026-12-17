@@ -1,6 +1,10 @@
 import type { EventName } from "shared/types/events/base-types";
 import { registerDefinition } from "back-end/src/notifications/registry";
-import type { NotificationDefinition } from "back-end/src/notifications/types";
+import type {
+  NotificationDefinition,
+  NotificationEvent,
+  RevisionEvent,
+} from "back-end/src/notifications/types";
 
 // Every resource with review events. Same verbs on each.
 export const REVIEW_RESOURCES = [
@@ -31,9 +35,9 @@ export function revisionEvents(verbs: ReviewEventVerb[]): EventName[] {
   );
 }
 
-export function defineNotification(
-  def: NotificationDefinition,
-): NotificationDefinition {
+export function defineNotification<E extends NotificationEvent = RevisionEvent>(
+  def: NotificationDefinition<E>,
+): NotificationDefinition<E> {
   registerDefinition(def);
   return def;
 }

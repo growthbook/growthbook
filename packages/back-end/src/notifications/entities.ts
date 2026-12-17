@@ -23,17 +23,11 @@ export function refKey(ref: EntityRef): string {
 export function entityFilter(
   entity: NotificationEntity,
 ): Record<string, unknown> {
+  const item = { "entity.type": entity.type, "entity.id": entity.id };
+  if (entity.type === "experiment") return item;
   return entity.type === "feature"
-    ? {
-        "entity.type": entity.type,
-        "entity.id": entity.id,
-        "entity.version": entity.version ?? null,
-      }
-    : {
-        "entity.type": entity.type,
-        "entity.id": entity.id,
-        "entity.revisionId": entity.revisionId ?? null,
-      };
+    ? { ...item, "entity.version": entity.version ?? null }
+    : { ...item, "entity.revisionId": entity.revisionId ?? null };
 }
 
 // Rows with the same fold key and recipient fold into one open row.

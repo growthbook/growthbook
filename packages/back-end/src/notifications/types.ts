@@ -10,6 +10,7 @@ import type {
   ReviewerRef,
   NotificationPriority,
   NotificationReason,
+  WatchTopic,
 } from "shared/validators";
 import type { ReviewerVerdict } from "shared/enterprise";
 import type { EventName } from "shared/types/events/base-types";
@@ -47,6 +48,32 @@ export type RevisionEvent = {
   previousComment: string | null;
 };
 
+// Something that happened to an item, for the people watching it.
+export type ItemEvent = Pick<
+  RevisionEvent,
+  "id" | "date" | "name" | "actor" | "actorId" | "entity"
+> & {
+  topic: WatchTopic;
+  says: {
+    icon: string;
+    // After the name of whoever did it; null when no one did.
+    active: string | null;
+    // After the item's name, when no person did it.
+    passive: string;
+    detail: string | null;
+  };
+  // The Feature Flag revision that was published.
+  version: number | null;
+  // Who wrote it: their own notification about it stands for this one.
+  drafters: string[];
+  // The item's projects at the time, which decide who may hear about it.
+  projects: string[];
+  // The item's name, once it can only be read from here.
+  deletedName: string | null;
+};
+
+export type NotificationEvent = RevisionEvent | ItemEvent;
+
 // Which of a definition's open rows a rule reaches: every row on the event's
 // entity, the asks of whoever gave or withdrew a verdict (and the teams it
 // answered), the asks the event removed, the rows from the event's comment,
@@ -76,6 +103,8 @@ export type Hydrated = {
   key?: string;
   // The revision's title, when the ref names a revision.
   title?: string;
+  // Its name before it was deleted, for someone who could see it.
+  deletedName?: string;
   // The generic revision's version number, when it has one.
   version?: number;
   status?: string;
@@ -118,6 +147,8 @@ export type Rendered = {
   title: string;
   body?: string;
   icon: string;
+  // The label on an email or Slack button; a review's when left out.
+  opens?: string;
   sentence?: SentenceParts;
   // The event's comment, clipped, with mention tokens kept for each channel.
   detail: string | null;
@@ -141,7 +172,9 @@ export type AskCheck = {
 };
 
 // Declarative: maps events to rows. No database reads.
-export interface NotificationDefinition {
+export interface NotificationDefinition<
+  E extends NotificationEvent = NotificationEvent,
+> {
   type: NotificationType;
   kind: NotificationKind;
   // Events that write this definition's rows.
@@ -159,6 +192,8 @@ export interface NotificationDefinition {
   // Reports its subject ending (a publish), so that end doesn't settle it.
   // Every other row settles once its subject is gone or has ended.
   reportsEnd?: boolean;
+  // Sends wait this long for more of the same, then go out as one.
+  batchMs?: number;
   // Reopen the reviewer's latest settled row, when the entity still wants it.
   reopensOn?: EventRule<"reviewer">[];
   // Show this edit on the comment's rows, in place of the text they show.
@@ -171,11 +206,7 @@ export interface NotificationDefinition {
   // For news: false once the live draft shows it no longer matters.
   stillNews?(news: { actorId: string | null; live: Hydrated }): boolean;
   // A null event is one that could not be loaded: render without detail.
-  render(
-    event: RevisionEvent | null,
-    entity: Hydrated,
-    view: RenderView,
-  ): Rendered;
+  render(event: E | null, entity: Hydrated, view: RenderView): Rendered;
   // Push channels on when the user has no matching rule. In-app is always on.
   defaults: Partial<Record<ChannelId, boolean>>;
 }
