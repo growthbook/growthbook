@@ -187,6 +187,16 @@ function isForbiddenAirGappedLicenseKey(key?: string): boolean {
   );
 }
 
+// The id of the license an air-gapped key encodes, without verifying it
+function getAirGappedLicenseKeyRef(key?: string): string | undefined {
+  try {
+    const payload = Buffer.from((key || "").split(".")[0], "base64url");
+    return JSON.parse(payload.toString()).ref;
+  } catch {
+    return undefined;
+  }
+}
+
 function getVerifiedLicenseData(key: string): Partial<LicenseInterface> {
   const [license, signature] = key
     .split(".")
@@ -901,12 +911,13 @@ export async function licenseInit(
     }
   }
 
-  // If an organization replaces an expired org.licenseKey with an env var
-  // for license key that is not expired, use the env var license key instead.
+  // If an organization replaces an expired or archived org.licenseKey with an
+  // env var license key, use the env var license key instead.
   if (
     process.env.LICENSE_KEY &&
     key != process.env.LICENSE_KEY &&
-    new Date(keyToLicenseData[key]?.dateExpires || "") < new Date()
+    (keyToLicenseData[key]?.archived ||
+      new Date(keyToLicenseData[key]?.dateExpires || "") < new Date())
   ) {
     const orgWithEnvVarAsLicenseKey = cloneDeep(org);
     if (orgWithEnvVarAsLicenseKey) {
@@ -1019,19 +1030,20 @@ export function getLicenseError(org: MinimalOrganization): string {
     }
   }
 
-  if (
-    shouldLimitAccessDueToExpiredLicense(
-      licenseData,
-      // Use licenseData.id, not the org's key: licenseInit may have fallen
-      // back to the LICENSE_KEY env var license and cached it under the
-      // org's key, so `key` can describe a different license than the data.
-      isAirGappedLicenseKey(licenseData.id),
-    )
-  ) {
+  if (licenseData.archived) {
+    return "License archived";
+  }
+
+  // Use licenseData.id, not the org's key: licenseInit may have fallen back to
+  // the LICENSE_KEY env var license and cached it under the org's key, so
+  // `key` can describe a different license than the data.
+  const isAirGapped = isAirGappedLicenseKey(licenseData.id);
+
+  if (shouldLimitAccessDueToExpiredLicense(licenseData, isAirGapped)) {
     return "License expired";
   }
 
-  if (!isAirGappedLicenseKey(key) && !licenseData.emailVerified) {
+  if (!isAirGapped && !licenseData.emailVerified) {
     return "Email not verified";
   }
 
@@ -1043,9 +1055,19 @@ export function getLicenseError(org: MinimalOrganization): string {
     return "Invalid license";
   }
 
+  // The data may have come from the org's key or from the LICENSE_KEY env var
+  // fallback, so check whichever air-gapped key it was actually read from.
+  const sourceKeys = [key, process.env.LICENSE_KEY].filter(
+    (k) =>
+      isAirGappedLicenseKey(k) &&
+      getAirGappedLicenseKeyRef(k) === licenseData.id,
+  );
   if (
     licenseData?.remoteDowngrade ||
-    (isAirGappedLicenseKey(key) && isForbiddenAirGappedLicenseKey(key))
+    (isAirGapped &&
+      (sourceKeys.length ? sourceKeys : [key]).some(
+        isForbiddenAirGappedLicenseKey,
+      ))
   ) {
     return "License invalidated";
   }

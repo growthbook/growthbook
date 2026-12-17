@@ -487,6 +487,66 @@ describe("src/license", () => {
       });
     });
 
+    describe("when there is a license but it has been archived", () => {
+      let verifySpy: jest.SpyInstance;
+
+      beforeEach(async () => {
+        // The archived flag is signed, and no fixture is signed with it set
+        verifySpy = jest.spyOn(crypto, "verify").mockReturnValue(true);
+        const mockedResponse: Response = {
+          ok: true,
+          json: jest
+            .fn()
+            .mockResolvedValueOnce({ ...licenseData, archived: true }),
+        } as unknown as Response;
+
+        mockedFetch.mockResolvedValueOnce(Promise.resolve(mockedResponse));
+        await licenseInit(org, getUserCodesForOrg, getLicenseMetaData);
+      });
+
+      afterEach(() => {
+        verifySpy.mockRestore();
+      });
+
+      it("should return an error that the license is archived", () => {
+        expect(getLicenseError(org)).toBe("License archived");
+      });
+    });
+
+    describe("when the org's license is archived and a valid LICENSE_KEY env var license is set", () => {
+      let verifySpy: jest.SpyInstance;
+      const envLicenseKey = "license_env";
+
+      beforeEach(async () => {
+        // The archived flag is signed, and no fixture is signed with it set
+        verifySpy = jest.spyOn(crypto, "verify").mockReturnValue(true);
+        const respondWith = (license: typeof licenseData) =>
+          Promise.resolve({
+            ok: true,
+            json: jest.fn().mockResolvedValueOnce(license),
+          } as unknown as Response);
+
+        mockedFetch
+          .mockResolvedValueOnce(
+            respondWith({ ...licenseData, archived: true }),
+          )
+          .mockResolvedValueOnce(
+            respondWith({ ...licenseData, id: envLicenseKey }),
+          );
+        process.env.LICENSE_KEY = envLicenseKey;
+        await licenseInit(org, getUserCodesForOrg, getLicenseMetaData);
+      });
+
+      afterEach(() => {
+        verifySpy.mockRestore();
+      });
+
+      it("should use the env var license", () => {
+        expect(getLicense(licenseKey)?.id).toBe(envLicenseKey);
+        expect(getLicenseError(org)).toBe("");
+      });
+    });
+
     describe("when there is a valid license on the org", () => {
       beforeEach(async () => {
         const mockedResponse: Response = {
@@ -1217,6 +1277,40 @@ describe("src/license", () => {
           expect(getLicenseError(orgWithOldKey)).toBe("License expired");
         });
 
+        describe("when an archived connected license falls back to an air-gapped LICENSE_KEY env var license", () => {
+          let verifySpy: jest.SpyInstance;
+
+          afterEach(() => {
+            verifySpy.mockRestore();
+          });
+
+          it("should not require a verified email for the air-gapped license cached under the org's connected key", async () => {
+            // The archived flag is signed, and no fixture is signed with it set
+            verifySpy = jest.spyOn(crypto, "verify").mockReturnValue(true);
+            jest
+              .spyOn(JSON, "parse")
+              .mockReturnValue({ ...oldLicenseOriginalData, trial: false });
+            const mockedResponse: Response = {
+              ok: true,
+              json: jest
+                .fn()
+                .mockResolvedValueOnce({ ...licenseData, archived: true }),
+            } as unknown as Response;
+            mockedFetch.mockResolvedValueOnce(Promise.resolve(mockedResponse));
+
+            const orgWithArchivedKey = { id: "org_123", licenseKey };
+            process.env.LICENSE_KEY = oldLicenseKey;
+            await licenseInit(
+              orgWithArchivedKey,
+              getUserCodesForOrg,
+              getLicenseMetaData,
+            );
+
+            expect(getLicense(licenseKey)?.id).toBe(oldLicenseData.id);
+            expect(getLicenseError(orgWithArchivedKey)).toBe("");
+          });
+        });
+
         describe("when falling back to a connected LICENSE_KEY env var license", () => {
           let verifySpy: jest.SpyInstance;
 
@@ -1256,6 +1350,52 @@ describe("src/license", () => {
 
             expect(getLicense(oldLicenseKey)).toEqual(connectedLicense);
             expect(getLicenseError(orgWithOldKey)).toBe("");
+          });
+        });
+
+        describe("when falling back from one air-gapped license to an air-gapped LICENSE_KEY env var license", () => {
+          let verifySpy: jest.SpyInstance;
+
+          // These keys are not really signed, so the tests bypass verification
+          const makeKey = (ref: string, exp: string, ending: string) =>
+            Buffer.from(
+              JSON.stringify({ ...oldLicenseOriginalData, ref, exp }),
+            ).toString("base64url") +
+            ".c2lnbmF0dXJl" +
+            ending;
+
+          beforeEach(() => {
+            verifySpy = jest.spyOn(crypto, "verify").mockReturnValue(true);
+          });
+
+          afterEach(() => {
+            verifySpy.mockRestore();
+          });
+
+          it("should invalidate the license when the env var key it was read from is forbidden", async () => {
+            process.env.LICENSE_KEY = makeKey(
+              "env_ref",
+              "2030-01-01",
+              "JenaAbOBsY",
+            );
+            await licenseInit(orgWithOldKey);
+
+            expect(getLicense(oldLicenseKey)?.id).toBe("env_ref");
+            expect(getLicenseError(orgWithOldKey)).toBe("License invalidated");
+          });
+
+          it("should not invalidate a valid env var license because the org's expired key is forbidden", async () => {
+            const orgWithForbiddenKey = {
+              id: "org_123",
+              licenseKey: makeKey("org_ref", "2023-11-01", "JenaAbOBsY"),
+            };
+            process.env.LICENSE_KEY = makeKey("env_ref", "2030-01-01", "");
+            await licenseInit(orgWithForbiddenKey);
+
+            expect(getLicense(orgWithForbiddenKey.licenseKey)?.id).toBe(
+              "env_ref",
+            );
+            expect(getLicenseError(orgWithForbiddenKey)).toBe("");
           });
         });
       });
