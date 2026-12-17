@@ -1384,6 +1384,21 @@ describe("src/license", () => {
             expect(getLicenseError(orgWithOldKey)).toBe("License invalidated");
           });
 
+          it("should not invalidate a valid org license because an unused env var key for the same license is forbidden", async () => {
+            const orgWithValidKey = {
+              id: "org_123",
+              licenseKey: makeKey("same_ref", "2030-01-01", ""),
+            };
+            process.env.LICENSE_KEY = makeKey(
+              "same_ref",
+              "2030-01-01",
+              "JenaAbOBsY",
+            );
+            await licenseInit(orgWithValidKey);
+
+            expect(getLicenseError(orgWithValidKey)).toBe("");
+          });
+
           it("should not invalidate a valid env var license because the org's expired key is forbidden", async () => {
             const orgWithForbiddenKey = {
               id: "org_123",

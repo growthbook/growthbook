@@ -187,16 +187,6 @@ function isForbiddenAirGappedLicenseKey(key?: string): boolean {
   );
 }
 
-// The id of the license an air-gapped key encodes, without verifying it
-function getAirGappedLicenseKeyRef(key?: string): string | undefined {
-  try {
-    const payload = Buffer.from((key || "").split(".")[0], "base64url");
-    return JSON.parse(payload.toString()).ref;
-  } catch {
-    return undefined;
-  }
-}
-
 function getVerifiedLicenseData(key: string): Partial<LicenseInterface> {
   const [license, signature] = key
     .split(".")
@@ -801,6 +791,9 @@ const lock = new AsyncLock();
 // in-memory cache to avoid hitting the license server on every request
 const keyToLicenseData: Record<string, Partial<LicenseInterface>> = {};
 const keyToCacheDate: Record<string, Date> = {};
+// An air-gapped license's id is not its key, and the env var fallback caches
+// it under the org's key, so the key it was read from is kept with the data.
+const airGappedSourceKey = new WeakMap<Partial<LicenseInterface>, string>();
 
 export let backgroundUpdateLicenseFromServerForTests: Promise<void | LicenseInterface>;
 
@@ -907,7 +900,9 @@ export async function licenseInit(
       }
     } else {
       // Old style: the key itself has the encrypted license data in it.
-      keyToLicenseData[key] = getVerifiedLicenseData(key);
+      const airGappedLicense = getVerifiedLicenseData(key);
+      airGappedSourceKey.set(airGappedLicense, key);
+      keyToLicenseData[key] = airGappedLicense;
     }
   }
 
@@ -1055,18 +1050,11 @@ export function getLicenseError(org: MinimalOrganization): string {
     return "Invalid license";
   }
 
-  // The data may have come from the org's key or from the LICENSE_KEY env var
-  // fallback, so check whichever air-gapped key it was actually read from.
-  const sourceKeys = [key, process.env.LICENSE_KEY].filter(
-    (k) =>
-      isAirGappedLicenseKey(k) &&
-      getAirGappedLicenseKeyRef(k) === licenseData.id,
-  );
   if (
     licenseData?.remoteDowngrade ||
     (isAirGapped &&
-      (sourceKeys.length ? sourceKeys : [key]).some(
-        isForbiddenAirGappedLicenseKey,
+      isForbiddenAirGappedLicenseKey(
+        airGappedSourceKey.get(licenseData) ?? key,
       ))
   ) {
     return "License invalidated";
