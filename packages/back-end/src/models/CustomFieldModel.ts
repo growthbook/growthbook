@@ -12,10 +12,9 @@ import { CustomFieldSection } from "shared/types/custom-fields";
 import { defineCustomApiHandler } from "back-end/src/api/apiModelHandlers";
 import { queueSDKPayloadRefresh } from "back-end/src/services/features";
 import {
-  getBackendFeatureValue,
-  getTrustedOrgAttributes,
-} from "back-end/src/services/growthbook";
-import { getPhaseSectionError } from "back-end/src/util/custom-fields";
+  arePhaseCustomFieldsEnabled,
+  getPhaseSectionError,
+} from "back-end/src/util/custom-fields";
 import { getEnvironmentIdsFromOrg } from "back-end/src/services/organizations";
 import {
   customFieldApiSpec,
@@ -198,11 +197,7 @@ export class CustomFieldModel extends BaseClass {
   ) {
     const error = getPhaseSectionError(
       field,
-      getBackendFeatureValue(
-        "phase-custom-fields",
-        false,
-        getTrustedOrgAttributes(this.context.org),
-      ),
+      arePhaseCustomFieldsEnabled(this.context.org),
     );
     if (error) this.context.throwBadRequestError(error);
   }
