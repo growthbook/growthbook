@@ -586,7 +586,8 @@ export function getAverageExposureOverLastNDays(
   const dailyTraffic = traffic.dimension?.["dim_exposure_date"];
   if (dailyTraffic) {
     const totalExposure = dailyTraffic
-      .filter((dim) => lastNDates.includes(dim.name))
+      // Sub-day buckets are named by their UTC start, which leads with the date
+      .filter((dim) => lastNDates.includes(dim.name.substring(0, 10)))
       .map((dim) => dim.variationUnits.reduce((acc, num) => acc + num, 0))
       .reduce((acc, num) => acc + num, 0);
     return Math.floor(totalExposure / nDays);

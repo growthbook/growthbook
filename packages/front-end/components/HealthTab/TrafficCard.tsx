@@ -6,7 +6,7 @@ import { ExperimentReportVariation } from "shared/types/report";
 import { useEffect, useMemo, useState } from "react";
 import { getValidDate } from "shared/dates";
 import { FaCircle } from "react-icons/fa6";
-import { parseISO } from "date-fns";
+import { format, parseISO } from "date-fns";
 import { DEFAULT_SRM_THRESHOLD } from "shared/constants";
 import { Box } from "@radix-ui/themes";
 import SegmentedControl from "@/ui/SegmentedControl";
@@ -139,6 +139,13 @@ export default function TrafficCard({
       };
     });
   }, [trafficByDate, variations, cumulative]);
+
+  // Day buckets are named "yyyy-MM-dd"; sub-day buckets by their UTC start
+  const hasSubDayBuckets = trafficByDate.some((d) => d.name.length > 10);
+  const hasSubMinuteBuckets = usersPerDate.some((p) => p.d.getSeconds() !== 0);
+  const formatTooltipDate = hasSubDayBuckets
+    ? (d: Date) => format(d, hasSubMinuteBuckets ? "PPpp" : "PPp")
+    : undefined;
 
   const sortedDimensionSlices = useMemo(() => {
     return unitTraffic.dimension?.[selectedDimension]?.sort(
@@ -308,6 +315,7 @@ export default function TrafficCard({
             datapoints={usersPerDate}
             formatter={formatNumber}
             cumulative={cumulative}
+            formatTooltipDate={formatTooltipDate}
           />
         </div>
       )}
