@@ -63,8 +63,20 @@ export default function PopulationImportModal({
 }) {
   const { apiCall } = useAuth();
   const attributeKey = savedGroup.attributeKey ?? "";
-  const { options, populationCount, loading, error } =
-    usePopulationImportOptions(attributeKey, savedGroup.projects ?? []);
+  const {
+    options,
+    populationCount,
+    loading,
+    error,
+    experimentsError,
+    retryExperiments,
+  } = usePopulationImportOptions(attributeKey, savedGroup.projects ?? []);
+  const unlistedExperimentPopulations = experimentsError && (
+    <Callout status="warning">
+      Could not load experiments, so Populations that use one aren&apos;t
+      listed. <Link onClick={retryExperiments}>Try again</Link>
+    </Callout>
+  );
 
   const [populationId, setPopulationId] = useState<string | null>(null);
   const [unit, setUnit] = useState<string | null>(null);
@@ -165,6 +177,8 @@ export default function PopulationImportModal({
             </Callout>
           ) : loading ? (
             <Text color="text-low">Loading Populations...</Text>
+          ) : !selected && unlistedExperimentPopulations ? (
+            unlistedExperimentPopulations
           ) : !selected ? (
             <Callout status="info">
               No Population can fill this group.{" "}
@@ -174,6 +188,7 @@ export default function PopulationImportModal({
             </Callout>
           ) : (
             <Flex direction="column" gap="4">
+              {unlistedExperimentPopulations}
               <Flex direction="column" gap="1">
                 <Select
                   label="Population"

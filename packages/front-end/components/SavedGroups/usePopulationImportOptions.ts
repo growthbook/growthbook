@@ -32,18 +32,17 @@ export function usePopulationImportOptions(
       ),
   });
   // Archived ones too: a Population keeps working after its experiment is
-  // archived. One that fails to load only hides the Populations that use it.
-  const { experiments, loading: experimentsLoading } = useExperiments(
-    undefined,
-    true,
-    "standard",
-    {
-      enabled:
-        getPopulationExperimentIds(
-          candidates.flatMap((c) => c.population.steps),
-        ).length > 0,
-    },
-  );
+  // archived.
+  const {
+    experiments,
+    loading: experimentsLoading,
+    error: experimentsError,
+    mutateExperiments,
+  } = useExperiments(undefined, true, "standard", {
+    enabled:
+      getPopulationExperimentIds(candidates.flatMap((c) => c.population.steps))
+        .length > 0,
+  });
   const fullFactTables = useFullFactTables(
     getFactTableIdsToFetch({
       candidates,
@@ -74,5 +73,8 @@ export function usePopulationImportOptions(
     // definitions rather than blocking every import
     loading: loading || experimentsLoading || !fullFactTables.settled,
     error,
+    /** Set when the Populations that use an experiment are left out of `options`. */
+    experimentsError: experimentsError ?? null,
+    retryExperiments: () => void mutateExperiments(),
   };
 }

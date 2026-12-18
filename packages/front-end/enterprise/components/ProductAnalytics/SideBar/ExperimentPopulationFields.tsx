@@ -112,6 +112,11 @@ export default function ExperimentPopulationFields({
     step.phaseId === undefined
       ? latestPhase
       : (selected?.phases.findIndex((p) => p.id === step.phaseId) ?? -1);
+  const pinnedPhaseDeleted = !!selected && pinnedPhase === -1;
+  const hasPhaseChoice =
+    !!selected &&
+    (selected.phases.length > 1 ||
+      (pinnedPhaseDeleted && selected.phases.length > 0));
   const getPhaseLabel = (i: number) => {
     const phaseName = selected?.phases[i]?.name;
     return `${phaseName ? `Phase ${i + 1}: ${phaseName}` : `Phase ${i + 1}`}${
@@ -175,10 +180,22 @@ export default function ExperimentPopulationFields({
           change Counted by.
         </Callout>
       )}
-      {selected && selected.phases.length > 1 && (
+      {pinnedPhaseDeleted && !hasPhaseChoice && (
+        <Callout status="warning">
+          The phase this chart used was deleted and the experiment has no phases
+          left. Choose another experiment or All users.
+        </Callout>
+      )}
+      {selected && hasPhaseChoice && (
         <Select
           label="Phase"
           labelWeight="medium"
+          error={
+            pinnedPhaseDeleted
+              ? "This phase was deleted. Choose another phase."
+              : undefined
+          }
+          errorLevel="warning"
           value={String(pinnedPhase)}
           // The dates help choose between phases in the open menu; the closed
           // select has no room for them.
