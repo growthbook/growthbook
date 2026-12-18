@@ -1,12 +1,22 @@
 import { Box, Flex, Grid, Separator } from "@radix-ui/themes";
 import { date, datetime } from "shared/dates";
 import type { ApiPopulation } from "shared/validators";
-import { getSinglePopulationStep } from "shared/populations";
+import {
+  getSinglePopulationStep,
+  isExperimentExposurePopulationStep,
+  isFactTablePopulationStep,
+} from "shared/populations";
+import Callout from "@/ui/Callout";
 import Heading from "@/ui/Heading";
+import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import { useDefinitions } from "@/services/DefinitionsContext";
-import { describePopulationStep } from "@/components/Populations/populationUtils";
+import { usePopulationExperiment } from "@/hooks/usePopulationExperiments";
+import {
+  describeExperimentExposureStep,
+  describePopulationStep,
+} from "@/components/Populations/populationUtils";
 
 export default function PopulationDefinition({
   population,
@@ -16,14 +26,35 @@ export default function PopulationDefinition({
   const { getFactTableById } = useDefinitions();
   // TODO: Support multiple steps.
   const step = getSinglePopulationStep(population);
-  const factTable = step ? getFactTableById(step.source.factTableId) : null;
-  const descriptionSegments = step
-    ? describePopulationStep({
-        step,
+  const factTableStep = step && isFactTablePopulationStep(step) ? step : null;
+  const experimentStep =
+    step && isExperimentExposurePopulationStep(step) ? step : null;
+  const {
+    experiment,
+    loading: experimentLoading,
+    missing: experimentIsMissing,
+    failed: experimentFailed,
+    retry: retryExperiment,
+  } = usePopulationExperiment(experimentStep?.source.experimentId ?? "");
+
+  const getDescriptionSegments = () => {
+    if (factTableStep) {
+      return describePopulationStep({
+        step: factTableStep,
         identifierTypes: population.userIdTypes,
-        factTable,
-      })
-    : null;
+        factTable: getFactTableById(factTableStep.source.factTableId),
+      });
+    }
+    // Without the experiment, its id would show in place of its name.
+    if (experimentStep && !experimentLoading && !experimentFailed) {
+      return describeExperimentExposureStep({
+        step: experimentStep,
+        experiment,
+      });
+    }
+    return null;
+  };
+  const descriptionSegments = getDescriptionSegments();
 
   return (
     <Box>
@@ -33,6 +64,19 @@ export default function PopulationDefinition({
         </Heading>
       </Flex>
 
+      {experimentStep && experimentLoading && (
+        <Box mb="4">
+          <Text size="sm" color="text-mid">
+            Loading...
+          </Text>
+        </Box>
+      )}
+      {experimentStep && experimentFailed && (
+        <Callout status="error" mb="4">
+          Unable to load this Population&apos;s experiment.{" "}
+          <Link onClick={() => retryExperiment()}>Try again</Link>
+        </Callout>
+      )}
       {descriptionSegments && (
         <Box mb="4">
           <Text size="sm" overflowWrap="anywhere">
@@ -46,6 +90,11 @@ export default function PopulationDefinition({
               ),
             )}
           </Text>
+          {experimentIsMissing && (
+            <HelperText status="warning" mt="2">
+              This experiment was deleted or you don&apos;t have access to it.
+            </HelperText>
+          )}
         </Box>
       )}
 

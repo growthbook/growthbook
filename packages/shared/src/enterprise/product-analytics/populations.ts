@@ -8,10 +8,13 @@ import type {
   PopulationInterface,
   PopulationQueryInput,
   ProductAnalyticsDimension,
+  PopulationStep,
+  ExperimentExposurePopulationStep,
 } from "shared/validators";
 import {
   getPopulationRuleViolations,
   getSinglePopulationStep,
+  hasPopulationSourceType,
   type PopulationRuleFactTable,
 } from "shared/populations";
 import type {
@@ -121,12 +124,17 @@ export function getPopulationCacheKey(
   return omit(population, "membership");
 }
 
+/**
+ * A saved Population's single step, counted by the chosen unit. A Fact Table
+ * step is ready to query; an experiment step is resolved on the server,
+ * against its experiment.
+ */
+export type SavedExplorationPopulationStep =
+  | PerBucketPopulationQueryInput
+  | (ExperimentExposurePopulationStep & { unit: string });
+
 export type ParsedMetricExplorationPopulation =
-  | {
-      ok: true;
-      /** The saved Population's single step, counted by the chosen unit. */
-      population: PerBucketPopulationQueryInput;
-    }
+  | { ok: true; population: SavedExplorationPopulationStep }
   | {
       ok: false;
       /** Every problem at once, so an editor can show them together. */
@@ -154,9 +162,7 @@ export function checkSavedPopulation({
   savedPopulation: SavedPopulationForExploration;
   unit: string;
   datasource: string;
-}):
-  | { ok: true; step: FactTablePopulationStep }
-  | { ok: false; violations: string[] } {
+}): { ok: true; step: PopulationStep } | { ok: false; violations: string[] } {
   if (savedPopulation.datasource !== datasource) {
     return {
       ok: false,
@@ -221,13 +227,13 @@ export function parseMetricExplorationPopulation({
   });
   if (!checked.ok) return checked;
 
-  const queryInput = buildFactTableStepQueryInput(
-    checked.step,
-    population.unit,
-  );
+  const { step } = checked;
+  const factTableStep = hasPopulationSourceType(step, "factTable")
+    ? step
+    : null;
   const violations = getExplorationPopulationViolations({
     unit: population.unit,
-    factTableStep: checked.step,
+    factTableStep,
     isSaved: true,
     values,
     dimensions,
@@ -235,9 +241,13 @@ export function parseMetricExplorationPopulation({
     metricMap,
     factTableMap,
   });
-  return violations.length
-    ? { ok: false, violations }
-    : { ok: true, population: queryInput };
+  if (violations.length) return { ok: false, violations };
+  return {
+    ok: true,
+    population: hasPopulationSourceType(step, "factTable")
+      ? buildFactTableStepQueryInput(step, population.unit)
+      : { ...step, unit: population.unit },
+  };
 }
 
 // The population applies to every metric in the request, so one incompatible

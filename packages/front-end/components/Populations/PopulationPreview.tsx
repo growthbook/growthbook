@@ -1,10 +1,15 @@
 import { useMemo, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { ApiPopulation, ProductAnalyticsExploration } from "shared/validators";
-import { getSinglePopulationStep } from "shared/populations";
+import {
+  getSinglePopulationStep,
+  isExperimentExposurePopulationStep,
+  isFactTablePopulationStep,
+} from "shared/populations";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import DailyBarChart from "@/components/QueryPreview/DailyBarChart";
+import PreviewEmptyState from "@/components/QueryPreview/PreviewEmptyState";
 import PreviewHeadline from "@/components/QueryPreview/PreviewHeadline";
 import PreviewExplorer, {
   DisabledPreview,
@@ -75,18 +80,19 @@ export default function PopulationPreview({
       ? selectedUnit
       : population.userIdTypes[0];
   const dateRange = usePreviewDateRange();
+  const step = getSinglePopulationStep(population);
+  const isExperiment = !!step && isExperimentExposurePopulationStep(step);
   const isDefinitionComplete = population.steps.length > 0;
   const config = useMemo(
     () =>
-      isDefinitionComplete
+      isDefinitionComplete && !isExperiment
         ? getPopulationPreviewConfig(population, unit, dateRange)
         : null,
-    [isDefinitionComplete, population, unit, dateRange],
+    [isDefinitionComplete, isExperiment, population, unit, dateRange],
   );
   const datasource = getDatasourceById(population.datasource);
-  const step = getSinglePopulationStep(population);
   const factTable =
-    step?.source.type === "factTable"
+    step && isFactTablePopulationStep(step)
       ? getFactTableById(step.source.factTableId)
       : null;
 
@@ -95,7 +101,13 @@ export default function PopulationPreview({
       <Heading as="h2" size="md" mb="0">
         Population Preview
       </Heading>
-      {!datasource ? (
+      {isExperiment ? (
+        <PreviewEmptyState
+          title="Preview not available"
+          description="Member counts can't be previewed for Populations defined by an experiment"
+          placeholder={false}
+        />
+      ) : !datasource ? (
         <Callout status="error">The Data Source is unavailable.</Callout>
       ) : !permissions.canRunMetricQueries(datasource) ? (
         <DisabledPreview description="Daily member counts for the last 7 complete days appear here">
