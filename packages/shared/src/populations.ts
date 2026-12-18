@@ -372,10 +372,7 @@ export type PopulationEntry =
   | { type: "anyDate" }
   | { type: "period"; period: PopulationEntryPeriod };
 
-/**
- * When a Population that passes its rules lets members in. Throws on one
- * that doesn't: check `getPopulationRuleViolations` first.
- */
+// Throws on a Population that breaks its rules.
 export function getPopulationEntry(
   { userIdTypes, steps }: Pick<PopulationInterface, "userIdTypes" | "steps">,
   { datasource, experiments }: Omit<PopulationDependencies, "factTables">,

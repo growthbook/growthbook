@@ -2728,11 +2728,6 @@ export function generateFactTableMembersSQL(
   );
 }
 
-/**
- * SQL listing the members who entered a `sinceQualified` population within
- * `dateRange`: one row per unit id, in a `unit_id` column. Returns at most
- * `limit` rows.
- */
 export function generateSinceQualifiedMembersSQL(
   population: SinceQualifiedPopulationQueryInput,
   dialect: SqlDialect,

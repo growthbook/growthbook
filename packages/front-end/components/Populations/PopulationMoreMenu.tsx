@@ -71,6 +71,7 @@ export default function PopulationMoreMenu({
       )}
       {canDuplicate && (
         <DropdownMenuItem
+          keepOpenWhileLoading
           onClick={async () => {
             const { population: copy } = await restApiCall(
               populationEndpoints.createPopulation,
@@ -85,7 +86,6 @@ export default function PopulationMoreMenu({
                 },
               },
             );
-            setOpen(false);
             await onDuplicated(copy);
           }}
         >

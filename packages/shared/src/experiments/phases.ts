@@ -31,12 +31,6 @@ export function getLegacyPhaseId(index: number): string {
 
 type MaybeIdentified = { id?: string };
 
-/**
- * `next` with an id on every phase, so whatever pins a phase keeps pointing at
- * it. A phase sent with one of `previous`'s ids is that phase. One sent
- * without is the phase in its position, unless the list got shorter: nothing
- * then says which phases were dropped, so each is new.
- */
 export function assignPhaseIds<Phase extends MaybeIdentified>(
   next: Phase[],
   previous: MaybeIdentified[],
@@ -51,6 +45,7 @@ export function assignPhaseIds<Phase extends MaybeIdentified>(
   };
   // Sent ids are claimed first, so a position can't take one of them.
   const sent = next.map((phase) => claim(phase.id));
+  // A shorter list without ids can't say which phases were dropped.
   const positionsKept = next.length >= previous.length;
   return next.map((phase, i) => ({
     ...phase,
