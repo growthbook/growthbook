@@ -597,8 +597,7 @@ function RowActions({
     !dimension.managedBy &&
     permissionsUtil.canDeleteDimension(dimension);
   const canManage = !dimension && !isManagedWarehouse;
-  const hasValues = row.type === "exposure";
-  if (!canEdit && !canDelete && !canManage && !hasValues) return null;
+  if (!canEdit && !canDelete && !canManage) return null;
   return (
     <DropdownMenu
       trigger={<RowMenuTrigger label={`Actions for ${row.name}`} />}
@@ -622,15 +621,6 @@ function RowActions({
           }}
         >
           Delete
-        </DropdownMenuItem>
-      )}
-      {hasValues && (
-        <DropdownMenuItem
-          onClick={() => {
-            router.push(getDimensionDetailPath(datasource.id, row.dimension));
-          }}
-        >
-          Edit
         </DropdownMenuItem>
       )}
       {canManage && (
