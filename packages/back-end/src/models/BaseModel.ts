@@ -10,7 +10,7 @@ import {
 } from "mongodb";
 import omit from "lodash/omit";
 import { z } from "zod";
-import { isEqual, pick } from "lodash";
+import { isDate, isEqual, pick } from "lodash";
 import { evalCondition } from "@growthbook/growthbook";
 import { PermissionError } from "shared/util";
 import { BaseSchemaWithPrimaryKey } from "shared/validators";
@@ -1310,7 +1310,8 @@ export abstract class BaseModel<
       ...(setDateUpdated || options?.guard
         ? {
             dateUpdated: advancedGuardStamp(
-              options?.guard?.dateUpdated instanceof Date
+              // The CAS guard's structured clone can be from another realm.
+              isDate(options?.guard?.dateUpdated)
                 ? options.guard.dateUpdated
                 : undefined,
             ),

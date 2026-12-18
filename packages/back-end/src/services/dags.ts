@@ -3,7 +3,7 @@ import { ApiReqContext } from "back-end/types/api";
 
 /** The state of a node whose target exists. */
 export type DagNodeFoundState =
-  | { status: "queued" }
+  | { status: "queued"; deferred: boolean }
   | { status: "success" }
   // stalled: started, but its handler judges it will never progress
   | { status: "running"; stalled: boolean }
@@ -11,7 +11,7 @@ export type DagNodeFoundState =
 
 export type DagNodeState =
   | DagNodeFoundState
-  // missing: the node's target was looked up and no longer exists
+  | { status: "reserved" }
   | { status: "missing" };
 
 export type DagAction =
@@ -25,13 +25,20 @@ export type DagAction =
 
 export type DagNodeAction = Exclude<DagAction["type"], "done">;
 
+export type DagActionResult =
+  | "completed"
+  | "skipped"
+  | { blocked: "lock-busy" }
+  | { running: Promise<void> }
+  | { deferredUntil: Date };
+
 /** What a node type supplies so the DAG job can run its nodes. */
 export type DagNodeHandler = {
   // Takes no organization context: the sweep reads every active DAG.
   // Must return every target that exists, keyed by its ID: the job reads one
   // that is left out as missing, which ends what depends on it.
   dangerousGetFoundStates: (
-    targetIds: string[],
+    nodes: DagNode[],
   ) => Promise<Map<string, DagNodeFoundState>>;
   dangerousDropQueued: (targetId: string) => Promise<void>;
   actions: Record<
@@ -40,7 +47,7 @@ export type DagNodeHandler = {
       context: ApiReqContext;
       dag: DagInterface;
       node: DagNode;
-    }) => Promise<void>
+    }) => Promise<DagActionResult>
   >;
 };
 
@@ -98,6 +105,7 @@ export function getDagActions(
         return true;
       case "error":
         return !canRetry(node);
+      case "reserved":
       case "queued":
       case "running":
         return false;
@@ -112,6 +120,7 @@ export function getDagActions(
     const state = stateOf(node);
     switch (state.status) {
       case "queued": {
+        if (state.deferred) break;
         const succeeded = (id: string) => {
           const dependency = nodesById.get(id);
           return !!dependency && stateOf(dependency).status === "success";
@@ -128,6 +137,10 @@ export function getDagActions(
         }
         break;
       }
+      case "reserved":
+        // The reservation already counted this attempt.
+        actions.push({ type: "retry", nodeId: node.id });
+        break;
       case "error":
         if (canRetry(node)) actions.push({ type: "retry", nodeId: node.id });
         break;

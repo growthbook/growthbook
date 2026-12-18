@@ -11,11 +11,15 @@ import {
 import { dimensionFindingsCleanupDagNodeHandler } from "back-end/src/enterprise/services/dimensionFindingsCleanupDagNode";
 import { experimentSnapshotDagNodeHandler } from "back-end/src/services/experimentSnapshotDagNode";
 import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizations";
-import { getAgendaInstance } from "back-end/src/services/queueing";
+import {
+  queueDagTick,
+  trackDagRun,
+  RUN_DAG_TICK,
+} from "back-end/src/services/dagTicks";
 import { logger } from "back-end/src/util/logger";
 
 const QUEUE_DAG_TICKS = "queueDagTicks";
-const RUN_DAG_TICK = "runDagTick";
+const LOCK_RECHECK_MS = 10_000;
 
 type RunDagTickJob = Job<{ organization: string; dagId: string }>;
 
@@ -44,12 +48,10 @@ async function readNodeStates(
   >();
   await Promise.all(
     [...new Set(nodes.map((node) => node.type))].map(async (type) => {
-      const targetIds = new Set(
-        nodes.filter((node) => node.type === type).map((node) => node.targetId),
-      );
+      const targets = nodes.filter((node) => node.type === type);
       foundByType.set(
         type,
-        await DAG_NODE_HANDLERS[type].dangerousGetFoundStates([...targetIds]),
+        await DAG_NODE_HANDLERS[type].dangerousGetFoundStates(targets),
       );
     }),
   );
@@ -81,7 +83,12 @@ export function getActions(
     ];
   }
 
-  return getDagActions(dag, stateOf);
+  return getDagActions(dag, (node) => {
+    const state = stateOf(node);
+    return state.status === "missing" && node.retryPending
+      ? { status: "reserved" }
+      : state;
+  });
 }
 
 // Every active DAG and its nodes' states are read each minute.
@@ -107,13 +114,7 @@ export async function sweepDags() {
       continue;
     }
     if (!getActions(dag, stateOf, now).length) continue;
-    const job = getAgendaInstance().create(RUN_DAG_TICK, {
-      organization: dag.organization,
-      dagId: dag.id,
-    });
-    job.unique({ organization: dag.organization, dagId: dag.id });
-    job.schedule(new Date());
-    await job.save();
+    await queueDagTick(dag.organization, dag.id, { coalesce: "sweep" });
   }
 }
 
@@ -127,20 +128,33 @@ export async function runDagTick(job: RunDagTickJob) {
 
   const actions = getActions(dag, await readNodeStates(dag.nodes), new Date());
   let failed = false;
+  let followUp: "immediate" | "blocked" | null = null;
   for (const action of actions) {
     try {
       if (action.type === "done") {
         // Left active after a failure so the next sweep tries again
-        if (!failed) await context.models.dags.markDone(dag.id);
-        continue;
+        if (!failed) await context.models.dags.markDone(dag);
+        return;
       }
       const node = dag.nodes.find((n) => n.id === action.nodeId);
       if (!node) continue;
-      await DAG_NODE_HANDLERS[node.type].actions[action.type]({
+      const result = await DAG_NODE_HANDLERS[node.type].actions[action.type]({
         context,
         dag,
         node,
       });
+      if (result === "skipped") continue;
+      if (result === "completed") {
+        followUp = "immediate";
+      } else if ("blocked" in result) {
+        followUp ??= "blocked";
+      } else if ("running" in result) {
+        trackDagRun(organization, dagId, result.running);
+      } else {
+        await queueDagTick(organization, dagId, {
+          runAt: result.deferredUntil,
+        });
+      }
     } catch (e) {
       failed = true;
       logger.error(
@@ -148,5 +162,13 @@ export async function runDagTick(job: RunDagTickJob) {
         "Failed to apply a DAG action",
       );
     }
+  }
+  if (followUp === "immediate") {
+    await queueDagTick(organization, dagId);
+  } else if (followUp === "blocked") {
+    await queueDagTick(organization, dagId, {
+      coalesce: "lock",
+      runAt: new Date(Date.now() + LOCK_RECHECK_MS),
+    });
   }
 }

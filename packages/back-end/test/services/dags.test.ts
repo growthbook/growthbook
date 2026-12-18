@@ -26,7 +26,7 @@ const actions = (
   });
 
 const running: DagNodeState = { status: "running", stalled: false };
-const queued: DagNodeState = { status: "queued" };
+const queued: DagNodeState = { status: "queued", deferred: false };
 const success: DagNodeState = { status: "success" };
 const missing: DagNodeState = { status: "missing" };
 const error = (retryable = true): DagNodeState => ({
@@ -43,6 +43,12 @@ describe("getDagActions", () => {
     expect(actions({ main: success, a: queued, b: running })).toEqual([
       { type: "start", nodeId: "a" },
     ]);
+  });
+
+  it("keeps a deferred node queued even when its dependencies succeeded", () => {
+    expect(
+      actions({ main: success, a: { ...queued, deferred: true }, b: success }),
+    ).toEqual([]);
   });
 
   it("waits for every dependency, not just one", () => {

@@ -53,17 +53,22 @@ const completeFindings: DagNodeHandler["actions"]["start"] = async ({
     node.targetId,
   );
   await publishWonDimensionFindings(context, node.targetId);
-  await context.models.dimensionFindings.markComplete(node.targetId);
+  return (await context.models.dimensionFindings.markComplete(node.targetId))
+    ? "completed"
+    : "skipped";
 };
 
 export const dimensionFindingsCleanupDagNodeHandler: DagNodeHandler = {
-  dangerousGetFoundStates: async (targetIds) => {
+  dangerousGetFoundStates: async (nodes) => {
+    const targetIds = [...new Set(nodes.map((node) => node.targetId))];
     const findings =
       await DimensionFindingsModel.dangerousFindCompletionByIds(targetIds);
     return new Map(
       findings.map(({ id, completedAt }) => [
         id,
-        { status: completedAt === null ? "queued" : "success" },
+        completedAt === null
+          ? { status: "queued", deferred: false }
+          : { status: "success" },
       ]),
     );
   },
@@ -74,7 +79,7 @@ export const dimensionFindingsCleanupDagNodeHandler: DagNodeHandler = {
     // Cleanup still runs when an expired DAG drops its queued nodes.
     drop: completeFindings,
     // Findings never enter the running or error states.
-    retry: async () => {},
-    "fail-stalled": async () => {},
+    retry: async () => "skipped",
+    "fail-stalled": async () => "skipped",
   },
 };

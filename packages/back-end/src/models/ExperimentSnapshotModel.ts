@@ -91,6 +91,7 @@ const experimentSnapshotSchema = new mongoose.Schema({
   phase: Number,
   type: { type: String },
   triggeredBy: String,
+  retryOf: String,
   report: String,
   runnerKind: String,
   updateScope: new mongoose.Schema(
@@ -1387,6 +1388,7 @@ const RETRY_FIELD_RULES: Record<
   settings: "keep",
   type: "keep",
   triggeredBy: "keep",
+  retryOf: "reset",
   report: "keep",
   runnerKind: "keep",
   updateScope: "keep",
@@ -1411,6 +1413,7 @@ export function cloneSnapshotAsQueued(
   const now = new Date();
   return {
     ...pick(failed, RETRY_KEPT_FIELDS),
+    retryOf: failed.id,
     id: generateId("snp_"),
     status: "queued",
     runStarted: null,
@@ -1432,6 +1435,7 @@ export type SnapshotRunStatus = {
   id: string;
   status: ExperimentSnapshotInterface["status"];
   error: string | null;
+  dateCreated: Date | null;
   runStarted: Date | null;
   queryCount: number;
 };
@@ -1443,7 +1447,14 @@ export async function dangerousFindSnapshotStatusesByIds(
   if (!ids.length) return [];
   const docs = await ExperimentSnapshotModel.find(
     { id: { $in: ids } },
-    { id: 1, status: 1, error: 1, runStarted: 1, "queries.name": 1 },
+    {
+      id: 1,
+      status: 1,
+      error: 1,
+      dateCreated: 1,
+      runStarted: 1,
+      "queries.name": 1,
+    },
   )
     .lean<Partial<ExperimentSnapshotInterface>[]>()
     .exec();
@@ -1451,6 +1462,7 @@ export async function dangerousFindSnapshotStatusesByIds(
     id: doc.id ?? "",
     status: doc.status ?? "running",
     error: doc.error || null,
+    dateCreated: doc.dateCreated ?? null,
     runStarted: doc.runStarted ?? null,
     queryCount: doc.queries?.length ?? 0,
   }));

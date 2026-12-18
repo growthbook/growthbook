@@ -81,24 +81,45 @@ const snapshot = (
   id: "snp_1",
   status: "running",
   error: null,
+  dateCreated: minutesAgo(1),
   runStarted: minutesAgo(1),
   queryCount: 0,
   ...overrides,
 });
 
 describe("getExperimentSnapshotNodeState", () => {
-  it("passes queued and success through", () => {
+  it("reports an ordinary queued snapshot and a successful one", () => {
     expect(
       getExperimentSnapshotNodeState(
-        snapshot({ status: "queued", runStarted: null }),
+        snapshot({ status: "queued", runStarted: null, dateCreated: now }),
         now,
       ),
-    ).toEqual({ status: "queued" });
+    ).toEqual({ status: "queued", deferred: false });
     expect(
       getExperimentSnapshotNodeState(snapshot({ status: "success" }), now),
     ).toEqual({
       status: "success",
     });
+  });
+
+  it.each([
+    [1, 10_000],
+    [2, 30_000],
+    [3, 45_000],
+    [4, 45_000],
+  ])("holds retry %i for exactly %i ms", (retryNumber, delay) => {
+    const state = (age: number) =>
+      getExperimentSnapshotNodeState(
+        snapshot({
+          status: "queued",
+          runStarted: null,
+          dateCreated: new Date(now.getTime() - age),
+        }),
+        now,
+        retryNumber,
+      );
+    expect(state(delay - 1)).toEqual({ status: "queued", deferred: true });
+    expect(state(delay)).toEqual({ status: "queued", deferred: false });
   });
 
   it("is stalled only after ten minutes with no queries saved", () => {
@@ -150,7 +171,9 @@ describe("getActions", () => {
   const nodes = [node("main", []), node("a", ["main"]), node("b", ["main"])];
   // A breakdown that is still queued, as when its start keeps being refused
   const states = (n: DagNode): DagNodeState =>
-    n.id === "a" ? { status: "queued" } : { status: "success" };
+    n.id === "a"
+      ? { status: "queued", deferred: false }
+      : { status: "success" };
 
   it("keeps trying to start a queued node until the DAG is 48 hours old", () => {
     expect(
@@ -163,32 +186,65 @@ describe("getActions", () => {
       getActions({ nodes, dateCreated: minutesAgo(49 * 60) }, states, now),
     ).toEqual([{ type: "drop", nodeId: "a" }, { type: "done" }]);
   });
+
+  it("finishes storing a reserved retry instead of closing the DAG", () => {
+    const dag = {
+      dateCreated: minutesAgo(5),
+      nodes: [
+        node("main", []),
+        {
+          ...node("a", ["main"]),
+          targetId: "snp_retry",
+          previousTargetIds: ["snp_a"],
+          maxAttempts: 3,
+          retryPending: true as const,
+        },
+      ],
+    };
+    const states = new Map<string, DagNodeState>([
+      ["snp_main", { status: "success" }],
+    ]);
+
+    expect(
+      getActions(
+        dag,
+        (node) => states.get(node.targetId) ?? { status: "missing" },
+        now,
+      ),
+    ).toEqual([{ type: "retry", nodeId: "a" }]);
+
+    states.set("snp_retry", { status: "queued", deferred: false });
+    expect(
+      getActions(
+        dag,
+        (node) => states.get(node.targetId) ?? { status: "missing" },
+        now,
+      ),
+    ).toEqual([{ type: "start", nodeId: "a" }]);
+  });
 });
 
 describe("sweepDags", () => {
   const save = jest.fn();
-  const create = jest.fn(() => ({
-    unique: jest.fn(),
-    schedule: jest.fn(),
-    save,
-  }));
-  const dagCreatedHoursAgo = (hours: number) =>
-    ({
-      id: "dag_1",
-      organization: "org_1",
-      status: "active",
-      dateCreated: new Date(Date.now() - hours * 60 * 60 * 1000),
-      nodes: [
-        {
-          id: "a",
-          dependsOn: [],
-          type: "experiment-snapshot",
-          targetId: "snp_a",
-          previousTargetIds: [],
-          maxAttempts: 1,
-        },
-      ],
-    }) as DagInterface;
+  const unique = jest.fn();
+  const create = jest.fn(() => ({ unique, schedule: jest.fn(), save }));
+  const dagCreatedHoursAgo = (hours: number): DagInterface => ({
+    id: "dag_1",
+    organization: "org_1",
+    status: "active",
+    dateCreated: new Date(Date.now() - hours * 60 * 60 * 1000),
+    dateUpdated: new Date(),
+    nodes: [
+      {
+        id: "a",
+        dependsOn: [],
+        type: "experiment-snapshot",
+        targetId: "snp_a",
+        previousTargetIds: [],
+        maxAttempts: 1,
+      },
+    ],
+  });
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -247,11 +303,19 @@ describe("sweepDags", () => {
       organization: "org_1",
       dagId: "dag_1",
     });
+    expect(unique).toHaveBeenCalledWith({
+      organization: "org_1",
+      dagId: "dag_1",
+    });
     expect(save).toHaveBeenCalled();
   });
 });
 
 describe("runDagTick", () => {
+  const unique = jest.fn();
+  const save = jest.fn();
+  const schedule = jest.fn();
+  const create = jest.fn(() => ({ unique, schedule, save }));
   const markDone = jest.fn();
   const tick = () =>
     runDagTick({
@@ -260,6 +324,9 @@ describe("runDagTick", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.mocked(getAgendaInstance).mockReturnValue({
+      create,
+    } as unknown as ReturnType<typeof getAgendaInstance>);
     // Older than 48 hours, with a breakdown still queued
     const dag = {
       id: "dag_1",
@@ -294,7 +361,9 @@ describe("runDagTick", () => {
     expect(deleteQueuedSnapshots).toHaveBeenCalledWith(expect.anything(), {
       ids: ["snp_a"],
     });
-    expect(markDone).toHaveBeenCalledWith("dag_1");
+    expect(markDone).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "dag_1" }),
+    );
   });
 
   it("keeps an expired DAG active when deleting a queued snapshot fails", async () => {
@@ -446,7 +515,7 @@ describe("runDagTick", () => {
     });
 
     it("waits while a snapshot is still running", async () => {
-      mockStates({ status: "running" }, null);
+      mockStates({ status: "running", runStarted: new Date() }, null);
 
       await tick();
 
@@ -460,23 +529,33 @@ describe("runDagTick", () => {
       await tick();
 
       expect(markComplete).not.toHaveBeenCalled();
-      expect(markDone).toHaveBeenCalledWith("dag_1");
+      expect(markDone).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "dag_1" }),
+      );
     });
 
     it("completes the findings of an expired DAG before closing it", async () => {
       mockDag(new Date(0));
-      mockStates({ status: "running" }, null);
+      mockStates({ status: "running", runStarted: new Date() }, null);
 
       await tick();
 
       expect(markComplete).toHaveBeenCalledWith("dfnd_1");
-      expect(markDone).toHaveBeenCalledWith("dag_1");
+      expect(markDone).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "dag_1" }),
+      );
     });
   });
 
   describe("retrying a failed node", () => {
-    const replaceNodeTarget = jest.fn();
-    const retry = { id: "snp_retry" } as ExperimentSnapshotInterface;
+    const reserveRetry = jest.fn();
+    const endRetryReservation = jest.fn();
+    const retry = {
+      id: "snp_retry",
+      dateCreated: now,
+    } as ExperimentSnapshotInterface;
+    const msUntilScheduled = () =>
+      (schedule.mock.calls[0][0] as Date).getTime() - Date.now();
 
     beforeEach(() => {
       jest.mocked(getContextForAgendaJobByOrgId).mockResolvedValue({
@@ -484,10 +563,10 @@ describe("runDagTick", () => {
           dags: {
             getActiveById: async () => ({
               id: "dag_1",
+              organization: "org_1",
               status: "active",
               dateCreated: new Date(),
               dateUpdated: new Date(0),
-              organization: "org_1",
               nodes: [
                 {
                   id: "a",
@@ -500,7 +579,8 @@ describe("runDagTick", () => {
               ],
             }),
             markDone,
-            replaceNodeTarget,
+            reserveRetry,
+            endRetryReservation,
           },
         },
       } as unknown as Awaited<
@@ -518,11 +598,11 @@ describe("runDagTick", () => {
     });
 
     it("stores no retry when another tick already repointed the node", async () => {
-      replaceNodeTarget.mockResolvedValue(false);
+      reserveRetry.mockResolvedValue(false);
 
       await tick();
 
-      expect(replaceNodeTarget).toHaveBeenCalledWith(
+      expect(reserveRetry).toHaveBeenCalledWith(
         "dag_1",
         expect.objectContaining({ id: "a", targetId: "snp_a" }),
         "snp_retry",
@@ -531,7 +611,8 @@ describe("runDagTick", () => {
     });
 
     it("repoints the node at the retry before storing it", async () => {
-      replaceNodeTarget.mockResolvedValue(true);
+      reserveRetry.mockResolvedValue(true);
+      endRetryReservation.mockResolvedValue(true);
 
       await tick();
 
@@ -539,9 +620,144 @@ describe("runDagTick", () => {
         context: expect.anything(),
         data: retry,
       });
-      expect(replaceNodeTarget.mock.invocationCallOrder[0]).toBeLessThan(
+      expect(reserveRetry.mock.invocationCallOrder[0]).toBeLessThan(
         jest.mocked(createExperimentSnapshotModel).mock.invocationCallOrder[0],
       );
+    });
+
+    it("keeps the retry when the DAG is still active once it is stored", async () => {
+      reserveRetry.mockResolvedValue(true);
+      endRetryReservation.mockResolvedValue(true);
+
+      await tick();
+
+      expect(endRetryReservation).toHaveBeenCalledWith(
+        "dag_1",
+        "a",
+        "snp_retry",
+      );
+      expect(
+        jest.mocked(createExperimentSnapshotModel).mock.invocationCallOrder[0],
+      ).toBeLessThan(endRetryReservation.mock.invocationCallOrder[0]);
+      expect(deleteQueuedSnapshots).not.toHaveBeenCalled();
+    });
+
+    it("queues a tick of its own when the first retry becomes eligible", async () => {
+      reserveRetry.mockResolvedValue(true);
+      endRetryReservation.mockResolvedValue(true);
+
+      await tick();
+
+      expect(create).toHaveBeenCalledWith("runDagTick", {
+        organization: "org_1",
+        dagId: "dag_1",
+      });
+      expect(unique).not.toHaveBeenCalled();
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(schedule).toHaveBeenCalledWith(new Date(now.getTime() + 10_000));
+    });
+
+    it("deletes the retry when the DAG was closed before it was stored", async () => {
+      reserveRetry.mockResolvedValue(true);
+      endRetryReservation.mockResolvedValue(false);
+
+      await tick();
+
+      expect(deleteQueuedSnapshots).toHaveBeenCalledWith(expect.anything(), {
+        ids: ["snp_retry"],
+      });
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it("keeps a retry that another tick stored first", async () => {
+      reserveRetry.mockResolvedValue(true);
+      endRetryReservation.mockResolvedValue(true);
+      jest
+        .mocked(createExperimentSnapshotModel)
+        .mockRejectedValueOnce(
+          Object.assign(new Error("Duplicate key"), { code: 11000 }),
+        );
+
+      await tick();
+
+      expect(endRetryReservation).toHaveBeenCalledWith(
+        "dag_1",
+        "a",
+        "snp_retry",
+      );
+      expect(deleteQueuedSnapshots).not.toHaveBeenCalled();
+    });
+
+    describe("that a tick reserved and did not store", () => {
+      beforeEach(() => {
+        jest.mocked(getContextForAgendaJobByOrgId).mockResolvedValue({
+          models: {
+            dags: {
+              getActiveById: async () => ({
+                id: "dag_1",
+                organization: "org_1",
+                status: "active",
+                dateCreated: new Date(),
+                nodes: [
+                  {
+                    id: "a",
+                    dependsOn: [],
+                    type: "experiment-snapshot",
+                    targetId: "snp_reserved",
+                    previousTargetIds: ["snp_a"],
+                    maxAttempts: 3,
+                    retryPending: true,
+                  },
+                ],
+              }),
+              markDone,
+              reserveRetry,
+              endRetryReservation,
+            },
+          },
+        } as unknown as Awaited<
+          ReturnType<typeof getContextForAgendaJobByOrgId>
+        >);
+        jest.mocked(dangerousFindSnapshotStatusesByIds).mockResolvedValue([]);
+        endRetryReservation.mockResolvedValue(true);
+      });
+
+      it("stores it from the failed attempt under the reserved ID", async () => {
+        await tick();
+
+        expect(findSnapshotsByIds).toHaveBeenCalledWith(expect.anything(), [
+          "snp_a",
+        ]);
+        expect(reserveRetry).not.toHaveBeenCalled();
+        expect(createExperimentSnapshotModel).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({ id: "snp_reserved" }),
+          }),
+        );
+        expect(endRetryReservation).toHaveBeenCalledWith(
+          "dag_1",
+          "a",
+          "snp_reserved",
+        );
+        expect(markDone).not.toHaveBeenCalled();
+        expect(save).toHaveBeenCalledTimes(1);
+        expect(schedule).toHaveBeenCalledWith(new Date(now.getTime() + 10_000));
+      });
+
+      it("ends the reservation when the failed attempt is gone", async () => {
+        jest.mocked(findSnapshotsByIds).mockResolvedValue([]);
+
+        await tick();
+
+        expect(createExperimentSnapshotModel).not.toHaveBeenCalled();
+        expect(endRetryReservation).toHaveBeenCalledWith(
+          "dag_1",
+          "a",
+          "snp_reserved",
+        );
+        expect(save).toHaveBeenCalledTimes(1);
+        expect(msUntilScheduled()).toBeLessThanOrEqual(0);
+      });
     });
   });
 
@@ -552,10 +768,10 @@ describe("runDagTick", () => {
           dags: {
             getActiveById: async () => ({
               id: "dag_1",
+              organization: "org_1",
               status: "active",
               dateCreated: new Date(),
               dateUpdated: new Date(0),
-              organization: "org_1",
               nodes: [
                 {
                   id: "main",
@@ -600,7 +816,69 @@ describe("runDagTick", () => {
         .mockResolvedValue({ id: "exp_1" } as ExperimentInterface);
     });
 
-    it("leaves the snapshot queued when the lock is refused", async () => {
+    describe("whose retry reservation was left behind", () => {
+      const endRetryReservation = jest.fn();
+
+      beforeEach(() => {
+        jest.mocked(getContextForAgendaJobByOrgId).mockResolvedValue({
+          models: {
+            dags: {
+              getActiveById: async () => ({
+                id: "dag_1",
+                organization: "org_1",
+                status: "active",
+                dateCreated: new Date(),
+                nodes: [
+                  {
+                    id: "a",
+                    dependsOn: [],
+                    type: "experiment-snapshot",
+                    targetId: "snp_a",
+                    previousTargetIds: ["snp_failed"],
+                    maxAttempts: 3,
+                    retryPending: true,
+                  },
+                ],
+              }),
+              markDone,
+              endRetryReservation,
+            },
+          },
+        } as unknown as Awaited<
+          ReturnType<typeof getContextForAgendaJobByOrgId>
+        >);
+        jest
+          .mocked(dangerousFindSnapshotStatusesByIds)
+          .mockResolvedValue([
+            snapshot({ id: "snp_a", status: "queued", runStarted: null }),
+          ]);
+        jest.mocked(startQueuedBreakdown).mockResolvedValue({
+          waitForResults: () => new Promise(() => {}),
+        } as Awaited<ReturnType<typeof startQueuedBreakdown>>);
+      });
+
+      it("ends the reservation before starting the run", async () => {
+        endRetryReservation.mockResolvedValue(true);
+
+        await tick();
+
+        expect(endRetryReservation).toHaveBeenCalledWith("dag_1", "a", "snp_a");
+        expect(endRetryReservation.mock.invocationCallOrder[0]).toBeLessThan(
+          jest.mocked(startQueuedBreakdown).mock.invocationCallOrder[0],
+        );
+      });
+
+      it("starts nothing when the DAG was closed meanwhile", async () => {
+        endRetryReservation.mockResolvedValue(false);
+
+        await tick();
+
+        expect(startQueuedBreakdown).not.toHaveBeenCalled();
+      });
+    });
+
+    it("rechecks the queued snapshot in ten seconds when the lock is refused", async () => {
+      const before = Date.now();
       jest
         .mocked(startQueuedBreakdown)
         .mockRejectedValue(new SnapshotInProgressError("snp_main"));
@@ -614,6 +892,10 @@ describe("runDagTick", () => {
       );
       expect(deleteQueuedSnapshots).not.toHaveBeenCalled();
       expect(errorQueuedSnapshot).not.toHaveBeenCalled();
+      expect(save).toHaveBeenCalledTimes(1);
+      const [runAt] = schedule.mock.calls[0];
+      expect(runAt.getTime()).toBeGreaterThanOrEqual(before + 10_000);
+      expect(runAt.getTime()).toBeLessThanOrEqual(Date.now() + 10_000);
     });
 
     it("deletes a snapshot whose tables a newer update rebuilt", async () => {
@@ -629,19 +911,67 @@ describe("runDagTick", () => {
       expect(errorQueuedSnapshot).not.toHaveBeenCalled();
     });
 
-    it("records any other failure on the queued snapshot", async () => {
-      jest
-        .mocked(startQueuedBreakdown)
-        .mockRejectedValue(new Error("Could not load data source"));
+    it.each([true, false])(
+      "wakes the DAG after a start failure (snapshot still queued: %s)",
+      async (stillQueued) => {
+        jest.mocked(errorQueuedSnapshot).mockResolvedValue(stillQueued);
+        jest
+          .mocked(startQueuedBreakdown)
+          .mockRejectedValue(new Error("Could not load data source"));
 
-      await tick();
+        await tick();
 
-      expect(errorQueuedSnapshot).toHaveBeenCalledWith(
-        expect.anything(),
-        "snp_a",
-        "Could not load data source",
-      );
-      expect(deleteQueuedSnapshots).not.toHaveBeenCalled();
+        expect(errorQueuedSnapshot).toHaveBeenCalledWith(
+          expect.anything(),
+          "snp_a",
+          "Could not load data source",
+        );
+        expect(deleteQueuedSnapshots).not.toHaveBeenCalled();
+        expect(save).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    describe("once the run it started is over", () => {
+      const settled = () => new Promise((resolve) => setImmediate(resolve));
+
+      const startRunThatEnds = (waitForResults: () => Promise<void>) =>
+        jest.mocked(startQueuedBreakdown).mockResolvedValue({
+          waitForResults,
+        } as Awaited<ReturnType<typeof startQueuedBreakdown>>);
+
+      it("queues no tick while the run is in progress", async () => {
+        startRunThatEnds(() => new Promise(() => {}));
+
+        await tick();
+        await settled();
+
+        expect(create).not.toHaveBeenCalled();
+      });
+
+      it("queues a tick of its own, which a running tick cannot absorb", async () => {
+        startRunThatEnds(async () => {});
+
+        await tick();
+        await settled();
+
+        expect(create).toHaveBeenCalledWith("runDagTick", {
+          organization: "org_1",
+          dagId: "dag_1",
+        });
+        expect(unique).not.toHaveBeenCalled();
+        expect(save).toHaveBeenCalledTimes(1);
+      });
+
+      it("queues a tick after a run that failed", async () => {
+        startRunThatEnds(async () => {
+          throw new Error("Query failed");
+        });
+
+        await tick();
+        await settled();
+
+        expect(save).toHaveBeenCalledTimes(1);
+      });
     });
   });
 });

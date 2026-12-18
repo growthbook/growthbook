@@ -19,6 +19,8 @@ import {
   SnapshotCancelAction,
 } from "back-end/src/services/snapshotCancellation";
 import {
+  cloneSnapshotAsQueued,
+  startQueuedSnapshot,
   createExperimentSnapshotModel,
   findSnapshotById,
 } from "back-end/src/models/ExperimentSnapshotModel";
@@ -379,6 +381,32 @@ describe("cancelExperimentSnapshot", () => {
     );
     return report?.type === "experiment-snapshot" ? report.snapshot : null;
   }
+
+  it("prevents a late worker from inserting a recovered retry again after cancellation", async () => {
+    const failed = snapshotFactory.build({
+      organization,
+      status: "error",
+      triggeredBy: "dag",
+      type: "exploratory",
+      dimension: "country",
+      runnerKind: "incremental-exploratory",
+    });
+    // Two workers can both have a copy to insert under the same reserved ID.
+    const late = cloneSnapshotAsQueued(failed);
+    const recovered = { ...cloneSnapshotAsQueued(failed), id: late.id };
+    await createExperimentSnapshotModel({ context, data: recovered });
+    const running = await startQueuedSnapshot(context, late.id);
+    if (!running) throw new Error("Failed to claim the recovered retry");
+    await cancelExperimentSnapshot(context, running);
+
+    await expect(
+      createExperimentSnapshotModel({ context, data: late }),
+    ).rejects.toMatchObject({ code: 11000 });
+    expect(await findSnapshotById(context, late.id)).toMatchObject({
+      status: "error",
+      error: SNAPSHOT_CANCELLED_ERROR,
+    });
+  });
 
   it("deletes a running snapshot the report does not point at", async () => {
     const running = await insertQuery("running", "job_live");
