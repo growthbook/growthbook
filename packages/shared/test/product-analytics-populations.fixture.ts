@@ -1,4 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
+import { omit } from "lodash";
 import {
   generateProductAnalyticsSQL,
   transformProductAnalyticsRowsToResult,
@@ -9,7 +10,7 @@ import {
   ExplorationDateRange,
   MetricExplorationConfig,
   ProductAnalyticsDimension,
-  ResolvedExplorationPopulation,
+  PerBucketPopulationQueryInput,
 } from "shared/validators";
 import {
   FactMetricInterface,
@@ -144,10 +145,11 @@ export const ALL_METRICS = [
 ];
 
 export const mobileUsers = (
-  extra: Partial<ResolvedExplorationPopulation> = {},
-): ResolvedExplorationPopulation => ({
+  extra: Partial<PerBucketPopulationQueryInput> = {},
+): PerBucketPopulationQueryInput => ({
   source: { type: "factTable", factTableId: "events" },
   rowFilters: [{ column: "device_type", operator: "=", values: ["mobile"] }],
+  membership: "perBucket",
   unit: "user_id",
   ...extra,
 });
@@ -169,7 +171,7 @@ const SEPT_1_TO_3: ExplorationDateRange = {
 // definition is kept here, as the server would load it.
 const resolvedPopulations = new WeakMap<
   MetricExplorationConfig,
-  ResolvedExplorationPopulation
+  PerBucketPopulationQueryInput
 >();
 export const POPULATION_ID = "pop_mobile";
 
@@ -182,7 +184,7 @@ export function explore({
   unit = "user_id",
 }: {
   metrics: FactMetricInterface[];
-  population?: ResolvedExplorationPopulation;
+  population?: PerBucketPopulationQueryInput;
   overall?: boolean;
   dimensions?: ProductAnalyticsDimension[];
   dateRange?: ExplorationDateRange;
@@ -215,13 +217,12 @@ export function explore({
 }
 
 // The saved Population a resolved definition came from.
-export function savedPopulationFor(population: ResolvedExplorationPopulation) {
-  const { unit, ...step } = population;
+export function savedPopulationFor(population: PerBucketPopulationQueryInput) {
   return {
     id: POPULATION_ID,
     datasource: "ds",
-    userIdTypes: [unit],
-    steps: [step],
+    userIdTypes: [population.unit],
+    steps: [omit(population, ["unit", "membership"])],
   };
 }
 
@@ -233,7 +234,9 @@ export const dialect: SqlDialect = {
   }),
   jsonExtract: (col) => col,
   evalBoolean: (col, value) => `${col} = ${value ? 1 : 0}`,
-  dateTrunc: (col) => `date(${col})`,
+  dateTrunc: (col, granularity) =>
+    granularity === "month" ? `strftime('%Y-%m-01', ${col})` : `date(${col})`,
+  castUserDateCol: (col) => col,
   concatStrings: (parts) => parts.join(" || "),
   percentileApprox: () => {
     throw new Error("Not supported");
@@ -277,12 +280,15 @@ export function violations(
   return parsed.ok ? "" : parsed.violations.join(" ");
 }
 
-export function generate(config: MetricExplorationConfig) {
+export function generate(
+  config: MetricExplorationConfig,
+  sqlDialect: SqlDialect = dialect,
+) {
   return generateProductAnalyticsSQL(
     config,
     new Map([[table.id, table]]),
     new Map(ALL_METRICS.map((m) => [m.id, m])),
-    dialect,
+    sqlDialect,
     {},
     resolvedPopulations.get(config) ?? null,
   );

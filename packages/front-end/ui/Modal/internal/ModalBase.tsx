@@ -3,43 +3,13 @@ import { Box, Flex } from "@radix-ui/themes";
 import Button from "@/ui/Button";
 import Modal, { Size, TrackingEventModalProps } from "@/ui/Modal";
 import Tooltip from "@/ui/Tooltip";
-import { PHONE_QUERY } from "@/components/Layout/constants";
+import { focusFirstField } from "../../internal/dialog";
 import ModalForm, { useModalForm } from "../ModalForm";
 
 export type CtaColor = "red" | "violet";
 
 // A string disables the CTA and says why in a tooltip.
 export type CtaBlocked = boolean | string;
-
-// Radix focuses the first tabbable node, which pops an icon button's tooltip.
-// Prefer the first field to type into, else the dialog itself.
-export const focusFirstField: NonNullable<
-  ComponentProps<typeof Modal.Root>["onOpenAutoFocus"]
-> = (e) => {
-  const content = e.currentTarget as HTMLElement;
-  e.preventDefault();
-  // On a phone the modal is a sheet: focusing a field would raise the
-  // keyboard over it.
-  if (window.matchMedia(PHONE_QUERY).matches) {
-    content.focus({ preventScroll: true });
-    return;
-  }
-  const fields = content.querySelectorAll<HTMLElement>(
-    "input:not([type='hidden']):not([type='checkbox']):not([type='radio']):not([disabled]), textarea:not([disabled]), [contenteditable='true']",
-  );
-  for (const field of Array.from(fields)) {
-    // Skips what keyboard focus skips, such as a dropzone's hidden input.
-    if (
-      field.getAttribute("tabindex")?.trim().startsWith("-") ||
-      !field.getClientRects().length
-    ) {
-      continue;
-    }
-    field.focus({ preventScroll: true });
-    if (document.activeElement === field) return;
-  }
-  content.focus({ preventScroll: true });
-};
 
 function SubmitButton({
   cta,
@@ -106,6 +76,8 @@ export type ModalBaseProps = TrackingEventModalProps & {
   size?: Size;
   // With size "max": as tall as its content, up to 95vh.
   fitHeight?: boolean;
+  // On a phone, a sheet over the whole screen.
+  fillOnPhone?: boolean;
   // Changing it eases the modal to its new size; null never animates.
   resizeKey?: string | null;
   dismissible?: boolean;
@@ -135,6 +107,7 @@ export default function ModalBase({
   subheader,
   size = "md",
   fitHeight = false,
+  fillOnPhone = false,
   resizeKey = null,
   dismissible,
   onOpenAutoFocus = focusFirstField,
@@ -213,6 +186,7 @@ export default function ModalBase({
       }}
       size={size}
       fitHeight={fitHeight}
+      fillOnPhone={fillOnPhone}
       resizeKey={resizeKey}
       dismissible={dismissible ?? !onSubmit}
       hasDescription={!!subheader}

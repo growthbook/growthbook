@@ -204,7 +204,8 @@ const AsyncQueriesModal: FC<{
       close={close}
       header="Queries"
       open={true}
-      size="fill"
+      size="max"
+      fillOnPhone
       closeCta="Close"
     >
       {((!data && !apiError && queries.length > 0) ||

@@ -11,6 +11,11 @@ import {
 import { CustomFieldSection } from "shared/types/custom-fields";
 import { defineCustomApiHandler } from "back-end/src/api/apiModelHandlers";
 import { queueSDKPayloadRefresh } from "back-end/src/services/features";
+import {
+  getBackendFeatureValue,
+  getTrustedOrgAttributes,
+} from "back-end/src/services/growthbook";
+import { getPhaseSectionError } from "back-end/src/util/custom-fields";
 import { getEnvironmentIdsFromOrg } from "back-end/src/services/organizations";
 import {
   customFieldApiSpec,
@@ -188,6 +193,20 @@ export class CustomFieldModel extends BaseClass {
     });
   }
 
+  private assertValidPhaseSection(
+    field: Parameters<typeof getPhaseSectionError>[0],
+  ) {
+    const error = getPhaseSectionError(
+      field,
+      getBackendFeatureValue(
+        "phase-custom-fields",
+        false,
+        getTrustedOrgAttributes(this.context.org),
+      ),
+    );
+    if (error) this.context.throwBadRequestError(error);
+  }
+
   public async addCustomField(
     customField: Omit<
       CustomField,
@@ -199,6 +218,11 @@ export class CustomFieldModel extends BaseClass {
         "Custom field keys can only include lowercase letters, numbers, hyphens, and underscores.",
       );
     }
+    this.assertValidPhaseSection({
+      sections: customField.sections,
+      previousSections: [],
+      required: customField.required,
+    });
 
     const newCustomField = {
       active: true,
@@ -252,6 +276,11 @@ export class CustomFieldModel extends BaseClass {
     const newName = customFieldUpdates.name ?? currentField.name;
     const newSections =
       customFieldUpdates.sections ?? currentField.sections ?? [];
+    this.assertValidPhaseSection({
+      sections: newSections,
+      previousSections: currentField.sections ?? [],
+      required: customFieldUpdates.required ?? currentField.required,
+    });
     const nameConflict = existing.fields.find(
       (f) =>
         f.id !== customFieldId &&

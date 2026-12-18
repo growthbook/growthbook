@@ -6,15 +6,19 @@ import {
 import {
   getWarehouseImportMemberLimit,
   isWarehouseImportSupported,
-  resolveWarehouseImportPopulation,
+  checkWarehouseImportPopulation,
 } from "shared/saved-group-warehouse-imports";
-import { getDataSourceUserIdTypesForAttribute, isDefined } from "shared/util";
+import {
+  getDataSourceUserIdTypesForAttribute,
+  isDefined,
+  isResourceAvailableTo,
+} from "shared/util";
 import type { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import type { PopulationInterface } from "shared/validators";
 
 type ImportPopulation = Pick<
   PopulationInterface,
-  "id" | "name" | "datasource" | "userIdTypes" | "steps"
+  "id" | "name" | "datasource" | "userIdTypes" | "steps" | "projects"
 >;
 type ImportDatasource = Pick<
   DataSourceInterfaceWithParams,
@@ -36,23 +40,28 @@ export type PopulationImportOption = {
 };
 
 /**
- * The Populations worth checking in full: on a Data Source the user can
- * query and import from, with an identifier type linked to the attribute.
- * These checks need no Fact Tables.
+ * The Populations worth checking in full: in every Project the group is in,
+ * on a Data Source the user can query and import from, with an identifier
+ * type linked to the attribute. These checks need no Fact Tables.
  */
 export function getPopulationImportCandidates({
   populations,
+  groupProjects,
   getDatasourceById,
   canQuery,
   attributeKey,
 }: {
   populations: ImportPopulation[];
+  groupProjects: string[];
   getDatasourceById: (id: string) => ImportDatasource | null;
   canQuery: (datasource: ImportDatasource) => boolean;
   attributeKey: string;
 }): PopulationImportCandidate[] {
   const candidates: PopulationImportCandidate[] = [];
   for (const population of populations) {
+    if (!isResourceAvailableTo(population, { projects: groupProjects })) {
+      continue;
+    }
     const datasource = getDatasourceById(population.datasource);
     // Deleted, or in a project the user can't see
     if (!datasource || !canQuery(datasource)) continue;
@@ -124,7 +133,7 @@ export function getPopulationImportUnits({
     .filter(isDefined);
   return population.userIdTypes.filter(
     (unit) =>
-      resolveWarehouseImportPopulation({
+      checkWarehouseImportPopulation({
         population,
         unit,
         datasource,

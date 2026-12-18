@@ -10,6 +10,7 @@ import {
   getExposureQueryProjectScopeViolations,
   isEventForwarderManaged,
   isManagedWarehouseAwaitingProvisioning,
+  knownDataSourceParams,
   findNewDuplicateUserIdTypeName,
   getExposureQueryIdentifierTypes,
   findColumnsNeedingQuotes,
@@ -551,6 +552,7 @@ export async function createDataSource(
   if (usingFileConfig()) {
     throw new Error("Cannot add. Data sources managed by config.yml");
   }
+  params = knownDataSourceParams(type, params);
 
   // Unfiltered by project permissions so a Managed Warehouse the user can't
   // read still counts.
@@ -878,6 +880,11 @@ export async function updateDataSource(
       updates.projects !== undefined ? (datasource.projects ?? []) : undefined,
     );
   }
+  await context.models.populations.assertDependencyProjectsChangeAllowed(
+    "datasource",
+    datasource,
+    updates.projects,
+  );
 
   if (updates.settings) {
     // The stored copy was read with its derived dimension settings, so a writer

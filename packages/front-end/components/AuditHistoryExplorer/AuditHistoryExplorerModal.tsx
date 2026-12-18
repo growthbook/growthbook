@@ -171,7 +171,8 @@ export default function AuditHistoryExplorerModal<T>({
       header={`${entityName} Audit History`}
       close={onClose}
       closeCta="Close"
-      size="fill"
+      size="max"
+      fillOnPhone
       flushBody
     >
       <Tabs

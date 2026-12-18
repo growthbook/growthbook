@@ -1,7 +1,6 @@
 import { ReactNode, useEffect, useState } from "react";
 import { Flex } from "@radix-ui/themes";
 import { PiCaretDown, PiCaretUp } from "react-icons/pi";
-import Collapsible from "react-collapsible";
 import { bigNumberStyleValidator } from "shared/validators";
 import { useFeatureIsOn } from "@growthbook/growthbook-react";
 import type { AppFeatures } from "shared/types/app-features";
@@ -15,6 +14,7 @@ import {
 } from "@/enterprise/components/ProductAnalytics/util";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import Button from "@/ui/Button";
+import Collapse from "@/ui/Collapse";
 import { Select, SelectItem } from "@/ui/Select";
 import Switch from "@/ui/Switch";
 import Text from "@/ui/Text";
@@ -110,14 +110,7 @@ export default function ChartSettingsSection({
           {isCollapsed ? <PiCaretDown size={14} /> : <PiCaretUp size={14} />}
         </Button>
       </Flex>
-      <Collapsible
-        open={!isCollapsed}
-        trigger=""
-        triggerDisabled
-        transitionTime={100}
-        // Don't clip the switch's focus ring at the edge once open
-        overflowWhenOpen="visible"
-      >
+      <Collapse open={!isCollapsed} duration={100}>
         <Flex
           direction="column"
           gap={builderOn ? "3" : "2"}
@@ -195,7 +188,7 @@ export default function ChartSettingsSection({
           )}
           {leadingContent}
         </Flex>
-      </Collapsible>
+      </Collapse>
     </Flex>
   );
 }

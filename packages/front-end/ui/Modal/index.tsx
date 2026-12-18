@@ -13,25 +13,23 @@ import {
   ReactNode,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
   useRef,
   useState,
   ComponentProps,
 } from "react";
-import { v4 as uuidv4 } from "uuid";
 import clsx from "clsx";
-import track, { TrackEventProps } from "@/services/track";
 import { ModalEventName } from "@/types/app-events";
-import { Size as SharedSize } from "@/ui/sizes";
+import { Fill, Size as SharedSize } from "@/ui/sizes";
 import useVisibleViewport from "@/hooks/useVisibleViewport";
 import ErrorDisplay from "../ErrorDisplay";
+import { TrackingEventModalProps, useDialogTracking } from "../internal/dialog";
 import styles from "./Modal.module.scss";
 import useResizeAnimation from "./useResizeAnimation";
 
 // "max" and "fill" are not steps on the t-shirt scale: "max" floats at 95% of
 // the viewport, up to 1400px wide, "fill" takes it over edge to edge.
-export type Size = SharedSize<"md" | "lg" | "xl"> | "max" | "fill";
+export type Size = SharedSize<"md" | "lg" | "xl"> | "max" | Fill;
 
 // "gutter" leaves the content box unpadded so Modal.Body's scrollbar sits at
 // the edge, and each section pads itself. "even" pads the content box on all
@@ -66,7 +64,7 @@ function getMaxWidth(size: Size) {
     case "max":
       return "min(95vw, 1400px)";
     case "fill":
-      return "100vw";
+      return "100%";
   }
 }
 
@@ -113,22 +111,15 @@ export function useOptionalModalContext(): ModalContextValue | null {
 // Root
 // ---------------------------------------------------------------------------
 
-export type TrackingEventModalProps = {
-  // An empty string disables tracking, but the prop is still required to
-  // encourage developers to add it.
-  trackingEventModalType: string;
-  // The source (likely page or component) causing the modal to be shown
-  trackingEventModalSource?: string;
-  // The allowlist for valid tracking props is managed outside of this repo.
-  // Make sure anything passed here is on that list.
-  allowlistedTrackingEventProps?: TrackEventProps;
-};
+export type { TrackingEventModalProps };
 type RootProps = TrackingEventModalProps & {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   size?: Size;
   /** With size "max": as tall as its content, up to 95vh, instead of always 95vh. */
   fitHeight?: boolean;
+  /** On a phone, a sheet over the whole screen, as size "fill" always is. */
+  fillOnPhone?: boolean;
   /** Changing it, or size, eases the dialog to its new size; null never animates. */
   resizeKey?: string | null;
   padding?: Padding;
@@ -146,6 +137,7 @@ function Root({
   onOpenChange,
   size = "md",
   fitHeight = false,
+  fillOnPhone = false,
   resizeKey = null,
   padding = "gutter",
   dismissible = false,
@@ -154,18 +146,9 @@ function Root({
   onOpenAutoFocus,
   trackingEventModalType,
   trackingEventModalSource,
-  allowlistedTrackingEventProps = {},
+  allowlistedTrackingEventProps,
   children,
 }: RootProps) {
-  // A new tracking type while open is tracked as a new modal.
-  const [tracked, setTracked] = useState(() => ({
-    type: trackingEventModalType,
-    uuid: uuidv4(),
-  }));
-  if (tracked.type !== trackingEventModalType) {
-    setTracked({ type: trackingEventModalType, uuid: uuidv4() });
-  }
-  const modalUuid = tracked.uuid;
   const [error, setErrorMessage] = useState<string | null>(null);
   const [errorDetails, setErrorDetails] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -192,42 +175,19 @@ function Root({
     }, 50);
   }, []);
 
-  const sendTrackingEvent = useCallback(
-    (eventName: ModalEventName, additionalProps?: Record<string, unknown>) => {
-      if (trackingEventModalType === "") {
-        return;
-      }
-      track(eventName, {
-        type: trackingEventModalType,
-        source: trackingEventModalSource,
-        eventGroupUuid: modalUuid,
-        ...allowlistedTrackingEventProps,
-        ...(additionalProps || {}),
-      });
-    },
-    [
+  const onClose = useCallback(() => {
+    setError(null);
+    setLoading(false);
+  }, [setError]);
+  const sendTrackingEvent = useDialogTracking(
+    open,
+    {
       trackingEventModalType,
       trackingEventModalSource,
       allowlistedTrackingEventProps,
-      modalUuid,
-    ],
+    },
+    onClose,
   );
-
-  const prevOpenRef = useRef(false);
-  const prevTypeRef = useRef(trackingEventModalType);
-  useEffect(() => {
-    const prevOpen = prevOpenRef.current;
-    const prevType = prevTypeRef.current;
-    prevOpenRef.current = open;
-    prevTypeRef.current = trackingEventModalType;
-
-    if (open && (!prevOpen || prevType !== trackingEventModalType)) {
-      sendTrackingEvent("modal-open");
-    } else if (!open && prevOpen) {
-      setError(null);
-      setLoading(false);
-    }
-  }, [open, trackingEventModalType, sendTrackingEvent, setError]);
 
   const ctx = useMemo<ModalContextValue>(
     () => ({
@@ -267,6 +227,7 @@ function Root({
           isTall && "rt-DialogContent--max",
           isTall && styles.tall,
           size === "fill" && styles.fill,
+          (size === "fill" || fillOnPhone) && styles.phoneFill,
         )}
         size={getRadixSize(size)}
         width={size === "max" ? "95vw" : undefined}
