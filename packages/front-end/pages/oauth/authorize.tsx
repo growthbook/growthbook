@@ -478,9 +478,11 @@ export default function OAuthAuthorizePage() {
             <Callout status="info" mb="3">
               An organization you belong to requires multi-factor authentication
               (MFA). If you haven&apos;t set up MFA yet,{" "}
-              <Link href="/">open GrowthBook</Link> to set it up. Then choose
-              Use a different account and sign in again with MFA to approve this
-              app.
+              <Link href="/" external>
+                open GrowthBook
+              </Link>{" "}
+              to set it up. Then choose Use a different account and sign in
+              again with MFA to approve this app.
             </Callout>
           ) : null}
 
