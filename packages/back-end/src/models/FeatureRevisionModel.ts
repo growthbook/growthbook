@@ -84,6 +84,7 @@ import {
 } from "back-end/src/util/featureContextualBanditSync";
 import {
   createWithVersionRetry,
+  isDuplicateKeyError,
   isDuplicateKeyErrorForIndex,
 } from "back-end/src/util/mongo.util";
 import { runValidateFeatureRevisionHooks } from "back-end/src/enterprise/sandbox/sandbox-eval";
@@ -1059,7 +1060,7 @@ export function normalizeRulesInputToV2(
   return deduped;
 }
 
-// The published revision a new flag starts on, unsaved.
+// The published revision a flag starts on, unsaved.
 export function initialRevision(
   feature: FeatureInterface,
   user: EventUser | null,
@@ -1079,7 +1080,8 @@ export function initialRevision(
   return {
     organization: feature.organization,
     featureId: feature.id,
-    version: 1,
+    // Above 1 for a flag last published before revisions existed
+    version: feature.version,
     dateCreated: date,
     dateUpdated: date,
     datePublished: date,
@@ -1112,6 +1114,36 @@ export async function createInitialRevision(
     initialRevision(feature, user, environments, date, comment),
   );
   return toInterface(doc, context, feature);
+}
+
+export async function ensureLiveRevision(
+  context: ReqContext | ApiReqContext,
+  feature: FeatureInterface,
+): Promise<boolean> {
+  const stored = await FeatureRevisionModel.exists({
+    organization: feature.organization,
+    featureId: feature.id,
+    version: feature.version,
+  });
+  if (stored) return true;
+  try {
+    await createInitialRevision(
+      context,
+      feature,
+      null,
+      context.environments,
+      feature.dateCreated,
+    );
+    return true;
+  } catch (e) {
+    // Another read stored it first
+    if (isDuplicateKeyError(e)) return true;
+    logger.warn(
+      { err: e, featureId: feature.id, orgId: feature.organization },
+      "Could not store the live revision of a flag last published before revisions",
+    );
+    return false;
+  }
 }
 
 export async function createRevisionFromLegacyDraft(

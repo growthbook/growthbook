@@ -257,6 +257,7 @@ export default defineConfig([
                 "Dialog",
                 "DropdownMenu",
                 "Heading",
+                "HoverCard",
                 "Link",
                 "RadioCards",
                 "RadioGroup",
@@ -266,11 +267,6 @@ export default defineConfig([
                 "Tabs",
                 "Text",
               ],
-            },
-            {
-              name: "@/components/Modal",
-              message:
-                "Use the new Modal from @/ui/Modal instead of the legacy Modal component.",
             },
           ],
 

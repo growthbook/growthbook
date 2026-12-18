@@ -20,7 +20,7 @@ import {
   PiChartLine,
   PiCode,
   PiDatabase,
-  PiFlagPennant,
+  PiFlag,
   PiFlask,
   PiGearSix,
   PiMagnifyingGlass,
@@ -115,7 +115,7 @@ const LightbulbNoHighlight: IconType = GenIcon({
  */
 const GROUP_ICONS: Record<NavGroupId, IconType | null> = {
   home: null,
-  features: withOpticalWeight(PiFlagPennant),
+  features: withOpticalWeight(PiFlag),
   experimentation: withOpticalWeight(PiFlask),
   productAnalytics: withOpticalWeight(PiChartLine),
   metricsAndData: PiDatabase,
