@@ -2,7 +2,6 @@ import { useMemo, useRef, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiArrowClockwise, PiArrowLeft } from "react-icons/pi";
 import uniqId from "uniqid";
-import { useFeatureIsOn } from "@growthbook/growthbook-react";
 import omit from "lodash/omit";
 import {
   findColumnsNeedingQuotes,
@@ -43,7 +42,6 @@ import {
   isTimestampCandidate,
 } from "@/services/factTables";
 import {
-  DIMENSION_CONFIG_FLAG,
   getGA4ExposureTemplate,
   getStarterIdentifierTypes,
   getInitialExposureQuery,
@@ -156,7 +154,6 @@ export const ExperimentAssignmentQueryModal = ({
 }) => {
   const { projects: allProjects } = useDefinitions();
   const permissionsUtil = usePermissionsUtil();
-  const dimensionsPage = useFeatureIsOn(DIMENSION_CONFIG_FLAG);
   const { apiCall } = useAuth();
 
   const savedRoleColumns = exposureQuery ? getRoleColumns(exposureQuery) : {};
@@ -825,11 +822,7 @@ export const ExperimentAssignmentQueryModal = ({
                 options={dimensionOptions}
                 sortOptions={false}
                 onChange={setDimensions}
-                helpText={
-                  dimensionsPage
-                    ? "Columns to break experiment results down by. Earlier columns are post-stratified first."
-                    : "Columns to break experiment results down by."
-                }
+                helpText="Columns to break experiment results down by."
               />
             </Flex>
           ),
