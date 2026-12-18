@@ -1,0 +1,28 @@
+// What the bodies of Modal and Drawer share.
+
+// Themes sets width: fit-content on the ScrollArea viewport's child, for
+// sideways scrolling. Force 100% so the body stays vertical-only; wide
+// children manage their own overflow.
+@mixin body-scroll-area {
+  :global(.rt-ScrollAreaViewport) > * {
+    width: 100%;
+  }
+}
+
+@mixin body {
+  min-width: 0;
+  // Sticky table headers stick to the top of the body, not under the page's
+  // app header.
+  --page-top-offset: 0px;
+  --page-sticky-top: 0px;
+  // The body is the only scroller: tables don't cap their own height.
+  --table-max-height: none;
+
+  // Prevents margin-collapsing artifacts from causing a spurious scrollbar
+  // inside the ScrollArea.
+  &::after {
+    content: "";
+    display: block;
+    height: 0;
+  }
+}

@@ -19,6 +19,7 @@ import {
   SnapshotQueryRunnerKind,
 } from "shared/types/experiment-snapshot";
 import {
+  ExperimentReportAnalysisSettings,
   ExperimentSnapshotReportInterface,
   LegacyExperimentReportArgs,
   MetricSnapshotSettings,
@@ -781,6 +782,58 @@ describe("snapshot planning", () => {
     });
 
     expectOnlyJoinableMetricsAnalyzed(snapshotSettings, metricMap);
+  });
+
+  it("report settings use the phase custom fields saved with the report", () => {
+    const { datasource, factTableMap, metricMap, settingsForSnapshotMetrics } =
+      makeJoinabilityFixture();
+    const report: Pick<
+      ExperimentSnapshotReportInterface,
+      "experimentMetadata"
+    > & {
+      experimentAnalysisSettings: Partial<ExperimentReportAnalysisSettings>;
+    } = {
+      experimentAnalysisSettings: {
+        exposureQueryId: "exposure_user",
+        goalMetrics: [],
+        secondaryMetrics: [],
+        guardrailMetrics: [],
+        metricOverrides: [],
+      },
+      experimentMetadata: {
+        type: "standard",
+        phases: [
+          {
+            dateStarted: new Date("2026-01-01"),
+            name: "Main",
+            coverage: 1,
+            variationWeights: [0.5, 0.5],
+            customFields: { release_id: "r-saved" },
+          },
+        ],
+        variations: [
+          { id: "0", key: "0", name: "Control" },
+          { id: "1", key: "1", name: "Variation" },
+        ],
+      },
+    };
+
+    const snapshotSettings = getReportSnapshotSettings({
+      report: report as ExperimentSnapshotReportInterface,
+      analysisSettings: makeAnalysisSettings(),
+      phaseIndex: 0,
+      orgPriorSettings: undefined,
+      settingsForSnapshotMetrics,
+      metricMap,
+      factTableMap,
+      metricGroups: [],
+      datasource,
+    });
+
+    expect(snapshotSettings.phase).toEqual({
+      index: "0",
+      customFields: { release_id: "r-saved" },
+    });
   });
 
   it("report settings analyze cluster-level metrics at the cluster grain", () => {
@@ -2839,6 +2892,23 @@ describe("planExperimentResultsUpdate", () => {
 
     return { context, experiment, datasource };
   }
+
+  it("plans a combo dimension under its sorted id", async () => {
+    const { context, experiment, datasource } = makeFixture();
+
+    const plan = await planExperimentResultsUpdate({
+      context: context as never,
+      experiment,
+      datasource,
+      dimension: "combo:exp:country::dim_abc123",
+      phase: 0,
+    });
+
+    expect(plan.main.snapshot.dimension).toBe("combo:dim_abc123::exp:country");
+    expect(plan.main.snapshot.settings.dimensions).toEqual([
+      { id: "combo:dim_abc123::exp:country" },
+    ]);
+  });
 
   describe("with new metrics only", () => {
     const refreshTime = new Date("2025-02-15T15:00:00.000Z");

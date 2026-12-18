@@ -233,7 +233,9 @@ export const dialect: SqlDialect = {
   }),
   jsonExtract: (col) => col,
   evalBoolean: (col, value) => `${col} = ${value ? 1 : 0}`,
-  dateTrunc: (col) => `date(${col})`,
+  dateTrunc: (col, granularity) =>
+    granularity === "month" ? `strftime('%Y-%m-01', ${col})` : `date(${col})`,
+  castUserDateCol: (col) => col,
   concatStrings: (parts) => parts.join(" || "),
   percentileApprox: () => {
     throw new Error("Not supported");
@@ -277,12 +279,15 @@ export function violations(
   return parsed.ok ? "" : parsed.violations.join(" ");
 }
 
-export function generate(config: MetricExplorationConfig) {
+export function generate(
+  config: MetricExplorationConfig,
+  sqlDialect: SqlDialect = dialect,
+) {
   return generateProductAnalyticsSQL(
     config,
     new Map([[table.id, table]]),
     new Map(ALL_METRICS.map((m) => [m.id, m])),
-    dialect,
+    sqlDialect,
     {},
     resolvedPopulations.get(config) ?? null,
   );

@@ -22,6 +22,7 @@ import type { FactMetricInterface } from "shared/types/fact-table";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { getContextFromReq } from "back-end/src/services/organizations";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
+import { canReadExplorationPopulation } from "back-end/src/enterprise/services/product-analytics-populations";
 import { logger } from "back-end/src/util/logger";
 import {
   findCachedProductAnalyticsExploration,
@@ -349,7 +350,10 @@ export const getExplorationById = async (
   const { id } = req.params;
 
   const exploration = await context.models.analyticsExplorations.getById(id);
-  if (!exploration) {
+  if (
+    !exploration ||
+    !(await canReadExplorationPopulation(context, exploration.config))
+  ) {
     throw new NotFoundError("Exploration not found");
   }
 

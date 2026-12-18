@@ -955,6 +955,12 @@ export type QueryResponse<Rows = Record<string, any>[]> = {
   statistics?: QueryStatistics;
 };
 
+// Chunks of rows, then the query's statistics if the warehouse reports them.
+export type QueryRowStream = AsyncGenerator<
+  Record<string, unknown>[],
+  QueryStatistics | undefined
+>;
+
 export type MetricValueQueryResponse =
   QueryResponse<MetricValueQueryResponseRows>;
 export type MetricAnalysisQueryResponse =
