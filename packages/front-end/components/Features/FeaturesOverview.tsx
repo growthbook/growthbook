@@ -42,6 +42,7 @@ import HelperText from "@/ui/HelperText";
 import ForceSummary from "@/components/Features/ForceSummary";
 import RuleCard, {
   RuleCardSideColor,
+  ruleRowMenuClass,
   RuleEditButton,
   ruleHeaderRowClass,
 } from "@/components/Features/RuleCard";
@@ -73,10 +74,13 @@ import useApi from "@/hooks/useApi";
 import { useContextualBandits } from "@/hooks/useContextualBandits";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
 import { useUser } from "@/services/UserContext";
+import EvaluationsGraph from "@/components/Features/EvaluationsGraph";
 import {
-  FeatureUsageSparkline,
-  useFeatureUsage,
-} from "@/components/Features/FeatureUsageGraph";
+  DEFAULT_RULE_ID,
+  FeatureUsageGraphProvider,
+} from "@/components/Features/FeatureUsageGraphContext";
+import RuleEvaluations from "@/components/Features/RuleEvaluations";
+import useMediaQuery from "@/hooks/useMediaQuery";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import CustomMarkdown from "@/components/Markdown/CustomMarkdown";
@@ -99,6 +103,10 @@ import {
   SCHEDULE_EDIT_LOCK_REASON,
 } from "@/components/Features/ScheduleLock";
 import SectionFrame from "@/components/SectionFrame";
+import {
+  FeatureUsageSparkline,
+  useFeatureUsage,
+} from "@/components/Features/FeatureUsageGraph";
 import { useHoldouts } from "@/hooks/useHoldouts";
 import { EnvironmentToggleChange } from "@/components/Features/FeatureDiffRenders";
 import EnvironmentStatusCards, {
@@ -193,6 +201,8 @@ export default function FeaturesOverview({
   // Where headers stick: under the page's tabs and their status bar.
   stickyTop: number;
 }) {
+  // On phones the rule chart crowds the title, so it gets its own row
+  const narrow = useMediaQuery("(max-width: 767px)");
   const settings = useOrgSettings();
   const namespaces = settings?.namespaces;
   const [edit, setEdit] = useState(false);
@@ -221,8 +231,7 @@ export default function FeaturesOverview({
   }, [revision.version]);
   const { apiCall } = useAuth();
 
-  const { hasCommercialFeature } = useUser();
-
+  const { hasCommercialFeature, featureDiagnostics } = useUser();
   const { showFeatureUsage } = useFeatureUsage();
 
   const allEnvironments = useEnvironments();
@@ -976,27 +985,48 @@ export default function FeaturesOverview({
     <RuleCard
       sideColor={sideColor}
       header={
-        <Flex justify="between" align="start" gap="3">
-          <Flex align="center" gap="3" className={ruleHeaderRowClass}>
-            <Heading as="h4" size="md" weight="medium" mb="0">
-              Default Value
-            </Heading>
-            {sideColor === "unreachable" ? (
-              <HelperText status="attention" size="sm">
-                Unreachable
-              </HelperText>
-            ) : null}
+        <Box>
+          <Flex justify="between" align="start" gap="3">
+            <Flex align="center" gap="3" className={ruleHeaderRowClass}>
+              <Heading as="h4" size="md" weight="medium" mb="0">
+                Default Value
+              </Heading>
+              {sideColor === "unreachable" ? (
+                <HelperText status="attention" size="sm">
+                  Unreachable
+                </HelperText>
+              ) : null}
+            </Flex>
+            <Flex
+              align="center"
+              gap="3"
+              flexShrink="0"
+              className={ruleHeaderRowClass}
+            >
+              {!narrow && (
+                <RuleEvaluations
+                  ruleId={DEFAULT_RULE_ID}
+                  name="the default value"
+                />
+              )}
+              {!canEditDrafts || !showsControls ? null : lockReason ? (
+                <LockedRowMenu className={ruleRowMenuClass} />
+              ) : (
+                <RuleEditButton
+                  name="the default value"
+                  onClick={() => setEdit(true)}
+                />
+              )}
+            </Flex>
           </Flex>
-          <Flex align="center" flexShrink="0" className={ruleHeaderRowClass}>
-            {/* Shown on hover, as a rule's is. */}
-            {canEditDrafts && showsControls ? (
-              <RuleEditButton
-                onClick={() => setEdit(true)}
-                disabledReason={lockReason}
-              />
-            ) : null}
-          </Flex>
-        </Flex>
+          {narrow && (
+            <RuleEvaluations
+              ownRow
+              ruleId={DEFAULT_RULE_ID}
+              name="the default value"
+            />
+          )}
+        </Box>
       }
     >
       <ForceSummary
@@ -1008,8 +1038,13 @@ export default function FeaturesOverview({
     </RuleCard>
   );
 
+  // Evaluations are live traffic, so rules are named as the live revision
+  // and the live holdout have them
+  const liveRevision =
+    revisions.find((r) => r.version === baseFeature.version) ?? revision;
+
   return (
-    <>
+    <FeatureUsageGraphProvider feature={baseFeature} revision={liveRevision}>
       <Box className="contents container-fluid pagecontents">
         {invalidPrereqs.length > 0 && (
           <Callout status="error" mt="2" mb="3">
@@ -1043,6 +1078,11 @@ export default function FeaturesOverview({
 
         {/* Its box brings its own margin; without markdown it renders nothing. */}
         <CustomMarkdown page={"feature"} variables={variables} />
+        {featureDiagnostics?.enabled ? (
+          <Box mb="4" minWidth="0">
+            <EvaluationsGraph />
+          </Box>
+        ) : null}
         <SectionFrame
           title="Environments"
           mb="4"
@@ -1151,8 +1191,8 @@ export default function FeaturesOverview({
             canEditDrafts && showsControls ? (
               <UITooltip content={lockReason} enabled={!!lockReason}>
                 <Button
-                  variant="ghost"
-                  size="md"
+                  variant="outline"
+                  size="sm"
                   disabled={!!lockReason}
                   onClick={() => setEdit(true)}
                 >
@@ -1254,6 +1294,6 @@ export default function FeaturesOverview({
           />
         )}
       </Box>
-    </>
+    </FeatureUsageGraphProvider>
   );
 }

@@ -93,6 +93,7 @@ export * from "./url-redirects";
 export * from "./qa-overrides";
 export * from "./experiment-qa-overrides";
 export * from "./sdk-connection-cache";
+export * from "./feature-usage-results";
 export * from "./session-replay";
 export * from "./metric-group";
 export * from "./metrics";

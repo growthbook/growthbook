@@ -1,13 +1,6 @@
 import { FeatureInterface } from "shared/types/feature";
-import { useState, useMemo } from "react";
-import { useForm } from "react-hook-form";
-import { OrganizationSettings } from "shared/types/organization";
-import { DataSourceInterfaceWithParams } from "shared/types/datasource";
-import {
-  isProjectListValidForProject,
-  isManagedWarehouseAwaitingProvisioning,
-  getActiveFeatureUsageQuery,
-} from "shared/util";
+import { useState, useMemo, useRef, useEffect } from "react";
+import { isManagedWarehouseAwaitingProvisioning } from "shared/util";
 import { FeatureEvalDiagnosticsQueryResponseRows } from "shared/types/integrations";
 import { QueryStatistics } from "shared/types/query";
 import { Box, Flex } from "@radix-ui/themes";
@@ -15,8 +8,8 @@ import { getValidDate } from "shared/dates";
 import { format } from "date-fns";
 import { isNull } from "lodash";
 import Button from "@/ui/Button";
-import { useDefinitions } from "@/services/DefinitionsContext";
-import SelectField from "@/components/Forms/SelectField";
+import FeatureUsageSourcePickers from "@/components/Features/FeatureUsageSourcePickers";
+import useFeatureUsageSource from "@/components/Features/useFeatureUsageSource";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import { useAuth } from "@/services/auth";
 import LinkButton from "@/ui/LinkButton";
@@ -25,6 +18,7 @@ import Callout from "@/ui/Callout";
 import Frame from "@/ui/Frame";
 import Link from "@/ui/Link";
 import EmptyState from "@/components/EmptyState";
+import { FEATURE_USAGE_ANCHOR_ID } from "@/components/Settings/EditDataSource/anchorIds";
 import ManagedWarehouseNoEventsCallout from "@/components/ManagedWarehouse/ManagedWarehouseNoEventsCallout";
 import Table, { TableBody, TableCell, TableHeader, TableRow } from "@/ui/Table";
 import Field from "@/components/Forms/Field";
@@ -50,91 +44,62 @@ const formatDisplayValue = (value: unknown): string => {
   }
 };
 
-function getDatasourceInitialFormValue(
-  datasources: DataSourceInterfaceWithParams[],
-  settings: OrganizationSettings,
-  project?: string,
-): { datasourceId: string } {
-  const validDatasources = datasources.filter((d) =>
-    isProjectListValidForProject(d.projects, project),
-  );
+const columnField = (column: string) => `col:${column}`;
 
-  if (!validDatasources.length) return { datasourceId: "" };
-
-  // Default to the first datasource with a feature usage query or managed warehouse.
-  // If none found, fall back to the org default datasource.
-  const initialId =
-    validDatasources.find(
-      (d) =>
-        (d.type === "growthbook_clickhouse" &&
-          !isManagedWarehouseAwaitingProvisioning(d)) ||
-        getActiveFeatureUsageQuery(d.settings?.queries?.featureUsage),
-    )?.id || settings.defaultDataSource;
-
-  const initialDatasource =
-    (initialId && validDatasources.find((d) => d.id === initialId)) ||
-    validDatasources[0];
-
-  return {
-    datasourceId: initialDatasource.id,
-  };
-}
+/** Diagnostics rows, with the Data Source and environments they were run for. */
+export type FeatureDiagnosticsResults = {
+  source: string;
+  rows: Array<
+    FeatureEvalDiagnosticsQueryResponseRows[number] & { __rowKey: string }
+  >;
+};
 
 export default function FeatureDiagnostics({
   feature,
-  results,
-  setResults,
+  savedResults,
+  setSavedResults,
 }: {
   feature: FeatureInterface;
-  results: Array<
-    FeatureEvalDiagnosticsQueryResponseRows[number] & { id: string }
-  > | null;
-  setResults: (
-    results: Array<
-      FeatureEvalDiagnosticsQueryResponseRows[number] & { id: string }
-    > | null,
-  ) => void;
+  savedResults: FeatureDiagnosticsResults | null;
+  setSavedResults: (results: FeatureDiagnosticsResults | null) => void;
 }) {
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [errorSql, setErrorSql] = useState<string | null>(null);
+  /** The source of the query being run, if any */
+  const [loadingSource, setLoadingSource] = useState<string | null>(null);
+  const [savedError, setSavedError] = useState<{
+    source: string;
+    message: string;
+    sql: string | null;
+  } | null>(null);
 
-  const { datasources, getDatasourceById } = useDefinitions();
-  const settings = useOrgSettings();
   const { apiCall } = useAuth();
-
-  const validDatasources = useMemo(() => {
-    return datasources.filter((d) => {
-      if (!isProjectListValidForProject(d.projects, feature.project))
-        return false;
-      return true;
-    });
-  }, [datasources, feature.project]);
-
-  const form = useForm({
-    defaultValues: {
-      ...getDatasourceInitialFormValue(
-        validDatasources,
-        settings,
-        feature.project,
-      ),
-    },
-  });
-
-  const datasourceId = form.watch("datasourceId");
-  const datasource = datasourceId ? getDatasourceById(datasourceId) : null;
+  const settings = useOrgSettings();
+  const source = useFeatureUsageSource(feature);
+  const { projectDataSources, datasource, environments } = source;
+  // The choice is shared with Overview, so results for another choice are hidden
+  const sourceKey = JSON.stringify([
+    feature.id,
+    datasource?.id,
+    [...environments].sort(),
+  ]);
+  const results = savedResults?.source === sourceKey ? savedResults.rows : null;
+  const error = savedError?.source === sourceKey ? savedError.message : null;
+  const errorSql = savedError?.source === sourceKey ? savedError.sql : null;
+  const loading = loadingSource === sourceKey;
+  // A query can finish after the choice changes; its results are then dropped
+  const currentSource = useRef(sourceKey);
+  useEffect(() => {
+    currentSource.current = sourceKey;
+  }, [sourceKey]);
 
   const awaitingProvisioning = datasource
     ? isManagedWarehouseAwaitingProvisioning(datasource)
     : false;
-
-  // Managed warehouse natively supports diagnostics via its feature_usage table.
-  // Event forwarder and regular datasources need a configured feature usage query.
-  const datasourceHasFeatureUsageQuery =
-    datasource &&
-    !awaitingProvisioning &&
-    (datasource.type === "growthbook_clickhouse" ||
-      !!getActiveFeatureUsageQuery(datasource.settings?.queries?.featureUsage));
+  const datasourceHasFeatureUsageQuery = !!datasource && !awaitingProvisioning;
+  // Where to set up a feature usage query when no Data Source has one
+  const setupDataSource = datasource
+    ? null
+    : (projectDataSources.find((d) => d.id === settings.defaultDataSource) ??
+      projectDataSources[0]);
 
   // Extract all unique keys from results
   const columns = useMemo(() => {
@@ -142,7 +107,7 @@ export default function FeatureDiagnostics({
     const keysSet = new Set<string>();
     // Only iterate over the first row since all rows have the same structure
     Object.keys(results[0]).forEach((key) => {
-      if (key !== "id" && key !== "timestamp" && key !== "feature_key") {
+      if (key !== "__rowKey" && key !== "timestamp" && key !== "feature_key") {
         keysSet.add(key);
       }
     });
@@ -155,16 +120,19 @@ export default function FeatureDiagnostics({
     (row) => {
       const timestampDate = getValidDate(row.timestamp);
       // Compute display values for all columns
+      // Prefixed so a result column named "id" doesn't clash with the row key
       const displayValues: Record<string, string> = {};
       columns.forEach((key) => {
-        displayValues[key] = formatDisplayValue(row[key]);
+        displayValues[columnField(key)] = formatDisplayValue(row[key]);
       });
 
       return {
+        id: row.__rowKey,
         timestamp: format(timestampDate, "PPpp"),
         timestampSort: timestampDate.getTime(),
         ...displayValues,
       } as {
+        id: string;
         timestamp: string;
         timestampSort: number;
       } & Record<string, string | number>;
@@ -176,15 +144,16 @@ export default function FeatureDiagnostics({
     items: evalItems,
     defaultSortField: "timestampSort",
     defaultSortDir: -1,
-    localStorageKey: "feature-diagnostics-v2",
-    searchFields: ["timestamp", ...columns],
+    localStorageKey: "feature-diagnostics-v3",
+    searchFields: ["timestamp", ...columns.map(columnField)],
     pageSize: 25,
   });
 
   const onRunFeatureUsageQuery = async () => {
-    setLoading(true);
-    setError(null);
-    setErrorSql(null);
+    const source = sourceKey;
+    let sql: string | null = null;
+    setLoadingSource(source);
+    setSavedError(null);
     try {
       const results = await apiCall<FeatureEvaluationDiagnosticsQueryResults>(
         "/query/feature-eval-diagnostic",
@@ -192,33 +161,38 @@ export default function FeatureDiagnostics({
           method: "POST",
           body: JSON.stringify({
             feature: feature.id,
-            datasourceId: form.watch("datasourceId"),
+            datasourceId: datasource?.id,
+            environments,
           }),
         },
         (responseData) => {
           if (typeof responseData?.sql === "string") {
-            setErrorSql(responseData.sql);
+            sql = responseData.sql;
           }
         },
       );
-      if (results.rows) {
-        const rowsWithId = results.rows.map((row, index) => ({
+      if (currentSource.current !== source) return;
+      setSavedResults({
+        source,
+        rows: (results.rows ?? []).map((row, index) => ({
           ...row,
-          id: index.toString(),
-        }));
-        setResults(rowsWithId);
-      } else {
-        setResults([]);
-      }
+          __rowKey: index.toString(),
+        })),
+      });
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (currentSource.current !== source) return;
+      setSavedError({
+        source,
+        message: e instanceof Error ? e.message : String(e),
+        sql,
+      });
     } finally {
-      setLoading(false);
+      setLoadingSource((current) => (current === source ? null : current));
     }
   };
 
   // Empty State: Prompt user to set up a data source to view diagnostics for this feature
-  if (validDatasources.length === 0) {
+  if (projectDataSources.length === 0) {
     return (
       <Box className="contents container-fluid pagecontents">
         <EmptyState
@@ -240,46 +214,28 @@ export default function FeatureDiagnostics({
         you&apos;ve added.
       </p>
 
-      <Box width="400px">
-        <SelectField
-          size="legacy"
-          label="Select a Data Source"
-          labelClassName="font-weight-bold"
-          value={form.watch("datasourceId") ?? ""}
-          onChange={(newDatasource) => {
-            if (newDatasource !== form.watch("datasourceId")) {
-              setResults(null);
-              form.setValue("datasourceId", newDatasource);
-            }
-          }}
-          options={validDatasources.map((d) => {
-            const isDefaultDataSource = d.id === settings.defaultDataSource;
-            return {
-              value: d.id,
-              label: `${d.name}${
-                d.description ? ` — ${d.description}` : ""
-              }${isDefaultDataSource ? " (default)" : ""}`,
-            };
-          })}
-          className="portal-overflow-ellipsis"
-        />
-      </Box>
+      <FeatureUsageSourcePickers source={source} />
 
       {datasource && awaitingProvisioning && (
         <ManagedWarehouseNoEventsCallout />
       )}
 
-      {datasource &&
-        !awaitingProvisioning &&
-        !datasourceHasFeatureUsageQuery && (
-          <Callout status="info" mb="4">
-            Feature Evaluation Diagnostics require setting up a feature usage
-            query in your data source.
-            <Link href={`/datasources/${datasource.id}`} ml="2">
-              Setup a Feature Usage Query
+      {setupDataSource && (
+        <Callout
+          status="info"
+          mb="4"
+          action={
+            <Link
+              href={`/datasources/${setupDataSource.id}#${FEATURE_USAGE_ANCHOR_ID}`}
+            >
+              Set up a feature usage query
             </Link>
-          </Callout>
-        )}
+          }
+        >
+          Feature Evaluation Diagnostics needs a feature usage query on a Data
+          Source.
+        </Callout>
+      )}
 
       {datasource && datasourceHasFeatureUsageQuery && (
         <Frame mt="4">
@@ -344,7 +300,7 @@ export default function FeatureDiagnostics({
                   <TableRow>
                     <SortableTH field="timestampSort">Timestamp</SortableTH>
                     {columns.map((key) => (
-                      <SortableTH key={key} field={key}>
+                      <SortableTH key={key} field={columnField(key)}>
                         {key
                           .split("_")
                           .map(
@@ -362,7 +318,7 @@ export default function FeatureDiagnostics({
                     <TableRow key={row.id}>
                       <TableCell>{row.timestamp}</TableCell>
                       {columns.map((key) => (
-                        <TableCell key={key}>{row[key]}</TableCell>
+                        <TableCell key={key}>{row[columnField(key)]}</TableCell>
                       ))}
                     </TableRow>
                   ))}

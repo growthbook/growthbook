@@ -20,10 +20,10 @@ import Badge from "@/ui/Badge";
 import RuleEnvScopeBadges from "@/components/Features/RuleEnvScopeBadges";
 import RuleCard, {
   RuleCardSideColor,
-  RuleEditButton,
   ruleHeaderRowClass,
   RuleIdLine,
   ruleRowMenuClass,
+  RuleEditButton,
 } from "@/components/Features/RuleCard";
 import useApi from "@/hooks/useApi";
 import Callout from "@/ui/Callout";
@@ -190,10 +190,12 @@ export const HoldoutRule = forwardRef<HTMLDivElement, Props>(
                   />
                 )}
 
-                {/* Shown on hover, as the menu is. */}
-                {canEdit && !isLocked && !isDeleted ? (
-                  <RuleEditButton onClick={() => setRuleModal()} />
-                ) : null}
+                {canEdit && !isLocked && !isDeleted && (
+                  <RuleEditButton
+                    name="the holdout"
+                    onClick={() => setRuleModal()}
+                  />
+                )}
                 {canEdit && lockedBySchedule ? (
                   <LockedRowMenu className={ruleRowMenuClass} />
                 ) : null}

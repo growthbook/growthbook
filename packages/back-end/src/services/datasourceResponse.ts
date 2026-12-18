@@ -47,6 +47,7 @@ function buildDataSourceWithParams(
   return {
     ...otherFields,
     projects: datasource.projects || [],
+    environments: datasource.environments || [],
     params: getNonSensitiveParams(integration),
     properties: integration.getSourceProperties(),
     decryptionError: integration.decryptionError || false,

@@ -1,3 +1,4 @@
+import type { FeatureUsageResultRow } from "shared/validators";
 import { ExperimentMetricInterface } from "shared/experiments";
 import { TemplateVariables } from "shared/types/sql";
 import {
@@ -80,6 +81,7 @@ import { ExperimentSnapshotSettings } from "shared/types/experiment-snapshot";
 import { DimensionInterface } from "shared/types/dimension";
 import { FactMetricInterface } from "shared/types/fact-table";
 import { MetricInterface, MetricType } from "shared/types/metric";
+import type { FeatureUsageGraphQueryParams } from "back-end/src/integrations/sql/queries/feature-usage-graph-query";
 import { ReqContext } from "back-end/types/request";
 
 export type { MetricAnalysisParams };
@@ -360,6 +362,14 @@ export interface SourceIntegrationInterface<
     externalId: string,
     metadata?: Record<string, string>,
   ): Promise<ExternalQueryStatus>;
+  getFeatureUsageGraphQuery?(params: FeatureUsageGraphQueryParams): string;
+  runFeatureUsageGraphQuery?(query: string): Promise<FeatureUsageResultRow[]>;
+  /**
+   * The old usage sparkline's query, on the Managed Warehouse only.
+   * @deprecated The old usage sparkline, replaced by the Evaluations graph when
+   * Feature Diagnostics is on. Remove once Feature Diagnostics is on for every
+   * org.
+   */
   getFeatureUsage?(
     feature: string,
     lookback: FeatureUsageLookback,

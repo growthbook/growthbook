@@ -141,11 +141,14 @@ export function findEventForwarderManagedViolation<
   after,
   identify,
   label,
+  editable = [],
 }: {
   before: T[] | undefined;
   after: T[] | undefined;
   identify: (record: T) => string;
   label: string;
+  /** Fields admins may still change on a managed record */
+  editable?: string[];
 }): string | null {
   if (!before?.length) {
     return null;
@@ -162,7 +165,12 @@ export function findEventForwarderManagedViolation<
     // `error` is stamped by query validation on the way through, so it is the
     // one field a managed record must be free to change — otherwise a broken
     // managed query can never persist its error and the UI shows nothing.
-    if (!isEqual(omit(record, "error"), omit(updated, "error"))) {
+    if (
+      !isEqual(
+        omit(record, ["error", ...editable]),
+        omit(updated, ["error", ...editable]),
+      )
+    ) {
       return `Cannot edit ${label} ${identify(record)} because it is managed by Event Forwarder`;
     }
   }

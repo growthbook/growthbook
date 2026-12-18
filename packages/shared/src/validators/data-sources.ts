@@ -42,6 +42,26 @@ export const exposureQueryColumnMappingValidator = z.object({
   variationNameColumn: z.string().optional(),
 });
 
+// Like exposureQueryColumnMappingValidator: only remapped columns are stored,
+// the rest use their standard names
+export const featureUsageQueryColumnMappingValidator = z.object({
+  timestampColumn: z.string().optional(),
+  featureKeyColumn: z.string().optional(),
+  environmentColumn: z.string().optional(),
+  valueColumn: z.string().optional(),
+  ruleIdColumn: z.string().optional(),
+  variationIdColumn: z.string().optional(),
+  sourceColumn: z.string().optional(),
+  attributesColumn: z
+    .string()
+    .optional()
+    .describe("JSON column holding the attributes the SDK sent"),
+  userIdColumns: z
+    .record(z.string(), z.string())
+    .optional()
+    .describe("Column for each identifier type, keyed by type"),
+});
+
 const pipelineSettingsValidator = z
   .object({
     allowWriting: z
@@ -77,6 +97,11 @@ export const apiDataSourceValidator = namedSchema(
       name: z.string(),
       description: z.string().max(MAX_DESCRIPTION_LENGTH),
       projectIds: z.array(z.string()),
+      environments: z
+        .array(z.string())
+        .describe(
+          "Environments this Data Source holds data for; empty means any. An Event Forwarder Data Source uses its forwarder's environments instead.",
+        ),
       eventTracker: z.string(),
       identifierTypes: z.array(
         z.object({
@@ -106,6 +131,45 @@ export const apiDataSourceValidator = namedSchema(
             .describe("Why the last validation of this query failed"),
         }),
       ),
+      featureUsageQueries: z
+        .array(
+          z.object({
+            id: z.string(),
+            description: z.string().max(MAX_DESCRIPTION_LENGTH),
+            sql: z.string(),
+            identifierTypes: z
+              .array(z.string())
+              .describe("Identifier types the query returns a column for"),
+            columnMapping: featureUsageQueryColumnMappingValidator
+              .optional()
+              .describe(
+                "The column `sql` returns for each role, where it isn't the standard name (`timestamp`, `feature_key`, `environment`, `value`, `rule_id`, `variation_id`, `source`, or the identifier type's own name). An identifier can be a field inside a JSON column, like `attributes.customerId`. Roles not listed use the standard name.",
+              ),
+            managed: z
+              .boolean()
+              .describe(
+                "Generated and kept up to date by GrowthBook, for example by the Event Forwarder",
+              ),
+            liveRefresh: z
+              .boolean()
+              .optional()
+              .describe(
+                "Offers a past hour graph of evaluations that refreshes every few seconds",
+              ),
+            cacheMinutes: z
+              .number()
+              .int()
+              .nonnegative()
+              .optional()
+              .describe(
+                "How long a Feature Flag's evaluations are reused before the query runs again, in minutes. 0 means they aren't saved. Unset uses the server default.",
+              ),
+            error: z.string().optional(),
+          }),
+        )
+        .describe(
+          "Queries Feature Diagnostics reads flag evaluations from. Diagnostics uses the first one, or the managed one if there is one.",
+        ),
       identifierJoinQueries: z.array(
         z.object({
           identifierTypes: z.array(z.string()),
@@ -436,6 +500,10 @@ export const postDataSourceValidator = {
       name: z.string().min(1),
       description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
       projectIds: z.array(z.string()).optional(),
+      environments: z
+        .array(z.string())
+        .optional()
+        .describe("Leave out for any environment"),
       connection: apiDataSourceConnectionValidator.describe(
         "Credentials are stored encrypted and never returned",
       ),
@@ -463,6 +531,12 @@ export const updateDataSourceValidator = {
       name: z.string().min(1).optional(),
       description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
       projectIds: z.array(z.string()).optional(),
+      environments: z
+        .array(z.string())
+        .optional()
+        .describe(
+          "Replaces the list; send `[]` for any environment. Not accepted for an Event Forwarder Data Source, whose environments are set on the forwarder.",
+        ),
       connection: apiDataSourceConnectionValidator
         .optional()
         .describe(

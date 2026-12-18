@@ -5,40 +5,36 @@ import { PiDotsSixVertical } from "react-icons/pi";
 import Badge from "@/ui/Badge";
 import Text from "@/ui/Text";
 import CopyableCode from "@/components/Settings/CopyableCode";
-import Button from "@/ui/Button";
 import Tooltip from "@/ui/Tooltip";
+import Button from "@/ui/Button";
 import cornerStyles from "./CornerActions.module.scss";
 import styles from "./RuleCard.module.scss";
 
 // A header's title or actions row.
 export const ruleHeaderRowClass = styles.headerRow;
 
-// A rule card's ⋮, shown on hover with the card's other actions.
-export const ruleRowMenuClass = clsx(cornerStyles.actions, styles.rowMenu);
+// A rule card's ⋮, with the card's other actions.
+export const ruleRowMenuClass = styles.rowMenu;
 
-// A rule card's Edit, in its header and shown on hover, as its ⋮ is.
+// A rule card's Edit, always shown so the header's chart stays in place
 export function RuleEditButton({
+  name,
   onClick,
-  disabledReason = null,
 }: {
+  /** What it edits, for screen readers, such as "rule 2" */
+  name: string;
   onClick: () => void;
-  // Shown disabled, with this as its tooltip.
-  disabledReason?: string | null;
 }) {
   return (
-    <Tooltip content={disabledReason} enabled={!!disabledReason}>
-      <Button
-        variant="ghost"
-        size="sm"
-        className={cornerStyles.actions}
-        // Wider than its label, so it's an easier target.
-        style={{ minWidth: "var(--space-7)" }}
-        disabled={!!disabledReason}
-        onClick={onClick}
-      >
-        Edit
-      </Button>
-    </Tooltip>
+    <Button
+      variant="outline"
+      size="sm"
+      className={styles.editButton}
+      aria-label={`Edit ${name}`}
+      onClick={onClick}
+    >
+      Edit
+    </Button>
   );
 }
 

@@ -123,6 +123,7 @@ export default function ValueDisplay({
   split = false,
   extraActions,
   multiline = false,
+  highlightPaths,
 }: {
   value: string;
   type: FeatureValueType;
@@ -157,6 +158,9 @@ export default function ValueDisplay({
   extraActions?: ReactNode;
   // Every object and array on its own lines, however short.
   multiline?: boolean;
+  // JSON paths to tint, when the caller already knows what changed (such as
+  // a value against the default value).
+  highlightPaths?: string[][];
 }) {
   // Link `@const:` references to their constant by default on every surface that
   // renders a value, unless the caller supplies its own linkify config.
@@ -183,7 +187,8 @@ export default function ValueDisplay({
   );
   const differingPaths = useValueDiff(isFullscreen ? null : shown);
   // Marked or tinted keys each keep their own lines.
-  const keysOnOwnLines = !!sparseMerge || !!differingPaths?.length;
+  const keysOnOwnLines =
+    !!sparseMerge || !!differingPaths?.length || !!highlightPaths?.length;
   const formatted = useMemo(() => {
     if (type === "boolean") return value;
     if (type === "number") return value || "null";
@@ -220,8 +225,9 @@ export default function ValueDisplay({
       getJsonPathsLines(formatted, [
         ...(sparseMerge?.patchPaths ?? []),
         ...(differingPaths ?? []),
+        ...(highlightPaths ?? []),
       ]),
-    [sparseMerge, differingPaths, formatted],
+    [sparseMerge, differingPaths, highlightPaths, formatted],
   );
 
   // The first emphasized line can sit far down a tall object that's clipped by

@@ -142,6 +142,7 @@ export type QueryType =
   | "userExposure"
   // Feature evaluation diagnostics
   | "featureEvalDiagnostics"
+  | "featureUsageGraph"
   // Live feature usage chart on the feature page (polled)
   | "featureUsage"
   // Fact table column top-values scan (auto-slices + column refresh)

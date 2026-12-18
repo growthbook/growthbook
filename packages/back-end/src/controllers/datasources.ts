@@ -406,6 +406,7 @@ type PutDataSourceBody = {
   params?: DataSourceParams;
   settings?: DataSourceSettings;
   projects?: string[];
+  environments?: string[];
   // Untrusted; checked by parseAutoMetricsToCreate
   metricsToCreate?: unknown;
   eventForwarderConfig?: EventForwarderConfigDraft | null;
@@ -550,6 +551,7 @@ export async function putDataSource(
     params,
     settings,
     projects,
+    environments,
     metricsToCreate,
     eventForwarderConfig,
   } = req.body;
@@ -565,6 +567,18 @@ export async function putDataSource(
 
   // The whole body, so metricsToCreate still needs data source-wide permission
   assertCanUpdateDataSource(context, datasource, req.body);
+
+  for (const query of settings?.queries?.featureUsage ?? []) {
+    const { cacheMinutes } = query;
+    if (
+      cacheMinutes !== undefined &&
+      !(Number.isInteger(cacheMinutes) && cacheMinutes >= 0)
+    ) {
+      throw new BadRequestError(
+        "Cache time must be a whole number of minutes, 0 or more.",
+      );
+    }
+  }
 
   const autoMetrics =
     (metricsToCreate ?? null) === null
@@ -585,6 +599,7 @@ export async function putDataSource(
         params,
         settings,
         projects,
+        environments,
         eventForwarderConfig,
         ...("description" in req.body ? { description } : {}),
       });
@@ -1655,15 +1670,27 @@ export async function runUserExperimentExposuresQuery(
   });
 }
 
+const featureEvalDiagnosticsBodyValidator = z.object({
+  feature: z.string(),
+  datasourceId: z.string(),
+  environments: z.array(z.string()).optional(),
+});
+
 export async function postFeatureEvalDiagnostics(
-  req: AuthRequest<{
-    feature: string;
-    datasourceId: string;
-  }>,
+  req: AuthRequest<unknown>,
   res: Response,
 ) {
   const context = getContextFromReq(req);
-  const { feature, datasourceId } = req.body;
+  const body = featureEvalDiagnosticsBodyValidator.safeParse(req.body);
+  if (!body.success) {
+    res.status(400).json({
+      status: 400,
+      message:
+        "Send a feature, a datasourceId and, optionally, a list of environments.",
+    });
+    return;
+  }
+  const { feature, datasourceId, environments } = body.data;
   const datasource = await getDataSourceById(context, datasourceId);
   if (!datasource) {
     res.status(404).json({
@@ -1686,6 +1713,7 @@ export async function postFeatureEvalDiagnostics(
     context,
     datasource,
     featureObj,
+    environments,
   );
 
   res.status(200).json({

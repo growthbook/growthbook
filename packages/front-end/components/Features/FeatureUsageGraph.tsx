@@ -1,3 +1,6 @@
+// The old usage sparkline, shown on Managed Warehouse orgs only while Feature
+// Diagnostics is off. Remove it, its route and its ClickHouse query once
+// Feature Diagnostics is on for every org.
 import { BarStack } from "@visx/shape";
 import { scaleBand, scaleLinear, scaleOrdinal } from "@visx/scale";
 import { ParentSizeModern } from "@visx/responsive";
@@ -37,6 +40,7 @@ import useApi from "@/hooks/useApi";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { growthbook } from "@/services/utils";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import { useUser } from "@/services/UserContext";
 import ManagedWarehouseNoEventsCallout from "@/components/ManagedWarehouse/ManagedWarehouseNoEventsCallout";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/Tabs";
 import OverflowText from "@/components/Experiment/TabbedPage/OverflowText";
@@ -46,6 +50,7 @@ import Badge from "@/ui/Badge";
 import Text from "@/ui/Text";
 import Link from "@/ui/Link";
 import Tooltip from "@/ui/Tooltip";
+import { FEATURE_USAGE_COLORS } from "@/components/DataViz/chart-theme";
 import styles from "./FeatureUsageGraph.module.scss";
 
 function generateTimeSeries(lookback: FeatureUsageLookback, keys: string[]) {
@@ -122,22 +127,10 @@ const SPARK_LOOKBACK: FeatureUsageLookback = "15minute";
 const OTHER_KEY = "(other)";
 const TOP_N = 3;
 
-// About 20% gray mixed in, so the series read calmer than the raw scale.
-const mute = (color: string) =>
-  `color-mix(in oklch, ${color} 80%, var(--gray-9))`;
-const categoricalColors = [
-  "var(--blue-7)",
-  "var(--green-9)",
-  "var(--amber-9)",
-  "var(--violet-9)",
-  "var(--crimson-9)",
-  "var(--cyan-9)",
-  "var(--lime-10)",
-  "var(--orange-9)",
-].map(mute);
+const categoricalColors = FEATURE_USAGE_COLORS.categorical;
 const booleanColors = {
-  true: mute("rgb(32, 164, 240)"),
-  false: "rgb(170, 170, 170)",
+  true: FEATURE_USAGE_COLORS.true,
+  false: FEATURE_USAGE_COLORS.false,
 };
 
 const featureUsageContext = createContext<{
@@ -211,6 +204,11 @@ function usePageAttention(): PageAttention {
   return attention;
 }
 
+/**
+ * @deprecated The old usage sparkline, replaced by the Evaluations graph when
+ * Feature Diagnostics is on. Remove once Feature Diagnostics is on for every
+ * org.
+ */
 export function FeatureUsageProvider({
   feature,
   children,
@@ -235,7 +233,12 @@ export function FeatureUsageProvider({
     !useDummyData && growthbookManagedDatasource
       ? isManagedWarehouseAwaitingProvisioning(growthbookManagedDatasource)
       : false;
-  const showFeatureUsage = useDummyData || !!growthbookManagedDatasource;
+  // Replaced by the Evaluations graph when Feature Diagnostics is on, and
+  // hidden until the org loads so the two never both show
+  const { featureDiagnostics } = useUser();
+  const showFeatureUsage =
+    featureDiagnostics?.enabled === false &&
+    (useDummyData || !!growthbookManagedDatasource);
 
   const { data, mutate: mutateFeatureUsage } = useApi<{
     usage: FeatureUsageData;
@@ -321,10 +324,20 @@ export function FeatureUsageProvider({
   );
 }
 
+/**
+ * @deprecated The old usage sparkline, replaced by the Evaluations graph when
+ * Feature Diagnostics is on. Remove once Feature Diagnostics is on for every
+ * org.
+ */
 export function useFeatureUsage() {
   return useContext(featureUsageContext);
 }
 
+/**
+ * @deprecated The old usage sparkline, replaced by the Evaluations graph when
+ * Feature Diagnostics is on. Remove once Feature Diagnostics is on for every
+ * org.
+ */
 export function FeatureUsageContainer({
   valueType,
   revision,
@@ -466,6 +479,11 @@ type TooltipData = {
   bar: { data: FeatureUsageDataPoint };
 };
 
+/**
+ * @deprecated The old usage sparkline, replaced by the Evaluations graph when
+ * Feature Diagnostics is on. Remove once Feature Diagnostics is on for every
+ * org.
+ */
 export default function FeatureUsageGraph({
   data,
   width = "100%",
@@ -547,7 +565,7 @@ export default function FeatureUsageGraph({
           : categoricalColors[paletteIdx++ % categoricalColors.length],
       );
     });
-    keyColorMap.set(OTHER_KEY, "var(--violet-a8)");
+    keyColorMap.set(OTHER_KEY, FEATURE_USAGE_COLORS.other);
   }
 
   let rawDisplayKeys: string[];
@@ -1149,6 +1167,11 @@ export default function FeatureUsageGraph({
 // Booleans: byValue — false/null → gray, true → blue.
 // Non-booleans: bySource — defaultValue → gray, all overrides → blue.
 // Clicking opens the full usage analytics modal.
+/**
+ * @deprecated The old usage sparkline, replaced by the Evaluations graph when
+ * Feature Diagnostics is on. Remove once Feature Diagnostics is on for every
+ * org.
+ */
 export function FeatureUsageSparkline({
   valueType,
   revision,

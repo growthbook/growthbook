@@ -1384,6 +1384,49 @@ describe("Datasource Migration", () => {
     expect(upgraded.settings?.pipelineSettings?.mode).toBe("incremental");
     expect(upgraded.settings?.pipelineSettings?.allowWriting).toBe(false);
   });
+
+  it("builds a Managed Warehouse's feature usage query from its settings", () => {
+    const ds = {
+      dateCreated: new Date(),
+      dateUpdated: new Date(),
+      description: "",
+      id: "",
+      name: "",
+      organization: "",
+      params: "",
+      type: "growthbook_clickhouse",
+      settings: {
+        userIdTypes: [
+          { userIdType: "user_id" },
+          { userIdType: "device_id" },
+          { userIdType: "company_id" },
+        ],
+        queries: {
+          exposure: [],
+          // A copy saved before is replaced, so schema changes reach every org
+          featureUsage: [{ id: "stale", query: "SELECT 1" }],
+        },
+      },
+    } as DataSourceInterface;
+
+    const featureUsage =
+      upgradeDatasourceObject(ds).settings.queries?.featureUsage;
+    expect(featureUsage).toHaveLength(1);
+    expect(featureUsage?.[0]).toMatchObject({
+      id: "managed_warehouse",
+      userIdTypes: ["user_id", "device_id", "company_id"],
+      columnMapping: {
+        featureKeyColumn: "feature",
+        ruleIdColumn: "ruleId",
+        variationIdColumn: "variationId",
+      },
+    });
+    expect(featureUsage?.[0].query).toMatch(/FROM feature_usage/);
+    // Custom identifiers are aliased out of the attributes column
+    expect(featureUsage?.[0].query).toMatch(/attributes\.company_id/);
+    // Network details stay out of Diagnostics
+    expect(featureUsage?.[0].query).not.toMatch(/\bip\b/);
+  });
 });
 
 // v0 -> v1 feature document upgrade. These tests exercise the pipeline

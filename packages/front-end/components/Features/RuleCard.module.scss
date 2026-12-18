@@ -96,6 +96,11 @@ $index-width: 20px;
   margin: 0 0 0 calc(-1 * var(--space-2));
 }
 
+// Last in its row when the card has no ⋮; inset as far as a ⋮'s icon is.
+.editButton:last-child {
+  margin-right: var(--space-2);
+}
+
 // Across the card from beside the side bar, as a section box's is.
 .divider {
   height: 1px;
