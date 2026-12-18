@@ -1,9 +1,11 @@
 from abc import abstractmethod
 from dataclasses import field
+from math import isfinite
 from typing import List, Literal, Optional, Tuple
 
 import numpy as np
 from pydantic.dataclasses import dataclass
+from scipy.special import ndtr
 from scipy.stats import norm
 
 from gbstats.messages import (
@@ -79,10 +81,11 @@ class BayesianABTest(BaseABTest):
         )
 
     def chance_to_win(self, mean_diff: float, std_diff: float) -> float:
-        if self.inverse:
-            return 1 - norm.sf(0, mean_diff, std_diff)  # type: ignore
+        if isfinite(mean_diff) and 0 < std_diff < np.inf:
+            probability = ndtr(mean_diff / std_diff)
         else:
-            return norm.sf(0, mean_diff, std_diff)  # type: ignore
+            probability = float(norm.sf(0, mean_diff, std_diff))
+        return 1 - probability if self.inverse else probability
 
     def scale_result(self, result: BayesianTestResult) -> BayesianTestResult:
         if result.uplift.dist != "normal":
