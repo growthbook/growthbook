@@ -162,10 +162,11 @@ describe("sortFunnelDimensionRows", () => {
 
     const sorted = sortFunnelDimensionRows(flat, {
       sortBy: "change",
+      statsEngine: "frequentist",
       variationFilter: [],
       metricDefaults: {},
       sortDirection: "desc",
-    } as unknown as Parameters<typeof sortFunnelDimensionRows>[1]);
+    });
 
     expect(sorted.map((r) => r.label)).toEqual([
       "UK",

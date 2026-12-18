@@ -88,6 +88,7 @@ describe("sortExperimentTableRows", () => {
   const sorted = sortExperimentTableRows({
     rows,
     sortBy: "change",
+    statsEngine: "frequentist",
     sortDirection: "desc",
     metricDefaults,
   });
@@ -117,8 +118,104 @@ describe("sortExperimentTableRows", () => {
       rows,
       sortBy: "change",
       sortDirection: null,
+      statsEngine: "frequentist",
       metricDefaults,
     });
     expect(unsorted).toBe(rows);
+  });
+});
+
+describe("result sorting with a selected baseline", () => {
+  const options = {
+    sortBy: "significance",
+    sortDirection: "asc",
+    statsEngine: "frequentist",
+    baselineRow: 1,
+    metricDefaults: { minimumSampleSize: 150 },
+  } as const;
+
+  function row(label: string, ...variations: SnapshotMetric[]) {
+    return {
+      ...parentRow({ ...realMetric, id: label, name: label }),
+      variations,
+    };
+  }
+
+  function result(value: number, pValue?: number): SnapshotMetric {
+    return { users: 1000, value, cr: value / 1000, pValue };
+  }
+
+  const a = row("A", result(510, 0.658), result(500), result(550, 0.033));
+  const b = row("B", result(147, 0.608), result(155), result(145, 0.517));
+
+  it("checks the minimum against the selected baseline for each visible comparison", () => {
+    for (const rows of [
+      [a, b],
+      [b, a],
+    ]) {
+      expect(
+        sortExperimentTableRows({ ...options, rows }).map((r) => r.label),
+      ).toEqual(["A", "B"]);
+      expect(
+        sortExperimentTableRows({
+          ...options,
+          rows,
+          sortDirection: "desc",
+        }).map((r) => r.label),
+      ).toEqual(["B", "A"]);
+    }
+  });
+
+  it("sorts by the first variation when the other treatment is hidden", () => {
+    const sorted = sortExperimentTableRows({
+      ...options,
+      rows: [a, b],
+      variationFilter: [2],
+    });
+    expect(sorted.map((r) => r.label)).toEqual(["B", "A"]);
+  });
+
+  it("sorts change against the selected baseline in a two-variation experiment", () => {
+    const high = row("High", ...variations(0.1).reverse());
+    const low = row("Low", ...variations(-0.1).reverse());
+    const sorted = sortExperimentTableRows({
+      ...options,
+      sortBy: "change",
+      rows: [low, high],
+    });
+    expect(sorted.map((r) => r.label)).toEqual(["High", "Low"]);
+  });
+
+  it("sorts chance to win against the selected baseline", () => {
+    const low = row("Low", { ...result(480), chanceToWin: 0.2 }, result(500));
+    const high = row("High", { ...result(520), chanceToWin: 0.8 }, result(500));
+    const sorted = sortExperimentTableRows({
+      ...options,
+      statsEngine: "bayesian",
+      rows: [low, high],
+    });
+    expect(sorted.map((r) => r.label)).toEqual(["High", "Low"]);
+  });
+
+  it("treats a missing p-value as 1 regardless of input order and keeps no-data rows last", () => {
+    const known = row("Known", result(500), result(480, 0.05));
+    const missing = row("Missing", result(500), result(480));
+    const empty = row("Empty", result(500), result(0));
+    for (const rows of [
+      [known, missing, empty],
+      [missing, known, empty],
+    ]) {
+      const params = { ...options, baselineRow: 0, rows };
+      expect(sortExperimentTableRows(params).map((r) => r.label)).toEqual([
+        "Known",
+        "Missing",
+        "Empty",
+      ]);
+      expect(
+        sortExperimentTableRows({ ...params, sortDirection: "desc" }).map(
+          (r) => r.label,
+        ),
+      ).toEqual(["Missing", "Known", "Empty"]);
+    }
   });
 });

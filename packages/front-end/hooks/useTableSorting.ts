@@ -1,33 +1,25 @@
 import { useMemo } from "react";
 import { ExperimentSortBy } from "shared/experiments";
 import { MetricDefaults } from "shared/types/organization";
-import { ExperimentTableRow, compareRows } from "@/services/experiments";
+import {
+  ExperimentTableRow,
+  ResultSortSettings,
+  compareRows,
+} from "@/services/experiments";
 import { useOrganizationMetricDefaults } from "@/hooks/useOrganizationMetricDefaults";
 
-interface UseTableSortingParams {
+interface UseTableSortingParams extends ResultSortSettings {
   rows: ExperimentTableRow[];
   sortBy: ExperimentSortBy;
   sortDirection: "asc" | "desc" | null;
-  variationFilter?: number[];
 }
 
-/**
- * Sort experiment table rows by the compareRows logic while keeping each
- * parent's children grouped beneath it. Funnel steps always keep their funnel
- * order (first step to last); slice children sort within their group. Pure so
- * it can be unit-tested without the hook.
- */
 export function sortExperimentTableRows({
   rows,
   sortBy,
   sortDirection,
-  variationFilter = [],
-  metricDefaults,
-}: {
-  rows: ExperimentTableRow[];
-  sortBy: ExperimentSortBy;
-  sortDirection: "asc" | "desc" | null;
-  variationFilter?: number[];
+  ...settings
+}: UseTableSortingParams & {
   metricDefaults: MetricDefaults;
 }): ExperimentTableRow[] {
   // Only significance and change are sortable; anything else is a no-op.
@@ -41,9 +33,8 @@ export function sortExperimentTableRows({
 
   const sortOptions = {
     sortBy,
-    variationFilter,
-    metricDefaults,
     sortDirection,
+    ...settings,
   };
 
   const parentRows = rows.filter((row) => !row.parentRowId);
@@ -73,28 +64,34 @@ export function sortExperimentTableRows({
   return result;
 }
 
-/**
- * Hook wrapper around sortExperimentTableRows.
- * Reusable by both main results table and metric drilldown modal.
- */
 export function useTableSorting({
   rows,
   sortBy,
   sortDirection,
-  variationFilter = [],
+  baselineRow,
+  statsEngine,
+  variationFilter,
 }: UseTableSortingParams): ExperimentTableRow[] {
   const { metricDefaults } = useOrganizationMetricDefaults();
 
   return useMemo(() => {
-    if (!metricDefaults) {
-      return rows;
-    }
+    if (!metricDefaults) return rows;
     return sortExperimentTableRows({
       rows,
       sortBy,
       sortDirection,
+      baselineRow,
+      statsEngine,
       variationFilter,
       metricDefaults,
     });
-  }, [rows, sortBy, sortDirection, variationFilter, metricDefaults]);
+  }, [
+    rows,
+    sortBy,
+    sortDirection,
+    baselineRow,
+    statsEngine,
+    variationFilter,
+    metricDefaults,
+  ]);
 }

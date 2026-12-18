@@ -191,6 +191,17 @@ const Results: FC<{
     };
   });
 
+  // Switching baselines can leave every comparison hidden.
+  const variationFilter =
+    redesign &&
+    variations.every(
+      (v) =>
+        v.index === analysisBarSettings.baselineRow ||
+        analysisBarSettings.variationFilter.includes(v.index),
+    )
+      ? []
+      : analysisBarSettings.variationFilter;
+
   const settingsForSnapshotMetrics: MetricSnapshotSettings[] =
     snapshot?.settings?.metricSettings?.map((m) => ({
       metric: m.id,
@@ -423,7 +434,7 @@ const Results: FC<{
           )}
           differenceType={analysis.settings?.differenceType || "relative"}
           baselineRow={analysisBarSettings.baselineRow}
-          variationFilter={analysisBarSettings.variationFilter}
+          variationFilter={variationFilter}
           sortBy={sortBy}
           sortDirection={sortDirection}
         >
@@ -449,7 +460,7 @@ const Results: FC<{
               results={analysis?.results ?? []}
               queryStatusData={queryStatusData}
               variations={variations}
-              variationFilter={analysisBarSettings.variationFilter}
+              variationFilter={variationFilter}
               setVariationFilter={(v: number[]) =>
                 setAnalysisBarSettings({
                   ...analysisBarSettings,
@@ -504,7 +515,6 @@ const Results: FC<{
               setSortBy={setSortBy}
               sortDirection={sortDirection}
               setSortDirection={setSortDirection}
-              analysisBarSettings={analysisBarSettings}
               customMetricSlices={experiment.customMetricSlices}
               redesign={redesign}
               editMetrics={editMetrics}
@@ -523,7 +533,7 @@ const Results: FC<{
                   : undefined
               }
               variations={variations}
-              variationFilter={analysisBarSettings.variationFilter}
+              variationFilter={variationFilter}
               setVariationFilter={(v: number[]) =>
                 setAnalysisBarSettings({
                   ...analysisBarSettings,
@@ -587,7 +597,6 @@ const Results: FC<{
               setSortBy={setSortBy}
               sortDirection={sortDirection}
               setSortDirection={setSortDirection}
-              analysisBarSettings={analysisBarSettings}
               redesign={redesign}
             />
           ) : null}

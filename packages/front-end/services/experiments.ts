@@ -93,105 +93,55 @@ export function getComputeErrorMessage(
   return message && message !== NO_DATA_ERROR_MESSAGE ? message : null;
 }
 
-export const compareRows = (
+export interface ResultSortSettings {
+  statsEngine: StatsEngine;
+  baselineRow?: number;
+  variationFilter?: number[];
+}
+
+export function compareRows(
   a: ExperimentTableRow,
   b: ExperimentTableRow,
-  options: {
+  {
+    sortBy,
+    sortDirection,
+    statsEngine,
+    baselineRow = 0,
+    variationFilter,
+    metricDefaults,
+  }: ResultSortSettings & {
     sortBy: "significance" | "change";
-    variationFilter: number[];
-    metricDefaults: MetricDefaults;
     sortDirection: "asc" | "desc";
+    metricDefaults: MetricDefaults;
   },
-) => {
-  const { sortBy, variationFilter, metricDefaults, sortDirection } = options;
+) {
+  const usePValue = sortBy === "significance" && statsEngine === "frequentist";
 
-  const aVisibleVariations =
-    a?.variations?.filter((_, index) => !variationFilter?.includes?.(index)) ??
-    [];
-  const bVisibleVariations =
-    b?.variations?.filter((_, index) => !variationFilter?.includes?.(index)) ??
-    [];
+  function sortValue(row: ExperimentTableRow): number | null {
+    const baseline = row.variations[baselineRow];
+    if (!baseline) return null;
 
-  const aBaseline = a?.variations?.[0];
-  const bBaseline = b?.variations?.[0];
-
-  const aVariationsWithEnoughData = aVisibleVariations.filter((v) => {
-    const originalIndex = a?.variations?.indexOf(v) ?? -1;
-    return (
-      originalIndex > 0 &&
-      v &&
-      v.value != null &&
-      v.value > 0 &&
-      hasEnoughData(aBaseline, v, a?.metric, metricDefaults)
+    const comparisons = row.variations.filter(
+      (v, index) =>
+        index !== baselineRow &&
+        !variationFilter?.includes(index) &&
+        v?.value > 0 &&
+        hasEnoughData(baseline, v, row.metric, metricDefaults),
     );
-  });
-  const bVariationsWithEnoughData = bVisibleVariations.filter((v) => {
-    const originalIndex = b?.variations?.indexOf(v) ?? -1;
-    return (
-      originalIndex > 0 &&
-      v &&
-      v.value != null &&
-      v.value > 0 &&
-      hasEnoughData(bBaseline, v, b?.metric, metricDefaults)
-    );
-  });
+    if (!comparisons.length) return null;
+    if (usePValue) return Math.min(...comparisons.map((v) => v.pValue ?? 1));
+    const field = sortBy === "change" ? "expected" : "chanceToWin";
+    return Math.max(...comparisons.map((v) => v[field] ?? 0));
+  }
 
-  if (
-    aVariationsWithEnoughData.length === 0 &&
-    bVariationsWithEnoughData.length === 0
-  )
-    return 0;
-  if (aVariationsWithEnoughData.length === 0) return 1;
-  if (bVariationsWithEnoughData.length === 0) return -1;
+  const left = sortValue(a);
+  const right = sortValue(b);
+  if (left === null) return right === null ? 0 : 1;
+  if (right === null) return -1;
 
-  const aSignificanceValues = aVariationsWithEnoughData.map((v) => {
-    if (sortBy === "change") {
-      return v?.expected ?? 0;
-    } else {
-      const usePValue =
-        aVariationsWithEnoughData.some((v) => v?.pValue != null) ||
-        bVariationsWithEnoughData.some((v) => v?.pValue != null);
-      return usePValue ? (v?.pValue ?? 1) : (v?.chanceToWin ?? 0);
-    }
-  });
-  const bSignificanceValues = bVariationsWithEnoughData.map((v) => {
-    if (sortBy === "change") {
-      return v?.expected ?? 0;
-    } else {
-      const usePValue =
-        aVariationsWithEnoughData.some((v) => v?.pValue != null) ||
-        bVariationsWithEnoughData.some((v) => v?.pValue != null);
-      return usePValue ? (v?.pValue ?? 1) : (v?.chanceToWin ?? 0);
-    }
-  });
-
-  if (aSignificanceValues.length === 0 && bSignificanceValues.length === 0)
-    return 0;
-  if (aSignificanceValues.length === 0) return 1;
-  if (bSignificanceValues.length === 0) return -1;
-
-  const aAggregatedValue =
-    sortBy === "change"
-      ? Math.max(...aSignificanceValues)
-      : aVariationsWithEnoughData.some((v) => v?.pValue != null)
-        ? Math.min(...aSignificanceValues)
-        : Math.max(...aSignificanceValues);
-  const bAggregatedValue =
-    sortBy === "change"
-      ? Math.max(...bSignificanceValues)
-      : bVariationsWithEnoughData.some((v) => v?.pValue != null)
-        ? Math.min(...bSignificanceValues)
-        : Math.max(...bSignificanceValues);
-
-  const comparisonResult =
-    sortBy === "change"
-      ? bAggregatedValue - aAggregatedValue
-      : aVariationsWithEnoughData.some((v) => v?.pValue != null)
-        ? aAggregatedValue - bAggregatedValue
-        : bAggregatedValue - aAggregatedValue;
-
-  return sortDirection === "desc" ? -comparisonResult : comparisonResult;
-};
+  const result = usePValue ? left - right : right - left;
+  return sortDirection === "desc" ? -result : result;
+}
 
 export function experimentDate(exp: ExperimentInterfaceStringDates): string {
   return (

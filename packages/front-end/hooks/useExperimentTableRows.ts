@@ -33,13 +33,14 @@ const METRIC_SELECTOR_IDS = [
 import {
   applyMetricOverrides,
   ExperimentTableRow,
+  ResultSortSettings,
   NewMetricRowState,
   NO_DATA_ERROR_MESSAGE,
 } from "@/services/experiments";
 import { SSRPolyfills } from "@/hooks/useSSRPolyfills";
 import { useTableSorting } from "@/hooks/useTableSorting";
 
-export interface UseExperimentTableRowsParams {
+export interface UseExperimentTableRowsParams extends ResultSortSettings {
   results: ExperimentReportResultDimension;
   goalMetrics: string[];
   secondaryMetrics: string[];
@@ -58,9 +59,6 @@ export interface UseExperimentTableRowsParams {
   sortBy?: ExperimentSortBy;
   sortDirection?: "asc" | "desc" | null;
   customMetricOrder?: string[];
-  analysisBarSettings?: {
-    variationFilter: number[];
-  };
   settingsForSnapshotMetrics?: MetricSnapshotSettings[];
   shouldShowMetricSlices?: boolean;
   enableExpansion?: boolean;
@@ -87,7 +85,9 @@ export function useExperimentTableRows({
   sortBy,
   sortDirection,
   customMetricOrder,
-  analysisBarSettings,
+  baselineRow,
+  statsEngine,
+  variationFilter,
   settingsForSnapshotMetrics,
   shouldShowMetricSlices = true,
   enableExpansion: _enableExpansion = true,
@@ -435,7 +435,9 @@ export function useExperimentTableRows({
     rows: unsortedRows,
     sortBy: sortBy ?? null,
     sortDirection: sortDirection ?? null,
-    variationFilter: analysisBarSettings?.variationFilter ?? [],
+    baselineRow,
+    statsEngine,
+    variationFilter,
   });
 
   const getChildRowCounts = (metricId: string) => {

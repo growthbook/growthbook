@@ -22,6 +22,7 @@ import { useDefinitions } from "@/services/DefinitionsContext";
 import {
   applyMetricOverrides,
   ExperimentTableRow,
+  ResultSortSettings,
   compareRows,
   NO_DATA_ERROR_MESSAGE,
 } from "@/services/experiments";
@@ -35,7 +36,7 @@ import {
   sortMetricsByTags,
 } from "./useExperimentTableRows";
 
-export interface UseExperimentDimensionRowsParams {
+export interface UseExperimentDimensionRowsParams extends ResultSortSettings {
   results: ExperimentReportResultDimension[];
   goalMetrics: string[];
   secondaryMetrics: string[];
@@ -47,9 +48,6 @@ export interface UseExperimentDimensionRowsParams {
   sortBy?: ExperimentSortBy;
   sortDirection?: "asc" | "desc" | null;
   customMetricOrder?: string[];
-  analysisBarSettings?: {
-    variationFilter: number[];
-  };
   settingsForSnapshotMetrics?: MetricSnapshotSettings[];
   dimensionValuesFilter?: string[];
   showErrorsOnQuantileMetrics?: boolean;
@@ -76,7 +74,9 @@ export function useExperimentDimensionRows({
   sortBy,
   sortDirection,
   customMetricOrder,
-  analysisBarSettings,
+  baselineRow,
+  statsEngine,
+  variationFilter,
   settingsForSnapshotMetrics,
   dimensionValuesFilter,
   showErrorsOnQuantileMetrics = false,
@@ -411,7 +411,9 @@ export function useExperimentDimensionRows({
     if (sortBy === "significance" || sortBy === "change") {
       const sortOptions = {
         sortBy,
-        variationFilter: analysisBarSettings?.variationFilter ?? [],
+        baselineRow,
+        statsEngine,
+        variationFilter,
         metricDefaults,
         sortDirection: sortDirection || "desc",
       };
@@ -445,7 +447,9 @@ export function useExperimentDimensionRows({
     sortBy,
     sortDirection,
     customMetricOrder,
-    analysisBarSettings,
+    baselineRow,
+    statsEngine,
+    variationFilter,
     settingsForSnapshotMetrics,
     dimensionValuesFilter,
     getExperimentMetricById,

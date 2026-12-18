@@ -122,9 +122,6 @@ const CompactResults: FC<{
   setSortBy?: SetExperimentSortBy;
   sortDirection?: "asc" | "desc" | null;
   setSortDirection?: (d: "asc" | "desc" | null) => void;
-  analysisBarSettings?: {
-    variationFilter: number[];
-  };
   redesign?: { showValue: boolean };
   setBaselineRow?: (baselineRow: number) => void;
   snapshot?: ExperimentSnapshotInterface;
@@ -183,7 +180,6 @@ const CompactResults: FC<{
   setSortBy,
   sortDirection,
   setSortDirection,
-  analysisBarSettings,
   redesign,
   setBaselineRow,
   snapshot,
@@ -239,7 +235,9 @@ const CompactResults: FC<{
     sliceTagsFilter,
     sortBy,
     sortDirection,
-    analysisBarSettings,
+    baselineRow,
+    statsEngine,
+    variationFilter,
     settingsForSnapshotMetrics,
     shouldShowMetricSlices: true,
     enableExpansion: true,
