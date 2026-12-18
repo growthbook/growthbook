@@ -12,7 +12,6 @@ import {
   PiXBold,
 } from "react-icons/pi";
 import type { RadixColor } from "@/ui/HelperText";
-import { withOpticalWeight } from "@/components/Layout/opticalWeight";
 import { entityIcon, entityNoun } from "@/components/ReviewRequests/utils";
 import type { NotificationRow } from "./types";
 import styles from "./notificationParts.module.scss";
@@ -50,48 +49,36 @@ export function Sentence({
   );
 }
 
-// By the icon name the server gives. Phosphor's bold still reads thin at 9px,
-// so the line icons are thickened.
-const EVENT_BADGES: Record<
-  string,
-  // ownShape: the icon is the badge, rather than sitting on a disc.
-  { Icon: IconType; color: RadixColor; ownShape?: boolean }
-> = {
-  clipboard: { Icon: PiEyeBold, color: "violet" },
-  check: { Icon: withOpticalWeight(PiCheckBold, 20), color: "green" },
-  "plus-minus": { Icon: withOpticalWeight(PiPlusMinusBold, 12), color: "red" },
-  undo: {
-    Icon: withOpticalWeight(PiArrowCounterClockwiseBold, 20),
-    color: "gray",
-  },
-  message: { Icon: PiChatCircleDotsFill, color: "violet", ownShape: true },
+// By the icon name the server gives.
+const EVENT_ICONS: Record<string, { Icon: IconType; color: RadixColor }> = {
+  clipboard: { Icon: PiEyeBold, color: "amber" },
+  check: { Icon: PiCheckBold, color: "green" },
+  "plus-minus": { Icon: PiPlusMinusBold, color: "red" },
+  undo: { Icon: PiArrowCounterClockwiseBold, color: "gray" },
+  message: { Icon: PiChatCircleDotsFill, color: "violet" },
   "at-sign": { Icon: PiAtBold, color: "violet" },
   rocket: { Icon: PiRocketLaunchFill, color: "indigo" },
-  trash: { Icon: withOpticalWeight(PiXBold, 20), color: "gray" },
+  trash: { Icon: PiXBold, color: "gray" },
 };
 
-const solid = (color: RadixColor) => ({
-  background: `var(--${color}-9)`,
-  color: `var(--${color}-contrast)`,
-});
-
+// What happened, in its color; else what it happened to.
 export function SubjectIcon({ type, event }: { type: string; event: string }) {
-  const badge = EVENT_BADGES[event];
+  const what = EVENT_ICONS[event];
   return (
-    <span className={styles.subject} role="img" aria-label={entityNoun(type)}>
-      {createElement(entityIcon(type))}
-      {badge && (
-        <span
-          className={clsx(styles.badge, badge.ownShape && styles.ownShape)}
-          style={
-            badge.ownShape
-              ? { color: `var(--${badge.color}-9)` }
-              : solid(badge.color)
-          }
-        >
-          <badge.Icon />
-        </span>
-      )}
+    <span
+      className={clsx(styles.subject, what && styles.event)}
+      style={
+        what
+          ? {
+              background: `var(--${what.color}-9)`,
+              color: `var(--${what.color}-contrast)`,
+            }
+          : undefined
+      }
+      role="img"
+      aria-label={entityNoun(type)}
+    >
+      {what ? <what.Icon /> : createElement(entityIcon(type))}
     </span>
   );
 }

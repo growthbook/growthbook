@@ -9,6 +9,7 @@ import type {
 import { PanelSection } from "@/components/DetailsPanel";
 import { TOUCH_PHONE_QUERY } from "@/components/Layout/constants";
 import { prefersReducedMotion } from "@/components/Layout/dom";
+import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import Collapse from "@/ui/Collapse";
 import HelperText from "@/ui/HelperText";
@@ -26,7 +27,12 @@ import CommentContext from "./CommentContext";
 import { CommentBody, CommentHeader, CommentLine } from "./CommentParts";
 import styles from "./ReviewRail.module.scss";
 import { retractLabel } from "./RetractVerdictMenu";
-import { anchorFieldLabel, isVerdictLine, type CommentItem } from "./utils";
+import {
+  anchorFieldLabel,
+  commentLink,
+  isVerdictLine,
+  type CommentItem,
+} from "./utils";
 import { ReactionPicker, ReactionRow, type Reacting } from "./Reactions";
 
 export function RevisionAbout({
@@ -343,19 +349,34 @@ export function CommentThread({
     canReply &&
     (!!c.text || c.deleted || c.decision !== "comment") &&
     !isVerdictLine(c);
-  const replyLink = (
-    <Link size="sm" weight="medium" onClick={startReply}>
-      Reply
-    </Link>
+  const { performCopy, copySuccess, copySupported } = useCopyToClipboard({
+    timeout: 1500,
+  });
+  const linkable = copySupported && !c.deleted;
+  const actions = (
+    <Flex as="span" gap="4" align="center" className={styles.threadReply}>
+      {linkable && (
+        <Link
+          size="sm"
+          weight="medium"
+          onClick={() => performCopy(commentLink(c.id))}
+        >
+          {copySuccess ? "Link copied" : "Copy link"}
+        </Link>
+      )}
+      {replyable && (
+        <Link size="sm" weight="medium" onClick={startReply}>
+          Reply
+        </Link>
+      )}
+    </Flex>
   );
   // Under reactions on the thread's last comment, Reply joins their row.
   const last = item.replies.at(-1) ?? c;
   const replyBeside =
     replyable && !last.deleted && !!item.reactions[last.id]?.length;
   const footer = (id: string) =>
-    replyBeside && !composing && id === last.id ? (
-      <span className={styles.threadReply}>{replyLink}</span>
-    ) : null;
+    replyBeside && !composing && id === last.id ? actions : null;
   const replyComposer = (
     <CommentComposer
       key={replyCount}
@@ -443,14 +464,9 @@ export function CommentThread({
       )}
       <Collapse open={!composing}>
         {/* One reply for the whole thread, at its end. */}
-        {replyable && !replyBeside && (
-          <Flex
-            justify="end"
-            align="center"
-            className={styles.threadReply}
-            style={{ height: 16 }}
-          >
-            {replyLink}
+        {(replyable || linkable) && !replyBeside && (
+          <Flex justify="end" align="center" className={styles.threadActions}>
+            {actions}
           </Flex>
         )}
         {after}

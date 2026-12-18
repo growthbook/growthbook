@@ -1683,8 +1683,8 @@ export default function ReviewScroll({
       }
     : null;
 
-  // A deep link opens its thread, wherever it is, and brings it into view. On a
-  // phone that's in the sheet, once: closed, it stays closed.
+  // A deep link opens its thread, wherever it is, makes it the one you're
+  // working in and brings it into view, once. On a phone that's in the sheet.
   const placedCount = placed.length;
   const linked = linkedComment
     ? placed.find((p) => threadHas(p.item, linkedComment))
@@ -1692,16 +1692,20 @@ export default function ReviewScroll({
   const linkedSection = linked?.section;
   const linkedEl = linked?.el;
   const linkedThread = linked?.item.comment.id ?? null;
-  const sheetLink = useRef<string | null>(null);
+  const handledLink = useRef<string | null>(null);
   useEffect(() => {
-    if (!linkedComment) return;
+    if (!linkedComment || !linkedThread) return;
+    if (handledLink.current === linkedComment) return;
     let timer = window.setTimeout(() => {
+      handledLink.current = linkedComment;
       if (!inline) {
-        flashComment(linkedComment);
+        setActiveThread(linkedThread);
+        document
+          .getElementById(commentDomId(linkedComment))
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
         return;
       }
-      if (!linkedSection || sheetLink.current === linkedComment) return;
-      sheetLink.current = linkedComment;
+      if (!linkedSection) return;
       linkedEl?.scrollIntoView({ block: "center" });
       openSheet(linkedSection, linkedThread);
       timer = window.setTimeout(() => flashComment(linkedComment), 350);

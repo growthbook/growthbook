@@ -35,6 +35,12 @@
   }
 }
 
+.threadActions {
+  height: 16px;
+  margin-top: 3px;
+  margin-bottom: -3px;
+}
+
 // Scrolled into view clear of the page's pinned bars.
 .replyBox > * {
   scroll-margin-top: calc(
@@ -79,6 +85,7 @@
 .reactions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 4px;
   margin-top: 6px;
 }
@@ -89,7 +96,7 @@
   align-self: flex-end;
   display: flex;
   align-items: center;
-  height: 22px;
+  height: 24px;
 }
 
 .reaction {

@@ -127,6 +127,15 @@ export function reviewHref(
   return `${route}${query.length ? `?${query.join("&")}` : ""}#review`;
 }
 
+// This page's review, opened at one comment.
+export function commentLink(id: string): string {
+  const url = new URL(window.location.href);
+  url.searchParams.delete("anchor");
+  url.searchParams.set("comment", id);
+  url.hash = "review";
+  return url.toString();
+}
+
 // "Roll back" from the live revision to the one published before it, or
 // "Revert to this revision" from an earlier published one.
 export type RevertChoice<R> = {
