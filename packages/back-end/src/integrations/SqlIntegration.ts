@@ -4164,23 +4164,24 @@ export default abstract class SqlIntegration
     dateRange: DateRange,
     limit: number,
   ): string {
-    const sql =
-      population.membership === "sinceQualified"
-        ? generateSinceQualifiedMembersSQL(
-            population,
-            this.getSqlDialect(),
-            dateRange,
-            limit,
-          )
-        : generateFactTableMembersSQL(
-            population,
-            this.compileFactTableTemplates(factTableMap, dateRange),
-            this.getSqlDialect(),
-            dateRange,
-            limit,
-          );
+    if (population.membership === "sinceQualified") {
+      // Its SQL is compiled already, with experiment fields substituted in;
+      // compiling it again would run any template syntax in those values.
+      return generateSinceQualifiedMembersSQL(
+        population,
+        this.getSqlDialect(),
+        dateRange,
+        limit,
+      );
+    }
     return compileSqlTemplate(
-      sql,
+      generateFactTableMembersSQL(
+        population,
+        this.compileFactTableTemplates(factTableMap, dateRange),
+        this.getSqlDialect(),
+        dateRange,
+        limit,
+      ),
       { startDate: dateRange.startDate, endDate: dateRange.endDate },
       this.getSqlDialect(),
     );

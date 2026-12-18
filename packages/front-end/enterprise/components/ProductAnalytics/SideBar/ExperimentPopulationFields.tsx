@@ -3,7 +3,8 @@ import { Box, Flex } from "@radix-ui/themes";
 import { PiPlus, PiX } from "react-icons/pi";
 import { omit } from "lodash";
 import { getValidDate } from "shared/dates";
-import type { ExperimentExposurePopulationStep } from "shared/validators";
+import { DELETED_PHASE } from "shared/experiments";
+import type { SavedExperimentExposurePopulationStep } from "shared/validators";
 import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import SelectField from "@/components/Forms/SelectField";
 import Button from "@/ui/Button";
@@ -82,7 +83,8 @@ export default function ExperimentPopulationFields({
 }: {
   /** What the step belongs to, which the messages name. */
   usedBy: UsedBy;
-  step: ExperimentExposurePopulationStep;
+  /** A saved Population's step may pin a phase that was deleted. */
+  step: SavedExperimentExposurePopulationStep;
   /**
    * The identifier type members are counted by. Null before one is chosen,
    * when the experiment supplies it.
@@ -100,7 +102,10 @@ export default function ExperimentPopulationFields({
   error: boolean;
   onRetry: () => void;
   /** `unit` is set when the experiment chosen lacks the current identifier type. */
-  onChange: (step: ExperimentExposurePopulationStep, unit?: string) => void;
+  onChange: (
+    step: SavedExperimentExposurePopulationStep,
+    unit?: string,
+  ) => void;
 }) {
   const messages = MESSAGES[usedBy];
   const experimentSelectId = useId();
@@ -144,12 +149,7 @@ export default function ExperimentPopulationFields({
   }
 
   const latestPhase = selected ? selected.phases.length - 1 : 0;
-  // -1 when the pinned phase was deleted.
-  const pinnedPhase =
-    step.phaseId === undefined
-      ? latestPhase
-      : (selected?.phases.findIndex((p) => p.id === step.phaseId) ?? -1);
-  const pinnedPhaseDeleted = !!selected && pinnedPhase === -1;
+  const pinnedPhaseDeleted = !!selected && step.phase === DELETED_PHASE;
   const hasPhaseChoice =
     !!selected &&
     (selected.phases.length > 1 ||
@@ -230,22 +230,20 @@ export default function ExperimentPopulationFields({
               : undefined
           }
           errorLevel="warning"
-          value={String(pinnedPhase)}
+          value={String(step.phase ?? latestPhase)}
           // The dates help choose between phases in the open menu; the closed
           // select has no room for them.
           valueLabel={
-            pinnedPhase === -1 ? "Deleted phase" : getPhaseLabel(pinnedPhase)
+            step.phase === DELETED_PHASE
+              ? "Deleted phase"
+              : getPhaseLabel(step.phase ?? latestPhase)
           }
           setValue={(value) => {
             const phase = parseInt(value, 10);
-            const rest = omit(step, "phaseId");
+            const rest = omit(step, "phase");
             // The latest phase is stored as no phase, so the chart moves on
             // with the experiment when it starts another.
-            onChange(
-              phase === latestPhase
-                ? rest
-                : { ...rest, phaseId: selected.phases[phase].id },
-            );
+            onChange(phase === latestPhase ? rest : { ...rest, phase });
           }}
         >
           {selected.phases.map((phase, i) => {

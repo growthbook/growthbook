@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MAX_POPULATION_STEPS } from "shared/populations";
+import { DELETED_PHASE } from "../experiments/phases";
 import { apiBaseSchema, baseSchema } from "./base-model";
 import { namedSchema } from "./openapi-helpers";
 import { rowFilterValidator } from "./fact-table";
@@ -37,24 +38,34 @@ export const experimentExposurePopulationSourceValidator = z.strictObject({
   experimentId: z.string(),
 });
 
+const phaseIndexValidator = z.number().int().min(0);
+
 // Members are the units exposed to the experiment during one phase.
 export const experimentExposurePopulationStepValidator = z.strictObject({
   source: experimentExposurePopulationSourceValidator,
-  phaseId: z
-    .string()
+  phase: phaseIndexValidator
     .optional()
-    .describe(
-      "Id of the experiment phase, from the experiment's `phases`. Omit to follow the latest phase",
-    ),
+    .describe("Index of the experiment phase. Omit to follow the latest phase"),
   variationIds: z
     .array(z.string())
     .optional()
     .describe("Limit members to these variations. Omit to include all"),
 });
 
+// Only a saved Population's pin is marked when its phase is deleted.
+const savedExperimentExposurePopulationStepValidator =
+  experimentExposurePopulationStepValidator.extend({
+    phase: z
+      .union([phaseIndexValidator, z.literal(DELETED_PHASE)])
+      .optional()
+      .describe(
+        `Index of the experiment phase, or "${DELETED_PHASE}" if that phase was deleted. Omit to follow the latest phase`,
+      ),
+  });
+
 export const populationStepValidator = z.union([
   factTablePopulationStepValidator,
-  experimentExposurePopulationStepValidator,
+  savedExperimentExposurePopulationStepValidator,
 ]);
 
 export const populationValidator = baseSchema
@@ -75,6 +86,9 @@ export type FactTablePopulationStep = z.infer<
 >;
 export type ExperimentExposurePopulationStep = z.infer<
   typeof experimentExposurePopulationStepValidator
+>;
+export type SavedExperimentExposurePopulationStep = z.infer<
+  typeof savedExperimentExposurePopulationStepValidator
 >;
 export type PopulationStep = z.infer<typeof populationStepValidator>;
 /** Where a step's members come from. */

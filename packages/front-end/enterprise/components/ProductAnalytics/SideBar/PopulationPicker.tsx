@@ -2,10 +2,12 @@ import React, { useState } from "react";
 import { omit } from "lodash";
 import { Box } from "@radix-ui/themes";
 import { useGrowthBook } from "@growthbook/growthbook-react";
+import { DELETED_PHASE } from "shared/experiments";
 import type { AppFeatures } from "shared/types/app-features";
 import {
   isSavedExplorationPopulation,
   type ExperimentExposurePopulationStep,
+  type SavedExperimentExposurePopulationStep,
   type ExplorationPopulation,
   type MetricValue,
 } from "shared/validators";
@@ -257,9 +259,14 @@ export default function PopulationPicker({
   };
 
   const handleExperimentStepChange = (
-    step: ExperimentExposurePopulationStep,
+    changed: SavedExperimentExposurePopulationStep,
     nextUnit?: string,
   ) => {
+    const { phase } = changed;
+    if (phase === DELETED_PHASE) {
+      throw new Error("A chart's experiment phase is never marked as deleted.");
+    }
+    const step: ExperimentExposurePopulationStep = { ...changed, phase };
     setDraftExploreState((prev) => {
       const prevPopulation =
         prev.type === "metric" ? prev.dataset.population : undefined;

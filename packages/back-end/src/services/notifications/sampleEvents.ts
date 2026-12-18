@@ -105,7 +105,6 @@ const sampleExperiment = (
   ],
   phases: [
     {
-      id: "phase_abc123",
       name: "Main phase",
       dateStarted: daysAgoIso(204),
       dateEnded: "",

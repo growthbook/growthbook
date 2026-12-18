@@ -4,7 +4,7 @@ import {
   PopulationSource,
   PopulationStep,
   ProductAnalyticsExploration,
-  ExperimentExposurePopulationStep,
+  SavedExperimentExposurePopulationStep,
   SinceQualifiedPopulationQueryInput,
   isSavedExplorationPopulation,
 } from "shared/validators";
@@ -175,7 +175,7 @@ function getInlinePopulationStep(population: {
 // Membership follows experiment results: units seen in more than one variation
 // are left out, and only events after a member's first exposure count.
 export function buildExperimentExposureStepQueryInput(
-  step: ExperimentExposurePopulationStep,
+  step: SavedExperimentExposurePopulationStep,
   unit: string,
   datasource: DataSourceInterface,
   // Null when it doesn't exist or the caller can't read it.

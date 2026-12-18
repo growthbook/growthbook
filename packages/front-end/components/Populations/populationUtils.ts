@@ -1,6 +1,6 @@
 import type {
   ApiPopulation,
-  ExperimentExposurePopulationStep,
+  SavedExperimentExposurePopulationStep,
   ExplorationConfig,
   PopulationExplorationConfig,
   FactTablePopulationStep,
@@ -12,6 +12,7 @@ import {
   getSinglePopulationStep,
   hasPopulationSourceType,
 } from "shared/populations";
+import { DELETED_PHASE } from "shared/experiments";
 import { getRowFilterDescription } from "@/components/FactTables/rowFilterUtils";
 import { getDailyBuckets } from "@/components/QueryPreview/activityChart";
 
@@ -54,7 +55,7 @@ export function formatPhaseName(
 
 export type DescribedExperiment = {
   name: string;
-  phases: { id?: string; name?: string }[];
+  phases: { name?: string }[];
   variations: { id: string; name: string }[];
 };
 
@@ -81,7 +82,7 @@ export function describePopulationStep({
 
 // e.g. "Exposed to Checkout redesign in Phase 2: Launch, variations Control, Treatment".
 function describeExperimentExposureStep(
-  step: ExperimentExposurePopulationStep,
+  step: SavedExperimentExposurePopulationStep,
   experiment: DescribedExperiment | null,
 ): PopulationStepDescriptionSegment[] {
   const { experimentId } = step.source;
@@ -89,16 +90,15 @@ function describeExperimentExposureStep(
     ? { label: experiment.name, href: `/experiment/${experimentId}` }
     : experimentId;
 
-  const pinnedPhaseIndex =
-    experiment?.phases.findIndex((phase) => phase.id === step.phaseId) ?? -1;
+  const { phase } = step;
   const phaseDescription =
-    step.phaseId === undefined
+    phase === undefined
       ? " in its latest phase"
-      : !experiment
-        ? ""
-        : pinnedPhaseIndex === -1
-          ? " in a deleted phase"
-          : ` in ${formatPhaseName(experiment.phases[pinnedPhaseIndex], pinnedPhaseIndex)}`;
+      : phase === DELETED_PHASE
+        ? " in a deleted phase"
+        : !experiment
+          ? ""
+          : ` in ${formatPhaseName(experiment.phases[phase], phase)}`;
 
   const variationNames = (step.variationIds ?? []).map(
     (id) => experiment?.variations.find((v) => v.id === id)?.name || id,
@@ -205,7 +205,7 @@ export type PopulationFormValues = {
   aggregateFilter: string;
   /** Which of the two definitions below is the Population's step. */
   sourceType: PopulationSourceType;
-  experimentStep: ExperimentExposurePopulationStep;
+  experimentStep: SavedExperimentExposurePopulationStep;
 };
 
 // The MVP edits a single step. The form keeps a definition for each source

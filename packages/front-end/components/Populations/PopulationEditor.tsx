@@ -8,12 +8,13 @@ import {
   getPopulationProjectViolations,
   getPopulationRuleViolations,
   getPopulationDependencyOptions,
+  getPopulationStepInputs,
   getRowFilterViolation,
 } from "shared/populations";
 import { isResourceAvailableTo } from "shared/util";
 import type {
   ApiPopulation,
-  ExperimentExposurePopulationStep,
+  SavedExperimentExposurePopulationStep,
 } from "shared/validators";
 import type { RowFilter } from "shared/types/fact-table";
 import Badge from "@/ui/Badge";
@@ -347,7 +348,7 @@ export default function PopulationEditor({
     setUserIdTypesFor(getSourceIdTypes(sourceType));
   }
 
-  function changeExperimentStep(step: ExperimentExposurePopulationStep) {
+  function changeExperimentStep(step: SavedExperimentExposurePopulationStep) {
     const experimentChanged = step.source.experimentId !== selectedExperimentId;
     form.setValue("experimentStep", step);
     if (!experimentChanged) return;
@@ -371,11 +372,17 @@ export default function PopulationEditor({
   }
 
   async function save() {
+    const steps = getPopulationStepInputs([toStep(values)]);
+    if (steps === null) {
+      throw new Error(
+        "The phase this Population used was deleted. Choose another phase.",
+      );
+    }
     const body = {
       name: values.name.trim(),
       description: values.description,
       userIdTypes: values.userIdTypes,
-      steps: [toStep(values)],
+      steps,
     };
     if (existing) {
       const { population } = await restApiCall(

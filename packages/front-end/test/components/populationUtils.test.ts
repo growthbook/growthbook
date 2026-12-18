@@ -1,5 +1,6 @@
+import { DELETED_PHASE } from "shared/experiments";
 import type {
-  ExperimentExposurePopulationStep,
+  SavedExperimentExposurePopulationStep,
   FactTablePopulationStep,
   PopulationStep,
 } from "shared/validators";
@@ -134,17 +135,14 @@ describe("describePopulationStep", () => {
   describe("for an experiment step", () => {
     const experiment: DescribedExperiment = {
       name: "Checkout redesign",
-      phases: [
-        { id: "phase_a", name: "Ramp" },
-        { id: "phase_b", name: "Launch" },
-      ],
+      phases: [{ name: "Ramp" }, { name: "Launch" }],
       variations: [
         { id: "var_control", name: "Control" },
         { id: "var_treatment", name: "Treatment" },
       ],
     };
     const describeExperimentStep = (
-      criteria: Omit<ExperimentExposurePopulationStep, "source">,
+      criteria: Omit<SavedExperimentExposurePopulationStep, "source">,
       loaded: DescribedExperiment | null = experiment,
     ) =>
       describePopulationStep({
@@ -160,7 +158,7 @@ describe("describePopulationStep", () => {
     it("links the experiment and names the pinned phase and variations", () => {
       expect(
         describeExperimentStep({
-          phaseId: "phase_b",
+          phase: 1,
           variationIds: ["var_treatment"],
         }),
       ).toEqual([
@@ -175,13 +173,13 @@ describe("describePopulationStep", () => {
     });
 
     it("says when the pinned phase was deleted", () => {
-      expect(describeExperimentStep({ phaseId: "phase_gone" })[2]).toBe(
+      expect(describeExperimentStep({ phase: DELETED_PHASE })[2]).toBe(
         " in a deleted phase",
       );
     });
 
     it("shows the experiment id as plain text when the experiment is missing", () => {
-      expect(describeExperimentStep({ phaseId: "phase_b" }, null)).toEqual([
+      expect(describeExperimentStep({ phase: 1 }, null)).toEqual([
         "Exposed to ",
         "exp_1",
       ]);
@@ -415,7 +413,7 @@ describe("toFormValues", () => {
     },
     {
       source: { type: "experimentExposure", experimentId: "exp_1" },
-      phaseId: "phase_b",
+      phase: 1,
       variationIds: ["var_treatment"],
     },
   ])(
