@@ -13,6 +13,7 @@ import {
   type ExperimentExposurePopulationStep,
   type ExplorationPopulation,
   type MetricValue,
+  type ProductAnalyticsDimension,
 } from "shared/validators";
 import Callout from "@/ui/Callout";
 import LabelWithHelp from "@/ui/LabelWithHelp";
@@ -47,6 +48,18 @@ import ExperimentPopulationFields from "./ExperimentPopulationFields";
 const NO_POPULATION = "__none__";
 // An ad-hoc population of an experiment's users, defined on the chart itself.
 const EXPERIMENT_POPULATION = "__experiment__";
+
+// A choice of variations belongs to one experiment, so it doesn't carry over
+// to another population.
+function showEveryVariation(
+  dimensions: ProductAnalyticsDimension[],
+): ProductAnalyticsDimension[] {
+  return dimensions.map((d) =>
+    d.dimensionType === "experimentVariation"
+      ? { dimensionType: "experimentVariation" }
+      : d,
+  );
+}
 
 // What the select shows for the applied population.
 function getPopulationKey(population: ExplorationPopulation): string {
@@ -243,7 +256,7 @@ export default function PopulationPicker({
 
       return {
         ...prev,
-        dimensions: prev.dimensions.filter(fitsPopulation),
+        dimensions: showEveryVariation(prev.dimensions.filter(fitsPopulation)),
         dataset: {
           ...prev.dataset,
           population:
@@ -278,6 +291,7 @@ export default function PopulationPicker({
       }
       return {
         ...prev,
+        dimensions: showEveryVariation(prev.dimensions),
         dataset: {
           ...prev.dataset,
           population: {

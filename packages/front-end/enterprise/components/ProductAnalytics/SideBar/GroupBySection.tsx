@@ -13,6 +13,8 @@ import {
   isExperimentExposurePopulationStep,
 } from "shared/populations";
 import { usePopulations } from "@/hooks/usePopulations";
+import { usePopulationExperiment } from "@/hooks/usePopulationExperiments";
+import VariationLabel from "@/ui/VariationLabel";
 import Button from "@/ui/Button";
 import Collapse from "@/ui/Collapse";
 import {
@@ -28,6 +30,9 @@ import Field from "@/components/Forms/Field";
 import MultiSelectField from "@/ui/MultiSelectField";
 import styles from "./GroupBySection.module.scss";
 
+const VARIATION_DIMENSION_OPTIONS = [
+  { label: "Experiment variation", value: "experimentVariation" },
+];
 const DEFAULT_MAX_VALUES = 5;
 const MAX_PINNED_DIMENSION_VALUES = 20;
 
@@ -92,15 +97,45 @@ export default function GroupBySection() {
   const savedStep = savedPopulation
     ? getSinglePopulationStep(savedPopulation)
     : null;
+  const experimentSource = !population
+    ? null
+    : !isSavedExplorationPopulation(population)
+      ? (population.steps[0]?.source ?? null)
+      : savedStep && isExperimentExposurePopulationStep(savedStep)
+        ? savedStep.source
+        : null;
   // Members of an experiment population each have one variation, so the
   // chart can be split by it.
-  const canGroupByVariation =
-    !!population &&
-    (!isSavedExplorationPopulation(population) ||
-      (!!savedStep && isExperimentExposurePopulationStep(savedStep)));
+  const canGroupByVariation = experimentSource !== null;
   const hasVariationDimension = draftExploreState.dimensions.some(
     (d) => d.dimensionType === "experimentVariation",
   );
+  const { experiment: populationExperiment } = usePopulationExperiment(
+    experimentSource?.experimentId ?? "",
+    hasVariationDimension,
+  );
+  const populationVariationIds = experimentSource?.variationIds ?? null;
+  const variationOptions = (populationExperiment?.variations ?? []).filter(
+    (v) =>
+      populationVariationIds === null || populationVariationIds.includes(v.id),
+  );
+  const handleShownVariationsChange = (index: number, ids: string[]) => {
+    // Kept in the experiment's order, whatever order they were picked.
+    const ordered = variationOptions
+      .map((v) => v.id)
+      .filter((id) => ids.includes(id));
+    setDraftExploreState((prev) => ({
+      ...prev,
+      dimensions: prev.dimensions.map((d, i) =>
+        i === index && d.dimensionType === "experimentVariation"
+          ? {
+              dimensionType: "experimentVariation",
+              ...(ordered.length ? { variationIds: ordered } : {}),
+            }
+          : d,
+      ),
+    }));
+  };
   const defaultMaxValues =
     draftExploreState.type === "journey" ? 3 : DEFAULT_MAX_VALUES;
   const [advancedSettingsOpen, setAdvancedSettingsOpen] = useState(
@@ -381,7 +416,7 @@ export default function GroupBySection() {
               }
             >
               <Flex align="center" gap="2">
-                <PiPlus size={14} /> {canGroupByVariation ? "Variation" : "Add"}
+                <PiPlus size={14} /> Add
               </Flex>
             </Button>
           </Box>
@@ -393,22 +428,54 @@ export default function GroupBySection() {
           return (
             <Flex
               key={i}
-              justify="between"
-              align="center"
+              direction="column"
+              gap="2"
               p="2"
               className={styles.dimensionCard}
             >
-              <Text>Variation</Text>
-              <Tooltip content="Remove group by variation">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => handleRemoveDimension(i)}
-                  aria-label="Remove group by variation"
-                >
-                  <PiX size={14} />
-                </Button>
-              </Tooltip>
+              <Flex direction="row" gap="2" align="center">
+                <SelectField
+                  size="md"
+                  containerStyle={{ flex: 1, minWidth: 0 }}
+                  value="experimentVariation"
+                  onChange={() => undefined}
+                  options={VARIATION_DIMENSION_OPTIONS}
+                  sort={false}
+                  aria-label="Group by"
+                />
+                <Tooltip content="Remove group by experiment variation">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => handleRemoveDimension(i)}
+                    aria-label="Remove group by experiment variation"
+                  >
+                    <PiX size={14} />
+                  </Button>
+                </Tooltip>
+              </Flex>
+              <MultiSelectField
+                label="Variations"
+                size="md"
+                value={dim.variationIds ?? []}
+                placeholder="All variations"
+                sort={false}
+                showCopyButton={false}
+                options={variationOptions.map((v) => ({
+                  label: v.name,
+                  value: v.id,
+                }))}
+                formatOptionLabel={({ value, label }) => (
+                  <VariationLabel
+                    number={(populationExperiment?.variations ?? []).findIndex(
+                      (v) => v.id === value,
+                    )}
+                    name={label}
+                    disableTooltip
+                  />
+                )}
+                onChange={(ids) => handleShownVariationsChange(i, ids)}
+              />
             </Flex>
           );
         }

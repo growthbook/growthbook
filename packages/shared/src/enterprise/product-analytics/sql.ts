@@ -196,6 +196,8 @@ export const POPULATION_MEMBER_COLUMNS = {
 // Kept as its own CTE, as experiment results do, so an assignment query that
 // starts with its own WITH clause is nested no deeper than it is there.
 export const POPULATION_EXPOSURES_CTE = "_population_exposures";
+export const VARIATION_DIMENSION_HAS_NO_VARIATIONS =
+  "None of the variations to group by are in the population.";
 export const VARIATION_DIMENSION_NEEDS_EXPERIMENT_POPULATION =
   "Grouping by variation requires a population defined by an experiment.";
 const POPULATION_MEMBERS_CTE = "_population_members";
@@ -2290,9 +2292,32 @@ export function generateProductAnalyticsSQL(
     ? population
     : null;
   if (exposurePopulation) {
+    const variationDimension = config.dimensions[variationDimensionIndex];
+    const shownVariationIds =
+      variationDimension?.dimensionType === "experimentVariation"
+        ? (variationDimension.variationIds ?? null)
+        : null;
+    const shownVariationKeys =
+      shownVariationIds === null
+        ? null
+        : exposurePopulation.variations
+            .filter((v) => shownVariationIds.includes(v.id))
+            .map((v) => v.key);
+    if (shownVariationKeys !== null && shownVariationKeys.length === 0) {
+      throw new Error(VARIATION_DIMENSION_HAS_NO_VARIATIONS);
+    }
     ctes.push(
       { name: POPULATION_EXPOSURES_CTE, sql: exposurePopulation.exposuresSql },
-      { name: POPULATION_MEMBERS_CTE, sql: exposurePopulation.membersSql },
+      {
+        name: POPULATION_MEMBERS_CTE,
+        sql:
+          shownVariationKeys === null
+            ? exposurePopulation.membersSql
+            : `SELECT m.* FROM (${exposurePopulation.membersSql}) m
+               WHERE m.${POPULATION_MEMBER_COLUMNS.variation} IN (${shownVariationKeys
+                 .map((key) => `'${dialect.escapeStringLiteral(key)}'`)
+                 .join(", ")})`,
+      },
     );
   }
 

@@ -152,7 +152,7 @@ export async function resolveExperimentExposurePopulation(
     variations: (parsed.variations.length
       ? parsed.variations
       : experiment.variations
-    ).map(({ key, name }) => ({ key, name })),
+    ).map(({ id, key, name }) => ({ id, key, name })),
     // The experiment can change without the exploration's config changing, so
     // the cache is keyed on what the experiment resolved to.
     cacheKey: {

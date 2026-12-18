@@ -65,8 +65,8 @@ const experimentUsers: ResolvedExperimentExposurePopulation = {
     endDate: null,
   },
   variations: [
-    { key: "0", name: "Control" },
-    { key: "1", name: "Treatment" },
+    { id: "var_control", key: "0", name: "Control" },
+    { id: "var_treatment", key: "1", name: "Treatment" },
   ],
 };
 
@@ -286,6 +286,30 @@ describe("metric explorations with an experiment exposure population", () => {
         "0": { populationCount: 3, values: [{ value: 1 }] },
         "1": { populationCount: 2, values: [{ value: 1 }] },
       });
+    });
+
+    it("shows only the variations chosen, with their own counts", () => {
+      expect(
+        run(
+          explore({
+            metrics: [purchasers],
+            population: experimentUsers,
+            dimensions: [{ ...BY_VARIATION, variationIds: ["var_treatment"] }],
+          }),
+        ),
+      ).toEqual({ "1": { populationCount: 2, values: [{ value: 1 }] } });
+    });
+
+    it("rejects a choice of variations the population has none of", () => {
+      expect(() =>
+        generate(
+          explore({
+            metrics: [purchasers],
+            population: experimentUsers,
+            dimensions: [{ ...BY_VARIATION, variationIds: ["var_other"] }],
+          }),
+        ),
+      ).toThrow("None of the variations to group by are in the population.");
     });
 
     it("needs a population defined by an experiment", () => {
