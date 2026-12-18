@@ -22,6 +22,8 @@ import { useFeatureValue, useGrowthBook } from "@growthbook/growthbook-react";
 import { getDataSourceSqlDialect } from "shared/dialects";
 import { PHONE_QUERY } from "@/components/Layout/constants";
 import useMediaQuery from "@/hooks/useMediaQuery";
+import TraceSettings from "@/components/ManagedWarehouse/TraceSettings";
+import NativeTraces from "@/components/ManagedWarehouse/NativeTraces";
 import { isInterleavingEnabled } from "@/services/interleaving";
 import ManagedWarehouseNoEventsCallout from "@/components/ManagedWarehouse/ManagedWarehouseNoEventsCallout";
 import ManagedWarehouseActivity from "@/components/ManagedWarehouse/ManagedWarehouseActivity";
@@ -104,7 +106,8 @@ const DATA_SOURCE_TABS = [
 type DataSourceTab =
   | (typeof DATA_SOURCE_TABS)[number]
   | "event-forwarder"
-  | "recent-events";
+  | "recent-events"
+  | "traces";
 
 // Used when Finish Setting Up is on the page, so Explore stays a normal
 // scrolling section instead of a viewport-locked panel.
@@ -270,11 +273,20 @@ const DataSourcePage: FC = () => {
   );
   // Recent Events is first for a Managed Warehouse, for the same reason.
   const isManagedWarehouse = d?.type === "growthbook_clickhouse";
-  const tabIds: readonly DataSourceTab[] = showEventForwarderTab
+  const tracePreview = useFeatureValue("trace-ingest", false);
+  const showTraces =
+    isManagedWarehouse &&
+    tracePreview &&
+    !!d &&
+    permissionsUtil.canRunSqlExplorerQueries(d);
+  const baseTabs: readonly DataSourceTab[] = showEventForwarderTab
     ? ["event-forwarder", ...DATA_SOURCE_TABS]
     : isManagedWarehouse
       ? ["recent-events", ...DATA_SOURCE_TABS]
       : DATA_SOURCE_TABS;
+  const tabIds: readonly DataSourceTab[] = showTraces
+    ? [...baseTabs, "traces"]
+    : baseTabs;
   const [tab, setTab] = useURLHash();
   // A full page load renders on the server, where the hash is invisible, so
   // read it once here. Legacy anchors are not tab ids; open Queries and
@@ -291,6 +303,7 @@ const DataSourcePage: FC = () => {
     if (
       (DATA_SOURCE_TABS as readonly string[]).includes(hash) ||
       hash === "event-forwarder" ||
+      hash === "traces" ||
       hash === "recent-events"
     ) {
       setTab(hash);
@@ -762,6 +775,7 @@ const DataSourcePage: FC = () => {
             {isManagedWarehouse ? (
               <TabsTrigger value="recent-events">Recent Events</TabsTrigger>
             ) : null}
+            {showTraces && <TabsTrigger value="traces">Traces</TabsTrigger>}
             {supportsSQL && <TabsTrigger value="queries">Queries</TabsTrigger>}
             <TabsTrigger value="usage">Usage</TabsTrigger>
             <TabsTrigger value="resources">Connected Resources</TabsTrigger>
@@ -804,6 +818,11 @@ const DataSourcePage: FC = () => {
             </TabsContent>
           ) : null}
 
+          {showTraces && (
+            <TabsContent value="traces">
+              <NativeTraces key={d.id} datasourceId={d.id} />
+            </TabsContent>
+          )}
           <TabsContent value="usage">
             <Box mt="4">
               <DataSourceUsage datasource={d} />
@@ -984,6 +1003,23 @@ const DataSourcePage: FC = () => {
 
           <TabsContent value="settings">
             <Flex direction="column" gap="2" mt="3">
+              {showTraces &&
+                d.type === "growthbook_clickhouse" &&
+                canUpdateDataSourceSettings && (
+                  <Frame mb="0">
+                    <TraceSettings
+                      key={d.id}
+                      datasourceId={d.id}
+                      initial={d.settings.traceMapping ?? {}}
+                      onSave={async () => {
+                        await Promise.all([
+                          mutateDefinitions({}),
+                          mutateCurrentDataSource(),
+                        ]);
+                      }}
+                    />
+                  </Frame>
+                )}
               <Frame mb="0">
                 <Flex align="end" justify="between" wrap="wrap" gap="3">
                   <Flex

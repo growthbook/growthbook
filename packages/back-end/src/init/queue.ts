@@ -35,6 +35,7 @@ import addDagJob from "back-end/src/jobs/runDags";
 import addScheduledPublishJob from "back-end/src/jobs/updateScheduledPublishes";
 import addMigrateManagedWarehouseJob from "back-end/src/jobs/migrateManagedWarehouse";
 import addRecreateManagedWarehouseTablesJob from "back-end/src/jobs/recreateManagedWarehouseTables";
+import addTraceTableJob from "back-end/src/jobs/syncNativeTraceTables";
 import addApiKeyExpirationJob from "back-end/src/jobs/apiKeyExpiration";
 import { initRampScheduleHooks } from "back-end/src/services/rampSchedule";
 import addSlackAssistantJobs from "back-end/src/jobs/slackAssistantJobs";
@@ -77,6 +78,7 @@ export async function queueInit() {
   addSlackAssistantJobs(agenda);
   await addMigrateManagedWarehouseJob(agenda);
   await addRecreateManagedWarehouseTablesJob(agenda);
+  await addTraceTableJob(agenda);
   initRampScheduleHooks();
   // Make sure we have index needed to delete efficiently
   agenda._collection
