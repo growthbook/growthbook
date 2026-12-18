@@ -68,7 +68,6 @@ const MESSAGES: Record<
   },
 };
 
-/** Chooses the experiment, phase and variations of an experiment exposure step. */
 export default function ExperimentPopulationFields({
   usedBy,
   step,

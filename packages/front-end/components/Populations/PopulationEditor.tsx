@@ -186,23 +186,23 @@ export default function PopulationEditor({
     experiments:
       isExperimentSource && selectedExperiment ? [selectedExperiment] : [],
   });
-  const getSourceIdTypes = (sourceType: PopulationSourceType): string[] =>
+  // Null until that source's experiment or fact table is chosen and loaded.
+  const getSourceIdTypes = (
+    sourceType: PopulationSourceType,
+  ): string[] | null =>
     sourceType === "experimentExposure"
       ? selectedExperiment
         ? getExperimentIdentifierTypes(selectedExperiment, selectedDatasource)
-        : []
-      : (factTable?.userIdTypes ?? []);
-  const hasSource = isExperimentSource ? !!selectedExperiment : !!factTable;
+        : null
+      : (factTable?.userIdTypes ?? null);
+  const sourceIdTypes = getSourceIdTypes(values.sourceType);
+  const hasSource = sourceIdTypes !== null;
   // Keep saved identifier types the source no longer supports, so they show
   // up and can be removed.
-  const idTypeOptions = hasSource
-    ? [
-        ...new Set([
-          ...getSourceIdTypes(values.sourceType),
-          ...values.userIdTypes,
-        ]),
-      ]
-    : [];
+  const idTypeOptions =
+    sourceIdTypes !== null
+      ? [...new Set([...sourceIdTypes, ...values.userIdTypes])]
+      : [];
   const isFilterComplete = (filter: RowFilter) =>
     getRowFilterViolation(filter, factTable ?? undefined) === null;
   // A saved filter deleted from the fact table still looks filled in, so the
@@ -331,9 +331,7 @@ export default function PopulationEditor({
     setShowThreshold(false);
   }
 
-  // Keeps the chosen identifier types the source supports, or starts with
-  // its first one.
-  function setUserIdTypesFor(supportedIdTypes: string[]) {
+  function keepUserIdTypesSupportedBy(supportedIdTypes: string[]) {
     const keptIdTypes = values.userIdTypes.filter((t) =>
       supportedIdTypes.includes(t),
     );
@@ -345,7 +343,8 @@ export default function PopulationEditor({
 
   function changeSourceType(sourceType: PopulationSourceType) {
     form.setValue("sourceType", sourceType);
-    setUserIdTypesFor(getSourceIdTypes(sourceType));
+    const supportedIdTypes = getSourceIdTypes(sourceType);
+    if (supportedIdTypes !== null) keepUserIdTypesSupportedBy(supportedIdTypes);
   }
 
   function changeExperimentStep(step: SavedExperimentExposurePopulationStep) {
@@ -355,7 +354,7 @@ export default function PopulationEditor({
     const experiment = experiments.find(
       (e) => e.id === step.source.experimentId,
     );
-    setUserIdTypesFor(
+    keepUserIdTypesSupportedBy(
       experiment
         ? getExperimentIdentifierTypes(experiment, selectedDatasource)
         : [],
@@ -364,7 +363,9 @@ export default function PopulationEditor({
 
   function changeFactTable(factTableId: string) {
     form.setValue("factTableId", factTableId);
-    setUserIdTypesFor(getFactTableById(factTableId)?.userIdTypes ?? []);
+    keepUserIdTypesSupportedBy(
+      getFactTableById(factTableId)?.userIdTypes ?? [],
+    );
     form.setValue("rowFilters", []);
     // The threshold's column belongs to the old fact table, and keeping only
     // its comparison would quietly turn it into a row count.

@@ -80,7 +80,6 @@ export function describePopulationStep({
     : describeFactTableStep(step, identifierTypes, factTable);
 }
 
-// e.g. "Exposed to Checkout redesign in Phase 2: Launch, variations Control, Treatment".
 function describeExperimentExposureStep(
   step: SavedExperimentExposurePopulationStep,
   experiment: DescribedExperiment | null,
