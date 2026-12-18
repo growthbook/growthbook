@@ -1,4 +1,3 @@
-import { getValidDate } from "shared/dates";
 import { ExperimentType } from "shared/types/experiment";
 
 /**
@@ -21,70 +20,50 @@ export function getActivePhase<T>(experiment: {
   return experiment.phases[getActivePhaseIndex(experiment)];
 }
 
-// The phase id of a pin whose phase was deleted before phases had ids. No
-// phase has it, so the pin fails until re-pinned.
+// Set on a stored phase index whose phase was deleted, so it fails until
+// re-pinned instead of silently using another phase.
 export const DELETED_PHASE = "deleted";
 
-/** The id of a phase stored before phases had ids: its position then. */
-export function getLegacyPhaseId(index: number): string {
-  return `phase_${index}`;
-}
+// Where a stored phase index moves to. Phases are stored by position.
+export type PhaseMove = { from: number; to: number | typeof DELETED_PHASE };
 
-type PhaseIdentity = { id?: string; dateStarted?: Date | string | null };
-
-function startedAtSameTime(a: PhaseIdentity, b: PhaseIdentity): boolean {
-  if (!a.dateStarted || !b.dateStarted) return false;
-  return (
-    getValidDate(a.dateStarted).getTime() ===
-    getValidDate(b.dateStarted).getTime()
-  );
-}
-
-// Indexes into `previous`, null for a new phase. Without an id, a phase is
-// matched by start time, then by position only if none was dropped or moved.
-export function matchPreviousPhases(
-  next: PhaseIdentity[],
-  previous: PhaseIdentity[],
-): (number | null)[] {
-  const taken = new Set<number>();
-  const take = (index: number): number | null => {
-    if (index < 0 || index >= previous.length || taken.has(index)) return null;
-    taken.add(index);
-    return index;
-  };
-  const sentWithoutId = (phase: PhaseIdentity) => !phase.id;
-
-  const byId = next.map((phase) =>
-    sentWithoutId(phase)
-      ? null
-      : take(previous.findIndex((p) => p.id === phase.id)),
-  );
-  const byIdOrStart = next.map((phase, i) =>
-    sentWithoutId(phase)
-      ? take(
-          previous.findIndex(
-            (p, index) => !taken.has(index) && startedAtSameTime(p, phase),
-          ),
-        )
-      : byId[i],
-  );
-  const positionsKept =
-    next.length >= previous.length &&
-    byIdOrStart.every((match, i) => match === null || match === i);
-  return next.map((phase, i) =>
-    positionsKept && sentWithoutId(phase)
-      ? (byIdOrStart[i] ?? take(i))
-      : byIdOrStart[i],
-  );
-}
-
-export function assignPhaseIds<Phase extends PhaseIdentity>(
-  next: Phase[],
-  previous: PhaseIdentity[],
-  newId: () => string,
-): (Phase & { id: string })[] {
-  return matchPreviousPhases(next, previous).map((match, i) => ({
-    ...next[i],
-    id: (match === null ? undefined : previous[match].id) ?? newId(),
+export function getPhaseMovesOnDelete(
+  deleted: number,
+  phaseCount: number,
+): PhaseMove[] {
+  return Array.from({ length: phaseCount - deleted }, (_, i) => ({
+    from: deleted + i,
+    to: i === 0 ? DELETED_PHASE : deleted + i - 1,
   }));
+}
+
+// Phases have no ids, so a kept phase is found by its start date, in order.
+// An unmatched phase is taken as a start-date edit only when nothing else
+// moved; otherwise it may have been dropped, so its pins are marked.
+export function getPhaseMovesOnReplace(
+  previous: { dateStarted?: Date }[],
+  next: { dateStarted?: Date }[],
+): PhaseMove[] {
+  const nextIndicesByStart = new Map<number, number[]>();
+  next.forEach((phase, i) => {
+    const start = phase.dateStarted?.getTime();
+    if (start === undefined) return;
+    nextIndicesByStart.set(start, [
+      ...(nextIndicesByStart.get(start) ?? []),
+      i,
+    ]);
+  });
+  const kept = previous.map((phase) => {
+    const start = phase.dateStarted?.getTime();
+    return start === undefined
+      ? undefined
+      : nextIndicesByStart.get(start)?.shift();
+  });
+  const nothingMoved =
+    next.length >= previous.length &&
+    kept.every((to, from) => to === undefined || to === from);
+  return previous.flatMap((_, from) => {
+    const to = kept[from] ?? (nothingMoved ? from : DELETED_PHASE);
+    return to === from ? [] : [{ from, to }];
+  });
 }

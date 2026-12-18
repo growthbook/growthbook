@@ -599,7 +599,7 @@ describe("startWarehouseImport", () => {
       });
     const experimentStep = {
       source: { type: "experimentExposure", experimentId: "exp_1" },
-      phaseId: "phase_main",
+      phase: 0,
     };
     const insertExperiment = () => {
       const now = new Date();
@@ -613,7 +613,6 @@ describe("startWarehouseImport", () => {
         exposureQueryId: "user_id",
         phases: [
           {
-            id: "phase_main",
             name: "Main",
             dateStarted: new Date("2026-01-01"),
           },

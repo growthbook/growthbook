@@ -1,10 +1,11 @@
 import { isEqual, upperFirst } from "lodash";
 import type {
+  ApiPopulationStepInput,
   FactTablePopulationStep,
   PopulationInterface,
   PopulationSource,
   PopulationStep,
-  ExperimentExposurePopulationStep,
+  SavedExperimentExposurePopulationStep,
 } from "shared/validators";
 import type { FactTableInterface } from "shared/types/fact-table";
 import type { ExperimentInterface } from "shared/types/experiment";
@@ -20,6 +21,7 @@ import { columnOnlyRowFilterOperators } from "./validators/fact-table";
 import { getSelectedColumnDatatype } from "./experiments/experiments";
 import { parseAggregateFilter } from "./aggregate-filters";
 import { isResourceAvailableTo } from "./util/projects";
+import { DELETED_PHASE } from "./experiments/phases";
 
 // Multi-step populations aren't supported yet.
 export const MAX_POPULATION_STEPS = 1;
@@ -36,6 +38,26 @@ export function getSinglePopulationStep<Step>(population: {
   return population.steps[0];
 }
 type PopulationSourceType = PopulationStep["source"]["type"];
+
+/**
+ * The steps as a new Population's input, or null when a step's experiment
+ * phase was deleted, as a copy would need it re-pinned first.
+ */
+export function getPopulationStepInputs(
+  steps: PopulationStep[],
+): ApiPopulationStepInput[] | null {
+  const inputs: ApiPopulationStepInput[] = [];
+  for (const step of steps) {
+    if (!hasPopulationSourceType(step, "experimentExposure")) {
+      inputs.push(step);
+      continue;
+    }
+    const { phase } = step;
+    if (phase === DELETED_PHASE) return null;
+    inputs.push({ ...step, phase });
+  }
+  return inputs;
+}
 
 // TypeScript doesn't narrow an object by its nested `source.type` on its own.
 export function hasPopulationSourceType<
@@ -243,7 +265,6 @@ export function getPopulationSourceExperimentIds(
 
 // Dates are strings once an experiment has been sent to the browser.
 type PopulationRulePhase = {
-  id?: string;
   dateStarted?: Date | string;
   dateEnded?: Date | string;
 };
@@ -275,7 +296,7 @@ export function resolveExperimentExposureStep<
   datasource,
   userIdTypes,
 }: {
-  step: ExperimentExposurePopulationStep;
+  step: SavedExperimentExposurePopulationStep;
   experiment: E | null;
   datasource: PopulationRuleDatasource;
   userIdTypes: string[];
@@ -297,17 +318,20 @@ export function resolveExperimentExposureStep<
     );
   }
 
+  if (step.phase === DELETED_PHASE) {
+    return fail(
+      `The phase this Population used in experiment ${experimentId} was deleted. Choose another phase.`,
+    );
+  }
+
   const violations: string[] = [];
-  const phaseIndex =
-    step.phaseId === undefined
-      ? experiment.phases.length - 1
-      : experiment.phases.findIndex((phase) => phase.id === step.phaseId);
+  const phaseIndex = step.phase ?? experiment.phases.length - 1;
   const phase = experiment.phases[phaseIndex];
   if (!phase) {
     violations.push(
-      step.phaseId === undefined
+      step.phase === undefined
         ? `Experiment ${experimentId} has no phases yet.`
-        : `The phase this Population used in experiment ${experimentId} was deleted. Choose another phase.`,
+        : `Experiment ${experimentId} has no phase ${step.phase}.`,
     );
   }
   if (phase && !phase.dateStarted) {

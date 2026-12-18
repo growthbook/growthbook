@@ -16598,12 +16598,6 @@ paths:
                   items:
                     type: object
                     properties:
-                      id:
-                        description: >-
-                          Id of the existing phase this replaces. Without it,
-                          the phase replaces the one in its position, or is new
-                          when fewer phases are sent than the experiment has.
-                        type: string
                       name:
                         type: string
                         description: Short phase label (e.g. `Main`).
@@ -17449,12 +17443,6 @@ paths:
                   items:
                     type: object
                     properties:
-                      id:
-                        description: >-
-                          Id of the existing phase this replaces. Without it,
-                          the phase replaces the one in its position, or is new
-                          when fewer phases are sent than the experiment has.
-                        type: string
                       name:
                         type: string
                       dateStarted:
@@ -71134,11 +71122,12 @@ paths:
                               - type
                               - experimentId
                             additionalProperties: false
-                          phaseId:
+                          phase:
                             description: >-
-                              Id of the experiment phase, from the experiment's
-                              `phases`. Omit to follow the latest phase
-                            type: string
+                              Index of the experiment phase. Omit to follow the
+                              latest phase
+                            type: integer
+                            minimum: 0
                           variationIds:
                             description: >-
                               Limit members to these variations. Omit to include
@@ -71344,11 +71333,12 @@ paths:
                               - type
                               - experimentId
                             additionalProperties: false
-                          phaseId:
+                          phase:
                             description: >-
-                              Id of the experiment phase, from the experiment's
-                              `phases`. Omit to follow the latest phase
-                            type: string
+                              Index of the experiment phase. Omit to follow the
+                              latest phase
+                            type: integer
+                            minimum: 0
                           variationIds:
                             description: >-
                               Limit members to these variations. Omit to include
@@ -77354,9 +77344,6 @@ components:
           items:
             type: object
             properties:
-              id:
-                type: string
-                description: Stays the same when other phases are added or removed.
               name:
                 type: string
               dateStarted:
@@ -77443,7 +77430,6 @@ components:
                     - savedGroups
                   additionalProperties: false
             required:
-              - id
               - name
               - dateStarted
               - dateEnded
@@ -78524,9 +78510,6 @@ components:
           items:
             type: object
             properties:
-              id:
-                type: string
-                description: Stays the same when other phases are added or removed.
               name:
                 type: string
               dateStarted:
@@ -78613,7 +78596,6 @@ components:
                     - savedGroups
                   additionalProperties: false
             required:
-              - id
               - name
               - dateStarted
               - dateEnded
@@ -91745,11 +91727,12 @@ components:
                       - type
                       - experimentId
                     additionalProperties: false
-                  phaseId:
+                  phase:
                     description: >-
-                      Id of the experiment phase, from the experiment's
-                      `phases`. Omit to follow the latest phase
-                    type: string
+                      Index of the experiment phase. Omit to follow the latest
+                      phase
+                    type: integer
+                    minimum: 0
                   variationIds:
                     description: Limit members to these variations. Omit to include all
                     type: array
@@ -103571,11 +103554,15 @@ components:
                       - type
                       - experimentId
                     additionalProperties: false
-                  phaseId:
+                  phase:
                     description: >-
-                      Id of the experiment phase, from the experiment's
-                      `phases`. Omit to follow the latest phase
-                    type: string
+                      Index of the experiment phase, or "deleted" if that phase
+                      was deleted. Omit to follow the latest phase
+                    anyOf:
+                      - type: integer
+                        minimum: 0
+                      - type: string
+                        const: deleted
                   variationIds:
                     description: Limit members to these variations. Omit to include all
                     type: array

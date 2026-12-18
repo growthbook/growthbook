@@ -123,8 +123,6 @@ export type PhaseVariation = z.infer<typeof phaseVariation>;
 
 export const experimentPhase = z
   .object({
-    // Always set on a stored phase. Optional so a client can send a new one.
-    id: z.string().optional(),
     dateStarted: z.date(),
     dateEnded: z.date().optional(),
     name: z.string().min(1),
@@ -919,9 +917,6 @@ const phaseSavedGroupInput = {
 
 // Phase sub-schema for API responses
 const apiExperimentPhase = z.object({
-  id: z
-    .string()
-    .describe("Stays the same when other phases are added or removed."),
   name: z.string(),
   dateStarted: z.string(),
   dateEnded: z.string(),
@@ -1782,16 +1777,8 @@ const apiPhaseNamespaceInput = z.object({
   ranges: z.array(z.tuple([z.number(), z.number()])).optional(),
 });
 
-const apiPhaseInputId = z
-  .string()
-  .optional()
-  .describe(
-    "Id of the existing phase this replaces. Without it, the phase replaces the one in its position, or is new when fewer phases are sent than the experiment has.",
-  );
-
 // Phase for input payloads
 const apiPhaseInput = z.object({
-  id: apiPhaseInputId,
   name: z.string().describe("Short phase label (e.g. `Main`)."),
   dateStarted: z.string().meta({ format: "date-time" }),
   dateEnded: z.string().meta({ format: "date-time" }).optional(),
@@ -2140,7 +2127,6 @@ const updateExperimentBody = z
     phases: z
       .array(
         z.object({
-          id: apiPhaseInputId,
           name: z.string(),
           dateStarted: z.string().meta({ format: "date-time" }),
           dateEnded: z.string().meta({ format: "date-time" }).optional(),

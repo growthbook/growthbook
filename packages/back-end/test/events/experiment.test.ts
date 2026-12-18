@@ -94,7 +94,6 @@ describe("experiments events", () => {
             templateId: undefined,
             phases: [
               {
-                id: "phase_0",
                 coverage: 1,
                 dateEnded: "",
                 dateStarted: "2023-07-09T15:53:00.000Z",
@@ -200,7 +199,6 @@ describe("experiments events", () => {
             templateId: undefined,
             phases: [
               {
-                id: "phase_0",
                 coverage: 1,
                 dateEnded: "",
                 dateStarted: "2023-07-09T15:53:00.000Z",
@@ -334,7 +332,6 @@ describe("experiments events", () => {
             templateId: undefined,
             phases: [
               {
-                id: "phase_0",
                 coverage: 1,
                 dateEnded: "",
                 dateStarted: "2023-07-09T15:53:00.000Z",
@@ -441,7 +438,6 @@ describe("experiments events", () => {
             templateId: undefined,
             phases: [
               {
-                id: "phase_0",
                 coverage: 1,
                 dateEnded: "",
                 dateStarted: "2023-07-09T15:53:00.000Z",
@@ -528,7 +524,6 @@ describe("experiments events", () => {
             templateId: undefined,
             phases: [
               {
-                id: "phase_0",
                 coverage: 1,
                 dateEnded: "",
                 dateStarted: "2023-07-09T15:53:00.000Z",
@@ -661,7 +656,6 @@ describe("experiments events", () => {
             templateId: undefined,
             phases: [
               {
-                id: "phase_0",
                 coverage: 1,
                 dateEnded: "",
                 dateStarted: "2023-07-09T15:53:00.000Z",
@@ -767,7 +761,6 @@ describe("experiments events", () => {
             templateId: undefined,
             phases: [
               {
-                id: "phase_0",
                 coverage: 1,
                 dateEnded: "",
                 dateStarted: "2023-07-09T15:53:00.000Z",

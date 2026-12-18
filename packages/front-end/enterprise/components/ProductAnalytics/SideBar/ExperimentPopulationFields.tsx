@@ -107,16 +107,6 @@ export default function ExperimentPopulationFields({
   }
 
   const latestPhase = selected ? selected.phases.length - 1 : 0;
-  // -1 when the pinned phase was deleted.
-  const pinnedPhase =
-    step.phaseId === undefined
-      ? latestPhase
-      : (selected?.phases.findIndex((p) => p.id === step.phaseId) ?? -1);
-  const pinnedPhaseDeleted = !!selected && pinnedPhase === -1;
-  const hasPhaseChoice =
-    !!selected &&
-    (selected.phases.length > 1 ||
-      (pinnedPhaseDeleted && selected.phases.length > 0));
   const getPhaseLabel = (i: number) => {
     const phaseName = selected?.phases[i]?.name;
     return `${phaseName ? `Phase ${i + 1}: ${phaseName}` : `Phase ${i + 1}`}${
@@ -180,38 +170,20 @@ export default function ExperimentPopulationFields({
           change Counted by.
         </Callout>
       )}
-      {pinnedPhaseDeleted && !hasPhaseChoice && (
-        <Callout status="warning">
-          The phase this chart used was deleted and the experiment has no phases
-          left. Choose another experiment or All users.
-        </Callout>
-      )}
-      {selected && hasPhaseChoice && (
+      {selected && selected.phases.length > 1 && (
         <Select
           label="Phase"
           labelWeight="medium"
-          error={
-            pinnedPhaseDeleted
-              ? "This phase was deleted. Choose another phase."
-              : undefined
-          }
-          errorLevel="warning"
-          value={String(pinnedPhase)}
+          value={String(step.phase ?? latestPhase)}
           // The dates help choose between phases in the open menu; the closed
           // select has no room for them.
-          valueLabel={
-            pinnedPhase === -1 ? "Deleted phase" : getPhaseLabel(pinnedPhase)
-          }
+          valueLabel={getPhaseLabel(step.phase ?? latestPhase)}
           setValue={(value) => {
             const phase = parseInt(value, 10);
-            const rest = omit(step, "phaseId");
+            const rest = omit(step, "phase");
             // The latest phase is stored as no phase, so the chart moves on
             // with the experiment when it starts another.
-            onChange(
-              phase === latestPhase
-                ? rest
-                : { ...rest, phaseId: selected.phases[phase].id },
-            );
+            onChange(phase === latestPhase ? rest : { ...rest, phase });
           }}
         >
           {selected.phases.map((phase, i) => {

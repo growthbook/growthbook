@@ -37,9 +37,8 @@ const experiment: PopulationRuleExperiment = {
   type: "standard",
   datasource: "ds_1",
   phases: [
-    { id: "phase_first", dateStarted: "2026-01-05T10:00:00.000Z" },
+    { dateStarted: "2026-01-05T10:00:00.000Z" },
     {
-      id: "phase_second",
       dateStarted: "2026-02-01T10:00:00.000Z",
       dateEnded: "2026-03-01T10:00:00.000Z",
     },
@@ -173,7 +172,7 @@ describe("getPopulationImportOptions", () => {
             steps: [
               {
                 source: { type: "experimentExposure", experimentId: "exp_1" },
-                phaseId: "phase_second",
+                phase: 1,
               },
             ],
           },
