@@ -16,6 +16,7 @@ import MultiSelectField from "@/ui/MultiSelectField";
 import VariationLabel from "@/ui/VariationLabel";
 import { Select, SelectItem } from "@/ui/Select";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import { formatPhaseName } from "@/components/Populations/populationUtils";
 import { formatCollapsedDateRange } from "@/enterprise/components/ProductAnalytics/comparison-chart";
 import {
   experimentFitsPopulationChart,
@@ -34,11 +35,41 @@ function formatPhaseDates(phase: {
     : `Since ${formatCollapsedDateRange(start, start)}`;
 }
 
-/**
- * Chooses the experiment, phase and variation behind a metric chart's ad-hoc
- * population.
- */
+type UsedBy = "chart" | "population";
+
+const MESSAGES: Record<
+  UsedBy,
+  {
+    noExperiments: string;
+    experimentMissing: string;
+    identifierTypeFix: string;
+    noPhasesLeft: string;
+  }
+> = {
+  chart: {
+    noExperiments:
+      "No experiments on this Data Source can be used with this chart.",
+    experimentMissing:
+      "This experiment was deleted or you don't have access to it. Choose another experiment or All users.",
+    identifierTypeFix: "Choose another experiment or change Counted by.",
+    noPhasesLeft:
+      "The phase this chart used was deleted and the experiment has no phases left. Choose another experiment or All users.",
+  },
+  population: {
+    noExperiments:
+      "No experiments on this Data Source can be used in this Population.",
+    experimentMissing:
+      "This experiment was deleted or you don't have access to it. Choose another experiment.",
+    identifierTypeFix:
+      "Choose another experiment or change the identifier types.",
+    noPhasesLeft:
+      "The phase this Population used was deleted and the experiment has no phases left. Choose another experiment.",
+  },
+};
+
+/** Chooses the experiment, phase and variations of an experiment exposure step. */
 export default function ExperimentPopulationFields({
+  usedBy,
   step,
   unit,
   datasource,
@@ -49,9 +80,14 @@ export default function ExperimentPopulationFields({
   onRetry,
   onChange,
 }: {
+  /** What the step belongs to, which the messages name. */
+  usedBy: UsedBy;
   step: ExperimentExposurePopulationStep;
-  /** The chart's identifier type; members are counted by it. */
-  unit: string;
+  /**
+   * The identifier type members are counted by. Null before one is chosen,
+   * when the experiment supplies it.
+   */
+  unit: string | null;
   datasource: string;
   /**
    * The identifier types the chart's metrics can be counted by; an experiment
@@ -63,9 +99,10 @@ export default function ExperimentPopulationFields({
   loading: boolean;
   error: boolean;
   onRetry: () => void;
-  /** `unit` is set when the experiment chosen changes the identifier type. */
+  /** `unit` is set when the experiment chosen lacks the current identifier type. */
   onChange: (step: ExperimentExposurePopulationStep, unit?: string) => void;
 }) {
+  const messages = MESSAGES[usedBy];
   const experimentSelectId = useId();
   const variationSelectId = useId();
   // Opened from the link; a filter with variations chosen shows without it.
@@ -87,7 +124,7 @@ export default function ExperimentPopulationFields({
       experimentFitsPopulationChart(selected, {
         datasourceId: datasource,
         datasource: datasourceObj,
-        units: [unit],
+        units: unit === null ? null : [unit],
       });
     // Keep the applied experiment listed once it no longer fits, so the
     // select still names it.
@@ -117,12 +154,10 @@ export default function ExperimentPopulationFields({
     !!selected &&
     (selected.phases.length > 1 ||
       (pinnedPhaseDeleted && selected.phases.length > 0));
-  const getPhaseLabel = (i: number) => {
-    const phaseName = selected?.phases[i]?.name;
-    return `${phaseName ? `Phase ${i + 1}: ${phaseName}` : `Phase ${i + 1}`}${
+  const getPhaseLabel = (i: number) =>
+    `${formatPhaseName(selected?.phases[i], i)}${
       i === latestPhase ? " (latest)" : ""
     }`;
-  };
   const variationIds = step.variationIds ?? [];
   const showVariationFilter = addingVariationFilter || variationIds.length > 0;
   const missing = !loading && !!step.source.experimentId && !selected;
@@ -155,7 +190,7 @@ export default function ExperimentPopulationFields({
               { source: { type: "experimentExposure", experimentId } },
               // Switch to an identifier type the experiment has, when it lacks
               // the chart's current one.
-              types.includes(unit)
+              unit !== null && types.includes(unit)
                 ? undefined
                 : types.find((type) => units === null || units.includes(type)),
             );
@@ -163,28 +198,27 @@ export default function ExperimentPopulationFields({
         />
       </Flex>
       {!loading && !options.length && (
-        <HelperText status="warning">
-          No experiments on this Data Source can be used with this chart.
-        </HelperText>
+        <HelperText status="warning">{messages.noExperiments}</HelperText>
       )}
       {missing && (
-        <Callout status="warning">
-          This experiment was deleted or you don&apos;t have access to it.
-          Choose another experiment or All users.
-        </Callout>
+        <Callout status="warning">{messages.experimentMissing}</Callout>
       )}
       {!selectedFits && (
         <Callout status="warning">
-          This experiment can&apos;t be used with the <Text mono>{unit}</Text>{" "}
-          identifier type on this Data Source. Choose another experiment or
-          change Counted by.
+          This experiment can&apos;t be used with
+          {unit === null ? (
+            " any identifier type"
+          ) : (
+            <>
+              {" the "}
+              <Text mono>{unit}</Text> identifier type
+            </>
+          )}{" "}
+          on this Data Source. {messages.identifierTypeFix}
         </Callout>
       )}
       {pinnedPhaseDeleted && !hasPhaseChoice && (
-        <Callout status="warning">
-          The phase this chart used was deleted and the experiment has no phases
-          left. Choose another experiment or All users.
-        </Callout>
+        <Callout status="warning">{messages.noPhasesLeft}</Callout>
       )}
       {selected && hasPhaseChoice && (
         <Select

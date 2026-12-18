@@ -6,11 +6,15 @@ import { PiPlus } from "react-icons/pi";
 import { populationEndpoints } from "shared/api-endpoints";
 import {
   getPopulationProjectViolations,
-  getFactTablePopulationRuleViolations,
+  getPopulationRuleViolations,
   getPopulationDependencyOptions,
   getRowFilterViolation,
 } from "shared/populations";
-import type { ApiPopulation } from "shared/validators";
+import { isResourceAvailableTo } from "shared/util";
+import type {
+  ApiPopulation,
+  ExperimentExposurePopulationStep,
+} from "shared/validators";
 import type { RowFilter } from "shared/types/fact-table";
 import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
@@ -20,6 +24,7 @@ import Heading from "@/ui/Heading";
 import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
 import MultiSelectField from "@/ui/MultiSelectField";
+import RadioGroup from "@/ui/RadioGroup";
 import { Select, SelectItem } from "@/ui/Select";
 import Text from "@/ui/Text";
 import TextField from "@/ui/TextField";
@@ -30,12 +35,17 @@ import { RowFilterInput } from "@/components/FactTables/RowFilterInput";
 import ThresholdBasisRow from "@/components/FactTables/MetricEditor/typeFields/ThresholdBasisRow";
 import PopulationPreview from "@/components/Populations/PopulationPreview";
 import {
+  POPULATION_SOURCE_LABELS,
   type PopulationFormValues,
+  type PopulationSourceType,
   toFormValues,
   toStep,
   withSelected,
 } from "@/components/Populations/populationUtils";
+import ExperimentPopulationFields from "@/enterprise/components/ProductAnalytics/SideBar/ExperimentPopulationFields";
+import { getExperimentIdentifierTypes } from "@/enterprise/components/ProductAnalytics/metricMixing";
 import useFullFactTable from "@/hooks/useFullFactTable";
+import { usePopulationExperiments } from "@/hooks/usePopulationExperiments";
 import useDebouncedValue from "@/hooks/useDebouncedValue";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import useProjectOptions from "@/hooks/useProjectOptions";
@@ -43,6 +53,25 @@ import { getNewExperimentDatasourceDefaults } from "@/services/datasources";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import { useRestApiCall } from "@/services/restApi";
+
+const SOURCE_DESCRIPTIONS: Record<PopulationSourceType, string> = {
+  factTable: "Every unit with matching rows in a fact table.",
+  experimentExposure: "Every unit exposed to an experiment during a phase.",
+};
+
+const SOURCE_TYPES: PopulationSourceType[] = [
+  "factTable",
+  "experimentExposure",
+];
+const SOURCE_OPTIONS = SOURCE_TYPES.map((type) => ({
+  value: type,
+  label: POPULATION_SOURCE_LABELS[type],
+  description: SOURCE_DESCRIPTIONS[type],
+}));
+
+function isPopulationSourceType(value: string): value is PopulationSourceType {
+  return SOURCE_TYPES.some((type) => type === value);
+}
 
 export default function PopulationEditor({
   existing,
@@ -104,6 +133,31 @@ export default function PopulationEditor({
   const [showDescription, setShowDescription] = useState(!!values.description);
   const [showThreshold, setShowThreshold] = useState(!!values.aggregateFilter);
 
+  const isExperimentSource = values.sourceType === "experimentExposure";
+  const selectedExperimentId = values.experimentStep.source.experimentId;
+  // Every Project's experiments, since the Population's Projects are chosen
+  // here and not by the Project switcher.
+  const {
+    experiments,
+    loading: experimentsLoading,
+    failed: experimentsFailed,
+    retry: retryExperiments,
+  } = usePopulationExperiments({
+    project: undefined,
+    selectedExperimentId,
+    enabled: isExperimentSource,
+  });
+  const selectedExperiment =
+    experiments.find((e) => e.id === selectedExperimentId) ?? null;
+  const usableExperiments = experiments.filter(
+    (e) =>
+      e === selectedExperiment ||
+      isResourceAvailableTo(
+        { projects: e.project ? [e.project] : [] },
+        { projects },
+      ),
+  );
+
   const { factTable } = useFullFactTable(values.factTableId || null);
   const factTablesInDatasource = dependencyOptions.factTables.filter(
     (ft) => ft.datasource === values.datasource,
@@ -126,13 +180,27 @@ export default function PopulationEditor({
     population: { projects, steps: [toStep(values)] },
     previous: existing,
     datasource: selectedDatasource,
-    factTables: selectedFactTable ? [selectedFactTable] : [],
-    experiments: [],
+    factTables:
+      !isExperimentSource && selectedFactTable ? [selectedFactTable] : [],
+    experiments:
+      isExperimentSource && selectedExperiment ? [selectedExperiment] : [],
   });
-  // Keep saved identifier types the fact table no longer supports, so they
-  // show up and can be removed.
-  const idTypeOptions = factTable
-    ? [...new Set([...factTable.userIdTypes, ...values.userIdTypes])]
+  const getSourceIdTypes = (sourceType: PopulationSourceType): string[] =>
+    sourceType === "experimentExposure"
+      ? selectedExperiment
+        ? getExperimentIdentifierTypes(selectedExperiment, selectedDatasource)
+        : []
+      : (factTable?.userIdTypes ?? []);
+  const hasSource = isExperimentSource ? !!selectedExperiment : !!factTable;
+  // Keep saved identifier types the source no longer supports, so they show
+  // up and can be removed.
+  const idTypeOptions = hasSource
+    ? [
+        ...new Set([
+          ...getSourceIdTypes(values.sourceType),
+          ...values.userIdTypes,
+        ]),
+      ]
     : [];
   const isFilterComplete = (filter: RowFilter) =>
     getRowFilterViolation(filter, factTable ?? undefined) === null;
@@ -143,23 +211,32 @@ export default function PopulationEditor({
   );
   const missing = {
     name: !values.name.trim(),
-    factTable: !values.factTableId,
-    // Only asked for once a fact table is chosen, since choosing one fills it in.
-    identifierType: !!values.factTableId && values.userIdTypes.length === 0,
+    factTable: !isExperimentSource && !values.factTableId,
+    experiment: isExperimentSource && !selectedExperimentId,
+    // Only asked for once a source is chosen, since choosing one fills it in.
+    identifierType: hasSource && values.userIdTypes.length === 0,
     // An unfinished filter adds no SQL, so the query would ignore it.
-    rowFilters: !values.rowFilters.every(isFilterComplete),
+    rowFilters:
+      !isExperimentSource && !values.rowFilters.every(isFilterComplete),
     // toStep drops a threshold with no comparison.
-    comparison: showThreshold && !values.aggregateFilter.trim(),
+    comparison:
+      !isExperimentSource && showThreshold && !values.aggregateFilter.trim(),
     // Every listed Project allows it, so only an empty list can fail.
     projects: isNew && !permissionsUtil.canCreatePopulation({ projects }),
   };
 
-  // The same rules the server enforces on save. They need a fact table and
+  // A missing experiment is only known once the experiments have loaded.
+  const dependenciesLoading = isExperimentSource && experimentsLoading;
+  // The same rules the server enforces on save. They need a source and
   // identifier types to check against.
   const problems =
-    missing.factTable || missing.identifierType || !selectedDatasource
+    missing.factTable ||
+    missing.experiment ||
+    missing.identifierType ||
+    dependenciesLoading ||
+    !selectedDatasource
       ? []
-      : getFactTablePopulationRuleViolations(
+      : getPopulationRuleViolations(
           {
             userIdTypes: values.userIdTypes,
             // Unfinished filters already block Save through missing.rowFilters
@@ -174,12 +251,15 @@ export default function PopulationEditor({
           {
             datasource: selectedDatasource,
             factTables: factTable ? [factTable] : [],
+            experiments: selectedExperiment ? [selectedExperiment] : [],
           },
         );
 
   // The preview runs without a name; saving needs one.
   const canPreview =
     !missing.factTable &&
+    !missing.experiment &&
+    !dependenciesLoading &&
     !missing.identifierType &&
     !missing.rowFilters &&
     !missing.comparison &&
@@ -197,6 +277,7 @@ export default function PopulationEditor({
   if (missing.projects) missingFields.push("choose at least one Project");
   if (!values.datasource) missingFields.push("select a Data Source");
   else if (missing.factTable) missingFields.push("select a fact table");
+  else if (missing.experiment) missingFields.push("select an experiment");
   if (missing.identifierType) missingFields.push("select an identifier type");
   if (missing.rowFilters) {
     missingFields.push("finish or remove unfinished row filters");
@@ -238,6 +319,7 @@ export default function PopulationEditor({
       ...toFormValues(null, datasource),
       name: values.name,
       description: values.description,
+      sourceType: values.sourceType,
     });
     setShowThreshold(false);
   }
@@ -248,16 +330,40 @@ export default function PopulationEditor({
     setShowThreshold(false);
   }
 
-  function changeFactTable(factTableId: string) {
-    const supportedIdTypes = getFactTableById(factTableId)?.userIdTypes ?? [];
+  // Keeps the chosen identifier types the source supports, or starts with
+  // its first one.
+  function setUserIdTypesFor(supportedIdTypes: string[]) {
     const keptIdTypes = values.userIdTypes.filter((t) =>
       supportedIdTypes.includes(t),
     );
-    form.setValue("factTableId", factTableId);
     form.setValue(
       "userIdTypes",
       keptIdTypes.length ? keptIdTypes : supportedIdTypes.slice(0, 1),
     );
+  }
+
+  function changeSourceType(sourceType: PopulationSourceType) {
+    form.setValue("sourceType", sourceType);
+    setUserIdTypesFor(getSourceIdTypes(sourceType));
+  }
+
+  function changeExperimentStep(step: ExperimentExposurePopulationStep) {
+    const experimentChanged = step.source.experimentId !== selectedExperimentId;
+    form.setValue("experimentStep", step);
+    if (!experimentChanged) return;
+    const experiment = experiments.find(
+      (e) => e.id === step.source.experimentId,
+    );
+    setUserIdTypesFor(
+      experiment
+        ? getExperimentIdentifierTypes(experiment, selectedDatasource)
+        : [],
+    );
+  }
+
+  function changeFactTable(factTableId: string) {
+    form.setValue("factTableId", factTableId);
+    setUserIdTypesFor(getFactTableById(factTableId)?.userIdTypes ?? []);
     form.setValue("rowFilters", []);
     // The threshold's column belongs to the old fact table, and keeping only
     // its comparison would quietly turn it into a row count.
@@ -388,9 +494,6 @@ export default function PopulationEditor({
                 Definition
               </Heading>
               <Flex direction="column" gap="3">
-                <Text color="text-mid">
-                  Include every unit with matching rows in a fact table.
-                </Text>
                 {isNew && (
                   <Flex direction="column" align="start" gap="1">
                     <Text weight="semibold">Data Source</Text>
@@ -399,7 +502,7 @@ export default function PopulationEditor({
                       options={datasourceOptions}
                       onChange={changeDatasource}
                       confirmMessage={
-                        values.factTableId
+                        values.factTableId || selectedExperimentId
                           ? (name) =>
                               `Changing the Data Source clears the definition. Switch to "${name}"?`
                           : null
@@ -414,38 +517,69 @@ export default function PopulationEditor({
                     )}
                   </Flex>
                 )}
-                <Select
-                  label="Fact table"
-                  placeholder="Select a fact table"
-                  value={values.factTableId}
-                  setValue={changeFactTable}
-                >
-                  {factTableOptions.map((ft) => (
-                    <SelectItem key={ft.id} value={ft.id}>
-                      {ft.archived ? `${ft.name} (archived)` : ft.name}
-                    </SelectItem>
-                  ))}
-                </Select>
-                {!!values.datasource && !factTableOptions.length && (
-                  <HelperText status="info">
-                    {projects.length
-                      ? "No fact tables on this Data Source are in every chosen Project."
-                      : "No fact tables on this Data Source are in all Projects."}
-                  </HelperText>
-                )}
-                {factTable && (
-                  <>
-                    <MultiSelectField
-                      label="Identifier types"
-                      value={values.userIdTypes}
-                      options={idTypeOptions.map((t) => ({
-                        label: t,
-                        value: t,
-                      }))}
-                      onChange={(userIdTypes) =>
-                        form.setValue("userIdTypes", userIdTypes)
+                <Flex direction="column" gap="1">
+                  <Text weight="semibold">Source</Text>
+                  <RadioGroup
+                    value={values.sourceType}
+                    setValue={(value) => {
+                      if (isPopulationSourceType(value)) {
+                        changeSourceType(value);
                       }
-                    />
+                    }}
+                    options={SOURCE_OPTIONS}
+                  />
+                </Flex>
+                {isExperimentSource ? (
+                  <ExperimentPopulationFields
+                    usedBy="population"
+                    step={values.experimentStep}
+                    unit={values.userIdTypes[0] ?? null}
+                    datasource={values.datasource}
+                    units={null}
+                    experiments={usableExperiments}
+                    loading={experimentsLoading}
+                    error={experimentsFailed}
+                    onRetry={retryExperiments}
+                    onChange={changeExperimentStep}
+                  />
+                ) : (
+                  <>
+                    <Select
+                      label="Fact table"
+                      placeholder="Select a fact table"
+                      value={values.factTableId}
+                      setValue={changeFactTable}
+                    >
+                      {factTableOptions.map((ft) => (
+                        <SelectItem key={ft.id} value={ft.id}>
+                          {ft.archived ? `${ft.name} (archived)` : ft.name}
+                        </SelectItem>
+                      ))}
+                    </Select>
+                    {!!values.datasource && !factTableOptions.length && (
+                      <HelperText status="info">
+                        {projects.length
+                          ? "No fact tables on this Data Source are in every chosen Project."
+                          : "No fact tables on this Data Source are in all Projects."}
+                      </HelperText>
+                    )}
+                  </>
+                )}
+                {hasSource && (
+                  <MultiSelectField
+                    label="Identifier types"
+                    value={values.userIdTypes}
+                    options={idTypeOptions.map((t) => ({
+                      label: t,
+                      value: t,
+                    }))}
+                    onChange={(userIdTypes) =>
+                      form.setValue("userIdTypes", userIdTypes)
+                    }
+                  />
+                )}
+                {!isExperimentSource && factTable && (
+                  <>
                     <RowFilterInput
                       factTable={factTable}
                       value={values.rowFilters}
