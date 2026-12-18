@@ -1,6 +1,7 @@
 import {
   ExplorationConfig,
   PopulationQueryInput,
+  PopulationSource,
   PopulationStep,
   ProductAnalyticsExploration,
   SavedExperimentExposurePopulationStep,
@@ -68,9 +69,10 @@ function getConfigExperimentIds(config: ExplorationConfig): string[] {
 }
 
 export type ResolvedExplorationPopulation = {
+  /** How members are counted. */
   queryInput: PopulationQueryInput;
-  /** The experiments its members come from, so stored results check them. */
-  experimentIds: string[];
+  /** Where members come from. Stored results are only for readers of its experiments. */
+  sources: PopulationSource[];
 };
 
 // Checked before any cache lookup, so a deleted, unreadable, mismatched or
@@ -85,6 +87,12 @@ export async function resolveExplorationPopulation(
   const { step, unit } = populationStep;
   const { factTables, experiments } =
     await context.models.populations.loadDependencies([step]);
+  const missingExperimentId = getPopulationExperimentIds([step]).find(
+    (id) => !experiments.some((e) => e.id === id),
+  );
+  if (missingExperimentId) {
+    throw new NotFoundError(`Experiment ${missingExperimentId} not found.`);
+  }
   const violations = getPopulationRuleViolations(
     { userIdTypes: [unit], steps: [step] },
     { datasource, factTables, experiments },
@@ -101,7 +109,7 @@ export async function resolveExplorationPopulation(
           datasource,
           experiments.find((e) => e.id === step.source.experimentId) ?? null,
         ),
-    experimentIds: getPopulationExperimentIds([step]),
+    sources: [step.source],
   };
 }
 

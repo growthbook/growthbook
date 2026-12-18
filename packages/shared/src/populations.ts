@@ -3,6 +3,7 @@ import type {
   ApiPopulationStepInput,
   FactTablePopulationStep,
   PopulationInterface,
+  PopulationSource,
   PopulationStep,
   SavedExperimentExposurePopulationStep,
 } from "shared/validators";
@@ -244,12 +245,16 @@ export function getPopulationFactTableIds(steps: PopulationStep[]): string[] {
 }
 
 export function getPopulationExperimentIds(steps: PopulationStep[]): string[] {
+  return getPopulationSourceExperimentIds(steps.map((step) => step.source));
+}
+
+export function getPopulationSourceExperimentIds(
+  sources: PopulationSource[],
+): string[] {
   return [
     ...new Set(
-      steps.flatMap((step) =>
-        isPopulationStepOfType(step, "experimentExposure")
-          ? [step.source.experimentId]
-          : [],
+      sources.flatMap((source) =>
+        source.type === "experimentExposure" ? [source.experimentId] : [],
       ),
     ),
   ];
@@ -371,6 +376,17 @@ export function getPopulationRuleViolations(
     ...getAggregateFilterViolations(steps, factTableMap),
     ...getExperimentViolations(steps, experiments, datasource, userIdTypes),
   ];
+}
+
+// Fact Table steps have no experiments to check.
+export function getFactTablePopulationRuleViolations(
+  population: { userIdTypes: string[]; steps: FactTablePopulationStep[] },
+  dependencies: Omit<PopulationDependencies, "experiments">,
+): string[] {
+  return getPopulationRuleViolations(population, {
+    ...dependencies,
+    experiments: [],
+  });
 }
 
 type FactTableMap = Map<string, PopulationRuleFactTable>;

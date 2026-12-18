@@ -91,6 +91,8 @@ export type SavedExperimentExposurePopulationStep = z.infer<
   typeof savedExperimentExposurePopulationStepValidator
 >;
 export type PopulationStep = z.infer<typeof populationStepValidator>;
+/** Where a step's members come from. */
+export type PopulationSource = PopulationStep["source"];
 
 /* ------------------------------------------------------------------ the API */
 

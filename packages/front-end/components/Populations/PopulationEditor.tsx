@@ -6,7 +6,7 @@ import { PiPlus } from "react-icons/pi";
 import { populationEndpoints } from "shared/api-endpoints";
 import {
   getPopulationProjectViolations,
-  getPopulationRuleViolations,
+  getFactTablePopulationRuleViolations,
   getPopulationSourceOptions,
   getRowFilterViolation,
 } from "shared/populations";
@@ -159,7 +159,7 @@ export default function PopulationEditor({
   const problems =
     missing.factTable || missing.identifierType || !selectedDatasource
       ? []
-      : getPopulationRuleViolations(
+      : getFactTablePopulationRuleViolations(
           {
             userIdTypes: values.userIdTypes,
             // Unfinished filters already block Save through missing.rowFilters
@@ -174,7 +174,6 @@ export default function PopulationEditor({
           {
             datasource: selectedDatasource,
             factTables: factTable ? [factTable] : [],
-            experiments: [],
           },
         );
 

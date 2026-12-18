@@ -8,7 +8,7 @@ import type {
   DataSourceType,
 } from "shared/types/datasource";
 import {
-  getPopulationRuleViolations,
+  getFactTablePopulationRuleViolations,
   isPopulationStepOfType,
   type PopulationRuleFactTable,
 } from "./populations";
@@ -114,9 +114,9 @@ export function checkWarehouseImportPopulation({
   }
   // A Population can break after it's saved, e.g. when a Saved Filter it uses
   // is deleted, and the SQL would then drop that filter and widen the group.
-  const violations = getPopulationRuleViolations(
+  const violations = getFactTablePopulationRuleViolations(
     { userIdTypes: [unit], steps: [checked.step] },
-    { datasource, factTables, experiments: [] },
+    { datasource, factTables },
   );
   if (violations.length) {
     return { ok: false, message: violations.join(" ") };

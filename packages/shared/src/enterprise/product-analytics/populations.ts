@@ -11,7 +11,7 @@ import type {
   SinceQualifiedPopulationQueryInput,
 } from "shared/validators";
 import {
-  getPopulationRuleViolations,
+  getFactTablePopulationRuleViolations,
   getSinglePopulationStep,
   isPopulationStepOfType,
   type PopulationRuleDatasource,
@@ -255,17 +255,12 @@ export function parseMetricExplorationPopulation({
   }
   // It can break after it's saved, e.g. when a Saved Filter it uses is
   // deleted. Its experiments aren't loaded here; running the query checks them.
-  const ruleViolations =
-    forMetrics.membership === "perBucket"
-      ? getPopulationRuleViolations(
-          { userIdTypes: [population.unit], steps: [checked.step] },
-          {
-            datasource,
-            factTables: [...factTableMap.values()],
-            experiments: [],
-          },
-        )
-      : [];
+  const ruleViolations = isPopulationStepOfType(checked.step, "factTable")
+    ? getFactTablePopulationRuleViolations(
+        { userIdTypes: [population.unit], steps: [checked.step] },
+        { datasource, factTables: [...factTableMap.values()] },
+      )
+    : [];
   return ruleViolations.length
     ? { ok: false, violations: ruleViolations }
     : { ok: true, population: forMetrics };

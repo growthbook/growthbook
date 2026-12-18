@@ -10,6 +10,7 @@ import { ReqContextClass } from "back-end/src/services/context";
 import { canReadExplorationPopulation } from "back-end/src/enterprise/services/product-analytics-populations";
 import { loadExplorationCacheKeys } from "back-end/src/enterprise/services/product-analytics";
 import { deleteExperimentPhase } from "back-end/src/controllers/experiments";
+import { NotFoundError } from "back-end/src/util/errors";
 import {
   getFactTable,
   updateFactTable,
@@ -656,6 +657,21 @@ describe("Experiment exposure Populations", () => {
           await loadDatasource("ds_all"),
         ),
       ).rejects.toThrow("Fact table ft_all not found.");
+    });
+
+    it("report a deleted experiment as not found", async () => {
+      await insertExperiment();
+      const saved = await adminContext().models.populations.create(
+        experimentPopulation([]),
+      );
+      await collection("experiments").deleteOne({ id: EXP_ID });
+      await expect(
+        loadExplorationCacheKeys(
+          adminContext(),
+          results(saved.id).config,
+          await loadDatasource("ds_exp"),
+        ),
+      ).rejects.toThrow(NotFoundError);
     });
 
     it("are hidden from a reader of the Population who can't read its experiment", async () => {

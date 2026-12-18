@@ -8,6 +8,7 @@ import {
   PopulationQueryInput,
   isSavedExplorationPopulation,
 } from "shared/validators";
+import { getPopulationSourceExperimentIds } from "shared/populations";
 import { pick } from "lodash";
 import {
   calculateProductAnalyticsDateRange,
@@ -100,7 +101,9 @@ export async function loadExplorationCacheKeys(
   );
   return {
     population: population?.queryInput ?? null,
-    populationExperimentIds: population?.experimentIds ?? [],
+    populationExperimentIds: getPopulationSourceExperimentIds(
+      population?.sources ?? [],
+    ),
     savedFactMetrics,
     metricDefinitions,
   };
