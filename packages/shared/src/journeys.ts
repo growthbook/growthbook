@@ -696,6 +696,8 @@ export function journeyDimValueCount(
       // Date buckets are top-N'd in SQL; budget against the same cap the
       // builder uses so a long range cannot silently unbounded the result.
       return 12;
+    case "experimentVariation":
+      return 0;
     default:
       return 0;
   }
