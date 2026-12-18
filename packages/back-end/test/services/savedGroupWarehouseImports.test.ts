@@ -27,6 +27,18 @@ import type { QueryMap } from "back-end/src/queryRunners/QueryExecutor";
 import type { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import { logger } from "back-end/src/util/logger";
 
+const mockLogEvent = jest.fn();
+jest.mock("@growthbook/growthbook", () => ({
+  ...jest.requireActual("@growthbook/growthbook"),
+  GrowthBookClient: jest.fn().mockImplementation(() => ({
+    logEvent: mockLogEvent,
+    init: jest.fn().mockResolvedValue({ success: true }),
+  })),
+}));
+jest.mock("@growthbook/growthbook/plugins", () => ({
+  growthbookTrackingPlugin: jest.fn(),
+}));
+
 jest.mock("back-end/src/services/files", () => ({
   deleteFile: jest.fn(async () => undefined),
   // Reads the stream to its end, as a real upload would
@@ -369,8 +381,21 @@ describe("SavedGroupWarehouseImportQueryRunner", () => {
     await insertImport("sgwimp_1", "grp_1", overTimeLimit(), 0);
     const runner = await makeRunner();
     const logInfo = jest.spyOn(logger, "info");
+    mockLogEvent.mockClear();
 
     await expect(runner.runAnalysis(writtenMembers)).rejects.toThrow();
+
+    expect(mockLogEvent).toHaveBeenCalledWith(
+      "Saved Group Import Ended",
+      {
+        outcome: "timeLimit",
+        datasourceType: "snowflake",
+        durationMs: expect.any(Number),
+        members: null,
+        bytes: null,
+      },
+      expect.anything(),
+    );
 
     expect(logInfo).toHaveBeenCalledWith(
       expect.objectContaining({

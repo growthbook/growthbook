@@ -69,6 +69,14 @@ export type AppEvents = {
     reqContentSize?: number;
     resContentSize: number;
   };
+  // Error text stays out: it can hold a customer's SQL or table names.
+  "Saved Group Import Ended": {
+    outcome: "success" | "error" | "expired" | "timeLimit" | "refused";
+    datasourceType: string | null;
+    durationMs?: number;
+    members?: number | null;
+    bytes?: number | null;
+  };
   // One event per revision action, e.g. "Revision Review Requested"
   [name: `Revision ${string}`]: {
     resource: string;

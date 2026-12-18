@@ -14,6 +14,7 @@ import {
 import { cleanupProjectReferences } from "back-end/src/services/projects";
 import { deleteProject } from "back-end/src/routers/project/project.controller";
 import { factTableFactory } from "back-end/test/factories/FactTable.factory";
+import { logger } from "back-end/src/util/logger";
 import { setupApp } from "./api.setup";
 
 const org = {
@@ -405,5 +406,61 @@ describe("Deleting a Project's Populations", () => {
 
     expect(await projectsOf(onlyInA.id)).toEqual(["prj_a"]);
     expect(await projectsOf(inBoth.id)).toEqual(["prj_b"]);
+  });
+});
+
+describe("Population save rejections", () => {
+  const reportsOf = (logError: jest.SpyInstance) =>
+    logError.mock.calls.filter(
+      ([, message]) => message === "Rejected createPopulation",
+    );
+
+  it("sends a refused save to Sentry once, without the names in its message", async () => {
+    adminContext();
+    const logError = jest.spyOn(logger, "error");
+    const refusedSave = () =>
+      request(app)
+        .post("/api/v1/populations")
+        .set("Authorization", "Bearer foo")
+        .send(population(["prj_a"], "ft_b"));
+
+    const res = await refusedSave();
+    expect(res.status).toBe(400);
+    expect(res.body.message).toContain("B events");
+    expect((await refusedSave()).status).toBe(400);
+
+    expect(reportsOf(logError)).toEqual([
+      [
+        { status: 400, reason: "BadRequestError", route: "/populations" },
+        "Rejected createPopulation",
+      ],
+    ]);
+  });
+
+  it("sends an invalid request's fields to Sentry, not its values", async () => {
+    adminContext();
+    const logError = jest.spyOn(logger, "error");
+
+    const res = await request(app)
+      .post("/api/v1/populations")
+      .set("Authorization", "Bearer foo")
+      .send({
+        ...population(["prj_a"], "ft_a"),
+        name: 42,
+        steps: [{ source: "alice@example.com", rowFilters: [] }],
+      });
+
+    expect(res.status).toBe(400);
+    expect(reportsOf(logError)).toEqual([
+      [
+        {
+          status: 400,
+          reason:
+            "body [name] invalid_type, body [steps.#.source] invalid_type",
+          route: "/populations",
+        },
+        "Rejected createPopulation",
+      ],
+    ]);
   });
 });

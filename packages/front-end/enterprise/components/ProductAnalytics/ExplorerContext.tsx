@@ -44,6 +44,8 @@ import {
   getInitialInlineFilters,
   getRelevantFactTableIds,
   hasUnsatisfiedInlineFilters,
+  getExplorationErrorKind,
+  getExplorationPopulationScope,
   getQueryTimeoutErrorMessage,
   isTimelessSqlExploration,
   isTimeSeriesChart,
@@ -64,8 +66,6 @@ import { useDefinitions } from "@/services/DefinitionsContext";
 import { SqlEditorProvider } from "@/enterprise/components/ProductAnalytics/SqlEditorContext";
 import { useExploreData, CacheOption } from "./useExploreData";
 import useExplorationRunner from "./useExplorationRunner";
-
-const MAX_TRACKED_ERROR_LENGTH = 500;
 
 type SetDraftStateAction =
   | ExplorerDraftConfig
@@ -663,11 +663,12 @@ export function ExplorerProvider({
                   ? configToSubmit.dataset.path.length
                   : (configToSubmit.dataset?.values?.length ?? 0),
             num_dimensions: configToSubmit.dimensions?.length ?? 0,
+            population_scope: getExplorationPopulationScope(configToSubmit),
           };
           if (errorMessage) {
             track("Product Analytics Explorer: Refresh Failure", {
               ...baseProps,
-              error_message: errorMessage.slice(0, MAX_TRACKED_ERROR_LENGTH),
+              error_kind: getExplorationErrorKind(errorMessage, resultTimedOut),
             });
           } else if (result) {
             track("Product Analytics Explorer: Refresh Success", {
