@@ -6,7 +6,7 @@ import {
   apiCreatePopulationBody,
   apiUpdatePopulationBody,
   PopulationInterface,
-  PopulationStep,
+  FactTablePopulationStep,
   populationApiSpec,
   populationValidator,
 } from "shared/validators";
@@ -15,9 +15,9 @@ import {
   getPopulationFactTableIds,
   getPopulationProjectViolations,
   getPopulationRuleViolations,
-  POPULATION_SOURCE_LABELS,
-  PopulationSourceType,
-  wouldPopulationLoseSource,
+  POPULATION_DEPENDENCY_LABELS,
+  PopulationDependencyType,
+  wouldPopulationLoseDependency,
 } from "shared/populations";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getFactTablesByIds } from "back-end/src/models/FactTableModel";
@@ -32,7 +32,7 @@ import { MakeModelClass } from "./BaseModel";
 
 function withStepDefaults(
   steps: NonNullable<z.infer<typeof apiUpdatePopulationBody>["steps"]>,
-): PopulationStep[] {
+): FactTablePopulationStep[] {
   return steps.map((step) => ({
     ...step,
     rowFilters: step.rowFilters ?? [],
@@ -60,7 +60,7 @@ const BaseClass = MakeModelClass({
 export class PopulationModel extends BaseClass {
   // Every Population in the org, ignoring the caller's read permissions. Only
   // for authoritative dependency scans (blocking deletion of a fact table
-  // column a Population reads, or a source's move out of its Projects), where
+  // column a Population reads, or a dependency's move out of its Projects), where
   // missing one the caller cannot read would let the change through. Never
   // return these to the caller.
   public async dangerousGetAllForDependencyScan(): Promise<
@@ -72,24 +72,26 @@ export class PopulationModel extends BaseClass {
   // Refuses a change to a Data Source's or fact table's Projects that would
   // leave a Population unable to use it. `projects` is undefined when the save
   // doesn't change them.
-  public async assertSourceProjectsChangeAllowed(
-    type: PopulationSourceType,
-    source: { id: string; projects?: string[] },
+  public async assertDependencyProjectsChangeAllowed(
+    type: PopulationDependencyType,
+    dependency: { id: string; projects?: string[] },
     projects: string[] | undefined,
   ): Promise<void> {
-    const previousProjects = source.projects ?? [];
+    const previousProjects = dependency.projects ?? [];
     if (!projects || isEqual(previousProjects, projects)) return;
     const populations = await this.dangerousGetAllForDependencyScan();
-    const losesSource = populations.some(
+    const losesDependency = populations.some(
       (population) =>
         (type === "datasource"
-          ? population.datasource === source.id
-          : getPopulationFactTableIds(population.steps).includes(source.id)) &&
-        wouldPopulationLoseSource(population, previousProjects, projects),
+          ? population.datasource === dependency.id
+          : getPopulationFactTableIds(population.steps).includes(
+              dependency.id,
+            )) &&
+        wouldPopulationLoseDependency(population, previousProjects, projects),
     );
     // Never name a Population the caller may not be able to read.
-    if (losesSource) {
-      const label = POPULATION_SOURCE_LABELS[type];
+    if (losesDependency) {
+      const label = POPULATION_DEPENDENCY_LABELS[type];
       this.context.throwBadRequestError(
         `A Population that uses this ${label} is in a Project the ${label} would no longer be in. Change that Population's Projects first.`,
       );

@@ -1,10 +1,9 @@
 import {
-  AdHocExplorationPopulation,
+  ExperimentExposurePopulationStep,
   ExplorationConfig,
-  ResolvedExperimentExposurePopulation,
+  SinceQualifiedPopulationQueryInput,
   isSavedExplorationPopulation,
 } from "shared/validators";
-import { getSinglePopulationStep } from "shared/populations";
 import {
   POPULATION_EXPOSURES_CTE,
   POPULATION_MEMBER_COLUMNS,
@@ -46,19 +45,13 @@ export async function canReadExplorationPopulation(
 
 // Membership follows experiment results: units seen in more than one variation
 // are left out, and only events after a member's first exposure count.
-export async function resolveExperimentExposurePopulation(
+export async function buildExperimentExposureStepQueryInput(
   context: ReqContext | ApiReqContext,
-  population: AdHocExplorationPopulation,
+  step: ExperimentExposurePopulationStep,
+  unit: string,
   datasource: DataSourceInterface,
-): Promise<ResolvedExperimentExposurePopulation> {
-  const step = getSinglePopulationStep(population);
-  if (!step) {
-    throw new BadRequestError(
-      "Ad-hoc populations currently support a single experiment exposure step.",
-    );
-  }
+): Promise<SinceQualifiedPopulationQueryInput> {
   const { source } = step;
-  const { unit } = population;
 
   // Returns null when the experiment doesn't exist or can't be read.
   const experiment = await getExperimentById(context, source.experimentId);
@@ -76,13 +69,13 @@ export async function resolveExperimentExposurePopulation(
     );
   }
 
-  const phaseIndex = source.phase ?? experiment.phases.length - 1;
+  const phaseIndex = step.phase ?? experiment.phases.length - 1;
   const phase = experiment.phases[phaseIndex];
   if (!phase) {
     throw new BadRequestError(
-      source.phase === undefined
+      step.phase === undefined
         ? "The experiment has no phases yet."
-        : `The experiment has no phase ${source.phase}.`,
+        : `The experiment has no phase ${step.phase}.`,
     );
   }
 
@@ -98,7 +91,7 @@ export async function resolveExperimentExposurePopulation(
     );
   }
 
-  const variationKeys = (source.variationIds ?? []).map((id) => {
+  const variationKeys = (step.variationIds ?? []).map((id) => {
     const variation = experiment.variations.find((v) => v.id === id);
     if (!variation) {
       throw new BadRequestError(`The experiment has no variation ${id}.`);
@@ -149,7 +142,7 @@ export async function resolveExperimentExposurePopulation(
     SELECT
       ${unitColumn} AS ${POPULATION_MEMBER_COLUMNS.unit},
       MAX(${variationColumn}) AS ${POPULATION_MEMBER_COLUMNS.variation},
-      MIN(${dialect.castUserDateCol(rawTimestampColumn)}) AS ${POPULATION_MEMBER_COLUMNS.firstExposure}
+      MIN(${dialect.castUserDateCol(rawTimestampColumn)}) AS ${POPULATION_MEMBER_COLUMNS.enteredAt}
     FROM ${POPULATION_EXPOSURES_CTE} e
     WHERE
       e.${getExposureQueryExperimentIdColumn(exposureQuery)} = ${quote(trackingKey)}
@@ -162,7 +155,8 @@ export async function resolveExperimentExposurePopulation(
   `;
 
   return {
-    ...step,
+    membership: "sinceQualified",
+    source,
     unit,
     exposuresSql,
     membersSql,
@@ -178,7 +172,7 @@ export async function resolveExperimentExposurePopulation(
       // Bump when the query's result changes shape, so older cached results
       // aren't served.
       version: 5,
-      source,
+      step,
       trackingKey,
       customFields: customFields ?? null,
       exposureQuery: {

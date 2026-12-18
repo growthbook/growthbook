@@ -5,7 +5,6 @@ import { useGrowthBook } from "@growthbook/growthbook-react";
 import type { AppFeatures } from "shared/types/app-features";
 import {
   isSavedExplorationPopulation,
-  type ExperimentExposurePopulationSource,
   type ExperimentExposurePopulationStep,
   type ExplorationPopulation,
   type MetricValue,
@@ -296,8 +295,8 @@ export default function PopulationPicker({
     });
   };
 
-  const handleExperimentSourceChange = (
-    source: ExperimentExposurePopulationSource,
+  const handleExperimentStepChange = (
+    step: ExperimentExposurePopulationStep,
     nextUnit?: string,
   ) => {
     setDraftExploreState((prev) => {
@@ -317,7 +316,7 @@ export default function PopulationPicker({
           population: {
             ...prevPopulation,
             unit: nextUnit ?? prevPopulation.unit,
-            steps: [{ source } satisfies ExperimentExposurePopulationStep],
+            steps: [step],
           },
           // The metrics are counted by the same identifier type.
           values: nextUnit
@@ -445,7 +444,7 @@ export default function PopulationPicker({
       </Tooltip>
       {experimentStep && population && (
         <ExperimentPopulationFields
-          source={experimentStep.source}
+          step={experimentStep}
           unit={population.unit}
           datasource={draftExploreState.datasource}
           units={experimentChartUnits}
@@ -455,7 +454,7 @@ export default function PopulationPicker({
           onRetry={() =>
             experimentsError ? mutateExperiments() : retryAppliedExperiment()
           }
-          onChange={handleExperimentSourceChange}
+          onChange={handleExperimentStepChange}
         />
       )}
       {populationsError && (

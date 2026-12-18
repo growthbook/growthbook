@@ -5,13 +5,16 @@ import {
   ProductAnalyticsExploration,
   ExplorationCacheQuery,
   factMetricValidator,
+  FactTablePopulationStep,
+  PopulationQueryInput,
   PopulationStep,
-  ResolvedExplorationPopulation,
   isSavedExplorationPopulation,
 } from "shared/validators";
 import {
   getPopulationFactTableIds,
   getPopulationRuleViolations,
+  getSinglePopulationStep,
+  hasPopulationSourceType,
 } from "shared/populations";
 import { pick } from "lodash";
 import {
@@ -23,7 +26,8 @@ import {
   hasTimestampColumn,
   isFunnelSupportedDatasourceType,
   isJourneySupportedDatasourceType,
-  resolveSavedPopulation,
+  buildFactTableStepQueryInput,
+  checkSavedPopulation,
   withRequestedDisplayConfig,
 } from "shared/enterprise";
 import {
@@ -60,7 +64,7 @@ import { ApiReqContext } from "back-end/types/api";
 import { ReqContext } from "back-end/types/request";
 import { APP_ORIGIN } from "back-end/src/util/secrets";
 import { FactMetricModel } from "back-end/src/models/FactMetricModel";
-import { resolveExperimentExposurePopulation } from "./product-analytics-populations";
+import { buildExperimentExposureStepQueryInput } from "./product-analytics-populations";
 
 // Max time to wait synchronously for an exploration's queries before
 // returning the in-progress model and letting the frontend poll for the
@@ -69,7 +73,8 @@ import { resolveExperimentExposurePopulation } from "./product-analytics-populat
 const PRODUCT_ANALYTICS_SYNC_TIMEOUT_MS = 5000;
 
 type ExplorationCacheKeys = {
-  population: ResolvedExplorationPopulation | null;
+  population: PopulationQueryInput | null;
+  isSavedPopulation: boolean;
   savedFactMetrics: FactMetricInterface[];
   metricDefinitions: Map<string, object>;
 };
@@ -83,7 +88,11 @@ export async function loadExplorationCacheKeys(
   // Pass the Data Source when it's already loaded.
   datasource?: DataSourceInterface,
 ): Promise<ExplorationCacheKeys> {
-  const population = await loadPopulation(context, config, datasource);
+  const builtPopulation = await buildPopulationQueryInput(
+    context,
+    config,
+    datasource,
+  );
   const dataset = config.dataset;
   const savedFactMetrics =
     dataset?.type === "metric"
@@ -99,49 +108,74 @@ export async function loadExplorationCacheKeys(
       pick(fm, EXPLORATION_METRIC_QUERY_FIELDS),
     ]),
   );
-  return { population, savedFactMetrics, metricDefinitions };
+  return {
+    population: builtPopulation?.queryInput ?? null,
+    isSavedPopulation: builtPopulation?.isSaved ?? false,
+    savedFactMetrics,
+    metricDefinitions,
+  };
 }
 
 // Checked before any cache lookup: a population whose Population or
 // experiment was deleted, can't be read, or no longer fits the request must
 // not serve cached results.
-async function loadPopulation(
+async function buildPopulationQueryInput(
   context: ReqContext | ApiReqContext,
   config: ExplorationConfig,
   datasource?: DataSourceInterface,
-): Promise<ResolvedExplorationPopulation | null> {
+): Promise<{ queryInput: PopulationQueryInput; isSaved: boolean } | null> {
   const dataset = config.dataset;
   if (dataset?.type !== "metric" || !dataset.population) return null;
-  if (!isSavedExplorationPopulation(dataset.population)) {
-    const populationDatasource =
-      datasource ?? (await getDataSourceById(context, config.datasource));
-    if (!populationDatasource) {
-      throw new NotFoundError("Datasource not found");
+  const { population } = dataset;
+  const { unit } = population;
+  const isSaved = isSavedExplorationPopulation(population);
+
+  let step: PopulationStep | null;
+  if (isSaved) {
+    // Returns null when the Population doesn't exist or can't be read.
+    const savedPopulation = await context.models.populations.getById(
+      population.populationId,
+    );
+    if (!savedPopulation) {
+      throw new NotFoundError(
+        `Population ${population.populationId} not found.`,
+      );
     }
-    return resolveExperimentExposurePopulation(
+    const checked = checkSavedPopulation({
+      savedPopulation,
+      unit,
+      datasource: config.datasource,
+    });
+    if (!checked.ok) {
+      throw new BadRequestError(checked.violations.join(" "));
+    }
+    step = checked.step;
+  } else {
+    step = getSinglePopulationStep(population);
+    if (!step) {
+      throw new BadRequestError(
+        "Ad-hoc populations currently support a single experiment exposure step.",
+      );
+    }
+  }
+
+  if (hasPopulationSourceType(step, "factTable")) {
+    return { queryInput: buildFactTableStepQueryInput(step, unit), isSaved };
+  }
+  const populationDatasource =
+    datasource ?? (await getDataSourceById(context, config.datasource));
+  if (!populationDatasource) {
+    throw new NotFoundError("Datasource not found");
+  }
+  return {
+    queryInput: await buildExperimentExposureStepQueryInput(
       context,
-      dataset.population,
+      step,
+      unit,
       populationDatasource,
-    );
-  }
-  // Returns null when the Population doesn't exist or can't be read.
-  const savedPopulation = await context.models.populations.getById(
-    dataset.population.populationId,
-  );
-  if (!savedPopulation) {
-    throw new NotFoundError(
-      `Population ${dataset.population.populationId} not found.`,
-    );
-  }
-  const resolvedPopulation = resolveSavedPopulation({
-    population: dataset.population,
-    savedPopulation,
-    datasource: config.datasource,
-  });
-  if (!resolvedPopulation.ok) {
-    throw new BadRequestError(resolvedPopulation.violations.join(" "));
-  }
-  return resolvedPopulation.population;
+    ),
+    isSaved,
+  };
 }
 
 // The latest successful result for a config, or null. Only reads: the model
@@ -215,7 +249,8 @@ export async function runProductAnalyticsExploration(
   }
 
   const cacheKeys = await loadExplorationCacheKeys(context, config, datasource);
-  const { population, savedFactMetrics, metricDefinitions } = cacheKeys;
+  const { population, isSavedPopulation, savedFactMetrics, metricDefinitions } =
+    cacheKeys;
 
   if (options.cache !== "never") {
     const existing = await findCachedProductAnalyticsExploration(
@@ -305,7 +340,11 @@ export async function runProductAnalyticsExploration(
 
     if (population) {
       const violations = getExplorationPopulationViolations({
-        population,
+        unit: population.unit,
+        factTableStep: hasPopulationSourceType(population, "factTable")
+          ? population
+          : null,
+        isSaved: isSavedPopulation,
         values: dataset.values,
         dimensions: config.dimensions,
         datasource: datasource.id,
@@ -499,7 +538,7 @@ export async function runProductAnalyticsExploration(
         "Population previews can only be grouped by date",
       );
     }
-    const steps: PopulationStep[] = dataset.values.map((value) => ({
+    const steps: FactTablePopulationStep[] = dataset.values.map((value) => ({
       source: value.source,
       rowFilters: value.rowFilters,
       aggregateFilter: value.aggregateFilter,

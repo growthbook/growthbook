@@ -1,6 +1,6 @@
 import type {
+  FactTableStepForUnit,
   PopulationInterface,
-  ResolvedFactTablePopulation,
 } from "shared/validators";
 import type {
   DataSourceInterface,
@@ -11,7 +11,7 @@ import {
   getPopulationRuleViolations,
   type PopulationRuleFactTable,
 } from "./populations";
-import { resolveSavedPopulation } from "./enterprise/product-analytics/populations";
+import { checkSavedPopulation } from "./enterprise/product-analytics/populations";
 import { getDataSourceUserIdTypesForAttribute } from "./util/managedWarehouse";
 
 // Importing a Population's members into a remote Saved Group. Its own module
@@ -49,8 +49,8 @@ export function getWarehouseImportMemberLimit(
     : MAX_IN_MEMORY_IMPORT_MEMBERS;
 }
 
-export type ResolvedWarehouseImportPopulation =
-  | { ok: true; population: ResolvedFactTablePopulation }
+export type WarehouseImportCheck =
+  | { ok: true; step: FactTableStepForUnit }
   | { ok: false; message: string };
 
 /**
@@ -59,7 +59,7 @@ export type ResolvedWarehouseImportPopulation =
  * picker lists only the units that pass. Query permission is the caller's to
  * check, first, so the message can't reveal a Data Source's links.
  */
-export function resolveWarehouseImportPopulation({
+export function checkWarehouseImportPopulation({
   population,
   unit,
   datasource,
@@ -77,7 +77,7 @@ export function resolveWarehouseImportPopulation({
   attributeKey: string;
   /** The Fact Tables its steps read. A missing one breaks its definition. */
   factTables: PopulationRuleFactTable[];
-}): ResolvedWarehouseImportPopulation {
+}): WarehouseImportCheck {
   if (!isWarehouseImportSupported(datasource.type, datasource.properties)) {
     return {
       ok: false,
@@ -96,23 +96,23 @@ export function resolveWarehouseImportPopulation({
       message: `The identifier type "${unit}" isn't linked to the "${attributeKey}" attribute on this Data Source. Link them in the Data Source's identifier types.`,
     };
   }
-  const resolved = resolveSavedPopulation({
-    population: { unit },
+  const checked = checkSavedPopulation({
     savedPopulation: population,
+    unit,
     datasource: datasource.id,
   });
   // A Population can break after it's saved, e.g. when a Saved Filter it uses
   // is deleted, and the SQL would then drop that filter and widen the group.
-  const violations = resolved.ok
+  const violations = checked.ok
     ? getPopulationRuleViolations({
         datasource: datasource.id,
         userIdTypes: [unit],
-        steps: [resolved.population],
+        steps: [checked.step],
         factTables,
       })
-    : resolved.violations;
-  if (!resolved.ok || violations.length) {
+    : checked.violations;
+  if (!checked.ok || violations.length) {
     return { ok: false, message: violations.join(" ") };
   }
-  return resolved;
+  return { ok: true, step: { ...checked.step, unit } };
 }

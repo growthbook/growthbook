@@ -3,7 +3,7 @@ import type { DataSourceInterface } from "shared/types/datasource";
 import { ExperimentModel } from "back-end/src/models/ExperimentModel";
 import {
   canReadExplorationPopulation,
-  resolveExperimentExposurePopulation,
+  buildExperimentExposureStepQueryInput,
 } from "back-end/src/enterprise/services/product-analytics-populations";
 import type { ReqContext } from "back-end/types/request";
 import {
@@ -108,7 +108,7 @@ describe("canReadExplorationPopulation", () => {
   });
 });
 
-describe("resolveExperimentExposurePopulation", () => {
+describe("buildExperimentExposureStepQueryInput", () => {
   const datasource = {
     id: "ds_1",
     type: "postgres",
@@ -146,22 +146,13 @@ describe("resolveExperimentExposurePopulation", () => {
   afterAll(disconnectTestMongo);
 
   it("applies the experiment's Custom SQL filter to its members", async () => {
-    const resolved = await resolveExperimentExposurePopulation(
+    const queryInput = await buildExperimentExposureStepQueryInput(
       contextReading(["proj_experiment"]),
-      {
-        unit: "user_id",
-        steps: [
-          {
-            source: {
-              type: "experimentExposure",
-              experimentId: "exp_filtered",
-            },
-          },
-        ],
-      },
+      { source: { type: "experimentExposure", experimentId: "exp_filtered" } },
+      "user_id",
       datasource,
     );
-    expect(resolved.membersSql).toContain("e.is_bot = false");
-    expect(resolved.cacheKey.queryFilter).toBe("e.is_bot = false");
+    expect(queryInput.membersSql).toContain("e.is_bot = false");
+    expect(queryInput.cacheKey.queryFilter).toBe("e.is_bot = false");
   });
 });
