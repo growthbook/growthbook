@@ -436,8 +436,10 @@ export function SeparateQueriesWarning({
     <Callout status="warning">
       {savePrecomputesMore &&
         "Saving will pre-compute more dimensions as GrowthBook moves to a consolidated dimension update model. "}
-      Pre-computing the following dimensions will run a separate query on every
-      experiment update, which may add to your warehouse costs:{" "}
+      {rows.length === 1
+        ? "Pre-computing the following dimension will run a separate query"
+        : "Pre-computing the following dimensions will run separate queries"}{" "}
+      on every experiment update, which may add to your warehouse costs:{" "}
       {rows.map((row, i) => (
         <Fragment key={row.dimension}>
           {i > 0 && (i === rows.length - 1 ? " and " : ", ")}

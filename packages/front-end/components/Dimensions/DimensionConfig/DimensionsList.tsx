@@ -296,21 +296,8 @@ export default function DimensionsList() {
               Experiment unit properties, like country or browser, that
               experiment results can be broken down by. Pre-computed dimensions
               are ready on every results update.{" "}
-              {!isManagedWarehouse && (
-                <>
-                  Add Exposure Dimensions as columns in{" "}
-                  {permissionsUtil.canUpdateDataSourceSettings(datasource) ? (
-                    <Link
-                      href={`/datasources/${datasource.id}#${EAQ_ANCHOR_ID}`}
-                    >
-                      your assignment queries
-                    </Link>
-                  ) : (
-                    "your assignment queries"
-                  )}
-                  .{" "}
-                </>
-              )}
+              {!isManagedWarehouse &&
+                "Add Exposure Dimensions as columns in your assignment queries. "}
               <DocLink docSection="dimensions">View docs</DocLink>
             </Text>
             {options.length > 1 && (
