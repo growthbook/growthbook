@@ -270,13 +270,22 @@ const MetricDrilldownDebug: FC<MetricDrilldownDebugProps> = ({
     if (!hasFlatPrior) return [];
 
     const rows: ExperimentTableRow[] = [];
+    const hasMixture = row.variations.some(
+      (v) => v.uplift?.dist === "normal_mixture",
+    );
 
     rows.push({
       ...row,
-      label: createRowLabel("Proper Prior"),
+      label: createRowLabel(hasMixture ? "Reported estimate" : "Proper Prior"),
     });
 
-    rows.push(createSupplementalRow(row, "Flat Prior", "flatPrior"));
+    rows.push(
+      createSupplementalRow(
+        row,
+        hasMixture ? "Observed lift (flat prior)" : "Flat Prior",
+        "flatPrior",
+      ),
+    );
 
     return rows;
   }, [row]);
