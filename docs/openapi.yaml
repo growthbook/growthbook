@@ -69383,7 +69383,8 @@ paths:
                   maximum: 0.5
                   description: >-
                     Proportion of traffic placed in the holdout group (e.g. 0.05
-                    for 5%). Must be greater than 0 and at most 0.5.
+                    for 5%). Must be greater than 0 and at most 0.5. To change
+                    it, send it together with `measurementSize`.
                 measurementSize:
                   type: number
                   exclusiveMinimum: 0
@@ -69391,7 +69392,8 @@ paths:
                   description: >-
                     Proportion of traffic sampled from outside the holdout group
                     to compare against it (e.g. 0.05 for 5%). Together with
-                    `holdoutSize`, at most 1.
+                    `holdoutSize`, at most 1. To change it, send it together
+                    with `holdoutSize`.
                 hashAttribute:
                   type: string
                 targetingCondition:

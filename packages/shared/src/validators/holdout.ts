@@ -136,7 +136,7 @@ export const createHoldoutInputValidator = z.object({
   skipAsDefaultHoldout: z.boolean().optional(),
 
   hashAttribute: z.string().optional(),
-  holdoutSize: z.number().min(0).max(MAX_HOLDOUT_SIZE).optional(),
+  holdoutSize: z.number().positive().max(MAX_HOLDOUT_SIZE).optional(),
   measurementSize: z.number().positive().max(1).optional(),
   targetingCondition: z.string().optional(),
   savedGroups: z.array(savedGroupTargeting).optional(),
@@ -437,8 +437,16 @@ export const apiUpdateHoldoutBody = z.strictObject({
     )
     .optional(),
 
-  holdoutSize: holdoutSizeField.optional(),
-  measurementSize: measurementSizeField.optional(),
+  holdoutSize: holdoutSizeField
+    .describe(
+      "Proportion of traffic placed in the holdout group (e.g. 0.05 for 5%). Must be greater than 0 and at most 0.5. To change it, send it together with `measurementSize`.",
+    )
+    .optional(),
+  measurementSize: measurementSizeField
+    .describe(
+      "Proportion of traffic sampled from outside the holdout group to compare against it (e.g. 0.05 for 5%). Together with `holdoutSize`, at most 1. To change it, send it together with `holdoutSize`.",
+    )
+    .optional(),
   hashAttribute: z.string().optional(),
   targetingCondition: z.string().optional(),
   savedGroupTargeting: z.array(savedGroupTargeting).optional(),

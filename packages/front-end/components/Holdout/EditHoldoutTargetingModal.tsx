@@ -9,6 +9,7 @@ import { changedTargeting } from "shared/experiments";
 import {
   getHoldoutSizes,
   getHoldoutSizesError,
+  HoldoutSizes,
   validateAndFixCondition,
 } from "shared/util";
 import { Separator } from "@radix-ui/themes";
@@ -33,6 +34,12 @@ export interface Props {
   mutate: () => void;
 }
 
+type HoldoutTargeting = Pick<
+  ExperimentTargetingData,
+  "condition" | "savedGroups" | "hashAttribute"
+> &
+  HoldoutSizes;
+
 export default function EditHoldoutTargetingModal({
   close,
   experiment,
@@ -46,22 +53,20 @@ export default function EditHoldoutTargetingModal({
   const [opened] = useState(experiment);
   const mainPhase: ExperimentPhaseStringDates | undefined = opened.phases[0];
 
-  const defaultValues = {
+  const defaultValues: HoldoutTargeting = {
     condition: mainPhase?.condition ?? "",
     savedGroups: mainPhase?.savedGroups ?? [],
-    coverage: mainPhase?.coverage ?? 1,
-    variationWeights: mainPhase?.variationWeights ?? [0.5, 0.5],
+    ...getHoldoutSizes(mainPhase),
     hashAttribute: opened.hashAttribute || "id",
   };
 
-  const form = useForm<ExperimentTargetingData>({
+  const form = useForm<HoldoutTargeting>({
     defaultValues,
   });
 
   const onSubmit = validatedSubmit(form, async (value) => {
-    const sizesError =
-      opened.status === "draft" && getHoldoutSizesError(getHoldoutSizes(value));
-    if (sizesError) throw new Error(sizesError);
+    const sizesError = opened.status === "draft" && getHoldoutSizesError(value);
+    if (sizesError) throw new Error(sizesError.message);
 
     validateSavedGroupTargeting(value.savedGroups);
 
@@ -110,7 +115,7 @@ function TargetingForm({
   conditionKey,
 }: {
   experiment: ExperimentInterfaceStringDates;
-  form: UseFormReturn<ExperimentTargetingData>;
+  form: UseFormReturn<HoldoutTargeting>;
   conditionKey: number;
 }) {
   const hashAttributeOptions = useHashAttributeOptions(
@@ -136,13 +141,13 @@ function TargetingForm({
         />
 
         <HoldoutSizeFields
-          phase={{
-            coverage: form.watch("coverage") ?? 0,
-            variationWeights: form.watch("variationWeights"),
+          sizes={{
+            holdoutSize: form.watch("holdoutSize"),
+            measurementSize: form.watch("measurementSize"),
           }}
-          onChange={({ coverage, variationWeights }) => {
-            form.setValue("coverage", coverage);
-            form.setValue("variationWeights", variationWeights);
+          onChange={({ holdoutSize, measurementSize }) => {
+            form.setValue("holdoutSize", holdoutSize);
+            form.setValue("measurementSize", measurementSize);
           }}
           locked={experiment.status !== "draft"}
         />

@@ -416,7 +416,7 @@ export async function createHoldoutWithExperiment(
     measurementSize: data.measurementSize ?? holdoutSize,
   };
   const sizesError = getHoldoutSizesError(sizes);
-  if (sizesError) throw new Error(sizesError);
+  if (sizesError) throw new Error(sizesError.message);
 
   const variations = [
     {
@@ -664,9 +664,19 @@ export async function updateHoldoutWithExperiment(
         holdoutSize: body.holdoutSize ?? stored.holdoutSize,
         measurementSize: body.measurementSize ?? stored.measurementSize,
       };
-      const sizesError = getHoldoutSizesChangeError(experiment, sizes);
-      if (sizesError) throw new Error(sizesError);
       if (!isSameHoldoutSizes(stored, sizes)) {
+        // `holdoutSize` sent alone used to resize both groups. Asking for both
+        // keeps a caller that relies on that from getting a different split.
+        if (
+          body.holdoutSize === undefined ||
+          body.measurementSize === undefined
+        ) {
+          throw new Error(
+            "`holdoutSize` and `measurementSize` must be sent together to change either",
+          );
+        }
+        const sizesError = getHoldoutSizesChangeError(experiment, sizes);
+        if (sizesError) throw new Error(sizesError);
         sizeChanges = holdoutSizesToPhase(sizes);
       }
     }
@@ -1321,7 +1331,7 @@ export function getHoldoutSizesChangeError(
   if (experiment.status !== "draft") {
     return "The holdout size and measurement group size cannot change after the holdout has started.";
   }
-  return getHoldoutSizesError(sizes);
+  return getHoldoutSizesError(sizes)?.message ?? null;
 }
 
 export function getHoldoutLivePayloadChanges(

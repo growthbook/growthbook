@@ -6,6 +6,8 @@ import cloneDeep from "lodash/cloneDeep";
 import { getValidDate } from "shared/dates";
 import { DEFAULT_NEW_METRICS_UPDATE_WINDOW_HOURS } from "shared/constants";
 import {
+  getHoldoutSizes,
+  getHoldoutSizesError,
   getSnapshotAnalysis,
   isDefined,
   parseAssignmentQuerySelection,
@@ -2286,6 +2288,13 @@ export async function putExperimentPhase(
     throw new Error("Invalid phase");
   }
 
+  // A phase holds the holdout's sizes, which its own endpoints check and lock.
+  if (experiment.type === "holdout") {
+    throw new BadRequestError(
+      "Cannot edit the phases of a holdout through this endpoint.",
+    );
+  }
+
   if (!context.permissions.canUpdateExperiment(experiment, changes)) {
     context.permissions.throwPermissionError();
   }
@@ -2399,6 +2408,17 @@ export async function postExperimentPhase(
     });
     return;
   }
+  if (experiment.type === "holdout") {
+    // A later phase could carry other sizes than the first, which stay fixed
+    // once the holdout starts.
+    if (experiment.phases.length) {
+      throw new BadRequestError(
+        "Cannot add a phase to a holdout through this endpoint.",
+      );
+    }
+    const sizesError = getHoldoutSizesError(getHoldoutSizes(data));
+    if (sizesError) throw new BadRequestError(sizesError.message);
+  }
   if (!context.permissions.canUpdateExperiment(experiment, changes)) {
     context.permissions.throwPermissionError();
   }
@@ -2432,9 +2452,6 @@ export async function postExperimentPhase(
   const phases = [...experiment.phases];
   // Already has phases
   if (phases.length) {
-    if (experiment.type === "holdout") {
-      phases[0].dateEnded = date;
-    }
     phases[phases.length - 1] = {
       ...phases[phases.length - 1],
       dateEnded: date,

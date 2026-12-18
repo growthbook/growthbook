@@ -47,11 +47,13 @@ export function holdoutSizesToPhase({
 }: HoldoutSizes): { coverage: number; variationWeights: number[] } {
   const coverage = holdoutSize + measurementSize;
   if (coverage <= 0) return { coverage: 0, variationWeights: [0.5, 0.5] };
-  return {
-    coverage,
-    variationWeights: [holdoutSize / coverage, measurementSize / coverage],
-  };
+  const holdoutWeight = holdoutSize / coverage;
+  return { coverage, variationWeights: [holdoutWeight, 1 - holdoutWeight] };
 }
+
+// Multiplying coverage by a weight leaves float error, which rounding to this
+// many decimal places drops.
+const HOLDOUT_SIZE_DECIMALS = 10;
 
 export function getHoldoutSizes(
   phase: { coverage: number; variationWeights?: number[] } | undefined,
@@ -59,13 +61,14 @@ export function getHoldoutSizes(
   const coverage = phase?.coverage ?? 0;
   const [holdoutWeight = 0.5, measurementWeight = 0.5] =
     phase?.variationWeights ?? [];
+  const round = (size: number) => +size.toFixed(HOLDOUT_SIZE_DECIMALS);
   return {
-    holdoutSize: coverage * holdoutWeight,
-    measurementSize: coverage * measurementWeight,
+    holdoutSize: round(coverage * holdoutWeight),
+    measurementSize: round(coverage * measurementWeight),
   };
 }
 
-// Sizes read back from a phase carry float error from the weights.
+// A size a caller sends can differ from the stored one by float error.
 const HOLDOUT_SIZE_TOLERANCE = 1e-9;
 
 export function isSameHoldoutSizes(a: HoldoutSizes, b: HoldoutSizes): boolean {
@@ -75,18 +78,39 @@ export function isSameHoldoutSizes(a: HoldoutSizes, b: HoldoutSizes): boolean {
   );
 }
 
+export type HoldoutSizesError = {
+  message: string;
+  fields: (keyof HoldoutSizes)[];
+};
+
 export function getHoldoutSizesError({
   holdoutSize,
   measurementSize,
-}: HoldoutSizes): string | null {
+}: HoldoutSizes): HoldoutSizesError | null {
+  if (!(holdoutSize > 0)) {
+    return {
+      message: "The holdout size must be greater than 0.",
+      fields: ["holdoutSize"],
+    };
+  }
   if (holdoutSize > MAX_HOLDOUT_SIZE + HOLDOUT_SIZE_TOLERANCE) {
-    return `The holdout size cannot be more than ${MAX_HOLDOUT_SIZE * 100}% of traffic.`;
+    return {
+      message: `The holdout size cannot be more than ${MAX_HOLDOUT_SIZE * 100}% of traffic.`,
+      fields: ["holdoutSize"],
+    };
   }
   if (!(measurementSize > 0)) {
-    return "The measurement group size must be greater than 0.";
+    return {
+      message: "The measurement group size must be greater than 0.",
+      fields: ["measurementSize"],
+    };
   }
   if (holdoutSize + measurementSize > 1 + HOLDOUT_SIZE_TOLERANCE) {
-    return "The holdout size and measurement group size together cannot be more than 100% of traffic.";
+    return {
+      message:
+        "The holdout size and measurement group size together cannot be more than 100% of traffic.",
+      fields: ["holdoutSize", "measurementSize"],
+    };
   }
   return null;
 }

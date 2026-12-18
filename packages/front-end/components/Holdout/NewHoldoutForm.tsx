@@ -8,6 +8,7 @@ import { OrganizationSettings } from "shared/types/organization";
 import {
   getHoldoutSizes,
   getHoldoutSizesError,
+  holdoutSizesToPhase,
   resolveAnalysisIdentifierType,
   isProjectListValidForProject,
   validateAndFixCondition,
@@ -396,12 +397,11 @@ const NewHoldoutForm: FC<NewHoldoutFormProps> = ({
     !hasSDKWithPrerequisites &&
     "Add an SDK Connection that supports Prerequisites";
 
-  const sizesError = getHoldoutSizesError(
-    getHoldoutSizes({
-      coverage: form.watch("phases.0.coverage") ?? 0,
-      variationWeights: form.watch("phases.0.variationWeights"),
-    }),
-  );
+  const sizes = getHoldoutSizes({
+    coverage: form.watch("phases.0.coverage") ?? 0,
+    variationWeights: form.watch("phases.0.variationWeights"),
+  });
+  const sizesError = getHoldoutSizesError(sizes);
 
   const remoteEvalAlert = hasSDKWithRemoteEval ? (
     <Callout status="info" mb="4">
@@ -537,7 +537,7 @@ const NewHoldoutForm: FC<NewHoldoutFormProps> = ({
           {
             id: "traffic",
             label: "Traffic",
-            blocked: sizesError ?? undefined,
+            blocked: sizesError?.message,
             content: (
               <div className="px-2">
                 {prerequisiteAlert}
@@ -564,11 +564,10 @@ const NewHoldoutForm: FC<NewHoldoutFormProps> = ({
                 </div>
 
                 <HoldoutSizeFields
-                  phase={{
-                    coverage: form.watch("phases.0.coverage") ?? 0,
-                    variationWeights: form.watch("phases.0.variationWeights"),
-                  }}
-                  onChange={({ coverage, variationWeights }) => {
+                  sizes={sizes}
+                  onChange={(changed) => {
+                    const { coverage, variationWeights } =
+                      holdoutSizesToPhase(changed);
                     form.setValue("phases.0.coverage", coverage);
                     form.setValue(
                       "phases.0.variationWeights",

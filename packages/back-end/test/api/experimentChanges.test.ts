@@ -1164,14 +1164,20 @@ describe("applyExperimentChanges", () => {
       await setExperiment({ type: "holdout", linkedFeatures: [] });
       await setExperiment({ phases: [phase, { ...phase, name: "Analysis" }] });
 
+      const sizes = { holdoutSize: 0.025, measurementSize: 0.075 };
+      await expect(
+        run({
+          experiment: {
+            changes: sizes,
+            base: { holdoutSize: 0.1, measurementSize: 0.5 },
+          },
+        }),
+      ).rejects.toThrow("Holdout size changed since you loaded it");
+
       await run({
         experiment: {
-          changes: {
-            condition: US,
-            coverage: 0.1,
-            variationWeights: [0.25, 0.75],
-          },
-          base: { condition: "", coverage: 1, variationWeights: [0.5, 0.5] },
+          changes: { condition: US, ...sizes },
+          base: { condition: "", holdoutSize: 0.5, measurementSize: 0.5 },
         },
         release: { newPhase: false, reseed: false },
       });
@@ -1196,36 +1202,53 @@ describe("applyExperimentChanges", () => {
           },
         }),
       ).rejects.toThrow("A holdout's targeting");
+      await expect(
+        run({
+          experiment: { changes: { coverage: 0.2 }, base: { coverage: 0.1 } },
+        }),
+      ).rejects.toThrow("A holdout's targeting");
     });
 
     it("refuses holdout sizes that are invalid, or that change after the start", async () => {
       await seed({ withDraft: false });
       const [phase] = seededPhases(new Date("2026-01-01T00:00:00Z"));
-      await setExperiment({ type: "holdout", linkedFeatures: [] });
-      await setExperiment({ phases: [{ ...phase, coverage: 0.4 }] });
       const resize = (changes: {
-        coverage?: number;
-        variationWeights?: number[];
+        holdoutSize?: number;
+        measurementSize?: number;
       }) =>
         run({
           experiment: {
             changes,
-            base: { coverage: 0.4, variationWeights: [0.5, 0.5] },
+            base: { holdoutSize: 0.2, measurementSize: 0.2 },
           },
           release: { newPhase: false, reseed: false },
         });
+      await expect(resize({ holdoutSize: 0.1 })).rejects.toThrow(
+        "Only a holdout has a holdout size",
+      );
 
-      await expect(resize({ variationWeights: [1, 0] })).rejects.toThrow(
+      await setExperiment({ type: "holdout", linkedFeatures: [] });
+      await setExperiment({ phases: [{ ...phase, coverage: 0.4 }] });
+      await expect(resize({ measurementSize: 0 })).rejects.toThrow(
         "measurement group size must be greater than 0",
       );
+      await expect(resize({ holdoutSize: 0 })).rejects.toThrow(
+        "holdout size must be greater than 0",
+      );
       await expect(
-        resize({ coverage: 1, variationWeights: [0.9, 0.1] }),
+        resize({ holdoutSize: 0.9, measurementSize: 0.1 }),
       ).rejects.toThrow("holdout size cannot be more than 50%");
 
       await setExperiment({ status: "running" });
-      await expect(resize({ coverage: 0.5 })).rejects.toThrow(
+      await expect(resize({ holdoutSize: 0.25 })).rejects.toThrow(
         "cannot change after the holdout has started",
       );
+      expect((await storedExperiment()).phases[0]).toMatchObject({
+        coverage: 0.4,
+        variationWeights: [0.5, 0.5],
+      });
+
+      await resize({ holdoutSize: 0.2, measurementSize: 0.2 });
       expect((await storedExperiment()).phases[0]).toMatchObject({
         coverage: 0.4,
         variationWeights: [0.5, 0.5],
