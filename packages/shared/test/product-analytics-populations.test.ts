@@ -15,6 +15,7 @@ import {
   PopulationStep,
   populationStepValidator,
 } from "shared/validators";
+import { isFactTablePopulationStep } from "shared/populations";
 import { FactMetricInterface } from "shared/types/fact-table";
 import {
   ALL_METRICS,
@@ -377,6 +378,35 @@ describe("metric explorations with a population", () => {
       });
     });
 
+    it("names a saved Population defined by an experiment as a Population", () => {
+      const config = explore({
+        metrics: [revenuePerPurchase],
+        population: mobileUsers(),
+      });
+      expect(
+        parseMetricExplorationPopulation({
+          population: { unit: "user_id" },
+          savedPopulation: {
+            datasource: "ds",
+            userIdTypes: ["user_id"],
+            steps: [
+              { source: { type: "experimentExposure", experimentId: "exp_1" } },
+            ],
+          },
+          values: config.dataset.values,
+          dimensions: config.dimensions,
+          datasource: config.datasource,
+          metricMap: new Map(ALL_METRICS.map((m) => [m.id, m])),
+          factTableMap: new Map([[table.id, table]]),
+        }),
+      ).toEqual({
+        ok: false,
+        violations: [
+          'Metric "Revenue per purchase" can\'t be combined with a Population. Populations currently support only proportion and mean metrics, and the Population applies to every metric in the request.',
+        ],
+      });
+    });
+
     it("rejects a population with no metrics", () => {
       expect(
         violations(explore({ metrics: [], population: mobileUsers() })),
@@ -624,6 +654,9 @@ describe("getPopulationCacheKey", () => {
       datasource: "ds",
     });
     if (!resolved.ok) throw new Error(resolved.violations.join(" "));
+    if (!isFactTablePopulationStep(resolved.population)) {
+      throw new Error("Expected a fact table step");
+    }
     return getPopulationCacheKey(resolved.population);
   };
 

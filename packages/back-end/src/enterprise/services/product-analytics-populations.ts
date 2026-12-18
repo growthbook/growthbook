@@ -1,19 +1,20 @@
 import {
   AdHocExplorationPopulation,
-  ExplorationConfig,
+  ProductAnalyticsExploration,
   ResolvedExperimentExposurePopulation,
   isSavedExplorationPopulation,
 } from "shared/validators";
-import { getSinglePopulationStep } from "shared/populations";
+import {
+  getSinglePopulationStep,
+  parseExperimentExposureSource,
+} from "shared/populations";
 import {
   POPULATION_EXPOSURES_CTE,
   POPULATION_MEMBER_COLUMNS,
 } from "shared/enterprise";
 import {
-  findExperimentExposureQuery,
   getExposureQueryExperimentIdColumn,
   getExposureQueryIdentifierColumn,
-  getExposureQueryIdentifierTypes,
   getExposureQueryTimestampColumn,
   getExposureQueryVariationIdColumn,
 } from "shared/util";
@@ -29,15 +30,21 @@ import { ReqContext } from "back-end/types/request";
 // Source alone isn't enough.
 export async function canReadExplorationPopulation(
   context: ReqContext | ApiReqContext,
-  config: ExplorationConfig,
+  {
+    config,
+    populationExperimentId,
+  }: Pick<ProductAnalyticsExploration, "config" | "populationExperimentId">,
 ): Promise<boolean> {
   const population =
     config.dataset.type === "metric" ? config.dataset.population : undefined;
-  if (!population || isSavedExplorationPopulation(population)) return true;
-  const experimentIds = population.steps.map(
-    (step) => step.source.experimentId,
+  const experimentIds = new Set(
+    population && !isSavedExplorationPopulation(population)
+      ? population.steps.map((step) => step.source.experimentId)
+      : [],
   );
-  for (const experimentId of new Set(experimentIds)) {
+  // A saved Population's experiment isn't on the config.
+  if (populationExperimentId) experimentIds.add(populationExperimentId);
+  for (const experimentId of experimentIds) {
     // Returns null when the experiment doesn't exist or can't be read.
     if (!(await getExperimentById(context, experimentId))) return false;
   }
@@ -61,50 +68,20 @@ export async function resolveExperimentExposurePopulation(
   const { unit } = population;
 
   // Returns null when the experiment doesn't exist or can't be read.
-  const experiment = await getExperimentById(context, source.experimentId);
-  if (!experiment) {
-    throw new NotFoundError(`Experiment ${source.experimentId} not found.`);
-  }
-  if ((experiment.type ?? "standard") !== "standard") {
-    throw new BadRequestError(
-      "Only standard experiments can be used as a population.",
-    );
-  }
-  if (experiment.datasource !== datasource.id) {
-    throw new BadRequestError(
-      "The experiment must use the same Data Source as the metrics.",
-    );
-  }
-
-  const phaseIndex = source.phase ?? experiment.phases.length - 1;
-  const phase = experiment.phases[phaseIndex];
-  if (!phase) {
-    throw new BadRequestError(
-      source.phase === undefined
-        ? "The experiment has no phases yet."
-        : `The experiment has no phase ${source.phase}.`,
-    );
-  }
-
-  const exposureQuery = findExperimentExposureQuery(datasource, experiment);
-  if (!exposureQuery) {
-    throw new BadRequestError(
-      "The experiment's assignment query was not found on the Data Source.",
-    );
-  }
-  if (!getExposureQueryIdentifierTypes(exposureQuery).includes(unit)) {
-    throw new BadRequestError(
-      `The experiment's assignment query doesn't support the identifier type "${unit}".`,
-    );
-  }
-
-  const variationKeys = (source.variationIds ?? []).map((id) => {
-    const variation = experiment.variations.find((v) => v.id === id);
-    if (!variation) {
-      throw new BadRequestError(`The experiment has no variation ${id}.`);
-    }
-    return variation.key;
+  const found = await getExperimentById(context, source.experimentId);
+  const parsed = parseExperimentExposureSource({
+    source,
+    experiment: found,
+    datasource,
+    userIdTypes: [unit],
+    sharesDataSourceWith: "metrics",
   });
+  if (!parsed.ok) {
+    const message = parsed.violations.join(" ");
+    throw found ? new BadRequestError(message) : new NotFoundError(message);
+  }
+  const { experiment, phaseIndex, phase, exposureQuery } = parsed;
+  const variationKeys = parsed.variations.map((variation) => variation.key);
 
   const dialect = getDataSourceSqlDialect(datasource.type);
   if (!dialect) {

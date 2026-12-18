@@ -7,10 +7,12 @@ import type {
   ProductAnalyticsDimension,
   ResolvedExplorationPopulation,
   ResolvedFactTablePopulation,
+  SavedPopulationStep,
 } from "shared/validators";
 import {
   getPopulationRuleViolations,
   getSinglePopulationStep,
+  isFactTablePopulationStep,
   type PopulationRuleFactTable,
 } from "shared/populations";
 import type {
@@ -120,12 +122,17 @@ export function getPopulationCacheKey(
   return population;
 }
 
+/**
+ * A saved Population's single step, counted by the chosen unit. A fact table
+ * step is ready to query; an experiment exposure step is resolved on the
+ * server, against its experiment.
+ */
+export type SavedExplorationPopulationStep = SavedPopulationStep & {
+  unit: string;
+};
+
 export type ParsedMetricExplorationPopulation =
-  | {
-      ok: true;
-      /** The saved Population's single step, counted by the chosen unit. */
-      population: ResolvedFactTablePopulation;
-    }
+  | { ok: true; population: SavedExplorationPopulationStep }
   | {
       ok: false;
       /** Every problem at once, so an editor can show them together. */
@@ -139,7 +146,7 @@ type SavedPopulationForExploration = Pick<
 
 /**
  * Checks a metric exploration's saved Population against the request without
- * looking at its metrics, and returns the definition the query runs. Run it
+ * looking at its metrics, and returns the step the query is built from. Run it
  * before serving cached results: the cache is keyed on the Population's steps,
  * so a Population that stopped fitting the request (another Data Source, or no
  * longer supporting the identifier type) would otherwise still be served.
@@ -213,6 +220,7 @@ export function parseMetricExplorationPopulation({
 
   const violations = getExplorationPopulationViolations({
     population: resolvedPopulation.population,
+    isSaved: true,
     values,
     dimensions,
     datasource,
@@ -227,16 +235,11 @@ type PopulationForMetrics =
   | ResolvedFactTablePopulation
   | { unit: string; source: Pick<ExperimentExposurePopulationSource, "type"> };
 
-function isFactTablePopulationForMetrics(
-  population: PopulationForMetrics,
-): population is ResolvedFactTablePopulation {
-  return population.source.type === "factTable";
-}
-
 // The population applies to every metric in the request, so one incompatible
 // metric rejects the request.
 export function getExplorationPopulationViolations({
   population,
+  isSaved,
   values,
   dimensions,
   datasource,
@@ -244,6 +247,8 @@ export function getExplorationPopulationViolations({
   factTableMap,
 }: {
   population: PopulationForMetrics;
+  /** A saved Population rather than one defined on the exploration. */
+  isSaved: boolean;
   values: MetricDataset["values"];
   dimensions: ProductAnalyticsDimension[];
   datasource: string;
@@ -251,11 +256,11 @@ export function getExplorationPopulationViolations({
   factTableMap: Map<string, PopulationRuleFactTable>;
 }): string[] {
   const { unit } = population;
-  const factTablePopulation = isFactTablePopulationForMetrics(population)
+  const factTablePopulation = isFactTablePopulationStep(population)
     ? population
     : null;
   // A saved Population is a named entity; an ad-hoc one isn't.
-  const noun = factTablePopulation ? "Population" : "population";
+  const noun = isSaved ? "Population" : "population";
 
   const violations: string[] = [];
   if (values.some((value) => value.draftMetric)) {

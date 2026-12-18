@@ -1,13 +1,20 @@
-import type { PopulationStep } from "shared/validators";
+import type {
+  ApiPopulation,
+  ExperimentExposurePopulationStep,
+  PopulationStep,
+} from "shared/validators";
 import type {
   ColumnInterface,
   FactTableDefinition,
   RowFilter,
 } from "shared/types/fact-table";
 import {
+  describeExperimentExposureSource,
   describePopulationStep,
+  getFormUserIdTypes,
   getPopulationMemberCounts,
   getPopulationPreviewConfig,
+  keepSupportedIdTypes,
   type PopulationFormValues,
   toFormValues,
   toStep,
@@ -203,6 +210,58 @@ describe("describePopulationStep", () => {
   });
 });
 
+describe("describeExperimentExposureSource", () => {
+  const checkout = {
+    name: "Checkout redesign",
+    variations: [
+      { id: "var_control", name: "Control" },
+      { id: "var_a", name: "One page" },
+      { id: "var_b", name: "Express" },
+    ],
+  };
+  const link = { label: "Checkout redesign", href: "/experiment/exp_1" };
+
+  it("links the experiment and says every variation's latest phase is followed", () => {
+    expect(
+      describeExperimentExposureSource({
+        source: { type: "experimentExposure", experimentId: "exp_1" },
+        experiment: checkout,
+      }),
+    ).toEqual(["Exposed to ", link, " in its latest phase"]);
+  });
+
+  it("names the chosen variations and counts the phase from one", () => {
+    expect(
+      describeExperimentExposureSource({
+        source: {
+          type: "experimentExposure",
+          experimentId: "exp_1",
+          phase: 0,
+          variationIds: ["var_control", "var_a", "var_b"],
+        },
+        experiment: checkout,
+      }),
+    ).toEqual([
+      "Exposed to Control, One page, or Express of ",
+      link,
+      " in phase 1",
+    ]);
+  });
+
+  it("falls back to ids when the experiment is missing", () => {
+    expect(
+      describeExperimentExposureSource({
+        source: {
+          type: "experimentExposure",
+          experimentId: "exp_1",
+          variationIds: ["var_a"],
+        },
+        experiment: null,
+      }),
+    ).toEqual(["Exposed to var_a of ", "exp_1", " in its latest phase"]);
+  });
+});
+
 describe("getPopulationPreviewConfig", () => {
   it("carries each step's filters and the chosen unit into the query", () => {
     const region: RowFilter = {
@@ -285,11 +344,14 @@ describe("toStep", () => {
     name: "Buyers",
     description: "",
     datasource: "ds_1",
+    sourceType: "factTable",
     userIdTypes: ["user_id"],
     factTableId: "ftb_events",
     rowFilters: [{ operator: "=", column: "country", values: ["US"] }],
     aggregateFilterColumn: "",
     aggregateFilter: "",
+    experimentSource: { type: "experimentExposure", experimentId: "" },
+    experimentUserIdTypes: [],
   };
 
   it("leaves out the threshold when there is no comparison", () => {
@@ -318,38 +380,109 @@ describe("toStep", () => {
 });
 
 describe("toFormValues", () => {
-  it("starts a new Population empty, in the default Data Source", () => {
-    expect(toFormValues(null, "ds_1")).toEqual({
+  const savedFactTableStep: PopulationStep = {
+    source: { type: "factTable", factTableId: "ftb_events" },
+    rowFilters: [{ operator: "=", column: "country", values: ["US"] }],
+    aggregateFilter: ">=3",
+    aggregateFilterColumn: "amount",
+  };
+  const savedExperimentStep: ExperimentExposurePopulationStep = {
+    source: {
+      type: "experimentExposure",
+      experimentId: "exp_1",
+      phase: 1,
+      variationIds: ["var_a"],
+    },
+  };
+  const saved = (
+    steps: ApiPopulation["steps"],
+    userIdTypes: string[],
+  ): ApiPopulation => ({
+    id: "pop_1",
+    dateCreated: "",
+    dateUpdated: "",
+    projects: [],
+    owner: "u_1",
+    name: "Buyers",
+    description: "",
+    datasource: "ds_1",
+    userIdTypes,
+    steps,
+  });
+
+  it("starts a new Population empty, from the default Data Source and kind", () => {
+    expect(
+      toFormValues(null, {
+        datasource: "ds_1",
+        sourceType: "experimentExposure",
+      }),
+    ).toEqual({
       name: "",
       description: "",
       datasource: "ds_1",
+      sourceType: "experimentExposure",
       userIdTypes: [],
       factTableId: "",
       rowFilters: [],
       aggregateFilterColumn: "",
       aggregateFilter: "",
+      experimentSource: { type: "experimentExposure", experimentId: "" },
+      experimentUserIdTypes: [],
     });
   });
 
   it("gives back the saved step when an existing Population is saved unchanged", () => {
-    const savedStep: PopulationStep = {
-      source: { type: "factTable", factTableId: "ftb_events" },
-      rowFilters: [{ operator: "=", column: "country", values: ["US"] }],
-      aggregateFilter: ">=3",
-      aggregateFilterColumn: "amount",
+    const values = toFormValues(saved([savedFactTableStep], ["user_id"]), {
+      datasource: "ds_other",
+      sourceType: "experimentExposure",
+    });
+    expect(toStep(values)).toEqual(savedFactTableStep);
+    expect(getFormUserIdTypes(values)).toEqual(["user_id"]);
+  });
+
+  it("gives back a saved experiment step and its identifier types unchanged", () => {
+    const values = toFormValues(
+      saved([savedExperimentStep], ["user_id", "device_id"]),
+      { datasource: "ds_other", sourceType: "factTable" },
+    );
+    expect(toStep(values)).toEqual(savedExperimentStep);
+    expect(getFormUserIdTypes(values)).toEqual(["user_id", "device_id"]);
+  });
+
+  it("keeps the fact table definition while the Population is switched to an experiment", () => {
+    const factTableValues = toFormValues(
+      saved([savedFactTableStep], ["user_id"]),
+      { datasource: "ds_1", sourceType: "factTable" },
+    );
+    const switched: PopulationFormValues = {
+      ...factTableValues,
+      sourceType: "experimentExposure",
+      experimentSource: savedExperimentStep.source,
+      experimentUserIdTypes: ["device_id"],
     };
-    const existing = {
-      id: "pop_1",
-      dateCreated: "",
-      dateUpdated: "",
-      projects: [],
-      owner: "u_1",
-      name: "Buyers",
-      description: "",
-      datasource: "ds_1",
-      userIdTypes: ["user_id"],
-      steps: [savedStep],
-    };
-    expect(toStep(toFormValues(existing, "ds_other"))).toEqual(savedStep);
+    expect(toStep(switched)).toEqual(savedExperimentStep);
+    expect(getFormUserIdTypes(switched)).toEqual(["device_id"]);
+
+    const switchedBack = { ...switched, sourceType: "factTable" as const };
+    expect(toStep(switchedBack)).toEqual(savedFactTableStep);
+    expect(getFormUserIdTypes(switchedBack)).toEqual(["user_id"]);
+  });
+});
+
+describe("keepSupportedIdTypes", () => {
+  it("keeps the chosen identifier types the new source supports", () => {
+    expect(
+      keepSupportedIdTypes(
+        ["user_id", "device_id"],
+        ["anonymous_id", "device_id"],
+      ),
+    ).toEqual(["device_id"]);
+  });
+
+  it("starts from the new source's first identifier type when it supports none of the chosen ones", () => {
+    expect(
+      keepSupportedIdTypes(["user_id"], ["anonymous_id", "device_id"]),
+    ).toEqual(["anonymous_id"]);
+    expect(keepSupportedIdTypes(["user_id"], [])).toEqual([]);
   });
 });

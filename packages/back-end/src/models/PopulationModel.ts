@@ -6,20 +6,25 @@ import {
   apiCreatePopulationBody,
   apiUpdatePopulationBody,
   PopulationInterface,
-  PopulationStep,
+  SavedPopulationStep,
   populationApiSpec,
   populationValidator,
 } from "shared/validators";
 import { CreateProps, UpdateProps } from "shared/types/base-model";
 import {
+  getExperimentProjects,
   getPopulationFactTableIds,
   getPopulationProjectViolations,
   getPopulationRuleViolations,
+  isExperimentExposurePopulationStep,
+  isFactTablePopulationStep,
+  parseExperimentExposureSource,
   POPULATION_SOURCE_LABELS,
   PopulationSourceType,
   wouldPopulationLoseSource,
 } from "shared/populations";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
+import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import { getFactTablesByIds } from "back-end/src/models/FactTableModel";
 import {
   resolveOwnerEmails,
@@ -32,11 +37,12 @@ import { MakeModelClass } from "./BaseModel";
 
 function withStepDefaults(
   steps: NonNullable<z.infer<typeof apiUpdatePopulationBody>["steps"]>,
-): PopulationStep[] {
-  return steps.map((step) => ({
-    ...step,
-    rowFilters: step.rowFilters ?? [],
-  }));
+): SavedPopulationStep[] {
+  return steps.map((step) =>
+    isFactTablePopulationStep(step)
+      ? { ...step, rowFilters: step.rowFilters ?? [] }
+      : step,
+  );
 }
 
 const BaseClass = MakeModelClass({
@@ -189,6 +195,18 @@ export class PopulationModel extends BaseClass {
       this.context,
       getPopulationFactTableIds(doc.steps),
     );
+    const experimentSources = await Promise.all(
+      doc.steps
+        .filter(isExperimentExposurePopulationStep)
+        .map(async ({ source }) => ({
+          source,
+          // Null when the experiment doesn't exist or can't be read.
+          experiment: await getExperimentById(
+            this.context,
+            source.experimentId,
+          ),
+        })),
+    );
     const violations = [
       ...getPopulationRuleViolations({
         datasource: doc.datasource,
@@ -196,11 +214,31 @@ export class PopulationModel extends BaseClass {
         steps: doc.steps,
         factTables,
       }),
+      ...experimentSources.flatMap(({ source, experiment }) => {
+        const parsed = parseExperimentExposureSource({
+          source,
+          experiment,
+          datasource,
+          userIdTypes: doc.userIdTypes,
+          sharesDataSourceWith: "Population",
+        });
+        return parsed.ok ? [] : parsed.violations;
+      }),
       ...getPopulationProjectViolations({
         population: doc,
         previous: previousDoc ?? null,
         datasource,
         factTables,
+        experiments: experimentSources.flatMap(({ experiment }) =>
+          experiment
+            ? [
+                {
+                  name: experiment.name,
+                  projects: getExperimentProjects(experiment),
+                },
+              ]
+            : [],
+        ),
       }),
     ];
     if (violations.length) {

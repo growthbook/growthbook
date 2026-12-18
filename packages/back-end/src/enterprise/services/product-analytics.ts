@@ -1,4 +1,5 @@
 import {
+  AdHocExplorationPopulation,
   ExplorationConfig,
   explorationConfigValidator,
   internalExplorationConfigValidator,
@@ -7,11 +8,13 @@ import {
   factMetricValidator,
   PopulationStep,
   ResolvedExplorationPopulation,
+  isExperimentExposurePopulation,
   isSavedExplorationPopulation,
 } from "shared/validators";
 import {
   getPopulationFactTableIds,
   getPopulationRuleViolations,
+  isFactTablePopulationStep,
 } from "shared/populations";
 import { pick } from "lodash";
 import {
@@ -112,7 +115,7 @@ async function loadPopulation(
 ): Promise<ResolvedExplorationPopulation | null> {
   const dataset = config.dataset;
   if (dataset?.type !== "metric" || !dataset.population) return null;
-  if (!isSavedExplorationPopulation(dataset.population)) {
+  const resolveExposures = async (population: AdHocExplorationPopulation) => {
     const populationDatasource =
       datasource ?? (await getDataSourceById(context, config.datasource));
     if (!populationDatasource) {
@@ -120,9 +123,12 @@ async function loadPopulation(
     }
     return resolveExperimentExposurePopulation(
       context,
-      dataset.population,
+      population,
       populationDatasource,
     );
+  };
+  if (!isSavedExplorationPopulation(dataset.population)) {
+    return resolveExposures(dataset.population);
   }
   // Returns null when the Population doesn't exist or can't be read.
   const savedPopulation = await context.models.populations.getById(
@@ -141,7 +147,12 @@ async function loadPopulation(
   if (!resolvedPopulation.ok) {
     throw new BadRequestError(resolvedPopulation.violations.join(" "));
   }
-  return resolvedPopulation.population;
+  const { population } = resolvedPopulation;
+  if (isFactTablePopulationStep(population)) return population;
+  return resolveExposures({
+    steps: [{ source: population.source }],
+    unit: population.unit,
+  });
 }
 
 // The latest successful result for a config, or null. Only reads: the model
@@ -303,9 +314,10 @@ export async function runProductAnalyticsExploration(
     );
     factTables.forEach((ft) => factTableMap.set(ft.id, ft));
 
-    if (population) {
+    if (population && dataset.population) {
       const violations = getExplorationPopulationViolations({
         population,
+        isSaved: isSavedExplorationPopulation(dataset.population),
         values: dataset.values,
         dimensions: config.dimensions,
         datasource: datasource.id,
@@ -549,6 +561,9 @@ export async function runProductAnalyticsExploration(
     runStarted: null,
     status: "running",
     error: null,
+    ...(isExperimentExposurePopulation(population)
+      ? { populationExperimentId: population.source.experimentId }
+      : {}),
   });
 
   // Start queries

@@ -707,7 +707,8 @@ tags:
 
 
       Populations define a set of units by the steps they must complete, such as
-      appearing in a fact table. Populations are not yet used in analysis.
+      appearing in a fact table or being exposed to an experiment. Populations
+      are not yet used in analysis.
   - name: WebhookSecrets
     x-displayName: Webhook Secrets
     description: >-
@@ -45268,11 +45269,12 @@ paths:
                                           saved Population, or an ad-hoc
                                           population definition, applied to every
                                           metric in the request. Only proportion
-                                          and mean metrics are supported, a saved
-                                          Population's metrics must be on its Fact
-                                          Table, and mean metrics can't use
-                                          percentile capping; the request is
-                                          rejected if any metric is incompatible.
+                                          and mean metrics are supported, the
+                                          metrics of a saved Population that reads
+                                          a Fact Table must be on that Fact Table,
+                                          and mean metrics can't use percentile
+                                          capping; the request is rejected if any
+                                          metric is incompatible.
                                         $ref: >-
                                           #/components/schemas/ExplorationPopulation
                                     required:
@@ -48819,11 +48821,12 @@ paths:
                                           saved Population, or an ad-hoc
                                           population definition, applied to every
                                           metric in the request. Only proportion
-                                          and mean metrics are supported, a saved
-                                          Population's metrics must be on its Fact
-                                          Table, and mean metrics can't use
-                                          percentile capping; the request is
-                                          rejected if any metric is incompatible.
+                                          and mean metrics are supported, the
+                                          metrics of a saved Population that reads
+                                          a Fact Table must be on that Fact Table,
+                                          and mean metrics can't use percentile
+                                          capping; the request is rejected if any
+                                          metric is incompatible.
                                         $ref: >-
                                           #/components/schemas/ExplorationPopulation
                                     required:
@@ -52565,11 +52568,11 @@ paths:
                                       saved Population, or an ad-hoc population
                                       definition, applied to every metric in the
                                       request. Only proportion and mean metrics
-                                      are supported, a saved Population's
-                                      metrics must be on its Fact Table, and
-                                      mean metrics can't use percentile capping;
-                                      the request is rejected if any metric is
-                                      incompatible.
+                                      are supported, the metrics of a saved
+                                      Population that reads a Fact Table must be
+                                      on that Fact Table, and mean metrics can't
+                                      use percentile capping; the request is
+                                      rejected if any metric is incompatible.
                                     $ref: '#/components/schemas/ExplorationPopulation'
                                 required:
                                   - type
@@ -56313,11 +56316,11 @@ paths:
                                       saved Population, or an ad-hoc population
                                       definition, applied to every metric in the
                                       request. Only proportion and mean metrics
-                                      are supported, a saved Population's
-                                      metrics must be on its Fact Table, and
-                                      mean metrics can't use percentile capping;
-                                      the request is rejected if any metric is
-                                      incompatible.
+                                      are supported, the metrics of a saved
+                                      Population that reads a Fact Table must be
+                                      on that Fact Table, and mean metrics can't
+                                      use percentile capping; the request is
+                                      rejected if any metric is incompatible.
                                     $ref: '#/components/schemas/ExplorationPopulation'
                                 required:
                                   - type
@@ -62841,10 +62844,10 @@ paths:
                         backwards-incompatible ways. A saved Population, or an
                         ad-hoc population definition, applied to every metric in
                         the request. Only proportion and mean metrics are
-                        supported, a saved Population's metrics must be on its
-                        Fact Table, and mean metrics can't use percentile
-                        capping; the request is rejected if any metric is
-                        incompatible.
+                        supported, the metrics of a saved Population that reads
+                        a Fact Table must be on that Fact Table, and mean
+                        metrics can't use percentile capping; the request is
+                        rejected if any metric is incompatible.
                       $ref: '#/components/schemas/ExplorationPopulation'
                   required:
                     - type
@@ -63392,11 +63395,11 @@ paths:
                                       saved Population, or an ad-hoc population
                                       definition, applied to every metric in the
                                       request. Only proportion and mean metrics
-                                      are supported, a saved Population's
-                                      metrics must be on its Fact Table, and
-                                      mean metrics can't use percentile capping;
-                                      the request is rejected if any metric is
-                                      incompatible.
+                                      are supported, the metrics of a saved
+                                      Population that reads a Fact Table must be
+                                      on that Fact Table, and mean metrics can't
+                                      use percentile capping; the request is
+                                      rejected if any metric is incompatible.
                                     $ref: '#/components/schemas/ExplorationPopulation'
                                 required:
                                   - type
@@ -71040,8 +71043,9 @@ paths:
                   description: >-
                     Ids of the Projects the Population is in. An empty list
                     means all Projects, which is the default for a new
-                    Population. The Data Source and every fact table must be in
-                    each of these Projects, or in all Projects
+                    Population. The Data Source and every fact table or
+                    experiment must be in each of these Projects, or in all
+                    Projects
                   type: array
                   items:
                     type: string
@@ -71055,84 +71059,120 @@ paths:
                     type: string
                   description: >-
                     Identifier types the Population can be joined on. Every
-                    step's fact table must support all of them
+                    step's fact table, or its experiment's assignment query,
+                    must support all of them
                 steps:
                   minItems: 1
                   maxItems: 1
                   type: array
                   items:
-                    type: object
-                    properties:
-                      source:
-                        oneOf:
-                          - type: object
+                    anyOf:
+                      - type: object
+                        properties:
+                          source:
+                            oneOf:
+                              - type: object
+                                properties:
+                                  type:
+                                    type: string
+                                    const: factTable
+                                  factTableId:
+                                    type: string
+                                required:
+                                  - type
+                                  - factTableId
+                                additionalProperties: false
+                          rowFilters:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                operator:
+                                  type: string
+                                  enum:
+                                    - '='
+                                    - '!='
+                                    - <
+                                    - <=
+                                    - '>'
+                                    - '>='
+                                    - between
+                                    - not_between
+                                    - in
+                                    - not_in
+                                    - contains
+                                    - not_contains
+                                    - matches_pattern
+                                    - not_matches_pattern
+                                    - starts_with
+                                    - ends_with
+                                    - is_null
+                                    - not_null
+                                    - is_true
+                                    - is_false
+                                    - sql_expr
+                                    - saved_filter
+                                column:
+                                  type: string
+                                values:
+                                  type: array
+                                  items:
+                                    type: string
+                              required:
+                                - operator
+                              additionalProperties: false
+                          aggregateFilter:
+                            description: >-
+                              Conditions on each unit's total within the queried
+                              date range, such as ">=3" or ">=3,<10". Requires
+                              aggregateFilterColumn
+                            type: string
+                          aggregateFilterColumn:
+                            description: >-
+                              Numeric column to total, or "$$count" to count
+                              rows. Requires aggregateFilter
+                            type: string
+                        required:
+                          - source
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          source:
+                            type: object
                             properties:
                               type:
                                 type: string
-                                const: factTable
-                              factTableId:
+                                const: experimentExposure
+                              experimentId:
                                 type: string
+                                description: >-
+                                  Id of the experiment. Only standard
+                                  experiments are supported
+                              phase:
+                                description: >-
+                                  Index of the experiment phase. Omit to follow
+                                  the latest phase
+                                type: integer
+                                minimum: 0
+                              variationIds:
+                                description: >-
+                                  Limit members to these variations. Omit to
+                                  include all
+                                type: array
+                                items:
+                                  type: string
                             required:
                               - type
-                              - factTableId
+                              - experimentId
                             additionalProperties: false
-                      rowFilters:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            operator:
-                              type: string
-                              enum:
-                                - '='
-                                - '!='
-                                - <
-                                - <=
-                                - '>'
-                                - '>='
-                                - between
-                                - not_between
-                                - in
-                                - not_in
-                                - contains
-                                - not_contains
-                                - matches_pattern
-                                - not_matches_pattern
-                                - starts_with
-                                - ends_with
-                                - is_null
-                                - not_null
-                                - is_true
-                                - is_false
-                                - sql_expr
-                                - saved_filter
-                            column:
-                              type: string
-                            values:
-                              type: array
-                              items:
-                                type: string
-                          required:
-                            - operator
-                          additionalProperties: false
-                      aggregateFilter:
-                        description: >-
-                          Conditions on each unit's total within the queried
-                          date range, such as ">=3" or ">=3,<10". Requires
-                          aggregateFilterColumn
-                        type: string
-                      aggregateFilterColumn:
-                        description: >-
-                          Numeric column to total, or "$$count" to count rows.
-                          Requires aggregateFilter
-                        type: string
-                    required:
-                      - source
-                    additionalProperties: false
+                        required:
+                          - source
+                        additionalProperties: false
                   description: >-
-                    Steps a unit must complete, in order, to be included.
-                    Currently limited to 1 step with support for multiple steps
-                    coming soon.
+                    Steps a unit must complete, in order, to be included: having
+                    matching rows in a fact table, or being exposed to an
+                    experiment. Currently limited to 1 step with support for
+                    multiple steps coming soon.
               required:
                 - name
                 - datasource
@@ -71219,8 +71259,9 @@ paths:
                   description: >-
                     Ids of the Projects the Population is in. An empty list
                     means all Projects, which is the default for a new
-                    Population. The Data Source and every fact table must be in
-                    each of these Projects, or in all Projects
+                    Population. The Data Source and every fact table or
+                    experiment must be in each of these Projects, or in all
+                    Projects
                   type: array
                   items:
                     type: string
@@ -71231,84 +71272,120 @@ paths:
                     type: string
                   description: >-
                     Identifier types the Population can be joined on. Every
-                    step's fact table must support all of them
+                    step's fact table, or its experiment's assignment query,
+                    must support all of them
                 steps:
                   minItems: 1
                   maxItems: 1
                   type: array
                   items:
-                    type: object
-                    properties:
-                      source:
-                        oneOf:
-                          - type: object
+                    anyOf:
+                      - type: object
+                        properties:
+                          source:
+                            oneOf:
+                              - type: object
+                                properties:
+                                  type:
+                                    type: string
+                                    const: factTable
+                                  factTableId:
+                                    type: string
+                                required:
+                                  - type
+                                  - factTableId
+                                additionalProperties: false
+                          rowFilters:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                operator:
+                                  type: string
+                                  enum:
+                                    - '='
+                                    - '!='
+                                    - <
+                                    - <=
+                                    - '>'
+                                    - '>='
+                                    - between
+                                    - not_between
+                                    - in
+                                    - not_in
+                                    - contains
+                                    - not_contains
+                                    - matches_pattern
+                                    - not_matches_pattern
+                                    - starts_with
+                                    - ends_with
+                                    - is_null
+                                    - not_null
+                                    - is_true
+                                    - is_false
+                                    - sql_expr
+                                    - saved_filter
+                                column:
+                                  type: string
+                                values:
+                                  type: array
+                                  items:
+                                    type: string
+                              required:
+                                - operator
+                              additionalProperties: false
+                          aggregateFilter:
+                            description: >-
+                              Conditions on each unit's total within the queried
+                              date range, such as ">=3" or ">=3,<10". Requires
+                              aggregateFilterColumn
+                            type: string
+                          aggregateFilterColumn:
+                            description: >-
+                              Numeric column to total, or "$$count" to count
+                              rows. Requires aggregateFilter
+                            type: string
+                        required:
+                          - source
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          source:
+                            type: object
                             properties:
                               type:
                                 type: string
-                                const: factTable
-                              factTableId:
+                                const: experimentExposure
+                              experimentId:
                                 type: string
+                                description: >-
+                                  Id of the experiment. Only standard
+                                  experiments are supported
+                              phase:
+                                description: >-
+                                  Index of the experiment phase. Omit to follow
+                                  the latest phase
+                                type: integer
+                                minimum: 0
+                              variationIds:
+                                description: >-
+                                  Limit members to these variations. Omit to
+                                  include all
+                                type: array
+                                items:
+                                  type: string
                             required:
                               - type
-                              - factTableId
+                              - experimentId
                             additionalProperties: false
-                      rowFilters:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            operator:
-                              type: string
-                              enum:
-                                - '='
-                                - '!='
-                                - <
-                                - <=
-                                - '>'
-                                - '>='
-                                - between
-                                - not_between
-                                - in
-                                - not_in
-                                - contains
-                                - not_contains
-                                - matches_pattern
-                                - not_matches_pattern
-                                - starts_with
-                                - ends_with
-                                - is_null
-                                - not_null
-                                - is_true
-                                - is_false
-                                - sql_expr
-                                - saved_filter
-                            column:
-                              type: string
-                            values:
-                              type: array
-                              items:
-                                type: string
-                          required:
-                            - operator
-                          additionalProperties: false
-                      aggregateFilter:
-                        description: >-
-                          Conditions on each unit's total within the queried
-                          date range, such as ">=3" or ">=3,<10". Requires
-                          aggregateFilterColumn
-                        type: string
-                      aggregateFilterColumn:
-                        description: >-
-                          Numeric column to total, or "$$count" to count rows.
-                          Requires aggregateFilter
-                        type: string
-                    required:
-                      - source
-                    additionalProperties: false
+                        required:
+                          - source
+                        additionalProperties: false
                   description: >-
-                    Steps a unit must complete, in order, to be included.
-                    Currently limited to 1 step with support for multiple steps
-                    coming soon.
+                    Steps a unit must complete, in order, to be included: having
+                    matching rows in a fact table, or being exposed to an
+                    experiment. Currently limited to 1 step with support for
+                    multiple steps coming soon.
                 owner:
                   type: string
                   description: >-
@@ -89833,10 +89910,11 @@ components:
                               backwards-incompatible ways. A saved Population,
                               or an ad-hoc population definition, applied to
                               every metric in the request. Only proportion and
-                              mean metrics are supported, a saved Population's
-                              metrics must be on its Fact Table, and mean
-                              metrics can't use percentile capping; the request
-                              is rejected if any metric is incompatible.
+                              mean metrics are supported, the metrics of a saved
+                              Population that reads a Fact Table must be on that
+                              Fact Table, and mean metrics can't use percentile
+                              capping; the request is rejected if any metric is
+                              incompatible.
                             $ref: '#/components/schemas/ExplorationPopulation'
                         required:
                           - type
@@ -91686,6 +91764,9 @@ components:
                         const: experimentExposure
                       experimentId:
                         type: string
+                        description: >-
+                          Id of the experiment. Only standard experiments are
+                          supported
                       phase:
                         description: >-
                           Index of the experiment phase. Omit to follow the
@@ -93635,10 +93716,10 @@ components:
                         backwards-incompatible ways. A saved Population, or an
                         ad-hoc population definition, applied to every metric in
                         the request. Only proportion and mean metrics are
-                        supported, a saved Population's metrics must be on its
-                        Fact Table, and mean metrics can't use percentile
-                        capping; the request is rejected if any metric is
-                        incompatible.
+                        supported, the metrics of a saved Population that reads
+                        a Fact Table must be on that Fact Table, and mean
+                        metrics can't use percentile capping; the request is
+                        rejected if any metric is incompatible.
                       $ref: '#/components/schemas/ExplorationPopulation'
                   required:
                     - type
@@ -97141,10 +97222,10 @@ components:
                         backwards-incompatible ways. A saved Population, or an
                         ad-hoc population definition, applied to every metric in
                         the request. Only proportion and mean metrics are
-                        supported, a saved Population's metrics must be on its
-                        Fact Table, and mean metrics can't use percentile
-                        capping; the request is rejected if any metric is
-                        incompatible.
+                        supported, the metrics of a saved Population that reads
+                        a Fact Table must be on that Fact Table, and mean
+                        metrics can't use percentile capping; the request is
+                        rejected if any metric is incompatible.
                       $ref: '#/components/schemas/ExplorationPopulation'
                   required:
                     - type
@@ -100868,10 +100949,10 @@ components:
                         backwards-incompatible ways. A saved Population, or an
                         ad-hoc population definition, applied to every metric in
                         the request. Only proportion and mean metrics are
-                        supported, a saved Population's metrics must be on its
-                        Fact Table, and mean metrics can't use percentile
-                        capping; the request is rejected if any metric is
-                        incompatible.
+                        supported, the metrics of a saved Population that reads
+                        a Fact Table must be on that Fact Table, and mean
+                        metrics can't use percentile capping; the request is
+                        rejected if any metric is incompatible.
                       $ref: '#/components/schemas/ExplorationPopulation'
                   required:
                     - type
@@ -103435,74 +103516,107 @@ components:
         steps:
           type: array
           items:
-            type: object
-            properties:
-              source:
-                oneOf:
-                  - type: object
+            anyOf:
+              - type: object
+                properties:
+                  source:
+                    oneOf:
+                      - type: object
+                        properties:
+                          type:
+                            type: string
+                            const: factTable
+                          factTableId:
+                            type: string
+                        required:
+                          - type
+                          - factTableId
+                        additionalProperties: false
+                  rowFilters:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        operator:
+                          type: string
+                          enum:
+                            - '='
+                            - '!='
+                            - <
+                            - <=
+                            - '>'
+                            - '>='
+                            - between
+                            - not_between
+                            - in
+                            - not_in
+                            - contains
+                            - not_contains
+                            - matches_pattern
+                            - not_matches_pattern
+                            - starts_with
+                            - ends_with
+                            - is_null
+                            - not_null
+                            - is_true
+                            - is_false
+                            - sql_expr
+                            - saved_filter
+                        column:
+                          type: string
+                        values:
+                          type: array
+                          items:
+                            type: string
+                      required:
+                        - operator
+                      additionalProperties: false
+                  aggregateFilter:
+                    description: >-
+                      Conditions on each unit's total within the queried date
+                      range, such as ">=3" or ">=3,<10". Requires
+                      aggregateFilterColumn
+                    type: string
+                  aggregateFilterColumn:
+                    description: >-
+                      Numeric column to total, or "$$count" to count rows.
+                      Requires aggregateFilter
+                    type: string
+                required:
+                  - source
+                  - rowFilters
+                additionalProperties: false
+              - type: object
+                properties:
+                  source:
+                    type: object
                     properties:
                       type:
                         type: string
-                        const: factTable
-                      factTableId:
+                        const: experimentExposure
+                      experimentId:
                         type: string
+                        description: >-
+                          Id of the experiment. Only standard experiments are
+                          supported
+                      phase:
+                        description: >-
+                          Index of the experiment phase. Omit to follow the
+                          latest phase
+                        type: integer
+                        minimum: 0
+                      variationIds:
+                        description: Limit members to these variations. Omit to include all
+                        type: array
+                        items:
+                          type: string
                     required:
                       - type
-                      - factTableId
+                      - experimentId
                     additionalProperties: false
-              rowFilters:
-                type: array
-                items:
-                  type: object
-                  properties:
-                    operator:
-                      type: string
-                      enum:
-                        - '='
-                        - '!='
-                        - <
-                        - <=
-                        - '>'
-                        - '>='
-                        - between
-                        - not_between
-                        - in
-                        - not_in
-                        - contains
-                        - not_contains
-                        - matches_pattern
-                        - not_matches_pattern
-                        - starts_with
-                        - ends_with
-                        - is_null
-                        - not_null
-                        - is_true
-                        - is_false
-                        - sql_expr
-                        - saved_filter
-                    column:
-                      type: string
-                    values:
-                      type: array
-                      items:
-                        type: string
-                  required:
-                    - operator
-                  additionalProperties: false
-              aggregateFilter:
-                description: >-
-                  Conditions on each unit's total within the queried date range,
-                  such as ">=3" or ">=3,<10". Requires aggregateFilterColumn
-                type: string
-              aggregateFilterColumn:
-                description: >-
-                  Numeric column to total, or "$$count" to count rows. Requires
-                  aggregateFilter
-                type: string
-            required:
-              - source
-              - rowFilters
-            additionalProperties: false
+                required:
+                  - source
+                additionalProperties: false
       required:
         - id
         - dateCreated
