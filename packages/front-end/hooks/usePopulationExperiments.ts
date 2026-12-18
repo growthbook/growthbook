@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import useApi from "@/hooks/useApi";
 import { useExperiments } from "@/hooks/useExperiments";
-import { ApiCallError } from "@/services/apiCallError";
+import { isNotFoundError } from "@/services/apiCallError";
 
 export function usePopulationExperiments({
   project,
@@ -38,9 +38,7 @@ export function usePopulationExperiments({
   // A 404 means the experiment was deleted or can't be read, which is not a
   // failure to retry.
   const selectedFailed =
-    selectedIsUnlisted &&
-    !!selectedError &&
-    !(selectedError instanceof ApiCallError && selectedError.status === 404);
+    selectedIsUnlisted && !!selectedError && !isNotFoundError(selectedError);
   const selectedExperiment = selectedIsUnlisted
     ? (selectedData?.experiment ?? null)
     : null;

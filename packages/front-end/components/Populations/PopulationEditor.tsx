@@ -227,14 +227,17 @@ export default function PopulationEditor({
   };
 
   // A missing experiment is only known once the experiments have loaded.
-  const dependenciesLoading = isExperimentSource && experimentsLoading;
+  const experimentsLoadingForSource = isExperimentSource && experimentsLoading;
+  const experimentsFailedForSource = isExperimentSource && experimentsFailed;
+  const experimentsUnknown =
+    experimentsLoadingForSource || experimentsFailedForSource;
   // The same rules the server enforces on save. They need a source and
   // identifier types to check against.
   const problems =
     missing.factTable ||
     missing.experiment ||
     missing.identifierType ||
-    dependenciesLoading ||
+    experimentsUnknown ||
     !selectedDatasource
       ? []
       : getPopulationRuleViolations(
@@ -260,7 +263,7 @@ export default function PopulationEditor({
   const canPreview =
     !missing.factTable &&
     !missing.experiment &&
-    !dependenciesLoading &&
+    !experimentsUnknown &&
     !missing.identifierType &&
     !missing.rowFilters &&
     !missing.comparison &&
@@ -284,6 +287,10 @@ export default function PopulationEditor({
     missingFields.push("finish or remove unfinished row filters");
   }
   if (missing.comparison) missingFields.push("enter a threshold amount");
+  if (experimentsLoadingForSource) {
+    missingFields.push("wait for the experiments to load");
+  }
+  if (experimentsFailedForSource) missingFields.push("reload the experiments");
   const missingMessage = missingFields.length
     ? upperFirst(
         new Intl.ListFormat("en", { type: "conjunction" }).format(

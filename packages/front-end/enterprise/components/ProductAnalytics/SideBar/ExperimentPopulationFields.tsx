@@ -38,9 +38,13 @@ function formatPhaseDates(phase: {
 
 type UsedBy = "chart" | "population";
 
+const EXPERIMENT_MEMBERS_HELP =
+  "Members are those exposed during the phase. Only events after a member's first exposure and before the phase ends count.";
+
 const MESSAGES: Record<
   UsedBy,
   {
+    experimentHelp: string;
     noExperiments: string;
     experimentMissing: string;
     identifierTypeFix: string;
@@ -48,6 +52,7 @@ const MESSAGES: Record<
   }
 > = {
   chart: {
+    experimentHelp: `${EXPERIMENT_MEMBERS_HELP} On a chart by date, % of Population and per-member values are running totals up to each day, not that day alone.`,
     noExperiments:
       "No experiments on this Data Source can be used with this chart.",
     experimentMissing:
@@ -57,6 +62,7 @@ const MESSAGES: Record<
       "The phase this chart used was deleted and the experiment has no phases left. Choose another experiment or All users.",
   },
   population: {
+    experimentHelp: EXPERIMENT_MEMBERS_HELP,
     noExperiments:
       "No experiments on this Data Source can be used in this Population.",
     experimentMissing:
@@ -167,10 +173,7 @@ export default function ExperimentPopulationFields({
           lays out its own, so it lines up with the selects around it. */}
       <Flex direction="column">
         <Text as="label" weight="medium" htmlFor={experimentSelectId}>
-          <LabelWithHelp
-            label="Experiment"
-            help="Members are those exposed during the phase. Only events after a member's first exposure and before the phase ends count. On a chart by date, % of Population and per-member values are running totals up to each day, not that day alone."
-          />
+          <LabelWithHelp label="Experiment" help={messages.experimentHelp} />
         </Text>
         <SelectField
           // Kept for its search, since the experiment list can be long.
