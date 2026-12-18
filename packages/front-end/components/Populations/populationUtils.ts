@@ -6,7 +6,7 @@ import type {
   ProductAnalyticsExploration,
 } from "shared/validators";
 import type { FactTableDefinition, RowFilter } from "shared/types/fact-table";
-import { isPopulationStepOfType } from "shared/populations";
+import { hasPopulationSourceType } from "shared/populations";
 import { getRowFilterDescription } from "@/components/FactTables/rowFilterUtils";
 import { getDailyBuckets } from "@/components/QueryPreview/activityChart";
 
@@ -126,7 +126,7 @@ export function toFormValues(
 ): PopulationFormValues {
   const firstStep = existing?.steps[0];
   const step =
-    firstStep && isPopulationStepOfType(firstStep, "factTable")
+    firstStep && hasPopulationSourceType(firstStep, "factTable")
       ? firstStep
       : undefined;
   return {

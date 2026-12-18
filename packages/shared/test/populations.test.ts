@@ -10,7 +10,7 @@ import {
   getPopulationProjectViolations,
   getPopulationRuleViolations,
   getSinglePopulationStep,
-  getPopulationSourceOptions,
+  getPopulationDependencyOptions,
   wouldPopulationLoseDependency,
   MAX_POPULATION_FACT_TABLES,
   MAX_POPULATION_STEPS,
@@ -671,7 +671,7 @@ describe("getPopulationProjectViolations", () => {
 });
 
 describe("wouldPopulationLoseDependency", () => {
-  it("is true only when the Population could use the source before and can't after", () => {
+  it("is true only when the Population could use the dependency before and can't after", () => {
     const population = { projects: ["prj_a"] };
     expect(wouldPopulationLoseDependency(population, [], ["prj_b"])).toBe(true);
     expect(
@@ -683,7 +683,7 @@ describe("wouldPopulationLoseDependency", () => {
   });
 });
 
-describe("getPopulationSourceOptions", () => {
+describe("getPopulationDependencyOptions", () => {
   const datasources = [
     { id: "ds_all", projects: [] },
     { id: "ds_a", projects: ["prj_a"] },
@@ -699,7 +699,7 @@ describe("getPopulationSourceOptions", () => {
     { id: "ft_on_b", datasource: "ds_b", projects: [] },
   ];
   const ids = (projects: string[]) => {
-    const options = getPopulationSourceOptions({
+    const options = getPopulationDependencyOptions({
       datasources,
       factTables,
       projects,

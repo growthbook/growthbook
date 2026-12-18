@@ -25,7 +25,7 @@ import {
   getPopulationExperimentIds,
   getPopulationRuleViolations,
   getSinglePopulationStep,
-  isPopulationStepOfType,
+  hasPopulationSourceType,
   resolveExperimentExposureStep,
 } from "shared/populations";
 import { DataSourceInterface } from "shared/types/datasource";
@@ -101,7 +101,7 @@ export async function resolveExplorationPopulation(
     throw new BadRequestError(violations.join(" "));
   }
   return {
-    queryInput: isPopulationStepOfType(step, "factTable")
+    queryInput: hasPopulationSourceType(step, "factTable")
       ? buildFactTableStepQueryInput(step, unit)
       : buildExperimentExposureStepQueryInput(
           step,
@@ -235,6 +235,7 @@ export function buildExperimentExposureStepQueryInput(
 
   return {
     membership: "sinceQualified",
+    source: step.source,
     unit,
     exposuresSql,
     membersSql,

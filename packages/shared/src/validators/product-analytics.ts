@@ -12,6 +12,7 @@ import {
 import {
   experimentExposurePopulationStepValidator,
   populationStepValidator,
+  type ExperimentExposurePopulationStep,
   type FactTablePopulationStep,
 } from "./population";
 
@@ -78,7 +79,8 @@ export type FactTableStepForUnit = FactTablePopulationStep & { unit: string };
 
 // A population as one query runs it, counted by the exploration's identifier
 // type. Built on the server for each run; never stored on a config.
-// `membership` says when a unit is a member on a given date.
+// `membership` says when a unit is a member on a given date and drives the SQL
+// that counts members over time; checks of the source branch on `source.type`.
 export type PerBucketPopulationQueryInput = FactTableStepForUnit & {
   /** A member in each date bucket where it qualifies. */
   membership: "perBucket";
@@ -86,6 +88,7 @@ export type PerBucketPopulationQueryInput = FactTableStepForUnit & {
 export type SinceQualifiedPopulationQueryInput = {
   /** A member from the date it first qualifies. */
   membership: "sinceQualified";
+  source: ExperimentExposurePopulationStep["source"];
   unit: string;
   /** The experiment assignment query, compiled for the phase's dates. */
   exposuresSql: string;

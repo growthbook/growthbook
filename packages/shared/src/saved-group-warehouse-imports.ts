@@ -9,7 +9,7 @@ import type {
 } from "shared/types/datasource";
 import {
   getFactTablePopulationRuleViolations,
-  isPopulationStepOfType,
+  hasPopulationSourceType,
   type PopulationRuleFactTable,
 } from "./populations";
 import { checkSavedPopulation } from "./enterprise/product-analytics/populations";
@@ -105,7 +105,7 @@ export function checkWarehouseImportPopulation({
   if (!checked.ok) {
     return { ok: false, message: checked.violations.join(" ") };
   }
-  if (!isPopulationStepOfType(checked.step, "factTable")) {
+  if (!hasPopulationSourceType(checked.step, "factTable")) {
     return {
       ok: false,
       message:

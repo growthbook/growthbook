@@ -7,7 +7,7 @@ import { populationEndpoints } from "shared/api-endpoints";
 import {
   getPopulationProjectViolations,
   getFactTablePopulationRuleViolations,
-  getPopulationSourceOptions,
+  getPopulationDependencyOptions,
   getRowFilterViolation,
 } from "shared/populations";
 import type { ApiPopulation } from "shared/validators";
@@ -80,7 +80,7 @@ export default function PopulationEditor({
     projects,
   );
   const hasFactTables = factTables.length > 0;
-  const sourceOptions = getPopulationSourceOptions({
+  const dependencyOptions = getPopulationDependencyOptions({
     datasources,
     factTables,
     projects,
@@ -92,11 +92,11 @@ export default function PopulationEditor({
       // Same default as a new metric, falling back to any Data Source with a
       // usable fact table.
       getNewExperimentDatasourceDefaults({
-        datasources: sourceOptions.datasources,
+        datasources: dependencyOptions.datasources,
         settings,
         project,
       }).datasource ||
-        sourceOptions.datasources[0]?.id ||
+        dependencyOptions.datasources[0]?.id ||
         "",
     ),
   });
@@ -105,14 +105,14 @@ export default function PopulationEditor({
   const [showThreshold, setShowThreshold] = useState(!!values.aggregateFilter);
 
   const { factTable } = useFullFactTable(values.factTableId || null);
-  const factTablesInDatasource = sourceOptions.factTables.filter(
+  const factTablesInDatasource = dependencyOptions.factTables.filter(
     (ft) => ft.datasource === values.datasource,
   );
   // The definitions list leaves out archived fact tables, and changing
   // Projects can leave the selected sources out.
   const selectedDatasource = getDatasourceById(values.datasource);
   const datasourceOptions = withSelected(
-    sourceOptions.datasources,
+    dependencyOptions.datasources,
     selectedDatasource,
   );
   const selectedFactTable = getFactTableById(values.factTableId);

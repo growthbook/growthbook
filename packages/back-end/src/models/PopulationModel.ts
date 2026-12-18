@@ -17,7 +17,7 @@ import {
   getPopulationFactTableIds,
   getPopulationProjectViolations,
   getPopulationRuleViolations,
-  isPopulationStepOfType,
+  hasPopulationSourceType,
   POPULATION_DEPENDENCY_LABELS,
   PopulationDependencyType,
   wouldPopulationLoseDependency,
@@ -38,7 +38,7 @@ function withStepDefaults(
   steps: NonNullable<z.infer<typeof apiUpdatePopulationBody>["steps"]>,
 ): PopulationStep[] {
   return steps.map((step) =>
-    isPopulationStepOfType(step, "factTable")
+    hasPopulationSourceType(step, "factTable")
       ? { ...step, rowFilters: step.rowFilters ?? [] }
       : step,
   );

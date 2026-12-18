@@ -3,7 +3,7 @@ import { Box, Flex } from "@radix-ui/themes";
 import { ApiPopulation, ProductAnalyticsExploration } from "shared/validators";
 import {
   getSinglePopulationStep,
-  isPopulationStepOfType,
+  hasPopulationSourceType,
 } from "shared/populations";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
@@ -147,7 +147,7 @@ export default function PopulationPreview({
           incompleteDescription="Complete the definition to preview members"
           warehouseUnavailableText="The preview will be available when the warehouse is ready"
           renderChart={({ exploration, submittedExploreState }) =>
-            step && isPopulationStepOfType(step, "experimentExposure") ? (
+            step && hasPopulationSourceType(step, "experimentExposure") ? (
               <NewMembersChart exploration={exploration} />
             ) : (
               <MembersChart
@@ -156,7 +156,7 @@ export default function PopulationPreview({
                   submittedExploreState.dataset.type === "population" &&
                   submittedExploreState.dataset.steps.some(
                     (s) =>
-                      isPopulationStepOfType(s, "factTable") &&
+                      hasPopulationSourceType(s, "factTable") &&
                       !!s.aggregateFilter,
                   )
                 }

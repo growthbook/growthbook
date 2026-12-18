@@ -3,7 +3,7 @@ import { date, datetime } from "shared/dates";
 import type { ApiPopulation } from "shared/validators";
 import {
   getSinglePopulationStep,
-  isPopulationStepOfType,
+  hasPopulationSourceType,
 } from "shared/populations";
 import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
@@ -21,7 +21,7 @@ export default function PopulationDefinition({
   const singleStep = getSinglePopulationStep(population);
   // TODO: Describe experiment exposure steps.
   const step =
-    singleStep && isPopulationStepOfType(singleStep, "factTable")
+    singleStep && hasPopulationSourceType(singleStep, "factTable")
       ? singleStep
       : null;
   const factTable = step ? getFactTableById(step.source.factTableId) : null;
