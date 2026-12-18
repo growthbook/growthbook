@@ -15,6 +15,7 @@ import {
   buildComboDimensionId,
   buildDateCutoffDimensionId,
   formatDateCutoffLabel,
+  getEffectivePrecomputedSqlDimensionIds,
   isCustomDimensionId,
   isDimensionOfferedForProject,
   parseDimensionId,
@@ -369,7 +370,7 @@ export default function DimensionChooser({
     null,
   );
   const { dimensions, getDatasourceById, getDimensionById } = useDefinitions();
-  const { hasCommercialFeature } = useUser();
+  const { hasCommercialFeature, settings: orgSettings } = useUser();
   const {
     dimensionless: standardSnapshot,
     experiment,
@@ -377,6 +378,18 @@ export default function DimensionChooser({
     precomputedUnitDimensionIds,
   } = useSnapshot();
   const datasource = datasourceId ? getDatasourceById(datasourceId) : null;
+  const experimentUnitDimensionIds = useMemo(
+    () =>
+      experiment
+        ? getEffectivePrecomputedSqlDimensionIds(
+            experiment,
+            datasource,
+            dimensions,
+            orgSettings,
+          )
+        : [],
+    [experiment, datasource, dimensions, orgSettings],
+  );
   const selectedDimensionIds = useMemo(() => {
     const parsed = parseDimensionId(value);
     return parsed.kind === "combo" ? parsed.constituentIds : [value];
@@ -386,13 +399,13 @@ export default function DimensionChooser({
       dimensions.filter((d) =>
         isDimensionOfferedForProject(d, experiment?.project, [
           ...selectedDimensionIds,
-          ...(experiment?.precomputedUnitDimensionIds ?? []),
+          ...experimentUnitDimensionIds,
         ]),
       ),
     [
       dimensions,
       experiment?.project,
-      experiment?.precomputedUnitDimensionIds,
+      experimentUnitDimensionIds,
       selectedDimensionIds,
     ],
   );
@@ -436,7 +449,7 @@ export default function DimensionChooser({
     // A snapshot only lists the ones it materialized itself, which is none
     // under the Incremental Pipeline, so the experiment's own list is used.
     precomputedUnitDimensionIds: incrementalRefresh
-      ? experiment?.precomputedUnitDimensionIds
+      ? experimentUnitDimensionIds
       : precomputedUnitDimensionIds,
     hasPipelineModeFeature,
     exposureQueryId,
@@ -637,7 +650,7 @@ export default function DimensionChooser({
         <Flex direction="row" gap="2" align="center">
           <SelectField
             size="legacy"
-            label="Unit Dimension"
+            label="Dimension"
             labelClassName={labelClassName}
             options={selectOptions}
             initialOption="None"
@@ -747,7 +760,7 @@ export default function DimensionChooser({
     <>
       {buttonTrigger ? null : (
         <Text weight="semibold" color="text-high">
-          Unit Dimension:
+          Dimension:
         </Text>
       )}
       <DropdownMenu

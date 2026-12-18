@@ -3,6 +3,7 @@ import uniqid from "uniqid";
 import { z } from "zod";
 import format from "date-fns/format";
 import cloneDeep from "lodash/cloneDeep";
+import omit from "lodash/omit";
 import { getValidDate } from "shared/dates";
 import { DEFAULT_NEW_METRICS_UPDATE_WINDOW_HOURS } from "shared/constants";
 import {
@@ -196,7 +197,10 @@ import {
   secondsUntilAICanBeUsedAgainForPrompt,
   simpleCompletion,
 } from "back-end/src/enterprise/services/ai";
-import { validateCustomFieldsForSection } from "back-end/src/util/custom-fields";
+import {
+  validateCustomFieldsForSection,
+  validatePhaseCustomFields,
+} from "back-end/src/util/custom-fields";
 import {
   assertValidExperimentPrerequisites,
   phasePrerequisites,
@@ -1305,6 +1309,15 @@ export async function postExperiments(
     attributeScope,
   );
   await validateChangedPhaseReferences(data.phases ?? [], [], context);
+  // A duplicate's phase values are dropped below, so there's nothing to check.
+  if (!req.query.originalId) {
+    await validatePhaseCustomFields({
+      phases: data.phases ?? [],
+      existingPhases: [],
+      project: data.project,
+      customFieldsModel: context.models.customFields,
+    });
+  }
   for (const phase of data.phases ?? []) {
     await assertRegisteredAttributesScoped(
       context,
@@ -1426,6 +1439,7 @@ export async function postExperiments(
     holdoutId: holdoutId || undefined,
     customMetricSlices: data.customMetricSlices,
     precomputedUnitDimensionIds: data.precomputedUnitDimensionIds,
+    overridePrecomputedUnitDimensions: data.overridePrecomputedUnitDimensions,
   };
 
   // When duplicating an experiment, always remove seed from phases so
@@ -1440,6 +1454,10 @@ export async function postExperiments(
         seed: undefined,
       };
     });
+  }
+  // Phase custom fields identify the original's phases, such as a release.
+  if (req.query.originalId) {
+    obj.phases = obj.phases.map((phase) => omit(phase, "customFields"));
   }
   const { settings } = getScopedSettings({
     organization: org,
@@ -2331,6 +2349,12 @@ export async function putExperimentPhase(
     ...phases[i],
     ...phase,
   };
+  await validatePhaseCustomFields({
+    phases: [phases[i]],
+    existingPhases: [experiment.phases[i]],
+    project: experiment.project,
+    customFieldsModel: context.models.customFields,
+  });
   await assertValidExperimentPrerequisites(
     context,
     phases[i].prerequisites,
@@ -2447,6 +2471,12 @@ export async function postExperimentPhase(
     experiment.phases.slice(-1),
     context,
   );
+  await validatePhaseCustomFields({
+    phases: [data],
+    existingPhases: [],
+    project: experiment.project,
+    customFieldsModel: context.models.customFields,
+  });
   const date = dateStarted ? getValidDate(assumeUtc(dateStarted)) : new Date();
 
   const phases = [...experiment.phases];

@@ -25,7 +25,7 @@
   height: var(--settings-jump-bar-height);
   margin: 0 calc(-1 * var(--page-padding)) var(--space-2);
   padding: 0 var(--page-padding);
-  background: var(--color-background);
+  background: var(--page-bg);
 }
 
 // Looks like a select (dropdown-trigger-select-style), so its label isn't bold.

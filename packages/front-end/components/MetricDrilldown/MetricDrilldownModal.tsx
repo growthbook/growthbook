@@ -5,6 +5,7 @@ import {
   getMetricLink,
   ExperimentMetricDefinition,
   ExperimentSortBy,
+  getEffectivePrecomputedSqlDimensionIds,
   isDimensionPrecomputed,
   isFactFunnelMetric,
 } from "shared/experiments";
@@ -211,9 +212,12 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
   isReportContext,
 }) => {
   const { isAuthenticated } = useAuth();
-  const { hasCommercialFeature } = useUser();
-  const { getDatasourceById } = useDefinitions();
+  const { hasCommercialFeature, settings: orgSettings } = useUser();
+  const { getDatasourceById, dimensions } = useDefinitions();
   const { analysis, experiment } = useSnapshot();
+  const experimentDatasource = experiment?.datasource
+    ? getDatasourceById(experiment.datasource)
+    : undefined;
 
   const liveResults = useMemo(() => {
     if (!dimensionInfo) {
@@ -271,10 +275,15 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
     isDimensionPrecomputed(
       dimensionInfo.id,
       getHonoredPrecomputedUnitDimensionIds(
-        experiment?.precomputedUnitDimensionIds,
-        experiment?.datasource
-          ? getDatasourceById(experiment.datasource)
-          : undefined,
+        experiment
+          ? getEffectivePrecomputedSqlDimensionIds(
+              experiment,
+              experimentDatasource,
+              dimensions,
+              orgSettings,
+            )
+          : [],
+        experimentDatasource,
         hasCommercialFeature("pipeline-mode"),
       ),
     );
@@ -370,7 +379,7 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
             isReportContext
               ? "Time series data is not available for custom reports."
               : !hasDimensionTimeSeries
-                ? "Configure 'Always computed unit-dimensions' in Analysis Settings to generate time series for this dimension."
+                ? "Configure 'Pre-computed SQL Dimensions' in Analysis Settings to generate time series for this dimension."
                 : undefined
           }
           dimensionInfo={dimensionInfo}
@@ -645,7 +654,7 @@ const MetricDrilldownModal = ({
                   display: "block",
                 }}
               >
-                Unit dimension:{" "}
+                Dimension:{" "}
                 <span style={{ color: "var(--color-text-mid)" }}>
                   {dimensionInfo.name}={dimensionInfo.value}
                 </span>

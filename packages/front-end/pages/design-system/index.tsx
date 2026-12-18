@@ -28,6 +28,7 @@ import TruncatedTextStories from "@/ui/TruncatedText.stories";
 import TextFieldStories from "@/ui/TextField.stories";
 import HeadingStories from "@/ui/Heading.stories";
 import HelperTextStories from "@/ui/HelperText.stories";
+import HoverCardStories from "@/ui/HoverCard.stories";
 import LabelWithHelpStories from "@/ui/LabelWithHelp.stories";
 import LinkStories from "@/ui/Link.stories";
 import MetadataStories from "@/ui/Metadata.stories";
@@ -53,6 +54,7 @@ import RichTextEditorStories from "@/ui/RichTextEditor.stories";
 import VariationLabelStories from "@/ui/VariationLabel.stories";
 import VariationNumberStories from "@/ui/VariationNumber.stories";
 import VariationStatsTableStories from "@/ui/VariationStatsTable.stories";
+import DrawerStories from "@/ui/Drawer/Drawer.stories";
 import ModalStories from "@/ui/Modal/Modal.stories";
 
 type StoryEntry = {
@@ -131,6 +133,7 @@ export default function DesignSystemPage() {
         "A field/checkbox label with an optional PiInfo help tooltip and an optional trailing adornment (e.g. a PremiumTooltip). The help icon and adornment guard their own clicks so interacting with them never toggles the control the label is attached to.",
       Stories: LabelWithHelpStories,
     },
+    { name: "HoverCard", Stories: HoverCardStories },
     { name: "Link", Stories: LinkStories },
     { name: "Metadata", Stories: MetadataStories },
     { name: "Pagination", Stories: PaginationStories },
@@ -158,6 +161,7 @@ export default function DesignSystemPage() {
     { name: "Tabs", Stories: TabsStories },
     { name: "Tooltip", Stories: TooltipStories },
     { name: "Modal", Stories: ModalStories },
+    { name: "Drawer", Stories: DrawerStories },
     { name: "RichTextEditor", Stories: RichTextEditorStories },
   ] satisfies StoryEntry[];
 

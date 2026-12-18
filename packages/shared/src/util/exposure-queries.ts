@@ -17,12 +17,28 @@ import {
   getManagedWarehouseAttributeIdentifierMap,
   isManagedWarehouse,
 } from "./managedWarehouse";
+import { isResourceAvailableTo } from "./projects";
 import { isProjectListValidForProject } from ".";
 
 type ExposureQueryIdentity = Pick<
   ExposureQuery,
   "id" | "userIdType" | "userIdTypes"
 >;
+
+// An experiment saved before it stored an assignment query id runs on the
+// default query for its user id type
+export type ExperimentAssignment = {
+  exposureQueryId?: string;
+  userIdType?: "anonymous" | "user";
+};
+export function getExperimentExposureQueryId(
+  experiment: ExperimentAssignment,
+): string {
+  return (
+    experiment.exposureQueryId ||
+    (experiment.userIdType === "user" ? "user_id" : "anonymous_id")
+  );
+}
 
 export function getPastExperimentQueryName(exposureQueryId: string): string {
   return `experiments_${exposureQueryId}`;
@@ -35,6 +51,17 @@ export function getExposureQueryIdentifierTypes(
   return query.userIdTypes?.length
     ? query.userIdTypes
     : [query.userIdType].filter(Boolean);
+}
+
+/** Null when the experiment's assignment query isn't on the Data Source. */
+export function findExperimentExposureQuery(
+  datasource: Pick<DataSourceInterface, "settings"> | null,
+  experiment: ExperimentAssignment,
+): ExposureQuery | null {
+  const id = getExperimentExposureQueryId(experiment);
+  return (
+    datasource?.settings?.queries?.exposure?.find((q) => q.id === id) ?? null
+  );
 }
 
 type WithColumnMapping = { columnMapping?: ExposureQueryColumnMapping };
@@ -509,10 +536,10 @@ export function isExposureQueryAvailableForProjects(
     datasourceProjects,
   }: { holdoutProjects: string[]; datasourceProjects: string[] | undefined },
 ): boolean {
-  const scope = getExposureQueryProjects(query, datasourceProjects);
-  if (!scope.length) return true;
-  if (!holdoutProjects.length) return false;
-  return holdoutProjects.every((project) => scope.includes(project));
+  return isResourceAvailableTo(
+    { projects: getExposureQueryProjects(query, datasourceProjects) },
+    { projects: holdoutProjects },
+  );
 }
 
 export type ExposureQueryProjectScopeViolation = {

@@ -114,6 +114,7 @@ import {
   PipelineIntegration,
   ResolvedExposureQuery,
   FactMetricData,
+  QueryRowStream,
 } from "shared/types/integrations";
 import { MetricInterface, MetricType } from "shared/types/metric";
 import {
@@ -135,6 +136,7 @@ import {
 import {
   ExplorationConfig,
   ResolvedExplorationPopulation,
+  ResolvedFactTablePopulation,
 } from "shared/validators";
 import {
   AdditionalQueryMetadata,
@@ -386,15 +388,16 @@ export default abstract class SqlIntegration
     setExternalId: ExternalIdCallback | undefined,
     metadata: RunQueryMetadata,
   ): Promise<QueryResponse>;
-  // Chunks of rows as they arrive, then returns the query's statistics if the
-  // warehouse reports them. The caller stopping this iterator ends the query.
-  // No external id is registered, so another request cannot cancel it.
+  // Stopping this iterator early ends the download; on warehouses that finish
+  // the query first (BigQuery, Snowflake) only a cancel of the id they register
+  // through setExternalId stops warehouse work.
   // Rows are raw: unlike runQuery, nothing normalizes their values (such as
   // Managed Warehouse datetimes).
   streamQuery?(
     sql: string,
+    setExternalId: ExternalIdCallback | undefined,
     metadata: RunQueryMetadata,
-  ): AsyncGenerator<Record<string, unknown>[], QueryStatistics | undefined>;
+  ): QueryRowStream;
   getSqlDialect(): SqlDialect {
     const dialect = getDataSourceSqlDialect(this.datasource.type);
     if (!dialect) {
@@ -468,22 +471,32 @@ export default abstract class SqlIntegration
   private wrapStreamQuery() {
     const original = this.streamQuery;
     if (!original) return;
-    this.streamQuery = (sql, metadata) =>
-      this.streamRows(original, sql, metadata);
+    this.streamQuery = (sql, setExternalId, metadata) =>
+      this.streamRows(original, sql, setExternalId, metadata);
   }
 
   private async *streamRows(
     original: NonNullable<SqlIntegration["streamQuery"]>,
     sql: string,
+    setExternalId: ExternalIdCallback | undefined,
     metadata: RunQueryMetadata,
-  ): AsyncGenerator<Record<string, unknown>[], QueryStatistics | undefined> {
+  ): QueryRowStream {
     const stamped = this.gateQuery(sql, metadata);
     const startedAt = new Date();
     // Stays as is when the caller stops reading early, which ends the query.
     let outcome: QueryLogOutcome = {
       error: "The query was stopped before it finished.",
     };
-    const rows = original.call(this, sql, stamped);
+    let externalId: string | undefined;
+    const rows = original.call(
+      this,
+      sql,
+      async (id, idMetadata) => {
+        externalId = id;
+        await setExternalId?.(id, idMetadata);
+      },
+      stamped,
+    );
     let rowsReturned = 0;
     try {
       // Counted as they pass, so the log has the same fields as runQuery's.
@@ -503,10 +516,10 @@ export default abstract class SqlIntegration
       };
       throw e;
     } finally {
-      // Ends the warehouse query when the caller stopped reading early; does
-      // nothing once it finished or failed.
+      // Ends the stream when the caller stopped reading early; does nothing
+      // once it finished or failed.
       await rows.return(undefined);
-      void this.recordQueryLog(stamped, startedAt, undefined, outcome);
+      void this.recordQueryLog(stamped, startedAt, externalId, outcome);
     }
   }
 
@@ -634,6 +647,12 @@ export default abstract class SqlIntegration
   requiresDatabase = true;
   requiresSchema = true;
   escapePathCharacter: string | null = null;
+  // Characters, besides letters, digits and underscores, that this warehouse
+  // reads as part of a name written without quotes.
+  protected unquotedNameCharacters = "";
+  // True when this warehouse reads a backslash inside a string as a backslash,
+  // whatever its settings.
+  protected backslashIsLiteralInStrings = false;
   columnNamesAreCaseSensitive = false;
 
   ensureMaxLimit(sql: string, limit: number): string {
@@ -1461,9 +1480,33 @@ export default abstract class SqlIntegration
       : path;
   }
 
+  protected informationSchemaTablePath = "information_schema.columns";
+
+  // generateTablePath puts the database and schema into the path as given, so
+  // a name that could end the path is rejected here.
   getInformationSchemaTable(schema?: string, database?: string): string {
+    const quote = this.escapePathCharacter;
+    const unquotedName = new RegExp(
+      `^[\\p{L}\\p{N}_][\\p{L}\\p{M}\\p{N}_${this.unquotedNameCharacters}]*$`,
+      "u",
+    );
+    const isSafe = (name: string) =>
+      quote
+        ? !name.includes(quote) && !name.includes("\\")
+        : unquotedName.test(name);
+    const inPath = [
+      this.requiresDatabase && database,
+      this.requiresSchema && schema,
+    ];
+    if (inPath.some((name) => name && !isSafe(name))) {
+      throw new Error(
+        quote
+          ? `Database and schema names cannot contain ${quote} or a backslash`
+          : "Database and schema names cannot contain spaces, quotes, or other special characters",
+      );
+    }
     return this.generateTablePath(
-      "information_schema.columns",
+      this.informationSchemaTablePath,
       schema,
       database,
     );
@@ -1512,6 +1555,19 @@ export default abstract class SqlIntegration
     tableSchema: string,
     tableName: string,
   ): Promise<{ tableData: null | unknown[] }> {
+    // Each name is written into a string, and a quote would end that string.
+    // On most warehouses a backslash can escape the next character, and
+    // whether it does can depend on settings.
+    const unsafe = this.backslashIsLiteralInStrings ? /'/ : /['\\]/;
+    if (
+      [databaseName, tableSchema, tableName].some((name) => unsafe.test(name))
+    ) {
+      throw new Error(
+        this.backslashIsLiteralInStrings
+          ? "Table, schema, and database names cannot contain a single quote"
+          : "Table, schema, and database names cannot contain a single quote or a backslash",
+      );
+    }
     const partitionCondition = this.getPartitionColumnCondition();
     const sql = `
   SELECT
@@ -3191,9 +3247,21 @@ export default abstract class SqlIntegration
       return { value: alias, alias };
     });
 
-    const experimentDimensionCols = experimentDimensions.map((d) =>
-      getDimensionCol(this.getSqlDialect(), d),
-    );
+    // Bucket a dimension by its saved values when it has any, as the units
+    // query does
+    const experimentDimensionCols = experimentDimensions.map((d) => {
+      const col = getDimensionCol(this.getSqlDialect(), d);
+      return d.specifiedSlices?.length
+        ? {
+            value: getDimensionInStatement(
+              this.getSqlDialect(),
+              col.alias,
+              d.specifiedSlices,
+            ),
+            alias: col.alias,
+          }
+        : col;
+    });
     const precomputedDimensionCols: DimensionColumnData[] =
       params.dimensionsForPrecomputation.map((d) => {
         const col = getDimensionCol(this.getSqlDialect(), d);
@@ -4094,7 +4162,7 @@ export default abstract class SqlIntegration
 
   /** A Population's member ids over `dateRange`, in a `unit_id` column. */
   getPopulationMembersQuery(
-    population: ResolvedExplorationPopulation,
+    population: ResolvedFactTablePopulation,
     factTableMap: FactTableMap,
     dateRange: DateRange,
     limit: number,

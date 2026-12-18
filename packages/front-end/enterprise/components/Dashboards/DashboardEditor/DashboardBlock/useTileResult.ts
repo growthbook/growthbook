@@ -14,6 +14,7 @@ import {
 } from "shared/validators";
 import { QueryInterface } from "shared/types/query";
 import { useAuth } from "@/services/auth";
+import { useUser } from "@/services/UserContext";
 import { useExploreData } from "@/enterprise/components/ProductAnalytics/useExploreData";
 import useExplorationRunner, {
   ExplorationPoll,
@@ -50,7 +51,8 @@ type TileState =
   | { status: "loading" }
   // Polling stopped before the first load finished; the server keeps running it
   | { status: "stillRunning" }
-  | { status: "miss" }
+  // expired: the block's stored result was removed for being past retention
+  | { status: "miss"; expired: boolean }
   | { status: "error"; error: string }
   | { status: "ready"; result: TileResult };
 
@@ -65,7 +67,12 @@ export type TileRequest = {
   readCache: boolean;
 };
 
-type Loaded = { primary: ExplorationPoll; comparison: ExplorationPoll | null };
+export type Loaded = {
+  primary: ExplorationPoll;
+  comparison: ExplorationPoll | null;
+  // The stored result was removed for being past retention
+  expired: boolean;
+};
 
 const noResult: ExplorationPoll = { data: null, query: null, error: null };
 
@@ -77,6 +84,41 @@ const toComparison = (poll: ExplorationPoll | null): ComparisonOutcome =>
       ? { status: "ready", exploration: poll.data }
       : null;
 
+// A successful result created after the shown one, or any success when none
+// is shown
+const isNewer = (
+  next: ProductAnalyticsExploration | null,
+  shown: ProductAnalyticsExploration | null,
+) =>
+  next?.status === "success" &&
+  (!shown ||
+    (next.id !== shown.id &&
+      new Date(next.dateCreated).getTime() >
+        new Date(shown.dateCreated).getTime()));
+
+// Whether a background read should replace the kept result
+export const shouldSwap = (kept: TileResult, loaded: Loaded): boolean => {
+  const next = loaded.primary.data;
+  if (!next) return false;
+  const shownComparison =
+    kept.comparison?.status === "ready" &&
+    kept.comparison.exploration.status === "success"
+      ? kept.comparison.exploration
+      : null;
+  // Nothing polls here, so a running comparison waits for the next read; a
+  // ready one is never replaced by a failed or missing one
+  if (
+    isRunning(loaded.comparison) ||
+    (shownComparison && loaded.comparison?.data?.status !== "success")
+  )
+    return false;
+  return (
+    isNewer(next, kept.exploration) ||
+    (next.id === kept.exploration.id &&
+      isNewer(loaded.comparison?.data ?? null, shownComparison))
+  );
+};
+
 // Each tile's last finished result by request key, so a remounted tile (the
 // dashboard page swaps its whole tree when editing starts or ends) paints it
 // at once instead of reloading.
@@ -85,6 +127,8 @@ const finishedResults = new Map<string, TileResult>();
 
 export function useTileResult(request: TileRequest) {
   const { apiCall } = useAuth();
+  const { settings } = useUser();
+  const retentionOn = !!settings?.productAnalyticsResultRetentionEnabled;
   const { fetchData, fetchExplorationById } = useExploreData();
   const { begin } = useExplorationRunner();
 
@@ -103,6 +147,7 @@ export function useTileResult(request: TileRequest) {
     fetchData,
     fetchExplorationById,
     begin,
+    retentionOn,
   });
   // A layout effect runs before the load effect below and any click
   useLayoutEffect(() => {
@@ -113,6 +158,7 @@ export function useTileResult(request: TileRequest) {
       fetchData,
       fetchExplorationById,
       begin,
+      retentionOn,
     };
   });
 
@@ -131,11 +177,6 @@ export function useTileResult(request: TileRequest) {
       // The key this load is for, so a late response can't be kept under a
       // newer request's key
       const key = latest.current.key;
-      const finished = isUpdate ? undefined : finishedResults.get(key);
-      if (finished) {
-        setState({ status: "ready", result: finished });
-        return;
-      }
       // An Update keeps the current chart up while it runs; the button shows
       // it's busy. It clears an earlier failure, so a retry doesn't read as
       // failed. A new config clears the chart, since it no longer matches.
@@ -145,16 +186,16 @@ export function useTileResult(request: TileRequest) {
             ? { ...current, result: { ...current.result, update } }
             : otherwise,
         );
-      keepOrSet(null, { status: "loading" });
       const fail = (error: string) =>
         keepOrSet({ status: "failed", error }, { status: "error", error });
       const commit = (
         primary: ExplorationPoll,
         comparison: ComparisonOutcome,
+        expired: boolean,
       ) => {
         if (!primary.data) {
           if (primary.error) fail(primary.error);
-          else setState({ status: "miss" });
+          else setState({ status: "miss", expired });
           return;
         }
         const queryFailed = primary.data.status === "error";
@@ -185,6 +226,23 @@ export function useTileResult(request: TileRequest) {
         setState({ status: "ready", result });
       };
 
+      const finished = isUpdate ? undefined : finishedResults.get(key);
+      if (finished) {
+        // A no-op on mount; repaints when the key changes on a mounted tile
+        setState({ status: "ready", result: finished });
+        const { readCache, config } = latest.current.request;
+        if (!readCache || !config) return;
+        // Someone else's Update may have cached a newer result since this one
+        // was kept. Swap it in quietly; on any failure keep what's shown.
+        const loaded = await load().catch(() => null);
+        if (!loaded) return;
+        if (run.isCurrent() && shouldSwap(finished, loaded)) {
+          commit(loaded.primary, toComparison(loaded.comparison), false);
+        }
+        return;
+      }
+      keepOrSet(null, { status: "loading" });
+
       let loaded: Loaded;
       try {
         loaded = await load();
@@ -196,7 +254,9 @@ export function useTileResult(request: TileRequest) {
       if (isRunning(loaded.primary) || isRunning(loaded.comparison)) {
         // A run that outlasts the server's wait comes back "running". An
         // Update leaves the current chart up until it finishes.
-        if (!isUpdate) commit(loaded.primary, toComparison(loaded.comparison));
+        if (!isUpdate) {
+          commit(loaded.primary, toComparison(loaded.comparison), false);
+        }
         const runStarted = loaded.primary.data?.runStarted;
         const outcome = await run.pollUntilDone(
           [loaded.primary, loaded.comparison],
@@ -204,7 +264,11 @@ export function useTileResult(request: TileRequest) {
         );
         if (!outcome) return;
         const [primary, comparison] = outcome.results;
-        loaded = { primary: primary ?? loaded.primary, comparison };
+        loaded = {
+          primary: primary ?? loaded.primary,
+          comparison,
+          expired: false,
+        };
         // Polling stopped, not the query: it isn't a failure
         if (outcome.timedOut) {
           if (isRunning(loaded.primary)) {
@@ -214,17 +278,18 @@ export function useTileResult(request: TileRequest) {
             );
           }
           if (isRunning(loaded.comparison)) {
-            return commit(loaded.primary, { status: "stillRunning" });
+            return commit(loaded.primary, { status: "stillRunning" }, false);
           }
         }
       }
-      commit(loaded.primary, toComparison(loaded.comparison));
+      commit(loaded.primary, toComparison(loaded.comparison), loaded.expired);
     },
     [],
   );
 
   useEffect(() => {
-    const { request, apiCall, fetchExplorationById } = latest.current;
+    const { request, apiCall, fetchExplorationById, retentionOn } =
+      latest.current;
     const readCached = (config: ExplorationConfig) =>
       apiCall<{
         exploration: ProductAnalyticsExploration | null;
@@ -240,12 +305,21 @@ export function useTileResult(request: TileRequest) {
     settle(async () => {
       const { stored, storedComparison, config, previousTimeFrame } = request;
       const loadStored = async (): Promise<Loaded> => {
-        if (!stored) return { primary: noResult, comparison: null };
+        if (!stored) {
+          return { primary: noResult, comparison: null, expired: false };
+        }
         const [primary, comparison] = await Promise.all([
           fetchExplorationById(stored),
           storedComparison ? fetchExplorationById(storedComparison) : null,
         ]);
-        return { primary, comparison };
+        // A missing stored result shows the miss, so the block can be updated.
+        // It stays missing after an org turns retention off, but only an org
+        // with retention on is told that's why.
+        return {
+          primary: primary.notFound ? noResult : primary,
+          comparison: comparison?.notFound ? null : comparison,
+          expired: primary.notFound && retentionOn,
+        };
       };
       if (!request.readCache || !config) return loadStored();
       // A self-updating tile starts from the newest cached result, which only
@@ -261,7 +335,9 @@ export function useTileResult(request: TileRequest) {
             ).catch((e: Error) => ({ ...noResult, error: e.message }))
           : null,
       ]);
-      return primary.data || !stored ? { primary, comparison } : loadStored();
+      return primary.data || !stored
+        ? { primary, comparison, expired: false }
+        : loadStored();
     }, false);
   }, [key, settle]);
 
@@ -287,6 +363,7 @@ export function useTileResult(request: TileRequest) {
           query: null,
           error: result.comparison.error ?? null,
         },
+        expired: false,
       };
     }, true);
   }, [settle]);

@@ -855,6 +855,9 @@ tags:
   - name: Dimension_model
     x-displayName: Dimension
     description: <SchemaDefinition schemaRef="#/components/schemas/Dimension" />
+  - name: DimensionSettings_model
+    x-displayName: Dimension Settings
+    description: <SchemaDefinition schemaRef="#/components/schemas/DimensionSettings" />
   - name: Environment_model
     x-displayName: Environment
     description: <SchemaDefinition schemaRef="#/components/schemas/Environment" />
@@ -1208,6 +1211,9 @@ tags:
   - name: Team_model
     x-displayName: Team
     description: <SchemaDefinition schemaRef="#/components/schemas/Team" />
+  - name: TopValuesRun_model
+    x-displayName: Top Values Run
+    description: <SchemaDefinition schemaRef="#/components/schemas/TopValuesRun" />
   - name: VerticaConnection_model
     x-displayName: Vertica Connection
     description: <SchemaDefinition schemaRef="#/components/schemas/VerticaConnection" />
@@ -16735,6 +16741,13 @@ paths:
                             - weight
                           additionalProperties: false
                         description: Per-variation weights. Mirrors the GET response.
+                      customFields:
+                        type: object
+                        propertyNames:
+                          type: string
+                        additionalProperties:
+                          type: string
+                        description: Values for custom fields that apply to phases.
                     required:
                       - name
                       - dateStarted
@@ -16901,9 +16914,19 @@ paths:
                   items:
                     type: string
                   description: >-
-                    A list of unit dimension ids that will be calculated every
-                    update and generate timeseries data. Requires the datasource
-                    to have pipeline mode enabled.
+                    SQL Dimension IDs pre-computed on every update, with
+                    timeseries data. Requires the datasource to have pipeline
+                    mode enabled. Used instead of the Data Source's pre-computed
+                    SQL Dimensions while `overridePrecomputedUnitDimensions` is
+                    true. If a request leaves
+                    `overridePrecomputedUnitDimensions` out, a non-empty list
+                    sets it to true.
+                overridePrecomputedUnitDimensions:
+                  description: >-
+                    Whether `precomputedUnitDimensionIds` replaces the SQL
+                    Dimensions the Data Source pre-computes for every
+                    experiment. When false, the Data Source's are used.
+                  type: boolean
                 statusUpdateSchedule:
                   type: object
                   properties:
@@ -17105,7 +17128,7 @@ paths:
                   type: string
                   description: >-
                     Changing it needs an `assignmentQueryId` from the new one,
-                    and drops the metrics, segment and unit dimensions that
+                    and drops the metrics, segment and SQL Dimensions that
                     aren't from it.
                 assignmentQuery:
                   type: object
@@ -17569,6 +17592,18 @@ paths:
                             - weight
                           additionalProperties: false
                         description: Per-variation weights. Mirrors the GET response.
+                      customFields:
+                        type: object
+                        propertyNames:
+                          type: string
+                        additionalProperties:
+                          type: string
+                        description: >-
+                          Values for custom fields that apply to phases. Omit to
+                          keep the existing values of the phase at the same
+                          position. Required for every phase when removing
+                          phases from an experiment whose phases have custom
+                          field values.
                     required:
                       - name
                       - dateStarted
@@ -17789,9 +17824,19 @@ paths:
                   items:
                     type: string
                   description: >-
-                    A list of unit dimension ids that will be calculated every
-                    update and generate timeseries data. Requires the datasource
-                    to have pipeline mode enabled.
+                    SQL Dimension IDs pre-computed on every update, with
+                    timeseries data. Requires the datasource to have pipeline
+                    mode enabled. Used instead of the Data Source's pre-computed
+                    SQL Dimensions while `overridePrecomputedUnitDimensions` is
+                    true. If a request leaves
+                    `overridePrecomputedUnitDimensions` out, a non-empty list
+                    sets it to true.
+                overridePrecomputedUnitDimensions:
+                  description: >-
+                    Whether `precomputedUnitDimensionIds` replaces the SQL
+                    Dimensions the Data Source pre-computes for every
+                    experiment. When false, the Data Source's are used.
+                  type: boolean
                 ignoreWarnings:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
@@ -18736,18 +18781,18 @@ paths:
                 dimension:
                   type: string
                   description: >-
-                    Dimension to break results down by. For Unit Dimensions, use
-                    the dimension id (e.g. "dim_abc123"). For Experiment
+                    Dimension to break results down by. For SQL Dimensions, use
+                    the dimension id (e.g. "dim_abc123"). For Exposure
                     Dimensions, use "exp:<dimensionName>" (e.g. "exp:country").
-                    Built-in pre-exposure dimensions include "pre:date" and,
+                    Built-in pre-Exposure Dimensions include "pre:date" and,
                     when configured, "pre:activation". Use "cutoff:<ISO
                     datetime>" (e.g. "cutoff:2026-01-15T00:12:00.000Z") to split
                     units by whether they were first exposed before or after the
                     cutoff; it must fall within the phase dates. Use
                     "combo:<dimA>::<dimB>" (e.g.
                     "combo:exp:country::dim_abc123") to break down by the
-                    intersection of two dimensions, each an Experiment Dimension
-                    or Unit Dimension id; values beyond the top 20 combined
+                    intersection of two dimensions, each an Exposure Dimension
+                    or SQL Dimension id; values beyond the top 20 combined
                     slices are merged into "(other)". Omit this field to create
                     a standard snapshot.
                 phase:
@@ -25508,6 +25553,397 @@ paths:
           source: >-
             curl -X POST
             'https://api.growthbook.io/api/v1/data-sources/{id}/information-schema/refresh'
+            \
+              -H 'Authorization: Bearer YOUR_API_KEY'
+  /v1/data-sources/{id}/dimension-settings:
+    get:
+      operationId: getDataSourceDimensionSettings
+      summary: Get a Data Source's dimension settings
+      description: >-
+        Lists every Exposure Dimension and SQL Dimension on the Data Source and
+        whether each is pre-computed. For Exposure Dimensions it also lists the
+        values and post-stratification on each assignment query. Until the
+        settings are first saved, they are derived from saved values: an
+        Exposure Dimension with values is pre-computed and post-stratified,
+        unless the Data Source has too many dimension values to pre-compute them
+        all.
+      tags:
+        - dimensions
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The id of the Data Source
+          schema:
+            type: string
+            description: The id of the Data Source
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  dimensionSettings:
+                    $ref: '#/components/schemas/DimensionSettings'
+                required:
+                  - dimensionSettings
+                additionalProperties: false
+      x-codeSamples:
+        - lang: cURL
+          source: >-
+            curl -X GET
+            'https://api.growthbook.io/api/v1/data-sources/ds_abc123/dimension-settings'
+            \
+              -H 'Authorization: Bearer YOUR_API_KEY'
+    post:
+      operationId: postDataSourceDimensionSettings
+      summary: Change a Data Source's dimension settings
+      description: >-
+        Sets pre-compute for Exposure and SQL Dimensions, and the values of
+        Exposure Dimensions per assignment query, in one call. Everything
+        merges: anything not listed keeps its current value.
+
+
+        Values are applied before pre-compute. An Exposure Dimension's first
+        values on an assignment query turn its pre-compute on, unless it was
+        turned off, so an explicit `precompute: false` in the same request wins.
+
+
+        The first request that sets `precompute` on an Exposure Dimension saves
+        the Data Source's settings, even when the flag matches the current one.
+        After that, pre-compute flags are no longer derived from saved values.
+
+
+        For now, post-stratification follows pre-compute and values: an Exposure
+        Dimension is post-stratified on an assignment query when it's
+        pre-computed and has values there. Results of running experiments change
+        at their next update.
+
+
+        Every problem is checked before anything is saved. If any change can't
+        be made, nothing is saved and one 400 lists each problem by field.
+      tags:
+        - dimensions
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The id of the Data Source
+          schema:
+            type: string
+            description: The id of the Data Source
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                dimensions:
+                  maxItems: 200
+                  type: array
+                  items:
+                    oneOf:
+                      - type: object
+                        properties:
+                          type:
+                            type: string
+                            const: exposure
+                          column:
+                            type: string
+                            description: The column name
+                          precompute:
+                            type: boolean
+                          assignmentQueries:
+                            maxItems: 200
+                            type: array
+                            items:
+                              oneOf:
+                                - type: object
+                                  properties:
+                                    id:
+                                      type: string
+                                      description: The assignment query's id
+                                    valuesSource:
+                                      type: string
+                                      const: topValues
+                                      description: >-
+                                        Use the dimension's most common values
+                                        from a refresh of this assignment query.
+                                        Saving a refresh updates every
+                                        `topValues` Exposure Dimension of the
+                                        query
+                                    runId:
+                                      type: string
+                                      description: >-
+                                        The finished refresh to save. Leave out
+                                        to save the assignment query's latest
+                                        finished refresh; if none has finished,
+                                        the saved values are kept
+                                  required:
+                                    - id
+                                    - valuesSource
+                                  additionalProperties: false
+                                - type: object
+                                  properties:
+                                    id:
+                                      type: string
+                                      description: The assignment query's id
+                                    valuesSource:
+                                      type: string
+                                      const: custom
+                                      description: Use the listed values
+                                    values:
+                                      minItems: 1
+                                      maxItems: 20
+                                      type: array
+                                      items:
+                                        type: string
+                                      description: 1 to 20 values
+                                  required:
+                                    - id
+                                    - valuesSource
+                                    - values
+                                  additionalProperties: false
+                            description: >-
+                              Replaces the dimension's values on each listed
+                              assignment query. Assignment queries not listed
+                              keep theirs
+                        required:
+                          - type
+                          - column
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          type:
+                            type: string
+                            const: sql
+                          dimensionId:
+                            type: string
+                            description: The SQL Dimension's id
+                          precompute:
+                            type: boolean
+                        required:
+                          - type
+                          - dimensionId
+                          - precompute
+                        additionalProperties: false
+                  description: >-
+                    Dimensions to change. Dimensions not listed keep their
+                    settings
+                dryRun:
+                  type: boolean
+                  description: >-
+                    Run every check and return the response the write would
+                    produce, without saving anything
+              required:
+                - dimensions
+              additionalProperties: false
+      responses:
+        '200':
+          description: Resource created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  dimensionSettings:
+                    description: >-
+                      The settings after the change, or what they would be on a
+                      dry run
+                    $ref: '#/components/schemas/DimensionSettings'
+                  dryRun:
+                    type: boolean
+                    description: True when this was a dry run and nothing was saved
+                  warnings:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/warnings'
+                    description: >-
+                      Effects of this change worth checking, such as an Exposure
+                      Dimension that won't be pre-computed or post-stratified on
+                      an assignment query because it has no values there. The
+                      change is still saved. Empty when there are none
+                required:
+                  - dimensionSettings
+                  - dryRun
+                  - warnings
+                additionalProperties: false
+        '202':
+          $ref: '#/components/responses/ConfirmationHeld'
+        '400':
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                type: object
+                description: >-
+                  One or more of the requested dimension changes or refreshes
+                  can't be made. Nothing was saved or started
+                properties:
+                  message:
+                    type: string
+                  code:
+                    type: string
+                    enum:
+                      - invalid_dimension_changes
+                  details:
+                    $ref: >-
+                      #/components/schemas/ApiErrorInvalidDimensionChangesDetails
+                required:
+                  - message
+                  - code
+                  - details
+      x-codeSamples:
+        - lang: cURL
+          source: >-
+            curl -X POST
+            'https://api.growthbook.io/api/v1/data-sources/ds_abc123/dimension-settings'
+            \
+              -H 'Authorization: Bearer YOUR_API_KEY' \
+              -H 'Content-Type: application/json' \
+              -d '{"dimensions":[{"type":"exposure","column":"country","precompute":true,"assignmentQueries":[{"id":"user_id","valuesSource":"custom","values":["US","CA","GB"]}]},{"type":"exposure","column":"browser","assignmentQueries":[{"id":"user_id","valuesSource":"topValues"}]},{"type":"sql","dimensionId":"dim_123","precompute":false}],"dryRun":true}'
+  /v1/data-sources/{id}/dimension-settings/top-values/refresh:
+    post:
+      operationId: postTopValuesRefresh
+      summary: Start Top Values refreshes
+      description: >-
+        Starts one warehouse query per assignment query. Each finds the most
+        common values of every Exposure Dimension on that assignment query over
+        the last 14 days. Poll each returned refresh until it finishes.
+
+
+        If a refresh of an assignment query is already running, that refresh is
+        returned instead of starting another.
+
+
+        Every assignment query is checked first. If any can't be refreshed, none
+        are started, and one 400 lists each problem by field. A refresh that
+        passes the checks but fails to start is returned with status `failed`
+        and its `error`; the others still run.
+      tags:
+        - dimensions
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The id of the Data Source
+          schema:
+            type: string
+            description: The id of the Data Source
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                assignmentQueryIds:
+                  minItems: 1
+                  maxItems: 200
+                  type: array
+                  items:
+                    type: string
+                  description: The assignment queries whose Exposure Dimensions to refresh
+                applyWhenFinished:
+                  type: boolean
+                  description: >-
+                    Save each refresh's values to the `topValues` Exposure
+                    Dimensions of its assignment query when it succeeds.
+                    Exposure Dimensions with `custom` values are left alone.
+                    Defaults to false, which saves nothing
+              required:
+                - assignmentQueryIds
+              additionalProperties: false
+      responses:
+        '200':
+          description: Resource created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  topValuesRuns:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TopValuesRun'
+                    description: One refresh per assignment query, in the order requested
+                required:
+                  - topValuesRuns
+                additionalProperties: false
+        '202':
+          $ref: '#/components/responses/ConfirmationHeld'
+        '400':
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                type: object
+                description: >-
+                  One or more of the requested dimension changes or refreshes
+                  can't be made. Nothing was saved or started
+                properties:
+                  message:
+                    type: string
+                  code:
+                    type: string
+                    enum:
+                      - invalid_dimension_changes
+                  details:
+                    $ref: >-
+                      #/components/schemas/ApiErrorInvalidDimensionChangesDetails
+                required:
+                  - message
+                  - code
+                  - details
+      x-codeSamples:
+        - lang: cURL
+          source: >-
+            curl -X POST
+            'https://api.growthbook.io/api/v1/data-sources/ds_abc123/dimension-settings/top-values/refresh'
+            \
+              -H 'Authorization: Bearer YOUR_API_KEY' \
+              -H 'Content-Type: application/json' \
+              -d '{"assignmentQueryIds":["user_id"]}'
+  /v1/data-sources/{id}/dimension-settings/top-values/refresh/runs/{topValuesRunId}:
+    get:
+      operationId: getTopValuesRun
+      summary: Get a Top Values refresh
+      description: >-
+        Returns a refresh's status and, once it has succeeded, the most common
+        values it found for each Exposure Dimension. Poll until `status` is no
+        longer `running`.
+      tags:
+        - dimensions
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The id of the Data Source
+          schema:
+            type: string
+            description: The id of the Data Source
+        - $ref: '#/components/parameters/topValuesRunId'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  topValuesRun:
+                    $ref: '#/components/schemas/TopValuesRun'
+                required:
+                  - topValuesRun
+                additionalProperties: false
+      x-codeSamples:
+        - lang: cURL
+          source: >-
+            curl -X GET
+            'https://api.growthbook.io/api/v1/data-sources/ds_abc123/dimension-settings/top-values/refresh/runs/dimslice_abc123'
             \
               -H 'Authorization: Bearer YOUR_API_KEY'
   /v1/data-sources/{id}/sql/search-tables:
@@ -44791,17 +45227,21 @@ paths:
                                               description: >-
                                                 How a metric renders: `total` sums the
                                                 numerator, `per_unit` divides it by the
-                                                unit count (mean metrics only),
+                                                unit count (mean metrics without a
+                                                population only),
                                                 `percent_of_population` divides it by
                                                 the population's member count as a
                                                 percentage (proportion metrics with a
                                                 population only), and
                                                 `per_population_member` divides it by
                                                 the population's member count (mean
-                                                metrics with a population only). Ignored
-                                                for other metric types. Omit to use the
-                                                default (`percent_of_population` for
-                                                proportion metrics and
+                                                metrics with a population only). On a
+                                                mean metric, `per_unit` and
+                                                `per_population_member` are read as each
+                                                other when a population is or isn't set.
+                                                Ignored for other metric types. Omit to
+                                                use the default (`percent_of_population`
+                                                for proportion metrics and
                                                 `per_population_member` for mean metrics
                                                 with a population, otherwise `per_unit`
                                                 for mean metrics with `max` and `count
@@ -44825,11 +45265,13 @@ paths:
                                         description: >-
                                           **Beta** — this field is new and may
                                           change in backwards-incompatible ways. A
-                                          saved Population applied to every metric
-                                          in the request. Only proportion and mean
-                                          metrics on the Population's Fact Table
-                                          are supported, and mean metrics can't
-                                          use percentile capping; the request is
+                                          saved Population, or an ad-hoc
+                                          population definition, applied to every
+                                          metric in the request. Only proportion
+                                          and mean metrics are supported, a saved
+                                          Population's metrics must be on its Fact
+                                          Table, and mean metrics can't use
+                                          percentile capping; the request is
                                           rejected if any metric is incompatible.
                                         $ref: >-
                                           #/components/schemas/ExplorationPopulation
@@ -48336,17 +48778,21 @@ paths:
                                               description: >-
                                                 How a metric renders: `total` sums the
                                                 numerator, `per_unit` divides it by the
-                                                unit count (mean metrics only),
+                                                unit count (mean metrics without a
+                                                population only),
                                                 `percent_of_population` divides it by
                                                 the population's member count as a
                                                 percentage (proportion metrics with a
                                                 population only), and
                                                 `per_population_member` divides it by
                                                 the population's member count (mean
-                                                metrics with a population only). Ignored
-                                                for other metric types. Omit to use the
-                                                default (`percent_of_population` for
-                                                proportion metrics and
+                                                metrics with a population only). On a
+                                                mean metric, `per_unit` and
+                                                `per_population_member` are read as each
+                                                other when a population is or isn't set.
+                                                Ignored for other metric types. Omit to
+                                                use the default (`percent_of_population`
+                                                for proportion metrics and
                                                 `per_population_member` for mean metrics
                                                 with a population, otherwise `per_unit`
                                                 for mean metrics with `max` and `count
@@ -48370,11 +48816,13 @@ paths:
                                         description: >-
                                           **Beta** — this field is new and may
                                           change in backwards-incompatible ways. A
-                                          saved Population applied to every metric
-                                          in the request. Only proportion and mean
-                                          metrics on the Population's Fact Table
-                                          are supported, and mean metrics can't
-                                          use percentile capping; the request is
+                                          saved Population, or an ad-hoc
+                                          population definition, applied to every
+                                          metric in the request. Only proportion
+                                          and mean metrics are supported, a saved
+                                          Population's metrics must be on its Fact
+                                          Table, and mean metrics can't use
+                                          percentile capping; the request is
                                           rejected if any metric is incompatible.
                                         $ref: >-
                                           #/components/schemas/ExplorationPopulation
@@ -52076,17 +52524,21 @@ paths:
                                           description: >-
                                             How a metric renders: `total` sums the
                                             numerator, `per_unit` divides it by the
-                                            unit count (mean metrics only),
+                                            unit count (mean metrics without a
+                                            population only),
                                             `percent_of_population` divides it by
                                             the population's member count as a
                                             percentage (proportion metrics with a
                                             population only), and
                                             `per_population_member` divides it by
                                             the population's member count (mean
-                                            metrics with a population only). Ignored
-                                            for other metric types. Omit to use the
-                                            default (`percent_of_population` for
-                                            proportion metrics and
+                                            metrics with a population only). On a
+                                            mean metric, `per_unit` and
+                                            `per_population_member` are read as each
+                                            other when a population is or isn't set.
+                                            Ignored for other metric types. Omit to
+                                            use the default (`percent_of_population`
+                                            for proportion metrics and
                                             `per_population_member` for mean metrics
                                             with a population, otherwise `per_unit`
                                             for mean metrics with `max` and `count
@@ -52110,12 +52562,14 @@ paths:
                                     description: >-
                                       **Beta** — this field is new and may
                                       change in backwards-incompatible ways. A
-                                      saved Population applied to every metric
-                                      in the request. Only proportion and mean
-                                      metrics on the Population's Fact Table are
-                                      supported, and mean metrics can't use
-                                      percentile capping; the request is
-                                      rejected if any metric is incompatible.
+                                      saved Population, or an ad-hoc population
+                                      definition, applied to every metric in the
+                                      request. Only proportion and mean metrics
+                                      are supported, a saved Population's
+                                      metrics must be on its Fact Table, and
+                                      mean metrics can't use percentile capping;
+                                      the request is rejected if any metric is
+                                      incompatible.
                                     $ref: '#/components/schemas/ExplorationPopulation'
                                 required:
                                   - type
@@ -55818,17 +56272,21 @@ paths:
                                           description: >-
                                             How a metric renders: `total` sums the
                                             numerator, `per_unit` divides it by the
-                                            unit count (mean metrics only),
+                                            unit count (mean metrics without a
+                                            population only),
                                             `percent_of_population` divides it by
                                             the population's member count as a
                                             percentage (proportion metrics with a
                                             population only), and
                                             `per_population_member` divides it by
                                             the population's member count (mean
-                                            metrics with a population only). Ignored
-                                            for other metric types. Omit to use the
-                                            default (`percent_of_population` for
-                                            proportion metrics and
+                                            metrics with a population only). On a
+                                            mean metric, `per_unit` and
+                                            `per_population_member` are read as each
+                                            other when a population is or isn't set.
+                                            Ignored for other metric types. Omit to
+                                            use the default (`percent_of_population`
+                                            for proportion metrics and
                                             `per_population_member` for mean metrics
                                             with a population, otherwise `per_unit`
                                             for mean metrics with `max` and `count
@@ -55852,12 +56310,14 @@ paths:
                                     description: >-
                                       **Beta** — this field is new and may
                                       change in backwards-incompatible ways. A
-                                      saved Population applied to every metric
-                                      in the request. Only proportion and mean
-                                      metrics on the Population's Fact Table are
-                                      supported, and mean metrics can't use
-                                      percentile capping; the request is
-                                      rejected if any metric is incompatible.
+                                      saved Population, or an ad-hoc population
+                                      definition, applied to every metric in the
+                                      request. Only proportion and mean metrics
+                                      are supported, a saved Population's
+                                      metrics must be on its Fact Table, and
+                                      mean metrics can't use percentile capping;
+                                      the request is rejected if any metric is
+                                      incompatible.
                                     $ref: '#/components/schemas/ExplorationPopulation'
                                 required:
                                   - type
@@ -60387,9 +60847,11 @@ paths:
                       - feature
                       - experiment
                       - attribute
+                      - phase
                   description: >-
                     What types of objects this custom field is applicable to
-                    (feature, experiment, attribute)
+                    (feature, experiment, attribute, phase). Phase fields can't
+                    be required.
               required:
                 - id
                 - name
@@ -60585,9 +61047,11 @@ paths:
                       - feature
                       - experiment
                       - attribute
+                      - phase
                   description: >-
                     What types of objects this custom field is applicable to
-                    (feature, experiment, attribute)
+                    (feature, experiment, attribute, phase). Phase fields can't
+                    be required.
                 active:
                   type: boolean
               additionalProperties: false
@@ -62342,17 +62806,21 @@ paths:
                             description: >-
                               How a metric renders: `total` sums the numerator,
                               `per_unit` divides it by the unit count (mean
-                              metrics only), `percent_of_population` divides it
-                              by the population's member count as a percentage
+                              metrics without a population only),
+                              `percent_of_population` divides it by the
+                              population's member count as a percentage
                               (proportion metrics with a population only), and
                               `per_population_member` divides it by the
                               population's member count (mean metrics with a
-                              population only). Ignored for other metric types.
-                              Omit to use the default (`percent_of_population`
-                              for proportion metrics and `per_population_member`
-                              for mean metrics with a population, otherwise
-                              `per_unit` for mean metrics with `max` and `count
-                              distinct` aggregations, otherwise `total`).
+                              population only). On a mean metric, `per_unit` and
+                              `per_population_member` are read as each other
+                              when a population is or isn't set. Ignored for
+                              other metric types. Omit to use the default
+                              (`percent_of_population` for proportion metrics
+                              and `per_population_member` for mean metrics with
+                              a population, otherwise `per_unit` for mean
+                              metrics with `max` and `count distinct`
+                              aggregations, otherwise `total`).
                             type: string
                             enum:
                               - total
@@ -62370,11 +62838,13 @@ paths:
                     population:
                       description: >-
                         **Beta** — this field is new and may change in
-                        backwards-incompatible ways. A saved Population applied
-                        to every metric in the request. Only proportion and mean
-                        metrics on the Population's Fact Table are supported,
-                        and mean metrics can't use percentile capping; the
-                        request is rejected if any metric is incompatible.
+                        backwards-incompatible ways. A saved Population, or an
+                        ad-hoc population definition, applied to every metric in
+                        the request. Only proportion and mean metrics are
+                        supported, a saved Population's metrics must be on its
+                        Fact Table, and mean metrics can't use percentile
+                        capping; the request is rejected if any metric is
+                        incompatible.
                       $ref: '#/components/schemas/ExplorationPopulation'
                   required:
                     - type
@@ -62450,6 +62920,21 @@ paths:
                                               - number
                                               - 'null'
                                           denominator:
+                                            type:
+                                              - number
+                                              - 'null'
+                                          populationNumerator:
+                                            description: >-
+                                              **Beta** — this field is new and may
+                                              change in backwards-incompatible ways.
+                                              The value to divide by the row's
+                                              `populationCount`, when that isn't
+                                              `numerator`. Present for an experiment
+                                              exposure population grouped by date,
+                                              where `populationCount` grows with each
+                                              date: the value's running total since
+                                              each member's first exposure, up to this
+                                              row's date.
                                             type:
                                               - number
                                               - 'null'
@@ -62548,6 +63033,35 @@ paths:
                                   additionalProperties: {}
                               truncated:
                                 type: boolean
+                              populationPhase:
+                                description: >-
+                                  **Beta** — this field is new and may change in
+                                  backwards-incompatible ways. The experiment
+                                  phase the population's members were exposed
+                                  in. Only present for an experiment exposure
+                                  population. Events after the phase's end date
+                                  aren't counted.
+                                type: object
+                                properties:
+                                  index:
+                                    type: integer
+                                  name:
+                                    type: string
+                                  startDate:
+                                    type: string
+                                    format: date-time
+                                  endDate:
+                                    anyOf:
+                                      - type: string
+                                        format: date-time
+                                      - type: 'null'
+                                    description: Null while the phase is still running
+                                required:
+                                  - index
+                                  - name
+                                  - startDate
+                                  - endDate
+                                additionalProperties: false
                             required:
                               - rows
                             additionalProperties: false
@@ -62837,17 +63351,21 @@ paths:
                                           description: >-
                                             How a metric renders: `total` sums the
                                             numerator, `per_unit` divides it by the
-                                            unit count (mean metrics only),
+                                            unit count (mean metrics without a
+                                            population only),
                                             `percent_of_population` divides it by
                                             the population's member count as a
                                             percentage (proportion metrics with a
                                             population only), and
                                             `per_population_member` divides it by
                                             the population's member count (mean
-                                            metrics with a population only). Ignored
-                                            for other metric types. Omit to use the
-                                            default (`percent_of_population` for
-                                            proportion metrics and
+                                            metrics with a population only). On a
+                                            mean metric, `per_unit` and
+                                            `per_population_member` are read as each
+                                            other when a population is or isn't set.
+                                            Ignored for other metric types. Omit to
+                                            use the default (`percent_of_population`
+                                            for proportion metrics and
                                             `per_population_member` for mean metrics
                                             with a population, otherwise `per_unit`
                                             for mean metrics with `max` and `count
@@ -62871,12 +63389,14 @@ paths:
                                     description: >-
                                       **Beta** — this field is new and may
                                       change in backwards-incompatible ways. A
-                                      saved Population applied to every metric
-                                      in the request. Only proportion and mean
-                                      metrics on the Population's Fact Table are
-                                      supported, and mean metrics can't use
-                                      percentile capping; the request is
-                                      rejected if any metric is incompatible.
+                                      saved Population, or an ad-hoc population
+                                      definition, applied to every metric in the
+                                      request. Only proportion and mean metrics
+                                      are supported, a saved Population's
+                                      metrics must be on its Fact Table, and
+                                      mean metrics can't use percentile capping;
+                                      the request is rejected if any metric is
+                                      incompatible.
                                     $ref: '#/components/schemas/ExplorationPopulation'
                                 required:
                                   - type
@@ -63314,6 +63834,21 @@ paths:
                                             type:
                                               - number
                                               - 'null'
+                                          populationNumerator:
+                                            description: >-
+                                              **Beta** — this field is new and may
+                                              change in backwards-incompatible ways.
+                                              The value to divide by the row's
+                                              `populationCount`, when that isn't
+                                              `numerator`. Present for an experiment
+                                              exposure population grouped by date,
+                                              where `populationCount` grows with each
+                                              date: the value's running total since
+                                              each member's first exposure, up to this
+                                              row's date.
+                                            type:
+                                              - number
+                                              - 'null'
                                         required:
                                           - metricId
                                           - numerator
@@ -63409,6 +63944,35 @@ paths:
                                   additionalProperties: {}
                               truncated:
                                 type: boolean
+                              populationPhase:
+                                description: >-
+                                  **Beta** — this field is new and may change in
+                                  backwards-incompatible ways. The experiment
+                                  phase the population's members were exposed
+                                  in. Only present for an experiment exposure
+                                  population. Events after the phase's end date
+                                  aren't counted.
+                                type: object
+                                properties:
+                                  index:
+                                    type: integer
+                                  name:
+                                    type: string
+                                  startDate:
+                                    type: string
+                                    format: date-time
+                                  endDate:
+                                    anyOf:
+                                      - type: string
+                                        format: date-time
+                                      - type: 'null'
+                                    description: Null while the phase is still running
+                                required:
+                                  - index
+                                  - name
+                                  - startDate
+                                  - endDate
+                                additionalProperties: false
                             required:
                               - rows
                             additionalProperties: false
@@ -64164,6 +64728,21 @@ paths:
                                             type:
                                               - number
                                               - 'null'
+                                          populationNumerator:
+                                            description: >-
+                                              **Beta** — this field is new and may
+                                              change in backwards-incompatible ways.
+                                              The value to divide by the row's
+                                              `populationCount`, when that isn't
+                                              `numerator`. Present for an experiment
+                                              exposure population grouped by date,
+                                              where `populationCount` grows with each
+                                              date: the value's running total since
+                                              each member's first exposure, up to this
+                                              row's date.
+                                            type:
+                                              - number
+                                              - 'null'
                                         required:
                                           - metricId
                                           - numerator
@@ -64259,6 +64838,35 @@ paths:
                                   additionalProperties: {}
                               truncated:
                                 type: boolean
+                              populationPhase:
+                                description: >-
+                                  **Beta** — this field is new and may change in
+                                  backwards-incompatible ways. The experiment
+                                  phase the population's members were exposed
+                                  in. Only present for an experiment exposure
+                                  population. Events after the phase's end date
+                                  aren't counted.
+                                type: object
+                                properties:
+                                  index:
+                                    type: integer
+                                  name:
+                                    type: string
+                                  startDate:
+                                    type: string
+                                    format: date-time
+                                  endDate:
+                                    anyOf:
+                                      - type: string
+                                        format: date-time
+                                      - type: 'null'
+                                    description: Null while the phase is still running
+                                required:
+                                  - index
+                                  - name
+                                  - startDate
+                                  - endDate
+                                additionalProperties: false
                             required:
                               - rows
                             additionalProperties: false
@@ -65034,6 +65642,21 @@ paths:
                                             type:
                                               - number
                                               - 'null'
+                                          populationNumerator:
+                                            description: >-
+                                              **Beta** — this field is new and may
+                                              change in backwards-incompatible ways.
+                                              The value to divide by the row's
+                                              `populationCount`, when that isn't
+                                              `numerator`. Present for an experiment
+                                              exposure population grouped by date,
+                                              where `populationCount` grows with each
+                                              date: the value's running total since
+                                              each member's first exposure, up to this
+                                              row's date.
+                                            type:
+                                              - number
+                                              - 'null'
                                         required:
                                           - metricId
                                           - numerator
@@ -65129,6 +65752,35 @@ paths:
                                   additionalProperties: {}
                               truncated:
                                 type: boolean
+                              populationPhase:
+                                description: >-
+                                  **Beta** — this field is new and may change in
+                                  backwards-incompatible ways. The experiment
+                                  phase the population's members were exposed
+                                  in. Only present for an experiment exposure
+                                  population. Events after the phase's end date
+                                  aren't counted.
+                                type: object
+                                properties:
+                                  index:
+                                    type: integer
+                                  name:
+                                    type: string
+                                  startDate:
+                                    type: string
+                                    format: date-time
+                                  endDate:
+                                    anyOf:
+                                      - type: string
+                                        format: date-time
+                                      - type: 'null'
+                                    description: Null while the phase is still running
+                                required:
+                                  - index
+                                  - name
+                                  - startDate
+                                  - endDate
+                                additionalProperties: false
                             required:
                               - rows
                             additionalProperties: false
@@ -65900,6 +66552,21 @@ paths:
                                             type:
                                               - number
                                               - 'null'
+                                          populationNumerator:
+                                            description: >-
+                                              **Beta** — this field is new and may
+                                              change in backwards-incompatible ways.
+                                              The value to divide by the row's
+                                              `populationCount`, when that isn't
+                                              `numerator`. Present for an experiment
+                                              exposure population grouped by date,
+                                              where `populationCount` grows with each
+                                              date: the value's running total since
+                                              each member's first exposure, up to this
+                                              row's date.
+                                            type:
+                                              - number
+                                              - 'null'
                                         required:
                                           - metricId
                                           - numerator
@@ -65995,6 +66662,35 @@ paths:
                                   additionalProperties: {}
                               truncated:
                                 type: boolean
+                              populationPhase:
+                                description: >-
+                                  **Beta** — this field is new and may change in
+                                  backwards-incompatible ways. The experiment
+                                  phase the population's members were exposed
+                                  in. Only present for an experiment exposure
+                                  population. Events after the phase's end date
+                                  aren't counted.
+                                type: object
+                                properties:
+                                  index:
+                                    type: integer
+                                  name:
+                                    type: string
+                                  startDate:
+                                    type: string
+                                    format: date-time
+                                  endDate:
+                                    anyOf:
+                                      - type: string
+                                        format: date-time
+                                      - type: 'null'
+                                    description: Null while the phase is still running
+                                required:
+                                  - index
+                                  - name
+                                  - startDate
+                                  - endDate
+                                additionalProperties: false
                             required:
                               - rows
                             additionalProperties: false
@@ -66781,6 +67477,21 @@ paths:
                                             type:
                                               - number
                                               - 'null'
+                                          populationNumerator:
+                                            description: >-
+                                              **Beta** — this field is new and may
+                                              change in backwards-incompatible ways.
+                                              The value to divide by the row's
+                                              `populationCount`, when that isn't
+                                              `numerator`. Present for an experiment
+                                              exposure population grouped by date,
+                                              where `populationCount` grows with each
+                                              date: the value's running total since
+                                              each member's first exposure, up to this
+                                              row's date.
+                                            type:
+                                              - number
+                                              - 'null'
                                         required:
                                           - metricId
                                           - numerator
@@ -66876,6 +67587,35 @@ paths:
                                   additionalProperties: {}
                               truncated:
                                 type: boolean
+                              populationPhase:
+                                description: >-
+                                  **Beta** — this field is new and may change in
+                                  backwards-incompatible ways. The experiment
+                                  phase the population's members were exposed
+                                  in. Only present for an experiment exposure
+                                  population. Events after the phase's end date
+                                  aren't counted.
+                                type: object
+                                properties:
+                                  index:
+                                    type: integer
+                                  name:
+                                    type: string
+                                  startDate:
+                                    type: string
+                                    format: date-time
+                                  endDate:
+                                    anyOf:
+                                      - type: string
+                                        format: date-time
+                                      - type: 'null'
+                                    description: Null while the phase is still running
+                                required:
+                                  - index
+                                  - name
+                                  - startDate
+                                  - endDate
+                                additionalProperties: false
                             required:
                               - rows
                             additionalProperties: false
@@ -70312,6 +71052,11 @@ paths:
                     it, or the request fails with a 400.
                   type: string
                 projects:
+                  description: >-
+                    Ids of the Projects the Population is in. An empty list
+                    means all Projects, which is the default for a new
+                    Population. The Data Source and every fact table must be in
+                    each of these Projects, or in all Projects
                   type: array
                   items:
                     type: string
@@ -70486,6 +71231,11 @@ paths:
                 description:
                   type: string
                 projects:
+                  description: >-
+                    Ids of the Projects the Population is in. An empty list
+                    means all Projects, which is the default for a new
+                    Population. The Data Source and every fact table must be in
+                    each of these Projects, or in all Projects
                   type: array
                   items:
                     type: string
@@ -71689,6 +72439,14 @@ components:
       schema:
         type: string
         description: The id of the data source
+    topValuesRunId:
+      name: topValuesRunId
+      in: path
+      required: true
+      description: The `runId` that starting the refresh returned
+      schema:
+        type: string
+        description: The `runId` that starting the refresh returned
     includeExperiment:
       name: includeExperiment
       in: query
@@ -76639,6 +77397,11 @@ components:
                     - matchType
                     - savedGroups
                   additionalProperties: false
+              customFields:
+                type: object
+                propertyNames:
+                  type: string
+                additionalProperties: {}
             required:
               - name
               - dateStarted
@@ -76743,6 +77506,11 @@ components:
           type: array
           items:
             type: string
+        overridePrecomputedUnitDimensions:
+          description: >-
+            Whether `precomputedUnitDimensionIds` replaces the SQL Dimensions
+            the Data Source pre-computes for every experiment.
+          type: boolean
         defaultDashboardId:
           type: string
           description: ID of the default dashboard for this experiment.
@@ -77800,6 +78568,11 @@ components:
                     - matchType
                     - savedGroups
                   additionalProperties: false
+              customFields:
+                type: object
+                propertyNames:
+                  type: string
+                additionalProperties: {}
             required:
               - name
               - dateStarted
@@ -77904,6 +78677,11 @@ components:
           type: array
           items:
             type: string
+        overridePrecomputedUnitDimensions:
+          description: >-
+            Whether `precomputedUnitDimensionIds` replaces the SQL Dimensions
+            the Data Source pre-computes for every experiment.
+          type: boolean
         defaultDashboardId:
           type: string
           description: ID of the default dashboard for this experiment.
@@ -80502,6 +81280,194 @@ components:
         - databases
         - dateCreated
         - dateUpdated
+      additionalProperties: false
+    DimensionSettings:
+      type: object
+      properties:
+        dimensions:
+          type: array
+          items:
+            oneOf:
+              - type: object
+                properties:
+                  type:
+                    type: string
+                    const: exposure
+                    description: 'An Exposure Dimension: a column of assignment queries'
+                  column:
+                    type: string
+                    description: The column name
+                  precompute:
+                    type: boolean
+                    description: >-
+                      Whether every experiment on the Data Source gets this
+                      dimension's breakdown with each results update. Without
+                      incremental refresh, the breakdown only runs on assignment
+                      queries where the dimension has values.
+                  assignmentQueries:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                          description: The assignment query's id
+                        postStratified:
+                          type: boolean
+                          description: >-
+                            Read-only for now. True when the dimension is
+                            pre-computed and has values on this assignment
+                            query. Experiments on the assignment query then try
+                            to post-stratify on it, and one that is over its
+                            cell limit can still drop it
+                        valuesSource:
+                          type: string
+                          enum:
+                            - topValues
+                            - custom
+                          description: >-
+                            `topValues`: the most common values from a refresh.
+                            `custom`: a list someone set
+                        values:
+                          type: array
+                          items:
+                            type: string
+                          description: >-
+                            The values experiments break down by; units with any
+                            other value are grouped together. Empty when none
+                            are saved
+                        traffic:
+                          anyOf:
+                            - type: array
+                              items:
+                                type: object
+                                properties:
+                                  value:
+                                    type: string
+                                  share:
+                                    type: number
+                                    description: >-
+                                      The value's share of the units, between 0
+                                      and 1
+                                required:
+                                  - value
+                                  - share
+                                additionalProperties: false
+                              description: The most common values, most common first
+                            - type: 'null'
+                          description: >-
+                            Read-only. The dimension's most common values and
+                            their share of units, from the saved refresh. Null
+                            when no refresh has been saved
+                      required:
+                        - id
+                        - postStratified
+                        - valuesSource
+                        - values
+                        - traffic
+                      additionalProperties: false
+                    description: The assignment queries that have this dimension's column
+                required:
+                  - type
+                  - column
+                  - precompute
+                  - assignmentQueries
+                additionalProperties: false
+              - type: object
+                properties:
+                  type:
+                    type: string
+                    const: sql
+                    description: A SQL Dimension
+                  dimensionId:
+                    type: string
+                    description: The SQL Dimension's id
+                  name:
+                    type: string
+                    description: The SQL Dimension's name. Read-only
+                  identifierType:
+                    type: string
+                    description: >-
+                      The identifier type the SQL Dimension is keyed on.
+                      Read-only
+                  precompute:
+                    type: boolean
+                    description: >-
+                      Whether every experiment on the Data Source gets this
+                      dimension's breakdown with each results update. Requires a
+                      Data Source with Pipeline Mode, and at most 3 SQL
+                      Dimensions per identifier type can be pre-computed.
+                required:
+                  - type
+                  - dimensionId
+                  - name
+                  - identifierType
+                  - precompute
+                additionalProperties: false
+          description: >-
+            Every Exposure Dimension of the Data Source's assignment queries,
+            then every SQL Dimension on it
+      required:
+        - dimensions
+      additionalProperties: false
+    TopValuesRun:
+      type: object
+      properties:
+        runId:
+          type: string
+          description: >-
+            The refresh's id. Use it to poll the refresh, or name it in a
+            `topValues` update to save its values
+        assignmentQueryId:
+          type: string
+          description: The assignment query the refresh is for
+        status:
+          type: string
+          enum:
+            - running
+            - succeeded
+            - failed
+          description: Poll until it's no longer `running`
+        error:
+          type: string
+          description: Why the refresh failed or was cancelled. Empty when it didn't
+        applyWhenFinished:
+          type: boolean
+          description: Whether the refresh saves its values once it succeeds
+        columns:
+          type: array
+          items:
+            type: object
+            properties:
+              column:
+                type: string
+              topValues:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    value:
+                      type: string
+                    share:
+                      type: number
+                      description: The value's share of the units, between 0 and 1
+                  required:
+                    - value
+                    - share
+                  additionalProperties: false
+                description: The most common values, most common first
+            required:
+              - column
+              - topValues
+            additionalProperties: false
+          description: The most common values per column. Empty until the refresh succeeds
+      required:
+        - runId
+        - assignmentQueryId
+        - status
+        - error
+        - applyWhenFinished
+        - columns
       additionalProperties: false
     VisualEditorCbExperimentStub:
       type: object
@@ -83323,6 +84289,15 @@ components:
             Value -> additional column to prompt for when a metric filters this
             column to that value, e.g. {"Page View": "path", "Modal Open":
             "properties.modalType"}. Requires alwaysInlineFilter.
+        disableTopValues:
+          default: false
+          type: boolean
+          description: >-
+            Never query or store top values for this column, for example for a
+            primary key or personal data. Turning it on deletes the stored top
+            values. When unset, the default applies: off for the event id and IP
+            columns of a managed warehouse, on otherwise. Set to false to keep
+            them on.
         deleted:
           default: false
           type: boolean
@@ -83459,6 +84434,15 @@ components:
             Value -> additional column to prompt for when a metric filters this
             column to that value, e.g. {"Page View": "path", "Modal Open":
             "properties.modalType"}. Requires alwaysInlineFilter.
+        disableTopValues:
+          default: false
+          type: boolean
+          description: >-
+            Never query or store top values for this column, for example for a
+            primary key or personal data. Turning it on deletes the stored top
+            values. When unset, the default applies: off for the event id and IP
+            columns of a managed warehouse, on otherwise. Set to false to keep
+            them on.
         deleted:
           default: false
           type: boolean
@@ -88826,14 +89810,18 @@ components:
                                   description: >-
                                     How a metric renders: `total` sums the
                                     numerator, `per_unit` divides it by the unit
-                                    count (mean metrics only),
-                                    `percent_of_population` divides it by the
-                                    population's member count as a percentage
-                                    (proportion metrics with a population only),
-                                    and `per_population_member` divides it by
-                                    the population's member count (mean metrics
-                                    with a population only). Ignored for other
-                                    metric types. Omit to use the default
+                                    count (mean metrics without a population
+                                    only), `percent_of_population` divides it by
+                                    the population's member count as a
+                                    percentage (proportion metrics with a
+                                    population only), and
+                                    `per_population_member` divides it by the
+                                    population's member count (mean metrics with
+                                    a population only). On a mean metric,
+                                    `per_unit` and `per_population_member` are
+                                    read as each other when a population is or
+                                    isn't set. Ignored for other metric types.
+                                    Omit to use the default
                                     (`percent_of_population` for proportion
                                     metrics and `per_population_member` for mean
                                     metrics with a population, otherwise
@@ -88857,12 +89845,13 @@ components:
                           population:
                             description: >-
                               **Beta** — this field is new and may change in
-                              backwards-incompatible ways. A saved Population
-                              applied to every metric in the request. Only
-                              proportion and mean metrics on the Population's
-                              Fact Table are supported, and mean metrics can't
-                              use percentile capping; the request is rejected if
-                              any metric is incompatible.
+                              backwards-incompatible ways. A saved Population,
+                              or an ad-hoc population definition, applied to
+                              every metric in the request. Only proportion and
+                              mean metrics are supported, a saved Population's
+                              metrics must be on its Fact Table, and mean
+                              metrics can't use percentile capping; the request
+                              is rejected if any metric is incompatible.
                             $ref: '#/components/schemas/ExplorationPopulation'
                         required:
                           - type
@@ -90680,20 +91669,68 @@ components:
         - owner
       additionalProperties: false
     ExplorationPopulation:
-      type: object
-      properties:
-        populationId:
-          type: string
-          description: ID of the saved Population
-        unit:
-          type: string
-          description: >-
-            Identifier type that defines population membership. Every metric's
-            unit must match it, and the Population must support it.
-      required:
-        - populationId
-        - unit
-      additionalProperties: false
+      anyOf:
+        - type: object
+          properties:
+            populationId:
+              type: string
+              description: ID of the saved Population
+            unit:
+              type: string
+              description: >-
+                Identifier type that defines population membership. Every
+                metric's unit must match it, and the population must support it.
+          required:
+            - populationId
+            - unit
+          additionalProperties: false
+        - type: object
+          properties:
+            steps:
+              minItems: 1
+              maxItems: 1
+              type: array
+              items:
+                type: object
+                properties:
+                  source:
+                    type: object
+                    properties:
+                      type:
+                        type: string
+                        const: experimentExposure
+                      experimentId:
+                        type: string
+                      phase:
+                        description: >-
+                          Index of the experiment phase. Omit to follow the
+                          latest phase
+                        type: integer
+                        minimum: 0
+                      variationIds:
+                        description: Limit members to these variations. Omit to include all
+                        type: array
+                        items:
+                          type: string
+                    required:
+                      - type
+                      - experimentId
+                    additionalProperties: false
+                required:
+                  - source
+                additionalProperties: false
+              description: >-
+                An ad-hoc population definition. Currently limited to one
+                experiment exposure step.
+            unit:
+              type: string
+              description: >-
+                Identifier type that defines population membership. Every
+                metric's unit must match it, and the population must support it.
+          required:
+            - steps
+            - unit
+          additionalProperties: false
     DashboardDraft:
       type: object
       properties:
@@ -92578,17 +93615,21 @@ components:
                             description: >-
                               How a metric renders: `total` sums the numerator,
                               `per_unit` divides it by the unit count (mean
-                              metrics only), `percent_of_population` divides it
-                              by the population's member count as a percentage
+                              metrics without a population only),
+                              `percent_of_population` divides it by the
+                              population's member count as a percentage
                               (proportion metrics with a population only), and
                               `per_population_member` divides it by the
                               population's member count (mean metrics with a
-                              population only). Ignored for other metric types.
-                              Omit to use the default (`percent_of_population`
-                              for proportion metrics and `per_population_member`
-                              for mean metrics with a population, otherwise
-                              `per_unit` for mean metrics with `max` and `count
-                              distinct` aggregations, otherwise `total`).
+                              population only). On a mean metric, `per_unit` and
+                              `per_population_member` are read as each other
+                              when a population is or isn't set. Ignored for
+                              other metric types. Omit to use the default
+                              (`percent_of_population` for proportion metrics
+                              and `per_population_member` for mean metrics with
+                              a population, otherwise `per_unit` for mean
+                              metrics with `max` and `count distinct`
+                              aggregations, otherwise `total`).
                             type: string
                             enum:
                               - total
@@ -92606,11 +93647,13 @@ components:
                     population:
                       description: >-
                         **Beta** — this field is new and may change in
-                        backwards-incompatible ways. A saved Population applied
-                        to every metric in the request. Only proportion and mean
-                        metrics on the Population's Fact Table are supported,
-                        and mean metrics can't use percentile capping; the
-                        request is rejected if any metric is incompatible.
+                        backwards-incompatible ways. A saved Population, or an
+                        ad-hoc population definition, applied to every metric in
+                        the request. Only proportion and mean metrics are
+                        supported, a saved Population's metrics must be on its
+                        Fact Table, and mean metrics can't use percentile
+                        capping; the request is rejected if any metric is
+                        incompatible.
                       $ref: '#/components/schemas/ExplorationPopulation'
                   required:
                     - type
@@ -96078,17 +97121,21 @@ components:
                             description: >-
                               How a metric renders: `total` sums the numerator,
                               `per_unit` divides it by the unit count (mean
-                              metrics only), `percent_of_population` divides it
-                              by the population's member count as a percentage
+                              metrics without a population only),
+                              `percent_of_population` divides it by the
+                              population's member count as a percentage
                               (proportion metrics with a population only), and
                               `per_population_member` divides it by the
                               population's member count (mean metrics with a
-                              population only). Ignored for other metric types.
-                              Omit to use the default (`percent_of_population`
-                              for proportion metrics and `per_population_member`
-                              for mean metrics with a population, otherwise
-                              `per_unit` for mean metrics with `max` and `count
-                              distinct` aggregations, otherwise `total`).
+                              population only). On a mean metric, `per_unit` and
+                              `per_population_member` are read as each other
+                              when a population is or isn't set. Ignored for
+                              other metric types. Omit to use the default
+                              (`percent_of_population` for proportion metrics
+                              and `per_population_member` for mean metrics with
+                              a population, otherwise `per_unit` for mean
+                              metrics with `max` and `count distinct`
+                              aggregations, otherwise `total`).
                             type: string
                             enum:
                               - total
@@ -96106,11 +97153,13 @@ components:
                     population:
                       description: >-
                         **Beta** — this field is new and may change in
-                        backwards-incompatible ways. A saved Population applied
-                        to every metric in the request. Only proportion and mean
-                        metrics on the Population's Fact Table are supported,
-                        and mean metrics can't use percentile capping; the
-                        request is rejected if any metric is incompatible.
+                        backwards-incompatible ways. A saved Population, or an
+                        ad-hoc population definition, applied to every metric in
+                        the request. Only proportion and mean metrics are
+                        supported, a saved Population's metrics must be on its
+                        Fact Table, and mean metrics can't use percentile
+                        capping; the request is rejected if any metric is
+                        incompatible.
                       $ref: '#/components/schemas/ExplorationPopulation'
                   required:
                     - type
@@ -98954,6 +100003,7 @@ components:
               - feature
               - experiment
               - attribute
+              - phase
         active:
           type: boolean
       required:
@@ -99376,6 +100426,19 @@ components:
                           type:
                             - number
                             - 'null'
+                        populationNumerator:
+                          description: >-
+                            **Beta** — this field is new and may change in
+                            backwards-incompatible ways. The value to divide by
+                            the row's `populationCount`, when that isn't
+                            `numerator`. Present for an experiment exposure
+                            population grouped by date, where `populationCount`
+                            grows with each date: the value's running total
+                            since each member's first exposure, up to this row's
+                            date.
+                          type:
+                            - number
+                            - 'null'
                       required:
                         - metricId
                         - numerator
@@ -99469,6 +100532,34 @@ components:
                 additionalProperties: {}
             truncated:
               type: boolean
+            populationPhase:
+              description: >-
+                **Beta** — this field is new and may change in
+                backwards-incompatible ways. The experiment phase the
+                population's members were exposed in. Only present for an
+                experiment exposure population. Events after the phase's end
+                date aren't counted.
+              type: object
+              properties:
+                index:
+                  type: integer
+                name:
+                  type: string
+                startDate:
+                  type: string
+                  format: date-time
+                endDate:
+                  anyOf:
+                    - type: string
+                      format: date-time
+                    - type: 'null'
+                  description: Null while the phase is still running
+              required:
+                - index
+                - name
+                - startDate
+                - endDate
+              additionalProperties: false
           required:
             - rows
           additionalProperties: false
@@ -99757,17 +100848,21 @@ components:
                             description: >-
                               How a metric renders: `total` sums the numerator,
                               `per_unit` divides it by the unit count (mean
-                              metrics only), `percent_of_population` divides it
-                              by the population's member count as a percentage
+                              metrics without a population only),
+                              `percent_of_population` divides it by the
+                              population's member count as a percentage
                               (proportion metrics with a population only), and
                               `per_population_member` divides it by the
                               population's member count (mean metrics with a
-                              population only). Ignored for other metric types.
-                              Omit to use the default (`percent_of_population`
-                              for proportion metrics and `per_population_member`
-                              for mean metrics with a population, otherwise
-                              `per_unit` for mean metrics with `max` and `count
-                              distinct` aggregations, otherwise `total`).
+                              population only). On a mean metric, `per_unit` and
+                              `per_population_member` are read as each other
+                              when a population is or isn't set. Ignored for
+                              other metric types. Omit to use the default
+                              (`percent_of_population` for proportion metrics
+                              and `per_population_member` for mean metrics with
+                              a population, otherwise `per_unit` for mean
+                              metrics with `max` and `count distinct`
+                              aggregations, otherwise `total`).
                             type: string
                             enum:
                               - total
@@ -99785,11 +100880,13 @@ components:
                     population:
                       description: >-
                         **Beta** — this field is new and may change in
-                        backwards-incompatible ways. A saved Population applied
-                        to every metric in the request. Only proportion and mean
-                        metrics on the Population's Fact Table are supported,
-                        and mean metrics can't use percentile capping; the
-                        request is rejected if any metric is incompatible.
+                        backwards-incompatible ways. A saved Population, or an
+                        ad-hoc population definition, applied to every metric in
+                        the request. Only proportion and mean metrics are
+                        supported, a saved Population's metrics must be on its
+                        Fact Table, and mean metrics can't use percentile
+                        capping; the request is rejected if any metric is
+                        incompatible.
                       $ref: '#/components/schemas/ExplorationPopulation'
                   required:
                     - type
@@ -102914,6 +104011,28 @@ components:
       required:
         - hooks
       additionalProperties: false
+    ApiErrorInvalidDimensionChangesDetails:
+      type: object
+      properties:
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              path:
+                type: string
+                description: >-
+                  The request field the problem is about, e.g.
+                  `dimensions[0].assignmentQueries[1]`
+              message:
+                type: string
+            required:
+              - path
+              - message
+            additionalProperties: false
+      required:
+        - errors
+      additionalProperties: false
     bypassedGates:
       type: object
       properties:
@@ -104237,6 +105356,24 @@ components:
         - datasourceId
         - variations
       additionalProperties: false
+    warnings:
+      type: object
+      properties:
+        path:
+          type: string
+          description: The request entry the warning is about, such as `dimensions[0]`
+        assignmentQueryId:
+          type: string
+          description: >-
+            The assignment query the warning is about. It may not be listed in
+            the request
+        message:
+          type: string
+      required:
+        - path
+        - assignmentQueryId
+        - message
+      additionalProperties: false
     tables:
       type: object
       properties:
@@ -104878,6 +106015,7 @@ x-tagGroups:
       - DataSource_model
       - DatabricksConnection_model
       - Dimension_model
+      - DimensionSettings_model
       - Environment_model
       - Event_model
       - EventUser_model
@@ -104977,6 +106115,7 @@ x-tagGroups:
       - Targeting Rule_model
       - TargetingReviewRule_model
       - Team_model
+      - TopValuesRun_model
       - VerticaConnection_model
       - VisualChange_model
       - VisualChangeset_model

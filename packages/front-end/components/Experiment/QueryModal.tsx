@@ -14,7 +14,8 @@ const QueryModal: FC<{
       close={close}
       header="View Query"
       open={true}
-      size="fill"
+      size="max"
+      fillOnPhone
       closeCta="Close"
     >
       {queries.map((query, i) => (

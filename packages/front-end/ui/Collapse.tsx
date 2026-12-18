@@ -19,7 +19,8 @@ export default function Collapse({
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
-    setSettled(false);
+    // A 0ms transition never runs, so no transitionend will settle it.
+    setSettled(open && duration === 0);
     if (open) setOpened(true);
   }
   const onTransitionEnd = (e: TransitionEvent<HTMLDivElement>) => {
