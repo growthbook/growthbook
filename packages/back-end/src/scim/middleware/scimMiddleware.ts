@@ -15,6 +15,19 @@ export default function scimMiddleware(
     res.setHeader("Content-Type", "application/scim+json");
   }
 
+  // An identity provider calls SCIM with an API key. A member's sign-in can't
+  // provision users, whether it's their own session, an app they connected or
+  // the visual editor's key.
+  const key = req.context?.apiKeyData;
+  if (req.isJwtAuth || key?.oauthClientId || key?.isVisualEditorKey) {
+    return res.status(403).json({
+      schemas: ["urn:ietf:params:scim:api:messages:2.0:Error"],
+      status: "403",
+      detail:
+        "SCIM requires an API key. Create a secret API key with the Admin role for your identity provider.",
+    });
+  }
+
   try {
     if (!req.context.permissions.canManageTeam()) {
       req.context.permissions.throwPermissionError();
