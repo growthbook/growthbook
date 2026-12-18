@@ -65,7 +65,7 @@ export default function ContextualBanditAnalysisUnitField({
                   "allPreceding" satisfies ContextualBanditExposureAttribution,
                 label: "All exposures in the window",
                 description:
-                  "Exposures include any metric events within the conversion window, even if another exposure happened first. Events may be re-used across exposures.",
+                  "Exposures include any metric events within the conversion window, even if another exposure happened first.   Events may be attributed to multiple exposures.",
               },
             ]}
           />
