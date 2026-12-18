@@ -109,7 +109,11 @@
                 "group": "Data & Metrics",
                 "pages": [
                   "app/choose-data-path",
-                  "app/managed-warehouse",
+                  {
+                    "group": "Managed Warehouse",
+                    "root": "app/managed-warehouse",
+                    "pages": ["app/managed-warehouse-privacy"]
+                  },
                   {
                     "group": "Connecting to Your Data Warehouse",
                     "root": "warehouses",
