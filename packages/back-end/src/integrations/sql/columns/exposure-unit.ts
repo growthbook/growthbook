@@ -14,13 +14,7 @@ export type ExposureUnitGrouping = {
 };
 
 /**
- * - First exposure (default, `perExposure` falsy): one unit per identifier.
- *   The caller groups by the base identifier alone.
- * - Each exposure (`perExposure`): one unit per distinct exposure row. Rows
- *   that match on the identifier, the timestamp and every `rowColumns` value
- *   are one exposure. `next_unit_start` is the identifier's next distinct
- *   exposure timestamp, and NULL on the last one. Only "mostRecentPreceding"
- *   attribution reads it.
+ * - Grouping and attribution data.
  */
 export function getExposureUnitGrouping(
   dialect: SqlDialect,
