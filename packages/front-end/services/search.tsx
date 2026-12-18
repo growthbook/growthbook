@@ -257,7 +257,6 @@ export function ariaSort(
   return dir < 0 ? "descending" : "ascending";
 }
 
-// Forwards a ref and extra props, so it can be a tooltip trigger.
 export const SortButton = forwardRef<
   HTMLButtonElement,
   {

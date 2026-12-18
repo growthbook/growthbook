@@ -460,7 +460,8 @@ export default function DimensionsList() {
                       <IdentifierTypeBadges types={row.identifierTypes} />
                     </TableCell>
                     <TableCell justify="center">
-                      {row.postStratifiedExposureQueryIds.length ? (
+                      {!precomputeOffForOrg &&
+                      row.postStratifiedExposureQueryIds.length ? (
                         <QueryCoverage
                           label="Post-stratification"
                           used={row.postStratifiedExposureQueryIds}
