@@ -1,5 +1,4 @@
 import { FC, useEffect, useMemo, useState } from "react";
-import { useFeatureIsOn } from "@growthbook/growthbook-react";
 import { CustomField, CustomFieldSection } from "shared/types/custom-fields";
 import { DEFAULT_SECTIONS } from "shared/validators";
 import {
@@ -41,6 +40,7 @@ import Text from "@/ui/Text";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/ui/Tabs";
 import useURLHash from "@/hooks/useURLHash";
 import { SettingsPageHeader } from "@/components/Layout/SettingsPage";
+import { usePhaseCustomFieldsEnabled } from "@/hooks/usePhaseCustomFieldsEnabled";
 
 export type AppliesToFilter = "all" | CustomFieldSection;
 export { CUSTOM_FIELD_SECTION_LABELS } from "@/components/CustomFields/constants";
@@ -166,7 +166,7 @@ const TAB_VALUES = [
 
 const CustomFields: FC = () => {
   const [urlTab, setActiveFilter] = useURLHash(TAB_VALUES);
-  const phaseFieldsEnabled = useFeatureIsOn("phase-custom-fields");
+  const phaseFieldsEnabled = usePhaseCustomFieldsEnabled();
   const activeFilter =
     urlTab === "phase" && !phaseFieldsEnabled ? "all" : (urlTab ?? "all");
   const [modalOpen, setModalOpen] = useState<Partial<CustomField> | null>(null);
