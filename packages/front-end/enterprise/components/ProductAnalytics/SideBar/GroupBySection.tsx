@@ -24,6 +24,8 @@ import {
 import { useExplorerContext } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import Text from "@/ui/Text";
+import Callout from "@/ui/Callout";
+import Link from "@/ui/Link";
 import Tooltip from "@/ui/Tooltip";
 import SelectField from "@/components/Forms/SelectField";
 import Field from "@/components/Forms/Field";
@@ -110,10 +112,23 @@ export default function GroupBySection() {
   const hasVariationDimension = draftExploreState.dimensions.some(
     (d) => d.dimensionType === "experimentVariation",
   );
-  const { experiment: populationExperiment } = usePopulationExperiment(
+  const {
+    experiment: populationExperiment,
+    loading: experimentLoading,
+    missing: experimentMissing,
+    failed: experimentFailed,
+    retry: retryExperiment,
+  } = usePopulationExperiment(
     experimentSource?.experimentId ?? "",
     hasVariationDimension,
   );
+  const variationsUnavailableReason = !experimentSource?.experimentId
+    ? "Select an experiment first"
+    : experimentLoading
+      ? "Loading..."
+      : experimentMissing
+        ? "The experiment's variations aren't available"
+        : null;
   const populationVariationIds = experimentSource?.variationIds ?? null;
   const variationOptions = (populationExperiment?.variations ?? []).filter(
     (v) =>
@@ -454,11 +469,18 @@ export default function GroupBySection() {
                   </Button>
                 </Tooltip>
               </Flex>
+              {experimentFailed && (
+                <Callout status="error">
+                  Unable to load the experiment&apos;s variations.{" "}
+                  <Link onClick={() => retryExperiment()}>Try again</Link>
+                </Callout>
+              )}
               <MultiSelectField
                 label="Variations"
                 size="md"
-                value={dim.variationIds ?? []}
-                placeholder="All variations"
+                value={populationExperiment ? (dim.variationIds ?? []) : []}
+                placeholder={variationsUnavailableReason ?? "All variations"}
+                disabled={!populationExperiment}
                 sort={false}
                 showCopyButton={false}
                 options={variationOptions.map((v) => ({
