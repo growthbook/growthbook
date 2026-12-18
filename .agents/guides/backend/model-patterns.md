@@ -66,7 +66,7 @@ export class MyResourceModel extends BaseClass {
 Add the model to `back-end/src/services/context.ts`. That way it can be referenced from anywhere. Use the plural version of the model name here. For example:
 
 ```ts
-const resource = req.context.myResources.getById("abc123");
+const resource = await context.models.myResources.getById("abc123");
 ```
 
 ## Configuration Options
@@ -145,11 +145,8 @@ Use consistent prefixes for entity IDs:
 | Entity       | Prefix   | Example        |
 | ------------ | -------- | -------------- |
 | Project      | `prj_`   | `prj_abc123`   |
-| Experiment   | `exp_`   | `exp_xyz789`   |
-| Feature      | `feat_`  | `feat_def456`  |
 | Saved Group  | `grp_`   | `grp_ghi012`   |
 | Segment      | `seg_`   | `seg_jkl345`   |
-| Metric       | `met_`   | `met_mno678`   |
 | Webhook      | `wh_`    | `wh_pqr901`    |
 | API Key      | `key_`   | `key_stu234`   |
 | Custom Field | `cfd_`   | `cfd_vwx567`   |
@@ -362,7 +359,6 @@ export class MyResourceModel extends BaseClass {
 // packages/back-end/src/models/WidgetModel.ts
 import { MakeModelClass } from "./BaseModel";
 import { widgetValidator, WidgetInterface } from "shared/validators";
-import { ReqContext } from "../types";
 
 const BaseClass = MakeModelClass({
   schema: widgetValidator,
@@ -417,13 +413,3 @@ export class WidgetModel extends BaseClass {
   }
 }
 ```
-
-## Key Points
-
-1. **Always use MakeModelClass** for new models (unless there's a specific reason not to)
-2. **Implement all four permission methods** - canRead, canCreate, canUpdate, canDelete
-3. **Use hooks for side effects** - afterUpdate for cache invalidation, beforeDelete for dependency checks
-4. **Use migrate() for schema evolution** - handles legacy documents gracefully
-5. **Choose appropriate ID prefix** - follow existing conventions (only for `id`-based models)
-6. **Enable audit logging** - for user-facing entities that need tracking
-7. **Alternate primary key models must not use `getById`/`getByIds` etc** - expose semantic accessors via `_findOne`/`_find` instead

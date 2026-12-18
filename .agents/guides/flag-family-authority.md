@@ -159,7 +159,8 @@ answers.
 
 Change any rule here and these are the tests that should move with it:
 
-- `back-end/test/api/permission-matrix-revision-entities.test.ts` — personas ×
+- `back-end/test/api/permission-matrix-{features,configs,constants,saved-groups}.test.ts`
+  (sharing `permission-matrix-revision-entities.fixture.ts`) — personas ×
   operations, driving real endpoints against an executable oracle.
 - `back-end/test/api/permission-prediction-parity.test.ts` — the same oracle
   applied to the control-side predictions, so a control and its endpoint cannot

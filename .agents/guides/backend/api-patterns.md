@@ -55,7 +55,7 @@ app.get("/api/my-resource", myController.getMyResource);
 
 The external REST API is for customers to integrate with GrowthBook programmatically.
 
-- Mounted at: `/api/v1/` prefix
+- Mounted at: `/api/v2/` and `/api/v1/` (prefer v2 when both exist)
 - BaseModel resources can provide `apiConfig` to define their API endpoints
 - OpenAPI docs are auto-generated from Zod schemas in `src/api/specs/*.spec.ts`
 - Handlers are in `src/api/` organized by resource, with routes registered in `src/api/api.router.ts`
@@ -378,36 +378,11 @@ Call the helper on the final API-shaped object — don't try to look up owner em
 - API keys passed in `Authorization: Bearer <key>` header
 - Context available at `req.context.org`, `req.context.permissions`
 
-## Common Patterns (Both APIs)
-
-### Request Validation
+## Request Validation
 
 - Use Zod for all request validation
-- Validators in `packages/back-end/src/validators/` (back-end only)
+- Validators beside the router in `packages/back-end/src/routers/<resource>/<resource>.validators.ts` (back-end only)
 - Validators in `packages/shared/src/validators/` (shared with front-end)
-
-### Permissions
-
-- Use `permissionsUtil` class and its helpers when checking permissions
-- Check permissions before sensitive operations
-- Available at `req.context.permissions`
-
-### Models
-
-- **Leverage the BaseModel** - When adding a new model, default to using the BaseModel except for rare cases
-- Models are in `packages/back-end/src/models/`
-- BaseModel provides standard CRUD operations, validation, and hooks
-
-## Key Differences Summary
-
-| Aspect             | Internal API                       | External REST API                  |
-| ------------------ | ---------------------------------- | ---------------------------------- |
-| **Location**       | `src/controllers/`, `src/routers/` | `src/api/`                         |
-| **Authentication** | Session cookies                    | API keys (Bearer token)            |
-| **Pattern**        | Controllers + wrapController       | ApiModel + createApiRequestHandler |
-| **Audience**       | GrowthBook web app                 | Customer integrations              |
-| **Documentation**  | Internal only                      | OpenAPI spec                       |
-| **URL Prefix**     | `/api/*`                           | `/api/v1/*`                        |
 
 ## Plan gating for scheduling and ramps
 
