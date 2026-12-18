@@ -4,10 +4,6 @@ import useApi from "@/hooks/useApi";
 import { useExperiments } from "@/hooks/useExperiments";
 import { ApiCallError } from "@/services/apiCallError";
 
-/**
- * The experiments a population can be built from: the standard experiments in
- * a Project, plus the one already selected when the list leaves it out.
- */
 export function usePopulationExperiments({
   project,
   selectedExperimentId,
