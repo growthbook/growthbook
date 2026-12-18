@@ -1,6 +1,10 @@
 import { evalCondition } from "../src/mongrule";
 import { getApiHosts } from "../src/core";
-import { paddedVersionString, trimTrailingSlashes } from "../src/util";
+import {
+  getQueryStringOverride,
+  paddedVersionString,
+  trimTrailingSlashes,
+} from "../src/util";
 
 describe("paddedVersionString", () => {
   it("pads numeric parts and appends ~ to plain versions", () => {
@@ -119,5 +123,30 @@ describe("getApiHosts", () => {
 
   it("defaults to the GrowthBook CDN", () => {
     expect(getApiHosts({}).apiHost).toBe("https://cdn.growthbook.io");
+  });
+});
+
+describe("getQueryStringOverride", () => {
+  it("reads the override when an earlier parameter value contains a literal ?", () => {
+    expect(
+      getQueryStringOverride(
+        "checkout",
+        "https://example.com/?returnTo=/search?q=shoes&checkout=1",
+        2,
+      ),
+    ).toBe(1);
+    expect(
+      getQueryStringOverride(
+        "checkout",
+        "https://example.com/?returnTo=/search%3Fq=shoes&checkout=1",
+        2,
+      ),
+    ).toBe(1);
+  });
+
+  it("treats text after a second ? as part of the previous value", () => {
+    expect(
+      getQueryStringOverride("q", "https://example.com/?a=b?q=1&q=0", 2),
+    ).toBe(0);
   });
 });

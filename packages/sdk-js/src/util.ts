@@ -241,7 +241,13 @@ export function getQueryStringOverride(
     return null;
   }
 
-  const search = url.split("?")[1];
+  // Everything after the first "?" is the query string. A later "?" (e.g. an
+  // unescaped returnTo URL) is part of a parameter value, not a new query.
+  const queryStart = url.indexOf("?");
+  if (queryStart < 0) {
+    return null;
+  }
+  const search = url.slice(queryStart + 1);
   if (!search) {
     return null;
   }
