@@ -1,4 +1,5 @@
 import type { DataSourceInterface } from "shared/types/datasource";
+import type { ContextualBanditExposureAttribution } from "shared/validators";
 import { buildUnitsQuerySettingsFromSnapshot } from "shared/util";
 import { postgresDialect } from "shared/dialects";
 import { getExperimentFactMetricsQuery } from "back-end/src/integrations/sql/queries/experiment-fact-metrics-query";
@@ -36,11 +37,17 @@ function buildSql({
   query,
   periodWeighting = false,
   targetingAttributeColumns = ["country"],
+  perExposure = false,
+  exposureAttribution,
+  metrics = [metric],
 }: {
   contextualBandit: boolean;
   query: string;
   periodWeighting?: boolean;
   targetingAttributeColumns?: string[];
+  perExposure?: boolean;
+  exposureAttribution?: ContextualBanditExposureAttribution;
+  metrics?: (typeof metric)[];
 }): string {
   const settings = {
     manual: false,
@@ -84,14 +91,18 @@ function buildSql({
   return getExperimentFactMetricsQuery(postgresDialect, datasource, {
     settings: settings as never,
     unitsSource: "exposureQuery",
-    unitsSettings: buildUnitsQuerySettingsFromSnapshot(settings as never, {
-      query,
-      identifierType: "user_id",
-    }),
+    unitsSettings: {
+      ...buildUnitsQuerySettingsFromSnapshot(settings as never, {
+        query,
+        identifierType: "user_id",
+      }),
+      ...(perExposure ? { perExposure: true } : {}),
+      ...(exposureAttribution ? { exposureAttribution } : {}),
+    },
     activationMetric: null,
     dimensions: [],
     segment: null,
-    metrics: [metric],
+    metrics,
     factTableMap,
     unitsTableFullName: "",
   } as never);
@@ -184,5 +195,121 @@ describe("getExperimentFactMetricsQuery contextual bandit period weighting", () 
     expect(c).not.toContain("__cb_bandit_version");
     expect(c).not.toContain("__banditPeriodWeights");
     expect(c).toContain("attr_cb_country");
+  });
+});
+
+describe("getExperimentFactMetricsQuery contextual bandit per-exposure attribution", () => {
+  // The next-exposure bound lives in each metric column's CASE WHEN, not the
+  // join ON clause, because ClickHouse only allows equi-join keys in ON.
+  const upperBound =
+    "AND(d.next_unit_startISNULLORm.timestamp<d.next_unit_start";
+  const factTableEquiJoinOnly = "LEFTJOIN__factTablemON(m.user_id=d.user_id)";
+
+  it("most recent preceding: carries next_unit_start and ends the window at the next exposure", () => {
+    const c = compact(
+      buildSql({
+        contextualBandit: true,
+        query: cbExposureQuery,
+        perExposure: true,
+        exposureAttribution: "mostRecentPreceding",
+      }),
+    );
+
+    expect(c).toContain(",next_unit_start");
+    expect(c).toContain(factTableEquiJoinOnly);
+    expect(c).toContain(upperBound);
+  });
+
+  it("defaults to most recent preceding when attribution is unset", () => {
+    const c = compact(
+      buildSql({
+        contextualBandit: true,
+        query: cbExposureQuery,
+        perExposure: true,
+      }),
+    );
+
+    expect(c).toContain(factTableEquiJoinOnly);
+    expect(c).toContain(upperBound);
+  });
+
+  it("shifts both ends of the window by the metric delay", () => {
+    const delayedMetric = factMetricFactory.build({
+      id: "fact_cb_delayed",
+      metricType: "mean",
+      numerator: {
+        factTableId: "orders",
+        column: "amount",
+        aggregation: "sum",
+      },
+      windowSettings: {
+        type: "",
+        delayValue: -2,
+        delayUnit: "hours",
+        windowValue: 0,
+        windowUnit: "hours",
+      },
+    });
+    const c = compact(
+      buildSql({
+        contextualBandit: true,
+        query: cbExposureQuery,
+        perExposure: true,
+        exposureAttribution: "mostRecentPreceding",
+        metrics: [delayedMetric],
+      }),
+    );
+
+    expect(c).toContain("m.timestamp>=d.timestamp-INTERVAL'2hours'");
+    expect(c).toContain(`${upperBound}-INTERVAL'2hours')`);
+    // A negative delay must be able to reach events before the exposure.
+    expect(c).not.toContain("ANDm.timestamp>=d.timestampAND");
+  });
+
+  it("all preceding: no next-exposure bound", () => {
+    const c = compact(
+      buildSql({
+        contextualBandit: true,
+        query: cbExposureQuery,
+        perExposure: true,
+        exposureAttribution: "allPreceding",
+      }),
+    );
+
+    expect(c).toContain(factTableEquiJoinOnly);
+    expect(c).not.toContain(",next_unit_start");
+    expect(c).not.toContain(upperBound);
+  });
+
+  it("first exposure (not per-exposure) does not carry next_unit_start or bound the metric", () => {
+    const c = compact(
+      buildSql({ contextualBandit: true, query: cbExposureQuery }),
+    );
+
+    expect(c).not.toContain(",next_unit_start");
+    expect(c).not.toContain(upperBound);
+    expect(c).toContain(factTableEquiJoinOnly);
+  });
+
+  it("keeps the exposure timestamp as a grouping key through metric aggregation", () => {
+    const c = compact(
+      buildSql({
+        contextualBandit: true,
+        query: cbExposureQuery,
+        perExposure: true,
+        exposureAttribution: "mostRecentPreceding",
+      }),
+    );
+
+    // Two exposures for the same user stay separate observations.
+    expect(c).toContain(",umj.user_id,umj.timestamp");
+  });
+
+  it("first exposure does not group metric aggregation by the exposure timestamp", () => {
+    const c = compact(
+      buildSql({ contextualBandit: true, query: cbExposureQuery }),
+    );
+
+    expect(c).not.toContain(",umj.user_id,umj.timestamp");
   });
 });

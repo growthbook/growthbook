@@ -17,6 +17,7 @@ import type { FeatureRevisionInterface } from "shared/types/feature-revision";
 import type { SqlIdentifierQuote } from "shared/types/sql";
 import {
   ContextualBanditEventInterface,
+  ContextualBanditAnalysisUnit,
   ContextualBanditInterface,
   ContextualBanditQueryInterface,
   ContextualBanditSnapshotInterface,
@@ -1510,7 +1511,11 @@ export type ContextualBanditResultsForUi = {
   /** Variations frozen by the run that produced `contextualBanditSnapshot`. */
   snapshotVariationIds: string[] | null;
   /** The run that produced `contextualBanditSnapshot`. */
-  resultsRun: { snapshotId: string; dateCreated: Date } | null;
+  resultsRun: {
+    snapshotId: string;
+    dateCreated: Date;
+    analysisUnit?: ContextualBanditAnalysisUnit;
+  } | null;
   /** Health computed by that same run. Null for runs that predate health checks. */
   health: ContextualBanditResultsHealth | null;
 };
@@ -1622,6 +1627,7 @@ export async function getContextualBanditResultsForUi(
       ? {
           snapshotId: latestEvent.snapshotId,
           dateCreated: latestEvent.dateCreated,
+          analysisUnit: eventSnapshot?.frozenSettings?.analysisUnit,
         }
       : null,
     health,
@@ -2057,6 +2063,7 @@ export function buildContextualBanditSnapshotSettings(
     query: cbQuery.query,
     userIdType: cbQuery.userIdType,
     contextualAttributes: effectiveContextualAttributes,
+    analysisUnit: cb.analysisUnit,
 
     decisionMetric: cb.decisionMetric ?? "",
     metricSettings: {},

@@ -45,6 +45,11 @@ export function buildUnitsQuerySettingsFromCb(
     endDate: cbSettings.endDate ?? new Date(),
     skipPartialData: false,
     attributionModel: "firstExposure",
+    perExposure: cbSettings.analysisUnit?.type === "exposure",
+    exposureAttribution:
+      cbSettings.analysisUnit?.type === "exposure"
+        ? cbSettings.analysisUnit.attribution
+        : undefined,
     queryFilter: "",
     variations: cbSettings.variations,
     metricSettings: [],

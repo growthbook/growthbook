@@ -3,6 +3,7 @@ import { ExperimentMetricInterface } from "shared/experiments";
 import type { z } from "zod";
 import type {
   autoMetricToCreateValidator,
+  ContextualBanditExposureAttribution,
   InterleavingAnalysis,
   InterleavingVariationRole,
   ResolvedExplorationPopulation,
@@ -372,6 +373,8 @@ export interface ExperimentUnitsQuerySettings {
   endDateIsCutoff?: boolean;
   skipPartialData: boolean;
   attributionModel: AttributionModel;
+  perExposure?: boolean;
+  exposureAttribution?: ContextualBanditExposureAttribution;
   queryFilter: string;
   phase?: PhaseSQLVar;
   customFields?: Record<string, unknown>;

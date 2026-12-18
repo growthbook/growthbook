@@ -3,6 +3,7 @@ import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import {
   ApiContextualBanditInterface,
+  ContextualBanditAnalysisUnit,
   getEffectiveContextualAttributes,
   getEligibleContextualAttributes,
 } from "shared/validators";
@@ -28,6 +29,7 @@ import ContextualBanditDecisionMetricSettings, {
   conversionWindowFormValuesFromMetricWindow,
   conversionWindowFromScheduleHours,
 } from "@/components/ContextualBandit/ContextualBanditDecisionMetricSettings";
+import ContextualBanditAnalysisUnitField from "@/components/ContextualBandit/ContextualBanditAnalysisUnitField";
 
 type FormValues = {
   datasource: string;
@@ -42,6 +44,7 @@ type FormValues = {
   banditConversionWindowUnit: "hours" | "days";
   increaseBanditExploration: boolean;
   priorSampleSize: number;
+  analysisUnit: ContextualBanditAnalysisUnit;
 };
 
 /**
@@ -116,6 +119,7 @@ export default function ContextualBanditAnalysisMetricsModal({
       banditConversionWindowUnit: initialConversionWindow.unit,
       increaseBanditExploration: (cb.priorSampleSize ?? 0) > 0,
       priorSampleSize: cb.priorSampleSize ?? 0,
+      analysisUnit: cb.analysisUnit ?? { type: "distinctIdentifier" },
     },
   });
 
@@ -250,6 +254,7 @@ export default function ContextualBanditAnalysisMetricsModal({
                 ? data.banditConversionWindowUnit
                 : null,
               priorSampleSize,
+              analysisUnit: data.analysisUnit,
             },
           });
           mutate();
@@ -337,7 +342,15 @@ export default function ContextualBanditAnalysisMetricsModal({
           )
         ) : null}
 
-        <hr className="my-4" />
+        <Separator size="4" my="4" />
+
+        <Box mb="4">
+          <ContextualBanditAnalysisUnitField
+            savedType={cb.analysisUnit?.type ?? "distinctIdentifier"}
+          />
+        </Box>
+
+        <Separator size="4" my="4" />
 
         <Box mb="4">
           <BanditSettings
@@ -346,7 +359,7 @@ export default function ContextualBanditAnalysisMetricsModal({
           />
         </Box>
 
-        <hr className="my-4" />
+        <Separator size="4" my="4" />
 
         <ContextualBanditDecisionMetricSettings
           disableBanditConversionWindow={disableBanditConversionWindow}

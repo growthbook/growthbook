@@ -77,6 +77,9 @@ export const getContextualBanditResults = createApiRequestHandler(
           ),
           snapshotId: resultsRun.snapshotId,
           dateCreated: resultsRun.dateCreated.toISOString(),
+          ...(resultsRun.analysisUnit
+            ? { analysisUnit: resultsRun.analysisUnit }
+            : {}),
           health: healthView,
         }
       : null;

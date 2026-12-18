@@ -41,6 +41,27 @@ export type LeafWeight = z.infer<typeof leafWeightValidator>;
 export const contextualBanditStatus = ["draft", "running", "stopped"] as const;
 export type ContextualBanditStatus = (typeof contextualBanditStatus)[number];
 
+export const contextualBanditExposureAttribution = [
+  "mostRecentPreceding",
+  "allPreceding",
+] as const;
+export type ContextualBanditExposureAttribution =
+  (typeof contextualBanditExposureAttribution)[number];
+
+export const contextualBanditAnalysisUnitValidator = z.discriminatedUnion(
+  "type",
+  [
+    z.strictObject({ type: z.literal("distinctIdentifier") }),
+    z.strictObject({
+      type: z.literal("exposure"),
+      attribution: z.enum(contextualBanditExposureAttribution),
+    }),
+  ],
+);
+export type ContextualBanditAnalysisUnit = z.infer<
+  typeof contextualBanditAnalysisUnitValidator
+>;
+
 /**
  * Lightweight health summary persisted on the CB doc after each successful
  * results run.
@@ -113,6 +134,7 @@ export const contextualBanditValidator = baseSchema
     periodWeightingEligible: z.boolean().optional(),
 
     contextualAttributes: z.array(z.string()),
+    analysisUnit: contextualBanditAnalysisUnitValidator,
 
     decisionMetric: z.string().optional(),
     minUsersPerLeaf: z.number().int().positive(),
@@ -198,6 +220,7 @@ export const apiContextualBanditValidator = namedSchema(
     banditVersion: z.number().int().nonnegative(),
 
     contextualAttributes: z.array(z.string()),
+    analysisUnit: contextualBanditAnalysisUnitValidator,
     decisionMetric: z.string().optional(),
     minUsersPerLeaf: z.number().int().positive(),
     maxLeaves: z.number().int().positive(),
@@ -257,6 +280,11 @@ export const apiCreateContextualBanditBody = z.strictObject({
   contextualBanditQueryId: z.string(),
 
   contextualAttributes: z.array(z.string()),
+  analysisUnit: contextualBanditAnalysisUnitValidator
+    .optional()
+    .describe(
+      'What counts as one unit in the analysis. `{ "type": "distinctIdentifier" }` (default) analyzes each identifier once, from its first exposure. `{ "type": "exposure", "attribution": ... }` analyzes every exposure as its own unit, where identical assignment rows (same identifier, timestamp, variation and contextual attributes) are one exposure. `attribution` sets how metric events attach to exposures: "mostRecentPreceding" credits only the exposure that most recently precedes each event; "allPreceding" credits every exposure that precedes it within the conversion window, so one event can count toward several exposures.',
+    ),
   minUsersPerLeaf: z.number().int().positive().optional(),
   maxLeaves: z
     .number()
@@ -292,6 +320,7 @@ export const apiUpdateContextualBanditBody = z.strictObject({
   contextualBanditQueryId: z.string().optional(),
 
   contextualAttributes: z.array(z.string()).optional(),
+  analysisUnit: contextualBanditAnalysisUnitValidator.optional(),
   decisionMetric: z.string().optional(),
   minUsersPerLeaf: z.number().int().positive().optional(),
   maxLeaves: z
@@ -334,6 +363,7 @@ export const CONTEXTUAL_BANDIT_API_UPDATE_FIELDS = [
   "datasource",
   "contextualBanditQueryId",
   "contextualAttributes",
+  "analysisUnit",
   "decisionMetric",
   "minUsersPerLeaf",
   "maxLeaves",
