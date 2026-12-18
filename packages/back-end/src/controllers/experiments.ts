@@ -2288,7 +2288,7 @@ export async function putExperimentPhase(
     throw new Error("Invalid phase");
   }
 
-  // A phase holds the holdout's sizes, which its own endpoints check and lock.
+  // Holdout phases are special and should not be managed via this endpoint.
   if (experiment.type === "holdout") {
     throw new BadRequestError(
       "Cannot edit the phases of a holdout through this endpoint.",
@@ -2409,8 +2409,8 @@ export async function postExperimentPhase(
     return;
   }
   if (experiment.type === "holdout") {
-    // A later phase could carry other sizes than the first, which stay fixed
-    // once the holdout starts.
+    // Holdout phases are special and managed elsewhere, we only allow
+    // this endpoint to add the first phase as part of starting the holdout.
     if (experiment.phases.length) {
       throw new BadRequestError(
         "Cannot add a phase to a holdout through this endpoint.",
