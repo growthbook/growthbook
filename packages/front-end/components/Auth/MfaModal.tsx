@@ -126,7 +126,8 @@ export default function MfaModal({ close }: { close: () => void }) {
         <Text as="p">
           MFA is on for your account. You have{" "}
           <Text weight="semibold">{mfaRecoveryCodesRemaining}</Text> unused
-          recovery {mfaRecoveryCodesRemaining === 1 ? "code" : "codes"}.
+          recovery {mfaRecoveryCodesRemaining === 1 ? "code" : "codes"}. Getting
+          new codes stops your current ones from working.
         </Text>
         {mfaRecoveryCodesRemaining < 3 && (
           <Callout status="warning">

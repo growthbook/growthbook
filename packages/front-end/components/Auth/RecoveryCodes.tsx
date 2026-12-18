@@ -1,8 +1,9 @@
-import { Code, Flex, Grid } from "@radix-ui/themes";
+import { Flex, Grid } from "@radix-ui/themes";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { saveAs } from "@/services/files";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
+import Text from "@/ui/Text";
 
 export default function RecoveryCodes({ codes }: { codes: string[] }) {
   const text = codes.join("\n");
@@ -18,9 +19,9 @@ export default function RecoveryCodes({ codes }: { codes: string[] }) {
       </Callout>
       <Grid columns="2" gap="2">
         {codes.map((code) => (
-          <Code key={code} variant="ghost">
+          <Text key={code} mono>
             {code}
-          </Code>
+          </Text>
         ))}
       </Grid>
       <Flex gap="2">
