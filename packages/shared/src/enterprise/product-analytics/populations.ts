@@ -279,14 +279,28 @@ export function getExplorationPopulationViolations({
   if (values.some((value) => value.draftMetric)) {
     violations.push("Metrics with populations require a saved metric.");
   }
-  // The chart sums rows that share a series and x, which a second dimension
-  // would cause; summed shares of a population are meaningless.
+  // A variation is a member's own attribute, so each one has its own member
+  // count. A fact table column has none: summed shares of a population are
+  // meaningless.
+  const variationDimensions = dimensions.filter(
+    (d) => d.dimensionType === "experimentVariation",
+  );
+  const otherDimensions = dimensions.filter(
+    (d) => d.dimensionType !== "experimentVariation",
+  );
   if (
-    dimensions.length > 1 ||
-    dimensions.some((d) => d.dimensionType !== "date")
+    otherDimensions.length > 1 ||
+    otherDimensions.some((d) => d.dimensionType !== "date") ||
+    variationDimensions.length > 1
   ) {
     violations.push(
-      "Metrics with populations can only be grouped by one date dimension.",
+      factTableStep
+        ? "Metrics with populations can only be grouped by one date dimension."
+        : "Metrics with an experiment population can only be grouped by one date dimension and by variation.",
+    );
+  } else if (variationDimensions.length && factTableStep) {
+    violations.push(
+      `Only a ${noun} defined by an experiment can be grouped by variation.`,
     );
   }
   for (const value of values) {
@@ -346,5 +360,40 @@ export function getExplorationPopulationViolations({
     userIdTypes: [unit],
     steps: [factTableStep],
     factTables: [...factTableMap.values()],
+  });
+}
+
+/**
+ * Result rows with each variation key replaced by the variation's name. Names
+ * two variations share get their key appended, so they stay separate series.
+ */
+export function nameVariationDimensionValues<
+  Row extends { dimensions: (string | null)[] },
+>(
+  dimensions: ProductAnalyticsDimension[],
+  rows: Row[],
+  variations: { key: string; name: string }[],
+): Row[] {
+  const index = dimensions.findIndex(
+    (d) => d.dimensionType === "experimentVariation",
+  );
+  if (index === -1) return rows;
+  const nameCounts = new Map<string, number>();
+  variations.forEach(({ name }) =>
+    nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1),
+  );
+  const labels = new Map(
+    variations.map(({ key, name }) => [
+      key,
+      nameCounts.get(name) === 1 ? name : `${name} (${key})`,
+    ]),
+  );
+  return rows.map((row) => {
+    const key = row.dimensions[index];
+    const label = key === null ? undefined : labels.get(key);
+    if (label === undefined) return row;
+    const named = [...row.dimensions];
+    named[index] = label;
+    return { ...row, dimensions: named };
   });
 }
