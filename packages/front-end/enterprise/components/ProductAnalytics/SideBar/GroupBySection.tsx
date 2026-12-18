@@ -6,7 +6,13 @@ import type {
   ProductAnalyticsDynamicDimension,
   ProductAnalyticsStaticDimension,
 } from "shared/validators";
+import { isSavedExplorationPopulation } from "shared/validators";
 import { configHasPopulation } from "shared/enterprise";
+import {
+  getSinglePopulationStep,
+  isExperimentExposurePopulationStep,
+} from "shared/populations";
+import { usePopulations } from "@/hooks/usePopulations";
 import Button from "@/ui/Button";
 import Collapse from "@/ui/Collapse";
 import {
@@ -66,6 +72,30 @@ export default function GroupBySection() {
   } = useExplorerContext();
   const { getFactMetricById } = useDefinitions();
   const hasPopulation = configHasPopulation(draftExploreState);
+  const population =
+    draftExploreState.type === "metric"
+      ? draftExploreState.dataset.population
+      : undefined;
+  const savedPopulationId =
+    population && isSavedExplorationPopulation(population)
+      ? population.populationId
+      : null;
+  const { populations } = usePopulations(undefined, {
+    enabled: savedPopulationId !== null,
+  });
+  const savedPopulation = populations.find((p) => p.id === savedPopulationId);
+  const savedStep = savedPopulation
+    ? getSinglePopulationStep(savedPopulation)
+    : null;
+  // Members of an experiment population each have one variation, so the
+  // chart can be split by it.
+  const canGroupByVariation =
+    !!population &&
+    (!isSavedExplorationPopulation(population) ||
+      (!!savedStep && isExperimentExposurePopulationStep(savedStep)));
+  const hasVariationDimension = draftExploreState.dimensions.some(
+    (d) => d.dimensionType === "experimentVariation",
+  );
   const defaultMaxValues =
     draftExploreState.type === "journey" ? 3 : DEFAULT_MAX_VALUES;
   const [advancedSettingsOpen, setAdvancedSettingsOpen] = useState(
@@ -142,6 +172,18 @@ export default function GroupBySection() {
           column: null,
           maxValues: defaultMaxValues,
         },
+      ],
+    }));
+  };
+
+  const handleAddVariationDimension = () => {
+    setAdvancedSettingsOpen((prev) => [...prev, false]);
+    expectedDimensionsLengthRef.current += 1;
+    setDraftExploreState((prev) => ({
+      ...prev,
+      dimensions: [
+        ...prev.dimensions,
+        { dimensionType: "experimentVariation" },
       ],
     }));
   };
@@ -253,6 +295,20 @@ export default function GroupBySection() {
   };
 
   const isBigNumber = draftExploreState.chartType === "bigNumber";
+  const atMaxDimensions =
+    getMaxDimensions(draftExploreState.dataset) <=
+    draftExploreState.dimensions.length;
+  const addDisabledReason = isBigNumber
+    ? "Big Numbers can't be grouped."
+    : hasPopulation
+      ? !canGroupByVariation
+        ? "Charts with a Population can only be grouped by date."
+        : hasVariationDimension
+          ? "Charts with an experiment population can only be grouped by date and variation."
+          : null
+      : commonColumns.length === 0
+        ? "No group by columns are available."
+        : null;
 
   return (
     <Flex
@@ -268,35 +324,56 @@ export default function GroupBySection() {
       <Flex justify="between" align="center">
         <Text weight="medium">Group By</Text>
         <Tooltip
-          enabled={isBigNumber || hasPopulation || commonColumns.length === 0}
-          content={
-            isBigNumber
-              ? "Big Numbers can't be grouped."
-              : hasPopulation
-                ? "Charts with a Population can only be grouped by date."
-                : "No group by columns are available."
-          }
+          enabled={addDisabledReason !== null}
+          content={addDisabledReason ?? ""}
         >
           <Button
             size="sm"
             variant="ghost"
             disabled={
-              hasPopulation ||
-              getMaxDimensions(draftExploreState.dataset) <=
-                draftExploreState.dimensions.length ||
-              availableColumns.length === 0 ||
-              isBigNumber
+              addDisabledReason !== null ||
+              atMaxDimensions ||
+              (!hasPopulation && availableColumns.length === 0)
             }
-            onClick={handleAddDimension}
+            onClick={
+              hasPopulation ? handleAddVariationDimension : handleAddDimension
+            }
           >
             <Flex align="center" gap="2">
-              <PiPlus size={14} /> Add
+              <PiPlus size={14} /> {canGroupByVariation ? "Variation" : "Add"}
             </Flex>
           </Button>
         </Tooltip>
       </Flex>
       {/* Display existing dimensions */}
       {draftExploreState.dimensions.map((dim, i) => {
+        if (dim.dimensionType === "experimentVariation") {
+          return (
+            <Flex
+              key={i}
+              justify="between"
+              align="center"
+              style={{
+                border: "1px solid var(--gray-a3)",
+                borderRadius: "var(--radius-3)",
+                padding: "var(--space-2)",
+                backgroundColor: "var(--color-panel-translucent)",
+              }}
+            >
+              <Text>Variation</Text>
+              <Tooltip content="Remove group by variation">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => handleRemoveDimension(i)}
+                  aria-label="Remove group by variation"
+                >
+                  <PiX size={14} />
+                </Button>
+              </Tooltip>
+            </Flex>
+          );
+        }
         if (!isGroupByDimension(dim)) return null; // Skip date and slice dimensions for now
         const isStatic = dim.dimensionType === "static";
         const pinnedValues = isStatic ? dim.values : [];

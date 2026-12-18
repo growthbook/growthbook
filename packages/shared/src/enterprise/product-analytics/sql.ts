@@ -196,6 +196,8 @@ export const POPULATION_MEMBER_COLUMNS = {
 // Kept as its own CTE, as experiment results do, so an assignment query that
 // starts with its own WITH clause is nested no deeper than it is there.
 export const POPULATION_EXPOSURES_CTE = "_population_exposures";
+export const VARIATION_DIMENSION_NEEDS_EXPERIMENT_POPULATION =
+  "Grouping by variation requires a population defined by an experiment.";
 const POPULATION_MEMBERS_CTE = "_population_members";
 
 function getSeriesAliases(index: number) {
@@ -916,6 +918,8 @@ export function generateDimensionExpression(
         ELSE 'other'
       END`;
     }
+    case "experimentVariation":
+      return POPULATION_MEMBER_COLUMNS.variation;
   }
 }
 
@@ -1365,7 +1369,11 @@ function generateFactTableCTE(
   dateRange: DateRange,
   staticDimensionFilters: string[],
   // Keeps only members' rows, from their first exposure to the phase's end.
-  members: { unit: string; phaseEndDate: Date | null } | null = null,
+  members: {
+    unit: string;
+    phaseEndDate: Date | null;
+    selectVariation: boolean;
+  } | null = null,
 ): CTE {
   const factTable = factTableGroup.factTable;
 
@@ -1441,7 +1449,13 @@ function generateFactTableCTE(
   return {
     name: `_factTable${factTableGroup.index}`,
     sql: `
-    SELECT ${membersJoin ? "t.*" : "*"} FROM (
+    SELECT ${
+      membersJoin
+        ? members?.selectVariation
+          ? `t.*, p.${POPULATION_MEMBER_COLUMNS.variation}`
+          : "t.*"
+        : "*"
+    } FROM (
       -- Raw fact table SQL
       ${baseSql}
     ) t${membersJoin}${
@@ -2190,6 +2204,13 @@ export function generateProductAnalyticsSQL(
     throw new Error("Dataset is required");
   }
 
+  if (
+    config.dataset.type !== "metric" &&
+    config.dimensions.some((d) => d.dimensionType === "experimentVariation")
+  ) {
+    throw new Error(VARIATION_DIMENSION_NEEDS_EXPERIMENT_POPULATION);
+  }
+
   // Funnels have a structurally different query (chained per-step CTEs
   // instead of per-fact-table rollups), so dispatch early.
   if (config.dataset.type === "funnel") {
@@ -2208,6 +2229,16 @@ export function generateProductAnalyticsSQL(
   }
 
   const dateRange = calculateProductAnalyticsDateRange(config.dateRange);
+
+  const variationDimensionIndex = config.dimensions.findIndex(
+    (d) => d.dimensionType === "experimentVariation",
+  );
+  if (
+    variationDimensionIndex !== -1 &&
+    !isExperimentExposurePopulation(population)
+  ) {
+    throw new Error(VARIATION_DIMENSION_NEEDS_EXPERIMENT_POPULATION);
+  }
 
   const factTableGroups = getFactTableGroups({
     config,
@@ -2315,6 +2346,7 @@ export function generateProductAnalyticsSQL(
             phaseEndDate: exposurePopulation.phase.endDate
               ? new Date(exposurePopulation.phase.endDate)
               : null,
+            selectVariation: variationDimensionIndex !== -1,
           }
         : null,
     );
@@ -2494,22 +2526,37 @@ function generateExposurePopulationColumns(
     (d) => d.dimensionType === "date",
   );
   const dateDimension = config.dimensions[dateDimensionIndex];
+  // Each variation's members are counted apart, so a share of the population
+  // is a share of that variation.
+  const variationDimensionIndex = config.dimensions.findIndex(
+    (d) => d.dimensionType === "experimentVariation",
+  );
+  const variationAlias =
+    variationDimensionIndex === -1
+      ? null
+      : `dimension${variationDimensionIndex}`;
+  const memberVariation = POPULATION_MEMBER_COLUMNS.variation;
 
   if (!dateDimension || dateDimension.dimensionType !== "date") {
     const countCTE: CTE = {
       name: "_population_count",
       sql: `
-    SELECT COUNT(*) AS members
+    SELECT ${variationAlias ? `${memberVariation} AS variation, ` : ""}COUNT(*) AS members
     FROM ${POPULATION_MEMBERS_CTE}
     WHERE ${firstExposure} <= ${dialect.toTimestamp(dateRange.endDate)}
+    ${variationAlias ? `GROUP BY ${memberVariation}` : ""}
   `,
     };
     return {
       ctes: [countCTE],
       finalSelect: `
-  SELECT r.*, ${dialect.castToFloat("c.members")} AS ${countColumn}
+  SELECT r.*, ${dialect.castToFloat(variationAlias ? "COALESCE(c.members, 0)" : "c.members")} AS ${countColumn}
   FROM ${resultCTE.name} r
-  CROSS JOIN ${countCTE.name} c`,
+  ${
+    variationAlias
+      ? `LEFT JOIN ${countCTE.name} c ON (c.variation = r.${variationAlias})`
+      : `CROSS JOIN ${countCTE.name} c`
+  }`,
     };
   }
 
@@ -2538,10 +2585,13 @@ function generateExposurePopulationColumns(
   // on BigQuery one is a TIMESTAMP and the other a DATETIME.
   const branch = (
     bucket: string,
+    variation: string | null,
     increments: Record<string, string>,
     from: string,
   ) => `
-      SELECT ${dialect.castUserDateCol(bucket)} AS bucket, ${totals
+      SELECT ${dialect.castUserDateCol(bucket)} AS bucket, ${
+        variation ? `${variation} AS variation, ` : ""
+      }${totals
         .map(
           ({ increment }) => `${increments[increment] ?? "0"} AS ${increment}`,
         )
@@ -2553,6 +2603,7 @@ function generateExposurePopulationColumns(
     // totals forward.
     branch(
       bucketAlias,
+      variationAlias,
       Object.fromEntries(
         [...sumSeries].map(([increment, series]) => [
           increment,
@@ -2564,24 +2615,28 @@ function generateExposurePopulationColumns(
     // Includes buckets before the result's first, whose members still count.
     branch(
       bucketExpr,
+      variationAlias && memberVariation,
       { [memberCount]: "COUNT(*)" },
       `FROM ${POPULATION_MEMBERS_CTE}
       WHERE ${firstExposure} <= ${dialect.toTimestamp(dateRange.endDate)}
-      GROUP BY ${bucketExpr}`,
+      GROUP BY ${bucketExpr}${variationAlias ? `, ${memberVariation}` : ""}`,
     ),
     ...cumulativeSeries
       .filter((series) => series.kind === "members")
       .map((series) =>
         branch(
           "f.bucket",
+          variationAlias && "f.variation",
           { [`${series.alias}_increment`]: "COUNT(*)" },
           `FROM (
-        SELECT ${series.unitColumn}, MIN(${bucketAlias}) AS bucket
+        SELECT ${series.unitColumn}, ${
+          variationAlias ? `${variationAlias} AS variation, ` : ""
+        }MIN(${bucketAlias}) AS bucket
         FROM ${series.unitCTE}
         WHERE ${series.alias} IS NOT NULL
-        GROUP BY ${series.unitColumn}
+        GROUP BY ${series.unitColumn}${variationAlias ? `, ${variationAlias}` : ""}
       ) f
-      GROUP BY f.bucket`,
+      GROUP BY f.bucket${variationAlias ? ", f.variation" : ""}`,
         ),
       ),
   ];
@@ -2589,21 +2644,23 @@ function generateExposurePopulationColumns(
   const incrementsCTE: CTE = {
     name: "_population_increments",
     sql: `
-    SELECT bucket, ${totals
+    SELECT bucket, ${variationAlias ? "variation, " : ""}${totals
       .map(({ increment }) => `SUM(${increment}) AS ${increment}`)
       .join(", ")}
     FROM (${branches.join("\n      UNION ALL")}
     ) i
-    GROUP BY bucket
+    GROUP BY bucket${variationAlias ? ", variation" : ""}
   `,
   };
   const totalsCTE: CTE = {
     name: "_population_totals",
     sql: `
-    SELECT bucket, ${totals
+    SELECT bucket, ${variationAlias ? "variation, " : ""}${totals
       .map(
         ({ increment }) =>
-          `SUM(${increment}) OVER (ORDER BY bucket ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS ${increment}`,
+          `SUM(${increment}) OVER (${
+            variationAlias ? "PARTITION BY variation " : ""
+          }ORDER BY bucket ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS ${increment}`,
       )
       .join(", ")}
     FROM ${incrementsCTE.name}
@@ -2620,7 +2677,9 @@ function generateExposurePopulationColumns(
     )
     .join(", ")}
   FROM ${resultCTE.name} r
-  LEFT JOIN ${totalsCTE.name} c ON (c.bucket = ${dialect.castUserDateCol(`r.${bucketAlias}`)})`,
+  LEFT JOIN ${totalsCTE.name} c ON (c.bucket = ${dialect.castUserDateCol(`r.${bucketAlias}`)}${
+    variationAlias ? ` AND c.variation = r.${variationAlias}` : ""
+  })`,
   };
 }
 

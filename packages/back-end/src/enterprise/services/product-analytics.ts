@@ -23,6 +23,7 @@ import {
   encodeExplorationConfig,
   explorationConfigReferencesColumn,
   getExplorationPopulationViolations,
+  VARIATION_DIMENSION_NEEDS_EXPERIMENT_POPULATION,
   hasTimestampColumn,
   isFunnelSupportedDatasourceType,
   isJourneySupportedDatasourceType,
@@ -327,6 +328,12 @@ export async function runProductAnalyticsExploration(
       if (violations.length) {
         throw new BadRequestError(violations.join(" "));
       }
+    } else if (
+      config.dimensions.some((d) => d.dimensionType === "experimentVariation")
+    ) {
+      throw new BadRequestError(
+        VARIATION_DIMENSION_NEEDS_EXPERIMENT_POPULATION,
+      );
     }
 
     for (const value of dataset.values) {

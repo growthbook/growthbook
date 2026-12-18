@@ -4,6 +4,10 @@ import { Box } from "@radix-ui/themes";
 import { useGrowthBook } from "@growthbook/growthbook-react";
 import type { AppFeatures } from "shared/types/app-features";
 import {
+  getSinglePopulationStep,
+  isExperimentExposurePopulationStep,
+} from "shared/populations";
+import {
   isSavedExplorationPopulation,
   type ExperimentExposurePopulationSource,
   type ExperimentExposurePopulationStep,
@@ -126,6 +130,12 @@ export default function PopulationPicker({
     savedPopulationId !== null
       ? (populations.find((p) => p.id === savedPopulationId) ?? null)
       : null;
+  const savedStep = savedPopulation
+    ? getSinglePopulationStep(savedPopulation)
+    : null;
+  const groupsByVariation =
+    experimentStep !== null ||
+    (!!savedStep && isExperimentExposurePopulationStep(savedStep));
   const canTakeExperimentPopulation = metricsCanTakeExperimentPopulation(
     values,
     getFactMetricById,
@@ -212,7 +222,13 @@ export default function PopulationPicker({
       setRemovedGroupByFor(null);
       setDraftExploreState((prev) =>
         prev.type === "metric"
-          ? { ...prev, dataset: omit(prev.dataset, "population") }
+          ? {
+              ...prev,
+              dimensions: prev.dimensions.filter(
+                (d) => d.dimensionType !== "experimentVariation",
+              ),
+              dataset: omit(prev.dataset, "population"),
+            }
           : prev,
       );
       return;
@@ -225,21 +241,31 @@ export default function PopulationPicker({
         ? experimentUnits[0]
         : populations.find((p) => p.id === populationId)?.userIdTypes[0]);
     if (!nextUnit) return;
+    const nextStep =
+      populationId === EXPERIMENT_POPULATION
+        ? null
+        : getSinglePopulationStep(
+            populations.find((p) => p.id === populationId) ?? { steps: [] },
+          );
+    const keepsVariation =
+      populationId === EXPERIMENT_POPULATION ||
+      (!!nextStep && isExperimentExposurePopulationStep(nextStep));
+    // Populations can only be grouped by date, and experiment ones by
+    // variation too.
+    const fitsPopulation = (d: (typeof draftExploreState.dimensions)[number]) =>
+      d.dimensionType === "date" ||
+      (keepsVariation && d.dimensionType === "experimentVariation");
     const hasGroupBy = draftExploreState.dimensions.some(
-      (d) => d.dimensionType !== "date",
+      (d) => !fitsPopulation(d),
     );
     setRemovedGroupByFor(hasGroupBy ? populationId : null);
 
     setDraftExploreState((prev) => {
       if (prev.type !== "metric") return prev;
 
-      // Populations can only be grouped by date.
-      const dateDimensions = prev.dimensions.filter(
-        (d) => d.dimensionType === "date",
-      );
       return {
         ...prev,
-        dimensions: dateDimensions,
+        dimensions: prev.dimensions.filter(fitsPopulation),
         dataset: {
           ...prev.dataset,
           population:
@@ -439,7 +465,7 @@ export default function PopulationPicker({
       {removedGroupByFor !== null && removedGroupByFor === populationKey && (
         <Callout status="info">
           Group By was removed. Charts with a Population can only be grouped by
-          date.
+          date{groupsByVariation ? " and variation" : ""}.
         </Callout>
       )}
     </>

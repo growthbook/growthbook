@@ -7,7 +7,10 @@ import {
 } from "shared/validators";
 import { FactMetricInterface, FactTableMap } from "shared/types/fact-table";
 import { Queries, QueryStatus } from "shared/types/query";
-import { transformProductAnalyticsRowsToResult } from "shared/enterprise";
+import {
+  nameVariationDimensionValues,
+  transformProductAnalyticsRowsToResult,
+} from "shared/enterprise";
 import { UpdateProps } from "shared/types/base-model";
 import { SQL_ROW_LIMIT } from "shared/sql";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
@@ -96,11 +99,16 @@ export class ProductAnalyticsExplorationQueryRunner extends QueryRunner<
       rows,
       orderedMetricIds,
     );
+    if (!isExperimentExposurePopulation(this.population)) {
+      return { rows: resp.rows };
+    }
     return {
-      rows: resp.rows,
-      ...(isExperimentExposurePopulation(this.population)
-        ? { populationPhase: this.population.phase }
-        : {}),
+      rows: nameVariationDimensionValues(
+        this.model.config.dimensions,
+        resp.rows,
+        this.population.variations,
+      ),
+      populationPhase: this.population.phase,
     };
   }
   async getLatestModel(): Promise<ProductAnalyticsExploration> {

@@ -1,11 +1,13 @@
 import {
   getExplorationPopulationViolations,
+  nameVariationDimensionValues,
   POPULATION_EXPOSURES_CTE,
   POPULATION_MEMBER_COLUMNS,
   transformProductAnalyticsRowsToResult,
 } from "shared/enterprise";
 import {
   MetricExplorationConfig,
+  ProductAnalyticsDimension,
   ResolvedExperimentExposurePopulation,
 } from "shared/validators";
 import { FactMetricInterface } from "shared/types/fact-table";
@@ -62,6 +64,14 @@ const experimentUsers: ResolvedExperimentExposurePopulation = {
     startDate: "2026-08-30T00:00:00.000Z",
     endDate: null,
   },
+  variations: [
+    { key: "0", name: "Control" },
+    { key: "1", name: "Treatment" },
+  ],
+};
+
+const BY_VARIATION: ProductAnalyticsDimension = {
+  dimensionType: "experimentVariation",
 };
 
 // Per bucket: the member count, and each metric's value for the bucket with
@@ -77,7 +87,7 @@ function run(config: MetricExplorationConfig) {
     );
     return Object.fromEntries(
       rows.map((row) => [
-        row.dimensions[0] ?? "overall",
+        row.dimensions.join(" | ") || "overall",
         {
           populationCount: row.populationCount,
           values: (row.values ?? []).map((v) => ({
@@ -228,6 +238,82 @@ describe("metric explorations with an experiment exposure population", () => {
     ).toEqual({ overall: { populationCount: 5, values: [{ value: 2 }] } });
   });
 
+  describe("grouped by variation", () => {
+    it("counts each variation's members and conversions apart", () => {
+      expect(
+        run(
+          explore({
+            metrics: [loggedIn],
+            population: experimentUsers,
+            dimensions: [...DAILY, BY_VARIATION],
+          }),
+        ),
+      ).toEqual({
+        // Bob, of Zed and Bob.
+        "2026-09-01 | 0": {
+          populationCount: 2,
+          values: [{ value: 1, runningTotal: 1 }],
+        },
+        // Bob again.
+        "2026-09-02 | 0": {
+          populationCount: 2,
+          values: [{ value: 1, runningTotal: 1 }],
+        },
+        // Alice, the only one exposed to it so far.
+        "2026-09-02 | 1": {
+          populationCount: 1,
+          values: [{ value: 1, runningTotal: 1 }],
+        },
+        // Frank, exposed that day. Erin joined the other variation without
+        // logging in, so it has no row.
+        "2026-09-03 | 0": {
+          populationCount: 3,
+          values: [{ value: 1, runningTotal: 2 }],
+        },
+      });
+    });
+
+    it("counts each variation's members without a date", () => {
+      expect(
+        run(
+          explore({
+            metrics: [purchasers],
+            population: experimentUsers,
+            dimensions: [BY_VARIATION],
+          }),
+        ),
+      ).toEqual({
+        "0": { populationCount: 3, values: [{ value: 1 }] },
+        "1": { populationCount: 2, values: [{ value: 1 }] },
+      });
+    });
+
+    it("needs a population defined by an experiment", () => {
+      expect(() =>
+        generate(
+          explore({ metrics: [purchasers], dimensions: [BY_VARIATION] }),
+        ),
+      ).toThrow(
+        "Grouping by variation requires a population defined by an experiment.",
+      );
+    });
+
+    it("names each variation, keeping ones that share a name apart", () => {
+      const rows = [
+        { dimensions: ["2026-09-01", "0"] },
+        { dimensions: ["2026-09-01", "1"] },
+        { dimensions: ["2026-09-01", "2"] },
+      ];
+      expect(
+        nameVariationDimensionValues([...DAILY, BY_VARIATION], rows, [
+          { key: "0", name: "Control" },
+          { key: "1", name: "Treatment" },
+          { key: "2", name: "Treatment" },
+        ]).map((row) => row.dimensions[1]),
+      ).toEqual(["Control", "Treatment (1)", "Treatment (2)"]);
+    });
+  });
+
   describe("request checks", () => {
     const exposurePopulation = (unit: string) => ({
       unit,
@@ -251,6 +337,12 @@ describe("metric explorations with an experiment exposure population", () => {
 
     it("accepts proportion and mean metrics grouped by date", () => {
       expect(check([purchasers, revenue])).toEqual([]);
+    });
+
+    it("accepts a group by date and variation", () => {
+      expect(
+        check([purchasers], { dimensions: [...DAILY, BY_VARIATION] }),
+      ).toEqual([]);
     });
 
     it("rejects unsupported metric types", () => {
@@ -281,7 +373,7 @@ describe("metric explorations with an experiment exposure population", () => {
           ],
         }),
       ).toEqual([
-        "Metrics with populations can only be grouped by one date dimension.",
+        "Metrics with an experiment population can only be grouped by one date dimension and by variation.",
       ]);
     });
   });

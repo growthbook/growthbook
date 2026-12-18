@@ -332,6 +332,7 @@ export function dimensionColumnIsAvailable(
   switch (dimension.dimensionType) {
     case "date":
     case "slice":
+    case "experimentVariation":
       return true;
     case "dynamic":
     case "static":
@@ -388,6 +389,18 @@ export function sanitizeDimensions(
   );
 
   let dims = config.dimensions;
+
+  const hasPopulation =
+    config.dataset.type === "metric" && config.dataset.population !== undefined;
+  if (
+    !hasPopulation &&
+    dims.some((d) => d.dimensionType === "experimentVariation")
+  ) {
+    dims = dims.filter((d) => d.dimensionType !== "experimentVariation");
+    warnings.push(
+      "Removed the variation dimension, which needs a population defined by an experiment.",
+    );
+  }
 
   // No columns means we can't validate (unresolvable fact table, or a sql /
   // data_source dataset before columnTypes are known), not that every column

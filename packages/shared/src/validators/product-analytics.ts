@@ -94,6 +94,8 @@ export type ResolvedExperimentExposurePopulation =
     cacheKey: object;
     /** The phase members were exposed in. Events after it ends aren't counted. */
     phase: ExplorationPopulationPhase;
+    /** The variations members can be in, in the experiment's order. */
+    variations: { key: string; name: string }[];
   };
 export type ResolvedExplorationPopulation =
   | ResolvedFactTablePopulation
@@ -418,11 +420,16 @@ export const sliceDimensionValidator = z.object({
   ),
 });
 
+export const experimentVariationDimensionValidator = z.object({
+  dimensionType: z.literal("experimentVariation"),
+});
+
 const dimensionOptions = [
   dateDimensionValidator,
   dynamicDimensionValidator,
   staticDimensionValidator,
   sliceDimensionValidator,
+  experimentVariationDimensionValidator,
 ] as const;
 export const dimensionValidator = z.discriminatedUnion(
   "dimensionType",
