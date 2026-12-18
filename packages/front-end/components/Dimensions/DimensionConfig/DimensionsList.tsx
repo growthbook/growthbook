@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from "react";
 import { useRouter } from "next/router";
 import { Box, Flex } from "@radix-ui/themes";
-import { PiCheck, PiInfo } from "react-icons/pi";
+import { PiCheck, PiInfo, PiWarningFill } from "react-icons/pi";
 import {
   MAX_PRECOMPUTED_DIMENSION_CELLS,
   precomputedDimensionsEnabled,
@@ -64,6 +64,8 @@ const TYPE_LABELS: Record<DimensionConfigRow["type"], string> = {
 };
 
 const MAX_LISTED_QUERIES = 3;
+const SQL_PRECOMPUTE_PAUSED =
+  "Not pre-computed without Pipeline Mode. Turn it back on to pre-compute it.";
 
 type ListRow = PrecomputeRow & { id: string };
 
@@ -491,7 +493,7 @@ export default function DimensionsList() {
                                   : "Add values"
                             }
                           />
-                        ) : (
+                        ) : hasPipeline ? (
                           <Flex
                             role="img"
                             aria-label="Pre-computed"
@@ -499,6 +501,17 @@ export default function DimensionsList() {
                           >
                             <PiCheck />
                           </Flex>
+                        ) : (
+                          <Tooltip content={SQL_PRECOMPUTE_PAUSED}>
+                            <Flex
+                              tabIndex={0}
+                              role="img"
+                              aria-label={`Pre-compute: ${SQL_PRECOMPUTE_PAUSED}`}
+                              display="inline-flex"
+                            >
+                              <NotRunningIcon />
+                            </Flex>
+                          </Tooltip>
                         ))}
                     </TableCell>
                     <TableCell>
@@ -674,7 +687,9 @@ function QueryCoverage({
         aria-label={`${label}: ${text}`}
         display="inline-flex"
       >
-        {unused.length ? (
+        {!used.length ? (
+          <NotRunningIcon />
+        ) : unused.length ? (
           <Text color="text-low">{`${used.length} of ${all.length} ${all.length === 1 ? "query" : "queries"}`}</Text>
         ) : (
           <PiCheck />
@@ -682,4 +697,9 @@ function QueryCoverage({
       </Flex>
     </Tooltip>
   );
+}
+
+// Saved as pre-computed, but not running anywhere
+function NotRunningIcon() {
+  return <PiWarningFill style={{ color: "var(--amber-11)" }} />;
 }
