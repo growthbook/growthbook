@@ -20,10 +20,10 @@ import {
   stemRuleId,
   isScheduledRule,
   publishRampDetaches,
-  rampTargetsDetachedBy,
+  rampDetachResult,
+  rampUpdatePatch,
+  rampUpdateValues,
   toRampAttachments,
-  toMonitoringSelection,
-  withKeptIdentifierType,
 } from "shared/util";
 import {
   SafeRolloutInterface,
@@ -37,7 +37,6 @@ import {
   RampStartAction,
   RampStepAction,
   resolveStartApproval,
-  RampMonitoringConfig,
   EventRelatedEntity,
   eventUserPerson,
 } from "shared/validators";
@@ -100,7 +99,6 @@ import {
   restoreRampBaseStates,
   ensureSafeRolloutForMonitoredRamp,
   getStartActionsFromRules,
-  mergeStepsForRunningSchedule,
   normalizeRampActionsForceValues,
   remapTemplateActions,
   runLockedRampScheduleAction,
@@ -274,19 +272,6 @@ featureSchema.index({ organization: 1, project: 1 });
 featureSchema.index({ organization: 1, targetingProjects: 1 });
 
 type FeatureDocument = mongoose.Document & LegacyFeatureInterface;
-
-export function withKeptMonitoringIdentifier(
-  previous: RampMonitoringConfig | null | undefined,
-  next: RampMonitoringConfig,
-): RampMonitoringConfig {
-  const { identifierType } = withKeptIdentifierType(
-    previous ? toMonitoringSelection(previous) : null,
-    toMonitoringSelection(next),
-  );
-  return identifierType
-    ? { ...next, exposureQueryIdentifierType: identifierType }
-    : next;
-}
 
 export const FeatureModel = mongoose.model<LegacyFeatureInterface>(
   "Feature",
@@ -3337,19 +3322,20 @@ export async function finalizeRampActionsAfterPublish(
   const updateActions = (revision.rampActions ?? []).filter(
     (a) => a.mode === "update",
   );
-  if (updateActions.length) {
+  // Each schedule on its own: one refused update must not drop the rest.
+  for (const action of updateActions) {
     try {
       await createRampSchedulesForRevision(
         context,
         featureAfter,
         revision,
         result,
-        updateActions,
+        [action],
       );
     } catch (err) {
       logger.error(
-        err,
-        "Failed to apply deferred ramp update actions after publish",
+        { err, rampScheduleId: action.rampScheduleId, ruleId: action.ruleId },
+        "Failed to apply deferred ramp update action after publish",
       );
     }
   }
@@ -3503,12 +3489,6 @@ async function createRampSchedulesForRevision(
           : undefined;
 
     const explicitSteps = Array.isArray(action.steps) ? action.steps : [];
-    // Whether the caller explicitly provided steps (only when at least one step
-    // is present, or a template is used). When false on an update action,
-    // fall back to the existing schedule's steps to avoid wiping them.
-    // Note: steps: [] is treated as "not provided" — an empty array does NOT
-    // clear existing steps.
-    const stepsExplicit = explicitSteps.length > 0 || !!template;
     const steps: RampScheduleInterface["steps"] =
       explicitSteps.length > 0
         ? explicitSteps.map((step) => ({
@@ -3676,30 +3656,12 @@ async function createRampSchedulesForRevision(
     }
 
     const updateAction = action as RevisionRampUpdateAction;
-    const nextStartDate =
-      startDate !== undefined
-        ? startDate
-        : (existingSchedule?.startDate ?? null);
-    const nextCutoffDate =
-      updateAction.cutoffDate !== undefined
-        ? updateAction.cutoffDate
-          ? new Date(updateAction.cutoffDate)
-          : null
-        : (existingSchedule?.cutoffDate ?? null);
-    /**
-     * The action's config replaces the stored one whole. Re-sending the ramp's
-     * query without an identifier keeps the stored one, as the REST path does,
-     * so a draft saved without an identifier doesn't move the ramp to the
-     * legacy default.
-     */
-    const nextMonitoringConfig =
-      updateAction.monitoringConfig !== undefined
-        ? updateAction.monitoringConfig &&
-          withKeptMonitoringIdentifier(
-            existingSchedule?.monitoringConfig,
-            updateAction.monitoringConfig,
-          )
-        : existingSchedule?.monitoringConfig;
+    const values = rampUpdateValues(updateAction, {
+      startActions,
+      steps,
+      endActions,
+      fromTemplate: !!template,
+    });
     // Resolve the post-edit approval strategy (tri-state; see resolveStartApproval).
     // When still on and unapproved, the ramp must NOT start now.
     const nextRequiresApproval = resolveStartApproval(
@@ -3710,57 +3672,19 @@ async function createRampSchedulesForRevision(
       nextRequiresApproval && !existingSchedule?.startApprovedAt;
     // "Start now": user explicitly cleared startDate on a not-yet-started
     // schedule. Transition ready → running inline so the rule goes live on
-    // publish instead of at the next poller tick. A ready schedule has all
-    // fields editable (startActions included — the ramp hasn't fired), so no
-    // running-merge / paused-clamp handling is needed here. Excluded when the
-    // edit selects "on approval" — that holds, it doesn't start.
+    // publish instead of at the next poller tick. Excluded when the edit
+    // selects "on approval" — that holds, it doesn't start.
     let startDeferredToScheduler = false;
     if (
       updateAction.startDate === null &&
       existingSchedule?.status === "ready" &&
       !heldForApproval
     ) {
-      const contentUpdates: Parameters<typeof startReadyScheduleNow>[2] = {};
-      const edited: string[] = [];
-      const set = (provided: boolean, key: string, value: unknown) => {
-        if (!provided) return;
-        (contentUpdates as Record<string, unknown>)[key] = value;
-        edited.push(key);
-      };
-      set(updateAction.name !== undefined, "name", updateAction.name);
-      set(startActionsExplicit, "startActions", startActions);
-      set(stepsExplicit, "steps", steps);
-      set(
-        updateAction.endActions !== undefined,
-        "endActions",
-        endActions.length > 0 ? endActions : undefined,
+      // A ready schedule takes every field; the start itself sets startDate.
+      const { patch: contentUpdates, edited } = rampUpdatePatch(
+        existingSchedule,
+        { ...values, startDate: undefined },
       );
-      set(updateAction.cutoffDate !== undefined, "cutoffDate", nextCutoffDate);
-      set(
-        updateAction.monitoringConfig !== undefined,
-        "monitoringConfig",
-        nextMonitoringConfig,
-      );
-      set(
-        updateAction.lockdownConfig !== undefined,
-        "lockdownConfig",
-        updateAction.lockdownConfig,
-      );
-      // Persist the resolved start-approval alongside the start. Reaching here
-      // means the ramp is not held (nextRequiresApproval is off, or on but
-      // already approved), so this write is what clears an unchecked gate before
-      // the start tripwire runs. Clear a stale approval marker on a real toggle.
-      set(
-        updateAction.requiresStartApproval !== undefined,
-        "requiresStartApproval",
-        nextRequiresApproval,
-      );
-      if (
-        updateAction.requiresStartApproval !== undefined &&
-        nextRequiresApproval !== !!existingSchedule?.requiresStartApproval
-      ) {
-        (contentUpdates as Record<string, unknown>).startApprovedAt = null;
-      }
       edited.push("startDate"); // always changed on this path (cleared)
 
       // A "config-edited" event rides along so startReadyScheduleNow appends
@@ -3772,7 +3696,6 @@ async function createRampSchedulesForRevision(
       });
       const started = await startReadyScheduleNow(context, existingSchedule, {
         ...contentUpdates,
-        cutoffDate: nextCutoffDate,
         auditEvent: history[history.length - 1],
       });
       if (started) continue;
@@ -3801,96 +3724,9 @@ async function createRampSchedulesForRevision(
         context,
         updateAction.rampScheduleId,
         async (fresh) => {
-          const isRunning = fresh.status === "running";
-          const canEditStartActions =
-            fresh.status === "pending" || fresh.status === "ready";
-          const startDateChanged = updateAction.startDate !== undefined;
-
-          // Collect the caller's config edits. `set` writes a key only when the
-          // field was provided, so omitted fields are preserved, and records
-          // which fields changed for the audit trail.
-          const patch: Record<string, unknown> = {};
-          const edited: string[] = [];
-          const set = (provided: boolean, key: string, value: unknown) => {
-            if (!provided) return;
-            patch[key] = value;
-            edited.push(key);
-          };
-
-          set(updateAction.name !== undefined, "name", updateAction.name);
-          set(
-            updateAction.cutoffDate !== undefined,
-            "cutoffDate",
-            nextCutoffDate,
-          );
-          set(
-            updateAction.monitoringConfig !== undefined,
-            "monitoringConfig",
-            nextMonitoringConfig,
-          );
-          set(
-            updateAction.lockdownConfig !== undefined,
-            "lockdownConfig",
-            updateAction.lockdownConfig,
-          );
-          // endActions only apply at completion, so they're safe to edit mid-run.
-          set(
-            updateAction.endActions !== undefined,
-            "endActions",
-            endActions.length > 0 ? endActions : undefined,
-          );
-
-          if (isRunning) {
-            // Running TOCTOU guard: freeze the past, allow only holds/notes on
-            // the current step, apply future steps. startActions stay frozen —
-            // they're the rollback restore point.
-            if (stepsExplicit) {
-              set(
-                true,
-                "steps",
-                mergeStepsForRunningSchedule(fresh, steps).steps,
-              );
-            }
-          } else {
-            set(stepsExplicit, "steps", steps);
-            set(
-              canEditStartActions && startActionsExplicit,
-              "startActions",
-              startActions,
-            );
-            // Start strategy is a pre-start decision — only editable while the
-            // ramp hasn't crossed into step 0. Toggling it on re-arms the
-            // approval gate (clear the marker); toggling off lets the
-            // immediate/date logic take over.
-            if (
-              canEditStartActions &&
-              updateAction.requiresStartApproval !== undefined
-            ) {
-              set(true, "requiresStartApproval", nextRequiresApproval);
-              // Re-arm only when the gate actually toggles — preserve a granted
-              // approval across unrelated edits (the client re-sends the field
-              // on every edit).
-              if (
-                nextRequiresApproval !==
-                !!existingSchedule?.requiresStartApproval
-              ) {
-                patch.startApprovedAt = null;
-              }
-            }
-            if (startDateChanged) edited.push("startDate");
-            if (startDateChanged && !startDeferredToScheduler) {
-              patch.startDate = nextStartDate;
-            }
-            // Steps edited on a paused schedule: clamp the playhead and let
-            // resume recompute timing. Internal fields, not part of the audit.
-            if (
-              fresh.status === "paused" &&
-              fresh.currentStepIndex >= steps.length
-            ) {
-              patch.currentStepIndex = Math.max(steps.length - 1, -1);
-              patch.nextStepAt = null;
-            }
-          }
+          const { patch, edited } = rampUpdatePatch(fresh, values);
+          // The scheduler owns a start it was handed; don't clobber it.
+          if (startDeferredToScheduler) delete patch.startDate;
 
           if (edited.length > 0) {
             patch.eventHistory = appendRampEvent(fresh, "config-edited", {
@@ -3904,20 +3740,18 @@ async function createRampSchedulesForRevision(
             status: fresh.status,
             nextStepAt: fresh.nextStepAt,
             cutoffDate:
-              updateAction.cutoffDate !== undefined
-                ? nextCutoffDate
+              "cutoffDate" in patch
+                ? (patch.cutoffDate ?? null)
                 : (fresh.cutoffDate ?? null),
-            // running ignores startDate; ready uses it. Only reflect the new
-            // startDate when we actually persist it here.
             startDate:
-              !isRunning && startDateChanged && !startDeferredToScheduler
-                ? nextStartDate
+              "startDate" in patch
+                ? (patch.startDate ?? null)
                 : (fresh.startDate ?? null),
             nextSnapshotAt: fresh.nextSnapshotAt,
             requiresStartApproval: nextRequiresApproval,
             startApprovedAt:
               "startApprovedAt" in patch
-                ? (patch.startApprovedAt as Date | null)
+                ? (patch.startApprovedAt ?? null)
                 : fresh.startApprovedAt,
           });
 
@@ -3927,7 +3761,7 @@ async function createRampSchedulesForRevision(
           );
 
           // Sync SafeRollout in case monitored-step membership changed.
-          if (isRunning && patch.steps) {
+          if (fresh.status === "running" && patch.steps) {
             const ensured = await ensureSafeRolloutForMonitoredRamp(
               context,
               updated,
@@ -3970,22 +3804,9 @@ async function applyDetachRampActions(
         context,
         action.rampScheduleId,
         async (existing) => {
-          const detached = rampTargetsDetachedBy(
-            existing.targets,
-            featureId,
-            action.ruleId,
-          );
-          // Matching nothing, only the flag's own schedule may be touched (e.g. an empty one cleaned up).
-          if (!detached.length && existing.entityId !== featureId) return;
-          const remainingTargets = existing.targets.filter(
-            (t) => !detached.includes(t),
-          );
-          // Only the flag's own schedule may be deleted; another anchor's keeps its plan.
-          if (
-            action.deleteScheduleWhenEmpty &&
-            remainingTargets.length === 0 &&
-            existing.entityId === featureId
-          ) {
+          const result = rampDetachResult(existing, featureId, action);
+          if (result.kind === "unchanged") return;
+          if (result.kind === "deleted") {
             // Stop the linked SafeRollout before deletion so it doesn't continue
             // taking snapshots against a ramp that no longer exists.
             if (existing.safeRolloutId) {
@@ -4003,7 +3824,7 @@ async function applyDetachRampActions(
             // publish footprint), so a revert-only role can prune it too.
             await context.models.rampSchedules.dangerousUpdateBypassPermission(
               existing,
-              { targets: remainingTargets },
+              { targets: result.targets },
             );
           }
         },

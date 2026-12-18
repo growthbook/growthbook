@@ -21,7 +21,7 @@ const PROXY_FROM_ENV =
 // shares the label's baseline exactly.
 function Value({ children }: { children: ReactNode }) {
   return (
-    <Flex align="center" gap="3" wrap="wrap">
+    <Flex align="center" gapX="3" gapY="1" wrap="wrap">
       {children}
     </Flex>
   );

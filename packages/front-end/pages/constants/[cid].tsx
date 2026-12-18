@@ -444,7 +444,7 @@ export default function ConstantDetailPage(): React.ReactElement {
                 numberSize="inherit"
               />
             </Text>{" "}
-            {getStatusBadge("live", approvalRequired)}
+            {getStatusBadge("live")}
           </>
         ) : (
           <>the live Constant</>
@@ -601,7 +601,6 @@ export default function ConstantDetailPage(): React.ReactElement {
                 allRevisions={allRevisions}
                 selectedRevisionId={selectedRevisionId}
                 onSelectRevision={selectRevision}
-                requiresApproval={approvalRequired}
                 context="header"
                 disabled={renaming}
               />
@@ -651,7 +650,6 @@ export default function ConstantDetailPage(): React.ReactElement {
               revision={panelRevision}
               allRevisions={allRevisions}
               isLive={!selectedRevision}
-              requiresApproval={approvalRequired}
               canEditRevision={canDraft}
               {...revisionMetadata}
             />
@@ -931,7 +929,6 @@ export default function ConstantDetailPage(): React.ReactElement {
           allRevisions={allRevisions}
           currentRevisionId={selectedRevisionId}
           onClose={() => setCompareOpen(false)}
-          requiresApproval={approvalRequired}
         />
       )}
 

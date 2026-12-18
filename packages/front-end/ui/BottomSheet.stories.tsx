@@ -75,16 +75,19 @@ export default function BottomSheetStories() {
         open={headedOpen}
         onOpenChange={setHeadedOpen}
         title="General comments"
-        trigger={<Button variant="outline">Open sheet with a header</Button>}
+        trigger={
+          <Button variant="outline">Open sheet with a header and footer</Button>
+        }
         header={
           <Heading as="h5" size="sm" mb="0">
             General Comments
           </Heading>
         }
+        footer={<Button variant="outline">Comment…</Button>}
       >
         {Array.from({ length: 30 }, (_, i) => (
           <Text key={i} as="p" color="text-low">
-            Line {i + 1} scrolls under the header
+            Line {i + 1} scrolls between the header and footer
           </Text>
         ))}
       </BottomSheet>

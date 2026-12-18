@@ -282,7 +282,7 @@ export default function RevisionStatusBar<T>({
                       radius="full"
                     />
                   ) : null}
-                  {getStatusBadge(d.status, requiresApproval)}
+                  {getStatusBadge(d.status)}
                 </Flex>
               </Flex>
             </DropdownMenuItem>
@@ -301,7 +301,7 @@ export default function RevisionStatusBar<T>({
         label={label}
         badge={
           isDraft && selectedRevision.status !== "draft"
-            ? getStatusBadge(selectedRevision.status, requiresApproval)
+            ? getStatusBadge(selectedRevision.status)
             : null
         }
         message={message}

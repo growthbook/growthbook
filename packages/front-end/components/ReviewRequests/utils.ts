@@ -227,6 +227,12 @@ export function envToggleField(env: string): string {
 }
 
 const PREREQUISITE = "prerequisites.";
+const RAMP = "rampAction.";
+
+// A comment on a ramp change; ramp keys are already in this shape.
+export function rampField(key: string): string {
+  return key.startsWith(RAMP) ? key : `${RAMP}${key}`;
+}
 
 export function prerequisiteField(featureId: string): string {
   return `${PREREQUISITE}${featureId}`;
@@ -241,6 +247,7 @@ export function anchorFieldLabel(
   anchor: { type: "field"; field: string } | { type: "path"; path: string },
 ): string {
   if (anchor.type === "field") {
+    if (anchor.field.startsWith(RAMP)) return "Ramp schedule";
     if (anchor.field.startsWith(PREREQUISITE)) {
       return `${anchor.field.slice(PREREQUISITE.length)} prerequisite`;
     }
@@ -248,10 +255,10 @@ export function anchorFieldLabel(
       ? `${anchor.field.slice(ENV_TOGGLE.length)} environment`
       : fieldName(anchor.field);
   }
+  const segments = pathSegments(anchor.path);
+  if (segments[0]?.startsWith(RAMP)) return "Ramp schedule";
   // Its last key, past any list positions.
-  const last = pathSegments(anchor.path)
-    .filter((k) => k && !/^\d+$/.test(k))
-    .pop();
+  const last = segments.filter((k) => k && !/^\d+$/.test(k)).pop();
   return last ? fieldName(last) : "Changes";
 }
 
@@ -499,6 +506,35 @@ export type ThreadItem =
       stale: boolean;
     }
   | { kind: "event"; date: string; event: ReviewEvent };
+
+export type CommentItem = Extract<ThreadItem, { kind: "comment" }>;
+
+// Its verdict was resolved, retracted or replaced. A plain comment can't be.
+export function isSettled(item: CommentItem): boolean {
+  return item.comment.resolved || item.withdrawn || item.superseded;
+}
+
+export type CommentFilter = "all" | "current" | "mine";
+
+export function matchesCommentFilter(
+  item: CommentItem,
+  filter: CommentFilter,
+  userId: string | undefined,
+): boolean {
+  if (filter === "current") return !isSettled(item);
+  if (filter === "mine") {
+    return [item.comment, ...item.replies].some(
+      (c) => !c.deleted && c.author?.id === userId,
+    );
+  }
+  return true;
+}
+
+export function lastSaidAt(item: CommentItem): string {
+  return (
+    item.replies.filter((r) => !r.deleted).at(-1)?.dateCreated ?? item.date
+  );
+}
 
 const VERDICT_LINE = "verdict:";
 

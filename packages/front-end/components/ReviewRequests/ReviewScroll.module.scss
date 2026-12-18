@@ -504,19 +504,10 @@ button.decisionBox {
   gap: var(--space-2);
   padding: var(--space-2) var(--review-phone-x)
     calc(var(--space-2) + env(safe-area-inset-bottom));
-  background: var(--color-panel-solid);
-
-  // Content fades into it rather than meeting an edge.
-  &::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 100%;
-    height: var(--space-5);
-    background: linear-gradient(to top, var(--black-a3), transparent);
-    pointer-events: none;
-  }
+  // Frosted like the ribbon at the top.
+  background: color-mix(in srgb, var(--violet-2) 88%, transparent);
+  backdrop-filter: blur(5px);
+  border-top: 1px solid var(--gray-a4);
 }
 
 // A new comment's kind, in the color of what it does.
@@ -562,8 +553,7 @@ button.decisionBox {
 }
 
 // Back is the lesser way through: a caret, half again as wide as it is tall.
-// Comment, beside the verdicts or for someone not reviewing, takes the same
-// shape with its icon alone.
+// Comment, beside the verdicts, takes the same shape with its icon alone.
 .dockPrevious,
 .dockIcon {
   width: calc(var(--base-button-height) * 1.5);
@@ -584,21 +574,32 @@ button.decisionBox {
   }
 }
 
+@mixin comment-icon-only {
+  width: calc(var(--base-button-height) * 1.5);
+  padding: 0;
+  gap: 0;
+
+  .dockCommentWord {
+    display: none;
+  }
+}
+
 // Only when the verdicts truly need the room does the page menu step out.
-// The comment button keeps just its icon, as it does beside the verdicts.
+// The comment button keeps just its icon where its word would crowd the bar,
+// sooner beside a label longer than "Next".
 @container review (max-width: 400px) {
   .dockCrowded .pagerMenu {
     display: none;
   }
 
-  .dockComment {
-    width: calc(var(--base-button-height) * 1.5);
-    padding: 0;
-    gap: 0;
+  .dockLongNext .dockComment {
+    @include comment-icon-only;
   }
+}
 
-  .dockCommentWord {
-    display: none;
+@container review (max-width: 350px) {
+  .dockComment {
+    @include comment-icon-only;
   }
 }
 
@@ -677,6 +678,22 @@ button.decisionBox {
   }
 }
 
+.allCommentsTools {
+  padding: var(--space-3) var(--space-4) var(--space-2);
+  border-bottom: 1px solid var(--gray-a4);
+}
+
+.allCommentsScroll {
+  max-height: min(
+    420px,
+    calc(var(--radix-popover-content-available-height) - 56px)
+  );
+}
+
+.allCommentsList {
+  padding: var(--space-2);
+}
+
 // Comments, each beside the line it's about. Positions animate, so a thread
 // opening pushes the ones below it down rather than jumping.
 .rail {
@@ -741,13 +758,11 @@ button.decisionBox {
   }
 }
 
-:where(.railItem:hover) .thread,
-.thread:hover {
+:where(.railItem:hover) .thread {
   border-color: var(--violet-6);
 }
 
-.threadActive,
-.threadActive:hover {
+.threadActive {
   border-color: var(--violet-9);
 }
 
@@ -755,7 +770,6 @@ button.decisionBox {
 // Open with replies, only its comment is: a card laid over the top of its
 // thread, so the replies don't read as part of the verdict.
 .threadChanges:not(.threadLayered),
-.threadChanges:not(.threadLayered):hover,
 .threadChanges.threadLayered .threadBody [data-thread] > :first-child {
   border-color: var(--red-8);
 }
@@ -769,7 +783,6 @@ button.decisionBox {
 }
 
 .threadApproved:not(.threadLayered),
-.threadApproved:not(.threadLayered):hover,
 .threadApproved.threadLayered .threadBody [data-thread] > :first-child {
   border-color: var(--green-8);
 }
@@ -863,6 +876,17 @@ button.decisionBox {
 .threadSep {
   margin-right: var(--space-2);
   color: var(--gray-9);
+}
+
+.threadUnsaid {
+  color: var(--gray-11);
+}
+
+.threadAge {
+  flex: none;
+  min-width: 3ch;
+  text-align: right;
+  color: var(--gray-11);
 }
 
 .threadCount {
@@ -1279,10 +1303,20 @@ button.decisionBox {
 
 // The caret is its own breathing room.
 .chosenVerdict {
+  gap: 6px;
+  padding-inline: 10px var(--space-2);
+}
+
+// Room for the badge it wears past its corner.
+.chosenMarked {
   position: relative;
-  padding-right: var(--space-2);
-  // Room for the badge it wears past its corner.
   margin-right: 6px;
+}
+
+@container ribbon (max-width: 290px) {
+  .chosenVerdict > svg {
+    display: none;
+  }
 }
 
 // Marks the verdict you gave, on the button that gives it.

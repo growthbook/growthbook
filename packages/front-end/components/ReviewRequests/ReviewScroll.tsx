@@ -10,9 +10,10 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import clsx from "clsx";
-import { Box, Flex, Separator } from "@radix-ui/themes";
+import { Flex, Separator, VisuallyHidden } from "@radix-ui/themes";
 import {
   PiCaretDown,
+  PiCaretDownFill,
   PiCaretLeft,
   PiCaretRight,
   PiCaretRightBold,
@@ -35,6 +36,7 @@ import { useUser } from "@/services/UserContext";
 import { mentionsAsText } from "@/components/Markdown/mentions";
 import CommentComposer from "@/components/Comments/CommentComposer";
 import UserAvatar from "@/components/Avatar/UserAvatar";
+import OptionCheck from "@/components/Forms/OptionCheck";
 import { revisionStatusIcon } from "@/components/Reviews/RevisionStatusBadge";
 import type { EditedReview } from "@/components/Reviews/ReviewCommentPopover";
 import { ReviewerVerdictIcon } from "@/components/Reviews/ReviewPeople";
@@ -55,6 +57,7 @@ import Tooltip from "@/ui/Tooltip";
 import { Popover } from "@/ui/Popover";
 import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
 import { useAttempt } from "@/hooks/useAttempt";
+import { useLocalStorage } from "@/hooks/useLocalStorage";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import {
   PHONE_QUERY,
@@ -72,11 +75,16 @@ import type { ReviewEndpoints } from "./useReviewTarget";
 import {
   commentsIn,
   commentThreads,
+  compactAge,
+  isSettled,
   isVerdictLine,
+  lastSaidAt,
+  matchesCommentFilter,
   reviewTodoSummary,
   threadHas,
   type ReviewHistory,
-  type ThreadItem,
+  type CommentFilter,
+  type CommentItem,
 } from "./utils";
 import {
   CommentCount,
@@ -89,7 +97,7 @@ import {
 import CommentContext from "./CommentContext";
 import styles from "./ReviewScroll.module.scss";
 import RetractVerdictMenu, {
-  type EditReview,
+  type ReviewFormMenu,
   VerdictMenu,
 } from "./RetractVerdictMenu";
 
@@ -108,7 +116,6 @@ type Section = {
   anchor: ReviewAnchor | null;
   el: HTMLElement;
 };
-type CommentItem = Extract<ThreadItem, { kind: "comment" }>;
 type Placed = { item: CommentItem; section: string; el: HTMLElement };
 type Draft = {
   anchor: ReviewAnchor | null;
@@ -339,6 +346,7 @@ function ThreadLine({
 }: {
   item: CommentItem;
   label: string | null;
+  // Out of the page: with its verdict, standing or not, and its age.
   byline?: boolean;
 }) {
   const c = item.comment;
@@ -354,16 +362,39 @@ function ThreadLine({
       {label && <span className={styles.threadAnchor}>{label}</span>}
       <span className={styles.threadSnippet}>
         {byline && label && <span className={styles.threadSep}>–</span>}
-        {c.deleted ? "Comment deleted" : mentionsAsText(c.text)}
+        {c.deleted ? (
+          "Comment deleted"
+        ) : byline && !c.text ? (
+          <em className={styles.threadUnsaid}>
+            {c.decision === "approve" ? "Approved" : "Requested changes"} with
+            no comment
+          </em>
+        ) : (
+          mentionsAsText(c.text)
+        )}
       </span>
-      {c.decision === "request-changes" &&
-        !c.resolved &&
-        !item.withdrawn &&
-        !item.superseded && (
+      {byline ? (
+        <>
+          {c.decision !== "comment" && (
+            <VerdictState
+              comment={c}
+              withdrawn={item.withdrawn}
+              superseded={item.superseded}
+              stale={item.stale}
+            />
+          )}
+          <span className={styles.threadAge}>
+            {compactAge(lastSaidAt(item))}
+          </span>
+        </>
+      ) : (
+        c.decision === "request-changes" &&
+        !isSettled(item) && (
           <span className={clsx(styles.glyph, styles.glyphChanges)}>
             {revisionStatusIcon("changes-requested")}
           </span>
-        )}
+        )
+      )}
       <span className={styles.threadCount}>
         <CommentCount count={commentsIn([item])} />
       </span>
@@ -438,6 +469,124 @@ function VerdictState({
   );
 }
 
+const COMMENT_FILTERS: { value: CommentFilter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "current", label: "Current" },
+  { value: "mine", label: "Mine" },
+];
+
+const COMMENT_SORTS = { page: "Page order", newest: "Newest first" };
+
+const NO_MATCHES: Record<CommentFilter, string> = {
+  all: "No comments yet",
+  current: "No current comments",
+  mine: "No comments from you",
+};
+
+// Every thread on the revision. `threads` come in page order.
+function AllComments({
+  threads,
+  onPick,
+}: {
+  threads: Placed[];
+  onPick: (p: Placed) => void;
+}) {
+  const { userId } = useUser();
+  const [filter, setFilter] = useState<CommentFilter>("all");
+  const [sort, setSort] = useLocalStorage<keyof typeof COMMENT_SORTS>(
+    "review-comments-sort",
+    "page",
+  );
+  const matching = threads.filter((p) =>
+    matchesCommentFilter(p.item, filter, userId),
+  );
+  const shown =
+    sort === "newest"
+      ? [...matching].sort(
+          (a, b) =>
+            new Date(lastSaidAt(b.item)).getTime() -
+            new Date(lastSaidAt(a.item)).getTime(),
+        )
+      : matching;
+  return (
+    <>
+      {threads.length > 1 && (
+        <Flex
+          align="center"
+          justify="between"
+          gap="2"
+          className={styles.allCommentsTools}
+        >
+          <SegmentedControl
+            aria-label="Show comments"
+            size="sm"
+            narrow
+            value={filter}
+            setValue={setFilter}
+            options={COMMENT_FILTERS}
+          />
+          <DropdownMenu
+            variant="soft"
+            menuPlacement="end"
+            trigger={
+              <Button
+                variant="ghost"
+                color="gray"
+                size="sm"
+                icon={<PiCaretDown />}
+                iconPosition="right"
+                aria-label={`Sort: ${COMMENT_SORTS[sort]}`}
+              >
+                {COMMENT_SORTS[sort]}
+              </Button>
+            }
+          >
+            {(["page", "newest"] as const).map((key) => (
+              <DropdownMenuItem key={key} onClick={() => setSort(key)}>
+                <Flex align="center" gap="2">
+                  <OptionCheck checked={key === sort} />
+                  {COMMENT_SORTS[key]}
+                  {key === sort && <VisuallyHidden>(selected)</VisuallyHidden>}
+                </Flex>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenu>
+        </Flex>
+      )}
+      <ScrollArea className={styles.allCommentsScroll}>
+        <div className={styles.allCommentsList}>
+          {shown.map((p) => (
+            <button
+              key={p.item.comment.id}
+              type="button"
+              className={styles.threadHead}
+              onClick={() => onPick(p)}
+            >
+              <ThreadLine
+                item={p.item}
+                label={p.item.comment.author?.name || null}
+                byline
+              />
+            </button>
+          ))}
+          {!shown.length && (
+            <Flex align="center" gap="3" px="3" py="2">
+              <Text size="sm" color="text-low">
+                {NO_MATCHES[filter]}
+              </Text>
+              {filter !== "all" && (
+                <Link size="sm" onClick={() => setFilter("all")}>
+                  Show all
+                </Link>
+              )}
+            </Flex>
+          )}
+        </div>
+      </ScrollArea>
+    </>
+  );
+}
+
 const openLabel = (count: number) =>
   count === 1 ? "Open comment" : `Open ${count} comments`;
 
@@ -502,7 +651,7 @@ function RailThread({
   // A standing verdict carries its color: red for changes, green for
   // approval. Open with replies, only its comment does, so they aren't part
   // of it.
-  const standing = !c.resolved && !item.withdrawn && !item.superseded;
+  const standing = !isSettled(item);
   const changes = standing && c.decision === "request-changes";
   const approval = standing && c.decision === "approve";
   const layered = (changes || approval) && open && item.replies.length > 0;
@@ -907,12 +1056,17 @@ function ChosenVerdict({
   verdict,
   onRetract,
   onEdit,
+  onSwitch,
+  marked = false,
   short,
   side,
 }: {
   verdict: "approved" | "changes-requested";
   onRetract: () => Promise<void>;
-  onEdit?: EditReview;
+  onEdit?: ReviewFormMenu;
+  onSwitch?: ReviewFormMenu;
+  // Beside the other verdict, a badge tells which is yours.
+  marked?: boolean;
   short?: boolean;
   side?: "top" | "bottom";
 }) {
@@ -928,22 +1082,25 @@ function ChosenVerdict({
       approved={approved}
       onRetract={onRetract}
       onEdit={onEdit}
+      onSwitch={onSwitch}
       menuSide={side}
       menuPlacement="end"
       trigger={
         <Button
           variant="outline"
           color={color}
-          className={styles.chosenVerdict}
+          className={clsx(styles.chosenVerdict, marked && styles.chosenMarked)}
           icon={revisionStatusIcon(verdict)}
         >
           <Flex as="span" align="center" gap="1">
             {label}
-            <PiCaretDown aria-hidden />
+            <PiCaretDownFill size={12} aria-hidden />
           </Flex>
-          <span className={styles.chosenMark} aria-hidden>
-            <PiCheckFatFill />
-          </span>
+          {marked && (
+            <span className={styles.chosenMark} aria-hidden>
+              <PiCheckFatFill />
+            </span>
+          )}
         </Button>
       }
     />
@@ -961,7 +1118,7 @@ function ReviewDecisions({
   myVerdict: string | null;
   reviewPopover: ReviewPopover;
   onRetract: () => Promise<void>;
-  onEdit?: EditReview;
+  onEdit?: ReviewFormMenu;
   short?: boolean;
   side?: "top" | "bottom";
 }) {
@@ -970,8 +1127,7 @@ function ReviewDecisions({
       verdict={verdict}
       onRetract={onRetract}
       onEdit={onEdit}
-      short={short}
-      side={side}
+      marked
     />
   );
   return (
@@ -1026,7 +1182,7 @@ export default function ReviewScroll({
   stickyTop,
   heading,
   ribbonActions,
-  copyAs,
+  copyDiff,
   versions,
   notices,
   changes,
@@ -1047,7 +1203,7 @@ export default function ReviewScroll({
   heading: (people: boolean, comment: ReactNode) => ReactNode;
   ribbonActions: (tools: RibbonTools) => ReactNode;
   // Copies the changes; beside their label, not on the ribbon.
-  copyAs?: ReactNode;
+  copyDiff?: ReactNode;
   // The versions compared, e.g. "v1 → v3", across from the changes' label.
   versions?: string | null;
   notices: ReactNode;
@@ -1445,10 +1601,15 @@ export default function ReviewScroll({
     setOpenOverride((o) => ({ ...o, [p.item.comment.id]: true }));
   };
   const [draft, setDraft] = useState<Draft | null>(null);
-  // On a phone, the page whose threads the sheet shows; still them as it slides
-  // away.
-  const [sheet, setSheet] = useState({ open: false, section: OVERVIEW });
-  const openSheet = (section: string) => setSheet({ open: true, section });
+  // On a phone, the page whose threads the sheet shows, or the one thread you
+  // picked; still them as it slides away.
+  const [sheet, setSheet] = useState<{
+    open: boolean;
+    section: string;
+    thread: string | null;
+  }>({ open: false, section: OVERVIEW, thread: null });
+  const openSheet = (section: string, thread: string | null = null) =>
+    setSheet({ open: true, section, thread });
   const [allOpen, setAllOpen] = useState(false);
   const commentCount = commentsIn(placed.map((p) => p.item));
 
@@ -1530,6 +1691,7 @@ export default function ReviewScroll({
     : undefined;
   const linkedSection = linked?.section;
   const linkedEl = linked?.el;
+  const linkedThread = linked?.item.comment.id ?? null;
   const sheetLink = useRef<string | null>(null);
   useEffect(() => {
     if (!linkedComment) return;
@@ -1541,11 +1703,18 @@ export default function ReviewScroll({
       if (!linkedSection || sheetLink.current === linkedComment) return;
       sheetLink.current = linkedComment;
       linkedEl?.scrollIntoView({ block: "center" });
-      setSheet({ open: true, section: linkedSection });
+      openSheet(linkedSection, linkedThread);
       timer = window.setTimeout(() => flashComment(linkedComment), 350);
     }, 450);
     return () => window.clearTimeout(timer);
-  }, [linkedComment, placedCount, inline, linkedSection, linkedEl]);
+  }, [
+    linkedComment,
+    placedCount,
+    inline,
+    linkedSection,
+    linkedEl,
+    linkedThread,
+  ]);
   // Of several threads in the sheet, the one you opened is in view.
   useEffect(() => {
     if (!sheet.open || !activeThread) return;
@@ -1673,13 +1842,19 @@ export default function ReviewScroll({
   const here = placed.filter((p) => p.section === shown);
   // At the Summary the verdicts share the phone's bar.
   const crowded = shown === SUMMARY && canReview;
-  // Commenting is a reviewer's main move. For anyone else it's an icon in the
-  // phone's bar, and off it at the Summary, which takes no comments itself.
-  const quietComment = crowded || !canReview;
+  // Off the bar at the Summary for anyone not reviewing: the Summary takes no
+  // comments itself.
   const barComment =
     here.length > 0 ||
     (view.permissions.canComment && (canReview || shown !== SUMMARY));
-  const reviewing = canReview && view.publish.requiresReview;
+  const owesVerdict = canReview && myVerdict === null;
+  const nextLabel =
+    order[index + 1] !== SUMMARY
+      ? "Next"
+      : owesVerdict
+        ? "Finish review"
+        : "Summary";
+  const reviewing = owesVerdict && view.publish.requiresReview;
   // Each verdict that stands, with the thread it was given in, if any.
   const decisions = view.verdicts
     .filter((v) => !v.stale)
@@ -1723,11 +1898,11 @@ export default function ReviewScroll({
     lockScroll();
     scrollToEl(p.el, 56);
   };
-  const jumpToThread = (p: Placed) => {
+  const jumpToThread = (p: Placed, alone = false) => {
     openThread(p);
     focusThread(p);
     revealThread(p);
-    if (inline) openSheet(p.section);
+    if (inline) openSheet(p.section, alone ? p.item.comment.id : null);
   };
   // Your standing verdict, in the form that gave it.
   const myVerdictThread = decisions.find(
@@ -1735,7 +1910,7 @@ export default function ReviewScroll({
   )?.thread;
   const myReview = myVerdictThread?.item.comment;
   const myDecision = myReview?.decision;
-  const editMyReview: EditReview | undefined =
+  const editMyReview: ReviewFormMenu | undefined =
     myReview && myDecision && myDecision !== "comment" && mine(myReview)
       ? (menu, side) =>
           reviewPopover(menu, {
@@ -1747,6 +1922,15 @@ export default function ReviewScroll({
               onSave: (text) => editComment(myReview.id, text),
             },
           })
+      : undefined;
+  const otherVerdict =
+    myVerdict === "approved"
+      ? canRequestChanges && "request-changes"
+      : view.permissions.canApprove && "approve";
+  const switchMyVerdict: ReviewFormMenu | undefined =
+    canReview && otherVerdict
+      ? (menu, side) =>
+          reviewPopover(menu, { side, decisionOnOpen: otherVerdict })
       : undefined;
   // As they sit down the page: the revision's own first, then by change.
   const pageOrder = [...placed].sort((a, b) =>
@@ -1958,19 +2142,28 @@ export default function ReviewScroll({
     />
   );
 
-  const verdictMenu =
+  const verdictMenu = (side?: "top" | "bottom") =>
     myVerdict === "approved" || myVerdict === "changes-requested" ? (
       <ChosenVerdict
         verdict={myVerdict}
         onRetract={retractVerdict}
         onEdit={editMyReview}
+        onSwitch={switchMyVerdict}
         short={inline}
+        side={side}
       />
     ) : null;
 
-  const sheetThreads = placed.filter((p) => p.section === sheet.section);
-  const sheetTitle =
-    sheet.section === OVERVIEW
+  const sheetThreads = placed.filter((p) =>
+    sheet.thread
+      ? p.item.comment.id === sheet.thread
+      : p.section === sheet.section,
+  );
+  const sheetTitle = sheet.thread
+    ? sheetThreads[0]?.item.comment.decision === "comment"
+      ? "Comment"
+      : "Review"
+    : sheet.section === OVERVIEW
       ? "General comments"
       : `Comments on ${
           sections.find((s) => s.key === sheet.section)?.label ?? "this change"
@@ -1981,7 +2174,8 @@ export default function ReviewScroll({
   };
   const commentSheet = inline && (
     <BottomSheet
-      open={sheet.open}
+      // A thread shown alone takes the sheet with it when it's deleted.
+      open={sheet.open && (!sheet.thread || sheetThreads.length > 0)}
       onOpenChange={closeSheet}
       title={sheetTitle}
       header={
@@ -1994,6 +2188,19 @@ export default function ReviewScroll({
           </Button>
         </Flex>
       }
+      footer={
+        !sheet.thread &&
+        view.permissions.canComment && (
+          <Button
+            variant="outline"
+            size="md"
+            icon={<CommentPlusIcon />}
+            onClick={() => startComment(false, sheet.section)}
+          >
+            Comment…
+          </Button>
+        )
+      }
     >
       <Flex direction="column" gap="2">
         {sheetThreads.map((p) => railThread(p, { open: true }))}
@@ -2001,13 +2208,6 @@ export default function ReviewScroll({
           <Text size="sm" color="text-low">
             No comments yet
           </Text>
-        )}
-        {view.permissions.canComment && (
-          <Box pt="1">
-            <NewCommentLink
-              onClick={() => startComment(false, sheet.section)}
-            />
-          </Box>
         )}
       </Flex>
     </BottomSheet>
@@ -2034,7 +2234,10 @@ export default function ReviewScroll({
       <div ref={pinProbe} className={styles.pinProbe} aria-hidden />
       <div ref={ribbonRef} className={styles.ribbon}>
         <div className={styles.ribbonActions}>
-          <Slot render={ribbonActions} with={{ publishPopover, verdictMenu }} />
+          <Slot
+            render={ribbonActions}
+            with={{ publishPopover, verdictMenu: verdictMenu() }}
+          />
         </div>
         {/* Wide, over the comment column; narrow, after the actions. */}
         {(inline || railBox) && (
@@ -2056,8 +2259,8 @@ export default function ReviewScroll({
                 side="bottom"
                 align="end"
                 showArrow={false}
-                maxHeight={420}
                 contentClassName={styles.allComments}
+                contentStyle={{ padding: 0 }}
                 trigger={
                   <Button
                     variant="ghost"
@@ -2077,29 +2280,13 @@ export default function ReviewScroll({
                   </Button>
                 }
                 content={
-                  pageOrder.length ? (
-                    pageOrder.map((p) => (
-                      <button
-                        key={p.item.comment.id}
-                        type="button"
-                        className={styles.threadHead}
-                        onClick={() => {
-                          setAllOpen(false);
-                          jumpToThread(p);
-                        }}
-                      >
-                        <ThreadLine
-                          item={p.item}
-                          label={p.item.comment.author?.name || null}
-                          byline
-                        />
-                      </button>
-                    ))
-                  ) : (
-                    <Text as="div" size="sm" color="text-low">
-                      No comments yet
-                    </Text>
-                  )
+                  <AllComments
+                    threads={pageOrder}
+                    onPick={(p) => {
+                      setAllOpen(false);
+                      jumpToThread(p, true);
+                    }}
+                  />
                 }
               />
             </span>
@@ -2218,6 +2405,7 @@ export default function ReviewScroll({
                           approved={!changes}
                           onRetract={retractVerdict}
                           onEdit={editMyReview}
+                          onSwitch={switchMyVerdict}
                         >
                           {icon}
                         </RetractVerdictMenu>
@@ -2225,7 +2413,7 @@ export default function ReviewScroll({
                           <button
                             type="button"
                             className={styles.decisionJump}
-                            onClick={() => jumpToThread(thread)}
+                            onClick={() => jumpToThread(thread, true)}
                           >
                             {text}
                           </button>
@@ -2247,7 +2435,7 @@ export default function ReviewScroll({
                     key={v.userId}
                     type="button"
                     className={styles.decisionBox}
-                    onClick={() => jumpToThread(thread)}
+                    onClick={() => jumpToThread(thread, true)}
                   >
                     {row}
                   </button>
@@ -2272,7 +2460,7 @@ export default function ReviewScroll({
                 size="sm"
               />
             )}
-            {(versions || copyAs) && (
+            {(versions || copyDiff) && (
               <div className={styles.groupActions}>
                 {versions && (
                   <Text size="md" color="text-low" whiteSpace="nowrap">
@@ -2280,7 +2468,7 @@ export default function ReviewScroll({
                     {versions}
                   </Text>
                 )}
-                {copyAs}
+                {copyDiff}
               </div>
             )}
           </div>
@@ -2407,7 +2595,11 @@ export default function ReviewScroll({
                 </div>
               ) : (
                 <div
-                  className={clsx(styles.dock, crowded && styles.dockCrowded)}
+                  className={clsx(
+                    styles.dock,
+                    crowded && styles.dockCrowded,
+                    nextLabel !== "Next" && styles.dockLongNext,
+                  )}
                 >
                   <Button
                     variant="outline"
@@ -2457,7 +2649,7 @@ export default function ReviewScroll({
                       aria-label="Comment"
                       className={clsx(
                         styles.dockComment,
-                        quietComment && styles.dockIcon,
+                        crowded && styles.dockIcon,
                       )}
                       icon={
                         <CommentCount
@@ -2472,6 +2664,7 @@ export default function ReviewScroll({
                   )}
                   {shown !== SUMMARY ? (
                     <Button
+                      variant={owesVerdict ? undefined : "outline"}
                       size="md"
                       icon={<PiCaretRight />}
                       iconPosition="right"
@@ -2479,21 +2672,19 @@ export default function ReviewScroll({
                         go(order[Math.min(order.length - 1, index + 1)])
                       }
                     >
-                      {order[index + 1] !== SUMMARY
-                        ? "Next"
-                        : canReview
-                          ? "Finish review"
-                          : "Summary"}
+                      {nextLabel}
                     </Button>
                   ) : canReview ? (
-                    <ReviewDecisions
-                      myVerdict={myVerdict}
-                      reviewPopover={reviewPopover}
-                      onRetract={retractVerdict}
-                      onEdit={editMyReview}
-                      short
-                      side="top"
-                    />
+                    (verdictMenu("top") ?? (
+                      <ReviewDecisions
+                        myVerdict={myVerdict}
+                        reviewPopover={reviewPopover}
+                        onRetract={retractVerdict}
+                        onEdit={editMyReview}
+                        short
+                        side="top"
+                      />
+                    ))
                   ) : null}
                 </div>
               )}

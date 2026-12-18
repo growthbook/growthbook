@@ -94,7 +94,6 @@ import Revisionlog, {
 import useApi from "@/hooks/useApi";
 import { useFeatureRevisions } from "@/hooks/useFeatureRevisions";
 import { useRevertRampDetaches } from "@/hooks/useRevertRampDetaches";
-import RevisionLabel from "@/components/Reviews/RevisionLabel";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import {
   useFeatureRevisionDiff,
@@ -105,7 +104,6 @@ import {
   FeatureRevisionDiff,
 } from "@/hooks/useFeatureRevisionDiff";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
-import ModalPaged from "@/ui/Modal/Patterns/ModalPaged";
 import DiscardDraftModal from "@/components/Reviews/DiscardDraftModal";
 import Button from "@/ui/Button";
 import Text from "@/ui/Text";
@@ -119,6 +117,13 @@ import {
   revisionStatusLabel,
 } from "@/components/Reviews/RevisionStatusBadge";
 import Callout from "@/ui/Callout";
+import ConflictCard, {
+  ConflictIntro,
+  featureConflictTitle,
+  featureConflictValues,
+  readsAsChanges,
+  RevisionMeta,
+} from "@/components/Reviews/ConflictCard";
 import MarkdownLinks from "@/components/Markdown/MarkdownLinks";
 import ErrorDisplay from "@/ui/ErrorDisplay";
 import { getErrorDetails } from "@/services/apiCallError";
@@ -128,10 +133,7 @@ import {
   ChecklistReadyStatus,
   PreLaunchChecklistForDraftFeature,
 } from "@/components/PreLaunchChecklist/PreLaunchChecklist";
-import { COMPACT_DIFF_STYLES } from "@/components/AuditHistoryExplorer/CompareAuditEventsUtils";
 import {
-  ExpandableDiff,
-  ExpandableConflict,
   buildRampDiffs,
   DiffContent,
   DiffCommentsProps,
@@ -534,6 +536,7 @@ export default function ReviewAndPublish({
   const previousPublishedRevision =
     pastRevisions.get(previousPublishedVersion) ?? null;
 
+  const [rawConflicts, setRawConflicts] = useState(false);
   const [strategies, setStrategies] = useState<Record<string, MergeStrategy>>(
     {},
   );
@@ -1328,10 +1331,10 @@ export default function ReviewAndPublish({
         : draftDiffInput,
     [resolvedMergeResult, draftDiffInput, currentRevisionData],
   );
-  const resolvedResultDiffs = useFeatureRevisionDiff({
+  const resolvedChanges = useFeatureRevisionDiff({
     current: currentRevisionData,
     draft: resolvedDraftDiffInput,
-  });
+  }).filter((d) => d.a !== d.b);
   // For the whole-object "Raw JSON" view we need a complete object, otherwise
   // sparse merge-result fields look like deletions — layer the diff input
   // over the current revision so unchanged fields are present on both sides.
@@ -1478,7 +1481,7 @@ export default function ReviewAndPublish({
             // Strictly human-readable: no JSON fallback, no export button —
             // both live on the Changes tab.
             jsonFallback={false}
-            showCopyAs={false}
+            showCopyDiff={false}
           />
         ) : (
           <DiffContent
@@ -2373,12 +2376,13 @@ export default function ReviewAndPublish({
     ) : null;
 
   // ── Focused sub-flow modals (launched from the page) ──
+  const conflictRules = { feature, experiments: experimentsMap };
   const conflictModal =
     resolveConflicts && !mergeResult.success ? (
-      <ModalPaged
+      <ModalStandard
         open={true}
         trackingEventModalType="resolve-conflicts"
-        header="Resolve Conflicts"
+        header="Resolve conflicts"
         submit={async () => {
           try {
             await apiCall(`/feature/${feature.id}/${revision.version}/rebase`, {
@@ -2399,88 +2403,83 @@ export default function ReviewAndPublish({
           // on the same key.
           setStrategies({});
         }}
-        cta="Update Draft"
+        cta="Update draft"
         close={() => setResolveConflicts(false)}
         size="max"
-        pages={[
-          {
-            id: "fix-conflicts",
-            label: "Fix Conflicts",
-            blocked: resolvedMergeResult?.success
-              ? false
-              : "Resolve all conflicts first",
-            content: (
-              <>
-                <Box
-                  mb="4"
-                  style={{ maxWidth: 800, margin: "0 auto var(--space-4)" }}
-                >
-                  <Callout status="info" icon={<PiGitMergeBold size={18} />}>
-                    Your draft is based on an older version, and the live
-                    version has since been published with conflicting changes.
-                    Resolve each conflict below, then click{" "}
-                    <Text as="span" weight="medium">
-                      Update Draft
-                    </Text>{" "}
-                    to rebase your draft onto the current live version.
-                  </Callout>
-                </Box>
-                {mergeResult.conflicts.map((conflict) => (
-                  <ExpandableConflict
-                    conflict={conflict}
-                    key={conflict.name}
-                    strategy={strategies[conflict.key] || ""}
-                    setStrategy={(strategy) => {
-                      setStrategies({
-                        ...strategies,
-                        [conflict.key]: strategy,
-                      });
-                    }}
-                    liveRevision={liveRevision}
-                    draftRevision={revision}
+        ctaEnabled={!!resolvedMergeResult?.success}
+        ctaDisabledReason="Resolve all conflicts first"
+        aboveFooterContent={
+          resolvedMergeResult?.success && !resolvedChanges.length ? (
+            <HelperText status="info" size="sm">
+              With these choices, your draft is the same as live
+            </HelperText>
+          ) : undefined
+        }
+      >
+        <ConflictIntro
+          count={mergeResult.conflicts.length}
+          raw={rawConflicts}
+          setRaw={
+            mergeResult.conflicts.some((c) =>
+              readsAsChanges(featureConflictValues(c), conflictRules),
+            )
+              ? setRawConflicts
+              : undefined
+          }
+          keepAll={(choice) =>
+            setStrategies({
+              ...strategies,
+              ...Object.fromEntries(
+                mergeResult.conflicts.map((c) => [c.key, choice]),
+              ),
+            })
+          }
+        />
+        <Flex direction="column" gap="4">
+          {mergeResult.conflicts.map((conflict) => (
+            <ConflictCard
+              key={conflict.key}
+              title={featureConflictTitle(conflict, experimentsMap)}
+              rules={conflictRules}
+              raw={rawConflicts}
+              {...featureConflictValues(conflict)}
+              choice={strategies[conflict.key] || ""}
+              setChoice={(choice) =>
+                setStrategies({ ...strategies, [conflict.key]: choice })
+              }
+              liveMeta={
+                liveRevision && (
+                  <RevisionMeta
+                    label={`Live, v${liveRevision.version}`}
+                    by={
+                      liveRevision.createdBy && (
+                        <EventUser
+                          user={liveRevision.createdBy}
+                          display="name"
+                        />
+                      )
+                    }
+                    date={
+                      liveRevision.datePublished ?? liveRevision.dateUpdated
+                    }
                   />
-                ))}
-              </>
-            ),
-          },
-          {
-            id: "review-changes",
-            label: "Review Changes",
-            content: hasChanges ? (
-              <Flex direction="column" gap="4">
-                {resolvedResultDiffs
-                  .filter((d) => d.a !== d.b)
-                  .map((diff) => (
-                    <ExpandableDiff
-                      key={diff.title}
-                      {...diff}
-                      defaultOpen
-                      styles={COMPACT_DIFF_STYLES}
-                      leftTitle={
-                        <RevisionLabel
-                          version={liveRevision?.version ?? 0}
-                          title={liveRevision?.title}
-                          minWidth={0}
-                        />
-                      }
-                      rightTitle={
-                        <RevisionLabel
-                          version={revision.version}
-                          title={revision.title}
-                          minWidth={0}
-                        />
-                      }
-                    />
-                  ))}
-              </Flex>
-            ) : (
-              <Text as="p" color="text-low">
-                Your draft and the live version are identical.
-              </Text>
-            ),
-          },
-        ]}
-      />
+                )
+              }
+              draftMeta={
+                <RevisionMeta
+                  label={`This draft, v${revision.version}`}
+                  by={
+                    revision.createdBy && (
+                      <EventUser user={revision.createdBy} display="name" />
+                    )
+                  }
+                  date={revision.dateUpdated}
+                />
+              }
+            />
+          ))}
+        </Flex>
+      </ModalStandard>
     ) : null;
 
   const canDoPrimary =

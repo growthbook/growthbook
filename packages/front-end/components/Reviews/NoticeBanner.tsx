@@ -64,44 +64,43 @@ export default function NoticeBanner({
     // A green row is something already done rather than still owed.
     const met = iconColor === "green";
     return (
-      <Flex
-        gap="3"
-        align="start"
+      <div
         className={styles.todo}
         data-publish-todo=""
         data-met={met ? "1" : "0"}
       >
-        <NoticeIcon color={iconColor}>
-          {icon}
-          {!met && (
-            <PiClockFill className={styles.unmet} aria-label="Pending" />
+        <div className={styles.todoGrid}>
+          <NoticeIcon color={iconColor}>
+            {icon}
+            {!met && (
+              <PiClockFill className={styles.unmet} aria-label="Pending" />
+            )}
+          </NoticeIcon>
+          <Box flexGrow="1" minWidth="0">
+            {/* As tall as the icon, so the title sits level with it. */}
+            <Flex align="center" minHeight="28px">
+              <Text as="div" size="md" weight="semibold" color="text-high">
+                {met ? (
+                  <span style={{ color: "var(--green-11)" }}>{title}</span>
+                ) : (
+                  title
+                )}
+              </Text>
+            </Flex>
+            {body && (
+              <Text as="div" size="sm" color="text-low">
+                {body}
+              </Text>
+            )}
+            {footer}
+          </Box>
+          {action && (
+            <Flex align="center" minHeight="28px" className={styles.todoAction}>
+              {action}
+            </Flex>
           )}
-        </NoticeIcon>
-        <Box flexGrow="1" minWidth="0">
-          {/* As tall as the icon, so the title sits level with it. */}
-          <Flex align="center" minHeight="28px">
-            <Text as="div" size="md" weight="semibold" color="text-high">
-              {met ? (
-                <span style={{ color: "var(--green-11)" }}>{title}</span>
-              ) : (
-                title
-              )}
-            </Text>
-          </Flex>
-          {body && (
-            <Text as="div" size="sm" color="text-low">
-              {body}
-            </Text>
-          )}
-          {footer}
-        </Box>
-        {action && (
-          // Centred on the title's line, as tall as the icon.
-          <Flex flexShrink="0" align="center" minHeight="28px">
-            {action}
-          </Flex>
-        )}
-      </Flex>
+        </div>
+      </div>
     );
   }
   if (compact) {

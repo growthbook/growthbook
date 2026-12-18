@@ -6,6 +6,7 @@ import type {
 } from "@/components/Notifications/types";
 import {
   anchorFieldLabel,
+  rampField,
   commentsIn,
   commentThreads,
   expandJsonStrings,
@@ -15,6 +16,8 @@ import {
   humanizeField,
   joinNames,
   keyPath,
+  lastSaidAt,
+  matchesCommentFilter,
   mergedNewestFirst,
   previousPublishedFeatureVersion,
   reRequestRef,
@@ -324,6 +327,35 @@ describe("commentThreads", () => {
     ]);
   });
 
+  it("filters threads to what still counts, or to what you joined", () => {
+    const items = commentThreads({
+      view: {
+        comments: [
+          comment("old", "Bob", "request-changes", "2026-11-05T06:30:00Z", {
+            resolved: true,
+          }),
+          reply,
+          changes,
+          ruleComment,
+        ],
+        verdicts: view.verdicts,
+      },
+      history: NO_HISTORY,
+    }).flatMap((i) => (i.kind === "comment" ? [i] : []));
+    const ids = (filter: "all" | "current" | "mine", userId?: string) =>
+      items
+        .filter((i) => matchesCommentFilter(i, filter, userId))
+        .map((i) => i.comment.id);
+    expect(ids("all")).toContain("old");
+    expect(ids("current")).not.toContain("old");
+    expect(ids("current")).toEqual(expect.arrayContaining(["v1", "p1"]));
+    // Alice only replied in Bob's thread.
+    expect(ids("mine", "u_Alice")).toEqual(["v1"]);
+    expect(lastSaidAt(items.find((i) => i.comment.id === "v1")!)).toBe(
+      reply.dateCreated,
+    );
+  });
+
   it("keeps reactions off the thread, on the comment they react to", () => {
     const react = (id: string, on: string, at: string, text = "👍") =>
       comment(id, "Carol", "comment", at, {
@@ -508,6 +540,17 @@ describe("anchor labels", () => {
     expect(
       anchorFieldLabel({ type: "field", field: envToggleField("production") }),
     ).toBe("production environment");
+  });
+
+  it("names anything within a ramp change as the ramp schedule", () => {
+    const field = rampField("rs_1");
+    expect(anchorFieldLabel({ type: "field", field })).toBe("Ramp schedule");
+    expect(
+      anchorFieldLabel({
+        type: "path",
+        path: `/${field}/startActions/0/patch/allEnvironments`,
+      }),
+    ).toBe("Ramp schedule");
   });
 
   it("names a path anchor by its last step", () => {

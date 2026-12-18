@@ -1728,11 +1728,6 @@
       "count": 5
     }
   },
-  "packages/front-end/components/Reviews/Feature/RevisionDiffUtils.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "packages/front-end/components/Reviews/RevisionDropdown.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1

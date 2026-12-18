@@ -3,7 +3,14 @@ import {
   rampStep,
   rampStepAction,
 } from "../src/validators/ramp-schedule";
+import type { RampScheduleInterface } from "../src/validators/ramp-schedule";
+import type { RevisionRampUpdateAction } from "../src/validators/features";
 import { unanchoredRampTargets } from "../src/util/features";
+import {
+  previewRampUpdate,
+  rampDetachResult,
+  rampUpdatePatch,
+} from "../src/util/ramp-update";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -383,5 +390,197 @@ describe("unanchoredRampTargets", () => {
     expect(
       unanchoredRampTargets({ targets: [target("t1")] }).map((t) => t.id),
     ).toEqual(["t1"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// What publishing a draft's ramp change does to the stored schedule
+// ---------------------------------------------------------------------------
+
+const traffic = (coverage: number, targetId = "tg_1") => ({
+  interval: 3600,
+  actions: [
+    {
+      targetType: "feature-rule" as const,
+      targetId,
+      patch: { ruleId: "fr_1", coverage },
+    },
+  ],
+});
+const start = (environments: string[], targetId = "tg_1") => [
+  {
+    targetType: "feature-rule" as const,
+    targetId,
+    patch: {
+      ruleId: "fr_1",
+      coverage: 0,
+      allEnvironments: false,
+      environments,
+    },
+  },
+];
+
+function stored(
+  overrides: Partial<RampScheduleInterface> = {},
+): RampScheduleInterface {
+  return {
+    id: "rs_1",
+    organization: "org_1",
+    dateCreated: new Date("2025-01-01T00:00:00Z"),
+    dateUpdated: new Date("2025-01-01T00:00:00Z"),
+    name: "Ramp",
+    entityType: "feature",
+    entityId: "feat_1",
+    targets: [
+      {
+        id: "tg_1",
+        entityType: "feature",
+        entityId: "feat_1",
+        ruleId: "fr_1",
+        status: "active",
+      },
+    ],
+    startActions: start(["production"]),
+    steps: [traffic(0.1), traffic(0.5), traffic(1)],
+    status: "ready",
+    currentStepIndex: -1,
+    nextStepAt: null,
+    ...overrides,
+  };
+}
+
+function update(
+  overrides: Partial<RevisionRampUpdateAction> = {},
+): RevisionRampUpdateAction {
+  return {
+    mode: "update",
+    rampScheduleId: "rs_1",
+    ruleId: "fr_1",
+    steps: [],
+    ...overrides,
+  };
+}
+
+describe("previewRampUpdate", () => {
+  it("keeps the schedule's steps and starting state when the update gives none", () => {
+    const { schedule, ignored } = previewRampUpdate(
+      stored(),
+      update({ name: "Renamed", steps: [], startActions: [] }),
+    );
+    expect(schedule.name).toBe("Renamed");
+    expect(schedule.steps).toEqual(stored().steps);
+    expect(schedule.startActions).toEqual(stored().startActions);
+    expect(ignored).toEqual([]);
+  });
+
+  it("points the draft's single-target placeholder at the schedule's target", () => {
+    const { schedule } = previewRampUpdate(
+      stored(),
+      update({ steps: [traffic(0.2, "t1")], startActions: start([], "t1") }),
+    );
+    expect(schedule.steps).toEqual([traffic(0.2)]);
+    expect(schedule.startActions).toEqual(start([]));
+  });
+
+  it("leaves a running ramp's starting state, start approval and taken steps alone", () => {
+    const running = stored({ status: "running", currentStepIndex: 1 });
+    const { schedule, ignored } = previewRampUpdate(
+      running,
+      update({
+        startActions: start([]),
+        requiresStartApproval: true,
+        steps: [
+          traffic(0.05),
+          { ...traffic(0.4), approvalNotes: "check errors" },
+          traffic(0.8),
+          traffic(1),
+        ],
+        endActions: traffic(1).actions,
+      }),
+    );
+    expect(schedule.startActions).toEqual(running.startActions);
+    expect(schedule.requiresStartApproval).toBeUndefined();
+    expect(schedule.steps).toEqual([
+      traffic(0.1),
+      {
+        ...traffic(0.5),
+        approvalNotes: "check errors",
+        holdConditions: undefined,
+      },
+      traffic(0.8),
+      traffic(1),
+    ]);
+    expect(schedule.endActions).toEqual(traffic(1).actions);
+    expect(ignored).toEqual(["requiresStartApproval", "startActions"]);
+  });
+
+  it("doesn't count a setting the draft re-sends unchanged as ignored", () => {
+    const { ignored } = previewRampUpdate(
+      stored({ status: "paused", currentStepIndex: 0 }),
+      update({
+        requiresStartApproval: null,
+        startActions: start(["production"]),
+      }),
+    );
+    expect(ignored).toEqual([]);
+  });
+
+  it("reports an update that would cut a running ramp's taken steps", () => {
+    const running = stored({ status: "running", currentStepIndex: 2 });
+    const { schedule, error } = previewRampUpdate(
+      running,
+      update({ steps: [traffic(0.3)] }),
+    );
+    expect(error).toMatch(/already on step 3/);
+    expect(schedule).toBe(running);
+  });
+
+  it("re-arms start approval only when the draft turns it on or off", () => {
+    const approved = stored({
+      requiresStartApproval: true,
+      startApprovedAt: new Date("2025-02-01T00:00:00Z"),
+    });
+    expect(
+      previewRampUpdate(approved, update({ requiresStartApproval: true }))
+        .schedule.startApprovedAt,
+    ).toEqual(approved.startApprovedAt);
+    expect(
+      previewRampUpdate(approved, update({ requiresStartApproval: null }))
+        .schedule.startApprovedAt,
+    ).toBeNull();
+  });
+});
+
+describe("rampUpdatePatch", () => {
+  it("moves a paused ramp back to its last step when steps are removed under it", () => {
+    const { patch } = rampUpdatePatch(
+      stored({ status: "paused", currentStepIndex: 2 }),
+      { steps: [traffic(0.5)] },
+    );
+    expect(patch).toMatchObject({ currentStepIndex: 0, nextStepAt: null });
+  });
+});
+
+describe("rampDetachResult", () => {
+  it("deletes the flag's own schedule once no rule uses it", () => {
+    expect(
+      rampDetachResult(stored(), "feat_1", {
+        mode: "detach",
+        rampScheduleId: "rs_1",
+        ruleId: "fr_1",
+        deleteScheduleWhenEmpty: true,
+      }),
+    ).toEqual({ kind: "deleted" });
+  });
+
+  it("keeps another flag's schedule, without this flag's rule", () => {
+    expect(
+      rampDetachResult(stored({ entityId: "feat_2" }), "feat_1", {
+        mode: "detach",
+        rampScheduleId: "rs_1",
+        ruleId: "fr_1",
+        deleteScheduleWhenEmpty: true,
+      }),
+    ).toEqual({ kind: "detached", targets: [] });
   });
 });

@@ -93,6 +93,7 @@ const FIELD_TITLES: Record<string, string> = {
   groupName: "Name",
   currentUploadVersion: "Upload Version",
   metadata: "General",
+  environmentsEnabled: "Environments",
 };
 
 export function fieldTitle(field: string): string {

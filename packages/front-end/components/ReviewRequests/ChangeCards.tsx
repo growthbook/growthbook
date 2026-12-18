@@ -2,6 +2,7 @@ import {
   ComponentPropsWithoutRef,
   createContext,
   forwardRef,
+  Fragment,
   useCallback,
   ReactNode,
   useContext,
@@ -11,7 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Box } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import clsx from "clsx";
 import isEqual from "lodash/isEqual";
 import startCase from "lodash/startCase";
@@ -28,13 +29,15 @@ import type {
   FeatureInterface,
   FeaturePrerequisite,
   FeatureRule,
+  SchemaField,
 } from "shared/types/feature";
 import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
-import type { ReviewAnchor } from "shared/validators";
+import { isActiveDraftStatus, type ReviewAnchor } from "shared/validators";
 import {
   getFeatureBaseConfigKey,
   parsePlainJSONObject,
   sdkValueResolver,
+  stemRuleId,
 } from "shared/util";
 import {
   buildConstantValueMap,
@@ -50,6 +53,7 @@ import { useDefinitions } from "@/services/DefinitionsContext";
 import type { FeatureRevisionDiff } from "@/hooks/useFeatureRevisionDiff";
 import ConditionDisplay from "@/components/Features/ConditionDisplay";
 import LoadingSpinner from "@/components/LoadingSpinner";
+import Callout from "@/ui/Callout";
 import HelperText from "@/ui/HelperText";
 import { useConfigResolver } from "@/components/Features/ConfigBackedSummary";
 import ValueDisplay, {
@@ -65,17 +69,30 @@ import { revisionStatusIcon } from "@/components/Reviews/RevisionStatusBadge";
 import type { ReviewRequestView } from "@/components/Notifications/types";
 import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
+import { useAuth } from "@/services/auth";
+import usePermissionsUtil from "@/hooks/usePermissionsUtils";
+import { useHoldouts } from "@/hooks/useHoldouts";
 import Text from "@/ui/Text";
 import TruncatedText from "@/ui/TruncatedText";
 import VariationLabel from "@/ui/VariationLabel";
 import {
-  HoldoutValue,
-  isReferenceField,
-  ReadableValue,
-  ReferenceName,
-} from "./FieldValues";
+  followedFields,
+  followsRuleEdit,
+  runsInNoEnvironments,
+  scheduleChanges,
+  stepChanges,
+  scheduleSummary,
+  useMetricName,
+  type Change,
+  type MonitoringLines,
+  type SummaryRow,
+  type RampShape,
+} from "@/components/Features/RampUpdateBody";
+import { schemaFields, SchemaFieldValue } from "./SchemaFields";
+import { isReferenceField, ReadableValue, ReferenceName } from "./FieldValues";
 import {
   anchorCovers,
+  fieldPath,
   homeSpot,
   pathSegments,
   pathWithin,
@@ -100,9 +117,14 @@ import {
   joinNames,
   keyPath,
   prerequisiteField,
+  rampField,
   sideLabels,
 } from "./utils";
-import { useFeatureSides, useReviewRampDiffs } from "./useReviewFeature";
+import {
+  useFeatureSides,
+  useReviewFeature,
+  useReviewRampDiffs,
+} from "./useReviewFeature";
 import { keyChanges, valueKeys, type KeyChange } from "./valueKeys";
 import styles from "./ChangeCards.module.scss";
 
@@ -585,7 +607,7 @@ function Label({ text, mono }: { text: string; mono?: boolean }) {
   );
 }
 
-function Row({
+export function Row({
   label,
   mono,
   children,
@@ -593,6 +615,7 @@ function Row({
   target,
   muted,
   wide,
+  stack,
 }: {
   label: ReactNode;
   mono?: boolean;
@@ -602,6 +625,8 @@ function Row({
   muted?: boolean;
   // No label column: the value takes the row.
   wide?: boolean;
+  // Where the review is narrow, the value takes the row under its label.
+  stack?: boolean;
 }) {
   return (
     <div
@@ -610,6 +635,7 @@ function Row({
         muted && styles.fldMuted,
         label === "" && styles.fldUnlabeled,
         wide && styles.fldWide,
+        stack && styles.fldStacked,
       )}
       data-review-target={target}
     >
@@ -637,11 +663,12 @@ export function BeforeAfter({
   mono?: boolean;
   before: ReactNode;
   after: ReactNode;
-  view: ReviewRequestView;
+  // Outside a review, its sides are just before and after.
+  view?: ReviewRequestView;
   aside?: ReactNode;
   target?: string;
 }) {
-  const sides = sideLabels(view);
+  const sides = view ? sideLabels(view) : { before: "Before", after: "After" };
   return (
     <div
       className={clsx(styles.baWrap, label && styles.baRow)}
@@ -710,7 +737,7 @@ const RULE_KIND: Record<FeatureRule["type"], string> = {
   "safe-rollout": "Safe rollout",
 };
 
-type Experiments = Map<string, ExperimentInterfaceStringDates>;
+export type Experiments = Map<string, ExperimentInterfaceStringDates>;
 
 function experimentOf(
   rule: FeatureRule,
@@ -726,17 +753,14 @@ function experimentOf(
 function ruleName(rule: FeatureRule, experiments: Experiments): string | null {
   const exp = experimentOf(rule, experiments);
   if (exp) return exp.name;
-  if (rule.description.trim()) return rule.description.trim();
-  if (rule.type === "rollout") return `${pct(rule.coverage)} of users`;
-  const value = rule.type === "force" ? shortValue(rule.value) : null;
-  if (value) return `Serve ${value}`;
-  return null;
+  return rule.description.trim() || null;
 }
 
-function ruleTitle(rule: FeatureRule, experiments: Experiments): string {
+// Named as the rule list names it, never by a value the draft may change.
+export function ruleTitle(rule: FeatureRule, experiments: Experiments): string {
   const name = ruleName(rule, experiments);
   if (name) return `${RULE_KIND[rule.type]} · ${name}`;
-  return `${RULE_KIND[rule.type]} rule ${hasTargeting(rule) ? "with targeting" : "for everyone"}`;
+  return `${RULE_KIND[rule.type]} rule`;
 }
 
 // Named resources keep their capital mid-sentence.
@@ -1017,6 +1041,33 @@ export function ruleFieldLabel(field: string): string {
 }
 
 const SCOPE_KEYS = ["id", "environments", "allEnvironments"];
+const HASHING_KEYS = ["seed", "hashVersion"];
+
+function settingText(v: unknown): string {
+  if ((v ?? null) === null) return "None";
+  return typeof v === "string" ? v : JSON.stringify(v);
+}
+
+// Changed keys no field of the rule's card covers. A rule that changes kind
+// takes on its new kind's hashing settings.
+function otherRuleKeys(
+  before: FeatureRule,
+  after: FeatureRule,
+  keys: string[],
+): string[] {
+  const known = new Set(RULE_FIELDS.flatMap((f) => f.keys));
+  return keys.filter(
+    (k) =>
+      !known.has(k) &&
+      !(before.type !== after.type && HASHING_KEYS.includes(k)),
+  );
+}
+
+function otherRuleSetting(rule: FeatureRule, k: string): string {
+  return k === "type"
+    ? RULE_KIND[rule.type]
+    : settingText((rule as Record<string, unknown>)[k] ?? UNSET_MEANS[k]);
+}
 
 // A JSON value reformatted is the same value.
 function comparable(v: unknown): unknown {
@@ -1035,6 +1086,7 @@ const UNSET_MEANS: Record<string, unknown> = {
   allProjects: true,
   sparse: false,
   enabled: true,
+  disableStickyBucketing: false,
   projects: [],
   savedGroups: [],
   prerequisites: [],
@@ -1129,6 +1181,11 @@ function ruleSpot(
   };
 }
 
+// A state, not a change, so it reads as part of the title rather than a badge.
+function Disabled() {
+  return <Text color="text-low">· Disabled</Text>;
+}
+
 function RuleCard({ row, ctx }: { row: RuleRow<FeatureRule>; ctx: RuleCtx }) {
   const rule = row.after ?? row.before;
   if (!rule) return null;
@@ -1154,7 +1211,7 @@ function RuleCard({ row, ctx }: { row: RuleRow<FeatureRule>; ctx: RuleCtx }) {
       <b className={clsx(tone === "removed" && styles.struck)}>
         {ruleTitle(rule, ctx.experiments)}
       </b>
-      {rule.enabled === false && tone !== "removed" && <Tag>Off</Tag>}
+      {rule.enabled === false && tone !== "removed" && <Disabled />}
       {tone === "new" ? (
         <Tag tone="new">New</Tag>
       ) : tone === "removed" ? (
@@ -1259,21 +1316,22 @@ function RuleCard({ row, ctx }: { row: RuleRow<FeatureRule>; ctx: RuleCtx }) {
   const fields = RULE_FIELDS.filter((f) =>
     f.keys.some((k) => keys.includes(k)),
   );
-  const known = new Set(RULE_FIELDS.flatMap((f) => f.keys));
-  const other = keys.filter((k) => !known.has(k));
+  const other = otherRuleKeys(before, after, keys);
   const scopeChanged = !sameScope(before, after);
   const serveSame = !fields.some((f) => f.label === "Serve");
   return (
     <Card
       head={head([
-        "environments",
+        ...(scopeChanged ? ["environments"] : []),
         ...fields.flatMap((f) => f.keys),
         ...other,
-        ...(serveSame ? SERVE_KEYS : []),
       ])}
       rule={rule.id}
     >
-      <Row label="Environments" {...at("environments", "Environments")}>
+      <Row
+        label="Environments"
+        {...(scopeChanged ? at("environments", "Environments") : {})}
+      >
         <EnvChips
           envIds={ctx.envIds}
           before={scopeChanged ? before : after}
@@ -1300,40 +1358,114 @@ function RuleCard({ row, ctx }: { row: RuleRow<FeatureRule>; ctx: RuleCtx }) {
           />
         ),
       )}
-      {other.map((k) => (
-        <BeforeAfter
-          key={k}
-          label={startCase(k)}
-          view={ctx.view}
-          {...at(k, startCase(k))}
-          before={
-            <Mono>
-              {JSON.stringify((before as Record<string, unknown>)[k]) ?? "None"}
-            </Mono>
-          }
-          after={
-            <Mono>
-              {JSON.stringify((after as Record<string, unknown>)[k]) ?? "None"}
-            </Mono>
-          }
-        />
-      ))}
+      {other.map((k) => {
+        const was = otherRuleSetting(before, k);
+        const now = otherRuleSetting(after, k);
+        return isShortValue(was) && isShortValue(now) ? (
+          <Row key={k} label={startCase(k)} {...at(k, startCase(k))}>
+            {k === "type" ? (
+              <InlineChange before={was} after={now} />
+            ) : (
+              <InlineChange before={<Val v={was} />} after={<Val v={now} />} />
+            )}
+          </Row>
+        ) : (
+          <BeforeAfter
+            key={k}
+            label={startCase(k)}
+            view={ctx.view}
+            {...at(k, startCase(k))}
+            before={<Mono>{was}</Mono>}
+            after={<Mono>{now}</Mono>}
+          />
+        );
+      })}
       {serveSame && (
-        <ServeRows
-          rule={after}
-          ctx={ctx}
-          ruleNo={ruleNo}
-          note={
-            <Text size="sm" color="text-low">
-              unchanged
-            </Text>
-          }
-        />
+        <ServeRows rule={after} ctx={ctx} ruleNo={ruleNo} unchanged />
       )}
       {starts}
     </Card>
   );
 }
+
+// What one side of a conflict did to a rule both started from.
+export function RuleConflictSide({
+  base,
+  rule,
+  feature,
+  experiments,
+}: {
+  base: FeatureRule | null;
+  rule: FeatureRule | null;
+  feature: FeatureInterface;
+  experiments: Experiments;
+}) {
+  const ctx = { feature, experiments };
+  const serves = (r: FeatureRule) => r.type !== "safe-rollout";
+  if (!rule) {
+    return <Text color="text-low">Deletes this rule</Text>;
+  }
+  if (!base) {
+    return (
+      <div>
+        {RULE_FIELDS.filter((f) => f.always?.(rule)).map((f) =>
+          f.label === "Serve" && serves(rule) ? (
+            <ServeRows key={f.label} rule={rule} ctx={ctx} ruleNo="" />
+          ) : (
+            <Row key={f.label} label={f.label}>
+              {f.render(rule, experiments)}
+            </Row>
+          ),
+        )}
+      </div>
+    );
+  }
+  const keys = changedKeys(base, rule);
+  const envs = (r: FeatureRule) =>
+    r.allEnvironments ? "All" : (r.environments ?? []).join(", ") || "None";
+  return (
+    <div>
+      {!sameScope(base, rule) && (
+        <Row label="Environments">
+          <InlineChange before={envs(base)} after={envs(rule)} />
+        </Row>
+      )}
+      {RULE_FIELDS.filter((f) => f.keys.some((k) => keys.includes(k))).map(
+        (f) =>
+          f.label === "Serve" && serves(rule) ? (
+            <ServeRows
+              key={f.label}
+              rule={rule}
+              before={base}
+              ctx={ctx}
+              ruleNo=""
+            />
+          ) : (
+            <BeforeAfter
+              key={f.label}
+              label={f.label}
+              before={f.render(base, experiments)}
+              after={f.render(rule, experiments)}
+            />
+          ),
+      )}
+      {otherRuleKeys(base, rule, keys).map((k) => (
+        <Row key={k} label={startCase(k)}>
+          <InlineChange
+            before={otherRuleSetting(base, k)}
+            after={otherRuleSetting(rule, k)}
+          />
+        </Row>
+      ))}
+    </div>
+  );
+}
+
+// Enough to show what a rule serves; outside a review, nothing takes comments.
+type ServeCtx = Pick<RuleCtx, "feature" | "experiments"> & {
+  view?: ReviewRequestView;
+};
+const inReview = (ctx: ServeCtx): ctx is RuleCtx => "envIds" in ctx;
 
 function ServeRows({
   rule,
@@ -1341,15 +1473,21 @@ function ServeRows({
   ctx,
   ruleNo,
   removed,
-  note,
+  unchanged,
 }: {
   rule: FeatureRule;
   before?: FeatureRule;
-  ctx: RuleCtx;
+  ctx: ServeCtx;
   ruleNo: number | string;
   removed?: boolean;
-  note?: ReactNode;
+  // Context beside the rule's changes: no comments of its own.
+  unchanged?: boolean;
 }) {
+  const note = unchanged && (
+    <Text size="sm" color="text-low">
+      unchanged
+    </Text>
+  );
   const key = serveKey(rule);
   const served = servedVariations(rule, ctx.experiments);
   const prevServed = before ? servedVariations(before, ctx.experiments) : null;
@@ -1387,7 +1525,10 @@ function ServeRows({
     field: string,
     on: string,
     also?: (a: ReviewAnchor) => boolean,
-  ) => ruleSpot(ctx, rule, ruleNo, field, on, also);
+  ) =>
+    unchanged || !inReview(ctx)
+      ? {}
+      : ruleSpot(ctx, rule, ruleNo, field, on, also);
   // Comments on what's served as a whole: on the Serve row, or on a rule's
   // one value.
   const whole = (a: ReviewAnchor) =>
@@ -1413,7 +1554,10 @@ function ServeRows({
     );
   }
   return (
-    <div className={styles.serveRows} data-review-target={`rule-field:${key}`}>
+    <div
+      className={styles.rowGroup}
+      data-review-target={unchanged ? undefined : `rule-field:${key}`}
+    >
       {bothSides ||
         (served && (
           <Row label="Serve" muted={removed} {...bubble(key, "serve", whole)}>
@@ -1542,7 +1686,6 @@ function PlainJson({ value }: { value: unknown }) {
       value={typeof value === "string" ? value : JSON.stringify(value, null, 2)}
       type="json"
       fullStyle={FULL_WIDTH_VALUE}
-      showCopyButton={false}
     />
   );
 }
@@ -1556,7 +1699,6 @@ function FieldOnBase({ base, value }: { base?: unknown; value: unknown }) {
       sparse={onBase}
       defaultValue={onBase ? JSON.stringify(base) : undefined}
       fullStyle={FULL_WIDTH_VALUE}
-      showCopyButton={false}
     />
   );
 }
@@ -1574,7 +1716,7 @@ function ServeItemRows({
   rule: FeatureRule;
   // The earlier version: only the settings that changed since are shown.
   before?: FeatureRule;
-  ctx: RuleCtx;
+  ctx: ServeCtx;
   removed?: boolean;
   note?: ReactNode;
   // `within`: also the comments on anything inside these keys.
@@ -1582,7 +1724,7 @@ function ServeItemRows({
     field: string,
     on: string,
     within?: string[],
-  ) => { target: string; aside: ReactNode };
+  ) => { target?: string; aside?: ReactNode };
 }) {
   const { configs } = useDefinitions();
   const [showAll, setShowAll] = useState(false);
@@ -1652,7 +1794,6 @@ function ServeItemRows({
       value={JSON.stringify(v, null, 2)}
       type="json"
       fullStyle={FULL_WIDTH_VALUE}
-      showCopyButton={false}
       focusChanges
     />
   );
@@ -1688,11 +1829,10 @@ function ServeItemRows({
       )}
     </>
   ) : keys ? null : item.prev !== undefined ? (
-    <>
-      <Val v={item.prev} />
-      <PiArrowRight aria-hidden />
-      <Val v={item.value} />
-    </>
+    <InlineChange
+      before={<Val v={item.prev} />}
+      after={<Val v={item.value} />}
+    />
   ) : (
     <Val v={item.value} />
   );
@@ -1871,6 +2011,47 @@ function ServeItemRows({
   );
 }
 
+// A rule the change doesn't touch, with the settings a new rule's card lists.
+function RuleAsListed({
+  rule,
+  ruleNo,
+  ctx,
+  rampSetsTraffic,
+}: {
+  rule: FeatureRule;
+  ruleNo: number | null;
+  ctx: RuleCtx;
+  rampSetsTraffic: boolean;
+}) {
+  return (
+    <Card
+      head={
+        <>
+          <Num n={ruleNo} />
+          <b>{ruleTitle(rule, ctx.experiments)}</b>
+          {rule.enabled === false && <Disabled />}
+        </>
+      }
+    >
+      <Row label="Environments">
+        <EnvChips envIds={ctx.envIds} before={rule} after={rule} />
+      </Row>
+      {RULE_FIELDS.filter((f) => f.always?.(rule)).map((f) => (
+        <Row key={f.label} label={f.label}>
+          <span className={styles.inline}>
+            {f.render(rule, ctx.experiments)}
+            {rampSetsTraffic && f.label === "Traffic" && (
+              <Text size="sm" color="text-low">
+                set by the ramp
+              </Text>
+            )}
+          </span>
+        </Row>
+      ))}
+    </Card>
+  );
+}
+
 function RuleSummary({
   rule,
   experiments,
@@ -1917,6 +2098,7 @@ function UnchangedRule({
             n={row.afterNo === null ? null : row.afterNo + ctx.holdoutOffset}
           />
           <span>{ruleTitle(rule, ctx.experiments)}</span>
+          {rule.enabled === false && <Disabled />}
           <span className={styles.headAside}>
             {row.status === "moved" ? "Moved" : "Unchanged"}
             <Caret aria-hidden />
@@ -1940,12 +2122,15 @@ function GapLine({
   shown,
   where,
   noun = "unchanged rule",
+  label,
   step = SHOW_STEP,
   plain = false,
   onShow,
   onHide,
 }: {
   total: number;
+  // In place of the count and noun.
+  label?: string;
   shown: number;
   where: "above" | "below" | "between";
   noun?: string;
@@ -1961,9 +2146,10 @@ function GapLine({
   return (
     <div className={clsx(styles.gap, plain && styles.gapPlain)}>
       <span>
-        {shown && left > 0
-          ? `${left} more`
-          : `${total} ${noun}${total === 1 ? "" : "s"}`}
+        {label ??
+          (shown && left > 0
+            ? `${left} more`
+            : `${total} ${noun}${total === 1 ? "" : "s"}`)}
         {where === "between" ? "" : ` ${where}`}
       </span>
       {left > 0 && (
@@ -2359,13 +2545,13 @@ function prettyJson(s: string): string {
   }
 }
 
-const GENERAL_LABEL: Record<string, string> = {
+export const GENERAL_LABEL: Record<string, string> = {
   targetingProjects: "Projects",
   valueType: "Value type",
   jsonSchema: "Schema",
 };
 
-function GeneralValue({
+export function GeneralValue({
   field,
   before,
   after,
@@ -2416,12 +2602,25 @@ function GeneralValue({
     );
   }
   return (
+    <InlineChange
+      before={<ReadableValue field={field} value={before} />}
+      after={<ReadableValue field={field} value={after} />}
+    />
+  );
+}
+
+export function InlineChange({
+  before,
+  after,
+}: {
+  before: ReactNode;
+  after: ReactNode;
+}) {
+  return (
     <span className={styles.inline}>
-      <span className={styles.was}>
-        <ReadableValue field={field} value={before} />
-      </span>
+      <del className={clsx(styles.del, styles.side)}>{before}</del>
       <PiArrowRight aria-hidden />
-      <ReadableValue field={field} value={after} />
+      <ins className={clsx(styles.ins, styles.side)}>{after}</ins>
     </span>
   );
 }
@@ -2459,6 +2658,7 @@ function FieldBubble({ row, ctx }: { row: GeneralRow; ctx: CardContext }) {
 }
 
 const SCHEMA_TYPE_LABEL = { simple: "Simple", schema: "JSON Schema" };
+const SCHEMA_TITLE = { simple: "Simple schema", schema: "JSON Schema" };
 
 // What a value schema enforces: nothing while it's off; otherwise the
 // definition its type uses. The other definition and the date are left over.
@@ -2486,8 +2686,43 @@ function SchemaCard({ row, ctx }: { row: GeneralRow; ctx: CardContext }) {
   const definitionChanged =
     !!was && !!now && !isEqual(was.definition, now.definition);
   const tone = presenceTone(was, now);
+  // A Simple schema reads field by field, as a Config's does.
+  const simpleFields =
+    only !== null &&
+    !typeChanged &&
+    only.type === "simple" &&
+    (was === null || !isEqual(was.definition, now?.definition)) ? (
+      <KeyedChanges
+        before={was ? schemaFields(was.definition) : {}}
+        after={now ? schemaFields(now.definition) : {}}
+        field={row.field}
+        noun="field"
+        render={(v, other) => (
+          <SchemaFieldValue
+            field={v as SchemaField}
+            other={other as SchemaField | undefined}
+          />
+        )}
+        ctx={ctx}
+      />
+    ) : null;
   return (
-    <Card tone={tone} head={<CardTitle title="Schema" tone={tone} />}>
+    <Card
+      tone={tone}
+      head={
+        <>
+          <CardTitle
+            title={only && !typeChanged ? SCHEMA_TITLE[only.type] : "Schema"}
+            tone={tone}
+          />
+          {simpleFields && (
+            <span style={{ marginLeft: "auto" }}>
+              <span data-review-target={target}>{aside}</span>
+            </span>
+          )}
+        </>
+      }
+    >
       {only === null ? (
         <Row label="Schema" target={target} aside={aside}>
           <Text color="text-low">
@@ -2495,18 +2730,13 @@ function SchemaCard({ row, ctx }: { row: GeneralRow; ctx: CardContext }) {
           </Text>
         </Row>
       ) : !was || !now ? (
-        <>
-          <Row label="Type" target={target} aside={aside}>
-            <span className={clsx(!now && styles.struck)}>
-              {SCHEMA_TYPE_LABEL[only.type]}
-            </span>
-          </Row>
-          <Row label="Definition" target={target}>
+        (simpleFields ?? (
+          <Row label="Definition" target={target} aside={aside}>
             <div className={clsx(!now && styles.struck)}>
               <PlainJson value={only.definition} />
             </div>
           </Row>
-        </>
+        ))
       ) : !typeChanged && !definitionChanged ? (
         <Row label="Schema" target={target} aside={aside}>
           <Text color="text-low">
@@ -2525,7 +2755,8 @@ function SchemaCard({ row, ctx }: { row: GeneralRow; ctx: CardContext }) {
               />
             </Row>
           )}
-          {definitionChanged && (
+          {definitionChanged && simpleFields}
+          {definitionChanged && !simpleFields && (
             <BeforeAfter
               label="Definition"
               target={target}
@@ -2786,10 +3017,6 @@ function valueSummary(before: unknown, after: unknown): string {
   return a !== null && b !== null ? `${a} → ${b}` : "New value";
 }
 
-function holdoutId(v: unknown): unknown {
-  return isRecord(v) ? v.id : null;
-}
-
 function countSummary(before: number, after: number, noun: string): string {
   const n = (k: number) => `${k} ${noun}${k === 1 ? "" : "s"}`;
   if (!before) return `Adds ${n(after)}`;
@@ -2921,8 +3148,131 @@ function reviewRows({
   );
 }
 
-function holdoutTitle(after: unknown): string {
-  return isRecord(after) && after.id ? "Joins a holdout" : "Leaves its holdout";
+function holdoutOf(v: unknown): { id: string; value: string } | null {
+  return isRecord(v) && typeof v.id === "string" && v.id
+    ? { id: v.id, value: typeof v.value === "string" ? v.value : "" }
+    : null;
+}
+
+function holdoutTitle(before: unknown, after: unknown): string {
+  const was = holdoutOf(before);
+  const now = holdoutOf(after);
+  if (!was) return "Joins a holdout";
+  if (!now) return "Leaves its holdout";
+  return was.id === now.id
+    ? "Holdout value changed"
+    : "Moves to another holdout";
+}
+
+function HoldoutName({ id }: { id: string }) {
+  const { holdoutsMap } = useHoldouts();
+  return <Link href={`/holdout/${id}`}>{holdoutsMap.get(id)?.name ?? id}</Link>;
+}
+
+const isShortValue = (v: string) => v.length <= 48 && !looksLikeJson(v);
+
+// Which holdout the flag is in, and what its holdout group is served.
+function HoldoutCard({
+  before,
+  after,
+  ctx,
+}: {
+  before: unknown;
+  after: unknown;
+  ctx: CardContext;
+}) {
+  const was = holdoutOf(before);
+  const now = holdoutOf(after);
+  const only = now ?? was;
+  if (!only) return null;
+  const tone = presenceTone(was, now);
+  const spot = {
+    target: "field:holdout",
+    aside: (
+      <Bubble
+        ctx={ctx}
+        anchor={{ type: "field", field: "holdout" }}
+        on="the holdout"
+      />
+    ),
+  };
+  const struck = tone === "removed" ? styles.struck : undefined;
+  const valueChanged = !!was && !!now && was.value !== now.value;
+  return (
+    <Card
+      tone={tone}
+      head={<CardTitle title={holdoutTitle(before, after)} tone={tone} />}
+    >
+      <Row label="Holdout" muted={tone === "removed"} {...spot}>
+        {was && now && was.id !== now.id ? (
+          <InlineChange
+            before={<HoldoutName id={was.id} />}
+            after={<HoldoutName id={now.id} />}
+          />
+        ) : (
+          <span className={struck}>
+            <HoldoutName id={only.id} />
+          </span>
+        )}
+      </Row>
+      {!valueChanged ? (
+        <Row label="Serve" muted={tone === "removed"}>
+          <span className={clsx(styles.inline, struck)}>
+            <DefaultValue value={only.value} />
+            {was && now && (
+              <Text size="sm" color="text-low">
+                unchanged
+              </Text>
+            )}
+          </span>
+        </Row>
+      ) : isShortValue(was.value) && isShortValue(now.value) ? (
+        <Row label="Serve">
+          <InlineChange
+            before={<Val v={was.value} />}
+            after={<Val v={now.value} />}
+          />
+        </Row>
+      ) : (
+        <BeforeAfter
+          label="Serve"
+          view={ctx.view}
+          before={<DefaultValue value={was.value} />}
+          after={<DefaultValue value={now.value} />}
+        />
+      )}
+    </Card>
+  );
+}
+
+function ruleSectionLabel(
+  row: RuleRow<FeatureRule>,
+  experiments: Experiments,
+  holdoutOffset: number,
+): string {
+  const rule = row.after ?? row.before;
+  const n = (row.afterNo ?? row.beforeNo ?? 0) + holdoutOffset;
+  const name = rule && ruleName(rule, experiments);
+  return `Rule ${n} · ${name ?? untitledChange(row)}`;
+}
+
+// Each rule's section name, by rule id.
+export function useRuleSectionLabels(
+  view: ReviewRequestView,
+): Map<string, string> {
+  const loaded = useFeatureSides(view);
+  return useMemo(() => {
+    if ("loading" in loaded || "error" in loaded) return new Map();
+    const { sides, experiments, holdoutOffset } = loaded;
+    return new Map(
+      reviewRows(sides).flatMap((row) => {
+        const rule = row.after ?? row.before;
+        return rule
+          ? [[rule.id, ruleSectionLabel(row, experiments, holdoutOffset)]]
+          : [];
+      }),
+    );
+  }, [loaded]);
 }
 
 const rampSummary = (d: FeatureRevisionDiff) =>
@@ -3029,22 +3379,7 @@ export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
         label="Holdout"
         anchor={{ type: "field", field: "holdout" }}
       >
-        <FieldCard
-          field="holdout"
-          title={holdoutTitle(holdout.after)}
-          on="the holdout"
-          tone={presenceTone(
-            holdoutId(holdout.before),
-            holdoutId(holdout.after),
-          )}
-          before={
-            <HoldoutValue value={holdout.before} feature={loaded.feature} />
-          }
-          after={
-            <HoldoutValue value={holdout.after} feature={loaded.feature} />
-          }
-          ctx={ctx}
-        />
+        <HoldoutCard before={holdout.before} after={holdout.after} ctx={ctx} />
       </ChangeSection>,
     );
   }
@@ -3075,13 +3410,12 @@ export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
   plan.rules.forEach((item, i) => {
     const rule = item.row.after ?? item.row.before;
     if (!rule) return;
-    const n = (item.row.afterNo ?? item.row.beforeNo ?? 0) + holdoutOffset;
     const last = i === plan.rules.length - 1;
     sections.push(
       <ChangeSection
         key={`rule:${rule.id}`}
         id={`rule:${rule.id}`}
-        label={`Rule ${n} · ${ruleName(rule, experiments) ?? untitledChange(item.row)}`}
+        label={ruleSectionLabel(item.row, experiments, holdoutOffset)}
         anchor={ruleAnchor(rule, envIds)}
       >
         <Gap
@@ -3103,19 +3437,13 @@ export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
   }
   ramps.forEach((d) =>
     sections.push(
-      <ChangeSection key={d.key} id={`ramp:${d.key}`} label={d.title}>
-        <Card
-          head={
-            <>
-              <b>{rampSummary(d)}</b>
-              {d.titleSuffix}
-            </>
-          }
-        >
-          <Box px="3" py="2">
-            {d.customRender}
-          </Box>
-        </Card>
+      <ChangeSection
+        key={d.key}
+        id={`ramp:${d.key}`}
+        label={d.title}
+        anchor={{ type: "field", field: rampField(d.key ?? "") }}
+      >
+        <RampCard diff={d} rows={rows} ctx={rctx} />
       </ChangeSection>,
     ),
   );
@@ -3127,6 +3455,558 @@ export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
     );
   }
   return <>{sections}</>;
+}
+
+function RampChangeValue({ change: c }: { change: Change }) {
+  const m = c.marks;
+  if (m === "words") return <Words before={c.before} after={c.after} />;
+  if (m && "parts" in m) {
+    if (!c.before || !c.after) {
+      const removed = !c.after;
+      const Side = removed ? "del" : "ins";
+      return (
+        <span className={clsx(styles.stackDetail, styles.stackFull)}>
+          <span className={styles.stackWide}>
+            <Tag tone={removed ? "removed" : "new"}>
+              {removed ? "Removed" : "New"}
+            </Tag>
+          </span>
+          {m.parts.map((p) => (
+            <Fragment key={p.label}>
+              <span className={styles.stackKey}>{p.label}</span>
+              <span>
+                <Side
+                  className={clsx(
+                    removed ? styles.del : styles.ins,
+                    styles.side,
+                  )}
+                >
+                  {p.after}
+                </Side>
+              </span>
+            </Fragment>
+          ))}
+        </span>
+      );
+    }
+    return (
+      <span className={clsx(styles.stackDetail, styles.stackFull)}>
+        {m.parts.map((p) => (
+          <Fragment key={p.label}>
+            <span className={styles.stackKey}>{p.label}</span>
+            {p.before === p.after ? (
+              <span>{p.after}</span>
+            ) : (
+              <InlineChange before={p.before} after={p.after} />
+            )}
+          </Fragment>
+        ))}
+      </span>
+    );
+  }
+  if (m && "monitoring" in m) {
+    return <MonitoringValue before={m.monitoring[0]} after={m.monitoring[1]} />;
+  }
+  if (m) {
+    const d = listDiff(m.before, m.after);
+    if (!d.kept.length && !d.added.length && !d.removed.length) {
+      return <InlineChange before={c.before} after={c.after} />;
+    }
+    return <ListChips before={m.before} after={m.after} />;
+  }
+  return <InlineChange before={c.before} after={c.after} />;
+}
+
+function ListChips({ before, after }: { before: string[]; after: string[] }) {
+  const d = listDiff(before, after);
+  return (
+    <span className={styles.chips}>
+      {d.kept.map((v) => (
+        <Tag key={`k:${v}`}>{v}</Tag>
+      ))}
+      {d.added.map((v) => (
+        <Tag key={`a:${v}`} tone="new">
+          + {v}
+        </Tag>
+      ))}
+      {d.removed.map((v) => (
+        <Tag key={`r:${v}`} tone="removed">
+          <s>{v}</s>
+        </Tag>
+      ))}
+    </span>
+  );
+}
+
+// Each setting on its own labelled line, as a step's are.
+function MonitoringValue({
+  before,
+  after,
+}: {
+  before: MonitoringLines | null;
+  after: MonitoringLines | null;
+}) {
+  const lines = after ?? before;
+  if (!lines) return <>Off</>;
+  const toggled = !before !== !after;
+  const Side = after ? "ins" : "del";
+  const value = (was: string | undefined, now: string | undefined) =>
+    toggled ? (
+      <Side className={clsx(after ? styles.ins : styles.del, styles.side)}>
+        {now ?? was}
+      </Side>
+    ) : was === now ? (
+      now
+    ) : (
+      <InlineChange before={was} after={now} />
+    );
+  const metrics = (label: string, was: string[], now: string[]) =>
+    (was.length > 0 || now.length > 0) && (
+      <>
+        <span className={styles.stackKey}>{label}</span>
+        <span>
+          {toggled || isEqual(was, now) ? (
+            value(was.join(", "), now.length ? now.join(", ") : undefined)
+          ) : (
+            <ListChips before={was} after={now} />
+          )}
+        </span>
+      </>
+    );
+  return (
+    <span className={clsx(styles.stackDetail, styles.stackFull)}>
+      {toggled && (
+        <span className={styles.stackWide}>
+          <InlineChange
+            before={before ? "On" : "Off"}
+            after={after ? "On" : "Off"}
+          />
+        </span>
+      )}
+      {metrics("Guardrails", before?.guardrails ?? [], after?.guardrails ?? [])}
+      {metrics("Signals", before?.signals ?? [], after?.signals ?? [])}
+      {lines.settings.map(([label], k) => (
+        <Fragment key={label}>
+          <span className={styles.stackKey}>{label}</span>
+          <span>{value(before?.settings[k][1], after?.settings[k][1])}</span>
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
+const NOTICE_ORDER = ["error", "warning", "info"] as const;
+
+const isRampStep = (c: Change) => /^Step |^End$/.test(c.label);
+
+// A ramp change, with its steps and its rule a reveal away.
+function RampCard({
+  diff,
+  rows,
+  ctx,
+}: {
+  diff: FeatureRevisionDiff;
+  rows: RuleRow<FeatureRule>[];
+  ctx: RuleCtx;
+}) {
+  const metricName = useMetricName();
+  const [showSteps, setShowSteps] = useState(false);
+  const { apiCall } = useAuth();
+  const permissionsUtil = usePermissionsUtil();
+  const { featureId, version, mutate } = useReviewFeature(ctx.view);
+  const [dropping, setDropping] = useState(false);
+  const [dropError, setDropError] = useState<string | null>(null);
+  const [showRule, setShowRule] = useState(false);
+  // An unchanged step offers the nearest changed step's button.
+  const [nearStep, setNearStep] = useState<number | null>(null);
+  const change = diff.rampChange;
+  const ruleId = change?.ruleId;
+  const row = ruleId ? rows.find((r) => r.id === ruleId) : undefined;
+  const rule = row?.after ?? row?.before;
+  const afterNo = row?.afterNo ?? null;
+  const ruleNo = afterNo === null ? null : afterNo + ctx.holdoutOffset;
+  const ruleName = ruleNo === null ? "Its rule" : `Rule ${ruleNo}`;
+  const before = change?.before ?? null;
+  const after = change?.after ?? null;
+  const detach = change?.kind === "detach";
+  // The schedule loses the rule, unless it didn't control it to begin with.
+  const detached = detach && !!before && after !== before;
+  const otherRule = (t: RampShape["targets"][number]): ReactNode => {
+    const id = <Mono>{t.ruleId ?? t.id}</Mono>;
+    if (t.entityId !== ctx.feature.id) {
+      return (
+        <>
+          {id} on{" "}
+          <Link href={`/features/${encodeURIComponent(t.entityId)}`}>
+            {t.entityId}
+          </Link>
+        </>
+      );
+    }
+    const r = rows.find(
+      (x) => !!t.ruleId && stemRuleId(x.id) === stemRuleId(t.ruleId),
+    );
+    const other = r?.after ?? r?.before;
+    const n = r?.afterNo ?? r?.beforeNo ?? null;
+    if (!other || n === null) {
+      return <>{id}, no longer on this Feature Flag</>;
+    }
+    return `Rule ${n + ctx.holdoutOffset} · ${ruleTitle(other, ctx.experiments)}`;
+  };
+  const keeps = detached && after ? after.targets.map(otherRule) : [];
+  const changes =
+    change?.kind === "update" && before && after && ruleId
+      ? scheduleChanges(before, after, ruleId, metricName)
+      : null;
+  const follows =
+    !!changes &&
+    !!after &&
+    followsRuleEdit(changes, after, ruleId!, row?.after);
+  const changed = new Set(changes?.map((c) => c.label));
+  if (changed.has("Approval to start")) changed.add("Starts");
+  if (changes?.some(isRampStep)) {
+    changed.add("Traffic").add("Steps");
+  }
+  const summary =
+    after && ruleId && !detach
+      ? scheduleSummary(after, ruleId, metricName).filter(
+          (l) => !changed.has(l.label),
+        )
+      : [];
+  const shown = detach ? before : after;
+  const stepCount = shown && ruleId ? shown.steps.length : 0;
+  // A new schedule is all change: every step, each one open to comments.
+  const created = change?.kind === "create";
+  const allSteps = showSteps || created;
+  const steps =
+    allSteps && shown && ruleId
+      ? stepChanges(
+          change?.kind === "update" && before ? before : shown,
+          shown,
+          ruleId,
+          true,
+        )
+      : null;
+  const shownSteps = steps ?? changes?.filter(isRampStep) ?? [];
+  const stepChanged = shownSteps.map((c) => created || c.before !== c.after);
+  const nearestChanged = (i: number) =>
+    stepChanged.reduce<number | null>(
+      (best, ok, j) =>
+        ok && (best === null || Math.abs(j - i) < Math.abs(best - i))
+          ? j
+          : best,
+      null,
+    );
+  const field = rampField(diff.key ?? "");
+  const target = (at: string) => `path:${fieldPath(field)}${at}`;
+  const bubble = (at: string, on: string) =>
+    change && (
+      <Bubble
+        ctx={ctx}
+        anchor={{ type: "path", path: `${fieldPath(field)}${at}` }}
+        on={on}
+      />
+    );
+  const changeRow = (c: Change) => (
+    <Row
+      key={c.label}
+      label={c.label}
+      target={target(c.at)}
+      aside={bubble(c.at, inSentence(c.label))}
+      stack={
+        !!c.marks && typeof c.marks === "object" && "monitoring" in c.marks
+      }
+    >
+      <RampChangeValue change={c} />
+    </Row>
+  );
+  // Only a new schedule's settings are changes; an update's are context.
+  // Traffic and Steps are both the steps: one button for the two.
+  const summaryRow = (l: SummaryRow, i: number, all: SummaryRow[]) => {
+    const first =
+      change?.kind === "create" && all.findIndex((x) => x.at === l.at) === i;
+    return (
+      <Row
+        key={l.label}
+        label={l.label}
+        target={first ? target(l.at) : undefined}
+        aside={first && bubble(l.at, inSentence(l.label))}
+        stack={!!l.monitoring}
+      >
+        {l.monitoring !== undefined ? (
+          <MonitoringValue before={l.monitoring} after={l.monitoring} />
+        ) : (
+          l.text
+        )}
+      </Row>
+    );
+  };
+  const notices: {
+    status: (typeof NOTICE_ORDER)[number];
+    text: string;
+    action?: ReactNode;
+  }[] = [];
+  if (change && !before && change.kind !== "create") {
+    notices.push({
+      status: "warning",
+      text: "The schedule couldn't be loaded",
+    });
+  }
+  if (detach && before && !detached) {
+    notices.push({
+      status: "info",
+      text: `The schedule doesn't control ${ruleName}, so nothing changes`,
+    });
+  }
+  if (!detach && after && ruleId && runsInNoEnvironments(after, ruleId)) {
+    notices.push({
+      status: "warning",
+      text: "Every step would run in no environments, so the ramp reaches no users",
+    });
+  }
+  const stepsRun =
+    change?.kind === "update" &&
+    before?.status === "running" &&
+    !change.ignored.includes("steps") &&
+    changed.size > 0
+      ? before.currentStepIndex + 1
+      : 0;
+  const draftRule = row?.after;
+  const canDrop =
+    !!draftRule &&
+    isActiveDraftStatus(ctx.view.status) &&
+    permissionsUtil.canEditFeatureDrafts(ctx.feature);
+  const dropChanges = async () => {
+    if (!draftRule) return;
+    setDropping(true);
+    setDropError(null);
+    try {
+      await apiCall(
+        `/feature/${encodeURIComponent(featureId)}/${version}/rule`,
+        {
+          method: "PUT",
+          body: JSON.stringify({
+            rule: draftRule,
+            ruleId: draftRule.id,
+            // Refused if the rule changed after this review was loaded.
+            baseline: { rule: draftRule },
+            rampSchedule: { mode: "clear" },
+          }),
+        },
+      );
+      await mutate();
+    } catch (e) {
+      setDropError((e as Error).message);
+    } finally {
+      setDropping(false);
+    }
+  };
+  if (change?.error && before) {
+    notices.push({
+      status: "error",
+      text:
+        before.status === "running" && after !== before
+          ? `The ramp has reached step ${before.currentStepIndex + 1}, and a running ramp keeps the steps it has reached, so publishing skips these schedule changes`
+          : `Publishing skips these schedule changes: ${change.error}`,
+      action: canDrop && (
+        <Link size="sm" onClick={dropChanges} disabled={dropping}>
+          Drop them from this draft
+        </Link>
+      ),
+    });
+  }
+  if (dropError) notices.push({ status: "error", text: dropError });
+  if (!change?.error && (stepsRun > 0 || change?.ignored.length)) {
+    notices.push({
+      status: "info",
+      text:
+        stepsRun > 0
+          ? "Some steps have already run, so this draft only changes the steps that haven't"
+          : "The ramp has already started, so this draft can't change how it starts",
+    });
+  }
+  change?.filledOnPublish.forEach((f) =>
+    notices.push({
+      status: "info",
+      text:
+        f === "steps"
+          ? "Its steps come from its template when published"
+          : `Its starting state is taken from ${ruleName} when published`,
+    }),
+  );
+  return (
+    <div data-review-target={`field:${field}`}>
+      <Card
+        head={
+          <>
+            {change ? (
+              <>
+                <b>{after?.name ?? before?.name ?? rampSummary(diff)}</b>
+                {detach && !after ? (
+                  <Tag tone="removed">Deleted</Tag>
+                ) : follows ? (
+                  <Tag>Follows {ruleName}</Tag>
+                ) : change.error ? (
+                  <Tag>Skipped</Tag>
+                ) : change.kind !== "create" ? (
+                  <Tag tone="changed">Changed</Tag>
+                ) : (
+                  <Tag tone="new">New</Tag>
+                )}
+              </>
+            ) : (
+              <>
+                <b>{rampSummary(diff)}</b>
+                {diff.titleSuffix}
+              </>
+            )}
+            <span className={styles.headAside}>
+              <Bubble
+                ctx={ctx}
+                anchor={{ type: "field", field }}
+                on="the ramp schedule"
+                also={(a) =>
+                  a.type === "path" && pathWithin(a.path, fieldPath(field))
+                }
+              />
+            </span>
+          </>
+        }
+      >
+        {rule && (
+          <div className={styles.rowGroup}>
+            <Row label="Controls">
+              <Flex direction="column" gap="1" align="start">
+                <span className={styles.inline}>
+                  {detached ? (
+                    <del className={clsx(styles.del, styles.side)}>
+                      {ruleName} · {ruleTitle(rule, ctx.experiments)}
+                    </del>
+                  ) : (
+                    <>
+                      {ruleName} · {ruleTitle(rule, ctx.experiments)}
+                    </>
+                  )}
+                  {rule.enabled === false && <Disabled />}
+                </span>
+                <Link size="sm" onClick={() => setShowRule(!showRule)}>
+                  {showRule ? "Hide rule" : "Show rule"}
+                </Link>
+                {keeps.map((name, i) => (
+                  <span key={i}>{name}</span>
+                ))}
+              </Flex>
+            </Row>
+            {showRule && (
+              <Row label="">
+                <RuleAsListed
+                  rule={rule}
+                  ruleNo={ruleNo}
+                  ctx={ctx}
+                  rampSetsTraffic={
+                    !!shown &&
+                    scheduleSummary(shown, rule.id, metricName).some(
+                      (l) => l.label === "Traffic",
+                    )
+                  }
+                />
+              </Row>
+            )}
+          </div>
+        )}
+        {follows && changes && (
+          <Row label="" wide>
+            Takes on {ruleName}&apos;s new {followedFields(changes)}. The
+            schedule itself doesn&apos;t change
+          </Row>
+        )}
+        {!follows && (
+          <>
+            {changes?.filter((c) => !isRampStep(c)).map(changeRow)}
+            {summary
+              .filter(
+                (l) =>
+                  (allSteps || change?.kind !== "update") &&
+                  !(allSteps && ["Traffic", "Steps"].includes(l.label)),
+              )
+              .map(summaryRow)}
+            {stepCount > 0 && (
+              <Row label="Steps" stack>
+                <div
+                  className={styles.subRows}
+                  onMouseLeave={() => setNearStep(null)}
+                >
+                  {shownSteps.map((c, i) => (
+                    <div
+                      key={c.label}
+                      className={styles.subRow}
+                      data-review-target={
+                        stepChanged[i] ? target(c.at) : undefined
+                      }
+                      onMouseEnter={() =>
+                        setNearStep(stepChanged[i] ? null : nearestChanged(i))
+                      }
+                    >
+                      <span className={styles.subKey}>{c.label}</span>
+                      <RampChangeValue change={c} />
+                      <span
+                        className={clsx(
+                          styles.subAside,
+                          nearStep === i && styles.subAsideNear,
+                        )}
+                      >
+                        {stepChanged[i] &&
+                          bubble(
+                            c.at,
+                            c.label === "End" ? "the end" : inSentence(c.label),
+                          )}
+                      </span>
+                    </div>
+                  ))}
+                  {!created && (
+                    <div className={styles.subRow}>
+                      <Link size="sm" onClick={() => setShowSteps(!showSteps)}>
+                        {showSteps
+                          ? "Show changed steps only"
+                          : "Show all steps"}
+                      </Link>
+                    </div>
+                  )}
+                </div>
+              </Row>
+            )}
+          </>
+        )}
+        {changes && !changes.length && !change?.error && (
+          <Row label="" wide>
+            <Text color="text-low">No schedule settings change</Text>
+          </Row>
+        )}
+        {notices.length > 0 && (
+          <Flex direction="column" gap="2" p="3">
+            {NOTICE_ORDER.map((status) => {
+              const lines = notices.filter((n) => n.status === status);
+              return lines.length ? (
+                <Callout key={status} status={status} size="sm">
+                  {lines.map((n) => (
+                    <div key={n.text}>
+                      {n.text}
+                      {n.action && <div>{n.action}</div>}
+                    </div>
+                  ))}
+                </Callout>
+              ) : null;
+            })}
+          </Flex>
+        )}
+        {!change && (
+          <Box px="3" py="2">
+            {diff.customRender}
+          </Box>
+        )}
+      </Card>
+    </div>
+  );
 }
 
 // A summary row's name for a changed rule key, as the review's cards call it.
@@ -3326,7 +4206,7 @@ export function FeatureChangeSummary({ view }: { view: ReviewRequestView }) {
     ...(holdout
       ? [
           {
-            title: holdoutTitle(holdout.after),
+            title: holdoutTitle(holdout.before, holdout.after),
             rows: [],
           },
         ]

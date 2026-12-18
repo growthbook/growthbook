@@ -42,6 +42,8 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 // At the header's end, after the stamp when there is one.
 .changeOf {
   margin-left: auto;
+  flex-shrink: 0;
+  white-space: nowrap;
 
   .stamp + & {
     margin-left: 0;
@@ -213,7 +215,8 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 .fld {
   display: grid;
   grid-template-columns: var(--label-width) minmax(0, 1fr) auto;
-  align-items: baseline;
+  // Top, not baseline: the smaller label would drop below the value's line.
+  align-items: start;
   column-gap: var(--label-gap);
   padding: var(--space-2) var(--space-3);
   font-size: var(--font-size-2);
@@ -224,8 +227,8 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 }
 
-// A row for each variation, one divider above them all.
-.serveRows {
+// Rows that read as one setting: one divider above them all.
+.rowGroup {
   border-top: 1px solid var(--gray-a3);
 
   &:first-child {
@@ -261,6 +264,12 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   min-width: 0;
   font-size: var(--font-size-1);
   color: var(--gray-11);
+
+  // A label set in smaller type, such as a variation's, still takes the
+  // value's line so the two stay level.
+  :global(.rt-Text) {
+    line-height: var(--line-height-2);
+  }
 }
 
 .v {
@@ -273,9 +282,12 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 // On a tall row, at its first line: centered on it, not on the row.
+// Its button overhangs the line equally above and below, so a one-line row
+// is as tall as its text.
 .fld > .aside {
+  display: flex;
   align-self: start;
-  margin-top: calc((var(--line-height-2) - 28px) / 2);
+  margin-block: calc((var(--line-height-2) - 28px) / 2);
 }
 
 .envRow {
@@ -354,9 +366,17 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   font-size: 12px;
 }
 
-.was {
-  color: var(--gray-10);
-  text-decoration: line-through;
+// An old or new value standing on its own, not within text.
+.side {
+  padding: 0 4px;
+}
+
+// The change's own red or green already frames the value; off the baseline,
+// it stays one line tall.
+.side .val {
+  padding: 0;
+  background: none;
+  vertical-align: top;
 }
 
 .struck {
@@ -693,6 +713,84 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   color: var(--gray-10);
 }
 
+// Parts of one setting, each on its own line, divided within the value.
+// Every part's settings share one column of names, so their values line up.
+.subRows {
+  display: grid;
+  grid-template-columns: 56px auto minmax(0, 1fr) auto;
+  column-gap: var(--space-2);
+}
+
+.subRow {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--gray-a3);
+
+  &:first-child {
+    padding-top: 0;
+    border-top: none;
+  }
+
+  &:last-child {
+    padding-bottom: 0;
+  }
+
+  > :only-child {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+
+  > .stackFull {
+    grid-column: 2 / 4;
+    grid-template-columns: subgrid;
+  }
+}
+
+// Copied out on its own, e.g. above a comment: a row, inset as one.
+.subRow:not(.subRows > *) {
+  grid-template-columns: 56px auto minmax(0, 1fr);
+  column-gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-top: none;
+
+  > .subAside {
+    display: none;
+  }
+}
+
+.stackWide {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+.subKey {
+  font-size: var(--font-size-1);
+  color: var(--gray-11);
+}
+
+// At its first line and the card's edge, as a row's button is.
+.subAside {
+  grid-column: 4;
+  display: flex;
+  align-self: start;
+  margin-block: calc((var(--line-height-2) - 28px) / 2);
+  // Over the gap before the Steps row's own empty button column.
+  margin-right: calc(-1 * var(--label-gap));
+}
+
+// Its values at the row's size, their names at the label's.
+.stackFull {
+  font-size: inherit;
+  align-items: baseline;
+
+  > .stackKey {
+    font-size: var(--font-size-1);
+  }
+}
+
 .bub {
   all: unset;
   box-sizing: border-box;
@@ -822,11 +920,20 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 
 // Shown once there are comments, or while pointing at its own row.
 // Not on touch, where a row stays hovered after a tap.
+$line-hovered: ".fld:hover .bub:not(.subRows .bub), .subRow:hover .bub, .envRow:hover .bub, .baWrap:hover .bub";
+
 @media (hover: hover) {
   .ch:hover .bub,
-  .fld:hover .bub,
-  .envRow:hover .bub,
-  .baWrap:hover .bub {
+  #{$line-hovered} {
+    opacity: 1;
+  }
+
+  .subAsideNear .bub {
+    opacity: 1;
+  }
+
+  // A line with no button of its own offers a sibling's, else its card's.
+  .card:hover:not(:has(#{$line-hovered}, .subAsideNear .bub)) > .ch .bub {
     opacity: 1;
   }
 }
@@ -865,6 +972,15 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
       display: none;
     }
   }
+
+  .fldStacked {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--space-2);
+
+    > .k {
+      grid-column: 1 / -1;
+    }
+  }
 }
 
 @keyframes fadeUp {
@@ -896,4 +1012,10 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 
 .summaryRows {
   padding-left: var(--space-3);
+}
+
+// A long list reads as lines, not as a table of records.
+.listTable {
+  --table-cell-padding: var(--space-1) var(--space-3);
+  --table-cell-min-height: 28px;
 }

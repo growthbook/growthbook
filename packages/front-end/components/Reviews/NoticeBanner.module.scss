@@ -15,6 +15,33 @@
   border-radius: 50%;
 }
 
+// The action sits beside the title where there's room, else under the text.
+.todo {
+  container-type: inline-size;
+}
+
+.todoGrid {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-3);
+  align-items: start;
+
+  @container (min-width: 480px) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+}
+
+.todoAction {
+  grid-column: 2;
+  justify-self: end;
+  margin-top: var(--space-1);
+
+  @container (min-width: 480px) {
+    grid-column: 3;
+    margin-top: 0;
+  }
+}
+
 .todo[data-met="1"] {
   color: var(--gray-11);
 }

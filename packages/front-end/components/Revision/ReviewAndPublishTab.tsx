@@ -171,7 +171,7 @@ export interface ReviewAndPublishTabProps<T> {
   // The live entity (merge target).
   currentState: T;
   diffConfig: RevisionDiffConfig<T>;
-  // Entity display name + noun for the Changes-tab Copy-as exports
+  // Entity display name + noun for the Changes tab's copied diff
   // (e.g. "Checkout users" / "saved group").
   entityName?: string;
   entityNoun?: string;
@@ -1211,7 +1211,7 @@ function ReviewAndPublishRevision<T>({
           />
         </Box>
       ) : (
-        // Changes tab: the feature's diff chrome (JSON/raw toggle + Copy-as),
+        // Changes tab: the feature's diff chrome (JSON/raw toggle + Copy diff),
         // fed the saved-group diff items.
         <Box className="appbox" mb="0">
           <RevisionDiffContent

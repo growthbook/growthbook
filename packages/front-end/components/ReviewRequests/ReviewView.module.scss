@@ -155,3 +155,35 @@ div.prose :is(p, ul, ol) {
     display: none;
   }
 }
+
+.menuButton {
+  gap: var(--space-1);
+  padding-right: var(--space-2);
+}
+
+.reviewLabelShort {
+  display: none;
+}
+
+@mixin short-review-label {
+  .reviewLabel {
+    display: none;
+  }
+
+  .reviewLabelShort {
+    display: inline;
+  }
+}
+
+// Where the full label would wrap the bar, given the button beside it.
+@container ribbon (max-width: 286px) {
+  .besidePublish {
+    @include short-review-label;
+  }
+}
+
+@container ribbon (max-width: 360px) {
+  .besideReady {
+    @include short-review-label;
+  }
+}

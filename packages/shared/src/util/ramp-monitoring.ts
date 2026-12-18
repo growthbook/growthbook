@@ -12,6 +12,7 @@ import {
   getHashAttributeIdentifierTypeMap,
   resolveIdentifierFromHashAttribute,
   toApiAssignmentQueryRef,
+  withKeptIdentifierType,
 } from "./exposure-queries";
 
 /**
@@ -131,4 +132,17 @@ export function resolveTemplateMonitoringConfig(
         exposureQueryIdentifierType: resolved.identifierType,
       }
     : ruleConfig;
+}
+
+export function withKeptMonitoringIdentifier(
+  previous: RampMonitoringConfig | null | undefined,
+  next: RampMonitoringConfig,
+): RampMonitoringConfig {
+  const { identifierType } = withKeptIdentifierType(
+    previous ? toMonitoringSelection(previous) : null,
+    toMonitoringSelection(next),
+  );
+  return identifierType
+    ? { ...next, exposureQueryIdentifierType: identifierType }
+    : next;
 }

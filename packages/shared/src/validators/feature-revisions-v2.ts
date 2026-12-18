@@ -621,8 +621,6 @@ export const getFeatureRevisionMergeStatusV2Validator = {
 
 // ---- Diff endpoint ----
 //
-// Shape mirrors the front-end's "Copy as → Minimal/Full JSON" so one source of
-// truth covers both the in-app clipboard formats and the REST contract.
 // Lifecycle/identity fields are echoed in `from`/`to` rather than the diff
 // body, which focuses on content changes.
 const diffFormatParam = z
@@ -696,7 +694,7 @@ export const getFeatureRevisionDiffV2Validator = {
   operationId: "getFeatureRevisionDiffV2",
   summary: "Diff a revision against another revision",
   description:
-    "Returns a schema-keyed JSON diff between this revision and a baseline. The same shapes the in-app review surface produces under `Copy as → Minimal JSON` / `Full JSON`: `minimal` lists only what changed (with id-keyed arrays bucketed into added/removed/modified items and reorder detection), while `full` returns the complete before/after content of the revision. Lifecycle fields (version, status, comment, date, createdBy, publishedBy) are excluded from the diff body and echoed via `from` / `to` instead. Defaults to diffing against the revision's own `baseVersion`; pass `?base=live` to diff against the current live revision, or `?base=<version>` for an arbitrary historical one.",
+    "Returns a schema-keyed JSON diff between this revision and a baseline. `minimal` lists only what changed (with id-keyed arrays bucketed into added/removed/modified items and reorder detection), while `full` returns the complete before/after content of the revision. Lifecycle fields (version, status, comment, date, createdBy, publishedBy) are excluded from the diff body and echoed via `from` / `to` instead. Defaults to diffing against the revision's own `baseVersion`; pass `?base=live` to diff against the current live revision, or `?base=<version>` for an arbitrary historical one.",
   tags: ["feature-revisions-v2"],
   paramsSchema: revisionParamsStrict,
   bodySchema: z.never(),

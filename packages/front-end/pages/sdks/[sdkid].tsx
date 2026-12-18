@@ -7,8 +7,6 @@ import {
 import {
   isActiveDraftStatus,
   omitProxySettings,
-  parseSdkWebhookSnapshot,
-  sdkConnectionSettingsOf,
   SDKConnectionRevisionSnapshot,
 } from "shared/validators";
 import { useRouter } from "next/router";
@@ -55,6 +53,9 @@ import RevisionStatusBar, {
   hasRevisionStatus,
 } from "@/components/Revision/RevisionStatusBar";
 import ReviewAndPublishTab from "@/components/Revision/ReviewAndPublishTab";
+import GenericReviewTab from "@/components/ReviewRequests/GenericReviewTab";
+import { useNotificationCenter } from "@/components/Notifications/useNotificationCenter";
+import { INITIAL_REVISION_ID } from "@/hooks/useEntityRevision";
 import {
   getStatusBadge,
   pastRevisionEditReason,
@@ -66,6 +67,7 @@ import { useRevisionStatusBarHeight } from "@/components/Reviews/RevisionStatusB
 import { EDITS_BLOCKED_REASON } from "@/components/StagedEdits/StagedEditsBar";
 import { SCHEDULE_EDIT_LOCK_REASON } from "@/components/Features/ScheduleLock";
 import { REVISION_SDK_CONNECTION_DIFF_CONFIG } from "@/components/Features/SDKConnections/SDKConnectionDiffRenders";
+import { sdkConnectionSnapshot } from "@/components/Features/SDKConnections/sdkConnectionSnapshot";
 import {
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -94,18 +96,6 @@ const SDK_CONNECTION_TABS = [
   "review",
 ] as const;
 type SDKConnectionTab = (typeof SDK_CONNECTION_TABS)[number];
-
-// Webhooks are required: an empty list reads as "every webhook was added" and
-// flags a false conflict.
-function flattenConnection(
-  connection: SDKConnectionInterface,
-  webhooks: WebhookInterface[],
-): SDKConnectionRevisionSnapshot {
-  return {
-    sdkConnection: sdkConnectionSettingsOf({ ...connection }),
-    sdkWebhooks: webhooks.map(parseSdkWebhookSnapshot),
-  };
-}
 
 function overlayFlattenedOnConnection(
   connection: SDKConnectionInterface,
@@ -207,6 +197,8 @@ export default function SDKConnectionPage() {
   });
 
   const tabsBottom = useTabsBottom();
+  // Behind the notification center flag, the tab is the revision's review.
+  const reviewsEnabled = useNotificationCenter();
   const [setStatusBarEl, statusBarHeight] = useRevisionStatusBarHeight();
 
   const connection: SDKConnectionInterface | undefined =
@@ -307,7 +299,7 @@ export default function SDKConnectionPage() {
   const liveSnapshot = useMemo(
     () =>
       connection
-        ? flattenConnection(connection, webhookData?.webhooks ?? [])
+        ? sdkConnectionSnapshot(connection, webhookData?.webhooks ?? [])
         : undefined,
     [connection, webhookData],
   );
@@ -372,6 +364,11 @@ export default function SDKConnectionPage() {
   const panelRevision = selectedRevision ?? liveRevision;
   const holdsSelectedDestination = holdsDestinationOf(selectedRevision);
   const holdsPanelDestination = holdsDestinationOf(panelRevision);
+  const hostsReview =
+    reviewsEnabled &&
+    tab === "review" &&
+    !!panelRevision &&
+    panelRevision.id !== INITIAL_REVISION_ID;
 
   const showsStatusBar =
     tab === "overview" &&
@@ -406,7 +403,7 @@ export default function SDKConnectionPage() {
                 numberSize="inherit"
               />
             </Text>{" "}
-            {getStatusBadge("live", approvalRequired)}
+            {getStatusBadge("live")}
           </>
         ) : (
           <>the live SDK Connection</>
@@ -567,7 +564,6 @@ export default function SDKConnectionPage() {
           currentRevisionId={selectedRevisionId}
           allRevisions={allRevisions}
           onClose={() => setShowCompareModal(false)}
-          requiresApproval={approvalRequired}
         />
       )}
 
@@ -715,7 +711,6 @@ export default function SDKConnectionPage() {
                   allRevisions={allRevisions}
                   selectedRevisionId={selectedRevisionId}
                   onSelectRevision={selectFlow}
-                  requiresApproval={approvalRequired}
                   context="header"
                   disabled={holdsRevision}
                 />
@@ -723,8 +718,8 @@ export default function SDKConnectionPage() {
             </Tooltip>
           ) : null
         }
-        detailsOpen={details.open}
-        setDetailsOpen={details.toggle}
+        detailsOpen={hostsReview || details.open}
+        setDetailsOpen={hostsReview ? null : details.toggle}
         statusBar={
           showsStatusBar ? (
             <div ref={setStatusBarEl}>
@@ -768,23 +763,38 @@ export default function SDKConnectionPage() {
           ) : null
         }
         panel={
-          <SDKConnectionDetailsPanel
-            connection={displayedConnection}
-            webhookCount={webhookData?.webhooks?.length ?? 0}
-            onEditWebhooks={
-              canUpdate ? () => setTabAndScroll("webhooks") : null
-            }
-            editWebhooksBlockedReason={stagedBlockedReason}
-            revision={panelRevision}
-            allRevisions={allRevisions}
-            isLive={!selectedRevision}
-            requiresApproval={approvalRequired}
-            canEditRevision={canUpdate}
-            {...revisionMetadata}
-          />
+          hostsReview ? null : (
+            <SDKConnectionDetailsPanel
+              connection={displayedConnection}
+              webhookCount={webhookData?.webhooks?.length ?? 0}
+              onEditWebhooks={
+                canUpdate ? () => setTabAndScroll("webhooks") : null
+              }
+              editWebhooksBlockedReason={stagedBlockedReason}
+              revision={panelRevision}
+              allRevisions={allRevisions}
+              isLive={!selectedRevision}
+              canEditRevision={canUpdate}
+              {...revisionMetadata}
+            />
+          )
         }
       >
         <div className="details-column">
+          {hostsReview && panelRevision && (
+            <GenericReviewTab
+              revision={panelRevision}
+              allRevisions={allRevisions}
+              canRevert={canUpdate}
+              revertBlockedReason={stagedBlockedReason ?? undefined}
+              publishBlockedReason={stagedBlockedReason ?? undefined}
+              onRevert={setRevisionToRevert}
+              onChange={() =>
+                Promise.all([mutateRevisions(), mutate(), mutateWebhooks()])
+              }
+              stickyTop={stickyTop}
+            />
+          )}
           <Box className="contents container-fluid pagecontents">
             {tab === "overview" && (
               <SDKConnectionOverview
@@ -805,7 +815,7 @@ export default function SDKConnectionPage() {
                 onRevisionCreated={onRevisionCreated}
               />
             )}
-            {tab === "review" && (
+            {tab === "review" && !hostsReview && (
               <ReviewAndPublishTab<SDKConnectionRevisionSnapshot>
                 revision={panelRevision}
                 allRevisions={allRevisions}

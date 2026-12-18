@@ -79,7 +79,11 @@ const EDIT_TITLES: Record<EditedReview["decision"], string> = {
   "request-changes": "Edit Change Request",
 };
 
-type PersistedReviewDraft = { comment: string; decision: ReviewDecision };
+type PersistedReviewDraft = {
+  comment: string;
+  decision: ReviewDecision;
+  otherComment: string;
+};
 
 // In-progress review drafts persist in sessionStorage (keyed by feature +
 // revision) so closing the popover doesn't lose work. Cleared on submit/cancel.
@@ -95,6 +99,8 @@ function readReviewDraft(key: string): PersistedReviewDraft | null {
         parsed.decision && REVIEW_DECISIONS.includes(parsed.decision)
           ? parsed.decision
           : "Comment",
+      otherComment:
+        typeof parsed.otherComment === "string" ? parsed.otherComment : "",
     };
   } catch {
     return null;
@@ -231,6 +237,18 @@ export default function ReviewCommentPopover({
     // A draft saved before this viewer's rights changed.
     return saved && allowed[saved] ? saved : initialDecision;
   });
+  // Editing, another verdict is a new review with its own words; this holds
+  // those of the one not shown.
+  const [otherComment, setOtherComment] = useState(
+    () => readReviewDraft(storageKey)?.otherComment ?? "",
+  );
+  const chooseDecision = (next: ReviewDecision) => {
+    if (edit && next !== decision) {
+      setComment(otherComment);
+      setOtherComment(comment);
+    }
+    setDecision(next);
+  };
   const [arming, setArming] = useState(false);
   const [publishMode, setPublishMode] = useState<AutoPublishMode>("approve");
   const [publishDate, setPublishDate] = useState("");
@@ -245,22 +263,35 @@ export default function ReviewCommentPopover({
   useEffect(() => {
     if (!open) return;
     try {
-      if (comment === initialComment && decision === initialDecision) {
+      if (
+        comment === initialComment &&
+        decision === initialDecision &&
+        !otherComment
+      ) {
         window.sessionStorage.removeItem(storageKey);
       } else {
         window.sessionStorage.setItem(
           storageKey,
-          JSON.stringify({ comment, decision }),
+          JSON.stringify({ comment, decision, otherComment }),
         );
       }
     } catch {
       // ignore storage failures (private mode, quota, etc.)
     }
-  }, [open, comment, decision, initialComment, initialDecision, storageKey]);
+  }, [
+    open,
+    comment,
+    decision,
+    otherComment,
+    initialComment,
+    initialDecision,
+    storageKey,
+  ]);
 
   // Reset everything and drop the persisted draft (submit / cancel).
   const clearDraft = () => {
     setComment(initialComment);
+    setOtherComment("");
     setDecision(initialDecision);
     setError(null);
     clearReviewDraft(storageKey);
@@ -461,7 +492,7 @@ export default function ReviewCommentPopover({
         <RadioGroup
           gap="2"
           value={decision}
-          setValue={(val: ReviewDecision) => setDecision(val)}
+          setValue={chooseDecision}
           options={[
             // Editing changes a verdict; a comment would leave it standing.
             ...(edit
@@ -537,6 +568,7 @@ export default function ReviewCommentPopover({
     if (o && storageKey) {
       const saved = readReviewDraft(storageKey);
       setComment(saved?.comment ?? initialComment);
+      setOtherComment(saved?.otherComment ?? "");
       setDecision(
         saved && allowed[saved.decision] ? saved.decision : initialDecision,
       );

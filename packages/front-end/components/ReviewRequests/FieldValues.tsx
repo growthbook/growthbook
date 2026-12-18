@@ -2,20 +2,16 @@ import { ReactNode } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import startCase from "lodash/startCase";
 import { datetime } from "shared/dates";
-import type { FeatureInterface } from "shared/types/feature";
 import Metadata from "@/ui/Metadata";
 import Text from "@/ui/Text";
-import Link from "@/ui/Link";
 import ValueDisplay from "@/components/Features/ValueDisplay";
 import EditableValueFrame from "@/components/Features/EditableValueFrame";
-import ForceSummary from "@/components/Features/ForceSummary";
 import {
   EmptyValue,
   MarkdownValue,
   PersonValue,
 } from "@/components/DetailsPanelFields";
 import { ProjectName } from "@/components/AuditHistoryExplorer/DiffRenderUtils";
-import { useHoldouts } from "@/hooks/useHoldouts";
 import { useCustomFields } from "@/hooks/useCustomFields";
 import { isBlank, isRecord } from "./fieldChanges";
 
@@ -35,7 +31,6 @@ export function ValueFrame({ value }: { value: unknown }) {
         <ValueDisplay
           value={isText ? value : JSON.stringify(value)}
           type={isText ? "string" : "json"}
-          showFullscreenButton={!!value && typeof value === "object"}
           multiline
           lineHeight={1.3}
           actionsOverlay={actionsOverlay}
@@ -151,30 +146,4 @@ export function ReadableValue({
     );
   }
   return <ValueFrame value={value} />;
-}
-
-// The holdout a Feature Flag is in, and the value its holdout group gets.
-export function HoldoutValue({
-  value,
-  feature,
-}: {
-  value: unknown;
-  feature: FeatureInterface;
-}) {
-  const { holdoutsMap } = useHoldouts();
-  if (!isRecord(value) || typeof value.id !== "string" || !value.id) {
-    return <EmptyValue />;
-  }
-  return (
-    <Flex direction="column" gap="2">
-      <Text>
-        <Link href={`/holdout/${value.id}`}>
-          {holdoutsMap.get(value.id)?.name ?? value.id}
-        </Link>
-      </Text>
-      {typeof value.value === "string" && (
-        <ForceSummary label={null} value={value.value} feature={feature} />
-      )}
-    </Flex>
-  );
 }

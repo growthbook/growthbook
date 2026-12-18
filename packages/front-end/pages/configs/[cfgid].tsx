@@ -1873,7 +1873,7 @@ export default function ConfigDetailPage(): React.ReactElement {
                 numberSize="inherit"
               />
             </Text>{" "}
-            {getStatusBadge("live", approvalRequired)}
+            {getStatusBadge("live")}
           </>
         ) : (
           <>the live Config</>
@@ -2200,7 +2200,6 @@ export default function ConfigDetailPage(): React.ReactElement {
                 allRevisions={allRevisions}
                 selectedRevisionId={selectedRevisionId}
                 onSelectRevision={selectRevision}
-                requiresApproval={approvalRequired}
                 context="header"
                 disabled={!!editsBlocked}
               />
@@ -2263,7 +2262,6 @@ export default function ConfigDetailPage(): React.ReactElement {
               revision={panelRevision}
               allRevisions={allRevisions}
               isLive={!selectedRevision}
-              requiresApproval={approvalRequired}
               canEditRevision={canDraft}
               {...revisionMetadata}
             />
@@ -2817,7 +2815,6 @@ export default function ConfigDetailPage(): React.ReactElement {
           allRevisions={allRevisions}
           currentRevisionId={selectedRevisionId}
           onClose={() => setCompareOpen(false)}
-          requiresApproval={approvalRequired}
         />
       )}
 

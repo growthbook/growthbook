@@ -14,6 +14,7 @@ import { isActiveDraftStatus, type RevisionStatus } from "shared/validators";
 import { Box, Flex, IconButton, Separator } from "@radix-ui/themes";
 import {
   PiCaretDown,
+  PiCaretDownFill,
   PiCards,
   PiGitDiff,
   PiGitMergeBold,
@@ -26,6 +27,7 @@ import {
   isInReviewCycle,
   parseAnchor,
 } from "shared/enterprise";
+import { ShowCornerActions } from "@/components/Features/CornerActions";
 import useApi from "@/hooks/useApi";
 import { dismissLabel } from "@/components/Notifications/notificationParts";
 import { useAuth } from "@/services/auth";
@@ -77,7 +79,8 @@ import { PHONE_QUERY } from "@/components/Layout/constants";
 import { revealWhenDrawn } from "./highlight";
 import ReviewChanges, {
   CodeChangeSections,
-  ReviewChangesCopyAs,
+  FeatureCodeChangeSections,
+  ReviewCopyDiff,
 } from "./ReviewChanges";
 import { RevisionAbout, RevisionCoAuthors } from "./ReviewRail";
 import { FeatureChangeSections } from "./ChangeCards";
@@ -364,15 +367,17 @@ export default function ReviewView({
     );
   }
   return (
-    <ReviewContent
-      key={`${engine}:${refKey}`}
-      view={data.review}
-      engine={engine}
-      refKey={refKey}
-      endpoints={reviewEndpoints(engine, refKey)}
-      refresh={refresh}
-      {...host}
-    />
+    <ShowCornerActions.Provider value={false}>
+      <ReviewContent
+        key={`${engine}:${refKey}`}
+        view={data.review}
+        engine={engine}
+        refKey={refKey}
+        endpoints={reviewEndpoints(engine, refKey)}
+        refresh={refresh}
+        {...host}
+      />
+    </ShowCornerActions.Provider>
   );
 }
 
@@ -559,7 +564,7 @@ function ReviewContent({
       ? [
           currentVerdicts.length
             ? {
-                label: "Discard reviews and revert to draft",
+                label: "Revert to draft (discards reviews)",
                 onSelect: () => setConfirmingDiscard(true),
                 color: "red" as const,
               }
@@ -669,6 +674,7 @@ function ReviewContent({
   const publishable = active && p.canPublish;
   const reviewMet = !view.publish.requiresReview || view.publish.satisfied;
   const canRequestNow = canRequestReviewNow(view);
+  const canPublishNow = publishable && (reviewMet || p.canBypassApproval);
   const quickAction = ({ publishPopover }: RibbonTools) => {
     // Saying it's ready is the author's call first.
     const readyVariant = view.author?.id === userId ? "solid" : "outline";
@@ -715,11 +721,12 @@ function ReviewContent({
           }
         />
       );
-    if (!publishable || !(reviewMet || p.canBypassApproval)) return null;
+    if (!canPublishNow) return null;
     return publishPopover(
       <Button
         variant={reviewMet && !reviewAskedOfMe ? "solid" : "outline"}
-        icon={<PiCaretDown />}
+        className={styles.menuButton}
+        icon={<PiCaretDownFill size={12} />}
         iconPosition="right"
       >
         Publish
@@ -794,10 +801,17 @@ function ReviewContent({
           reviewPopover(
             <Button
               variant={reviewAskedOfMe ? "solid" : "outline"}
-              icon={<PiCaretDown />}
+              className={clsx(
+                styles.menuButton,
+                canRequestNow
+                  ? styles.besideReady
+                  : canPublishNow && styles.besidePublish,
+              )}
+              icon={<PiCaretDownFill size={12} />}
               iconPosition="right"
             >
-              Submit review
+              <span className={styles.reviewLabel}>Submit review</span>
+              <span className={styles.reviewLabelShort}>Review</span>
             </Button>,
           ))}
       {quickAction(tools)}
@@ -820,8 +834,8 @@ function ReviewContent({
           history={history}
           stickyTop={stickyTop}
           versions={changesLine}
-          copyAs={
-            <ReviewChangesCopyAs
+          copyDiff={
+            <ReviewCopyDiff
               view={view}
               entityName={view.parent.name || view.name}
               entityNoun={noun}
@@ -905,8 +919,8 @@ function ReviewContent({
                     icon={<PiGitMergeBold />}
                   >
                     {rebase?.conflict
-                      ? "The live revision has changed since this draft was created, and some of its changes conflict with this draft. The changes below are the draft as written."
-                      : "The live revision has changed since this draft was created"}
+                      ? "Live has changed since this draft was created, and some changes conflict"
+                      : "Live has changed since this draft was created"}
                   </HelperText>
                   {rebase?.run && (
                     <Button
@@ -931,7 +945,11 @@ function ReviewContent({
           changes={(comment) => {
             const onComment = p.canComment ? comment : undefined;
             return diffFormat !== "formatted" ? (
-              <CodeChangeSections view={view} onComment={onComment} />
+              view.engine === "feature" ? (
+                <FeatureCodeChangeSections view={view} onComment={onComment} />
+              ) : (
+                <CodeChangeSections view={view} onComment={onComment} />
+              )
             ) : view.engine === "feature" ? (
               <FeatureChangeSections ctx={{ view, onComment }} />
             ) : (
@@ -942,14 +960,14 @@ function ReviewContent({
       </Box>
       {confirmingDiscard && (
         <ConfirmDialog
-          title="Discard reviews and revert to draft?"
+          title="Revert to draft?"
           content={`This discards ${[
             approvals && pluralize(approvals, "approval"),
             changeRequests && pluralize(changeRequests, "change request"),
           ]
             .filter(Boolean)
             .join(" and ")}, so reviewers will need to review again`}
-          yesText="Discard reviews"
+          yesText="Revert to draft"
           color="red"
           onConfirm={async () => {
             await apiCall(recallUrl, { method: "POST" });

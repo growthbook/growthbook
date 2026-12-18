@@ -18,6 +18,7 @@ export default function BottomSheet({
   side = "bottom",
   tall = false,
   header,
+  footer,
   children,
 }: {
   open: boolean;
@@ -29,6 +30,8 @@ export default function BottomSheet({
   tall?: boolean;
   // Stays put while the children scroll under it.
   header?: ReactNode;
+  // Likewise, below them. Only beside a header.
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   const viewport = useVisibleViewport(open);
@@ -69,8 +72,13 @@ export default function BottomSheet({
           <>
             <div className={styles.header}>{header}</div>
             <ScrollArea className={styles.body}>
-              <div className={styles.bodyContent}>{children}</div>
+              <div
+                className={clsx(styles.bodyContent, footer && styles.footed)}
+              >
+                {children}
+              </div>
             </ScrollArea>
+            {footer && <div className={styles.footer}>{footer}</div>}
           </>
         ) : (
           children

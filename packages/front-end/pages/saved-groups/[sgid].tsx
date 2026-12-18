@@ -590,7 +590,7 @@ export default function EditSavedGroupPage() {
                 numberSize="inherit"
               />
             </Text>{" "}
-            {getStatusBadge("live", approvalRequired)}
+            {getStatusBadge("live")}
           </>
         ) : (
           <>the live Saved Group</>
@@ -1232,7 +1232,6 @@ export default function EditSavedGroupPage() {
                 allRevisions={allRevisions}
                 selectedRevisionId={selectedRevisionId}
                 onSelectRevision={selectFlow}
-                requiresApproval={approvalRequired}
                 context="header"
                 disabled={renaming}
               />
@@ -1282,7 +1281,6 @@ export default function EditSavedGroupPage() {
               revision={panelRevision}
               allRevisions={allRevisions}
               isLive={isLive}
-              requiresApproval={approvalRequired}
               canEditRevision={canDraft}
               {...revisionMetadata}
             />

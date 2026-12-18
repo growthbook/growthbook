@@ -26,7 +26,7 @@ import CommentContext from "./CommentContext";
 import { CommentBody, CommentHeader, CommentLine } from "./CommentParts";
 import styles from "./ReviewRail.module.scss";
 import { retractLabel } from "./RetractVerdictMenu";
-import { anchorFieldLabel, isVerdictLine, type ThreadItem } from "./utils";
+import { anchorFieldLabel, isVerdictLine, type CommentItem } from "./utils";
 import { ReactionPicker, ReactionRow, type Reacting } from "./Reactions";
 
 export function RevisionAbout({
@@ -300,7 +300,7 @@ export function CommentThread({
   error = null,
   after = null,
 }: {
-  item: Extract<ThreadItem, { kind: "comment" }>;
+  item: CommentItem;
   label: string | null;
   canReply: boolean;
   onReply: (parentId: string, text: string) => Promise<void>;

@@ -17,6 +17,7 @@
 
   // The scrollbar runs down the sheet's own edge.
   &.headed {
+    position: relative;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -42,4 +43,25 @@
 
 .bodyContent {
   padding: 0 var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom));
+}
+
+// Clears the footer floating over its end.
+.bodyContent.footed {
+  padding-bottom: calc(var(--space-4) + 48px + env(safe-area-inset-bottom));
+}
+
+// Over the end of the list, frosted, so what scrolls under it shows through.
+.footer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4)
+    calc(var(--space-2) + env(safe-area-inset-bottom));
+  background: color-mix(in srgb, var(--violet-2) 88%, transparent);
+  backdrop-filter: blur(5px);
+  box-shadow: inset 0 1px var(--gray-a4);
 }
