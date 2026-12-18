@@ -29,15 +29,16 @@ import { CustomDimensionMetadata } from "@/components/Settings/EditDataSource/Di
 import ProjectBadges from "@/components/ProjectBadges";
 import UITooltip from "@/ui/Tooltip";
 import { DIMENSION_CONFIG_FLAG } from "@/services/datasources";
+import Link from "@/ui/Link";
 
 type ExperimentAssignmentQueriesProps = DataSourceQueryEditingModalBaseProps;
 type UIMode = "view" | "edit" | "add" | "dimension";
 export const ExperimentAssignmentQueries: FC<
   ExperimentAssignmentQueriesProps
 > = ({ dataSource, onSave, onCancel, canEdit = true }) => {
-  // Not used yet; evaluated to log the rollout experiment's exposure, since
-  // this section is the other entry point that differs between its arms.
-  useFeatureIsOn(DIMENSION_CONFIG_FLAG);
+  // Also logs the rollout experiment's exposure, since this section is the
+  // other entry point that differs between its arms.
+  const dimensionsPage = useFeatureIsOn(DIMENSION_CONFIG_FLAG);
   const initialOpenIndexes: boolean[] = Array.from(
     Array(dataSource.settings?.queries?.exposure?.length || 0),
   ).fill(true);
@@ -164,6 +165,18 @@ export const ExperimentAssignmentQueries: FC<
         Queries that return a list of experiment variation assignment events.
         Returns a record of which experiment variation was assigned to each
         user.
+        {dimensionsPage && experimentExposureQueries.length > 0 && (
+          <>
+            {" "}
+            Pre-compute dimension columns and set their values on the{" "}
+            <Link
+              href={`/dimensions?datasource=${encodeURIComponent(dataSource.id)}`}
+            >
+              Dimensions page
+            </Link>
+            .
+          </>
+        )}
       </p>
 
       {/* region Empty state */}
@@ -305,7 +318,7 @@ export const ExperimentAssignmentQueries: FC<
                     >
                       Edit Query
                     </DropdownMenuItem>
-                    {query.dimensions.length > 0 ? (
+                    {query.dimensions.length > 0 && !dimensionsPage ? (
                       <DropdownMenuItem
                         onClick={handleActionClicked(idx, "dimension")}
                         disabled={isManaged}

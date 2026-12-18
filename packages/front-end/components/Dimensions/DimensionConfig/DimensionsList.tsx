@@ -58,6 +58,34 @@ import useSelectedDatasource from "./useSelectedDatasource";
 import EditPrecomputeModal, { PrecomputeRow } from "./EditPrecomputeModal";
 import IdentifierTypeBadges from "./IdentifierTypeBadges";
 
+// Whether pre-compute can be turned on or off for Exposure Dimensions
+export function usePrecomputeAccess(
+  datasource: DataSourceInterfaceWithParams | null,
+) {
+  const { hasCommercialFeature } = useUser();
+  const orgSettings = useOrgSettings();
+  const permissionsUtil = usePermissionsUtil();
+  const hasPrecomputeFeature = hasCommercialFeature("precomputed-dimensions");
+  const precomputeOffForOrg =
+    !hasPrecomputeFeature || !precomputedDimensionsEnabled(orgSettings);
+  return {
+    hasPrecomputeFeature,
+    precomputeOffForOrg,
+    canEditExposureDimensions:
+      !!datasource &&
+      !hasFileConfig() &&
+      !precomputeOffForOrg &&
+      permissionsUtil.canUpdateDataSourceSettings(datasource),
+  };
+}
+
+function getDimensionDetailPath(
+  datasourceId: string,
+  dimension: string,
+): string {
+  return `/dimensions/${encodeURIComponent(datasourceId)}/${encodeURIComponent(dimension)}`;
+}
+
 const TYPE_LABELS: Record<DimensionConfigRow["type"], string> = {
   exposure: "Exposure",
   sql: "SQL",
@@ -76,8 +104,8 @@ export default function DimensionsList() {
     useDefinitions();
   const { apiCall } = useAuth();
   const { hasCommercialFeature } = useUser();
-  const orgSettings = useOrgSettings();
   const permissionsUtil = usePermissionsUtil();
+  const precomputeAccess = usePrecomputeAccess(datasource);
 
   const [dimensionForm, setDimensionForm] =
     useState<Partial<DimensionInterface> | null>(null);
@@ -170,14 +198,13 @@ export default function DimensionsList() {
   const exposureQueries = datasource.settings.queries?.exposure ?? [];
   const isManagedWarehouse = datasource.type === "growthbook_clickhouse";
 
-  const hasPrecomputeFeature = hasCommercialFeature("precomputed-dimensions");
-  const precomputeOffForOrg =
-    !hasPrecomputeFeature || !precomputedDimensionsEnabled(orgSettings);
+  const {
+    hasPrecomputeFeature,
+    precomputeOffForOrg,
+    canEditExposureDimensions,
+  } = precomputeAccess;
   const canEditPrecompute =
     !hasFileConfig() && !precomputeOffForOrg && rows.length > 0;
-  const canEditExposureDimensions =
-    canEditPrecompute &&
-    permissionsUtil.canUpdateDataSourceSettings(datasource);
   const hasPipeline = datasourceHasWritablePipeline(
     datasource,
     hasCommercialFeature("pipeline-mode"),
@@ -453,7 +480,18 @@ export default function DimensionsList() {
                 {items.map((row) => (
                   <TableRow key={row.id}>
                     <TableCell>
-                      <TruncatedText text={row.name} maxWidth={320} />
+                      {row.type === "exposure" ? (
+                        <Link
+                          href={getDimensionDetailPath(
+                            datasource.id,
+                            row.dimension,
+                          )}
+                        >
+                          <TruncatedText text={row.name} maxWidth={320} />
+                        </Link>
+                      ) : (
+                        <TruncatedText text={row.name} maxWidth={320} />
+                      )}
                     </TableCell>
                     <TableCell>{row.typeLabel}</TableCell>
                     <TableCell>
