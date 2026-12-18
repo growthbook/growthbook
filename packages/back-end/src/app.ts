@@ -1,6 +1,7 @@
 import path from "path";
 import crypto from "crypto";
 import { existsSync, readFileSync } from "fs";
+import rateLimit from "express-rate-limit";
 import bodyParser from "body-parser";
 import cookieParser from "cookie-parser";
 import express, {
@@ -33,6 +34,10 @@ import {
 } from "./util/secrets";
 import { getAuthConnection, processJWT, usingOpenId } from "./services/auth";
 import { rejectQueryOperators } from "./middleware/rejectQueryOperators";
+import {
+  requireVerifiedEmail,
+  requireVerifiedEmailIf,
+} from "./middleware/requireVerifiedEmail";
 import { trackRequestCompletion } from "./services/growthbook";
 import { wrapController } from "./routers/wrapController";
 import apiRouter from "./api/api.router";
@@ -553,7 +558,33 @@ else {
 }
 
 //  Pre-auth requests that are always available
-app.post("/auth/refresh", authController.postRefresh);
+app.post(
+  "/auth/refresh",
+  // A forced refresh calls the identity provider. Past the limit, the request
+  // is handled as a normal refresh. Per replica: the MemoryStore isn't shared.
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 30,
+    standardHeaders: false,
+    legacyHeaders: false,
+    skip: (req) => !req.query.force,
+    handler: (req, _res, next) => {
+      delete req.query.force;
+      next();
+    },
+  }),
+  authController.postRefresh,
+);
+app.post(
+  "/auth/email-verified",
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+    standardHeaders: false,
+    legacyHeaders: false,
+  }),
+  authController.postEmailVerified,
+);
 app.post("/auth/logout", authController.postLogout);
 app.get("/auth/hasorgs", authController.getHasOrganizations);
 
@@ -635,12 +666,14 @@ app.use("/auto-runs", autoRunRouter);
 app.post("/oauth/google", datasourcesController.postGoogleOauthRedirect);
 app.post(
   "/subscription/new-pro-trial",
+  requireVerifiedEmail,
   subscriptionController.postNewProTrialSubscription,
 );
 
 if (IS_CLOUD) {
   app.post(
     "/subscription/payment-methods/setup-intent",
+    requireVerifiedEmail,
     subscriptionController.postSetupIntent,
   );
   app.get(
@@ -657,10 +690,12 @@ if (IS_CLOUD) {
   );
   app.post(
     "/subscription/setup-intent",
+    requireVerifiedEmail,
     subscriptionController.postNewProSubscriptionIntent,
   );
   app.post(
     "/subscription/start-new-pro",
+    requireVerifiedEmail,
     subscriptionController.postInlineProSubscription,
   );
   app.post("/subscription/cancel", subscriptionController.cancelSubscription);
@@ -676,7 +711,11 @@ if (IS_CLOUD) {
   app.get("/billing/usage", subscriptionController.getUsage);
   app.get("/billing/usage/by-key", subscriptionController.getUsageByKey);
 }
-app.post("/subscription/new", subscriptionController.postNewProSubscription);
+app.post(
+  "/subscription/new",
+  requireVerifiedEmail,
+  subscriptionController.postNewProSubscription,
+);
 app.post(
   "/subscription/manage",
   subscriptionController.postCreateBillingSession,
@@ -1110,9 +1149,14 @@ app.get(
   "/event-forwarder/connected",
   datasourcesController.getEventForwarderConnected,
 );
-app.post("/datasources", datasourcesController.postDataSources);
+app.post(
+  "/datasources",
+  requireVerifiedEmail,
+  datasourcesController.postDataSources,
+);
 app.post(
   "/datasources/test-connection",
+  requireVerifiedEmail,
   datasourcesController.postTestDataSourceConnection,
 );
 app.post(
@@ -1120,7 +1164,12 @@ app.post(
   datasourcesController.postTestEventForwarderAccessForCreate,
 );
 app.use(datasourcesRouter);
-app.put("/datasource/:id", datasourcesController.putDataSource);
+app.put(
+  "/datasource/:id",
+  // Other edits stay open so the sample Data Source can still be changed
+  requireVerifiedEmailIf((req) => !!req.body?.params),
+  datasourcesController.putDataSource,
+);
 app.delete("/datasource/:id", datasourcesController.deleteDataSource);
 app.put(
   "/datasource/:id/event-forwarder",
@@ -1179,6 +1228,7 @@ app.post(
 if (IS_CLOUD) {
   app.post(
     "/datasources/managed-warehouse",
+    requireVerifiedEmail,
     datasourcesController.postManagedWarehouse,
   );
 }

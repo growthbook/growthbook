@@ -36,6 +36,7 @@ export type AuthRequest<
     | "id"
     | "name"
     | "verified"
+    | "verifyEmailRecheckAt"
     | "superAdmin"
     | "npsSurveyAt"
     | "dateCreated"
@@ -45,6 +46,8 @@ export type AuthRequest<
   userId?: string;
   loginMethod?: SSOConnectionInterface;
   authSubject?: string;
+  // `iat` of the session token, in seconds
+  tokenIssuedAt?: number;
   name?: string;
   vercelInstallationId?: string;
   superAdmin?: SuperAdmin;

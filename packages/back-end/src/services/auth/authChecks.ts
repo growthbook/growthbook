@@ -98,3 +98,48 @@ export function canUseSuperAdmin({
   if (requireVerified && !verified) return false;
   return !requiredSubPrefix || authSubject.startsWith(requiredSubPrefix);
 }
+
+// Only Cloud email/password logins can be unverified. Google is always
+// verified, and enterprise SSO and Vercel logins never carry an "auth0|" subject.
+export function needsEmailVerification({
+  isCloud,
+  authSubject,
+  ssoConnectionId,
+  verified,
+}: {
+  isCloud: boolean;
+  authSubject: string | undefined;
+  ssoConnectionId: string | undefined;
+  verified: boolean | undefined;
+}): boolean {
+  return (
+    isCloud &&
+    !ssoConnectionId &&
+    !verified &&
+    getProvider(authSubject || "") === "auth0"
+  );
+}
+
+// A token with no issue time is never stale, so a missing claim can't make the
+// app refresh forever
+export function isTokenOlderThan(
+  issuedAtSeconds: number | undefined,
+  date: Date | undefined,
+): boolean {
+  if (!issuedAtSeconds || !date) return false;
+  return issuedAtSeconds < Math.floor(date.getTime() / 1000);
+}
+
+// REST API routes that create what the app's verified-email gate guards. A new
+// REST route for one of those actions has to be added here too. The router
+// ignores case, so these do as well.
+const GATED_API_CREATES = [
+  /^\/v\d+\/data-sources\/?$/i,
+  /^\/v\d+\/event-webhooks\/?$/i,
+  /^\/v\d+\/sdk-connections\/[^/]+\/webhooks\/?$/i,
+  /^\/v\d+\/sdk-connections-revisions\/[^/]+\/[^/]+\/webhooks\/?$/i,
+];
+
+export function isGatedApiCreate(method: string, path: string): boolean {
+  return method === "POST" && GATED_API_CREATES.some((re) => re.test(path));
+}

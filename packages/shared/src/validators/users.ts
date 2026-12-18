@@ -66,6 +66,9 @@ export const userInterface = z
     name: z.string().optional(),
     email: z.string(),
     verified: z.boolean(),
+    // Untrusted hint that the email may now be verified. Unverified sessions
+    // with a token issued before this are asked to fetch a new one.
+    verifyEmailRecheckAt: z.date().optional(),
     // IdP `sub` this user must sign in with on Cloud's default login; "" or missing means unbound
     authSubject: z.string().optional(),
     passwordHash: z.string().optional(),
