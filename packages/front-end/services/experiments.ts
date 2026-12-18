@@ -1,4 +1,6 @@
 import {
+  ExperimentSnapshotAnalysis,
+  ExperimentSnapshotInterface,
   ExperimentSnapshotSettings,
   SnapshotMetric,
   SnapshotStatusSummary,
@@ -251,6 +253,10 @@ export type ExperimentTableRow = {
   // parent row this equals its label; child rows (e.g. funnel steps) carry it
   // because their label is the step name, not the dimension value.
   dimensionValue?: string;
+  // Which dimension that value came from, where rows mix several.
+  dimensionId?: string;
+  variationIndexes?: number[];
+  isOverallRow?: boolean;
   isHiddenByFilter?: boolean;
   labelOnly?: boolean;
   showAllValues?: number;
@@ -1187,6 +1193,24 @@ export function datasourceHasWritableEphemeralPipeline(
     pipelineSettings?.mode === "ephemeral" &&
     !!pipelineSettings?.writeDataset &&
     hasPipelineModeFeature
+  );
+}
+
+export function getFindingsSnapshot(
+  dimensionless: ExperimentSnapshotInterface | undefined,
+  snapshot: ExperimentSnapshotInterface | undefined,
+): ExperimentSnapshotInterface | undefined {
+  const candidate = dimensionless ?? snapshot;
+  return candidate && !candidate.dimension ? candidate : undefined;
+}
+
+export function getFindingsAnalysis(
+  findingsSnapshot: ExperimentSnapshotInterface | undefined,
+): ExperimentSnapshotAnalysis | null {
+  return (
+    (findingsSnapshot?.analyses ?? []).find(
+      (a) => (a.settings?.dimensions ?? []).length === 0,
+    ) ?? null
   );
 }
 

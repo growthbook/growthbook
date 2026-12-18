@@ -315,6 +315,9 @@ function TabbedPageContents({
   );
   const showValue =
     showValueChoice ?? orgSettings.showExperimentResultsValues ?? true;
+  // Not persisted: this is a way to explore one experiment's findings, not a
+  // display preference to carry to the next one.
+  const [showAllValues, setShowAllValues] = useState(false);
 
   const setMetricTagFilterWithPriority = (newMetricTagFilter: string[]) => {
     setMetricTagFilter(newMetricTagFilter);
@@ -982,6 +985,8 @@ function TabbedPageContents({
               setSortDirection={setSortDirection}
               showValue={showValue}
               setShowValue={setShowValue}
+              showAllValues={showAllValues}
+              setShowAllValues={setShowAllValues}
             />
           </div>
           <div
