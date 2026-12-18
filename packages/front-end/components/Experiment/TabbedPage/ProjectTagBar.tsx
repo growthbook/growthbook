@@ -26,6 +26,7 @@ import useOrgSettings from "@/hooks/useOrgSettings";
 import { useExperimentStatusIndicator } from "@/hooks/useExperimentStatusIndicator";
 import ProjectBadges from "@/components/ProjectBadges";
 import ResultsIndicator from "@/components/Experiment/ResultsIndicator";
+import type { PlanField, QueuedPrefill } from "./AnalysisPlan";
 import { useStagedState } from "./ExperimentEdits";
 import { runLength } from "./statusSchedule";
 
@@ -74,18 +75,36 @@ export function ExperimentDataFields({
   const { useStickyBucketing } = useOrgSettings();
   const { getDatasourceById } = useDefinitions();
   // The Analysis Plan's staged changes, until they're saved.
-  const [datasourceId] = useStagedState(
+  const [stagedDatasourceId] = useStagedState(
     "analysis-plan:datasource",
     experiment.datasource || "",
   );
-  const [exposureQueryId] = useStagedState(
+  const [queuedPrefill] = useStagedState<QueuedPrefill | null>(
+    "analysis-plan:queuedPrefill",
+    null,
+  );
+  const datasourceId = stagedDatasourceId || queuedPrefill?.datasource || "";
+  const [stagedExposureQueryId] = useStagedState(
     "analysis-plan:exposureQueryId",
     experiment.exposureQueryId || "",
   );
-  const [identifierType] = useStagedState(
+  const [stagedIdentifierType] = useStagedState(
     "analysis-plan:exposureQueryIdentifierType",
     experiment.exposureQueryIdentifierType || "",
   );
+  const [touchedPlanFields] = useStagedState<PlanField[]>(
+    "analysis-plan:touched",
+    [],
+  );
+  const exposureQueryChosen = touchedPlanFields.includes("exposureQueryId");
+  const exposureQueryId = exposureQueryChosen
+    ? stagedExposureQueryId
+    : experiment.exposureQueryId || queuedPrefill?.exposureQueryId || "";
+  const identifierType = exposureQueryChosen
+    ? stagedIdentifierType
+    : experiment.exposureQueryIdentifierType ||
+      queuedPrefill?.exposureQueryIdentifierType ||
+      "";
   const [isClusterExperiment] = useStagedState(
     "analysis-plan:isClusterExperiment",
     !!experiment.isClusterExperiment,
