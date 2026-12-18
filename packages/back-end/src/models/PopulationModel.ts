@@ -5,13 +5,14 @@ import {
   ApiPopulation,
   apiCreatePopulationBody,
   apiUpdatePopulationBody,
+  ExperimentExposurePopulationStep,
   PopulationInterface,
   PopulationStep,
   populationApiSpec,
   populationValidator,
 } from "shared/validators";
 import { CreateProps, UpdateProps } from "shared/types/base-model";
-import type { PhaseMove } from "shared/experiments";
+import { DELETED_PHASE, getLegacyPhaseId } from "shared/experiments";
 import {
   getPopulationExperimentIds,
   getPopulationFactTableIds,
@@ -44,6 +45,21 @@ function withStepDefaults(
   );
 }
 
+type PositionPinnedStep = Omit<ExperimentExposurePopulationStep, "phaseId"> & {
+  phase: number | typeof DELETED_PHASE;
+};
+
+function pinPhaseById(
+  step: PopulationStep | PositionPinnedStep,
+): PopulationStep {
+  if (!("phase" in step)) return step;
+  const { phase, ...rest } = step;
+  return {
+    ...rest,
+    phaseId: phase === DELETED_PHASE ? DELETED_PHASE : getLegacyPhaseId(phase),
+  };
+}
+
 const BaseClass = MakeModelClass({
   schema: populationValidator,
   collectionName: "populations",
@@ -63,6 +79,14 @@ const BaseClass = MakeModelClass({
 });
 
 export class PopulationModel extends BaseClass {
+  // Steps saved before phases had ids pinned a phase by its position.
+  protected migrate(legacyDoc: unknown): PopulationInterface {
+    const doc = legacyDoc as Omit<PopulationInterface, "steps"> & {
+      steps: (PopulationStep | PositionPinnedStep)[];
+    };
+    return { ...doc, steps: doc.steps.map(pinPhaseById) };
+  }
+
   // Every Population in the org, ignoring the caller's read permissions. Only
   // for authoritative dependency scans (blocking deletion of a fact table
   // column a Population reads, or a dependency's move out of its Projects), where
@@ -110,41 +134,6 @@ export class PopulationModel extends BaseClass {
       getExperimentsByIds(this.context, getPopulationExperimentIds(steps)),
     ]);
     return { factTables, experiments };
-  }
-
-  // Phases are stored by position. Raw writes: a Population pinned to a
-  // deleted phase no longer passes validation, and one the caller can't read
-  // is still fixed, like the experiment's snapshots.
-  public async movePinnedPhases(
-    experimentId: string,
-    moves: PhaseMove[],
-  ): Promise<void> {
-    if (!moves.length) return;
-    const pinnedStep = (prefix: string, phase: object | number) => ({
-      [`${prefix}source.type`]: "experimentExposure",
-      [`${prefix}source.experimentId`]: experimentId,
-      [`${prefix}phase`]: phase,
-    });
-    // One write, so a pin isn't moved again by a later move.
-    await this._dangerousGetCollection().updateMany(
-      {
-        organization: this.context.org.id,
-        steps: {
-          $elemMatch: pinnedStep("", { $in: moves.map((m) => m.from) }),
-        },
-      },
-      {
-        $set: {
-          ...Object.fromEntries(
-            moves.map(({ to }, i) => [`steps.$[move${i}].phase`, to]),
-          ),
-          dateUpdated: new Date(),
-        },
-      },
-      {
-        arrayFilters: moves.map(({ from }, i) => pinnedStep(`move${i}.`, from)),
-      },
-    );
   }
 
   // Both ignore read permissions, so a Population the caller can't read still

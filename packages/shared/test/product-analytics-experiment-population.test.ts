@@ -1,5 +1,6 @@
 import {
   generateProductAnalyticsSQL,
+  generateSinceQualifiedMembersSQL,
   getExplorationPopulationViolations,
   POPULATION_EXPOSURES_CTE,
   POPULATION_MEMBER_COLUMNS,
@@ -346,5 +347,44 @@ describe("previewing an experiment exposure population", () => {
     expect(previewNewMembers("2026-05-01", "2026-09-03")).toEqual(
       dailyNewMembers,
     );
+  });
+});
+
+describe("listing an experiment exposure population's members", () => {
+  function members(startDate: string, endDate: string, limit = 1000) {
+    const db = openEventsDb();
+    try {
+      const sql = generateSinceQualifiedMembersSQL(
+        experimentUsers,
+        dialect,
+        { startDate: new Date(startDate), endDate: new Date(endDate) },
+        limit,
+      );
+      return db
+        .prepare(sql)
+        .all()
+        .map((row) => String(row.unit_id))
+        .sort();
+    } finally {
+      db.close();
+    }
+  }
+
+  it("lists the members first exposed within the date range", () => {
+    expect(members("2026-08-31T00:00:00Z", "2026-09-01T23:59:59Z")).toEqual([
+      "Alice",
+      "Bob",
+    ]);
+  });
+
+  it("leaves out a member exposed again in the range after a first exposure before it", () => {
+    // Alice was exposed on 9/2 too, but first on 9/1
+    expect(members("2026-09-02T00:00:00Z", "2026-09-02T23:59:59Z")).toEqual([]);
+  });
+
+  it("returns at most the limit", () => {
+    expect(
+      members("2026-08-30T00:00:00Z", "2026-09-03T23:59:59Z", 2),
+    ).toHaveLength(2);
   });
 });

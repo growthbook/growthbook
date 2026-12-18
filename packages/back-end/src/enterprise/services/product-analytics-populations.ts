@@ -4,7 +4,7 @@ import {
   PopulationSource,
   PopulationStep,
   ProductAnalyticsExploration,
-  SavedExperimentExposurePopulationStep,
+  ExperimentExposurePopulationStep,
   SinceQualifiedPopulationQueryInput,
   isSavedExplorationPopulation,
 } from "shared/validators";
@@ -101,16 +101,32 @@ export async function resolveExplorationPopulation(
     throw new BadRequestError(violations.join(" "));
   }
   return {
-    queryInput: isPopulationStepOfType(step, "factTable")
-      ? buildFactTableStepQueryInput(step, unit)
-      : buildExperimentExposureStepQueryInput(
-          step,
-          unit,
-          datasource,
-          experiments.find((e) => e.id === step.source.experimentId) ?? null,
-        ),
+    queryInput: buildPopulationStepQueryInput(
+      step,
+      unit,
+      datasource,
+      experiments,
+    ),
     sources: [step.source],
   };
+}
+
+/** A step as one query counts it by `unit`. Throws when it breaks its rules. */
+export function buildPopulationStepQueryInput(
+  step: PopulationStep,
+  unit: string,
+  datasource: DataSourceInterface,
+  // Those the caller can read, as `loadDependencies` returns them.
+  experiments: ExperimentInterface[],
+): PopulationQueryInput {
+  return isPopulationStepOfType(step, "factTable")
+    ? buildFactTableStepQueryInput(step, unit)
+    : buildExperimentExposureStepQueryInput(
+        step,
+        unit,
+        datasource,
+        experiments.find((e) => e.id === step.source.experimentId) ?? null,
+      );
 }
 
 type PopulationStepForUnit = { step: PopulationStep; unit: string };
@@ -160,7 +176,7 @@ function getInlinePopulationStep(population: {
 // Membership follows experiment results: units seen in more than one variation
 // are left out, and only events after a member's first exposure count.
 export function buildExperimentExposureStepQueryInput(
-  step: SavedExperimentExposurePopulationStep,
+  step: ExperimentExposurePopulationStep,
   unit: string,
   datasource: DataSourceInterface,
   // Null when it doesn't exist or the caller can't read it.

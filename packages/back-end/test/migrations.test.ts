@@ -1961,6 +1961,7 @@ describe("Experiment Migration", () => {
     ],
     phases: [
       {
+        id: "phase_0",
         phase: "main",
         name: "Main",
         condition: "",
@@ -1978,6 +1979,7 @@ describe("Experiment Migration", () => {
         ],
       },
       {
+        id: "phase_1",
         phase: "main",
         name: "New Name",
         condition: "",

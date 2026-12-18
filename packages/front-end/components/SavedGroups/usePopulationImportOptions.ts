@@ -1,8 +1,10 @@
 import type { DataSourceInterface } from "shared/types/datasource";
+import { getPopulationExperimentIds } from "shared/populations";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { usePopulations } from "@/hooks/usePopulations";
 import useFullFactTables from "@/hooks/useFullFactTables";
+import { useExperiments } from "@/hooks/useExperiments";
 import {
   getFactTableIdsToFetch,
   getPopulationImportCandidates,
@@ -29,12 +31,32 @@ export function usePopulationImportOptions(
         "population",
       ),
   });
+  // Archived ones too: a Population keeps working after its experiment is
+  // archived. One that fails to load only hides the Populations that use it.
+  const { experiments, loading: experimentsLoading } = useExperiments(
+    undefined,
+    true,
+    "standard",
+    {
+      enabled:
+        getPopulationExperimentIds(
+          candidates.flatMap((c) => c.population.steps),
+        ).length > 0,
+    },
+  );
   const fullFactTables = useFullFactTables(
-    getFactTableIdsToFetch({ candidates, attributeKey, getFactTableById }),
+    getFactTableIdsToFetch({
+      candidates,
+      attributeKey,
+      getFactTableById,
+      experiments,
+    }),
   );
   const options = getPopulationImportOptions({
     candidates,
     attributeKey,
+    experiments,
+    now: new Date(),
     // The full copy's columns, where fetched; otherwise the definitions'
     getFactTableById: (id) => {
       const definition = getFactTableById(id);
@@ -50,7 +72,7 @@ export function usePopulationImportOptions(
     populationCount: populations.length,
     // A failed request, or a table it left out, falls back to the
     // definitions rather than blocking every import
-    loading: loading || !fullFactTables.settled,
+    loading: loading || experimentsLoading || !fullFactTables.settled,
     error,
   };
 }

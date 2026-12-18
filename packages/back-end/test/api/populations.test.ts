@@ -6,6 +6,10 @@ import type {
   ExperimentExposurePopulationStep,
   ExplorationConfig,
 } from "shared/validators";
+import {
+  isPopulationStepOfType,
+  resolveExperimentExposureStep,
+} from "shared/populations";
 import { ReqContextClass } from "back-end/src/services/context";
 import { canReadExplorationPopulation } from "back-end/src/enterprise/services/product-analytics-populations";
 import { loadExplorationCacheKeys } from "back-end/src/enterprise/services/product-analytics";
@@ -521,12 +525,15 @@ describe("Experiment exposure Populations", () => {
     it("saves a Population of one phase's chosen variations", async () => {
       await insertExperiment();
       const created = await adminContext().models.populations.create(
-        experimentPopulation([], { phase: 1, variationIds: ["var_b"] }),
+        experimentPopulation([], {
+          phaseId: "phase_1",
+          variationIds: ["var_b"],
+        }),
       );
       expect(created.steps).toEqual([
         {
           source: { type: "experimentExposure", experimentId: EXP_ID },
-          phase: 1,
+          phaseId: "phase_1",
           variationIds: ["var_b"],
         },
       ]);
@@ -556,8 +563,8 @@ describe("Experiment exposure Populations", () => {
       [
         "a phase the experiment doesn't have",
         {},
-        experimentPopulation([], { phase: 3 }),
-        `Experiment ${EXP_ID} has no phase 3.`,
+        experimentPopulation([], { phaseId: "phase_gone" }),
+        `The phase this Population used in experiment ${EXP_ID} was deleted. Choose another phase.`,
       ],
       [
         "a variation the experiment doesn't have",
@@ -758,11 +765,14 @@ describe("Experiment exposure Populations", () => {
     });
   });
 
-  describe("deleting a phase", () => {
-    const pinPhase = async (phase: number) => {
+  describe("a pinned phase", () => {
+    const DELETED = `The phase this Population used in experiment ${EXP_ID} was deleted. Choose another phase.`;
+
+    // Phases stored before they had ids, so their ids are their positions.
+    const pinSecondPhase = async () => {
       await insertExperiment();
       return adminContext().models.populations.create(
-        experimentPopulation([], { phase }),
+        experimentPopulation([], { phaseId: "phase_1" }),
       );
     };
 
@@ -782,80 +792,122 @@ describe("Experiment exposure Populations", () => {
       );
     };
 
-    const pinnedPhase = async (id: string) =>
-      (await collection("populations").findOne({ id }))?.steps[0].phase;
+    // The phase the Population counts, or why it can't.
+    const pinnedPhase = async (id: string) => {
+      const context = adminContext();
+      const saved = await context.models.populations.getById(id);
+      const [step] = saved!.steps;
+      if (!isPopulationStepOfType(step, "experimentExposure")) {
+        throw new Error("Not an experiment step");
+      }
+      const { experiments } = await context.models.populations.loadDependencies(
+        [step],
+      );
+      const resolved = resolveExperimentExposureStep({
+        step,
+        experiment: experiments[0] ?? null,
+        datasource: (await getDataSourceById(context, "ds_exp"))!,
+        userIdTypes: ["user_id"],
+      });
+      return resolved.ok ? resolved.phase.name : resolved.violations.join(" ");
+    };
 
-    it("shifts a pin on a later phase onto the same phase", async () => {
-      const saved = await pinPhase(1);
+    it("stays on its phase when an earlier phase is deleted", async () => {
+      const saved = await pinSecondPhase();
       await deletePhase(0);
-      expect(await pinnedPhase(saved.id)).toBe(0);
+      expect(await pinnedPhase(saved.id)).toBe("Phase 2");
     });
 
-    it("marks a pin on the deleted phase, which fails until re-pinned", async () => {
-      const saved = await pinPhase(1);
+    it("fails once its phase is deleted, until re-pinned", async () => {
+      const saved = await pinSecondPhase();
       await deletePhase(1);
-      expect(await pinnedPhase(saved.id)).toBe("deleted");
+      expect(await pinnedPhase(saved.id)).toBe(DELETED);
 
       const populations = adminContext().models.populations;
       await expect(
         populations.updateById(saved.id, { name: "Renamed" }),
-      ).rejects.toThrow(
-        `The phase this Population used in experiment ${EXP_ID} was deleted. Choose another phase.`,
-      );
+      ).rejects.toThrow(DELETED);
       await populations.updateById(saved.id, {
-        steps: experimentPopulation([], { phase: 0 }).steps,
+        steps: experimentPopulation([], { phaseId: "phase_0" }).steps,
       });
-      expect(await pinnedPhase(saved.id)).toBe(0);
+      expect(await pinnedPhase(saved.id)).toBe("Phase 1");
     });
 
+    type ApiPhase = { id?: string; name: string; dateStarted: string };
     const updatePhasesViaApi = async (
-      phases: (current: { name: string; dateStarted: Date }[]) => object[],
+      phases: (current: Required<ApiPhase>[]) => ApiPhase[],
     ) => {
-      const experiment = await collection("experiments").findOne({
-        id: EXP_ID,
-      });
       adminContext();
-      return request(app)
+      const current = await request(app)
+        .get(`/api/v1/experiments/${EXP_ID}`)
+        .set("Authorization", "Bearer foo");
+      const res = await request(app)
         .post(`/api/v1/experiments/${EXP_ID}`)
         .set("Authorization", "Bearer foo")
-        .send({ phases: phases(experiment!.phases) });
-    };
-    const apiPhase = (name: string, dateStarted: Date) => ({
-      name,
-      dateStarted: dateStarted.toISOString(),
-    });
-
-    it("lets an API update drop a pinned phase, and marks the pin", async () => {
-      const saved = await pinPhase(1);
-      const res = await updatePhasesViaApi((current) => [
-        apiPhase(current[2].name, current[2].dateStarted),
-      ]);
-      expect(res.body.message).toBeUndefined();
-      expect(
-        (await collection("experiments").findOne({ id: EXP_ID }))?.phases,
-      ).toHaveLength(1);
-      expect(await pinnedPhase(saved.id)).toBe("deleted");
-    });
-
-    it("shifts a pin when an API update drops an earlier phase", async () => {
-      const saved = await pinPhase(1);
-      await updatePhasesViaApi((current) =>
-        current.slice(1).map((p) => apiPhase(p.name, p.dateStarted)),
-      );
-      expect(await pinnedPhase(saved.id)).toBe(0);
-    });
-
-    it("keeps a pin when an API update changes its phase's start date", async () => {
-      const saved = await pinPhase(1);
-      await updatePhasesViaApi((current) =>
-        current.map((p, i) =>
-          apiPhase(
-            p.name,
-            new Date(p.dateStarted.getTime() - (i === 1 ? 3600_000 : 0)),
+        .send({
+          phases: phases(current.body.experiment.phases).map(
+            ({ id, name, dateStarted }) => ({ id, name, dateStarted }),
           ),
-        ),
-      );
-      expect(await pinnedPhase(saved.id)).toBe(1);
+        });
+      expect(res.body.message).toBeUndefined();
+      return res;
+    };
+    const withoutIds = (phases: ApiPhase[]) =>
+      phases.map(({ name, dateStarted }) => ({ name, dateStarted }));
+
+    it("stays on its phase when an API update drops an earlier phase by id", async () => {
+      const saved = await pinSecondPhase();
+      await updatePhasesViaApi((current) => current.slice(1));
+      expect(await pinnedPhase(saved.id)).toBe("Phase 2");
     });
+
+    it("fails when an API update drops its phase", async () => {
+      const saved = await pinSecondPhase();
+      await updatePhasesViaApi((current) => [current[0], current[2]]);
+      expect(await pinnedPhase(saved.id)).toBe(DELETED);
+    });
+
+    it("stays on its phase when an API update edits every phase in place without ids", async () => {
+      const saved = await pinSecondPhase();
+      await updatePhasesViaApi((current) =>
+        withoutIds(current).map((p, i) => ({
+          ...p,
+          name: `Renamed ${i + 1}`,
+        })),
+      );
+      expect(await pinnedPhase(saved.id)).toBe("Renamed 2");
+    });
+
+    it("fails when an API update sends fewer phases without ids, which could be any of them", async () => {
+      const saved = await pinSecondPhase();
+      await updatePhasesViaApi((current) => withoutIds(current.slice(1)));
+      expect(await pinnedPhase(saved.id)).toBe(DELETED);
+    });
+
+    it.each([
+      [1, "Phase 2"],
+      ["deleted", DELETED],
+    ])(
+      "saved by position as %s reads as the same pin by id",
+      async (phase, expected) => {
+        await insertExperiment();
+        const now = new Date();
+        await collection("populations").insertOne({
+          ...experimentPopulation([], {}),
+          id: "pop_legacy",
+          organization: org.id,
+          owner: "u_admin",
+          steps: [
+            {
+              source: { type: "experimentExposure", experimentId: EXP_ID },
+              phase,
+            },
+          ],
+          dateCreated: now,
+          dateUpdated: now,
+        });
+        expect(await pinnedPhase("pop_legacy")).toBe(expected);
+      },
+    );
   });
 });

@@ -1,11 +1,10 @@
 import { isEqual, upperFirst } from "lodash";
 import type {
-  ApiPopulationStepInput,
   FactTablePopulationStep,
   PopulationInterface,
   PopulationSource,
   PopulationStep,
-  SavedExperimentExposurePopulationStep,
+  ExperimentExposurePopulationStep,
 } from "shared/validators";
 import type { FactTableInterface } from "shared/types/fact-table";
 import type { ExperimentInterface } from "shared/types/experiment";
@@ -21,7 +20,6 @@ import { columnOnlyRowFilterOperators } from "./validators/fact-table";
 import { getSelectedColumnDatatype } from "./experiments/experiments";
 import { parseAggregateFilter } from "./aggregate-filters";
 import { isResourceAvailableTo } from "./util/projects";
-import { DELETED_PHASE } from "./experiments/phases";
 
 // Multi-step populations aren't supported yet.
 export const MAX_POPULATION_STEPS = 1;
@@ -38,26 +36,6 @@ export function getSinglePopulationStep<Step>(population: {
   return population.steps[0];
 }
 type PopulationSourceType = PopulationStep["source"]["type"];
-
-/**
- * The steps as a new Population's input, or null when a step's experiment
- * phase was deleted, as a copy would need it re-pinned first.
- */
-export function getPopulationStepInputs(
-  steps: PopulationStep[],
-): ApiPopulationStepInput[] | null {
-  const inputs: ApiPopulationStepInput[] = [];
-  for (const step of steps) {
-    if (!isPopulationStepOfType(step, "experimentExposure")) {
-      inputs.push(step);
-      continue;
-    }
-    const { phase } = step;
-    if (phase === DELETED_PHASE) return null;
-    inputs.push({ ...step, phase });
-  }
-  return inputs;
-}
 
 // TypeScript doesn't narrow a step by its nested `source.type` on its own.
 export function isPopulationStepOfType<
@@ -260,16 +238,17 @@ export function getPopulationSourceExperimentIds(
   ];
 }
 
+// Dates are strings once an experiment has been sent to the browser.
+type PopulationRulePhase = {
+  id?: string;
+  dateStarted?: Date | string;
+  dateEnded?: Date | string;
+};
+
 export type PopulationRuleExperiment = Pick<
   ExperimentInterface,
-  | "id"
-  | "type"
-  | "datasource"
-  | "phases"
-  | "variations"
-  | "exposureQueryId"
-  | "userIdType"
->;
+  "id" | "type" | "datasource" | "variations" | "exposureQueryId" | "userIdType"
+> & { phases: PopulationRulePhase[] };
 
 export type ResolvedExperimentExposureStep<
   E extends PopulationRuleExperiment = PopulationRuleExperiment,
@@ -278,7 +257,7 @@ export type ResolvedExperimentExposureStep<
       ok: true;
       experiment: E;
       phaseIndex: number;
-      phase: PopulationRuleExperiment["phases"][number];
+      phase: E["phases"][number];
       exposureQuery: ExposureQuery;
       variationKeys: string[];
     }
@@ -293,7 +272,7 @@ export function resolveExperimentExposureStep<
   datasource,
   userIdTypes,
 }: {
-  step: SavedExperimentExposurePopulationStep;
+  step: ExperimentExposurePopulationStep;
   experiment: E | null;
   datasource: PopulationRuleDatasource;
   userIdTypes: string[];
@@ -315,20 +294,22 @@ export function resolveExperimentExposureStep<
     );
   }
 
-  if (step.phase === DELETED_PHASE) {
-    return fail(
-      `The phase this Population used in experiment ${experimentId} was deleted. Choose another phase.`,
-    );
-  }
-
   const violations: string[] = [];
-  const phaseIndex = step.phase ?? experiment.phases.length - 1;
+  const phaseIndex =
+    step.phaseId === undefined
+      ? experiment.phases.length - 1
+      : experiment.phases.findIndex((phase) => phase.id === step.phaseId);
   const phase = experiment.phases[phaseIndex];
   if (!phase) {
     violations.push(
-      step.phase === undefined
+      step.phaseId === undefined
         ? `Experiment ${experimentId} has no phases yet.`
-        : `Experiment ${experimentId} has no phase ${step.phase}.`,
+        : `The phase this Population used in experiment ${experimentId} was deleted. Choose another phase.`,
+    );
+  }
+  if (phase && !phase.dateStarted) {
+    violations.push(
+      `The phase this Population uses in experiment ${experimentId} has no start date.`,
     );
   }
   const variationKeys: string[] = [];
@@ -376,6 +357,52 @@ export function getPopulationRuleViolations(
     ...getAggregateFilterViolations(steps, factTableMap),
     ...getExperimentViolations(steps, experiments, datasource, userIdTypes),
   ];
+}
+
+export type PopulationEntryPeriod = { startDate: Date; endDate: Date | null };
+
+/**
+ * The only dates a Population's members can enter on, still open when
+ * `endDate` is null. `anyDate` when its members depend on the dates queried.
+ */
+export type PopulationEntry =
+  | { type: "anyDate" }
+  | { type: "period"; period: PopulationEntryPeriod };
+
+/**
+ * When a Population that passes its rules lets members in. Throws on one
+ * that doesn't: check `getPopulationRuleViolations` first.
+ */
+export function getPopulationEntry(
+  { userIdTypes, steps }: Pick<PopulationInterface, "userIdTypes" | "steps">,
+  { datasource, experiments }: Omit<PopulationDependencies, "factTables">,
+): PopulationEntry {
+  const step = getSinglePopulationStep({ steps });
+  if (!step) throw new Error("Populations currently support a single step.");
+  if (!isPopulationStepOfType(step, "experimentExposure")) {
+    return { type: "anyDate" };
+  }
+  const resolved = resolveExperimentExposureStep({
+    step,
+    experiment:
+      experiments.find((e) => e.id === step.source.experimentId) ?? null,
+    datasource,
+    userIdTypes,
+  });
+  if (!resolved.ok) throw new Error(resolved.violations.join(" "));
+  const { dateStarted, dateEnded } = resolved.phase;
+  if (!dateStarted) {
+    throw new Error(
+      `The phase of experiment ${step.source.experimentId} has no start date.`,
+    );
+  }
+  return {
+    type: "period",
+    period: {
+      startDate: new Date(dateStarted),
+      endDate: dateEnded ? new Date(dateEnded) : null,
+    },
+  };
 }
 
 // Fact Table steps have no experiments to check.

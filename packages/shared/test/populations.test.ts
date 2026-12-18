@@ -6,7 +6,6 @@ import {
 } from "shared/validators";
 import {
   getPopulationFactTableIds,
-  getPopulationStepInputs,
   getPopulationProjectViolations,
   getPopulationRuleViolations,
   getSinglePopulationStep,
@@ -18,7 +17,6 @@ import {
   type PopulationRuleExperiment,
   type PopulationRuleFactTable,
 } from "shared/populations";
-import { DELETED_PHASE } from "shared/experiments";
 import type { ColumnInterface } from "shared/types/fact-table";
 
 function column(
@@ -96,24 +94,6 @@ describe("getPopulationFactTableIds", () => {
         step("ftb_orders"),
       ]),
     ).toEqual(["ftb_orders", "ftb_events"]);
-  });
-});
-
-describe("getPopulationStepInputs", () => {
-  const exposure = (phase?: number | typeof DELETED_PHASE) => ({
-    source: { type: "experimentExposure" as const, experimentId: "exp_1" },
-    ...(phase === undefined ? {} : { phase }),
-  });
-
-  it("keeps steps a new Population can be created from", () => {
-    const steps = [step("ftb_orders"), exposure(2), exposure()];
-    expect(getPopulationStepInputs(steps)).toEqual(steps);
-  });
-
-  it("is null while a step's experiment phase is deleted", () => {
-    expect(
-      getPopulationStepInputs([step("ftb_orders"), exposure(DELETED_PHASE)]),
-    ).toBeNull();
   });
 });
 

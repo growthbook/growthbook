@@ -7,6 +7,7 @@ import type {
 } from "shared/validators";
 import { ReqContext } from "back-end/types/request";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
+import { buildPopulationStepQueryInput } from "back-end/src/enterprise/services/product-analytics-populations";
 import { getSourceIntegrationObject } from "back-end/src/services/datasource";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
 import { SavedGroupWarehouseImportQueryRunner } from "back-end/src/queryRunners/SavedGroupWarehouseImportQueryRunner";
@@ -159,7 +160,7 @@ export async function runWarehouseImport(
 
   let datasourceType: string | undefined;
   try {
-    const { group, population, integration, factTables } =
+    const { group, step, datasource, integration, factTables, experiments } =
       await loadImportInputs(
         context,
         record.savedGroupId,
@@ -176,7 +177,12 @@ export async function runWarehouseImport(
       false,
     );
     await runner.startAnalysis({
-      population,
+      population: buildPopulationStepQueryInput(
+        step,
+        record.source.unit,
+        datasource,
+        experiments,
+      ),
       factTableMap: new Map(factTables.map((f) => [f.id, f])),
       dateRange: {
         startDate: new Date(record.source.dateStart),
@@ -236,9 +242,8 @@ async function loadImportInputs(
     context.permissions.throwPermissionError();
   }
   const integration = getSourceIntegrationObject(context, datasource, true);
-  const { factTables } = await context.models.populations.loadDependencies(
-    savedPopulation.steps,
-  );
+  const { factTables, experiments } =
+    await context.models.populations.loadDependencies(savedPopulation.steps);
   // Checked after query permission, so its message can't reveal the Data
   // Source's links to someone who can't query it.
   const checked = checkWarehouseImportPopulation({
@@ -250,6 +255,7 @@ async function loadImportInputs(
     },
     attributeKey,
     factTables,
+    experiments,
   });
   if (!checked.ok) throw new BadRequestError(checked.message);
   // Only SQL Data Sources pass the check above; this tells TypeScript so
@@ -261,10 +267,10 @@ async function loadImportInputs(
     group: { ...group, attributeKey },
     savedPopulation,
     step: checked.step,
-    population: { ...checked.step, unit },
     datasource,
     integration,
     factTables,
+    experiments,
   };
 }
 

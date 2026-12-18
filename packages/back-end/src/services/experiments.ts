@@ -104,6 +104,7 @@ import {
   getNewMetricsUpdate,
   getResultsDateEnd,
   overridesPrecomputedSqlDimensions,
+  getLegacyPhaseId,
 } from "shared/experiments";
 import { getValidDate, hoursBetween, resolveScheduledStop } from "shared/dates";
 import { buildAnalysisKey } from "shared/snapshot-analysis-chunks";
@@ -4206,7 +4207,8 @@ export async function toExperimentApiInterface(
         ),
       })),
     ),
-    phases: experiment.phases.map((p) => ({
+    phases: experiment.phases.map((p, i) => ({
+      id: p.id ?? getLegacyPhaseId(i),
       name: p.name,
       // dateStarted is required by the API but some legacy phases might not have one
       dateStarted: p.dateStarted?.toISOString() ?? "",

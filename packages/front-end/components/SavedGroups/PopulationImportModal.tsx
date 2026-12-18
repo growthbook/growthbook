@@ -68,11 +68,13 @@ export default function PopulationImportModal({
 
   const [populationId, setPopulationId] = useState<string | null>(null);
   const [unit, setUnit] = useState<string | null>(null);
-  const [dateRange, setDateRange] = useState<ExplorationDateRange>({
-    predefined: "last30Days",
-  });
+  // Null until chosen, so each Population starts on its own default.
+  const [chosenDateRange, setChosenDateRange] =
+    useState<ExplorationDateRange | null>(null);
   const selected =
     options.find((o) => o.population.id === populationId) ?? options[0];
+  const dateRange: ExplorationDateRange = chosenDateRange ??
+    selected?.defaultDateRange ?? { predefined: "last30Days" };
   const selectedUnit =
     unit !== null && selected?.units.includes(unit) ? unit : selected?.units[0];
   const resolvedDates = calculateProductAnalyticsDateRange(dateRange);
@@ -176,7 +178,10 @@ export default function PopulationImportModal({
                 <Select
                   label="Population"
                   value={selected.population.id}
-                  setValue={setPopulationId}
+                  setValue={(id) => {
+                    setPopulationId(id);
+                    setChosenDateRange(null);
+                  }}
                   disabled={disabled}
                 >
                   {options.map(({ population }) => (
@@ -228,7 +233,7 @@ export default function PopulationImportModal({
                   fullWidth
                   fieldLabel="Date range"
                   value={{ dateRange, comparison: null }}
-                  onChange={(next) => setDateRange(next.dateRange)}
+                  onChange={(next) => setChosenDateRange(next.dateRange)}
                   disabled={disabled}
                 />
                 <Text size="sm" color="text-low">

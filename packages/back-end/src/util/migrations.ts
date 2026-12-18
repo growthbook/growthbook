@@ -10,6 +10,7 @@ import { RESERVED_ROLE_IDS, getDefaultRole } from "shared/permissions";
 import { stringifyFeatureValue, withIsProduction } from "shared/util";
 import {
   applyDerivedExposureDimensionSettings,
+  getLegacyPhaseId,
   markStoredExposureDimensionSettingsConfirmed,
 } from "shared/experiments";
 import { accountFeatures } from "shared/enterprise";
@@ -741,7 +742,8 @@ export function upgradeExperimentDoc(
 
   // Populate phase names and targeting properties
   if (experiment.phases) {
-    experiment.phases.forEach((phase) => {
+    experiment.phases.forEach((phase, i) => {
+      phase.id = phase.id || getLegacyPhaseId(i);
       if (!phase.name) {
         const p = phase.phase || "main";
         phase.name = p.substring(0, 1).toUpperCase() + p.substring(1);

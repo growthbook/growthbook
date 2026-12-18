@@ -107,6 +107,11 @@ export default function ExperimentPopulationFields({
   }
 
   const latestPhase = selected ? selected.phases.length - 1 : 0;
+  // -1 when the pinned phase was deleted.
+  const pinnedPhase =
+    step.phaseId === undefined
+      ? latestPhase
+      : (selected?.phases.findIndex((p) => p.id === step.phaseId) ?? -1);
   const getPhaseLabel = (i: number) => {
     const phaseName = selected?.phases[i]?.name;
     return `${phaseName ? `Phase ${i + 1}: ${phaseName}` : `Phase ${i + 1}`}${
@@ -174,16 +179,22 @@ export default function ExperimentPopulationFields({
         <Select
           label="Phase"
           labelWeight="medium"
-          value={String(step.phase ?? latestPhase)}
+          value={String(pinnedPhase)}
           // The dates help choose between phases in the open menu; the closed
           // select has no room for them.
-          valueLabel={getPhaseLabel(step.phase ?? latestPhase)}
+          valueLabel={
+            pinnedPhase === -1 ? "Deleted phase" : getPhaseLabel(pinnedPhase)
+          }
           setValue={(value) => {
             const phase = parseInt(value, 10);
-            const rest = omit(step, "phase");
+            const rest = omit(step, "phaseId");
             // The latest phase is stored as no phase, so the chart moves on
             // with the experiment when it starts another.
-            onChange(phase === latestPhase ? rest : { ...rest, phase });
+            onChange(
+              phase === latestPhase
+                ? rest
+                : { ...rest, phaseId: selected.phases[phase].id },
+            );
           }}
         >
           {selected.phases.map((phase, i) => {

@@ -14,6 +14,7 @@ import {
 import {
   generateTrackingKey,
   getLatestPhaseVariations,
+  assignPhaseIds,
 } from "shared/experiments";
 import { v4 as uuidv4 } from "uuid";
 import {
@@ -328,6 +329,7 @@ const experimentSchema = new mongoose.Schema({
   phases: [
     {
       _id: false,
+      id: String,
       dateStarted: Date,
       dateEnded: Date,
       phase: String,
@@ -1032,6 +1034,8 @@ function assertNotQaTrackingKey(trackingKey: string) {
   }
 }
 
+const newPhaseId = () => uniqid("phase_");
+
 export async function createExperiment({
   data,
   context,
@@ -1075,6 +1079,7 @@ export async function createExperiment({
       ? data.phases.map(({ ...phase }) => {
           return {
             ...phase,
+            id: newPhaseId(),
             seed: phase.seed || uuidv4(),
           };
         })
@@ -1233,6 +1238,13 @@ export async function updateExperiment({
       : {}),
     dateUpdated: new Date(),
   };
+  if (allChanges.phases) {
+    allChanges.phases = assignPhaseIds(
+      allChanges.phases,
+      experiment.phases,
+      newPhaseId,
+    );
+  }
   if (allChanges.name === "")
     throw new Error("Cannot set empty name for experiment!");
   if (allChanges.trackingKey) {
