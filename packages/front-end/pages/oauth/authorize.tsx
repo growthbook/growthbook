@@ -36,6 +36,7 @@ type AuthorizeInfoResponse = {
   client?: { clientId: string; clientName: string };
   redirectUri?: string;
   organizations?: { id: string; name: string }[];
+  mfaRequired?: boolean;
   user?: { id: string; email: string; name: string };
 };
 
@@ -473,6 +474,16 @@ export default function OAuthAuthorizePage() {
             </>
           ) : null}
 
+          {info.mfaRequired ? (
+            <Callout status="info" mb="3">
+              An organization you belong to requires multi-factor authentication
+              (MFA). If you haven&apos;t set up MFA yet,{" "}
+              <Link href="/">open GrowthBook</Link> to set it up. Then choose
+              Use a different account and sign in again with MFA to approve this
+              app.
+            </Callout>
+          ) : null}
+
           {info.organizations && info.organizations.length > 0 ? (
             <Select
               label="Organization"
@@ -486,7 +497,7 @@ export default function OAuthAuthorizePage() {
                 </SelectItem>
               ))}
             </Select>
-          ) : (
+          ) : info.mfaRequired ? null : (
             <NoOrganization
               onCreated={() => {
                 void mutateInfo();
