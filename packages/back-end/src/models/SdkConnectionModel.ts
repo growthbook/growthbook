@@ -99,6 +99,7 @@ const sdkConnectionSchema = new mongoose.Schema({
   includeTagsInMetadata: Boolean,
   includeExperimentScheduleInMetadata: Boolean,
   includeReferencedPrerequisites: Boolean,
+  noDirectAccess: Boolean,
   connected: Boolean,
   remoteEvalEnabled: Boolean,
   tracesEnabled: Boolean,
@@ -411,6 +412,7 @@ export async function createSDKConnection(
   // TODO: if using a proxy, try to validate the connection
   const connection: SDKConnectionInterface = {
     ...withLegacySavedGroupFlag(otherParams),
+    noDirectAccess: true,
     organization: context.org.id,
     languages: languages as SDKLanguage[],
     id: uniqid("sdk_"),
