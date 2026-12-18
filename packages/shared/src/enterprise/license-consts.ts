@@ -92,7 +92,8 @@ export type CommercialFeature =
   | "interleaving"
   | "cluster-experiments"
   | "human-in-the-loop"
-  | "dimension-findings";
+  | "dimension-findings"
+  | "require-mfa";
 
 export type CommercialFeaturesMap = Record<AccountPlan, Set<CommercialFeature>>;
 
@@ -260,6 +261,7 @@ const commercialFeaturesPro: CommercialFeature[] = [
   "precomputed-dimensions",
   "product-analytics-dashboards",
   "cluster-experiments",
+  "require-mfa",
 ];
 
 const commercialFeaturesProSso: CommercialFeature[] = [
