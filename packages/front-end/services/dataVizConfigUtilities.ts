@@ -116,3 +116,42 @@ export function normalizeDimensionsForChartType(
     } as Partial<DataVizConfig>;
   }
 }
+
+function compareLabels(a: string, b: string): number {
+  return (
+    a.localeCompare(b, undefined, { numeric: true }) ||
+    (a < b ? -1 : a > b ? 1 : 0)
+  );
+}
+
+export function pickDimensionValues(
+  sizes: { dimensionValue: string; value: number }[],
+  maxValues: number,
+): { values: string[]; allValues: string[]; hasOther: boolean } {
+  const bySize = [...sizes]
+    .sort((a, b) => b.value - a.value)
+    .map(({ dimensionValue }) => dimensionValue);
+  const hasOther = bySize.length > maxValues + 1;
+  const kept = hasOther ? bySize.slice(0, maxValues) : bySize;
+  return {
+    values: [...kept].sort(compareLabels),
+    allValues: [...bySize].sort(compareLabels),
+    hasOther,
+  };
+}
+
+// Counted among every label, not just the kept ones, so a label keeps its
+// color when another measure keeps a different set; "(other)" goes last.
+export function getDimensionColorIndex(
+  combination: string[],
+  allValuesByDimension: string[][],
+): number {
+  return combination.reduce((index, value, i) => {
+    const allValues = allValuesByDimension[i] ?? [];
+    const position = allValues.indexOf(value);
+    return (
+      index * (allValues.length + 1) +
+      (position === -1 ? allValues.length : position)
+    );
+  }, 0);
+}
