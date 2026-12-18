@@ -601,13 +601,13 @@ describe("startWarehouseImport", () => {
       source: { type: "experimentExposure", experimentId: "exp_1" },
       phase: 0,
     };
-    const insertExperiment = () => {
+    const insertExperiment = (trackingKey = "checkout-layout") => {
       const now = new Date();
       return getCollection("experiments").insertOne({
         id: "exp_1",
         organization: "org_1",
         name: "Checkout layout",
-        trackingKey: "checkout-layout",
+        trackingKey,
         type: "standard",
         datasource: "ds_1",
         exposureQueryId: "user_id",
@@ -665,8 +665,7 @@ describe("startWarehouseImport", () => {
       expect(queueWarehouseImport).toHaveBeenCalledWith("org_1", record.id);
     });
 
-    it("queries the units first exposed to the experiment in the import's dates", async () => {
-      await insertExperiment();
+    const runAndCaptureQuery = async () => {
       await getCollection("organizations").insertOne({
         ...makeContext().org,
       });
@@ -686,11 +685,23 @@ describe("startWarehouseImport", () => {
         (await getCollection("savedgroupwarehouseimports").findOne({}))?.error,
       ).toBe("Stopped once the query was captured");
       const [sql] = queried.mock.calls[0];
+      return sql;
+    };
+
+    it("queries the units first exposed to the experiment in the import's dates", async () => {
+      await insertExperiment();
+      const sql = await runAndCaptureQuery();
       expect(sql).toContain("experiment_id = 'checkout-layout'");
       expect(sql).toMatch(
         /gb_member_entered_at >= .*\n?.*AND gb_member_entered_at <= /,
       );
       expect(sql).toContain("AS unit_id");
+    });
+
+    it("keeps template syntax in a tracking key as text in the query", async () => {
+      await insertExperiment("checkout-{{startDate}}");
+      const sql = await runAndCaptureQuery();
+      expect(sql).toContain("experiment_id = 'checkout-{{startDate}}'");
     });
 
     it("refuses an experiment the starter can't read", async () => {
