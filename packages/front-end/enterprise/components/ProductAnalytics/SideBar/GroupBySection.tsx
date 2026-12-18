@@ -301,12 +301,31 @@ export default function GroupBySection() {
 
   const isBigNumber = draftExploreState.chartType === "bigNumber";
   const maxDimensions = getMaxDimensions(draftExploreState.dataset);
-  const atMaxDimensionsReason =
-    maxDimensions <= draftExploreState.dimensions.length
-      ? `This chart can be grouped by at most ${maxDimensions} ${
-          maxDimensions === 1 ? "dimension" : "dimensions"
-        }, counting date. Remove one to add another.`
-      : null;
+  const hasDateDimension = draftExploreState.dimensions.some(
+    (d) => d.dimensionType === "date",
+  );
+  const hasRemovableDimension = draftExploreState.dimensions.some(
+    (d) => isGroupByDimension(d) || d.dimensionType === "experimentVariation",
+  );
+  const hasMultipleValues =
+    draftExploreState.dataset.type !== "funnel" &&
+    draftExploreState.dataset.type !== "journey" &&
+    draftExploreState.dataset.values.length > 1;
+  const getAtMaxDimensionsReason = (): string | null => {
+    if (maxDimensions > draftExploreState.dimensions.length) return null;
+    if (hasRemovableDimension) {
+      return `This chart can be grouped by at most ${maxDimensions} ${
+        maxDimensions === 1 ? "dimension" : "dimensions"
+      }${hasDateDimension ? ", counting date" : ""}. Remove a dimension to add another.`;
+    }
+    if (hasDateDimension && hasMultipleValues) {
+      return "Charts over time with more than one value can't be grouped by another dimension. Remove a value or change the chart type to group.";
+    }
+    return hasDateDimension
+      ? "This chart over time can't be grouped by another dimension. Change the chart type to group."
+      : "This chart can't be grouped by another dimension.";
+  };
+  const atMaxDimensionsReason = getAtMaxDimensionsReason();
   const getPopulationAddDisabledReason = (): string | null => {
     if (hasVariationDimension) {
       return "Charts with an experiment population can only be grouped by date and variation.";
