@@ -44,6 +44,9 @@ export interface EnvironmentInitValue {
   hasGoogleAIKey?: boolean;
   uploadMethod: "local" | "s3" | "google-cloud";
   interleavingEnabled: boolean;
+  // Development only: app feature flags forced on, so a local checkout can try
+  // a feature without changing its flag in GrowthBook.
+  forcedFeatures: string[];
 }
 
 // Get env variables at runtime on the front-end while still using SSG
@@ -81,6 +84,7 @@ export default function handler(req: NextApiRequest, res: NextApiResponse) {
     MISTRAL_API_KEY,
     GOOGLE_AI_API_KEY,
     UPLOAD_METHOD,
+    FORCED_FEATURES,
   } = process.env;
 
   // Use process.cwd() which returns the front-end directory (set via ecosystem.config.js cwd)
@@ -185,6 +189,13 @@ export default function handler(req: NextApiRequest, res: NextApiResponse) {
     hasMistralKey: !!MISTRAL_API_KEY || false,
     hasGoogleAIKey: !!GOOGLE_AI_API_KEY || false,
     uploadMethod: (UPLOAD_METHOD || "local") as "local" | "s3" | "google-cloud",
+    forcedFeatures:
+      NODE_ENV === "production"
+        ? []
+        : (FORCED_FEATURES || "")
+            .split(",")
+            .map((key) => key.trim())
+            .filter(Boolean),
   };
 
   const cacheControl =
