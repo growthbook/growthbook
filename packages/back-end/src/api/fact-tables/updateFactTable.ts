@@ -51,7 +51,7 @@ export async function authorizeAndPersistFactTableUpdate({
   }
 
   // updateFactTableInDb checks this too, but only after the columns are saved.
-  await context.models.populations.assertSourceProjectsChangeAllowed(
+  await context.models.populations.assertDependencyProjectsChangeAllowed(
     "factTable",
     factTable,
     parentUpdateData.projects,

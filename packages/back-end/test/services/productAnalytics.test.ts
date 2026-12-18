@@ -596,11 +596,8 @@ describe("metric dataset population validation", () => {
   describe("with a saved Population defined by an experiment", () => {
     const steps = [
       {
-        source: {
-          type: "experimentExposure" as const,
-          experimentId: "exp_1",
-          variationIds: ["var_treatment"],
-        },
+        source: { type: "experimentExposure" as const, experimentId: "exp_1" },
+        variationIds: ["var_treatment"],
       },
     ];
     const experimentContext = {

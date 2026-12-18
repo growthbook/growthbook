@@ -4,7 +4,7 @@ import {
   ApiAnalyticsExploration,
   ProductAnalyticsExploration,
   productAnalyticsExplorationValidator,
-  ResolvedExplorationPopulation,
+  PopulationQueryInput,
 } from "shared/validators";
 import {
   calculateProductAnalyticsDateRange,
@@ -294,7 +294,7 @@ export class AnalyticsExplorationModel extends BaseClass {
     options?: {
       minUnusedLookahead?: number;
       /** See `getConfigHashes`. */
-      population?: ResolvedExplorationPopulation | null;
+      population?: PopulationQueryInput | null;
       metricDefinitions?: Map<string, object> | null;
     },
   ) {

@@ -6,7 +6,7 @@ import {
   apiCreatePopulationBody,
   apiUpdatePopulationBody,
   PopulationInterface,
-  SavedPopulationStep,
+  PopulationStep,
   populationApiSpec,
   populationValidator,
 } from "shared/validators";
@@ -16,12 +16,12 @@ import {
   getPopulationFactTableIds,
   getPopulationProjectViolations,
   getPopulationRuleViolations,
+  hasPopulationSourceType,
   isExperimentExposurePopulationStep,
-  isFactTablePopulationStep,
-  parseExperimentExposureSource,
-  POPULATION_SOURCE_LABELS,
-  PopulationSourceType,
-  wouldPopulationLoseSource,
+  parseExperimentExposureStep,
+  POPULATION_DEPENDENCY_LABELS,
+  PopulationDependencyType,
+  wouldPopulationLoseDependency,
 } from "shared/populations";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
@@ -37,9 +37,9 @@ import { MakeModelClass } from "./BaseModel";
 
 function withStepDefaults(
   steps: NonNullable<z.infer<typeof apiUpdatePopulationBody>["steps"]>,
-): SavedPopulationStep[] {
+): PopulationStep[] {
   return steps.map((step) =>
-    isFactTablePopulationStep(step)
+    hasPopulationSourceType(step, "factTable")
       ? { ...step, rowFilters: step.rowFilters ?? [] }
       : step,
   );
@@ -66,7 +66,7 @@ const BaseClass = MakeModelClass({
 export class PopulationModel extends BaseClass {
   // Every Population in the org, ignoring the caller's read permissions. Only
   // for authoritative dependency scans (blocking deletion of a fact table
-  // column a Population reads, or a source's move out of its Projects), where
+  // column a Population reads, or a dependency's move out of its Projects), where
   // missing one the caller cannot read would let the change through. Never
   // return these to the caller.
   public async dangerousGetAllForDependencyScan(): Promise<
@@ -78,24 +78,26 @@ export class PopulationModel extends BaseClass {
   // Refuses a change to a Data Source's or fact table's Projects that would
   // leave a Population unable to use it. `projects` is undefined when the save
   // doesn't change them.
-  public async assertSourceProjectsChangeAllowed(
-    type: PopulationSourceType,
-    source: { id: string; projects?: string[] },
+  public async assertDependencyProjectsChangeAllowed(
+    type: PopulationDependencyType,
+    dependency: { id: string; projects?: string[] },
     projects: string[] | undefined,
   ): Promise<void> {
-    const previousProjects = source.projects ?? [];
+    const previousProjects = dependency.projects ?? [];
     if (!projects || isEqual(previousProjects, projects)) return;
     const populations = await this.dangerousGetAllForDependencyScan();
-    const losesSource = populations.some(
+    const losesDependency = populations.some(
       (population) =>
         (type === "datasource"
-          ? population.datasource === source.id
-          : getPopulationFactTableIds(population.steps).includes(source.id)) &&
-        wouldPopulationLoseSource(population, previousProjects, projects),
+          ? population.datasource === dependency.id
+          : getPopulationFactTableIds(population.steps).includes(
+              dependency.id,
+            )) &&
+        wouldPopulationLoseDependency(population, previousProjects, projects),
     );
     // Never name a Population the caller may not be able to read.
-    if (losesSource) {
-      const label = POPULATION_SOURCE_LABELS[type];
+    if (losesDependency) {
+      const label = POPULATION_DEPENDENCY_LABELS[type];
       this.context.throwBadRequestError(
         `A Population that uses this ${label} is in a Project the ${label} would no longer be in. Change that Population's Projects first.`,
       );
@@ -195,15 +197,15 @@ export class PopulationModel extends BaseClass {
       this.context,
       getPopulationFactTableIds(doc.steps),
     );
-    const experimentSources = await Promise.all(
+    const experimentSteps = await Promise.all(
       doc.steps
         .filter(isExperimentExposurePopulationStep)
-        .map(async ({ source }) => ({
-          source,
+        .map(async (step) => ({
+          step,
           // Null when the experiment doesn't exist or can't be read.
           experiment: await getExperimentById(
             this.context,
-            source.experimentId,
+            step.source.experimentId,
           ),
         })),
     );
@@ -214,9 +216,9 @@ export class PopulationModel extends BaseClass {
         steps: doc.steps,
         factTables,
       }),
-      ...experimentSources.flatMap(({ source, experiment }) => {
-        const parsed = parseExperimentExposureSource({
-          source,
+      ...experimentSteps.flatMap(({ step, experiment }) => {
+        const parsed = parseExperimentExposureStep({
+          step,
           experiment,
           datasource,
           userIdTypes: doc.userIdTypes,
@@ -229,7 +231,7 @@ export class PopulationModel extends BaseClass {
         previous: previousDoc ?? null,
         datasource,
         factTables,
-        experiments: experimentSources.flatMap(({ experiment }) =>
+        experiments: experimentSteps.flatMap(({ experiment }) =>
           experiment
             ? [
                 {

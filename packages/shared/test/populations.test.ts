@@ -1,11 +1,10 @@
 import {
   apiCreatePopulationBody,
   apiUpdatePopulationBody,
-  type ExperimentExposurePopulationSource,
   type ExperimentExposurePopulationStep,
+  type FactTablePopulationStep,
   type PopulationStep,
   populationValidator,
-  type SavedPopulationStep,
 } from "shared/validators";
 import {
   getPopulationExperimentOptions,
@@ -13,9 +12,9 @@ import {
   getPopulationProjectViolations,
   getPopulationRuleViolations,
   getSinglePopulationStep,
-  getPopulationSourceOptions,
-  parseExperimentExposureSource,
-  wouldPopulationLoseSource,
+  getPopulationDependencyOptions,
+  parseExperimentExposureStep,
+  wouldPopulationLoseDependency,
   MAX_POPULATION_FACT_TABLES,
   MAX_POPULATION_STEPS,
   type PopulationRuleFactTable,
@@ -41,7 +40,7 @@ function column(
   };
 }
 
-function step(factTableId: string): PopulationStep {
+function step(factTableId: string): FactTablePopulationStep {
   return {
     source: { type: "factTable", factTableId },
     rowFilters: [],
@@ -50,9 +49,9 @@ function step(factTableId: string): PopulationStep {
 
 function experimentStep(
   experimentId: string,
-  source: Partial<ExperimentExposurePopulationSource> = {},
+  fields: Pick<ExperimentExposurePopulationStep, "phase" | "variationIds"> = {},
 ): ExperimentExposurePopulationStep {
-  return { source: { type: "experimentExposure", experimentId, ...source } };
+  return { source: { type: "experimentExposure", experimentId }, ...fields };
 }
 
 const assignmentQuery: ExposureQuery = {
@@ -170,7 +169,7 @@ describe("getPopulationRuleViolations", () => {
   });
 
   it("reports a saved filter the fact table doesn't have", () => {
-    const savedFilter = (id: string): PopulationStep => ({
+    const savedFilter = (id: string): FactTablePopulationStep => ({
       ...step("ftb_events"),
       rowFilters: [{ operator: "saved_filter", values: [id] }],
     });
@@ -188,7 +187,7 @@ describe("getPopulationRuleViolations", () => {
   });
 
   it("reports row filters that would add no SQL", () => {
-    const check = (rowFilters: PopulationStep["rowFilters"]) =>
+    const check = (rowFilters: FactTablePopulationStep["rowFilters"]) =>
       getPopulationRuleViolations({
         datasource: "ds_main",
         userIdTypes: ["user_id"],
@@ -374,7 +373,7 @@ describe("getPopulationRuleViolations", () => {
   });
 
   it("requires aggregateFilter and aggregateFilterColumn together", () => {
-    const run = (steps: PopulationStep[]) =>
+    const run = (steps: FactTablePopulationStep[]) =>
       getPopulationRuleViolations({
         datasource: "ds_main",
         userIdTypes: ["user_id"],
@@ -408,12 +407,12 @@ describe("getPopulationRuleViolations", () => {
       aggregateFilterColumn: string,
       aggregateFilter = ">=3",
       factTableId = "ftb_events",
-    ): PopulationStep => ({
+    ): FactTablePopulationStep => ({
       ...step(factTableId),
       aggregateFilter,
       aggregateFilterColumn,
     });
-    const run = (...steps: PopulationStep[]) =>
+    const run = (...steps: FactTablePopulationStep[]) =>
       getPopulationRuleViolations({
         datasource: "ds_main",
         userIdTypes: ["user_id"],
@@ -603,15 +602,15 @@ describe("experiment exposure steps in validators", () => {
   });
 });
 
-describe("parseExperimentExposureSource", () => {
+describe("parseExperimentExposureStep", () => {
   const parse = (
-    source: Partial<ExperimentExposurePopulationSource> = {},
+    fields: Parameters<typeof experimentStep>[1] = {},
     overrides: Partial<
-      Parameters<typeof parseExperimentExposureSource<typeof checkout>>[0]
+      Parameters<typeof parseExperimentExposureStep<typeof checkout>>[0]
     > = {},
   ) =>
-    parseExperimentExposureSource({
-      source: experimentStep(checkout.id, source).source,
+    parseExperimentExposureStep({
+      step: experimentStep(checkout.id, fields),
       experiment: checkout,
       datasource: mainWarehouse,
       userIdTypes: ["user_id"],
@@ -619,7 +618,7 @@ describe("parseExperimentExposureSource", () => {
       ...overrides,
     });
 
-  it("reads the latest phase and every variation unless the source names them", () => {
+  it("reads the latest phase and every variation unless the step names them", () => {
     expect(parse()).toEqual({
       ok: true,
       experiment: checkout,
@@ -688,7 +687,7 @@ describe("getPopulationProjectViolations", () => {
   const scope = (
     projects: string[],
     factTableId = "ft_a",
-  ): { projects: string[]; steps: SavedPopulationStep[] } => ({
+  ): { projects: string[]; steps: PopulationStep[] } => ({
     projects,
     steps: [step(factTableId)],
   });
@@ -789,20 +788,20 @@ describe("getPopulationProjectViolations", () => {
   });
 });
 
-describe("wouldPopulationLoseSource", () => {
-  it("is true only when the Population could use the source before and can't after", () => {
+describe("wouldPopulationLoseDependency", () => {
+  it("is true only when the Population could use the dependency before and can't after", () => {
     const population = { projects: ["prj_a"] };
-    expect(wouldPopulationLoseSource(population, [], ["prj_b"])).toBe(true);
-    expect(wouldPopulationLoseSource(population, [], ["prj_a", "prj_b"])).toBe(
-      false,
-    );
-    expect(wouldPopulationLoseSource(population, ["prj_b"], ["prj_c"])).toBe(
-      false,
-    );
+    expect(wouldPopulationLoseDependency(population, [], ["prj_b"])).toBe(true);
+    expect(
+      wouldPopulationLoseDependency(population, [], ["prj_a", "prj_b"]),
+    ).toBe(false);
+    expect(
+      wouldPopulationLoseDependency(population, ["prj_b"], ["prj_c"]),
+    ).toBe(false);
   });
 });
 
-describe("getPopulationSourceOptions", () => {
+describe("getPopulationDependencyOptions", () => {
   const datasources = [
     { id: "ds_all", projects: [] },
     { id: "ds_a", projects: ["prj_a"] },
@@ -818,7 +817,7 @@ describe("getPopulationSourceOptions", () => {
     { id: "ft_on_b", datasource: "ds_b", projects: [] },
   ];
   const ids = (projects: string[]) => {
-    const options = getPopulationSourceOptions({
+    const options = getPopulationDependencyOptions({
       datasources,
       factTables,
       projects,

@@ -1,11 +1,11 @@
 import type {
   ApiPopulation,
-  ExperimentExposurePopulationSource,
+  ExperimentExposurePopulationStep,
   ExplorationConfig,
   PopulationExplorationConfig,
-  PopulationStep,
+  FactTablePopulationStep,
   ProductAnalyticsExploration,
-  SavedPopulationStep,
+  PopulationStep,
 } from "shared/validators";
 import {
   isExperimentExposurePopulationStep,
@@ -34,7 +34,7 @@ export function describePopulationStep({
   identifierTypes,
   factTable,
 }: {
-  step: PopulationStep;
+  step: FactTablePopulationStep;
   identifierTypes: string[];
   factTable: FactTableDefinition | null;
 }): PopulationStepDescriptionSegment[] {
@@ -75,18 +75,18 @@ export function describePopulationStep({
 
 // Returns text and link segments, e.g. "Exposed to Control or Variation A of
 // Checkout redesign in phase 2".
-export function describeExperimentExposureSource({
-  source,
+export function describeExperimentExposureStep({
+  step,
   experiment,
 }: {
-  source: ExperimentExposurePopulationSource;
+  step: ExperimentExposurePopulationStep;
   /** Null when the experiment was deleted or can't be read. */
   experiment: {
     name: string;
     variations: { id: string; name: string }[];
   } | null;
 }): PopulationStepDescriptionSegment[] {
-  const variationNames = (source.variationIds ?? []).map(
+  const variationNames = (step.variationIds ?? []).map(
     (id) => experiment?.variations.find((v) => v.id === id)?.name || id,
   );
   const variations = variationNames.length
@@ -94,14 +94,14 @@ export function describeExperimentExposureSource({
     : "";
   const experimentSegment: PopulationStepDescriptionSegment = experiment
     ? {
-        label: experiment.name || source.experimentId,
-        href: `/experiment/${source.experimentId}`,
+        label: experiment.name || step.source.experimentId,
+        href: `/experiment/${step.source.experimentId}`,
       }
-    : source.experimentId;
+    : step.source.experimentId;
   const phase =
-    source.phase === undefined
+    step.phase === undefined
       ? " in its latest phase"
-      : ` in phase ${source.phase + 1}`;
+      : ` in phase ${step.phase + 1}`;
 
   return [`Exposed to ${variations}`, experimentSegment, phase];
 }
@@ -164,13 +164,13 @@ export type PopulationFormValues = {
   description: string;
   datasource: string;
   /** Which of the two definitions below is saved. The other is kept so switching back loses nothing. */
-  sourceType: SavedPopulationStep["source"]["type"];
+  sourceType: PopulationStep["source"]["type"];
   userIdTypes: string[];
   factTableId: string;
   rowFilters: RowFilter[];
   aggregateFilterColumn: string;
   aggregateFilter: string;
-  experimentSource: ExperimentExposurePopulationSource;
+  experimentStep: ExperimentExposurePopulationStep;
   experimentUserIdTypes: string[];
 };
 
@@ -195,17 +195,16 @@ export function toFormValues(
     rowFilters: factTableStep?.rowFilters ?? [],
     aggregateFilterColumn: factTableStep?.aggregateFilterColumn ?? "",
     aggregateFilter: factTableStep?.aggregateFilter ?? "",
-    experimentSource: experimentStep?.source ?? {
-      type: "experimentExposure",
-      experimentId: "",
+    experimentStep: experimentStep ?? {
+      source: { type: "experimentExposure", experimentId: "" },
     },
     experimentUserIdTypes: experimentStep ? userIdTypes : [],
   };
 }
 
-export function toStep(values: PopulationFormValues): SavedPopulationStep {
+export function toStep(values: PopulationFormValues): PopulationStep {
   if (values.sourceType === "experimentExposure") {
-    return { source: values.experimentSource };
+    return values.experimentStep;
   }
   const hasThreshold = values.aggregateFilter.trim() !== "";
   return {

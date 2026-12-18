@@ -1,8 +1,8 @@
 import { isEqual, partition, upperFirst } from "lodash";
 import type {
-  ExperimentExposurePopulationSource,
+  ExperimentExposurePopulationStep,
+  FactTablePopulationStep,
   PopulationStep,
-  SavedPopulationStep,
 } from "shared/validators";
 import type { FactTableInterface } from "shared/types/fact-table";
 import type {
@@ -34,19 +34,29 @@ export function getSinglePopulationStep<Step>(population: {
   if (population.steps.length !== 1) return null;
   return population.steps[0];
 }
+type PopulationSourceType = PopulationStep["source"]["type"];
 
-type StepWithSource<T extends string> = { source: { type: T } };
-
-export function isFactTablePopulationStep<S extends StepWithSource<string>>(
-  step: S,
-): step is Extract<S, StepWithSource<"factTable">> {
-  return step.source.type === "factTable";
+// TypeScript doesn't narrow an object by its nested `source.type` on its own.
+export function hasPopulationSourceType<
+  Sourced extends { source: { type: PopulationSourceType } },
+  T extends PopulationSourceType,
+>(
+  sourced: Sourced,
+  type: T,
+): sourced is Extract<Sourced, { source: { type: T } }> {
+  return sourced.source.type === type;
 }
 
-export function isExperimentExposurePopulationStep<
-  S extends StepWithSource<string>,
->(step: S): step is Extract<S, StepWithSource<"experimentExposure">> {
-  return step.source.type === "experimentExposure";
+export function isFactTablePopulationStep(
+  step: PopulationStep,
+): step is FactTablePopulationStep {
+  return hasPopulationSourceType(step, "factTable");
+}
+
+export function isExperimentExposurePopulationStep(
+  step: PopulationStep,
+): step is ExperimentExposurePopulationStep {
+  return hasPopulationSourceType(step, "experimentExposure");
 }
 
 /** Distinct fact tables a population's steps may read from. */
@@ -73,21 +83,24 @@ function stepLabel(stepNumbers: number[], stepCount: number): string {
 export type PopulationRuleInput = {
   datasource: string;
   userIdTypes: string[];
-  steps: SavedPopulationStep[];
+  steps: PopulationStep[];
   factTables: PopulationRuleFactTable[];
 };
 
 type ProjectScoped = { projects?: string[] };
-type PopulationScope = ProjectScoped & { steps: SavedPopulationStep[] };
+type PopulationScope = ProjectScoped & { steps: PopulationStep[] };
 
-export type PopulationSourceType = "datasource" | "factTable";
-export const POPULATION_SOURCE_LABELS: Record<PopulationSourceType, string> = {
+export type PopulationDependencyType = "datasource" | "factTable";
+export const POPULATION_DEPENDENCY_LABELS: Record<
+  PopulationDependencyType,
+  string
+> = {
   datasource: "Data Source",
   factTable: "fact table",
 };
 
 // Like a Feature Flag's Saved Group references, a Population whose Projects,
-// fact tables and experiments are unchanged keeps them, even if a source's
+// fact tables and experiments are unchanged keeps them, even if a dependency's
 // Projects changed since. Only a new Population or a new scope is checked.
 function hasPopulationScopeChanged(
   previous: PopulationScope | null,
@@ -110,9 +123,9 @@ function hasPopulationScopeChanged(
   );
 }
 
-type NamedSource = ProjectScoped & { name: string };
+type NamedDependency = ProjectScoped & { name: string };
 
-// The sources a Population can't use, as messages. Empty when its scope is
+// The dependencies a Population can't use, as messages. Empty when its scope is
 // unchanged since `previous`, the saved version (null for a new Population).
 export function getPopulationProjectViolations({
   population,
@@ -123,26 +136,31 @@ export function getPopulationProjectViolations({
 }: {
   population: PopulationScope;
   previous: PopulationScope | null;
-  datasource: NamedSource | null;
-  factTables: NamedSource[];
-  experiments: NamedSource[];
+  datasource: NamedDependency | null;
+  factTables: NamedDependency[];
+  experiments: NamedDependency[];
 }): string[] {
   if (!hasPopulationScopeChanged(previous, population)) return [];
-  const sources = [
+  const dependencies = [
     ...(datasource
-      ? [{ label: POPULATION_SOURCE_LABELS.datasource, source: datasource }]
+      ? [
+          {
+            label: POPULATION_DEPENDENCY_LABELS.datasource,
+            dependency: datasource,
+          },
+        ]
       : []),
-    ...factTables.map((source) => ({
-      label: POPULATION_SOURCE_LABELS.factTable,
-      source,
+    ...factTables.map((dependency) => ({
+      label: POPULATION_DEPENDENCY_LABELS.factTable,
+      dependency,
     })),
-    ...experiments.map((source) => ({ label: "experiment", source })),
+    ...experiments.map((dependency) => ({ label: "experiment", dependency })),
   ];
-  return sources
-    .filter(({ source }) => !isResourceAvailableTo(source, population))
+  return dependencies
+    .filter(({ dependency }) => !isResourceAvailableTo(dependency, population))
     .map(
-      ({ label, source }) =>
-        `${upperFirst(label)} "${source.name}" must be in every Project this Population is in.`,
+      ({ label, dependency }) =>
+        `${upperFirst(label)} "${dependency.name}" must be in every Project this Population is in.`,
     );
 }
 
@@ -153,10 +171,10 @@ export function getExperimentProjects(experiment: {
   return experiment.project ? [experiment.project] : [];
 }
 
-// Whether moving a source from one Projects list to another leaves this
+// Whether moving a dependency from one Projects list to another leaves this
 // Population unable to use it. As when narrowing a Saved Group, a Population
 // that already couldn't use it doesn't count.
-export function wouldPopulationLoseSource(
+export function wouldPopulationLoseDependency(
   population: ProjectScoped,
   previousProjects: string[],
   projects: string[],
@@ -167,13 +185,13 @@ export function wouldPopulationLoseSource(
   );
 }
 
-type SourceOption = ProjectScoped & { id: string };
+type DependencyOption = ProjectScoped & { id: string };
 
 // The Data Sources and fact tables a Population in these Projects can use. A
 // Data Source is only offered when it has a fact table to use.
-export function getPopulationSourceOptions<
-  D extends SourceOption,
-  F extends SourceOption & { datasource: string },
+export function getPopulationDependencyOptions<
+  D extends DependencyOption,
+  F extends DependencyOption & { datasource: string },
 >({
   datasources,
   factTables,
@@ -183,8 +201,8 @@ export function getPopulationSourceOptions<
   factTables: F[];
   projects: string[];
 }): { datasources: D[]; factTables: F[] } {
-  const usable = (source: SourceOption) =>
-    isResourceAvailableTo(source, { projects });
+  const usable = (dependency: DependencyOption) =>
+    isResourceAvailableTo(dependency, { projects });
   const usableFactTables = factTables.filter(usable);
   return {
     datasources: datasources.filter(
@@ -194,7 +212,7 @@ export function getPopulationSourceOptions<
   };
 }
 
-type ExperimentOptionDatasource = SourceOption &
+type ExperimentOptionDatasource = DependencyOption &
   Pick<DataSourceInterface, "settings">;
 
 // The experiments a Population in these Projects can be defined by: their
@@ -213,14 +231,16 @@ export function getPopulationExperimentOptions<
   projects: string[];
 }): { experiments: E[]; unavailableExperiments: E[] } {
   const datasourceMap = new Map(datasources.map((d) => [d.id, d]));
-  const usable = (source: Pick<SourceOption, "projects">) =>
-    isResourceAvailableTo(source, { projects });
+  const usable = (dependency: Pick<DependencyOption, "projects">) =>
+    isResourceAvailableTo(dependency, { projects });
   const candidates = experiments.flatMap((experiment) => {
     const datasource = datasourceMap.get(experiment.datasource);
     const definesPopulation =
       !!datasource &&
-      parseExperimentExposureSource({
-        source: { type: "experimentExposure", experimentId: experiment.id },
+      parseExperimentExposureStep({
+        step: {
+          source: { type: "experimentExposure", experimentId: experiment.id },
+        },
         experiment,
         datasource,
         userIdTypes: [],
@@ -240,9 +260,7 @@ export function getPopulationExperimentOptions<
   };
 }
 
-export function getPopulationFactTableIds(
-  steps: SavedPopulationStep[],
-): string[] {
+export function getPopulationFactTableIds(steps: PopulationStep[]): string[] {
   return [
     ...new Set(
       steps
@@ -252,9 +270,7 @@ export function getPopulationFactTableIds(
   ];
 }
 
-export function getPopulationExperimentIds(
-  steps: SavedPopulationStep[],
-): string[] {
+export function getPopulationExperimentIds(steps: PopulationStep[]): string[] {
   return [
     ...new Set(
       steps
@@ -272,7 +288,7 @@ export type PopulationRuleExperiment = ExperimentAssignment & {
   variations: { id: string }[];
 };
 
-export type ParsedExperimentExposureSource<
+export type ParsedExperimentExposureStep<
   Experiment extends PopulationRuleExperiment,
 > =
   | {
@@ -291,34 +307,34 @@ export type ParsedExperimentExposureSource<
     };
 
 /**
- * Checks an experiment exposure source against its experiment, and returns
+ * Checks an experiment exposure step against its experiment, and returns
  * what its query reads. The editor uses it to block what the server rejects.
  */
-export function parseExperimentExposureSource<
+export function parseExperimentExposureStep<
   Experiment extends PopulationRuleExperiment,
 >({
-  source,
+  step,
   experiment,
   datasource,
   userIdTypes,
   sharesDataSourceWith,
 }: {
-  source: ExperimentExposurePopulationSource;
+  step: ExperimentExposurePopulationStep;
   /** Null when the experiment doesn't exist or can't be read. */
   experiment: Experiment | null;
   datasource: Pick<DataSourceInterface, "id" | "settings">;
   /** Each must be one the experiment's assignment query has. */
   userIdTypes: string[];
   sharesDataSourceWith: "metrics" | "Population";
-}): ParsedExperimentExposureSource<Experiment> {
+}): ParsedExperimentExposureStep<Experiment> {
   const reject = (
     violation: string,
-  ): ParsedExperimentExposureSource<Experiment> => ({
+  ): ParsedExperimentExposureStep<Experiment> => ({
     ok: false,
     violations: [violation],
   });
   if (!experiment) {
-    return reject(`Experiment ${source.experimentId} not found.`);
+    return reject(`Experiment ${step.source.experimentId} not found.`);
   }
   if ((experiment.type ?? "standard") !== "standard") {
     return reject("Only standard experiments can be used as a population.");
@@ -330,12 +346,12 @@ export function parseExperimentExposureSource<
   }
 
   const violations: string[] = [];
-  const phaseIndex = source.phase ?? experiment.phases.length - 1;
+  const phaseIndex = step.phase ?? experiment.phases.length - 1;
   if (phaseIndex >= experiment.phases.length || phaseIndex < 0) {
     violations.push(
-      source.phase === undefined
+      step.phase === undefined
         ? "The experiment has no phases yet."
-        : `The experiment has no phase ${source.phase}.`,
+        : `The experiment has no phase ${step.phase}.`,
     );
   }
 
@@ -355,7 +371,7 @@ export function parseExperimentExposureSource<
     }
   }
 
-  const variations = (source.variationIds ?? []).flatMap((id) => {
+  const variations = (step.variationIds ?? []).flatMap((id) => {
     const variation = experiment.variations.find((v) => v.id === id);
     if (!variation) violations.push(`The experiment has no variation ${id}.`);
     return variation ? [variation] : [];
@@ -390,7 +406,7 @@ export function getPopulationRuleViolations({
 type FactTableMap = Map<string, PopulationRuleFactTable>;
 
 function getFactTableViolations(
-  steps: SavedPopulationStep[],
+  steps: PopulationStep[],
   factTableMap: FactTableMap,
   datasource: string,
   userIdTypes: string[],
@@ -430,7 +446,7 @@ function getFactTableViolations(
 }
 
 function getRowFilterViolations(
-  steps: SavedPopulationStep[],
+  steps: PopulationStep[],
   factTableMap: FactTableMap,
 ): string[] {
   const violations: string[] = [];
@@ -458,7 +474,7 @@ function getRowFilterViolations(
  * server rejects.
  */
 export function getRowFilterViolation(
-  filter: PopulationStep["rowFilters"][number],
+  filter: FactTablePopulationStep["rowFilters"][number],
   factTable: PopulationRuleFactTable | undefined,
 ): string | null {
   const values = filter.values ?? [];
@@ -503,7 +519,7 @@ export function getRowFilterViolation(
 }
 
 function getAggregateFilterViolations(
-  steps: SavedPopulationStep[],
+  steps: PopulationStep[],
   factTableMap: FactTableMap,
 ): string[] {
   const violations: string[] = [];

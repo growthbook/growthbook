@@ -1,9 +1,11 @@
+import { omit } from "lodash";
 import {
   encodeExplorationConfig,
   decodeExplorationConfigJson,
   getPopulationCacheKey,
   parseMetricExplorationPopulation,
-  resolveSavedPopulation,
+  buildFactTableStepQueryInput,
+  checkSavedPopulation,
 } from "shared/enterprise";
 import {
   MetricExplorationConfig,
@@ -12,10 +14,10 @@ import {
   explorationConfigValidator,
   productAnalyticsExplorationValidator,
   populationExplorationConfigValidator,
-  PopulationStep,
-  populationStepValidator,
+  FactTablePopulationStep,
+  factTablePopulationStepValidator,
 } from "shared/validators";
-import { isFactTablePopulationStep } from "shared/populations";
+import { hasPopulationSourceType } from "shared/populations";
 import { FactMetricInterface } from "shared/types/fact-table";
 import {
   ALL_METRICS,
@@ -524,7 +526,9 @@ describe("metric explorations with a population", () => {
         type: "population",
         dataset: {
           type: "population",
-          values: [{ ...mobileRevenueOver10, type: "population" }],
+          values: [
+            { ...omit(mobileRevenueOver10, "membership"), type: "population" },
+          ],
         },
       };
       expect(
@@ -643,28 +647,30 @@ describe("metric explorations without a population", () => {
 });
 
 describe("getPopulationCacheKey", () => {
-  const savedPopulationKey = (step: PopulationStep) => {
-    const resolved = resolveSavedPopulation({
-      population: { unit: "user_id" },
+  const savedPopulationKey = (step: FactTablePopulationStep) => {
+    const checked = checkSavedPopulation({
       savedPopulation: {
         datasource: "ds",
         userIdTypes: ["user_id"],
         steps: [step],
       },
+      unit: "user_id",
       datasource: "ds",
     });
-    if (!resolved.ok) throw new Error(resolved.violations.join(" "));
-    if (!isFactTablePopulationStep(resolved.population)) {
+    if (!checked.ok) throw new Error(checked.violations.join(" "));
+    if (!hasPopulationSourceType(checked.step, "factTable")) {
       throw new Error("Expected a fact table step");
     }
-    return getPopulationCacheKey(resolved.population);
+    return getPopulationCacheKey(
+      buildFactTableStepQueryInput(checked.step, "user_id"),
+    );
   };
 
   // Every step field changes the query, so the key takes the whole step.
   // Adding a field here means deciding whether it does; a render-only field
   // must be omitted in getPopulationCacheKey.
   it("is reconsidered when a field is added to the step", () => {
-    expect(Object.keys(populationStepValidator.shape).sort()).toEqual([
+    expect(Object.keys(factTablePopulationStepValidator.shape).sort()).toEqual([
       "aggregateFilter",
       "aggregateFilterColumn",
       "rowFilters",
@@ -675,7 +681,7 @@ describe("getPopulationCacheKey", () => {
   // Explorations once sent the Population inline, in this shape; results
   // cached then are still served when a saved Population's key reads the same.
   it("reads the same as the inline definition it replaced", () => {
-    const step = populationStepValidator.parse({
+    const step = factTablePopulationStepValidator.parse({
       aggregateFilterColumn: "revenue",
       aggregateFilter: ">10",
       rowFilters: [{ column: "device", operator: "=", values: ["mobile"] }],
@@ -695,7 +701,7 @@ describe("getPopulationCacheKey", () => {
   });
 
   it("leaves absent aggregate fields out, as the inline definition did", () => {
-    const step = populationStepValidator.parse({
+    const step = factTablePopulationStepValidator.parse({
       source: { type: "factTable", factTableId: "ft_1" },
       rowFilters: [],
     });

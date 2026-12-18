@@ -1,5 +1,5 @@
 import { calculateProductAnalyticsDateRange } from "shared/enterprise";
-import { resolveWarehouseImportPopulation } from "shared/saved-group-warehouse-imports";
+import { checkWarehouseImportPopulation } from "shared/saved-group-warehouse-imports";
 import { isResourceAvailableTo } from "shared/util";
 import type {
   SavedGroupWarehouseImportInterface,
@@ -244,7 +244,7 @@ async function loadImportInputs(
   );
   // Checked after query permission, so its message can't reveal the Data
   // Source's links to someone who can't query it.
-  const resolved = resolveWarehouseImportPopulation({
+  const checked = checkWarehouseImportPopulation({
     population: savedPopulation,
     unit,
     datasource: {
@@ -254,7 +254,7 @@ async function loadImportInputs(
     attributeKey,
     factTables,
   });
-  if (!resolved.ok) throw new BadRequestError(resolved.message);
+  if (!checked.ok) throw new BadRequestError(checked.message);
   // Only SQL Data Sources pass the check above; this tells TypeScript so
   if (!(integration instanceof SqlIntegration)) {
     throw new Error("Warehouse imports need a SQL Data Source.");
@@ -263,7 +263,7 @@ async function loadImportInputs(
   return {
     group: { ...group, attributeKey },
     savedPopulation,
-    population: resolved.population,
+    population: checked.step,
     datasource,
     integration,
     factTables,

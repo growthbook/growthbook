@@ -11,6 +11,7 @@ import type {
   ProductAnalyticsDimension,
 } from "shared/validators";
 import {
+  checkSavedPopulation,
   getChosenUnits,
   getExplorationPopulationViolations,
   getMetricIdentifierTypes,
@@ -20,10 +21,9 @@ import {
   isPopulationEligible,
   metricSupportsUnitSelection,
   parseMetricExplorationPopulation,
-  resolveSavedPopulation,
 } from "shared/enterprise";
 import {
-  isFactTablePopulationStep,
+  hasPopulationSourceType,
   type PopulationRuleFactTable,
 } from "shared/populations";
 import {
@@ -320,7 +320,8 @@ export function getMetricChartExperimentPopulationViolations({
     if (metric) metricMap.set(metric.id, metric);
   }
   return getExplorationPopulationViolations({
-    population: { unit, source: { type: "experimentExposure" } },
+    unit,
+    factTableStep: null,
     isSaved: false,
     // Metrics that haven't loaded yet aren't known to be missing.
     values: chosenValues.filter((value) => metricMap.has(value.metricId)),
@@ -333,7 +334,7 @@ export function getMetricChartExperimentPopulationViolations({
 
 /**
  * Whether a saved Population can be offered for a metric chart: it's in the
- * current Project, the query would accept it (`resolveSavedPopulation`: the
+ * current Project, the query would accept it (`checkSavedPopulation`: the
  * chart's Data Source, a single step, the chart's identifier type, or any
  * when none is chosen yet), and its step reads from the metrics' shared Fact
  * Table or, for an experiment's exposures, the metrics can take an experiment
@@ -361,15 +362,15 @@ export function populationFitsMetricChart(
   }
   const units = chart.unit ? [chart.unit] : candidate.userIdTypes;
   return units.some((unit) => {
-    const resolved = resolveSavedPopulation({
-      population: { unit },
+    const checked = checkSavedPopulation({
       savedPopulation: candidate,
+      unit,
       datasource: chart.datasource,
     });
-    if (!resolved.ok) return false;
+    if (!checked.ok) return false;
     if (chart.noMetrics) return true;
-    return isFactTablePopulationStep(resolved.population)
-      ? resolved.population.source.factTableId === chart.factTableId
+    return hasPopulationSourceType(checked.step, "factTable")
+      ? checked.step.source.factTableId === chart.factTableId
       : chart.canTakeExperimentPopulation;
   });
 }
