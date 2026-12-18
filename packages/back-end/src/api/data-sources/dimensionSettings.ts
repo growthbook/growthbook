@@ -110,9 +110,9 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
       d.type === "sql" &&
       parseDimensionId(d.dimensionId).kind === "experiment"
     ) {
-      message = `Unknown SQL dimension: ${name}`;
+      message = `Unknown SQL Dimension: ${name}`;
     } else if (d.type === "exposure" && !exposureKeys.has(keyOf(d))) {
-      message = `Unknown exposure dimension: ${name}`;
+      message = `Unknown Exposure Dimension: ${name}`;
     } else if (seen.has(keyOf(d))) {
       message = `${name} is listed more than once. List each dimension once, with all of its changes.`;
     }

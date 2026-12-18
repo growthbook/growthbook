@@ -7,13 +7,18 @@ import {
 } from "shared/types/datasource";
 import { OrganizationInterface } from "shared/types/organization";
 import {
+  createDataSource,
   updateDataSource,
   validateExposureQueriesAndAddMissingIds,
   hasActualChanges,
   toDataSourceApiInterface,
   removeProjectFromDatasources,
 } from "back-end/src/models/DataSourceModel";
-import { testQueryValidity } from "back-end/src/services/datasource";
+import {
+  encryptParams,
+  testDataSourceConnection,
+  testQueryValidity,
+} from "back-end/src/services/datasource";
 import { usingFileConfig } from "back-end/src/init/config";
 import { ReqContext } from "back-end/types/request";
 import { getCollection } from "back-end/src/util/mongo.util";
@@ -95,6 +100,29 @@ describe("dataSourceModel", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  describe("createDataSource", () => {
+    it("drops connection settings the data source type does not have", async () => {
+      // Stops before the save; the params are encrypted before the test runs
+      jest
+        .mocked(testDataSourceConnection)
+        .mockRejectedValueOnce(new Error("stop"));
+      await createDataSource(
+        context,
+        "New",
+        "postgres",
+        {
+          host: "db.example.com",
+          connectionString: "postgres://10.0.0.5",
+        } as never,
+        {},
+      ).catch(() => undefined);
+
+      expect(jest.mocked(encryptParams)).toHaveBeenCalledWith({
+        host: "db.example.com",
+      });
+    });
   });
 
   describe("hasActualChanges", () => {
@@ -694,6 +722,7 @@ describe("storing dimension settings", () => {
     }),
     forgetDataSourceRefs: () => undefined,
     auditLog: jest.fn(),
+    models: { populations: { assertSourceProjectsChangeAllowed: jest.fn() } },
   } as unknown as ReqContext;
   const query: ExposureQuery = {
     id: "eq_users",

@@ -12,6 +12,10 @@ import { getExperimentMetricFormatter } from "@/services/metrics";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useCurrency } from "@/hooks/useCurrency";
 import { SSRPolyfills } from "@/hooks/useSSRPolyfills";
+import {
+  getPercentFormatter,
+  getPercentTickFractionDigits,
+} from "./percentAxisFormat";
 
 interface Props
   extends DetailedHTMLProps<HTMLAttributes<SVGPathElement>, SVGPathElement> {
@@ -48,16 +52,6 @@ interface Props
   onClick?: (e: React.MouseEvent<SVGPathElement, MouseEvent>) => void;
   ssrPolyfills?: SSRPolyfills;
 }
-
-const smallPercentFormatter = new Intl.NumberFormat(undefined, {
-  style: "percent",
-  maximumFractionDigits: 1,
-});
-
-const percentFormatter = new Intl.NumberFormat(undefined, {
-  style: "percent",
-  maximumFractionDigits: 0,
-});
 
 const AlignedGraph: FC<Props> = ({
   id,
@@ -142,6 +136,16 @@ const AlignedGraph: FC<Props> = ({
   domain = [leftDomain, rightDomain];
   const domainWidth = rightDomain - leftDomain;
 
+  // rough number of columns:
+  const numTicks = Math.max(graphWidth / 75, 3);
+
+  // A fixed precision repeats labels when the tick step is fractional
+  const percentFormatter = getPercentFormatter(
+    getPercentTickFractionDigits(
+      scaleLinear({ domain }).ticks(numTicks),
+      domainWidth < 0.05 ? 1 : 0,
+    ),
+  );
   const numberFormatter = Intl.NumberFormat(undefined, {
     ...(domainWidth > 5000 ? { notation: "compact" } : {}),
   });
@@ -153,13 +157,8 @@ const AlignedGraph: FC<Props> = ({
         )
       : !percent
         ? numberFormatter.format(v)
-        : domainWidth < 0.05
-          ? smallPercentFormatter.format(v)
-          : percentFormatter.format(v);
+        : percentFormatter.format(v);
   };
-
-  // rough number of columns:
-  const numTicks = Math.max(graphWidth / 75, 3);
 
   // todo: make ticks programmatic based roughly on the width
 

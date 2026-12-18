@@ -10,8 +10,30 @@ import {
   requiredUnlessPersonOwnerInputField,
 } from "./owner-field";
 
-// Only fact table sources for now. Experiment and feature exposure sources are
-// planned, which is why this is a discriminated union.
+// Members are the units exposed to the experiment during one phase.
+export const experimentExposurePopulationSourceValidator = z.strictObject({
+  type: z.literal("experimentExposure"),
+  experimentId: z.string(),
+  phase: z
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .describe("Index of the experiment phase. Omit to follow the latest phase"),
+  variationIds: z
+    .array(z.string())
+    .optional()
+    .describe("Limit members to these variations. Omit to include all"),
+});
+
+// Its own step type rather than another `populationStepValidator` source:
+// membership is exposure alone, so it has none of that step's filters. Only
+// usable in an exploration's ad-hoc population for now, not a saved Population.
+export const experimentExposurePopulationStepValidator = z.strictObject({
+  source: experimentExposurePopulationSourceValidator,
+});
+
+// Only fact table sources for now, which is why this is a discriminated union.
 export const populationStepSourceValidator = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("factTable"),
@@ -50,6 +72,12 @@ export const populationValidator = baseSchema
 
 export type PopulationInterface = z.infer<typeof populationValidator>;
 export type PopulationStep = z.infer<typeof populationStepValidator>;
+export type ExperimentExposurePopulationSource = z.infer<
+  typeof experimentExposurePopulationSourceValidator
+>;
+export type ExperimentExposurePopulationStep = z.infer<
+  typeof experimentExposurePopulationStepValidator
+>;
 
 /* ------------------------------------------------------------------ the API */
 
@@ -80,7 +108,12 @@ export const apiCreatePopulationBody = z
     name: z.string().trim().min(1, "Name cannot be empty"),
     description: z.string().optional(),
     owner: requiredUnlessPersonOwnerInputField,
-    projects: z.array(z.string()).optional(),
+    projects: z
+      .array(z.string())
+      .optional()
+      .describe(
+        "Ids of the Projects the Population is in. An empty list means all Projects, which is the default for a new Population. The Data Source and every fact table must be in each of these Projects, or in all Projects",
+      ),
     datasource: z.string().describe("Id of the Data Source"),
     userIdTypes: z
       .array(z.string())

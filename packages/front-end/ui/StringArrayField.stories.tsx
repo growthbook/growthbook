@@ -63,6 +63,17 @@ function DisabledStory() {
   );
 }
 
+function AriaLabelStory() {
+  const [value, setValue] = useState<string[]>(["alpha"]);
+  return (
+    <StringArrayField
+      aria-label="Values without a visible label"
+      value={value}
+      onChange={setValue}
+    />
+  );
+}
+
 export default function StringArrayFieldStories() {
   return (
     <Flex direction="column" gap="4" maxWidth="420px">
@@ -71,6 +82,7 @@ export default function StringArrayFieldStories() {
       <DefaultPatternMessageStory />
       <RawTextModeStory />
       <DisabledStory />
+      <AriaLabelStory />
     </Flex>
   );
 }

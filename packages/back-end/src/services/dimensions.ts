@@ -34,6 +34,7 @@ import {
   getExposureQueryDimensions,
   applyDerivedExposureDimensionSettings,
   getLatestPhaseVariations,
+  DIMENSION_VALUES_LOOKBACK_DAYS,
   MAX_PRECOMPUTED_DIMENSION_CELLS,
   inheritsDatasourceSqlDimensions,
   parseDimensionId,
@@ -222,7 +223,7 @@ export async function getEligiblePrecomputedUnitDimensionIds({
   // isolated metric query per metric-group on every refresh.
   if (dimensionIds.length > MAX_PRECOMPUTED_UNIT_DIMENSIONS) {
     throw new Error(
-      `A maximum of ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} precomputed unit dimensions are allowed`,
+      `A maximum of ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} pre-computed SQL Dimensions are allowed`,
     );
   }
 
@@ -271,7 +272,7 @@ export async function getEligiblePrecomputedUnitDimensionIds({
   // filtering so that stale/invalid saved ids don't count toward the limit.
   if (dimensions.length > MAX_PRECOMPUTED_UNIT_DIMENSIONS) {
     throw new Error(
-      `A maximum of ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} precomputed unit dimensions are allowed`,
+      `A maximum of ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} pre-computed SQL Dimensions are allowed`,
     );
   }
 
@@ -344,7 +345,7 @@ export async function assertExperimentPrecomputedUnitDimensionIdsAreValid({
 
   if (dimensionIds.length > MAX_PRECOMPUTED_UNIT_DIMENSIONS) {
     throw new Error(
-      `A maximum of ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} precomputed unit dimensions are allowed`,
+      `A maximum of ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} pre-computed SQL Dimensions are allowed`,
     );
   }
 
@@ -366,7 +367,7 @@ export async function assertExperimentPrecomputedUnitDimensionIdsAreValid({
     !datasourceHasWritableEphemeralPipeline({ context, datasource })
   ) {
     throw new Error(
-      "Precomputed unit dimensions require a datasource with ephemeral Pipeline Mode enabled, or an experiment in Incremental Pipeline mode",
+      "Pre-computed SQL Dimensions require a datasource with ephemeral Pipeline Mode enabled, or an experiment in Incremental Pipeline mode",
     );
   }
 
@@ -463,7 +464,7 @@ export async function assertDimensionWriteAllowed(
   // Pipeline runs each one as a breakdown after the Overall Results update.
   if (!datasourceHasWritablePipeline({ context, datasource })) {
     throw new Error(
-      "Pre-computing a SQL dimension requires a Data Source with Pipeline Mode enabled",
+      "Pre-computing a SQL Dimension requires a Data Source with Pipeline Mode enabled",
     );
   }
   const precomputed = (
@@ -477,7 +478,7 @@ export async function assertDimensionWriteAllowed(
   );
   if (precomputed.length >= MAX_PRECOMPUTED_UNIT_DIMENSIONS) {
     throw new Error(
-      `A maximum of ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} SQL dimensions per identifier type can be pre-computed`,
+      `A maximum of ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} SQL Dimensions per identifier type can be pre-computed`,
     );
   }
 }
@@ -1141,7 +1142,7 @@ export async function planDimensionConfig(
     if (!dimension) {
       problems.push({
         key: id,
-        message: `Unknown SQL dimension: ${id}`,
+        message: `Unknown SQL Dimension: ${id}`,
         unknown: true,
       });
       return;
@@ -1176,7 +1177,7 @@ export async function planDimensionConfig(
       problems.push({
         key: dimension.id,
         message:
-          "Pre-computing a SQL dimension requires a Data Source with Pipeline Mode enabled",
+          "Pre-computing a SQL Dimension requires a Data Source with Pipeline Mode enabled",
       }),
     );
   } else {
@@ -1199,7 +1200,7 @@ export async function planDimensionConfig(
       .forEach(({ dimension }) =>
         problems.push({
           key: dimension.id,
-          message: `A maximum of ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} SQL dimensions per identifier type can be pre-computed`,
+          message: `A maximum of ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} SQL Dimensions per identifier type can be pre-computed`,
         }),
       );
   }
@@ -1214,7 +1215,7 @@ export async function planDimensionConfig(
     if (columnKeys.has(s.dimension)) return true;
     problems.push({
       key: s.dimension,
-      message: `Unknown exposure dimension: ${parsed.column}`,
+      message: `Unknown Exposure Dimension: ${parsed.column}`,
       unknown: true,
     });
     return false;
@@ -1255,7 +1256,7 @@ export async function planDimensionConfig(
       ) {
         problems.push({
           key: c.dimension,
-          message: `${parsed.column} has no values on any assignment query. Set its values first, or in the same request. Only a Data Source with incremental refresh can pre-compute an exposure dimension without values.`,
+          message: `${parsed.column} has no values on any assignment query. Set its values first, or in the same request. Only a Data Source with incremental refresh can pre-compute an Exposure Dimension without values.`,
         });
       }
     });
@@ -1543,7 +1544,7 @@ function setDimensionValues(
 function getColumnFromKey(dimension: string): string {
   const parsed = parseDimensionId(dimension);
   if (parsed.kind !== "experiment" || parsed.precomputed) {
-    throw new BadRequestError(`Unknown exposure dimension: ${dimension}`);
+    throw new BadRequestError(`Unknown Exposure Dimension: ${dimension}`);
   }
   return parsed.column;
 }
@@ -1676,7 +1677,7 @@ export async function planDimensionValues(
       const column = getColumnFromKey(update.dimension);
       if (!(query.dimensions ?? []).includes(column)) {
         throw new BadRequestError(
-          `${column} isn't an exposure dimension of ${query.name}`,
+          `${column} isn't an Exposure Dimension of ${query.name}`,
         );
       }
       // One refresh per query, as each saves to all its exposure dimensions
@@ -1684,7 +1685,7 @@ export async function planDimensionValues(
         const requested = requestedRuns.get(query.id);
         if (requested && requested !== update.run) {
           throw new BadRequestError(
-            `This request names two different refreshes for ${query.name}. Saving a refresh updates every Top Values exposure dimension of its assignment query, so use the same refresh for all of them.`,
+            `This request names two different refreshes for ${query.name}. Saving a refresh updates every Top Values Exposure Dimension of its assignment query, so use the same refresh for all of them.`,
           );
         }
         requestedRuns.set(query.id, update.run);
@@ -1803,7 +1804,7 @@ export function assertCanStartDimensionValuesRun(
   const query = findEditableExposureQuery(datasource.settings, exposureQueryId);
   if (!query.dimensions?.length) {
     throw new BadRequestError(
-      `${query.name} has no exposure dimensions to refresh`,
+      `${query.name} has no Exposure Dimensions to refresh`,
     );
   }
   if (!context.permissions.canRunHealthQueries(datasource)) {
@@ -1831,9 +1832,6 @@ export async function getLatestFinishedDimensionValuesRun(
   const statuses = await getDimensionValuesRunStatuses(context, runs);
   return runs.find((r) => statuses.get(r.id) === "succeeded") ?? null;
 }
-
-// Values runs from the Dimensions page look back 14 days, like Auto Slices
-const DIMENSION_VALUES_LOOKBACK_DAYS = 14;
 
 export async function getJoinableDimensionValuesRun(
   context: ReqContext,

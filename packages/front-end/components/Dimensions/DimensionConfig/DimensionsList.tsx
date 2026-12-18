@@ -95,6 +95,10 @@ const TYPE_LABELS: Record<DimensionConfigRow["type"], string> = {
   sql: "SQL",
 };
 
+const MAX_LISTED_QUERIES = 3;
+const SQL_PRECOMPUTE_PAUSED =
+  "No longer pre-computed because Pipeline Mode is off. Turn it back on to pre-compute this dimension.";
+
 type ListRow = PrecomputeRow & { id: string };
 
 export default function DimensionsList() {
@@ -253,10 +257,14 @@ export default function DimensionsList() {
       : [];
   const overBudget = rows.filter((r) => r.overBudgetExposureQueryIds.length);
 
-  const queryList = (ids: string[]) =>
-    ids
-      .map((id) => exposureQueries.find((q) => q.id === id)?.name ?? id)
-      .join(", ");
+  const queryList = (ids: string[]) => {
+    const names = ids.map(
+      (id) => exposureQueries.find((q) => q.id === id)?.name ?? id,
+    );
+    return names.length > MAX_LISTED_QUERIES
+      ? `${names.slice(0, MAX_LISTED_QUERIES - 1).join(", ")} and ${names.length - MAX_LISTED_QUERIES + 1} others`
+      : names.join(", ");
+  };
 
   return (
     <Box className="container-fluid pagecontents" p="3">
@@ -294,21 +302,8 @@ export default function DimensionsList() {
               Experiment unit properties, like country or browser, that
               experiment results can be broken down by. Pre-computed dimensions
               are ready on every results update.{" "}
-              {!isManagedWarehouse && (
-                <>
-                  Add Exposure Dimensions as columns in{" "}
-                  {permissionsUtil.canUpdateDataSourceSettings(datasource) ? (
-                    <Link
-                      href={`/datasources/${datasource.id}#${EAQ_ANCHOR_ID}`}
-                    >
-                      your assignment queries
-                    </Link>
-                  ) : (
-                    "your assignment queries"
-                  )}
-                  .{" "}
-                </>
-              )}
+              {!isManagedWarehouse &&
+                "Add Exposure Dimensions as columns in your assignment queries. "}
               <DocLink docSection="dimensions">View docs</DocLink>
             </Text>
             {options.length > 1 && (
@@ -551,7 +546,7 @@ export default function DimensionsList() {
                                   : "Add values"
                             }
                           />
-                        ) : (
+                        ) : hasPipeline ? (
                           <Flex
                             role="img"
                             aria-label="Pre-computed"
@@ -559,6 +554,17 @@ export default function DimensionsList() {
                           >
                             <PiCheck />
                           </Flex>
+                        ) : (
+                          <Tooltip content={SQL_PRECOMPUTE_PAUSED}>
+                            <Flex
+                              tabIndex={0}
+                              role="img"
+                              aria-label={`Pre-compute: ${SQL_PRECOMPUTE_PAUSED}`}
+                              display="inline-flex"
+                            >
+                              <NotRunningIcon />
+                            </Flex>
+                          </Tooltip>
                         ))}
                     </TableCell>
                     <TableCell>
@@ -619,8 +625,7 @@ function RowActions({
     !dimension.managedBy &&
     permissionsUtil.canDeleteDimension(dimension);
   const canManage = !dimension && !isManagedWarehouse;
-  const hasValues = row.type === "exposure";
-  if (!canEdit && !canDelete && !canManage && !hasValues) return null;
+  if (!canEdit && !canDelete && !canManage) return null;
   return (
     <DropdownMenu
       trigger={<RowMenuTrigger label={`Actions for ${row.name}`} />}
@@ -644,15 +649,6 @@ function RowActions({
           }}
         >
           Delete
-        </DropdownMenuItem>
-      )}
-      {hasValues && (
-        <DropdownMenuItem
-          onClick={() => {
-            router.push(getDimensionDetailPath(datasource.id, row.dimension));
-          }}
-        >
-          Edit
         </DropdownMenuItem>
       )}
       {canManage && (
@@ -700,7 +696,6 @@ function PrecomputeCoverageCell({
       label="Pre-compute"
       used={precomputed}
       all={all}
-      warnIfNone
       description={() =>
         [
           precomputed.length
@@ -723,19 +718,16 @@ function PrecomputeCoverageCell({
   );
 }
 
-// A check when every assignment query uses the dimension, else "1 of 2 queries",
-// or a warning when `warnIfNone` and no query uses it
+// A check when every assignment query uses the dimension, else "1 of 2 queries"
 function QueryCoverage({
   label,
   used,
   all,
-  warnIfNone = false,
   description,
 }: {
   label: string;
   used: string[];
   all: string[];
-  warnIfNone?: boolean;
   description: (used: string[], unused: string[]) => string;
 }) {
   const unused = all.filter((id) => !used.includes(id));
@@ -748,8 +740,8 @@ function QueryCoverage({
         aria-label={`${label}: ${text}`}
         display="inline-flex"
       >
-        {warnIfNone && !used.length ? (
-          <PiWarningFill color="var(--amber-11)" />
+        {!used.length ? (
+          <NotRunningIcon />
         ) : unused.length ? (
           <Text color="text-low">{`${used.length} of ${all.length} ${all.length === 1 ? "query" : "queries"}`}</Text>
         ) : (
@@ -758,4 +750,9 @@ function QueryCoverage({
       </Flex>
     </Tooltip>
   );
+}
+
+// Saved as pre-computed, but not running anywhere
+function NotRunningIcon() {
+  return <PiWarningFill style={{ color: "var(--amber-11)" }} />;
 }

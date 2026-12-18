@@ -850,23 +850,18 @@ function SaveConfirmation({
     settings.queries?.exposure?.find((q) => q.id === id)?.name ?? id;
   const beforeRows = getDimensionConfigRows({ settings, dimensions: [] });
   const afterRows = getDimensionConfigRows({ settings: after, dimensions: [] });
-  const touched = [
-    ...new Set([
-      ...turnedOn,
-      ...changedQueries.flatMap((q) => [
-        ...listOf(q),
-        ...(q.postStratificationDimensions ?? []),
-      ]),
-    ]),
-  ];
-  const separateQueries = getSeparateQueries({
-    settings,
-    after,
-    rows: beforeRows,
-    changed: touched,
-    turnedOnSql: [],
-    hasIncrementalRefresh,
-  });
+  const separateNow = hasIncrementalRefresh
+    ? getSeparateQueries({ rows: beforeRows, after: settings, checkedSql: [] })
+    : [];
+  const separateAfter = hasIncrementalRefresh
+    ? getSeparateQueries({ rows: beforeRows, after, checkedSql: [] })
+    : [];
+  // Warn only when the save adds one, but then name every one
+  const separateQueries = separateAfter.some(
+    (r) => !separateNow.some((n) => n.dimension === r.dimension),
+  )
+    ? separateAfter
+    : [];
   // Without incremental refresh, a query only pre-computes what it
   // post-stratifies within the limit
   const lost = beforeRows.flatMap((before) => {
@@ -919,8 +914,8 @@ function SaveConfirmation({
         </Box>
         {separateQueries.length > 0 && (
           <SeparateQueriesWarning
-            items={separateQueries}
-            queryName={queryName}
+            rows={separateQueries}
+            savePrecomputesMore={!settings.exposureDimensionSettingsConfirmed}
           />
         )}
         {lost.length > 0 && (

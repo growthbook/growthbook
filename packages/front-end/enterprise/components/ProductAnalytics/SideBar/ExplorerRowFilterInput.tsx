@@ -39,6 +39,7 @@ export function ExplorerRowFilterInput({
 }) {
   const nextIdRef = useRef(0);
   const assignId = () => nextIdRef.current++;
+  const [addedId, setAddedId] = useState<number | null>(null);
 
   const [localFilters, setLocalFilters] = useState<ExplorerRowFilter[]>(() =>
     value.map((f) => withLocalChrome(f, assignId())),
@@ -86,6 +87,7 @@ export function ExplorerRowFilterInput({
           index={i}
           localFilters={localFilters}
           columnSource={columnSource}
+          autoFocus={filter._localId === addedId}
           onUpdate={(updates, shouldCommit = true) => {
             const newFilters = localFilters.map((f, idx) =>
               idx === i ? { ...f, ...updates } : f,
@@ -100,9 +102,11 @@ export function ExplorerRowFilterInput({
       ))}
       <RowFilterActions
         showSqlFilter={showSqlFilter}
-        onAdd={(filter) =>
-          replaceLocal([...localFilters, withLocalChrome(filter, assignId())])
-        }
+        onAdd={(filter) => {
+          const id = assignId();
+          setAddedId(id);
+          replaceLocal([...localFilters, withLocalChrome(filter, id)]);
+        }}
       >
         {children}
       </RowFilterActions>
