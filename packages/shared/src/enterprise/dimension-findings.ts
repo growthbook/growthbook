@@ -290,7 +290,9 @@ export function getDimensionFindingRows({
             ciUpper: bounds[1],
             pValue: stats.pValue,
             pValueAdjusted: stats.pValueAdjusted,
-            ciAdjusted: stats.ciAdjusted,
+            ciAdjusted: stats.ciAdjusted
+              ? getBounds(stats.ciAdjusted)
+              : undefined,
             chanceToWin: stats.chanceToWin,
             uplift: stats.uplift,
             variation: toArm(stats),

@@ -37,12 +37,14 @@ export default function MetricDrilldownFindings({
           Every value checked on this metric. Findings are the ones whose lift
           differs most from the overall result.
         </Text>
-        <Checkbox
-          value={showAllDimensions}
-          setValue={setShowAllDimensions}
-          label="Show all dimensions"
-          align="center"
-        />
+        {findingsDimensionId && (
+          <Checkbox
+            value={showAllDimensions}
+            setValue={setShowAllDimensions}
+            label="Show all dimensions"
+            align="center"
+          />
+        )}
       </Flex>
       <FindingsResults
         {...props}

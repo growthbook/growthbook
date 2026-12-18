@@ -48,7 +48,9 @@ function statsFromFinding(row: DimensionFindingComputedRow): SnapshotMetric {
         : [slice.ciLower ?? -Infinity, slice.ciUpper ?? Infinity],
     pValue: slice.pValue,
     pValueAdjusted: slice.pValueAdjusted,
-    ciAdjusted: slice.ciAdjusted,
+    ciAdjusted: slice.ciAdjusted
+      ? [slice.ciAdjusted[0] ?? -Infinity, slice.ciAdjusted[1] ?? Infinity]
+      : undefined,
     chanceToWin: slice.chanceToWin,
     uplift: slice.uplift,
   };

@@ -429,6 +429,16 @@ export default function FindingsResults({
       .filter((row) => !row.isChildRow || expandNonFindings),
   })).filter((g) => g.rows.length > 0);
 
+  const unreportedLoadErrors = !expandNonFindings
+    ? []
+    : checkedDimensionIds.filter(
+        (dimensionId) =>
+          !!breakdowns.getError(
+            dimensionId,
+            breakdownSnapshotId(dimensionId),
+          ) && !visibleFindings.some((row) => row.dimensionId === dimensionId),
+      );
+
   const rowDimensionName = (row: ExperimentTableRow) => {
     const name = row.dimensionId
       ? getDimensionDisplayName(row.dimensionId, resolveDimensionName)
@@ -545,6 +555,15 @@ export default function FindingsResults({
           Findings are relative changes against {baselineName}, measured when
           the update ran. Changing the baseline, the difference type or the
           stats engine does not re-compute them.
+        </Callout>
+      )}
+      {unreportedLoadErrors.length > 0 && (
+        <Callout status="warning" mx="3" mb="3">
+          Couldn&apos;t load the values of{" "}
+          {unreportedLoadErrors
+            .map((id) => getDimensionDisplayName(id, resolveDimensionName))
+            .join(", ")}
+          , so they aren&apos;t listed below.
         </Callout>
       )}
       {groups.map((group) => (

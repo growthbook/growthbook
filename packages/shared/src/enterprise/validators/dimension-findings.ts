@@ -46,7 +46,9 @@ export const dimensionFindingSlice = z
     ciUpper: z.number().nullable(),
     pValue: z.number().optional(),
     pValueAdjusted: z.number().optional(),
-    ciAdjusted: z.tuple([z.number(), z.number()]).optional(),
+    ciAdjusted: z
+      .tuple([z.number().nullable(), z.number().nullable()])
+      .optional(),
     chanceToWin: z.number().optional(),
     uplift: z
       .object({

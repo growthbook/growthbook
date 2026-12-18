@@ -170,6 +170,28 @@ describe("getDimensionFindingRows", () => {
     expect(Germany.ciUpper).toBeCloseTo(-0.94, 2);
   });
 
+  it("stores an open corrected interval as null bounds", () => {
+    const { findings } = findingRows({
+      results: [
+        slice("US", 0.5, { goal: stat(9.8, 1.13) }),
+        slice("UK", 0.25, { goal: stat(4.6, 1.6) }),
+        slice("Germany", 0.15, {
+          goal: {
+            ...stat(-5, 2.07),
+            pValueAdjusted: 1,
+            ciAdjusted: [-Infinity, Infinity],
+          },
+        }),
+        slice("Brazil", 0.1, { goal: stat(13.5, 2.53) }),
+      ],
+      overall: countryOverall,
+      metricIds: ["goal"],
+    });
+
+    findings.forEach((row) => dimensionFindingRow.parse(row));
+    expect(rowsByValue(findings).Germany.ciAdjusted).toEqual([null, null]);
+  });
+
   it("stores the totals of both arms that the read path's rules need", () => {
     const withTotals = (
       result: ExperimentReportResultDimension,

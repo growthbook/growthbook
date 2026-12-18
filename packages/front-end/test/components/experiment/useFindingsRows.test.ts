@@ -41,6 +41,7 @@ type FindingOverrides = Pick<
     lift: number | null;
     ciLower: number | null;
     ciUpper: number | null;
+    ciAdjusted: [number | null, number | null];
     pValue: number;
     chanceToWin: number;
     variation: DimensionFindingArm;
@@ -58,6 +59,7 @@ function finding(over: FindingOverrides): DimensionFindingComputedRow {
     lift = 0.069,
     ciLower = 0.02,
     ciUpper = 0.11,
+    ciAdjusted,
     pValue = 0.013,
     chanceToWin,
     variation = { value: 500 },
@@ -75,6 +77,7 @@ function finding(over: FindingOverrides): DimensionFindingComputedRow {
       lift,
       ciLower,
       ciUpper,
+      ...(ciAdjusted ? { ciAdjusted } : {}),
       ...(chanceToWin === undefined ? { pValue } : { chanceToWin }),
       variation,
       baseline,
@@ -396,6 +399,19 @@ describe("useFindingsRows", () => {
     ]);
     const firefox = tables[0].rows.find((r) => r.label === "Firefox");
     expect(firefox?.variations[1].ci).toEqual([-Infinity, 0.5]);
+  });
+
+  it("reopens a corrected interval stored with null bounds", () => {
+    const { tables } = rows([
+      finding({
+        metricId: "purchases",
+        variationId: "v1",
+        value: "Firefox",
+        ciAdjusted: [null, null],
+      }),
+    ]);
+    const firefox = tables[0].rows.find((r) => r.label === "Firefox");
+    expect(firefox?.variations[1].ciAdjusted).toEqual([-Infinity, Infinity]);
   });
 
   it("drops the interval only when neither bound is given", () => {
