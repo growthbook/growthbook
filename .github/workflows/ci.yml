@@ -45,6 +45,24 @@ jobs:
       - name: Check dependency licenses
         run: pnpm check-licenses
 
+  # CI's frozen-lockfile install never applies minimumReleaseAge, so check new lockfile entries here.
+  release-age:
+    if: github.event_name == 'pull_request'
+    runs-on: ${{ vars.CI_RUNNER || 'depot-ubuntu-24.04' }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Fetch base commit
+        run: git fetch --depth=1 origin "$BASE_SHA"
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+
+      - name: Check package release age
+        run: node scripts/check-release-age.mjs "$BASE_SHA"
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+
   # The whole-monorepo type-aware eslint run peaks near 4.5GB, so it needs 16GB.
   lint:
     runs-on: ${{ vars.CI_RUNNER_LARGE || 'depot-ubuntu-24.04-4' }}
@@ -269,6 +287,7 @@ jobs:
     needs:
       [
         format,
+        release-age,
         lint,
         licenses,
         stats,
