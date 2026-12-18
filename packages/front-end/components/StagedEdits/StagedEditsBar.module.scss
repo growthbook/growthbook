@@ -37,14 +37,10 @@
         --settings-content-max-width
       )
   );
-  // Follows the new sidebar as it collapses (the new app shell:
-  // useNewAppShell).
-  &.followsSidebar {
-    transition: left 200ms ease;
+  transition: left 200ms ease;
 
-    @media (prefers-reduced-motion: reduce) {
-      transition: none;
-    }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
   }
   // The side nav is a drawer from here down.
   @media (max-width: 1180px) {

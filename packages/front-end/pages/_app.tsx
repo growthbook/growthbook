@@ -32,7 +32,7 @@ import {
 } from "@/services/env";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import "react-grid-layout/css/styles.css";
-import { AppShellGate, AppShellLayout } from "@/components/Layout/AppShell";
+import AppShell from "@/components/Layout/AppShell";
 import { AppearanceUIThemeProvider } from "@/services/AppearanceUIThemeProvider";
 import TopNavLite from "@/components/Layout/TopNavLite";
 import GetStartedProvider from "@/services/GetStartedProvider";
@@ -253,33 +253,31 @@ function App({
                                   <FeatureHealthStatesProvider>
                                     <AgentPanelProvider>
                                       <SettingsNavProvider>
-                                        <AppShellGate inSettings={inSettings}>
-                                          <AppShellLayout lite={liteLayout} />
-                                          <CommandPaletteLauncher />
-                                          <AgentLauncher />
-                                          <main
-                                            className={clsx("main", parts[0], {
-                                              "settings-layout": inSettings,
-                                            })}
-                                          >
-                                            <OrgSuspendedBannerContainer />
-                                            <OrganizationMessagesContainer />
-                                            <DemoDataSourceGlobalBannerContainer />
-                                            <NPSSurvey />
-                                            <OrgPageContent>
-                                              <GuidedGetStartedBar />
-                                              <DefinitionsGuard>
-                                                {inSettings ? (
-                                                  <SettingsFormProvider>
-                                                    {framedPage}
-                                                  </SettingsFormProvider>
-                                                ) : (
-                                                  framedPage
-                                                )}
-                                              </DefinitionsGuard>
-                                            </OrgPageContent>
-                                          </main>
-                                        </AppShellGate>
+                                        <AppShell lite={liteLayout} />
+                                        <CommandPaletteLauncher />
+                                        <AgentLauncher />
+                                        <main
+                                          className={clsx("main", parts[0], {
+                                            "settings-layout": inSettings,
+                                          })}
+                                        >
+                                          <OrgSuspendedBannerContainer />
+                                          <OrganizationMessagesContainer />
+                                          <DemoDataSourceGlobalBannerContainer />
+                                          <NPSSurvey />
+                                          <OrgPageContent>
+                                            <GuidedGetStartedBar />
+                                            <DefinitionsGuard>
+                                              {inSettings ? (
+                                                <SettingsFormProvider>
+                                                  {framedPage}
+                                                </SettingsFormProvider>
+                                              ) : (
+                                                framedPage
+                                              )}
+                                            </DefinitionsGuard>
+                                          </OrgPageContent>
+                                        </main>
                                       </SettingsNavProvider>
                                     </AgentPanelProvider>
                                   </FeatureHealthStatesProvider>

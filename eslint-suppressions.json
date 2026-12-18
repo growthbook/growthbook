@@ -32,11 +32,6 @@
       "count": 1
     }
   },
-  "packages/front-end/components/Agent/legacy/LegacyAgentPanel.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "packages/front-end/components/Agent/useAgentConversation.ts": {
     "react-hooks/refs": {
       "count": 3
@@ -1415,21 +1410,6 @@
     }
   },
   "packages/front-end/components/Layout/TopNavLite.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "packages/front-end/components/Layout/legacy/ProjectSelector.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "packages/front-end/components/Layout/legacy/SidebarLink.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "packages/front-end/components/Layout/legacy/TopNav.tsx": {
     "no-restricted-imports": {
       "count": 1
     }
