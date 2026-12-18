@@ -178,14 +178,14 @@ export default function EditPrecomputeModal({
       .filter((r) => !changes.includes(r))
       .map((r) => ({ dimension: r.dimension, precompute: true })),
   ];
-  const separateQueries = getSeparateQueries({
-    settings: datasource.settings,
-    rows,
-    dimensionSettings,
-    changed: changes.map((r) => r.dimension),
-    turnedOnSql: changes.filter((r) => r.sqlDimension && draft[r.dimension]),
-    hasIncrementalRefresh,
-  });
+  const separateQueries = hasIncrementalRefresh
+    ? getSeparateQueries({
+        settings: datasource.settings,
+        rows,
+        dimensionSettings,
+        checkedSql: rows.filter((r) => r.sqlDimension && checked(r)),
+      })
+    : [];
   const partlyPrecomputed = hasIncrementalRefresh
     ? []
     : changes.filter(
@@ -305,8 +305,8 @@ export default function EditPrecomputeModal({
         )}
         {separateQueries.length > 0 && (
           <SeparateQueriesWarning
-            items={separateQueries}
-            queryName={queryName}
+            rows={separateQueries}
+            savePrecomputesMore={confirmed.length > 0}
           />
         )}
         {stopsPostStratification.length > 0 && (
@@ -349,120 +349,60 @@ export default function EditPrecomputeModal({
   );
 }
 
-type SeparateQuery = {
-  row: PrecomputeRow;
-  queryIds: string[];
-  confirmOnly: boolean;
-};
-
 // On incremental refresh, a pre-computed dimension that isn't post-stratified
-// runs as its own warehouse query on every experiment update. Only what the
-// save adds is listed.
+// runs as its own warehouse query on every experiment update.
 function getSeparateQueries({
   settings,
   rows,
   dimensionSettings,
-  changed,
-  turnedOnSql,
-  hasIncrementalRefresh,
+  checkedSql,
 }: {
   settings: DataSourceSettings;
   rows: PrecomputeRow[];
   dimensionSettings: { dimension: string; precompute: boolean }[];
-  // Dimensions the user changed; any other listed one is only picked up
-  // because saving confirms the settings
-  changed: string[];
-  turnedOnSql: PrecomputeRow[];
-  hasIncrementalRefresh: boolean;
-}): SeparateQuery[] {
-  if (!hasIncrementalRefresh) return [];
+  checkedSql: PrecomputeRow[];
+}): PrecomputeRow[] {
   const exposureSettings = dimensionSettings.filter((s) =>
     rows.some((r) => r.dimension === s.dimension && r.type === "exposure"),
   );
   const after = exposureSettings.length
     ? applyDimensionConfigChanges(settings, exposureSettings).settings
     : settings;
-  const separate = (
-    current: DataSourceSettings,
-    dimension: string,
-  ): string[] => {
-    const row = getDimensionConfigRows({
-      settings: current,
-      dimensions: [],
-    }).find((r) => r.dimension === dimension);
-    if (!row?.precompute) return [];
+  const afterRows = getDimensionConfigRows({ settings: after, dimensions: [] });
+  const exposure = rows.filter((row) => {
+    const afterRow = afterRows.find((r) => r.dimension === row.dimension);
+    if (row.type !== "exposure" || !afterRow?.precompute) return false;
     return getPrecomputeCoverage({
-      row,
-      settings: current,
-      hasIncrementalRefresh,
-    }).precomputed.filter(
-      (id) => !row.postStratifiedExposureQueryIds.includes(id),
+      row: afterRow,
+      settings: after,
+      hasIncrementalRefresh: true,
+    }).precomputed.some(
+      (id) => !afterRow.postStratifiedExposureQueryIds.includes(id),
     );
-  };
-  const exposure = rows
-    .filter((r) => r.type === "exposure")
-    .flatMap((row) => {
-      const before = separate(settings, row.dimension);
-      const queryIds = separate(after, row.dimension).filter(
-        (id) => !before.includes(id),
-      );
-      if (!queryIds.length) return [];
-      // Naming the queries only helps when some of them are left out
-      return [
-        {
-          row,
-          queryIds: row.exposureQueryIds.every((id) => queryIds.includes(id))
-            ? []
-            : queryIds,
-          confirmOnly: !changed.includes(row.dimension),
-        },
-      ];
-    });
-  return [
-    ...exposure,
-    ...turnedOnSql.map((row) => ({ row, queryIds: [], confirmOnly: false })),
-  ];
+  });
+  return [...exposure, ...checkedSql];
 }
 
 function SeparateQueriesWarning({
-  items,
-  queryName,
+  rows,
+  savePrecomputesMore,
 }: {
-  items: SeparateQuery[];
-  queryName: (id: string) => string;
+  rows: PrecomputeRow[];
+  savePrecomputesMore: boolean;
 }) {
-  const list = (shown: SeparateQuery[], inQueries: boolean) =>
-    shown.map(({ row, queryIds }, i) => (
-      <Fragment key={row.dimension}>
-        {i > 0 && (i === shown.length - 1 ? " and " : ", ")}
-        <Text weight="semibold">{row.name}</Text>
-        {queryIds.length > 0 &&
-          (inQueries
-            ? ` in ${queryIds.map(queryName).join(", ")}`
-            : ` (${queryIds.map(queryName).join(", ")})`)}
-      </Fragment>
-    ));
-  const fromConfirm = items.filter((item) => item.confirmOnly);
-  const one = items.length === 1;
-  const cost = `${one ? "a separate query" : "separate queries"} on every experiment update, which may add to your warehouse costs.`;
   return (
     <Callout status="warning">
-      {fromConfirm.length > 0 && (
-        <>
-          Saving pre-computes {list(fromConfirm, true)}, where{" "}
-          {fromConfirm.length === 1 ? "it's" : "they're"} currently
-          skipped.{" "}
-        </>
-      )}
-      {fromConfirm.length === items.length ? (
-        <>
-          {one ? "It" : "They"} will run {cost}
-        </>
-      ) : (
-        <>
-          Pre-computing {list(items, false)} will run {cost}
-        </>
-      )}
+      {savePrecomputesMore &&
+        "Saving will pre-compute more dimensions as GrowthBook moves to a consolidated dimension update model. "}
+      Pre-computing the following dimensions will run a separate query on every
+      experiment update, which may add to your warehouse costs:{" "}
+      {rows.map((row, i) => (
+        <Fragment key={row.dimension}>
+          {i > 0 && (i === rows.length - 1 ? " and " : ", ")}
+          <Text weight="semibold">{row.name}</Text>
+        </Fragment>
+      ))}
+      .
     </Callout>
   );
 }
