@@ -28,10 +28,8 @@ import {
   resolveExperimentExposureStep,
 } from "shared/populations";
 import { DataSourceInterface } from "shared/types/datasource";
-import {
-  getExperimentById,
-  getExperimentsByIds,
-} from "back-end/src/models/ExperimentModel";
+import { ExperimentInterface } from "shared/types/experiment";
+import { getExperimentsByIds } from "back-end/src/models/ExperimentModel";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import { compileSqlTemplate } from "back-end/src/util/sql";
 import { ApiReqContext } from "back-end/types/api";
@@ -85,37 +83,26 @@ export async function resolveExplorationPopulation(
   const populationStep = await getPopulationStep(context, config);
   if (!populationStep) return null;
   const { step, unit } = populationStep;
+  const { factTables, experiments } =
+    await context.models.populations.loadDependencies([step]);
   const violations = getPopulationRuleViolations(
     { userIdTypes: [unit], steps: [step] },
-    {
-      datasource,
-      ...(await context.models.populations.loadDependencies([step])),
-    },
+    { datasource, factTables, experiments },
   );
   if (violations.length) {
     throw new BadRequestError(violations.join(" "));
   }
   return {
-    queryInput: await buildPopulationQueryInput(
-      context,
-      step,
-      unit,
-      datasource,
-    ),
+    queryInput: isPopulationStepOfType(step, "factTable")
+      ? buildFactTableStepQueryInput(step, unit)
+      : buildExperimentExposureStepQueryInput(
+          step,
+          unit,
+          datasource,
+          experiments.find((e) => e.id === step.source.experimentId) ?? null,
+        ),
     experimentIds: getPopulationExperimentIds([step]),
   };
-}
-
-async function buildPopulationQueryInput(
-  context: ReqContext | ApiReqContext,
-  step: PopulationStep,
-  unit: string,
-  datasource: DataSourceInterface,
-): Promise<PopulationQueryInput> {
-  if (isPopulationStepOfType(step, "factTable")) {
-    return buildFactTableStepQueryInput(step, unit);
-  }
-  return buildExperimentExposureStepQueryInput(context, step, unit, datasource);
 }
 
 type PopulationStepForUnit = { step: PopulationStep; unit: string };
@@ -164,29 +151,24 @@ function getInlinePopulationStep(population: {
 
 // Membership follows experiment results: units seen in more than one variation
 // are left out, and only events after a member's first exposure count.
-export async function buildExperimentExposureStepQueryInput(
-  context: ReqContext | ApiReqContext,
+export function buildExperimentExposureStepQueryInput(
   step: SavedExperimentExposurePopulationStep,
   unit: string,
   datasource: DataSourceInterface,
-): Promise<SinceQualifiedPopulationQueryInput> {
-  const { source } = step;
-
-  // Returns null when the experiment doesn't exist or can't be read.
-  const experiment = await getExperimentById(context, source.experimentId);
-  if (!experiment) {
-    throw new NotFoundError(`Experiment ${source.experimentId} not found.`);
-  }
+  // Null when it doesn't exist or the caller can't read it.
+  loadedExperiment: ExperimentInterface | null,
+): SinceQualifiedPopulationQueryInput {
   const resolved = resolveExperimentExposureStep({
     step,
-    experiment,
+    experiment: loadedExperiment,
     datasource,
     userIdTypes: [unit],
   });
   if (!resolved.ok) {
     throw new BadRequestError(resolved.violations.join(" "));
   }
-  const { phaseIndex, phase, exposureQuery, variationKeys } = resolved;
+  const { experiment, phaseIndex, phase, exposureQuery, variationKeys } =
+    resolved;
 
   const dialect = getDataSourceSqlDialect(datasource.type);
   if (!dialect) {

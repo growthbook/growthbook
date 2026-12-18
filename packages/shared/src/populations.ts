@@ -266,9 +266,12 @@ export type PopulationRuleExperiment = Pick<
   | "userIdType"
 >;
 
-export type ResolvedExperimentExposureStep =
+export type ResolvedExperimentExposureStep<
+  E extends PopulationRuleExperiment = PopulationRuleExperiment,
+> =
   | {
       ok: true;
+      experiment: E;
       phaseIndex: number;
       phase: PopulationRuleExperiment["phases"][number];
       exposureQuery: ExposureQuery;
@@ -277,17 +280,19 @@ export type ResolvedExperimentExposureStep =
   | { ok: false; violations: string[] };
 
 // `experiment` is null when it doesn't exist or the caller can't read it.
-export function resolveExperimentExposureStep({
+export function resolveExperimentExposureStep<
+  E extends PopulationRuleExperiment,
+>({
   step,
   experiment,
   datasource,
   userIdTypes,
 }: {
   step: SavedExperimentExposurePopulationStep;
-  experiment: PopulationRuleExperiment | null;
+  experiment: E | null;
   datasource: PopulationRuleDatasource;
   userIdTypes: string[];
-}): ResolvedExperimentExposureStep {
+}): ResolvedExperimentExposureStep<E> {
   const { experimentId } = step.source;
   const fail = (violation: string) => ({
     ok: false as const,
@@ -344,7 +349,14 @@ export function resolveExperimentExposureStep({
   if (violations.length || !phase || !exposureQuery) {
     return { ok: false, violations };
   }
-  return { ok: true, phaseIndex, phase, exposureQuery, variationKeys };
+  return {
+    ok: true,
+    experiment,
+    phaseIndex,
+    phase,
+    exposureQuery,
+    variationKeys,
+  };
 }
 
 // Returns every violation so an editor can show them all at once.
