@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
+import { useSWRConfig } from "swr";
 import { Box, Flex, Text } from "@radix-ui/themes";
 import {
   AddressElement,
@@ -19,18 +20,14 @@ import SelectField from "@/components/Forms/SelectField";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import { GBInfo } from "@/components/Icons";
 import { taxIdTypeOptions } from "@/enterprise/components/Billing/CloudProUpgradeModal";
-import Checkbox from "@/ui/Checkbox";
 import Callout from "@/ui/Callout";
-
-interface StripeCustomerData {
-  name: string;
-  email: string;
-  address?: StripeAddress;
-  taxConfig: {
-    type?: TaxIdType;
-    value?: string;
-  };
-}
+import Heading from "@/ui/Heading";
+import UIText from "@/ui/Text";
+import {
+  BILLING_ADDRESS_STATUS_PATH,
+  CUSTOMER_DATA_PATH,
+  StripeCustomerData,
+} from "@/components/Settings/billingAddress";
 
 interface Props {
   subscription?: SubscriptionInfo;
@@ -45,11 +42,13 @@ export default function UpdateOrbSubscriptionModal({
   const [customerDataError, setCustomerDataError] = useState<string | null>(
     null,
   );
-  const [showAddress, setShowAddress] = useState(false);
-  const [hasExistingAddress, setHasExistingAddress] = useState(false);
+  // Stripe's AddressElement only reads defaultValues when it mounts, so it
+  // waits for the saved address to load
+  const [customerDataLoaded, setCustomerDataLoaded] = useState(false);
   const { clientSecret } = useStripeContext();
   const { organization, email } = useUser();
-  const { apiCall } = useAuth();
+  const { apiCall, orgId } = useAuth();
+  const { mutate } = useSWRConfig();
   const elements = useElements();
   const stripe = useStripe();
 
@@ -93,7 +92,7 @@ export default function UpdateOrbSubscriptionModal({
         }
 
         const customerData = await apiCall<StripeCustomerData>(
-          `/subscription/customer-data`,
+          CUSTOMER_DATA_PATH,
           {
             method: "GET",
           },
@@ -106,8 +105,6 @@ export default function UpdateOrbSubscriptionModal({
 
           if (customerData.address) {
             form.setValue("address", customerData.address);
-            setShowAddress(true);
-            setHasExistingAddress(true);
           }
 
           if (customerData.taxConfig.type) {
@@ -124,6 +121,7 @@ export default function UpdateOrbSubscriptionModal({
         );
       } finally {
         setLoading(false);
+        setCustomerDataLoaded(true);
       }
     };
 
@@ -141,20 +139,19 @@ export default function UpdateOrbSubscriptionModal({
       );
     }
 
-    if (showAddress) {
-      const addressElement = elements.getElement("address");
-
-      if (!addressElement) {
-        throw new Error("Unable to get address element");
-      }
-
-      const { complete, value } = await addressElement.getValue();
-
-      if (complete && value) {
-        form.setValue("address", value.address);
-        form.setValue("name", value.name);
-      }
+    // A billing address is required: sales tax and VAT are worked out from it
+    const addressElement = elements.getElement("address");
+    if (!addressElement) {
+      throw new Error(
+        "The billing address form didn't load. Refresh the page and try again.",
+      );
     }
+    const { complete, value } = await addressElement.getValue();
+    if (!complete || !value) {
+      throw new Error("Please enter your full billing address.");
+    }
+    form.setValue("address", value.address);
+    form.setValue("name", value.name);
 
     // Submit all customer data to our backend to update the subscription
     await apiCall("/subscription/update-customer-data", {
@@ -169,6 +166,14 @@ export default function UpdateOrbSubscriptionModal({
         },
       }),
     });
+
+    // Hide the missing billing address banner without refetching: another
+    // server may still hold the old answer for a few minutes
+    await mutate(
+      `${orgId}::${BILLING_ADDRESS_STATUS_PATH}`,
+      { needsBillingAddress: false },
+      { revalidate: false },
+    );
   };
 
   const flush = { marginBottom: 0 };
@@ -237,15 +242,16 @@ export default function UpdateOrbSubscriptionModal({
             </Flex>
           </Flex>
           <Flex direction="column" gap="4">
-            {!hasExistingAddress ? (
-              <Checkbox
-                label="Customize Invoice"
-                value={showAddress}
-                setValue={setShowAddress}
-                description="Add a full billing address and optionally customize the name displayed on invoices."
-              />
-            ) : null}
-            {showAddress && (
+            <Box>
+              <Heading as="h4" size="sm" mb="1">
+                Billing Address
+              </Heading>
+              <UIText color="text-low">
+                Shown on your invoices and used to calculate any sales tax or
+                VAT that applies.
+              </UIText>
+            </Box>
+            {customerDataLoaded && (
               <AddressElement
                 options={{
                   mode: "billing",

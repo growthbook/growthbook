@@ -51,6 +51,10 @@ import {
   getUsage as getOrgUsage,
 } from "back-end/src/enterprise/billing/index";
 import { getGrowthbookDatasource } from "back-end/src/models/DataSourceModel";
+import {
+  clearBillingAddressStatus,
+  orgNeedsBillingAddress,
+} from "back-end/src/services/billingAddressStatus";
 
 function withLicenseServerErrorHandling<T>(
   fn: (req: AuthRequest<T>, res: Response) => Promise<void>,
@@ -552,6 +556,30 @@ export async function getCustomerData(
   }
 }
 
+// Whether the org should be asked to add a billing address for tax. Open to
+// every member so the app can ask non-billing users to contact an admin, so
+// it returns only a yes or no, never the address itself.
+export async function getBillingAddressStatus(
+  req: AuthRequest<null, null>,
+  res: Response<
+    { needsBillingAddress: boolean } | { status: number; message: string }
+  >,
+) {
+  const context = getContextFromReq(req);
+
+  try {
+    const needsBillingAddress = await orgNeedsBillingAddress(context.org);
+    return res.status(200).json({ needsBillingAddress });
+  } catch (e) {
+    logger.error(e, "Failed to check the organization's billing address");
+    // License server and Stripe errors stay in the logs
+    return res.status(500).json({
+      status: 500,
+      message: "Couldn't check the billing address. Try again later.",
+    });
+  }
+}
+
 export async function getPortalUrl(
   req: AuthRequest<null, null>,
   res: Response<{ status: number; portalUrl?: string; message?: string }>,
@@ -600,6 +628,7 @@ export async function updateCustomerData(
       address: req.body.address,
       taxConfig: req.body.taxConfig,
     });
+    clearBillingAddressStatus(org.id);
     return res.status(200).json({ status: 200 });
   } catch (e) {
     return res.status(400).json({ status: 400, message: e.message });
