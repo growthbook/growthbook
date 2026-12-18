@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
+import { useFeatureIsOn } from "@growthbook/growthbook-react";
 import {
   ExperimentInterfaceStringDates,
   ExperimentPhaseStringDates,
@@ -27,6 +28,8 @@ import Field from "@/components/Forms/Field";
 import DatePicker from "@/components/DatePicker";
 import { validateSavedGroupTargeting } from "@/components/Features/SavedGroupTargetingField";
 import { GBAddCircle } from "@/components/Icons";
+import CustomFieldInput from "@/components/CustomFields/CustomFieldInput";
+import { useReconciledCustomFields } from "@/hooks/useReconciledCustomFields";
 import NewPhaseForm from "./NewPhaseForm";
 
 export interface Props {
@@ -221,6 +224,19 @@ function EditPhaseStep({
 
   const { apiCall } = useAuth();
 
+  const phaseFieldsEnabled = useFeatureIsOn("phase-custom-fields");
+  const { availableFields: customFields, value: customFieldValues } =
+    useReconciledCustomFields({
+      section: "phase",
+      project: experiment.project,
+      value: form.watch("customFields"),
+      setValue: (value) => form.setValue("customFields", value),
+      disabled: !phaseFieldsEnabled,
+      keepUnavailableValues: true,
+      // A default would change an existing phase's SQL filter unasked.
+      seedMissingValues: false,
+    });
+
   const isDraft = experiment.status === "draft";
   const isMultiPhase = experiment.phases.length > 1;
 
@@ -286,6 +302,19 @@ function EditPhaseStep({
           )}
         </>
       ) : null}
+
+      {phaseFieldsEnabled && customFields.length > 0 && (
+        <Box mb="3">
+          <CustomFieldInput
+            fields={customFields}
+            value={customFieldValues}
+            onChange={(value) => form.setValue("customFields", value)}
+            mt="0"
+            clearableEnums
+            showDefaults={false}
+          />
+        </Box>
+      )}
 
       {!isDraft ? (
         <Callout status="info" mt="4">

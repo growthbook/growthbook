@@ -1475,6 +1475,30 @@ describe("getChangedCopiedResultsSettings", () => {
 
   const NOW_LATER = new Date(PARENT_CREATED.getTime() + 60_000);
 
+  it("matches an older snapshot when the phase has no custom field values", () => {
+    const planned = getSnapshotSettings({
+      experiment: makeExperiment({
+        variations: [{ key: "0" }, { key: "1" }],
+        phases: [{ dateStarted: PARENT_START, variationWeights: [0.5, 0.5] }],
+      } as Partial<ExperimentInterface>),
+      phaseIndex: 0,
+      dimension: null,
+      regressionAdjustmentEnabled: false,
+      orgPriorSettings: undefined,
+      settingsForSnapshotMetrics: [],
+      metricMap: new Map(),
+      factTableMap: new Map(),
+      metricGroups: [],
+      cutoff: PARENT_END,
+    });
+    const olderSnapshot = {
+      runnerKind: "results" as const,
+      settings: { ...planned, phase: { index: "0" } },
+    };
+
+    expect(getChangedCopiedResultsSettings(olderSnapshot, planned)).toEqual([]);
+  });
+
   it("refuses a changed setting that has no rule", () => {
     const planned = {
       ...makeSettings(["met_a"], { plannedAt: NOW_LATER }),

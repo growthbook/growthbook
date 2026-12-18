@@ -474,6 +474,7 @@ export default function AnalysisSettingsSummary({
       startDate: phaseStart
         ? new Date(phaseStart)
         : getValidDate(experiment.phases?.[0]?.dateStarted ?? ""),
+      phase: { customFields: experiment.phases?.[phase]?.customFields },
     };
     // A legacy experiment's older snapshots stored no query id
     const baselineExposureQueryId = getExperimentExposureQueryId({
@@ -500,6 +501,7 @@ export default function AnalysisSettingsSummary({
         dimensionless.settings.regressionAdjustmentEnabled,
       experimentId: dimensionless.settings.experimentId,
       startDate: dimensionless.settings.startDate,
+      phase: dimensionless.settings.phase,
     };
     const reasons = getIncrementalFullRefreshReasons(
       currentComparable,
