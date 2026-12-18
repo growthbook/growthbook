@@ -65,7 +65,7 @@ const TYPE_LABELS: Record<DimensionConfigRow["type"], string> = {
 
 const MAX_LISTED_QUERIES = 3;
 const SQL_PRECOMPUTE_PAUSED =
-  "Not pre-computed without Pipeline Mode. Turn it back on to pre-compute it.";
+  "No longer pre-computed because Pipeline Mode is off. Turn it back on to pre-compute this dimension.";
 
 type ListRow = PrecomputeRow & { id: string };
 
