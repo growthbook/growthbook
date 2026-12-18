@@ -8,7 +8,7 @@ import {
 import {
   MetricExplorationConfig,
   ProductAnalyticsDimension,
-  ResolvedExperimentExposurePopulation,
+  SinceQualifiedPopulationQueryInput,
 } from "shared/validators";
 import { FactMetricInterface } from "shared/types/fact-table";
 import {
@@ -43,7 +43,8 @@ const EXPOSURES: [string, string, string][] = [
   ["Frank", "2026-09-03 00:00:00", "0"],
 ];
 
-const experimentUsers: ResolvedExperimentExposurePopulation = {
+const experimentUsers: SinceQualifiedPopulationQueryInput = {
+  membership: "sinceQualified",
   source: { type: "experimentExposure", experimentId: "exp_1" },
   unit: "user_id",
   exposuresSql: EXPOSURES.map(
@@ -54,7 +55,7 @@ const experimentUsers: ResolvedExperimentExposurePopulation = {
     SELECT
       e.user_id AS ${POPULATION_MEMBER_COLUMNS.unit},
       MAX(e.variation_id) AS ${POPULATION_MEMBER_COLUMNS.variation},
-      MIN(e.timestamp) AS ${POPULATION_MEMBER_COLUMNS.firstExposure}
+      MIN(e.timestamp) AS ${POPULATION_MEMBER_COLUMNS.enteredAt}
     FROM ${POPULATION_EXPOSURES_CTE} e
     GROUP BY e.user_id`,
   cacheKey: {},
@@ -339,10 +340,6 @@ describe("metric explorations with an experiment exposure population", () => {
   });
 
   describe("request checks", () => {
-    const exposurePopulation = (unit: string) => ({
-      unit,
-      source: { type: "experimentExposure" as const },
-    });
     const check = (
       metrics: FactMetricInterface[],
       overrides: Partial<
@@ -350,7 +347,9 @@ describe("metric explorations with an experiment exposure population", () => {
       > = {},
     ) =>
       getExplorationPopulationViolations({
-        population: exposurePopulation("user_id"),
+        unit: "user_id",
+        factTableStep: null,
+        isSaved: false,
         datasource: "ds",
         values: explore({ metrics }).dataset.values,
         dimensions: DAILY,
@@ -380,7 +379,7 @@ describe("metric explorations with an experiment exposure population", () => {
     it("rejects an identifier type the metric's Fact Table doesn't have", () => {
       expect(
         check([purchasers], {
-          population: exposurePopulation("team_id"),
+          unit: "team_id",
           values: explore({ metrics: [purchasers], unit: "team_id" }).dataset
             .values,
         }),

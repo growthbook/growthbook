@@ -3,7 +3,7 @@ import { Box, Flex } from "@radix-ui/themes";
 import { PiPlus, PiX } from "react-icons/pi";
 import { omit } from "lodash";
 import { getValidDate } from "shared/dates";
-import type { ExperimentExposurePopulationSource } from "shared/validators";
+import type { ExperimentExposurePopulationStep } from "shared/validators";
 import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import SelectField from "@/components/Forms/SelectField";
 import Button from "@/ui/Button";
@@ -39,8 +39,8 @@ function formatPhaseDates(phase: {
  * `children` are the caller's notices about the experiments on offer or the
  * one chosen.
  */
-export function ExperimentSourceFields({
-  source,
+export function ExperimentStepFields({
+  step,
   experiments,
   loading,
   error,
@@ -50,7 +50,7 @@ export function ExperimentSourceFields({
   labelWeight = "semibold",
   children,
 }: {
-  source: ExperimentExposurePopulationSource;
+  step: ExperimentExposurePopulationStep;
   /** The experiments on offer, with the one chosen so the select can name it. */
   experiments: ExperimentInterfaceStringDates[];
   loading: boolean;
@@ -58,7 +58,7 @@ export function ExperimentSourceFields({
   onRetry: () => void;
   onExperimentChange: (experimentId: string) => void;
   /** The phase or variations of the chosen experiment changed. */
-  onChange: (source: ExperimentExposurePopulationSource) => void;
+  onChange: (step: ExperimentExposurePopulationStep) => void;
   labelWeight?: TextWeights;
   children?: ReactNode;
 }) {
@@ -67,7 +67,7 @@ export function ExperimentSourceFields({
   // Opened from the link; a filter with variations chosen shows without it.
   const [addingVariationFilter, setAddingVariationFilter] = useState(false);
 
-  const selected = experiments.find((e) => e.id === source.experimentId);
+  const selected = experiments.find((e) => e.id === step.source.experimentId);
   const options = useMemo(
     () => experiments.map((e) => ({ label: e.name, value: e.id })),
     [experiments],
@@ -88,7 +88,7 @@ export function ExperimentSourceFields({
       i === latestPhase ? " (latest)" : ""
     }`;
   };
-  const variationIds = source.variationIds ?? [];
+  const variationIds = step.variationIds ?? [];
   const showVariationFilter = addingVariationFilter || variationIds.length > 0;
 
   return (
@@ -105,7 +105,7 @@ export function ExperimentSourceFields({
         <SelectField
           // Kept for its search, since the experiment list can be long.
           id={experimentSelectId}
-          value={source.experimentId}
+          value={step.source.experimentId}
           options={options}
           placeholder={loading ? "Loading..." : "Select an experiment..."}
           disabled={loading}
@@ -120,13 +120,13 @@ export function ExperimentSourceFields({
         <Select
           label="Phase"
           labelWeight={labelWeight}
-          value={String(source.phase ?? latestPhase)}
+          value={String(step.phase ?? latestPhase)}
           // The dates help choose between phases in the open menu; the closed
           // select has no room for them.
-          valueLabel={getPhaseLabel(source.phase ?? latestPhase)}
+          valueLabel={getPhaseLabel(step.phase ?? latestPhase)}
           setValue={(value) => {
             const phase = parseInt(value, 10);
-            const rest = omit(source, "phase");
+            const rest = omit(step, "phase");
             // The latest phase is stored as no phase, so the chart moves on
             // with the experiment when it starts another.
             onChange(phase === latestPhase ? rest : { ...rest, phase });
@@ -179,7 +179,7 @@ export function ExperimentSourceFields({
               onClick={() => {
                 setAddingVariationFilter(false);
                 if (variationIds.length) {
-                  onChange(omit(source, "variationIds"));
+                  onChange(omit(step, "variationIds"));
                 }
               }}
             >
@@ -206,7 +206,7 @@ export function ExperimentSourceFields({
               />
             )}
             onChange={(ids) => {
-              const rest = omit(source, "variationIds");
+              const rest = omit(step, "variationIds");
               // Kept in the experiment's order, whatever order they were picked.
               const ordered = selected.variations
                 .map((variation) => variation.id)
@@ -228,7 +228,7 @@ export function ExperimentSourceFields({
  * population.
  */
 export default function ExperimentPopulationFields({
-  source,
+  step,
   unit,
   datasource,
   units,
@@ -238,7 +238,7 @@ export default function ExperimentPopulationFields({
   onRetry,
   onChange,
 }: {
-  source: ExperimentExposurePopulationSource;
+  step: ExperimentExposurePopulationStep;
   /** The chart's identifier type; members are counted by it. */
   unit: string;
   datasource: string;
@@ -253,12 +253,12 @@ export default function ExperimentPopulationFields({
   error: boolean;
   onRetry: () => void;
   /** `unit` is set when the experiment chosen changes the identifier type. */
-  onChange: (source: ExperimentExposurePopulationSource, unit?: string) => void;
+  onChange: (step: ExperimentExposurePopulationStep, unit?: string) => void;
 }) {
   const { getDatasourceById } = useDefinitions();
   const datasourceObj = getDatasourceById(datasource);
 
-  const selected = experiments.find((e) => e.id === source.experimentId);
+  const selected = experiments.find((e) => e.id === step.source.experimentId);
   const { listed, selectedFits } = useMemo(() => {
     const listed = experiments.filter((e) =>
       experimentFitsPopulationChart(e, {
@@ -279,12 +279,12 @@ export default function ExperimentPopulationFields({
     if (selected && !listed.includes(selected)) listed.push(selected);
     return { listed, selectedFits };
   }, [experiments, datasource, datasourceObj, units, unit, selected]);
-  const missing = !loading && !!source.experimentId && !selected;
+  const missing = !loading && !!step.source.experimentId && !selected;
 
   return (
     <Flex direction="column" gap="2">
-      <ExperimentSourceFields
-        source={source}
+      <ExperimentStepFields
+        step={step}
         experiments={listed}
         loading={loading}
         error={error}
@@ -296,7 +296,7 @@ export default function ExperimentPopulationFields({
             ? getExperimentIdentifierTypes(experiment, datasourceObj)
             : [];
           onChange(
-            { type: "experimentExposure", experimentId },
+            { source: { type: "experimentExposure", experimentId } },
             // Switch to an identifier type the experiment has, when it lacks
             // the chart's current one.
             types.includes(unit)
@@ -324,7 +324,7 @@ export default function ExperimentPopulationFields({
             change Counted by.
           </Callout>
         )}
-      </ExperimentSourceFields>
+      </ExperimentStepFields>
     </Flex>
   );
 }

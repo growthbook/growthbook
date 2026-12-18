@@ -282,12 +282,9 @@ describe("Populations defined by an experiment", () => {
   it("saves an experiment step through the API as it was sent", async () => {
     adminContext();
     const step = {
-      source: {
-        type: "experimentExposure",
-        experimentId: "exp_a",
-        phase: 0,
-        variationIds: ["var_treatment"],
-      },
+      source: { type: "experimentExposure", experimentId: "exp_a" },
+      phase: 0,
+      variationIds: ["var_treatment"],
     };
 
     const res = await request(app)
@@ -335,12 +332,9 @@ describe("Populations defined by an experiment", () => {
         ...exposedTo(["prj_a"], "exp_a"),
         steps: [
           {
-            source: {
-              type: "experimentExposure",
-              experimentId: "exp_a",
-              phase: 3,
-              variationIds: ["var_gone"],
-            },
+            source: { type: "experimentExposure", experimentId: "exp_a" },
+            phase: 3,
+            variationIds: ["var_gone"],
           },
         ],
       }),

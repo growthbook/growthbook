@@ -13,7 +13,7 @@ import Text from "@/ui/Text";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { usePopulationExperiment } from "@/hooks/usePopulationExperiments";
 import {
-  describeExperimentExposureSource,
+  describeExperimentExposureStep,
   describePopulationStep,
 } from "@/components/Populations/populationUtils";
 
@@ -26,13 +26,13 @@ export default function PopulationDefinition({
   // TODO: Support multiple steps.
   const step = getSinglePopulationStep(population);
   const factTableStep = step && isFactTablePopulationStep(step) ? step : null;
-  const experimentSource =
-    step && isExperimentExposurePopulationStep(step) ? step.source : null;
+  const experimentStep =
+    step && isExperimentExposurePopulationStep(step) ? step : null;
   const {
     experiment,
     loading: experimentLoading,
     missing: experimentIsMissing,
-  } = usePopulationExperiment(experimentSource?.experimentId ?? "");
+  } = usePopulationExperiment(experimentStep?.source.experimentId ?? "");
 
   const getDescriptionSegments = () => {
     if (factTableStep) {
@@ -43,9 +43,9 @@ export default function PopulationDefinition({
       });
     }
     // Wait for the experiment, so its id doesn't show in place of its name.
-    if (experimentSource && !experimentLoading) {
-      return describeExperimentExposureSource({
-        source: experimentSource,
+    if (experimentStep && !experimentLoading) {
+      return describeExperimentExposureStep({
+        step: experimentStep,
         experiment,
       });
     }

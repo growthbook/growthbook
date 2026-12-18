@@ -2,11 +2,11 @@ import { ProductAnalyticsExplorationParams } from "shared/types/integrations";
 import {
   ProductAnalyticsExploration,
   ProductAnalyticsResult,
-  ResolvedExplorationPopulation,
-  isExperimentExposurePopulation,
+  PopulationQueryInput,
 } from "shared/validators";
 import { FactMetricInterface, FactTableMap } from "shared/types/fact-table";
 import { Queries, QueryStatus } from "shared/types/query";
+import { hasPopulationSourceType } from "shared/populations";
 import {
   nameVariationDimensionValues,
   transformProductAnalyticsRowsToResult,
@@ -24,7 +24,7 @@ export class ProductAnalyticsExplorationQueryRunner extends QueryRunner<
 > {
   private factTableMap?: FactTableMap;
   private factMetricMap?: Map<string, FactMetricInterface>;
-  private population: ResolvedExplorationPopulation | null = null;
+  private population: PopulationQueryInput | null = null;
 
   checkPermissions(): boolean {
     const datasetType = this.model.config?.dataset?.type;
@@ -99,7 +99,10 @@ export class ProductAnalyticsExplorationQueryRunner extends QueryRunner<
       rows,
       orderedMetricIds,
     );
-    if (!isExperimentExposurePopulation(this.population)) {
+    if (
+      !this.population ||
+      !hasPopulationSourceType(this.population, "experimentExposure")
+    ) {
       return { rows: resp.rows };
     }
     return {

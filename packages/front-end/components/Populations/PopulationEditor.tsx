@@ -9,9 +9,9 @@ import {
   getPopulationExperimentOptions,
   getPopulationProjectViolations,
   getPopulationRuleViolations,
-  getPopulationSourceOptions,
+  getPopulationDependencyOptions,
   getRowFilterViolation,
-  parseExperimentExposureSource,
+  parseExperimentExposureStep,
 } from "shared/populations";
 import type { ApiPopulation } from "shared/validators";
 import type { RowFilter } from "shared/types/fact-table";
@@ -41,7 +41,7 @@ import {
   toStep,
   withSelected,
 } from "@/components/Populations/populationUtils";
-import { ExperimentSourceFields } from "@/enterprise/components/ProductAnalytics/SideBar/ExperimentPopulationFields";
+import { ExperimentStepFields } from "@/enterprise/components/ProductAnalytics/SideBar/ExperimentPopulationFields";
 import { getExperimentIdentifierTypes } from "@/enterprise/components/ProductAnalytics/metricMixing";
 import useFullFactTable from "@/hooks/useFullFactTable";
 import useDebouncedValue from "@/hooks/useDebouncedValue";
@@ -114,7 +114,7 @@ export default function PopulationEditor({
     (id) => permissionsUtil.canCreatePopulation({ projects: [id] }),
     projects,
   );
-  const sourceOptions = getPopulationSourceOptions({
+  const dependencyOptions = getPopulationDependencyOptions({
     datasources,
     factTables,
     projects,
@@ -124,11 +124,11 @@ export default function PopulationEditor({
   // usable fact table.
   const defaultDatasource =
     getNewExperimentDatasourceDefaults({
-      datasources: sourceOptions.datasources,
+      datasources: dependencyOptions.datasources,
       settings,
       project,
     }).datasource ||
-    sourceOptions.datasources[0]?.id ||
+    dependencyOptions.datasources[0]?.id ||
     "";
   const form = useForm<PopulationFormValues>({
     defaultValues: toFormValues(existing, {
@@ -142,13 +142,13 @@ export default function PopulationEditor({
   const [showThreshold, setShowThreshold] = useState(!!values.aggregateFilter);
 
   const { factTable } = useFullFactTable(values.factTableId || null);
-  const factTablesInDatasource = sourceOptions.factTables.filter(
+  const factTablesInDatasource = dependencyOptions.factTables.filter(
     (ft) => ft.datasource === values.datasource,
   );
   // The definitions list leaves out archived fact tables, and changing
   // Projects can leave the selected sources out.
   const datasourceOptions = withSelected(
-    sourceOptions.datasources,
+    dependencyOptions.datasources,
     getDatasourceById(values.datasource),
   );
   const selectedFactTable = getFactTableById(values.factTableId);
@@ -157,7 +157,7 @@ export default function PopulationEditor({
     selectedFactTable,
   );
 
-  const { experimentId } = values.experimentSource;
+  const { experimentId } = values.experimentStep.source;
   const {
     experiments: loadedExperiments,
     loading: experimentsLoading,
@@ -271,8 +271,8 @@ export default function PopulationEditor({
   function getRuleProblems(): string[] {
     if (isExperiment) {
       if (!selectedExperiment || !selectedDatasource) return [];
-      const parsed = parseExperimentExposureSource({
-        source: values.experimentSource,
+      const parsed = parseExperimentExposureStep({
+        step: values.experimentStep,
         experiment: selectedExperiment,
         datasource: selectedDatasource,
         userIdTypes: values.experimentUserIdTypes,
@@ -364,7 +364,7 @@ export default function PopulationEditor({
       ...toFormValues(null, { datasource, sourceType: "factTable" }),
       name: values.name,
       description: values.description,
-      experimentSource: values.experimentSource,
+      experimentStep: values.experimentStep,
       experimentUserIdTypes: values.experimentUserIdTypes,
     });
     setShowThreshold(false);
@@ -394,9 +394,8 @@ export default function PopulationEditor({
   function changeExperiment(experimentId: string) {
     const experiment = loadedExperiments.find((e) => e.id === experimentId);
     // The phase and variations belong to the old experiment.
-    form.setValue("experimentSource", {
-      type: "experimentExposure",
-      experimentId,
+    form.setValue("experimentStep", {
+      source: { type: "experimentExposure", experimentId },
     });
     form.setValue(
       "experimentUserIdTypes",
@@ -580,16 +579,14 @@ export default function PopulationEditor({
                 )}
                 {isExperiment && (
                   <>
-                    <ExperimentSourceFields
-                      source={values.experimentSource}
+                    <ExperimentStepFields
+                      step={values.experimentStep}
                       experiments={experimentChoices}
                       loading={experimentsLoading}
                       error={experimentsError}
                       onRetry={retryExperiments}
                       onExperimentChange={changeExperiment}
-                      onChange={(source) =>
-                        form.setValue("experimentSource", source)
-                      }
+                      onChange={(step) => form.setValue("experimentStep", step)}
                     >
                       {noExperimentsMessage && (
                         <HelperText status="info">
@@ -607,7 +604,7 @@ export default function PopulationEditor({
                           Data Source: {selectedDatasource.name}
                         </Text>
                       )}
-                    </ExperimentSourceFields>
+                    </ExperimentStepFields>
                     {selectedExperiment && (
                       <MultiSelectField
                         label="Identifier types"

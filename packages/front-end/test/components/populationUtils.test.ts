@@ -1,6 +1,7 @@
 import type {
   ApiPopulation,
   ExperimentExposurePopulationStep,
+  FactTablePopulationStep,
   PopulationStep,
 } from "shared/validators";
 import type {
@@ -9,7 +10,7 @@ import type {
   RowFilter,
 } from "shared/types/fact-table";
 import {
-  describeExperimentExposureSource,
+  describeExperimentExposureStep,
   describePopulationStep,
   getFormUserIdTypes,
   getPopulationMemberCounts,
@@ -38,7 +39,7 @@ function column(
   };
 }
 
-function step(factTableId: string): PopulationStep {
+function step(factTableId: string): FactTablePopulationStep {
   return {
     source: { type: "factTable", factTableId },
     rowFilters: [],
@@ -83,7 +84,7 @@ describe("describePopulationStep", () => {
   };
 
   const getStepDescription = (
-    overrides: Partial<PopulationStep>,
+    overrides: Partial<FactTablePopulationStep>,
     factTable: FactTableDefinition | null = eventsTable,
   ) => {
     return describePopulationStep({
@@ -210,7 +211,7 @@ describe("describePopulationStep", () => {
   });
 });
 
-describe("describeExperimentExposureSource", () => {
+describe("describeExperimentExposureStep", () => {
   const checkout = {
     name: "Checkout redesign",
     variations: [
@@ -223,8 +224,8 @@ describe("describeExperimentExposureSource", () => {
 
   it("links the experiment and says every variation's latest phase is followed", () => {
     expect(
-      describeExperimentExposureSource({
-        source: { type: "experimentExposure", experimentId: "exp_1" },
+      describeExperimentExposureStep({
+        step: { source: { type: "experimentExposure", experimentId: "exp_1" } },
         experiment: checkout,
       }),
     ).toEqual(["Exposed to ", link, " in its latest phase"]);
@@ -232,10 +233,9 @@ describe("describeExperimentExposureSource", () => {
 
   it("names the chosen variations and counts the phase from one", () => {
     expect(
-      describeExperimentExposureSource({
-        source: {
-          type: "experimentExposure",
-          experimentId: "exp_1",
+      describeExperimentExposureStep({
+        step: {
+          source: { type: "experimentExposure", experimentId: "exp_1" },
           phase: 0,
           variationIds: ["var_control", "var_a", "var_b"],
         },
@@ -250,10 +250,9 @@ describe("describeExperimentExposureSource", () => {
 
   it("falls back to ids when the experiment is missing", () => {
     expect(
-      describeExperimentExposureSource({
-        source: {
-          type: "experimentExposure",
-          experimentId: "exp_1",
+      describeExperimentExposureStep({
+        step: {
+          source: { type: "experimentExposure", experimentId: "exp_1" },
           variationIds: ["var_a"],
         },
         experiment: null,
@@ -350,7 +349,9 @@ describe("toStep", () => {
     rowFilters: [{ operator: "=", column: "country", values: ["US"] }],
     aggregateFilterColumn: "",
     aggregateFilter: "",
-    experimentSource: { type: "experimentExposure", experimentId: "" },
+    experimentStep: {
+      source: { type: "experimentExposure", experimentId: "" },
+    },
     experimentUserIdTypes: [],
   };
 
@@ -387,12 +388,9 @@ describe("toFormValues", () => {
     aggregateFilterColumn: "amount",
   };
   const savedExperimentStep: ExperimentExposurePopulationStep = {
-    source: {
-      type: "experimentExposure",
-      experimentId: "exp_1",
-      phase: 1,
-      variationIds: ["var_a"],
-    },
+    source: { type: "experimentExposure", experimentId: "exp_1" },
+    phase: 1,
+    variationIds: ["var_a"],
   };
   const saved = (
     steps: ApiPopulation["steps"],
@@ -426,7 +424,9 @@ describe("toFormValues", () => {
       rowFilters: [],
       aggregateFilterColumn: "",
       aggregateFilter: "",
-      experimentSource: { type: "experimentExposure", experimentId: "" },
+      experimentStep: {
+        source: { type: "experimentExposure", experimentId: "" },
+      },
       experimentUserIdTypes: [],
     });
   });
@@ -457,7 +457,7 @@ describe("toFormValues", () => {
     const switched: PopulationFormValues = {
       ...factTableValues,
       sourceType: "experimentExposure",
-      experimentSource: savedExperimentStep.source,
+      experimentStep: savedExperimentStep,
       experimentUserIdTypes: ["device_id"],
     };
     expect(toStep(switched)).toEqual(savedExperimentStep);

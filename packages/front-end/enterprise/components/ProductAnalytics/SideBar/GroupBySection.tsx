@@ -99,16 +99,16 @@ export default function GroupBySection() {
   const savedStep = savedPopulation
     ? getSinglePopulationStep(savedPopulation)
     : null;
-  const experimentSource = !population
+  const experimentStep = !population
     ? null
     : !isSavedExplorationPopulation(population)
-      ? (population.steps[0]?.source ?? null)
+      ? (population.steps[0] ?? null)
       : savedStep && isExperimentExposurePopulationStep(savedStep)
-        ? savedStep.source
+        ? savedStep
         : null;
   // Members of an experiment population each have one variation, so the
   // chart can be split by it.
-  const canGroupByVariation = experimentSource !== null;
+  const canGroupByVariation = experimentStep !== null;
   const hasVariationDimension = draftExploreState.dimensions.some(
     (d) => d.dimensionType === "experimentVariation",
   );
@@ -119,18 +119,18 @@ export default function GroupBySection() {
     failed: experimentFailed,
     retry: retryExperiment,
   } = usePopulationExperiment(
-    experimentSource?.experimentId ?? "",
+    experimentStep?.source.experimentId ?? "",
     hasVariationDimension,
   );
   const variationsUnavailableReason =
     populationsLoading || experimentLoading
       ? "Loading..."
-      : savedPopulationId === null && !experimentSource?.experimentId
+      : savedPopulationId === null && !experimentStep?.source.experimentId
         ? "Select an experiment first"
-        : experimentMissing || !experimentSource
+        : experimentMissing || !experimentStep
           ? "The experiment's variations aren't available"
           : null;
-  const populationVariationIds = experimentSource?.variationIds ?? null;
+  const populationVariationIds = experimentStep?.variationIds ?? null;
   const variationOptions = (populationExperiment?.variations ?? []).filter(
     (v) =>
       populationVariationIds === null || populationVariationIds.includes(v.id),

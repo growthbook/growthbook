@@ -722,7 +722,9 @@ describe("storing dimension settings", () => {
     }),
     forgetDataSourceRefs: () => undefined,
     auditLog: jest.fn(),
-    models: { populations: { assertSourceProjectsChangeAllowed: jest.fn() } },
+    models: {
+      populations: { assertDependencyProjectsChangeAllowed: jest.fn() },
+    },
   } as unknown as ReqContext;
   const query: ExposureQuery = {
     id: "eq_users",

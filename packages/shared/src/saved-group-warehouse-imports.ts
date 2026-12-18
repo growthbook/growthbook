@@ -1,6 +1,6 @@
 import type {
+  FactTableStepForUnit,
   PopulationInterface,
-  ResolvedFactTablePopulation,
 } from "shared/validators";
 import type {
   DataSourceInterface,
@@ -9,10 +9,10 @@ import type {
 } from "shared/types/datasource";
 import {
   getPopulationRuleViolations,
-  isFactTablePopulationStep,
+  hasPopulationSourceType,
   type PopulationRuleFactTable,
 } from "./populations";
-import { resolveSavedPopulation } from "./enterprise/product-analytics/populations";
+import { checkSavedPopulation } from "./enterprise/product-analytics/populations";
 import { getDataSourceUserIdTypesForAttribute } from "./util/managedWarehouse";
 
 // Importing a Population's members into a remote Saved Group. Its own module
@@ -50,8 +50,8 @@ export function getWarehouseImportMemberLimit(
     : MAX_IN_MEMORY_IMPORT_MEMBERS;
 }
 
-export type ResolvedWarehouseImportPopulation =
-  | { ok: true; population: ResolvedFactTablePopulation }
+export type WarehouseImportCheck =
+  | { ok: true; step: FactTableStepForUnit }
   | { ok: false; message: string };
 
 /**
@@ -60,7 +60,7 @@ export type ResolvedWarehouseImportPopulation =
  * picker lists only the units that pass. Query permission is the caller's to
  * check, first, so the message can't reveal a Data Source's links.
  */
-export function resolveWarehouseImportPopulation({
+export function checkWarehouseImportPopulation({
   population,
   unit,
   datasource,
@@ -78,7 +78,7 @@ export function resolveWarehouseImportPopulation({
   attributeKey: string;
   /** The Fact Tables its steps read. A missing one breaks its definition. */
   factTables: PopulationRuleFactTable[];
-}): ResolvedWarehouseImportPopulation {
+}): WarehouseImportCheck {
   if (!isWarehouseImportSupported(datasource.type, datasource.properties)) {
     return {
       ok: false,
@@ -97,15 +97,16 @@ export function resolveWarehouseImportPopulation({
       message: `The identifier type "${unit}" isn't linked to the "${attributeKey}" attribute on this Data Source. Link them in the Data Source's identifier types.`,
     };
   }
-  const resolved = resolveSavedPopulation({
-    population: { unit },
+  const checked = checkSavedPopulation({
     savedPopulation: population,
+    unit,
     datasource: datasource.id,
   });
-  if (!resolved.ok) {
-    return { ok: false, message: resolved.violations.join(" ") };
+  if (!checked.ok) {
+    return { ok: false, message: checked.violations.join(" ") };
   }
-  if (!isFactTablePopulationStep(resolved.population)) {
+  const { step } = checked;
+  if (!hasPopulationSourceType(step, "factTable")) {
     return {
       ok: false,
       message: "Warehouse imports don't support experiment Populations yet.",
@@ -116,11 +117,11 @@ export function resolveWarehouseImportPopulation({
   const violations = getPopulationRuleViolations({
     datasource: datasource.id,
     userIdTypes: [unit],
-    steps: [resolved.population],
+    steps: [step],
     factTables,
   });
   if (violations.length) {
     return { ok: false, message: violations.join(" ") };
   }
-  return { ok: true, population: resolved.population };
+  return { ok: true, step: { ...step, unit } };
 }
