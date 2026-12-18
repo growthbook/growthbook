@@ -166,14 +166,14 @@ export default function useFindingsRows({
         { ...base, label: metric.name, variations: [], labelOnly: true },
       ];
 
-      // The variations this metric has findings for, in variation order.
-      const variationIndexes = [
-        ...new Set(
-          metricRows
+      // Listing the checked values covers every comparison, so a metric that
+      // found something for one of them is not blank under the others.
+      const compared = getBreakdownResults
+        ? variations.map((v) => v.index).filter((i) => i !== baselineRow)
+        : metricRows
             .map((row) => variationIndexById.get(row.variationId))
-            .filter((i): i is number => i !== undefined),
-        ),
-      ].sort((a, b) => a - b);
+            .filter((i): i is number => i !== undefined);
+      const variationIndexes = [...new Set(compared)].sort((a, b) => a - b);
 
       variationIndexes.forEach((variationIndex) => {
         const overallStats =
@@ -208,12 +208,19 @@ export default function useFindingsRows({
           flaggedValues.set(row.dimensionId, values);
         });
 
-        // Dimensions that found something first, in rank order, then the rest.
+        // Listing the checked values reaches every dimension this metric found
+        // something in, not only the ones this comparison did.
+        const found = new Set(
+          (getBreakdownResults ? metricRows : variationRows).map(
+            (row) => row.dimensionId,
+          ),
+        );
+        // The findings arrive ranked, so this order is theirs.
         const renderedDimensionIds = dimensionFilter
           ? [dimensionFilter]
           : [
-              ...new Set(variationRows.map((row) => row.dimensionId)),
-              ...(allDimensionIds ?? []).filter((id) => !flaggedValues.has(id)),
+              ...found,
+              ...(allDimensionIds ?? []).filter((id) => !found.has(id)),
             ];
 
         renderedDimensionIds.forEach((dimensionId) => {

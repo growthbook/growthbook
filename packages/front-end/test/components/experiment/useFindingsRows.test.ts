@@ -10,6 +10,7 @@ import {
 } from "shared/types/report";
 import { SnapshotMetric } from "shared/types/experiment-snapshot";
 import { ExperimentMetricDefinition } from "shared/experiments";
+import { ExperimentTableRow } from "@/services/experiments";
 import useFindingsRows from "@/components/Experiment/Findings/useFindingsRows";
 
 const VARIATIONS: ExperimentReportVariation[] = [
@@ -154,6 +155,14 @@ function breakdownValue(
   };
 }
 
+// Rows are built per comparison, so an assertion names the one it is about.
+const labelsFor = (rows: ExperimentTableRow[], variationIndex: number) =>
+  rows
+    .filter(
+      (r) => !r.variationIndexes || r.variationIndexes.includes(variationIndex),
+    )
+    .map((r) => r.label);
+
 // A default parameter would swallow an explicit undefined.
 function rowsWithoutOverall(findings: DimensionFindingComputedRow[]) {
   return renderHook(() =>
@@ -285,8 +294,7 @@ describe("useFindingsRows", () => {
       },
     );
 
-    const labels = tables[0].rows.map((r) => r.label);
-    expect(labels).toEqual([
+    expect(labelsFor(tables[0].rows, 1)).toEqual([
       "Purchases",
       "Overall",
       "Firefox",
@@ -320,7 +328,7 @@ describe("useFindingsRows", () => {
       },
     );
 
-    const labels = tables[0].rows.map((r) => r.label);
+    const labels = labelsFor(tables[0].rows, 1);
     // Chrome has its own finding row, so it is not also listed as another value.
     expect(labels.filter((l) => l === "Chrome")).toHaveLength(1);
     // And a dimension's other values are listed once, not once per finding.
@@ -433,10 +441,31 @@ describe("useFindingsRows", () => {
       [finding({ metricId: "purchases", variationId: "v1", value: "Firefox" })],
       {},
     );
-    expect(tables[0].rows.map((r) => r.label)).toEqual([
+    expect(labelsFor(tables[0].rows, 1)).toEqual([
       "Purchases",
       "Overall",
       "Firefox",
+    ]);
+  });
+
+  it("lists the checked values under a comparison that found nothing", () => {
+    const { tables } = rowsWithBreakdown(
+      [finding({ metricId: "purchases", variationId: "v1", value: "Firefox" })],
+      {
+        "exp:browser": [
+          breakdownValue("Firefox", { purchases: stat(500) }),
+          breakdownValue("Chrome", { purchases: stat(900) }),
+        ],
+      },
+    );
+
+    // Dev B has no finding for this metric, so without its own rows the
+    // table would leave the metric blank under that comparison.
+    expect(labelsFor(tables[0].rows, 2)).toEqual([
+      "Purchases",
+      "Overall",
+      "Firefox",
+      "Chrome",
     ]);
   });
 

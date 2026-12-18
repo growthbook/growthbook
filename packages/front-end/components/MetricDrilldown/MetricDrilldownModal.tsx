@@ -243,15 +243,26 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
   const { isAuthenticated } = useAuth();
   const { hasCommercialFeature, settings: orgSettings } = useUser();
   const { getDatasourceById, dimensions } = useDefinitions();
-  const { analysis, analysisSettings, experiment } = useSnapshot();
+  const {
+    analysis,
+    analysisSettings,
+    snapshot: localSnapshot,
+    experiment,
+  } = useSnapshot();
   const experimentDatasource = experiment?.datasource
     ? getDatasourceById(experiment.datasource)
     : undefined;
 
   const liveResults = useMemo(() => {
     if (resultsFrom === "findings" && findingsSnapshot) {
+      // An analysis added by a change made inside the modal lands only in the
+      // local copy, so that is the one to read when it holds the same snapshot.
+      const source =
+        localSnapshot?.id === findingsSnapshot.id
+          ? localSnapshot
+          : findingsSnapshot;
       const dimensionless = analysisSettings
-        ? getSnapshotAnalysis(findingsSnapshot, {
+        ? getSnapshotAnalysis(source, {
             ...analysisSettings,
             dimensions: [],
           })
@@ -273,6 +284,7 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
     );
   }, [
     analysis?.results,
+    localSnapshot,
     findingsSnapshot,
     findingsAnalysis,
     analysisSettings,
