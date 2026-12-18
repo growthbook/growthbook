@@ -665,7 +665,8 @@ describe("startWarehouseImport", () => {
       expect(queueWarehouseImport).toHaveBeenCalledWith("org_1", record.id);
     });
 
-    const runAndCaptureQuery = async () => {
+    // The job runs the import as the member who started it.
+    const insertStarter = async () => {
       await getCollection("organizations").insertOne({
         ...makeContext().org,
       });
@@ -674,6 +675,10 @@ describe("startWarehouseImport", () => {
         email: "admin@example.com",
         name: "Admin",
       });
+    };
+
+    const runAndCaptureQuery = async () => {
+      await insertStarter();
       const queried = jest
         .spyOn(Postgres.prototype, "runQuery")
         .mockRejectedValue(new Error("Stopped once the query was captured"));
@@ -696,6 +701,33 @@ describe("startWarehouseImport", () => {
         /gb_member_entered_at >= .*\n?.*AND gb_member_entered_at <= /,
       );
       expect(sql).toContain("AS unit_id");
+    });
+
+    it("fails instead of importing another phase when the experiment's phases change while it waits", async () => {
+      await insertExperiment();
+      await insertStarter();
+      const queried = jest.spyOn(Postgres.prototype, "runQuery");
+      const record = await start();
+      await getCollection("experiments").updateOne(
+        { id: "exp_1" },
+        {
+          $push: {
+            phases: {
+              $each: [{ name: "Restart", dateStarted: new Date("2026-03-01") }],
+              $position: 0,
+            },
+          },
+        },
+      );
+
+      await runWarehouseImport("org_1", record.id);
+
+      expect(
+        (await getCollection("savedgroupwarehouseimports").findOne({}))?.error,
+      ).toBe(
+        "The experiment's phases changed after this import started, so it would import another phase's members. Start a new import.",
+      );
+      expect(queried).not.toHaveBeenCalled();
     });
 
     it("keeps template syntax in a tracking key as text in the query", async () => {

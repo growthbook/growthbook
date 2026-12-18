@@ -2,6 +2,7 @@ import { calculateProductAnalyticsDateRange } from "shared/enterprise";
 import { checkWarehouseImportPopulation } from "shared/saved-group-warehouse-imports";
 import { isResourceAvailableTo } from "shared/util";
 import type {
+  PopulationQueryInput,
   SavedGroupWarehouseImportInterface,
   SavedGroupWarehouseImportSource,
 } from "shared/validators";
@@ -56,11 +57,15 @@ export async function startWarehouseImport(
       "Only members of this organization can start a warehouse import.",
     );
   }
-  const { group, savedPopulation, step, datasource } = await loadImportInputs(
-    context,
-    savedGroupId,
-    source.populationId,
-    source.unit,
+  const { group, savedPopulation, step, datasource, experiments } =
+    await loadImportInputs(
+      context,
+      savedGroupId,
+      source.populationId,
+      source.unit,
+    );
+  const experimentPhaseStartDate = getExperimentPhaseStartDate(
+    buildPopulationStepQueryInput(step, source.unit, datasource, experiments),
   );
   const imports = context.models.savedGroupWarehouseImports;
 
@@ -89,6 +94,7 @@ export async function startWarehouseImport(
       dateStart: dateRange.startDate.toISOString(),
       dateEnd: dateRange.endDate.toISOString(),
       populationSnapshot: [step],
+      experimentPhaseStartDate,
     },
     stagingKey: newStagingKey(context, group.id),
     fileName: `${savedPopulation.name}.csv`,
@@ -176,13 +182,22 @@ export async function runWarehouseImport(
       integration,
       false,
     );
+    const population = buildPopulationStepQueryInput(
+      step,
+      record.source.unit,
+      datasource,
+      experiments,
+    );
+    if (
+      getExperimentPhaseStartDate(population) !==
+      (record.source.experimentPhaseStartDate ?? null)
+    ) {
+      throw new Error(
+        "The experiment's phases changed after this import started, so it would import another phase's members. Start a new import.",
+      );
+    }
     await runner.startAnalysis({
-      population: buildPopulationStepQueryInput(
-        step,
-        record.source.unit,
-        datasource,
-        experiments,
-      ),
+      population,
       factTableMap: new Map(factTables.map((f) => [f.id, f])),
       dateRange: {
         startDate: new Date(record.source.dateStart),
@@ -206,6 +221,16 @@ export async function runWarehouseImport(
  * What an import needs, checked as the given user: the group, the Population
  * (with `steps` in place of its current ones, if given), and its Data Source.
  */
+// The phase an experiment Population's members come from, or null for a Fact
+// Table Population. Imports started before this was recorded are Fact Table ones.
+function getExperimentPhaseStartDate(
+  population: PopulationQueryInput,
+): string | null {
+  return population.membership === "sinceQualified"
+    ? population.phase.startDate
+    : null;
+}
+
 async function loadImportInputs(
   context: ReqContext,
   savedGroupId: string,
