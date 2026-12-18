@@ -1,10 +1,16 @@
-import type { FactTablePopulationStep } from "shared/validators";
+import { DELETED_PHASE } from "shared/experiments";
+import type {
+  SavedExperimentExposurePopulationStep,
+  FactTablePopulationStep,
+  PopulationStep,
+} from "shared/validators";
 import type {
   ColumnInterface,
   FactTableDefinition,
   RowFilter,
 } from "shared/types/fact-table";
 import {
+  type DescribedExperiment,
   describePopulationStep,
   getPopulationMemberCounts,
   getPopulationPreviewConfig,
@@ -83,6 +89,7 @@ describe("describePopulationStep", () => {
       step: { ...step("ftb_events"), ...overrides },
       identifierTypes: ["user_id"],
       factTable,
+      experiment: null,
     })
       .map((segment) => (typeof segment === "string" ? segment : segment.label))
       .join("");
@@ -94,6 +101,7 @@ describe("describePopulationStep", () => {
         step: { ...step("ftb_has"), rowFilters: [country] },
         identifierTypes: ["user_id"],
         factTable: { ...eventsTable, name: "Has" },
+        experiment: null,
       }),
     ).toEqual([
       "Has ",
@@ -108,6 +116,7 @@ describe("describePopulationStep", () => {
         step: step("ftb_events"),
         identifierTypes: ["user_id"],
         factTable: eventsTable,
+        experiment: null,
       }),
     ).toEqual(["Has ", { label: "Events", href: "/fact-tables/ftb_events" }]);
   });
@@ -118,8 +127,63 @@ describe("describePopulationStep", () => {
         step: step("ftb_events"),
         identifierTypes: ["user_id"],
         factTable: null,
+        experiment: null,
       }),
     ).toEqual(["Has ", "ftb_events"]);
+  });
+
+  describe("for an experiment step", () => {
+    const experiment: DescribedExperiment = {
+      name: "Checkout redesign",
+      phases: [{ name: "Ramp" }, { name: "Launch" }],
+      variations: [
+        { id: "var_control", name: "Control" },
+        { id: "var_treatment", name: "Treatment" },
+      ],
+    };
+    const describeExperimentStep = (
+      criteria: Omit<SavedExperimentExposurePopulationStep, "source">,
+      loaded: DescribedExperiment | null = experiment,
+    ) =>
+      describePopulationStep({
+        step: {
+          source: { type: "experimentExposure", experimentId: "exp_1" },
+          ...criteria,
+        },
+        identifierTypes: ["user_id"],
+        factTable: null,
+        experiment: loaded,
+      });
+
+    it("links the experiment and names the pinned phase and variations", () => {
+      expect(
+        describeExperimentStep({
+          phase: 1,
+          variationIds: ["var_treatment"],
+        }),
+      ).toEqual([
+        "Exposed to ",
+        { label: "Checkout redesign", href: "/experiment/exp_1" },
+        " in Phase 2: Launch, variation Treatment",
+      ]);
+    });
+
+    it("says an unpinned step follows the latest phase", () => {
+      expect(describeExperimentStep({})[2]).toBe(" in its latest phase");
+    });
+
+    it("says when the pinned phase was deleted", () => {
+      expect(describeExperimentStep({ phase: DELETED_PHASE })[2]).toBe(
+        " in a deleted phase",
+      );
+    });
+
+    it("shows the experiment id as plain text when the experiment is missing", () => {
+      expect(describeExperimentStep({ phase: 1 }, null)).toEqual([
+        "Exposed to ",
+        "exp_1",
+      ]);
+    });
   });
 
   it("describes a step with no filters", () => {
@@ -291,6 +355,10 @@ describe("toStep", () => {
     rowFilters: [{ operator: "=", column: "country", values: ["US"] }],
     aggregateFilterColumn: "",
     aggregateFilter: "",
+    sourceType: "factTable",
+    experimentStep: {
+      source: { type: "experimentExposure", experimentId: "" },
+    },
   };
 
   it("leaves out the threshold when there is no comparison", () => {
@@ -329,28 +397,41 @@ describe("toFormValues", () => {
       rowFilters: [],
       aggregateFilterColumn: "",
       aggregateFilter: "",
+      sourceType: "factTable",
+      experimentStep: {
+        source: { type: "experimentExposure", experimentId: "" },
+      },
     });
   });
 
-  it("gives back the saved step when an existing Population is saved unchanged", () => {
-    const savedStep: FactTablePopulationStep = {
+  it.each<PopulationStep>([
+    {
       source: { type: "factTable", factTableId: "ftb_events" },
       rowFilters: [{ operator: "=", column: "country", values: ["US"] }],
       aggregateFilter: ">=3",
       aggregateFilterColumn: "amount",
-    };
-    const existing = {
-      id: "pop_1",
-      dateCreated: "",
-      dateUpdated: "",
-      projects: [],
-      owner: "u_1",
-      name: "Buyers",
-      description: "",
-      datasource: "ds_1",
-      userIdTypes: ["user_id"],
-      steps: [savedStep],
-    };
-    expect(toStep(toFormValues(existing, "ds_other"))).toEqual(savedStep);
-  });
+    },
+    {
+      source: { type: "experimentExposure", experimentId: "exp_1" },
+      phase: 1,
+      variationIds: ["var_treatment"],
+    },
+  ])(
+    "gives back the saved $source.type step when an existing Population is saved unchanged",
+    (savedStep) => {
+      const existing = {
+        id: "pop_1",
+        dateCreated: "",
+        dateUpdated: "",
+        projects: [],
+        owner: "u_1",
+        name: "Buyers",
+        description: "",
+        datasource: "ds_1",
+        userIdTypes: ["user_id"],
+        steps: [savedStep],
+      };
+      expect(toStep(toFormValues(existing, "ds_other"))).toEqual(savedStep);
+    },
+  );
 });
