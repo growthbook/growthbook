@@ -534,7 +534,7 @@ function evalOperatorCondition(
       if (operator === "$gt") return actual > expected;
       return actual >= expected;
     case "$exists":
-      // Using `!=` and `==` instead of strict checks so it also matches for undefined
+      // eslint-disable-next-line eqeqeq -- loose on purpose, so it also matches undefined
       return expected ? actual != null : actual == null;
     case "$in":
       if (!Array.isArray(expected)) return false;
