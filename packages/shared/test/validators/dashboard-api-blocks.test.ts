@@ -59,6 +59,23 @@ describe("dashboard API block validation", () => {
     expect(parsed.blocks?.[0]).not.toHaveProperty("uid");
   });
 
+  it("accepts the removed Big Numbers style and ignores it", () => {
+    const parsed = apiUpdateDashboardBody.parse({
+      blocks: [
+        {
+          ...newBlockFromRoundTrip,
+          config: {
+            ...newBlockFromRoundTrip.config,
+            chartType: "bigNumber",
+            dimensions: [],
+            chartSettings: { bigNumberStyle: "cards" },
+          },
+        },
+      ],
+    });
+    expect(parsed.blocks?.[0]).toHaveProperty("config.chartSettings", {});
+  });
+
   it("leaves an existing block's ids intact", () => {
     const parsed = apiUpdateDashboardBody.parse({ blocks: [existingBlock] });
     expect(parsed.blocks?.[0]).toMatchObject({

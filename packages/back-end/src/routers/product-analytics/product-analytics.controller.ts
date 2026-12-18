@@ -200,7 +200,6 @@ export const postProductAnalyticsRun = async (
       exploration: comparisonPayload.exploration,
       query: comparisonQuery,
       previousPeriod: comparisonPayload.previousPeriod,
-      bigNumberTrends: comparisonPayload.bigNumberTrends,
       tableTrendsByRow: comparisonPayload.tableTrendsByRow,
       error: comparisonError ?? comparisonExploration?.error ?? null,
     },

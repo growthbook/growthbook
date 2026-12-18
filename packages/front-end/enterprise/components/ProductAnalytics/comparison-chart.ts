@@ -4,7 +4,6 @@ import type { FactMetricInterface } from "shared/types/fact-table";
 import {
   buildComparisonDateRangeForMode,
   calculateProductAnalyticsDateRange,
-  computeBigNumberTrend,
   createComparisonAlignmentResolver,
   dividesByPopulationCount,
   getPopulationNumerator,
@@ -22,7 +21,6 @@ import type {
 import { datasetHasValues, isBigNumberTiles } from "shared/validators";
 import {
   formatDateByGranularity,
-  getExplorationRenderOpts,
   getEffectiveMetricValue,
   round1,
   type RenderOpts,
@@ -32,13 +30,6 @@ import type {
   ExplorerValueFormat,
   ExplorerValueFormats,
 } from "@/enterprise/components/ProductAnalytics/valueFormat";
-
-type BigNumberComparisonTrend = {
-  currentValue: number;
-  previousValue: number;
-  /** Signed fractional change, e.g. -0.12 for −12%. */
-  pctChange: number;
-};
 
 /**
  * Formats a date range, collapsing the month/year shared by both endpoints to
@@ -1252,37 +1243,7 @@ export function buildExplorerChartComparisonSeriesList(params: {
     .filter((series) => series !== undefined);
 }
 
-/**
- * Comparison trend for one metric column on the aggregate row (Big Number
- * view), from the same shared calculation as the server's trends.
- */
-export function computeBigNumberComparisonTrendForMetricIndex(
-  exploration: ProductAnalyticsExploration | null,
-  comparisonExploration: ProductAnalyticsExploration | null,
-  submittedExploreState: ExplorationConfig,
-  getFactMetricById: (id: string) => FactMetricInterface | null,
-  metricIndex: number,
-): BigNumberComparisonTrend | null {
-  const trend = computeBigNumberTrend(
-    exploration,
-    comparisonExploration,
-    getExplorationRenderOpts(submittedExploreState, getFactMetricById),
-    metricIndex,
-  );
-  return trend
-    ? {
-        currentValue: trend.currentValue,
-        previousValue: trend.previousValue,
-        pctChange: trend.pctChangeFraction,
-      }
-    : null;
-}
-
-/**
- * A value's aggregate (first-row) value in the comparison period, or null when
- * it has none. Unlike the Big Numbers trend, a previous value of 0 comes
- * through, since a change in percentage points is defined from 0.
- */
+// Keeps a previous value of 0: a change in percentage points is defined from 0.
 export function getComparisonPeriodValue(
   comparisonExploration: ProductAnalyticsExploration | null,
   renderOpts: RenderOpts,
@@ -1297,29 +1258,6 @@ export function getComparisonPeriodValue(
         row.populationCount,
       )
     : null;
-}
-
-/** One entry per `dataset.values` index (aligned with explorer metric slots). */
-export function computeBigNumberComparisonTrends(
-  exploration: ProductAnalyticsExploration | null,
-  comparisonExploration: ProductAnalyticsExploration | null,
-  submittedExploreState: ExplorationConfig,
-  getFactMetricById: (id: string) => FactMetricInterface | null,
-): (BigNumberComparisonTrend | null)[] {
-  const n =
-    submittedExploreState.dataset?.type !== "funnel" &&
-    submittedExploreState.dataset?.type !== "journey"
-      ? (submittedExploreState.dataset?.values?.length ?? 0)
-      : 0;
-  return Array.from({ length: n }, (_, metricIndex) =>
-    computeBigNumberComparisonTrendForMetricIndex(
-      exploration,
-      comparisonExploration,
-      submittedExploreState,
-      getFactMetricById,
-      metricIndex,
-    ),
-  );
 }
 
 function escapeHtmlForProductAnalyticsTooltip(s: string): string {
@@ -1860,13 +1798,9 @@ export function getBigNumberDelta({
   };
 }
 
-/**
- * The Big Numbers tiles for a result, or null when the chart isn't Tiles:
- * each value's label, formatted value and change from the previous period.
- */
 export function buildBigNumberTiles({
   config,
-  cards,
+  bigNumberValues,
   renderOpts,
   valueFormats,
   formatValue,
@@ -1875,7 +1809,7 @@ export function buildBigNumberTiles({
   getFactMetricById,
 }: {
   config: ExplorationConfig;
-  cards: { value: number | null; label: string }[] | null;
+  bigNumberValues: { value: number | null; label: string }[] | null;
   renderOpts: RenderOpts;
   valueFormats: ExplorerValueFormats[];
   formatValue: (value: number, format: ExplorerValueFormat) => string;
@@ -1883,12 +1817,12 @@ export function buildBigNumberTiles({
   comparisonExploration: ProductAnalyticsExploration | null;
   getFactMetricById: (id: string) => FactMetricInterface | null;
 }) {
-  if (!isBigNumberTiles(config) || !cards) return null;
+  if (!isBigNumberTiles(config) || !bigNumberValues) return null;
   const values = datasetHasValues(config.dataset) ? config.dataset.values : [];
   // Tiles show bare names, keeping the show-as note only where two would
   // otherwise read the same.
   const bareNames = values.map((value, i) => getValueName(value, i));
-  return cards.map((card, metricIndex) => {
+  return bigNumberValues.map((bigNumber, metricIndex) => {
     const bareName = bareNames[metricIndex];
     const format = valueFormats[metricIndex]?.value ?? "";
     const kind = getBigNumberValueKind(
@@ -1905,15 +1839,15 @@ export function buildBigNumberTiles({
         bareName !== undefined &&
         bareNames.indexOf(bareName) === bareNames.lastIndexOf(bareName)
           ? bareName
-          : card.label,
+          : bigNumber.label,
       value:
-        card.value === null
+        bigNumber.value === null
           ? null
-          : formatValue(card.value, format) +
+          : formatValue(bigNumber.value, format) +
             (kind === "population-percent" ? "%" : ""),
       delta: getBigNumberDelta({
         compareEnabled,
-        current: card.value,
+        current: bigNumber.value,
         previous: getComparisonPeriodValue(
           comparisonExploration,
           renderOpts,
