@@ -1,9 +1,9 @@
 import {
-  ExperimentExposurePopulationStep,
   ExplorationConfig,
   PopulationQueryInput,
   PopulationStep,
   ProductAnalyticsExploration,
+  SavedExperimentExposurePopulationStep,
   SinceQualifiedPopulationQueryInput,
   isSavedExplorationPopulation,
 } from "shared/validators";
@@ -22,6 +22,7 @@ import {
 import { getDataSourceSqlDialect } from "shared/dialects";
 import {
   getPopulationExperimentIds,
+  getPopulationRuleViolations,
   getSinglePopulationStep,
   isPopulationStepOfType,
   resolveExperimentExposureStep,
@@ -31,7 +32,6 @@ import {
   getExperimentById,
   getExperimentsByIds,
 } from "back-end/src/models/ExperimentModel";
-import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import { compileSqlTemplate } from "back-end/src/util/sql";
 import { ApiReqContext } from "back-end/types/api";
@@ -75,47 +75,47 @@ export type ResolvedExplorationPopulation = {
   experimentIds: string[];
 };
 
-// Checked before any cache lookup, so a deleted, unreadable or mismatched
-// population can't serve cached results. Null when the config has none.
+// Checked before any cache lookup, so a deleted, unreadable, mismatched or
+// broken population can't serve cached results. Null when the config has none.
 export async function resolveExplorationPopulation(
   context: ReqContext | ApiReqContext,
   config: ExplorationConfig,
-  // Pass the Data Source when it's already loaded.
-  datasource?: DataSourceInterface,
+  datasource: DataSourceInterface,
 ): Promise<ResolvedExplorationPopulation | null> {
   const populationStep = await getPopulationStep(context, config);
   if (!populationStep) return null;
+  const { step, unit } = populationStep;
+  const violations = getPopulationRuleViolations(
+    { userIdTypes: [unit], steps: [step] },
+    {
+      datasource,
+      ...(await context.models.populations.loadDependencies([step])),
+    },
+  );
+  if (violations.length) {
+    throw new BadRequestError(violations.join(" "));
+  }
   return {
     queryInput: await buildPopulationQueryInput(
       context,
-      config,
-      populationStep,
+      step,
+      unit,
       datasource,
     ),
-    experimentIds: getPopulationExperimentIds([populationStep.step]),
+    experimentIds: getPopulationExperimentIds([step]),
   };
 }
 
 async function buildPopulationQueryInput(
   context: ReqContext | ApiReqContext,
-  config: ExplorationConfig,
-  { step, unit }: PopulationStepForUnit,
-  datasource?: DataSourceInterface,
+  step: PopulationStep,
+  unit: string,
+  datasource: DataSourceInterface,
 ): Promise<PopulationQueryInput> {
   if (isPopulationStepOfType(step, "factTable")) {
     return buildFactTableStepQueryInput(step, unit);
   }
-  const populationDatasource =
-    datasource ?? (await getDataSourceById(context, config.datasource));
-  if (!populationDatasource) {
-    throw new NotFoundError("Datasource not found");
-  }
-  return buildExperimentExposureStepQueryInput(
-    context,
-    step,
-    unit,
-    populationDatasource,
-  );
+  return buildExperimentExposureStepQueryInput(context, step, unit, datasource);
 }
 
 type PopulationStepForUnit = { step: PopulationStep; unit: string };
@@ -166,7 +166,7 @@ function getInlinePopulationStep(population: {
 // are left out, and only events after a member's first exposure count.
 export async function buildExperimentExposureStepQueryInput(
   context: ReqContext | ApiReqContext,
-  step: ExperimentExposurePopulationStep,
+  step: SavedExperimentExposurePopulationStep,
   unit: string,
   datasource: DataSourceInterface,
 ): Promise<SinceQualifiedPopulationQueryInput> {

@@ -8,7 +8,6 @@ import {
   PopulationQueryInput,
   isSavedExplorationPopulation,
 } from "shared/validators";
-import { getPopulationRuleViolations } from "shared/populations";
 import { pick } from "lodash";
 import {
   calculateProductAnalyticsDateRange,
@@ -77,8 +76,7 @@ type ExplorationCacheKeys = {
 export async function loadExplorationCacheKeys(
   context: ReqContext | ApiReqContext,
   config: ExplorationConfig,
-  // Pass the Data Source when it's already loaded.
-  datasource?: DataSourceInterface,
+  datasource: DataSourceInterface,
 ): Promise<ExplorationCacheKeys> {
   const population = await resolveExplorationPopulation(
     context,
@@ -293,7 +291,6 @@ export async function runProductAnalyticsExploration(
           isSavedExplorationPopulation(dataset.population),
         values: dataset.values,
         dimensions: config.dimensions,
-        datasource,
         metricMap,
         factTableMap,
       });
@@ -481,19 +478,10 @@ export async function runProductAnalyticsExploration(
         "Population previews can only be grouped by date",
       );
     }
-    const { factTables, experiments } =
-      await context.models.populations.loadDependencies(dataset.steps);
+    const { factTables } = await context.models.populations.loadDependencies(
+      dataset.steps,
+    );
     factTables.forEach((ft) => factTableMap.set(ft.id, ft));
-    const violations = getPopulationRuleViolations({
-      datasource,
-      userIdTypes: [dataset.unit],
-      steps: dataset.steps,
-      factTables,
-      experiments,
-    });
-    if (violations.length) {
-      throw new BadRequestError(violations.join(" "));
-    }
   } else {
     throw new BadRequestError("Invalid dataset type");
   }

@@ -1,8 +1,6 @@
 import { z } from "zod";
-import {
-  DELETED_EXPERIMENT_PHASE,
-  MAX_POPULATION_STEPS,
-} from "shared/populations";
+import { MAX_POPULATION_STEPS } from "shared/populations";
+import { DELETED_PHASE } from "../experiments/phases";
 import { apiBaseSchema, baseSchema } from "./base-model";
 import { namedSchema } from "./openapi-helpers";
 import { rowFilterValidator } from "./fact-table";
@@ -40,13 +38,12 @@ export const experimentExposurePopulationSourceValidator = z.strictObject({
   experimentId: z.string(),
 });
 
+const phaseIndexValidator = z.number().int().min(0);
+
 // Members are the units exposed to the experiment during one phase.
 export const experimentExposurePopulationStepValidator = z.strictObject({
   source: experimentExposurePopulationSourceValidator,
-  phase: z
-    .number()
-    .int()
-    .min(0)
+  phase: phaseIndexValidator
     .optional()
     .describe("Index of the experiment phase. Omit to follow the latest phase"),
   variationIds: z
@@ -56,18 +53,19 @@ export const experimentExposurePopulationStepValidator = z.strictObject({
 });
 
 // Only a saved Population's pin is marked when its phase is deleted.
-export const populationStepValidator = z.union([
-  factTablePopulationStepValidator,
+const savedExperimentExposurePopulationStepValidator =
   experimentExposurePopulationStepValidator.extend({
     phase: z
-      .number()
-      .int()
-      .min(DELETED_EXPERIMENT_PHASE)
+      .union([phaseIndexValidator, z.literal(DELETED_PHASE)])
       .optional()
       .describe(
-        `Index of the experiment phase, or ${DELETED_EXPERIMENT_PHASE} if that phase was deleted. Omit to follow the latest phase`,
+        `Index of the experiment phase, or "${DELETED_PHASE}" if that phase was deleted. Omit to follow the latest phase`,
       ),
-  }),
+  });
+
+export const populationStepValidator = z.union([
+  factTablePopulationStepValidator,
+  savedExperimentExposurePopulationStepValidator,
 ]);
 
 export const populationValidator = baseSchema
@@ -88,6 +86,9 @@ export type FactTablePopulationStep = z.infer<
 >;
 export type ExperimentExposurePopulationStep = z.infer<
   typeof experimentExposurePopulationStepValidator
+>;
+export type SavedExperimentExposurePopulationStep = z.infer<
+  typeof savedExperimentExposurePopulationStepValidator
 >;
 export type PopulationStep = z.infer<typeof populationStepValidator>;
 
@@ -117,6 +118,8 @@ const apiPopulationStepInput = z.union([
   }),
   experimentExposurePopulationStepValidator,
 ]);
+
+export type ApiPopulationStepInput = z.infer<typeof apiPopulationStepInput>;
 
 export const apiCreatePopulationBody = z
   .strictObject({

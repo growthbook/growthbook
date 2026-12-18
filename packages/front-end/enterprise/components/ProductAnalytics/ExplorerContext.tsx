@@ -980,7 +980,7 @@ export function ExplorerProvider({
         // user is prompted to fill them in (matches fact-metric authoring UX).
         if (prev.dataset.type === "fact_table" && prev.dataset.factTableId) {
           const ft = getFactTableById(prev.dataset.factTableId);
-          if (ft && "rowFilters" in value) {
+          if (ft) {
             value.rowFilters = getInitialInlineFilters(ft, value.rowFilters);
           }
         }

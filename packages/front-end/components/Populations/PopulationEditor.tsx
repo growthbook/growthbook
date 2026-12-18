@@ -159,20 +159,24 @@ export default function PopulationEditor({
   const problems =
     missing.factTable || missing.identifierType || !selectedDatasource
       ? []
-      : getPopulationRuleViolations({
-          datasource: selectedDatasource,
-          userIdTypes: values.userIdTypes,
-          // Unfinished filters already block Save through missing.rowFilters
-          // and get their own cue, so the rules only see finished ones.
-          steps: [
-            toStep({
-              ...values,
-              rowFilters: values.rowFilters.filter(isFilterComplete),
-            }),
-          ],
-          factTables: factTable ? [factTable] : [],
-          experiments: [],
-        });
+      : getPopulationRuleViolations(
+          {
+            userIdTypes: values.userIdTypes,
+            // Unfinished filters already block Save through missing.rowFilters
+            // and get their own cue, so the rules only see finished ones.
+            steps: [
+              toStep({
+                ...values,
+                rowFilters: values.rowFilters.filter(isFilterComplete),
+              }),
+            ],
+          },
+          {
+            datasource: selectedDatasource,
+            factTables: factTable ? [factTable] : [],
+            experiments: [],
+          },
+        );
 
   // The preview runs without a name; saving needs one.
   const canPreview =

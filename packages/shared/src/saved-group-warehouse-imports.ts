@@ -114,13 +114,10 @@ export function checkWarehouseImportPopulation({
   }
   // A Population can break after it's saved, e.g. when a Saved Filter it uses
   // is deleted, and the SQL would then drop that filter and widen the group.
-  const violations = getPopulationRuleViolations({
-    datasource,
-    userIdTypes: [unit],
-    steps: [checked.step],
-    factTables,
-    experiments: [],
-  });
+  const violations = getPopulationRuleViolations(
+    { userIdTypes: [unit], steps: [checked.step] },
+    { datasource, factTables, experiments: [] },
+  );
   if (violations.length) {
     return { ok: false, message: violations.join(" ") };
   }

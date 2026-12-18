@@ -3,6 +3,7 @@ import {
   datasourceChangeDrops,
   getAllMetricIdsFromExperiment,
   overridesPrecomputedSqlDimensions,
+  getPhaseMovesOnReplace,
 } from "shared/experiments";
 import { getScopedSettings } from "shared/settings";
 import {
@@ -16,7 +17,6 @@ import {
   updateExperimentValidator,
   postExperimentArchiveValidator,
 } from "shared/validators";
-import { getPhaseMovesOnReplace } from "shared/populations";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import {
   canBypassReviewChecks,

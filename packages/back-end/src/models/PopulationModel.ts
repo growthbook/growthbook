@@ -11,13 +11,13 @@ import {
   populationValidator,
 } from "shared/validators";
 import { CreateProps, UpdateProps } from "shared/types/base-model";
+import type { PhaseMove } from "shared/experiments";
 import {
   getPopulationExperimentIds,
   getPopulationFactTableIds,
   getPopulationProjectViolations,
   getPopulationRuleViolations,
   isPopulationStepOfType,
-  PhaseMove,
   POPULATION_DEPENDENCY_LABELS,
   PopulationDependencyType,
   wouldPopulationLoseDependency,
@@ -238,10 +238,8 @@ export class PopulationModel extends BaseClass {
 
     const { factTables, experiments } = await this.loadDependencies(doc.steps);
     const violations = [
-      ...getPopulationRuleViolations({
+      ...getPopulationRuleViolations(doc, {
         datasource,
-        userIdTypes: doc.userIdTypes,
-        steps: doc.steps,
         factTables,
         experiments,
       }),

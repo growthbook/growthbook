@@ -1,8 +1,10 @@
 import { isEqual, upperFirst } from "lodash";
 import type {
-  ExperimentExposurePopulationStep,
+  ApiPopulationStepInput,
   FactTablePopulationStep,
+  PopulationInterface,
   PopulationStep,
+  SavedExperimentExposurePopulationStep,
 } from "shared/validators";
 import type { FactTableInterface } from "shared/types/fact-table";
 import type { ExperimentInterface } from "shared/types/experiment";
@@ -18,57 +20,10 @@ import { columnOnlyRowFilterOperators } from "./validators/fact-table";
 import { getSelectedColumnDatatype } from "./experiments/experiments";
 import { parseAggregateFilter } from "./aggregate-filters";
 import { isResourceAvailableTo } from "./util/projects";
+import { DELETED_PHASE } from "./experiments/phases";
 
 // Multi-step populations aren't supported yet.
 export const MAX_POPULATION_STEPS = 1;
-// Set when the pinned phase is deleted, so the Population fails until re-pinned
-// instead of silently using another phase.
-export const DELETED_EXPERIMENT_PHASE = -1;
-
-// Where a pinned phase index moves to. Phases are stored by position.
-export type PhaseMove = { from: number; to: number };
-
-export function getPhaseMovesOnDelete(
-  deleted: number,
-  phaseCount: number,
-): PhaseMove[] {
-  return Array.from({ length: phaseCount - deleted }, (_, i) => ({
-    from: deleted + i,
-    to: i === 0 ? DELETED_EXPERIMENT_PHASE : deleted + i - 1,
-  }));
-}
-
-// Phases have no ids, so a kept phase is found by its start date, in order.
-// An unmatched phase is taken as a start-date edit only when nothing else
-// moved; otherwise it may have been dropped, so its pins are marked.
-export function getPhaseMovesOnReplace(
-  previous: { dateStarted?: Date }[],
-  next: { dateStarted?: Date }[],
-): PhaseMove[] {
-  const nextIndicesByStart = new Map<number, number[]>();
-  next.forEach((phase, i) => {
-    const start = phase.dateStarted?.getTime();
-    if (start === undefined) return;
-    nextIndicesByStart.set(start, [
-      ...(nextIndicesByStart.get(start) ?? []),
-      i,
-    ]);
-  });
-  const kept = previous.map((phase) => {
-    const start = phase.dateStarted?.getTime();
-    return start === undefined
-      ? undefined
-      : nextIndicesByStart.get(start)?.shift();
-  });
-  const nothingMoved =
-    next.length >= previous.length &&
-    kept.every((to, from) => to === undefined || to === from);
-  return previous.flatMap((_, from) => {
-    const to = kept[from] ?? (nothingMoved ? from : DELETED_EXPERIMENT_PHASE);
-    return to === from ? [] : [{ from, to }];
-  });
-}
-
 /**
  * A Population's only step. Null for any other number of steps, so callers
  * reject or skip a multi-step Population instead of reading just its first
@@ -82,6 +37,26 @@ export function getSinglePopulationStep<Step>(population: {
   return population.steps[0];
 }
 type PopulationSourceType = PopulationStep["source"]["type"];
+
+/**
+ * The steps as a new Population's input, or null when a step's experiment
+ * phase was deleted, as a copy would need it re-pinned first.
+ */
+export function getPopulationStepInputs(
+  steps: PopulationStep[],
+): ApiPopulationStepInput[] | null {
+  const inputs: ApiPopulationStepInput[] = [];
+  for (const step of steps) {
+    if (!isPopulationStepOfType(step, "experimentExposure")) {
+      inputs.push(step);
+      continue;
+    }
+    const { phase } = step;
+    if (phase === DELETED_PHASE) return null;
+    inputs.push({ ...step, phase });
+  }
+  return inputs;
+}
 
 // TypeScript doesn't narrow a step by its nested `source.type` on its own.
 export function isPopulationStepOfType<
@@ -129,10 +104,9 @@ export type PopulationRuleDatasource = Pick<
   "id" | "settings"
 >;
 
-export type PopulationRuleInput = {
+/** What a Population's rules are checked against. */
+export type PopulationDependencies = {
   datasource: PopulationRuleDatasource;
-  userIdTypes: string[];
-  steps: PopulationStep[];
   factTables: PopulationRuleFactTable[];
   /** Only those the caller can read: a missing one is a violation. */
   experiments: PopulationRuleExperiment[];
@@ -309,7 +283,7 @@ export function resolveExperimentExposureStep({
   datasource,
   userIdTypes,
 }: {
-  step: ExperimentExposurePopulationStep;
+  step: SavedExperimentExposurePopulationStep;
   experiment: PopulationRuleExperiment | null;
   datasource: PopulationRuleDatasource;
   userIdTypes: string[];
@@ -331,6 +305,12 @@ export function resolveExperimentExposureStep({
     );
   }
 
+  if (step.phase === DELETED_PHASE) {
+    return fail(
+      `The phase this Population used in experiment ${experimentId} was deleted. Choose another phase.`,
+    );
+  }
+
   const violations: string[] = [];
   const phaseIndex = step.phase ?? experiment.phases.length - 1;
   const phase = experiment.phases[phaseIndex];
@@ -338,9 +318,7 @@ export function resolveExperimentExposureStep({
     violations.push(
       step.phase === undefined
         ? `Experiment ${experimentId} has no phases yet.`
-        : step.phase === DELETED_EXPERIMENT_PHASE
-          ? `The phase this Population used in experiment ${experimentId} was deleted. Choose another phase.`
-          : `Experiment ${experimentId} has no phase ${step.phase}.`,
+        : `Experiment ${experimentId} has no phase ${step.phase}.`,
     );
   }
   const variationKeys: string[] = [];
@@ -370,13 +348,10 @@ export function resolveExperimentExposureStep({
 }
 
 // Returns every violation so an editor can show them all at once.
-export function getPopulationRuleViolations({
-  datasource,
-  userIdTypes,
-  steps,
-  factTables,
-  experiments,
-}: PopulationRuleInput): string[] {
+export function getPopulationRuleViolations(
+  { userIdTypes, steps }: Pick<PopulationInterface, "userIdTypes" | "steps">,
+  { datasource, factTables, experiments }: PopulationDependencies,
+): string[] {
   const factTableMap: FactTableMap = new Map(factTables.map((f) => [f.id, f]));
   return [
     ...getFactTableViolations(steps, factTableMap, datasource.id, userIdTypes),

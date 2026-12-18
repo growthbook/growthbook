@@ -103556,10 +103556,13 @@ components:
                     additionalProperties: false
                   phase:
                     description: >-
-                      Index of the experiment phase, or -1 if that phase was
-                      deleted. Omit to follow the latest phase
-                    type: integer
-                    minimum: -1
+                      Index of the experiment phase, or "deleted" if that phase
+                      was deleted. Omit to follow the latest phase
+                    anyOf:
+                      - type: integer
+                        minimum: 0
+                      - type: string
+                        const: deleted
                   variationIds:
                     description: Limit members to these variations. Omit to include all
                     type: array

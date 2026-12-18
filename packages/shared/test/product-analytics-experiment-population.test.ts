@@ -244,7 +244,6 @@ describe("metric explorations with an experiment exposure population", () => {
       getExplorationPopulationViolations({
         population: exposurePopulation("user_id"),
         isSaved: false,
-        datasource: { id: "ds", settings: {} },
         values: explore({ metrics }).dataset.values,
         dimensions: DAILY,
         metricMap: new Map(ALL_METRICS.map((m) => [m.id, m])),

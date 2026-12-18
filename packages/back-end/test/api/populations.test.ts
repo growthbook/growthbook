@@ -594,6 +594,11 @@ describe("Experiment exposure Populations", () => {
   });
 
   describe("stored results", () => {
+    const loadDatasource = async (id: string) => {
+      const datasource = await getDataSourceById(adminContext(), id);
+      if (!datasource) throw new Error(`Data Source ${id} not found`);
+      return datasource;
+    };
     const results = (
       populationId: string,
       populationExperimentIds?: string[],
@@ -634,8 +639,23 @@ describe("Experiment exposure Populations", () => {
       const { populationExperimentIds } = await loadExplorationCacheKeys(
         adminContext(),
         results(saved.id).config,
+        await loadDatasource("ds_exp"),
       );
       expect(populationExperimentIds).toEqual([EXP_ID]);
+    });
+
+    it("refuse a saved Population that broke after it was saved", async () => {
+      const saved = await adminContext().models.populations.create(
+        population([], "ft_all"),
+      );
+      await collection("facttables").deleteOne({ id: "ft_all" });
+      await expect(
+        loadExplorationCacheKeys(
+          adminContext(),
+          { ...results(saved.id).config, datasource: "ds_all" },
+          await loadDatasource("ds_all"),
+        ),
+      ).rejects.toThrow("Fact table ft_all not found.");
     });
 
     it("are hidden from a reader of the Population who can't read its experiment", async () => {
@@ -758,7 +778,7 @@ describe("Experiment exposure Populations", () => {
     it("marks a pin on the deleted phase, which fails until re-pinned", async () => {
       const saved = await pinPhase(1);
       await deletePhase(1);
-      expect(await pinnedPhase(saved.id)).toBe(-1);
+      expect(await pinnedPhase(saved.id)).toBe("deleted");
 
       const populations = adminContext().models.populations;
       await expect(
@@ -798,7 +818,7 @@ describe("Experiment exposure Populations", () => {
       expect(
         (await collection("experiments").findOne({ id: EXP_ID }))?.phases,
       ).toHaveLength(1);
-      expect(await pinnedPhase(saved.id)).toBe(-1);
+      expect(await pinnedPhase(saved.id)).toBe("deleted");
     });
 
     it("shifts a pin when an API update drops an earlier phase", async () => {
