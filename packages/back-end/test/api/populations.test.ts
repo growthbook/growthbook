@@ -7,7 +7,7 @@ import type {
   ExplorationConfig,
 } from "shared/validators";
 import {
-  isPopulationStepOfType,
+  hasPopulationSourceType,
   resolveExperimentExposureStep,
 } from "shared/populations";
 import { ReqContextClass } from "back-end/src/services/context";
@@ -797,7 +797,7 @@ describe("Experiment exposure Populations", () => {
       const context = adminContext();
       const saved = await context.models.populations.getById(id);
       const [step] = saved!.steps;
-      if (!isPopulationStepOfType(step, "experimentExposure")) {
+      if (!hasPopulationSourceType(step, "experimentExposure")) {
         throw new Error("Not an experiment step");
       }
       const { experiments } = await context.models.populations.loadDependencies(

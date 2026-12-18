@@ -46,6 +46,7 @@ const EXPOSURES: [string, string, string][] = [
 
 const experimentUsers: SinceQualifiedPopulationQueryInput = {
   membership: "sinceQualified",
+  source: { type: "experimentExposure", experimentId: "exp_1" },
   unit: "user_id",
   exposuresSql: EXPOSURES.map(
     ([user, timestamp, variation]) =>
@@ -232,10 +233,6 @@ describe("metric explorations with an experiment exposure population", () => {
   });
 
   describe("request checks", () => {
-    const exposurePopulation = (unit: string) => ({
-      unit,
-      membership: "sinceQualified" as const,
-    });
     const check = (
       metrics: FactMetricInterface[],
       overrides: Partial<
@@ -243,7 +240,8 @@ describe("metric explorations with an experiment exposure population", () => {
       > = {},
     ) =>
       getExplorationPopulationViolations({
-        population: exposurePopulation("user_id"),
+        unit: "user_id",
+        factTableStep: null,
         isSaved: false,
         values: explore({ metrics }).dataset.values,
         dimensions: DAILY,
@@ -267,7 +265,7 @@ describe("metric explorations with an experiment exposure population", () => {
     it("rejects an identifier type the metric's Fact Table doesn't have", () => {
       expect(
         check([purchasers], {
-          population: exposurePopulation("team_id"),
+          unit: "team_id",
           values: explore({ metrics: [purchasers], unit: "team_id" }).dataset
             .values,
         }),

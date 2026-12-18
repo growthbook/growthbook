@@ -12,7 +12,7 @@ import {
   populationExplorationConfigValidator,
 } from "../../validators/product-analytics";
 import type { PopulationInterface } from "../../validators/population";
-import { isPopulationStepOfType } from "../../populations";
+import { hasPopulationSourceType } from "../../populations";
 import { sqlReferencesColumn } from "../../sql";
 
 // The exploration config shape persisted by dashboard "exploration" blocks and
@@ -106,7 +106,7 @@ export function populationReferencesColumn(
   );
   return population.steps.some(
     (step) =>
-      isPopulationStepOfType(step, "factTable") &&
+      hasPopulationSourceType(step, "factTable") &&
       step.source.factTableId === factTable.id &&
       (identifierColumns.includes(columnName) ||
         step.aggregateFilterColumn === columnName ||
@@ -201,7 +201,7 @@ export function explorationConfigReferencesColumn(
   if (config.type === "population") {
     const { unit, steps } = config.dataset;
     const factTableSteps = steps.flatMap((step) =>
-      isPopulationStepOfType(step, "factTable") &&
+      hasPopulationSourceType(step, "factTable") &&
       step.source.factTableId === factTableId
         ? [step]
         : [],

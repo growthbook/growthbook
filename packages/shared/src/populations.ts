@@ -37,12 +37,15 @@ export function getSinglePopulationStep<Step>(population: {
 }
 type PopulationSourceType = PopulationStep["source"]["type"];
 
-// TypeScript doesn't narrow a step by its nested `source.type` on its own.
-export function isPopulationStepOfType<
-  S extends { source: { type: PopulationSourceType } },
+// TypeScript doesn't narrow an object by its nested `source.type` on its own.
+export function hasPopulationSourceType<
+  Sourced extends { source: { type: PopulationSourceType } },
   T extends PopulationSourceType,
->(step: S, type: T): step is Extract<S, { source: { type: T } }> {
-  return step.source.type === type;
+>(
+  sourced: Sourced,
+  type: T,
+): sourced is Extract<Sourced, { source: { type: T } }> {
+  return sourced.source.type === type;
 }
 
 /**
@@ -52,7 +55,7 @@ export function isPopulationStepOfType<
 export function getPopulationRequiredFactTableId(
   step: PopulationStep,
 ): string | null {
-  return isPopulationStepOfType(step, "factTable")
+  return hasPopulationSourceType(step, "factTable")
     ? step.source.factTableId
     : null;
 }
@@ -183,13 +186,13 @@ export function wouldPopulationLoseDependency(
   );
 }
 
-type SourceOption = ProjectScoped & { id: string };
+type DependencyOption = ProjectScoped & { id: string };
 
 // The Data Sources and fact tables a Population in these Projects can use. A
 // Data Source is only offered when it has a fact table to use.
-export function getPopulationSourceOptions<
-  D extends SourceOption,
-  F extends SourceOption & { datasource: string },
+export function getPopulationDependencyOptions<
+  D extends DependencyOption,
+  F extends DependencyOption & { datasource: string },
 >({
   datasources,
   factTables,
@@ -199,8 +202,8 @@ export function getPopulationSourceOptions<
   factTables: F[];
   projects: string[];
 }): { datasources: D[]; factTables: F[] } {
-  const usable = (source: SourceOption) =>
-    isResourceAvailableTo(source, { projects });
+  const usable = (dependency: DependencyOption) =>
+    isResourceAvailableTo(dependency, { projects });
   const usableFactTables = factTables.filter(usable);
   return {
     datasources: datasources.filter(
@@ -214,7 +217,7 @@ export function getPopulationFactTableIds(steps: PopulationStep[]): string[] {
   return [
     ...new Set(
       steps.flatMap((step) =>
-        isPopulationStepOfType(step, "factTable")
+        hasPopulationSourceType(step, "factTable")
           ? [step.source.factTableId]
           : [],
       ),
@@ -379,7 +382,7 @@ export function getPopulationEntry(
 ): PopulationEntry {
   const step = getSinglePopulationStep({ steps });
   if (!step) throw new Error("Populations currently support a single step.");
-  if (!isPopulationStepOfType(step, "experimentExposure")) {
+  if (!hasPopulationSourceType(step, "experimentExposure")) {
     return { type: "anyDate" };
   }
   const resolved = resolveExperimentExposureStep({
@@ -425,7 +428,7 @@ function getExperimentViolations(
   userIdTypes: string[],
 ): string[] {
   return steps.flatMap((step) => {
-    if (!isPopulationStepOfType(step, "experimentExposure")) return [];
+    if (!hasPopulationSourceType(step, "experimentExposure")) return [];
     const resolved = resolveExperimentExposureStep({
       step,
       experiment:
@@ -484,7 +487,7 @@ function getRowFilterViolations(
   const violations: string[] = [];
 
   steps.forEach((step, i) => {
-    if (!isPopulationStepOfType(step, "factTable")) return;
+    if (!hasPopulationSourceType(step, "factTable")) return;
     const label = stepLabel([i + 1], steps.length);
     const factTable = factTableMap.get(step.source.factTableId);
 
@@ -558,7 +561,7 @@ function getAggregateFilterViolations(
 
   const halfAggregateSteps = steps
     .map((step, i) =>
-      isPopulationStepOfType(step, "factTable") &&
+      hasPopulationSourceType(step, "factTable") &&
       !!step.aggregateFilter !== !!step.aggregateFilterColumn
         ? i + 1
         : null,
@@ -571,7 +574,7 @@ function getAggregateFilterViolations(
   }
 
   steps.forEach((step, i) => {
-    if (!isPopulationStepOfType(step, "factTable")) return;
+    if (!hasPopulationSourceType(step, "factTable")) return;
     const { aggregateFilter, aggregateFilterColumn } = step;
     if (!aggregateFilter || !aggregateFilterColumn) return;
     const label = stepLabel([i + 1], steps.length);

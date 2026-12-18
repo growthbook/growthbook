@@ -13,7 +13,7 @@ import type {
 import {
   getFactTablePopulationRuleViolations,
   getSinglePopulationStep,
-  isPopulationStepOfType,
+  hasPopulationSourceType,
   type PopulationRuleDatasource,
   type PopulationRuleFactTable,
 } from "shared/populations";
@@ -136,6 +136,11 @@ export function getPopulationCacheKey(
   return omit(population, "membership");
 }
 
+/** As much of a population as checking a request's metrics against it needs. */
+type PopulationForMetrics =
+  | PerBucketPopulationQueryInput
+  | Pick<SinceQualifiedPopulationQueryInput, "membership" | "unit">;
+
 export type ParsedMetricExplorationPopulation =
   | {
       ok: true;
@@ -236,14 +241,12 @@ export function parseMetricExplorationPopulation({
   });
   if (!checked.ok) return checked;
 
-  const forMetrics: PopulationForMetrics = isPopulationStepOfType(
-    checked.step,
-    "factTable",
-  )
-    ? buildFactTableStepQueryInput(checked.step, population.unit)
-    : { membership: "sinceQualified", unit: population.unit };
+  const factTableStep = hasPopulationSourceType(checked.step, "factTable")
+    ? checked.step
+    : null;
   const metricViolations = getExplorationPopulationViolations({
-    population: forMetrics,
+    unit: population.unit,
+    factTableStep,
     isSaved: true,
     values,
     dimensions,
@@ -255,33 +258,36 @@ export function parseMetricExplorationPopulation({
   }
   // It can break after it's saved, e.g. when a Saved Filter it uses is
   // deleted. Its experiments aren't loaded here; running the query checks them.
-  const ruleViolations = isPopulationStepOfType(checked.step, "factTable")
+  const ruleViolations = factTableStep
     ? getFactTablePopulationRuleViolations(
-        { userIdTypes: [population.unit], steps: [checked.step] },
+        { userIdTypes: [population.unit], steps: [factTableStep] },
         { datasource, factTables: [...factTableMap.values()] },
       )
     : [];
   return ruleViolations.length
     ? { ok: false, violations: ruleViolations }
-    : { ok: true, population: forMetrics };
+    : {
+        ok: true,
+        population: factTableStep
+          ? buildFactTableStepQueryInput(factTableStep, population.unit)
+          : { membership: "sinceQualified", unit: population.unit },
+      };
 }
-
-/** As much of a population as checking a request's metrics against it needs. */
-type PopulationForMetrics =
-  | PerBucketPopulationQueryInput
-  | Pick<SinceQualifiedPopulationQueryInput, "membership" | "unit">;
 
 // The population applies to every metric in the request, so one incompatible
 // metric rejects the request.
 export function getExplorationPopulationViolations({
-  population,
+  unit,
+  factTableStep,
   isSaved,
   values,
   dimensions,
   metricMap,
   factTableMap,
 }: {
-  population: PopulationForMetrics;
+  unit: string;
+  /** Null when the population's source isn't a Fact Table. */
+  factTableStep: FactTablePopulationStep | null;
   /** A saved Population is a named entity; an ad-hoc one isn't. */
   isSaved: boolean;
   values: MetricDataset["values"];
@@ -289,9 +295,6 @@ export function getExplorationPopulationViolations({
   metricMap: Map<string, FactMetricInterface>;
   factTableMap: Map<string, PopulationRuleFactTable>;
 }): string[] {
-  const { unit } = population;
-  const perBucketPopulation =
-    population.membership === "perBucket" ? population : null;
   const noun = isSaved ? "Population" : "population";
 
   const violations: string[] = [];
@@ -330,8 +333,8 @@ export function getExplorationPopulationViolations({
       continue;
     }
     const metricFactTableId = getPopulationMetricFactTableId(metric);
-    if (perBucketPopulation) {
-      if (metricFactTableId !== perBucketPopulation.source.factTableId) {
+    if (factTableStep) {
+      if (metricFactTableId !== factTableStep.source.factTableId) {
         violations.push(
           `Metric "${metric.name}" must use the same Fact Table as the Population.`,
         );

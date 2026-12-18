@@ -13,7 +13,7 @@ import {
 } from "../../validators/product-analytics";
 import {
   getPopulationFactTableIds,
-  isPopulationStepOfType,
+  hasPopulationSourceType,
 } from "../../populations";
 
 export interface AvailableDimensionColumn {
@@ -263,7 +263,7 @@ export function getAvailableDimensionColumns(
     }
     case "population": {
       const factTables = dataset.steps.map((step) =>
-        isPopulationStepOfType(step, "factTable")
+        hasPopulationSourceType(step, "factTable")
           ? getFactTableById(step.source.factTableId)
           : null,
       );

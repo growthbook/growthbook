@@ -8,7 +8,10 @@ import {
   PopulationQueryInput,
   isSavedExplorationPopulation,
 } from "shared/validators";
-import { getPopulationSourceExperimentIds } from "shared/populations";
+import {
+  getPopulationSourceExperimentIds,
+  hasPopulationSourceType,
+} from "shared/populations";
 import { pick } from "lodash";
 import {
   calculateProductAnalyticsDateRange,
@@ -288,7 +291,10 @@ export async function runProductAnalyticsExploration(
 
     if (population) {
       const violations = getExplorationPopulationViolations({
-        population,
+        unit: population.unit,
+        factTableStep: hasPopulationSourceType(population, "factTable")
+          ? population
+          : null,
         isSaved:
           !!dataset.population &&
           isSavedExplorationPopulation(dataset.population),

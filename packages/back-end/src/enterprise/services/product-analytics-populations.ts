@@ -25,7 +25,7 @@ import {
   getPopulationExperimentIds,
   getPopulationRuleViolations,
   getSinglePopulationStep,
-  isPopulationStepOfType,
+  hasPopulationSourceType,
   resolveExperimentExposureStep,
 } from "shared/populations";
 import { DataSourceInterface } from "shared/types/datasource";
@@ -119,7 +119,7 @@ export function buildPopulationStepQueryInput(
   // Those the caller can read, as `loadDependencies` returns them.
   experiments: ExperimentInterface[],
 ): PopulationQueryInput {
-  return isPopulationStepOfType(step, "factTable")
+  return hasPopulationSourceType(step, "factTable")
     ? buildFactTableStepQueryInput(step, unit)
     : buildExperimentExposureStepQueryInput(
         step,
@@ -251,6 +251,7 @@ export function buildExperimentExposureStepQueryInput(
 
   return {
     membership: "sinceQualified",
+    source: step.source,
     unit,
     exposuresSql,
     membersSql,
