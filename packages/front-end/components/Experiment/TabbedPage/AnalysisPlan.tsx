@@ -39,6 +39,7 @@ import {
 import {
   followAssignmentAttribute,
   getExposureQueriesInScope,
+  isExposureQueryUnavailable,
   resolveAssignmentIdentifier,
 } from "@/services/datasources";
 import { useTargetingDefaults } from "@/components/Experiment/useExperimentTargetingForm";
@@ -55,6 +56,7 @@ import MetricOverridesModal from "@/components/Experiment/MetricOverridesModal";
 import { getOverridesBlockedReason } from "@/services/metricOverrides";
 import AssignmentQueryFields, {
   CLUSTER_OFF_FOR_DATASOURCE_MESSAGE,
+  getClusterUnavailableQueryMessage,
   ClusterExperimentFields,
   useClusterSubUnitOptions,
   getClusterChangeAfterLaunch,
@@ -545,6 +547,14 @@ export default function AnalysisPlan({
         hashAttributeIdentifierTypeMap,
         exposureQueryId,
         identifierType,
+        unavailable: isExposureQueryUnavailable(
+          selectedDatasource,
+          exposureQueryId,
+          {
+            datasource: experiment.datasource,
+            exposureQueryId: experiment.exposureQueryId,
+          },
+        ),
       }),
     [
       scopedQueries,
@@ -552,6 +562,9 @@ export default function AnalysisPlan({
       hashAttributeIdentifierTypeMap,
       exposureQueryId,
       identifierType,
+      selectedDatasource,
+      experiment.datasource,
+      experiment.exposureQueryId,
     ],
   );
   // Before it runs, an empty selection fills in and a new assignment attribute
@@ -924,7 +937,7 @@ function DataSourceModal({
     setIdentifierType,
     // A new source starts from its defaults; the saved one shows as it is.
     autoRepair: !sameSource,
-    keepCurrentSelection: sameSource,
+    savedSelection: sameSource ? value : null,
   });
   const resolution = resolveSelection(
     selected,
@@ -1009,6 +1022,9 @@ function DataSourceModal({
           setIsClusterExperiment={setClusterChecked}
           setSubUnitIdentifier={setClusterSubUnitIdentifier}
           changedAfterLaunch={clusterChangedAfterLaunch}
+          // Its subunits can't be listed, so keep the saved one as is.
+          disabled={selection.unavailable}
+          disabledReason={getClusterUnavailableQueryMessage(false)}
         />
       ) : selected && cluster.isClusterExperiment ? (
         <HelperText status="warning" size="sm">

@@ -19,6 +19,7 @@ import {
   assertCanApplyDimensionValuesRun,
   assertCanStartDimensionValuesRun,
   assertNoDimensionProblems,
+  canReadExposureQueryId,
   compareByRequestPath,
   DimensionChangeProblem,
   getDimensionValues,
@@ -33,6 +34,7 @@ import {
   writeDimensionSettings,
 } from "back-end/src/services/dimensions";
 import { requireConfirmation } from "back-end/src/services/confirmations";
+import { withReadableExposureQueries } from "back-end/src/services/datasourceResponse";
 import {
   BadRequestError,
   InvalidDimensionChangesError,
@@ -76,7 +78,8 @@ export const getDataSourceDimensionSettings = createApiRequestHandler(
   });
   return {
     dimensionSettings: toDimensionSettingsApiInterface(
-      plan.settings,
+      req.context,
+      { ...datasource, settings: plan.settings },
       plan.sqlDimensions,
       await getDimensionValues(req.context, datasource, {}),
     ),
@@ -92,7 +95,9 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
   const keyOf = (d: (typeof dimensions)[number]) =>
     d.type === "exposure" ? getExperimentDimensionKey(d.column) : d.dimensionId;
 
-  const exposureQueries = datasource.settings.queries?.exposure ?? [];
+  const exposureQueries =
+    withReadableExposureQueries(req.context, datasource).queries?.exposure ??
+    [];
   const exposureKeys = new Set(
     exposureQueries.flatMap((q) =>
       (q.dimensions ?? []).map(getExperimentDimensionKey),
@@ -201,7 +206,8 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
   const updated = { ...datasource, settings: plan.settings };
   return {
     dimensionSettings: toDimensionSettingsApiInterface(
-      plan.settings,
+      req.context,
+      updated,
       plan.sqlDimensions,
       await getDimensionValues(req.context, updated, {}),
     ),
@@ -281,7 +287,11 @@ export const getTopValuesRun = createApiRequestHandler(
     req.context.org.id,
     req.params.topValuesRunId,
   );
-  if (!run || run.datasource !== datasource.id) {
+  if (
+    !run ||
+    run.datasource !== datasource.id ||
+    !canReadExposureQueryId(req.context, datasource, run.exposureQueryId)
+  ) {
     throw new NotFoundError("Could not find that refresh");
   }
   return { topValuesRun: await toTopValuesRunApiInterface(req.context, run) };

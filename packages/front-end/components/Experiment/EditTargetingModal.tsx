@@ -28,6 +28,7 @@ import {
   followAssignmentAttribute,
   getExposureQueriesInScope,
   getExposureQuery,
+  isExposureQueryUnavailable,
 } from "@/services/datasources";
 import track from "@/services/track";
 import useSDKConnections from "@/hooks/useSDKConnections";
@@ -159,6 +160,14 @@ export default function EditTargetingModal({
             getHashAttributeIdentifierTypeMap(datasource),
           exposureQueryId: experiment.exposureQueryId ?? "",
           identifierType: experiment.exposureQueryIdentifierType ?? "",
+          unavailable: isExposureQueryUnavailable(
+            datasource,
+            experiment.exposureQueryId,
+            {
+              datasource: experiment.datasource,
+              exposureQueryId: experiment.exposureQueryId,
+            },
+          ),
         })
       : null;
 

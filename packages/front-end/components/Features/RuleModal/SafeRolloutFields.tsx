@@ -40,6 +40,8 @@ import RuleProjectScopeField, {
   type ProjectScopeProps,
 } from "@/components/Features/RuleModal/ProjectScopeField";
 import Callout from "@/ui/Callout";
+import type { SafeRolloutRuleCreateFields } from "@/components/Features/RuleModal";
+import type { SavedAssignmentSelection } from "@/services/datasources";
 
 export default function SafeRolloutFields({
   feature,
@@ -110,6 +112,16 @@ export default function SafeRolloutFields({
       setValue("safeRolloutFields.exposureQueryIdentifierType", value),
     [setValue],
   );
+  // The selection the rule was saved with; `defaultValues` is rebuilt from the
+  // latest page data on every render.
+  const [savedSelection] = useState<SavedAssignmentSelection>(() => {
+    const saved = (defaultValues as Partial<SafeRolloutRuleCreateFields>)
+      .safeRolloutFields;
+    return {
+      datasource: saved?.datasourceId,
+      exposureQueryId: saved?.exposureQueryId,
+    };
+  });
   const assignmentQuerySelection = useAssignmentQuerySelection({
     datasource: dataSource,
     project: feature.project,
@@ -119,7 +131,7 @@ export default function SafeRolloutFields({
     setExposureQueryId,
     setIdentifierType: setExposureQueryIdentifierType,
     autoRepair: mode !== "edit" && !!dataSource?.properties?.exposureQueries,
-    keepCurrentSelection: mode === "edit",
+    savedSelection: mode === "edit" ? savedSelection : null,
   });
 
   const durationValue = form.watch("safeRolloutFields.maxDuration.amount");
