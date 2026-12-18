@@ -218,6 +218,19 @@ export const getConnectionStringWithDeprecatedKeysMigrated = (
       searchParams.set(newKey, value);
     });
 
+    // Driver 4 read the legacy Kerberos property as CANONICALIZE_HOST_NAME; newer drivers ignore it
+    const mechanismProps = get("authMechanismProperties");
+    if (mechanismProps?.includes("gssapiCanonicalizeHostName:")) {
+      remapped.push("gssapiCanonicalizeHostName");
+      searchParams.set(
+        keyOf("authMechanismProperties") ?? "authMechanismProperties",
+        mechanismProps.replace(
+          "gssapiCanonicalizeHostName:",
+          "CANONICALIZE_HOST_NAME:",
+        ),
+      );
+    }
+
     // The driver refuses MONGODB-AWS keys in the URI but takes them from a credential provider
     let awsCredentials: ResultDeprecatedKeysMigration["awsCredentials"];
     let baseUrl = originalUrl;

@@ -167,8 +167,8 @@ importers:
   packages/back-end:
     dependencies:
       '@agendajs/mongo-backend':
-        specifier: 4.0.5
-        version: 4.0.5(agenda@6.2.8)(mongodb@7.9.1(@aws-sdk/credential-providers@3.1031.0)(kerberos@7.1.0)(socks@2.8.9))
+        specifier: 4.0.6
+        version: 4.0.6(agenda@6.2.9)(mongodb@7.9.1(@aws-sdk/credential-providers@3.1031.0)(kerberos@7.1.0)(socks@2.8.9))
       '@ai-sdk/anthropic':
         specifier: ^3.0.0
         version: 3.0.2(zod@4.6.7)
@@ -296,8 +296,8 @@ importers:
         specifier: ^0.1.1
         version: 0.1.1
       agenda:
-        specifier: 6.2.8
-        version: 6.2.8
+        specifier: 6.2.9
+        version: 6.2.9
       ai:
         specifier: ^6.0.6
         version: 6.0.6(zod@4.6.7)
@@ -1423,11 +1423,11 @@ packages:
   '@adobe/css-tools@4.4.2':
     resolution: {integrity: sha512-baYZExFpsdkBNuvGKTKWCwKH57HRZLVtycZS05WTQNVOiXVSeAki3nU35zlRbToeMW8aHlJfyS+1C4BOv27q0A==}
 
-  '@agendajs/mongo-backend@4.0.5':
-    resolution: {integrity: sha512-vY8jpxcYEomj0KOnrj9FySAPY4iq5GTPYoIxHf9S2y9FsVuM0phH490m4swC5TJtwXaNMGAZP4xnihbCQ3FCVg==}
+  '@agendajs/mongo-backend@4.0.6':
+    resolution: {integrity: sha512-oZ722o2H+g2UZr9/2gaa8QcK8k/WgPx8QqqZcXWGDa9cSHYOPMmQcMIEpiG0sSnXiTIWsYHeCKzj3ynQanTBLQ==}
     engines: {node: '>=18.0.0'}
     peerDependencies:
-      agenda: 6.2.8
+      agenda: 6.2.9
       mongodb: ^6.0.0 || ^7.0.0
 
   '@ai-sdk/anthropic@3.0.2':
@@ -7419,8 +7419,8 @@ packages:
     engines: {node: '>=0.4.0'}
     hasBin: true
 
-  agenda@6.2.8:
-    resolution: {integrity: sha512-mikURTf5Yh7JBuDTXnhTOq7zZ//C+krKIr7+CISuWud9Ai2EoNvYd8j37lGDs7Bai6qWJs/tHJacmioJGK+sJQ==}
+  agenda@6.2.9:
+    resolution: {integrity: sha512-9HgFyGDSdYTzkyT0TUHuLrFtLKT33ZTKZdf4sNA3z0tkqPab5/TM0ZhvY6vG1yKtnXlFC1qZvZHdTzGzjE6x5Q==}
     engines: {node: '>=18.0.0'}
 
   agent-base@6.0.2:
@@ -14167,9 +14167,9 @@ snapshots:
 
   '@adobe/css-tools@4.4.2': {}
 
-  '@agendajs/mongo-backend@4.0.5(agenda@6.2.8)(mongodb@7.9.1(@aws-sdk/credential-providers@3.1031.0)(kerberos@7.1.0)(socks@2.8.9))':
+  '@agendajs/mongo-backend@4.0.6(agenda@6.2.9)(mongodb@7.9.1(@aws-sdk/credential-providers@3.1031.0)(kerberos@7.1.0)(socks@2.8.9))':
     dependencies:
-      agenda: 6.2.8
+      agenda: 6.2.9
       debug: 4.4.3(supports-color@8.1.1)
       mongodb: 7.9.1(@aws-sdk/credential-providers@3.1031.0)(kerberos@7.1.0)(socks@2.8.9)
     transitivePeerDependencies:
@@ -21829,7 +21829,7 @@ snapshots:
 
   acorn@8.15.0: {}
 
-  agenda@6.2.8:
+  agenda@6.2.9:
     dependencies:
       cron-parser: 5.10.7
       date.js: 0.3.3

@@ -2,6 +2,7 @@ import { Agenda, InMemoryNotificationChannel, Job } from "agenda";
 import { MongoBackend } from "@agendajs/mongo-backend";
 import { parseEnvInt } from "shared/util";
 import { getMongoDb } from "back-end/src/util/mongo.util";
+import { logger } from "back-end/src/util/logger";
 import { trackJob } from "./tracing";
 import { addJobLifecycleChecks } from "./jobLifecycle";
 import { runAsRequestSource } from "./growthbook";
@@ -52,6 +53,8 @@ export const getAgendaInstance = (): Agenda => {
       ),
       defaultLockLifetime: 10 * 60 * 1000, // 10 minutes
     });
+    // Agenda's own listener swallows these; agenda 5 surfaced them as unhandled rejections
+    agendaInstance.on("error", (err) => logger.error({ err }, "Agenda error"));
     const originalDefine = agendaInstance.define.bind(agendaInstance);
 
     // Only the async-processor overload; nothing here uses agenda's done callback.
