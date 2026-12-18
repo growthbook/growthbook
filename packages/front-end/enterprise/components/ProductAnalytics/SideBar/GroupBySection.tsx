@@ -122,13 +122,14 @@ export default function GroupBySection() {
     experimentSource?.experimentId ?? "",
     hasVariationDimension,
   );
-  const variationsUnavailableReason = !experimentSource?.experimentId
-    ? "Select an experiment first"
-    : experimentLoading
+  const variationsUnavailableReason =
+    populationsLoading || experimentLoading
       ? "Loading..."
-      : experimentMissing
-        ? "The experiment's variations aren't available"
-        : null;
+      : savedPopulationId === null && !experimentSource?.experimentId
+        ? "Select an experiment first"
+        : experimentMissing || !experimentSource
+          ? "The experiment's variations aren't available"
+          : null;
   const populationVariationIds = experimentSource?.variationIds ?? null;
   const variationOptions = (populationExperiment?.variations ?? []).filter(
     (v) =>
