@@ -16741,6 +16741,13 @@ paths:
                             - weight
                           additionalProperties: false
                         description: Per-variation weights. Mirrors the GET response.
+                      customFields:
+                        type: object
+                        propertyNames:
+                          type: string
+                        additionalProperties:
+                          type: string
+                        description: Values for custom fields that apply to phases.
                     required:
                       - name
                       - dateStarted
@@ -17585,6 +17592,18 @@ paths:
                             - weight
                           additionalProperties: false
                         description: Per-variation weights. Mirrors the GET response.
+                      customFields:
+                        type: object
+                        propertyNames:
+                          type: string
+                        additionalProperties:
+                          type: string
+                        description: >-
+                          Values for custom fields that apply to phases. Omit to
+                          keep the existing values of the phase at the same
+                          position. Required for every phase when removing
+                          phases from an experiment whose phases have custom
+                          field values.
                     required:
                       - name
                       - dateStarted
@@ -60828,9 +60847,11 @@ paths:
                       - feature
                       - experiment
                       - attribute
+                      - phase
                   description: >-
                     What types of objects this custom field is applicable to
-                    (feature, experiment, attribute)
+                    (feature, experiment, attribute, phase). Phase fields can't
+                    be required.
               required:
                 - id
                 - name
@@ -61026,9 +61047,11 @@ paths:
                       - feature
                       - experiment
                       - attribute
+                      - phase
                   description: >-
                     What types of objects this custom field is applicable to
-                    (feature, experiment, attribute)
+                    (feature, experiment, attribute, phase). Phase fields can't
+                    be required.
                 active:
                   type: boolean
               additionalProperties: false
@@ -70100,10 +70123,17 @@ paths:
                   maximum: 0.5
                   description: >-
                     Proportion of traffic placed in the holdout group (e.g. 0.05
-                    for 5%). An equally sized comparison group is sampled from
-                    the remaining traffic for measurement, so 2× this value
-                    enters the holdout experiment in total. Must be greater than
-                    0 and at most 0.5.
+                    for 5%). Must be greater than 0 and at most 0.5. To change
+                    it, send it together with `measurementSize`.
+                measurementSize:
+                  type: number
+                  exclusiveMinimum: 0
+                  maximum: 1
+                  description: >-
+                    Proportion of traffic sampled from outside the holdout group
+                    to compare against it (e.g. 0.05 for 5%). Together with
+                    `holdoutSize`, at most 1. To change it, send it together
+                    with `holdoutSize`.
                 hashAttribute:
                   type: string
                 targetingCondition:
@@ -70299,8 +70329,16 @@ paths:
                   maximum: 0.5
                   description: >-
                     Proportion of traffic held out, expressed as a decimal (e.g.
-                    0.05 for 5%). An equally-sized control group is bucketed
-                    alongside it. Defaults to 0.05. Maximum 0.5.
+                    0.05 for 5%). Defaults to 0.05. Maximum 0.5.
+                measurementSize:
+                  type: number
+                  exclusiveMinimum: 0
+                  maximum: 1
+                  description: >-
+                    Proportion of traffic sampled from outside the holdout group
+                    to compare against it, expressed as a decimal (e.g. 0.05 for
+                    5%). Defaults to `holdoutSize`. Together with `holdoutSize`,
+                    at most 1.
                 hashAttribute:
                   type: string
                 targetingCondition:
@@ -77359,6 +77397,11 @@ components:
                     - matchType
                     - savedGroups
                   additionalProperties: false
+              customFields:
+                type: object
+                propertyNames:
+                  type: string
+                additionalProperties: {}
             required:
               - name
               - dateStarted
@@ -78525,6 +78568,11 @@ components:
                     - matchType
                     - savedGroups
                   additionalProperties: false
+              customFields:
+                type: object
+                propertyNames:
+                  type: string
+                additionalProperties: {}
             required:
               - name
               - dateStarted
@@ -99955,6 +100003,7 @@ components:
               - feature
               - experiment
               - attribute
+              - phase
         active:
           type: boolean
       required:
@@ -102949,9 +102998,15 @@ components:
           maximum: 0.5
           description: >-
             Proportion of traffic placed in the holdout group (e.g. 0.05 for
-            5%). An equally sized comparison group is sampled from the remaining
-            traffic for measurement, so 2× this value enters the holdout
-            experiment in total. Must be greater than 0 and at most 0.5.
+            5%). Must be greater than 0 and at most 0.5.
+        measurementSize:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 1
+          description: >-
+            Proportion of traffic sampled from outside the holdout group to
+            compare against it (e.g. 0.05 for 5%). Together with `holdoutSize`,
+            at most 1.
         hashAttribute:
           type: string
           description: Attribute used to assign users to the Holdout.
@@ -102968,9 +103023,8 @@ components:
         coverage:
           type: number
           description: >-
-            Proportion of traffic included in the Holdout experiment: the
-            holdout group plus the equally sized comparison group, so 2×
-            `holdoutSize`.
+            Proportion of traffic included in the Holdout experiment:
+            `holdoutSize` plus `measurementSize`.
         trafficSplit:
           type: array
           items:
@@ -103194,6 +103248,7 @@ components:
         - experimentId
         - skipAsDefaultHoldout
         - holdoutSize
+        - measurementSize
         - hashAttribute
         - seed
         - hashVersion

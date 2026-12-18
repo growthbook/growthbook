@@ -1,8 +1,10 @@
 import { CustomField } from "shared/types/custom-fields";
 import {
+  getPhaseSectionError,
   shouldValidateCustomFieldsOnUpdate,
   validateCustomFieldsForSection,
   validateCustomFieldsForSectionAndProjects,
+  validatePhaseCustomFields,
 } from "back-end/src/util/custom-fields";
 
 const buildCustomField = (
@@ -789,5 +791,66 @@ describe("custom fields validation", () => {
         }),
       ).toBe(true);
     });
+  });
+});
+
+describe("validatePhaseCustomFields", () => {
+  it("compares a moved phase with its own saved values", async () => {
+    // "r-old" is no longer an allowed option, but phase B saved it earlier.
+    const field = buildCustomField({
+      id: "release_id",
+      type: "enum",
+      values: "r-new",
+      sections: ["phase"],
+    });
+    await expect(
+      validatePhaseCustomFields({
+        phases: [{ name: "B", customFields: { release_id: "r-old" } }],
+        existingPhases: [
+          { name: "A", customFields: { release_id: "r-new" } },
+          { name: "B", customFields: { release_id: "r-old" } },
+        ],
+        project: undefined,
+        customFieldsModel: buildCustomFieldsModel([field]),
+      }),
+    ).resolves.toBeUndefined();
+  });
+});
+
+describe("getPhaseSectionError", () => {
+  it("rejects a required phase field", () => {
+    expect(
+      getPhaseSectionError(
+        { sections: ["phase"], previousSections: [], required: true },
+        true,
+      ),
+    ).toBe("Phase custom fields can't be required.");
+  });
+
+  it("rejects adding the phase section when the flag is off", () => {
+    expect(
+      getPhaseSectionError(
+        { sections: ["phase"], previousSections: [], required: false },
+        false,
+      ),
+    ).toBe("Phase custom fields aren't available for this organization.");
+  });
+
+  it("allows editing an existing phase field when the flag is off", () => {
+    expect(
+      getPhaseSectionError(
+        { sections: ["phase"], previousSections: ["phase"], required: false },
+        false,
+      ),
+    ).toBeNull();
+  });
+
+  it("allows required fields in other sections", () => {
+    expect(
+      getPhaseSectionError(
+        { sections: ["experiment"], previousSections: [], required: true },
+        false,
+      ),
+    ).toBeNull();
   });
 });
