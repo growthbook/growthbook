@@ -1,4 +1,4 @@
-import { Flex } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import { PiCaretDown, PiCaretRight, PiPlus, PiX } from "react-icons/pi";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type {
@@ -26,6 +26,7 @@ import Tooltip from "@/ui/Tooltip";
 import SelectField from "@/components/Forms/SelectField";
 import Field from "@/components/Forms/Field";
 import MultiSelectField from "@/ui/MultiSelectField";
+import styles from "./GroupBySection.module.scss";
 
 const DEFAULT_MAX_VALUES = 5;
 const MAX_PINNED_DIMENSION_VALUES = 20;
@@ -80,7 +81,11 @@ export default function GroupBySection() {
     population && isSavedExplorationPopulation(population)
       ? population.populationId
       : null;
-  const { populations } = usePopulations(undefined, {
+  const {
+    populations,
+    loading: populationsLoading,
+    error: populationsError,
+  } = usePopulations(undefined, {
     enabled: savedPopulationId !== null,
   });
   const savedPopulation = populations.find((p) => p.id === savedPopulationId);
@@ -295,20 +300,35 @@ export default function GroupBySection() {
   };
 
   const isBigNumber = draftExploreState.chartType === "bigNumber";
-  const atMaxDimensions =
-    getMaxDimensions(draftExploreState.dataset) <=
-    draftExploreState.dimensions.length;
-  const addDisabledReason = isBigNumber
-    ? "Big Numbers can't be grouped."
-    : hasPopulation
-      ? !canGroupByVariation
-        ? "Charts with a Population can only be grouped by date."
-        : hasVariationDimension
-          ? "Charts with an experiment population can only be grouped by date and variation."
-          : null
-      : commonColumns.length === 0
-        ? "No group by columns are available."
-        : null;
+  const maxDimensions = getMaxDimensions(draftExploreState.dataset);
+  const atMaxDimensionsReason =
+    maxDimensions <= draftExploreState.dimensions.length
+      ? `This chart can be grouped by at most ${maxDimensions} ${
+          maxDimensions === 1 ? "dimension" : "dimensions"
+        }, counting date. Remove one to add another.`
+      : null;
+  const getPopulationAddDisabledReason = (): string | null => {
+    if (hasVariationDimension) {
+      return "Charts with an experiment population can only be grouped by date and variation.";
+    }
+    if (canGroupByVariation) return atMaxDimensionsReason;
+    if (populationsLoading) return "Loading the Population...";
+    if (populationsError && !savedPopulation) {
+      return "The Population couldn't be loaded, so its group by options are unknown. Reload the page to try again.";
+    }
+    return "Charts with a Population can only be grouped by date.";
+  };
+  const getAddDisabledReason = (): string | null => {
+    if (isBigNumber) return "Big Numbers can't be grouped.";
+    if (hasPopulation) return getPopulationAddDisabledReason();
+    if (commonColumns.length === 0) return "No group by columns are available.";
+    if (atMaxDimensionsReason) return atMaxDimensionsReason;
+    if (availableColumns.length === 0) {
+      return "Every available column is already used in Group By.";
+    }
+    return null;
+  };
+  const addDisabledReason = getAddDisabledReason();
 
   return (
     <Flex
@@ -327,22 +347,25 @@ export default function GroupBySection() {
           enabled={addDisabledReason !== null}
           content={addDisabledReason ?? ""}
         >
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={
-              addDisabledReason !== null ||
-              atMaxDimensions ||
-              (!hasPopulation && availableColumns.length === 0)
-            }
-            onClick={
-              hasPopulation ? handleAddVariationDimension : handleAddDimension
-            }
+          {/* A disabled button can't open a tooltip or take focus itself. */}
+          <Box
+            as="span"
+            display="inline-block"
+            tabIndex={addDisabledReason !== null ? 0 : undefined}
           >
-            <Flex align="center" gap="2">
-              <PiPlus size={14} /> {canGroupByVariation ? "Variation" : "Add"}
-            </Flex>
-          </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={addDisabledReason !== null}
+              onClick={
+                hasPopulation ? handleAddVariationDimension : handleAddDimension
+              }
+            >
+              <Flex align="center" gap="2">
+                <PiPlus size={14} /> {canGroupByVariation ? "Variation" : "Add"}
+              </Flex>
+            </Button>
+          </Box>
         </Tooltip>
       </Flex>
       {/* Display existing dimensions */}
@@ -353,12 +376,8 @@ export default function GroupBySection() {
               key={i}
               justify="between"
               align="center"
-              style={{
-                border: "1px solid var(--gray-a3)",
-                borderRadius: "var(--radius-3)",
-                padding: "var(--space-2)",
-                backgroundColor: "var(--color-panel-translucent)",
-              }}
+              p="2"
+              className={styles.dimensionCard}
             >
               <Text>Variation</Text>
               <Tooltip content="Remove group by variation">
@@ -396,12 +415,8 @@ export default function GroupBySection() {
             key={i}
             direction="column"
             gap="0"
-            style={{
-              border: "1px solid var(--gray-a3)",
-              borderRadius: "var(--radius-3)",
-              padding: "var(--space-2)",
-              backgroundColor: "var(--color-panel-translucent)",
-            }}
+            p="2"
+            className={styles.dimensionCard}
           >
             <Flex direction="row" gap="2" align="center">
               <SelectField
