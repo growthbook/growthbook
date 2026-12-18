@@ -111,7 +111,6 @@ export async function resolveExplorationPopulation(
   };
 }
 
-/** A step as one query counts it by `unit`. Throws when it breaks its rules. */
 export function buildPopulationStepQueryInput(
   step: PopulationStep,
   unit: string,

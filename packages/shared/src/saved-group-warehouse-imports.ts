@@ -120,12 +120,7 @@ export function checkWarehouseImportPopulation({
   return { ok: true, step: checked.step };
 }
 
-/**
- * The dates an import of a Population that passed
- * `checkWarehouseImportPopulation` starts on, before anyone chooses. Members
- * who can only enter in a fixed period are all inside it, however long ago it
- * ended; an open period runs to `now`. Otherwise the most recent members.
- */
+// A fixed entry period holds every member, however long ago it ended.
 export function getDefaultImportDateRange(
   population: Pick<PopulationInterface, "userIdTypes" | "steps">,
   dependencies: Pick<PopulationDependencies, "datasource" | "experiments">,

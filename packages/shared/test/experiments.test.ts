@@ -3528,28 +3528,70 @@ describe("assignPhaseIds", () => {
   beforeEach(() => {
     created = 0;
   });
-  const [a, b, c] = ["a", "b", "c"].map((id) => ({ id }));
-  const ids = (next: { id?: string }[], previous = [a, b, c]) =>
-    assignPhaseIds(next, previous, newId).map((phase) => phase.id);
+  const [a, b, c] = ["a", "b", "c"].map((id, month) => ({
+    id,
+    dateStarted: new Date(Date.UTC(2026, month, 1)),
+  }));
+  const withoutId = (phase: { dateStarted: Date }) => ({
+    dateStarted: phase.dateStarted,
+  });
+  const restarted = { dateStarted: new Date(Date.UTC(2026, 6, 15)) };
+  const ids = (
+    next: { id?: string; dateStarted?: Date | string }[],
+    previous = [a, b, c],
+  ) => assignPhaseIds(next, previous, newId).map((phase) => phase.id);
 
   it("keeps a phase's id when other phases are dropped or reordered", () => {
     expect(ids([c, a])).toEqual(["c", "a"]);
   });
 
   it("gives a phase added with the others' ids a new id", () => {
-    expect(ids([a, b, c, {}])).toEqual(["a", "b", "c", "new_1"]);
+    expect(ids([a, b, c, restarted])).toEqual(["a", "b", "c", "new_1"]);
   });
 
-  it("takes phases sent without ids as edits in place", () => {
-    expect(ids([{}, {}, {}, {}])).toEqual(["a", "b", "c", "new_1"]);
+  it("takes phases sent without ids, in the same places, as edits in place", () => {
+    expect(ids([restarted, withoutId(b), {}, {}])).toEqual([
+      "a",
+      "b",
+      "c",
+      "new_1",
+    ]);
+  });
+
+  it("keeps each phase's id when a phase is inserted before them without ids", () => {
+    expect(ids([restarted, ...[a, b, c].map(withoutId)])).toEqual([
+      "new_1",
+      "a",
+      "b",
+      "c",
+    ]);
+  });
+
+  it("keeps each phase's id when phases are reordered without ids", () => {
+    expect(ids([b, c, a].map(withoutId))).toEqual(["b", "c", "a"]);
+  });
+
+  it("matches a start date sent as a string", () => {
+    expect(
+      ids([restarted, { dateStarted: a.dateStarted.toISOString() }, {}, {}]),
+    ).toEqual(["new_1", "a", "new_2", "new_3"]);
+  });
+
+  it("gives an edited phase a new id when another phase moved", () => {
+    expect(ids([restarted, {}, withoutId(b), withoutId(c)])).toEqual([
+      "new_1",
+      "new_2",
+      "b",
+      "c",
+    ]);
   });
 
   it("doesn't give a position the id another phase was sent with", () => {
-    expect(ids([b, {}, {}])).toEqual(["b", "new_1", "c"]);
+    expect(ids([b, {}, {}])).toEqual(["b", "new_1", "new_2"]);
   });
 
-  it("treats every phase sent without an id as new when fewer are sent", () => {
-    expect(ids([{}, {}])).toEqual(["new_1", "new_2"]);
+  it("keeps only the phases it can match by start date when fewer are sent without ids", () => {
+    expect(ids([restarted, withoutId(c)])).toEqual(["new_1", "c"]);
   });
 
   it("gives a copy of a phase, or an id the experiment doesn't have, a new id", () => {

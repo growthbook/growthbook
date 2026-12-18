@@ -364,10 +364,7 @@ export function getPopulationRuleViolations(
 
 export type PopulationEntryPeriod = { startDate: Date; endDate: Date | null };
 
-/**
- * The only dates a Population's members can enter on, still open when
- * `endDate` is null. `anyDate` when its members depend on the dates queried.
- */
+// `anyDate` when members depend on the dates queried; a null `endDate` is open.
 export type PopulationEntry =
   | { type: "anyDate" }
   | { type: "period"; period: PopulationEntryPeriod };

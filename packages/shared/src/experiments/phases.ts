@@ -1,3 +1,4 @@
+import { getValidDate } from "shared/dates";
 import { ExperimentType } from "shared/types/experiment";
 
 /**
@@ -29,29 +30,61 @@ export function getLegacyPhaseId(index: number): string {
   return `phase_${index}`;
 }
 
-type MaybeIdentified = { id?: string };
+type PhaseIdentity = { id?: string; dateStarted?: Date | string | null };
 
-export function assignPhaseIds<Phase extends MaybeIdentified>(
+function startedAtSameTime(a: PhaseIdentity, b: PhaseIdentity): boolean {
+  if (!a.dateStarted || !b.dateStarted) return false;
+  return (
+    getValidDate(a.dateStarted).getTime() ===
+    getValidDate(b.dateStarted).getTime()
+  );
+}
+
+// Indexes into `previous`, null for a new phase. Without an id, a phase is
+// matched by start time, then by position only if none was dropped or moved.
+export function matchPreviousPhases(
+  next: PhaseIdentity[],
+  previous: PhaseIdentity[],
+): (number | null)[] {
+  const taken = new Set<number>();
+  const take = (index: number): number | null => {
+    if (index < 0 || index >= previous.length || taken.has(index)) return null;
+    taken.add(index);
+    return index;
+  };
+  const sentWithoutId = (phase: PhaseIdentity) => !phase.id;
+
+  const byId = next.map((phase) =>
+    sentWithoutId(phase)
+      ? null
+      : take(previous.findIndex((p) => p.id === phase.id)),
+  );
+  const byIdOrStart = next.map((phase, i) =>
+    sentWithoutId(phase)
+      ? take(
+          previous.findIndex(
+            (p, index) => !taken.has(index) && startedAtSameTime(p, phase),
+          ),
+        )
+      : byId[i],
+  );
+  const positionsKept =
+    next.length >= previous.length &&
+    byIdOrStart.every((match, i) => match === null || match === i);
+  return next.map((phase, i) =>
+    positionsKept && sentWithoutId(phase)
+      ? (byIdOrStart[i] ?? take(i))
+      : byIdOrStart[i],
+  );
+}
+
+export function assignPhaseIds<Phase extends PhaseIdentity>(
   next: Phase[],
-  previous: MaybeIdentified[],
+  previous: PhaseIdentity[],
   newId: () => string,
 ): (Phase & { id: string })[] {
-  const previousIds = new Set(previous.flatMap((p) => (p.id ? [p.id] : [])));
-  const used = new Set<string>();
-  const claim = (id: string | undefined): string | null => {
-    if (!id || !previousIds.has(id) || used.has(id)) return null;
-    used.add(id);
-    return id;
-  };
-  // Sent ids are claimed first, so a position can't take one of them.
-  const sent = next.map((phase) => claim(phase.id));
-  // A shorter list without ids can't say which phases were dropped.
-  const positionsKept = next.length >= previous.length;
-  return next.map((phase, i) => ({
-    ...phase,
-    id:
-      sent[i] ??
-      (positionsKept && !phase.id ? claim(previous[i]?.id) : null) ??
-      newId(),
+  return matchPreviousPhases(next, previous).map((match, i) => ({
+    ...next[i],
+    id: (match === null ? undefined : previous[match].id) ?? newId(),
   }));
 }

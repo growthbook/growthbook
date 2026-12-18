@@ -878,9 +878,26 @@ describe("Experiment exposure Populations", () => {
       expect(await pinnedPhase(saved.id)).toBe("Renamed 2");
     });
 
-    it("fails when an API update sends fewer phases without ids, which could be any of them", async () => {
+    it("stays on its phase when an API update drops an earlier phase without ids", async () => {
       const saved = await pinSecondPhase();
       await updatePhasesViaApi((current) => withoutIds(current.slice(1)));
+      expect(await pinnedPhase(saved.id)).toBe("Phase 2");
+    });
+
+    it("stays on its phase when an API update inserts a phase before it without ids", async () => {
+      const saved = await pinSecondPhase();
+      await updatePhasesViaApi((current) => [
+        { name: "Backfilled", dateStarted: "2025-12-01T00:00:00.000Z" },
+        ...withoutIds(current),
+      ]);
+      expect(await pinnedPhase(saved.id)).toBe("Phase 2");
+    });
+
+    it("fails when an API update drops its phase without ids", async () => {
+      const saved = await pinSecondPhase();
+      await updatePhasesViaApi((current) =>
+        withoutIds([current[0], current[2]]),
+      );
       expect(await pinnedPhase(saved.id)).toBe(DELETED);
     });
 
