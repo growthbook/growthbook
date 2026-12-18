@@ -14,7 +14,7 @@ import {
   getPopulationFactTableIds,
   getPopulationRuleViolations,
   getSinglePopulationStep,
-  isPopulationStepOfType,
+  hasPopulationSourceType,
 } from "shared/populations";
 import { pick } from "lodash";
 import {
@@ -74,6 +74,7 @@ const PRODUCT_ANALYTICS_SYNC_TIMEOUT_MS = 5000;
 
 type ExplorationCacheKeys = {
   population: PopulationQueryInput | null;
+  isSavedPopulation: boolean;
   savedFactMetrics: FactMetricInterface[];
   metricDefinitions: Map<string, object>;
 };
@@ -87,7 +88,7 @@ export async function loadExplorationCacheKeys(
   // Pass the Data Source when it's already loaded.
   datasource?: DataSourceInterface,
 ): Promise<ExplorationCacheKeys> {
-  const population = await buildPopulationQueryInput(
+  const builtPopulation = await buildPopulationQueryInput(
     context,
     config,
     datasource,
@@ -107,7 +108,12 @@ export async function loadExplorationCacheKeys(
       pick(fm, EXPLORATION_METRIC_QUERY_FIELDS),
     ]),
   );
-  return { population, savedFactMetrics, metricDefinitions };
+  return {
+    population: builtPopulation?.queryInput ?? null,
+    isSavedPopulation: builtPopulation?.isSaved ?? false,
+    savedFactMetrics,
+    metricDefinitions,
+  };
 }
 
 // Checked before any cache lookup: a population whose Population or
@@ -117,20 +123,22 @@ async function buildPopulationQueryInput(
   context: ReqContext | ApiReqContext,
   config: ExplorationConfig,
   datasource?: DataSourceInterface,
-): Promise<PopulationQueryInput | null> {
+): Promise<{ queryInput: PopulationQueryInput; isSaved: boolean } | null> {
   const dataset = config.dataset;
   if (dataset?.type !== "metric" || !dataset.population) return null;
-  const { unit } = dataset.population;
+  const { population } = dataset;
+  const { unit } = population;
+  const isSaved = isSavedExplorationPopulation(population);
 
   let step: PopulationStep | null;
-  if (isSavedExplorationPopulation(dataset.population)) {
+  if (isSaved) {
     // Returns null when the Population doesn't exist or can't be read.
     const savedPopulation = await context.models.populations.getById(
-      dataset.population.populationId,
+      population.populationId,
     );
     if (!savedPopulation) {
       throw new NotFoundError(
-        `Population ${dataset.population.populationId} not found.`,
+        `Population ${population.populationId} not found.`,
       );
     }
     const checked = checkSavedPopulation({
@@ -143,7 +151,7 @@ async function buildPopulationQueryInput(
     }
     step = checked.step;
   } else {
-    step = getSinglePopulationStep(dataset.population);
+    step = getSinglePopulationStep(population);
     if (!step) {
       throw new BadRequestError(
         "Ad-hoc populations currently support a single experiment exposure step.",
@@ -151,20 +159,23 @@ async function buildPopulationQueryInput(
     }
   }
 
-  if (isPopulationStepOfType(step, "factTable")) {
-    return buildFactTableStepQueryInput(step, unit);
+  if (hasPopulationSourceType(step, "factTable")) {
+    return { queryInput: buildFactTableStepQueryInput(step, unit), isSaved };
   }
   const populationDatasource =
     datasource ?? (await getDataSourceById(context, config.datasource));
   if (!populationDatasource) {
     throw new NotFoundError("Datasource not found");
   }
-  return buildExperimentExposureStepQueryInput(
-    context,
-    step,
-    unit,
-    populationDatasource,
-  );
+  return {
+    queryInput: await buildExperimentExposureStepQueryInput(
+      context,
+      step,
+      unit,
+      populationDatasource,
+    ),
+    isSaved,
+  };
 }
 
 // The latest successful result for a config, or null. Only reads: the model
@@ -238,7 +249,8 @@ export async function runProductAnalyticsExploration(
   }
 
   const cacheKeys = await loadExplorationCacheKeys(context, config, datasource);
-  const { population, savedFactMetrics, metricDefinitions } = cacheKeys;
+  const { population, isSavedPopulation, savedFactMetrics, metricDefinitions } =
+    cacheKeys;
 
   if (options.cache !== "never") {
     const existing = await findCachedProductAnalyticsExploration(
@@ -328,10 +340,11 @@ export async function runProductAnalyticsExploration(
 
     if (population) {
       const violations = getExplorationPopulationViolations({
-        population,
-        isSaved:
-          !!dataset.population &&
-          isSavedExplorationPopulation(dataset.population),
+        unit: population.unit,
+        factTableStep: hasPopulationSourceType(population, "factTable")
+          ? population
+          : null,
+        isSaved: isSavedPopulation,
         values: dataset.values,
         dimensions: config.dimensions,
         datasource: datasource.id,

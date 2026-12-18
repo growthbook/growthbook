@@ -263,7 +263,7 @@ async function loadImportInputs(
   return {
     group: { ...group, attributeKey },
     savedPopulation,
-    population: checked.queryInput,
+    population: checked.step,
     datasource,
     integration,
     factTables,

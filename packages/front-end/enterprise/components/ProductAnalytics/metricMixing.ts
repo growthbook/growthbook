@@ -317,7 +317,8 @@ export function getMetricChartExperimentPopulationViolations({
     if (metric) metricMap.set(metric.id, metric);
   }
   return getExplorationPopulationViolations({
-    population: { unit, membership: "sinceQualified" },
+    unit,
+    factTableStep: null,
     isSaved: false,
     // Metrics that haven't loaded yet aren't known to be missing.
     values: chosenValues.filter((value) => metricMap.has(value.metricId)),

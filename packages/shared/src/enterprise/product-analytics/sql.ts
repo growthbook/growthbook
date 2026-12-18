@@ -47,6 +47,7 @@ import {
   dateGranularity,
 } from "../../validators/product-analytics";
 import type { FactTablePopulationStep } from "../../validators/population";
+import { hasPopulationSourceType } from "../../populations";
 import {
   getRowFilterSQL,
   getColumnExpression,
@@ -541,9 +542,9 @@ function getFactTableGroups({
           }
           seriesIndex++;
         }
-        // A `sinceQualified` population joins its members to every
+        // A population from another source joins its members to every
         // group instead (see generateFactTableCTE).
-        if (population?.membership === "perBucket") {
+        if (population && hasPopulationSourceType(population, "factTable")) {
           const group = groups[population.source.factTableId];
           if (
             !group ||
@@ -2176,8 +2177,7 @@ export function generateProductAnalyticsSQL(
   metricMap: Map<string, FactMetricInterface>,
   dialect: SqlDialect,
   datasource: MinimalDatasourceInterface,
-  // The saved Population behind `config.dataset.population`, resolved by the
-  // caller. Null when the config has none.
+  // Null when the config has no population.
   population: PopulationQueryInput | null = null,
 ): {
   sql: string;
@@ -2314,9 +2314,13 @@ export function generateProductAnalyticsSQL(
       sinceQualifiedPopulation
         ? {
             unit: sinceQualifiedPopulation.unit,
-            phaseEndDate: sinceQualifiedPopulation.phase.endDate
-              ? new Date(sinceQualifiedPopulation.phase.endDate)
-              : null,
+            phaseEndDate:
+              hasPopulationSourceType(
+                sinceQualifiedPopulation,
+                "experimentExposure",
+              ) && sinceQualifiedPopulation.phase.endDate
+                ? new Date(sinceQualifiedPopulation.phase.endDate)
+                : null,
           }
         : null,
     );

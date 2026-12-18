@@ -26,12 +26,15 @@ export function getSinglePopulationStep<Step>(population: {
 }
 type PopulationSourceType = PopulationStep["source"]["type"];
 
-// TypeScript doesn't narrow a step by its nested `source.type` on its own.
-export function isPopulationStepOfType<T extends PopulationSourceType>(
-  step: PopulationStep,
+// TypeScript doesn't narrow an object by its nested `source.type` on its own.
+export function hasPopulationSourceType<
+  Sourced extends { source: { type: PopulationSourceType } },
+  T extends PopulationSourceType,
+>(
+  sourced: Sourced,
   type: T,
-): step is Extract<PopulationStep, { source: { type: T } }> {
-  return step.source.type === type;
+): sourced is Extract<Sourced, { source: { type: T } }> {
+  return sourced.source.type === type;
 }
 
 /** Distinct fact tables a population's steps may read from. */
@@ -141,13 +144,13 @@ export function wouldPopulationLoseDependency(
   );
 }
 
-type SourceOption = ProjectScoped & { id: string };
+type DependencyOption = ProjectScoped & { id: string };
 
 // The Data Sources and fact tables a Population in these Projects can use. A
 // Data Source is only offered when it has a fact table to use.
-export function getPopulationSourceOptions<
-  D extends SourceOption,
-  F extends SourceOption & { datasource: string },
+export function getPopulationDependencyOptions<
+  D extends DependencyOption,
+  F extends DependencyOption & { datasource: string },
 >({
   datasources,
   factTables,
@@ -157,8 +160,8 @@ export function getPopulationSourceOptions<
   factTables: F[];
   projects: string[];
 }): { datasources: D[]; factTables: F[] } {
-  const usable = (source: SourceOption) =>
-    isResourceAvailableTo(source, { projects });
+  const usable = (dependency: DependencyOption) =>
+    isResourceAvailableTo(dependency, { projects });
   const usableFactTables = factTables.filter(usable);
   return {
     datasources: datasources.filter(

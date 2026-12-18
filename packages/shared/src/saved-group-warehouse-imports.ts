@@ -50,7 +50,7 @@ export function getWarehouseImportMemberLimit(
 }
 
 export type WarehouseImportCheck =
-  | { ok: true; queryInput: FactTableStepForUnit }
+  | { ok: true; step: FactTableStepForUnit }
   | { ok: false; message: string };
 
 /**
@@ -114,5 +114,5 @@ export function checkWarehouseImportPopulation({
   if (!checked.ok || violations.length) {
     return { ok: false, message: violations.join(" ") };
   }
-  return { ok: true, queryInput: { ...checked.step, unit } };
+  return { ok: true, step: { ...checked.step, unit } };
 }

@@ -156,6 +156,7 @@ export async function buildExperimentExposureStepQueryInput(
 
   return {
     membership: "sinceQualified",
+    source,
     unit,
     exposuresSql,
     membersSql,

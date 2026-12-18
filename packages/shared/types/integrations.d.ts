@@ -695,7 +695,7 @@ export type MetricAnalysisParams = {
 export type ProductAnalyticsExplorationParams = {
   factTableMap: FactTableMap;
   factMetricMap: Map<string, FactMetricInterface>;
-  /** The saved Population behind a metric dataset's `population`, if any. */
+  /** Null when the config has no population. */
   population: PopulationQueryInput | null;
 };
 

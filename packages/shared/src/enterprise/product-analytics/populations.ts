@@ -8,7 +8,6 @@ import type {
   PopulationInterface,
   PopulationQueryInput,
   ProductAnalyticsDimension,
-  SinceQualifiedPopulationQueryInput,
 } from "shared/validators";
 import {
   getPopulationRuleViolations,
@@ -156,7 +155,7 @@ export function checkSavedPopulation({
   unit: string;
   datasource: string;
 }):
-  | { ok: true; step: SavedPopulationForExploration["steps"][number] }
+  | { ok: true; step: FactTablePopulationStep }
   | { ok: false; violations: string[] } {
   if (savedPopulation.datasource !== datasource) {
     return {
@@ -227,7 +226,8 @@ export function parseMetricExplorationPopulation({
     population.unit,
   );
   const violations = getExplorationPopulationViolations({
-    population: queryInput,
+    unit: population.unit,
+    factTableStep: checked.step,
     isSaved: true,
     values,
     dimensions,
@@ -240,15 +240,11 @@ export function parseMetricExplorationPopulation({
     : { ok: true, population: queryInput };
 }
 
-/** As much of a population as checking a request's metrics against it needs. */
-type PopulationForMetrics =
-  | PerBucketPopulationQueryInput
-  | Pick<SinceQualifiedPopulationQueryInput, "membership" | "unit">;
-
 // The population applies to every metric in the request, so one incompatible
 // metric rejects the request.
 export function getExplorationPopulationViolations({
-  population,
+  unit,
+  factTableStep,
   isSaved,
   values,
   dimensions,
@@ -256,7 +252,9 @@ export function getExplorationPopulationViolations({
   metricMap,
   factTableMap,
 }: {
-  population: PopulationForMetrics;
+  unit: string;
+  /** Null when the population's source isn't a Fact Table. */
+  factTableStep: FactTablePopulationStep | null;
   /** A saved Population is a named entity; an ad-hoc one isn't. */
   isSaved: boolean;
   values: MetricDataset["values"];
@@ -265,9 +263,6 @@ export function getExplorationPopulationViolations({
   metricMap: Map<string, FactMetricInterface>;
   factTableMap: Map<string, PopulationRuleFactTable>;
 }): string[] {
-  const { unit } = population;
-  const perBucketPopulation =
-    population.membership === "perBucket" ? population : null;
   const noun = isSaved ? "Population" : "population";
 
   const violations: string[] = [];
@@ -306,8 +301,8 @@ export function getExplorationPopulationViolations({
       continue;
     }
     const metricFactTableId = getPopulationMetricFactTableId(metric);
-    if (perBucketPopulation) {
-      if (metricFactTableId !== perBucketPopulation.source.factTableId) {
+    if (factTableStep) {
+      if (metricFactTableId !== factTableStep.source.factTableId) {
         violations.push(
           `Metric "${metric.name}" must use the same Fact Table as the Population.`,
         );
@@ -334,12 +329,12 @@ export function getExplorationPopulationViolations({
     violations.push("Populations require at least one metric.");
   }
   // Check the Population's own rules only once the metrics fit it.
-  if (violations.length || !perBucketPopulation) return violations;
+  if (violations.length || !factTableStep) return violations;
 
   return getPopulationRuleViolations({
     datasource,
     userIdTypes: [unit],
-    steps: [perBucketPopulation],
+    steps: [factTableStep],
     factTables: [...factTableMap.values()],
   });
 }
