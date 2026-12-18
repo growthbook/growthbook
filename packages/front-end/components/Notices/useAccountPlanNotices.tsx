@@ -190,6 +190,11 @@ export default function useAccountPlanNotices(): AppNotice[] {
             "invalid multi-org configuration",
             "Your license doesn't support multi-org. Upgrade to Enterprise or remove IS_MULTI_ORG env variable.",
           );
+        case "License archived":
+          return error(
+            "License archived",
+            "Your license has been archived. Please contact sales@growthbook.io to resolve this issue.",
+          );
         case "License expired": {
           // Not shown once it expired more than 30 days ago
           if (daysLeft(license.dateExpires || "") < -30) return null;
