@@ -10,20 +10,32 @@ if (!baseRef) {
   process.exit(2);
 }
 
-const workspace = readFileSync("pnpm-workspace.yaml", "utf8");
-const minutes = Number(/^minimumReleaseAge:\s*(\d+)/m.exec(workspace)?.[1]);
+const pnpmConfig = (key) =>
+  JSON.parse(
+    execFileSync("pnpm", ["config", "get", key, "--json"], {
+      encoding: "utf8",
+    }) || "null",
+  );
+
+const minutes = Number(pnpmConfig("minimumReleaseAge"));
 if (!minutes) {
   console.log("minimumReleaseAge is not set; nothing to check.");
   process.exit(0);
 }
-const excludeBlock =
-  /^minimumReleaseAgeExclude:\s*\n((?:\s+-.*\n?)*)/m.exec(workspace)?.[1] ?? "";
-const excludes = [...excludeBlock.matchAll(/-\s*['"]?([^'"\s]+)/g)].map(
-  ([, pattern]) =>
-    new RegExp(
-      `^${pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`,
-    ),
-);
+const excludeEntries = pnpmConfig("minimumReleaseAgeExclude");
+// pnpm accepts `name@1.0.0 || 1.1.0`, which excludes each listed version.
+const excludes = (Array.isArray(excludeEntries) ? excludeEntries : [])
+  .flatMap((entry) => {
+    const [first, ...more] = entry.split("||").map((part) => part.trim());
+    const name = first.slice(0, first.lastIndexOf("@"));
+    return [first, ...more.map((version) => `${name}@${version}`)];
+  })
+  .map(
+    (pattern) =>
+      new RegExp(
+        `^${pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`,
+      ),
+  );
 
 // Keys of the lockfile's `packages:` section, e.g. `tedious@20.6.0` or `'@scope/x@1.0.0'`.
 function lockedVersions(lockfile) {
