@@ -154,6 +154,13 @@ export interface UserContextValue {
   // The Enterprise SSO connection the user's orgs require when the current login doesn't use it
   requiredSSOConnectionId?: string;
   userSuspended: boolean;
+  // The org requires MFA and the current session didn't use it
+  mfaRequired?: boolean;
+  mfaEnabled?: boolean;
+  mfaRecoveryCodesRemaining?: number;
+  // From the server, which knows the real login method
+  mfaSession?: boolean;
+  mfaManagedByIdp?: boolean;
   orgSuspended: boolean;
   hasCommercialFeature: (feature: CommercialFeature) => boolean;
   commercialFeatureLowestPlan?: Partial<Record<CommercialFeature, AccountPlan>>;
@@ -181,6 +188,10 @@ interface UserResponse {
   npsSurveyAt?: string;
   accountCreatedAt?: string;
   npsSurveyEnabled?: boolean;
+  mfaEnabled?: boolean;
+  mfaRecoveryCodesRemaining?: number;
+  mfaSession?: boolean;
+  mfaManagedByIdp?: boolean;
   organizations?: UserOrganizations;
   currentUserPermissions: UserPermissions;
 }
@@ -259,6 +270,10 @@ function isUserSuspendedError(error: unknown) {
   return error instanceof ApiCallError && error.code === "user_suspended";
 }
 
+function isMfaRequiredError(error: unknown) {
+  return error instanceof ApiCallError && error.code === "mfa_required";
+}
+
 export function UserContextProvider({ children }: { children: ReactNode }) {
   const { apiCall, isAuthenticated, orgId, setOrganizations } = useAuth();
 
@@ -284,6 +299,7 @@ export function UserContextProvider({ children }: { children: ReactNode }) {
     error: orgLoadingError,
   } = useApi<GetOrganizationResponse>(`/organization`, {
     shouldRun: () => !!orgId,
+    shouldRetryOnError: (e) => !isMfaRequiredError(e),
   });
 
   // An expired auth proxy session (e.g. Google IAP) answers API calls in plain text; only a top-level navigation can re-authenticate it, so reload, at most once a minute
@@ -664,6 +680,11 @@ export function UserContextProvider({ children }: { children: ReactNode }) {
         error: error?.message || orgLoadingError?.message,
         requiredSSOConnectionId: getRequiredSSOConnectionId(error),
         userSuspended: isUserSuspendedError(error),
+        mfaRequired: isMfaRequiredError(orgLoadingError),
+        mfaEnabled: data?.mfaEnabled,
+        mfaRecoveryCodesRemaining: data?.mfaRecoveryCodesRemaining,
+        mfaSession: data?.mfaSession,
+        mfaManagedByIdp: data?.mfaManagedByIdp,
         orgSuspended:
           organization?.suspended === true &&
           !hasSuperAdminPermission(data?.superAdmin, "impersonate"),

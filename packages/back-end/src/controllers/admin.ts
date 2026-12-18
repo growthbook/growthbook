@@ -41,6 +41,7 @@ import {
   getTotalNumUsers,
   getUserById,
   getUsersByIds,
+  redactUserSecrets,
   updateUser,
 } from "back-end/src/models/UserModel";
 import { getRecentUserLogins } from "back-end/src/models/UserLoginModel";
@@ -675,7 +676,7 @@ export async function _dangerousAdminGetUser(
 
   return res.status(200).json({
     status: 200,
-    user: { ...user, passwordHash: "" },
+    user: redactUserSecrets(user),
     logins,
     organizations: orgs.map((org) => {
       const member = org.members.find((m) => m.id === user.id);
@@ -717,7 +718,7 @@ export async function _dangerousAdminGetOrganizationMembers(
 
   return res.status(200).json({
     status: 200,
-    members: members.map((m) => ({ ...m, passwordHash: "" })),
+    members: members.map(redactUserSecrets),
   });
 }
 
