@@ -63,6 +63,8 @@ const TYPE_LABELS: Record<DimensionConfigRow["type"], string> = {
   sql: "SQL",
 };
 
+const MAX_LISTED_QUERIES = 3;
+
 type ListRow = PrecomputeRow & { id: string };
 
 export default function DimensionsList() {
@@ -222,10 +224,14 @@ export default function DimensionsList() {
       : [];
   const overBudget = rows.filter((r) => r.overBudgetExposureQueryIds.length);
 
-  const queryList = (ids: string[]) =>
-    ids
-      .map((id) => exposureQueries.find((q) => q.id === id)?.name ?? id)
-      .join(", ");
+  const queryList = (ids: string[]) => {
+    const names = ids.map(
+      (id) => exposureQueries.find((q) => q.id === id)?.name ?? id,
+    );
+    return names.length > MAX_LISTED_QUERIES
+      ? `${names.slice(0, MAX_LISTED_QUERIES - 1).join(", ")} and ${names.length - MAX_LISTED_QUERIES + 1} others`
+      : names.join(", ");
+  };
 
   return (
     <Box className="container-fluid pagecontents" p="3">
