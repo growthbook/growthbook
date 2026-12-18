@@ -35,6 +35,7 @@ import {
 import EditProfileModal from "@/components/Layout/EditProfileModal";
 import UserAvatar from "@/components/Avatar/UserAvatar";
 import ChangePasswordModal from "@/components/Auth/ChangePasswordModal";
+import MfaModal from "@/components/Auth/MfaModal";
 import OverflowText from "@/components/Experiment/TabbedPage/OverflowText";
 import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";
 import NoticeStack from "@/components/Notices/NoticeStack";
@@ -62,6 +63,7 @@ const TopNav: FC<{
 }) => {
   const [editUserOpen, setEditUserOpen] = useState(false);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
+  const [mfaOpen, setMfaOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
 
   const { breadcrumb } = usePageHead();
@@ -71,7 +73,8 @@ const TopNav: FC<{
     ...useKeyExpiryNotices(),
   ];
 
-  const { name, email, organization, hasCommercialFeature } = useUser();
+  const { name, email, organization, hasCommercialFeature, mfaManagedByIdp } =
+    useUser();
 
   const { logout, organizations, orgId, setOrgId } = useAuth();
 
@@ -410,6 +413,20 @@ const TopNav: FC<{
       );
     }
   };
+  const renderMfa = () => {
+    if (mfaManagedByIdp === false) {
+      return (
+        <DropdownMenuItem
+          onClick={() => {
+            setDropdownOpen(false);
+            setMfaOpen(true);
+          }}
+        >
+          Multi-factor authentication
+        </DropdownMenuItem>
+      );
+    }
+  };
 
   return (
     <>
@@ -422,6 +439,7 @@ const TopNav: FC<{
       {changePasswordOpen && (
         <ChangePasswordModal close={() => setChangePasswordOpen(false)} />
       )}
+      {mfaOpen && <MfaModal close={() => setMfaOpen(false)} />}
       <div
         className={`navbar ${styles.topbar} mb-2 position-fixed`}
         style={{
@@ -528,6 +546,7 @@ const TopNav: FC<{
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             {renderChangePassword()}
+            {renderMfa()}
             {renderLogoutDropDown()}
           </DropdownMenu>
         </div>
