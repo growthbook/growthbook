@@ -280,6 +280,8 @@ export default function CollapsiblePanelLayout({
 
   // Stays mounted until the closing slide has run.
   const [mounted, setMounted] = useState(showPanel);
+  // React drops the blur from a focused handle as it unmounts.
+  if (handleFocused && (!mounted || sheet)) setHandleFocused(false);
   const [expanded, setExpanded] = useState(showPanel);
   useEffect(() => {
     if (showPanel) {
@@ -446,7 +448,9 @@ export default function CollapsiblePanelLayout({
             dragging={dragWidth !== null}
             onRight={left}
             onKeyDown={resizeByKey}
-            onFocus={() => setHandleFocused(true)}
+            onFocus={(e) =>
+              setHandleFocused(e.currentTarget.matches(":focus-visible"))
+            }
             onBlur={() => setHandleFocused(false)}
             onPointerDown={startDrag}
             onDoubleClick={onWidthReset}
