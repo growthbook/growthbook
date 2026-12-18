@@ -6,6 +6,7 @@ import {
   isExperimentExposurePopulationStep,
   isFactTablePopulationStep,
 } from "shared/populations";
+import Callout from "@/ui/Callout";
 import Heading from "@/ui/Heading";
 import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
@@ -32,6 +33,8 @@ export default function PopulationDefinition({
     experiment,
     loading: experimentLoading,
     missing: experimentIsMissing,
+    failed: experimentFailed,
+    retry: retryExperiment,
   } = usePopulationExperiment(experimentStep?.source.experimentId ?? "");
 
   const getDescriptionSegments = () => {
@@ -42,8 +45,8 @@ export default function PopulationDefinition({
         factTable: getFactTableById(factTableStep.source.factTableId),
       });
     }
-    // Wait for the experiment, so its id doesn't show in place of its name.
-    if (experimentStep && !experimentLoading) {
+    // Without the experiment, its id would show in place of its name.
+    if (experimentStep && !experimentLoading && !experimentFailed) {
       return describeExperimentExposureStep({
         step: experimentStep,
         experiment,
@@ -61,6 +64,19 @@ export default function PopulationDefinition({
         </Heading>
       </Flex>
 
+      {experimentStep && experimentLoading && (
+        <Box mb="4">
+          <Text size="sm" color="text-mid">
+            Loading...
+          </Text>
+        </Box>
+      )}
+      {experimentStep && experimentFailed && (
+        <Callout status="error" mb="4">
+          Unable to load this Population&apos;s experiment.{" "}
+          <Link onClick={() => retryExperiment()}>Try again</Link>
+        </Callout>
+      )}
       {descriptionSegments && (
         <Box mb="4">
           <Text size="sm" overflowWrap="anywhere">

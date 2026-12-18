@@ -65,7 +65,7 @@ function getNoExperimentsMessage({
   // A saved Population keeps its Data Source and changes Projects on its own page.
   const experiments = isNew ? "experiments" : "experiments on this Data Source";
   if (!someAreInOtherProjects) {
-    return `No ${experiments} can be used as a population.`;
+    return `No ${experiments} can be used as a Population. An experiment must be a standard experiment with at least one phase and an assignment query.`;
   }
   if (hasProjects) {
     return `No ${experiments} can be used in every chosen Project.`;
