@@ -403,21 +403,31 @@ function PrecomputeSetting({
         hasPipelineFeature: hasCommercialFeature("pipeline-mode"),
       });
 
-  const separateQueries = (precompute: boolean) =>
-    getSeparateQueries({
-      settings: datasource.settings,
-      rows: getDimensionConfigRows({
-        settings: datasource.settings,
-        dimensions: [],
-      }),
-      dimensionSettings: [{ dimension, precompute }],
-      changed: [dimension],
-      turnedOnSql: [],
-      hasIncrementalRefresh,
-    });
-  const pendingQueries = pending === null ? [] : separateQueries(pending);
-  const queryName = (id: string) =>
-    datasource.settings.queries?.exposure?.find((q) => q.id === id)?.name ?? id;
+  const separateQueries = (
+    dimensionSettings: { dimension: string; precompute: boolean }[],
+  ) =>
+    hasIncrementalRefresh
+      ? getSeparateQueries({
+          settings: datasource.settings,
+          rows: getDimensionConfigRows({
+            settings: datasource.settings,
+            dimensions: [],
+          }),
+          dimensionSettings,
+          checkedSql: [],
+        })
+      : [];
+  const addedSeparateQueries = (precompute: boolean) => {
+    const before = separateQueries([]).map((r) => r.dimension);
+    return separateQueries([{ dimension, precompute }])
+      .map((r) => r.dimension)
+      .filter((d) => !before.includes(d));
+  };
+  const pendingAdded = pending === null ? [] : addedSeparateQueries(pending);
+  const pendingQueries =
+    pending !== null && pendingAdded.length > 0
+      ? separateQueries([{ dimension, precompute: pending }])
+      : [];
 
   const save = async (precompute: boolean) => {
     setSaving(true);
@@ -475,8 +485,10 @@ function PrecomputeSetting({
               )}
               {pendingQueries.length > 0 && (
                 <SeparateQueriesWarning
-                  items={pendingQueries}
-                  queryName={queryName}
+                  rows={pendingQueries}
+                  savePrecomputesMore={pendingAdded.some(
+                    (d) => d !== dimension,
+                  )}
                 />
               )}
             </Flex>
@@ -499,7 +511,7 @@ function PrecomputeSetting({
               onChange={(on) => {
                 // Saving can confirm the settings, which may add queries for
                 // other dimensions too
-                if (!on || separateQueries(on).length) {
+                if (!on || addedSeparateQueries(on).length > 0) {
                   setPending(on);
                   return;
                 }

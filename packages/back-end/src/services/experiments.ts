@@ -85,6 +85,7 @@ import {
   isFactMetricId,
   isFactMetricJoinable,
   isMetricJoinable,
+  canonicalizeDimensionId,
   parseDimensionId,
   parseFunnelStepMetricId,
   parseSliceMetricId,
@@ -3647,6 +3648,8 @@ export async function planExperimentResultsUpdate({
       EXPERIMENT_RESULTS_UPDATE_DISABLED_MESSAGE,
     ]);
   }
+
+  dimension = dimension && canonicalizeDimensionId(dimension);
 
   const snapshotType =
     type ??
