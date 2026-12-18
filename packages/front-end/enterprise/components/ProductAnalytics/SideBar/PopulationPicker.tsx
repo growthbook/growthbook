@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React from "react";
 import { omit } from "lodash";
 import { Box } from "@radix-ui/themes";
 import { useGrowthBook } from "@growthbook/growthbook-react";
@@ -110,17 +110,6 @@ export default function PopulationPicker({
   } = usePopulations(undefined, {
     enabled: populationsEnabled || hasPopulation,
   });
-  // The Population this picker applied while removing the chart's Group By
-  // rows. The callout shows only while that Population is still applied.
-  const [removedGroupByFor, setRemovedGroupByFor] = useState<string | null>(
-    null,
-  );
-  // Another exploration, or another Population, isn't the one Group By was
-  // removed for, so forget it.
-  if (removedGroupByFor !== null && removedGroupByFor !== populationKey) {
-    setRemovedGroupByFor(null);
-  }
-
   // A Population that reads a Fact Table is only offered for metrics on it.
   const populationFactTableId = getPopulationFactTableId(
     values,
@@ -130,12 +119,6 @@ export default function PopulationPicker({
     savedPopulationId !== null
       ? (populations.find((p) => p.id === savedPopulationId) ?? null)
       : null;
-  const savedStep = savedPopulation
-    ? getSinglePopulationStep(savedPopulation)
-    : null;
-  const groupsByVariation =
-    experimentStep !== null ||
-    (!!savedStep && isExperimentExposurePopulationStep(savedStep));
   const canTakeExperimentPopulation = metricsCanTakeExperimentPopulation(
     values,
     getFactMetricById,
@@ -219,7 +202,6 @@ export default function PopulationPicker({
 
   const handlePopulationChange = (populationId: string) => {
     if (populationId === NO_POPULATION) {
-      setRemovedGroupByFor(null);
       setDraftExploreState((prev) =>
         prev.type === "metric"
           ? {
@@ -255,10 +237,6 @@ export default function PopulationPicker({
     const fitsPopulation = (d: (typeof draftExploreState.dimensions)[number]) =>
       d.dimensionType === "date" ||
       (keepsVariation && d.dimensionType === "experimentVariation");
-    const hasGroupBy = draftExploreState.dimensions.some(
-      (d) => !fitsPopulation(d),
-    );
-    setRemovedGroupByFor(hasGroupBy ? populationId : null);
 
     setDraftExploreState((prev) => {
       if (prev.type !== "metric") return prev;
@@ -460,12 +438,6 @@ export default function PopulationPicker({
               <li key={violation}>{violation}</li>
             ))}
           </ul>
-        </Callout>
-      )}
-      {removedGroupByFor !== null && removedGroupByFor === populationKey && (
-        <Callout status="info">
-          Group By was removed. Charts with a Population can only be grouped by
-          date{groupsByVariation ? " and variation" : ""}.
         </Callout>
       )}
     </>
