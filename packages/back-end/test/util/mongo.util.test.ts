@@ -276,19 +276,28 @@ describe("mongo utils", () => {
         expectDriverAccepts(url);
       });
 
-      it("renames the legacy Kerberos gssapiCanonicalizeHostName property", () => {
-        const { url, remapped } = getConnectionStringWithDeprecatedKeysMigrated(
-          "mongodb://user%40REALM@h1:27017/?authMechanism=GSSAPI&authMechanismProperties=SERVICE_NAME:mongodb,gssapiCanonicalizeHostName:true",
-        );
+      it.each([
+        ["gssapiCanonicalizeHostName:true", true],
+        ["gssapiCanonicalizeHostName:True", true],
+        ["gssapiCanonicalizeHostName:1", true],
+        ["CANONICALIZE_HOST_NAME:True", true],
+        ["CANONICALIZE_HOST_NAME:no", false],
+        ["CANONICALIZE_HOST_NAME:forward", "forward"],
+      ])(
+        "reads the Kerberos property %s as driver 4 did",
+        (property, expected) => {
+          const { url } = getConnectionStringWithDeprecatedKeysMigrated(
+            `mongodb://user%40REALM@h1:27017/?authMechanism=GSSAPI&authMechanismProperties=SERVICE_NAME:mongodb,${property}`,
+          );
 
-        expect(remapped).toEqual(["gssapiCanonicalizeHostName"]);
-        expect(
-          new MongoClient(url).options.credentials?.mechanismProperties,
-        ).toMatchObject({
-          SERVICE_NAME: "mongodb",
-          CANONICALIZE_HOST_NAME: true,
-        });
-      });
+          expect(
+            new MongoClient(url).options.credentials?.mechanismProperties,
+          ).toEqual({
+            SERVICE_NAME: "mongodb",
+            CANONICALIZE_HOST_NAME: expected,
+          });
+        },
+      );
 
       it("moves MONGODB-AWS keys out of the URI for a credential provider", () => {
         const { url, awsCredentials } =

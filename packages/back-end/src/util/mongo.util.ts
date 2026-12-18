@@ -218,17 +218,38 @@ export const getConnectionStringWithDeprecatedKeysMigrated = (
       searchParams.set(newKey, value);
     });
 
-    // Driver 4 read the legacy Kerberos property as CANONICALIZE_HOST_NAME; newer drivers ignore it
+    // Driver 4 read the legacy Kerberos property as CANONICALIZE_HOST_NAME and its booleans leniently; newer drivers do neither
     const mechanismProps = get("authMechanismProperties");
-    if (mechanismProps?.includes("gssapiCanonicalizeHostName:")) {
-      remapped.push("gssapiCanonicalizeHostName");
-      searchParams.set(
-        keyOf("authMechanismProperties") ?? "authMechanismProperties",
-        mechanismProps.replace(
-          "gssapiCanonicalizeHostName:",
-          "CANONICALIZE_HOST_NAME:",
-        ),
-      );
+    if (mechanismProps) {
+      const canonicalized = mechanismProps
+        .split(",")
+        .map((prop) => {
+          const [name, ...rest] = prop.split(":");
+          if (
+            name !== "gssapiCanonicalizeHostName" &&
+            name !== "CANONICALIZE_HOST_NAME"
+          ) {
+            return prop;
+          }
+          const value = rest.join(":");
+          const lower = value.toLowerCase();
+          const normalized = truths.has(lower)
+            ? "true"
+            : falsehoods.has(lower)
+              ? "false"
+              : value;
+          if (normalized !== value || name !== "CANONICALIZE_HOST_NAME") {
+            remapped.push(name);
+          }
+          return `CANONICALIZE_HOST_NAME:${normalized}`;
+        })
+        .join(",");
+      if (canonicalized !== mechanismProps) {
+        searchParams.set(
+          keyOf("authMechanismProperties") ?? "authMechanismProperties",
+          canonicalized,
+        );
+      }
     }
 
     // The driver refuses MONGODB-AWS keys in the URI but takes them from a credential provider
