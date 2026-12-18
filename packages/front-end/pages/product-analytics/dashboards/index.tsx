@@ -10,6 +10,7 @@ import { Box, Flex } from "@radix-ui/themes";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { isProjectListValidForProject } from "shared/util";
+import ListPageTitle from "@/components/Layout/ListPageTitle";
 import Text from "@/ui/Text";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import { useDashboards } from "@/hooks/useDashboards";
@@ -18,7 +19,6 @@ import Field from "@/components/Forms/Field";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import Badge from "@/ui/Badge";
-import Heading from "@/ui/Heading";
 import Table, {
   TableBody,
   TableCell,
@@ -265,23 +265,24 @@ export default function DashboardsPage() {
         />
       )}
       <div className="container-fluid pagecontents">
-        <Flex align="center" justify="between" gap="3" mb="2">
-          <Box flexGrow="1">
-            <Heading as="h1" size="xl">
-              Product Analytics Dashboards
-            </Heading>
-          </Box>
-          {filteredDashboards.length ? (
-            <Box flexShrink="0">
-              <LinkButton
-                href="/product-analytics/dashboards/new"
-                disabled={!canCreate}
-              >
-                Create Dashboard
-              </LinkButton>
-            </Box>
-          ) : null}
-        </Flex>
+        <ListPageTitle
+          size="xl"
+          mb="2"
+          actions={
+            filteredDashboards.length ? (
+              <Box flexShrink="0">
+                <LinkButton
+                  href="/product-analytics/dashboards/new"
+                  disabled={!canCreate}
+                >
+                  Create Dashboard
+                </LinkButton>
+              </Box>
+            ) : null
+          }
+        >
+          Product Analytics Dashboards
+        </ListPageTitle>
         {!filteredDashboards.length ? (
           <div className="mt-4">
             {!hasCommercialFeature("product-analytics-dashboards") ? (

@@ -351,3 +351,42 @@ export async function sendOwnerEmailChangeEmail(
     text: `The owner for ${organization} on GrowthBook has been changed to ${newOwner} by ${email}`,
   });
 }
+
+export async function sendNotificationEmail({
+  to,
+  title,
+  context,
+  body,
+  url,
+  opens,
+}: {
+  to: string;
+  title: string;
+  // "<draft title> · v4", shown muted under the title.
+  context: string | null;
+  body: string | null;
+  url: string | null;
+  // The button's label.
+  opens: string;
+}) {
+  const settingsUrl =
+    APP_ORIGIN +
+    (APP_ORIGIN.endsWith("/") ? "" : "/") +
+    "account/notifications#settings";
+  const html = nunjucks.render("notification.jinja", {
+    title,
+    context,
+    body,
+    url,
+    opens,
+    settingsUrl,
+  });
+  await sendMail({
+    html,
+    subject: title,
+    to,
+    text: [title, context, body, url, `Notification settings: ${settingsUrl}`]
+      .filter(Boolean)
+      .join("\n\n"),
+  });
+}

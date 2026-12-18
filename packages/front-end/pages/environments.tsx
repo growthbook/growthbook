@@ -7,7 +7,7 @@ import {
 import { BiShow } from "react-icons/bi";
 import { ImBlocked } from "react-icons/im";
 import { PiCheck } from "react-icons/pi";
-import { Flex } from "@radix-ui/themes";
+import ListPageTitle from "@/components/Layout/ListPageTitle";
 import Text from "@/ui/Text";
 import { useAuth } from "@/services/auth";
 import { useEnvironments } from "@/services/features";
@@ -22,7 +22,6 @@ import EnvironmentConnectionsList from "@/components/Settings/EnvironmentConnect
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import Button from "@/ui/Button";
 import Link from "@/ui/Link";
-import Heading from "@/ui/Heading";
 import {
   ROW_MENU_COLUMN_WIDTH,
   DropdownMenu,
@@ -121,14 +120,17 @@ const EnvironmentsPage: FC = () => {
             <EnvironmentConnectionsList connections={connectionsInModal} />
           </ModalStandard>
         )}
-      <Flex align="center" justify="between" mb="1">
-        <Heading as="h1" size="xl" mb="2">
-          Environments
-        </Heading>
-        {canCreate && (
-          <Button onClick={() => setModalOpen({})}>Add Environment</Button>
-        )}
-      </Flex>
+      <ListPageTitle
+        size="xl"
+        mb="2"
+        actions={
+          canCreate && (
+            <Button onClick={() => setModalOpen({})}>Add Environment</Button>
+          )
+        }
+      >
+        Environments
+      </ListPageTitle>
 
       <Text as="p" color="text-mid" mb="3">
         Manage which environments are available for your feature flags.

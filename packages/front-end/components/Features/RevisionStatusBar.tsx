@@ -1,5 +1,5 @@
 import { ReactNode, useMemo, useState } from "react";
-import { Flex } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import {
   PiArrowRight,
   PiCaretDown,
@@ -41,8 +41,22 @@ import Button from "@/ui/Button";
 import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
+import Heading from "@/ui/Heading";
 import { getRevisionStatus } from "@/services/revisionStatus";
 import RevisionStatusBarView from "@/components/Reviews/RevisionStatusBarView";
+import useApi from "@/hooks/useApi";
+import { Popover } from "@/ui/Popover";
+import BottomSheet from "@/ui/BottomSheet";
+import useMediaQuery from "@/hooks/useMediaQuery";
+import { SMALL_PHONE_QUERY } from "@/components/Layout/constants";
+import type { ReviewRequestView } from "@/components/Notifications/types";
+import {
+  reviewApiPath,
+  reviewTodoSummary,
+} from "@/components/ReviewRequests/utils";
+import { useRefetchOnChange } from "@/components/ReviewRequests/useRefetchOnChange";
+import ReviewPublishPanel from "@/components/ReviewRequests/ReviewPublishPanel";
+import { FeatureChangeSummary } from "@/components/ReviewRequests/ChangeCards";
 
 /**
  * The viewed revision's state, fixed under the page's tabs: what it is, what
@@ -118,6 +132,75 @@ export default function RevisionStatusBar({
     draft: draftInput,
   }).length;
 
+  // With no review needed, the draft publishes from here. Refetched on every
+  // edit, since an edit can change whether review is needed.
+  const { data: reviewData, mutate: mutateReview } = useApi<{
+    review: ReviewRequestView;
+  }>(reviewApiPath("feature", `${baseFeature.id}:${revision.version}`), {
+    shouldRun: () => isDraft,
+  });
+  useRefetchOnChange(String(revision.dateUpdated), mutateReview);
+  const view = reviewData?.review;
+  const quickPublish =
+    !!view && !view.publish.requiresReview && view.permissions.canPublish;
+  const [publishOpen, setPublishOpen] = useState(false);
+  // Closed once review is needed, so it doesn't reopen by itself later.
+  if (publishOpen && !quickPublish) setPublishOpen(false);
+  const phone = useMediaQuery(SMALL_PHONE_QUERY);
+  const publishTrigger = (
+    <Button icon={<PiCaretDown />} iconPosition="right">
+      Publish
+    </Button>
+  );
+  // A sheet pads its edges; its Changes half reaches them as the popover's does.
+  const publishContent = (sheet: boolean) =>
+    view ? (
+      <Box>
+        <Box
+          p="4"
+          mx={sheet ? "-4" : undefined}
+          mt={sheet ? "-4" : undefined}
+          style={{
+            background: "var(--violet-a2)",
+            borderBottom: "1px solid var(--gray-a5)",
+          }}
+        >
+          <Flex align="center" justify="between" gap="3">
+            <Heading as="h4" size="sm" mb="0">
+              Changes
+            </Heading>
+            {sheet && (
+              <Button variant="ghost" onClick={() => setPublishOpen(false)}>
+                Done
+              </Button>
+            )}
+          </Flex>
+          <FeatureChangeSummary view={view} />
+          <Button
+            variant="outline"
+            mt="4"
+            style={{ width: "100%" }}
+            onClick={() => setTab("review")}
+          >
+            Review full changes
+          </Button>
+        </Box>
+        <Box p={sheet ? undefined : "4"} pt="4">
+          <Heading as="h4" size="sm" mb="3">
+            Publish
+          </Heading>
+          <ReviewPublishPanel
+            view={view}
+            refreshView={async () => {
+              await Promise.all([mutateReview(), mutate()]);
+            }}
+            reviewTodo={reviewTodoSummary(view)}
+            dateOnly
+          />
+        </Box>
+      </Box>
+    ) : null;
+
   if (!status) return null;
 
   const inReview =
@@ -164,13 +247,38 @@ export default function RevisionStatusBar({
             Discard draft
           </Button>
         ) : null}
-        <Button
-          icon={<PiArrowRight />}
-          iconPosition="right"
-          onClick={() => setTab("review")}
-        >
-          Review &amp; publish
-        </Button>
+        {quickPublish ? (
+          phone ? (
+            <BottomSheet
+              open={publishOpen}
+              onOpenChange={setPublishOpen}
+              title="Publish"
+              trigger={publishTrigger}
+            >
+              {publishContent(true)}
+            </BottomSheet>
+          ) : (
+            <Popover
+              open={publishOpen}
+              onOpenChange={setPublishOpen}
+              side="bottom"
+              align="end"
+              showArrow={false}
+              maxHeight="70vh"
+              contentStyle={{ padding: 0, width: 350 }}
+              trigger={publishTrigger}
+              content={publishContent(false)}
+            />
+          )
+        ) : (
+          <Button
+            icon={<PiArrowRight />}
+            iconPosition="right"
+            onClick={() => setTab("review")}
+          >
+            Review &amp; publish
+          </Button>
+        )}
       </>
     );
     if (status === "scheduled" && revision.scheduledPublishAt) {

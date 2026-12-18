@@ -27,6 +27,9 @@ Most of this is already handled by the shared components. Use them, and the narr
 
 ## Tables
 
+- **List page titles** use `ListPageTitle`, with the page's buttons in `actions`. Phones show the title only in the app header and keep the buttons at the top right. Check that the header names the page first.
+- **List page tabs** set `narrowSize="sm"` on `TabsList`.
+- **List search and filters** go in `SearchFilterRow`, with the menus in `CollapsibleFilters`: a row of menus, or on a phone a Filters button inside the search box, whose sheet has a section to expand for each menu. Build each menu with `FilterDropdown`, which handles both, rather than a `DropdownMenu`.
 - **List pages** use `Table variant="list"`. Its header sticks under the app header, and it handles narrow widths itself.
 - **Wide tables** set `scrollX` so they scroll sideways in their own region instead of squeezing columns. Add `pinScrollbar` for a tall table, so its sideways scrollbar stays on screen.
 - **Pin the columns people need while scrolling:**
@@ -40,7 +43,7 @@ Most of this is already handled by the shared components. Use them, and the narr
 ## Modals
 
 - **Every modal is a bottom sheet on a phone.** `Modal` does this below `PHONE_QUERY`. A modal adds no phone-specific code for it.
-- **Size for desktop as on main.** Pick `size` for the desktop layout; the sheet takes care of phones. An IDE-like workspace adds `fillOnPhone` to take over the phone's screen; `size="fill"` is only for a view opened with a fullscreen button (see [Modals](ui-components.md#modals)).
+- **Size for desktop as on main.** Pick `size` for the desktop layout; the sheet takes care of phones. An IDE-like workspace adds `fillOnPhone` to take over the phone's screen, and a blocking message with no page behind it uses `fillOnPhone="center"`; `size="fill"` is only for a view opened with a fullscreen button (see [Modals](ui-components.md#modals)).
 - **Side-by-side panes** inside a modal stack on a phone, with the list or actions first and the details below. A pane divider that users drag must work on touch and have a visible grip.
 - **Dense legacy views** that can't be made to fit yet, such as revision compare and audit history, may use the `PhoneScale` stopgap (`components/Layout/PhoneScale.module.scss`), which zooms them to 75% on phones. Don't use it for new UI.
 - **Opening a sheet focuses the sheet, not its first field.** A focused field opens the phone keyboard over the sheet. Focus a field only when the user's next step is to type.

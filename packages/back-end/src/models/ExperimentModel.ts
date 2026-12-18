@@ -96,6 +96,7 @@ import {
   shouldNotifyLicenseServer,
   notifyLicenseServerEvent,
 } from "back-end/src/enterprise/licenseUtil";
+import { forgetWatchers } from "back-end/src/services/watching";
 import { getObjectDiff } from "back-end/src/events/handlers/webhooks/event-webhooks-utils";
 import { runValidateExperimentHooks } from "back-end/src/enterprise/sandbox/sandbox-eval";
 import {
@@ -2982,12 +2983,7 @@ const onExperimentDelete = async (
       organization: context.org,
     });
 
-  // Last and non-fatal: a stale watch entry must not undo the cleanup above.
-  await context.models.watch
-    .removeEntityFromAllWatchers({ type: "experiments", item: experiment.id })
-    .catch((e) => {
-      logger.error(e, "Error removing watchers on experiment delete");
-    });
+  await forgetWatchers(context, { type: "experiment", id: experiment.id });
 };
 
 export async function hasNonDemoExperiment(

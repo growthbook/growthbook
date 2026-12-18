@@ -24,6 +24,7 @@ import { LicenseInterface, accountFeatures } from "shared/enterprise";
 import {
   AgreementType,
   ConfirmRule,
+  orgNotificationSettingsSchema,
   updateSdkWebhookValidator,
 } from "shared/validators";
 import { entityTypes } from "shared/constants";
@@ -1005,6 +1006,9 @@ export async function getOrganization(
     watching: {
       experiments: watch?.experiments || [],
       features: watch?.features || [],
+      configs: watch?.configs || [],
+      constants: watch?.constants || [],
+      savedGroups: watch?.savedGroups || [],
     },
     organization: {
       invites: filteredInvites as Invite[],
@@ -1728,6 +1732,19 @@ export async function putOrganization(
     });
     if ("defaultRole" in settings) {
       await sanitizeDefaultRoleUpdate(context, settings);
+    }
+    if (settings.notifications !== undefined) {
+      const parsed = orgNotificationSettingsSchema.safeParse(
+        settings.notifications,
+      );
+      if (!parsed.success) {
+        const issue = parsed.error.issues[0];
+        const where = issue?.path.length ? `${issue.path.join(".")}: ` : "";
+        context.throwBadRequestError(
+          `Invalid notification settings: ${where}${issue?.message ?? "unknown error"}`,
+        );
+      }
+      settings.notifications = parsed.data;
     }
   }
 

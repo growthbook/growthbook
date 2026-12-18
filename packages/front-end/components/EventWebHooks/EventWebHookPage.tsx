@@ -56,8 +56,8 @@ import {
   EventWebHookEditParams,
   EventWebHookMethod,
   EventWebHookPayloadType,
+  eventNames,
   formatWebhookEventOptionLabel,
-  notificationEventNames,
   timeoutError,
   timeoutSecondsFromInput,
   WebhookIcon,
@@ -213,9 +213,7 @@ function saveProblem(values: EventWebHookEditParams): string | null {
   }
   if (
     !values.events.every(
-      (e) =>
-        (notificationEventNames as string[]).includes(e) ||
-        isEventWebhookWildcard(e),
+      (e) => (eventNames as string[]).includes(e) || isEventWebhookWildcard(e),
     )
   ) {
     return "Remove events that no longer exist.";

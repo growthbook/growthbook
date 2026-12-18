@@ -2,6 +2,7 @@ import { z } from "zod";
 import { v4 as uuidv4 } from "uuid";
 import cloneDeep from "lodash/cloneDeep";
 import { Changeset } from "shared/types/experiment";
+import { watchEditedExperiment } from "back-end/src/services/watching";
 import { updateExperiment } from "back-end/src/models/ExperimentModel";
 import { validateExperimentChange } from "back-end/src/services/experimentChanges/changeExperimentStatus";
 import { uploadFile } from "back-end/src/services/files";
@@ -129,11 +130,7 @@ export const postVariationImageUpload = createApiRequestHandler(
   });
 
   if (context.actingUserId) {
-    await context.models.watch.upsertWatch({
-      userId: context.actingUserId,
-      item: experiment.id,
-      type: "experiments",
-    });
+    await watchEditedExperiment(context, context.actingUserId, experiment.id);
   }
 
   return {

@@ -571,6 +571,19 @@
   height: var(--space-5);
 }
 
+// The short ribbon stays on one row: its buttons narrow to fit a comment.
+.toolbarSimple {
+  .toolbarButton {
+    flex: 0 1 26px;
+    min-width: 0;
+  }
+
+  > :global(.rt-Separator) {
+    flex-shrink: 0;
+    margin-inline: 2px;
+  }
+}
+
 .linkPreviewIcon {
   flex-shrink: 0;
   color: var(--gray-11);

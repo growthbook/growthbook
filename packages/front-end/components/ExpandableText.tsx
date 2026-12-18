@@ -23,7 +23,7 @@ const Expansion = createContext({ expanded: false, expand: () => {} });
 
 // The height of its first `lines` lines as it resizes, or null when it has no
 // more than that.
-function useClampHeight(
+export function useClampHeight(
   ref: RefObject<HTMLElement>,
   lines: number,
 ): number | null {

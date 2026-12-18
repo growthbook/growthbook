@@ -507,7 +507,12 @@ describe("computeRevisionUpdate derives the review reset from the edit", () => {
 // test until it is classified here, and the table pins that editing each one
 // on an approved draft under an all-environment reset-on-change rule demotes it.
 describe("every revision content field resets an approval", () => {
-  const BOOKKEEPING_FIELDS = ["title", "comment", "baseVersion"];
+  const BOOKKEEPING_FIELDS = [
+    "title",
+    "comment",
+    "baseVersion",
+    "experimentActions",
+  ];
   const context = resetOnChangeContext();
   const approved = makeRevision({
     status: "approved",
@@ -579,6 +584,7 @@ describe("every revision content field resets an approval", () => {
         title: "t",
         comment: "c",
         baseVersion: 9,
+        experimentActions: [{ mode: "start", experimentId: "exp_1" }],
       };
       const result = computeRevisionUpdate(context, FEATURE, approved, {
         [field]: bookkeeping[field as keyof RevisionChanges],

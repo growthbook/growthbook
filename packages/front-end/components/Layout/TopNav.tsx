@@ -8,6 +8,7 @@ import NoticeStack from "@/components/Notices/NoticeStack";
 import useAccountPlanNotices from "@/components/Notices/useAccountPlanNotices";
 import useKeyExpiryNotices from "@/components/Notices/useKeyExpiryNotices";
 import { usePayloadSizeNotices } from "@/components/Features/SDKConnections/PayloadSizeNotices";
+import NotificationBell from "@/components/Notifications/NotificationBell";
 import { useIsOverflowingX } from "@/hooks/useIsOverflowing";
 import styles from "./TopNav.module.scss";
 import { usePageHead } from "./PageHead";
@@ -86,6 +87,7 @@ const TopNav: FC<{
               </div>
             )}
             <AiAssistantButton className={styles.aiAssistantButton} />
+            <NotificationBell />
           </div>
           {/* With the sidebar, Help and the profile menu are in it. */}
           {toggleLeftMenu ? null : (

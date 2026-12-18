@@ -81,7 +81,7 @@ import {
   DetailsPageMenu,
   DetailsPageTabs,
   DetailsPageTitleBar,
-  ReviewTabCount,
+  ReviewTabDot,
   TabCount,
 } from "@/components/Layout/DetailsPageHeader";
 import { useTabsBottom } from "@/components/Layout/pageTopOffset";
@@ -637,8 +637,15 @@ export default function SDKConnectionPage() {
           </>
         }
         // A draft's way to review is on the status bar under the tabs,
-        // and staged edits have their own way to a draft.
-        actions={viewingDraft || hasUnsavedEdits ? null : newDraft}
+        // and staged edits have their own way to a draft. Only the tabs
+        // that edit a revision offer one.
+        actions={
+          (tab === "overview" || tab === "webhooks") &&
+          !viewingDraft &&
+          !hasUnsavedEdits
+            ? newDraft
+            : null
+        }
         menu={menu}
       >
         {connection.archived ? (
@@ -686,9 +693,12 @@ export default function SDKConnectionPage() {
             )}
             <TabsTrigger value="review">
               Review &amp; Publish
-              <ReviewTabCount statuses={allRevisions.map((r) => r.status)} />
+              <ReviewTabDot status={selectedRevision?.status ?? null} />
             </TabsTrigger>
           </>
+        }
+        onCompareRevisions={
+          allRevisions.length >= 2 ? () => setShowCompareModal(true) : null
         }
         revisionPicker={
           hasRevisions ? (

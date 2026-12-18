@@ -16,6 +16,7 @@ const BaseClass = MakeModelClass({
   collectionName: SLACK_USER_LINK_COLLECTION,
   pKey: ["slackTeamId", "slackUserId"] as const,
   globallyUniquePrimaryKeys: false,
+  additionalIndexes: [{ fields: { growthbookUserId: 1 } }],
 });
 
 export class SlackUserLinkModel extends BaseClass {
@@ -55,6 +56,19 @@ export class SlackUserLinkModel extends BaseClass {
       .find(query)
       .toArray();
     return docs.map((doc) => slackUserLinkSchema.strip().parse(doc));
+  }
+
+  // GrowthBook user id -> Slack user id within one workspace, for mentions.
+  public async getSlackUserIdsInTeam(
+    slackTeamId: string,
+    growthbookUserIds: string[],
+  ): Promise<Map<string, string>> {
+    if (!growthbookUserIds.length) return new Map();
+    const links = await this._find({
+      slackTeamId,
+      growthbookUserId: { $in: growthbookUserIds },
+    });
+    return new Map(links.map((l) => [l.growthbookUserId, l.slackUserId]));
   }
 
   public async getCurrentUserLinks(): Promise<SlackUserLinkInterface[]> {

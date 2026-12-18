@@ -59,6 +59,7 @@ import {
   HOLDOUT_ENVS_UNRESOLVED,
 } from "shared/permissions";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
+import { useWatching } from "@/services/WatchProvider";
 import { getFutureScheduledStartDate } from "@/services/experiments";
 import {
   getFeatureHealthSearchTokens,
@@ -244,6 +245,7 @@ export function useFeatureSearch({
     },
     [contentSearchPrefixes],
   );
+  const { isWatching } = useWatching();
   const { getOwnerDisplay } = useUser();
   const { getProjectById, projects } = useDefinitions();
 
@@ -274,6 +276,7 @@ export function useFeatureSearch({
     // These back the `has`/`is`/`on`/`off` filters below and load asynchronously;
     // listing them keeps results from going stale when the data arrives.
     searchTermFilterDeps: [
+      isWatching,
       environmentStatus,
       draftStates,
       healthStates,
@@ -286,6 +289,7 @@ export function useFeatureSearch({
       is: (item) => {
         const is: string[] = [item.valueType];
         if (item.archived) is.push("archived");
+        if (isWatching("feature", item.id)) is.push("watched");
         if (draftStates?.[item.id]) is.push("draft");
         if (item.valueType === "json") is.push("json");
         if (item.valueType === "string") is.push("string");

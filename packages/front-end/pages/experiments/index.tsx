@@ -3,6 +3,7 @@ import { useRouter } from "next/router";
 import { PiCaretDown } from "react-icons/pi";
 import { Box, Flex } from "@radix-ui/themes";
 import { getDemoDatasourceProjectIdForOrganization } from "shared/demo-datasource";
+import ListPageTitle from "@/components/Layout/ListPageTitle";
 import Link from "@/ui/Link";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -29,6 +30,7 @@ import { useWatching } from "@/services/WatchProvider";
 import ExperimentSearchFilters from "@/components/Search/ExperimentSearchFilters";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/Tabs";
 import ExperimentsListTable from "@/components/Experiment/ExperimentsListTable";
+import SearchFilterRow from "@/components/Search/SearchFilterRow";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import useURLHash from "@/hooks/useURLHash";
 
@@ -183,16 +185,18 @@ const ExperimentsPage = (): React.ReactElement => {
     <>
       <div className="contents experiments container-fluid pagecontents">
         <div className="my-3">
-          <div
-            className={`filters md-form row align-items-center${hasExperiments ? "" : " mb-3"}`}
+          <ListPageTitle
+            size="xl"
+            mb={hasExperiments ? "1" : "3"}
+            actions={
+              <Flex align="center" gap="3">
+                {showViewSampleButton && <ViewSampleDataButton />}
+                {addExperimentDropdownButton}
+              </Flex>
+            }
           >
-            <div className="col-auto">
-              <h1>Experiments</h1>
-            </div>
-            <div style={{ flex: 1 }} />
-            {showViewSampleButton && <ViewSampleDataButton />}
-            <div className="col-auto">{addExperimentDropdownButton}</div>
-          </div>
+            Experiments
+          </ListPageTitle>
           <CustomMarkdown page={"experimentList"} />
           {!hasExperiments && analyzeExisting ? (
             <EmptyState
@@ -269,7 +273,7 @@ const ExperimentsPage = (): React.ReactElement => {
                   }}
                 >
                   <Box mb="3">
-                    <TabsList>
+                    <TabsList narrowSize="sm">
                       <TabsTrigger value="all">All Experiments</TabsTrigger>
                       {["running", "drafts", "stopped", "archived"].map(
                         (tabValue, i) => {
@@ -301,29 +305,27 @@ const ExperimentsPage = (): React.ReactElement => {
                       )}
                     </TabsList>
                   </Box>
-                  <Flex
-                    gap="4"
-                    align="center"
-                    justify="between"
+                  <SearchFilterRow
                     mb="4"
-                    wrap="wrap"
-                  >
-                    <Box flexBasis="300px" flexShrink="0">
+                    searchMaxWidth="300px"
+                    search={
                       <Field
                         size="legacy"
                         placeholder="Search..."
                         type="search"
                         {...searchInputProps}
                       />
-                    </Box>
-                    <ExperimentSearchFilters
-                      searchInputProps={searchInputProps}
-                      syntaxFilters={syntaxFilters}
-                      setSearchValue={setSearchValue}
-                      experiments={allExperiments}
-                      includeTempRollouts
-                    />
-                  </Flex>
+                    }
+                    filters={
+                      <ExperimentSearchFilters
+                        searchInputProps={searchInputProps}
+                        syntaxFilters={syntaxFilters}
+                        setSearchValue={setSearchValue}
+                        experiments={allExperiments}
+                        includeTempRollouts
+                      />
+                    }
+                  />
                   <TabsContent value="all">
                     <ExperimentsListTable
                       tab="all"

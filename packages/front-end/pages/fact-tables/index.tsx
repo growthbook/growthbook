@@ -5,7 +5,7 @@ import { getFactMetricFactTableIds } from "shared/experiments";
 import { FaArrowRight } from "react-icons/fa";
 import { useRouter } from "next/router";
 import { Box, Flex, Separator } from "@radix-ui/themes";
-import Heading from "@/ui/Heading";
+import ListPageTitle from "@/components/Layout/ListPageTitle";
 import Link from "@/ui/Link";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import NewFactTableModal from "@/components/FactTables/NewFactTableModal";
@@ -46,6 +46,7 @@ import { useAuth } from "@/services/auth";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import { useOrganizationMetricDefaults } from "@/hooks/useOrganizationMetricDefaults";
 import { GBInfo } from "@/components/Icons";
+import SearchFilterRow from "@/components/Search/SearchFilterRow";
 import { useUser } from "@/services/UserContext";
 import Text from "@/ui/Text";
 
@@ -224,32 +225,35 @@ export default function FactTablesPage() {
         <NewFactTableModal close={() => setCreateFactOpen(false)} />
       )}
       <PageHead breadcrumb={[{ display: "Fact Tables" }]} />
-      <Flex align="center" justify="between" gap="3" mb="4">
-        <Heading as="h1" size="xl" mb="2">
-          Fact Tables
-        </Heading>
-        {filteredFactTables.length > 0 && hasDatasource ? (
-          <Tooltip
-            body={
-              !canCreate
-                ? `You don't have permission to create fact tables ${
-                    project ? "in this project" : ""
-                  }`
-                : ""
-            }
-          >
-            <Button
-              onClick={() => {
-                if (!canCreate) return;
-                setCreateFactOpen(true);
-              }}
-              disabled={!canCreate}
+      <ListPageTitle
+        size="xl"
+        mb="5"
+        actions={
+          filteredFactTables.length > 0 && hasDatasource ? (
+            <Tooltip
+              body={
+                !canCreate
+                  ? `You don't have permission to create fact tables ${
+                      project ? "in this project" : ""
+                    }`
+                  : ""
+              }
             >
-              Add Fact Table
-            </Button>
-          </Tooltip>
-        ) : null}
-      </Flex>
+              <Button
+                onClick={() => {
+                  if (!canCreate) return;
+                  setCreateFactOpen(true);
+                }}
+                disabled={!canCreate}
+              >
+                Add Fact Table
+              </Button>
+            </Tooltip>
+          ) : null
+        }
+      >
+        Fact Tables
+      </ListPageTitle>
 
       {!filteredFactTables.length ? (
         <Box className="appbox" p="5" style={{ textAlign: "center" }}>
@@ -444,25 +448,24 @@ export default function FactTablesPage() {
         </Box>
       ) : (
         <Box>
-          <Flex justify="between" mb="3" gap="3" align="center" wrap="wrap">
-            <Box
-              className="relative"
-              width={{ initial: "100%", sm: "40%" }}
-              style={{ minWidth: 160 }}
-            >
+          <SearchFilterRow
+            mb="3"
+            search={
               <Field
                 placeholder="Search..."
                 type="search"
                 {...searchInputProps}
               />
-            </Box>
-            <FactTableSearchFilters
-              factTables={filteredFactTables}
-              searchInputProps={searchInputProps}
-              setSearchValue={setSearchValue}
-              syntaxFilters={syntaxFilters}
-            />
-          </Flex>
+            }
+            filters={
+              <FactTableSearchFilters
+                factTables={filteredFactTables}
+                searchInputProps={searchInputProps}
+                setSearchValue={setSearchValue}
+                syntaxFilters={syntaxFilters}
+              />
+            }
+          />
           <Table variant="list" stickyHeader roundedCorners className="appbox">
             <TableHeader>
               <TableRow>

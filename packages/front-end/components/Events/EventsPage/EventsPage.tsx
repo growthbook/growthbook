@@ -1,8 +1,5 @@
 import React, { FC, useRef, useState } from "react";
-import {
-  EventInterface,
-  NotificationEventName,
-} from "shared/types/events/event";
+import { EventInterface, EventName } from "shared/types/events/event";
 import { PiDownloadSimple } from "react-icons/pi";
 import { Box, Flex, Separator } from "@radix-ui/themes";
 import { date } from "shared/dates";
@@ -294,7 +291,7 @@ function DateRangeFilter({
 export const EventsPageContainer = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [perPage, setPerPage] = useState(30);
-  const [eventType, setEventType] = useState<NotificationEventName[]>([]);
+  const [eventType, setEventType] = useState<EventName[]>([]);
   const [fromDate, setFromDate] = useState<Date | undefined>();
   const [toDate, setToDate] = useState<Date | undefined>();
   const [datePreset, setDatePreset] = useState<DatePreset>("all");

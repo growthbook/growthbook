@@ -21,8 +21,6 @@ import { canOfferEnvironmentToggle } from "shared/permissions";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { Box, Flex } from "@radix-ui/themes";
 import {
-  CONFIG_REF_PATTERN,
-  CONSTANT_REF_PATTERN,
   isActiveDraftStatus,
   SafeRolloutInterface,
   HoldoutInterface,
@@ -68,7 +66,7 @@ import {
   ruleTrafficStep,
   TrafficStep,
 } from "@/services/environmentStatus";
-import { ResolvableInput } from "@/services/configBackedValue";
+import { ResolvableInput, resolvableKeys } from "@/services/configBackedValue";
 import useApi from "@/hooks/useApi";
 import { useContextualBandits } from "@/hooks/useContextualBandits";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
@@ -284,33 +282,23 @@ export default function FeaturesOverview({
   });
   // The constants and configs the flag's values name, its own config among
   // them; the server adds what those reach, as the payload resolves them.
-  const resolvableKeys = useMemo(() => {
-    const text = JSON.stringify([
-      feature.defaultValue,
-      feature.rules,
-      feature.holdout,
-    ]);
-    const refs = (pattern: string) =>
-      [...text.matchAll(new RegExp(pattern, "g"))].map((m) => m[1]);
-    const list = (keys: string[]) => [...new Set(keys)].sort().join(",");
-    const baseConfig = getFeatureBaseConfigKey(feature);
-    return {
-      constants: list(refs(CONSTANT_REF_PATTERN)),
-      configs: list([
-        ...refs(CONFIG_REF_PATTERN),
-        ...(baseConfig ? [baseConfig] : []),
-      ]),
-    };
-  }, [feature]);
+  const resolvableRefs = useMemo(
+    () =>
+      resolvableKeys(
+        [feature.defaultValue, feature.rules, feature.holdout],
+        getFeatureBaseConfigKey(feature),
+      ),
+    [feature],
+  );
   const needsResolvables = !!(
-    resolvableKeys.constants || resolvableKeys.configs
+    resolvableRefs.constants || resolvableRefs.configs
   );
   const { data: resolvables, error: resolvablesError } = useApi<{
     constants: ResolvableInput[];
   }>(
     `/constants-resolvables?project=${feature.project || ""}&constants=${
-      resolvableKeys.constants
-    }&configs=${resolvableKeys.configs}`,
+      resolvableRefs.constants
+    }&configs=${resolvableRefs.configs}`,
     { shouldRun: () => needsResolvables },
   );
   // The holdout's own experiment says how much of the traffic it holds back.

@@ -26,6 +26,7 @@ import {
   type PublishGate,
 } from "back-end/src/revisions/publishGates";
 import { isArchiveTransition } from "back-end/src/revisions/archiveTransition";
+import { mergePinOf } from "back-end/src/revisions/mergePin";
 import { displayEntityName } from "back-end/src/revisions/entityNames";
 import { collectRevisionGovernanceGates } from "back-end/src/revisions/governanceGates";
 import {
@@ -310,7 +311,7 @@ export function makeGenericBulkAdapter(
             ),
           },
         );
-        revision.claimStamp = merged.dateUpdated;
+        revision.claimStamp = mergePinOf(merged).mergedAt;
         return true;
       } catch (e) {
         // Only claim CAS conflicts become the expected false result.
@@ -325,7 +326,7 @@ export function makeGenericBulkAdapter(
         revision.id,
         context.actorId,
         revision.raw as Revision,
-        revision.claimStamp ?? null,
+        revision.claimStamp ? { mergedAt: revision.claimStamp } : null,
       );
       return restored !== null;
     },

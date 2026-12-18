@@ -29,9 +29,11 @@ import {
   member,
   memberRoleInfo,
   memberRoleWithProjects,
+  OrgNotificationSettings,
   pendingMember,
   projectMemberRole,
   SdkPayloadSizeAlert,
+  WatchList,
 } from "shared/validators";
 import { SSOConnectionInterface } from "shared/types/sso-connection";
 import { ApiKeyInterface } from "shared/types/apikey";
@@ -358,6 +360,8 @@ export interface OrganizationSettings {
   // live version (or whose approval has gone stale) must be rebased
   // ("Rebase with live") before it can be published.
   requireRebaseBeforePublish?: boolean;
+  // An org can pin a push channel off for everyone; in-app is always on.
+  notifications?: OrgNotificationSettings;
   // When enabled, anyone with publish permission can revert to a previously
   // published revision and publish it immediately, even when approvals are
   // otherwise required. Reverts restore an already-reviewed state, so the
@@ -597,10 +601,7 @@ export type GetOrganizationResponse = {
   licenseKey?: string;
   currentUserPermissions: UserPermissions;
   teams: TeamInterface[];
-  watching: {
-    experiments: string[];
-    features: string[];
-  };
+  watching: Record<WatchList, string[]>;
   usage: OrganizationUsage;
   // SDK Connections the viewer manages whose payload is large enough to warn about
   sdkPayloadSizeAlerts: SdkPayloadSizeAlert[];

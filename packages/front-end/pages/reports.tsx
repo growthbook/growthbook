@@ -4,11 +4,11 @@ import { ExperimentInterface } from "shared/types/experiment";
 import { datetime, date } from "shared/dates";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiInfo, PiWarningFill } from "react-icons/pi";
+import ListPageTitle from "@/components/Layout/ListPageTitle";
 import Link from "@/ui/Link";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import { useAddComputedFields, useSearch } from "@/services/search";
 import Tooltip from "@/ui/Tooltip";
-import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import LinkButton from "@/ui/LinkButton";
 import EmptyState from "@/components/EmptyState";
@@ -123,16 +123,20 @@ const ReportsPage = (): React.ReactElement => {
 
   return (
     <Box className="container-fluid pagecontents">
-      <Flex align="center" gap="2" mt="3" mb="4">
-        <Heading as="h1" size="lg" mb="0">
-          Custom Reports
-        </Heading>
-        <Tooltip content="Reports are used by data teams to explore experiment results">
-          <Flex align="center" style={{ color: "var(--color-text-mid)" }}>
-            <PiInfo />
-          </Flex>
-        </Tooltip>
-      </Flex>
+      <ListPageTitle
+        size="lg"
+        mt="3"
+        mb="4"
+        beside={
+          <Tooltip content="Reports are used by data teams to explore experiment results">
+            <Flex align="center" style={{ color: "var(--color-text-mid)" }}>
+              <PiInfo />
+            </Flex>
+          </Tooltip>
+        }
+      >
+        Custom Reports
+      </ListPageTitle>
       <Flex align="center" gapX="5" gapY="3" mb="4" wrap="wrap">
         <Box flexBasis="300px" flexShrink="1" minWidth="0">
           <Field

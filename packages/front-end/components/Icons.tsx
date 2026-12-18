@@ -1,3 +1,4 @@
+import { GenIcon, type IconTree, type IconType } from "react-icons";
 import React from "react";
 import { PiInfo } from "react-icons/pi";
 
@@ -829,3 +830,46 @@ export function AreaChartIcon() {
     </svg>
   );
 }
+
+// Curly braces around a glyph, on Phosphor's 256-unit grid.
+const bracedIcon = (inside: IconTree[]): IconType =>
+  GenIcon({
+    tag: "svg",
+    attr: {
+      viewBox: "0 0 256 256",
+      fill: "none",
+      strokeWidth: "14",
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+    },
+    child: [
+      {
+        tag: "path",
+        attr: {
+          d: "M54 32c-24 0-26 18-26 48s-4 48-20 48c16 0 20 18 20 48s2 48 26 48M202 32c24 0 26 18 26 48s4 48 20 48c-16 0-20 18-20 48s-2 48-26 48",
+        },
+        child: [],
+      },
+      ...inside,
+    ],
+  });
+
+export const GBConstant = bracedIcon([
+  { tag: "circle", attr: { cx: "128", cy: "128", r: "22" }, child: [] },
+  {
+    tag: "path",
+    attr: {
+      d: "M150 106v26c0 14 5 20 18 20s18-10 18-24a58 58 0 1 0-24 48",
+    },
+    child: [],
+  },
+]);
+
+export const GBConfig = bracedIcon([
+  {
+    tag: "rect",
+    attr: { x: "68", y: "68", width: "120", height: "120", rx: "8" },
+    child: [],
+  },
+  { tag: "path", attr: { d: "M128 68v120M68 108h120M68 148h120" }, child: [] },
+]);

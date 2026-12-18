@@ -1,9 +1,9 @@
-import { NotificationEventName } from "./events/event";
+import { EventName } from "./events/event";
 import { EventWebHookInterface, EventWebHookMethod } from "./event-webhook";
 
 export interface EventWebHookLegacyLogInterface {
   id: string;
-  event?: NotificationEventName;
+  event?: EventName;
   url?: string;
   method?: EventWebHookMethod;
   eventWebHookId: string;
@@ -19,7 +19,7 @@ export interface EventWebHookLegacyLogInterface {
 
 export interface EventWebHookLogInterface
   extends EventWebHookLegacyLogInterface {
-  event: NotificationEventName;
+  event: EventName;
   url: string;
   method: EventWebHookMethod;
 }

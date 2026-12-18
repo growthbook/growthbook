@@ -3,6 +3,7 @@ import { eventUser, actorIdField } from "./event-user";
 import { savedGroupValidator } from "./saved-group";
 import { constantValidator } from "./constant";
 import { configValidator } from "./config";
+import { reviewAnchorSchema, reviewRequestFields } from "./review-requests";
 import { sdkConnectionSnapshotValidator } from "./sdk-connections";
 
 export const revisionStatus = [
@@ -38,6 +39,15 @@ export const reviewValidator = z.object({
   stale: z.boolean().optional().meta({
     description:
       "True if a later review cycle (re-submit, approval reset, recall, or reopen) superseded this verdict. Stale verdicts are kept for attribution but no longer count as an active approval or change-request.",
+  }),
+  anchor: reviewAnchorSchema.optional(),
+  resolved: z.boolean().optional().meta({
+    description:
+      "True for a change request its reviewer marked resolved. It no longer counts as a change request.",
+  }),
+  deleted: z.boolean().optional().meta({
+    description:
+      "True for a comment deleted while it had replies. Its text and author are removed; it stays, with its anchor, so the replies keep their thread.",
   }),
 });
 export type Review = z.infer<typeof reviewValidator>;
@@ -258,6 +268,7 @@ export const revisionValidator = z.object({
   // re-arm/cancel.
   armAcknowledgments: z.record(z.string(), z.array(z.string())).optional(),
   activityLog: z.array(activityLogEntryValidator),
+  ...reviewRequestFields,
   resolution: z
     .object({
       action: z.enum(["merged", "discarded"]),
