@@ -1,5 +1,8 @@
 import { pick } from "lodash";
-import type { ExplorationConfig } from "shared/validators";
+import type {
+  ExplorationConfig,
+  SinceQualifiedPopulationQueryInput,
+} from "shared/validators";
 import type { FactMetricInterface } from "shared/types/fact-table";
 import { EXPLORATION_METRIC_QUERY_FIELDS } from "shared/enterprise";
 import { getExplorationConfigHashes } from "back-end/src/util/explorationConfigHashes";
@@ -71,5 +74,42 @@ describe("getExplorationConfigHashes", () => {
         cappingSettings: { type: "absolute", value: 100 },
       } as FactMetricInterface),
     ).not.toEqual(valueHashes(metric));
+  });
+});
+
+describe("an experiment exposure preview's hash", () => {
+  const preview = {
+    type: "population",
+    datasource: "ds_1",
+    chartType: "bar",
+    dimensions: [],
+    dateRange: { predefined: "last7Days" },
+    dataset: {
+      type: "population",
+      unit: "user_id",
+      steps: [
+        { source: { type: "experimentExposure", experimentId: "exp_1" } },
+      ],
+    },
+  } as unknown as ExplorationConfig;
+
+  // What the experiment resolved to; the config only names it.
+  const resolved = (endDate: string | null) =>
+    ({
+      membership: "sinceQualified",
+      unit: "user_id",
+      exposuresSql: "",
+      membersSql: "",
+      phase: { index: 0, name: "Main", startDate: "2026-11-01", endDate },
+      cacheKey: { trackingKey: "checkout", endDate },
+    }) as SinceQualifiedPopulationQueryInput;
+
+  it("changes when the experiment does", () => {
+    expect(
+      getExplorationConfigHashes(preview, resolved("2026-12-01"))
+        ?.generalSettingsHash,
+    ).not.toEqual(
+      getExplorationConfigHashes(preview, resolved(null))?.generalSettingsHash,
+    );
   });
 });
