@@ -1,9 +1,9 @@
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 import dataclasses
 import re
 import traceback
 import copy
-from typing import Any, Dict, List, Optional, Set, Tuple, TypeVar, Union
+from typing import Any, Dict, Iterator, List, Optional, Set, Tuple, TypeVar, Union
 
 import pandas as pd
 
@@ -149,12 +149,12 @@ StatisticalTests = Union[
 def detect_unknown_variations(
     rows, var_ids: Set[str], ignore_ids: Set[str] = {"__multiple__"}
 ) -> Set[str]:
-    unknown_var_ids = []
-    for row in rows.itertuples(index=False):
-        id = str(row.variation)
-        if id not in ignore_ids and id not in var_ids:
-            unknown_var_ids.append(id)
-    return set(unknown_var_ids)
+    variations = (
+        rows["variation"]
+        if "variation" in rows
+        else (row.variation for row in rows.itertuples(index=False))
+    )
+    return {v for v in map(str, variations) if v not in ignore_ids and v not in var_ids}
 
 
 def get_dimension_column_name(dimension: str) -> str:
@@ -179,6 +179,9 @@ def get_dimension_column_name(dimension: str) -> str:
     return dimension_column_name
 
 
+MetricRow = Union[pd.Series, Dict[str, Any]]
+
+
 @dataclass
 class InitialMetricDataStrata:
     total_units: int
@@ -191,40 +194,55 @@ class DimensionMetricData:
     dimension: str
     total_units: int
     total_sub_units: int
-    data: pd.DataFrame
+    rows: Union[pd.DataFrame, Dict[str, Any]]
+
+    def iter_rows(self) -> Iterator[MetricRow]:
+        if isinstance(self.rows, dict):
+            yield self.rows
+        else:
+            for _, row in self.rows.iterrows():
+                yield row
+
+    def total(self, column: str) -> Any:
+        if isinstance(self.rows, dict):
+            value = self.rows[column]
+            # Match Series.sum() for a single missing value.
+            return 0 if pd.isna(value) else value
+        return self.rows[column].sum()
+
+    @property
+    def data(self) -> pd.DataFrame:
+        if isinstance(self.rows, dict):
+            self.rows = pd.DataFrame([self.rows])
+        return self.rows
 
 
-# Transform raw SQL result for metrics into a dataframe per dimension level
 def get_metric_dfs(
     rows: pd.DataFrame,
     var_id_map: VarIdMap,
     var_names: List[str],
     dimension: Optional[str] = None,
     post_stratify: bool = False,
+    use_single_row: bool = False,
 ) -> List[DimensionMetricData]:
-    dfc = rows.copy()
     dimensions: Dict[str, InitialMetricDataStrata] = {}
     dimension_column_name = (
         "" if not dimension else get_dimension_column_name(dimension)
     )
 
     if post_stratify:
-        # if post-stratifying, then we need to create a strata column
-        # to ensure data is not collapsed across strata
-        precomputed_dimension_df = dfc.filter(like="dim_exp_")
-        dfc["strata"] = precomputed_dimension_df.astype(str).agg("_".join, axis=1)
-    else:
-        # if not post-stratifying, then all rows are in the same strata
-        # and we will collapse all data into one row per dimension
-        dfc["strata"] = ""
+        precomputed_dimension_df = rows.filter(like="dim_exp_")
+        rows = rows.assign(
+            strata=precomputed_dimension_df.astype(str).agg("_".join, axis=1)
+        )
 
     # Each row in the raw SQL result is a dimension/variation combo
     # We want to end up with one row per dimension/strata
-    for row in dfc.itertuples(index=False):
+    for row in rows.itertuples(index=False):
         # if not found, try to find a column with "dimension" for backwards compatibility
         # fall back to one unnamed dimension if even that column is not found
         dim = getattr(row, dimension_column_name, getattr(row, "dimension", ""))
-        strata = getattr(row, "strata", "")
+        strata = getattr(row, "strata", "") if post_stratify else ""
 
         # If this is the first time we're seeing this dimension-strata combo, create an empty dict
         if dim not in dimensions:
@@ -278,7 +296,11 @@ def get_metric_dfs(
             dimension=dimension,
             total_units=dimension_data.total_units,
             total_sub_units=dimension_data.total_sub_units,
-            data=pd.DataFrame([s for s in dimension_data.data.values()]),
+            rows=(
+                dimension_data.data[""]
+                if use_single_row and not post_stratify
+                else pd.DataFrame(list(dimension_data.data.values()))
+            ),
         )
         for dimension, dimension_data in dimensions.items()
     ]
@@ -306,20 +328,20 @@ def reduce_dimensionality(
         elif keep_other:
             current = new_metric_data[max - 1]
             current.dimension = "(other)"
-            current.data["dimension"] = "(other)"
-            dimension.data["dimension"] = "(other)"
+            current.rows["dimension"] = "(other)"
+            dimension.rows["dimension"] = "(other)"
             current.total_units += dimension.total_units
             current.total_sub_units += dimension.total_sub_units
+            rows = list(dimension.iter_rows()) if combine_strata else None
             for v in range(num_variations):
                 prefix = f"v{v}" if v > 0 else "baseline"
-                if combine_strata:
-                    for row in dimension.data.itertuples(index=False):
+                if rows is not None:
+                    for row in rows:
                         for col in SUM_COLS:
-                            current.data[f"{prefix}_{col}"] += getattr(
-                                row, f"{prefix}_{col}", 0
-                            )
+                            key = f"{prefix}_{col}"
+                            current.rows[key] += row[key]
                 else:
-                    current.data = pd.concat([current.data, dimension.data])
+                    current.rows = pd.concat([current.data, dimension.data])
     # TODO: test that dimension with 21 values collapses correctly
     return new_metric_data
 
@@ -570,9 +592,8 @@ def analyze_metric_df(
 ) -> List[DimensionResponseIndividual]:
 
     def analyze_dimension(
-        dimensionData: DimensionMetricData,
+        dimension: DimensionMetricData,
     ) -> DimensionResponseIndividual:
-        d = dimensionData.data
         variation_data = []
         baseline_stat: Optional[TestStatistic] = None
 
@@ -581,7 +602,7 @@ def analyze_metric_df(
             control_stats = []
             variation_stats = []
             # get one statistic per row (should be one row for non-post-stratified tests)
-            for _, row in d.iterrows():
+            for row in dimension.iter_rows():
                 stat_control = variation_statistic_from_metric_row(
                     row, "baseline", metric
                 )
@@ -601,11 +622,11 @@ def analyze_metric_df(
             post_stratify = test_post_strat_eligible(metric, analysis)
             test = get_configured_test(
                 stats,
-                dimensionData.total_units,
+                dimension.total_units,
                 analysis=analysis,
                 metric=metric,
                 post_stratify=post_stratify,
-                total_sub_units=dimensionData.total_sub_units,
+                total_sub_units=dimension.total_sub_units,
             )
             res = test.compute_result()
             realized_settings = test.realized_settings
@@ -618,20 +639,15 @@ def analyze_metric_df(
                 )
 
             metric_response = get_metric_response(
-                d,
+                dimension,
                 test.stat_b,
                 i,
                 metric.statistic_type in ["quantile_event", "quantile_unit"],
             )
-            # Create base variation response first
-            base_variation_response = BaselineResponse(
-                **asdict(metric_response),
-            )
-            # Safely build specific response type from base response
             if isinstance(res, BayesianTestResult):
                 variation_response = BayesianVariationResponseIndividual(
-                    **asdict(base_variation_response),
-                    **asdict(res),
+                    **vars(metric_response),
+                    **vars(res),
                     realizedSettings=realized_settings,
                     power=(
                         power_response
@@ -642,8 +658,8 @@ def analyze_metric_df(
                 variation_data.append(variation_response)
             elif isinstance(res, FrequentistTestResult):
                 variation_response = FrequentistVariationResponseIndividual(
-                    **asdict(base_variation_response),
-                    **asdict(res),
+                    **vars(metric_response),
+                    **vars(res),
                     realizedSettings=realized_settings,
                     power=(
                         power_response
@@ -657,8 +673,8 @@ def analyze_metric_df(
 
         # TODO check front-end SRM matches this SRM
         srm_p = check_srm(
-            [d["baseline_users"].sum()]
-            + [d[f"v{i}_users"].sum() for i in range(1, num_variations)],
+            [dimension.total("baseline_users")]
+            + [dimension.total(f"v{i}_users") for i in range(1, num_variations)],
             analysis.weights,
         )
 
@@ -667,7 +683,7 @@ def analyze_metric_df(
         if baseline_stat is None:
             # Edge case: no treatment variations, compute baseline stat directly
             control_stats = []
-            for _, row in d.iterrows():
+            for row in dimension.iter_rows():
                 control_stats.append(
                     variation_statistic_from_metric_row(row, "baseline", metric)
                 )
@@ -675,7 +691,7 @@ def analyze_metric_df(
             stat_a_summed, _ = sum_stats(stats)
             baseline_stat = stat_a_summed
         baseline_data = get_metric_response(
-            d,
+            dimension,
             baseline_stat,
             0,
             metric.statistic_type in ["quantile_event", "quantile_unit"],
@@ -683,39 +699,37 @@ def analyze_metric_df(
         variation_data.insert(analysis.baseline_index, baseline_data)
 
         return DimensionResponseIndividual(
-            dimension=dimensionData.dimension, srm=srm_p, variations=variation_data
+            dimension=dimension.dimension, srm=srm_p, variations=variation_data
         )
 
     return [analyze_dimension(mdat) for mdat in metric_data]
 
 
 def get_metric_response(
-    metric_row: pd.DataFrame, statistic: TestStatistic, v: int, is_quantile: bool
+    dimension: DimensionMetricData, statistic: TestStatistic, v: int, is_quantile: bool
 ) -> BaselineResponse:
     prefix = f"v{v}" if v > 0 else "baseline"
 
-    count = metric_row[f"{prefix}_count"].sum()
-    if is_quantile:
-        # replace count with quantile_n for quantile metrics
-        count = metric_row[f"{prefix}_quantile_n"].sum()
+    count_column = "quantile_n" if is_quantile else "count"
+    users = dimension.total(f"{prefix}_users")
     stats = MetricStats(
-        users=metric_row[f"{prefix}_users"].sum(),
-        count=count,
+        users=users,
+        count=dimension.total(f"{prefix}_{count_column}"),
         stddev=statistic.stddev,
         mean=statistic.unadjusted_mean,
-        sub_count=int(metric_row[f"{prefix}_sub_count"].sum()),
+        sub_count=int(dimension.total(f"{prefix}_sub_count")),
     )
     return BaselineResponse(
         cr=statistic.unadjusted_mean,
-        value=metric_row[f"{prefix}_main_sum"].sum(),
-        users=metric_row[f"{prefix}_users"].sum(),
-        denominator=metric_row[f"{prefix}_denominator_sum"].sum(),
+        value=dimension.total(f"{prefix}_main_sum"),
+        users=users,
+        denominator=dimension.total(f"{prefix}_denominator_sum"),
         stats=stats,
     )
 
 
 def variation_statistic_from_metric_row(
-    row: pd.Series,
+    row: MetricRow,
     prefix: str,
     metric: MetricSettingsForStatsEngine,
 ) -> TestStatistic:
@@ -816,7 +830,7 @@ def variation_statistic_from_metric_row(
         # Theta will be overridden with correct value later for A/B tests, needs to be passed in for bandits
         theta = None
         if metric.keep_theta:
-            theta = row[f"{prefix}_theta"] if f"{prefix}_theta" in row.index else 0
+            theta = row.get(f"{prefix}_theta", 0)
         return RegressionAdjustedStatistic(
             post_statistic=post_statistic,
             pre_statistic=pre_statistic,
@@ -829,7 +843,7 @@ def variation_statistic_from_metric_row(
 
 
 def base_statistic_from_metric_row(
-    row: pd.Series,
+    row: MetricRow,
     prefix: str,
     component: str,
     metric_type: Optional[MetricType],
@@ -858,16 +872,15 @@ def process_analysis(
     metric: MetricSettingsForStatsEngine,
     analysis: AnalysisSettingsForStatsEngine,
 ) -> List[DimensionResponse]:
-    # diff data, convert raw sql into df of dimensions, and get rid of extra dimensions
     var_names = analysis.var_names
     max_dimensions = analysis.max_dimensions
-    # Convert raw SQL result into a dataframe of dimensions
     metric_data = get_metric_dfs(
         rows=rows,
         var_id_map=var_id_map,
         var_names=var_names,
         dimension=analysis.dimension,
         post_stratify=analysis.post_stratification_enabled,
+        use_single_row=not metric.compute_uncapped_metric,
     )
     # inputs for reduce_dimensionality method
     # Limit to the top X dimensions with the most users
@@ -989,9 +1002,10 @@ def create_core_and_supplemental_results(
         else:
             result_unstratified = None
     if compute_uncapped_metric:
-        reduced_metric_data_uncapped = copy.deepcopy(reduced_metric_data)
-        for d in reduced_metric_data_uncapped:
-            d.data = replace_with_uncapped(d.data)
+        reduced_metric_data_uncapped = [
+            dataclasses.replace(d, rows=replace_with_uncapped(d.data))
+            for d in reduced_metric_data
+        ]
         result_uncapped = analyze_metric_df(
             metric_data=reduced_metric_data_uncapped,
             num_variations=num_variations,
@@ -1055,17 +1069,17 @@ def combine_core_and_supplemental_results(
             # Create the variation response object
             if is_bayesian:
                 variation_response = BayesianVariationResponse(
-                    **asdict(variation),
+                    **vars(variation),
                     supplementalResults=SupplementalResults(),
                 )
             elif is_frequentist:
                 variation_response = FrequentistVariationResponse(
-                    **asdict(variation),
+                    **vars(variation),
                     supplementalResults=SupplementalResults(),
                 )
             else:
                 variation_response = BaselineResponseWithSupplementalResults(
-                    **asdict(variation),
+                    **vars(variation),
                     supplementalResults=SupplementalResults(),
                 )
 

@@ -623,6 +623,24 @@ describe("getIncrementalFullRefreshReasons", () => {
     expect(getIncrementalFullRefreshReasons(base, base)).toEqual([]);
   });
 
+  it("returns a reason when a phase custom field changed", () => {
+    expect(
+      getIncrementalFullRefreshReasons(
+        makeComparable({ phase: { customFields: { release_id: "r-483" } } }),
+        makeComparable({ phase: { customFields: { release_id: "r-482" } } }),
+      ),
+    ).toEqual(["Phase custom fields changed"]);
+  });
+
+  it("treats a phase without custom field values like an older snapshot", () => {
+    expect(
+      getIncrementalFullRefreshReasons(
+        makeComparable({ phase: { customFields: { release_id: "" } } }),
+        makeComparable({ phase: { index: "0" } }),
+      ),
+    ).toEqual([]);
+  });
+
   it("returns a reason when activationMetric changed", () => {
     expect(
       getIncrementalFullRefreshReasons(
