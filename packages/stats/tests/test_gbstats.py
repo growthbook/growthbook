@@ -834,6 +834,21 @@ class TestDetectVariations(TestCase):
 
 
 class TestReduceDimensionality(TestCase):
+    def test_single_row_matches_dataframe_for_other_with_missing_denominators(self):
+        rows = MULTI_DIMENSION_STATISTICS_DF.assign(denominator_sum=np.nan)
+
+        def analyze(use_single_row):
+            dimensions = get_metric_dfs(
+                rows,
+                {"zero": 0, "one": 1},
+                ["zero", "one"],
+                use_single_row=use_single_row,
+            )
+            reduced = reduce_dimensionality(dimensions, num_variations=2, max=1)
+            return analyze_metric_df(reduced, 2, COUNT_METRIC, DEFAULT_ANALYSIS)
+
+        self.assertEqual(analyze(use_single_row=True), analyze(use_single_row=False))
+
     def test_reduce_dimensionality(self):
         rows = pd.concat([MULTI_DIMENSION_STATISTICS_DF, THIRD_DIMENSION_STATISTICS_DF])
         df = get_metric_dfs(

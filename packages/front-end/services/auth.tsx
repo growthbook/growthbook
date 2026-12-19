@@ -552,9 +552,9 @@ export const AuthProvider: React.FC<{
               setSsoConnectionId(resp.ssoConnectionId);
             }
             responseData = await _makeApiCall(url, resp.token, options);
-            // Still failing
+            // Still failing; keep the status so callers can tell a 404
             if (responseData.status && responseData.status >= 400) {
-              throw new Error(responseData.message || "There was an error");
+              throw new ApiCallError(responseData);
             }
             return responseData;
           } else if ("redirectURI" in resp) {

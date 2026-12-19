@@ -348,6 +348,7 @@ export default function ExplorerSideBar({
           </Text>
           <SelectField
             size="legacy"
+            aria-label="Fact table"
             value={factTableDataset.factTableId ?? ""}
             disabled={
               !permissionsUtil.canRunFactQueries({ projects: [project] }) &&

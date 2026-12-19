@@ -30,6 +30,7 @@ import SelectField, {
 import { SSRPolyfills } from "@/hooks/useSSRPolyfills";
 import { useIncrementalRefresh } from "@/hooks/useIncrementalRefresh";
 import { analysisUpdate } from "@/services/snapshots";
+import Tooltip from "@/ui/Tooltip";
 import { useAuth } from "@/services/auth";
 import track, { parseSnapshotDimension } from "@/services/track";
 import { useResultsRedesign } from "@/components/Experiment/ResultsRedesign";
@@ -81,6 +82,8 @@ export interface Props {
     settings: ExperimentSnapshotAnalysisSettings | null,
   ) => void;
   disabled?: boolean;
+  // Shown on hover when disabled, so the blocked control says why.
+  disabledReason?: string;
   ssrPolyfills?: SSRPolyfills;
   enableCustomDimensions?: boolean;
   // Valid range for the "First exposed after..." cutoff. Derived from the
@@ -350,6 +353,7 @@ export default function DimensionChooser({
   showHelp,
   newUi = true,
   buttonTrigger = false,
+  disabledReason,
   analysis,
   snapshot,
   mutate,
@@ -592,6 +596,23 @@ export default function DimensionChooser({
   );
 
   if (disabled) {
+    if (buttonTrigger) {
+      return (
+        <Tooltip content={disabledReason} enabled={!!disabledReason}>
+          <Flex display="inline-flex" tabIndex={disabledReason ? 0 : undefined}>
+            <Button
+              variant="outline"
+              color="gray"
+              disabled
+              icon={<PiCaretDownFill style={{ fontSize: "12px" }} />}
+              iconPosition="right"
+            >
+              <Text>Dimension:</Text> <Text>{displayName(value)}</Text>
+            </Button>
+          </Flex>
+        </Tooltip>
+      );
+    }
     return (
       <Text size="sm" color="text-low" whiteSpace="nowrap">
         Dimension <Text color="text-high">{displayName(value)}</Text>
@@ -650,7 +671,7 @@ export default function DimensionChooser({
         <Flex direction="row" gap="2" align="center">
           <SelectField
             size="legacy"
-            label="Unit Dimension"
+            label="Dimension"
             labelClassName={labelClassName}
             options={selectOptions}
             initialOption="None"
@@ -760,7 +781,7 @@ export default function DimensionChooser({
     <>
       {buttonTrigger ? null : (
         <Text weight="semibold" color="text-high">
-          Unit Dimension:
+          Dimension:
         </Text>
       )}
       <DropdownMenu

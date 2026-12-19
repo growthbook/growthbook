@@ -1,4 +1,4 @@
-@use "sheet";
+@use "./sheet";
 
 @include sheet.sheet-layers(".sheet");
 

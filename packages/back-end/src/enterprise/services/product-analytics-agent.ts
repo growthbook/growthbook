@@ -115,7 +115,7 @@ If you omit unit on a standard metric, the backend will fill in userIdTypes[0] a
 <show_as_rules>
 showAs is an optional field on each metric value that sets how that value renders:
 - "total" shows the raw numerator.
-- "per_unit" divides it by the unit count (mean metrics only, e.g. average per user).
+- "per_unit" divides it by the unit count (mean metrics without a Population only, e.g. average per user).
 - "percent_of_population" divides a proportion's numerator by the Population member count and multiplies by 100 (proportion metrics with a Population only).
 - "per_population_member" divides a mean's numerator by the Population member count, so members with no events count as 0 (mean metrics with a Population only).
 
@@ -124,12 +124,12 @@ DEFAULT: Omit showAs in almost all cases.
 - Without a Population: "per_unit" for a mean whose aggregation is max or count distinct (a total is incoherent), otherwise "total".
 
 SET showAs on a value explicitly ONLY when the user's request clearly asks for one view of that metric:
-- "per user", "per device", "average per X", "rate" → "per_unit"
+- "per user", "per device", "average per X", "rate" → "per_unit" without a Population, "per_population_member" with one
 - "total X", "sum of X", "how much X did we have" → "total"
 - "percent of the Population", "share of members" → "percent_of_population" (a proportion with a Population)
 - "per Population member", "average per member, including members with no events" → "per_population_member" (a mean with a Population)
 
-Do not set showAs on ratio or quantile metric values (it is dropped). Do not set "percent_of_population" or "per_population_member" unless the dataset has a Population (they are dropped). Retention and dailyParticipation only render as "total", and so do proportions without a Population. fact_table / data_source values have no showAs.
+Do not set showAs on ratio or quantile metric values (it is dropped). Do not set "percent_of_population" unless the dataset has a Population (it is dropped). A mean's "per_unit" and "per_population_member" are swapped for each other to match whether the dataset has a Population. Retention and dailyParticipation only render as "total", and so do proportions without a Population. fact_table / data_source values have no showAs.
 
 Never set a top-level showAs; it is deprecated.
 </show_as_rules>
@@ -267,7 +267,7 @@ function buildConfigSchemaSummary(): string {
     'dataset for type="metric": { type: "metric", values: [{ type: "metric", name, metricId, unit, denominatorUnit, rowFilters, showAs? }] }',
     'dataset for type="fact_table": { type: "fact_table", factTableId, values: [{ type: "fact_table", name, valueType: "unit_count"|"count"|"sum", valueColumn, unit, rowFilters }] }',
     'rowFilters: [{ operator: "="|"!="|"in"|"not_in"|"contains"|"not_contains"|"starts_with"|"ends_with"|"matches_pattern"|"not_matches_pattern"|"is_null"|"not_null", column: string, values: string[] }]',
-    'showAs (optional, per metric value): "total" | "per_unit" | "percent_of_population" | "per_population_member". "total" is the raw numerator, "per_unit" divides by the unit count (means only), "percent_of_population" is a proportion divided by the Population member count as a percentage, and "per_population_member" is a mean divided by the Population member count. Omit to use the smart default (see show_as_rules).',
+    'showAs (optional, per metric value): "total" | "per_unit" | "percent_of_population" | "per_population_member". "total" is the raw numerator, "per_unit" divides by the unit count (means without a Population only), "percent_of_population" is a proportion divided by the Population member count as a percentage, and "per_population_member" is a mean divided by the Population member count. Omit to use the smart default (see show_as_rules).',
     "Always pass a complete config object to runExploration.",
     "</config_schema>",
   ].join("\n");
@@ -747,7 +747,7 @@ async function withMetricsOf(
 
 /**
  * Why a value's showAs was dropped, what it allows, and what it renders as
- * instead, e.g. `"Revenue": per_population_member needs a Population (renders
+ * instead, e.g. `"Signups": percent_of_population needs a Population (renders
  * as total)` or `"Signups": per_unit isn't an option; options: total (renders
  * as total)`.
  */

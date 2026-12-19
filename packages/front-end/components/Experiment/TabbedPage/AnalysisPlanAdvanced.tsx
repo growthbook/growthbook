@@ -594,7 +594,7 @@ export default function AnalysisPlanAdvanced({
         {datasource && unitDimensionOptions.length > 0 ? (
           <SettingsCard title="Dimensions" reset={resetDimensions}>
             <SetupFieldRow
-              label="Pre-computed SQL dimensions"
+              label="Pre-computed SQL Dimensions"
               tooltip={`Computed on every update, so their breakdowns are ready without a refresh. Up to ${MAX_PRECOMPUTED_UNIT_DIMENSIONS}.`}
               content="text"
             >

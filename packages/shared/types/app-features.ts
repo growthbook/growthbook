@@ -86,6 +86,7 @@ export type AppFeatures = {
   "managed-warehouse-migration-sweep": boolean;
   "metric-dimensions": boolean;
   "metric-slices": boolean;
+  "metric-usage-sorting": boolean;
   "my-feature": boolean;
   "new-app-shell": boolean;
   "new-dashboard-builder": boolean;
@@ -104,12 +105,16 @@ export type AppFeatures = {
   "oe-general-agent-gate": boolean;
   "optimizely-importer": boolean;
   "papercups-config": Record<string, unknown>;
+  "phase-custom-fields": boolean;
   populations: boolean;
   "pre-computed-dimensions": boolean;
   "pricing-phase-1-limits": Record<string, unknown>;
   "pro-signup-flow": boolean;
   "pro-upgrade-modal": string;
   "product-analytics-funnels": boolean;
+  "data-retention-job": boolean;
+  "data-retention-job-max-batches": number;
+  "data-retention-settings": boolean;
   "proxy-cloud": boolean;
   "proxy-cloud-sse": boolean;
   "pylon-config": Record<string, unknown>;

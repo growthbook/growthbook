@@ -1,30 +1,15 @@
 @use "../sheet";
+@use "../dialog";
 
-// Themes sets width: fit-content for horizontal scroll measurement. Force 100%
-// so the modal body stays vertical-only; wide children manage their own overflow.
-.bodyScrollArea :global(.rt-ScrollAreaViewport) > * {
-  width: 100%;
+.bodyScrollArea {
+  @include dialog.body-scroll-area;
 }
 
 .body {
-  min-width: 0;
-  // Sticky table headers stick to the top of the modal body, not under the
-  // page's app header.
-  --page-top-offset: 0px;
-  --page-sticky-top: 0px;
-  // The modal body is the only scroller: tables don't cap their own height.
-  --table-max-height: none;
+  @include dialog.body;
   label:not(:global(.rt-Text)) {
     color: var(--text-color-main);
     font-weight: var(--font-weight-bold);
-  }
-
-  // Prevents margin-collapsing artifacts from causing a spurious
-  // scrollbar inside the ScrollArea.
-  &::after {
-    content: "";
-    display: block;
-    height: 0;
   }
 }
 
@@ -49,7 +34,7 @@
 }
 
 // On a phone a modal is a sheet across the bottom, under the dimmed page.
-@media (max-width: 767px) {
+@include sheet.phone {
   @include sheet.sheet-layers(".content");
 
   .content.content {
@@ -65,9 +50,7 @@
   }
 
   .phoneFill.phoneFill.phoneFill {
-    height: var(--sheet-viewport-height, 100dvh);
-    max-height: none;
-    border-radius: 0;
+    @include sheet.full-screen-sheet;
     --modal-top: calc(var(--space-5) + env(safe-area-inset-top));
   }
 

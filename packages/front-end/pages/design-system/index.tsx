@@ -55,6 +55,7 @@ import RichTextEditorStories from "@/ui/RichTextEditor.stories";
 import VariationLabelStories from "@/ui/VariationLabel.stories";
 import VariationNumberStories from "@/ui/VariationNumber.stories";
 import VariationStatsTableStories from "@/ui/VariationStatsTable.stories";
+import DrawerStories from "@/ui/Drawer/Drawer.stories";
 import ModalStories from "@/ui/Modal/Modal.stories";
 
 type StoryEntry = {
@@ -162,6 +163,7 @@ export default function DesignSystemPage() {
     { name: "Tabs", Stories: TabsStories },
     { name: "Tooltip", Stories: TooltipStories },
     { name: "Modal", Stories: ModalStories },
+    { name: "Drawer", Stories: DrawerStories },
     { name: "RichTextEditor", Stories: RichTextEditorStories },
   ] satisfies StoryEntry[];
 
