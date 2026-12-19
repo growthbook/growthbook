@@ -10,7 +10,6 @@ import {
   PiMinusSquare,
   PiX,
   PiCloudArrowUp,
-  PiSparkle,
   PiPencilSimpleLine,
   PiClockCounterClockwise,
   PiEye,
@@ -26,10 +25,7 @@ import {
   diffDashboardContent,
 } from "shared/enterprise";
 import { withErrorBoundary } from "@sentry/nextjs";
-import {
-  useAgentPanel,
-  usePageAssistant,
-} from "@/components/Agent/AgentPanelContext";
+import { useAgentPanel } from "@/components/Agent/AgentPanelContext";
 import useApi from "@/hooks/useApi";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import DashboardEditor from "@/enterprise/components/Dashboards/DashboardEditor";
@@ -62,7 +58,6 @@ import {
   useDockedPanels,
 } from "@/enterprise/components/AIChat/AssistantRail";
 import { DashboardCommentsProvider } from "@/enterprise/components/Dashboards/DashboardComments";
-import DashboardAssistantRail from "@/enterprise/components/Dashboards/DashboardAssistantRail";
 
 import { useAISettings } from "@/hooks/useOrgSettings";
 import DashboardBuilderView from "@/enterprise/components/Dashboards/DashboardBuilderView";
@@ -144,58 +139,44 @@ function SingleDashboardPage() {
   // Restoring writes to the draft, which needs the builder unless one already exists.
   const canRestore = canEdit && (builderOn || hasDraft);
   const { aiEnabled } = useAISettings();
-  // Ask AI opens from its button beside Edit.
-  const [railOpen, setRailOpen] = useState(false);
-  // A change approved in Ask AI while viewing, made in edit mode once its tab has loaded.
-  const [aiConfirm, setAiConfirm] = useState<string | null>(null);
-  const [aiStartedEdit, setAiStartedEdit] = useState(false);
-  // Questions and comments handed to the assistant, sent in order, one reply at a time.
-  const [aiMessages, setAiMessages] = useState<string[]>([]);
   const [historyChosen, setHistoryOpen] = useState(false);
   const globalAssistant = useAgentPanel();
-  const canDock = globalAssistant.docked;
+  const { docked: assistantCanDock, closePanel: closeAssistant } =
+    globalAssistant;
   const pillRef = useRef<HTMLButtonElement>(null);
   // An earlier version shown read-only.
   const [preview, setPreview] = useState<DashboardVersionInterface | null>(
     null,
   );
-  const canUseAssistant =
-    builderOn && canEdit && aiEnabled && hasCommercialFeature("ai-suggestions");
   // With the builder on and AI available, every edit goes through the assistant.
   const aiEditsOnly =
     builderOn && aiEnabled && hasCommercialFeature("ai-suggestions");
+  // Blocks hand questions and comments to the AI Assistant, which edits this dashboard's draft.
   const assistantAvailable =
     // A never-published dashboard has the builder's own assistant.
-    canUseAssistant && !!dashboard && !dashboard.isDraft && !isEditing;
-  // Without this dashboard's assistant, the docked site-wide one takes the same edge: History gives way.
-  const historyOpen =
-    historyChosen &&
-    (assistantAvailable || !(globalAssistant.docked && globalAssistant.open));
-  // Undocked, the side panels share one spot: History or a block being edited takes it.
-  const assistantOpen =
-    assistantAvailable && railOpen && (canDock || !(historyOpen || staged));
-  // The header's AI Assistant button opens this dashboard's assistant.
-  // Undocked, opening the assistant takes the spot from History.
-  const setAssistantOpen = useCallback(
-    (open: boolean) => {
-      setRailOpen(open);
-      if (open && !canDock) setHistoryOpen(false);
-    },
-    [canDock],
-  );
-  usePageAssistant(
-    assistantAvailable,
-    assistantOpen,
-    setAssistantOpen,
-    // Ask AI has its own button in the header, so the top bar shows none.
-    null,
-  );
-  // Version History docks at the window's edge; the assistant, when open, sits to its left and makes room for both.
+    aiEditsOnly &&
+    canEdit &&
+    globalAssistant.available &&
+    !!dashboard &&
+    !dashboard.isDraft &&
+    !isEditing;
+  // The docked AI Assistant takes the edge History and a block's settings dock at; they return when it closes.
+  const assistantDocked = assistantCanDock && globalAssistant.open;
+  const historyOpen = historyChosen && !assistantDocked;
+  const blockPanelOpen = !!staged && !isEditing && !assistantDocked;
   const docked = useDockedPanels(
-    assistantOpen ? 0 : DOCKED_PANEL_WIDTH * (+historyOpen + +!!staged),
+    assistantDocked ? 0 : DOCKED_PANEL_WIDTH * (+historyOpen + +!!staged),
   );
-  // A message still queued when the assistant closes must not go out on a later open.
-  if (!assistantOpen && aiMessages.length) setAiMessages([]);
+  // An edit the AI Assistant just made is in the draft, so the draft is what the page shows next.
+  const [writesSeen, setWritesSeen] = useState(globalAssistant.dashboardWrites);
+  if (writesSeen !== globalAssistant.dashboardWrites) {
+    setWritesSeen(globalAssistant.dashboardWrites);
+    // Without the builder its writes go live, and the view stays where it is.
+    if (builderOn) {
+      setPreview(null);
+      setShowDraft(true);
+    }
+  }
   const {
     data: versionsData,
     error: versionsError,
@@ -257,6 +238,8 @@ function SingleDashboardPage() {
         // Edited in place, on the draft; a block the draft dropped has nothing to edit.
         const target = draft ? draft.content.blocks[inDraft] : block;
         if (!target) return;
+        // Its settings dock where the AI Assistant is.
+        if (assistantCanDock) closeAssistant();
         setShowDraft(true);
         setStaged(target);
         return;
@@ -266,7 +249,7 @@ function SingleDashboardPage() {
       );
       setIsEditing(true);
     },
-    [blocks, draft, builderOn],
+    [blocks, draft, builderOn, assistantCanDock, closeAssistant],
   );
 
   const submitDashboard = useCallback(
@@ -618,39 +601,9 @@ function SingleDashboardPage() {
   return (
     <div
       className={`container-fluid pagecontents ${
-        (historyOpen || assistantOpen || staged) && !docked
-          ? styles.withHistory
-          : ""
+        (historyOpen || blockPanelOpen) && !docked ? styles.withHistory : ""
       }`}
     >
-      {assistantOpen ? (
-        <DashboardAssistantRail
-          dashboardId={dashboard.id}
-          message={aiMessages[0] ?? null}
-          onMessageSent={() => setAiMessages((queue) => queue.slice(1))}
-          onDraftChange={async () => {
-            const before = draftSeen.current;
-            const res = await mutateDraft();
-            // Only an edit moves the view to the draft; an answer leaves a preview alone.
-            if (String(res?.draft?.dateUpdated) !== String(before)) {
-              setPreview(null);
-              setShowDraft(true);
-            }
-          }}
-          mode="ask"
-          onApplyInEditMode={(actionId) => {
-            // The editor opens on the draft, not on a version being previewed.
-            setPreview(null);
-            setStaged(null);
-            setAiConfirm(actionId);
-            setAiStartedEdit(true);
-            setIsEditing(true);
-          }}
-          onClose={() => setRailOpen(false)}
-          beside={historyOpen ? DOCKED_PANEL_WIDTH : 0}
-          besideLeft={staged ? DOCKED_PANEL_WIDTH : 0}
-        />
-      ) : null}
       <PageHead
         breadcrumb={[
           {
@@ -996,14 +949,15 @@ function SingleDashboardPage() {
             : (dashboard.publishedVersion ?? 1))
         }
         assistant={
-          // Undocked, a block's settings hold the assistant's spot, so nothing can be sent to it.
-          assistantAvailable && (canDock || !staged)
+          assistantAvailable
             ? {
-                open: () => setAssistantOpen(true),
-                send: (text) => {
-                  setAssistantOpen(true);
-                  setAiMessages((queue) => [...queue, text]);
-                },
+                name: "the AI Assistant",
+                open: globalAssistant.openPanel,
+                // Plain text: the AI Assistant shows a message as written, and finds the block by its id.
+                send: (block, text) =>
+                  globalAssistant.sendFromPage(
+                    `About the block "${block.title}" (${block.id}): ${text}`,
+                  ),
               }
             : undefined
         }
@@ -1024,27 +978,12 @@ function SingleDashboardPage() {
               mutate={mutate}
               savedNote={
                 builderOn || hasDraft
-                  ? `${aiStartedEdit ? "Ask AI started a draft" : "Edits save to a draft"} · Viewers still see v${published}`
+                  ? `Edits save to a draft · Viewers still see v${published}`
                   : undefined
               }
-              assistant={
-                canUseAssistant ? (
-                  <DashboardAssistantRail
-                    embedded
-                    mode="build"
-                    dashboardId={dashboard.id}
-                    onDraftChange={() => void mutateDraft()}
-                    confirmActionId={aiConfirm}
-                    onConfirmed={() => setAiConfirm(null)}
-                  />
-                ) : undefined
-              }
-              assistantFirst={aiStartedEdit}
               close={() => {
                 setIsEditing(false);
                 setInitialEditBlockIndex(null);
-                setAiConfirm(null);
-                setAiStartedEdit(false);
               }}
               isTabActive={true}
               initialEditBlockIndex={initialEditBlockIndex}
@@ -1058,24 +997,14 @@ function SingleDashboardPage() {
               belowHeader={draftBar}
               aiEditsOnly={aiEditsOnly}
               headerActions={
-                <>
-                  {assistantAvailable && !assistantOpen ? (
-                    <Button
-                      icon={<PiSparkle />}
-                      onClick={() => setAssistantOpen(true)}
-                    >
-                      Ask AI
-                    </Button>
-                  ) : null}
-                  {viewingDraft && canEdit && changes.length > 0 ? (
-                    <Button
-                      icon={<PiCloudArrowUp />}
-                      onClick={() => setDraftModal("publish")}
-                    >
-                      Publish changes
-                    </Button>
-                  ) : null}
-                </>
+                viewingDraft && canEdit && changes.length > 0 ? (
+                  <Button
+                    icon={<PiCloudArrowUp />}
+                    onClick={() => setDraftModal("publish")}
+                  >
+                    Publish changes
+                  </Button>
+                ) : null
               }
               titleExtra={
                 builderOn || dashboard.publishedVersion ? (
@@ -1086,12 +1015,7 @@ function SingleDashboardPage() {
                     aria-expanded={historyOpen}
                     ref={pillRef}
                     onClick={() => {
-                      if (
-                        !historyOpen &&
-                        !assistantAvailable &&
-                        globalAssistant.docked
-                      )
-                        globalAssistant.closePanel();
+                      if (!historyOpen && assistantCanDock) closeAssistant();
                       setHistoryOpen(!historyOpen);
                     }}
                   >
@@ -1238,7 +1162,7 @@ function SingleDashboardPage() {
               }
             />
           )}
-          {staged && !isEditing ? (
+          {staged && blockPanelOpen ? (
             <DashboardBlockEditPanel
               dashboardId={dashboard.id}
               projects={dashboard.projects ?? []}
@@ -1264,7 +1188,7 @@ function SingleDashboardPage() {
                 setStaged(null);
               }}
               docked={docked}
-              beside={DOCKED_PANEL_WIDTH * (+assistantOpen + +historyOpen)}
+              beside={DOCKED_PANEL_WIDTH * +historyOpen}
             />
           ) : null}
         </DashboardSnapshotProvider>

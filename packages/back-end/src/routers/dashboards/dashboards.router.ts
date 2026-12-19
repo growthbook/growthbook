@@ -136,7 +136,6 @@ router.post(
         // Absent while planning a dashboard that does not exist yet.
         dashboardId: z.string().min(1).optional(),
         datasourceId: z.string(),
-        mode: z.enum(["build", "ask"]).optional(),
         model: aiModelValidator,
         mentions: aiChatMentionValidator.array().optional(),
         // The reply to a parked action, such as a query's cost approval.

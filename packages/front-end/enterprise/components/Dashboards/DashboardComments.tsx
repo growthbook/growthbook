@@ -39,14 +39,16 @@ import Markdown from "@/components/Markdown/Markdown";
 import CommentCard from "@/components/Comments/CommentCard";
 import CommentComposer from "@/components/Comments/CommentComposer";
 import type { ChartAnnotation } from "@/enterprise/components/ProductAnalytics/chartAnnotations";
-import { ASK_AI_NAME, blockRefMessage } from "./DashboardBuilderRail";
+import type { BlockRef } from "./DashboardBuilderRail";
 import styles from "./DashboardBuilder.module.scss";
 
 // What blocks can do with the AI Assistant; absent where there is none.
 export interface DashboardCommentsAssistant {
+  // What the page calls it.
+  name: string;
   open: () => void;
   // Absent while a message cannot be sent, such as mid-reply.
-  send?: (text: string) => void;
+  send?: (block: BlockRef, text: string, fromComment?: boolean) => void;
 }
 
 interface DashboardComments {
@@ -184,12 +186,7 @@ export function DashboardBlockAskAI({ blockId, blockTitle }: BlockProps) {
             onSubmit={(e) => {
               e.preventDefault();
               if (!send || !question.trim()) return;
-              send(
-                blockRefMessage(
-                  { id: blockId, title: blockTitle },
-                  question.trim(),
-                ),
-              );
+              send({ id: blockId, title: blockTitle }, question.trim());
               setQuestion("");
               setOpen(false);
             }}
@@ -212,8 +209,8 @@ export function DashboardBlockAskAI({ blockId, blockTitle }: BlockProps) {
             <Flex align="center" justify="between" gap="3">
               <Text size="sm" color="text-low">
                 {send
-                  ? `The answer appears in ${ASK_AI_NAME}.`
-                  : `Wait for ${ASK_AI_NAME} to finish its reply.`}
+                  ? `The answer appears in ${assistant.name}.`
+                  : `Wait for ${assistant.name} to finish its reply.`}
               </Text>
               <Button
                 type="submit"
@@ -393,7 +390,8 @@ export function DashboardBlockComments({ blockId, blockTitle }: BlockProps) {
                                     icon={<PiSparkle />}
                                     onClick={comments.assistant.open}
                                   >
-                                    Sent to AI · View in {ASK_AI_NAME}
+                                    Sent to AI · View in{" "}
+                                    {comments.assistant.name}
                                   </Button>
                                 ) : (
                                   <Badge
@@ -497,7 +495,7 @@ export function DashboardBlockComments({ blockId, blockTitle }: BlockProps) {
                 send ? (
                   <Box flexGrow="1">
                     <Tooltip
-                      content={`Also posts in ${ASK_AI_NAME}, which can change the draft`}
+                      content={`Also posts in ${comments.assistant?.name}, which can change the draft`}
                     >
                       <span>
                         <Checkbox
@@ -529,13 +527,7 @@ export function DashboardBlockComments({ blockId, blockTitle }: BlockProps) {
                 });
                 // The author's own words, so they go over as their message about this block.
                 if (toAI) {
-                  send(
-                    blockRefMessage(
-                      { id: blockId, title: blockTitle },
-                      content,
-                      true,
-                    ),
-                  );
+                  send({ id: blockId, title: blockTitle }, content, true);
                 }
                 setReplyTo(null);
                 setSendToAI(false);

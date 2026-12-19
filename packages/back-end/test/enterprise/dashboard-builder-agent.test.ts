@@ -3,16 +3,15 @@ import type { ConversationBuffer } from "back-end/src/enterprise/services/conver
 import {
   dashboardBuilderAgentConfig,
   editsOutsideAssistant,
-  needsEditMode,
 } from "back-end/src/enterprise/services/dashboard-builder-agent";
 import { isReadOnlyAgentCall } from "back-end/src/agent/general-agent";
 
-const tools = (dashboardId?: string, mode?: string) =>
+const tools = (dashboardId?: string) =>
   Object.keys(
     dashboardBuilderAgentConfig.buildTools(
       {} as ReqContext,
       {} as ConversationBuffer,
-      dashboardBuilderAgentConfig.parseParams({ dashboardId, mode }),
+      dashboardBuilderAgentConfig.parseParams({ dashboardId }),
     ),
   );
 
@@ -22,11 +21,6 @@ describe("dashboard builder agent", () => {
       expect.arrayContaining(["loadSkill", "callApi", "planDashboard"]),
     );
     expect(tools("d")).not.toContain("buildDashboard");
-  });
-
-  it("leaves planDashboard, which sets the title, out of ask mode", () => {
-    expect(tools("d", "ask")).toContain("callApi");
-    expect(tools("d", "ask")).not.toContain("planDashboard");
   });
 
   it("keeps planning read-only: no dashboard means only the build tool", () => {
@@ -87,46 +81,5 @@ describe("isReadOnlyAgentCall", () => {
     );
     expect(call("POST", "/api/v2/dashboards/dash_1/draft/publish")).toBe(false);
     expect(call("POST", "/api/v2/dashboards")).toBe(false);
-  });
-});
-
-describe("needsEditMode", () => {
-  const call = (
-    method: "GET" | "POST" | "PUT" | "DELETE",
-    path: string,
-    body?: unknown,
-  ) => needsEditMode({ method, path, body });
-
-  it("lets a viewer read and change the date range, filters or comparison", () => {
-    expect(call("GET", "/api/v2/dashboards/dash_1/draft")).toBe(false);
-    expect(
-      call("PUT", "/api/v2/dashboards/dash_1/draft", {
-        globalControls: { dateRange: "last30Days" },
-      }),
-    ).toBe(false);
-    expect(
-      call("PUT", "/v2/dashboards/dash_1/draft", {
-        comparison: { enabled: false },
-      }),
-    ).toBe(false);
-  });
-
-  it("holds block changes, renames and publishing for edit mode", () => {
-    expect(call("POST", "/api/v2/dashboards/dash_1/draft/blocks", {})).toBe(
-      true,
-    );
-    expect(
-      call("PUT", "/api/v2/dashboards/dash_1/draft", {
-        globalControls: {},
-        title: "New name",
-      }),
-    ).toBe(true);
-    expect(call("PUT", "/api/v2/dashboards/dash_1/draft", { blocks: [] })).toBe(
-      true,
-    );
-    expect(call("DELETE", "/api/v2/dashboards/dash_1/draft/blocks/b")).toBe(
-      true,
-    );
-    expect(call("POST", "/api/v2/dashboards/dash_1/draft/publish")).toBe(true);
   });
 });
