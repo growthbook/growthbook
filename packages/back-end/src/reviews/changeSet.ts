@@ -205,6 +205,10 @@ function isPrimitiveList(v: unknown): v is (string | number | boolean)[] {
   );
 }
 
+// Lists where order decides what's served (a Config's bases, first wins), so
+// a reorder shows both whole lists.
+const ORDERED_LISTS = new Set(["extends"]);
+
 // Generic engine: top-level JSON Patch ops over the snapshot.
 export function patchChangeSet(
   snapshot: Record<string, unknown>,
@@ -230,10 +234,12 @@ export function patchChangeSet(
     ) {
       const b = new Set(before ?? []);
       const a = new Set(after ?? []);
-      // Order can matter (a Config's bases), so a reorder shows both lists.
       const kept = (list: unknown[] | undefined, other: Set<unknown>) =>
         (list ?? []).filter((x) => other.has(x));
-      if (!isEqual(kept(before, a), kept(after, b))) {
+      if (
+        ORDERED_LISTS.has(field) &&
+        !isEqual(kept(before, a), kept(after, b))
+      ) {
         fields.push({ field, before, after });
         continue;
       }

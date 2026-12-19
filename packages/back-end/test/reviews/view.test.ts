@@ -281,6 +281,16 @@ describe("patchChangeSet", () => {
     ]);
   });
 
+  it("keeps a Saved Group's reordered list as added and removed items", () => {
+    const changes = patchChangeSet({ values: ["a", "b", "c"] }, [
+      { op: "replace", path: "/values", value: ["c", "b", "d"] },
+    ]);
+    expect(changes.fields).toEqual([]);
+    expect(changes.lists).toEqual([
+      { field: "values", added: ["d"], removed: ["a"] },
+    ]);
+  });
+
   it("skips no-op replaces", () => {
     expect(
       patchChangeSet({ x: 1 }, [{ op: "replace", path: "/x", value: 1 }]),

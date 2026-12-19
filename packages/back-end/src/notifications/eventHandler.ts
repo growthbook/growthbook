@@ -2,10 +2,10 @@ import { type NotificationInterface, toRecipient } from "shared/validators";
 import { isReaction } from "shared/enterprise";
 import type { EventInterface } from "shared/types/events/event";
 import type { Context } from "back-end/src/models/BaseModel";
-import {
-  getCommentEventsSince,
-  getThreadCommentEvents,
-} from "back-end/src/models/EventModel";
+import { getCommentEventsSince } from "back-end/src/models/EventModel";
+import type { RawComment } from "back-end/src/reviews/view";
+import { featureLogComment } from "back-end/src/reviews/adapters/feature";
+import { revisionComments } from "back-end/src/reviews/adapters/generic";
 import { revisionEvents } from "back-end/src/notifications/define";
 import {
   getBackendFeatureValue,
@@ -46,6 +46,26 @@ export function notificationsEnabled(ctx: Context): boolean {
   );
 }
 
+async function draftComments(
+  ctx: Context,
+  entity: RevisionEvent["entity"],
+): Promise<RawComment[]> {
+  if (entity.type === "feature") {
+    if (entity.version === undefined) return [];
+    const logs =
+      await ctx.models.featureRevisionLogs.getAllByFeatureIdAndVersion({
+        featureId: entity.id,
+        version: entity.version,
+      });
+    return logs.flatMap((l) => featureLogComment(l) ?? []);
+  }
+  if (!entity.revisionId) return [];
+  const [revision] = await ctx.models.revisions.dangerousGetByIdsForHydration([
+    entity.revisionId,
+  ]);
+  return revision ? revisionComments(revision) : [];
+}
+
 // A reply, with who commented earlier in its thread.
 async function withThread(
   ctx: Context,
@@ -59,13 +79,14 @@ async function withThread(
   ) {
     return event;
   }
-  const thread = await getThreadCommentEvents(
-    ctx.org.id,
-    anchor.id,
-    revisionEvents(["commented"]),
-    event.date,
+  const ids = (await draftComments(ctx, event.entity)).flatMap((c) =>
+    c.id !== event.commentId &&
+    (c.id === anchor.id ||
+      (c.anchor?.type === "comment" && c.anchor.id === anchor.id)) &&
+    c.authorId
+      ? [c.authorId]
+      : [],
   );
-  const ids = thread.flatMap((e) => toRevisionEvent(e)?.actorId ?? []);
   return { ...event, threadParticipantIds: [...new Set(ids)] };
 }
 

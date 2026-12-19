@@ -45,8 +45,8 @@ export type RevisionEvent = {
   reviewComment: string | null;
   // The comment's text before an edit.
   previousComment: string | null;
-  // A reply's: who commented earlier in its thread. Not in the payload; the
-  // handler reads it from the thread's events.
+  // A reply's: who else commented in its thread. Not in the payload; the
+  // handler reads it from the draft's comments.
   threadParticipantIds: string[];
 };
 

@@ -219,10 +219,22 @@ describe("behind the approvals-and-notifications-v3 flag", () => {
 test("a reply tells whoever commented earlier in its thread", async () => {
   mockCenterOn = true;
   try {
-    const first = commented("u_ana", "Is this safe?", "c1");
-    await getCollection("events").insertOne({
-      ...first,
+    await getCollection("features").insertOne({
+      id: "feat_x",
+      organization: ORG,
+      project: "",
+    });
+    await getCollection("featurerevisionlog").insertOne({
+      id: "c1",
+      organization: ORG,
+      featureId: "feat_x",
+      version: 5,
+      user: { type: "dashboard", id: "u_ana", email: "", name: "Ana" },
+      action: "Comment",
+      subject: "",
+      value: JSON.stringify({ comment: "Is this safe?" }),
       dateCreated: new Date(Date.now() - 60_000),
+      dateUpdated: new Date(Date.now() - 60_000),
     });
     const reply = storedEvent(
       "commented",
@@ -238,6 +250,8 @@ test("a reply tells whoever commented earlier in its thread", async () => {
     expect(await find("u_ana", "reviews.commented")).not.toBeNull();
   } finally {
     mockCenterOn = false;
+    await getCollection("features").deleteMany({});
+    await getCollection("featurerevisionlog").deleteMany({});
   }
 });
 
