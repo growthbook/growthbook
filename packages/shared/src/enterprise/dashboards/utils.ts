@@ -1,3 +1,4 @@
+import isEqual from "lodash/isEqual";
 import {
   DashboardBlockInterface,
   DashboardBlockData,
@@ -37,6 +38,7 @@ import {
 import { MetricGroupInterface } from "shared/types/metric-groups";
 import { DataSourceInterface } from "shared/types/datasource";
 import { isNumber, isString } from "../../util/types";
+import { canonicalizeDimensionId } from "../../experiments/dimension-ids";
 import { getSnapshotAnalysis, isManagedWarehouse } from "../../util";
 import {
   parseSliceQueryString,
@@ -45,6 +47,7 @@ import {
 } from "../../experiments/experiments";
 import { DataVizConfig } from "../../../validators";
 import { getInitialConfigByBlockType } from "../product-analytics/utils";
+import { resolveDateDimensions } from "../product-analytics/sql";
 
 export const differenceTypes = ["absolute", "relative", "scaled"] as const;
 
@@ -639,6 +642,10 @@ export function getDashboardExperimentFilterApplicability(
  * this fingerprint instead of the whole config so unrelated fields (or future
  * server-side normalization of other fields) can't produce a spurious
  * "controls changed" state.
+ *
+ * Granularity is resolved against the config's own range, the way the cache
+ * key resolves it, so `auto` matches the granularity it stands for. The date
+ * range stays raw so a relative range doesn't go stale from one day to the next.
  */
 export function getExplorationDateControlFingerprint(config: {
   dateRange: ExplorationDateRange;
@@ -650,7 +657,7 @@ export function getExplorationDateControlFingerprint(config: {
   dateRange: ExplorationDateRange;
   dateGranularity: DateGranularity | null;
 } {
-  const dateDimension = config.dimensions.find(
+  const dateDimension = resolveDateDimensions(config).find(
     (dimension) => dimension.dimensionType === "date",
   );
   return {
@@ -803,7 +810,12 @@ export function snapshotSatisfiesBlock(
   const blockSettings = getBlockSnapshotSettings(block);
   // If snapshot does have a dimension, must match block dimension
   if (snapshot.dimension) {
-    return snapshot.dimension === blockSettings.dimensionId;
+    // A block saved before combo ids were sorted keeps its unsorted id
+    return (
+      !!blockSettings.dimensionId &&
+      canonicalizeDimensionId(snapshot.dimension) ===
+        canonicalizeDimensionId(blockSettings.dimensionId)
+    );
   }
   if (!blockSettings.dimensionId) return true;
   // If snapshot doesn't have a dimension, check whether the requested dimension is precomputed
@@ -826,7 +838,20 @@ export function getBlockSnapshotAnalysis<
     block,
     defaultAnalysis.settings,
   );
-  return getSnapshotAnalysis(snapshot, blockAnalysisSettings);
+  // Compared with combo ids sorted: a block saved before they were sorted
+  // names its dimensions in the other order than the analysis does
+  const withSortedDimensions = (
+    settings: ExperimentSnapshotAnalysisSettings,
+  ) => ({
+    ...settings,
+    dimensions: settings.dimensions.map(canonicalizeDimensionId),
+  });
+  const blockSettings = withSortedDimensions(blockAnalysisSettings);
+  return (
+    snapshot.analyses.find((a) =>
+      isEqual(withSortedDimensions(a.settings), blockSettings),
+    ) ?? null
+  );
 }
 
 type CreateBlock<T extends DashboardBlockInterface> = (args: {

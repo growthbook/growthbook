@@ -62,6 +62,7 @@ import {
 import { determineNextDate } from "back-end/src/services/experiments";
 import {
   explorationAnalysisId,
+  oldestExplorationRunStarted,
   runNewApiExplorationBlocks,
   shouldRecalculateNextUpdate,
   updateDashboardExplorations,
@@ -311,42 +312,52 @@ export class DashboardModel extends BaseClass {
     }));
   }
 
-  public static async getDashboardsToUpdate(): Promise<
-    Array<{
-      id: string;
-      organization: string;
-    }>
+  // A private dashboard is readable only by its owner, and the refresh job
+  // runs as no user. Only for the job's first load; never return this to a caller.
+  public async dangerousGetByIdForRefresh(
+    id: string,
+  ): Promise<DashboardInterface | null> {
+    const [dashboard] = await this._find(
+      { id },
+      { bypassReadPermissionChecks: true, limit: 1 },
+    );
+    return dashboard ?? null;
+  }
+
+  // The dashboards to refresh this pass, longest-waiting first. Capped per
+  // organization so one with a large backlog can't fill the shared job queue;
+  // a cap across all of them would let that backlog hold back everyone else's.
+  public static async getDashboardsToUpdate({
+    maxPerOrganization = 100,
+  }: { maxPerOrganization?: number } = {}): Promise<
+    Array<{ id: string; organization: string }>
   > {
-    const dashboards = await getCollection(COLLECTION_NAME)
+    const due = getCollection(COLLECTION_NAME)
       .find({
         isDeleted: false,
         isDefault: false,
         enableAutoUpdates: true,
         experimentId: null,
-        // Only its owner can load one, so the worker never could.
+        // A draft is unpublished work, refreshed by hand.
         isDraft: { $ne: true },
         $or: [
-          {
-            nextUpdate: {
-              $exists: true,
-              $lte: new Date(),
-            },
-          },
-          {
-            nextUpdate: {
-              $exists: false,
-            },
-          },
+          { nextUpdate: { $exists: true, $lte: new Date() } },
+          { nextUpdate: { $exists: false } },
         ],
       })
-      .project({
-        id: true,
-        organization: true,
-      })
-      .limit(100)
-      .sort({ nextUpdate: 1 })
-      .toArray();
-    return dashboards.map(({ id, organization }) => ({ id, organization }));
+      .project({ id: true, organization: true })
+      // Never scheduled sorts first: Mongo orders a missing field before any date.
+      .sort({ nextUpdate: 1 });
+
+    const queuedByOrganization = new Map<string, number>();
+    const toQueue: Array<{ id: string; organization: string }> = [];
+    for await (const { id, organization } of due) {
+      const queued = queuedByOrganization.get(organization) ?? 0;
+      if (queued >= maxPerOrganization) continue;
+      queuedByOrganization.set(organization, queued + 1);
+      toQueue.push({ id, organization });
+    }
+    return toQueue;
   }
 
   protected canCreate(doc: DashboardInterface): boolean {
@@ -630,6 +641,14 @@ export class DashboardModel extends BaseClass {
       }),
       doc.grid?.cols,
     );
+    // Blocks can arrive already showing results, often cached ones; date the dashboard by the oldest.
+    if (!doc.experimentId && !doc.lastUpdated) {
+      doc.lastUpdated = await oldestExplorationRunStarted(
+        this.context,
+        doc.blocks,
+        doc,
+      );
+    }
   }
 
   protected async beforeUpdate(

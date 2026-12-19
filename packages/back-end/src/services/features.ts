@@ -161,7 +161,6 @@ import {
   type ReviewAuthorityFootprint,
   getEnvsForRampTarget,
   HOLDOUT_HASH_VERSION,
-  HOLDOUT_TRAFFIC_WEIGHTS,
 } from "shared/util";
 import { measureSdkPayloadSize } from "shared/health";
 import { getAutoExperimentAccess } from "back-end/src/services/autoExperiments";
@@ -195,6 +194,7 @@ import { getResolvableValues } from "back-end/src/services/resolvableValues";
 import {
   getAllFeatures,
   getAllFeaturesWithoutEditorFields,
+  loadLiveRevision,
 } from "back-end/src/models/FeatureModel";
 import {
   getAllExperimentsForStaleGraph,
@@ -468,7 +468,7 @@ export function generateHoldoutsPayload({
       seed: mainPhase.seed,
       hashVersion: HOLDOUT_HASH_VERSION,
       variations: ["holdoutcontrol", "holdouttreatment"],
-      weights: [...HOLDOUT_TRAFFIC_WEIGHTS],
+      weights: mainPhase.variationWeights,
       key: exp.trackingKey,
       phase: `${exp.phases.length - 1}`,
       meta: [{ key: "0" }, { key: "1" }],
@@ -4970,13 +4970,7 @@ export async function getLiveRevisionForFeature(
   context: ReqContext | ApiReqContext,
   feature: FeatureInterface,
 ): Promise<FeatureRevisionInterface> {
-  const live = await getRevision({
-    context,
-    organization: feature.organization,
-    featureId: feature.id,
-    feature,
-    version: feature.version,
-  });
+  const live = await loadLiveRevision(context, feature);
   if (!live) {
     throw new Error(`Could not find live revision for feature ${feature.id}`);
   }

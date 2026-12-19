@@ -955,6 +955,7 @@ const PHASE_FIELD_ACTIONS: Record<keyof ExperimentPhase, ConfirmAction | null> =
     dateStarted: "experiment.phases",
     dateEnded: "experiment.phases",
     lookbackStartDate: "experiment.phases",
+    customFields: "experiment.phases",
     // A log of past reweights; the weights themselves are variationWeights.
     banditEvents: null,
   };

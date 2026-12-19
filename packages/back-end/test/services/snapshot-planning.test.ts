@@ -19,6 +19,7 @@ import {
   SnapshotQueryRunnerKind,
 } from "shared/types/experiment-snapshot";
 import {
+  ExperimentReportAnalysisSettings,
   ExperimentSnapshotReportInterface,
   LegacyExperimentReportArgs,
   MetricSnapshotSettings,
@@ -120,25 +121,9 @@ jest.mock("back-end/src/models/FactTableModel", () => ({
   getFactTableMap: jest.fn(),
 }));
 
-// No dimension is pre-computed only yet, so a test stands some in here
-let mockQueuedExposureDimensions: string[] | null = null;
-jest.mock("back-end/src/services/dimensions", () => {
-  const actual = jest.requireActual("back-end/src/services/dimensions");
-  return {
-    ...actual,
-    planSnapshotDimensions: async (args: unknown) => {
-      const planned = await actual.planSnapshotDimensions(args);
-      return {
-        ...planned,
-        queuedExposureDimensions:
-          mockQueuedExposureDimensions ?? planned.queuedExposureDimensions,
-      };
-    },
-  };
-});
-
 jest.mock("back-end/src/models/DimensionModel", () => ({
   findDimensionsByIds: jest.fn(),
+  findDimensionsByOrganization: jest.fn().mockResolvedValue([]),
 }));
 
 jest.mock("back-end/src/services/datasource", () => ({
@@ -797,6 +782,58 @@ describe("snapshot planning", () => {
     });
 
     expectOnlyJoinableMetricsAnalyzed(snapshotSettings, metricMap);
+  });
+
+  it("report settings use the phase custom fields saved with the report", () => {
+    const { datasource, factTableMap, metricMap, settingsForSnapshotMetrics } =
+      makeJoinabilityFixture();
+    const report: Pick<
+      ExperimentSnapshotReportInterface,
+      "experimentMetadata"
+    > & {
+      experimentAnalysisSettings: Partial<ExperimentReportAnalysisSettings>;
+    } = {
+      experimentAnalysisSettings: {
+        exposureQueryId: "exposure_user",
+        goalMetrics: [],
+        secondaryMetrics: [],
+        guardrailMetrics: [],
+        metricOverrides: [],
+      },
+      experimentMetadata: {
+        type: "standard",
+        phases: [
+          {
+            dateStarted: new Date("2026-01-01"),
+            name: "Main",
+            coverage: 1,
+            variationWeights: [0.5, 0.5],
+            customFields: { release_id: "r-saved" },
+          },
+        ],
+        variations: [
+          { id: "0", key: "0", name: "Control" },
+          { id: "1", key: "1", name: "Variation" },
+        ],
+      },
+    };
+
+    const snapshotSettings = getReportSnapshotSettings({
+      report: report as ExperimentSnapshotReportInterface,
+      analysisSettings: makeAnalysisSettings(),
+      phaseIndex: 0,
+      orgPriorSettings: undefined,
+      settingsForSnapshotMetrics,
+      metricMap,
+      factTableMap,
+      metricGroups: [],
+      datasource,
+    });
+
+    expect(snapshotSettings.phase).toEqual({
+      index: "0",
+      customFields: { release_id: "r-saved" },
+    });
   });
 
   it("report settings analyze cluster-level metrics at the cluster grain", () => {
@@ -1639,9 +1676,21 @@ describe("snapshot planning", () => {
                     ),
                   },
                 ],
+                // Device is over the cell limit, so it is pre-computed only
+                postStratificationDimensions: [
+                  "exp:country",
+                  "exp:browser",
+                  "exp:device",
+                ],
               },
             ],
           },
+          exposureDimensionSettings: [
+            { dimension: "exp:country", precompute: true },
+            { dimension: "exp:browser", precompute: true },
+            { dimension: "exp:device", precompute: true },
+          ],
+          exposureDimensionSettingsConfirmed: true,
           pipelineSettings: {
             allowWriting: true,
             mode: "incremental",
@@ -1671,6 +1720,7 @@ describe("snapshot planning", () => {
         experiment: makeExperiment({
           exposureQueryId: "eq_1",
           precomputedUnitDimensionIds: ["dim_deleted", "dim_a", "dim_a"],
+          overridePrecomputedUnitDimensions: true,
         }),
         context,
         type,
@@ -1722,20 +1772,21 @@ describe("snapshot planning", () => {
       health: ["country", "device"],
       postStratification: [country],
       dimensions: [precomputed(country)],
-      queued: ["dim_a"],
+      queued: ["exp:device", "dim_a"],
     };
     expect(await planWith("db.schema.units_exp_123")).toEqual(update);
-    // A failed lookup queues nothing and the update is still planned
+    // A failed lookup queues no SQL dimension and the update is still planned
     jest.mocked(findDimensionsByIds).mockRejectedValueOnce(new Error("down"));
     expect(await planWith("db.schema.units_exp_123")).toEqual({
       ...update,
-      queued: [],
+      queued: ["exp:device"],
     });
     // A dashboard update's dimensions are not expanded but it still
     // post-stratifies
     expect(await planWith("db.schema.units_exp_123", "exploratory")).toEqual({
       ...update,
       dimensions: [],
+      queued: ["dim_a"],
     });
 
     const unlimited = {
@@ -1744,16 +1795,12 @@ describe("snapshot planning", () => {
       postStratification: [country, browser],
       dimensions: [precomputed(country), precomputed(browser)],
     };
-    // No dimension is pre-computed only yet, so one is stood in to check that
-    // the plan queues them ahead of the standalone dimensions
-    mockQueuedExposureDimensions = ["exp:device"];
     const cutoff = new Date("2025-02-03T00:00:00.000Z");
     expect(await planWith(null, "standard", cutoff)).toEqual({
       ...unlimited,
       runnerKind: "incremental-full",
       queued: ["exp:device", "dim_a"],
     });
-    mockQueuedExposureDimensions = null;
     // Each analyzes what the update does, as of its cutoff, by one dimension
     expect(queuedBreakdowns.map((b) => b.snapshot.settings)).toMatchObject(
       ["exp:device", "dim_a"].map((dimension) => ({
@@ -1763,6 +1810,10 @@ describe("snapshot planning", () => {
         exposureQueryId: "eq_1",
       })),
     );
+    // Grouped by its saved values, as the main update would
+    expect(
+      queuedBreakdowns[0].snapshot.settings.dimensions[0].slices,
+    ).toHaveLength(300);
 
     assertIncrementalRefreshPrerequisitesMock.mockRejectedValue(
       new Error("unsupported"),
@@ -2554,7 +2605,7 @@ describe("planUpdateSnapshots", () => {
   const planWith = (queuedDimensions: string[]) =>
     planUpdateSnapshots({
       main: makeMainPlan(),
-      queuedDimensions,
+      queuedDimensions: queuedDimensions.map((id) => ({ id })),
       queuedSettings: settings,
     });
 
@@ -2563,7 +2614,16 @@ describe("planUpdateSnapshots", () => {
 
     expect(update.main.snapshot.id).toBe("snp_main");
     expect(update.queuedBreakdowns).toEqual([]);
-    expect(update.dag).toBeNull();
+    expect(update.dag.nodes).toEqual([
+      {
+        id: "main",
+        dependsOn: [],
+        type: "experiment-snapshot",
+        targetId: "snp_main",
+        previousTargetIds: [],
+        maxAttempts: 1,
+      },
+    ]);
   });
 
   it("plans each queued breakdown in full, behind a DAG the main snapshot starts", () => {
@@ -2832,6 +2892,23 @@ describe("planExperimentResultsUpdate", () => {
 
     return { context, experiment, datasource };
   }
+
+  it("plans a combo dimension under its sorted id", async () => {
+    const { context, experiment, datasource } = makeFixture();
+
+    const plan = await planExperimentResultsUpdate({
+      context: context as never,
+      experiment,
+      datasource,
+      dimension: "combo:exp:country::dim_abc123",
+      phase: 0,
+    });
+
+    expect(plan.main.snapshot.dimension).toBe("combo:dim_abc123::exp:country");
+    expect(plan.main.snapshot.settings.dimensions).toEqual([
+      { id: "combo:dim_abc123::exp:country" },
+    ]);
+  });
 
   describe("with new metrics only", () => {
     const refreshTime = new Date("2025-02-15T15:00:00.000Z");

@@ -245,7 +245,7 @@ function toDimensionFindingAdvisory(
   differenceType: DifferenceType,
 ): ApiAdvisory {
   const where = `${getDimensionLabel(row.dimensionId)} is "${row.value}"`;
-  const effect = formatEffect(row.lift ?? undefined, differenceType, 0);
+  const effect = formatEffect(row.slice.lift ?? undefined, differenceType, 0);
   const share = `${(row.unitShare * 100).toFixed(1)}%`;
   return {
     type: "dimension-finding",
@@ -254,7 +254,8 @@ function toDimensionFindingAdvisory(
     subject: {
       metricId: row.metricId,
       variationId: variation.id,
-      // The id as `?dimension=` takes it, so a caller can fetch the breakdown.
+      // A unit dimension's id is what `?dimension=` takes. A pre-computed
+      // exposure dimension (`precomputed:`) is only in the bulk results.
       dimensionId: row.dimensionId,
       dimensionValue: row.value,
     },
@@ -264,9 +265,9 @@ function toDimensionFindingAdvisory(
       // rest are different quantities, so each has its own object.
       slice: finiteOnly({
         unitShare: row.unitShare,
-        percentChange: row.lift,
-        ciLow: row.ciLower,
-        ciHigh: row.ciUpper,
+        percentChange: row.slice.lift,
+        ciLow: row.slice.ciLower,
+        ciHigh: row.slice.ciUpper,
       }),
       sliceVsRest: finiteOnly({ pValueAdjusted }),
     },
@@ -291,7 +292,8 @@ export function toDimensionFindingAdvisories({
   return rows
     .flatMap((row): TieredRow[] => {
       // Only the strongest tier is surfaced for now.
-      if (row.tier !== "high" || row.pValueAdjusted === null) return [];
+      if (row.tier !== "high" || row.sliceVsRest.pValueAdjusted === null)
+        return [];
       const metric = metricMap.get(row.metricId);
       const variation = variationsByKey.get(row.variationId);
       if (!metric || !variation) return [];
@@ -299,7 +301,7 @@ export function toDimensionFindingAdvisories({
         {
           row,
           tier: row.tier,
-          pValueAdjusted: row.pValueAdjusted,
+          pValueAdjusted: row.sliceVsRest.pValueAdjusted,
           metric,
           variation,
         },

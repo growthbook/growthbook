@@ -89,6 +89,12 @@
     &.childRow {
       background-color: var(--slate-a3);
     }
+
+    // The overall result is what the values below it are compared against,
+    // so it is not shaded as one of them.
+    &.overallRow {
+      background-color: var(--color-panel-solid);
+    }
   }
 
   // The shade of a slice or funnel step's row shows through its name.
@@ -175,6 +181,15 @@ button.expandButton {
   margin: -4px;
 }
 
+// A Link that wraps a whole row label: block so a long value still truncates
+// in the column rather than pushing it wider.
+.rowLabelLink {
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+  text-align: left;
+}
+
 .dimensionChooserTrigger {
   cursor: pointer;
 
@@ -202,7 +217,11 @@ button.expandButton {
   }
 }
 
+// Stays in view while the table scrolls sideways under it, as wide as what's
+// visible of the table.
 .timeSeriesCell {
+  position: sticky;
+  left: 0;
   padding: 0;
   padding-bottom: 0.75rem;
   box-shadow:

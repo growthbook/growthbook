@@ -180,8 +180,49 @@ describe("getResultsOutdatedReasons", () => {
         }),
       },
     ],
+    [
+      "phase_custom_fields",
+      {
+        experiment: experiment({
+          phases: [
+            {
+              dateStarted: START.toISOString(),
+              dateEnded: END.toISOString(),
+              variations: [],
+              customFields: { release_id: "r-482" },
+            },
+          ],
+        }),
+      },
+    ],
   ])("returns %s for its change alone", (expected, overrides) => {
     expect(reasons(overrides)).toEqual([expected]);
+  });
+
+  it("treats empty phase custom field values as unset", () => {
+    expect(
+      reasons({
+        experiment: experiment({
+          phases: [
+            {
+              dateStarted: START.toISOString(),
+              dateEnded: END.toISOString(),
+              variations: [],
+              customFields: { release_id: "" },
+            },
+          ],
+        }),
+      }),
+    ).not.toContain("phase_custom_fields");
+  });
+
+  it("matches a legacy experiment's snapshot that stored its default assignment query", () => {
+    expect(
+      reasons({
+        experiment: experiment({ exposureQueryId: "", userIdType: "user" }),
+        snapshot: snapshot({ exposureQueryId: "user_id" }),
+      }),
+    ).not.toContain("assignment_query");
   });
 
   it("lists every reason in the badge's order", () => {

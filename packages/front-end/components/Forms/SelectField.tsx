@@ -16,13 +16,16 @@ import ReactSelect, {
 } from "react-select";
 import cloneDeep from "lodash/cloneDeep";
 import clsx from "clsx";
-import { PiXBold, PiCaretDown } from "react-icons/pi";
+import { PiXBold, PiArrowSquareOut, PiCaretDown } from "react-icons/pi";
 import CreatableSelect from "react-select/creatable";
 import VirtualizedMenuList from "@/components/Forms/VirtualizedMenuList";
+import WindowBoundMenu from "@/components/Forms/WindowBoundMenu";
 import Text, { TextSizes, TextWeights } from "@/ui/Text";
 import { Size } from "@/ui/sizes";
 import { RadixTheme } from "@/services/RadixTheme";
 import HelperText from "@/ui/HelperText";
+import Tooltip from "@/ui/Tooltip";
+import Link from "@/ui/Link";
 import { usePatternHint } from "@/hooks/usePatternHint";
 import Field, { FieldProps } from "./Field";
 
@@ -101,6 +104,8 @@ export type SelectFieldProps = Omit<
   maxMenuHeight?: number;
   /** Under the field when entered text doesn't match `pattern`. */
   patternMessage?: string;
+  /** Joins a button to the select that opens the selected option in a new tab. Not shown for typed-in values. */
+  link?: { href: (value: string) => string; label: string };
 };
 
 // The shared ladder, plus `legacy` for the un-migrated default.
@@ -329,6 +334,7 @@ const SelectField: FC<SelectFieldProps> = ({
   "aria-label": ariaLabel,
   maxMenuHeight,
   patternMessage,
+  link,
   ...otherProps
 }) => {
   const [map, sorted] = useSelectOptions(options, initialOption, sort);
@@ -340,14 +346,11 @@ const SelectField: FC<SelectFieldProps> = ({
   const portalClassNames = portalMenu
     ? { menu: () => "gb-select__menu--field-width" }
     : undefined;
-  let selected = map.get(value);
-
-  if (!selected && value && createable) {
-    selected = {
-      label: value,
-      value: value,
-    };
-  }
+  const selectedOption = map.get(value);
+  const selected =
+    !selectedOption && value && createable
+      ? { label: value, value }
+      : selectedOption;
 
   const [inputValue, setInputValue] = useState("");
 
@@ -473,6 +476,7 @@ const SelectField: FC<SelectFieldProps> = ({
               className={clsx(
                 "gb-select-wrapper position-relative",
                 `gb-select-wrapper--${size}`,
+                link && selectedOption && "gb-select-wrapper--linked",
                 disabled ? "disabled" : "",
                 className,
               )}
@@ -556,6 +560,7 @@ const SelectField: FC<SelectFieldProps> = ({
                     IndicatorSeparator: () => null,
                     ClearIndicator: CustomClearIndicator,
                     IndicatorsContainer: IndicatorsContainerWithExtra,
+                    Menu: WindowBoundMenu,
                     MenuList: VirtualizedMenuList,
                     ...(withRadixThemedPortal && {
                       MenuPortal: RadixThemeMenuPortal,
@@ -602,6 +607,7 @@ const SelectField: FC<SelectFieldProps> = ({
                     IndicatorSeparator: () => null,
                     ClearIndicator: CustomClearIndicator,
                     IndicatorsContainer: IndicatorsContainerWithExtra,
+                    Menu: WindowBoundMenu,
                     MenuList: VirtualizedMenuList,
                     ...(withRadixThemedPortal && {
                       MenuPortal: RadixThemeMenuPortal,
@@ -609,6 +615,19 @@ const SelectField: FC<SelectFieldProps> = ({
                   }}
                   isOptionDisabled={isOptionDisabled}
                 />
+              )}
+              {link && selectedOption && (
+                <Tooltip content={link.label}>
+                  <Link
+                    href={link.href(selectedOption.value)}
+                    external
+                    underline="none"
+                    className="gb-select__link"
+                    aria-label={`${link.label}: ${selectedOption.label}`}
+                  >
+                    <PiArrowSquareOut size={16} />
+                  </Link>
+                </Tooltip>
               )}
               {required && (
                 <input
