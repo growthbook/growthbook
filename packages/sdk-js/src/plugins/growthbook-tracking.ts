@@ -134,7 +134,7 @@ async function track({
   events,
   useBeacon,
 }: {
-  events: EventPayload[];
+  events: string[];
   clientKey: string;
   ingestorHost?: string;
   useBeacon?: boolean;
@@ -144,7 +144,7 @@ async function track({
   const endpoint = `${
     ingestorHost || "https://us-east-1.gb-ingest.com"
   }/track?client_key=${clientKey}`;
-  const body = JSON.stringify(events);
+  const body = `[${events.join(",")}]`;
 
   // sendBeacon is queued by the browser and survives page unload even where
   // fetch keepalive is unsupported. text/plain keeps it a CORS simple request.
@@ -221,7 +221,7 @@ export function growthbookTrackingPlugin({
     const isMultiUser = "createScopedInstance" in gb;
 
     if ("setEventLogger" in gb) {
-      let _q: EventPayload[] = [];
+      let _q: string[] = [];
       let timer: NodeJS.Timeout | null = null;
       let promise: Promise<void> | null = null;
       let flushDone: (() => void) | null = null;
@@ -306,13 +306,11 @@ export function growthbookTrackingPlugin({
           }
         }
 
-        const payload = getEventPayload(data);
+        if (!enable && !debug) return;
 
-        debug &&
-          console.log(
-            "Logging event to GrowthBook",
-            JSON.parse(JSON.stringify(payload)),
-          );
+        const payload = JSON.stringify(getEventPayload(data));
+        if (debug)
+          console.log("Logging event to GrowthBook", JSON.parse(payload));
         if (!enable) return;
 
         _q.push(payload);

@@ -200,6 +200,23 @@ describe("growthbookTrackingPlugin", () => {
     gb.destroy();
   });
 
+  it("keeps the properties from when each event was queued", () => {
+    const gb = new GrowthBook({
+      clientKey: "test",
+      plugins: [growthbookTrackingPlugin()],
+    });
+    const properties = { cart: { quantity: 1 } };
+    gb.logEvent("before", properties);
+    properties.cart.quantity = 2;
+    gb.logEvent("after", properties);
+    gb.destroy();
+
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(
+      body.map((event: { properties_json: unknown }) => event.properties_json),
+    ).toEqual([{ cart: { quantity: 1 } }, { cart: { quantity: 2 } }]);
+  });
+
   it("Skips logging duplicate Feature Evaluated events", async () => {
     const plugin = growthbookTrackingPlugin();
 
