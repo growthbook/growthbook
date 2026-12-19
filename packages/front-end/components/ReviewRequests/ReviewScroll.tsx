@@ -1739,9 +1739,10 @@ export default function ReviewScroll({
       handledLink.current = linkedComment;
       if (!inline) {
         setActiveThread(linkedThread);
-        document
-          .getElementById(commentDomId(linkedComment))
-          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+        document.getElementById(commentDomId(linkedComment))?.scrollIntoView({
+          behavior: prefersReducedMotion() ? "auto" : "smooth",
+          block: "center",
+        });
         return;
       }
       if (!linkedSection) return;
