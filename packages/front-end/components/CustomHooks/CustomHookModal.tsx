@@ -1,9 +1,10 @@
-import { pick } from "lodash";
-import React, { useState } from "react";
+import { mapValues, pick } from "lodash";
+import React, { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import {
   CustomHookInterface,
   CustomHookType,
+  FeatureHookContextArg,
   HOOK_REVISION_FIELDS,
   SDKConnectionRevisionSnapshot,
   customHookEntityNoun,
@@ -154,6 +155,78 @@ const dummyExperiment: ExperimentInterface = {
   customFields: {
     contextualAttributes: ["checkout", "mobile"],
     jiraTicket: "PROJ-123",
+  },
+};
+
+// Sample values for what a Feature Flag hook can read beyond the flag. A real
+// flag's values come from the server, which builds them as a hook run does.
+const featureContextArguments: Record<
+  FeatureHookContextArg,
+  { description: string; testValue: string }
+> = {
+  attributes: {
+    description:
+      "Your organization's targeting attributes, each with the Projects it is available in (an empty list means every Project)",
+    testValue: stringify([
+      { property: "id", datatype: "string", projects: [], archived: false },
+      {
+        property: "appVersion",
+        datatype: "string",
+        projects: ["prj_desktop"],
+        archived: false,
+      },
+    ]),
+  },
+  savedGroups: {
+    description:
+      "The Saved Groups this flag's rules and its prerequisites' rules use, including nested ones, without their ID lists",
+    testValue: stringify([
+      {
+        id: "grp_beta",
+        groupName: "Beta users",
+        type: "condition",
+        condition: '{"appVersion":{"$vgte":"2.0.0"}}',
+        projects: [],
+      },
+    ]),
+  },
+  prerequisites: {
+    description:
+      "Every flag this one depends on, directly or through another prerequisite, with its Projects and its rules' targeting",
+    testValue: stringify([
+      {
+        id: "parent-flag",
+        project: "prj_web",
+        targetingProjects: ["prj_desktop"],
+        targetingAllProjects: false,
+        archived: false,
+        prerequisites: [],
+        rules: [
+          {
+            id: "fr_abc123",
+            type: "force",
+            description: "",
+            enabled: true,
+            allEnvironments: true,
+            allProjects: true,
+            condition: '{"appVersion":{"$vgte":"2.0.0"}}',
+            savedGroups: [{ match: "any", ids: ["grp_beta"] }],
+          },
+        ],
+      },
+    ]),
+  },
+  dependents: {
+    description:
+      "Every flag that depends on this one, directly or through another flag, with the Projects it is delivered to",
+    testValue: stringify([
+      {
+        id: "child-flag",
+        project: "prj_desktop",
+        targetingProjects: [],
+        targetingAllProjects: false,
+      },
+    ]),
   },
 };
 
@@ -352,6 +425,7 @@ export const hookTypes: Record<
         description: "The feature object being validated",
         testValue: stringify(dummyFeature),
       },
+      ...featureContextArguments,
     },
     example: `\n// Block the save (hard error):\nif (!feature.description) {\n  throw new Error("Feature must have a description");\n}\n\n// Or raise a soft warning the user can acknowledge:\nif (feature.tags.length === 0) {\n  addWarning("Consider adding at least one tag");\n}`,
   },
@@ -388,8 +462,9 @@ export const hookTypes: Record<
           })),
         }),
       },
+      ...featureContextArguments,
     },
-    example: `\n// Block the save (hard error):\nif (!revision.rules.production || revision.rules.production.length === 0) {\n  throw new Error("At least one production rule is required");\n}\n\n// Or raise a soft warning the user can acknowledge:\nif (!revision.comment) {\n  addWarning("Consider adding a comment describing this change");\n}`,
+    example: `\n// Block the save (hard error):\nconst inProduction = (rule) => rule.allEnvironments || (rule.environments || []).includes("production");\nif (!revision.rules.some(inProduction)) {\n  throw new Error("At least one production rule is required");\n}\n\n// Or raise a soft warning the user can acknowledge:\nif (!revision.comment) {\n  addWarning("Consider adding a comment describing this change");\n}`,
   },
   validateExperiment: {
     label: "Validate Experiment",
@@ -645,6 +720,39 @@ export default function CustomHookModal({
     setPriorTestValues((v) => ({ ...v, feature: json }));
   };
 
+  // The flag whose real values fill the test arguments: the one this modal is
+  // scoped to, or the one picked. A revision hook reads the draft being viewed.
+  const contextFeatureId = feature?.id ?? prefillFeatureId;
+  const contextVersion =
+    feature && hookType === "validateFeatureRevision"
+      ? revision?.version
+      : undefined;
+  const hasFeatureContext = hookEntityType[hookType] === "feature";
+  useEffect(() => {
+    if (!hasFeatureContext) return;
+    const fill = (values: Record<string, string>) => {
+      setTestValues((v) => ({ ...v, ...values }));
+      setPriorTestValues((v) => ({ ...v, ...values }));
+    };
+    if (!contextFeatureId) {
+      fill(mapValues(featureContextArguments, (a) => a.testValue));
+      return;
+    }
+    let stale = false;
+    apiCall<{ context: Record<string, unknown> }>(
+      `/custom-hooks/feature-context/${encodeURIComponent(contextFeatureId)}${
+        contextVersion ? `?version=${contextVersion}` : ""
+      }`,
+    )
+      .then((res) => {
+        if (!stale) fill(mapValues(res.context, (value) => stringify(value)));
+      })
+      .catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+  }, [apiCall, hasFeatureContext, contextFeatureId, contextVersion, hookType]);
+
   const parseArgs = (values: Record<string, string>) =>
     Object.fromEntries(
       Object.entries(values).map(([k, v]) => {
@@ -745,7 +853,14 @@ export default function CustomHookModal({
                 form.setValue("hook", value as CustomHookType);
                 setTestValues(initialTestValues(value as CustomHookType));
                 setPriorTestValues(initialTestValues(value as CustomHookType));
-                setPrefillFeatureId("");
+                if (
+                  prefillFeatureId &&
+                  hookEntityType[value as CustomHookType] === "feature"
+                ) {
+                  prefillFromFeature(prefillFeatureId);
+                } else {
+                  setPrefillFeatureId("");
+                }
               }}
               containerStyle={flush}
             />

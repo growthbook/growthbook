@@ -3026,6 +3026,25 @@ describe("categorizeUnregisteredAttributes", () => {
     ).toEqual({ unknown: [], outOfProject: [] });
   });
 
+  it("requires every project in a multi-project context when matching all", () => {
+    expect(
+      categorizeUnregisteredAttributes(
+        ["userId", "betaFlag"],
+        schema,
+        ["proj_one", "proj_two"],
+        "all",
+      ),
+    ).toEqual({ unknown: [], outOfProject: ["betaFlag"] });
+    expect(
+      categorizeUnregisteredAttributes(
+        ["betaFlag"],
+        schema,
+        ["proj_two"],
+        "all",
+      ),
+    ).toEqual({ unknown: [], outOfProject: [] });
+  });
+
   it("treats archived attributes as unknown, not outOfProject", () => {
     expect(
       categorizeUnregisteredAttributes(["legacyId"], schema, "proj_one"),

@@ -52,6 +52,10 @@ Each attribute has 4 parts:
 - **Identifier** — Whether this attribute uniquely identifies a person, account, company, or device. Identifiers are used for experiment assignments.
 - **Projects** — Which projects the attribute is available in. If no projects are selected, the attribute is available everywhere.
 
+A rule or experiment can reach more than one Project, for example a Feature Flag with [Targeting Projects](/features/environments#delivering-a-feature-to-multiple-projects). By default, the attribute picker then offers the union: every attribute available in any of those Projects. To offer the intersection instead, meaning only the attributes available in every one of them, enable **Use the intersection of targeted Projects' attributes** under **Settings → SDK Configuration → Targeting Attributes**. A rule limited to specific Projects is matched against those Projects only, including on a flag that targets All Projects. A rule or experiment that reaches All Projects, or has no Project, is not narrowed: it is offered every attribute.
+
+On its own, this setting only filters the picker, whose funnel button shows every attribute again. To also block a save that uses an attribute outside this scope, in the app and through the REST API, enable **Require registered attributes** and **Require Project match** in the same settings group. Rules that were saved before are not blocked until their targeting changes. For checks beyond these, see [Custom Hooks](/features/custom-hooks#feature-flag-hook-context).
+
 ### Attribute Data Types
 
 GrowthBook supports the following attribute data types:

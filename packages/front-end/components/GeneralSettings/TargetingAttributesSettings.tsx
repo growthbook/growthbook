@@ -27,8 +27,8 @@ export default function TargetingAttributesSettings() {
     <SettingsGroup
       id="sdk-attrs"
       title="Targeting Attributes"
-      description="Validation for attributes used in rules and experiments."
-      keywords="targeting attributes registered schema project match"
+      description="Which attributes rules and experiments can use."
+      keywords="targeting attributes registered schema project match every all any intersection union"
     >
       <UnsavedMark name="requireRegisteredAttributes.isOn">
         <Checkbox
@@ -54,6 +54,28 @@ export default function TargetingAttributesSettings() {
           </UnsavedMark>
         </Box>
       )}
+      <UnsavedMark name="matchAttributesToAllProjects">
+        <Checkbox
+          id="toggle-matchAttributesToAllProjects"
+          label="Use the intersection of targeted Projects' attributes"
+          description={
+            <>
+              When a rule or experiment reaches several Projects, offer the
+              intersection (attributes available in every Project), not the
+              union (attributes available in any of them).
+              <br />
+              Note: Rules and experiments that reach All Projects are offered
+              every attribute.
+            </>
+          }
+          value={!!watch("matchAttributesToAllProjects")}
+          setValue={(value) =>
+            setValue("matchAttributesToAllProjects", !!value, {
+              shouldDirty: true,
+            })
+          }
+        />
+      </UnsavedMark>
     </SettingsGroup>
   );
 }

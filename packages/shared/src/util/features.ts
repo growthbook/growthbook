@@ -2867,6 +2867,30 @@ export function getRequireRegisteredAttributesSettings(
   };
 }
 
+// Whether a project-scoped attribute must be available in any of the projects
+// a rule or experiment reaches, or in all of them.
+export type AttributeProjectMatch = "any" | "all";
+
+export function getAttributeProjectMatch(
+  settings: { matchAttributesToAllProjects?: boolean } | undefined | null,
+): AttributeProjectMatch {
+  return settings?.matchAttributesToAllProjects ? "all" : "any";
+}
+
+// An attribute with no projects is available everywhere, and an empty scope
+// means there is no project context to check against.
+export function isAttributeInProjectScope(
+  attributeProjects: string[] | undefined,
+  scopeProjects: string[],
+  match: AttributeProjectMatch,
+): boolean {
+  if (!scopeProjects.length || !attributeProjects?.length) return true;
+  const available = (p: string) => attributeProjects.includes(p);
+  return match === "all"
+    ? scopeProjects.every(available)
+    : scopeProjects.some(available);
+}
+
 // Splits `keys` into two buckets so callers can write a precise error:
 //   - `unknown`: not declared in the schema at all (or archived) — typical typo.
 //   - `outOfProject`: declared and active, but scoped to a different project
@@ -2879,6 +2903,7 @@ export function categorizeUnregisteredAttributes(
   keys: string[],
   attributeSchema: SDKAttributeSchema | undefined,
   project?: string | string[],
+  match: AttributeProjectMatch = "any",
 ): { unknown: string[]; outOfProject: string[] } {
   const projects = Array.isArray(project) ? project : project ? [project] : [];
   // root segment -> projects[] declared on the (active) attribute. Missing
@@ -2901,13 +2926,33 @@ export function categorizeUnregisteredAttributes(
       continue;
     }
     const attrProjects = declared.get(root);
-    // No project context, or the attribute is org-wide: registered.
-    if (!projects.length || !attrProjects?.length) continue;
-    if (!projects.some((p) => attrProjects.includes(p))) {
+    if (!isAttributeInProjectScope(attrProjects, projects, match)) {
       outOfProject.push(key);
     }
   }
   return { unknown, outOfProject };
+}
+
+export function formatUnregisteredAttributesError(
+  label: string,
+  buckets: { unknown: string[]; outOfProject: string[] },
+  match: AttributeProjectMatch = "any",
+): string {
+  const quote = (keys: string[]) => keys.map((k) => `"${k}"`).join(", ");
+  const parts: string[] = [];
+  if (buckets.unknown.length) {
+    parts.push(
+      `Unknown attribute key(s) on ${label}: ${quote(buckets.unknown)}.`,
+    );
+  }
+  if (buckets.outOfProject.length) {
+    parts.push(
+      match === "all"
+        ? `Attribute key(s) are not available in every Project this ${label} reaches: ${quote(buckets.outOfProject)}.`
+        : `Attribute key(s) are not part of this project's scope: ${quote(buckets.outOfProject)}.`,
+    );
+  }
+  return parts.join("\n");
 }
 
 // Returns the subset of `keys` that are NOT declared as active attributes in

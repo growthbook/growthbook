@@ -173,6 +173,8 @@ export function useExperimentTargetingForm(
         {
           attributeSchema: allAttributesSchema,
           requireRegisteredAttributes: orgSettings.requireRegisteredAttributes,
+          matchAttributesToAllProjects:
+            orgSettings.matchAttributesToAllProjects,
           project:
             value.attributeScopeAllProjects && !strictScoping
               ? null

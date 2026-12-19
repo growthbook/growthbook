@@ -1,6 +1,8 @@
 import {
   categorizeUnregisteredAttributes,
   extractConditionAttributeKeys,
+  formatUnregisteredAttributesError,
+  getAttributeProjectMatch,
   getRequireRegisteredAttributesSettings,
 } from "shared/util";
 import { updateOrganization } from "back-end/src/models/OrganizationModel";
@@ -103,15 +105,17 @@ export function assertRegisteredAttributes(
   // Pass `project` to the categorizer only when the org has opted into the
   // stricter project-scope check; otherwise out-of-project attributes are
   // bucketed as "registered" and pass.
+  const match = getAttributeProjectMatch(context.org.settings);
   const { unknown, outOfProject } = categorizeUnregisteredAttributes(
     keys,
     attributeSchema,
     requireProjectScoping ? project : undefined,
+    match,
   );
   if (!unknown.length && !outOfProject.length) return;
 
   throw new BadRequestError(
-    formatUnregisteredAttributesError(label, { unknown, outOfProject }),
+    formatUnregisteredAttributesError(label, { unknown, outOfProject }, match),
   );
 }
 
@@ -149,24 +153,4 @@ export function lazyAttributeScope(
 ): AttributeScopeLoader {
   let cached: Promise<string[] | undefined> | undefined;
   return () => (cached ??= load());
-}
-
-// Shared formatter so the message is identical between assertRegisteredAttributes
-// and the front-end pre-flight (`validateUnregisteredAttributes` mirrors this).
-export function formatUnregisteredAttributesError(
-  label: string,
-  buckets: { unknown: string[]; outOfProject: string[] },
-): string {
-  const parts: string[] = [];
-  if (buckets.unknown.length) {
-    const quoted = buckets.unknown.map((k) => `"${k}"`).join(", ");
-    parts.push(`Unknown attribute key(s) on ${label}: ${quoted}.`);
-  }
-  if (buckets.outOfProject.length) {
-    const quoted = buckets.outOfProject.map((k) => `"${k}"`).join(", ");
-    parts.push(
-      `Attribute key(s) are not part of this project's scope: ${quoted}.`,
-    );
-  }
-  return parts.join("\n");
 }

@@ -12,6 +12,7 @@ const makeContext = (
     requireRegisteredAttributes:
       | boolean
       | { isOn: boolean; requireProjectScoping: boolean };
+    matchAttributesToAllProjects: boolean;
     attributeSchema: Array<{
       property: string;
       datatype: "string";
@@ -24,6 +25,7 @@ const makeContext = (
       settings: {
         requireRegisteredAttributes:
           overrides.requireRegisteredAttributes ?? true,
+        matchAttributesToAllProjects: overrides.matchAttributesToAllProjects,
         attributeSchema: overrides.attributeSchema ?? [
           { property: "userId", datatype: "string" },
           { property: "country", datatype: "string" },
@@ -272,6 +274,35 @@ describe("assertRegisteredAttributes", () => {
         ["proj_two", "proj_one"],
       ),
     ).not.toThrow();
+  });
+
+  it("with matchAttributesToAllProjects, rejects an attribute missing from one project in the union", () => {
+    const ctx = makeContext({
+      matchAttributesToAllProjects: true,
+      attributeSchema: [
+        {
+          property: "country",
+          datatype: "string",
+          projects: ["proj_one"],
+        } as unknown as {
+          property: string;
+          datatype: "string";
+          archived?: boolean;
+        },
+      ],
+    });
+    const check = (projects: string[]) => () =>
+      assertRegisteredAttributes(
+        ctx,
+        { hashAttribute: "country" },
+        "rule",
+        undefined,
+        projects,
+      );
+    expect(check(["proj_one"])).not.toThrow();
+    expect(check(["proj_two", "proj_one"])).toThrow(
+      /not available in every Project this rule reaches: "country"/,
+    );
   });
 
   it("rejects a project-scoped attribute when no project in the union matches", () => {
