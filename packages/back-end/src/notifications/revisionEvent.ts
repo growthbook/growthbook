@@ -129,5 +129,6 @@ export function toRevisionEvent(event: EventInterface): RevisionEvent | null {
     ]),
     reviewComment: d.reviewComment ?? null,
     previousComment: d.previousComment ?? null,
+    threadParticipantIds: [],
   };
 }

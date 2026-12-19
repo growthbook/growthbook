@@ -46,6 +46,7 @@ export function ev(
     mentioned: [],
     reviewComment: null,
     previousComment: null,
+    threadParticipantIds: [],
     ...over,
   };
 }

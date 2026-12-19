@@ -236,6 +236,7 @@ export async function planExperimentStarts(
         when: startAt ? "arm" : "now",
         skipChecklist: skipChecklist || checklistSkipped.has(experimentId),
         bypassApproval,
+        publishingFeatureId: feature.id,
       });
       // This draft is publishing, so its own gates are already settled.
       const gate = blocking.find((g) => g.featureId !== feature.id);

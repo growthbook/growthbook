@@ -319,6 +319,28 @@ export const getEventsByIds = async (
   return docs.map(toInterface) as EventInterface[];
 };
 
+// A thread's comments stored before `before`: its first and its replies.
+export const getThreadCommentEvents = async (
+  organizationId: string,
+  rootCommentId: string,
+  events: string[],
+  before: Date,
+): Promise<EventInterface[]> => {
+  const docs = await EventModel.find({
+    organizationId,
+    dateCreated: { $lt: before },
+    event: { $in: events },
+    $or: [
+      { "data.data.object.commentId": rootCommentId },
+      {
+        "data.data.object.anchor.type": "comment",
+        "data.data.object.anchor.id": rootCommentId,
+      },
+    ],
+  });
+  return docs.map(toInterface) as EventInterface[];
+};
+
 // Oldest first.
 export const getCommentEventsSince = async (
   organizationId: string,

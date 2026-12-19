@@ -104,6 +104,10 @@ function Panel({
   const firstTodos = todos.slice(0, TODOS);
   const shownTodos = allTodos ? todos : firstTodos;
   const shownUpdates = updates.rows.slice(0, ROWS - firstTodos.length);
+  // Older updates can wait behind rows the panel has no room for, or behind a
+  // page that all repeats the to-dos.
+  const moreUpdates =
+    shownUpdates.length < updates.rows.length || !!updates.nextCursor;
 
   const go = (path: string | null) => {
     close();
@@ -145,7 +149,7 @@ function Panel({
           <Box p="4">
             <Text color="text-low">Loading…</Text>
           </Box>
-        ) : todos.length === 0 && updates.rows.length === 0 ? (
+        ) : todos.length === 0 && updates.rows.length === 0 && !moreUpdates ? (
           <Box py="5" px="4">
             <Text as="div" align="center" color="text-mid" size="sm">
               You’re all caught up
@@ -210,18 +214,17 @@ function Panel({
                     }}
                   />
                 ))}
-                {(shownUpdates.length < updates.rows.length ||
-                  updates.nextCursor) && (
-                  <div className={styles.more}>
-                    <Link
-                      size="sm"
-                      onClick={() => go(`${NOTIFICATIONS_PATH}?view=updates`)}
-                    >
-                      View all updates
-                    </Link>
-                  </div>
-                )}
               </>
+            )}
+            {moreUpdates && (
+              <div className={styles.more}>
+                <Link
+                  size="sm"
+                  onClick={() => go(`${NOTIFICATIONS_PATH}?view=updates`)}
+                >
+                  View all updates
+                </Link>
+              </div>
             )}
           </>
         )}

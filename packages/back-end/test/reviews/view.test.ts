@@ -271,6 +271,16 @@ describe("patchChangeSet", () => {
     ]);
   });
 
+  it("shows a reordered list whole, since order can decide what's served", () => {
+    const changes = patchChangeSet({ extends: ["theme", "ab"] }, [
+      { op: "replace", path: "/extends", value: ["ab", "theme"] },
+    ]);
+    expect(changes.lists).toEqual([]);
+    expect(changes.fields).toEqual([
+      { field: "extends", before: ["theme", "ab"], after: ["ab", "theme"] },
+    ]);
+  });
+
   it("skips no-op replaces", () => {
     expect(
       patchChangeSet({ x: 1 }, [{ op: "replace", path: "/x", value: 1 }]),

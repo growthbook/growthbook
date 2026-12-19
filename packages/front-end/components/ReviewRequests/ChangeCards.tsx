@@ -1151,6 +1151,8 @@ function EnvChips({
 type RuleCtx = CardContext & {
   // As drafted, for showing a value as the rule card does.
   feature: FeatureInterface;
+  // The live default, which an earlier version of a rule merges onto.
+  liveDefaultValue?: string;
   experiments: Experiments;
   envIds: string[];
   holdoutOffset: number;
@@ -1469,7 +1471,10 @@ export function RuleConflictSide({
 }
 
 // Enough to show what a rule serves; outside a review, nothing takes comments.
-type ServeCtx = Pick<RuleCtx, "feature" | "experiments"> & {
+type ServeCtx = Pick<
+  RuleCtx,
+  "feature" | "experiments" | "liveDefaultValue"
+> & {
   view?: ReviewRequestView;
 };
 const inReview = (ctx: ServeCtx): ctx is RuleCtx => "envIds" in ctx;
@@ -1645,14 +1650,20 @@ function ConfigFieldValue({
 function useServe(
   feature: FeatureInterface,
   values: string[] | null,
+  liveDefaultValue = feature.defaultValue,
 ): {
-  serve: ((value: string, sparse: boolean) => string) | null;
+  // `live`: the earlier version, merged onto the live default.
+  serve: ((value: string, sparse: boolean, live?: boolean) => string) | null;
   error: Error | undefined;
 } {
   const baseConfig = getFeatureBaseConfigKey(feature);
   const keys = useMemo(
-    () => resolvableKeys([feature.defaultValue, ...(values ?? [])], baseConfig),
-    [feature.defaultValue, values, baseConfig],
+    () =>
+      resolvableKeys(
+        [feature.defaultValue, liveDefaultValue, ...(values ?? [])],
+        baseConfig,
+      ),
+    [feature.defaultValue, liveDefaultValue, values, baseConfig],
   );
   const needed = !!values && !!(keys.constants || keys.configs);
   const { data, error } = useApi<{ constants: ResolvableInput[] }>(
@@ -1665,27 +1676,35 @@ function useServe(
     if (!values || (needed && !data)) return null;
     const inputs = data?.constants;
     let map: ConstantValueMap | undefined;
-    const resolver = sdkValueResolver({
-      valueType: feature.valueType,
-      baseConfig: feature.baseConfig,
-      defaultValue: feature.defaultValue,
-      resolveRefs: inputs
-        ? (v) =>
-            resolveConstantRefs(
-              v,
-              (map ??= buildConstantValueMap(inputs, "")),
-              undefined,
-              undefined,
-              feature.project || "",
-            )
-        : undefined,
-    });
-    return (value, sparse) =>
-      sdkValueText(
+    const resolverFor = (defaultValue: string) =>
+      sdkValueResolver({
+        valueType: feature.valueType,
+        baseConfig: feature.baseConfig,
+        defaultValue,
+        resolveRefs: inputs
+          ? (v) =>
+              resolveConstantRefs(
+                v,
+                (map ??= buildConstantValueMap(inputs, "")),
+                undefined,
+                undefined,
+                feature.project || "",
+              )
+          : undefined,
+      });
+    const resolver = resolverFor(feature.defaultValue);
+    const liveResolver =
+      liveDefaultValue === feature.defaultValue
+        ? resolver
+        : resolverFor(liveDefaultValue);
+    return (value, sparse, live = false) => {
+      const r = live ? liveResolver : resolver;
+      return sdkValueText(
         feature.valueType,
-        resolver.serve(value, sparse || resolver.configBacked),
+        r.serve(value, sparse || r.configBacked),
       );
-  }, [values, needed, data, feature]);
+    };
+  }, [values, needed, data, feature, liveDefaultValue]);
   return { serve, error };
 }
 
@@ -1771,12 +1790,16 @@ function ServeItemRows({
           : null,
     [showValue, addsOrDrops, item.prev, item.value],
   );
-  const { serve, error: serveError } = useServe(feature, servedValues);
+  const { serve, error: serveError } = useServe(
+    feature,
+    servedValues,
+    ctx.liveDefaultValue,
+  );
   const served = useMemo(
     () =>
       serve && item.prev !== undefined
         ? {
-            before: parsePlainJSONObject(serve(item.prev, prevSparse)),
+            before: parsePlainJSONObject(serve(item.prev, prevSparse, true)),
             after: parsePlainJSONObject(serve(item.value, sparse)),
           }
         : null,
@@ -1996,7 +2019,9 @@ function ServeItemRows({
             <div className={styles.valueKey}>
               <BeforeAfter
                 view={ctx.view}
-                before={<PlainJson value={serve(item.prev, prevSparse)} />}
+                before={
+                  <PlainJson value={serve(item.prev, prevSparse, true)} />
+                }
                 after={<PlainJson value={serve(item.value, sparse)} />}
               />
             </div>
@@ -3345,12 +3370,14 @@ export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
   }
   const { sides, envIds, experiments, holdoutOffset } = loaded;
   const feature = { ...loaded.feature, defaultValue: sides.after.defaultValue };
+  const liveDefaultValue = sides.before.defaultValue;
   const rows = reviewRows(sides);
   const plan = planRules(rows);
   const order = orderChange(rows);
   const rctx: RuleCtx = {
     ...ctx,
     feature,
+    liveDefaultValue,
     experiments,
     envIds,
     holdoutOffset,

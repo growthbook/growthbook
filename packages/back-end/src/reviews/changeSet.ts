@@ -230,6 +230,13 @@ export function patchChangeSet(
     ) {
       const b = new Set(before ?? []);
       const a = new Set(after ?? []);
+      // Order can matter (a Config's bases), so a reorder shows both lists.
+      const kept = (list: unknown[] | undefined, other: Set<unknown>) =>
+        (list ?? []).filter((x) => other.has(x));
+      if (!isEqual(kept(before, a), kept(after, b))) {
+        fields.push({ field, before, after });
+        continue;
+      }
       lists.push({
         field,
         added: [...a].filter((x) => !b.has(x)),

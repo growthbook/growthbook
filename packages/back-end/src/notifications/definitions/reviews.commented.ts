@@ -24,9 +24,10 @@ export const reviewCommented = defineNotification({
   recipients: (e) => {
     if (isReaction(e.anchor)) return [];
     const mentioned = new Set(newlyMentioned(e).map((m) => recipientKey(m)));
-    return participants(e, { includeReviewers: true }).filter(
-      (r) => !mentioned.has(recipientKey(r)),
-    );
+    return participants(e, {
+      includeReviewers: true,
+      includeThread: true,
+    }).filter((r) => !mentioned.has(recipientKey(r)));
   },
   // Mentions are their own type.
   priority: toNoOne,

@@ -216,6 +216,31 @@ describe("behind the approvals-and-notifications-v3 flag", () => {
   });
 });
 
+test("a reply tells whoever commented earlier in its thread", async () => {
+  mockCenterOn = true;
+  try {
+    const first = commented("u_ana", "Is this safe?", "c1");
+    await getCollection("events").insertOne({
+      ...first,
+      dateCreated: new Date(Date.now() - 60_000),
+    });
+    const reply = storedEvent(
+      "commented",
+      featurePayload({
+        reviewer: reviewer("u_priya"),
+        reviewComment: "Yes, it's behind a flag",
+        commentId: "c2",
+        anchor: { type: "comment", id: "c1" },
+      }),
+    );
+    await getCollection("events").insertOne({ ...reply });
+    await notificationsEventHandler(reply, context);
+    expect(await find("u_ana", "reviews.commented")).not.toBeNull();
+  } finally {
+    mockCenterOn = false;
+  }
+});
+
 test("the same event twice writes the same rows and sends", async () => {
   const event = await emit(requested());
   const first = await rows();

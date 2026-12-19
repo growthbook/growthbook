@@ -270,7 +270,7 @@ function monitoringLines(
     config.noTrafficGracePeriodHours ?? DEFAULT_NO_TRAFFIC_GRACE_PERIOD_HOURS;
   return {
     settings: [
-      ["Data source", names.datasource(config.datasourceId)],
+      ["Data Source", names.datasource(config.datasourceId)],
       [
         "Exposure query",
         names.exposureQuery(config.datasourceId, config.exposureQueryId),

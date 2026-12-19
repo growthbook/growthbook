@@ -114,13 +114,24 @@ const user = (userId: string): NotificationRecipient => ({
 
 export function participants(
   e: RevisionEvent,
-  { includeReviewers }: { includeReviewers: boolean },
+  {
+    includeReviewers,
+    includeThread = false,
+  }: { includeReviewers: boolean; includeThread?: boolean },
 ): NotificationRecipient[] {
-  return [
+  const all = [
     ...(e.authorId ? [user(e.authorId)] : []),
     ...e.contributorIds.map(user),
     ...(includeReviewers ? e.requestedReviewers : []),
+    ...(includeThread ? e.threadParticipantIds.map(user) : []),
   ];
+  const seen = new Set<string>();
+  return all.filter((r) => {
+    const key = recipientKey(r);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 export function newlyMentioned(e: RevisionEvent): ReviewerRef[] {

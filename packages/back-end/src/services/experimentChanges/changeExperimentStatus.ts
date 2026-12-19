@@ -199,7 +199,14 @@ export type ModifyTemporaryRolloutInput = {
 export async function getExperimentStartChecklistStatus(
   context: ReqContext | ApiReqContext,
   experiment: ExperimentInterface,
-  { arming = false }: { arming?: boolean } = {},
+  {
+    arming = false,
+    publishingFeatureId,
+  }: {
+    arming?: boolean;
+    // Publishing this flag's draft is what starts the experiment.
+    publishingFeatureId?: string;
+  } = {},
 ): Promise<StartChecklistItemStatus[]> {
   const [linkedFeatures, sdkConnections, visualChangesets, urlRedirects] =
     await Promise.all([
@@ -230,6 +237,7 @@ export async function getExperimentStartChecklistStatus(
       sdkConnectionServesProject(c, experiment.project),
     ),
     checklist,
+    publishingFeatureId,
   }).map(({ key, required, status, manual, label, hardBlock, featureId }) => ({
     key,
     required,
@@ -573,8 +581,11 @@ export async function planStartGates(
     skipChecklist = false,
     bypassApproval = false,
     restApiBypassesReviews = false,
+    publishingFeatureId,
   }: {
     when: "now" | "arm" | "fire";
+    // Publishing this flag's draft is what starts the experiment.
+    publishingFeatureId?: string;
     skipChecklist?: boolean;
     // Asks for the caller's approval bypass, judged per flag.
     bypassApproval?: boolean;
@@ -585,7 +596,7 @@ export async function planStartGates(
   const checklistItems = await getExperimentStartChecklistStatus(
     context,
     experiment,
-    { arming: when !== "fire" },
+    { arming: when !== "fire", publishingFeatureId },
   );
   const gates = startChecklistGates(
     experiment.id,

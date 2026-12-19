@@ -1,7 +1,11 @@
 import { type NotificationInterface, toRecipient } from "shared/validators";
+import { isReaction } from "shared/enterprise";
 import type { EventInterface } from "shared/types/events/event";
 import type { Context } from "back-end/src/models/BaseModel";
-import { getCommentEventsSince } from "back-end/src/models/EventModel";
+import {
+  getCommentEventsSince,
+  getThreadCommentEvents,
+} from "back-end/src/models/EventModel";
 import { revisionEvents } from "back-end/src/notifications/define";
 import {
   getBackendFeatureValue,
@@ -40,6 +44,29 @@ export function notificationsEnabled(ctx: Context): boolean {
     false,
     getTrustedOrgAttributes(ctx.org),
   );
+}
+
+// A reply, with who commented earlier in its thread.
+async function withThread(
+  ctx: Context,
+  event: RevisionEvent,
+): Promise<RevisionEvent> {
+  const anchor = event.anchor;
+  if (
+    event.verb !== "commented" ||
+    anchor?.type !== "comment" ||
+    isReaction(anchor)
+  ) {
+    return event;
+  }
+  const thread = await getThreadCommentEvents(
+    ctx.org.id,
+    anchor.id,
+    revisionEvents(["commented"]),
+    event.date,
+  );
+  const ids = thread.flatMap((e) => toRevisionEvent(e)?.actorId ?? []);
+  return { ...event, threadParticipantIds: [...new Set(ids)] };
 }
 
 // Edits and deletes of the event's comment stored after it, oldest first.
@@ -137,6 +164,6 @@ export async function notificationsEventHandler(
     );
     return;
   }
-  await handleRevisionEvent(ctx, revisionEvent);
+  await handleRevisionEvent(ctx, await withThread(ctx, revisionEvent));
   countEvent(name, "handled");
 }

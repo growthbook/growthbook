@@ -164,6 +164,7 @@ describe("toRevisionEvent", () => {
       mentioned: [ana, platform],
       reviewComment: BODY,
       previousComment: null,
+      threadParticipantIds: [],
     });
   });
 
