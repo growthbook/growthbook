@@ -227,8 +227,6 @@ export type AssistantMessagesProps = {
   empty: string;
   // Draws a user's message; null falls back to the plain bubble.
   userMessage?: (text: string) => ReactNode;
-  // Draws the approval card; null falls back to the standard one.
-  confirmCard?: (prompt: ConfirmActionPrompt) => ReactNode;
 };
 
 // The conversation itself, for a rail or a full page.
@@ -244,7 +242,6 @@ export function AssistantMessages({
   error,
   empty,
   userMessage,
-  confirmCard,
 }: AssistantMessagesProps) {
   const turns = toTurns(messages);
   const activeCalls: AssistantToolCall[] = activeTurnItems.flatMap((item) =>
@@ -312,15 +309,13 @@ export function AssistantMessages({
           }
         />
       ) : null}
-      {confirmPrompt && !confirmPrompt.resolved
-        ? (confirmCard?.(confirmPrompt) ?? (
-            <ConfirmActionCard
-              prompt={confirmPrompt}
-              loading={loading}
-              onDecide={onDecide}
-            />
-          ))
-        : null}
+      {confirmPrompt && !confirmPrompt.resolved ? (
+        <ConfirmActionCard
+          prompt={confirmPrompt}
+          loading={loading}
+          onDecide={onDecide}
+        />
+      ) : null}
       {error ? (
         <Callout status="error" size="sm">
           {error}

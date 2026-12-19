@@ -59,7 +59,10 @@ import DashboardDraftChanges from "./DashboardDraftChanges";
 import DashboardSnapshotProvider, {
   DashboardSnapshotContext,
 } from "./DashboardSnapshotProvider";
-import DashboardBuilderRail from "./DashboardBuilderRail";
+import DashboardBuilderRail, {
+  ASK_AI_NAME,
+  blockRefMessage,
+} from "./DashboardBuilderRail";
 import {
   useDashboardBuilderChat,
   useDashboardBuilderEnabled,
@@ -618,13 +621,14 @@ export default function DashboardBuilderView({
             value={
               assistantOn
                 ? {
+                    name: ASK_AI_NAME,
                     open: () => setRailOpen(true),
                     // Not offered mid-reply: a message sent then would be dropped.
                     send: loading
                       ? undefined
-                      : (text) => {
+                      : (...message) => {
                           setRailOpen(true);
-                          send(text);
+                          send(blockRefMessage(...message));
                         },
                   }
                 : null

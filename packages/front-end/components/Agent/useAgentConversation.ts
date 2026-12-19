@@ -23,6 +23,7 @@ import { useSkillMenuItems } from "@/enterprise/components/AIChat/Composer/useSk
 import { useAgentInteractionPrompts } from "@/enterprise/hooks/useAgentInteractionPrompts";
 import { interactionContextTextId } from "./agentMessageUtils";
 import type { AskUserOption } from "./AskUserCard";
+import { useAgentPanel } from "./AgentPanelContext";
 import { dashboardWriteFromEvent } from "./dashboardWrite";
 import type { useAiAssistantLimit } from "./useAiAssistantLimit";
 
@@ -129,6 +130,7 @@ export function useAgentConversation({
 
   const { mutate } = useSWRConfig();
   const { orgId } = useAuth();
+  const { pageMessages, pageMessageSent, noteDashboardWrite } = useAgentPanel();
 
   /**
    * Every cached dashboard in THIS org is stale once the agent has written one.
@@ -153,8 +155,9 @@ export function useAgentConversation({
     (event: { type: string; data: Record<string, unknown> }) => {
       if (!dashboardWriteFromEvent(event)) return;
       void mutateDashboards();
+      noteDashboardWrite();
     },
-    [mutateDashboards],
+    [mutateDashboards, noteDashboardWrite],
   );
 
   const handleAgentSSEEvent = useCallback(
@@ -366,6 +369,29 @@ export function useAgentConversation({
       trackMessageSent,
     ],
   );
+
+  // A page's message goes out once the conversation has loaded and no reply is in progress.
+  const pageMessage = pageMessages[0];
+  useEffect(() => {
+    if (
+      !pageMessage ||
+      !open ||
+      loading ||
+      isLoadingConversation ||
+      limitReached
+    )
+      return;
+    handleSend({ text: pageMessage, mentions: [], skills: [] });
+    pageMessageSent();
+  }, [
+    pageMessage,
+    open,
+    loading,
+    isLoadingConversation,
+    limitReached,
+    handleSend,
+    pageMessageSent,
+  ]);
 
   const handleStarterPrompt = useCallback(
     (prompt: string) => {

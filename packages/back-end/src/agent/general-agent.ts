@@ -766,8 +766,6 @@ export function buildCoreAgentTools(
   buffer: ConversationBuffer,
   emit?: AgentEmit,
   onScreenDashboardId?: string,
-  // More calls to park for the user's approval, on top of every write outside a dashboard draft.
-  confirmAlso?: (input: DispatchInput) => boolean,
 ) {
   return {
     loadSkill: aiTool({
@@ -808,10 +806,7 @@ export function buildCoreAgentTools(
 
         // Park the call and end the turn; the handler replays the stored call
         // verbatim once the user decides, so the model never sees the gate.
-        if (
-          requiresMutationConfirmation(dispatchInput) ||
-          confirmAlso?.(dispatchInput)
-        ) {
+        if (requiresMutationConfirmation(dispatchInput)) {
           const pendingAction: AIAgentPendingAction = {
             id: randomUUID(),
             method: dispatchInput.method,

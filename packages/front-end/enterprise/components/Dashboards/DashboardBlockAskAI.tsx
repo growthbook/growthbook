@@ -13,13 +13,15 @@ import Tooltip from "@/ui/Tooltip";
 import { Popover } from "@/ui/Popover";
 import Text from "@/ui/Text";
 import Heading from "@/ui/Heading";
-import { ASK_AI_NAME, blockRefMessage } from "./DashboardBuilderRail";
+import type { BlockRef } from "./DashboardBuilderRail";
 
 // What blocks can do with the AI Assistant; null where there is none.
 export interface DashboardAssistant {
+  // What the page calls it.
+  name: string;
   open: () => void;
   // Absent while a message cannot be sent, such as mid-reply.
-  send?: (text: string) => void;
+  send?: (block: BlockRef, text: string) => void;
 }
 export const DashboardAssistantContext =
   createContext<DashboardAssistant | null>(null);
@@ -52,12 +54,7 @@ export function DashboardBlockAskAI({ blockId, blockTitle }: BlockProps) {
             onSubmit={(e) => {
               e.preventDefault();
               if (!send || !question.trim()) return;
-              send(
-                blockRefMessage(
-                  { id: blockId, title: blockTitle },
-                  question.trim(),
-                ),
-              );
+              send({ id: blockId, title: blockTitle }, question.trim());
               setQuestion("");
               setOpen(false);
             }}
@@ -80,8 +77,8 @@ export function DashboardBlockAskAI({ blockId, blockTitle }: BlockProps) {
             <Flex align="center" justify="between" gap="3">
               <Text size="sm" color="text-low">
                 {send
-                  ? `The answer appears in ${ASK_AI_NAME}.`
-                  : `Wait for ${ASK_AI_NAME} to finish its reply.`}
+                  ? `The answer appears in ${assistant.name}.`
+                  : `Wait for ${assistant.name} to finish its reply.`}
               </Text>
               <Button
                 type="submit"
