@@ -374,14 +374,15 @@ if (revision.status === "published") {
 
 ### Feature Flag hook context
 
-A `validateFeature` or `validateFeatureRevision` hook can read four more values. They let a hook check a flag against the attributes its Projects support, and against the flags it depends on or that depend on it, without calling the REST API.
+A `validateFeature` or `validateFeatureRevision` hook can read five more values. They let a hook check a flag against the attributes its Projects support, and against the flags it depends on or that depend on it, without calling the REST API.
 
-| Variable        | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `attributes`    | Your organization's targeting attributes: `{ property, datatype, projects, archived }`. An empty `projects` list means the attribute is available in every Project.                                                                                                                                                                                                                                                                                           |
-| `savedGroups`   | The Saved Groups used by this flag's rules and its prerequisites' rules, including the groups those groups reference: `{ id, groupName, type, attributeKey, condition, projects }`. ID lists are left out.                                                                                                                                                                                                                                                    |
-| `prerequisites` | Every flag this one depends on, directly or through another prerequisite: `{ id, project, targetingProjects, targetingAllProjects, archived, prerequisites, rules }`. Each rule carries its targeting (`condition`, `savedGroups`, `prerequisites`, `hashAttribute`, `fallbackAttribute`, `experimentId`), its scope (`allEnvironments`, `environments`, `allProjects`, `projects`), and `id`, `type`, `description` and `enabled`. Rule values are left out. |
-| `dependents`    | Every flag that depends on this one, directly or through another flag: `{ id, project, targetingProjects, targetingAllProjects }`. Archived flags are left out.                                                                                                                                                                                                                                                                                               |
+| Variable               | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `attributes`           | Your organization's targeting attributes: `{ property, datatype, projects, archived }`. An empty `projects` list means the attribute is available in every Project.                                                                                                                                                                                                                                                                                           |
+| `savedGroups`          | The Saved Groups used by this flag's rules and its prerequisites' rules, including the groups those groups reference: `{ id, groupName, type, attributeKey, condition, projects }`. ID lists are left out.                                                                                                                                                                                                                                                    |
+| `prerequisites`        | Every flag this one depends on, directly or through another prerequisite: `{ id, project, targetingProjects, targetingAllProjects, archived, prerequisites, rules }`. Each rule carries its targeting (`condition`, `savedGroups`, `prerequisites`, `hashAttribute`, `fallbackAttribute`, `experimentId`), its scope (`allEnvironments`, `environments`, `allProjects`, `projects`), and `id`, `type`, `description` and `enabled`. Rule values are left out. |
+| `dependents`           | Every flag that depends on this one, directly or through another flag: `{ id, project, targetingProjects, targetingAllProjects }`. Archived flags are left out.                                                                                                                                                                                                                                                                                               |
+| `dependentExperiments` | Every experiment that names this flag, or a flag that depends on it, as a prerequisite: `{ id, name, project, status, prerequisites }`. `prerequisites` lists the flag IDs the experiment names. Archived experiments are left out.                                                                                                                                                                                                                           |
 
 GrowthBook loads each value only for a hook whose code uses it by name, so a hook that never mentions `dependents` adds no work to a save. In a `validateFeatureRevision` hook, `prerequisites` and `savedGroups` follow what the revision proposes.
 
@@ -494,14 +495,18 @@ const projects =
 checkRules(feature.id, revision.rules, projects);
 ```
 
-Example: Warn when other flags depend on the one being edited.
+Example: Warn when other flags or experiments depend on the one being edited.
 
 ```js
-if (dependents.length) {
+const names = [
+  ...dependents.map((d) => d.id),
+  ...dependentExperiments.map((e) => e.name),
+];
+if (names.length) {
   addWarning(
-    `${dependents.length} other Feature Flag(s) depend on this one: ${dependents
-      .map((d) => d.id)
-      .join(", ")}. Make sure this change stays compatible with the Projects they target.`
+    `${names.length} other Feature Flag(s) and experiment(s) depend on this one: ${names.join(
+      ", "
+    )}. Make sure this change stays compatible with the Projects they target.`
   );
 }
 ```

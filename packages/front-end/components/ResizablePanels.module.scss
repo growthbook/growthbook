@@ -44,10 +44,53 @@
   }
 }
 
+.grip-drag-handle {
+  touch-action: none;
+
+  &[data-direction="horizontal"] {
+    flex-direction: column;
+    width: 20px;
+    cursor: col-resize;
+  }
+  &[data-direction="vertical"] {
+    flex-direction: row;
+    height: 20px;
+    cursor: row-resize;
+  }
+
+  &:hover,
+  &:focus-visible {
+    color: var(--accent-11);
+  }
+}
+
 .grip-line {
   background-color: var(--gray-a5);
 }
 
 .grip-icon {
   flex-shrink: 0;
+}
+
+.with-pill {
+  gap: 0;
+}
+
+.grip-pill {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-panel-solid);
+  border: 1px solid var(--gray-a6);
+  border-radius: var(--radius-2);
+
+  &[data-direction="horizontal"] {
+    width: 12px;
+    height: 28px;
+  }
+  &[data-direction="vertical"] {
+    width: 28px;
+    height: 12px;
+  }
 }

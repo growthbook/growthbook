@@ -31,7 +31,8 @@ publish and receives revision details without the proposed content, and
    the entity before the change for the first hook; the revision before this
    save for the second, which is live's state for a new draft and at publish.
    Feature Flag hooks can also read `attributes`, `savedGroups`,
-   `prerequisites` and `dependents` (`FEATURE_HOOK_CONTEXT_ARGS`). Each is
+   `prerequisites`, `dependents` and `dependentExperiments`
+   (`FEATURE_HOOK_CONTEXT_ARGS`). Each is
    loaded only for a hook whose code names it, and a hook may declare a
    variable of the same name. Add context this way, not as a new argument of
    the hook function, which breaks hooks that already use the name.

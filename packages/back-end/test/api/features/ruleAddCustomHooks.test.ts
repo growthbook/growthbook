@@ -327,6 +327,40 @@ describe("rule-add custom hook prevalidation", () => {
         values: ["secret-id"],
       },
     ]);
+    const experiment = {
+      organization: ORG.id,
+      project: "prj_desktop",
+      status: "running",
+      variations: [],
+    };
+    const gatedOn = (id: string) => ({ prerequisites: gateOn(id) });
+    await mongoose.connection.collection("experiments").insertMany([
+      {
+        ...experiment,
+        id: "exp_direct",
+        name: "Direct",
+        phases: [gatedOn(FEATURE_ID)],
+      },
+      {
+        ...experiment,
+        id: "exp_indirect",
+        name: "Indirect",
+        phases: [gatedOn("grandchild")],
+      },
+      {
+        ...experiment,
+        id: "exp_earlier_phase",
+        name: "Earlier phase",
+        phases: [gatedOn(FEATURE_ID), gatedOn("unrelated")],
+      },
+      {
+        ...experiment,
+        id: "exp_archived",
+        name: "Archived",
+        archived: true,
+        phases: [gatedOn(FEATURE_ID)],
+      },
+    ]);
     const revision = await seedDraftRevision(context);
     await seedRevisionHook(code);
 
@@ -345,7 +379,7 @@ describe("rule-add custom hook prevalidation", () => {
 
   it("gives a feature hook the context its code names", async () => {
     const args = await addRuleWithHook(
-      "return [attributes, savedGroups, prerequisites, dependents];",
+      "return [attributes, savedGroups, prerequisites, dependents, dependentExperiments];",
     );
 
     expect(args.attributes).toEqual([
@@ -387,6 +421,16 @@ describe("rule-add custom hook prevalidation", () => {
         targetingAllProjects: false,
       },
       expect.objectContaining({ id: "grandchild" }),
+    ]);
+    expect(args.dependentExperiments).toEqual([
+      {
+        id: "exp_direct",
+        name: "Direct",
+        project: "prj_desktop",
+        status: "running",
+        prerequisites: [FEATURE_ID],
+      },
+      expect.objectContaining({ id: "exp_indirect" }),
     ]);
     expect(args.savedGroups).toEqual([
       {

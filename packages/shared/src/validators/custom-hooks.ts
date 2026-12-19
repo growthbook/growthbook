@@ -19,6 +19,7 @@ export const FEATURE_HOOK_CONTEXT_ARGS = [
   "savedGroups",
   "prerequisites",
   "dependents",
+  "dependentExperiments",
 ] as const;
 
 export type FeatureHookContextArg = (typeof FEATURE_HOOK_CONTEXT_ARGS)[number];

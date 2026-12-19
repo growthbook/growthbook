@@ -365,6 +365,8 @@ export type Props = CodeTextAreaFieldProps & {
   actions?: ReactNode;
   // A slim bar inside the frame, above the first line.
   header?: ReactNode;
+  // Taller than HEADER_HEIGHT, for a bar that holds a larger control.
+  headerHeight?: number;
   // Read-only without looking disabled, e.g. a computed view of an editor's.
   readOnly?: boolean;
   // Focuses the editor once it loads, its cursor at the start.
@@ -468,6 +470,7 @@ export default function CodeTextArea({
   lineMarks,
   actions,
   header,
+  headerHeight = HEADER_HEIGHT,
   containerClassName,
   readOnly = false,
   autoFocus = false,
@@ -634,7 +637,7 @@ export default function CodeTextArea({
   // A height the user dragged to stays, whatever the default becomes.
   const [draggedHeight, setDraggedHeight] = useState<number | null>(null);
   const frameHeight =
-    draggedHeight ?? defaultHeight + (showHeader ? HEADER_HEIGHT : 0);
+    draggedHeight ?? defaultHeight + (showHeader ? headerHeight : 0);
   const renderedHeight = useRef(frameHeight);
   useLayoutEffect(() => {
     renderedHeight.current = frameHeight;
@@ -832,7 +835,7 @@ export default function CodeTextArea({
                 {showHeader ? (
                   <div
                     className={styles.header}
-                    style={{ height: HEADER_HEIGHT }}
+                    style={{ height: headerHeight }}
                   >
                     {header}
                   </div>

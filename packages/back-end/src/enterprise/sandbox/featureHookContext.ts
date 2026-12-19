@@ -3,6 +3,7 @@ import type { FeatureHookContextArg } from "shared/validators";
 import { savedGroupIdsInTargeting } from "shared/sdk-versioning";
 import type { FeatureInterface } from "shared/types/feature";
 import type { Context } from "back-end/src/models/BaseModel";
+import { getAllExperimentsForStaleGraph } from "back-end/src/models/ExperimentModel";
 import {
   getAllFeaturesForGraph,
   getFeaturesWithPrerequisitesOn,
@@ -113,6 +114,30 @@ export function featureHookContextLoader(context: Context) {
     return pending;
   };
 
+  // Experiments gated on the flag or on a flag that depends on it.
+  const dependentExperiments = async (featureId: string) => {
+    const gates = [
+      featureId,
+      ...(await dependentClosure(featureId)).map((feature) => feature.id),
+    ];
+    const experiments = await getAllExperimentsForStaleGraph(context, {
+      prerequisiteIds: gates,
+    });
+    return experiments.flatMap((experiment) => {
+      const prerequisites = (
+        experiment.phases[experiment.phases.length - 1]?.prerequisites ?? []
+      ).map((prerequisite) => prerequisite.id);
+      if (!prerequisites.some((id) => gates.includes(id))) return [];
+      return {
+        id: experiment.id,
+        name: experiment.name,
+        project: experiment.project ?? "",
+        status: experiment.status,
+        prerequisites,
+      };
+    });
+  };
+
   return async (
     names: FeatureHookContextArg[],
     state: FeatureHookState,
@@ -171,6 +196,10 @@ export function featureHookContextLoader(context: Context) {
         id: feature.id,
         ...deliveryScope(feature),
       }));
+    }
+
+    if (wants("dependentExperiments")) {
+      out.dependentExperiments = await dependentExperiments(state.id);
     }
 
     return out;
