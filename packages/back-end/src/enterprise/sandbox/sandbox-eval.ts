@@ -72,8 +72,6 @@ type FeatureHookSide = {
   state: FeatureHookState;
 };
 
-// Adds the context each matching hook names. The state before the change gets
-// its own, and only for hooks that compare against it.
 async function featureHookCall(
   context: Context,
   hookType: "validateFeature" | "validateFeatureRevision",
@@ -105,7 +103,10 @@ async function featureHookCall(
   const names = namedBy(hooks);
   if (!names.length) return call(proposed.args, original?.args);
 
-  const load = featureHookContextLoader(adminContext);
+  // A bulk publish reads the other items' proposed states through this.
+  const load = featureHookContextLoader(
+    context.scanContextOverride ?? adminContext,
+  );
   return call(
     { ...proposed.args, ...(await load(names, proposed.state)) },
     original
@@ -238,8 +239,6 @@ async function hookReviewerVerdicts(
   return toHookReviewerVerdicts(reviews, resolve);
 }
 
-// A revision carries its rules whole, and its prerequisites only once it
-// changes them.
 const revisionHookState = (
   feature: FeatureInterface,
   revision: FeatureRevisionInterface,
@@ -249,8 +248,7 @@ const revisionHookState = (
   rules: revision.rules,
 });
 
-// What a hook on this flag would read, as the caller is allowed to see it:
-// for the hook tester, where no hook run is involved.
+// The hook tester reads with the caller's own access, not an org-wide one.
 export async function featureHookTestContext(
   context: Context,
   feature: FeatureInterface,

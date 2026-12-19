@@ -23,12 +23,12 @@ export const FEATURE_HOOK_CONTEXT_ARGS = [
 
 export type FeatureHookContextArg = (typeof FEATURE_HOOK_CONTEXT_ARGS)[number];
 
-// `feature.prerequisites` reads a property and does not name the argument.
+// `feature.prerequisites` reads a property; `...prerequisites` names the argument.
 export function featureHookContextArgsUsed(
   code: string,
 ): FeatureHookContextArg[] {
   return FEATURE_HOOK_CONTEXT_ARGS.filter((name) =>
-    new RegExp(`(?<![.\\w$])${name}\\b`).test(code),
+    new RegExp(`(?<![\\w$])(?<!(?<!\\.\\.)\\.)${name}\\b`).test(code),
   );
 }
 

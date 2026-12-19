@@ -4,6 +4,7 @@ import type { Request } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
 import { ReqContextClass } from "back-end/src/services/context";
 import { runInSandbox } from "back-end/src/enterprise/sandbox/sandbox-pool";
+import { collectValidateFeatureHookResults } from "back-end/src/enterprise/sandbox/sandbox-eval";
 import {
   createInitialRevision,
   createRevision,
@@ -107,7 +108,10 @@ async function seedDraftRevision(context: ReqContextClass) {
   });
 }
 
-async function seedRevisionHook(code = "// behavior comes from the mock") {
+async function seedRevisionHook(
+  code = "// behavior comes from the mock",
+  hook = "validateFeatureRevision",
+) {
   await mongoose.connection.collection("customhooks").insertOne({
     id: "hook_test_1",
     organization: ORG.id,
@@ -116,7 +120,7 @@ async function seedRevisionHook(code = "// behavior comes from the mock") {
     enabled: true,
     projects: [],
     name: "test revision hook",
-    hook: "validateFeatureRevision",
+    hook,
     code,
   });
 }
@@ -404,13 +408,41 @@ describe("rule-add custom hook prevalidation", () => {
 
   it("loads only what the code names, and not a property of the same name", async () => {
     const args = await addRuleWithHook(
-      "return [feature.prerequisites, dependents];",
+      "return [feature.prerequisites, feature?.savedGroups, ...dependents];",
     );
 
     expect(Object.keys(args).sort()).toEqual([
       "dependents",
       "feature",
       "revision",
+    ]);
+  });
+
+  it("reads another item's proposed state during a bulk publish", async () => {
+    const context = makeContext();
+    await seedFeature({ id: "parent", project: "prj_web" });
+    await seedFeature({ prerequisites: gateOn("parent") });
+    await seedRevisionHook("return prerequisites;", "validateFeature");
+    const feature = await getFeature(context, FEATURE_ID);
+    const parent = await getFeature(context, "parent");
+    if (!feature || !parent) throw new Error("seed features missing");
+
+    const scanContext = makeContext();
+    scanContext.featureScanOverlay = new Map([
+      ["parent", { ...parent, targetingProjects: ["prj_proposed"] }],
+    ]);
+    context.scanContextOverride = scanContext;
+    await collectValidateFeatureHookResults({
+      context,
+      feature,
+      original: null,
+    });
+
+    expect(mockRunInSandbox.mock.calls[0][1].prerequisites).toEqual([
+      expect.objectContaining({
+        id: "parent",
+        targetingProjects: ["prj_proposed"],
+      }),
     ]);
   });
 });

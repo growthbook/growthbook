@@ -35,6 +35,7 @@ import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import Field from "@/components/Forms/Field";
 import SelectField from "@/components/Forms/SelectField";
 import useProjectOptions from "@/hooks/useProjectOptions";
+import useApi from "@/hooks/useApi";
 import MultiSelectField from "@/ui/MultiSelectField";
 import CodeTextArea from "@/components/Forms/CodeTextArea";
 import Checkbox from "@/ui/Checkbox";
@@ -728,30 +729,25 @@ export default function CustomHookModal({
       ? revision?.version
       : undefined;
   const hasFeatureContext = hookEntityType[hookType] === "feature";
+  const loadsFeatureContext = hasFeatureContext && !!contextFeatureId;
+  const { data: featureContext, error: featureContextError } = useApi<{
+    context: Record<string, unknown>;
+  }>(
+    `/custom-hooks/feature-context/${encodeURIComponent(contextFeatureId)}${
+      contextVersion ? `?version=${contextVersion}` : ""
+    }`,
+    { shouldRun: () => loadsFeatureContext, autoRevalidate: false },
+  );
+  const featureContextLoading =
+    loadsFeatureContext && !featureContext && !featureContextError;
   useEffect(() => {
-    if (!hasFeatureContext) return;
-    const fill = (values: Record<string, string>) => {
-      setTestValues((v) => ({ ...v, ...values }));
-      setPriorTestValues((v) => ({ ...v, ...values }));
-    };
-    if (!contextFeatureId) {
-      fill(mapValues(featureContextArguments, (a) => a.testValue));
-      return;
-    }
-    let stale = false;
-    apiCall<{ context: Record<string, unknown> }>(
-      `/custom-hooks/feature-context/${encodeURIComponent(contextFeatureId)}${
-        contextVersion ? `?version=${contextVersion}` : ""
-      }`,
-    )
-      .then((res) => {
-        if (!stale) fill(mapValues(res.context, (value) => stringify(value)));
-      })
-      .catch(() => undefined);
-    return () => {
-      stale = true;
-    };
-  }, [apiCall, hasFeatureContext, contextFeatureId, contextVersion, hookType]);
+    if (!hasFeatureContext || featureContextLoading) return;
+    const values = featureContext
+      ? mapValues(featureContext.context, (value) => stringify(value))
+      : mapValues(featureContextArguments, (a) => a.testValue);
+    setTestValues((v) => ({ ...v, ...values }));
+    setPriorTestValues((v) => ({ ...v, ...values }));
+  }, [hasFeatureContext, featureContextLoading, featureContext, hookType]);
 
   const parseArgs = (values: Record<string, string>) =>
     Object.fromEntries(
@@ -765,6 +761,7 @@ export default function CustomHookModal({
     );
 
   const runTest = async () => {
+    if (featureContextLoading) return;
     try {
       const res = await apiCall<{
         success: boolean;
@@ -960,6 +957,13 @@ export default function CustomHookModal({
               containerStyle={flush}
             />
           )}
+          {loadsFeatureContext && featureContextError && (
+            <Callout status="error">
+              Couldn&apos;t load this Feature Flag&apos;s attributes, Saved
+              Groups, prerequisites and dependents, so their sample values are
+              shown instead
+            </Callout>
+          )}
           {Object.keys(hookTypeData?.availableArguments).map((arg) => (
             <CodeTextArea
               language="json"
@@ -1013,7 +1017,7 @@ export default function CustomHookModal({
           <Box>
             <Button
               onClick={runTest}
-              disabled={!form.watch("code")}
+              disabled={!form.watch("code") || featureContextLoading}
               variant="outline"
             >
               <Flex align="center" gap="3">

@@ -4,13 +4,12 @@ import { savedGroupIdsInTargeting } from "shared/sdk-versioning";
 import type { FeatureInterface } from "shared/types/feature";
 import type { Context } from "back-end/src/models/BaseModel";
 import {
-  getFeaturesByIds,
+  getAllFeaturesForGraph,
   getFeaturesWithPrerequisitesOn,
 } from "back-end/src/models/FeatureModel";
 import { getPrerequisiteIdsInFeatures } from "back-end/src/util/features";
 import { loadSavedGroupsWithNested } from "back-end/src/util/featureDefinitionReferences.util";
 
-// The part of a Feature Flag a change can alter that decides what it depends on.
 export type FeatureHookState = Pick<
   FeatureInterface,
   "id" | "prerequisites" | "rules"
@@ -55,18 +54,19 @@ const targetingOf = (
     (targeting) => savedGroupIdsInTargeting(targeting),
   );
 
-// Builds what a Feature Flag hook can read beyond the flag. One loader serves
-// the proposed state and the state before it, so shared lookups run once.
-// The context decides what is read: every hook run uses an org-wide one.
+// One loader serves the proposed state and the one before it, so lookups run once.
 export function featureHookContextLoader(context: Context) {
   const cache = new Map<string, FeatureInterface | null>();
   const loadFeatures = async (ids: string[]) => {
     const missing = ids.filter((id) => !cache.has(id));
     if (missing.length) {
       missing.forEach((id) => cache.set(id, null));
-      (await getFeaturesByIds(context, missing)).forEach((f) =>
-        cache.set(f.id, f),
-      );
+      (
+        await getAllFeaturesForGraph(context, {
+          ids: missing,
+          includeArchived: true,
+        })
+      ).forEach((f) => cache.set(f.id, f));
     }
     return ids.flatMap((id) => cache.get(id) ?? []);
   };
@@ -121,14 +121,16 @@ export function featureHookContextLoader(context: Context) {
     const out: FeatureHookContext = {};
 
     if (wants("attributes")) {
-      out.attributes = (context.org.settings?.attributeSchema ?? []).map(
-        (attribute) => ({
+      out.attributes = (context.org.settings?.attributeSchema ?? [])
+        .filter((attribute) =>
+          context.permissions.canReadMultiProjectResource(attribute.projects),
+        )
+        .map((attribute) => ({
           property: attribute.property,
           datatype: attribute.datatype,
           projects: attribute.projects ?? [],
           archived: !!attribute.archived,
-        }),
-      );
+        }));
     }
 
     const prerequisites =
