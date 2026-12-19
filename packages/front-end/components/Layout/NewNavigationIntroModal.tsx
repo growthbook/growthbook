@@ -111,7 +111,7 @@ export default function NewNavigationIntroModal() {
       <Flex
         flexShrink="0"
         justify="end"
-        style={{ padding: "0 var(--space-7) 20px" }}
+        style={{ padding: "0 var(--modal-gutter) 20px" }}
       >
         <Button onClick={() => setOpen(false)}>OK, got it</Button>
       </Flex>

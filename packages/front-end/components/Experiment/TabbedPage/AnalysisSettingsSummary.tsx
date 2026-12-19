@@ -29,6 +29,7 @@ import {
   getResultsOutdatedReasonLabel,
   getNewMetricsUpdateRefusal,
   getPlannedCopiedMetricSettings,
+  getEffectivePrecomputedSqlDimensionIds,
 } from "shared/experiments";
 import type { SnapshotQueryRunnerKind } from "shared/types/experiment-snapshot";
 import {
@@ -40,6 +41,7 @@ import {
 } from "shared/enterprise";
 import {
   resolveAnalysisIdentifierType,
+  getExperimentExposureQueryId,
   getSnapshotCutoffDate,
 } from "shared/util";
 import { getValidDate } from "shared/dates";
@@ -92,11 +94,15 @@ import UsersTable from "@/components/Experiment/UsersTable";
 import Link from "@/ui/Link";
 import { Popover } from "@/ui/Popover";
 import Text from "@/ui/Text";
+import SegmentedControl from "@/ui/SegmentedControl";
+import PaidFeatureBadge from "@/components/GetStarted/PaidFeatureBadge";
+import NewFindingsDot from "@/components/Experiment/Findings/NewFindingsDot";
 import Badge from "@/ui/Badge";
 import { useResultsRedesign } from "@/components/Experiment/ResultsRedesign";
 import MigrateResultsToDashboardModal from "@/components/Experiment/ResultsFilter/MigrateResultsToDashboardModal";
 import UpdateDimensionBreakdownModal from "@/components/Experiment/UpdateDimensionBreakdownModal";
 import SplitButton from "@/ui/SplitButton";
+import FindingsViewOptions from "@/components/Experiment/TabbedPage/FindingsViewOptions";
 import ResultsViewOptions from "./ResultsViewOptions";
 
 export interface Props {
@@ -131,12 +137,21 @@ export interface Props {
   sortDirection?: "asc" | "desc" | null;
   onSnapshotSuccessfulUpdate?: () => void;
   showValue?: boolean;
+  showAllValues?: boolean;
+  setShowAllValues?: (show: boolean) => void;
   setShowValue?: (show: boolean) => void;
   setBaselineRow?: (baselineRow: number) => void;
   setDifferenceType?: (differenceType: DifferenceType) => void;
   setVariationFilter?: (variationFilter: number[]) => void;
   dimensionValuesFilter?: string[];
   setDimensionValuesFilter?: (dimensionValuesFilter: string[]) => void;
+  resultsView?: "all" | "findings";
+  setResultsView?: (view: "all" | "findings") => void;
+  showFindings?: boolean;
+  findingsEnabled?: boolean;
+  findingCount?: number;
+  findingsAnalyzing?: boolean;
+  hasNewFindings?: boolean;
 }
 
 const numberFormatter = Intl.NumberFormat();
@@ -151,7 +166,11 @@ function ToolbarGroup({
   if (joined) {
     return <SplitButton variant="outline">{children}</SplitButton>;
   }
-  return <Flex align="center">{children}</Flex>;
+  return (
+    <Flex align="center" wrap="wrap" gapY="2">
+      {children}
+    </Flex>
+  );
 }
 
 // The popover hands its trigger props to this element. They go on to the
@@ -216,14 +235,24 @@ export default function AnalysisSettingsSummary({
   sortDirection,
   onSnapshotSuccessfulUpdate,
   showValue = true,
+  showAllValues = false,
+  setShowAllValues,
   setShowValue,
   setBaselineRow,
   setDifferenceType,
   setVariationFilter,
   dimensionValuesFilter,
   setDimensionValuesFilter,
+  resultsView = "all",
+  setResultsView,
+  showFindings = false,
+  findingsEnabled = true,
+  findingCount = 0,
+  findingsAnalyzing = false,
+  hasNewFindings = false,
 }: Props) {
   const resultsRedesign = useResultsRedesign();
+  const onFindings = resultsView === "findings";
   const {
     getDatasourceById,
     getDimensionById,
@@ -234,6 +263,7 @@ export default function AnalysisSettingsSummary({
     factMetrics,
     metrics,
     mutateDefinitions,
+    dimensions,
   } = useDefinitions();
 
   const datasourceSettings = experiment.datasource
@@ -241,7 +271,7 @@ export default function AnalysisSettingsSummary({
     : undefined;
   const userIdType = resolveAnalysisIdentifierType(
     datasourceSettings?.queries?.exposure?.find(
-      (e) => e.id === experiment.exposureQueryId,
+      (e) => e.id === getExperimentExposureQueryId(experiment),
     ),
     experiment.exposureQueryIdentifierType,
   );
@@ -407,15 +437,16 @@ export default function AnalysisSettingsSummary({
   const honoredPrecomputedUnitDimensionIds = useMemo(
     () =>
       getHonoredPrecomputedUnitDimensionIds(
-        experiment.precomputedUnitDimensionIds,
+        getEffectivePrecomputedSqlDimensionIds(
+          experiment,
+          datasource,
+          dimensions,
+          orgSettings,
+        ),
         datasource ?? undefined,
         hasPipelineModeFeature,
       ),
-    [
-      experiment.precomputedUnitDimensionIds,
-      datasource,
-      hasPipelineModeFeature,
-    ],
+    [experiment, datasource, dimensions, orgSettings, hasPipelineModeFeature],
   );
   const hasOverallResults = !!dimensionless && !dimensionless.dimension;
   // Overall-first rules apply only while incremental updates are active.
@@ -431,7 +462,7 @@ export default function AnalysisSettingsSummary({
       segment: experiment.segment ?? "",
       skipPartialData: experiment.skipPartialData ?? false,
       datasourceId: experiment.datasource,
-      exposureQueryId: experiment.exposureQueryId ?? "",
+      exposureQueryId: getExperimentExposureQueryId(experiment),
       exposureQueryIdentifierType: userIdType,
       isClusterExperiment: experiment.isClusterExperiment,
       clusterSubUnitIdentifier: experiment.clusterSubUnitIdentifier,
@@ -443,7 +474,13 @@ export default function AnalysisSettingsSummary({
       startDate: phaseStart
         ? new Date(phaseStart)
         : getValidDate(experiment.phases?.[0]?.dateStarted ?? ""),
+      phase: { customFields: experiment.phases?.[phase]?.customFields },
     };
+    // A legacy experiment's older snapshots stored no query id
+    const baselineExposureQueryId = getExperimentExposureQueryId({
+      exposureQueryId: dimensionless.settings.exposureQueryId,
+      userIdType: experiment.userIdType,
+    });
     const baselineComparable: IncrementalFullRefreshComparable = {
       activationMetric: dimensionless.settings.activationMetric,
       attributionModel: dimensionless.settings.attributionModel,
@@ -451,10 +488,10 @@ export default function AnalysisSettingsSummary({
       segment: dimensionless.settings.segment,
       skipPartialData: dimensionless.settings.skipPartialData,
       datasourceId: dimensionless.settings.datasourceId,
-      exposureQueryId: dimensionless.settings.exposureQueryId,
+      exposureQueryId: baselineExposureQueryId,
       exposureQueryIdentifierType: resolveAnalysisIdentifierType(
         datasourceSettings?.queries?.exposure?.find(
-          (e) => e.id === dimensionless.settings.exposureQueryId,
+          (e) => e.id === baselineExposureQueryId,
         ),
         dimensionless.settings.exposureQueryIdentifierType,
       ),
@@ -464,6 +501,7 @@ export default function AnalysisSettingsSummary({
         dimensionless.settings.regressionAdjustmentEnabled,
       experimentId: dimensionless.settings.experimentId,
       startDate: dimensionless.settings.startDate,
+      phase: dimensionless.settings.phase,
     };
     const reasons = getIncrementalFullRefreshReasons(
       currentComparable,
@@ -831,6 +869,7 @@ export default function AnalysisSettingsSummary({
   const showDimensionBreakdown =
     resultsRedesign &&
     hasData &&
+    !onFindings &&
     !!breakdownDimensionId &&
     !breakdownDimensionId.startsWith("pre:date");
   const breakdownDimensionName = getDimensionDisplayName(
@@ -864,15 +903,18 @@ export default function AnalysisSettingsSummary({
         pr="1"
         wrap="wrap-reverse"
       >
+        {/* Each side wraps its own items once it has a line of its own and
+            still doesn't fit. */}
         <Box
           style={{
-            flex: "1 0 auto",
+            flex: "1 1 auto",
+            minWidth: 0,
             display: "flex",
             justifyContent: "flex-end",
             whiteSpace: "nowrap",
           }}
         >
-          <Flex align="center" gap="4">
+          <Flex align="center" justify="end" wrap="wrap" gapX="4" gapY="2">
             {showDimensionBreakdown ? (
               <Popover
                 align="start"
@@ -952,11 +994,15 @@ export default function AnalysisSettingsSummary({
             allMetrics.length > 0 ? (
               <Tooltip
                 content={
-                  status === "queued"
-                    ? SNAPSHOT_QUEUED_MESSAGE
-                    : EXPERIMENT_RESULTS_UPDATE_DISABLED_MESSAGE
+                  onFindings
+                    ? "Update from All results"
+                    : status === "queued"
+                      ? SNAPSHOT_QUEUED_MESSAGE
+                      : EXPERIMENT_RESULTS_UPDATE_DISABLED_MESSAGE
                 }
-                enabled={resultsUpdateDisabled || status === "queued"}
+                enabled={
+                  onFindings || resultsUpdateDisabled || status === "queued"
+                }
               >
                 <Flex display="inline-flex">
                   <RefreshResultsButton
@@ -991,6 +1037,7 @@ export default function AnalysisSettingsSummary({
                     customValidation={confirmRefresh}
                     onSnapshotRefreshBlocked={handleSnapshotRefreshBlocked}
                     disabled={
+                      onFindings ||
                       resultsUpdateDisabled ||
                       status === "queued" ||
                       (viewingDimensionThatRequiresOverallFirst &&
@@ -1007,6 +1054,9 @@ export default function AnalysisSettingsSummary({
             <ResultMoreMenu
               experiment={experiment}
               datasource={datasource}
+              actionsDisabledReason={
+                onFindings ? "Available in All results" : undefined
+              }
               forceRefreshDisabledReason={
                 resultsUpdateDisabled
                   ? EXPERIMENT_RESULTS_UPDATE_DISABLED_MESSAGE
@@ -1068,82 +1118,137 @@ export default function AnalysisSettingsSummary({
           </Flex>
         </Box>
 
-        <Box style={{ flex: "1 0 auto", order: -1, whiteSpace: "nowrap" }}>
-          <ToolbarGroup joined={resultsRedesign}>
-            {setDimension && (
-              <DimensionChooser
-                buttonTrigger={resultsRedesign}
-                value={dimension ?? ""}
-                setValue={setDimension}
-                precomputedDimensions={precomputedDimensions}
-                activationMetric={!!experiment.activationMetric}
-                datasourceId={experiment.datasource}
-                exposureQueryId={experiment.exposureQueryId}
-                userIdType={userIdType as "user" | "anonymous" | undefined}
-                analysis={analysis}
-                snapshot={snapshot}
-                // DimensionChooser appends a new analysis to the existing
-                // snapshot in place — pass `inPlace: true` so the heavy
-                // fetch refreshes (the id-keyed auto-upgrade won't fire).
-                mutate={() => mutate({ inPlace: true })}
-                setAnalysisSettings={setAnalysisSettings}
-                setSnapshotDimension={setSnapshotDimension}
+        <Box
+          style={{
+            flex: "1 1 auto",
+            minWidth: 0,
+            order: -1,
+            whiteSpace: "nowrap",
+          }}
+        >
+          <Flex align="center">
+            {resultsRedesign && showFindings && setResultsView && (
+              <SegmentedControl
+                aria-label="Results view"
+                size="md"
+                mr="3"
+                value={resultsView}
+                setValue={setResultsView}
+                options={[
+                  { value: "all", label: "All results" },
+                  {
+                    value: "findings",
+                    label: (
+                      <Flex align="center" gap="1" asChild>
+                        <span>
+                          Findings
+                          {!findingsEnabled && (
+                            <PaidFeatureBadge
+                              commercialFeature="dimension-findings"
+                              useTip={false}
+                            />
+                          )}
+                          {/* No count while dimensions are still being checked. */}
+                          {!findingsAnalyzing && findingCount > 0 && (
+                            <Text color="text-low">{findingCount}</Text>
+                          )}
+                          {hasNewFindings && <NewFindingsDot />}
+                        </span>
+                      </Flex>
+                    ),
+                  },
+                ]}
               />
             )}
-            {(shouldRenderMetricFilter || resultsRedesign) && (
-              <>
-                {setDimension && !resultsRedesign && (
-                  <Separator orientation="vertical" ml="5" mr="2" />
-                )}
-                <ResultsFilter
-                  availableMetricTags={availableMetricTags}
-                  metricTagFilter={metricTagFilter}
-                  setMetricTagFilter={setMetricTagFilter}
-                  availableMetricsFilters={availableMetricsFilters}
-                  metricsFilter={metricsFilter}
-                  setMetricsFilter={setMetricsFilter}
-                  availableSliceTags={availableSliceTags}
-                  sliceTagsFilter={sliceTagsFilter}
-                  setSliceTagsFilter={setSliceTagsFilter}
-                  showMetricFilter={showMetricFilter}
-                  setShowMetricFilter={setShowMetricFilter}
-                  dimension={dimension}
-                  {...(resultsRedesign
-                    ? {
-                        variations,
-                        baselineRow: baselineRow ?? 0,
-                        variationFilter,
-                        setVariationFilter: isDateCohort
-                          ? undefined
-                          : setVariationFilter,
-                        dimensionValues:
-                          breakdownDimensionId && !isDateCohort
-                            ? (analysis?.results ?? []).map((r) => r.name)
-                            : [],
-                        dimensionValuesFilter,
-                        setDimensionValuesFilter,
-                        trigger: (activeFilterCount: number) => (
-                          <ViewOptionsButton
-                            activeFilterCount={activeFilterCount}
-                          />
-                        ),
-                        viewOptions: (
-                          <ResultsViewOptions
-                            variations={variations}
-                            baselineRow={baselineRow ?? 0}
-                            setBaselineRow={setBaselineRow}
-                            differenceType={differenceType ?? "relative"}
-                            setDifferenceType={setDifferenceType}
-                            showValue={showValue}
-                            setShowValue={setShowValue}
-                          />
-                        ),
-                      }
-                    : {})}
+            <ToolbarGroup joined={resultsRedesign}>
+              {setDimension && (
+                <DimensionChooser
+                  buttonTrigger={resultsRedesign}
+                  disabled={onFindings}
+                  disabledReason="Dimensions apply to All results"
+                  value={dimension ?? ""}
+                  setValue={setDimension}
+                  precomputedDimensions={precomputedDimensions}
+                  activationMetric={!!experiment.activationMetric}
+                  datasourceId={experiment.datasource}
+                  exposureQueryId={experiment.exposureQueryId}
+                  userIdType={userIdType as "user" | "anonymous" | undefined}
+                  analysis={analysis}
+                  snapshot={snapshot}
+                  // DimensionChooser appends a new analysis to the existing
+                  // snapshot in place — pass `inPlace: true` so the heavy
+                  // fetch refreshes (the id-keyed auto-upgrade won't fire).
+                  mutate={() => mutate({ inPlace: true })}
+                  setAnalysisSettings={setAnalysisSettings}
+                  setSnapshotDimension={setSnapshotDimension}
                 />
-              </>
-            )}
-          </ToolbarGroup>
+              )}
+              {(shouldRenderMetricFilter || resultsRedesign) && (
+                <>
+                  {setDimension && !resultsRedesign && (
+                    <Separator orientation="vertical" ml="5" mr="2" />
+                  )}
+                  <ResultsFilter
+                    availableMetricTags={availableMetricTags}
+                    metricTagFilter={metricTagFilter}
+                    setMetricTagFilter={setMetricTagFilter}
+                    availableMetricsFilters={availableMetricsFilters}
+                    metricsFilter={metricsFilter}
+                    setMetricsFilter={setMetricsFilter}
+                    availableSliceTags={availableSliceTags}
+                    sliceTagsFilter={sliceTagsFilter}
+                    setSliceTagsFilter={setSliceTagsFilter}
+                    showMetricFilter={showMetricFilter}
+                    setShowMetricFilter={setShowMetricFilter}
+                    dimension={dimension}
+                    {...(resultsRedesign
+                      ? {
+                          // This toolbar sits above the results, not below.
+                          side: "bottom" as const,
+                          activeViewOptionCount:
+                            onFindings && showAllValues ? 1 : 0,
+                          variations,
+                          baselineRow: baselineRow ?? 0,
+                          variationFilter,
+                          setVariationFilter: isDateCohort
+                            ? undefined
+                            : setVariationFilter,
+                          dimensionValues:
+                            breakdownDimensionId && !isDateCohort && !onFindings
+                              ? (analysis?.results ?? []).map((r) => r.name)
+                              : [],
+                          dimensionValuesFilter,
+                          setDimensionValuesFilter: onFindings
+                            ? undefined
+                            : setDimensionValuesFilter,
+                          trigger: (activeFilterCount: number) => (
+                            <ViewOptionsButton
+                              activeFilterCount={activeFilterCount}
+                            />
+                          ),
+                          viewOptions: onFindings ? (
+                            <FindingsViewOptions
+                              showAllValues={showAllValues}
+                              setShowAllValues={setShowAllValues}
+                            />
+                          ) : (
+                            <ResultsViewOptions
+                              variations={variations}
+                              baselineRow={baselineRow ?? 0}
+                              setBaselineRow={setBaselineRow}
+                              differenceType={differenceType ?? "relative"}
+                              setDifferenceType={setDifferenceType}
+                              showValue={showValue}
+                              setShowValue={setShowValue}
+                            />
+                          ),
+                        }
+                      : {})}
+                  />
+                </>
+              )}
+            </ToolbarGroup>
+          </Flex>
         </Box>
       </Flex>
 

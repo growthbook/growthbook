@@ -55,6 +55,7 @@ import {
   insertBlockAtIndex,
 } from "./DashboardEditor/dashboardLayout";
 import DashboardModal from "./DashboardModal";
+import styles from "./DashboardWorkspace.module.scss";
 
 export const DASHBOARD_WORKSPACE_NAV_HEIGHT = "72px";
 // The builder's bar: 12px above and below a 32px button.
@@ -531,21 +532,20 @@ export default function DashboardWorkspace({
         right="0"
         bottom="0"
         maxWidth="100%"
-        style={{
-          backgroundColor: "var(--surface-background-color)",
-          zIndex: 9000,
-        }}
+        className={styles.workspace}
+        style={{ zIndex: 9000 }}
       >
         <Flex
           justify="between"
           align="center"
           px={builderOn ? "5" : "7"}
+          className={styles.nav}
           style={{
             height: navHeight,
             // The builder's panel meets the bar; its content keeps the gap instead.
-            borderBottom: builderOn
-              ? "1px solid var(--gray-a5)"
-              : `${DASHBOARD_WORKSPACE_NAV_BOTTOM_PADDING} solid var(--color-background)`,
+            ...(builderOn
+              ? { borderBottom: "1px solid var(--gray-a5)" }
+              : { borderBottomWidth: DASHBOARD_WORKSPACE_NAV_BOTTOM_PADDING }),
           }}
         >
           <Flex align="center" gap="1">
@@ -639,7 +639,7 @@ export default function DashboardWorkspace({
           pl="7"
           pr={builderOn ? "0" : "7"}
           gap="4"
-          style={{ backgroundColor: "var(--color-background)" }}
+          className={styles.canvas}
           ref={scrollAreaRef}
         >
           <div

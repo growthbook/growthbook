@@ -31,7 +31,7 @@ import {
   ResultsRedesignContext,
 } from "@/components/Experiment/ResultsRedesign";
 import FeatureFromExperimentModal from "@/components/Features/FeatureModal/FeatureFromExperimentModal";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import {
   getBrowserDevice,
   openVisualEditor,
@@ -315,6 +315,9 @@ function TabbedPageContents({
   );
   const showValue =
     showValueChoice ?? orgSettings.showExperimentResultsValues ?? true;
+  // Not persisted: this is a way to explore one experiment's findings, not a
+  // display preference to carry to the next one.
+  const [showAllValues, setShowAllValues] = useState(false);
 
   const setMetricTagFilterWithPriority = (newMetricTagFilter: string[]) => {
     setMetricTagFilter(newMetricTagFilter);
@@ -637,19 +640,19 @@ function TabbedPageContents({
         />
       )}
       {watchersModal && (
-        <Modal
+        <ModalStandard
           trackingEventModalType=""
           open={true}
           header="Experiment Watchers"
           close={() => setWatchersModal(false)}
           closeCta="Close"
         >
-          <ul>
+          <ul style={{ marginBottom: 0 }}>
             {usersWatching.map((u, i) => (
               <li key={i}>{u}</li>
             ))}
           </ul>
-        </Modal>
+        </ModalStandard>
       )}
       {visualEditorModal && (
         <VisualChangesetModal
@@ -982,6 +985,8 @@ function TabbedPageContents({
               setSortDirection={setSortDirection}
               showValue={showValue}
               setShowValue={setShowValue}
+              showAllValues={showAllValues}
+              setShowAllValues={setShowAllValues}
             />
           </div>
           <div
