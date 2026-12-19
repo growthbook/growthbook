@@ -87,6 +87,8 @@ export type Hydrated = {
   verdicts?: ReviewerVerdict[];
   // The review asks on the revision that were not withdrawn.
   asks?: RequestedReviewer[];
+  // The revision's author and contributors, whom its asks never wait on.
+  authors?: string[];
   // The entity itself is archived, whatever the revision's status.
   archived?: boolean;
   exists: boolean;

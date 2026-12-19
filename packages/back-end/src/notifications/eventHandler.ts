@@ -36,7 +36,7 @@ import "back-end/src/notifications/definitions";
 
 export function notificationsEnabled(ctx: Context): boolean {
   return getBackendFeatureValue(
-    "notification-center",
+    "approvals-and-notifications-v3",
     false,
     getTrustedOrgAttributes(ctx.org),
   );

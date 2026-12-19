@@ -88,7 +88,11 @@ import {
   type SummaryRow,
   type RampShape,
 } from "@/components/Features/RampUpdateBody";
-import { schemaFields, SchemaFieldValue } from "./SchemaFields";
+import {
+  schemaFieldPath,
+  schemaFields,
+  SchemaFieldValue,
+} from "./SchemaFields";
 import { isReferenceField, ReadableValue, ReferenceName } from "./FieldValues";
 import {
   anchorCovers,
@@ -216,10 +220,11 @@ export function Bubble({
 }) {
   const { pending, active, home, activeId, hoveredId } =
     useContext(ReviewSectionState);
-  const icon = useRef<HTMLButtonElement>(null);
+  // Measured whenever the icon mounts: for someone who can't comment, that's
+  // only once a comment arrives.
   const [line, setLine] = useState<Element | null>(null);
-  useLayoutEffect(() => {
-    setLine(icon.current?.closest(ICON_LINE) ?? null);
+  const icon = useCallback((el: HTMLButtonElement | null) => {
+    if (el) setLine(el.closest(ICON_LINE));
   }, []);
   const covers = (a: ReviewAnchor) => anchorCovers(anchor, a) || !!also?.(a);
   // A comment with no line of its own shows on the line around it, e.g. its card.
@@ -1495,7 +1500,11 @@ function ServeRows({
   const split = (list: Served[] | null) =>
     list?.map((v) => [v.id, v.name, v.weight]);
   const splitChanged =
-    !!before && !!served && !isEqual(split(served), split(prevServed));
+    !!before &&
+    (!!served || !!prevServed) &&
+    !isEqual(split(served), split(prevServed));
+  // Variations replaced by one value: no single value to set against.
+  const variationsDropped = !!prevServed && !served;
   const single = singleValue(rule);
   const items: ServeItem[] = served
     ? served.map((v) => ({
@@ -1542,7 +1551,7 @@ function ServeRows({
       after={<Serve rule={rule} experiments={ctx.experiments} />}
     />
   );
-  if (!shown.length) {
+  if (!shown.length || variationsDropped) {
     if (bothSides) return bothSides;
     return (
       <Row label="Serve" muted={removed} {...bubble(key, "serve", whole)}>
@@ -2696,6 +2705,11 @@ function SchemaCard({ row, ctx }: { row: GeneralRow; ctx: CardContext }) {
         before={was ? schemaFields(was.definition) : {}}
         after={now ? schemaFields(now.definition) : {}}
         field={row.field}
+        pathOf={schemaFieldPath(
+          "/metadata/jsonSchema/simple",
+          was?.definition,
+          now?.definition,
+        )}
         noun="field"
         render={(v, other) => (
           <SchemaFieldValue
@@ -3047,6 +3061,7 @@ export function KeyedChanges({
   before,
   after,
   field,
+  pathOf = (key) => keyPath(field, key),
   render,
   noun = "key",
   ctx,
@@ -3054,6 +3069,7 @@ export function KeyedChanges({
   before: Record<string, unknown>;
   after: Record<string, unknown>;
   field: string;
+  pathOf?: (key: string) => string;
   // `other`: its value on the other side, when it changed.
   render: (value: unknown, other?: unknown) => ReactNode;
   noun?: string;
@@ -3069,7 +3085,7 @@ export function KeyedChanges({
   const same = keys.filter((k) => !statusOf(k));
   const row = (k: string) => {
     const status = statusOf(k);
-    const anchor: ReviewAnchor = { type: "path", path: keyPath(field, k) };
+    const anchor: ReviewAnchor = { type: "path", path: pathOf(k) };
     const aside = status ? <Bubble ctx={ctx} anchor={anchor} on={k} /> : null;
     if (status === "changed") {
       return (
@@ -3129,8 +3145,8 @@ export function KeyedChanges({
 }
 
 // A rule whose only difference is a key spelled out at its default hasn't
-// changed.
-function reviewRows({
+// changed; one that only moved between environments has.
+export function reviewRows({
   before,
   after,
 }: {
@@ -3138,13 +3154,13 @@ function reviewRows({
   after: FeatureReviewSide;
 }): RuleRow<FeatureRule>[] {
   return alignRules(before.rules, after.rules).map((row) =>
-    row.status === "changed" &&
-    row.before &&
-    row.after &&
-    !changedKeys(row.before, row.after).length &&
-    sameScope(row.before, row.after)
-      ? { ...row, status: "same" as const }
-      : row,
+    !row.before || !row.after
+      ? row
+      : !sameScope(row.before, row.after)
+        ? { ...row, status: "changed" as const }
+        : row.status === "changed" && !changedKeys(row.before, row.after).length
+          ? { ...row, status: "same" as const }
+          : row,
   );
 }
 
@@ -4215,7 +4231,7 @@ export function FeatureChangeSummary({ view }: { view: ReviewRequestView }) {
       ? [{ title: "General:", rows: general.map((r) => `${r.label} changed`) }]
       : []),
     ...rows
-      .filter((row) => row.status !== "same")
+      .filter((row) => row.status !== "same" && row.status !== "moved")
       .map((row) =>
         ruleChangeGroup(
           row,

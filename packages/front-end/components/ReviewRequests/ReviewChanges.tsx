@@ -24,7 +24,11 @@ import type {
 } from "@/components/Notifications/types";
 import Text from "@/ui/Text";
 import ListItems from "./ListItems";
-import { schemaFields, SchemaFieldValue } from "./SchemaFields";
+import {
+  schemaFieldPath,
+  schemaFields,
+  SchemaFieldValue,
+} from "./SchemaFields";
 import {
   expandJsonStrings,
   humanizeField as humanize,
@@ -433,6 +437,7 @@ export default function ReviewChanges({
                 before={fieldsBefore}
                 after={fieldsAfter}
                 field="schema"
+                pathOf={schemaFieldPath("/schema", schema.before, schema.after)}
                 noun="field"
                 render={(v, other) => (
                   <SchemaFieldValue

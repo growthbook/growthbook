@@ -4,6 +4,8 @@ import {
   alignRules,
   featureReviewSides,
 } from "@/components/ReviewRequests/ruleDiff";
+import { reviewRows } from "@/components/ReviewRequests/ChangeCards";
+import { schemaFieldPath } from "@/components/ReviewRequests/SchemaFields";
 
 const r = (id: string, value = "true") => ({
   id,
@@ -130,5 +132,42 @@ describe("featureReviewSides", () => {
     expect(before.rules).toEqual(v1.rules);
     expect(before.defaultValue).toBe("a");
     expect(after.rules).toEqual(draft.rules);
+  });
+});
+
+describe("reviewRows", () => {
+  const side = (rules: FeatureRule[]) => ({
+    rules,
+    defaultValue: "false",
+    enabled: () => true,
+  });
+  const rule = (environments: string[]) =>
+    ({
+      id: "a",
+      type: "force",
+      value: "true",
+      allEnvironments: false,
+      environments,
+    }) as FeatureRule;
+
+  it("counts a rule that only changed environments as changed", () => {
+    const rows = reviewRows({
+      before: side([rule(["staging"])]),
+      after: side([rule(["staging", "production"])]),
+    });
+    expect(rows[0].status).toBe("changed");
+  });
+});
+
+describe("schemaFieldPath", () => {
+  it("points at each field's place in the schema, not at its key", () => {
+    const path = schemaFieldPath(
+      "/metadata/jsonSchema/simple",
+      { fields: [{ key: "owner" }, { key: "gone" }] },
+      { fields: [{ key: "added" }, { key: "owner" }] },
+    );
+    expect(path("owner")).toBe("/metadata/jsonSchema/simple/fields/1");
+    expect(path("gone")).toBe("/metadata/jsonSchema/simple/fields/1");
+    expect(path("added")).toBe("/metadata/jsonSchema/simple/fields/0");
   });
 });

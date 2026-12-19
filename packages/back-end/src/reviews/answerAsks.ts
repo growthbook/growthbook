@@ -20,13 +20,16 @@ import {
 import { logger } from "back-end/src/util/logger";
 
 // Answers the caller's asks still waiting on them, by name or through a team:
-// no verdict and no activity entry, only the date on each ask.
+// no verdict and no activity entry, only the date on each ask. An author's
+// comment answers none: their team's ask still waits on its other members.
 async function answerOpenAsks(
   context: Context,
   target: ReviewTarget,
 ): Promise<void> {
   const userId = context.actorId;
   if (!userId || !isInReviewCycle(target.status)) return;
+  if (userId === target.authorId || target.contributors.includes(userId))
+    return;
   const verdicts = targetVerdicts(target);
   const opts = {
     userId,

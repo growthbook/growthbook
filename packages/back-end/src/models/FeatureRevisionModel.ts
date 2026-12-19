@@ -2475,7 +2475,7 @@ export async function getRevisionSummariesByPairs(
     | "dateUpdated"
     | "requestedReviewers"
     | "reviews"
-  > & { endedAt?: Date })[]
+  > & { endedAt?: Date; authors: string[] })[]
 > {
   if (!pairs.length) return [];
   const docs = await FeatureRevisionModel.find({
@@ -2483,7 +2483,7 @@ export async function getRevisionSummariesByPairs(
     $or: pairs.map((p) => ({ featureId: p.featureId, version: p.version })),
   })
     .select(
-      "featureId version title status dateUpdated datePublished requestedReviewers reviews",
+      "featureId version title status dateUpdated datePublished requestedReviewers reviews createdBy contributors",
     )
     .lean();
   return docs.map((d) => ({
@@ -2499,6 +2499,10 @@ export async function getRevisionSummariesByPairs(
         : {}),
     requestedReviewers: d.requestedReviewers ?? [],
     reviews: d.reviews ?? [],
+    authors: [
+      eventUserIdentity(d.createdBy),
+      ...(migrateContributors(d.contributors as unknown as unknown[]) ?? []),
+    ].filter((id): id is string => !!id),
   }));
 }
 

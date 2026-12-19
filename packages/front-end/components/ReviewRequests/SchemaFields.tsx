@@ -5,6 +5,21 @@ import { capitalizeFirstLetter } from "@/services/utils";
 import Text from "@/ui/Text";
 import { changedKeys, isRecord } from "./fieldChanges";
 
+// The raw diff's path to each field, by its place in the side that has it.
+export function schemaFieldPath(
+  base: string,
+  before: unknown,
+  after: unknown,
+): (key: string) => string {
+  const keysOf = (v: unknown) => Object.keys(schemaFields(v));
+  const was = keysOf(before);
+  const now = keysOf(after);
+  return (key) => {
+    const i = now.includes(key) ? now.indexOf(key) : was.indexOf(key);
+    return `${base}/fields/${i}`;
+  };
+}
+
 export function schemaFields(v: unknown): Record<string, SchemaField> {
   const fields = isRecord(v) && Array.isArray(v.fields) ? v.fields : [];
   const out: Record<string, SchemaField> = {};

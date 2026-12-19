@@ -51,7 +51,8 @@ export default function NotificationInbox({ view }: { view: InboxView }) {
           )}
         </Box>
       )}
-      {shownUpdates.length > 0 && (
+      {/* Older updates can wait behind a page that all repeats the to-dos. */}
+      {(shownUpdates.length > 0 || !!updates.nextCursor) && (
         <Box className={styles.group}>
           <GroupHeader
             title="Updates"
@@ -81,11 +82,13 @@ export default function NotificationInbox({ view }: { view: InboxView }) {
           )}
         </Box>
       )}
-      {shownTodos.length === 0 && shownUpdates.length === 0 && (
-        <EmptyList>
-          <Text color="text-mid">{CAUGHT_UP[view]}</Text>
-        </EmptyList>
-      )}
+      {shownTodos.length === 0 &&
+        shownUpdates.length === 0 &&
+        !updates.nextCursor && (
+          <EmptyList>
+            <Text color="text-mid">{CAUGHT_UP[view]}</Text>
+          </EmptyList>
+        )}
     </Frame>
   );
 }

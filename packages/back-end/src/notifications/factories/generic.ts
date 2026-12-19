@@ -110,6 +110,10 @@ export function genericFactory(
               ),
               verdicts,
               asks: liveReviewers(revision.requestedReviewers),
+              authors: [
+                ...(revision.authorId ? [revision.authorId] : []),
+                ...(revision.contributors ?? []),
+              ],
               archived: entity?.archived === true,
               exists: true,
               canView: !!entity,

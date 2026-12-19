@@ -73,6 +73,7 @@ export const reviewRequestsSource: WorkSource = {
         const entity = live.get(refKey(subject));
         if (!entity?.exists || !entity.canView) return [];
         if (!isInReviewCycle(entity.status)) return [];
+        if (entity.authors?.includes(userId)) return [];
         const verdicts = entity.verdicts ?? [];
         const ask = openAsk(
           entity.asks ?? [],

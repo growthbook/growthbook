@@ -16,11 +16,11 @@ export function notificationCenterOn({
   gb?: AuthRequest["gb"];
   org?: OrganizationInterface;
 }): boolean {
-  if (gb) return !!gb.getFeatureValue("notification-center", false);
+  if (gb) return !!gb.getFeatureValue("approvals-and-notifications-v3", false);
   return (
     !!org &&
     getBackendFeatureValue(
-      "notification-center",
+      "approvals-and-notifications-v3",
       false,
       getTrustedOrgAttributes(org),
     )

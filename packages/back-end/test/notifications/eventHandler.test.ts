@@ -52,13 +52,13 @@ import {
   storedEvent,
 } from "./fixtures";
 
-// The notification-center flag as the handler reads it; every other flag
+// The approvals-and-notifications-v3 flag as the handler reads it; every other flag
 // keeps its fallback, as it does with no GrowthBook client.
 let mockCenterOn = false;
 jest.mock("back-end/src/services/growthbook", () => ({
   ...jest.requireActual("back-end/src/services/growthbook"),
   getBackendFeatureValue: (key: string, fallback: unknown) =>
-    key === "notification-center" ? mockCenterOn : fallback,
+    key === "approvals-and-notifications-v3" ? mockCenterOn : fallback,
 }));
 // What a send job records about its outcome.
 jest.mock("back-end/src/notifications/metrics", () => ({
@@ -192,7 +192,7 @@ beforeEach(async () => {
 });
 afterEach(() => jest.restoreAllMocks());
 
-describe("behind the notification-center flag", () => {
+describe("behind the approvals-and-notifications-v3 flag", () => {
   const handle = async () => {
     const event = requested();
     await getCollection("events").insertOne({ ...event });

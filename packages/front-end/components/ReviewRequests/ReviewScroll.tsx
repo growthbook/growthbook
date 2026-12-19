@@ -681,6 +681,7 @@ function RailThread({
             type="button"
             className={styles.threadHead}
             aria-expanded={false}
+            data-thread-open
             onClick={onOpen}
           >
             <ThreadLine item={item} label={label} />
@@ -1112,6 +1113,8 @@ function ReviewDecisions({
   reviewPopover,
   onRetract,
   onEdit,
+  canApprove,
+  canRequestChanges,
   short,
   side,
 }: {
@@ -1119,6 +1122,8 @@ function ReviewDecisions({
   reviewPopover: ReviewPopover;
   onRetract: () => Promise<void>;
   onEdit?: ReviewFormMenu;
+  canApprove: boolean;
+  canRequestChanges: boolean;
   short?: boolean;
   side?: "top" | "bottom";
 }) {
@@ -1134,7 +1139,8 @@ function ReviewDecisions({
     <>
       {myVerdict === "changes-requested"
         ? chosen("changes-requested")
-        : reviewPopover(
+        : canRequestChanges &&
+          reviewPopover(
             <Button
               size="md"
               variant="outline"
@@ -1147,7 +1153,8 @@ function ReviewDecisions({
           )}
       {myVerdict === "approved"
         ? chosen("approved")
-        : reviewPopover(
+        : canApprove &&
+          reviewPopover(
             <Button
               // Filled only until you've given a verdict.
               variant={myVerdict !== null ? "outline" : "solid"}
@@ -1614,6 +1621,7 @@ export default function ReviewScroll({
   const commentCount = commentsIn(placed.map((p) => p.item));
 
   const canRequestChanges = canReview && view.permissions.canRequestChanges;
+  const canApprove = canReview && view.permissions.canApprove;
   const post = async (
     text: string,
     anchor: ReviewAnchor | null,
@@ -1674,12 +1682,25 @@ export default function ReviewScroll({
   }
   const reply = (parentId: string, text: string) =>
     post(text, { type: "comment", id: parentId });
+  // A second click before the first lands would add or remove it twice.
+  const reactionsSending = useRef(new Set<string>());
+  const once = async (key: string, send: () => Promise<void>) => {
+    if (reactionsSending.current.has(key)) return;
+    reactionsSending.current.add(key);
+    try {
+      await send();
+    } finally {
+      reactionsSending.current.delete(key);
+    }
+  };
   const reacting: Reacting | null = view.permissions.canComment
     ? {
         userId: userId ?? null,
         onAdd: (id, char) =>
-          post(char, { type: "comment", id, reaction: true }),
-        onRemove: own.onDelete,
+          once(`${id}:${char}`, () =>
+            post(char, { type: "comment", id, reaction: true }),
+          ),
+        onRemove: (id) => once(id, () => own.onDelete(id)),
       }
     : null;
 
@@ -1845,13 +1866,15 @@ export default function ReviewScroll({
 
   const here = placed.filter((p) => p.section === shown);
   // At the Summary the verdicts share the phone's bar.
-  const crowded = shown === SUMMARY && canReview;
+  const givesVerdict =
+    canReview && (canApprove || canRequestChanges || myVerdict !== null);
+  const crowded = shown === SUMMARY && givesVerdict;
   // Off the bar at the Summary for anyone not reviewing: the Summary takes no
   // comments itself.
   const barComment =
     here.length > 0 ||
     (view.permissions.canComment && (canReview || shown !== SUMMARY));
-  const owesVerdict = canReview && myVerdict === null;
+  const owesVerdict = givesVerdict && myVerdict === null;
   const nextLabel =
     order[index + 1] !== SUMMARY
       ? "Next"
@@ -1930,7 +1953,7 @@ export default function ReviewScroll({
   const otherVerdict =
     myVerdict === "approved"
       ? canRequestChanges && "request-changes"
-      : view.permissions.canApprove && "approve";
+      : canApprove && "approve";
   const switchMyVerdict: ReviewFormMenu | undefined =
     canReview && otherVerdict
       ? (menu, side) =>
@@ -2053,10 +2076,14 @@ export default function ReviewScroll({
     );
   const setDraftMode = (requestChanges: boolean) =>
     setDraft((d) => d && { ...d, requestChanges });
+  const draftKey = (d: Draft) =>
+    `new:${endpoints.base}:${JSON.stringify(d.anchor)}`;
+  // Keyed, so text typed for one line never carries over to another.
   const draftCard = (d: Draft, ready: boolean) => (
     <DraftCard
+      key={draftKey(d)}
       phone={inline}
-      draftKey={`new:${endpoints.base}:${JSON.stringify(d.anchor)}`}
+      draftKey={draftKey(d)}
       draft={d}
       label={labelOf(d.section, { anchor: d.anchor, anchorMissing: false })}
       placed={ready}
@@ -2492,7 +2519,7 @@ export default function ReviewScroll({
             <Flex direction="column" gap="4">
               {/* On a phone the bar carries the verdicts. With no review
                   needed, only for someone asked for one or who gave one. */}
-              {canReview &&
+              {givesVerdict &&
                 !(inline && active) &&
                 (view.publish.requiresReview ||
                   !!myVerdict ||
@@ -2518,7 +2545,11 @@ export default function ReviewScroll({
                             ? "You approved this draft"
                             : myVerdict === "changes-requested"
                               ? "You requested changes to this draft"
-                              : "Approve this draft, or request changes before it publishes"}
+                              : canApprove && canRequestChanges
+                                ? "Approve this draft, or request changes before it publishes"
+                                : canApprove
+                                  ? "Approve this draft before it publishes"
+                                  : "Request changes if this draft needs them"}
                         </Text>
                       </Flex>
                       <div className={styles.decisions}>
@@ -2527,6 +2558,8 @@ export default function ReviewScroll({
                           reviewPopover={reviewPopover}
                           onRetract={retractVerdict}
                           onEdit={editMyReview}
+                          canApprove={canApprove}
+                          canRequestChanges={canRequestChanges}
                         />
                       </div>
                     </Flex>
@@ -2678,13 +2711,15 @@ export default function ReviewScroll({
                     >
                       {nextLabel}
                     </Button>
-                  ) : canReview ? (
+                  ) : givesVerdict ? (
                     (verdictMenu("top") ?? (
                       <ReviewDecisions
                         myVerdict={myVerdict}
                         reviewPopover={reviewPopover}
                         onRetract={retractVerdict}
                         onEdit={editMyReview}
+                        canApprove={canApprove}
+                        canRequestChanges={canRequestChanges}
                         short
                         side="top"
                       />
@@ -2740,10 +2775,14 @@ export default function ReviewScroll({
                   onPointerDown={() => focusThread(p)}
                   onFocus={() => focusThread(p)}
                   onClick={(e) => {
-                    // Not while writing in it or selecting its text.
+                    // Not from its controls (menus included, which portal
+                    // out of it), only from the card or its open button.
+                    const t = e.target;
                     if (
-                      e.target instanceof Element &&
-                      e.target.closest("[contenteditable='true'], textarea")
+                      !(t instanceof Element) ||
+                      !e.currentTarget.contains(t) ||
+                      (t.closest(INTERACTIVE) &&
+                        !t.closest("[data-thread-open]"))
                     ) {
                       return;
                     }
