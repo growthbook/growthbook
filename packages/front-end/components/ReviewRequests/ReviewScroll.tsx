@@ -1110,7 +1110,7 @@ function ChosenVerdict({
 
 // The only refusal that leaves request-changes open: the self-approval rule.
 const CONTRIBUTOR_APPROVAL_BLOCKED =
-  "You contributed to this draft, so you can't approve it";
+  "You contributed to this draft, so you can request changes but not approve it";
 
 function ReviewDecisions({
   myVerdict,
@@ -2568,7 +2568,7 @@ export default function ReviewScroll({
                                 ? "Approve this draft, or request changes before it publishes"
                                 : canApprove
                                   ? "Approve this draft before it publishes"
-                                  : "Request changes if this draft needs them"}
+                                  : CONTRIBUTOR_APPROVAL_BLOCKED}
                         </Text>
                       </Flex>
                       <div className={styles.decisions}>

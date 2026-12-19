@@ -82,7 +82,7 @@ import {
   scheduleChanges,
   stepChanges,
   scheduleSummary,
-  useMetricName,
+  useRampNames,
   type Change,
   type MonitoringLines,
   type SummaryRow,
@@ -3659,7 +3659,7 @@ function RampCard({
   rows: RuleRow<FeatureRule>[];
   ctx: RuleCtx;
 }) {
-  const metricName = useMetricName();
+  const names = useRampNames();
   const [showSteps, setShowSteps] = useState(false);
   const { apiCall } = useAuth();
   const permissionsUtil = usePermissionsUtil();
@@ -3706,7 +3706,7 @@ function RampCard({
   const keeps = detached && after ? after.targets.map(otherRule) : [];
   const changes =
     change?.kind === "update" && before && after && ruleId
-      ? scheduleChanges(before, after, ruleId, metricName)
+      ? scheduleChanges(before, after, ruleId, names)
       : null;
   const follows =
     !!changes &&
@@ -3719,7 +3719,7 @@ function RampCard({
   }
   const summary =
     after && ruleId && !detach
-      ? scheduleSummary(after, ruleId, metricName).filter(
+      ? scheduleSummary(after, ruleId, names).filter(
           (l) => !changed.has(l.label),
         )
       : [];
@@ -3959,7 +3959,7 @@ function RampCard({
                   ctx={ctx}
                   rampSetsTraffic={
                     !!shown &&
-                    scheduleSummary(shown, rule.id, metricName).some(
+                    scheduleSummary(shown, rule.id, names).some(
                       (l) => l.label === "Traffic",
                     )
                   }

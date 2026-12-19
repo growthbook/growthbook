@@ -80,18 +80,24 @@ const OTHER_LABELS: Partial<Record<keyof FeatureRulePatch, string>> = {
   enabled: "enabled",
 };
 
+// What a patch sets besides traffic, by label, each with its value.
+function othersOf(patch: FeatureRulePatch | undefined): Map<string, string> {
+  const other = new Map<string, string>();
+  for (const [k, v] of Object.entries(patch ?? {})) {
+    if (k === "ruleId" || k === "coverage") continue;
+    const label = OTHER_LABELS[k as keyof FeatureRulePatch] ?? k;
+    other.set(label, (other.get(label) ?? "") + JSON.stringify(v));
+  }
+  return other;
+}
+
 // Steps only carry what they change; traffic carries over from earlier ones.
 function stepInfos(steps: RampStep[], ruleId: string): StepInfo[] {
   let traffic: number | null = null;
   return steps.map((s) => {
     const patch = s.actions.find((a) => a.patch.ruleId === ruleId)?.patch;
     traffic = patch?.coverage ?? traffic;
-    const other = new Map<string, string>();
-    for (const [k, v] of Object.entries(patch ?? {})) {
-      if (k === "ruleId" || k === "coverage") continue;
-      const label = OTHER_LABELS[k as keyof FeatureRulePatch] ?? k;
-      other.set(label, (other.get(label) ?? "") + JSON.stringify(v));
-    }
+    const other = othersOf(patch);
     return {
       traffic,
       interval: s.interval,
@@ -121,6 +127,10 @@ function stepText(s: StepInfo): string {
 
 const yesNo = (v: boolean) => (v ? "Yes" : "No");
 
+// While active and locked, the schedule blocks other publishes to the feature.
+const locked = (s: Pick<RampShape, "lockdownConfig">) =>
+  s.lockdownConfig?.mode === "locked";
+
 // `edited` names the settings in "Also changes" whose values differ from the
 // other side's.
 function stepSettings(
@@ -137,21 +147,17 @@ function stepSettings(
       "Min sample size",
       s.minSampleSize === null ? "None" : s.minSampleSize.toLocaleString(),
     ],
-    [
-      "Also changes",
-      [...s.other.keys()]
-        .map((l) => (edited.has(l) ? `${l} (edited)` : l))
-        .join(", ") || "Nothing",
-    ],
+    ["Also changes", othersText(s.other, edited)],
   ];
 }
 
-const editedOthers = (a: StepInfo, b: StepInfo) =>
-  new Set(
-    [...b.other].flatMap(([l, v]) =>
-      a.other.has(l) && a.other.get(l) !== v ? [l] : [],
-    ),
-  );
+const othersText = (m: Map<string, string>, edited = new Set<string>()) =>
+  [...m.keys()].map((l) => (edited.has(l) ? `${l} (edited)` : l)).join(", ") ||
+  "Nothing";
+
+// What both sides set, to different values.
+const editedOthers = (a: Map<string, string>, b: Map<string, string>) =>
+  new Set([...b].flatMap(([l, v]) => (a.has(l) && a.get(l) !== v ? [l] : [])));
 
 const UNSET = ["No", "None", "Nothing"];
 
@@ -178,7 +184,9 @@ export function stepChanges(
     const b = was[i] ? stepText(was[i]) : "";
     const a = now[i] ? stepText(now[i]) : "";
     const edited =
-      was[i] && now[i] ? editedOthers(was[i], now[i]) : new Set<string>();
+      was[i] && now[i]
+        ? editedOthers(was[i].other, now[i].other)
+        : new Set<string>();
     const pb = was[i] ? stepSettings(was[i]) : null;
     const pa = now[i] ? stepSettings(now[i], edited) : null;
     if (isEqual(pb, pa) && !all) continue;
@@ -201,18 +209,34 @@ export function stepChanges(
       marks: { parts },
     });
   }
-  const end = (s: RampShape) =>
-    patchText("coverage", ruleCoverage(s.endActions, ruleId));
-  const endBefore = end(before);
-  const endAfter = end(after);
-  if (endBefore !== endAfter || all) {
+  const endPatch = (s: RampShape) =>
+    s.endActions?.find((a) => a.patch.ruleId === ruleId)?.patch;
+  const endBefore = patchText("coverage", endPatch(before)?.coverage);
+  const endAfter = patchText("coverage", endPatch(after)?.coverage);
+  const othersBefore = othersOf(endPatch(before));
+  const othersAfter = othersOf(endPatch(after));
+  const alsoBefore = othersText(othersBefore);
+  const alsoAfter = othersText(
+    othersAfter,
+    editedOthers(othersBefore, othersAfter),
+  );
+  if (endBefore !== endAfter || alsoBefore !== alsoAfter || all) {
     out.push({
       label: "End",
       at: "/endActions",
-      before: endBefore,
-      after: endAfter,
+      before: [endBefore, othersBefore.size ? `also ${alsoBefore}` : null]
+        .filter(Boolean)
+        .join(" · "),
+      after: [endAfter, othersAfter.size ? `also ${alsoAfter}` : null]
+        .filter(Boolean)
+        .join(" · "),
       marks: {
-        parts: [{ label: "Traffic", before: endBefore, after: endAfter }],
+        parts: [
+          { label: "Traffic", before: endBefore, after: endAfter },
+          ...(othersBefore.size || othersAfter.size
+            ? [{ label: "Also changes", before: alsoBefore, after: alsoAfter }]
+            : []),
+        ],
       },
     });
   }
@@ -234,7 +258,7 @@ function every(minutes: number): string {
 
 function monitoringLines(
   config: RampMonitoringConfig | null | undefined,
-  metricName: (id: string) => string,
+  names: RampNames,
 ): MonitoringLines | null {
   if (!config) return null;
   const manual =
@@ -246,6 +270,19 @@ function monitoringLines(
     config.noTrafficGracePeriodHours ?? DEFAULT_NO_TRAFFIC_GRACE_PERIOD_HOURS;
   return {
     settings: [
+      ["Data source", names.datasource(config.datasourceId)],
+      [
+        "Exposure query",
+        names.exposureQuery(config.datasourceId, config.exposureQueryId),
+      ],
+      ...(config.exposureQueryIdentifierType
+        ? [
+            ["Identifier type", config.exposureQueryIdentifierType] as [
+              string,
+              string,
+            ],
+          ]
+        : []),
       [
         "Updates",
         manual
@@ -256,8 +293,8 @@ function monitoringLines(
       ["No traffic", `${verb(config.noTrafficAction)} after ${grace}h`],
       ["Multiple exposures", verb(config.multipleExposureAction)],
     ],
-    guardrails: config.guardrailMetricIds.map(metricName),
-    signals: (config.signalMetricIds ?? []).map(metricName),
+    guardrails: config.guardrailMetricIds.map(names.metric),
+    signals: (config.signalMetricIds ?? []).map(names.metric),
   };
 }
 
@@ -282,7 +319,7 @@ export type SummaryRow = At & {
 export function scheduleSummary(
   after: RampShape,
   ruleId: string,
-  metricName: (id: string) => string,
+  names: RampNames,
 ): SummaryRow[] {
   const steps = stepInfos(after.steps, ruleId);
   const end = ruleCoverage(after.endActions, ruleId);
@@ -332,7 +369,10 @@ export function scheduleSummary(
       text: datetime(after.cutoffDate),
     });
   }
-  const monitoring = monitoringLines(after.monitoringConfig, metricName);
+  if (locked(after)) {
+    rows.push({ label: "Lock feature", at: "/lockFeature", text: "Yes" });
+  }
+  const monitoring = monitoringLines(after.monitoringConfig, names);
   rows.push({
     label: "Monitoring",
     at: "/monitoringConfig",
@@ -473,7 +513,7 @@ export function scheduleChanges(
   before: RampShape,
   after: RampShape,
   ruleId: string,
-  metricName: (id: string) => string,
+  names: RampNames,
 ): Change[] {
   const out: Change[] = [];
   if (after.name !== before.name) {
@@ -510,6 +550,14 @@ export function scheduleChanges(
       after: text(after.requiresStartApproval),
     });
   }
+  if (locked(after) !== locked(before)) {
+    out.push({
+      label: "Lock feature",
+      at: "/lockFeature",
+      before: yesNo(locked(before)),
+      after: yesNo(locked(after)),
+    });
+  }
   out.push(...stepChanges(before, after, ruleId, false));
   out.push(
     ...startStateChanges(
@@ -521,8 +569,8 @@ export function scheduleChanges(
   if (
     !isEqual(after.monitoringConfig ?? null, before.monitoringConfig ?? null)
   ) {
-    const was = monitoringLines(before.monitoringConfig, metricName);
-    const now = monitoringLines(after.monitoringConfig, metricName);
+    const was = monitoringLines(before.monitoringConfig, names);
+    const now = monitoringLines(after.monitoringConfig, names);
     out.push({
       label: "Monitoring",
       at: "/monitoringConfig",
@@ -534,10 +582,24 @@ export function scheduleChanges(
   return out;
 }
 
-export function useMetricName(): (id: string) => string {
-  const { getExperimentMetricById, getMetricGroupById } = useDefinitions();
-  return (id) =>
-    getExperimentMetricById(id)?.name ?? getMetricGroupById(id)?.name ?? id;
+export type RampNames = {
+  metric: (id: string) => string;
+  datasource: (id: string) => string;
+  exposureQuery: (datasourceId: string, id: string) => string;
+};
+
+export function useRampNames(): RampNames {
+  const { getExperimentMetricById, getMetricGroupById, getDatasourceById } =
+    useDefinitions();
+  return {
+    metric: (id) =>
+      getExperimentMetricById(id)?.name ?? getMetricGroupById(id)?.name ?? id,
+    datasource: (id) => getDatasourceById(id)?.name ?? id,
+    exposureQuery: (datasourceId, id) =>
+      getDatasourceById(datasourceId)?.settings?.queries?.exposure?.find(
+        (q) => q.id === id,
+      )?.name ?? id,
+  };
 }
 
 export default function RampUpdateBody({
@@ -547,11 +609,11 @@ export default function RampUpdateBody({
   change: RampChange;
   ruleLabel: string;
 }) {
-  const metricName = useMetricName();
+  const names = useRampNames();
   const { before, after } = change;
   const changes =
     before && after
-      ? scheduleChanges(before, after, change.ruleId, metricName)
+      ? scheduleChanges(before, after, change.ruleId, names)
       : null;
   return (
     <Flex direction="column" gap="2">
@@ -644,6 +706,7 @@ function rampJson(s: RampShape | null): string {
     startDate: iso(s.startDate),
     cutoffDate: iso(s.cutoffDate),
     requiresStartApproval: !!s.requiresStartApproval,
+    lockFeature: locked(s),
     startActions: canonical(s.startActions ?? []),
     steps: canonical(s.steps),
     endActions: canonical(s.endActions ?? []),
@@ -669,6 +732,7 @@ export type RampShape = Pick<
   | "cutoffDate"
   | "requiresStartApproval"
   | "monitoringConfig"
+  | "lockdownConfig"
 >;
 
 export type RampChange = {
@@ -721,6 +785,7 @@ export function rampChange(
         cutoffDate: toDate(action.cutoffDate),
         requiresStartApproval: !!action.requiresStartApproval,
         monitoringConfig: action.monitoringConfig ?? null,
+        lockdownConfig: action.lockdownConfig ?? undefined,
       },
       filledOnPublish: [
         ...(action.steps.length || !action.templateId
