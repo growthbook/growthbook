@@ -248,6 +248,23 @@ test("a reply tells whoever commented earlier in its thread", async () => {
     await getCollection("events").insertOne({ ...reply });
     await notificationsEventHandler(reply, context);
     expect(await find("u_ana", "reviews.commented")).not.toBeNull();
+
+    // A retry keeps the reply's audience: this commenter came later.
+    await getCollection("featurerevisionlog").insertOne({
+      id: "c3",
+      organization: ORG,
+      featureId: "feat_x",
+      version: 5,
+      user: { type: "dashboard", id: "u_ana_later", email: "", name: "Later" },
+      action: "Comment",
+      subject: "",
+      value: JSON.stringify({ comment: "Agreed" }),
+      anchor: { type: "comment", id: "c1" },
+      dateCreated: new Date(Date.now() + 60_000),
+      dateUpdated: new Date(Date.now() + 60_000),
+    });
+    await notificationsEventHandler(reply, context);
+    expect(await find("u_ana_later", "reviews.commented")).toBeNull();
   } finally {
     mockCenterOn = false;
     await getCollection("features").deleteMany({});

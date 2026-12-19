@@ -81,6 +81,7 @@ async function withThread(
   }
   const ids = (await draftComments(ctx, event.entity)).flatMap((c) =>
     c.id !== event.commentId &&
+    c.dateCreated < event.date &&
     (c.id === anchor.id ||
       (c.anchor?.type === "comment" && c.anchor.id === anchor.id)) &&
     c.authorId
