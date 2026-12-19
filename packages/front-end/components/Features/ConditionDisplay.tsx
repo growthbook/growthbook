@@ -1,5 +1,5 @@
 import stringify from "json-stringify-pretty-compact";
-import { ReactNode, useContext, useMemo, useRef } from "react";
+import { ReactNode, useMemo, useRef } from "react";
 import { FeaturePrerequisite, SavedGroupTargeting } from "shared/types/feature";
 import { getMalformedPrereqConditionError, isDefined } from "shared/util";
 import { SavedGroupWithoutValues } from "shared/types/saved-group";
@@ -12,7 +12,6 @@ import ScrollArea from "@/ui/ScrollArea";
 import InlineCode from "@/components/SyntaxHighlighting/InlineCode";
 import VirtualizedCode, {
   isLongCode,
-  RenderInFullContext,
 } from "@/components/SyntaxHighlighting/VirtualizedCode";
 import { FeatureBadge } from "@/components/Features/FeatureBadge";
 import { PlainEntityBadge } from "@/components/Features/EntityBadge";
@@ -124,8 +123,7 @@ const MULTI_VALUE_LIMIT = 3;
 // only the visible lines
 function ConditionJson({ code }: { code: string }) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const renderInFull = useContext(RenderInFullContext);
-  if (renderInFull || !isLongCode(code)) {
+  if (!isLongCode(code)) {
     return <InlineCode language="json" code={code} />;
   }
   return (

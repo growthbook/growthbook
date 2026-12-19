@@ -4,12 +4,10 @@ import {
   ExpandableDiff,
   DiffCommentsProps,
   DiffFormatToggle,
-  CopyAsButton,
-  FormattedChanges,
+  CopyDiffButton,
   useDiffFormat,
   stringifyForRawDiff,
   type DiffFormat,
-  type FormattedChangeItem,
 } from "@/components/Reviews/Feature/RevisionDiffUtils";
 import { capitalizeFirstLetter } from "@/services/utils";
 import { COMPACT_DIFF_STYLES } from "@/components/AuditHistoryExplorer/CompareAuditEventsUtils";
@@ -18,13 +16,13 @@ import { diffSectionAnchorKey } from "@/components/Revision/RevisionDiff";
 
 // Generic clone of the feature flow's Changes-tab diff chrome
 // (components/Reviews/Feature/RevisionDiffUtils.tsx `DiffContent`): a
-// JSON/raw format toggle + Copy-as export over the JSON diff list. The feature
+// JSON/raw format toggle + Copy diff over the JSON diff list. The feature
 // `DiffContent` is typed around FeatureRevisionInterface (required `feature`,
 // `FeatureRevisionDiff[]`, feature notes + ramp/action supplemental diffs), so
 // it's cloned here adapted to the generic revision `DiffItem` shape rather than
 // generalized in place — the feature side stays untouched. The diff ITEMS stay
 // entity-specific (each side's own diff hook); only the rendering chrome is
-// shared. Reuses the feature's DiffFormatToggle / ExpandableDiff / CopyAsButton.
+// shared. Reuses the feature's DiffFormatToggle / ExpandableDiff / CopyDiffButton.
 export function RevisionDiffContent({
   diffs,
   diffComments,
@@ -32,22 +30,21 @@ export function RevisionDiffContent({
   entityName,
   entityNoun = "revision",
   formats = ["json", "raw"],
-  showCopyAs = true,
+  showCopyDiff = true,
 }: {
   diffs: DiffItem[];
   // Gutter comment wiring for the JSON diffs (see ExpandableDiff).
   diffComments?: DiffCommentsProps;
-  // Whole before/after of the entity, powering the "Raw JSON" view + the
-  // Copy-as full/LLM formats.
+  // Whole before/after of the entity, powering the "Raw JSON" view.
   raw?: { before: unknown; after: unknown; title?: string };
-  // Entity display name, used in the Copy-as exports.
+  // Entity display name, used in the copied diff.
   entityName: string;
-  // Noun for the Copy-as wording ("Changes to <noun> …"); e.g. "saved group".
+  // Noun for the copied diff's heading ("Changes to <noun> …").
   entityNoun?: string;
   // Which view formats to offer (defaults to JSON + Raw, matching the feature
   // Changes tab; the Conversation tab renders the formatted summary itself).
   formats?: DiffFormat[];
-  showCopyAs?: boolean;
+  showCopyDiff?: boolean;
 }) {
   const [format, setFormat] = useDiffFormat();
   const allowed = formats;
@@ -63,19 +60,6 @@ export function RevisionDiffContent({
   }
 
   const diffsWithChanges = diffs.filter((d) => d.a !== d.b);
-  const copyDiffs = diffsWithChanges.map((d) => ({
-    title: d.label,
-    a: d.a,
-    b: d.b,
-  }));
-  // FormattedChanges shape for the offscreen render that powers "Copy as →
-  // Formatted changes" (matches the feature flow's exact on-screen rich text).
-  const formattedItems: FormattedChangeItem[] = diffsWithChanges.map((d) => ({
-    title: d.label,
-    a: d.a,
-    b: d.b,
-    customRender: d.customRender ?? null,
-  }));
 
   if (diffsWithChanges.length === 0) {
     return (
@@ -88,7 +72,7 @@ export function RevisionDiffContent({
   return (
     <Box p="4">
       {(allowed.filter((f) => f !== "raw" || !!raw).length >= 2 ||
-        showCopyAs) && (
+        showCopyDiff) && (
         <Flex align="center" justify="between" gap="2" wrap="wrap" mb="3">
           <DiffFormatToggle
             value={effective}
@@ -96,14 +80,16 @@ export function RevisionDiffContent({
             showRaw={!!raw}
             options={allowed}
           />
-          {showCopyAs && (
+          {showCopyDiff && (
             <Box ml="auto">
-              <CopyAsButton
+              <CopyDiffButton
                 entityName={entityName}
                 entityNoun={entityNoun}
-                diffs={copyDiffs}
-                raw={raw}
-                formattedChanges={<FormattedChanges diffs={formattedItems} />}
+                diffs={diffsWithChanges.map((d) => ({
+                  title: d.label,
+                  a: d.a,
+                  b: d.b,
+                }))}
               />
             </Box>
           )}

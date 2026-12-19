@@ -29,7 +29,6 @@ export interface RevisionDropdownProps {
   allRevisions: Revision[];
   selectedRevisionId: string | null;
   onSelectRevision: (revision: Revision | null) => void;
-  requiresApproval?: boolean;
   draftsOnly?: boolean;
   context?: "header";
   disabled?: boolean;
@@ -45,7 +44,6 @@ export default function RevisionDropdown({
   allRevisions,
   selectedRevisionId,
   onSelectRevision,
-  requiresApproval = true,
   draftsOnly = false,
   context,
   disabled,
@@ -99,7 +97,7 @@ export default function RevisionDropdown({
   const rows: RevisionDropdownRow[] = displayList.map((r) => {
     const isLive = r.id === liveRevision?.id;
     const version = revisionNumberById.get(r.id) ?? 1;
-    const badge = getStatusBadge(isLive ? "live" : r.status, requiresApproval);
+    const badge = getStatusBadge(isLive ? "live" : r.status);
     return {
       key: r.id,
       version,
@@ -164,7 +162,6 @@ export default function RevisionDropdown({
               selectedRevision.id === liveRevision?.id
                 ? "live"
                 : selectedRevision.status,
-              requiresApproval,
             )
           : undefined
       }

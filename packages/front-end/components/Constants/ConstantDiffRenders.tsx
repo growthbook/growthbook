@@ -176,7 +176,7 @@ export function renderConstantSettings(pre: Pre, post: Post): ReactNode | null {
 
 // Friendly labels for the SimpleSchema field attributes (the canonical config
 // schema that JSON Schema and the language projections are generated from).
-const SCHEMA_FIELD_PROP_LABELS: Record<string, string> = {
+export const SCHEMA_FIELD_PROP_LABELS: Record<string, string> = {
   type: "type",
   required: "required",
   default: "default",

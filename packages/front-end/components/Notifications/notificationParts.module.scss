@@ -1,0 +1,14 @@
+.subject {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-2);
+  background: var(--gray-a3);
+  color: var(--gray-11);
+  font-size: 17px;
+}
+
+.event {
+  font-size: 14px;
+}

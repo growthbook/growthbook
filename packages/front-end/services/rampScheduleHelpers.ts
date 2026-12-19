@@ -2,8 +2,8 @@ import {
   RampScheduleInterface,
   RampScheduleForDisplay,
   ACTIVE_DRAFT_STATUSES,
-  resolveStartApproval,
 } from "shared/validators";
+import { previewRampUpdate } from "shared/util";
 import { FeatureRevisionInterface } from "shared/types/feature-revision";
 
 // Builds a `ruleId → RampScheduleInterface` map for one rendering pass of a
@@ -58,53 +58,7 @@ export function buildRuleRampScheduleMap({
           (rampSchedules ?? []).find((rs) => rs.id === action.rampScheduleId);
         if (!base) continue;
 
-        const updated: RampScheduleInterface = {
-          ...base,
-          ...(action.name !== undefined ? { name: action.name } : {}),
-          ...(action.startActions !== undefined
-            ? {
-                startActions:
-                  action.startActions as RampScheduleInterface["startActions"],
-              }
-            : {}),
-          ...(action.steps !== undefined
-            ? { steps: action.steps as RampScheduleInterface["steps"] }
-            : {}),
-          ...(action.endActions !== undefined
-            ? {
-                endActions:
-                  action.endActions as RampScheduleInterface["endActions"],
-              }
-            : {}),
-          ...(action.startDate !== undefined
-            ? {
-                startDate: action.startDate ? new Date(action.startDate) : null,
-              }
-            : {}),
-          ...(action.cutoffDate !== undefined
-            ? {
-                cutoffDate: action.cutoffDate
-                  ? new Date(action.cutoffDate)
-                  : null,
-              }
-            : {}),
-          ...(action.monitoringConfig !== undefined
-            ? { monitoringConfig: action.monitoringConfig }
-            : {}),
-          ...(action.lockdownConfig !== undefined
-            ? { lockdownConfig: action.lockdownConfig }
-            : {}),
-          requiresStartApproval: resolveStartApproval(
-            action.requiresStartApproval,
-            base.requiresStartApproval,
-          ),
-          // A draft that toggles the gate re-arms it, so don't show the live
-          // schedule's stale approval on the preview.
-          ...(action.requiresStartApproval !== undefined &&
-          !!action.requiresStartApproval !== !!base.requiresStartApproval
-            ? { startApprovedAt: null }
-            : {}),
-        };
+        const updated = previewRampUpdate(base, action).schedule;
         map.set(action.ruleId, updated);
         continue;
       }

@@ -1,6 +1,6 @@
+import { z } from "zod";
 import {
   assertTargetingDestination,
-  canCommentOnRevisionEntity,
   canStageArchiveDraft,
   holdsMoveDestination,
   metadataTouchesPayload,
@@ -17,8 +17,6 @@ import {
   SDKLanguage,
 } from "shared/types/sdk-connection";
 import {
-  featureReviewCandidateProjects,
-  ANY_REVIEW_FOOTPRINT,
   MergeResultChanges,
   MergeStrategy,
   assertSchemaMatchesValueType,
@@ -29,7 +27,6 @@ import {
   fillRevisionFromFeature,
   filterEnvironmentsByFeature,
   filterProjectsByEnvironmentWithNull,
-  getAffectedEnvsForExperiment,
   getApplicableEnvIds,
   getRuleAttributeScopeProjectIds,
   getDependentExperiments,
@@ -39,12 +36,10 @@ import {
   getRevertTargetHoldout,
   featureRuleMergeConfig,
   resolveDraftEdit,
-  getReviewSetting,
   getRulesForEnvironment,
   ruleFootprint,
   isFeatureStale,
   liveRevisionFromFeature,
-  mergeResultHasChanges,
   mergeRevision,
   namespacesToMap,
   normalizeTargetingInUpdates,
@@ -58,6 +53,9 @@ import {
 import {
   statusFromStandingVerdicts,
   getHealthSettings,
+  isInReviewCycle,
+  isReaction,
+  reviewCycleOf,
 } from "shared/enterprise";
 import { SAFE_ROLLOUT_TRACKING_KEY_PREFIX } from "shared/constants";
 import {
@@ -78,6 +76,8 @@ import {
   RevisionRampUpdateAction,
   SafeRolloutInterface,
   SafeRolloutRule,
+  reviewerInputListSchema,
+  reviewAnchorSchema,
 } from "shared/validators";
 import { FeatureUsageLookback } from "shared/types/integrations";
 import {
@@ -93,12 +93,15 @@ import {
   FeatureUsageDataPoint,
 } from "shared/types/feature";
 import { FeatureUsageRecords } from "shared/types/realtime";
-import { EventUserForResponseLocals } from "shared/types/events/event-types";
+import {
+  EventUser,
+  EventUserForResponseLocals,
+} from "shared/types/events/event-types";
 import {
   FeatureRevisionInterface,
   RevisionLog,
 } from "shared/types/feature-revision";
-import { Changeset, ExperimentInterface } from "shared/types/experiment";
+import { ExperimentInterface } from "shared/types/experiment";
 import { DraftConflict } from "shared/types/draft-conflict";
 import {
   PostFeatureRuleBody,
@@ -107,8 +110,24 @@ import {
   InlineRampScheduleCreate,
   InlineRampScheduleUpdate,
 } from "shared/types/feature-rule";
-import { getValidDate } from "shared/dates";
 import type { GroupMap } from "shared/types/saved-group";
+import {
+  applyExperimentStarts,
+  planExperimentStarts,
+  setExperimentStartOnPublish,
+} from "back-end/src/services/experimentStartsOnPublish";
+import { prepareFeatureReviewRequest } from "back-end/src/reviews/featureReviewRequest";
+import {
+  canCommentOnFeatureReview,
+  featureBlocksSelfApproval,
+  featureVerdictFacts,
+  holdsAnyFeatureReview,
+  verdictRefusals,
+} from "back-end/src/reviews/rights";
+import {
+  answerAsksByComment,
+  dismissOwnAsks,
+} from "back-end/src/reviews/answerAsks";
 import { canWriteArchiveIntoDraft } from "back-end/src/revisions/landAuthority";
 import { isArmedWithAuthorizedPublisher } from "back-end/src/revisions/approveAndPublish";
 import {
@@ -167,8 +186,6 @@ import {
   getSavedGroupMap,
   getSavedGroupMapForFeatureRevision,
   getLiveAndBaseRevisionsForFeature,
-  getFeatureReviewFootprint,
-  getFeatureReviewApproverProjects,
   getLiveRevisionForFeature,
   getDraftRevision,
   assertCanAutoPublish,
@@ -217,11 +234,14 @@ import {
   auditDetailsUpdate,
 } from "back-end/src/services/audit";
 import {
+  deleteFeatureRevisionComment,
   dispatchFeatureRevisionEvent,
   dispatchRevisionReviewEvent,
+  editFeatureRevisionComment,
   getPublishedRevisionForEvents,
   recordRevisionUpdate,
 } from "back-end/src/services/featureRevisionEvents";
+import { logPayload } from "back-end/src/models/featureRevisionLogValue";
 import {
   deleteRevisionForFailedLanding,
   cleanUpPreviousRevisions,
@@ -231,6 +251,7 @@ import {
   reopenRevision,
   recallReview,
   undoReview,
+  activeReviewsFromLog,
   getActiveDraft,
   getActiveDraftDates,
   getActiveDraftStates,
@@ -284,7 +305,6 @@ import {
   getExperimentsByIds,
   getExperimentsByTrackingKeys,
   getAllExperimentsForStaleGraph,
-  updateExperiment,
   getExistingExperimentIds,
 } from "back-end/src/models/ExperimentModel";
 import { ApiReqContext } from "back-end/types/api";
@@ -292,21 +312,7 @@ import { getAllCodeRefsForFeature } from "back-end/src/models/FeatureCodeRefs";
 import { getSourceIntegrationObject } from "back-end/src/services/datasource";
 import { repairFeatureDriftIfNeeded } from "back-end/src/services/featureDriftRepair";
 import { getGrowthbookDatasource } from "back-end/src/models/DataSourceModel";
-import {
-  assertCanPublishPendingFeatureDrafts,
-  assertValidExperimentPhases,
-  getChangesToStartExperiment,
-} from "back-end/src/services/experiments";
-import {
-  approveScheduledExperimentStart,
-  validateExperimentChange,
-} from "back-end/src/services/experimentChanges/changeExperimentStatus";
-import {
-  formatPendingDraftFailureMessage,
-  linkFeatureToExperiment,
-  PendingDraftPublishResult,
-  publishPendingFeatureDraftsForExperiment,
-} from "back-end/src/services/experiment-feature";
+import { linkFeatureToExperiment } from "back-end/src/services/experiment-feature";
 import { validateSafeRolloutFields } from "back-end/src/validators/safe-rollout";
 import { getSafeRolloutRuleFromFeature } from "back-end/src/routers/safe-rollout/safe-rollout.helper";
 import { UnrecoverableApiError, NotFoundError } from "back-end/src/util/errors";
@@ -1176,6 +1182,10 @@ export async function postFeatureRequestReview(
       scheduledPublishAt?: string | null;
       scheduledPublishLockEdits?: boolean;
       scheduledPublishLockOthers?: boolean;
+      // Leave the draft's saved auto-publish as it is; the fields above are ignored.
+      keepAutoPublish?: boolean;
+      reviewers?: unknown;
+      allowNonApprovers?: boolean;
     },
     { id: string; version: string }
   >,
@@ -1183,6 +1193,7 @@ export async function postFeatureRequestReview(
 ) {
   const context = getContextFromReq(req);
   const { id, version } = req.params;
+  const keepAutoPublish = !!req.body.keepAutoPublish;
   const {
     comment,
     autoPublishOnApproval,
@@ -1190,6 +1201,7 @@ export async function postFeatureRequestReview(
     scheduledPublishLockEdits,
     scheduledPublishLockOthers,
   } = req.body;
+  const reviewers = reviewerInputListSchema.parse(req.body.reviewers ?? []);
   const feature = await getFeature(context, id);
   if (!feature) {
     throw new NotFoundError("Could not find feature");
@@ -1214,10 +1226,13 @@ export async function postFeatureRequestReview(
     throw new Error("Can only request review if it is a draft");
   }
   const enableAutoPublish =
+    !keepAutoPublish &&
     !!autoPublishOnApproval &&
     (await canEnableFeatureAutoPublishOnApproval(context, feature, revision));
 
-  const scheduledDate = parseScheduledPublishDate(scheduledPublishAt);
+  const scheduledDate = keepAutoPublish
+    ? null
+    : parseScheduledPublishDate(scheduledPublishAt);
   if (
     scheduledDate !== null &&
     !(await canScheduleFeaturePublish(context, feature, revision))
@@ -1227,6 +1242,14 @@ export async function postFeatureRequestReview(
   if (enableAutoPublish || scheduledDate !== null) {
     await assertArmDoesNotLaunchExperiments(context, feature, revision);
   }
+
+  const requestedReviewers = await prepareFeatureReviewRequest({
+    context,
+    feature,
+    revision,
+    reviewers,
+    allowNonApprovers: !!req.body.allowNonApprovers,
+  });
 
   await markRevisionAsReviewRequested(
     context,
@@ -1238,6 +1261,8 @@ export async function postFeatureRequestReview(
       scheduledPublishAt: scheduledDate,
       scheduledPublishLockEdits,
       scheduledPublishLockOthers,
+      keepAutoPublish,
+      requestedReviewers,
     },
   );
 
@@ -1274,8 +1299,9 @@ export async function postFeatureRequestReview(
 
   // Emit schedule changes for both arming and clearing an existing schedule.
   const wasScheduled =
-    !!revision.autoPublishOnApproval ||
-    (revision.scheduledPublishAt ?? null) !== null;
+    !keepAutoPublish &&
+    (!!revision.autoPublishOnApproval ||
+      (revision.scheduledPublishAt ?? null) !== null);
   if (enableAutoPublish || scheduledDate !== null || wasScheduled) {
     await dispatchFeatureRevisionEvent(
       context,
@@ -1296,6 +1322,7 @@ export async function postFeatureReviewOrComment(
     {
       comment: string;
       review?: ReviewSubmittedType;
+      anchor?: unknown;
     },
     { id: string; version: string }
   >,
@@ -1304,39 +1331,21 @@ export async function postFeatureReviewOrComment(
   const context = getContextFromReq(req);
   const { id, version } = req.params;
   const { comment, review = "Comment" } = req.body;
+  const anchor = reviewAnchorSchema
+    .nullable()
+    .optional()
+    .parse(req.body.anchor);
   const feature = await getFeature(context, id);
   if (!feature) {
     throw new NotFoundError("Could not find feature");
   }
 
   // A verdict is the review atom; a plain comment is participation, so the
-  // comment atom carries it — review implies it but must not gate it. Uses the
-  // shared predicate so all four entities answer identically, narrowed to the
-  // primary project to match `canReviewFeatureDrafts`.
-  //
-  // Known structural divergence: the other three engines judge this on
-  // `revision.target.snapshot`; feature revisions carry no origin snapshot
-  // (`metadata.project` is the DESTINATION a draft stages), so this engine can
-  // only ask about live.
-  const canCommentHere = canCommentOnRevisionEntity(
-    context.permissions,
-    "feature",
-    null,
-    { project: feature.project },
-  );
-  if (review === "Comment" && !canCommentHere) {
+  // comment atom carries it — review implies it but must not gate it.
+  if (review === "Comment" && !canCommentOnFeatureReview(context, feature)) {
     context.permissions.throwPermissionError();
   }
-  // Coarse pre-fetch gate so callers without the review atom cannot probe
-  // which revision versions exist; the footprint check below still runs.
-  if (
-    review !== "Comment" &&
-    !context.permissions.canReviewFeatureDrafts(
-      feature,
-      ANY_REVIEW_FOOTPRINT,
-      featureReviewCandidateProjects(feature, context.org.settings),
-    )
-  ) {
+  if (review !== "Comment" && !holdsAnyFeatureReview(context, feature)) {
     context.permissions.throwPermissionError();
   }
 
@@ -1351,66 +1360,39 @@ export async function postFeatureReviewOrComment(
     throw new NotFoundError("Could not find feature revision");
   }
 
-  // A verdict is judged against what the draft changes, so it waits on the
-  // revision. Comments keep their pre-fetch refusal.
-  if (review !== "Comment") {
-    const footprint = await getFeatureReviewFootprint({
-      context,
-      feature,
-      revision,
-    });
-    if (
-      !context.permissions.canReviewFeatureDrafts(
-        feature,
-        footprint,
-        await getFeatureReviewApproverProjects({ context, feature, revision }),
-      )
-    ) {
-      context.permissions.throwPermissionError();
-    }
-  }
   // Verdicts may stand alone, but a plain comment must have a body.
   if (review === "Comment" && !comment?.trim()) {
     throw new Error("Comment cannot be empty");
   }
 
-  if (
-    eventUserIdentity(revision.createdBy) === context.actorId &&
-    review !== "Comment"
-  ) {
-    throw Error("cannot submit a review for yourself");
-  }
-
-  // Block contributors from self-approving when the org setting is enabled.
-  // Note: contributors[] is only populated on drafts created after contributor tracking was
-  // deployed. Legacy drafts with no contributors[] bypass this check — there is no way to
-  // retroactively determine co-authors without reading revision logs.
-  const requireReviews = context.org.settings?.requireReviews;
-  const blockSelfApproval = Array.isArray(requireReviews)
-    ? !!getReviewSetting(requireReviews, feature)?.blockSelfApproval
-    : false;
-  // The early, clear refusal. Re-applied inside the verdict's CAS against the row it
-  // writes, because this reads a copy the contributor list can outrun.
-  if (review === "Approved" && blockSelfApproval) {
-    const isSelfApproval = (revision.contributors ?? []).some(
-      (id) => id === context.userId,
+  // The review view offers each verdict from these same facts.
+  if (review !== "Comment") {
+    const refused = verdictRefusals(
+      review === "Approved" ? "approve" : "request-changes",
+      await featureVerdictFacts(
+        context,
+        feature,
+        revision,
+        await getLiveAndBaseRevisionsForFeature({ context, feature, revision }),
+      ),
     );
-    if (isSelfApproval) {
+    if (refused.includes("no-review-authority")) {
+      context.permissions.throwPermissionError();
+    }
+    if (refused.includes("own-draft")) {
+      throw Error("cannot submit a review for yourself");
+    }
+    // The early, clear refusal. Re-applied inside the verdict's CAS against the
+    // row it writes, because this reads a copy the contributor list can outrun.
+    if (refused.includes("blocked-contributor")) {
       throw new Error("You cannot approve a draft you contributed to.");
     }
+    if (refused.includes("not-in-review")) {
+      throw new Error("Can only review if review is requested");
+    }
   }
-  // dont allow review unless you are adding a comment
-  if (
-    !(
-      revision.status === "changes-requested" ||
-      revision.status === "pending-review" ||
-      revision.status === "approved"
-    ) &&
-    review !== "Comment"
-  ) {
-    throw new Error("Can only review if review is requested");
-  }
-  const { applied } = await submitReviewAndComments(
+  const blockSelfApproval = featureBlocksSelfApproval(context, feature);
+  const { applied, logId } = await submitReviewAndComments(
     context,
     revision,
     res.locals.eventAudit,
@@ -1420,6 +1402,7 @@ export async function postFeatureReviewOrComment(
     // can detect when the approval has gone stale.
     feature.version,
     blockSelfApproval,
+    anchor,
   );
   if (!applied) {
     // The verdict did not persist: a concurrent recall, discard or publish moved
@@ -1446,7 +1429,16 @@ export async function postFeatureReviewOrComment(
     finalRevision,
     review,
     comment,
+    { id: logId, anchor },
   );
+
+  if (review === "Comment" && !isReaction(anchor)) {
+    await answerAsksByComment(context, {
+      engine: "feature",
+      featureId: feature.id,
+      version: revision.version,
+    });
+  }
 
   if (review === "Approved") {
     await maybeAutoPublishFeatureRevision(context, feature, finalRevision);
@@ -1463,7 +1455,6 @@ export async function postFeatureApproveAndPublish(
       comment: string;
       mergeResultSerialized: string;
       adminOverride?: boolean;
-      publishExperimentIds?: string[];
     },
     { id: string; version: string }
   >,
@@ -1476,13 +1467,7 @@ export async function postFeatureApproveAndPublish(
   if (!feature) throw new NotFoundError("Could not find feature");
 
   // Coarse refusal first: no review rights should 403, not 404 on a bad version.
-  if (
-    !context.permissions.canReviewFeatureDrafts(
-      feature,
-      ANY_REVIEW_FOOTPRINT,
-      featureReviewCandidateProjects(feature, context.org.settings),
-    )
-  ) {
+  if (!holdsAnyFeatureReview(context, feature)) {
     context.permissions.throwPermissionError();
   }
 
@@ -1495,41 +1480,25 @@ export async function postFeatureApproveAndPublish(
   });
   if (!revision) throw new NotFoundError("Could not find feature revision");
 
-  // Granting the approval, so judge it against what the draft would change.
-  const approveFootprint = await getFeatureReviewFootprint({
+  const { live, base } = await getLiveAndBaseRevisionsForFeature({
     context,
     feature,
     revision,
   });
-  if (
-    !context.permissions.canReviewFeatureDrafts(
-      feature,
-      approveFootprint,
-      await getFeatureReviewApproverProjects({ context, feature, revision }),
-    )
-  ) {
+  const refused = verdictRefusals(
+    "approve",
+    await featureVerdictFacts(context, feature, revision, { live, base }),
+  );
+  if (refused.includes("no-review-authority")) {
     context.permissions.throwPermissionError();
   }
-
-  if (eventUserIdentity(revision.createdBy) === context.actorId) {
+  if (refused.includes("own-draft")) {
     throw Error("Cannot approve a draft you created");
   }
-
-  if (revision.contributors?.some((cid) => cid === context.userId)) {
-    const requireReviews = context.org.settings?.requireReviews;
-    const reviewSetting = Array.isArray(requireReviews)
-      ? getReviewSetting(requireReviews, feature)
-      : undefined;
-    if (reviewSetting?.blockSelfApproval) {
-      throw new Error("You cannot approve a draft you contributed to.");
-    }
+  if (refused.includes("blocked-contributor")) {
+    throw new Error("You cannot approve a draft you contributed to.");
   }
-
-  if (
-    !["pending-review", "changes-requested", "approved"].includes(
-      revision.status,
-    )
-  ) {
+  if (refused.includes("not-in-review")) {
     throw new Error(
       `Can only approve when review has been requested (status is "${revision.status}")`,
     );
@@ -1545,11 +1514,6 @@ export async function postFeatureApproveAndPublish(
     allEnvironments,
     feature,
   ).map((e) => e.id);
-  const { live, base } = await getLiveAndBaseRevisionsForFeature({
-    context,
-    feature,
-    revision,
-  });
   await repairFeatureDriftIfNeeded(
     context,
     feature,
@@ -1726,7 +1690,7 @@ export async function postFeatureApproveAndPublish(
     }
   }
 
-  const { applied } = await submitReviewAndComments(
+  const { applied, logId } = await submitReviewAndComments(
     context,
     revision,
     res.locals.eventAudit,
@@ -1759,6 +1723,7 @@ export async function postFeatureApproveAndPublish(
     finalApproved,
     "Approved",
     comment,
+    { id: logId },
   );
 
   if (armedApproval) {
@@ -1920,13 +1885,44 @@ export async function postFeatureUndoReview(
     version: parseInt(version),
   });
   if (!revision) throw new NotFoundError("Could not find feature revision");
-  await assertCanUndoFeatureReview({
+  await retractFeatureVerdict(
     context,
     feature,
     revision,
-    user: res.locals.eventAudit,
+    res.locals.eventAudit,
+  );
+  res.status(200).json({ status: 200 });
+}
+
+// The asked reviewer, or a member of the asked team, answers their open asks
+// without a verdict.
+export async function postFeatureDismissAsk(
+  req: AuthRequest<Record<string, never>, { id: string; version: string }>,
+  res: Response,
+) {
+  const context = getContextFromReq(req);
+  await dismissOwnAsks(context, {
+    engine: "feature",
+    featureId: req.params.id,
+    version: parseInt(req.params.version),
   });
-  const newStatus = await undoReview(context, revision, res.locals.eventAudit);
+  res.status(200).json({ status: 200 });
+}
+
+async function retractFeatureVerdict(
+  context: ReqContext,
+  feature: FeatureInterface,
+  revision: FeatureRevisionInterface,
+  user: EventUser,
+  opts: Parameters<typeof undoReview>[3] = {},
+) {
+  await assertCanUndoFeatureReview({ context, feature, revision, user });
+  const { status: newStatus, previousDecision } = await undoReview(
+    context,
+    revision,
+    user,
+    opts,
+  );
 
   const afterUndo =
     (await getRevision({
@@ -1934,7 +1930,7 @@ export async function postFeatureUndoReview(
       organization: context.org.id,
       featureId: feature.id,
       feature,
-      version: parseInt(version),
+      version: revision.version,
     })) ?? revision;
 
   // Dispatch the post-retraction revision, not the stale pre-image.
@@ -1944,6 +1940,7 @@ export async function postFeatureUndoReview(
     afterUndo,
     "revision.reviewRetracted",
     {},
+    { review: { verb: "reviewRetracted", previousDecision } },
   );
 
   // Undoing a "changes-requested" verdict can flip the revision to "approved"
@@ -1952,7 +1949,71 @@ export async function postFeatureUndoReview(
   if (newStatus === "approved") {
     await maybeAutoPublishFeatureRevision(context, feature, afterUndo);
   }
+}
 
+// A reviewer resolves their own change request. Resolving the last one they
+// left open withdraws it as their verdict, as retracting it would.
+export async function postFeatureResolveChangeRequest(
+  req: AuthRequest<
+    Record<string, never>,
+    { id: string; version: string; logId: string }
+  >,
+  res: Response,
+) {
+  const context = getContextFromReq(req);
+  const { id, version, logId } = req.params;
+  const feature = await getFeature(context, id);
+  if (!feature) throw new NotFoundError("Could not find feature");
+  const revision = await getRevision({
+    context,
+    organization: context.org.id,
+    featureId: feature.id,
+    feature,
+    version: parseInt(version),
+  });
+  if (!revision) throw new NotFoundError("Could not find feature revision");
+  if (!isInReviewCycle(revision.status)) {
+    throw new Error(
+      `Can only resolve a change request while the revision is in review (status is "${revision.status}")`,
+    );
+  }
+  const scope = { featureId: feature.id, version: revision.version };
+  await context.models.featureRevisionLogs.markChangeRequestResolved(
+    logId,
+    scope,
+  );
+
+  const reviewer = eventUserIdentity(res.locals.eventAudit);
+  const standing = (revision.reviews ?? []).find((r) => r.userId === reviewer);
+  if (standing?.status !== "changes-requested") {
+    return res.status(200).json({ status: 200 });
+  }
+  // Only this cycle's verdicts: an edit can reset the reviews without a log
+  // entry of its own, so each verdict records the cycle it was given in.
+  const cycle = reviewCycleOf(revision);
+  const logs = (
+    await context.models.featureRevisionLogs.getAllByFeatureIdAndVersion(scope)
+  ).filter((l) => {
+    const given = logPayload(l.value).reviewCycle;
+    return typeof given !== "number" || given === cycle;
+  });
+  const stillOpen = activeReviewsFromLog(
+    logs.map((l) => ({
+      action: l.action,
+      user: l.user,
+      timestamp: new Date(l.dateCreated),
+      value: l.value,
+    })),
+  ).some((r) => r.userId === reviewer && r.status === "changes-requested");
+  if (!stillOpen) {
+    await retractFeatureVerdict(
+      context,
+      feature,
+      revision,
+      res.locals.eventAudit,
+      { verdictAt: standing.timestamp },
+    );
+  }
   res.status(200).json({ status: 200 });
 }
 
@@ -1961,7 +2022,7 @@ export async function postFeatureUndoReview(
 // review requests, and other audit-trail entries are immutable.
 export async function putFeatureRevisionLogComment(
   req: AuthRequest<
-    { comment: string },
+    { comment: string; anchor?: unknown },
     { id: string; version: string; logId: string }
   >,
   res: Response,
@@ -1969,21 +2030,26 @@ export async function putFeatureRevisionLogComment(
   const context = getContextFromReq(req);
   const { id, version, logId } = req.params;
   const { comment } = req.body;
+  const anchor = reviewAnchorSchema
+    .nullable()
+    .optional()
+    .parse(req.body.anchor);
   if (!comment?.trim()) {
     throw new Error("Comment cannot be empty");
   }
   const feature = await getFeature(context, id);
   if (!feature) throw new NotFoundError("Could not find feature");
-  await context.models.featureRevisionLogs.updateCommentText(logId, comment, {
-    featureId: feature.id,
+  await editFeatureRevisionComment(context, feature, {
+    logId,
     version: parseInt(version),
+    comment,
+    anchor,
   });
   res.status(200).json({ status: 200 });
 }
 
-// Delete an owned revision log entry. The model enforces that only the
-// author of a plain `Comment` entry can delete; verdicts and other
-// audit-trail entries are immutable.
+// Delete an owned revision log entry: a plain `Comment`, or the card of a
+// verdict that no longer counts (the model keeps the verdict entry itself).
 export async function deleteFeatureRevisionLogEntry(
   req: AuthRequest<
     Record<string, never>,
@@ -1995,8 +2061,8 @@ export async function deleteFeatureRevisionLogEntry(
   const { id, version, logId } = req.params;
   const feature = await getFeature(context, id);
   if (!feature) throw new NotFoundError("Could not find feature");
-  await context.models.featureRevisionLogs.deleteOwnedEntry(logId, {
-    featureId: feature.id,
+  await deleteFeatureRevisionComment(context, feature, {
+    logId,
     version: parseInt(version),
   });
   res.status(200).json({ status: 200 });
@@ -2008,7 +2074,7 @@ export async function postFeaturePublish(
       comment: string;
       mergeResultSerialized: string;
       adminOverride?: boolean;
-      publishExperimentIds?: string[];
+      skipChecklist?: boolean;
     },
     { id: string; version: string }
   >,
@@ -2016,12 +2082,8 @@ export async function postFeaturePublish(
 ) {
   const context = getContextFromReq(req);
   const { org } = context;
-  const {
-    comment,
-    mergeResultSerialized,
-    adminOverride,
-    publishExperimentIds,
-  } = req.body;
+  const { comment, mergeResultSerialized, adminOverride, skipChecklist } =
+    req.body;
   const { id, version } = req.params;
   const feature = await getFeature(context, id);
 
@@ -2199,170 +2261,15 @@ export async function postFeaturePublish(
     mergeChanges: mergeResult.result,
   });
 
-  // If publishing experiments along with this draft, ensure they are valid.
-  // Experiments with a future statusUpdateSchedule.startAt are routed through
-  // approveScheduledExperimentStart instead of starting immediately.
-  const experimentsToUpdate: {
-    experiment: ExperimentInterface;
-    changes: Changeset;
-  }[] = [];
-  const experimentsToApproveSchedule: ExperimentInterface[] = [];
-  if (publishExperimentIds && publishExperimentIds.length) {
-    const experiments = await getExperimentsByIds(
-      context,
-      publishExperimentIds,
-    );
-    if (experiments.length !== publishExperimentIds.length) {
-      throw new Error("Invalid experiment IDs");
-    }
-    if (experiments.some((exp) => exp.status !== "draft" || exp.archived)) {
-      throw new Error("Can only publish draft experiments");
-    }
-    if (experiments.some((exp) => !exp.linkedFeatures?.includes(feature.id))) {
-      throw new Error("All experiments must be linked to this feature");
-    }
-    if (
-      experiments.some((exp) => {
-        const envs = getAffectedEnvsForExperiment({
-          experiment: exp,
-          orgEnvironments: allEnvironments,
-        });
-        return (
-          envs.length > 0 && !context.permissions.canRunExperiment(exp, envs)
-        );
-      })
-    ) {
-      context.permissions.throwPermissionError();
-    }
-
-    const now = new Date();
-    const startNowExperiments: ExperimentInterface[] = [];
-    for (const exp of experiments) {
-      const startAt = exp.statusUpdateSchedule?.startAt
-        ? getValidDate(exp.statusUpdateSchedule.startAt)
-        : null;
-      if (startAt && startAt > now) {
-        experimentsToApproveSchedule.push(exp);
-      } else {
-        startNowExperiments.push(exp);
-      }
-    }
-
-    for (const experiment of startNowExperiments) {
-      try {
-        const changes = await getChangesToStartExperiment(context, experiment);
-
-        if (!context.permissions.canUpdateExperiment(experiment, changes)) {
-          context.permissions.throwPermissionError();
-        }
-
-        experimentsToUpdate.push({ experiment, changes });
-      } catch (e) {
-        throw new Error(`Cannot publish experiment: ${e.message}`);
-      }
-    }
-
-    // Permission gate for scheduled-approval bucket — mirrors the check in
-    // approveScheduledExperimentStart so the request fails before we publish
-    // the feature revision instead of after.
-    for (const experiment of experimentsToApproveSchedule) {
-      if (!context.permissions.canUpdateExperiment(experiment, {})) {
-        context.permissions.throwPermissionError();
-      }
-      const linkedFeatures = await getFeaturesByIds(
-        context,
-        experiment.linkedFeatures || [],
-      );
-      const schedEnvs = getAffectedEnvsForExperiment({
-        experiment,
-        orgEnvironments: context.org.settings?.environments || [],
-        linkedFeatures,
-      });
-      if (
-        schedEnvs.length > 0 &&
-        !context.permissions.canRunExperiment(experiment, schedEnvs)
-      ) {
-        context.permissions.throwPermissionError();
-      }
-      await assertCanPublishPendingFeatureDrafts(context, experiment);
-    }
-
-    // Pre-flight: check for merge conflicts in OTHER pending feature drafts
-    // for each experiment being started immediately. Scheduled-approval
-    // experiments defer the pending-draft publish to the agenda job, which
-    // runs its own merge check at start time.
-    for (const experiment of startNowExperiments) {
-      const otherDrafts = (experiment.pendingFeatureDrafts ?? []).filter(
-        (d) => d.featureId !== feature.id,
-      );
-      for (const { featureId, revisionVersion } of otherDrafts) {
-        const otherFeature = await getFeature(context, featureId);
-        if (!otherFeature) continue;
-        const otherRevision = await getRevision({
-          context,
-          organization: otherFeature.organization,
-          featureId: otherFeature.id,
-          feature: otherFeature,
-          version: revisionVersion,
-        });
-        if (
-          !otherRevision ||
-          otherRevision.status === "published" ||
-          otherRevision.status === "discarded"
-        )
-          continue;
-        const { live, base } = await getLiveAndBaseRevisionsForFeature({
-          context,
-          feature: otherFeature,
-          revision: otherRevision,
-        });
-        const otherMerge = autoMerge(
-          liveRevisionFromFeature(live, otherFeature),
-          fillRevisionFromFeature(base, otherFeature),
-          otherRevision,
-          environmentIds,
-          {},
-        );
-        if (!otherMerge.success) {
-          throw new Error(
-            `Feature "${otherFeature.id}" has a merge conflict in its pending draft. Resolve the conflict before starting experiment "${experiment.name}".`,
-          );
-        }
-        // Prevalidate custom hooks for the other draft before the current feature publishes below
-        if (mergeResultHasChanges(otherMerge)) {
-          await prevalidatePublishRevision({
-            context,
-            feature: otherFeature,
-            revision: otherRevision,
-            result: otherMerge.result,
-            comment: `Experiment "${experiment.name}" started`,
-          });
-        }
-      }
-    }
-  }
-
-  for (const { experiment, changes } of experimentsToUpdate) {
-    // Also checked on the write; here so a refused start publishes nothing.
-    assertValidExperimentPhases(
-      changes.phases ?? experiment.phases,
-      experiment.phases,
-      true,
-    );
-    await validateExperimentChange({ context, experiment, changes });
-  }
-
-  for (const experiment of experimentsToApproveSchedule) {
-    const startAt = experiment.statusUpdateSchedule?.startAt
-      ? getValidDate(experiment.statusUpdateSchedule.startAt)
-      : null;
-    if (!startAt) continue;
-    await validateExperimentChange({
-      context,
-      experiment,
-      changes: { nextScheduledStatusUpdate: { type: "start", date: startAt } },
-    });
-  }
+  const canBypassStarts =
+    !!adminOverride &&
+    context.permissions.canBypassFlagApprovalChecks(feature, "feature");
+  const experimentStartPlan = await planExperimentStarts(
+    context,
+    feature,
+    revision,
+    { skipChecklist: skipChecklist === true, bypassApproval: canBypassStarts },
+  );
 
   // An archive flip landing through a draft takes a flag out of service exactly
   // like the direct archive endpoint, which runs this guard — live features and
@@ -2427,75 +2334,44 @@ export async function postFeaturePublish(
     );
   }
 
-  for (const { experiment, changes } of experimentsToUpdate) {
-    // Reload so pendingFeatureDrafts reflects the just-published feature.
-    const reloadedExp =
-      (await getExperimentById(context, experiment.id)) ?? experiment;
-
-    // Publish remaining pending drafts (other linked features). Abort if any
-    // fail — mirrors the blocking behavior of postExperimentStatus.
-    //
-    // Residual exposure: the current feature is already live by this point.
-    // Phase-1 pre-flight above caught merge conflicts, approval gaps, and
-    // custom-hook rejections for the OTHER drafts, so the remaining failure
-    // modes here are transient infra errors and re-rejects after state shifts.
-    // Throwing aborts the experiment status transition; the already-published
-    // current feature stays live. Closing this gap fully would require cross-
-    // collection transactions.
-    const adminBypass =
-      !!adminOverride &&
-      context.permissions.canBypassFlagApprovalChecks(feature, "feature");
-    const publishResult: PendingDraftPublishResult =
-      await publishPendingFeatureDraftsForExperiment(
-        context,
-        reloadedExp,
-        adminBypass,
-      );
-    if (publishResult.failed.length > 0) {
-      throw new Error(formatPendingDraftFailureMessage(publishResult.failed));
-    }
-
-    const updated = await updateExperiment({
-      context,
-      experiment,
-      changes,
-    });
-
-    await req.audit({
-      event: "experiment.status",
-      entity: {
-        object: "experiment",
-        id: experiment.id,
-      },
-      details: auditDetailsUpdate(experiment, updated),
-    });
-  }
-
-  // Approve scheduled starts for experiments whose `statusUpdateSchedule.startAt`
-  // is in the future. The agenda job will publish their other pending feature
-  // drafts and transition the experiment to running when the scheduled time
-  // is reached, so we intentionally don't call publishPendingFeatureDraftsForExperiment
-  // here.
-  for (const experiment of experimentsToApproveSchedule) {
-    const { updated } = await approveScheduledExperimentStart({
-      context,
-      experimentId: experiment.id,
-      skipChecklist: true,
-    });
-
-    await req.audit({
-      event: "experiment.update",
-      entity: {
-        object: "experiment",
-        id: experiment.id,
-      },
-      details: auditDetailsUpdate(experiment, updated),
-    });
-  }
+  const experimentStarts = await applyExperimentStarts({
+    context,
+    feature: updatedFeature,
+    revision: publishedRevision,
+    plan: experimentStartPlan,
+    adminBypass: canBypassStarts,
+    audit: req.audit,
+  });
 
   res.status(200).json({
     status: 200,
+    experimentStarts,
   });
+}
+
+export async function putFeatureExperimentStart(
+  req: AuthRequest<
+    { experimentId: string; start: boolean; skipChecklist?: boolean },
+    { id: string; version: string }
+  >,
+  res: Response<{ status: 200 }, EventUserForResponseLocals>,
+) {
+  const { experimentId, start, skipChecklist } = z
+    .object({
+      experimentId: z.string(),
+      start: z.boolean(),
+      skipChecklist: z.boolean().optional(),
+    })
+    .strict()
+    .parse(req.body);
+  await setExperimentStartOnPublish(getContextFromReq(req), {
+    featureId: req.params.id,
+    version: parseInt(req.params.version),
+    experimentId,
+    start,
+    skipChecklist,
+  });
+  res.status(200).json({ status: 200 });
 }
 
 export async function postFeatureRevert(
@@ -3829,11 +3705,7 @@ export async function putRevisionComment(
 
   // Editing a comment is commenting, judged by the same shared predicate as posting
   // one — see the POST route above for why it is shared rather than restated.
-  if (
-    !canCommentOnRevisionEntity(context.permissions, "feature", null, {
-      project: feature.project,
-    })
-  ) {
+  if (!canCommentOnFeatureReview(context, feature)) {
     context.permissions.throwPermissionError();
   }
 
@@ -6137,14 +6009,18 @@ export async function getRevisionLog(
     });
 
   // revisionLogs use dateCreated as the timestamp, so we need to convert it to a RevisionLog as that is what the front end expects
-  const revisionLogsFormatted: RevisionLog[] = revisionLogs.map((log) => ({
-    id: log.id,
-    timestamp: log.dateCreated,
-    user: log.user,
-    action: log.action,
-    subject: log.subject,
-    value: log.value,
-  }));
+  // This timeline doesn't thread replies, so a deleted comment's placeholder
+  // has nothing to hold together.
+  const revisionLogsFormatted: RevisionLog[] = revisionLogs
+    .filter((log) => !log.deleted)
+    .map((log) => ({
+      id: log.id,
+      timestamp: log.dateCreated,
+      user: log.user,
+      action: log.action,
+      subject: log.subject,
+      value: log.value,
+    }));
 
   // We merge old logs on revisions with revisionLogs. The front end will sort them as needed
   const log = [...(revision.log || []), ...revisionLogsFormatted];

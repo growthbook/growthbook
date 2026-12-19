@@ -1,0 +1,4 @@
+// Radix centers a card's content; the shorter side would sit lower.
+.choices :global(.rt-RadioCardsItem) {
+  align-items: flex-start;
+}

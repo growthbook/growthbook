@@ -200,6 +200,7 @@ export default function ModalStories() {
     | "standard-blocked"
     | "standard-takeover"
     | "standard-fill-on-phone"
+    | "standard-center-on-phone"
     | "standard-fit-height"
     | "standard-stays-open"
     | "paged"
@@ -362,6 +363,23 @@ export default function ModalStories() {
           </Flex>
         </ModalStandard>
       )}
+      {pattern === "standard-center-on-phone" && (
+        <ModalStandard
+          open={true}
+          close={() => setPattern(null)}
+          header="Nothing behind it"
+          fillOnPhone="center"
+          closeCta={null}
+          cta="Continue"
+          submit={() => setPattern(null)}
+          trackingEventModalType=""
+        >
+          <Text>
+            A message with no page behind it. On a phone it sits in the middle
+            of the whole screen (fillOnPhone=&quot;center&quot;).
+          </Text>
+        </ModalStandard>
+      )}
       {pattern === "standard-fit-height" && (
         <ModalStandard
           open={true}
@@ -411,6 +429,9 @@ export default function ModalStories() {
         </Button>
         <Button onClick={() => setPattern("standard-fill-on-phone")}>
           Standard, max that fills a phone
+        </Button>
+        <Button onClick={() => setPattern("standard-center-on-phone")}>
+          Standard, centered on a phone
         </Button>
         <Button onClick={() => setPattern("standard-fit-height")}>
           Standard, max width with content height

@@ -6,6 +6,8 @@ import { ConfigInterface } from "shared/types/config";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
+import { mergedNewestFirst } from "@/components/ReviewRequests/utils";
+import { INITIAL_REVISION_ID } from "@/hooks/useEntityRevision";
 
 // Revision/approval state for a single constant or config. The revision
 // endpoints are generic by entity type; pass entityType "config" for configs.
@@ -53,19 +55,13 @@ export function useConstantRevision(
 
   // The "live" version is the version of the most-recently-merged revision —
   // the merge that produced the current on-disk state. Tracks merge order
-  // (frozen `dateUpdated` for merged revisions) rather than version number,
-  // since drafts can be merged out of creation order.
+  // rather than version number, since drafts can be merged out of creation
+  // order.
   const liveVersion = useMemo<number | null>(() => {
-    let latest: { version: number; dateUpdated: number } | null = null;
-    for (const r of data?.revisions ?? []) {
-      if (r.status !== "merged") continue;
-      if (r.version === undefined) continue;
-      const t = new Date(r.dateUpdated).getTime();
-      if (latest === null || t > latest.dateUpdated) {
-        latest = { version: r.version, dateUpdated: t };
-      }
-    }
-    if (latest !== null) return latest.version;
+    const latest = mergedNewestFirst(data?.revisions ?? []).find(
+      (r) => r.version !== undefined,
+    )?.version;
+    if (latest !== undefined) return latest;
     // No real merged revisions yet: the synthetic "Revision 1" stands in as live.
     // Guard on `data` being loaded so we don't claim version 1 mid-fetch (when
     // the dropdown is still empty) — matches the synthetic-revision condition.
@@ -251,7 +247,7 @@ export function useConstantRevision(
   const syntheticInitialRevision = useMemo((): Revision | null => {
     if (!constant || !data || data.revisions.length > 0) return null;
     return {
-      id: "__initial__",
+      id: INITIAL_REVISION_ID,
       authorId: constant.owner,
       version: 1,
       title: "Revision 1",

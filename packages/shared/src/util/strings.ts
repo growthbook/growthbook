@@ -13,3 +13,17 @@ export function stripLeadingUtf8ByteOrderMark(text: string): string {
     ? text.slice(UTF8_BYTE_ORDER_MARK.length)
     : text;
 }
+
+export function matchesWords(
+  search: string,
+  texts: (string | null | undefined)[],
+): boolean {
+  const haystack = texts.filter(Boolean).join("\n").toLowerCase();
+  return search
+    .toLowerCase()
+    .split(/\s+/)
+    .every((word) => haystack.includes(word));
+}
+
+// A mention as the comment editor writes it: [@Name](mention:user/u_123).
+export const MENTION_TOKEN_SOURCE = String.raw`\[(@[^\]]*)\]\(mention:(user|team)\/([A-Za-z0-9_-]+)\)`;

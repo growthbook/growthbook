@@ -22,7 +22,7 @@ const ArchetypesPage = (): React.ReactElement => {
     <>
       <div className="container-fluid pagecontents">
         <Tabs defaultValue="archetypes" persistInURL={true}>
-          <TabsList>
+          <TabsList narrowSize="sm">
             <TabsTrigger value="archetypes">Archetypes</TabsTrigger>
             <TabsTrigger value="simulate">Simulate</TabsTrigger>
           </TabsList>

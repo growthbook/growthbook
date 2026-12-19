@@ -3398,6 +3398,15 @@ export function revisionToApiInterface(
     ...(rev.rampActions !== undefined && {
       rampActions: rev.rampActions.map(rampActionToApi),
     }),
+    ...(rev.experimentActions !== undefined && {
+      experimentActions: rev.experimentActions.map(
+        ({ mode, experimentId, skipChecklist }) => ({
+          mode,
+          experimentId,
+          ...(skipChecklist ? { skipChecklist } : {}),
+        }),
+      ),
+    }),
   };
 }
 
@@ -3550,6 +3559,15 @@ export function revisionToApiInterfaceV2(
     }),
     ...(rev.rampActions !== undefined && {
       rampActions: rev.rampActions.map(rampActionToApi),
+    }),
+    ...(rev.experimentActions !== undefined && {
+      experimentActions: rev.experimentActions.map(
+        ({ mode, experimentId, skipChecklist }) => ({
+          mode,
+          experimentId,
+          ...(skipChecklist ? { skipChecklist } : {}),
+        }),
+      ),
     }),
     ...(rev.autoPublishOnApproval !== undefined && {
       autoPublishOnApproval: rev.autoPublishOnApproval,
@@ -4983,16 +5001,21 @@ export async function getFeatureReviewFootprint({
   context,
   feature,
   revision,
+  loaded,
 }: {
   context: ReqContext | ApiReqContext;
   feature: FeatureInterface;
   revision: FeatureRevisionInterface;
+  // Live and the draft's base, when the caller has read them already.
+  loaded?: { live: FeatureRevisionInterface; base: FeatureRevisionInterface };
 }): Promise<ReviewAuthorityFootprint> {
-  const { live, base } = await getLiveAndBaseRevisionsForFeature({
-    context,
-    feature,
-    revision,
-  });
+  const { live, base } =
+    loaded ??
+    (await getLiveAndBaseRevisionsForFeature({
+      context,
+      feature,
+      revision,
+    }));
 
   return getReviewAuthorityFootprint({
     revision,
@@ -5052,12 +5075,15 @@ export async function getFeatureReviewApproverProjects({
   context,
   feature,
   revision,
+  loadedLive,
 }: {
   context: ReqContext | ApiReqContext;
   feature: FeatureInterface;
   revision: FeatureRevisionInterface;
+  loadedLive?: FeatureRevisionInterface;
 }): Promise<string[]> {
-  const live = await getLiveRevisionForFeature(context, feature);
+  const live =
+    loadedLive ?? (await getLiveRevisionForFeature(context, feature));
   return (
     getRevisionReviewRequirement({
       feature,
@@ -5074,10 +5100,14 @@ export async function getLiveAndBaseRevisionsForFeature({
   context,
   feature,
   revision,
+  missingBaseIsSelf = false,
 }: {
   context: ReqContext | ApiReqContext;
   feature: FeatureInterface;
   revision: FeatureRevisionInterface;
+  // For showing a closed revision whose base was never stored (old flags):
+  // it stands as its own base instead of failing.
+  missingBaseIsSelf?: boolean;
 }): Promise<{
   live: FeatureRevisionInterface;
   base: FeatureRevisionInterface;
@@ -5095,6 +5125,7 @@ export async function getLiveAndBaseRevisionsForFeature({
           version: revision.baseVersion,
         });
   if (!base) {
+    if (missingBaseIsSelf) return { live, base: revision };
     throw new Error("Could not lookup feature history");
   }
 

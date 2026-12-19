@@ -63,7 +63,9 @@ export default function RichTextEditorStories() {
 
       <Grid columns="1fr 1fr" gap="4">
         <Flex direction="column" gap="2">
-          <Text weight="medium">sm size, grows from sm to md</Text>
+          <Text weight="medium">
+            sm size, grows from sm to md, with @ mentions
+          </Text>
           <RichTextEditor
             size="sm"
             value={small}
@@ -71,6 +73,7 @@ export default function RichTextEditorStories() {
             height="sm"
             autoGrow
             maxHeight="md"
+            mentions
             placeholder="Add a note"
           />
         </Flex>

@@ -3,7 +3,6 @@ import { Box, Flex } from "@radix-ui/themes";
 import {
   Revision,
   applyTopLevelPatchOps,
-  getLiveRevision,
   getRevisionNumberById,
 } from "shared/enterprise";
 import { dateNoYear } from "shared/dates";
@@ -26,9 +25,11 @@ import SharedRevisionDropdown, {
   RevisionDropdownRow,
 } from "@/components/Reviews/RevisionDropdown";
 import { getStatusBadge } from "@/components/Revision/revisionUtils";
+import { mergedNewestFirst } from "@/components/ReviewRequests/utils";
 import { useUser } from "@/services/UserContext";
 import { useRevisionDiff, RevisionDiffConfig } from "./useRevisionDiff";
 import { RevisionDiff } from "./RevisionDiff";
+import { revisionModelDate } from "./revisionFacts";
 
 // Entities the revert flow supports carry an `archived` flag (optional) that is
 // handled separately from the generic revertable fields, plus the project
@@ -142,15 +143,10 @@ export default function RevertModal<T extends RevertableEntity>({
 
   // Published (merged) revisions you can revert to, newest-published first.
   // The live revision (latest merged) is excluded — reverting to it is a no-op.
-  const targetRevisions = useMemo(() => {
-    const liveId = getLiveRevision(allRevisions)?.id;
-    return [...allRevisions]
-      .filter((r) => r.status === "merged" && r.id !== liveId)
-      .sort(
-        (a, b) =>
-          new Date(b.dateUpdated).getTime() - new Date(a.dateUpdated).getTime(),
-      );
-  }, [allRevisions]);
+  const targetRevisions = useMemo(
+    () => mergedNewestFirst(allRevisions).slice(1),
+    [allRevisions],
+  );
 
   const [targetId, setTargetId] = useState<string>(() => {
     const inList = targetRevisions.some((r) => r.id === revision.id);
@@ -267,7 +263,7 @@ export default function RevertModal<T extends RevertableEntity>({
         {eventUserLabel(revisionActor(r, r.authorId), {
           nameFor: (id) => getUserDisplay(id, false),
         })}
-        {r.dateUpdated && <> &middot; {dateNoYear(r.dateUpdated)}</>}
+        {r.dateUpdated && <> &middot; {dateNoYear(revisionModelDate(r))}</>}
       </Text>
     ),
     badge: getStatusBadge(r.status),

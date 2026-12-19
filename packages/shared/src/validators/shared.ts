@@ -347,6 +347,33 @@ export const publishBypassedGatesField = z
     "Gates that would have blocked this publish but were bypassed by the caller's authority. Present only when at least one gate was bypassed.",
   );
 
+export const publishSkipChecklistField = z
+  .boolean()
+  .describe(
+    `Start the experiments this draft is set to start even if launch checklist items are unfinished. Without it, or \`skipChecklist\` on the start itself, the draft publishes without them. ${HUMAN_OVERRIDE_NOTE}`,
+  )
+  .optional();
+
+export const publishExperimentStartsField = z
+  .object({
+    started: z.array(z.string()).describe("Experiments the publish started"),
+    scheduled: z
+      .array(z.string())
+      .describe("Experiments whose scheduled start the publish approved"),
+    skipped: z
+      .array(
+        z.object({ experimentId: z.string(), reason: z.string() }).strict(),
+      )
+      .describe(
+        "Experiments the draft was set to start that the publish left out, and why. The draft published without them.",
+      ),
+  })
+  .strict()
+  .optional()
+  .describe(
+    "What happened to the experiments the draft was set to start. Present only when it was set to start any.",
+  );
+
 /** Optional deferred-publish state shared by all revision responses. */
 export const revisionScheduleResponseFields = {
   autoPublishOnApproval: z

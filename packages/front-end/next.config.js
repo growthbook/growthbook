@@ -10,6 +10,10 @@ const cspHeader = `
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // HIDE_NEXT_DEV_INDICATOR=true in .env.local hides the Next.js dev badge.
+  ...(process.env.HIDE_NEXT_DEV_INDICATOR === "true" && {
+    devIndicators: false,
+  }),
   // The app doesn't use next/image anywhere, so the /_next/image optimizer is
   // unused product surface — only a public, unauthenticated endpoint for SSRF/
   // path-traversal probing and (via its uncapped disk cache) disk-fill risk.

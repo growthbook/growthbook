@@ -1,0 +1,12 @@
+.tall {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  gap: var(--space-3);
+}
+
+// Takes the room left; with little of it, the sheet scrolls.
+.editor {
+  flex: 1 1 0;
+  min-height: 96px;
+}

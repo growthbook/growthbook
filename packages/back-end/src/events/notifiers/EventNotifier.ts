@@ -6,6 +6,9 @@ import { slackEventHandler } from "back-end/src/events/handlers/slack/slackEvent
 import { getEvent } from "back-end/src/models/EventModel";
 import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizations";
 import { Context } from "back-end/src/models/BaseModel";
+import { getEventListeners } from "back-end/src/events/listeners";
+import { logger } from "back-end/src/util/logger";
+import { scheduleJobRetry } from "back-end/src/util/jobRetry";
 
 let jobDefined = false;
 
@@ -15,6 +18,12 @@ interface Notifier {
 
 interface EventNotificationData extends JobAttributesData {
   eventId: string;
+  // False for an event saved with notify: false. Webhooks and Slack skip it;
+  // registered listeners still run.
+  deliver?: boolean;
+  // A retry: only these listeners run again. Webhooks and Slack already ran.
+  listeners?: string[];
+  attempt?: number;
 }
 
 export interface NotificationEventHandler {
@@ -27,6 +36,7 @@ export class EventNotifier implements Notifier {
   constructor(
     eventId: string,
     private agenda: Agenda = getAgendaInstance(),
+    private deliver: boolean = true,
   ) {
     this.eventId = eventId;
     EventNotifier.defineJob(this.agenda);
@@ -45,26 +55,54 @@ export class EventNotifier implements Notifier {
     jobDefined = true;
   }
 
-  private static async jobHandler(
-    job: Job<EventNotificationData>,
-  ): Promise<void> {
-    const { eventId } = job.attrs.data;
+  static async jobHandler(job: Job<EventNotificationData>): Promise<void> {
+    const { eventId, deliver = true, listeners: retrying } = job.attrs.data;
 
-    const event = await getEvent(eventId);
-    if (!event) {
-      // We should never get here
-      throw new Error(`jobHandler -> No event for ID ${eventId}`);
+    let event: EventInterface;
+    let context: Context;
+    try {
+      const found = await getEvent(eventId);
+      if (!found) {
+        // We should never get here
+        throw new Error(`jobHandler -> No event for ID ${eventId}`);
+      }
+      event = found;
+      context = await getContextForAgendaJobByOrgId(event.organizationId);
+    } catch (e) {
+      // Nothing ran yet, so the same work runs again: the whole job, or the
+      // listeners a retry names.
+      await scheduleJobRetry(job);
+      throw e;
     }
 
-    const context = await getContextForAgendaJobByOrgId(event.organizationId);
-
-    webHooksEventHandler(event, context);
-    slackEventHandler(event, context);
+    if (deliver && !retrying) {
+      webHooksEventHandler(event, context);
+      slackEventHandler(event, context);
+    }
+    const failed: string[] = [];
+    for (const listener of getEventListeners(event.data.event)) {
+      if (retrying && !retrying.includes(listener.name)) continue;
+      try {
+        await listener.handle(event, context);
+      } catch (e) {
+        failed.push(listener.name);
+        logger.error(
+          { err: e, eventId, listener: listener.name },
+          "Event listener failed to handle event",
+        );
+      }
+    }
+    if (failed.length) {
+      job.attrs.data.listeners = failed;
+      await scheduleJobRetry(job);
+      throw new Error(`Event listeners failed: ${failed.join(", ")}`);
+    }
   }
 
   async perform() {
     const job = this.agenda.create<EventNotificationData>("eventCreated", {
       eventId: this.eventId,
+      ...(this.deliver ? {} : { deliver: false }),
     });
     job.unique({ "data.eventId": this.eventId });
     job.schedule(new Date());

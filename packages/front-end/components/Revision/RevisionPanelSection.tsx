@@ -22,7 +22,6 @@ export default function RevisionPanelSection({
   revision,
   allRevisions,
   isLive,
-  requiresApproval,
   canEdit,
   onRename,
   onDescribe,
@@ -30,7 +29,6 @@ export default function RevisionPanelSection({
   revision: Revision;
   allRevisions: Revision[];
   isLive: boolean;
-  requiresApproval: boolean;
   // Only a draft's name and description can change.
   canEdit: boolean;
   onRename: (title: string) => Promise<void>;
@@ -60,10 +58,7 @@ export default function RevisionPanelSection({
       ) : null}
       <PanelSection
         title={`Revision ${version}`}
-        badge={getStatusBadge(
-          isLive ? "live" : revision.status,
-          requiresApproval,
-        )}
+        badge={getStatusBadge(isLive ? "live" : revision.status)}
       >
         <Metadata
           size="sm"

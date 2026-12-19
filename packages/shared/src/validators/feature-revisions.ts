@@ -11,6 +11,8 @@ import {
   bypassApprovalPublishBodyField,
   ignoreWarningsBodyField,
   publishBypassedGatesField,
+  publishExperimentStartsField,
+  publishSkipChecklistField,
   HUMAN_OVERRIDE_NOTE,
 } from "./shared";
 import {
@@ -216,6 +218,8 @@ export const postFeatureRevisionPublishValidator = {
     "feature.archive",
     "rampSchedule.start",
     "rampSchedule.edit",
+    "experiment.start",
+    "override.skipChecklist",
     ...PUBLISH_OVERRIDE_ACTIONS,
   ] as const,
   confirmationInHandler: true,
@@ -231,12 +235,14 @@ export const postFeatureRevisionPublishValidator = {
     .object({
       comment: z.string().optional(),
       bypassApproval: bypassApprovalPublishBodyField,
+      skipChecklist: publishSkipChecklistField,
       ...publishOverrideBodyFields,
     })
     .strict(),
   querySchema: z.never(),
   responseSchema: revisionResponse.extend({
     bypassedGates: publishBypassedGatesField,
+    experimentStarts: publishExperimentStartsField,
   }),
 };
 

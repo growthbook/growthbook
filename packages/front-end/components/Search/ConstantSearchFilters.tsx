@@ -1,13 +1,10 @@
 import { FC, useMemo } from "react";
-import { Flex } from "@radix-ui/themes";
+import CollapsibleFilters from "@/components/Search/CollapsibleFilters";
 import {
   BaseSearchFiltersProps,
-  FilterHeading,
-  FilterItem,
   FilterDropdown,
   useSearchFiltersBase,
 } from "@/components/Search/SearchFilters";
-import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
 import { useUser } from "@/services/UserContext";
 
 const TYPE_OPTIONS = [
@@ -33,7 +30,7 @@ const ConstantSearchFilters: FC<
     project,
     projects,
     updateQuery,
-    doesFilterExist,
+    collapsible,
   } = useSearchFiltersBase({ searchInputProps, syntaxFilters, setSearchValue });
   const { getOwnerDisplay } = useUser();
 
@@ -48,7 +45,7 @@ const ConstantSearchFilters: FC<
   }, [constants, getOwnerDisplay]);
 
   return (
-    <Flex gapX="5" gapY="2" align="center" wrap="wrap">
+    <CollapsibleFilters {...collapsible}>
       {!project && (
         <FilterDropdown
           filter="project"
@@ -82,49 +79,32 @@ const ConstantSearchFilters: FC<
         updateQuery={updateQuery}
         menuPlacement="end"
       />
-      <DropdownMenu
-        trigger={FilterHeading({
-          heading: "More",
-          open: dropdownFilterOpen === "more",
-        })}
-        open={dropdownFilterOpen === "more"}
+      <FilterDropdown
+        filter="more"
+        heading="More"
+        menuLabel={null}
+        syntaxFilters={syntaxFilters}
+        open={dropdownFilterOpen}
+        setOpen={setDropdownFilterOpen}
+        items={[
+          {
+            id: "archived",
+            name: "Archived Constants",
+            filter: "is",
+            searchValue: "archived",
+            disabled: !hasArchived,
+          },
+          {
+            id: "draft",
+            name: "Has active draft",
+            filter: "has",
+            searchValue: "draft",
+          },
+        ]}
+        updateQuery={updateQuery}
         menuPlacement="end"
-        variant="soft"
-        onOpenChange={(o) => setDropdownFilterOpen(o ? "more" : "")}
-      >
-        <DropdownMenuItem
-          disabled={!hasArchived}
-          onClick={() => {
-            updateQuery({
-              field: "is",
-              values: ["archived"],
-              operator: "",
-              negated: false,
-            });
-          }}
-        >
-          <FilterItem
-            item="Archived Constants"
-            exists={doesFilterExist("is", "archived", "")}
-          />
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={() => {
-            updateQuery({
-              field: "has",
-              values: ["draft"],
-              operator: "",
-              negated: false,
-            });
-          }}
-        >
-          <FilterItem
-            item="Has active draft"
-            exists={doesFilterExist("has", "draft", "")}
-          />
-        </DropdownMenuItem>
-      </DropdownMenu>
-    </Flex>
+      />
+    </CollapsibleFilters>
   );
 };
 

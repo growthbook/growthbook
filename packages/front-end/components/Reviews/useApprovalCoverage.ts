@@ -10,7 +10,10 @@ import {
   userHasPermission,
 } from "shared/permissions";
 import type { ReviewAuthorityFootprint } from "shared/util";
-import type { RevisionModel } from "shared/permissions";
+import type {
+  RequiredApproverTeamsAssessment,
+  RevisionModel,
+} from "shared/permissions";
 import type {
   MemberRoleWithProjects,
   OrganizationInterface,
@@ -46,17 +49,15 @@ export interface ApprovalCoverage {
   // Approved but short of the footprint — the "approved, but not enough" state.
   hasUncoveredApproval: boolean;
   // Separate from coverage: a draft can be approved and still miss a team.
-  requiredTeams: {
-    satisfied: boolean;
-    unmet: { id: string; name: string }[][];
-    enforcedTeamIds: string[][];
-  };
+  requiredTeams: RequiredApproverTeamsAssessment;
   // Targeting projects whose own review rule fired and still lack an approval
   // from one of their reviewers. `name` is null for a project the viewer
   // cannot read.
   requiredProjects: {
     satisfied: boolean;
     unmet: { id: string; name: string | null }[];
+    // Every one of them, met or not.
+    all: { id: string; name: string | null; met: boolean }[];
   };
 }
 
@@ -139,16 +140,18 @@ export function useApprovalCoverage({
     () => new Set(coverage.uncoveredApprovers),
     [coverage],
   );
-  const requiredProjects = useMemo(
-    () => ({
+  const requiredProjects = useMemo(() => {
+    const all = approverProjects.map((id) => ({
+      id,
+      name: getProjectById(id)?.name ?? null,
+      met: !coverage.requiredProjects.unmet.includes(id),
+    }));
+    return {
       satisfied: coverage.requiredProjects.satisfied,
-      unmet: coverage.requiredProjects.unmet.map((id) => ({
-        id,
-        name: getProjectById(id)?.name ?? null,
-      })),
-    }),
-    [coverage, getProjectById],
-  );
+      unmet: all.filter((p) => !p.met).map(({ id, name }) => ({ id, name })),
+      all,
+    };
+  }, [coverage, approverProjects, getProjectById]);
 
   // Resolved like the coverage decision — teams, project roles and additional
   // rules included — so the explanation cannot contradict the decision.

@@ -193,6 +193,8 @@ type TabsListProps = Omit<
   "size"
 > & {
   size?: Size<"sm" | "md" | "lg">;
+  // Below 768px, where a list page's tabs are a step smaller.
+  narrowSize?: Size<"sm" | "md">;
   // Tabs past the list's width fold into a More menu, all but the open one.
   // Off, the list scrolls sideways instead.
   overflowMenu?: boolean;
@@ -221,6 +223,7 @@ export const TabsList = forwardRef<HTMLDivElement, TabsListProps>(
     {
       children,
       size = "md",
+      narrowSize,
       className,
       overflowMenu = true,
       alignText = false,
@@ -340,7 +343,11 @@ export const TabsList = forwardRef<HTMLDivElement, TabsListProps>(
       <TabsOverflowContext.Provider value={overflow}>
         <RadixTabs.List
           className={clsx(classNameValue, className)}
-          size={sizeValue}
+          size={
+            narrowSize
+              ? { initial: radixSize(narrowSize), sm: sizeValue }
+              : sizeValue
+          }
           style={
             alignText
               ? {

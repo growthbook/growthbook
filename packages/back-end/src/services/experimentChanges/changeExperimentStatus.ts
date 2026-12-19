@@ -199,7 +199,14 @@ export type ModifyTemporaryRolloutInput = {
 export async function getExperimentStartChecklistStatus(
   context: ReqContext | ApiReqContext,
   experiment: ExperimentInterface,
-  { arming = false }: { arming?: boolean } = {},
+  {
+    arming = false,
+    publishingFeatureId,
+  }: {
+    arming?: boolean;
+    // Publishing this flag's draft is what starts the experiment.
+    publishingFeatureId?: string;
+  } = {},
 ): Promise<StartChecklistItemStatus[]> {
   const [linkedFeatures, sdkConnections, visualChangesets, urlRedirects] =
     await Promise.all([
@@ -230,6 +237,7 @@ export async function getExperimentStartChecklistStatus(
       sdkConnectionServesProject(c, experiment.project),
     ),
     checklist,
+    publishingFeatureId,
   }).map(({ key, required, status, manual, label, hardBlock, featureId }) => ({
     key,
     required,
@@ -333,41 +341,12 @@ export function statusChangeEffects({
   };
 }
 
-/**
- * Core experiment start — no permission checks, works from any context
- * (HTTP request or Agenda job). Publishes pending linked feature drafts
- * atomically with the status transition and throws if any draft fails.
- */
-export async function executeExperimentStart(
+// What starting an experiment changes on it, with a first phase if it has none.
+// Its end comes from scheduledStopOnStart, once it really starts.
+export async function getStartChanges(
   context: ReqContext | ApiReqContext,
   experiment: ExperimentInterface,
-  bypassLockdown = false,
-  restApiBypassesReviews = false,
-): Promise<{
-  updated: ExperimentInterface;
-  publishResult: PendingDraftPublishResult;
-}> {
-  // Every linked flag, not only those with a draft to publish, as a scheduled
-  // start fires here too. The bypass holds per flag.
-  const linkedIds = experiment.linkedFeatures ?? [];
-  const linked = bypassLockdown
-    ? new Map(
-        (await getFeaturesByIds(context, linkedIds)).map((f) => [f.id, f]),
-      )
-    : null;
-  for (const fid of linkedIds) {
-    const feature = linked?.get(fid);
-    const bypass =
-      !!feature &&
-      flagBypass(context, feature, {
-        optIn: bypassLockdown,
-        restApiBypassesReviews,
-      }).lockdown;
-    if (!bypass) await assertFeatureNotLockedByRamp(context, fid);
-  }
-
-  // Build a default phase if the experiment has none so getChangesToStartExperiment
-  // has valid phases to work with.
+): Promise<Changeset> {
   const allVariations = getAllVariations(experiment);
   const defaultVariationWeight =
     allVariations.length > 0 ? 1 / allVariations.length : 1;
@@ -407,6 +386,77 @@ export async function executeExperimentStart(
     changes.phases = startExperimentTarget.phases;
   }
 
+  return changes;
+}
+
+// Starting consumes any staged start and stages the scheduled end in its place,
+// so the 1-minute job stops it, and applies shipping, at the cutoff. A relative
+// stopAfter becomes the date it works out to from now.
+export function scheduledStopOnStart(
+  context: ReqContext | ApiReqContext,
+  experiment: ExperimentInterface,
+): Changeset {
+  const startedAt = new Date();
+  const sched = experiment.statusUpdateSchedule;
+  const { stopAt, stagedStop } = resolveScheduledStop({
+    stopAt: sched?.stopAt,
+    stopAfter: sched?.stopAfter,
+    base: startedAt,
+    active: true,
+    now: startedAt,
+  });
+  return {
+    ...(sched?.stopAfter
+      ? {
+          statusUpdateSchedule: {
+            ...(sched.startAt ? { startAt: sched.startAt } : {}),
+            ...(stopAt ? { stopAt } : {}),
+            ...(sched.scheduledStopPlan
+              ? { scheduledStopPlan: sched.scheduledStopPlan }
+              : {}),
+          },
+        }
+      : {}),
+    // The job fires a start as its armer, so a stop derived here is theirs.
+    nextScheduledStatusUpdate: withScheduledBy(stagedStop, context.armer),
+  };
+}
+
+/**
+ * Core experiment start — no permission checks, works from any context
+ * (HTTP request or Agenda job). Publishes pending linked feature drafts
+ * atomically with the status transition and throws if any draft fails.
+ */
+export async function executeExperimentStart(
+  context: ReqContext | ApiReqContext,
+  experiment: ExperimentInterface,
+  bypassLockdown = false,
+  restApiBypassesReviews = false,
+): Promise<{
+  updated: ExperimentInterface;
+  publishResult: PendingDraftPublishResult;
+}> {
+  // Every linked flag, not only those with a draft to publish, as a scheduled
+  // start fires here too. The bypass holds per flag.
+  const linkedIds = experiment.linkedFeatures ?? [];
+  const linked = bypassLockdown
+    ? new Map(
+        (await getFeaturesByIds(context, linkedIds)).map((f) => [f.id, f]),
+      )
+    : null;
+  for (const fid of linkedIds) {
+    const feature = linked?.get(fid);
+    const bypass =
+      !!feature &&
+      flagBypass(context, feature, {
+        optIn: bypassLockdown,
+        restApiBypassesReviews,
+      }).lockdown;
+    if (!bypass) await assertFeatureNotLockedByRamp(context, fid);
+  }
+
+  const changes = await getStartChanges(context, experiment);
+
   // Also checked on the write; here so a refused start publishes no drafts.
   assertValidExperimentPhases(
     changes.phases ?? experiment.phases,
@@ -427,44 +477,10 @@ export async function executeExperimentStart(
     );
   }
 
-  // Starting consumes any staged start. Resolve the scheduled end now that we
-  // know the real start time: an absolute stopAt is used directly; a deferred
-  // relative stopAfter is resolved to a concrete stopAt (start + offset) and
-  // written back. If there's a future stop, stage it so the 1-minute job stops
-  // (and applies shipping) at the cutoff; otherwise clear the staged update.
-  const startedAt = new Date();
-  const sched = experiment.statusUpdateSchedule;
-  const { stopAt, stagedStop: nextScheduledStatusUpdate } =
-    resolveScheduledStop({
-      stopAt: sched?.stopAt,
-      stopAfter: sched?.stopAfter,
-      base: startedAt,
-      active: true,
-      now: startedAt,
-    });
-  // Persist the resolved concrete stop and drop the now-consumed relative
-  // offset, so the stored schedule reflects the actual end going forward.
-  if (sched?.stopAfter) {
-    changes.statusUpdateSchedule = {
-      ...(sched.startAt ? { startAt: sched.startAt } : {}),
-      ...(stopAt ? { stopAt } : {}),
-      ...(sched.scheduledStopPlan
-        ? { scheduledStopPlan: sched.scheduledStopPlan }
-        : {}),
-    };
-  }
-
   const updated = await updateExperiment({
     context,
     experiment,
-    changes: {
-      ...changes,
-      // The job fires a start as its armer, so a stop derived here is theirs.
-      nextScheduledStatusUpdate: withScheduledBy(
-        nextScheduledStatusUpdate,
-        context.armer,
-      ),
-    },
+    changes: { ...changes, ...scheduledStopOnStart(context, experiment) },
   });
 
   trackEventForContext(context, "Experiment Started", {
@@ -565,8 +581,11 @@ export async function planStartGates(
     skipChecklist = false,
     bypassApproval = false,
     restApiBypassesReviews = false,
+    publishingFeatureId,
   }: {
     when: "now" | "arm" | "fire";
+    // Publishing this flag's draft is what starts the experiment.
+    publishingFeatureId?: string;
     skipChecklist?: boolean;
     // Asks for the caller's approval bypass, judged per flag.
     bypassApproval?: boolean;
@@ -577,7 +596,7 @@ export async function planStartGates(
   const checklistItems = await getExperimentStartChecklistStatus(
     context,
     experiment,
-    { arming: when !== "fire" },
+    { arming: when !== "fire", publishingFeatureId },
   );
   const gates = startChecklistGates(
     experiment.id,

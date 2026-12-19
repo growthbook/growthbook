@@ -5,6 +5,7 @@ import {
   filterProjectsByEnvironment,
   getDisallowedProjects,
 } from "shared/util";
+import ListPageTitle from "@/components/Layout/ListPageTitle";
 import Link from "@/ui/Link";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import LoadingOverlay from "@/components/LoadingOverlay";
@@ -18,7 +19,6 @@ import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
 import { capitalizeFirstLetter } from "@/services/utils";
 import Callout from "@/ui/Callout";
-import Heading from "@/ui/Heading";
 import { Popover } from "@/ui/Popover";
 import Tooltip from "@/ui/Tooltip";
 import { ExperimentDot } from "@/components/Experiment/TabbedPage/ExperimentStatusIndicator";
@@ -76,16 +76,20 @@ export default function SDKConnectionsList() {
         />
       )}
 
-      <Flex align="center" justify="between" gap="3" mt="4" mb="2">
-        <Box flexGrow="1">
-          <Heading as="h1" size="xl">
-            SDK Connections
-          </Heading>
-        </Box>
-        {canCreateSDKConnections && connections.length > 0 ? (
-          <Button onClick={() => setModalOpen(true)}>Add SDK Connection</Button>
-        ) : null}
-      </Flex>
+      <ListPageTitle
+        size="xl"
+        mt="4"
+        mb="2"
+        actions={
+          canCreateSDKConnections && connections.length > 0 ? (
+            <Button onClick={() => setModalOpen(true)}>
+              Add SDK Connection
+            </Button>
+          ) : null
+        }
+      >
+        SDK Connections
+      </ListPageTitle>
 
       {connections.length === 0 ? (
         <EmptyState
@@ -111,17 +115,23 @@ export default function SDKConnectionsList() {
           <TableHeader>
             <TableRow>
               <TableColumnHeader style={{ width: 40 }} />
-              <TableColumnHeader style={{ width: "30%" }}>
+              <TableColumnHeader style={{ width: "40%", minWidth: 180 }}>
                 Name
               </TableColumnHeader>
               {projects.length > 0 && (
-                <TableColumnHeader style={{ width: "20%" }}>
+                <TableColumnHeader style={{ width: "25%" }}>
                   Projects
                 </TableColumnHeader>
               )}
-              <TableColumnHeader>Environment</TableColumnHeader>
-              <TableColumnHeader>Webhooks</TableColumnHeader>
-              <TableColumnHeader>Language</TableColumnHeader>
+              <TableColumnHeader style={{ width: "15%" }}>
+                Environment
+              </TableColumnHeader>
+              <TableColumnHeader style={{ width: "10%" }}>
+                Webhooks
+              </TableColumnHeader>
+              <TableColumnHeader style={{ width: "10%", minWidth: 140 }}>
+                Language
+              </TableColumnHeader>
             </TableRow>
           </TableHeader>
           <TableBody>

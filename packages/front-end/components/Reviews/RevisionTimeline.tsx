@@ -359,7 +359,9 @@ export function RevisionLogRow({
   }
   let comment: string | undefined;
   try {
-    comment = JSON.parse(log.value)?.comment;
+    const parsed = JSON.parse(log.value);
+    // A verdict whose comment its author deleted shows as the verdict alone.
+    comment = parsed?.commentDeleted ? undefined : parsed?.comment;
   } catch (e) {
     // not JSON
   }
@@ -393,7 +395,9 @@ export function RevisionLogRow({
         cta="Save"
         placeholder="Add a comment…"
         initialValue={comment ?? ""}
+        mentions
         autofocus
+        phoneSheet={{ title: "Edit Comment", draftKey: `edit:${logId}` }}
         onCancel={() => setEditing(false)}
         onSubmit={async (next) => {
           await onEditComment?.(logId, next);

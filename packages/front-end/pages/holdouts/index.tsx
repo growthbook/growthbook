@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { date, datetime } from "shared/dates";
 import Link from "next/link";
-import { Box, Flex } from "@radix-ui/themes";
+import { Box } from "@radix-ui/themes";
+import ListPageTitle from "@/components/Layout/ListPageTitle";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
@@ -195,19 +196,25 @@ const HoldoutsPage = (): React.ReactElement => {
   return (
     <>
       <Box className="contents container-fluid pagecontents" mb="3" mt="2">
-        <Flex mb="3" mt="2" align="center" justify="between">
-          <h1>Holdouts</h1>
-          {canAdd && (
-            <PremiumTooltip tipPosition="left" commercialFeature="holdouts">
-              <Button
-                onClick={() => setOpenNewHoldoutModal(true)}
-                disabled={!hasHoldoutFeature}
-              >
-                Add Holdout
-              </Button>
-            </PremiumTooltip>
-          )}
-        </Flex>
+        <ListPageTitle
+          size="xl"
+          mt="2"
+          mb="3"
+          actions={
+            canAdd && (
+              <PremiumTooltip tipPosition="left" commercialFeature="holdouts">
+                <Button
+                  onClick={() => setOpenNewHoldoutModal(true)}
+                  disabled={!hasHoldoutFeature}
+                >
+                  Add Holdout
+                </Button>
+              </PremiumTooltip>
+            )
+          }
+        >
+          Holdouts
+        </ListPageTitle>
 
         {!hasHoldoutsCreated ? (
           <EmptyState
@@ -247,7 +254,7 @@ const HoldoutsPage = (): React.ReactElement => {
             }}
           >
             <Box mb="3">
-              <TabsList>
+              <TabsList narrowSize="sm">
                 <TabsTrigger value="all">All Holdouts</TabsTrigger>
                 {(["running", "draft", "stopped", "archived"] as const).map(
                   (tabValue) => {
@@ -277,7 +284,7 @@ const HoldoutsPage = (): React.ReactElement => {
                 )}
               </TabsList>
             </Box>
-            <Box mb="4" style={{ width: "40%" }}>
+            <Box mb="4" width={{ initial: "100%", sm: "40%" }}>
               <Field
                 size="legacy"
                 placeholder="Search..."

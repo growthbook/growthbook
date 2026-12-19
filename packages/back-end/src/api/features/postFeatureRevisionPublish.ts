@@ -38,6 +38,10 @@ import {
   rampPlanActions,
   requireConfirmation,
 } from "back-end/src/services/confirmations";
+import {
+  applyExperimentStarts,
+  planExperimentStarts,
+} from "back-end/src/services/experimentStartsOnPublish";
 import { canUseRestApiBypassSetting } from "./reviewBypass";
 
 export async function publishFeatureRevision(
@@ -46,6 +50,7 @@ export async function publishFeatureRevision(
     body: {
       comment?: string;
       ignoreWarnings?: boolean;
+      skipChecklist?: boolean;
     };
   },
   canUseRestApiBypass: boolean,
@@ -264,6 +269,13 @@ export async function publishFeatureRevision(
     });
   }
 
+  const experimentStartPlan = await planExperimentStarts(
+    req.context,
+    feature,
+    revision,
+    { skipChecklist: req.body.skipChecklist, bypassApproval: canBypass },
+  );
+
   const updatedFeature = await publishRevision({
     context: req.context,
     feature,
@@ -336,23 +348,35 @@ export async function publishFeatureRevision(
     );
   }
 
+  const experimentStarts = await applyExperimentStarts({
+    context: req.context,
+    feature: updatedFeature,
+    revision: finalRevision,
+    plan: experimentStartPlan,
+    adminBypass: canBypass,
+    audit: req.audit,
+  });
+
   return {
     feature,
     revision: finalRevision,
     bypassedGates: bypassed.length ? bypassed : undefined,
+    experimentStarts,
   };
 }
 
 export const postFeatureRevisionPublish = createApiRequestHandler(
   postFeatureRevisionPublishValidator,
 )(async (req) => {
-  const { feature, revision, bypassedGates } = await publishFeatureRevision(
-    req,
-    canUseRestApiBypassSetting(req),
-    true,
-  );
+  const { feature, revision, bypassedGates, experimentStarts } =
+    await publishFeatureRevision(req, canUseRestApiBypassSetting(req), true);
   return {
     revision: toApiRevision(revision, req.context, feature),
     ...(bypassedGates?.length ? { bypassedGates } : {}),
+    ...(experimentStarts.started.length +
+    experimentStarts.scheduled.length +
+    experimentStarts.skipped.length
+      ? { experimentStarts }
+      : {}),
   };
 });

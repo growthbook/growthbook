@@ -14,11 +14,11 @@ import { PiCircleFill, PiDotsThreeVertical, PiX } from "react-icons/pi";
 import {
   notificationEventOptions,
   notificationCategories,
-  notificationEventMetadata,
-  previewNotificationEventNames,
-  PreviewNotificationEventName,
-  cardNotificationEventNames,
-} from "shared/notifications";
+  eventMetadata,
+  previewEventNames,
+  PreviewEventName,
+  cardEventNames,
+} from "shared/events";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { useAuth } from "@/services/auth";
 import Button from "@/ui/Button";
@@ -85,25 +85,23 @@ export default function SlackChannelSettings({
 }) {
   const { apiCall } = useAuth();
   const [sampleEvent, setSampleEvent] =
-    useState<PreviewNotificationEventName>("experiment.warning");
+    useState<PreviewEventName>("experiment.warning");
   const [showSendTest, setShowSendTest] = useState(false);
   const [testResult, setTestResult] = useState<string | null>(null);
-  const eventChoices = previewNotificationEventNames.map((event) => {
+  const eventChoices = previewEventNames.map((event) => {
     const option = notificationEventOptions.find((option) =>
       option.events.some((name) => name === event),
     );
     return {
       event,
-      label: `${notificationEventMetadata[event].label} (${cardNotificationEventNames.some((name) => name === event) ? "card" : "text"})`,
+      label: `${eventMetadata[event].label} (${cardEventNames.some((name) => name === event) ? "card" : "text"})`,
       group: option
         ? `${notificationCategories[option.category]} · ${option.group}`
         : "Other events",
     };
   });
   const selectSampleEvent = (value: string) => {
-    const event = previewNotificationEventNames.find(
-      (event) => event === value,
-    );
+    const event = previewEventNames.find((event) => event === value);
     if (event) setSampleEvent(event);
   };
   const previewChoiceItems = [
@@ -407,9 +405,7 @@ export default function SlackChannelSettings({
                 notificationSettings={notificationSettings}
               />
               {notificationSettings.type === "image" &&
-                !cardNotificationEventNames.some(
-                  (event) => event === sampleEvent,
-                ) && (
+                !cardEventNames.some((event) => event === sampleEvent) && (
                   <Text as="p" color="text-mid" size="sm" mt="3">
                     This event always uses text, regardless of the selected
                     format.

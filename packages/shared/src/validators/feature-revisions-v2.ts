@@ -14,6 +14,8 @@ import {
   bypassApprovalPublishBodyField,
   ignoreWarningsBodyField,
   publishBypassedGatesField,
+  publishExperimentStartsField,
+  publishSkipChecklistField,
   HUMAN_OVERRIDE_NOTE,
 } from "./shared";
 import {
@@ -40,6 +42,7 @@ import {
   FALLBACK_ATTRIBUTE_DESCRIPTION,
 } from "./api-field-descriptions";
 import { PUBLISH_OVERRIDE_ACTIONS } from "./confirmations";
+import { reviewerInputListSchema } from "./review-requests";
 
 // ---- Shared param schemas ----
 
@@ -490,6 +493,8 @@ export const postFeatureRevisionPublishV2Validator = {
     "feature.archive",
     "rampSchedule.start",
     "rampSchedule.edit",
+    "experiment.start",
+    "override.skipChecklist",
     ...PUBLISH_OVERRIDE_ACTIONS,
   ] as const,
   confirmationInHandler: true,
@@ -503,12 +508,14 @@ export const postFeatureRevisionPublishV2Validator = {
     .object({
       comment: z.string().describe(PUBLISH_COMMENT_DESCRIPTION).optional(),
       bypassApproval: bypassApprovalPublishBodyField,
+      skipChecklist: publishSkipChecklistField,
       ...publishOverrideBodyFields,
     })
     .strict(),
   querySchema: z.object({ ...schemaValidationQueryFields }).strict(),
   responseSchema: revisionResponse.extend({
     bypassedGates: publishBypassedGatesField,
+    experimentStarts: publishExperimentStartsField,
   }),
   version: "v2" as const,
 };
@@ -614,8 +621,6 @@ export const getFeatureRevisionMergeStatusV2Validator = {
 
 // ---- Diff endpoint ----
 //
-// Shape mirrors the front-end's "Copy as → Minimal/Full JSON" so one source of
-// truth covers both the in-app clipboard formats and the REST contract.
 // Lifecycle/identity fields are echoed in `from`/`to` rather than the diff
 // body, which focuses on content changes.
 const diffFormatParam = z
@@ -689,7 +694,7 @@ export const getFeatureRevisionDiffV2Validator = {
   operationId: "getFeatureRevisionDiffV2",
   summary: "Diff a revision against another revision",
   description:
-    "Returns a schema-keyed JSON diff between this revision and a baseline. The same shapes the in-app review surface produces under `Copy as → Minimal JSON` / `Full JSON`: `minimal` lists only what changed (with id-keyed arrays bucketed into added/removed/modified items and reorder detection), while `full` returns the complete before/after content of the revision. Lifecycle fields (version, status, comment, date, createdBy, publishedBy) are excluded from the diff body and echoed via `from` / `to` instead. Defaults to diffing against the revision's own `baseVersion`; pass `?base=live` to diff against the current live revision, or `?base=<version>` for an arbitrary historical one.",
+    "Returns a schema-keyed JSON diff between this revision and a baseline. `minimal` lists only what changed (with id-keyed arrays bucketed into added/removed/modified items and reorder detection), while `full` returns the complete before/after content of the revision. Lifecycle fields (version, status, comment, date, createdBy, publishedBy) are excluded from the diff body and echoed via `from` / `to` instead. Defaults to diffing against the revision's own `baseVersion`; pass `?base=live` to diff against the current live revision, or `?base=<version>` for an arbitrary historical one.",
   tags: ["feature-revisions-v2"],
   paramsSchema: revisionParamsStrict,
   bodySchema: z.never(),
@@ -762,6 +767,17 @@ export const postFeatureRevisionRequestReviewV2Validator = {
         .optional(),
       scheduledPublishLockEdits: z.boolean().optional(),
       scheduledPublishLockOthers: z.boolean().optional(),
+      reviewers: reviewerInputListSchema
+        .describe(
+          'Members (`type: "user"`) or teams (`type: "team"`) to ask for a review. Required Approver teams from the review policy are added automatically. Asking someone does not give them approval rights.',
+        )
+        .optional(),
+      allowNonApprovers: z
+        .boolean()
+        .describe(
+          "Ask members who cannot approve this draft anyway. Without it, naming one responds with `400`.",
+        )
+        .optional(),
     })
     .strict(),
   querySchema: z.never(),
@@ -878,6 +894,12 @@ const apiRevisionLogEntry = z
     value: z.string().describe("JSON-encoded payload for the entry"),
     timestamp: z.string().meta({ format: "date-time" }),
     user: apiEventUser.nullable(),
+    deleted: z
+      .boolean()
+      .optional()
+      .describe(
+        "True for a `Comment` deleted while it had replies. Its text and author are removed; it stays so the replies keep their thread.",
+      ),
   })
   .strict();
 
@@ -1250,6 +1272,51 @@ export const deleteFeatureRevisionRuleRampScheduleV2Validator = {
       ignoreWarnings: ignoreWarningsBodyField,
     })
     .strict(),
+  querySchema: z.never(),
+  responseSchema: revisionResponse,
+  version: "v2" as const,
+};
+
+const experimentStartParams = revisionParamsStrict.extend({
+  experimentId: z.string(),
+});
+
+export const putFeatureRevisionExperimentStartV2Validator = {
+  method: "put" as const,
+  path: "/features/:id/revisions/:version/experiments/:experimentId/start-on-publish",
+  confirmation: ["feature.draft", "override.skipChecklist"] as const,
+  operationId: "putFeatureRevisionExperimentStartV2",
+  summary: "Start an experiment when the draft publishes",
+  description:
+    "Sets the draft to start this experiment when it publishes. The experiment must be a draft that this revision's rules put live. Can be changed at any stage of review without resetting it.\n\nThe publish starts it with the publisher's permissions, or, for a publish on approval or on a date, those of whoever set that up. A start that no longer applies, that the publisher can't make, or whose launch checklist isn't finished is skipped: the draft publishes without it, and the experiment's warning event explains why. Experiments with a start date approve that scheduled start instead.",
+  tags: ["feature-revisions-v2"],
+  paramsSchema: experimentStartParams,
+  bodySchema: z
+    .object({
+      skipChecklist: z
+        .boolean()
+        .describe(
+          `Start it even if launch checklist items are unfinished when the draft publishes. Items that can't be bypassed still stop it. ${HUMAN_OVERRIDE_NOTE}`,
+        )
+        .optional(),
+    })
+    .strict(),
+  querySchema: z.never(),
+  responseSchema: revisionResponse,
+  version: "v2" as const,
+};
+
+export const deleteFeatureRevisionExperimentStartV2Validator = {
+  method: "delete" as const,
+  path: "/features/:id/revisions/:version/experiments/:experimentId/start-on-publish",
+  confirmation: ["feature.draft"] as const,
+  operationId: "deleteFeatureRevisionExperimentStartV2",
+  summary: "Don't start an experiment when the draft publishes",
+  description:
+    "Stops the draft from starting this experiment when it publishes. Its rule still goes live, with the experiment left a draft.",
+  tags: ["feature-revisions-v2"],
+  paramsSchema: experimentStartParams,
+  bodySchema: z.object({}).strict(),
   querySchema: z.never(),
   responseSchema: revisionResponse,
   version: "v2" as const,

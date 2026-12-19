@@ -77,6 +77,8 @@ import {
   IMAGE_TRANSFORMER,
 } from "./RichTextEditorImageNode";
 import RichTextEditorToolbar from "./RichTextEditorToolbar";
+import RichTextEditorMentions from "./RichTextEditorMentions";
+import { MentionNode, MENTION_TRANSFORMER } from "./RichTextEditorMentionNode";
 import RichTextEditorTableControls from "./RichTextEditorTableControls";
 import { $insertTextSelected } from "./RichTextEditorLinkEditor";
 import { AUTO_LINK_TRANSFORMER, URL_MATCHERS } from "./RichTextEditorAutoLink";
@@ -99,7 +101,10 @@ export interface Props {
   onChange?: (markdown: string) => void;
   placeholder?: string;
   size?: Size<"sm" | "md">;
-  /** Resting height of the whole control, and its minimum when `autoGrow` is set. */
+  /**
+   * Resting height of the whole control, and its minimum when `autoGrow` is set.
+   * `fill` takes all of a container whose height is set.
+   */
   height?: RichTextHeight;
   /** Grow past `height` with the content, up to `maxHeight`, instead of scrolling. */
   autoGrow?: boolean;
@@ -121,6 +126,8 @@ export interface Props {
   onUploadingChange?: (uploading: boolean) => void;
   /** The id of the label that names the field. */
   ariaLabelledBy?: string;
+  /** "@" picks an org member or team and writes a mention token. */
+  mentions?: boolean;
 }
 
 // Heights of the whole control, toolbar included. One ladder serves both the
@@ -132,6 +139,7 @@ const RICH_TEXT_HEIGHTS = {
   lg: 220,
   xl: 360,
   "2xl": 500,
+  fill: "100%",
 } as const;
 
 export type RichTextHeight = keyof typeof RICH_TEXT_HEIGHTS;
@@ -147,14 +155,16 @@ const NODES = [
   CodeNode,
   CodeHighlightNode,
   ImageNode,
+  MentionNode,
   TableNode,
   TableRowNode,
   TableCellNode,
 ];
 
-// Images first: their `![...]` would otherwise match as a link.
+// Images and mentions first: they would otherwise match as links.
 const INLINE_TRANSFORMERS = [
   IMAGE_TRANSFORMER,
+  MENTION_TRANSFORMER,
   AUTO_LINK_TRANSFORMER,
   ...TEXT_FORMAT_TRANSFORMERS,
   ...TEXT_MATCH_TRANSFORMERS,
@@ -162,6 +172,7 @@ const INLINE_TRANSFORMERS = [
 
 const SHORTCUT_TRANSFORMERS = outsideTableCells([
   IMAGE_TRANSFORMER,
+  MENTION_TRANSFORMER,
   AUTO_LINK_TRANSFORMER,
   ...TRANSFORMERS,
 ]);
@@ -430,6 +441,7 @@ export default forwardRef<RichTextEditorHandle, Props>(function RichTextEditor(
     autoFocusAtEnd = false,
     onUploadingChange,
     ariaLabelledBy,
+    mentions = false,
   },
   ref,
 ) {
@@ -487,6 +499,7 @@ export default forwardRef<RichTextEditorHandle, Props>(function RichTextEditor(
       onPickImage={allowImages ? openFilePicker : undefined}
       simple={simpleToolbar}
       inset={collapsibleToolbar}
+      mentions={mentions}
     />
   );
 
@@ -595,6 +608,7 @@ export default forwardRef<RichTextEditorHandle, Props>(function RichTextEditor(
         <ValueSync value={value} lastMarkdown={lastMarkdown} />
         <TrailingParagraph />
         <TableRules />
+        {mentions ? <RichTextEditorMentions /> : null}
         <EditorBridge
           handleRef={ref}
           autoFocus={autoFocus}
