@@ -39,10 +39,6 @@ import styles from "./DashboardBuilder.module.scss";
 
 const BLANK_DASHBOARD_HREF = "/product-analytics/dashboards/new?blank=1";
 
-// The blank editor, opened on a block of this type.
-const blankHref = (blockType?: DashboardBlockType) =>
-  `${BLANK_DASHBOARD_HREF}${blockType ? `&block=${blockType}` : ""}`;
-
 const QUICK_BLOCKS: DashboardBlockType[] = [
   "metric-exploration",
   "funnel-exploration",
@@ -64,6 +60,10 @@ export default function DashboardBuilderEmptyState() {
   const { apiCall } = useAuth();
   const { datasources, project } = useDefinitions();
   const { mutateDashboards } = useDashboards(false);
+  // The global AI Assistant links here with the user's request filled in.
+  const [input, setInput] = useState(
+    typeof router.query.prompt === "string" ? router.query.prompt : "",
+  );
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -78,7 +78,6 @@ export default function DashboardBuilderEmptyState() {
     loadConversation,
     rail: { scrollContainerRef, messagesEndRef, onScroll, ...chat },
   } = useDashboardBuilderChat(null, noop, datasourceId);
-  const { input, setInput } = chat;
   const { data: planData, mutate: mutatePlans } = useApi<{
     conversations: ConversationSummary[];
   }>(PLANS_PATH);
@@ -100,16 +99,15 @@ export default function DashboardBuilderEmptyState() {
   const buildTitle =
     typeof buildCall?.args?.title === "string" ? buildCall.args.title : "";
 
-  const startBuild = useCallback(async () => {
-    setError(null);
-    setCreating(true);
-    try {
+  // A draft dashboard, unpublished until its owner publishes it.
+  const createDraft = useCallback(
+    async (title: string) => {
       const res = await apiCall<{ dashboard: DashboardInterface }>(
         "/dashboards",
         {
           method: "POST",
           body: JSON.stringify({
-            title: buildTitle || "Untitled Dashboard",
+            title,
             editLevel: "private",
             shareLevel: "private",
             enableAutoUpdates: false,
@@ -120,9 +118,35 @@ export default function DashboardBuilderEmptyState() {
           }),
         },
       );
+      mutateDashboards();
+      return res.dashboard;
+    },
+    [apiCall, mutateDashboards, project],
+  );
+
+  // Built by hand: the draft opens in its editor, adding a block of this type, with Ask AI beside it.
+  const startBlank = async (blockType: DashboardBlockType) => {
+    setError(null);
+    setCreating(true);
+    try {
+      const dashboard = await createDraft("Untitled Dashboard");
+      await router.push(
+        `/product-analytics/dashboards/${dashboard.id}?add=${blockType}`,
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setCreating(false);
+    }
+  };
+
+  const startBuild = useCallback(async () => {
+    setError(null);
+    setCreating(true);
+    try {
+      const dashboard = await createDraft(buildTitle || "Untitled Dashboard");
       // The plan goes with it: the new dashboard's chat continues this conversation.
       sessionStorage.setItem(
-        builderChatKey(res.dashboard.id, owner),
+        builderChatKey(dashboard.id, owner),
         conversationId,
       );
       // No longer a plan, so a later visit doesn't list it.
@@ -135,26 +159,23 @@ export default function DashboardBuilderEmptyState() {
           },
         { revalidate: false },
       );
-      storeDashboardBuilderHandoff(res.dashboard.id, {
+      storeDashboardBuilderHandoff(dashboard.id, {
         text: BUILD_FROM_PLAN,
         mentions: [],
         datasourceId,
       });
-      mutateDashboards();
-      await router.push(`/product-analytics/dashboards/${res.dashboard.id}`);
+      await router.push(`/product-analytics/dashboards/${dashboard.id}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setCreating(false);
     }
   }, [
-    apiCall,
+    createDraft,
     conversationId,
     datasourceId,
-    mutateDashboards,
     mutatePlans,
     buildTitle,
     owner,
-    project,
     router,
   ]);
   // Once per call: the build leaves this page.
@@ -247,6 +268,7 @@ export default function DashboardBuilderEmptyState() {
           // The first message moves the input to the bottom.
           if (planned) send();
           else withViewTransition(send);
+          setInput("");
         }}
         onCancel={() => {
           setSentIn(null);
@@ -404,20 +426,21 @@ export default function DashboardBuilderEmptyState() {
         </Flex>
         <Flex gap="2" justify="center" wrap="wrap">
           {QUICK_BLOCKS.map((type) => (
-            <LinkButton
+            <Button
               key={type}
-              href={blankHref(type)}
+              onClick={() => startBlank(type)}
               variant="outline"
               color="gray"
               icon={BLOCK_TYPE_INFO[type].icon}
               disabled={creating}
             >
               {BLOCK_TYPE_INFO[type].name}
-            </LinkButton>
+            </Button>
           ))}
           <AddBlockDropdown
             isGeneralDashboard
-            addBlockType={(type) => router.push(blankHref(type))}
+            addBlockType={startBlank}
+            filterBlockType={(type) => !QUICK_BLOCKS.includes(type)}
             trigger={
               <Button
                 variant="outline"
@@ -425,7 +448,7 @@ export default function DashboardBuilderEmptyState() {
                 iconPosition="right"
                 disabled={creating}
               >
-                All blocks
+                More blocks
               </Button>
             }
           />

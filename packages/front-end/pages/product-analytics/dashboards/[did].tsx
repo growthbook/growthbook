@@ -21,6 +21,7 @@ import {
   DashboardBlockInterface,
   DashboardBlockInterfaceOrData,
   DashboardVersionInterface,
+  blockLabel,
   diffDashboardContent,
 } from "shared/enterprise";
 import { withErrorBoundary } from "@sentry/nextjs";
@@ -28,6 +29,7 @@ import { useAgentPanel } from "@/components/Agent/AgentPanelContext";
 import useApi from "@/hooks/useApi";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import DashboardEditor from "@/enterprise/components/Dashboards/DashboardEditor";
+import { applyGridLayout } from "@/enterprise/components/Dashboards/DashboardEditor/DashboardCanvas";
 import DashboardWorkspace from "@/enterprise/components/Dashboards/DashboardWorkspace";
 import { useAuth } from "@/services/auth";
 import DashboardSnapshotProvider from "@/enterprise/components/Dashboards/DashboardSnapshotProvider";
@@ -55,7 +57,14 @@ import {
   DOCKED_PANEL_WIDTH,
   useDockedPanels,
 } from "@/enterprise/components/AIChat/AssistantRail";
+import { DashboardCommentsProvider } from "@/enterprise/components/Dashboards/DashboardComments";
+
+import { useAISettings } from "@/hooks/useOrgSettings";
 import DashboardBuilderView from "@/enterprise/components/Dashboards/DashboardBuilderView";
+import DashboardBlockEditPanel, {
+  withSavedBlock,
+  withStagedBlock,
+} from "@/enterprise/components/Dashboards/DashboardBlockEditPanel";
 
 function SingleDashboardPage() {
   const router = useRouter();
@@ -71,6 +80,11 @@ function SingleDashboardPage() {
   const [initialEditBlockIndex, setInitialEditBlockIndex] = useState<
     number | null
   >(null);
+  // The block open in the edit panel, with its unsaved changes.
+  const [staged, setStaged] =
+    useState<DashboardBlockInterfaceOrData<DashboardBlockInterface> | null>(
+      null,
+    );
   const { hasCommercialFeature, userId, getUserDisplay } = useUser();
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const { apiCall } = useAuth();
@@ -103,11 +117,14 @@ function SingleDashboardPage() {
   // Counts draft changes that did not come from this page's own block saves.
   const draftChanges = useRef(0);
   const saveQueue = useRef<Promise<unknown>>(Promise.resolve());
+  // The draft's blocks as the last save or load left them, ahead of the render.
+  const draftBlocks = useRef<DashboardBlockInterface[] | undefined>(undefined);
   useEffect(() => {
     if (String(draft?.dateUpdated) === String(draftSeen.current)) return;
     draftSeen.current = draft?.dateUpdated;
+    draftBlocks.current = draft?.content.blocks;
     draftChanges.current++;
-  }, [draft?.dateUpdated]);
+  }, [draft]);
   // Save to Dashboard lands on the draft, where the chart it just added is.
   const [draftChosen, setShowDraft] = useState<boolean | null>(null);
   const showDraft = draftChosen ?? router.query.view === "draft";
@@ -121,16 +138,45 @@ function SingleDashboardPage() {
   const [showChanges, setShowChanges] = useState(true);
   // Restoring writes to the draft, which needs the builder unless one already exists.
   const canRestore = canEdit && (builderOn || hasDraft);
+  const { aiEnabled } = useAISettings();
   const [historyChosen, setHistoryOpen] = useState(false);
-  const assistant = useAgentPanel();
-  // The docked AI Assistant takes the same edge: History gives way while it is open.
-  const historyOpen = historyChosen && !(assistant.docked && assistant.open);
-  const docked = useDockedPanels(historyOpen ? DOCKED_PANEL_WIDTH : 0);
+  const globalAssistant = useAgentPanel();
+  const { docked: assistantCanDock, closePanel: closeAssistant } =
+    globalAssistant;
   const pillRef = useRef<HTMLButtonElement>(null);
   // An earlier version shown read-only.
   const [preview, setPreview] = useState<DashboardVersionInterface | null>(
     null,
   );
+  // With the builder on and AI available, every edit goes through the assistant.
+  const aiEditsOnly =
+    builderOn && aiEnabled && hasCommercialFeature("ai-suggestions");
+  // Blocks hand questions and comments to the AI Assistant, which edits this dashboard's draft.
+  const assistantAvailable =
+    // A never-published dashboard has the builder's own assistant.
+    aiEditsOnly &&
+    canEdit &&
+    globalAssistant.available &&
+    !!dashboard &&
+    !dashboard.isDraft &&
+    !isEditing;
+  // The docked AI Assistant takes the edge History and a block's settings dock at; they return when it closes.
+  const assistantDocked = assistantCanDock && globalAssistant.open;
+  const historyOpen = historyChosen && !assistantDocked;
+  const blockPanelOpen = !!staged && !isEditing && !assistantDocked;
+  const docked = useDockedPanels(
+    assistantDocked ? 0 : DOCKED_PANEL_WIDTH * (+historyOpen + +!!staged),
+  );
+  // An edit the AI Assistant just made is in the draft, so the draft is what the page shows next.
+  const [writesSeen, setWritesSeen] = useState(globalAssistant.dashboardWrites);
+  if (writesSeen !== globalAssistant.dashboardWrites) {
+    setWritesSeen(globalAssistant.dashboardWrites);
+    // Without the builder its writes go live, and the view stays where it is.
+    if (builderOn) {
+      setPreview(null);
+      setShowDraft(true);
+    }
+  }
   const {
     data: versionsData,
     error: versionsError,
@@ -143,7 +189,7 @@ function SingleDashboardPage() {
       versioned &&
       !!dashboard &&
       !dashboard.isDraft &&
-      (historyOpen || isEditing),
+      (historyOpen || isEditing || !!staged),
   });
   const shown = useMemo(() => {
     if (!dashboard) return dashboard;
@@ -188,12 +234,22 @@ function SingleDashboardPage() {
       const block = blocks[blockIndex];
       const id = block && "id" in block ? block.id : null;
       const inDraft = draft?.content.blocks.findIndex((b) => b.id === id) ?? -1;
+      if (builderOn) {
+        // Edited in place, on the draft; a block the draft dropped has nothing to edit.
+        const target = draft ? draft.content.blocks[inDraft] : block;
+        if (!target) return;
+        // Its settings dock where the AI Assistant is.
+        if (assistantCanDock) closeAssistant();
+        setShowDraft(true);
+        setStaged(target);
+        return;
+      }
       setInitialEditBlockIndex(
         draft ? (inDraft === -1 ? null : inDraft) : blockIndex,
       );
       setIsEditing(true);
     },
-    [blocks, draft],
+    [blocks, draft, builderOn, assistantCanDock, closeAssistant],
   );
 
   const submitDashboard = useCallback(
@@ -267,6 +323,7 @@ function SingleDashboardPage() {
             );
             // This page's own saves, settings included, move it, so a queued block save follows them.
             draftSeen.current = res.draft.dateUpdated;
+            draftBlocks.current = res.draft.content.blocks;
             return res;
           });
           saveQueue.current = save.catch(() => undefined);
@@ -325,6 +382,11 @@ function SingleDashboardPage() {
     (i: number, block: (typeof blocks)[number]) => {
       if (!dashboard) return;
       setActionError(null);
+      // The block being edited keeps its changes in the panel until Save & Close.
+      if (staged && "id" in block && "id" in staged && block.id === staged.id) {
+        setStaged(block);
+        return;
+      }
       const newBlocks = [...blocks.slice(0, i), block, ...blocks.slice(i + 1)];
       setBlocks(newBlocks);
       // On screen are the published blocks: saving them would replace the draft's.
@@ -364,6 +426,7 @@ function SingleDashboardPage() {
       isEditing,
       apiCall,
       mutate,
+      staged,
     ],
   );
 
@@ -422,6 +485,20 @@ function SingleDashboardPage() {
     });
     await mutateDraft();
   };
+  // Takes a block out of the draft, which then lists it with Restore block.
+  const removeBlock = async (blockIndex: number) => {
+    const block = blocks[blockIndex];
+    if (!block || !("id" in block)) return;
+    setActionError(null);
+    // After any save still queued, so it cannot put the block back.
+    await saveQueue.current;
+    await apiCall(`/dashboards/${dashboard.id}/draft/ops`, {
+      method: "POST",
+      body: JSON.stringify({ op: "remove-block", blockId: block.id }),
+    });
+    setShowDraft(true);
+    await mutateDraft();
+  };
   const published = dashboard.publishedVersion ?? 1;
   const draftSummary = changeSummary(changes.length, published);
   // Blocks the draft dropped, listed where they can be put back.
@@ -451,6 +528,20 @@ function SingleDashboardPage() {
     setShowDraft(true);
   };
 
+  const publishedSavedQueryIds =
+    builderOn || hasDraft
+      ? [
+          ...dashboard.blocks,
+          // Until the versions load, any query could be an older version's, so all are copied.
+          ...(versionsData
+            ? versionsData.versions.flatMap((v) =>
+                v.status === "published" ? v.content.blocks : [],
+              )
+            : (shown ?? dashboard).blocks),
+        ].flatMap((b) =>
+          "savedQueryId" in b && b.savedQueryId ? [b.savedQueryId] : [],
+        )
+      : undefined;
   const draftBar =
     draft && !preview ? (
       <Flex
@@ -510,7 +601,7 @@ function SingleDashboardPage() {
   return (
     <div
       className={`container-fluid pagecontents ${
-        historyOpen && !docked ? styles.withHistory : ""
+        (historyOpen || blockPanelOpen) && !docked ? styles.withHistory : ""
       }`}
     >
       <PageHead
@@ -811,7 +902,7 @@ function SingleDashboardPage() {
         </Callout>
       ) : null}
       {viewingDraft && !isEditing && !preview && showChanges ? (
-        // Marks what the draft changed: a colored left edge and a badge on each block.
+        // Marks what the draft changed: a colored left edge and a badge on each block, in the corner or beside the block's menu, with its buttons moved clear.
         <style>
           {(["block-added", "block-edited"] as const)
             .map((type) => {
@@ -826,7 +917,7 @@ function SingleDashboardPage() {
                   .split(",")
                   .map((b) => b + suffix)
                   .join(",");
-              return `${each("::after")}{content:"";position:absolute;inset:0;z-index:1;border-left:3px solid var(--${color}-9);border-radius:var(--radius-3);pointer-events:none}${each("::before")}{content:"${label}";position:absolute;top:var(--space-3);right:var(--space-7);z-index:2;padding:0 var(--space-2);border-radius:var(--radius-1);background:var(--${color}-3);color:var(--${color}-11);font-size:var(--font-size-1);font-weight:500;line-height:var(--line-height-2);pointer-events:none}`;
+              return `${each("::after")}{content:"";position:absolute;inset:0;z-index:1;border-left:3px solid var(--${color}-9);border-radius:var(--radius-3);pointer-events:none}${each("::before")}{content:"${label}";position:absolute;top:var(--space-3);right:var(--space-${aiEditsOnly ? 4 : 7});z-index:2;padding:0 var(--space-2);border-radius:var(--radius-1);background:var(--${color}-3);color:var(--${color}-11);font-size:var(--font-size-1);font-weight:500;line-height:var(--line-height-3);pointer-events:none}${each(" [data-block-actions]")}{margin-right:calc(${label.length / 2} * var(--font-size-1) + var(--space-${aiEditsOnly ? 5 : 6}))}`;
             })
             .join("")}
         </style>
@@ -843,223 +934,305 @@ function SingleDashboardPage() {
           {actionError}
         </Callout>
       ) : null}
-      <DashboardSnapshotProvider
-        dashboard={shown ?? dashboard}
-        mutateDefinitions={() => Promise.all([mutate(), mutateDraft()])}
-        version={preview?.version}
+      <DashboardCommentsProvider
+        enabled={builderOn}
+        // A version being previewed is read-only, comments included.
+        canEdit={canEdit}
+        canComment={
+          !preview && permissionsUtil.canAddComment(dashboard.projects ?? [])
+        }
+        dashboardId={dashboard.id}
+        version={
+          preview?.version ??
+          (viewingDraft && draft
+            ? draft.version
+            : (dashboard.publishedVersion ?? 1))
+        }
+        assistant={
+          assistantAvailable
+            ? {
+                name: "the AI Assistant",
+                open: globalAssistant.openPanel,
+                // Plain text: the AI Assistant shows a message as written, and finds the block by its id.
+                send: (block, text) =>
+                  globalAssistant.sendFromPage(
+                    `About the block "${block.title}" (${block.id}): ${text}`,
+                  ),
+              }
+            : undefined
+        }
       >
-        {isEditing && dashboard ? (
-          <DashboardWorkspace
-            experiment={null}
-            dashboard={shown ?? dashboard}
-            publishedSavedQueryIds={
-              builderOn || hasDraft
-                ? [
-                    ...dashboard.blocks,
-                    // Until the versions load, any query could be an older version's, so all are copied.
-                    ...(versionsData
-                      ? versionsData.versions.flatMap((v) =>
-                          v.status === "published" ? v.content.blocks : [],
-                        )
-                      : (shown ?? dashboard).blocks),
-                  ].flatMap((b) =>
-                    "savedQueryId" in b && b.savedQueryId
-                      ? [b.savedQueryId]
-                      : [],
-                  )
-                : undefined
-            }
-            submitDashboard={({ method, dashboardId, data }) =>
-              submitDashboard({ method, dashboardId, data })
-            }
-            mutate={mutate}
-            savedNote={
-              builderOn || hasDraft
-                ? `Edits save to a draft · Viewers still see v${published}`
-                : undefined
-            }
-            close={() => {
-              setIsEditing(false);
-              setInitialEditBlockIndex(null);
-            }}
-            isTabActive={true}
-            initialEditBlockIndex={initialEditBlockIndex}
-            onConsumeInitialEditBlockIndex={() =>
-              setInitialEditBlockIndex(null)
-            }
-          />
-        ) : (
-          <DashboardEditor
-            isTabActive
-            belowHeader={draftBar}
-            headerActions={
-              viewingDraft && canEdit && changes.length > 0 ? (
-                <Button
-                  icon={<PiCloudArrowUp />}
-                  onClick={() => setDraftModal("publish")}
-                >
-                  Publish changes
-                </Button>
-              ) : undefined
-            }
-            titleExtra={
-              builderOn || dashboard.publishedVersion ? (
-                <button
-                  type="button"
-                  className={styles.pillButton}
-                  title="Version History"
-                  aria-expanded={historyOpen}
-                  ref={pillRef}
-                  onClick={() => {
-                    if (!historyOpen && assistant.docked)
-                      assistant.closePanel();
-                    setHistoryOpen(!historyOpen);
-                  }}
-                >
-                  <Badge
-                    radius="full"
-                    variant="soft"
-                    color={
-                      preview ? "amber" : viewingDraft ? "violet" : "green"
+        <DashboardSnapshotProvider
+          dashboard={shown ?? dashboard}
+          mutateDefinitions={() => Promise.all([mutate(), mutateDraft()])}
+          version={preview?.version}
+        >
+          {isEditing && dashboard ? (
+            <DashboardWorkspace
+              experiment={null}
+              dashboard={shown ?? dashboard}
+              publishedSavedQueryIds={publishedSavedQueryIds}
+              submitDashboard={({ method, dashboardId, data }) =>
+                submitDashboard({ method, dashboardId, data })
+              }
+              mutate={mutate}
+              savedNote={
+                builderOn || hasDraft
+                  ? `Edits save to a draft · Viewers still see v${published}`
+                  : undefined
+              }
+              close={() => {
+                setIsEditing(false);
+                setInitialEditBlockIndex(null);
+              }}
+              isTabActive={true}
+              initialEditBlockIndex={initialEditBlockIndex}
+              onConsumeInitialEditBlockIndex={() =>
+                setInitialEditBlockIndex(null)
+              }
+            />
+          ) : (
+            <DashboardEditor
+              isTabActive
+              belowHeader={draftBar}
+              aiEditsOnly={aiEditsOnly}
+              headerActions={
+                viewingDraft && canEdit && changes.length > 0 ? (
+                  <Button
+                    icon={<PiCloudArrowUp />}
+                    onClick={() => setDraftModal("publish")}
+                  >
+                    Publish changes
+                  </Button>
+                ) : null
+              }
+              titleExtra={
+                builderOn || dashboard.publishedVersion ? (
+                  <button
+                    type="button"
+                    className={styles.pillButton}
+                    title="Version History"
+                    aria-expanded={historyOpen}
+                    ref={pillRef}
+                    onClick={() => {
+                      if (!historyOpen && assistantCanDock) closeAssistant();
+                      setHistoryOpen(!historyOpen);
+                    }}
+                  >
+                    <Badge
+                      radius="full"
+                      variant="soft"
+                      color={
+                        preview ? "amber" : viewingDraft ? "violet" : "green"
+                      }
+                      label={
+                        <>
+                          {preview ? (
+                            <PiClockCounterClockwise />
+                          ) : viewingDraft ? (
+                            <PiPencilSimpleLine />
+                          ) : (
+                            <PiCheckCircle />
+                          )}
+                          {preview
+                            ? `v${preview.version} · Previewing`
+                            : viewingDraft
+                              ? `v${published} · Draft · ${changeCount(changes.length)}`
+                              : `v${published} · Current`}
+                          <PiCaretDown />
+                        </>
+                      }
+                    />
+                  </button>
+                ) : undefined
+              }
+              id={dashboard.id}
+              initialEditLevel={dashboard.editLevel}
+              ownerId={dashboard.userId}
+              initialShareLevel={dashboard.shareLevel}
+              dashboardOwnerId={dashboard.userId}
+              isGeneralDashboard={true}
+              isEditing={false}
+              title={(shown ?? dashboard).title}
+              blocks={withStagedBlock(blocks, staged)}
+              // A filter change saves to the draft, so the bar reads the draft's blocks.
+              globalControlBlocks={
+                draft && !preview ? draft.content.blocks : undefined
+              }
+              globalControls={globalControls}
+              enableAutoUpdates={dashboard.enableAutoUpdates}
+              setBlock={canEdit && !preview ? memoizedSetBlock : undefined}
+              projects={dashboard.projects ? dashboard.projects : []}
+              mutate={mutate}
+              updateSchedule={dashboard.updateSchedule || undefined}
+              nextUpdate={dashboard.nextUpdate}
+              dashboardLastUpdated={dashboard.lastUpdated}
+              // Only where the blocks on screen are the ones a save would change, once the draft request has settled.
+              arrange={
+                builderOn &&
+                canEdit &&
+                !preview &&
+                (draft
+                  ? showDraft
+                  : dashboard.isDraft || !!(draftData || draftError))
+                  ? (layout) => {
+                      const next = applyGridLayout(blocks, layout);
+                      if (!next) return;
+                      setBlocks(next);
+                      // After any save still queued, onto the blocks it left, so settings saved meanwhile are kept.
+                      saveQueue.current
+                        .then(() => {
+                          const latest = draftBlocks.current
+                            ? applyGridLayout(draftBlocks.current, layout)
+                            : next;
+                          if (!latest) return;
+                          return submitDashboard({
+                            method: "PUT",
+                            dashboardId: dashboard.id,
+                            data: { blocks: latest },
+                          });
+                        })
+                        .catch((e) => setActionError(e.message));
                     }
-                    label={
-                      <>
-                        {preview ? (
-                          <PiClockCounterClockwise />
-                        ) : viewingDraft ? (
-                          <PiPencilSimpleLine />
-                        ) : (
-                          <PiCheckCircle />
-                        )}
-                        {preview
-                          ? `v${preview.version} · Previewing`
-                          : viewingDraft
-                            ? `v${published} · Draft · ${changeCount(changes.length)}`
-                            : `v${published} · Current`}
-                        <PiCaretDown />
-                      </>
+                  : undefined
+              }
+              setIsEditing={
+                preview
+                  ? undefined
+                  : (editing) => {
+                      // The full editor takes over: a block left open would save over its edits.
+                      setStaged(null);
+                      setIsEditing(editing);
                     }
-                  />
-                </button>
-              ) : undefined
-            }
-            id={dashboard.id}
-            initialEditLevel={dashboard.editLevel}
-            ownerId={dashboard.userId}
-            initialShareLevel={dashboard.shareLevel}
-            dashboardOwnerId={dashboard.userId}
-            isGeneralDashboard={true}
-            isEditing={false}
-            title={(shown ?? dashboard).title}
-            blocks={blocks}
-            // A filter change saves to the draft, so the bar reads the draft's blocks.
-            globalControlBlocks={
-              draft && !preview ? draft.content.blocks : undefined
-            }
-            globalControls={globalControls}
-            enableAutoUpdates={dashboard.enableAutoUpdates}
-            setBlock={canEdit && !preview ? memoizedSetBlock : undefined}
-            projects={dashboard.projects ? dashboard.projects : []}
-            mutate={mutate}
-            updateSchedule={dashboard.updateSchedule || undefined}
-            nextUpdate={dashboard.nextUpdate}
-            dashboardLastUpdated={dashboard.lastUpdated}
-            setIsEditing={preview ? undefined : setIsEditing}
-            enterEditModeForBlock={preview ? undefined : enterEditModeForBlock}
-            onGlobalControlsChange={
-              preview
-                ? undefined
-                : async (globalControls, controlBlocks) => {
-                    setGlobalControls(globalControls);
-                    if (controlBlocks) {
-                      setBlocks(controlBlocks);
+              }
+              enterEditModeForBlock={
+                preview ? undefined : enterEditModeForBlock
+              }
+              removeBlock={preview ? undefined : removeBlock}
+              onGlobalControlsChange={
+                preview
+                  ? undefined
+                  : async (globalControls, controlBlocks) => {
+                      setGlobalControls(globalControls);
+                      if (controlBlocks) {
+                        setBlocks(controlBlocks);
+                      }
+                      await submitDashboard({
+                        method: "PUT",
+                        dashboardId: dashboard.id,
+                        data: {
+                          globalControls,
+                          // The draft enrolls its own blocks; these are the published ones.
+                          ...(controlBlocks && !builderOn && !hasDraft
+                            ? { blocks: controlBlocks }
+                            : {}),
+                        },
+                      });
                     }
-                    await submitDashboard({
-                      method: "PUT",
-                      dashboardId: dashboard.id,
-                      data: {
-                        globalControls,
-                        // The draft enrolls its own blocks; these are the published ones.
-                        ...(controlBlocks && !builderOn && !hasDraft
-                          ? { blocks: controlBlocks }
-                          : {}),
-                      },
-                    });
-                  }
-            }
-            controlsSaveRunsCharts={builderOn || hasDraft}
-            onRename={
-              builderOn || hasDraft
-                ? async (title) => {
-                    await submitDashboard({
-                      method: "PUT",
-                      dashboardId: dashboard.id,
-                      data: { title },
-                    });
-                  }
-                : undefined
-            }
-            dashboardComparison={dashboardComparison}
-            onDashboardComparisonChange={
-              preview
-                ? undefined
-                : async (comparison) => {
-                    // Turning compare off has to persist `{ enabled: false }` rather
-                    // than `undefined`: the PUT body drops undefined keys, which the
-                    // model reads as "leave this field alone". `resolveBlockComparison`
-                    // treats a disabled comparison and an absent one identically.
-                    const next = comparison ?? { enabled: false };
-                    setDashboardComparison(next);
-                    await submitDashboard({
-                      method: "PUT",
-                      dashboardId: dashboard.id,
-                      data: { comparison: next },
-                    });
-                  }
-            }
-          />
-        )}
-      </DashboardSnapshotProvider>
-      {viewingDraft &&
-      !isEditing &&
-      !preview &&
-      showChanges &&
-      removed.length ? (
-        <Flex direction="column" gap="3" mt="3">
-          {removed.map((block) => (
-            <Flex
-              key={block.id}
-              align="center"
-              gap="3"
-              px="4"
-              py="3"
-              className={styles.removedRow}
-            >
-              <PiMinusSquare className={styles.removed} />
-              <Flex flexGrow="1" minWidth="0" align="center" gap="2">
-                <Text color="text-low">
-                  <s>{block.title || "Untitled block"}</s>
-                </Text>
-                <Text size="sm" color="text-low">
-                  · removed in draft
-                </Text>
+              }
+              controlsSaveRunsCharts={builderOn || hasDraft}
+              onRename={
+                builderOn || hasDraft
+                  ? async (title) => {
+                      await submitDashboard({
+                        method: "PUT",
+                        dashboardId: dashboard.id,
+                        data: { title },
+                      });
+                    }
+                  : undefined
+              }
+              dashboardComparison={dashboardComparison}
+              onDashboardComparisonChange={
+                preview
+                  ? undefined
+                  : async (comparison) => {
+                      // Turning compare off has to persist `{ enabled: false }` rather
+                      // than `undefined`: the PUT body drops undefined keys, which the
+                      // model reads as "leave this field alone". `resolveBlockComparison`
+                      // treats a disabled comparison and an absent one identically.
+                      const next = comparison ?? { enabled: false };
+                      setDashboardComparison(next);
+                      await submitDashboard({
+                        method: "PUT",
+                        dashboardId: dashboard.id,
+                        data: { comparison: next },
+                      });
+                    }
+              }
+            />
+          )}
+          {staged && blockPanelOpen ? (
+            <DashboardBlockEditPanel
+              dashboardId={dashboard.id}
+              projects={dashboard.projects ?? []}
+              globalControls={globalControls}
+              publishedSavedQueryIds={publishedSavedQueryIds}
+              block={staged}
+              setBlock={setStaged}
+              close={() => setStaged(null)}
+              save={async (block) => {
+                // After any save still queued, so a move made meanwhile is kept.
+                await saveQueue.current;
+                await submitDashboard({
+                  method: "PUT",
+                  dashboardId: dashboard.id,
+                  // Onto the draft's blocks: on screen may be the published ones or a preview.
+                  data: {
+                    blocks: withSavedBlock(
+                      draftBlocks.current ?? dashboard.blocks,
+                      block,
+                    ),
+                  },
+                });
+                setStaged(null);
+              }}
+              docked={docked}
+              beside={DOCKED_PANEL_WIDTH * +historyOpen}
+            />
+          ) : null}
+        </DashboardSnapshotProvider>
+        {viewingDraft &&
+        !isEditing &&
+        !preview &&
+        showChanges &&
+        removed.length ? (
+          <Flex direction="column" gap="3" mt="3">
+            {removed.map((block) => (
+              <Flex
+                key={block.id}
+                align="center"
+                gap="3"
+                px="4"
+                py="3"
+                className={styles.removedRow}
+              >
+                <PiMinusSquare className={styles.removed} />
+                <Flex flexGrow="1" minWidth="0" align="center" gap="2">
+                  <Text color="text-low">
+                    <s>{blockLabel(block)}</s>
+                  </Text>
+                  <Text size="sm" color="text-low">
+                    · removed in draft
+                  </Text>
+                </Flex>
+                {canEdit ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    icon={<PiArrowCounterClockwise />}
+                    aria-label={`Restore block: ${blockLabel(block)}`}
+                    setError={setActionError}
+                    onClick={() => revert({ blockId: block.id })}
+                  >
+                    Restore block
+                  </Button>
+                ) : null}
               </Flex>
-              {canEdit ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  icon={<PiArrowCounterClockwise />}
-                  aria-label={`Restore block: ${block.title || "Untitled block"}`}
-                  setError={setActionError}
-                  onClick={() => revert({ blockId: block.id })}
-                >
-                  Restore block
-                </Button>
-              ) : null}
-            </Flex>
-          ))}
-        </Flex>
-      ) : null}
+            ))}
+          </Flex>
+        ) : null}
+      </DashboardCommentsProvider>
     </div>
   );
 }

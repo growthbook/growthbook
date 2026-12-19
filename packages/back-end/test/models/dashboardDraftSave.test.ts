@@ -3,8 +3,19 @@ import type { Request } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
 import type { DashboardBlockInterface } from "shared/enterprise";
 import { ReqContextClass } from "back-end/src/services/context";
-import { saveDashboardDraftContent } from "back-end/src/enterprise/services/dashboardVersions";
+import {
+  addDashboardDraftBlock,
+  saveDashboardDraftContent,
+} from "back-end/src/enterprise/services/dashboardVersions";
 import { setupApp } from "../api/api.setup";
+
+// The warehouse query behind a chart block.
+const mockRunExploration = jest.fn();
+jest.mock("back-end/src/enterprise/services/product-analytics", () => ({
+  ...jest.requireActual("back-end/src/enterprise/services/product-analytics"),
+  runProductAnalyticsExploration: (...args: unknown[]) =>
+    mockRunExploration(...args),
+}));
 
 jest.mock("back-end/src/services/growthbook", () => ({
   ...jest.requireActual("back-end/src/services/growthbook"),
@@ -42,6 +53,32 @@ const block = (id: string): DashboardBlockInterface => ({
   content: "",
 });
 const published = block("blk_published");
+
+const chart = (title: string) => ({
+  type: "metric-exploration" as const,
+  title,
+  description: "",
+  config: {
+    type: "metric" as const,
+    datasource: "ds_abc",
+    chartType: "line" as const,
+    dateRange: { predefined: "last7Days" as const },
+    dimensions: [],
+    dataset: {
+      type: "metric" as const,
+      values: [
+        {
+          type: "metric" as const,
+          name: "Revenue",
+          metricId: "fact__rev",
+          unit: "user_id",
+          denominatorUnit: null,
+          rowFilters: [],
+        },
+      ],
+    },
+  },
+});
 
 const contextFor = (userId: string) => {
   const context = new ReqContextClass({
@@ -98,5 +135,34 @@ describe("saving a dashboard draft's blocks", () => {
         null,
       ),
     ).rejects.toThrow("This draft changed after you opened it.");
+  });
+
+  it("lands blocks added together in the order asked for, whichever chart finishes first", async () => {
+    const alice = contextFor(ALICE);
+    // The draft exists before the row is added, as it does once the builder has set filters.
+    await addDashboardDraftBlock(alice, DASH_ID, {
+      type: "markdown",
+      title: "Intro",
+      description: "",
+      content: "hi",
+    });
+    mockRunExploration
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) =>
+            setTimeout(() => resolve({ id: "expl_slow" }), 50),
+          ),
+      )
+      .mockResolvedValueOnce({ id: "expl_fast" });
+
+    const [, fast] = await Promise.all([
+      addDashboardDraftBlock(alice, DASH_ID, chart("Slow")),
+      addDashboardDraftBlock(alice, DASH_ID, chart("Fast")),
+    ]);
+
+    expect(fast.draft.content.blocks.map((b) => b.title).slice(-2)).toEqual([
+      "Slow",
+      "Fast",
+    ]);
   });
 });

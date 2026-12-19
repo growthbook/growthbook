@@ -28,33 +28,35 @@ export function DashboardBlockTypeMenuItems({
     ),
   );
 
+  // Only the groups with a block left, so separators fall between them.
+  const groups = BLOCK_SUBGROUPS.map(
+    ([subgroup, blockTypes]) =>
+      [
+        subgroup,
+        blockTypes.filter((blockType) => availableBlockTypes.has(blockType)),
+      ] as const,
+  ).filter(([, blockTypes]) => blockTypes.length > 0);
+
   return (
     <>
-      {BLOCK_SUBGROUPS.map(([subgroup, blockTypes], index) => {
-        const filteredBlockTypes = blockTypes.filter((blockType) =>
-          availableBlockTypes.has(blockType),
-        );
-        if (filteredBlockTypes.length === 0) return null;
-
-        return (
-          <Fragment key={subgroup}>
-            <DropdownMenuLabel>
-              <Text color="text-high" weight="semibold">
-                {subgroup}
-              </Text>
-            </DropdownMenuLabel>
-            {filteredBlockTypes.map((blockType) => (
-              <DropdownMenuItem
-                key={blockType}
-                onClick={() => onSelect(blockType)}
-              >
-                {BLOCK_TYPE_INFO[blockType].name}
-              </DropdownMenuItem>
-            ))}
-            {index < BLOCK_SUBGROUPS.length - 1 && <DropdownMenuSeparator />}
-          </Fragment>
-        );
-      })}
+      {groups.map(([subgroup, filteredBlockTypes], index) => (
+        <Fragment key={subgroup}>
+          {index > 0 && <DropdownMenuSeparator />}
+          <DropdownMenuLabel>
+            <Text color="text-high" weight="semibold">
+              {subgroup}
+            </Text>
+          </DropdownMenuLabel>
+          {filteredBlockTypes.map((blockType) => (
+            <DropdownMenuItem
+              key={blockType}
+              onClick={() => onSelect(blockType)}
+            >
+              {BLOCK_TYPE_INFO[blockType].name}
+            </DropdownMenuItem>
+          ))}
+        </Fragment>
+      ))}
     </>
   );
 }

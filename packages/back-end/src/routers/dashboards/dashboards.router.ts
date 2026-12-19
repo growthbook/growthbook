@@ -92,6 +92,28 @@ export const revertDashboardDraftBody = z
     message: "Send exactly one of blockId or setting",
   });
 
+export const addDashboardCommentBody = z
+  .object({
+    threadId: z.string().optional(),
+    blockId: z.string().optional(),
+    annotationDate: z.iso.date().optional(),
+    annotationEndDate: z.iso.date().optional(),
+    // Every viewer loads every thread.
+    content: z.string().max(10000),
+    sentToAI: z.boolean().optional(),
+    // With threadId: the index of the comment this reply answers.
+    replyTo: z.number().int().min(0).optional(),
+  })
+  .strict();
+
+export const editDashboardAnnotationBody = z
+  .object({
+    content: z.string().max(10000),
+    annotationDate: z.iso.date(),
+    annotationEndDate: z.iso.date().optional(),
+  })
+  .strict();
+
 export const publishDashboardDraftBody = z
   .object({
     note: z.string().optional(),
@@ -114,7 +136,6 @@ router.post(
         // Absent while planning a dashboard that does not exist yet.
         dashboardId: z.string().min(1).optional(),
         datasourceId: z.string(),
-        mode: z.enum(["build", "ask"]).optional(),
         model: aiModelValidator,
         mentions: aiChatMentionValidator.array().optional(),
         // The reply to a parked action, such as a query's cost approval.
@@ -228,6 +249,39 @@ router.post(
   "/:id/draft/summary",
   validateRequestMiddleware({ params: dashboardParams }),
   dashboardsController.summarizeDashboardDraft,
+);
+router.get(
+  "/:id/comments",
+  validateRequestMiddleware({ params: dashboardParams }),
+  dashboardsController.getDashboardComments,
+);
+router.post(
+  "/:id/comments",
+  validateRequestMiddleware({
+    body: addDashboardCommentBody,
+    params: dashboardParams,
+  }),
+  dashboardsController.addDashboardComment,
+);
+router.put(
+  "/:id/comments/:threadId",
+  validateRequestMiddleware({
+    // With a comment index, resolves that comment; without one, the whole thread.
+    body: z
+      .object({ resolved: z.boolean(), comment: z.number().int().min(0) })
+      .partial({ comment: true })
+      .strict(),
+    params: dashboardParams.extend({ threadId: z.string() }),
+  }),
+  dashboardsController.resolveDashboardComment,
+);
+router.put(
+  "/:id/comments/:threadId/annotation",
+  validateRequestMiddleware({
+    body: editDashboardAnnotationBody,
+    params: dashboardParams.extend({ threadId: z.string() }),
+  }),
+  dashboardsController.editDashboardAnnotation,
 );
 router.get(
   "/:id/versions",

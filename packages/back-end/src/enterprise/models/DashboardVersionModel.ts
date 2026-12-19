@@ -64,13 +64,18 @@ export class DashboardVersionModel extends BaseClass {
     return this._find({ status: "draft" });
   }
 
-  // Loses to a publish that claimed the draft first, instead of deleting what it published.
-  public async deleteDraft(dashboardId: string) {
-    await this._dangerousGetCollection().deleteOne({
+  // Loses to a publish that claimed the draft first, instead of deleting what it published or the draft started after it.
+  public async deleteDraft(
+    dashboardId: string,
+    version: number,
+  ): Promise<boolean> {
+    const res = await this._dangerousGetCollection().deleteOne({
       organization: this.context.org.id,
       dashboardId,
       status: "draft",
+      version,
     });
+    return res.deletedCount === 1;
   }
 
   public getAllForDashboard(dashboardId: string) {

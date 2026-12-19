@@ -368,3 +368,35 @@ describe("planCompaction", () => {
     );
   });
 });
+
+describe("toModelMessages tool results", () => {
+  const call = (id: string) => ({
+    type: "tool-call" as const,
+    toolCallId: id,
+    toolName: "callApi",
+    args: {},
+  });
+  const result = (id: string) => ({
+    type: "tool-result" as const,
+    toolCallId: id,
+    toolName: "callApi",
+    result: id,
+  });
+
+  it("puts each call's result right after it when parallel results land late", () => {
+    const stored = [
+      { role: "assistant", id: "a1", ts: 0, content: [call("A"), call("B")] },
+      { role: "tool", id: "t1", ts: 0, content: [result("A")] },
+      { role: "assistant", id: "a2", ts: 0, content: [call("C")] },
+      { role: "tool", id: "t2", ts: 0, content: [result("C")] },
+      { role: "tool", id: "t3", ts: 0, content: [result("B")] },
+    ] as AIChatMessage[];
+    expect(
+      toModelMessages(stored).map((m) =>
+        Array.isArray(m.content)
+          ? `${m.role}:${m.content.map((p) => ("toolCallId" in p ? p.toolCallId : "")).join("")}`
+          : m.role,
+      ),
+    ).toEqual(["assistant:AB", "tool:AB", "assistant:C", "tool:C"]);
+  });
+});

@@ -1,6 +1,9 @@
 import type { ReqContext } from "back-end/types/request";
 import type { ConversationBuffer } from "back-end/src/enterprise/services/conversation-buffer";
-import { dashboardBuilderAgentConfig } from "back-end/src/enterprise/services/dashboard-builder-agent";
+import {
+  dashboardBuilderAgentConfig,
+  editsOutsideAssistant,
+} from "back-end/src/enterprise/services/dashboard-builder-agent";
 import { isReadOnlyAgentCall } from "back-end/src/agent/general-agent";
 
 const tools = (dashboardId?: string) =>
@@ -25,6 +28,37 @@ describe("dashboard builder agent", () => {
       expect.arrayContaining(["callApi", "buildDashboard"]),
     );
     expect(tools()).not.toContain("planDashboard");
+  });
+});
+
+describe("editsOutsideAssistant", () => {
+  const change = (
+    type: "block-added" | "block-edited" | "block-removed" | "settings",
+    blockId: string | undefined,
+    extra: { byAI?: boolean; moved?: boolean } = {},
+  ) => ({ type, blockId, userId: "u", date: new Date(), ...extra });
+
+  it("lists people's edits after the assistant's last change, once per block, without moves", () => {
+    expect(
+      editsOutsideAssistant([
+        change("block-edited", "a"),
+        change("block-added", "b", { byAI: true }),
+        change("block-edited", "b"),
+        change("block-edited", "b"),
+        change("block-edited", "c", { moved: true }),
+        change("block-removed", "d"),
+        change("settings", undefined),
+      ]).map((c) => `${c.type}:${c.blockId ?? ""}`),
+    ).toEqual(["block-edited:b", "block-removed:d", "settings:"]);
+  });
+
+  it("lists every edit when the assistant has not changed the draft", () => {
+    expect(editsOutsideAssistant([change("block-edited", "a")])).toHaveLength(
+      1,
+    );
+    expect(
+      editsOutsideAssistant([change("block-edited", "a", { byAI: true })]),
+    ).toEqual([]);
   });
 });
 

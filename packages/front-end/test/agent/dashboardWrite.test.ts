@@ -45,6 +45,24 @@ describe("dashboardWriteFromEvent", () => {
     ).toEqual({ kind: "updated", id: "dash_abc" });
   });
 
+  it("reads an update off a write to a dashboard's draft", () => {
+    const draft = { status: 200, body: { draft: { version: 2 } } };
+    for (const [method, path] of [
+      ["PUT", "/api/v2/dashboards/dash_abc/draft"],
+      ["POST", "/api/v2/dashboards/dash_abc/draft/blocks"],
+      ["DELETE", "/api/v2/dashboards/dash_abc/draft/blocks/blk_1"],
+    ]) {
+      expect(dashboardWriteFromEvent(toolCallEnd(method, path, draft))).toEqual(
+        { kind: "updated", id: "dash_abc" },
+      );
+    }
+    expect(
+      dashboardWriteFromEvent(
+        toolCallEnd("GET", "/api/v2/dashboards/dash_abc/draft", draft),
+      ),
+    ).toBeNull();
+  });
+
   it("ignores reads, other resources, and other tools", () => {
     expect(
       dashboardWriteFromEvent(

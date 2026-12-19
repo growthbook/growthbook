@@ -4,10 +4,10 @@ import { parseDashboardApiPath } from "shared/enterprise";
 const dashboardWriteEventSchema = z.object({
   toolName: z.literal("callApi"),
   input: z.object({ method: z.string(), path: z.string() }),
-  output: z.object({
-    status: z.number(),
-    body: z.object({ dashboard: z.object({ id: z.string().min(1) }) }),
-  }),
+  output: z.object({ status: z.number(), body: z.unknown() }),
+});
+const dashboardBodySchema = z.object({
+  dashboard: z.object({ id: z.string().min(1) }),
 });
 
 /** What a successful `callApi` step did to a dashboard, or null. */
@@ -26,7 +26,13 @@ export function dashboardWriteFromEvent(event: {
   if (!route) return null;
 
   const method = input.method.toUpperCase();
-  const id = output.body.dashboard.id;
+  // A draft write answers with the draft, so its path names the dashboard.
+  if (route.draft && route.id && method !== "GET") {
+    return { kind: "updated", id: route.id };
+  }
+  const body = dashboardBodySchema.safeParse(output.body);
+  if (!body.success) return null;
+  const id = body.data.dashboard.id;
   if (method === "POST" && !route.id) return { kind: "created", id };
   if (method === "PUT" && route.id) return { kind: "updated", id };
   return null;

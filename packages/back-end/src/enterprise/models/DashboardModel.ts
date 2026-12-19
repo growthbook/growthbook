@@ -147,12 +147,13 @@ const BaseClass = MakeModelClass({
       defineCustomApiHandler({
         ...updateDashboardDraftEndpoint,
         reqHandler: async (req) => {
-          const { title, globalControls } = req.body;
+          const { title, globalControls, comparison } = req.body;
           return {
             draft: toApiDashboardDraft(
               await updateDashboardDraftSettings(req.context, req.params.id, {
                 ...(title !== undefined ? { title } : {}),
                 ...(globalControls !== undefined ? { globalControls } : {}),
+                ...(comparison !== undefined ? { comparison } : {}),
               }),
             ),
           };
@@ -555,6 +556,7 @@ export class DashboardModel extends BaseClass {
 
   protected async afterDelete(doc: DashboardDocument) {
     await this.context.models.dashboardVersions.deleteAllForDashboard(doc.id);
+    await this.context.models.dashboardComments.deleteAllForDashboard(doc.id);
   }
 
   protected async linkSavedQuery(queryId: string, doc: DashboardDocument) {

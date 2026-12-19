@@ -14,10 +14,11 @@ import {
   DASHBOARD_GRID_ROW_HEIGHT_DEFAULT,
   BLOCK_CHROME_PX,
 } from "shared/enterprise";
-import { Flex, IconButton, Text } from "@radix-ui/themes";
+import { Box, Flex, IconButton, Text } from "@radix-ui/themes";
 import {
   PiCheck,
   PiDotsSixVertical,
+  PiGear,
   PiPencilSimple,
   PiPencilSimpleFill,
   PiX,
@@ -39,6 +40,13 @@ import { FactMetricInterface } from "shared/types/fact-table";
 import { useFeatureIsOn } from "@growthbook/growthbook-react";
 import type { AppFeatures } from "shared/types/app-features";
 import styles from "@/enterprise/components/Dashboards/DashboardBuilder.module.scss";
+import {
+  BlockActionButton,
+  DashboardBlockAnnotationBadge,
+  DashboardBlockAnnotations,
+  DashboardBlockAskAI,
+  DashboardBlockComments,
+} from "@/enterprise/components/Dashboards/DashboardComments";
 import { SSRPolyfills } from "@/hooks/useSSRPolyfills";
 import {
   DropdownMenu,
@@ -56,8 +64,8 @@ import {
 import { useDefinitions } from "@/services/DefinitionsContext";
 import useApi from "@/hooks/useApi";
 import Field from "@/components/Forms/Field";
+import { TextField } from "@/ui/TextField";
 import Badge from "@/ui/Badge";
-import TextField from "@/ui/TextField";
 import Tooltip from "@/ui/Tooltip";
 import ScrollArea from "@/ui/ScrollArea";
 import { isSubmittableConfig } from "@/enterprise/components/ProductAnalytics/util";
@@ -148,6 +156,8 @@ interface Props<DashboardBlock extends DashboardBlockInterface> {
   canEdit?: boolean;
   setIsEditing?: (value: boolean) => void;
   enterEditModeForBlock?: (blockIndex: number) => void;
+  // Takes the block out of the draft, from its settings menu.
+  removeBlock?: (blockIndex: number) => Promise<void> | void;
   selfUpdate?: boolean;
 }
 
@@ -196,6 +206,7 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
   canEdit,
   setIsEditing,
   enterEditModeForBlock,
+  removeBlock,
   selfUpdate = false,
 }: Props<T>) {
   const { experimentsMap, loading: experimentsLoading } = useExperiments();
@@ -235,6 +246,15 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
     if (description !== block.description) {
       setBlock?.({ ...block, description });
     }
+  };
+  const [titleDraft, setTitleDraft] = useState("");
+  const startRename = () => {
+    setTitleDraft(block.title || getDefaultValueForTitle(block.type));
+    setEditTitle(true);
+  };
+  const saveTitle = () => {
+    setEditTitle(false);
+    if (titleDraft !== block.title) setBlock?.({ ...block, title: titleDraft });
   };
   const [headerActionSlot, setHeaderActionSlot] =
     useState<HTMLDivElement | null>(null);
@@ -449,8 +469,17 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
     !snapshot?.health?.traffic;
 
   const builderOn = useFeatureIsOn<AppFeatures>("new-dashboard-builder");
-  const canEditTitle = isEditing && disableBlock === "none" && !isFocused;
+  // The builder has no edit mode: a block renames wherever it can be moved.
+  const canEditTitle =
+    (isEditing || (builderOn && canMoveBlock)) &&
+    disableBlock === "none" &&
+    !isFocused;
   const canEditDescription = builderOn && canEditTitle && !!setBlock;
+  const blockTitle = block.title || getDefaultValueForTitle(block.type);
+  const canDrag = canMoveBlock && disableBlock !== "full";
+  const menuWrapStyle = builderOn
+    ? { display: "flex", alignItems: "center" }
+    : undefined;
 
   // Only experiment-result blocks require experiment snapshots/analysis.
   // Non-experiment blocks (e.g., markdown, experiment-metadata) should not show
@@ -581,9 +610,13 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
         mb={builderOn ? undefined : "2"}
         px="4"
         pt="3"
+        // Tall enough for the inline title field, so opening it moves nothing.
+        minHeight={
+          builderOn ? "calc(var(--space-3) + var(--space-5))" : undefined
+        }
         className={builderOn ? styles.hoverReveal : undefined}
       >
-        {isEditing && canMoveBlock && disableBlock !== "full" && (
+        {!builderOn && isEditing && canMoveBlock && disableBlock !== "full" && (
           <IconButton
             className="dashboard-block-drag-handle"
             variant="ghost"
@@ -598,7 +631,45 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
             <PiDotsSixVertical />
           </IconButton>
         )}
-        {canEditTitle && editTitle && setBlock ? (
+        {canEditTitle && editTitle && setBlock && builderOn ? (
+          // Inline, at the row's own height; leaving the field drops the change.
+          <Flex align="center" gap="3" flexGrow="1" minWidth="0" mr="4">
+            <Box flexGrow="1" minWidth="0">
+              <TextField
+                size="sm"
+                autoFocus
+                aria-label="Block title"
+                placeholder="Title"
+                value={titleDraft}
+                onChange={(e) => setTitleDraft(e.target.value)}
+                onFocus={(e) => e.target.select()}
+                onBlur={() => setEditTitle(false)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") saveTitle();
+                  if (e.key === "Escape") setEditTitle(false);
+                }}
+              />
+            </Box>
+            <BlockActionButton
+              tip="Save"
+              aria-label="Save title"
+              // Keeps the field focused, so the click lands before the blur resets it.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={saveTitle}
+            >
+              <PiCheck />
+            </BlockActionButton>
+            <BlockActionButton
+              tip="Cancel"
+              color="gray"
+              aria-label="Cancel rename"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setEditTitle(false)}
+            >
+              <PiX />
+            </BlockActionButton>
+          </Flex>
+        ) : canEditTitle && editTitle && setBlock ? (
           <Field
             size="legacy"
             autoFocus
@@ -624,18 +695,37 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
             containerClassName="flex-1"
           />
         ) : (
-          <>
+          // The whole title bar drags the block; a click on it is not swallowed.
+          <Flex
+            align="center"
+            flexGrow="1"
+            minWidth="0"
+            mr={builderOn ? "2" : undefined}
+            className={
+              builderOn && canDrag ? "dashboard-block-drag-handle" : undefined
+            }
+            style={
+              builderOn
+                ? canDrag
+                  ? { touchAction: "none" }
+                  : undefined
+                : { marginRight: 30 }
+            }
+          >
             <h4
               onDoubleClick={
                 canEditTitle
                   ? (e) => {
                       e.preventDefault();
-                      setEditTitle(true);
+                      startRename();
                     }
                   : undefined
               }
               style={{
                 margin: 0,
+                ...(builderOn
+                  ? { fontSize: "var(--font-size-3)", fontWeight: 600 }
+                  : {}),
                 overflow: "hidden",
                 textOverflow: "ellipsis",
                 whiteSpace: "nowrap",
@@ -644,7 +734,19 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
             >
               {block.title || getDefaultValueForTitle(block.type)}
             </h4>
-            {canEditTitle && (
+            {!canEditTitle ? null : builderOn ? (
+              <Flex ml="2">
+                <BlockActionButton
+                  tip="Rename"
+                  color="gray"
+                  className={styles.revealOnHover}
+                  aria-label={`Rename ${blockTitle}`}
+                  onClick={startRename}
+                >
+                  <PiPencilSimple />
+                </BlockActionButton>
+              </Flex>
+            ) : (
               <a
                 href="#"
                 onClick={(e) => {
@@ -676,14 +778,79 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
                 ml="2"
               />
             ) : null}
-
-            <div style={{ flexGrow: 1, marginRight: 30 }} />
-          </>
+            {"id" in block && block.id ? (
+              <DashboardBlockAnnotationBadge blockId={block.id} />
+            ) : null}
+          </Flex>
         )}
+        {"id" in block && block.id ? (
+          <Flex
+            align="center"
+            // Ghost buttons pull their own padding back in; this leaves their hover squares a hair apart.
+            gap="3"
+            data-block-actions
+          >
+            <DashboardBlockAskAI blockId={block.id} blockTitle={blockTitle} />
+            {/* Only a chart over time has a day to mark. */}
+            {["line", "area"].includes(
+              (block as { config?: { chartType?: string } }).config
+                ?.chartType ?? "",
+            ) ? (
+              <DashboardBlockAnnotations
+                blockId={block.id}
+                blockTitle={blockTitle}
+              />
+            ) : null}
+            <DashboardBlockComments
+              blockId={block.id}
+              blockTitle={blockTitle}
+            />
+            {/* Where the menu below is hidden, this one edits or deletes the block. */}
+            {!isEditing &&
+            canEdit &&
+            !setIsEditing &&
+            enterEditModeForBlock &&
+            typeof blockIndex === "number" ? (
+              <DropdownMenu
+                variant="soft"
+                menuPlacement="end"
+                menuWidth={200}
+                trigger={
+                  <BlockActionButton
+                    tip="Block settings"
+                    color="gray"
+                    aria-label={`Settings for ${blockTitle}`}
+                  >
+                    <PiGear />
+                  </BlockActionButton>
+                }
+              >
+                <DropdownMenuItem
+                  onClick={() => enterEditModeForBlock(blockIndex)}
+                >
+                  Edit
+                </DropdownMenuItem>
+                {removeBlock ? (
+                  <>
+                    <DropdownMenuSeparator />
+                    {/* Stays open with a spinner, and shows a failure on the item itself. */}
+                    <DropdownMenuItem
+                      color="red"
+                      keepOpenWhileLoading
+                      onClick={() => removeBlock(blockIndex)}
+                    >
+                      Delete
+                    </DropdownMenuItem>
+                  </>
+                ) : null}
+              </DropdownMenu>
+            ) : null}
+          </Flex>
+        ) : null}
 
         {selfUpdate && <Flex ref={setHeaderActionSlot} align="center" />}
         {isEditing ? (
-          <div>
+          <Box style={menuWrapStyle}>
             {!editingBlock && (
               <DropdownMenu
                 open={dropdownOpen}
@@ -751,9 +918,9 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
                 </DropdownMenuItem>
               </DropdownMenu>
             )}
-          </div>
+          </Box>
         ) : canEdit && setIsEditing ? (
-          <div>
+          <Box style={menuWrapStyle}>
             <DropdownMenu
               open={dropdownOpen}
               onOpenChange={setDropdownOpen}
@@ -781,7 +948,7 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
                 Edit
               </DropdownMenuItem>
             </DropdownMenu>
-          </div>
+          </Box>
         ) : null}
       </Flex>
       {/* Above the content, whose edit overlay would take the click. */}
