@@ -1340,7 +1340,6 @@ export default function RuleModal({
           {
             attributeSchema: allAttributesSchema,
             requireRegisteredAttributes: settings.requireRegisteredAttributes,
-            matchAttributesToAllProjects: settings.matchAttributesToAllProjects,
             attributeProjects: effectiveAttributeProjects,
           },
         );

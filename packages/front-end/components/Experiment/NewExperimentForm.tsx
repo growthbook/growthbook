@@ -508,7 +508,6 @@ const NewExperimentForm: FC<NewExperimentFormProps> = ({
         {
           attributeSchema: allAttributesSchema,
           requireRegisteredAttributes: settings.requireRegisteredAttributes,
-          matchAttributesToAllProjects: settings.matchAttributesToAllProjects,
           project:
             data.attributeScopeAllProjects && !strictScoping
               ? null

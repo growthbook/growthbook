@@ -34,7 +34,10 @@ import {
   remapTemplateActions,
 } from "back-end/src/services/rampSchedule";
 import { assertFeatureSavedGroupScope } from "back-end/src/services/savedGroupProjectScope";
-import { assertRegisteredAttributes } from "back-end/src/services/attributes";
+import {
+  assertRegisteredAttributes,
+  ruleAttributeProjectMatch,
+} from "back-end/src/services/attributes";
 import { featureForSavedGroupValidation } from "back-end/src/util/savedGroupProjectScope.util";
 import { configCheckedRuleValues } from "back-end/src/services/configValidation";
 import {
@@ -678,6 +681,7 @@ export async function validateRampPlanPatches(
         (feature &&
           getRuleAttributeScopeProjectIds(feature, undefined, rule ?? {})) ??
           undefined,
+        ruleAttributeProjectMatch(context),
       );
     }
     if (!checked.length) return;
@@ -1132,6 +1136,7 @@ export function validateRuleAttributes(
     "rule",
     existing ? parts(existing) : undefined,
     project,
+    ruleAttributeProjectMatch(context),
   );
 }
 

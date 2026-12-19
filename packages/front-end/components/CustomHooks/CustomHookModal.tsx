@@ -159,8 +159,6 @@ const dummyExperiment: ExperimentInterface = {
   },
 };
 
-// Sample values for what a Feature Flag hook can read beyond the flag. A real
-// flag's values come from the server, which builds them as a hook run does.
 const featureContextArguments: Record<
   FeatureHookContextArg,
   { description: string; testValue: string }
@@ -721,8 +719,6 @@ export default function CustomHookModal({
     setPriorTestValues((v) => ({ ...v, feature: json }));
   };
 
-  // The flag whose real values fill the test arguments: the one this modal is
-  // scoped to, or the one picked. A revision hook reads the draft being viewed.
   const contextFeatureId = feature?.id ?? prefillFeatureId;
   const contextVersion =
     feature && hookType === "validateFeatureRevision"

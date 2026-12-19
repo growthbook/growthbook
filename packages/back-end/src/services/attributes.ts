@@ -4,6 +4,7 @@ import {
   formatUnregisteredAttributesError,
   getAttributeProjectMatch,
   getRequireRegisteredAttributesSettings,
+  type AttributeProjectMatch,
 } from "shared/util";
 import { updateOrganization } from "back-end/src/models/OrganizationModel";
 import { BadRequestError } from "back-end/src/util/errors";
@@ -85,12 +86,18 @@ function getChangedAttributeKeys(
   return keys;
 }
 
+// Only a rule's scope is exactly the Projects it reaches; other scopes are permissive unions.
+export const ruleAttributeProjectMatch = (
+  context: ReqContext | ApiReqContext,
+): AttributeProjectMatch => getAttributeProjectMatch(context.org.settings);
+
 export function assertRegisteredAttributes(
   context: ReqContext | ApiReqContext,
   parts: AttributeParts,
   label: string,
   existingParts?: AttributeParts,
   project?: string | string[],
+  match: AttributeProjectMatch = "any",
 ): void {
   const { isOn, requireProjectScoping } =
     getRequireRegisteredAttributesSettings(
@@ -105,7 +112,6 @@ export function assertRegisteredAttributes(
   // Pass `project` to the categorizer only when the org has opted into the
   // stricter project-scope check; otherwise out-of-project attributes are
   // bucketed as "registered" and pass.
-  const match = getAttributeProjectMatch(context.org.settings);
   const { unknown, outOfProject } = categorizeUnregisteredAttributes(
     keys,
     attributeSchema,
@@ -130,6 +136,7 @@ export async function assertRegisteredAttributesScoped(
   label: string,
   existingParts: AttributeParts | undefined,
   loadScope: AttributeScopeLoader,
+  match: AttributeProjectMatch = "any",
 ): Promise<void> {
   const { isOn, requireProjectScoping } =
     getRequireRegisteredAttributesSettings(
@@ -144,6 +151,7 @@ export async function assertRegisteredAttributesScoped(
     label,
     existingParts,
     requireProjectScoping ? await loadScope() : undefined,
+    match,
   );
 }
 

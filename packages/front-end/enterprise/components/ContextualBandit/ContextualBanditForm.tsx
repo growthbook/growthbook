@@ -284,7 +284,6 @@ const ContextualBanditForm: FC<ContextualBanditFormProps> = ({
       {
         attributeSchema: allAttributesSchema,
         requireRegisteredAttributes: settings.requireRegisteredAttributes,
-        matchAttributesToAllProjects: settings.matchAttributesToAllProjects,
         project: data.project || project || undefined,
       },
     );

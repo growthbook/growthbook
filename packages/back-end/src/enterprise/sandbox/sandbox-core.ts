@@ -254,8 +254,7 @@ export async function sandboxEval(
 
     // Wrap user body into a function and make individual arg keys available as variables.
     // A thrown Error/string is a deliberate rejection; engine errors and (uncatchable) timeouts are failures.
-    // Context arguments sit one scope out, so a hook that declares a variable
-    // of the same name shadows it and does not fail to compile.
+    // Context arguments sit one scope out so a hook may declare the same name.
     const isContextArg = (name: string) =>
       (FEATURE_HOOK_CONTEXT_ARGS as readonly string[]).includes(name);
     const contextArgs = Object.keys(functionArgs).filter(isContextArg);

@@ -3,6 +3,7 @@ import {
   assertRegisteredAttributes,
   assertRegisteredAttributesScoped,
   lazyAttributeScope,
+  ruleAttributeProjectMatch,
 } from "back-end/src/services/attributes";
 import { BadRequestError } from "back-end/src/util/errors";
 import { ReqContext } from "back-end/types/request";
@@ -276,7 +277,7 @@ describe("assertRegisteredAttributes", () => {
     ).not.toThrow();
   });
 
-  it("with matchAttributesToAllProjects, rejects an attribute missing from one project in the union", () => {
+  it("with matchAttributesToAllProjects, a rule rejects an attribute missing from one project in the union", () => {
     const ctx = makeContext({
       matchAttributesToAllProjects: true,
       attributeSchema: [
@@ -291,18 +292,21 @@ describe("assertRegisteredAttributes", () => {
         },
       ],
     });
-    const check = (projects: string[]) => () =>
+    const check = (label: string, projects: string[]) => () =>
       assertRegisteredAttributes(
         ctx,
         { hashAttribute: "country" },
-        "rule",
+        label,
         undefined,
         projects,
+        label === "rule" ? ruleAttributeProjectMatch(ctx) : undefined,
       );
-    expect(check(["proj_one"])).not.toThrow();
-    expect(check(["proj_two", "proj_one"])).toThrow(
+    expect(check("rule", ["proj_one"])).not.toThrow();
+    expect(check("rule", ["proj_two", "proj_one"])).toThrow(
       /not available in every Project this rule reaches: "country"/,
     );
+    // Other entities' scopes are permissive unions, so they keep matching any Project.
+    expect(check("saved group", ["proj_two", "proj_one"])).not.toThrow();
   });
 
   it("rejects a project-scoped attribute when no project in the union matches", () => {
