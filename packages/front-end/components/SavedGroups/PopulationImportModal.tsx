@@ -71,16 +71,19 @@ export default function PopulationImportModal({
     experimentsError,
     retryExperiments,
   } = usePopulationImportOptions(attributeKey, savedGroup.projects ?? []);
-  const unlistedExperimentPopulations = experimentsError && (
-    <Callout status="warning">
-      Could not load experiments, so Populations that use one aren&apos;t
-      listed. <Link onClick={retryExperiments}>Try again</Link>
-    </Callout>
-  );
+  // An error when it leaves nothing to import, a warning beside what's listed.
+  const experimentsFailed = (status: "error" | "warning") =>
+    experimentsError && (
+      <Callout status={status}>
+        Could not load experiments, so Populations that use one aren&apos;t
+        listed. <Link onClick={retryExperiments}>Try again</Link>
+      </Callout>
+    );
 
   const [populationId, setPopulationId] = useState<string | null>(null);
   const [unit, setUnit] = useState<string | null>(null);
-  // Null until chosen, so each Population starts on its own default.
+  // Null until chosen, so each Population starts on its own default. A chosen
+  // range is kept when the Population changes.
   const [chosenDateRange, setChosenDateRange] =
     useState<ExplorationDateRange | null>(null);
   const selected =
@@ -177,8 +180,8 @@ export default function PopulationImportModal({
             </Callout>
           ) : loading ? (
             <Text color="text-low">Loading Populations...</Text>
-          ) : !selected && unlistedExperimentPopulations ? (
-            unlistedExperimentPopulations
+          ) : !selected && experimentsError ? (
+            experimentsFailed("error")
           ) : !selected ? (
             <Callout status="info">
               No Population can fill this group.{" "}
@@ -188,15 +191,12 @@ export default function PopulationImportModal({
             </Callout>
           ) : (
             <Flex direction="column" gap="4">
-              {unlistedExperimentPopulations}
+              {experimentsFailed("warning")}
               <Flex direction="column" gap="1">
                 <Select
                   label="Population"
                   value={selected.population.id}
-                  setValue={(id) => {
-                    setPopulationId(id);
-                    setChosenDateRange(null);
-                  }}
+                  setValue={setPopulationId}
                   disabled={disabled}
                 >
                   {options.map(({ population }) => (
