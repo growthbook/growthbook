@@ -1,29 +1,22 @@
-import clsx from "clsx";
 import { useFeatureIsOn } from "@growthbook/growthbook-react";
 import { AppFeatures } from "shared/types/app-features";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Flex, IconButton } from "@radix-ui/themes";
-import {
-  PiArrowCounterClockwise,
-  PiCaretDown,
-  PiCheckCircle,
-  PiMinusSquare,
-  PiX,
-  PiCloudArrowUp,
-  PiPencilSimpleLine,
-  PiClockCounterClockwise,
-  PiEye,
-} from "react-icons/pi";
-import { date } from "shared/dates";
+import { Box, Flex } from "@radix-ui/themes";
+import { PiArrowCounterClockwise, PiMinusSquare } from "react-icons/pi";
 import { useRouter } from "next/router";
 import {
   DashboardInterface,
   DashboardBlockInterface,
   DashboardBlockInterfaceOrData,
   DashboardVersionInterface,
+  DASHBOARD_REVISION_FIELDS,
+  applyTopLevelPatchOps,
   blockLabel,
   diffDashboardContent,
+  getLiveRevision,
 } from "shared/enterprise";
+import { isActiveDraftStatus } from "shared/validators";
+import pick from "lodash/pick";
 import { withErrorBoundary } from "@sentry/nextjs";
 import { useAgentPanel } from "@/components/Agent/AgentPanelContext";
 import useApi from "@/hooks/useApi";
@@ -39,25 +32,28 @@ import Callout from "@/ui/Callout";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import UpgradeModal from "@/components/Settings/UpgradeModal";
 import PremiumCallout from "@/ui/PremiumCallout";
+import { REVISION_DASHBOARD_DIFF_CONFIG } from "@/enterprise/components/Dashboards/DashboardRevisionDiff";
+import { useEntityRevision } from "@/hooks/useEntityRevision";
+import RevisionDropdown from "@/components/Revision/RevisionDropdown";
 import {
-  ChangeIcon,
-  DashboardPublishDialog,
-  changeCount,
-  changeSummary,
-} from "@/enterprise/components/Dashboards/DashboardDraftChanges";
+  DetailsPageTabs,
+  ReviewTabCount,
+} from "@/components/Layout/DetailsPageHeader";
+import { TabsTrigger } from "@/ui/Tabs";
+import { draftLandedState } from "@/components/Revision/revisionUtils";
+import RevisionStatusBar from "@/components/Revision/RevisionStatusBar";
+import ReviewAndPublishTab from "@/components/Revision/ReviewAndPublishTab";
+import CompareRevisionsModal from "@/components/Revision/CompareRevisionsModal";
 import ConfirmDialog from "@/ui/ConfirmDialog";
-import Badge from "@/ui/Badge";
-import Heading from "@/ui/Heading";
 import Button from "@/ui/Button";
 import Text from "@/ui/Text";
 import Checkbox from "@/ui/Checkbox";
 import styles from "@/enterprise/components/Dashboards/DashboardBuilder.module.scss";
-import railStyles from "@/enterprise/components/AIChat/AssistantRail.module.scss";
 import {
   DOCKED_PANEL_WIDTH,
   useDockedPanels,
 } from "@/enterprise/components/AIChat/AssistantRail";
-import { DashboardCommentsProvider } from "@/enterprise/components/Dashboards/DashboardComments";
+import { DashboardAssistantContext } from "@/enterprise/components/Dashboards/DashboardBlockAskAI";
 
 import { useAISettings } from "@/hooks/useOrgSettings";
 import DashboardBuilderView from "@/enterprise/components/Dashboards/DashboardBuilderView";
@@ -85,7 +81,7 @@ function SingleDashboardPage() {
     useState<DashboardBlockInterfaceOrData<DashboardBlockInterface> | null>(
       null,
     );
-  const { hasCommercialFeature, userId, getUserDisplay } = useUser();
+  const { hasCommercialFeature, userId } = useUser();
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const { apiCall } = useAuth();
   const permissionsUtil = usePermissionsUtil();
@@ -100,8 +96,8 @@ function SingleDashboardPage() {
     canManage || (dashboard?.editLevel === "published" && canUpdateDashboards);
 
   const builderOn = useFeatureIsOn<AppFeatures>("new-dashboard-builder");
-  // Editors change a shared draft; with the flag off, only a dashboard versioned while it was on can have one.
-  const versioned = builderOn || !!dashboard?.publishedVersion;
+  // Editors change their own draft, a revision of the dashboard.
+  const versioned = builderOn && !!dashboard && !dashboard.isDraft;
   const {
     data: draftData,
     error: draftError,
@@ -109,8 +105,31 @@ function SingleDashboardPage() {
   } = useApi<{
     draft: DashboardVersionInterface | null;
   }>(`/dashboards/${dashboardId}/draft`, {
-    shouldRun: () => versioned && !!dashboard && !dashboard.isDraft && canEdit,
+    shouldRun: () => versioned && canEdit,
   });
+  const {
+    selectedApprovalFlow: selectedRevision,
+    allApprovalFlows: allRevisions,
+    selectFlow,
+    handlePublish,
+    handleDiscard,
+    handleReopen,
+    mutateApprovalFlows: mutateRevisions,
+  } = useEntityRevision({
+    entityType: "dashboard",
+    entityId: versioned ? dashboardId : undefined,
+    entityMutate: () => void Promise.all([mutate(), mutateDraft()]),
+    entity: dashboard,
+  });
+  // The draft the page edits is cached apart from the revision list these two refresh.
+  const discardRevision = async (id: string) => {
+    await handleDiscard(id);
+    await mutateDraft();
+  };
+  const reopenRevision = async (id: string) => {
+    await handleReopen(id);
+    await mutateDraft();
+  };
   const draft = draftData?.draft ?? null;
   const hasDraft = !!draft;
   const draftSeen = useRef<Date | undefined>(undefined);
@@ -124,34 +143,77 @@ function SingleDashboardPage() {
     draftSeen.current = draft?.dateUpdated;
     draftBlocks.current = draft?.content.blocks;
     draftChanges.current++;
-  }, [draft]);
-  // Save to Dashboard lands on the draft, where the chart it just added is.
-  const [draftChosen, setShowDraft] = useState<boolean | null>(null);
-  const showDraft = draftChosen ?? router.query.view === "draft";
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [draftModal, setDraftModal] = useState<"publish" | "discard" | null>(
-    null,
+    // The draft is one of the revisions the dropdown and the review tab read.
+    void mutateRevisions();
+  }, [draft, mutateRevisions]);
+  // The revision picked in the dropdown: the viewer's own draft can be edited, any other is read-only.
+  const preview = useMemo(
+    () =>
+      selectedRevision &&
+      !(
+        selectedRevision.authorId === userId &&
+        isActiveDraftStatus(selectedRevision.status)
+      )
+        ? {
+            version: selectedRevision.version ?? 1,
+            content: pick(
+              // An open draft shows what publishing it would make, as its author sees it.
+              isActiveDraftStatus(selectedRevision.status) && dashboard
+                ? draftLandedState(selectedRevision, dashboard)
+                : applyTopLevelPatchOps(
+                    selectedRevision.target.snapshot as DashboardInterface,
+                    selectedRevision.target.proposedChanges,
+                  ),
+              DASHBOARD_REVISION_FIELDS,
+            ),
+          }
+        : null,
+    [selectedRevision, userId, dashboard],
   );
-  const [note, setNote] = useState("");
+  const showDraft = !!draft && !!selectedRevision && !preview;
+  const selectedId = selectedRevision?.id;
+  // Moves the view to the viewer's draft; one just made is not in the list until it reloads.
+  const viewDraft = useCallback(
+    async (
+      d: Pick<DashboardVersionInterface, "id" | "version"> | null | undefined,
+    ) => {
+      if (!d || selectedId === d.id) return;
+      const loaded = await mutateRevisions();
+      const revision = loaded?.revisions.find((r) => r.id === d.id);
+      if (revision) selectFlow(revision);
+    },
+    [mutateRevisions, selectFlow, selectedId],
+  );
+  const [actionError, setActionError] = useState<string | null>(null);
+  // The page tab is the URL hash, as on every revisioned page; the review tab reads what follows a comma.
+  const review =
+    versioned &&
+    new URL(router.asPath, "http://x").hash.replace(/^#/, "").split(",")[0] ===
+      "review";
+  const setTab = (tab: string) =>
+    void router
+      .replace(
+        { pathname: router.pathname, query: router.query, hash: tab },
+        undefined,
+        { shallow: true },
+      )
+      // A later URL change supersedes this one and carries the hash; that is no error.
+      .catch(() => undefined);
+  const [comparing, setComparing] = useState(false);
   // The version awaiting confirmation: restoring replaces the draft's content.
   const [restoreVersion, setRestoreVersion] = useState<number | null>(null);
   const [showChanges, setShowChanges] = useState(true);
-  // Restoring writes to the draft, which needs the builder unless one already exists.
-  const canRestore = canEdit && (builderOn || hasDraft);
   const { aiEnabled } = useAISettings();
-  const [historyChosen, setHistoryOpen] = useState(false);
   const globalAssistant = useAgentPanel();
-  const { docked: assistantCanDock, closePanel: closeAssistant } =
-    globalAssistant;
-  const pillRef = useRef<HTMLButtonElement>(null);
-  // An earlier version shown read-only.
-  const [preview, setPreview] = useState<DashboardVersionInterface | null>(
-    null,
-  );
+  const {
+    docked: assistantCanDock,
+    closePanel: closeAssistant,
+    dashboardWrites,
+  } = globalAssistant;
   // With the builder on and AI available, every edit goes through the assistant.
   const aiEditsOnly =
     builderOn && aiEnabled && hasCommercialFeature("ai-suggestions");
-  // Blocks hand questions and comments to the AI Assistant, which edits this dashboard's draft.
+  // Blocks hand questions to the AI Assistant, which edits this dashboard's draft.
   const assistantAvailable =
     // A never-published dashboard has the builder's own assistant.
     aiEditsOnly &&
@@ -160,37 +222,20 @@ function SingleDashboardPage() {
     !!dashboard &&
     !dashboard.isDraft &&
     !isEditing;
-  // The docked AI Assistant takes the edge History and a block's settings dock at; they return when it closes.
+  // The docked AI Assistant takes the edge a block's settings dock at; they return when it closes.
   const assistantDocked = assistantCanDock && globalAssistant.open;
-  const historyOpen = historyChosen && !assistantDocked;
   const blockPanelOpen = !!staged && !isEditing && !assistantDocked;
   const docked = useDockedPanels(
-    assistantDocked ? 0 : DOCKED_PANEL_WIDTH * (+historyOpen + +!!staged),
+    assistantDocked ? 0 : DOCKED_PANEL_WIDTH * +!!staged,
   );
-  // An edit the AI Assistant just made is in the draft, so the draft is what the page shows next.
-  const [writesSeen, setWritesSeen] = useState(globalAssistant.dashboardWrites);
-  if (writesSeen !== globalAssistant.dashboardWrites) {
-    setWritesSeen(globalAssistant.dashboardWrites);
+  // An edit the AI Assistant just made is in the viewer's draft, so the draft is what the page shows next.
+  const writesSeen = useRef(dashboardWrites);
+  useEffect(() => {
+    if (writesSeen.current === dashboardWrites) return;
+    writesSeen.current = dashboardWrites;
     // Without the builder its writes go live, and the view stays where it is.
-    if (builderOn) {
-      setPreview(null);
-      setShowDraft(true);
-    }
-  }
-  const {
-    data: versionsData,
-    error: versionsError,
-    mutate: mutateVersions,
-  } = useApi<{
-    versions: DashboardVersionInterface[];
-  }>(`/dashboards/${dashboardId}/versions`, {
-    // Editing needs them too: which saved queries earlier versions still use.
-    shouldRun: () =>
-      versioned &&
-      !!dashboard &&
-      !dashboard.isDraft &&
-      (historyOpen || isEditing || !!staged),
-  });
+    if (builderOn) void mutateDraft().then((res) => viewDraft(res?.draft));
+  }, [dashboardWrites, builderOn, mutateDraft, viewDraft]);
   const shown = useMemo(() => {
     if (!dashboard) return dashboard;
     if (preview) {
@@ -240,7 +285,7 @@ function SingleDashboardPage() {
         if (!target) return;
         // Its settings dock where the AI Assistant is.
         if (assistantCanDock) closeAssistant();
-        setShowDraft(true);
+        void viewDraft(draft);
         setStaged(target);
         return;
       }
@@ -249,7 +294,7 @@ function SingleDashboardPage() {
       );
       setIsEditing(true);
     },
-    [blocks, draft, builderOn, assistantCanDock, closeAssistant],
+    [blocks, draft, builderOn, viewDraft, assistantCanDock, closeAssistant],
   );
 
   const submitDashboard = useCallback(
@@ -329,7 +374,7 @@ function SingleDashboardPage() {
           saveQueue.current = save.catch(() => undefined);
           const res = await save;
           await mutateDraft({ draft: res.draft }, { revalidate: false });
-          setShowDraft(true);
+          void viewDraft(res.draft);
         }
         if (has(access)) {
           const res = await apiCall<{ dashboard: DashboardInterface }>(
@@ -375,7 +420,16 @@ function SingleDashboardPage() {
         throw new Error("Failed to save dashboard");
       }
     },
-    [apiCall, mutate, mutateDraft, builderOn, hasDraft, draftError, draftData],
+    [
+      apiCall,
+      mutate,
+      mutateDraft,
+      builderOn,
+      hasDraft,
+      draftError,
+      draftData,
+      viewDraft,
+    ],
   );
 
   const memoizedSetBlock = useCallback(
@@ -468,15 +522,6 @@ function SingleDashboardPage() {
 
   const viewingDraft = !!draft && (showDraft || isEditing);
   const changes = draft ? diffDashboardContent(dashboard, draft.content) : [];
-  const draftCall = async (path: string, method: string, body?: unknown) => {
-    await apiCall(`/dashboards/${dashboard.id}/draft${path}`, {
-      method,
-      ...(body ? { body: JSON.stringify(body) } : {}),
-    });
-    setShowDraft(false);
-    setNote("");
-    await Promise.all([mutate(), mutateDraft(), mutateVersions()]);
-  };
   const revert = async (target: { blockId?: string; setting?: string }) => {
     setActionError(null);
     await apiCall(`/dashboards/${dashboard.id}/draft/revert`, {
@@ -496,11 +541,10 @@ function SingleDashboardPage() {
       method: "POST",
       body: JSON.stringify({ op: "remove-block", blockId: block.id }),
     });
-    setShowDraft(true);
-    await mutateDraft();
+    void viewDraft((await mutateDraft())?.draft);
   };
-  const published = dashboard.publishedVersion ?? 1;
-  const draftSummary = changeSummary(changes.length, published);
+  const liveRevision = getLiveRevision(allRevisions) ?? null;
+  const published = liveRevision?.version ?? 1;
   // Blocks the draft dropped, listed where they can be put back.
   const removed = changes.flatMap((c) => {
     const block =
@@ -522,86 +566,88 @@ function SingleDashboardPage() {
       method: "POST",
       body: JSON.stringify({ version }),
     });
-    await Promise.all([mutateDraft(), mutateVersions()]);
     setRestoreVersion(null);
-    setPreview(null);
-    setShowDraft(true);
+    setTab("overview");
+    void viewDraft((await mutateDraft())?.draft);
   };
 
   const publishedSavedQueryIds =
     builderOn || hasDraft
       ? [
           ...dashboard.blocks,
-          // Until the versions load, any query could be an older version's, so all are copied.
-          ...(versionsData
-            ? versionsData.versions.flatMap((v) =>
-                v.status === "published" ? v.content.blocks : [],
-              )
-            : (shown ?? dashboard).blocks),
+          // What each published revision started from, so an earlier version's queries are copied too.
+          ...allRevisions.flatMap((r) =>
+            r.status === "merged"
+              ? (r.target.snapshot as DashboardInterface).blocks
+              : [],
+          ),
+          ...(shown ?? dashboard).blocks,
         ].flatMap((b) =>
           "savedQueryId" in b && b.savedQueryId ? [b.savedQueryId] : [],
         )
       : undefined;
-  const draftBar =
-    draft && !preview ? (
-      <Flex
-        align="center"
-        gap="3"
-        wrap="wrap"
-        px="3"
-        py="2"
-        mt="3"
-        className={styles.draftBar}
-      >
-        <PiPencilSimpleLine className={styles.draftBarIcon} />
-        <Flex flexGrow="1" minWidth="0" align="center" gap="1" wrap="wrap">
-          <Text size="sm" weight="semibold">
-            {showDraft ? "Viewing draft" : `Draft v${draft.version}`}
-          </Text>
-          <Text size="sm" color="text-low">
-            · {draftSummary} ·{" "}
-            {viewingDraft
-              ? `Viewers still see v${published}`
-              : `You are viewing published v${published}`}
-          </Text>
-        </Flex>
-        {isEditing ? null : (
-          <Flex align="center" gap="4">
-            {showDraft && changes.length > 0 ? (
-              <Checkbox
-                label="Show changes"
-                size="sm"
-                labelSize="sm"
-                weight="medium"
-                align="center"
-                value={showChanges}
-                setValue={setShowChanges}
-              />
-            ) : null}
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setShowDraft(!showDraft)}
-            >
-              {showDraft ? "View published" : "View draft"}
-            </Button>
-            <Button
-              variant="ghost"
-              color="gray"
-              size="sm"
-              onClick={() => setDraftModal("discard")}
-            >
-              Discard draft
-            </Button>
-          </Flex>
-        )}
-      </Flex>
-    ) : null;
+  // The tabs, revision picker and status bar every revisioned page shares.
+  const revisionTabs = versioned ? (
+    <Box mt="4">
+      <DetailsPageTabs
+        value={review ? "review" : "overview"}
+        onValueChange={setTab}
+        triggers={
+          <>
+            <TabsTrigger value="overview">Overview</TabsTrigger>
+            <TabsTrigger value="review">
+              Review &amp; Publish
+              <ReviewTabCount statuses={allRevisions.map((r) => r.status)} />
+            </TabsTrigger>
+          </>
+        }
+        revisionPicker={
+          <RevisionDropdown
+            entityId={dashboard.id}
+            allRevisions={allRevisions}
+            selectedRevisionId={selectedRevision?.id ?? null}
+            onSelectRevision={selectFlow}
+            context="header"
+          />
+        }
+        statusBar={
+          <RevisionStatusBar<DashboardInterface>
+            selectedRevision={selectedRevision}
+            liveRevision={liveRevision}
+            allRevisions={allRevisions}
+            liveSnapshot={dashboard}
+            diffConfig={REVISION_DASHBOARD_DIFF_CONFIG}
+            entityNoun="dashboard"
+            requiresApproval={false}
+            canDiscard={canEdit || selectedRevision?.authorId === userId}
+            onSelectRevision={selectFlow}
+            onReviewPublish={() => setTab("review")}
+            onPublish={canEdit ? handlePublish : null}
+            onDiscard={discardRevision}
+            serving={["Viewers still see", "Viewers see"]}
+            extra={
+              showDraft && !review && changes.length > 0 ? (
+                <Checkbox
+                  label="Show changes"
+                  size="sm"
+                  labelSize="sm"
+                  weight="medium"
+                  align="center"
+                  value={showChanges}
+                  setValue={setShowChanges}
+                />
+              ) : null
+            }
+          />
+        }
+      />
+    </Box>
+  ) : undefined;
 
   return (
     <div
       className={`container-fluid pagecontents ${
-        (historyOpen || blockPanelOpen) && !docked ? styles.withHistory : ""
+        blockPanelOpen && !docked ? styles.withHistory : ""
       }`}
     >
       <PageHead
@@ -613,40 +659,6 @@ function SingleDashboardPage() {
           { display: (shown ?? dashboard).title },
         ]}
       />
-      {draft && draftModal === "publish" ? (
-        <DashboardPublishDialog
-          dashboard={dashboard}
-          draft={draft}
-          note={note}
-          setNote={setNote}
-          onRevert={revert}
-          close={() => setDraftModal(null)}
-          submit={() =>
-            draftCall("/publish", "POST", {
-              ...(note.trim() ? { note } : {}),
-              // The draft as shown here: one changed since is refused, not published unseen.
-              dateUpdated: draft?.dateUpdated,
-            }).catch(async (e) => {
-              // Refused as changed: show the latest changes, so the next try publishes what is seen.
-              await mutateDraft();
-              throw e;
-            })
-          }
-        />
-      ) : null}
-      {draft && draftModal === "discard" ? (
-        <ConfirmDialog
-          title="Discard Draft"
-          content="This removes every unpublished change, for everyone editing this dashboard. The published version stays as it is."
-          yesText="Discard"
-          color="red"
-          onConfirm={async () => {
-            await draftCall("", "DELETE");
-            setDraftModal(null);
-          }}
-          onCancel={() => setDraftModal(null)}
-        />
-      ) : null}
       {restoreVersion !== null ? (
         <ConfirmDialog
           title={`Restore Version ${restoreVersion}`}
@@ -663,238 +675,16 @@ function SingleDashboardPage() {
           onCancel={() => setRestoreVersion(null)}
         />
       ) : null}
-      {historyOpen ? (
-        <Flex
-          direction="column"
-          role="complementary"
-          aria-label="Version History"
-          className={clsx(styles.historyPanel, docked && railStyles.docked)}
-        >
-          <Flex
-            align="center"
-            gap="2"
-            px="4"
-            py="3"
-            className={railStyles.railHeader}
-          >
-            <PiClockCounterClockwise />
-            <Flex flexGrow="1">
-              <Heading as="h2" size="sm" mb="0">
-                Version History
-              </Heading>
-            </Flex>
-            <IconButton
-              variant="ghost"
-              color="gray"
-              aria-label="Close Version History"
-              title="Close Version History"
-              onClick={() => {
-                setHistoryOpen(false);
-                pillRef.current?.focus();
-              }}
-            >
-              <PiX />
-            </IconButton>
-          </Flex>
-          <Flex direction="column" gap="3" p="4" flexGrow="1" overflowY="auto">
-            {versionsData?.versions.length === 0 ? (
-              <Flex p="4" className={styles.emptyHint}>
-                <Text size="sm" color="text-low">
-                  No earlier versions yet. Every publish adds a version you can
-                  preview or restore.
-                </Text>
-              </Flex>
-            ) : null}
-            {versionsError ? (
-              <Callout status="error">{versionsError.message}</Callout>
-            ) : versionsData ? null : (
-              <Text size="sm" color="text-low">
-                Loading…
-              </Text>
-            )}
-            {(versionsData?.versions ?? []).map((v) => {
-              const current = v.version === published;
-              const draftRow = v.status === "draft";
-              return (
-                <Flex
-                  key={v.id}
-                  direction="column"
-                  gap="2"
-                  p="3"
-                  className={
-                    draftRow
-                      ? styles.draftCard
-                      : preview?.id === v.id
-                        ? styles.previewCard
-                        : styles.card
-                  }
-                >
-                  <Flex align="center" gap="2">
-                    {draftRow ? (
-                      <Badge color="violet" variant="solid" label="Draft" />
-                    ) : (
-                      <Text weight="semibold">v{v.version}</Text>
-                    )}
-                    {current ? (
-                      <Badge color="green" variant="soft" label="Current" />
-                    ) : null}
-                    {preview?.id === v.id ? (
-                      <Badge color="amber" variant="soft" label="Previewing" />
-                    ) : null}
-                    <Flex flexGrow="1" />
-                    <Text size="sm" color="text-low">
-                      {draftRow
-                        ? `${draftSummary} · autosaved`
-                        : date(v.datePublished ?? v.dateCreated)}
-                    </Text>
-                  </Flex>
-                  {v.publishedBy ? (
-                    <Text size="sm" color="text-low">
-                      {getUserDisplay(v.publishedBy)}
-                    </Text>
-                  ) : null}
-                  {v.note ? (
-                    <Text
-                      size="sm"
-                      color="text-low"
-                      whiteSpace="pre-wrap"
-                      fontStyle="italic"
-                    >
-                      “{v.note}”
-                    </Text>
-                  ) : null}
-                  {draftRow
-                    ? changes.map((c) => (
-                        <Flex
-                          key={`${c.type}:${c.blockId ?? c.setting}`}
-                          align="center"
-                          gap="2"
-                        >
-                          <ChangeIcon type={c.type} />
-                          <Text size="sm">{c.summary}</Text>
-                        </Flex>
-                      ))
-                    : null}
-                  {draftRow && canEdit ? (
-                    <Flex gap="2" wrap="wrap">
-                      {preview || !showDraft ? (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          icon={<PiEye />}
-                          aria-label="View draft"
-                          onClick={() => {
-                            setPreview(null);
-                            setShowDraft(true);
-                          }}
-                        >
-                          View
-                        </Button>
-                      ) : null}
-                      <Button
-                        size="sm"
-                        onClick={() => {
-                          setHistoryOpen(false);
-                          setDraftModal("publish");
-                        }}
-                      >
-                        Review and publish
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        aria-label="Discard draft"
-                        onClick={() => {
-                          setHistoryOpen(false);
-                          setDraftModal("discard");
-                        }}
-                      >
-                        Discard
-                      </Button>
-                    </Flex>
-                  ) : null}
-                  {current && (preview || showDraft) ? (
-                    <Flex gap="2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        icon={<PiEye />}
-                        aria-label={`View v${v.version}`}
-                        onClick={() => {
-                          setPreview(null);
-                          setShowDraft(false);
-                        }}
-                      >
-                        View
-                      </Button>
-                    </Flex>
-                  ) : null}
-                  {!draftRow && !current ? (
-                    <Flex gap="2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        icon={<PiEye />}
-                        aria-label={`Preview v${v.version}`}
-                        onClick={() => setPreview(v)}
-                      >
-                        Preview
-                      </Button>
-                      {canRestore ? (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          icon={<PiArrowCounterClockwise />}
-                          aria-label={`Restore v${v.version}`}
-                          onClick={() => setRestoreVersion(v.version)}
-                        >
-                          Restore
-                        </Button>
-                      ) : null}
-                    </Flex>
-                  ) : null}
-                </Flex>
-              );
-            })}
-            <Text size="sm" color="text-low">
-              Restoring copies a version into the draft. Nothing changes for
-              viewers until the draft is published.
-            </Text>
-          </Flex>
-        </Flex>
-      ) : null}
-      {preview ? (
-        <Callout
-          status="warning"
-          size="sm"
-          mb="3"
-          contentAlign="center"
-          icon={<PiClockCounterClockwise />}
-          action={
-            <Flex align="center" gap="2">
-              {canRestore ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  icon={<PiArrowCounterClockwise />}
-                  onClick={() => setRestoreVersion(preview.version)}
-                >
-                  Restore this version
-                </Button>
-              ) : null}
-              <Button size="sm" onClick={() => setPreview(null)}>
-                Back to current
-              </Button>
-            </Flex>
-          }
-        >
-          <Text weight="semibold">Viewing v{preview.version}</Text> ·{" "}
-          {date(preview.datePublished ?? preview.dateCreated)}
-          {preview.publishedBy
-            ? ` by ${getUserDisplay(preview.publishedBy)}`
-            : ""}{" "}
-          · Read-only.
-        </Callout>
+      {comparing ? (
+        <CompareRevisionsModal<DashboardInterface>
+          liveEntity={dashboard}
+          entityId={dashboard.id}
+          diffConfig={REVISION_DASHBOARD_DIFF_CONFIG}
+          currentRevisionId={selectedRevision?.id ?? null}
+          allRevisions={allRevisions}
+          onClose={() => setComparing(false)}
+          requiresApproval={false}
+        />
       ) : null}
       {draftError && canEdit ? (
         <Callout status="error" mb="3">
@@ -934,21 +724,8 @@ function SingleDashboardPage() {
           {actionError}
         </Callout>
       ) : null}
-      <DashboardCommentsProvider
-        enabled={builderOn}
-        // A version being previewed is read-only, comments included.
-        canEdit={canEdit}
-        canComment={
-          !preview && permissionsUtil.canAddComment(dashboard.projects ?? [])
-        }
-        dashboardId={dashboard.id}
-        version={
-          preview?.version ??
-          (viewingDraft && draft
-            ? draft.version
-            : (dashboard.publishedVersion ?? 1))
-        }
-        assistant={
+      <DashboardAssistantContext.Provider
+        value={
           assistantAvailable
             ? {
                 name: "the AI Assistant",
@@ -959,7 +736,7 @@ function SingleDashboardPage() {
                     `About the block "${block.title}" (${block.id}): ${text}`,
                   ),
               }
-            : undefined
+            : null
         }
       >
         <DashboardSnapshotProvider
@@ -994,58 +771,44 @@ function SingleDashboardPage() {
           ) : (
             <DashboardEditor
               isTabActive
-              belowHeader={draftBar}
-              aiEditsOnly={aiEditsOnly}
-              headerActions={
-                viewingDraft && canEdit && changes.length > 0 ? (
-                  <Button
-                    icon={<PiCloudArrowUp />}
-                    onClick={() => setDraftModal("publish")}
-                  >
-                    Publish changes
-                  </Button>
-                ) : null
-              }
-              titleExtra={
-                builderOn || dashboard.publishedVersion ? (
-                  <button
-                    type="button"
-                    className={styles.pillButton}
-                    title="Version History"
-                    aria-expanded={historyOpen}
-                    ref={pillRef}
-                    onClick={() => {
-                      if (!historyOpen && assistantCanDock) closeAssistant();
-                      setHistoryOpen(!historyOpen);
+              belowHeader={revisionTabs}
+              body={
+                review ? (
+                  <ReviewAndPublishTab<DashboardInterface>
+                    revision={selectedRevision ?? liveRevision}
+                    allRevisions={allRevisions}
+                    currentState={dashboard}
+                    diffConfig={REVISION_DASHBOARD_DIFF_CONFIG}
+                    entityName={dashboard.title}
+                    entityNoun="dashboard"
+                    requiresApproval={false}
+                    canEditEntity={canEdit}
+                    canCommentOnEntity={permissionsUtil.canAddComment(
+                      dashboard.projects ?? [],
+                    )}
+                    canBypassApproval={canEdit}
+                    selectRevision={selectFlow}
+                    onPublish={handlePublish}
+                    onDiscard={discardRevision}
+                    onReopen={reopenRevision}
+                    // Restoring copies a published revision into the viewer's draft.
+                    onRevert={
+                      canEdit
+                        ? (r) => setRestoreVersion(r.version ?? null)
+                        : undefined
+                    }
+                    onCompareRevisions={() => setComparing(true)}
+                    mutate={async () => {
+                      await Promise.all([
+                        mutateRevisions(),
+                        mutate(),
+                        mutateDraft(),
+                      ]);
                     }}
-                  >
-                    <Badge
-                      radius="full"
-                      variant="soft"
-                      color={
-                        preview ? "amber" : viewingDraft ? "violet" : "green"
-                      }
-                      label={
-                        <>
-                          {preview ? (
-                            <PiClockCounterClockwise />
-                          ) : viewingDraft ? (
-                            <PiPencilSimpleLine />
-                          ) : (
-                            <PiCheckCircle />
-                          )}
-                          {preview
-                            ? `v${preview.version} · Previewing`
-                            : viewingDraft
-                              ? `v${published} · Draft · ${changeCount(changes.length)}`
-                              : `v${published} · Current`}
-                          <PiCaretDown />
-                        </>
-                      }
-                    />
-                  </button>
+                  />
                 ) : undefined
               }
+              aiEditsOnly={aiEditsOnly}
               id={dashboard.id}
               initialEditLevel={dashboard.editLevel}
               ownerId={dashboard.userId}
@@ -1188,12 +951,13 @@ function SingleDashboardPage() {
                 setStaged(null);
               }}
               docked={docked}
-              beside={DOCKED_PANEL_WIDTH * +historyOpen}
+              beside={0}
             />
           ) : null}
         </DashboardSnapshotProvider>
         {viewingDraft &&
         !isEditing &&
+        !review &&
         !preview &&
         showChanges &&
         removed.length ? (
@@ -1232,7 +996,7 @@ function SingleDashboardPage() {
             ))}
           </Flex>
         ) : null}
-      </DashboardCommentsProvider>
+      </DashboardAssistantContext.Provider>
     </div>
   );
 }

@@ -119,6 +119,7 @@ function getEntityTypeLabel(entityType: string): string {
     constant: "Constant",
     feature: "Feature",
     "sdk-connection": "SDK Connection",
+    dashboard: "Dashboard",
   };
   return labels[entityType] || entityType;
 }
@@ -170,7 +171,9 @@ function revisionToRow(revision: Revision): ApprovalRow {
       ? revision.target.snapshot?.groupName || revision.target.id
       : revision.target.type === "sdk-connection"
         ? revision.target.snapshot?.sdkConnection?.name || revision.target.id
-        : revision.target.id;
+        : revision.target.type === "dashboard"
+          ? revision.target.snapshot?.title || revision.target.id
+          : revision.target.id;
 
   // Saved Groups carry `projects[]`; Configs and Constants a scalar `project`;
   // SDK connections nest theirs under the composite snapshot's `sdkConnection`.
@@ -184,7 +187,8 @@ function revisionToRow(revision: Revision): ApprovalRow {
       }
     | undefined;
   const projects =
-    revision.target.type === "saved-group"
+    revision.target.type === "saved-group" ||
+    revision.target.type === "dashboard"
       ? (snapshot?.projects ?? [])
       : revision.target.type === "sdk-connection"
         ? (snapshot?.sdkConnection?.projects ?? [])
@@ -219,7 +223,10 @@ function buildRevisionUrl(revision: Revision): string {
     return buildSDKConnectionRevisionUrl(revision.target.id, revision);
   }
   const key = getRevisionKey(revision.target.type);
-  const base = `/${key ?? revision.target.type}/${revision.target.id}`;
+  const base =
+    revision.target.type === "dashboard"
+      ? `/product-analytics/dashboards/${revision.target.id}`
+      : `/${key ?? revision.target.type}/${revision.target.id}`;
   return (revision.version ?? null) !== null
     ? `${base}?v=${revision.version}`
     : base;

@@ -1,4 +1,5 @@
 import isEqual from "lodash/isEqual";
+import omit from "lodash/omit";
 import type {
   ApprovalFlowConfiguration,
   ApprovalFlowConfigurations,
@@ -85,6 +86,7 @@ const approvalFlowRulesFor = (
     // settings (see constantRequiresReview).
     case "config":
     case "constant":
+    case "dashboard":
     default:
       return [];
   }
@@ -492,6 +494,8 @@ export const getRevisionKey = (
       return "constants";
     case "config":
       return "configs";
+    case "dashboard":
+      return "dashboards";
     // case "feature": return "features";  ← add future entity types here
     default:
       return null;
@@ -688,6 +692,8 @@ export function getRevisionUpdatableFields(
     // Composite snapshot: changes replace whole top-level branches.
     case "sdk-connection":
       return new Set(["sdkConnection", "sdkWebhooks"]);
+    case "dashboard":
+      return new Set(DASHBOARD_REVISION_FIELDS);
   }
 }
 
@@ -699,6 +705,39 @@ const NESTED_MERGE_BRANCHES: Record<string, "byKey" | "byId"> = {
   sdkWebhooks: "byId",
   // Saved groups: drafts changing different environments merge
   environmentOverrides: "byKey",
+  // Dashboards: drafts changing different blocks merge
+  blocks: "byId",
+};
+
+// What a draft of a dashboard can change; the rest is saved straight to the dashboard.
+export const DASHBOARD_REVISION_FIELDS = [
+  "title",
+  "blocks",
+  "globalControls",
+  "comparison",
+  "grid",
+] as const;
+
+// Keys of a branch's items that live rewrites by itself, so they never count as a live change.
+// A dashboard block's result ids change on every refresh of the live dashboard.
+export const DASHBOARD_BLOCK_RESULT_KEYS = [
+  "snapshotId",
+  "explorerAnalysisId",
+  "comparisonExplorerAnalysisId",
+  "metricAnalysisId",
+  "comparisonMetricAnalysisId",
+];
+// A dashboard less the results a refresh writes into its blocks, which are no edit.
+export const withoutDashboardResults = <T extends { blocks?: object[] }>(
+  dashboard: T,
+): T =>
+  ({
+    ...dashboard,
+    blocks: dashboard.blocks?.map((b) => omit(b, DASHBOARD_BLOCK_RESULT_KEYS)),
+  }) as T;
+
+const NESTED_MERGE_LIVE_IGNORES: Record<string, string[]> = {
+  blocks: DASHBOARD_BLOCK_RESULT_KEYS,
 };
 
 export const isPlainObject = (v: unknown): v is Record<string, unknown> =>
@@ -727,10 +766,15 @@ export function mergeNestedBranch(
   const kind = NESTED_MERGE_BRANCHES[field];
   if (!kind) return null;
   const conflicts: string[] = [];
+  const ignored = NESTED_MERGE_LIVE_IGNORES[field];
+  const seen = (v: unknown) =>
+    ignored && isPlainObject(v) ? omit(v, ignored) : v;
   const pick = (key: string, b: unknown, l: unknown, p: unknown) => {
     const proposedChanged = !isEqual(p, b);
-    const liveChanged = !isEqual(l, b);
+    const liveChanged = !isEqual(seen(l), seen(b));
     if (proposedChanged && liveChanged && !isEqual(p, l)) {
+      // A proposal that only differs in ignored keys gives way to live's change.
+      if (ignored && isEqual(seen(p), seen(b))) return l;
       conflicts.push(key);
       return prefer === "proposed" ? p : l;
     }

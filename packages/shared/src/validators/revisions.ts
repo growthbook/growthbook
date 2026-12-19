@@ -1,4 +1,6 @@
 import { z } from "zod";
+// The file, not the barrel, which re-exports this module.
+import { dashboardInterface } from "../enterprise/validators/dashboard";
 import { eventUser, actorIdField } from "./event-user";
 import { savedGroupValidator } from "./saved-group";
 import { constantValidator } from "./constant";
@@ -54,6 +56,7 @@ export const revisionTargetType = [
   "constant",
   "config",
   "sdk-connection",
+  "dashboard",
 ] as const;
 export type RevisionTargetType = (typeof revisionTargetType)[number];
 
@@ -191,6 +194,16 @@ export type RevisionSdkConnectionTarget = z.infer<
   typeof revisionSdkConnectionTargetValidator
 >;
 
+export const revisionDashboardTargetValidator = z.object({
+  type: z.literal("dashboard"),
+  id: z.string(),
+  snapshot: dashboardInterface,
+  proposedChanges: z.array(jsonPatchOperationValidator),
+});
+export type RevisionDashboardTarget = z.infer<
+  typeof revisionDashboardTargetValidator
+>;
+
 // Extension point: add new revisionXxxTargetValidator entries here as new entity types are added.
 // Each validator must have a unique `type` literal and a `snapshot` field with the entity's schema.
 export const revisionTargetValidator = z.discriminatedUnion("type", [
@@ -198,6 +211,7 @@ export const revisionTargetValidator = z.discriminatedUnion("type", [
   revisionConstantTargetValidator,
   revisionConfigTargetValidator,
   revisionSdkConnectionTargetValidator,
+  revisionDashboardTargetValidator,
   // revisionFeatureTargetValidator,  ← add future entity types here
 ]);
 export type RevisionTarget = z.infer<typeof revisionTargetValidator>;

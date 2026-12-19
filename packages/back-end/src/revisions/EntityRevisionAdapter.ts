@@ -141,6 +141,9 @@ export interface EntityRevisionAdapter<
    */
   behindLiveView?(snapshot: TSnapshot): TSnapshot;
 
+  // Edits are saved as they are typed: a run of one person's edits logs as one entry.
+  coalesceEdits?: boolean;
+
   /** Whether the approval-flow revision workflow is required for this org/entity. */
   isRevisionRequired(context: Context): boolean;
 

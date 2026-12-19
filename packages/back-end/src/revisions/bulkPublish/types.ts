@@ -6,7 +6,8 @@ import type {
 } from "back-end/src/revisions/publishGates";
 import type { BulkRevisionRef } from "back-end/src/revisions/bulkPublish/BulkPublishableAdapter";
 
-export type BulkPublishTargetType = RevisionedEntityType;
+// A release takes no dashboards: they affect no SDK payload and need no coordinated publish.
+export type BulkPublishTargetType = Exclude<RevisionedEntityType, "dashboard">;
 
 export type BulkPublishItemRef = {
   entityType: BulkPublishTargetType;

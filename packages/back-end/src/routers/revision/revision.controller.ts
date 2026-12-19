@@ -1649,6 +1649,20 @@ export const postReopen = async (
     }
   }
 
+  // Where an author's edits all go to their one draft, a second would take some of them.
+  if (
+    getAdapter(existingRevision.target.type).coalesceEdits &&
+    (await revisionModel.getOpenByTargetAndAuthor(
+      existingRevision.target.type,
+      existingRevision.target.id,
+      existingRevision.authorId,
+    ))
+  ) {
+    return res.status(400).json({
+      message: "Publish or discard the open draft before reopening this one.",
+    });
+  }
+
   const revision = await revisionModel.reopen(
     id,
     userId,
