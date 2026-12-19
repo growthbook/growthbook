@@ -1,4 +1,4 @@
-import Agenda, { Job } from "agenda";
+import { Agenda, Job } from "agenda";
 import { interleavingAutoSnapshotScheduled } from "shared/util";
 import { dangerousFindInterleavingsToUpdate } from "back-end/src/enterprise/models/InterleavingModel";
 import { runInterleavingSnapshot } from "back-end/src/enterprise/services/interleavingAnalysis";

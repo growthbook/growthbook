@@ -1,4 +1,4 @@
-import Agenda, { Job } from "agenda";
+import { Agenda, Job } from "agenda";
 import { groupBy } from "lodash";
 import {
   dangerousDeleteQueriesByIds,

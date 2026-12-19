@@ -1,4 +1,4 @@
-import mongoose, { FilterQuery } from "mongoose";
+import mongoose, { QueryFilter } from "mongoose";
 import { v4 as uuidv4 } from "uuid";
 import cloneDeep from "lodash/cloneDeep";
 import omit from "lodash/omit";
@@ -585,7 +585,7 @@ export async function getAllFeatures(
     signal?: AbortSignal;
   } = {},
 ): Promise<FeatureInterface[]> {
-  const q: FilterQuery<FeatureDocument> = { organization: context.org.id };
+  const q: QueryFilter<FeatureDocument> = { organization: context.org.id };
   // An explicit id list is its own scope, ignoring `projects`.
   if (ids) {
     if (!ids.length) return [];
@@ -631,7 +631,7 @@ export async function getAllFeatureIds(
     includeArchived?: boolean;
   } = {},
 ): Promise<string[]> {
-  const q: FilterQuery<FeatureDocument> = { organization: context.org.id };
+  const q: QueryFilter<FeatureDocument> = { organization: context.org.id };
   if (projects && projects.length) {
     Object.assign(
       q,
@@ -745,12 +745,12 @@ async function getAllFeaturesProjected(
   }: {
     includeArchived?: boolean;
     ids?: string[];
-    filter?: FilterQuery<FeatureDocument>;
+    filter?: QueryFilter<FeatureDocument>;
   },
   projection: Record<string, 0>,
 ): Promise<FeatureInterface[]> {
   if (ids && !ids.length) return [];
-  const q: FilterQuery<FeatureDocument> = {
+  const q: QueryFilter<FeatureDocument> = {
     ...featureListQuery(context.org.id, { includeArchived }),
     ...(ids ? { id: { $in: ids } } : {}),
     ...(filter ? { $and: [filter] } : {}),
@@ -793,7 +793,7 @@ function targetingScopedProjectArms(projects: string[]) {
 
 function targetingScopedProjectClause(
   projects: string[],
-): FilterQuery<FeatureDocument> {
+): QueryFilter<FeatureDocument> {
   return { $or: targetingScopedProjectArms(projects) };
 }
 
@@ -801,7 +801,7 @@ function targetingScopedProjectClause(
 // than a project filter: no-project features are org-wide and stay readable
 // whenever any project is, so they must survive the pre-filter. The post-query
 // permission filter stays authoritative.
-function readAllowlistClause(projects: string[]): FilterQuery<FeatureDocument> {
+function readAllowlistClause(projects: string[]): QueryFilter<FeatureDocument> {
   return {
     $or: [
       ...targetingScopedProjectArms(projects),
@@ -813,7 +813,7 @@ function readAllowlistClause(projects: string[]): FilterQuery<FeatureDocument> {
 function featureListQuery(
   orgId: string,
   opts: { project?: string; projectIds?: string[]; includeArchived?: boolean },
-): FilterQuery<FeatureDocument> {
+): QueryFilter<FeatureDocument> {
   const { project, projectIds, includeArchived = false } = opts;
   const scopeClause =
     project != null
@@ -928,7 +928,7 @@ export async function hasArchivedFeatures(
   context: ReqContext | ApiReqContext,
   project?: string,
 ): Promise<boolean> {
-  const q: FilterQuery<FeatureDocument> = {
+  const q: QueryFilter<FeatureDocument> = {
     organization: context.org.id,
     archived: true,
   };
@@ -1153,7 +1153,10 @@ export async function getFeatureRuleEnvironmentsByIds(
       organization: context.org.id,
       id: { $in: [...new Set(named.map((r) => r.featureId))] },
     },
-    { id: 1, rules: 1, environmentSettings: 1, _id: 0 },
+    { id: 1, rules: 1, environmentSettings: 1, _id: 0 } as Record<
+      string,
+      0 | 1
+    >,
   );
   const byId = new Map(features.map((f) => [f.id, toInterface(f, context)]));
 
@@ -5277,7 +5280,7 @@ export async function getFeatureEnvStatus(
 ): Promise<
   { id: string; environmentSettings: FeatureInterface["environmentSettings"] }[]
 > {
-  const q: FilterQuery<FeatureDocument> = { organization: context.org.id };
+  const q: QueryFilter<FeatureDocument> = { organization: context.org.id };
   if (ids && ids.length > 0) {
     q.id = { $in: ids };
   }

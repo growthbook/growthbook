@@ -1,4 +1,4 @@
-import Agenda, { Job } from "agenda";
+import { Agenda, Job } from "agenda";
 import { getManagedWarehouseUnmappedBuiltinIdentifiers } from "shared/util";
 import { GrowthbookClickhouseDataSource } from "shared/types/datasource";
 import { getCollection } from "back-end/src/util/mongo.util";
@@ -291,11 +291,11 @@ export default async function (ag: Agenda) {
   agenda = ag;
   agenda.define(
     MIGRATE_JOB,
-    { concurrency: MIGRATE_CONCURRENCY, lockLimit: MIGRATE_CONCURRENCY },
     async (job: MigrateJob) => {
       const orgId = job.attrs.data?.organization;
       if (orgId) await migrateManagedWarehouse(orgId);
     },
+    { concurrency: MIGRATE_CONCURRENCY, lockLimit: MIGRATE_CONCURRENCY },
   );
   agenda.define(SWEEP_JOB, sweepManagedWarehouseMigrations);
 

@@ -1,4 +1,4 @@
-import type Agenda from "agenda";
+import type { Agenda } from "agenda";
 import mongoose from "mongoose";
 import { SDKAttributeSchema } from "shared/types/organization";
 import { GrowthbookClickhouseSettings } from "shared/types/datasource";

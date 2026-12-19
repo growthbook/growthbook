@@ -32,7 +32,7 @@ beforeEach(async () => {
 
 // This spec mocks neither notifier, so the definitions can only come from queueInit.
 it("registers the event notification jobs during queue init", () => {
-  expect(Object.keys(getAgendaInstance()._definitions)).toEqual(
+  expect(Object.keys(getAgendaInstance().definitions)).toEqual(
     expect.arrayContaining(["eventCreated", "eventWebHook"]),
   );
 });

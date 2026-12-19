@@ -1,8 +1,5 @@
-import type { FilterQuery } from "mongoose";
-import {
-  ConfirmationInterface,
-  confirmationValidator,
-} from "shared/validators";
+import type { Document, Filter } from "mongodb";
+import { confirmationValidator } from "shared/validators";
 import { MakeModelClass } from "./BaseModel";
 
 const BaseClass = MakeModelClass({
@@ -53,7 +50,7 @@ export class ConfirmationModel extends BaseClass {
   public async findByRequester(
     apiKeyId: string | null,
     userId: string | null,
-    statusQuery: FilterQuery<ConfirmationInterface>[],
+    statusQuery: Filter<Document>[],
     { limit, offset }: { limit: number; offset: number },
   ) {
     const requesters = [

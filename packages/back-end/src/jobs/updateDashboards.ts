@@ -1,4 +1,4 @@
-import Agenda, { Job } from "agenda";
+import { Agenda, Job } from "agenda";
 import type { DashboardInterface } from "shared/enterprise";
 import {
   getContextForAgendaJobByOrgId,

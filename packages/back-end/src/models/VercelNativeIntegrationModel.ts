@@ -1,5 +1,5 @@
 import { z } from "zod";
-import mongoose from "mongoose";
+import { getMongoDb } from "back-end/src/util/mongo.util";
 import { VercelInstallationNotFound } from "back-end/src/util/errors";
 import {
   upsertInstallationPayloadValidator,
@@ -76,7 +76,7 @@ export class VercelNativeIntegrationModel extends BaseClass {
 export const findVercelInstallationByInstallationId = async (
   installationId: string,
 ): Promise<VercelNativeIntegration> => {
-  const model = await mongoose.connection.db
+  const model = await getMongoDb()
     .collection(COLLECTION_NAME)
     .findOne({ installationId });
 
@@ -88,7 +88,7 @@ export const findVercelInstallationByInstallationId = async (
 export const findVercelInstallationByOrganization = async (
   organization: string,
 ): Promise<VercelNativeIntegration> => {
-  const model = await mongoose.connection.db
+  const model = await getMongoDb()
     .collection(COLLECTION_NAME)
     .findOne({ organization: { $eq: organization } });
 
@@ -103,7 +103,7 @@ export const findVercelInstallationByOrganization = async (
 export const vercelInstallationExists = async (
   installationId: string,
 ): Promise<boolean> =>
-  !!(await mongoose.connection.db
+  !!(await getMongoDb()
     .collection(COLLECTION_NAME)
     .findOne(
       { installationId: { $eq: installationId } },

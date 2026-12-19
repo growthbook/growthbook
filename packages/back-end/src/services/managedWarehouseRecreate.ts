@@ -322,7 +322,7 @@ export async function advanceManagedWarehouseRecreate(
     },
     { returnDocument: "after", projection: { recreateRequest: 1 } },
   );
-  const tables = claimed.value?.recreateRequest?.tables;
+  const tables = claimed?.recreateRequest?.tables;
   if (!tables) return;
 
   // Several job workers can pass the count check above at the same time. Each
