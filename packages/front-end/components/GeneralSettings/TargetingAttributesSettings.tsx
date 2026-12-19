@@ -45,7 +45,16 @@ export default function TargetingAttributesSettings() {
             <Checkbox
               id="toggle-requireProjectScoping"
               label="Require Project match"
-              description="Also block attributes that aren't scoped to the Projects the Feature Flag or experiment targets."
+              description={
+                <>
+                  Also block attributes that aren&apos;t scoped to the Projects
+                  the Feature Flag or experiment targets.
+                  <br />
+                  Note: With the intersection setting on, a Feature Flag
+                  rule&apos;s attributes must be available in every Project it
+                  reaches.
+                </>
+              }
               value={requireProjectScoping}
               setValue={(value) =>
                 update({ isOn, requireProjectScoping: !!value })
@@ -60,14 +69,10 @@ export default function TargetingAttributesSettings() {
           label="Use the intersection of targeted Projects' attributes"
           description={
             <>
-              When a rule or experiment reaches several Projects, offer the
-              intersection (attributes available in every Project), not the
-              union (attributes available in any of them). With Require Project
-              match on, saving a Feature Flag rule is checked against the
-              intersection too.
+              Offer only attributes available in every Project a rule or
+              experiment reaches, not in any one of them.
               <br />
-              Note: Rules and experiments that reach All Projects are offered
-              every attribute.
+              Note: All Projects targeting is offered every attribute.
             </>
           }
           value={!!watch("matchAttributesToAllProjects")}
