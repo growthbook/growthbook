@@ -770,7 +770,9 @@ export function ruleTitle(rule: FeatureRule, experiments: Experiments): string {
 
 // Named resources keep their capital mid-sentence.
 const inSentence = (label: string) =>
-  ["Bandit", "Projects"].includes(label) ? label : label.toLowerCase();
+  ["Bandit", "Projects"].includes(label)
+    ? label
+    : label.toLowerCase().replace("saved groups", "Saved Groups");
 
 // A change's title for a rule with no name: what happened to what kind of rule.
 function untitledChange(row: RuleRow<FeatureRule>): string {
@@ -2668,6 +2670,16 @@ function FieldBubble({ row, ctx }: { row: GeneralRow; ctx: CardContext }) {
 
 const SCHEMA_TYPE_LABEL = { simple: "Simple", schema: "JSON Schema" };
 const SCHEMA_TITLE = { simple: "Simple schema", schema: "JSON Schema" };
+const SIMPLE_SHAPE_LABEL: Record<string, string> = {
+  object: "Object",
+  "object[]": "Array of objects",
+  primitive: "Primitive value",
+  "primitive[]": "Array of primitive values",
+};
+const simpleShape = (definition: unknown) =>
+  isRecord(definition) && typeof definition.type === "string"
+    ? (SIMPLE_SHAPE_LABEL[definition.type] ?? definition.type)
+    : null;
 
 // What a value schema enforces: nothing while it's off; otherwise the
 // definition its type uses. The other definition and the date are left over.
@@ -2720,6 +2732,18 @@ function SchemaCard({ row, ctx }: { row: GeneralRow; ctx: CardContext }) {
         ctx={ctx}
       />
     ) : null;
+  const shapeBefore = was ? simpleShape(was.definition) : null;
+  const shapeAfter = now ? simpleShape(now.definition) : null;
+  // What a value must be, which the fields alone don't say.
+  const shapeRow = simpleFields && shapeBefore !== shapeAfter && (
+    <Row label="Value type" target={target}>
+      <GeneralValue
+        field="schemaType"
+        before={shapeBefore ?? ""}
+        after={shapeAfter ?? ""}
+      />
+    </Row>
+  );
   return (
     <Card
       tone={tone}
@@ -2744,13 +2768,22 @@ function SchemaCard({ row, ctx }: { row: GeneralRow; ctx: CardContext }) {
           </Text>
         </Row>
       ) : !was || !now ? (
-        (simpleFields ?? (
+        simpleFields ? (
+          <>
+            <Row label="Value type" target={target}>
+              <span className={clsx(!now && styles.struck)}>
+                {shapeAfter ?? shapeBefore}
+              </span>
+            </Row>
+            {simpleFields}
+          </>
+        ) : (
           <Row label="Definition" target={target} aside={aside}>
             <div className={clsx(!now && styles.struck)}>
               <PlainJson value={only.definition} />
             </div>
           </Row>
-        ))
+        )
       ) : !typeChanged && !definitionChanged ? (
         <Row label="Schema" target={target} aside={aside}>
           <Text color="text-low">
@@ -2769,6 +2802,7 @@ function SchemaCard({ row, ctx }: { row: GeneralRow; ctx: CardContext }) {
               />
             </Row>
           )}
+          {definitionChanged && shapeRow}
           {definitionChanged && simpleFields}
           {definitionChanged && !simpleFields && (
             <BeforeAfter
@@ -3905,7 +3939,11 @@ function RampCard({
                   )}
                   {rule.enabled === false && <Disabled />}
                 </span>
-                <Link size="sm" onClick={() => setShowRule(!showRule)}>
+                <Link
+                  size="sm"
+                  aria-expanded={showRule}
+                  onClick={() => setShowRule(!showRule)}
+                >
                   {showRule ? "Hide rule" : "Show rule"}
                 </Link>
                 {keeps.map((name, i) => (
@@ -3981,7 +4019,11 @@ function RampCard({
                   ))}
                   {!created && (
                     <div className={styles.subRow}>
-                      <Link size="sm" onClick={() => setShowSteps(!showSteps)}>
+                      <Link
+                        size="sm"
+                        aria-expanded={showSteps}
+                        onClick={() => setShowSteps(!showSteps)}
+                      >
                         {showSteps
                           ? "Show changed steps only"
                           : "Show all steps"}

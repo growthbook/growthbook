@@ -1108,6 +1108,10 @@ function ChosenVerdict({
   );
 }
 
+// The only refusal that leaves request-changes open: the self-approval rule.
+const CONTRIBUTOR_APPROVAL_BLOCKED =
+  "You contributed to this draft, so you can't approve it";
+
 function ReviewDecisions({
   myVerdict,
   reviewPopover,
@@ -1153,19 +1157,33 @@ function ReviewDecisions({
           )}
       {myVerdict === "approved"
         ? chosen("approved")
-        : canApprove &&
-          reviewPopover(
-            <Button
-              // Filled only until you've given a verdict.
-              variant={myVerdict !== null ? "outline" : "solid"}
-              color="green"
-              icon={revisionStatusIcon("approved")}
-              className={short ? undefined : styles.approveButton}
-            >
-              {short ? "Approve" : "Approve…"}
-            </Button>,
-            { decisionOnOpen: "approve", side },
-          )}
+        : !canApprove && canRequestChanges
+          ? !short && (
+              <Tooltip content={CONTRIBUTOR_APPROVAL_BLOCKED}>
+                <Button
+                  variant="outline"
+                  color="green"
+                  icon={revisionStatusIcon("approved")}
+                  className={styles.approveButton}
+                  disabled
+                >
+                  Approve…
+                </Button>
+              </Tooltip>
+            )
+          : canApprove &&
+            reviewPopover(
+              <Button
+                // Filled only until you've given a verdict.
+                variant={myVerdict !== null ? "outline" : "solid"}
+                color="green"
+                icon={revisionStatusIcon("approved")}
+                className={short ? undefined : styles.approveButton}
+              >
+                {short ? "Approve" : "Approve…"}
+              </Button>,
+              { decisionOnOpen: "approve", side },
+            )}
     </>
   );
 }

@@ -167,7 +167,17 @@ describe("schemaFieldPath", () => {
       { fields: [{ key: "added" }, { key: "owner" }] },
     );
     expect(path("owner")).toBe("/metadata/jsonSchema/simple/fields/1");
-    expect(path("gone")).toBe("/metadata/jsonSchema/simple/fields/1");
     expect(path("added")).toBe("/metadata/jsonSchema/simple/fields/0");
+    // Its old place now holds owner, so a comment on it can't land there.
+    expect(path("gone")).toBe("/metadata/jsonSchema/simple/fields/key:gone");
+  });
+
+  it("keeps a removed field's place when nothing took it", () => {
+    const path = schemaFieldPath(
+      "/schema",
+      { fields: [{ key: "a" }, { key: "b" }] },
+      { fields: [{ key: "a" }] },
+    );
+    expect(path("b")).toBe("/schema/fields/1");
   });
 });

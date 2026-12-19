@@ -29,6 +29,7 @@ export default function NotificationInbox({ view }: { view: InboxView }) {
 
   const listedTodos = view === "updates" ? [] : todos;
   const listedUpdates = view === "todo" ? [] : updates.rows;
+  const moreUpdates = view !== "todo" && !!updates.nextCursor;
   const shownTodos = allTodos ? listedTodos : listedTodos.slice(0, ROWS_SHOWN);
   const shownUpdates = allUpdates
     ? listedUpdates
@@ -52,7 +53,7 @@ export default function NotificationInbox({ view }: { view: InboxView }) {
         </Box>
       )}
       {/* Older updates can wait behind a page that all repeats the to-dos. */}
-      {(shownUpdates.length > 0 || !!updates.nextCursor) && (
+      {(shownUpdates.length > 0 || moreUpdates) && (
         <Box className={styles.group}>
           <GroupHeader
             title="Updates"
@@ -68,8 +69,7 @@ export default function NotificationInbox({ view }: { view: InboxView }) {
               />
             ))}
           </ul>
-          {(shownUpdates.length < listedUpdates.length ||
-            updates.nextCursor) && (
+          {(shownUpdates.length < listedUpdates.length || moreUpdates) && (
             <LoadMore
               label="Show more"
               load={async () => {
@@ -82,13 +82,11 @@ export default function NotificationInbox({ view }: { view: InboxView }) {
           )}
         </Box>
       )}
-      {shownTodos.length === 0 &&
-        shownUpdates.length === 0 &&
-        !updates.nextCursor && (
-          <EmptyList>
-            <Text color="text-mid">{CAUGHT_UP[view]}</Text>
-          </EmptyList>
-        )}
+      {shownTodos.length === 0 && shownUpdates.length === 0 && !moreUpdates && (
+        <EmptyList>
+          <Text color="text-mid">{CAUGHT_UP[view]}</Text>
+        </EmptyList>
+      )}
     </Frame>
   );
 }

@@ -73,13 +73,13 @@ export const reviewRequestsSource: WorkSource = {
         const entity = live.get(refKey(subject));
         if (!entity?.exists || !entity.canView) return [];
         if (!isInReviewCycle(entity.status)) return [];
-        if (entity.authors?.includes(userId)) return [];
         const verdicts = entity.verdicts ?? [];
+        // A team asked to review its own member's draft waits on the others.
         const ask = openAsk(
           entity.asks ?? [],
           verdicts,
           userId,
-          teamIds,
+          entity.authors?.includes(userId) ? [] : teamIds,
           membersOf,
         );
         return ask ? [{ subject, entity, ask, verdicts }] : [];

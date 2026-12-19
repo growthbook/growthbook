@@ -190,8 +190,9 @@ export function askFulfilled(
   );
 }
 
-// Answers every live ask still waiting on this member, by name or through a
-// team they're on. `answered` is empty when nothing was waiting.
+// Answers every live ask still waiting on this member, by name or, unless
+// `byNameOnly`, through a team they're on. `answered` is empty when nothing
+// was waiting.
 export function answerAsks(
   list: RequestedReviewer[],
   {
@@ -199,11 +200,13 @@ export function answerAsks(
     verdicts,
     membersOf,
     now,
+    byNameOnly = false,
   }: {
     userId: string;
     verdicts: ReviewerVerdict[];
     membersOf: TeamLookup;
     now: Date;
+    byNameOnly?: boolean;
   },
 ): { list: RequestedReviewer[]; answered: ReviewerRef[] } {
   const answered: ReviewerRef[] = [];
@@ -211,7 +214,7 @@ export function answerAsks(
     const mine =
       a.type === "user"
         ? a.userId === userId
-        : membersOf(a.teamId).includes(userId);
+        : !byNameOnly && membersOf(a.teamId).includes(userId);
     if (
       !mine ||
       (a.dateRemoved ?? null) !== null ||

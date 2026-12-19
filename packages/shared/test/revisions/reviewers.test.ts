@@ -683,6 +683,19 @@ describe("applyReviewersPatch", () => {
           }).answered,
         ).toEqual([]);
       });
+
+      it("leaves a team's ask to its other members when asked by name only", () => {
+        const asks = [user("u_sam"), team("team_a")];
+        const out = answerAsks(asks, {
+          userId: "u_sam",
+          verdicts: [],
+          membersOf,
+          now: answeredAt,
+          byNameOnly: true,
+        });
+        expect(out.answered).toEqual([sam]);
+        expect(out.list[1].dateAnswered ?? null).toBeNull();
+      });
     });
   });
 });

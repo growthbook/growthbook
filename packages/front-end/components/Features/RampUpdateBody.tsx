@@ -18,6 +18,7 @@ import {
   type RampUpdateField,
 } from "shared/util";
 import type { FeatureRule } from "shared/types/feature";
+import HelperText from "@/ui/HelperText";
 import Text from "@/ui/Text";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { formatStepGateInline } from "@/components/RampSchedule/RampTimeline";
@@ -63,13 +64,15 @@ type StepInfo = {
   interval: number | null;
   monitored: boolean;
   approval: boolean;
-  // Settings besides traffic the step changes.
-  other: string[];
+  minSampleSize: number | null;
+  approvalNotes: string | null;
+  // Settings besides traffic the step changes, each with its value.
+  other: Map<string, string>;
 };
 
 const OTHER_LABELS: Partial<Record<keyof FeatureRulePatch, string>> = {
   condition: "targeting",
-  savedGroups: "saved groups",
+  savedGroups: "Saved Groups",
   prerequisites: "prerequisites",
   environments: "environments",
   allEnvironments: "environments",
@@ -83,17 +86,20 @@ function stepInfos(steps: RampStep[], ruleId: string): StepInfo[] {
   return steps.map((s) => {
     const patch = s.actions.find((a) => a.patch.ruleId === ruleId)?.patch;
     traffic = patch?.coverage ?? traffic;
-    const other = new Set(
-      Object.keys(patch ?? {})
-        .map((k) => OTHER_LABELS[k as keyof FeatureRulePatch])
-        .filter((l): l is string => !!l),
-    );
+    const other = new Map<string, string>();
+    for (const [k, v] of Object.entries(patch ?? {})) {
+      if (k === "ruleId" || k === "coverage") continue;
+      const label = OTHER_LABELS[k as keyof FeatureRulePatch] ?? k;
+      other.set(label, (other.get(label) ?? "") + JSON.stringify(v));
+    }
     return {
       traffic,
       interval: s.interval,
       monitored: !!s.monitored,
       approval: !!s.holdConditions?.requiresApproval,
-      other: [...other],
+      minSampleSize: s.holdConditions?.minSampleSize ?? null,
+      approvalNotes: s.approvalNotes || null,
+      other,
     };
   });
 }
@@ -107,7 +113,7 @@ function stepText(s: StepInfo): string {
     s.interval === null ? null : `hold ${formatStepGateInline(s.interval)}`,
     s.approval ? "needs approval" : null,
     s.monitored ? "monitored" : null,
-    s.other.length ? `also changes ${s.other.join(", ")}` : null,
+    s.other.size ? `also changes ${[...s.other.keys()].join(", ")}` : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -115,15 +121,37 @@ function stepText(s: StepInfo): string {
 
 const yesNo = (v: boolean) => (v ? "Yes" : "No");
 
-function stepSettings(s: StepInfo): [string, string][] {
+// `edited` names the settings in "Also changes" whose values differ from the
+// other side's.
+function stepSettings(
+  s: StepInfo,
+  edited: Set<string> = new Set(),
+): [string, string][] {
   return [
     ["Traffic", pct(s.traffic)],
     ["Hold", s.interval === null ? "None" : formatStepGateInline(s.interval)],
     ["Needs approval", yesNo(s.approval)],
+    ["Approval notes", s.approvalNotes ?? "None"],
     ["Monitored", yesNo(s.monitored)],
-    ["Also changes", s.other.join(", ") || "Nothing"],
+    [
+      "Min sample size",
+      s.minSampleSize === null ? "None" : s.minSampleSize.toLocaleString(),
+    ],
+    [
+      "Also changes",
+      [...s.other.keys()]
+        .map((l) => (edited.has(l) ? `${l} (edited)` : l))
+        .join(", ") || "Nothing",
+    ],
   ];
 }
+
+const editedOthers = (a: StepInfo, b: StepInfo) =>
+  new Set(
+    [...b.other].flatMap(([l, v]) =>
+      a.other.has(l) && a.other.get(l) !== v ? [l] : [],
+    ),
+  );
 
 const UNSET = ["No", "None", "Nothing"];
 
@@ -149,9 +177,11 @@ export function stepChanges(
   for (let i = 0; i < Math.max(was.length, now.length); i++) {
     const b = was[i] ? stepText(was[i]) : "";
     const a = now[i] ? stepText(now[i]) : "";
-    if (b === a && !all) continue;
+    const edited =
+      was[i] && now[i] ? editedOthers(was[i], now[i]) : new Set<string>();
     const pb = was[i] ? stepSettings(was[i]) : null;
-    const pa = now[i] ? stepSettings(now[i]) : null;
+    const pa = now[i] ? stepSettings(now[i], edited) : null;
+    if (isEqual(pb, pa) && !all) continue;
     const parts = (pb ?? pa)!
       .map(([label, v], k) => ({
         label,
@@ -196,6 +226,7 @@ const HEALTH_VERBS: Record<ExperimentHealthAction, string> = {
 };
 
 function every(minutes: number): string {
+  if (minutes === 1) return "every minute";
   if (minutes % 60) return `every ${minutes} minutes`;
   const hours = minutes / 60;
   return hours === 1 ? "every hour" : `every ${hours} hours`;
@@ -256,7 +287,8 @@ export function scheduleSummary(
   const steps = stepInfos(after.steps, ruleId);
   const end = ruleCoverage(after.endActions, ruleId);
   const count = (n: number, what: string) => (n ? `${n} ${what}` : null);
-  const other = steps.filter((s) => s.other.length).length;
+  const other = steps.filter((s) => s.other.size).length;
+  const approvals = steps.filter((s) => s.approval).length;
   const rows: SummaryRow[] = [
     {
       label: "Starts",
@@ -285,7 +317,7 @@ export function scheduleSummary(
         text: [
           `${steps.length} step${steps.length === 1 ? "" : "s"}`,
           count(steps.filter((s) => s.monitored).length, "monitored"),
-          count(steps.filter((s) => s.approval).length, "need approval"),
+          count(approvals, `need${approvals === 1 ? "s" : ""} approval`),
           count(other, `change${other === 1 ? "s" : ""} more than traffic`),
         ]
           .filter(Boolean)
@@ -313,14 +345,14 @@ export function scheduleSummary(
 const START_LABELS: Partial<Record<keyof FeatureRulePatch, string>> = {
   coverage: "Traffic before step 1",
   condition: "Ramp targeting",
-  savedGroups: "Ramp saved groups",
+  savedGroups: "Ramp Saved Groups",
   prerequisites: "Ramp prerequisites",
   force: "Ramp serves",
   enabled: "Enabled if rolled back",
 };
 
 function environmentsText(p: FeatureRulePatch | undefined): string {
-  if (p?.allEnvironments) return "All environments";
+  if (p?.allEnvironments) return "All Environments";
   return p?.environments?.length
     ? p.environments.join(", ")
     : "No environments";
@@ -527,13 +559,13 @@ export default function RampUpdateBody({
         Controls {ruleLabel}
       </Text>
       {change.error ? (
-        <Text size="sm" color="text-low">
+        <HelperText status="error" size="sm">
           Publishing skips this update: {change.error}
-        </Text>
+        </HelperText>
       ) : changes === null ? (
-        <Text size="sm" color="text-low">
+        <HelperText status="warning" size="sm">
           The current schedule couldn&apos;t be loaded to compare
-        </Text>
+        </HelperText>
       ) : changes.length ? (
         changes.map((c) => (
           <Flex key={c.label} gap="3" align="baseline" wrap="wrap">
@@ -569,7 +601,7 @@ const FOLLOWED_NAMES: Partial<Record<keyof FeatureRulePatch, string>> = {
   environments: "environments",
   coverage: "starting traffic",
   condition: "targeting",
-  savedGroups: "saved groups",
+  savedGroups: "Saved Groups",
   prerequisites: "prerequisites",
   force: "value",
   enabled: "enabled state",

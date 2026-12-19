@@ -113,7 +113,10 @@ export default function SdkConnectionChanges({ ctx }: { ctx: CardContext }) {
               head={
                 <>
                   <CardTitle title={webhookLabel(webhook)} tone={tone} />
-                  <span style={{ marginLeft: "auto" }}>
+                  <span
+                    style={{ marginLeft: "auto" }}
+                    data-review-target={`path:${path}`}
+                  >
                     <Bubble
                       ctx={ctx}
                       anchor={{ type: "path", path }}
@@ -139,7 +142,7 @@ export default function SdkConnectionChanges({ ctx }: { ctx: CardContext }) {
           label="Webhooks"
           anchor={{ type: "path", path: "/sdkWebhooks" }}
         >
-          {webhookCards}
+          <div data-review-target="path:/sdkWebhooks">{webhookCards}</div>
         </ChangeSection>
       )}
     </>

@@ -5,7 +5,9 @@ import { capitalizeFirstLetter } from "@/services/utils";
 import Text from "@/ui/Text";
 import { changedKeys, isRecord } from "./fieldChanges";
 
-// The raw diff's path to each field, by its place in the side that has it.
+// The raw diff's path to each field, by its place in the side that has it. A
+// removed field whose place a kept or added one now holds gets a path of its
+// own, which the raw diff shows on the list.
 export function schemaFieldPath(
   base: string,
   before: unknown,
@@ -15,8 +17,9 @@ export function schemaFieldPath(
   const was = keysOf(before);
   const now = keysOf(after);
   return (key) => {
-    const i = now.includes(key) ? now.indexOf(key) : was.indexOf(key);
-    return `${base}/fields/${i}`;
+    if (now.includes(key)) return `${base}/fields/${now.indexOf(key)}`;
+    const i = was.indexOf(key);
+    return i < now.length ? `${base}/fields/key:${key}` : `${base}/fields/${i}`;
   };
 }
 
