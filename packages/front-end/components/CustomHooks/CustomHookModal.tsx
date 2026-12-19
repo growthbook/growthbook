@@ -16,7 +16,6 @@ import {
   HOOK_REVISION_FIELDS,
   SDKConnectionRevisionSnapshot,
   customHookEntityNoun,
-  featureHookContextArgsUsed,
   sdkConnectionHookArgs,
   hookEntityType,
 } from "shared/validators";
@@ -29,7 +28,7 @@ import {
 } from "shared/enterprise";
 import { teamsForMember } from "shared/permissions";
 import { Box, Flex, Kbd } from "@radix-ui/themes";
-import { PiPlayFill } from "react-icons/pi";
+import { PiInfo, PiPlayFill } from "react-icons/pi";
 import stringify from "json-stringify-pretty-compact";
 import { FeatureInterface } from "shared/types/feature";
 import { FeatureRevisionInterface } from "shared/types/feature-revision";
@@ -47,7 +46,7 @@ import SelectField from "@/components/Forms/SelectField";
 import useProjectOptions from "@/hooks/useProjectOptions";
 import useApi from "@/hooks/useApi";
 import MultiSelectField from "@/ui/MultiSelectField";
-import CodeTextArea from "@/components/Forms/CodeTextArea";
+import CodeTextArea, { HEADER_HEIGHT } from "@/components/Forms/CodeTextArea";
 import { hookFieldCompletions } from "@/components/CustomHooks/hookFieldCompletions";
 import HookReference from "@/components/CustomHooks/HookReference";
 import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
@@ -59,8 +58,10 @@ import {
 import { PHONE_QUERY } from "@/components/Layout/constants";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import ScrollArea from "@/ui/ScrollArea";
+import SegmentedControl from "@/ui/SegmentedControl";
+import { Tabs, TabsList, TabsTrigger } from "@/ui/Tabs";
+import Tooltip from "@/ui/Tooltip";
 import Checkbox from "@/ui/Checkbox";
-import Collapse, { CollapseTrigger } from "@/ui/Collapse";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Text from "@/ui/Text";
@@ -575,7 +576,16 @@ const RESULTS_PANE = {
   minHeight: 0,
   borderTop: "1px solid var(--gray-a5)",
 };
-const UNCLIPPED = { overflow: "visible" };
+// minWidth lets the panel shrink past its content, as a clipped one would.
+const UNCLIPPED = { overflow: "visible", minWidth: 0 };
+type TestState = "after" | "before";
+// A save loads these once, so a hook sees the same value for both states.
+const SAME_IN_BOTH_STATES: readonly string[] = ["attributes", "dependents"];
+const TEST_STATE_OPTIONS: { value: TestState; label: string }[] = [
+  { value: "after", label: "After" },
+  { value: "before", label: "Before" },
+];
+const FILL_REST = { flex: 1, minHeight: 0 };
 const REFERENCE_FRAME = {
   border: "1px solid var(--gray-a7)",
   borderRadius: "var(--radius-2)",
@@ -649,17 +659,27 @@ function HookModalColumns({
         </ScrollArea>
       </Panel>
       <GripResizeHandle direction="horizontal" />
-      <Panel id="context" order={2} minSize={20} style={UNCLIPPED}>
+      <Panel id="context" order={2} minSize={15} style={UNCLIPPED}>
         <Flex direction="column" height="100%">
           <ScrollArea
+            fill
+            fillMinHeight="280px"
             edgeCue="deep-shadow"
             skipEdges={["top"]}
             className={styles.contextPane}
             style={CONTEXT_PANE}
           >
-            <Box pl="4" pr={MODAL_GUTTER} pt="3" pb="5">
+            <Flex
+              direction="column"
+              flexGrow="1"
+              minHeight="0"
+              pl="4"
+              pr={MODAL_GUTTER}
+              pt="3"
+              pb="4"
+            >
               {context}
-            </Box>
+            </Flex>
           </ScrollArea>
           <Box position="relative" style={RESULTS_PANE}>
             <div className={styles.dividerToHandle} />
@@ -924,9 +944,13 @@ export default function CustomHookModal({
     (FEATURE_HOOK_CONTEXT_ARGS as readonly string[]).includes(arg);
   const entityArgs = argNames.filter((arg) => !isContextArg(arg));
   const contextArgs = argNames.filter(isContextArg);
-  const [contextOpen, setContextOpen] = useState(
-    () => featureHookContextArgsUsed(current?.code ?? "").length > 0,
-  );
+  const testArgs = [...entityArgs, ...contextArgs];
+  const [chosenTestArg, setChosenTestArg] = useState<string | null>(null);
+  const shownTestArg =
+    chosenTestArg !== null && testArgs.includes(chosenTestArg)
+      ? chosenTestArg
+      : testArgs[0];
+  const [chosenTestState, setChosenTestState] = useState<TestState>("after");
 
   const codeCompletions = useMemo(
     () => hookFieldCompletions(testValues, ["addWarning"]),
@@ -949,7 +973,16 @@ export default function CustomHookModal({
           functionBody: form.getValues("code"),
           functionArgs: parseArgs(testValues),
           ...(incrementalChangesOnly
-            ? { originalFunctionArgs: parseArgs(priorTestValues) }
+            ? {
+                originalFunctionArgs: parseArgs({
+                  ...priorTestValues,
+                  ...Object.fromEntries(
+                    SAME_IN_BOTH_STATES.filter((arg) => arg in testValues).map(
+                      (arg) => [arg, testValues[arg]],
+                    ),
+                  ),
+                }),
+              }
             : {}),
           ...entity,
         }),
@@ -982,43 +1015,12 @@ export default function CustomHookModal({
     borderRadius: "var(--radius-2)",
   };
 
-  const argEditor = (
-    arg: string,
-    label: string,
-    values: Record<string, string>,
-    setValues: typeof setTestValues,
-  ) => (
-    <CodeTextArea
-      language="json"
-      key={label}
-      label={label}
-      required
-      value={values[arg] || ""}
-      setValue={(value) =>
-        setValues((existing) => ({ ...existing, [arg]: value }))
-      }
-      onCtrlEnter={runTest}
-      maxLines={8}
-      slimGutter
-      matchValueDisplay
-      showCopyButton
-      showFullscreenButton
-      containerStyle={flush}
-    />
-  );
-  const argEditors = (arg: string) => [
-    argEditor(arg, arg, testValues, setTestValues),
-    ...(incrementalChangesOnly
-      ? [
-          argEditor(
-            arg,
-            `${arg} (before the change)`,
-            priorTestValues,
-            setPriorTestValues,
-          ),
-        ]
-      : []),
-  ];
+  const hasTwoStates =
+    incrementalChangesOnly && !SAME_IN_BOTH_STATES.includes(shownTestArg);
+  const testState = hasTwoStates ? chosenTestState : "after";
+  const shownValues = testState === "after" ? testValues : priorTestValues;
+  const setShownValues =
+    testState === "after" ? setTestValues : setPriorTestValues;
   return (
     <ModalStandard
       header={current?.id ? "Edit Custom Hook" : "Add Custom Hook"}
@@ -1242,47 +1244,36 @@ export default function CustomHookModal({
             >
               <Flex
                 direction="column"
-                gap="2"
                 width={{ sm: REFERENCE_WIDTH }}
+                height={{ initial: "240px", sm: "auto" }}
                 flexShrink="0"
                 minHeight="0"
+                overflow="hidden"
+                style={REFERENCE_FRAME}
               >
-                <Text weight="semibold" color="text-high">
-                  Reference
-                </Text>
-                <Box
-                  flexBasis={{ initial: "240px", sm: "0" }}
-                  flexGrow={{ initial: "0", sm: "1" }}
-                  flexShrink="0"
-                  minHeight="0"
-                  style={REFERENCE_FRAME}
+                <div
+                  className={styles.referenceHeader}
+                  style={{ height: HEADER_HEIGHT }}
                 >
-                  <ScrollArea style={PANE_HEIGHT}>
-                    <Box p="3">
-                      <HookReference
-                        args={hookTypeData.availableArguments}
-                        completions={codeCompletions}
-                      />
-                    </Box>
-                  </ScrollArea>
-                </Box>
+                  <Text size="sm" weight="semibold" color="text-high">
+                    Reference
+                  </Text>
+                </div>
+                <ScrollArea style={FILL_REST}>
+                  <Box p="3">
+                    <HookReference
+                      args={hookTypeData.availableArguments}
+                      completions={codeCompletions}
+                    />
+                  </Box>
+                </ScrollArea>
               </Flex>
               <Flex
                 direction="column"
-                gap="2"
                 flexGrow="1"
                 minWidth="0"
                 height={{ initial: "320px", sm: "auto" }}
               >
-                <Text
-                  as="label"
-                  htmlFor="hook-code"
-                  weight="semibold"
-                  color="text-high"
-                  mb="0"
-                >
-                  JavaScript code
-                </Text>
                 <CodeTextArea
                   language="javascript"
                   id="hook-code"
@@ -1299,17 +1290,29 @@ export default function CustomHookModal({
                   showCopyButton
                   showFullscreenButton
                   header={
-                    <Flex justify="end" align="center" gap="2">
-                      <Kbd size="1">{modKey} + Enter</Kbd>
-                      <Button
-                        size="xs"
-                        onClick={runTest}
-                        disabled={!form.watch("code")}
-                        loading={featureContextLoading}
-                        icon={<PiPlayFill />}
+                    <Flex justify="between" align="center" gap="2">
+                      <Text
+                        as="label"
+                        htmlFor="hook-code"
+                        size="sm"
+                        weight="semibold"
+                        color="text-high"
+                        mb="0"
                       >
-                        Run Test
-                      </Button>
+                        JavaScript code
+                      </Text>
+                      <Flex align="center" gap="2">
+                        <Kbd size="1">{modKey} + Enter</Kbd>
+                        <Button
+                          size="xs"
+                          onClick={runTest}
+                          disabled={!form.watch("code")}
+                          loading={featureContextLoading}
+                          icon={<PiPlayFill />}
+                        >
+                          Run Test
+                        </Button>
+                      </Flex>
                     </Flex>
                   }
                 />
@@ -1318,59 +1321,112 @@ export default function CustomHookModal({
           </Flex>
         }
         context={
-          <Flex direction="column" gap="4">
-            <Heading as="h3" size="lg" mb="0">
-              Test Values
-            </Heading>
-            {showFeaturePicker && (
-              <SelectField
-                label="Prefill from a Feature Flag"
-                size="md"
-                initialOption="Use the sample values"
-                value={prefillFeatureId}
-                onChange={prefillFromFeature}
-                options={featuresList.map((f) => ({
-                  label: f.id,
-                  value: f.id,
-                }))}
-                containerStyle={flush}
-              />
-            )}
+          <Flex direction="column" gap="3" flexGrow="1" minHeight="0">
+            <Flex align="center" justify="between" gap="3" wrap="wrap">
+              <Heading as="h3" size="lg" mb="0" whiteSpace="nowrap">
+                Test Values
+              </Heading>
+              {showFeaturePicker && (
+                <Box flexGrow="1" maxWidth="240px" minWidth="120px">
+                  <SelectField
+                    aria-label="Prefill from a Feature Flag"
+                    size="md"
+                    initialOption="Sample values"
+                    value={prefillFeatureId}
+                    onChange={prefillFromFeature}
+                    options={featuresList.map((f) => ({
+                      label: f.id,
+                      value: f.id,
+                    }))}
+                    containerStyle={flush}
+                  />
+                </Box>
+              )}
+            </Flex>
             {loadsFeatureContext && featureContextError && (
-              <Callout status="error">
-                Couldn&apos;t load this Feature Flag&apos;s attributes, Saved
-                Groups, prerequisites and dependents, so their sample values are
-                shown instead
-              </Callout>
+              <HelperText status="error">
+                Couldn&apos;t load this Feature Flag&apos;s context, so its
+                sample values are shown instead
+              </HelperText>
             )}
-            {incrementalChangesOnly && (
-              <Text as="div" size="sm" color="text-low">
-                Incremental Changes Only also runs the hook against the state
-                before the change. Edit each pair of values to represent the
-                change; anything this hook reports for both states is suppressed
-                on a real save.
-              </Text>
-            )}
-            {entityArgs.map(argEditors)}
-            {contextArgs.length > 0 && (
-              <Box>
-                <CollapseTrigger
-                  open={contextOpen}
-                  onOpenChange={setContextOpen}
-                  caret="start"
-                >
-                  <Text weight="medium">Feature Flag context</Text>
-                </CollapseTrigger>
-                <Text as="div" size="sm" color="text-low" mt="1">
-                  {contextArgs.join(", ")}
-                </Text>
-                <Collapse open={contextOpen}>
-                  <Flex direction="column" gap="4" pt="3">
-                    {contextArgs.map(argEditors)}
+            <Tabs value={shownTestArg} onValueChange={setChosenTestArg}>
+              <TabsList size="sm">
+                {testArgs.map((arg) => (
+                  <TabsTrigger key={arg} value={arg}>
+                    {arg}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+            <Flex
+              direction="column"
+              flexGrow="1"
+              minHeight="0"
+              height={{ initial: "280px", sm: "auto" }}
+            >
+              <CodeTextArea
+                language="json"
+                key={`${shownTestArg}:${testState}`}
+                id="hook-test-value"
+                required
+                value={shownValues[shownTestArg] || ""}
+                setValue={(value) =>
+                  setShownValues((existing) => ({
+                    ...existing,
+                    [shownTestArg]: value,
+                  }))
+                }
+                onCtrlEnter={runTest}
+                fullHeight
+                containerStyle={FILL_COLUMN}
+                slimGutter
+                matchValueDisplay
+                showCopyButton
+                showFullscreenButton
+                header={
+                  <Flex justify="between" align="center" gap="2">
+                    <Flex align="center" gap="1" minWidth="0">
+                      <Text
+                        as="label"
+                        htmlFor="hook-test-value"
+                        size="sm"
+                        weight="semibold"
+                        color="text-high"
+                        mb="0"
+                        truncate
+                      >
+                        {shownTestArg}
+                      </Text>
+                      {hasTwoStates && (
+                        <Tooltip content="Incremental Changes Only also runs the hook against the state before the change; anything it reports for both states is suppressed on a real save">
+                          <Box
+                            flexShrink="0"
+                            tabIndex={0}
+                            aria-label="About the two states"
+                            style={{ lineHeight: 0 }}
+                          >
+                            <PiInfo size={14} aria-hidden />
+                          </Box>
+                        </Tooltip>
+                      )}
+                    </Flex>
+                    {hasTwoStates && (
+                      <Box flexShrink="0">
+                        <SegmentedControl
+                          aria-label="Edit the values after or before the change"
+                          size="sm"
+                          borderless
+                          narrow
+                          value={testState}
+                          setValue={setChosenTestState}
+                          options={TEST_STATE_OPTIONS}
+                        />
+                      </Box>
+                    )}
                   </Flex>
-                </Collapse>
-              </Box>
-            )}
+                }
+              />
+            </Flex>
           </Flex>
         }
       />

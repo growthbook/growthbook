@@ -304,7 +304,7 @@ export type Language =
 export const FIVE_LINES_HEIGHT = Math.round(5 * EDITOR_LINE_HEIGHT);
 export const TEN_LINES_HEIGHT = Math.round(10 * EDITOR_LINE_HEIGHT);
 // A header's, added to a resizable editor's height so its lines keep theirs.
-const HEADER_HEIGHT = 29;
+export const HEADER_HEIGHT = 29;
 
 type CodeTextAreaFieldProps = Omit<
   FieldProps,

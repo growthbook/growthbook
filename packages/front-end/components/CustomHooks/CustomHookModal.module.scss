@@ -20,3 +20,14 @@ $handle-half: 10px;
   border-top: 1px solid var(--gray-a5);
   pointer-events: none;
 }
+
+// CodeTextArea's header bar, so the two boxes read as a pair.
+.referenceHeader {
+  display: flex;
+  flex: none;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 0 var(--space-2);
+  border-bottom: 1px solid var(--gray-a3);
+  background: var(--gray-1);
+}

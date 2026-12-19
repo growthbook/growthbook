@@ -9,14 +9,15 @@ import Tooltip from "@/ui/Tooltip";
 type FieldsAt = (path: string) => AceCompletion[];
 
 const CARET_WIDTH = "calc(1em + var(--space-1))";
+const NAME_COLOR = { color: "var(--violet-11)" };
 
 function VariableLabel({ name, type }: { name: string; type: string }) {
   return (
-    <Flex align="baseline" gap="2" minWidth="0">
-      <Text size="sm" mono truncate title={name}>
+    <Flex align="baseline" gap="2" minWidth="0" style={NAME_COLOR}>
+      <Text size="sm" weight="semibold" mono truncate>
         {name}
       </Text>
-      <Text size="sm" color="text-low" whiteSpace="nowrap">
+      <Text size="sm" color="text-low" mono whiteSpace="nowrap">
         {type}
       </Text>
     </Flex>
@@ -56,7 +57,7 @@ function Variable({
       )}
       {description ? (
         <Box pl={CARET_WIDTH}>
-          <Text as="div" size="sm" color="text-low">
+          <Text as="div" size="sm" color="text-mid">
             {description}
             {details ? (
               <Tooltip content={details}>
