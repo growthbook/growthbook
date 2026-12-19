@@ -35,7 +35,10 @@ import {
   validateFeatureValue,
   categorizeUnregisteredAttributes,
   extractConditionAttributeKeys,
+  formatUnregisteredAttributesError,
+  getAttributeProjectMatch,
   getRequireRegisteredAttributesSettings,
+  isAttributeInProjectScope,
   formatJsonMultilineObjects,
   parseLooseJSON,
   getTargetingProjectIds,
@@ -591,44 +594,22 @@ export function useAttributeSchema(
   showArchived = false,
   projectFilter?: string | string[] | null,
 ) {
-  const attributeSchema = useOrgSettings().attributeSchema || [];
+  const settings = useOrgSettings();
+  const attributeSchema = settings.attributeSchema || [];
+  const match = getAttributeProjectMatch(settings);
 
   // Content-keyed — callers often build the projects array inline per render.
   const filterKey = Array.isArray(projectFilter)
     ? projectFilter.filter(Boolean).join("||")
     : (projectFilter ?? "");
   return useMemo(() => {
-    const filterProjects = new Set(filterKey ? filterKey.split("||") : []);
-    return attributeSchema.filter((attribute) => {
-      if (!showArchived && attribute.archived) return false;
-      return (
-        !filterProjects.size ||
-        !attribute.projects?.length ||
-        attribute.projects.some((p) => filterProjects.has(p))
-      );
-    });
-  }, [attributeSchema, showArchived, filterKey]);
-}
-
-// Shared formatter so the client-side pre-flight error matches the back-end
-// BadRequestError message byte-for-byte. Mirrors
-// `formatUnregisteredAttributesError` in back-end/src/services/attributes.ts.
-function formatUnregisteredAttributesError(
-  label: string,
-  buckets: { unknown: string[]; outOfProject: string[] },
-): string {
-  const parts: string[] = [];
-  if (buckets.unknown.length) {
-    const quoted = buckets.unknown.map((k) => `"${k}"`).join(", ");
-    parts.push(`Unknown attribute key(s) on ${label}: ${quoted}.`);
-  }
-  if (buckets.outOfProject.length) {
-    const quoted = buckets.outOfProject.map((k) => `"${k}"`).join(", ");
-    parts.push(
-      `Attribute key(s) are not part of this project's scope: ${quoted}.`,
+    const filterProjects = filterKey ? filterKey.split("||") : [];
+    return attributeSchema.filter(
+      (attribute) =>
+        (showArchived || !attribute.archived) &&
+        isAttributeInProjectScope(attribute.projects, filterProjects, match),
     );
-  }
-  return parts.join("\n");
+  }, [attributeSchema, showArchived, filterKey, match]);
 }
 
 type AttributeParts = {
@@ -653,6 +634,7 @@ export function validateUnregisteredAttributes(
   options: {
     attributeSchema?: SDKAttributeSchema;
     requireRegisteredAttributes?: RawRequireRegistered;
+    matchAttributesToAllProjects?: boolean;
     project?: string | string[] | null;
   },
   existingParts?: AttributeParts,
@@ -680,13 +662,15 @@ export function validateUnregisteredAttributes(
   // Only narrow by project when the org has opted into project-scope checks.
   // Without this gate, a registered-but-out-of-project attribute would be
   // surfaced as `outOfProject` even though the back-end would happily save it.
+  const match = getAttributeProjectMatch(options);
   const buckets = categorizeUnregisteredAttributes(
     keys,
     options.attributeSchema,
     requireProjectScoping ? (options.project ?? undefined) : undefined,
+    match,
   );
   if (buckets.unknown.length || buckets.outOfProject.length) {
-    throw new Error(formatUnregisteredAttributesError(label, buckets));
+    throw new Error(formatUnregisteredAttributesError(label, buckets, match));
   }
 }
 
@@ -697,6 +681,7 @@ export function validateFeatureRule(
   options: {
     attributeSchema?: SDKAttributeSchema;
     requireRegisteredAttributes?: RawRequireRegistered;
+    matchAttributesToAllProjects?: boolean;
     attributeProjects?: string[] | null;
   } = {},
   existingRule?: FeatureRule,

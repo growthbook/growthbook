@@ -126,6 +126,23 @@ describe("rule-level attribute scope", () => {
     expect((res.body as { message: string }).message).toMatch(/only_a/);
   });
 
+  it("with the intersection setting, rejects an attribute one delivered-to project lacks", async () => {
+    const settings = org.settings;
+    org.settings = { ...settings, matchAttributesToAllProjects: true };
+    try {
+      const res = await add({});
+      expect(res.status).toBe(400);
+      expect((res.body as { message: string }).message).toMatch(
+        /not available in every Project this rule reaches: "only_a"/,
+      );
+      expect((await add({ allProjects: false, projects: [A] })).status).toBe(
+        200,
+      );
+    } finally {
+      org.settings = settings;
+    }
+  });
+
   it("leaves an existing rule's unchanged out-of-scope attribute alone", async () => {
     const stale = {
       id: "fr_stale",

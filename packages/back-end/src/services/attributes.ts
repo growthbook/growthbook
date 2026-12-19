@@ -1,7 +1,10 @@
 import {
   categorizeUnregisteredAttributes,
   extractConditionAttributeKeys,
+  formatUnregisteredAttributesError,
+  getAttributeProjectMatch,
   getRequireRegisteredAttributesSettings,
+  type AttributeProjectMatch,
 } from "shared/util";
 import { updateOrganization } from "back-end/src/models/OrganizationModel";
 import { BadRequestError } from "back-end/src/util/errors";
@@ -83,12 +86,18 @@ function getChangedAttributeKeys(
   return keys;
 }
 
+// Only a rule's scope is exactly the Projects it reaches; other scopes are permissive unions.
+export const ruleAttributeProjectMatch = (
+  context: ReqContext | ApiReqContext,
+): AttributeProjectMatch => getAttributeProjectMatch(context.org.settings);
+
 export function assertRegisteredAttributes(
   context: ReqContext | ApiReqContext,
   parts: AttributeParts,
   label: string,
   existingParts?: AttributeParts,
   project?: string | string[],
+  match: AttributeProjectMatch = "any",
 ): void {
   const { isOn, requireProjectScoping } =
     getRequireRegisteredAttributesSettings(
@@ -107,11 +116,12 @@ export function assertRegisteredAttributes(
     keys,
     attributeSchema,
     requireProjectScoping ? project : undefined,
+    match,
   );
   if (!unknown.length && !outOfProject.length) return;
 
   throw new BadRequestError(
-    formatUnregisteredAttributesError(label, { unknown, outOfProject }),
+    formatUnregisteredAttributesError(label, { unknown, outOfProject }, match),
   );
 }
 
@@ -126,6 +136,7 @@ export async function assertRegisteredAttributesScoped(
   label: string,
   existingParts: AttributeParts | undefined,
   loadScope: AttributeScopeLoader,
+  match: AttributeProjectMatch = "any",
 ): Promise<void> {
   const { isOn, requireProjectScoping } =
     getRequireRegisteredAttributesSettings(
@@ -140,6 +151,7 @@ export async function assertRegisteredAttributesScoped(
     label,
     existingParts,
     requireProjectScoping ? await loadScope() : undefined,
+    match,
   );
 }
 
@@ -149,24 +161,4 @@ export function lazyAttributeScope(
 ): AttributeScopeLoader {
   let cached: Promise<string[] | undefined> | undefined;
   return () => (cached ??= load());
-}
-
-// Shared formatter so the message is identical between assertRegisteredAttributes
-// and the front-end pre-flight (`validateUnregisteredAttributes` mirrors this).
-export function formatUnregisteredAttributesError(
-  label: string,
-  buckets: { unknown: string[]; outOfProject: string[] },
-): string {
-  const parts: string[] = [];
-  if (buckets.unknown.length) {
-    const quoted = buckets.unknown.map((k) => `"${k}"`).join(", ");
-    parts.push(`Unknown attribute key(s) on ${label}: ${quoted}.`);
-  }
-  if (buckets.outOfProject.length) {
-    const quoted = buckets.outOfProject.map((k) => `"${k}"`).join(", ");
-    parts.push(
-      `Attribute key(s) are not part of this project's scope: ${quoted}.`,
-    );
-  }
-  return parts.join("\n");
 }

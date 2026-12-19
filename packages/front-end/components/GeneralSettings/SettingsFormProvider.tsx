@@ -303,6 +303,7 @@ export function SettingsFormProvider({ children }: { children: ReactNode }) {
         DEFAULT_REQUIRE_PROJECT_FOR_SDK_CONNECTIONS,
       requireRegisteredAttributes:
         getRequireRegisteredAttributesSettings(undefined),
+      matchAttributesToAllProjects: false,
       productAnalyticsResultRetentionEnabled: false,
       aiEnabled: false,
       aiAskDataEnabled: false,

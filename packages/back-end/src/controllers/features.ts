@@ -198,6 +198,7 @@ import {
 import {
   assertRegisteredAttributes,
   assertRegisteredAttributesScoped,
+  ruleAttributeProjectMatch,
 } from "back-end/src/services/attributes";
 import { canLandArchivedState } from "back-end/src/revisions/archiveTransition";
 import {
@@ -3245,6 +3246,7 @@ export async function postFeatureRule(
     async () =>
       getRuleAttributeScopeProjectIds(feature, staged?.metadata, rule) ??
       undefined,
+    ruleAttributeProjectMatch(context),
   );
 
   // Pre-generate the safeRollout id so hooks see the rule's final shape; the doc is created after prevalidation
@@ -4453,6 +4455,7 @@ export async function putFeatureRule(
       revision.metadata,
       effectiveRule,
     ) ?? undefined,
+    ruleAttributeProjectMatch(context),
   );
 
   let rampActionsUpdate:
