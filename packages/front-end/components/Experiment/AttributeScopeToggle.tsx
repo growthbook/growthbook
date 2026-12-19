@@ -30,7 +30,7 @@ export default function AttributeScopeToggle({
       : "Project: ";
   const lead =
     !allProjects && scopeNames.length > 1 && match === "all"
-      ? "Showing attributes available in all of"
+      ? "Showing attributes available in all of these"
       : "Showing attributes for";
 
   return (

@@ -1,0 +1,22 @@
+// Half of GripResizeHandle's width: from the pane's edge to the handle's line.
+$handle-half: 10px;
+
+// Its bottom shadow starts at the handle's line, without covering the handle.
+.contextPane {
+  margin-left: -$handle-half;
+  pointer-events: none;
+
+  > :first-child {
+    margin-left: $handle-half;
+    pointer-events: auto;
+  }
+}
+
+.dividerToHandle {
+  position: absolute;
+  top: -1px;
+  left: -$handle-half;
+  width: $handle-half;
+  border-top: 1px solid var(--gray-a5);
+  pointer-events: none;
+}

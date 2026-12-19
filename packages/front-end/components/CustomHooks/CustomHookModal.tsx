@@ -1,13 +1,22 @@
 import { mapValues, pick } from "lodash";
-import React, { useEffect, useState } from "react";
+import React, {
+  ComponentProps,
+  CSSProperties,
+  ReactNode,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { useForm } from "react-hook-form";
 import {
   CustomHookInterface,
   CustomHookType,
+  FEATURE_HOOK_CONTEXT_ARGS,
   FeatureHookContextArg,
   HOOK_REVISION_FIELDS,
   SDKConnectionRevisionSnapshot,
   customHookEntityNoun,
+  featureHookContextArgsUsed,
   sdkConnectionHookArgs,
   hookEntityType,
 } from "shared/validators";
@@ -19,7 +28,8 @@ import {
   toHookReviewerVerdicts,
 } from "shared/enterprise";
 import { teamsForMember } from "shared/permissions";
-import { Box, Flex, Grid, Kbd } from "@radix-ui/themes";
+import { Box, Flex, Kbd } from "@radix-ui/themes";
+import { PiPlayFill } from "react-icons/pi";
 import stringify from "json-stringify-pretty-compact";
 import { FeatureInterface } from "shared/types/feature";
 import { FeatureRevisionInterface } from "shared/types/feature-revision";
@@ -38,14 +48,28 @@ import useProjectOptions from "@/hooks/useProjectOptions";
 import useApi from "@/hooks/useApi";
 import MultiSelectField from "@/ui/MultiSelectField";
 import CodeTextArea from "@/components/Forms/CodeTextArea";
+import { hookFieldCompletions } from "@/components/CustomHooks/hookFieldCompletions";
+import HookReference from "@/components/CustomHooks/HookReference";
+import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
+import {
+  GripResizeHandle,
+  Panel,
+  PanelGroup,
+} from "@/components/ResizablePanels";
+import { PHONE_QUERY } from "@/components/Layout/constants";
+import useMediaQuery from "@/hooks/useMediaQuery";
+import ScrollArea from "@/ui/ScrollArea";
 import Checkbox from "@/ui/Checkbox";
+import Collapse, { CollapseTrigger } from "@/ui/Collapse";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Text from "@/ui/Text";
 import Heading from "@/ui/Heading";
+import HelperText from "@/ui/HelperText";
+import { CODE_FONT_SIZE } from "@/components/SyntaxHighlighting/codeTheme";
 import { DocLink, DocSection } from "@/components/DocLink";
-import InlineCode from "@/components/SyntaxHighlighting/InlineCode";
 import MarkdownLinks from "@/components/Markdown/MarkdownLinks";
+import styles from "./CustomHookModal.module.scss";
 
 // Per-hook-type example section in the Custom Hooks docs.
 const EXAMPLE_DOC_SECTIONS: Record<CustomHookType, DocSection> = {
@@ -161,11 +185,12 @@ const dummyExperiment: ExperimentInterface = {
 
 const featureContextArguments: Record<
   FeatureHookContextArg,
-  { description: string; testValue: string }
+  { description: string; details?: string; testValue: string }
 > = {
   attributes: {
-    description:
-      "Your organization's targeting attributes, each with the Projects it is available in (an empty list means every Project)",
+    description: "Your organization's targeting attributes",
+    details:
+      "Each lists the Projects it is available in; an empty list means every Project",
     testValue: stringify([
       { property: "id", datatype: "string", projects: [], archived: false },
       {
@@ -177,8 +202,9 @@ const featureContextArguments: Record<
     ]),
   },
   savedGroups: {
-    description:
-      "The Saved Groups this flag's rules and its prerequisites' rules use, including nested ones, without their ID lists",
+    description: "Saved Groups this Feature Flag's rules use",
+    details:
+      "Includes the ones its prerequisites' rules use and nested Saved Groups. ID lists are left out",
     testValue: stringify([
       {
         id: "grp_beta",
@@ -190,8 +216,9 @@ const featureContextArguments: Record<
     ]),
   },
   prerequisites: {
-    description:
-      "Every flag this one depends on, directly or through another prerequisite, with its Projects and its rules' targeting",
+    description: "Every Feature Flag this one depends on",
+    details:
+      "Directly or through another prerequisite, each with its Projects and its rules' targeting",
     testValue: stringify([
       {
         id: "parent-flag",
@@ -216,8 +243,9 @@ const featureContextArguments: Record<
     ]),
   },
   dependents: {
-    description:
-      "Every flag that depends on this one, directly or through another flag, with the Projects it is delivered to",
+    description: "Every Feature Flag that depends on this one",
+    details:
+      "Directly or through another Feature Flag, each with the Projects it is delivered to",
     testValue: stringify([
       {
         id: "child-flag",
@@ -383,19 +411,22 @@ export const hookTypes: Record<
   CustomHookType,
   {
     label: string;
+    runsWhen: string;
     availableArguments: Record<
       string,
-      { description: string; testValue: string }
+      { description: string; details?: string; testValue: string }
     >;
     example: string;
   }
 > = {
   validateConfig: {
     label: "Validate Config",
+    runsWhen: "Runs when a Config is created or updated",
     availableArguments: {
       config: {
-        description:
-          "The Config being validated: schema fields, staged value (parsed JSON object), lineage, isHookTarget (is this the Config the hook is pinned to, vs a descendant), and scopedConfig (present only for an environment/project override — its base and the environments/projects it applies to)",
+        description: "The Config being validated",
+        details:
+          "Schema fields, staged value (a parsed JSON object) and lineage. isHookTarget says whether this is the Config the hook is pinned to or a descendant. scopedConfig is present only for an environment or Project override, with its base and the environments and Projects it applies to",
         testValue: stringify(dummyConfig),
       },
     },
@@ -403,15 +434,19 @@ export const hookTypes: Record<
   },
   validateConfigRevision: {
     label: "Validate Config Revision",
+    runsWhen:
+      "Runs before every Config publish, including scheduled and automatic ones",
     availableArguments: {
       config: {
-        description:
-          "The Config's changed content: schema fields, value (parsed JSON object), lineage, isHookTarget (is this the Config the hook is pinned to, vs a descendant), and scopedConfig (present only for an environment/project override — its base and the environments/projects it applies to)",
+        description: "The Config's changed content",
+        details:
+          "Schema fields, value (a parsed JSON object) and lineage. isHookTarget says whether this is the Config the hook is pinned to or a descendant. scopedConfig is present only for an environment or Project override, with its base and the environments and Projects it applies to",
         testValue: stringify(dummyConfig),
       },
       revision: {
-        description:
-          "Publish metadata for approval gating (version, status, reviews). The changed content is in `config`.",
+        description: "Publish metadata for approval gating",
+        details:
+          "Version, status and reviews. The changed content is in `config`",
         testValue: stringify(dummyConfigRevision),
       },
     },
@@ -419,9 +454,11 @@ export const hookTypes: Record<
   },
   validateFeature: {
     label: "Validate Feature",
+    runsWhen:
+      "Runs when a Feature Flag is created or published; draft changes are checked by Validate Feature Revision",
     availableArguments: {
       feature: {
-        description: "The feature object being validated",
+        description: "The Feature Flag being validated",
         testValue: stringify(dummyFeature),
       },
       ...featureContextArguments,
@@ -430,13 +467,15 @@ export const hookTypes: Record<
   },
   validateFeatureRevision: {
     label: "Validate Feature Revision",
+    runsWhen:
+      "Runs each time a Feature Flag revision is created or updated, including saves to a draft",
     availableArguments: {
       feature: {
-        description: "The feature object the revision belongs to",
+        description: "The Feature Flag the revision belongs to",
         testValue: stringify(dummyFeature),
       },
       revision: {
-        description: "The feature revision being validated",
+        description: "The Feature Flag revision being validated",
         // As production delivers it: reviewer verdicts carry teams, and the
         // author/coauthors arrive resolved (see withHookRevisionContext).
         testValue: stringify({
@@ -467,9 +506,10 @@ export const hookTypes: Record<
   },
   validateExperiment: {
     label: "Validate Experiment",
+    runsWhen: "Runs when an Experiment is created, edited, started or stopped",
     availableArguments: {
       experiment: {
-        description: "The experiment being created or updated",
+        description: "The Experiment being created or updated",
         testValue: stringify(dummyExperiment),
       },
     },
@@ -477,15 +517,17 @@ export const hookTypes: Record<
   },
   validateSdkConnection: {
     label: "Validate SDK Connection",
+    runsWhen:
+      "Runs when an SDK Connection is created, saved directly or published; draft changes are checked by Validate SDK Connection Revision",
     availableArguments: {
       sdkConnection: {
-        description:
-          "The SDK Connection's settings as the change leaves them. Keys and other secrets are left out",
+        description: "The SDK Connection's settings after the change",
+        details: "Keys and other secrets are left out",
         testValue: stringify(dummySdkConnectionArgs.sdkConnection),
       },
       sdkWebhooks: {
-        description:
-          "The SDK Connection's webhooks as the change leaves them. A secret referenced in a header or endpoint stays as written",
+        description: "The SDK Connection's webhooks after the change",
+        details: "A secret referenced in a header or endpoint stays as written",
         testValue: stringify(dummySdkConnectionArgs.sdkWebhooks),
       },
     },
@@ -493,10 +535,13 @@ export const hookTypes: Record<
   },
   validateSdkConnectionRevision: {
     label: "Validate SDK Connection Revision",
+    runsWhen:
+      "Runs on every save to an SDK Connection draft, and again when it is published",
     availableArguments: {
       sdkConnection: {
-        description:
-          "The live SDK Connection's settings, before this revision is published. Keys and other secrets are left out",
+        description: "The live SDK Connection's settings",
+        details:
+          "As they are before this revision is published. Keys and other secrets are left out",
         testValue: stringify(dummySdkConnectionArgs.sdkConnection),
       },
       sdkWebhooks: {
@@ -504,8 +549,9 @@ export const hookTypes: Record<
         testValue: stringify(dummySdkConnectionArgs.sdkWebhooks),
       },
       revision: {
-        description:
-          "The revision being written: what it proposes (`sdkConnection`, `sdkWebhooks`) and where it stands (version, status, author, reviews)",
+        description: "The revision being written",
+        details:
+          "What it proposes (`sdkConnection`, `sdkWebhooks`) and where it stands (version, status, author, reviews)",
         testValue: stringify({
           ...dummySdkConnectionRevision,
           ...dummySdkConnectionArgs,
@@ -515,6 +561,119 @@ export const hookTypes: Record<
     example: `\n// Block staging a change (hard error):\nif (revision.sdkConnection.environment !== sdkConnection.environment) {\n  throw new Error("An SDK Connection cannot be moved to another environment");\n}\n\n// Gate on approval policy:\nconst approvals = (revision.reviews || []).filter(r => r.status === "approved");\nif (revision.status === "approved" && !approvals.some(r => r.userId === "key_abc123")) {\n  throw new Error("Requires release-bot approval");\n}`,
   },
 };
+
+const PANE_HEIGHT = { height: "100%" };
+const MODAL_GUTTER = "var(--modal-gutter)";
+const REFERENCE_WIDTH = "220px";
+// Field labels take the reference column's width, so fields start at the editor.
+const FIELD_LABEL_WIDTH = {
+  "--setup-label-width": REFERENCE_WIDTH,
+} as CSSProperties;
+const CONTEXT_PANE = { flex: "2 1 0", minHeight: 0 };
+const RESULTS_PANE = {
+  flex: "1 1 0",
+  minHeight: 0,
+  borderTop: "1px solid var(--gray-a5)",
+};
+const UNCLIPPED = { overflow: "visible" };
+const REFERENCE_FRAME = {
+  border: "1px solid var(--gray-a7)",
+  borderRadius: "var(--radius-2)",
+};
+const FILL_COLUMN: CSSProperties = {
+  display: "flex",
+  flexDirection: "column",
+  flex: 1,
+  minHeight: 0,
+  marginBottom: 0,
+};
+
+// The pane clips a wider menu; !important beats WindowBoundMenu's inline width.
+const MENU_AT_FIELD_WIDTH: ComponentProps<
+  typeof SelectField
+>["containerStyles"] = {
+  menu: (styles) => ({ ...styles, maxWidth: "100% !important" }),
+};
+
+function formatHookTypeOption(
+  option: { label: string; tooltip?: ReactNode },
+  meta: { context: string },
+) {
+  if (meta.context === "value") return <>{option.label}</>;
+  return (
+    <Flex direction="column" style={{ lineHeight: 1.3, whiteSpace: "normal" }}>
+      <span>{option.label}</span>
+      <Text size="sm" color="text-low">
+        {option.tooltip}
+      </Text>
+    </Flex>
+  );
+}
+
+function HookModalColumns({
+  editor,
+  context,
+  results,
+}: {
+  editor: ReactNode;
+  context: ReactNode;
+  results: ReactNode;
+}) {
+  const phone = useMediaQuery(PHONE_QUERY);
+  if (phone) {
+    return (
+      <ScrollArea style={PANE_HEIGHT}>
+        <Flex direction="column" gap="6" px={MODAL_GUTTER} pt="3" pb="5">
+          {editor}
+          {results}
+          {context}
+        </Flex>
+      </ScrollArea>
+    );
+  }
+  return (
+    <PanelGroup direction="horizontal" style={{ flex: 1, minHeight: 0 }}>
+      <Panel id="editor" order={1} defaultSize={67} minSize={40}>
+        <ScrollArea fill fillMinHeight="480px" style={PANE_HEIGHT}>
+          <Flex
+            direction="column"
+            flexGrow="1"
+            minHeight="0"
+            pl={MODAL_GUTTER}
+            pr="4"
+            pt="3"
+            pb="4"
+          >
+            {editor}
+          </Flex>
+        </ScrollArea>
+      </Panel>
+      <GripResizeHandle direction="horizontal" />
+      <Panel id="context" order={2} minSize={20} style={UNCLIPPED}>
+        <Flex direction="column" height="100%">
+          <ScrollArea
+            edgeCue="deep-shadow"
+            skipEdges={["top"]}
+            className={styles.contextPane}
+            style={CONTEXT_PANE}
+          >
+            <Box pl="4" pr={MODAL_GUTTER} pt="3" pb="5">
+              {context}
+            </Box>
+          </ScrollArea>
+          <Box position="relative" style={RESULTS_PANE}>
+            <div className={styles.dividerToHandle} />
+            <ScrollArea style={PANE_HEIGHT}>
+              <Box pl="4" pr={MODAL_GUTTER} pt="3" pb="4">
+                {results}
+              </Box>
+            </ScrollArea>
+          </Box>
+        </Flex>
+      </Panel>
+    </PanelGroup>
+  );
+}
 
 export default function CustomHookModal({
   close,
@@ -608,7 +767,11 @@ export default function CustomHookModal({
     .filter(([value]) =>
       scope ? hookEntityType[value as CustomHookType] === scope : true,
     )
-    .map(([value, { label }]) => ({ value, label }));
+    .map(([value, { label, runsWhen }]) => ({
+      value,
+      label,
+      tooltip: runsWhen,
+    }));
 
   const sdkConnectionArgs: Record<string, unknown> | null = sdkConnection
     ? sdkConnectionHookArgs(sdkConnection)
@@ -756,6 +919,20 @@ export default function CustomHookModal({
       }),
     );
 
+  const argNames = Object.keys(hookTypeData?.availableArguments ?? {});
+  const isContextArg = (arg: string) =>
+    (FEATURE_HOOK_CONTEXT_ARGS as readonly string[]).includes(arg);
+  const entityArgs = argNames.filter((arg) => !isContextArg(arg));
+  const contextArgs = argNames.filter(isContextArg);
+  const [contextOpen, setContextOpen] = useState(
+    () => featureHookContextArgsUsed(current?.code ?? "").length > 0,
+  );
+
+  const codeCompletions = useMemo(
+    () => hookFieldCompletions(testValues, ["addWarning"]),
+    [testValues],
+  );
+
   const runTest = async () => {
     if (featureContextLoading) return;
     try {
@@ -796,9 +973,52 @@ export default function CustomHookModal({
 
   const flush = { marginBottom: 0 };
   const preStyle = {
-    padding: "var(--space-3)",
+    padding: "var(--space-1) var(--space-2)",
     marginBottom: 0,
+    fontSize: CODE_FONT_SIZE,
+    lineHeight: "19px",
+    background: "var(--color-panel-solid)",
+    border: "1px solid var(--gray-a7)",
+    borderRadius: "var(--radius-2)",
   };
+
+  const argEditor = (
+    arg: string,
+    label: string,
+    values: Record<string, string>,
+    setValues: typeof setTestValues,
+  ) => (
+    <CodeTextArea
+      language="json"
+      key={label}
+      label={label}
+      required
+      value={values[arg] || ""}
+      setValue={(value) =>
+        setValues((existing) => ({ ...existing, [arg]: value }))
+      }
+      onCtrlEnter={runTest}
+      maxLines={8}
+      slimGutter
+      matchValueDisplay
+      showCopyButton
+      showFullscreenButton
+      containerStyle={flush}
+    />
+  );
+  const argEditors = (arg: string) => [
+    argEditor(arg, arg, testValues, setTestValues),
+    ...(incrementalChangesOnly
+      ? [
+          argEditor(
+            arg,
+            `${arg} (before the change)`,
+            priorTestValues,
+            setPriorTestValues,
+          ),
+        ]
+      : []),
+  ];
   return (
     <ModalStandard
       header={current?.id ? "Edit Custom Hook" : "Add Custom Hook"}
@@ -806,6 +1026,15 @@ export default function CustomHookModal({
       open={true}
       size="max"
       fillOnPhone
+      flushBody
+      secondaryAction={
+        <Text>
+          Need a starting point? See an{" "}
+          <DocLink docSection={exampleDocSection}>
+            example {customHookEntityNoun[hookEntityType[hookType]]} hook
+          </DocLink>
+        </Text>
+      }
       trackingEventModalType="custom-hooks"
       submit={validatedSubmit(form, async (value) => {
         const body = {
@@ -828,265 +1057,323 @@ export default function CustomHookModal({
         if (onSave) onSave();
       })}
     >
-      <Grid columns={{ initial: "1", md: "2" }} gapX="7" gapY="6" align="start">
-        <Flex direction="column" gap="6">
+      <HookModalColumns
+        results={
+          <Flex direction="column" gap="3">
+            <Heading as="h3" size="lg" mb="0">
+              Test Results
+            </Heading>
+            {testResult.status === "" && (
+              <Text color="text-low">Run a test to see its results here</Text>
+            )}
+            {testResult.status === "success" &&
+              !testResult.warnings?.length && (
+                <HelperText status="success">Success</HelperText>
+              )}
+            {testResult.status === "error" && (
+              <HelperText status="error">Error</HelperText>
+            )}
+            {testResult.warnings && testResult.warnings.length > 0 && (
+              <Flex direction="column" gap="1">
+                <Text as="div" size="sm" weight="semibold">
+                  Warnings
+                </Text>
+                {testResult.warnings.map((w, i) => (
+                  <HelperText key={i} status="warning">
+                    <MarkdownLinks text={w} />
+                  </HelperText>
+                ))}
+              </Flex>
+            )}
+            {testResult.suppressed && (
+              <Flex direction="column" gap="1">
+                <Text as="div" size="sm" weight="semibold">
+                  Suppressed by Incremental Changes Only
+                </Text>
+                {[
+                  ...(testResult.suppressed.error
+                    ? [testResult.suppressed.error]
+                    : []),
+                  ...(testResult.suppressed.warnings ?? []),
+                ].map((m, i) => (
+                  <HelperText key={i} status="info">
+                    <MarkdownLinks text={m} />
+                  </HelperText>
+                ))}
+              </Flex>
+            )}
+            {testResult.returnVal && (
+              <Box>
+                <Text as="div" size="sm" weight="semibold">
+                  Return Value
+                </Text>
+                <pre style={preStyle}>{testResult.returnVal}</pre>
+              </Box>
+            )}
+            {testResult.error && (
+              <Box>
+                <Text as="div" size="sm" weight="semibold">
+                  Error
+                </Text>
+                <pre style={preStyle}>
+                  <MarkdownLinks text={testResult.error} />
+                </pre>
+              </Box>
+            )}
+            {testResult.log && (
+              <Box>
+                <Text as="div" size="sm" weight="semibold">
+                  Log
+                </Text>
+                <pre
+                  style={{
+                    ...preStyle,
+                    whiteSpace: "pre-wrap",
+                    maxHeight: 120,
+                    overflowY: "auto",
+                  }}
+                >
+                  {testResult.log}
+                </pre>
+              </Box>
+            )}
+          </Flex>
+        }
+        editor={
+          <Flex direction="column" gap="5" flexGrow="1" minHeight="0">
+            <Flex direction="column" gap="4">
+              <Box style={FIELD_LABEL_WIDTH}>
+                <SetupFieldRow
+                  labelWeight="semibold"
+                  label="Name"
+                  htmlFor="hook-name"
+                  content="field"
+                  required
+                >
+                  <Field
+                    id="hook-name"
+                    size="md"
+                    required
+                    {...form.register("name")}
+                    containerStyle={flush}
+                  />
+                </SetupFieldRow>
+                <SetupFieldRow
+                  labelWeight="semibold"
+                  label="Hook Type"
+                  htmlFor="hook-type"
+                  content="field"
+                  required
+                >
+                  <SelectField
+                    id="hook-type"
+                    size="md"
+                    required
+                    options={hookTypeOptions}
+                    formatOptionLabel={formatHookTypeOption}
+                    containerStyles={MENU_AT_FIELD_WIDTH}
+                    value={hookType}
+                    onChange={(value) => {
+                      form.setValue("hook", value as CustomHookType);
+                      setTestValues(initialTestValues(value as CustomHookType));
+                      setPriorTestValues(
+                        initialTestValues(value as CustomHookType),
+                      );
+                      if (
+                        prefillFeatureId &&
+                        hookEntityType[value as CustomHookType] === "feature"
+                      ) {
+                        prefillFromFeature(prefillFeatureId);
+                      } else {
+                        setPrefillFeatureId("");
+                      }
+                    }}
+                    containerStyle={flush}
+                  />
+                </SetupFieldRow>
+                {!scope && (
+                  <SetupFieldRow
+                    labelWeight="semibold"
+                    label="Projects"
+                    htmlFor="hook-projects"
+                    content="field"
+                  >
+                    <MultiSelectField
+                      id="hook-projects"
+                      size="md"
+                      placeholder="All Projects"
+                      value={form.watch("projects") || []}
+                      options={projectOptions}
+                      onChange={(v) => form.setValue("projects", v)}
+                      customClassName="label-overflow-ellipsis"
+                      helpText="Only run this hook for selected Projects"
+                      containerStyle={flush}
+                    />
+                  </SetupFieldRow>
+                )}
+                <SetupFieldRow
+                  labelWeight="semibold"
+                  label="Incremental Changes Only"
+                  content="text"
+                >
+                  <Checkbox
+                    label="Ignore this hook if the same error was already present before attempting to save"
+                    weight="regular"
+                    value={form.watch("incrementalChangesOnly") ?? true}
+                    setValue={(value) =>
+                      form.setValue("incrementalChangesOnly", value)
+                    }
+                  />
+                </SetupFieldRow>
+              </Box>
+              {scope === "config" && (
+                <Callout status="info">
+                  This hook applies to {config?.key} and all of its descendant
+                  configs.
+                </Callout>
+              )}
+            </Flex>
+
+            <Flex
+              direction={{ initial: "column", sm: "row" }}
+              gap="4"
+              flexGrow="1"
+              minHeight={{ sm: "240px" }}
+            >
+              <Flex
+                direction="column"
+                gap="2"
+                width={{ sm: REFERENCE_WIDTH }}
+                flexShrink="0"
+                minHeight="0"
+              >
+                <Text weight="semibold" color="text-high">
+                  Reference
+                </Text>
+                <Box
+                  flexBasis={{ initial: "240px", sm: "0" }}
+                  flexGrow={{ initial: "0", sm: "1" }}
+                  flexShrink="0"
+                  minHeight="0"
+                  style={REFERENCE_FRAME}
+                >
+                  <ScrollArea style={PANE_HEIGHT}>
+                    <Box p="3">
+                      <HookReference
+                        args={hookTypeData.availableArguments}
+                        completions={codeCompletions}
+                      />
+                    </Box>
+                  </ScrollArea>
+                </Box>
+              </Flex>
+              <Flex
+                direction="column"
+                gap="2"
+                flexGrow="1"
+                minWidth="0"
+                height={{ initial: "320px", sm: "auto" }}
+              >
+                <Text
+                  as="label"
+                  htmlFor="hook-code"
+                  weight="semibold"
+                  color="text-high"
+                  mb="0"
+                >
+                  JavaScript code
+                </Text>
+                <CodeTextArea
+                  language="javascript"
+                  id="hook-code"
+                  required
+                  value={form.watch("code")}
+                  setValue={(value) => form.setValue("code", value)}
+                  placeholder="// Your validation logic (throw to block, addWarning to warn)"
+                  completions={codeCompletions}
+                  onCtrlEnter={runTest}
+                  fullHeight
+                  containerStyle={FILL_COLUMN}
+                  slimGutter
+                  matchValueDisplay
+                  showCopyButton
+                  showFullscreenButton
+                  header={
+                    <Flex justify="end" align="center" gap="2">
+                      <Kbd size="1">{modKey} + Enter</Kbd>
+                      <Button
+                        size="xs"
+                        onClick={runTest}
+                        disabled={!form.watch("code")}
+                        loading={featureContextLoading}
+                        icon={<PiPlayFill />}
+                      >
+                        Run Test
+                      </Button>
+                    </Flex>
+                  }
+                />
+              </Flex>
+            </Flex>
+          </Flex>
+        }
+        context={
           <Flex direction="column" gap="4">
-            <Field
-              label="Name"
-              required
-              {...form.register("name")}
-              containerStyle={flush}
-            />
-            <SelectField
-              label="Hook Type"
-              required
-              options={hookTypeOptions}
-              value={hookType}
-              onChange={(value) => {
-                form.setValue("hook", value as CustomHookType);
-                setTestValues(initialTestValues(value as CustomHookType));
-                setPriorTestValues(initialTestValues(value as CustomHookType));
-                if (
-                  prefillFeatureId &&
-                  hookEntityType[value as CustomHookType] === "feature"
-                ) {
-                  prefillFromFeature(prefillFeatureId);
-                } else {
-                  setPrefillFeatureId("");
-                }
-              }}
-              containerStyle={flush}
-            />
-            {!scope && (
-              <MultiSelectField
-                label={"Projects"}
-                placeholder="All Projects"
-                value={form.watch("projects") || []}
-                options={projectOptions}
-                onChange={(v) => form.setValue("projects", v)}
-                customClassName="label-overflow-ellipsis"
-                helpText="Only run this hook for selected projects"
+            <Heading as="h3" size="lg" mb="0">
+              Test Values
+            </Heading>
+            {showFeaturePicker && (
+              <SelectField
+                label="Prefill from a Feature Flag"
+                size="md"
+                initialOption="Use the sample values"
+                value={prefillFeatureId}
+                onChange={prefillFromFeature}
+                options={featuresList.map((f) => ({
+                  label: f.id,
+                  value: f.id,
+                }))}
                 containerStyle={flush}
               />
             )}
-            {scope === "config" && (
-              <Callout status="info">
-                This hook applies to {config?.key} and all of its descendant
-                configs.
+            {loadsFeatureContext && featureContextError && (
+              <Callout status="error">
+                Couldn&apos;t load this Feature Flag&apos;s attributes, Saved
+                Groups, prerequisites and dependents, so their sample values are
+                shown instead
               </Callout>
             )}
-          </Flex>
-
-          <Flex direction="column" gap="4">
-            <Box>
-              <strong>Available Variables</strong>
-              <ul style={flush}>
-                {Object.entries(hookTypeData?.availableArguments).map(
-                  ([arg, { description }]) => (
-                    <li key={arg}>
-                      <strong>{arg}</strong>: {description}
-                    </li>
-                  ),
-                )}
-              </ul>
-            </Box>
-
-            <Callout status="info">
-              <Flex align="baseline" wrap="wrap" gapX="2">
-                <Text as="span">Call</Text>
-                <InlineCode
-                  language="javascript"
-                  code="throw new Error('...')"
-                />{" "}
-                <Text>to block the action, or</Text>
-                <InlineCode
-                  language="javascript"
-                  code="addWarning('...')"
-                />{" "}
-                <Text>
-                  for a soft warning the user can acknowledge and override.
-                </Text>
-              </Flex>
-            </Callout>
-
-            <Box>
-              <CodeTextArea
-                language="javascript"
-                label="JavaScript code"
-                required
-                value={form.watch("code")}
-                setValue={(value) => form.setValue("code", value)}
-                placeholder="// Your validation logic (throw to block, addWarning to warn)"
-                onCtrlEnter={runTest}
-                containerStyle={flush}
-                showCopyButton
-                showFullscreenButton
-              />
-              <Text as="div" size="sm" color="text-low" mt="1">
-                Need a starting point? See an{" "}
-                <DocLink docSection={exampleDocSection}>
-                  example {customHookEntityNoun[hookEntityType[hookType]]} hook
-                </DocLink>
-                .
-              </Text>
-            </Box>
-          </Flex>
-
-          <Checkbox
-            label="Incremental Changes Only"
-            value={form.watch("incrementalChangesOnly") ?? true}
-            setValue={(value) => form.setValue("incrementalChangesOnly", value)}
-            description="Ignore this hook if the same error was already present before attempting to save."
-          />
-        </Flex>
-        <Flex direction="column" gap="4">
-          <Heading as="h3" size="lg" mb="0">
-            Test Your Hook
-          </Heading>
-          {showFeaturePicker && (
-            <SelectField
-              label="Prefill from a Feature Flag"
-              initialOption="Use the sample values"
-              value={prefillFeatureId}
-              onChange={prefillFromFeature}
-              options={featuresList.map((f) => ({ label: f.id, value: f.id }))}
-              containerStyle={flush}
-            />
-          )}
-          {loadsFeatureContext && featureContextError && (
-            <Callout status="error">
-              Couldn&apos;t load this Feature Flag&apos;s attributes, Saved
-              Groups, prerequisites and dependents, so their sample values are
-              shown instead
-            </Callout>
-          )}
-          {Object.keys(hookTypeData?.availableArguments).map((arg) => (
-            <CodeTextArea
-              language="json"
-              key={arg}
-              label={arg}
-              required
-              value={testValues[arg] || ""}
-              setValue={(value) =>
-                setTestValues((existing) => ({
-                  ...existing,
-                  [arg]: value,
-                }))
-              }
-              onCtrlEnter={runTest}
-              maxLines={8}
-              showCopyButton
-              showFullscreenButton
-              containerStyle={flush}
-            />
-          ))}
-          {incrementalChangesOnly && (
-            <>
+            {incrementalChangesOnly && (
               <Text as="div" size="sm" color="text-low">
                 Incremental Changes Only also runs the hook against the state
-                before the change. Edit the values above to represent the
+                before the change. Edit each pair of values to represent the
                 change; anything this hook reports for both states is suppressed
                 on a real save.
               </Text>
-              {Object.keys(hookTypeData?.availableArguments).map((arg) => (
-                <CodeTextArea
-                  language="json"
-                  key={`prior-${arg}`}
-                  label={`${arg} (before the change)`}
-                  required
-                  value={priorTestValues[arg] || ""}
-                  setValue={(value) =>
-                    setPriorTestValues((existing) => ({
-                      ...existing,
-                      [arg]: value,
-                    }))
-                  }
-                  onCtrlEnter={runTest}
-                  maxLines={8}
-                  showCopyButton
-                  showFullscreenButton
-                  containerStyle={flush}
-                />
-              ))}
-            </>
-          )}
-          <Box>
-            <Button
-              onClick={runTest}
-              disabled={!form.watch("code") || featureContextLoading}
-              variant="outline"
-            >
-              <Flex align="center" gap="3">
-                <Text>Run Test</Text>
-                <Kbd size="1">{modKey} + Enter</Kbd>
-              </Flex>
-            </Button>
-          </Box>
-          {testResult.status === "success" && !testResult.warnings?.length && (
-            <Callout status="success">Success!</Callout>
-          )}
-          {testResult.status === "error" && (
-            <Callout status="error">Error!</Callout>
-          )}
-          {testResult.warnings && testResult.warnings.length > 0 && (
-            <Flex direction="column" gap="2">
-              <strong>Warnings:</strong>
-              {testResult.warnings.map((w, i) => (
-                <Callout key={i} status="warning">
-                  <MarkdownLinks text={w} />
-                </Callout>
-              ))}
-            </Flex>
-          )}
-          {testResult.suppressed && (
-            <Flex direction="column" gap="2">
-              <strong>Suppressed by Incremental Changes Only:</strong>
-              {[
-                ...(testResult.suppressed.error
-                  ? [testResult.suppressed.error]
-                  : []),
-                ...(testResult.suppressed.warnings ?? []),
-              ].map((m, i) => (
-                <Callout key={i} status="info">
-                  <MarkdownLinks text={m} />
-                </Callout>
-              ))}
-            </Flex>
-          )}
-          {testResult.returnVal && (
-            <Box>
-              <strong>Return Value:</strong>
-              <pre className="bg-light" style={preStyle}>
-                {testResult.returnVal}
-              </pre>
-            </Box>
-          )}
-          {testResult.error && (
-            <Box>
-              <strong>Error:</strong>
-              <pre className="bg-light" style={preStyle}>
-                <MarkdownLinks text={testResult.error} />
-              </pre>
-            </Box>
-          )}
-          {testResult.log && (
-            <Box>
-              <strong>Log:</strong>
-              <pre
-                className="bg-light"
-                style={{
-                  ...preStyle,
-                  whiteSpace: "pre-wrap",
-                  maxHeight: 200,
-                  overflowY: "auto",
-                }}
-              >
-                {testResult.log}
-              </pre>
-            </Box>
-          )}
-        </Flex>
-      </Grid>
+            )}
+            {entityArgs.map(argEditors)}
+            {contextArgs.length > 0 && (
+              <Box>
+                <CollapseTrigger
+                  open={contextOpen}
+                  onOpenChange={setContextOpen}
+                  caret="start"
+                >
+                  <Text weight="medium">Feature Flag context</Text>
+                </CollapseTrigger>
+                <Text as="div" size="sm" color="text-low" mt="1">
+                  {contextArgs.join(", ")}
+                </Text>
+                <Collapse open={contextOpen}>
+                  <Flex direction="column" gap="4" pt="3">
+                    {contextArgs.map(argEditors)}
+                  </Flex>
+                </Collapse>
+              </Box>
+            )}
+          </Flex>
+        }
+      />
     </ModalStandard>
   );
 }
