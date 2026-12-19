@@ -243,8 +243,7 @@ export function trackMcpRequestCompletion(
   if (!tool) return next();
 
   const start = Date.now();
-  // OAuth access tokens (gbo_) are API keys tied to an OAuth client, so they
-  // authenticate like a personal access token rather than as a JWT.
+  // OAuth access tokens authenticate as API keys, not JWTs.
   const authType: McpAuthType =
     req.isJwtAuth || req.context?.apiKeyData?.oauthClientId
       ? "oauth"
