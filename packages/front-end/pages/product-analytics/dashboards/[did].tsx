@@ -1,11 +1,9 @@
 import { useFeatureIsOn } from "@growthbook/growthbook-react";
 import { AppFeatures } from "shared/types/app-features";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Flex } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import {
   PiArrowCounterClockwise,
-  PiArrowLeft,
-  PiClockCounterClockwise,
   PiMinusSquare,
   PiSparkle,
 } from "react-icons/pi";
@@ -44,12 +42,16 @@ import PremiumCallout from "@/ui/PremiumCallout";
 import { REVISION_DASHBOARD_DIFF_CONFIG } from "@/enterprise/components/Dashboards/DashboardRevisionDiff";
 import { useEntityRevision } from "@/hooks/useEntityRevision";
 import RevisionDropdown from "@/components/Revision/RevisionDropdown";
+import {
+  DetailsPageTabs,
+  ReviewTabCount,
+} from "@/components/Layout/DetailsPageHeader";
+import { TabsTrigger } from "@/ui/Tabs";
 import { draftLandedState } from "@/components/Revision/revisionUtils";
 import RevisionStatusBar from "@/components/Revision/RevisionStatusBar";
 import ReviewAndPublishTab from "@/components/Revision/ReviewAndPublishTab";
 import CompareRevisionsModal from "@/components/Revision/CompareRevisionsModal";
 import ConfirmDialog from "@/ui/ConfirmDialog";
-import Heading from "@/ui/Heading";
 import Button from "@/ui/Button";
 import Text from "@/ui/Text";
 import Checkbox from "@/ui/Checkbox";
@@ -191,8 +193,20 @@ function SingleDashboardPage() {
     [mutateRevisions, selectFlow, selectedId],
   );
   const [actionError, setActionError] = useState<string | null>(null);
-  // The review tab takes the dashboard's place: changes, comments, publish.
-  const [review, setReview] = useState(false);
+  // The page tab is the URL hash, as on every revisioned page; the review tab reads what follows a comma.
+  const review =
+    versioned &&
+    new URL(router.asPath, "http://x").hash.replace(/^#/, "").split(",")[0] ===
+      "review";
+  const setTab = (tab: string) =>
+    void router
+      .replace(
+        { pathname: router.pathname, query: router.query, hash: tab },
+        undefined,
+        { shallow: true },
+      )
+      // A later URL change supersedes this one and carries the hash; that is no error.
+      .catch(() => undefined);
   const [comparing, setComparing] = useState(false);
   // The version awaiting confirmation: restoring replaces the draft's content.
   const [restoreVersion, setRestoreVersion] = useState<number | null>(null);
@@ -559,7 +573,7 @@ function SingleDashboardPage() {
       body: JSON.stringify({ version }),
     });
     setRestoreVersion(null);
-    setReview(false);
+    setTab("overview");
     void viewDraft((await mutateDraft())?.draft);
   };
 
@@ -578,47 +592,63 @@ function SingleDashboardPage() {
           "savedQueryId" in b && b.savedQueryId ? [b.savedQueryId] : [],
         )
       : undefined;
-  const revisionPicker = versioned ? (
-    <RevisionDropdown
-      entityId={dashboard.id}
-      allRevisions={allRevisions}
-      selectedRevisionId={selectedRevision?.id ?? null}
-      onSelectRevision={selectFlow}
-      context="header"
-    />
-  ) : undefined;
-  const revisionBar = versioned ? (
-    <>
-      <RevisionStatusBar<DashboardInterface>
-        selectedRevision={selectedRevision}
-        liveRevision={liveRevision}
-        allRevisions={allRevisions}
-        liveSnapshot={dashboard}
-        diffConfig={REVISION_DASHBOARD_DIFF_CONFIG}
-        entityNoun="dashboard"
-        requiresApproval={false}
-        canDiscard={canEdit || selectedRevision?.authorId === userId}
-        onSelectRevision={selectFlow}
-        onReviewPublish={() => setReview(true)}
-        onPublish={canEdit ? handlePublish : null}
-        onDiscard={discardRevision}
-        serving={["Viewers still see", "Viewers see"]}
-      />
-      {showDraft && !isEditing && changes.length > 0 ? (
-        <Flex justify="end" mt="2">
-          <Checkbox
-            label="Show changes"
-            size="sm"
-            labelSize="sm"
-            weight="medium"
-            align="center"
-            value={showChanges}
-            setValue={setShowChanges}
+  // The tabs, revision picker and status bar every revisioned page shares.
+  const revisionTabs = versioned ? (
+    <Box mt="4">
+      <DetailsPageTabs
+        value={review ? "review" : "overview"}
+        onValueChange={setTab}
+        triggers={
+          <>
+            <TabsTrigger value="overview">Overview</TabsTrigger>
+            <TabsTrigger value="review">
+              Review &amp; Publish
+              <ReviewTabCount statuses={allRevisions.map((r) => r.status)} />
+            </TabsTrigger>
+          </>
+        }
+        revisionPicker={
+          <RevisionDropdown
+            entityId={dashboard.id}
+            allRevisions={allRevisions}
+            selectedRevisionId={selectedRevision?.id ?? null}
+            onSelectRevision={selectFlow}
+            context="header"
           />
-        </Flex>
-      ) : null}
-    </>
-  ) : null;
+        }
+        statusBar={
+          <RevisionStatusBar<DashboardInterface>
+            selectedRevision={selectedRevision}
+            liveRevision={liveRevision}
+            allRevisions={allRevisions}
+            liveSnapshot={dashboard}
+            diffConfig={REVISION_DASHBOARD_DIFF_CONFIG}
+            entityNoun="dashboard"
+            requiresApproval={false}
+            canDiscard={canEdit || selectedRevision?.authorId === userId}
+            onSelectRevision={selectFlow}
+            onReviewPublish={() => setTab("review")}
+            onPublish={canEdit ? handlePublish : null}
+            onDiscard={discardRevision}
+            serving={["Viewers still see", "Viewers see"]}
+            extra={
+              showDraft && !review && changes.length > 0 ? (
+                <Checkbox
+                  label="Show changes"
+                  size="sm"
+                  labelSize="sm"
+                  weight="medium"
+                  align="center"
+                  value={showChanges}
+                  setValue={setShowChanges}
+                />
+              ) : null
+            }
+          />
+        }
+      />
+    </Box>
+  ) : undefined;
 
   return (
     <div
@@ -785,60 +815,46 @@ function SingleDashboardPage() {
                 setInitialEditBlockIndex(null)
               }
             />
-          ) : review ? (
-            <Flex direction="column" gap="3">
-              <Flex align="center" justify="between" gap="3" wrap="wrap">
-                <Flex align="center" gap="3" minWidth="0">
-                  <Heading as="h1" size="lg" mb="0">
-                    {dashboard.title}
-                  </Heading>
-                  {revisionPicker}
-                </Flex>
-                <Button
-                  variant="outline"
-                  icon={<PiArrowLeft />}
-                  onClick={() => setReview(false)}
-                >
-                  Back to dashboard
-                </Button>
-              </Flex>
-              <ReviewAndPublishTab<DashboardInterface>
-                revision={selectedRevision ?? liveRevision}
-                allRevisions={allRevisions}
-                currentState={dashboard}
-                diffConfig={REVISION_DASHBOARD_DIFF_CONFIG}
-                entityName={dashboard.title}
-                entityNoun="dashboard"
-                requiresApproval={false}
-                canEditEntity={canEdit}
-                canCommentOnEntity={permissionsUtil.canAddComment(
-                  dashboard.projects ?? [],
-                )}
-                canBypassApproval={canEdit}
-                selectRevision={selectFlow}
-                onPublish={handlePublish}
-                onDiscard={discardRevision}
-                onReopen={reopenRevision}
-                // Restoring copies a published revision into the viewer's draft.
-                onRevert={
-                  canEdit
-                    ? (r) => setRestoreVersion(r.version ?? null)
-                    : undefined
-                }
-                onCompareRevisions={() => setComparing(true)}
-                mutate={async () => {
-                  await Promise.all([
-                    mutateRevisions(),
-                    mutate(),
-                    mutateDraft(),
-                  ]);
-                }}
-              />
-            </Flex>
           ) : (
             <DashboardEditor
               isTabActive
-              belowHeader={revisionBar}
+              belowHeader={revisionTabs}
+              body={
+                review ? (
+                  <ReviewAndPublishTab<DashboardInterface>
+                    revision={selectedRevision ?? liveRevision}
+                    allRevisions={allRevisions}
+                    currentState={dashboard}
+                    diffConfig={REVISION_DASHBOARD_DIFF_CONFIG}
+                    entityName={dashboard.title}
+                    entityNoun="dashboard"
+                    requiresApproval={false}
+                    canEditEntity={canEdit}
+                    canCommentOnEntity={permissionsUtil.canAddComment(
+                      dashboard.projects ?? [],
+                    )}
+                    canBypassApproval={canEdit}
+                    selectRevision={selectFlow}
+                    onPublish={handlePublish}
+                    onDiscard={discardRevision}
+                    onReopen={reopenRevision}
+                    // Restoring copies a published revision into the viewer's draft.
+                    onRevert={
+                      canEdit
+                        ? (r) => setRestoreVersion(r.version ?? null)
+                        : undefined
+                    }
+                    onCompareRevisions={() => setComparing(true)}
+                    mutate={async () => {
+                      await Promise.all([
+                        mutateRevisions(),
+                        mutate(),
+                        mutateDraft(),
+                      ]);
+                    }}
+                  />
+                ) : undefined
+              }
               aiEditsOnly={aiEditsOnly}
               headerActions={
                 <>
@@ -850,18 +866,8 @@ function SingleDashboardPage() {
                       Ask AI
                     </Button>
                   ) : null}
-                  {versioned ? (
-                    <Button
-                      variant="outline"
-                      icon={<PiClockCounterClockwise />}
-                      onClick={() => setReview(true)}
-                    >
-                      Review &amp; Publish
-                    </Button>
-                  ) : null}
                 </>
               }
-              titleExtra={revisionPicker}
               id={dashboard.id}
               initialEditLevel={dashboard.editLevel}
               ownerId={dashboard.userId}

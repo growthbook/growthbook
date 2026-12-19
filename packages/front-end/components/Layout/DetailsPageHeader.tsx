@@ -254,7 +254,8 @@ export function DetailsPageTabs({
             <Box
               flexShrink="0"
               ml="4"
-              mr="-3"
+              // With no toggle to borrow from, a card's padding instead.
+              mr={setDetailsOpen ? "-3" : "5"}
               style={{ borderRight: "1px solid transparent" }}
             >
               {revisionPicker}

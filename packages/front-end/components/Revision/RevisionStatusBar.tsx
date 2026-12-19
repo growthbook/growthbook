@@ -59,6 +59,7 @@ export default function RevisionStatusBar<T>({
   onDiscard,
   blockedReason = null,
   serving = ["SDKs keep serving", "SDKs serve"],
+  extra = null,
 }: {
   // The viewed revision; null while viewing live.
   selectedRevision: Revision | null;
@@ -79,6 +80,8 @@ export default function RevisionStatusBar<T>({
   blockedReason?: string | null;
   // Who gets the live revision meanwhile, for a draft and for a past revision.
   serving?: [string, string];
+  // A page's own control, before the bar's actions.
+  extra?: ReactNode;
 }) {
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
@@ -317,7 +320,16 @@ export default function RevisionStatusBar<T>({
             </HelperText>
           ) : null
         }
-        actions={actions}
+        actions={
+          extra ? (
+            <>
+              {extra}
+              {actions}
+            </>
+          ) : (
+            actions
+          )
+        }
       />
       {confirmDiscard && selectedRevision ? (
         <DiscardDraftModal
