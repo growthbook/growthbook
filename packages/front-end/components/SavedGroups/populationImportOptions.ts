@@ -1,12 +1,14 @@
 import { MAX_FACT_TABLE_IDS } from "shared/constants";
 import {
   getPopulationFactTableIds,
+  PopulationRuleExperiment,
   PopulationRuleFactTable,
 } from "shared/populations";
 import {
   getWarehouseImportMemberLimit,
   isWarehouseImportSupported,
   checkWarehouseImportPopulation,
+  getDefaultImportDateRange,
 } from "shared/saved-group-warehouse-imports";
 import {
   getDataSourceUserIdTypesForAttribute,
@@ -14,7 +16,10 @@ import {
   isResourceAvailableTo,
 } from "shared/util";
 import type { DataSourceInterfaceWithParams } from "shared/types/datasource";
-import type { PopulationInterface } from "shared/validators";
+import type {
+  ExplorationDateRange,
+  PopulationInterface,
+} from "shared/validators";
 
 type ImportPopulation = Pick<
   PopulationInterface,
@@ -36,6 +41,7 @@ export type PopulationImportOption = {
   population: ImportPopulation;
   /** The identifier types it can be imported by, in its own order. */
   units: string[];
+  defaultDateRange: ExplorationDateRange;
   memberLimit: number;
 };
 
@@ -91,10 +97,12 @@ export function getFactTableIdsToFetch({
   candidates,
   attributeKey,
   getFactTableById,
+  experiments,
 }: {
   candidates: PopulationImportCandidate[];
   attributeKey: string;
   getFactTableById: GetFactTable;
+  experiments: PopulationRuleExperiment[];
 }): string[] {
   const rejected = candidates.filter(
     ({ population, datasource }) =>
@@ -103,6 +111,7 @@ export function getFactTableIdsToFetch({
         datasource,
         attributeKey,
         getFactTableById,
+        experiments,
       }).length,
   );
   const ids = new Set(
@@ -114,11 +123,12 @@ export function getFactTableIdsToFetch({
 }
 
 /** The identifier types a Population can be imported by, as the server decides. */
-export function getPopulationImportUnits({
+function getPopulationImportUnits({
   population,
   datasource,
   attributeKey,
   getFactTableById,
+  experiments,
 }: {
   population: Pick<
     ImportPopulation,
@@ -127,6 +137,8 @@ export function getPopulationImportUnits({
   datasource: Pick<ImportDatasource, "id" | "type" | "settings" | "properties">;
   attributeKey: string;
   getFactTableById: GetFactTable;
+  /** Those the user can read. */
+  experiments: PopulationRuleExperiment[];
 }): string[] {
   const factTables = getPopulationFactTableIds(population.steps)
     .map(getFactTableById)
@@ -139,6 +151,7 @@ export function getPopulationImportUnits({
         datasource,
         attributeKey,
         factTables,
+        experiments,
       }).ok,
   );
 }
@@ -148,10 +161,15 @@ export function getPopulationImportOptions({
   candidates,
   attributeKey,
   getFactTableById,
+  experiments,
+  now,
 }: {
   candidates: PopulationImportCandidate[];
   attributeKey: string;
   getFactTableById: GetFactTable;
+  experiments: PopulationRuleExperiment[];
+  /** Where a still-running experiment's default date range ends. */
+  now: Date;
 }): PopulationImportOption[] {
   const options: PopulationImportOption[] = [];
   for (const { population, datasource } of candidates) {
@@ -160,11 +178,17 @@ export function getPopulationImportOptions({
       datasource,
       attributeKey,
       getFactTableById,
+      experiments,
     });
     if (!units.length) continue;
     options.push({
       population,
       units,
+      defaultDateRange: getDefaultImportDateRange(
+        { userIdTypes: units, steps: population.steps },
+        { datasource, experiments },
+        now,
+      ),
       memberLimit: getWarehouseImportMemberLimit(datasource.properties),
     });
   }

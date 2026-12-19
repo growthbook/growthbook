@@ -2,7 +2,7 @@ import { z } from "zod";
 import { baseSchema } from "./base-model";
 import { queryPointerValidator } from "./queries";
 import { explorationDateRangeValidator } from "./product-analytics";
-import { factTablePopulationStepValidator } from "./population";
+import { populationStepValidator } from "./population";
 
 /** What a warehouse import reads. Populations are the only source for now. */
 export const savedGroupWarehouseImportSourceValidator = z.strictObject({
@@ -30,7 +30,9 @@ export const savedGroupWarehouseImportValidator = baseSchema.safeExtend({
     dateStart: z.string(),
     dateEnd: z.string(),
     // The definition at import time, since the Population can be edited later
-    populationSnapshot: z.array(factTablePopulationStepValidator),
+    populationSnapshot: z.array(populationStepValidator),
+    // A snapshot pins a phase by position, which moves when phases change.
+    experimentPhaseStartDate: z.string().nullable(),
   }),
   // Where the query stages the members CSV for the hand-off. The upload
   // pipeline deletes it on success; a failed import deletes it itself.
@@ -76,6 +78,7 @@ export const savedGroupWarehouseImportResponseValidator =
     .safeExtend({
       source: savedGroupWarehouseImportValidator.shape.source.omit({
         populationSnapshot: true,
+        experimentPhaseStartDate: true,
       }),
     });
 

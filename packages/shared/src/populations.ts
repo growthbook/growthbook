@@ -263,16 +263,16 @@ export function getPopulationSourceExperimentIds(
   ];
 }
 
+// Dates are strings once an experiment has been sent to the browser.
+type PopulationRulePhase = {
+  dateStarted?: Date | string;
+  dateEnded?: Date | string;
+};
+
 export type PopulationRuleExperiment = Pick<
   ExperimentInterface,
-  | "id"
-  | "type"
-  | "datasource"
-  | "phases"
-  | "variations"
-  | "exposureQueryId"
-  | "userIdType"
->;
+  "id" | "type" | "datasource" | "variations" | "exposureQueryId" | "userIdType"
+> & { phases: PopulationRulePhase[] };
 
 export type ResolvedExperimentExposureStep<
   E extends PopulationRuleExperiment = PopulationRuleExperiment,
@@ -281,7 +281,7 @@ export type ResolvedExperimentExposureStep<
       ok: true;
       experiment: E;
       phaseIndex: number;
-      phase: PopulationRuleExperiment["phases"][number];
+      phase: E["phases"][number];
       exposureQuery: ExposureQuery;
       variationKeys: string[];
     }
@@ -334,6 +334,11 @@ export function resolveExperimentExposureStep<
         : `Experiment ${experimentId} has no phase ${step.phase}.`,
     );
   }
+  if (phase && !phase.dateStarted) {
+    violations.push(
+      `The phase this Population uses in experiment ${experimentId} has no start date.`,
+    );
+  }
   const variationKeys: string[] = [];
   for (const id of step.variationIds ?? []) {
     const variation = experiment.variations.find((v) => v.id === id);
@@ -379,6 +384,46 @@ export function getPopulationRuleViolations(
     ...getAggregateFilterViolations(steps, factTableMap),
     ...getExperimentViolations(steps, experiments, datasource, userIdTypes),
   ];
+}
+
+export type PopulationEntryPeriod = { startDate: Date; endDate: Date | null };
+
+// `anyDate` when members depend on the dates queried; a null `endDate` is open.
+export type PopulationEntry =
+  | { type: "anyDate" }
+  | { type: "period"; period: PopulationEntryPeriod };
+
+// Throws on a Population that breaks its rules.
+export function getPopulationEntry(
+  { userIdTypes, steps }: Pick<PopulationInterface, "userIdTypes" | "steps">,
+  { datasource, experiments }: Omit<PopulationDependencies, "factTables">,
+): PopulationEntry {
+  const step = getSinglePopulationStep({ steps });
+  if (!step) throw new Error("Populations currently support a single step.");
+  if (!hasPopulationSourceType(step, "experimentExposure")) {
+    return { type: "anyDate" };
+  }
+  const resolved = resolveExperimentExposureStep({
+    step,
+    experiment:
+      experiments.find((e) => e.id === step.source.experimentId) ?? null,
+    datasource,
+    userIdTypes,
+  });
+  if (!resolved.ok) throw new Error(resolved.violations.join(" "));
+  const { dateStarted, dateEnded } = resolved.phase;
+  if (!dateStarted) {
+    throw new Error(
+      `The phase of experiment ${step.source.experimentId} has no start date.`,
+    );
+  }
+  return {
+    type: "period",
+    period: {
+      startDate: new Date(dateStarted),
+      endDate: dateEnded ? new Date(dateEnded) : null,
+    },
+  };
 }
 
 // Fact Table steps have no experiments to check.

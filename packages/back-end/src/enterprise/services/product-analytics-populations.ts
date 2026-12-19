@@ -101,16 +101,31 @@ export async function resolveExplorationPopulation(
     throw new BadRequestError(violations.join(" "));
   }
   return {
-    queryInput: hasPopulationSourceType(step, "factTable")
-      ? buildFactTableStepQueryInput(step, unit)
-      : buildExperimentExposureStepQueryInput(
-          step,
-          unit,
-          datasource,
-          experiments.find((e) => e.id === step.source.experimentId) ?? null,
-        ),
+    queryInput: buildPopulationStepQueryInput(
+      step,
+      unit,
+      datasource,
+      experiments,
+    ),
     sources: [step.source],
   };
+}
+
+export function buildPopulationStepQueryInput(
+  step: PopulationStep,
+  unit: string,
+  datasource: DataSourceInterface,
+  // Those the caller can read, as `loadDependencies` returns them.
+  experiments: ExperimentInterface[],
+): PopulationQueryInput {
+  return hasPopulationSourceType(step, "factTable")
+    ? buildFactTableStepQueryInput(step, unit)
+    : buildExperimentExposureStepQueryInput(
+        step,
+        unit,
+        datasource,
+        experiments.find((e) => e.id === step.source.experimentId) ?? null,
+      );
 }
 
 type PopulationStepForUnit = { step: PopulationStep; unit: string };

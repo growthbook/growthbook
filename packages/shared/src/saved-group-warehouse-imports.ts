@@ -1,6 +1,7 @@
 import type {
-  FactTablePopulationStep,
+  ExplorationDateRange,
   PopulationInterface,
+  PopulationStep,
 } from "shared/validators";
 import type {
   DataSourceInterface,
@@ -8,9 +9,9 @@ import type {
   DataSourceType,
 } from "shared/types/datasource";
 import {
-  getFactTablePopulationRuleViolations,
-  hasPopulationSourceType,
-  type PopulationRuleFactTable,
+  getPopulationEntry,
+  getPopulationRuleViolations,
+  type PopulationDependencies,
 } from "./populations";
 import { checkSavedPopulation } from "./enterprise/product-analytics/populations";
 import { getDataSourceUserIdTypesForAttribute } from "./util/managedWarehouse";
@@ -51,7 +52,7 @@ export function getWarehouseImportMemberLimit(
 }
 
 export type WarehouseImportCheck =
-  | { ok: true; step: FactTablePopulationStep }
+  | { ok: true; step: PopulationStep }
   | { ok: false; message: string };
 
 /**
@@ -66,6 +67,7 @@ export function checkWarehouseImportPopulation({
   datasource,
   attributeKey,
   factTables,
+  experiments,
 }: {
   population: Pick<
     PopulationInterface,
@@ -76,8 +78,9 @@ export function checkWarehouseImportPopulation({
     properties?: DataSourceProperties;
   };
   attributeKey: string;
-  /** The Fact Tables its steps read. A missing one breaks its definition. */
-  factTables: PopulationRuleFactTable[];
+  /** What its steps read. A missing one breaks its definition. */
+  factTables: PopulationDependencies["factTables"];
+  experiments: PopulationDependencies["experiments"];
 }): WarehouseImportCheck {
   if (!isWarehouseImportSupported(datasource.type, datasource.properties)) {
     return {
@@ -105,21 +108,29 @@ export function checkWarehouseImportPopulation({
   if (!checked.ok) {
     return { ok: false, message: checked.violations.join(" ") };
   }
-  if (!hasPopulationSourceType(checked.step, "factTable")) {
-    return {
-      ok: false,
-      message:
-        "Saved Groups can't be imported from experiment Populations yet.",
-    };
-  }
   // A Population can break after it's saved, e.g. when a Saved Filter it uses
   // is deleted, and the SQL would then drop that filter and widen the group.
-  const violations = getFactTablePopulationRuleViolations(
+  const violations = getPopulationRuleViolations(
     { userIdTypes: [unit], steps: [checked.step] },
-    { datasource, factTables },
+    { datasource, factTables, experiments },
   );
   if (violations.length) {
     return { ok: false, message: violations.join(" ") };
   }
   return { ok: true, step: checked.step };
+}
+
+// A fixed entry period holds every member, however long ago it ended.
+export function getDefaultImportDateRange(
+  population: Pick<PopulationInterface, "userIdTypes" | "steps">,
+  dependencies: Pick<PopulationDependencies, "datasource" | "experiments">,
+  now: Date,
+): ExplorationDateRange {
+  const entry = getPopulationEntry(population, dependencies);
+  if (entry.type === "anyDate") return { predefined: "last30Days" };
+  return {
+    predefined: "customDateRange",
+    startDate: entry.period.startDate.toISOString(),
+    endDate: (entry.period.endDate ?? now).toISOString(),
+  };
 }

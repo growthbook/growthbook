@@ -1,10 +1,12 @@
-import type { PopulationRuleFactTable } from "shared/populations";
+import type {
+  PopulationRuleExperiment,
+  PopulationRuleFactTable,
+} from "shared/populations";
 import type { DataSourceType } from "shared/types/datasource";
 import {
   getFactTableIdsToFetch,
   getPopulationImportCandidates,
   getPopulationImportOptions,
-  getPopulationImportUnits,
 } from "@/components/SavedGroups/populationImportOptions";
 
 const datasource = {
@@ -16,7 +18,33 @@ const datasource = {
       { userIdType: "user_id", attributes: ["id"] },
       { userIdType: "anonymous_id", attributes: [] },
     ],
+    queries: {
+      exposure: [
+        {
+          id: "user_id",
+          name: "Logged-in users",
+          userIdType: "user_id",
+          userIdTypes: ["user_id"],
+          query: "SELECT * FROM viewed",
+          dimensions: [],
+        },
+      ],
+    },
   },
+};
+const experiment: PopulationRuleExperiment = {
+  id: "exp_1",
+  type: "standard",
+  datasource: "ds_1",
+  phases: [
+    { dateStarted: "2026-01-05T10:00:00.000Z" },
+    {
+      dateStarted: "2026-02-01T10:00:00.000Z",
+      dateEnded: "2026-03-01T10:00:00.000Z",
+    },
+  ],
+  variations: [],
+  exposureQueryId: "user_id",
 };
 const factTable: PopulationRuleFactTable = {
   id: "ft_1",
@@ -39,39 +67,35 @@ const population = (savedFilterId?: string) => ({
   ],
 });
 
-describe("getPopulationImportUnits", () => {
+describe("a Population's import identifier types", () => {
+  const units = (
+    saved: ReturnType<typeof population>,
+    getFactTableById: () => PopulationRuleFactTable | null,
+  ) =>
+    getPopulationImportOptions({
+      candidates: [
+        {
+          population: { ...saved, name: "Population" },
+          datasource: { ...datasource, projects: [] },
+        },
+      ],
+      attributeKey: "id",
+      getFactTableById,
+      experiments: [],
+      now: new Date(),
+    }).flatMap((option) => option.units);
+
   it("offers only the identifier types linked to the attribute", () => {
-    expect(
-      getPopulationImportUnits({
-        population: population(),
-        datasource,
-        attributeKey: "id",
-        getFactTableById: () => factTable,
-      }),
-    ).toEqual(["user_id"]);
+    expect(units(population(), () => factTable)).toEqual(["user_id"]);
   });
 
   it("leaves out a Population whose Saved Filter was deleted", () => {
     // The server would refuse it, since the filter would drop out of the SQL
-    expect(
-      getPopulationImportUnits({
-        population: population("flt_deleted"),
-        datasource,
-        attributeKey: "id",
-        getFactTableById: () => factTable,
-      }),
-    ).toEqual([]);
+    expect(units(population("flt_deleted"), () => factTable)).toEqual([]);
   });
 
   it("leaves out a Population whose Fact Table was deleted", () => {
-    expect(
-      getPopulationImportUnits({
-        population: population(),
-        datasource,
-        attributeKey: "id",
-        getFactTableById: () => null,
-      }),
-    ).toEqual([]);
+    expect(units(population(), () => null)).toEqual([]);
   });
 });
 
@@ -107,6 +131,17 @@ describe("getPopulationImportOptions", () => {
             { source: { type: "experimentExposure", experimentId: "exp_1" } },
           ],
         },
+        {
+          ...named("pop_unreadable_experiment", "ds_1"),
+          steps: [
+            {
+              source: {
+                type: "experimentExposure",
+                experimentId: "exp_private",
+              },
+            },
+          ],
+        },
       ],
       groupProjects: [],
       getDatasourceById: (id) => datasources[id] ?? null,
@@ -117,10 +152,46 @@ describe("getPopulationImportOptions", () => {
       candidates,
       attributeKey: "id",
       getFactTableById: () => factTable,
+      experiments: [experiment],
+      now: new Date("2026-04-01T00:00:00.000Z"),
     });
 
     expect(options.map((o) => [o.population.id, o.units])).toEqual([
       ["pop_ok", ["user_id"]],
+      ["pop_experiment", ["user_id"]],
+    ]);
+  });
+
+  it("starts an experiment Population on its phase's dates", () => {
+    const options = getPopulationImportOptions({
+      candidates: [
+        {
+          datasource: importable,
+          population: {
+            ...named("pop_experiment", "ds_1"),
+            steps: [
+              {
+                source: { type: "experimentExposure", experimentId: "exp_1" },
+                phase: 1,
+              },
+            ],
+          },
+        },
+        { datasource: importable, population: named("pop_ok", "ds_1") },
+      ],
+      attributeKey: "id",
+      getFactTableById: () => factTable,
+      experiments: [experiment],
+      now: new Date("2026-04-01T00:00:00.000Z"),
+    });
+
+    expect(options.map((o) => o.defaultDateRange)).toEqual([
+      {
+        predefined: "customDateRange",
+        startDate: "2026-02-01T10:00:00.000Z",
+        endDate: "2026-03-01T10:00:00.000Z",
+      },
+      { predefined: "last30Days" },
     ]);
   });
 
@@ -200,6 +271,7 @@ describe("getFactTableIdsToFetch", () => {
       attributeKey: "id",
       // ft_0 was deleted, so fetching it can't help
       getFactTableById: (id) => (id === "ft_0" ? null : known(id)),
+      experiments: [],
     });
     expect(ids).toHaveLength(50);
     expect(new Set(ids).size).toBe(50);
@@ -219,6 +291,7 @@ describe("getFactTableIdsToFetch", () => {
         candidates,
         attributeKey: "id",
         getFactTableById: known,
+        experiments: [],
       }),
     ).toEqual(["ft_json"]);
   });
