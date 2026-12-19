@@ -228,7 +228,7 @@ export type McpAuthType = "oauth" | "pat" | "secret_key";
  * server. Mount after authenticateApiRequestMiddleware. Requests without the
  * MCP tool header pass through untouched.
  *
- * Identity follows the credential: OAuth (JWT) and personal access tokens carry
+ * Identity follows the credential: OAuth tokens and personal access tokens carry
  * the user; secret keys have no user, so they're counted per org and by key id.
  * Deliberately doesn't log through `req.gb` (set for JWT requests): its
  * attributes include the resolved request path and URL with query string,
@@ -243,11 +243,14 @@ export function trackMcpRequestCompletion(
   if (!tool) return next();
 
   const start = Date.now();
-  const authType: McpAuthType = req.isJwtAuth
-    ? "oauth"
-    : req.user
-      ? "pat"
-      : "secret_key";
+  // OAuth access tokens (gbo_) are API keys tied to an OAuth client, so they
+  // authenticate like a personal access token rather than as a JWT.
+  const authType: McpAuthType =
+    req.isJwtAuth || req.context?.apiKeyData?.oauthClientId
+      ? "oauth"
+      : req.user
+        ? "pat"
+        : "secret_key";
 
   const onComplete = () => {
     res.removeListener("finish", onComplete);
