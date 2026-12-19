@@ -117,7 +117,6 @@ const ACTIONS = [
   },
 ];
 
-const FILL_REST = { flex: 1, minHeight: 0 };
 const typeOfSample = (json: string) =>
   Array.isArray(JSON.parse(json)) ? "array" : "object";
 
@@ -136,7 +135,7 @@ export default function HookReference({
     completions.filter((completion) => completion.parent === path);
   return (
     <Flex direction="column" flexGrow="1" minHeight="0">
-      <ScrollArea style={FILL_REST}>
+      <ScrollArea className={styles.fill}>
         <Flex direction="column" gap="2" p="2">
           <Heading as="h4" size="xs" mb="0">
             Variables

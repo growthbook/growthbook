@@ -1,7 +1,6 @@
 import { mapValues, pick } from "lodash";
 import React, {
   ComponentProps,
-  CSSProperties,
   ReactNode,
   useEffect,
   useMemo,
@@ -521,10 +520,10 @@ export const hookTypes: Record<
   },
   validateExperiment: {
     label: "Validate Experiment",
-    runsWhen: "Runs when an Experiment is created, edited, started or stopped",
+    runsWhen: "Runs when an experiment is created, edited, started or stopped",
     availableArguments: {
       experiment: {
-        description: "The Experiment to validate",
+        description: "The experiment to validate",
         testValue: stringify(dummyExperiment),
       },
     },
@@ -574,16 +573,14 @@ export const hookTypes: Record<
   },
 };
 
-const PANE_HEIGHT = { height: "100%" };
 const MODAL_GUTTER = "var(--modal-gutter)";
 // Room for Run Test.
 const CODE_BAR_HEIGHT = 40;
-const CONTEXT_PANE = { flex: "1 1 0", minHeight: 0 };
+// Panel sets its own overflow inline; minWidth lets it shrink past its content.
+const UNCLIPPED = { overflow: "visible", minWidth: 0 };
 const RESULTS_DEFAULT_HEIGHT = 220;
 const RESULTS_MIN_HEIGHT = 120;
 const INPUTS_MIN_HEIGHT = 200;
-// minWidth lets the panel shrink past its content, as a clipped one would.
-const UNCLIPPED = { overflow: "visible", minWidth: 0 };
 type TestState = "after" | "before";
 // A save loads these once, so a hook sees the same value for both states.
 const SAME_IN_BOTH_STATES: readonly string[] = [
@@ -595,14 +592,6 @@ const TEST_STATE_OPTIONS: { value: TestState; label: string }[] = [
   { value: "after", label: "After" },
   { value: "before", label: "Before" },
 ];
-const FILL_COLUMN: CSSProperties = {
-  display: "flex",
-  flexDirection: "column",
-  flex: 1,
-  minHeight: 0,
-  marginBottom: 0,
-};
-
 // The pane clips a wider menu; !important beats WindowBoundMenu's inline width.
 const MENU_AT_FIELD_WIDTH: ComponentProps<
   typeof SelectField
@@ -645,7 +634,7 @@ function HookModalColumns({
   };
   if (phone) {
     return (
-      <ScrollArea style={PANE_HEIGHT}>
+      <ScrollArea className={styles.fullHeight}>
         <Flex direction="column" gap="6" px={MODAL_GUTTER} pt="3" pb="5">
           {editor}
           {results}
@@ -655,13 +644,9 @@ function HookModalColumns({
     );
   }
   return (
-    <PanelGroup
-      direction="horizontal"
-      className={styles.columns}
-      style={{ flex: 1, minHeight: 0 }}
-    >
+    <PanelGroup direction="horizontal" className={styles.columns}>
       <Panel id="editor" order={1} defaultSize={67} minSize={40}>
-        <ScrollArea fill fillMinHeight="480px" style={PANE_HEIGHT}>
+        <ScrollArea fill fillMinHeight="480px" className={styles.fullHeight}>
           <Flex
             direction="column"
             flexGrow="1"
@@ -684,7 +669,6 @@ function HookModalColumns({
             edgeCue="deep-shadow"
             skipEdges={["top"]}
             className={styles.contextPane}
-            style={CONTEXT_PANE}
           >
             <Flex
               direction="column"
@@ -1234,7 +1218,7 @@ export default function CustomHookModal({
                   completions={codeCompletions}
                   onCtrlEnter={runTest}
                   fullHeight
-                  containerStyle={FILL_COLUMN}
+                  containerClassName={styles.fillColumn}
                   slimGutter
                   matchValueDisplay
                   showCopyButton
@@ -1345,7 +1329,7 @@ export default function CustomHookModal({
                 }
                 onCtrlEnter={runTest}
                 fullHeight
-                containerStyle={FILL_COLUMN}
+                containerClassName={styles.fillColumn}
                 slimGutter
                 matchValueDisplay
                 showCopyButton

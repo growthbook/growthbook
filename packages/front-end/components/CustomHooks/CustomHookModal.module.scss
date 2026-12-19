@@ -58,8 +58,28 @@ $reference-width: 240px;
   white-space: nowrap;
 }
 
+.fill {
+  flex: 1;
+  min-height: 0;
+}
+
+// Doubled to outrank the legacy field's form-group margin.
+.fillColumn.fillColumn {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  margin-bottom: 0;
+}
+
+.fullHeight {
+  height: 100%;
+}
+
 // Its bottom shadow starts at the handle's line.
 .contextPane {
+  flex: 1 1 0;
+  min-height: 0;
   margin-left: -$handle-half;
 }
 
@@ -92,6 +112,11 @@ $reference-width: 240px;
   padding: 0 var(--console-end) 0 var(--console-start);
   border-bottom: 1px solid var(--gray-a3);
   background: var(--gray-1);
+}
+
+.columns {
+  flex: 1;
+  min-height: 0;
 }
 
 // Above the panes, so the console's surfaces don't cover its grip.

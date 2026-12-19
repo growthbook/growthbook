@@ -111,8 +111,6 @@ function EntryText({ entry }: { entry: Entry }) {
   );
 }
 
-const FILL = { flex: 1, minHeight: 0 };
-
 export default function HookTestConsole({
   result,
 }: {
@@ -134,7 +132,7 @@ export default function HookTestConsole({
         className={styles.consoleBody}
         style={{ fontSize: CODE_FONT_SIZE, lineHeight: CODE_LINE_HEIGHT }}
       >
-        <ScrollArea style={FILL}>
+        <ScrollArea className={styles.fill}>
           <Box py="1" role="log" aria-label="Test output">
             {result.status === "" ? (
               <div className={styles.consoleIdle}>
