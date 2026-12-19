@@ -29,6 +29,10 @@ describe("hook code completions", () => {
     expect(offered("if (", "fea")).toEqual(["feature: argument"]);
   });
 
+  it("offers nothing after an array itself", () => {
+    expect(offered("feature.rules.")).toEqual([]);
+  });
+
   it("offers only the fields of the object being read, through arrays and optional chaining", () => {
     expect(offered("feature.")).toEqual([
       "id: string",

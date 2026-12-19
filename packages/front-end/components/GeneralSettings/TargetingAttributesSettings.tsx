@@ -62,7 +62,9 @@ export default function TargetingAttributesSettings() {
             <>
               When a rule or experiment reaches several Projects, offer the
               intersection (attributes available in every Project), not the
-              union (attributes available in any of them).
+              union (attributes available in any of them). With Require Project
+              match on, saving a Feature Flag rule is checked against the
+              intersection too.
               <br />
               Note: Rules and experiments that reach All Projects are offered
               every attribute.

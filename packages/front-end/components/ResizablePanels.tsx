@@ -74,7 +74,6 @@ function GripResizeHandle({ direction, pill }: GripProps) {
 const NUDGE_PIXELS = 16;
 
 // GripResizeHandle for a pane sized in pixels, which a PanelGroup can't hold.
-// `direction` is the way the panes are laid out, as on PanelGroup.
 function GripDragHandle({
   direction,
   pill,

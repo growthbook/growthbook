@@ -1,20 +1,21 @@
 import { ReactNode, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
-import { PiInfo, PiWarningFill, PiWarningOctagonFill } from "react-icons/pi";
+import { PiWarningFill, PiWarningOctagonFill } from "react-icons/pi";
+import { InfoTip } from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import type { AceCompletion } from "@/components/Forms/CodeTextArea";
 import Collapse, { CollapseTrigger } from "@/ui/Collapse";
+import Heading from "@/ui/Heading";
 import ScrollArea from "@/ui/ScrollArea";
 import Text from "@/ui/Text";
-import Tooltip from "@/ui/Tooltip";
+import styles from "./CustomHookModal.module.scss";
 
 type FieldsAt = (path: string) => AceCompletion[];
 
 const CARET_WIDTH = "calc(1em + var(--space-1))";
-const NAME_COLOR = { color: "var(--violet-11)" };
 
 function VariableLabel({ name, type }: { name: string; type: string }) {
   return (
-    <Flex align="baseline" gap="2" minWidth="0" style={NAME_COLOR}>
+    <Flex align="baseline" gap="2" minWidth="0" className={styles.variableName}>
       <Text size="sm" weight="semibold" mono truncate>
         {name}
       </Text>
@@ -72,24 +73,8 @@ function Variable({
             {details ? (
               <>
                 {description.slice(0, lastWordAt)}
-                <span style={{ whiteSpace: "nowrap" }}>
-                  {description.slice(lastWordAt)}
-                  <Tooltip content={details}>
-                    <Box
-                      as="span"
-                      display="inline-block"
-                      ml="1"
-                      tabIndex={0}
-                      aria-label={`More about ${name}`}
-                      style={{ verticalAlign: "text-bottom" }}
-                    >
-                      <PiInfo
-                        size={14}
-                        style={{ display: "block" }}
-                        aria-hidden
-                      />
-                    </Box>
-                  </Tooltip>
+                <span className={styles.keepWithIcon}>
+                  {description.slice(lastWordAt)} <InfoTip content={details} />
                 </span>
               </>
             ) : (
@@ -133,14 +118,18 @@ const ACTIONS = [
 ];
 
 const FILL_REST = { flex: 1, minHeight: 0 };
-const PINNED = { borderTop: "1px solid var(--gray-a3)" };
+const typeOfSample = (json: string) =>
+  Array.isArray(JSON.parse(json)) ? "array" : "object";
 
 // The fields listed are the ones autocomplete offers: both read `completions`.
 export default function HookReference({
   args,
   completions,
 }: {
-  args: Record<string, { description: string; details?: string }>;
+  args: Record<
+    string,
+    { description: string; details?: string; testValue: string }
+  >;
   completions: AceCompletion[];
 }) {
   const fieldsAt: FieldsAt = (path) =>
@@ -149,22 +138,34 @@ export default function HookReference({
     <Flex direction="column" flexGrow="1" minHeight="0">
       <ScrollArea style={FILL_REST}>
         <Flex direction="column" gap="2" p="2">
-          <Text weight="semibold">Variables</Text>
-          {Object.entries(args).map(([name, { description, details }]) => (
-            <Variable
-              key={name}
-              name={name}
-              type={fieldsAt(name).length ? "object" : "array"}
-              path={name}
-              description={description}
-              details={details}
-              fieldsAt={fieldsAt}
-            />
-          ))}
+          <Heading as="h4" size="xs" mb="0">
+            Variables
+          </Heading>
+          {Object.entries(args).map(
+            ([name, { description, details, testValue }]) => (
+              <Variable
+                key={name}
+                name={name}
+                type={typeOfSample(testValue)}
+                path={name}
+                description={description}
+                details={details}
+                fieldsAt={fieldsAt}
+              />
+            ),
+          )}
         </Flex>
       </ScrollArea>
-      <Flex direction="column" gap="2" p="2" flexShrink="0" style={PINNED}>
-        <Text weight="semibold">Actions</Text>
+      <Flex
+        direction="column"
+        gap="2"
+        p="2"
+        flexShrink="0"
+        className={styles.referenceActions}
+      >
+        <Heading as="h4" size="xs" mb="0">
+          Actions
+        </Heading>
         {ACTIONS.map(({ name, description, details, icon }) => (
           <Variable
             key={name}

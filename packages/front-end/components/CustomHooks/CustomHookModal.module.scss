@@ -1,36 +1,78 @@
 // Half of GripResizeHandle's width: from the pane's edge to the handle's line.
 $handle-half: 10px;
 
-// Its bottom shadow starts at the handle's line, without covering the handle.
-.contextPane {
-  margin-left: -$handle-half;
-  pointer-events: none;
+$reference-width: 240px;
 
-  > :first-child {
-    width: calc(100% - #{$handle-half});
-    margin-left: $handle-half;
-    pointer-events: auto;
+// Field labels take the reference column's width, so fields start at the editor.
+.fieldLabels {
+  --setup-label-width: #{$reference-width};
+}
+
+.editorColumn {
+  container-type: inline-size;
+}
+
+.editorRow {
+  flex-direction: column;
+}
+
+.reference {
+  height: 240px;
+}
+
+.codePane {
+  height: 320px;
+}
+
+@container (min-width: 560px) {
+  .editorRow {
+    flex-direction: row;
+    min-height: 240px;
+  }
+
+  .reference {
+    width: $reference-width;
+    height: auto;
+  }
+
+  .codePane {
+    height: auto;
   }
 }
 
-// Takes no height of its own, so the panes meet at its line, which runs on to
-// the column handle's.
+.reference,
+.console {
+  border: 1px solid var(--gray-a7);
+  border-radius: var(--radius-2);
+}
+
+.referenceActions {
+  border-top: 1px solid var(--gray-a3);
+}
+
+.variableName {
+  color: var(--violet-11);
+}
+
+.keepWithIcon {
+  white-space: nowrap;
+}
+
+// Its bottom shadow starts at the handle's line.
+.contextPane {
+  margin-left: -$handle-half;
+}
+
+.contextContent {
+  padding-left: calc(var(--space-4) + #{$handle-half});
+}
+
+// Takes no height of its own, so the panes meet at its line.
 .resultsHandle {
   position: relative;
   z-index: 1;
   flex: none;
   margin: (-$handle-half) 0 (-$handle-half) (-$handle-half);
-}
-
-// CodeTextArea's header bar, so the two boxes read as a pair.
-.referenceHeader {
-  display: flex;
-  flex: none;
-  align-items: center;
-  box-sizing: border-box;
-  padding: 0 var(--space-2);
-  border-bottom: 1px solid var(--gray-a3);
-  background: var(--gray-1);
 }
 
 .console {
@@ -39,12 +81,17 @@ $handle-half: 10px;
 
   overflow: hidden;
   background: var(--color-background);
-  border: 1px solid var(--gray-a7);
-  border-radius: var(--radius-2);
 }
 
+// Matches CodeTextArea's header bar.
 .consoleHeader {
+  display: flex;
+  flex: none;
+  align-items: center;
+  box-sizing: border-box;
   padding: 0 var(--console-end) 0 var(--console-start);
+  border-bottom: 1px solid var(--gray-a3);
+  background: var(--gray-1);
 }
 
 // Above the panes, so the console's surfaces don't cover its grip.

@@ -34443,8 +34443,8 @@ paths:
                     Arguments exposed to the function as named globals (e.g.
                     `feature`, `config`, `revision`, `sdkConnection`,
                     `sdkWebhooks`). A Feature Flag hook that reads `attributes`,
-                    `savedGroups`, `prerequisites` or `dependents` needs them
-                    here too.
+                    `savedGroups`, `prerequisites`, `dependents` or
+                    `dependentExperiments` needs them here too.
                 originalFunctionArgs:
                   type: object
                   propertyNames:

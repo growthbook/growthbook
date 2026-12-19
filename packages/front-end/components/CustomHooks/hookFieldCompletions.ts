@@ -10,9 +10,7 @@ function typeOf(value: unknown): string {
   return value === null ? "null" : typeof value;
 }
 
-// Each argument's fields, read from its test value: listed under the path they
-// sit at (`feature.rules[]`), and once more by key alone for a variable the
-// editor can't trace back to an argument, such as a loop's `rule`.
+// Fields by path (`feature.rules[]`), and by key alone for an untraced variable like a loop's `rule`.
 export function hookFieldCompletions(
   testValues: Record<string, string>,
   globals: string[] = [],

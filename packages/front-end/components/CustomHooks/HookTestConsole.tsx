@@ -1,6 +1,5 @@
 import { Box, Flex } from "@radix-ui/themes";
-import clsx from "clsx";
-import Text from "@/ui/Text";
+import Heading from "@/ui/Heading";
 import { HEADER_HEIGHT } from "@/components/Forms/CodeTextArea";
 import MarkdownLinks from "@/components/Markdown/MarkdownLinks";
 import InlineCode from "@/components/SyntaxHighlighting/InlineCode";
@@ -126,13 +125,10 @@ export default function HookTestConsole({
       minHeight="0"
       className={styles.console}
     >
-      <div
-        className={clsx(styles.referenceHeader, styles.consoleHeader)}
-        style={{ height: HEADER_HEIGHT }}
-      >
-        <Text size="sm" weight="semibold" color="text-high" truncate>
+      <div className={styles.consoleHeader} style={{ height: HEADER_HEIGHT }}>
+        <Heading as="h4" size="xs" mb="0">
           Test Results
-        </Text>
+        </Heading>
       </div>
       <div
         className={styles.consoleBody}

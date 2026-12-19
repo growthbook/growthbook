@@ -1,4 +1,4 @@
-import { pick } from "lodash";
+import { memoize, pick } from "lodash";
 import type { FeatureHookContextArg } from "shared/validators";
 import { savedGroupIdsInTargeting } from "shared/sdk-versioning";
 import type { FeatureInterface } from "shared/types/feature";
@@ -55,7 +55,27 @@ const targetingOf = (
     (targeting) => savedGroupIdsInTargeting(targeting),
   );
 
-// One loader serves the proposed state and the one before it, so lookups run once.
+type FeatureHookContextLoader = ReturnType<typeof featureHookContextLoader>;
+
+const requestLoaders = new WeakMap<
+  Context,
+  Map<string, FeatureHookContextLoader>
+>();
+
+// A save runs a flag's hooks several times; they share one loader, so lookups run once.
+export function requestFeatureHookContextLoader(
+  request: Context,
+  featureId: string,
+  read: Context,
+): FeatureHookContextLoader {
+  const loaders = requestLoaders.get(request) ?? new Map();
+  requestLoaders.set(request, loaders);
+  const loader = loaders.get(featureId) ?? featureHookContextLoader(read);
+  loaders.set(featureId, loader);
+  return loader;
+}
+
+// Serves the proposed state and the one before it from the same lookups.
 export function featureHookContextLoader(context: Context) {
   const cache = new Map<string, FeatureInterface | null>();
   const loadFeatures = async (ids: string[]) => {
@@ -85,49 +105,42 @@ export function featureHookContextLoader(context: Context) {
     return [...found.values()];
   };
 
-  const dependentClosures = new Map<string, Promise<FeatureInterface[]>>();
-  const dependentClosure = (featureId: string) => {
-    const load = async () => {
-      const found = new Map<string, FeatureInterface>();
-      let frontier = [featureId];
-      while (frontier.length) {
-        const candidates = await getFeaturesWithPrerequisitesOn(
-          context,
-          frontier,
-        );
-        const next: string[] = [];
-        for (const candidate of candidates) {
-          if (candidate.id === featureId || found.has(candidate.id)) continue;
-          const names = directPrerequisiteIds([candidate]);
-          if (!names.some((id) => frontier.includes(id))) continue;
-          found.set(candidate.id, candidate);
-          next.push(candidate.id);
-        }
-        frontier = next;
+  const dependentClosure = memoize(async (featureId: string) => {
+    const found = new Map<string, FeatureInterface>();
+    let frontier = new Set([featureId]);
+    while (frontier.size) {
+      const candidates = await getFeaturesWithPrerequisitesOn(
+        context,
+        [...frontier],
+        { includeNamed: false },
+      );
+      const next = new Set<string>();
+      for (const candidate of candidates) {
+        if (candidate.id === featureId || found.has(candidate.id)) continue;
+        const names = directPrerequisiteIds([candidate]);
+        if (!names.some((id) => frontier.has(id))) continue;
+        found.set(candidate.id, candidate);
+        next.add(candidate.id);
       }
-      return [...found.values()];
-    };
-    const existing = dependentClosures.get(featureId);
-    if (existing) return existing;
-    const pending = load();
-    dependentClosures.set(featureId, pending);
-    return pending;
-  };
+      frontier = next;
+    }
+    return [...found.values()];
+  });
 
   // Experiments gated on the flag or on a flag that depends on it.
-  const dependentExperiments = async (featureId: string) => {
-    const gates = [
+  const dependentExperiments = memoize(async (featureId: string) => {
+    const gates = new Set([
       featureId,
       ...(await dependentClosure(featureId)).map((feature) => feature.id),
-    ];
+    ]);
     const experiments = await getAllExperimentsForStaleGraph(context, {
-      prerequisiteIds: gates,
+      prerequisiteIds: [...gates],
     });
     return experiments.flatMap((experiment) => {
       const prerequisites = (
         experiment.phases[experiment.phases.length - 1]?.prerequisites ?? []
       ).map((prerequisite) => prerequisite.id);
-      if (!prerequisites.some((id) => gates.includes(id))) return [];
+      if (!prerequisites.some((id) => gates.has(id))) return [];
       return {
         id: experiment.id,
         name: experiment.name,
@@ -136,7 +149,7 @@ export function featureHookContextLoader(context: Context) {
         prerequisites,
       };
     });
-  };
+  });
 
   return async (
     names: FeatureHookContextArg[],

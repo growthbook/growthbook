@@ -406,8 +406,7 @@ export interface OrganizationSettings {
   requireRegisteredAttributes?:
     | boolean
     | { isOn: boolean; requireProjectScoping: boolean };
-  // A project-scoped attribute must be available in every Project a rule or
-  // experiment reaches, not just one of them.
+  // A scoped attribute must be in every Project a rule reaches, not just one.
   matchAttributesToAllProjects?: boolean;
   featureListMarkdown?: string;
   featurePageMarkdown?: string;

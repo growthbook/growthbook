@@ -46,6 +46,7 @@
 
 .grip-drag-handle {
   touch-action: none;
+  user-select: none;
 
   &[data-direction="horizontal"] {
     flex-direction: column;

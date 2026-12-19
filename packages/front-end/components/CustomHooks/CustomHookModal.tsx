@@ -29,7 +29,7 @@ import {
 } from "shared/enterprise";
 import { teamsForMember } from "shared/permissions";
 import { Box, Flex, Kbd } from "@radix-ui/themes";
-import { PiInfo, PiPlayFill } from "react-icons/pi";
+import { PiPlayFill } from "react-icons/pi";
 import stringify from "json-stringify-pretty-compact";
 import { FeatureInterface } from "shared/types/feature";
 import { FeatureRevisionInterface } from "shared/types/feature-revision";
@@ -53,7 +53,9 @@ import HookReference from "@/components/CustomHooks/HookReference";
 import HookTestConsole, {
   HookTestResult,
 } from "@/components/CustomHooks/HookTestConsole";
-import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
+import SetupFieldRow, {
+  InfoTip,
+} from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import {
   GripDragHandle,
   GripResizeHandle,
@@ -434,7 +436,6 @@ export const hookTypes: Record<
       string,
       { description: string; details?: string; testValue: string }
     >;
-    example: string;
   }
 > = {
   validateConfig: {
@@ -448,7 +449,6 @@ export const hookTypes: Record<
         testValue: stringify(dummyConfig),
       },
     },
-    example: `\n// config.value is a parsed object — no JSON.parse needed.\n// Block the save (hard error):\nif ((config.value.maxItems ?? 0) > 100) {\n  throw new Error("maxItems cannot exceed 100");\n}\n\n// Or raise a soft warning the user can acknowledge:\nif (!config.name) {\n  addWarning("Consider naming this config");\n}`,
   },
   validateConfigRevision: {
     label: "Validate Config Revision",
@@ -468,7 +468,6 @@ export const hookTypes: Record<
         testValue: stringify(dummyConfigRevision),
       },
     },
-    example: `\n// config.value is a parsed object — no JSON.parse needed.\n// Block the publish (hard error):\nif ((config.value.maxItems ?? 0) > 100) {\n  throw new Error("maxItems cannot exceed 100");\n}\n\n// Gate on approval policy:\nif (revision) {\n  const approvals = (revision.reviews || []).filter(r => r.status === "approved");\n  if (!approvals.some(r => r.userId === "key_abc123")) {\n    throw new Error("Requires release-bot approval");\n  }\n}`,
   },
   validateFeature: {
     label: "Validate Feature",
@@ -481,7 +480,6 @@ export const hookTypes: Record<
       },
       ...featureContextArguments,
     },
-    example: `\n// Block the save (hard error):\nif (!feature.description) {\n  throw new Error("Feature must have a description");\n}\n\n// Or raise a soft warning the user can acknowledge:\nif (feature.tags.length === 0) {\n  addWarning("Consider adding at least one tag");\n}`,
   },
   validateFeatureRevision: {
     label: "Validate Feature Revision",
@@ -520,7 +518,6 @@ export const hookTypes: Record<
       },
       ...featureContextArguments,
     },
-    example: `\n// Block the save (hard error):\nconst inProduction = (rule) => rule.allEnvironments || (rule.environments || []).includes("production");\nif (!revision.rules.some(inProduction)) {\n  throw new Error("At least one production rule is required");\n}\n\n// Or raise a soft warning the user can acknowledge:\nif (!revision.comment) {\n  addWarning("Consider adding a comment describing this change");\n}`,
   },
   validateExperiment: {
     label: "Validate Experiment",
@@ -531,7 +528,6 @@ export const hookTypes: Record<
         testValue: stringify(dummyExperiment),
       },
     },
-    example: `\n// Block the save (hard error):\nconst attributes = experiment.customFields?.contextualAttributes || [];\nif (!attributes.length) {\n  throw new Error("Select at least one contextual attribute");\n}\n\n// Or raise a soft warning the user can acknowledge:\nif (!experiment.hypothesis) {\n  addWarning("Consider adding a hypothesis");\n}`,
   },
   validateSdkConnection: {
     label: "Validate SDK Connection",
@@ -549,7 +545,6 @@ export const hookTypes: Record<
         testValue: stringify(dummySdkConnectionArgs.sdkWebhooks),
       },
     },
-    example: `\n// Block the save (hard error):\nif (sdkConnection.environment === "production" && !sdkConnection.encryptPayload) {\n  throw new Error("Production SDK Connections must encrypt their payload");\n}\n\n// Or raise a soft warning the user can acknowledge:\nif (sdkWebhooks.some((webhook) => !webhook.endpoint.startsWith("https://"))) {\n  addWarning("Webhooks should use HTTPS");\n}`,
   },
   validateSdkConnectionRevision: {
     label: "Validate SDK Connection Revision",
@@ -576,19 +571,13 @@ export const hookTypes: Record<
         }),
       },
     },
-    example: `\n// Block staging a change (hard error):\nif (revision.sdkConnection.environment !== sdkConnection.environment) {\n  throw new Error("An SDK Connection cannot be moved to another environment");\n}\n\n// Gate on approval policy:\nconst approvals = (revision.reviews || []).filter(r => r.status === "approved");\nif (revision.status === "approved" && !approvals.some(r => r.userId === "key_abc123")) {\n  throw new Error("Requires release-bot approval");\n}`,
   },
 };
 
 const PANE_HEIGHT = { height: "100%" };
 const MODAL_GUTTER = "var(--modal-gutter)";
-const REFERENCE_WIDTH = "240px";
 // Room for Run Test.
 const CODE_BAR_HEIGHT = 40;
-// Field labels take the reference column's width, so fields start at the editor.
-const FIELD_LABEL_WIDTH = {
-  "--setup-label-width": REFERENCE_WIDTH,
-} as CSSProperties;
 const CONTEXT_PANE = { flex: "1 1 0", minHeight: 0 };
 const RESULTS_DEFAULT_HEIGHT = 220;
 const RESULTS_MIN_HEIGHT = 120;
@@ -606,10 +595,6 @@ const TEST_STATE_OPTIONS: { value: TestState; label: string }[] = [
   { value: "after", label: "After" },
   { value: "before", label: "Before" },
 ];
-const REFERENCE_FRAME = {
-  border: "1px solid var(--gray-a7)",
-  borderRadius: "var(--radius-2)",
-};
 const FILL_COLUMN: CSSProperties = {
   display: "flex",
   flexDirection: "column",
@@ -705,10 +690,10 @@ function HookModalColumns({
               direction="column"
               flexGrow="1"
               minHeight="0"
-              pl="4"
               pr={MODAL_GUTTER}
               pt="3"
               pb="4"
+              className={styles.contextContent}
             >
               {context}
             </Flex>
@@ -958,7 +943,12 @@ export default function CustomHookModal({
     `/custom-hooks/feature-context/${encodeURIComponent(contextFeatureId)}${
       contextVersion ? `?version=${contextVersion}` : ""
     }`,
-    { shouldRun: () => loadsFeatureContext, autoRevalidate: false },
+    {
+      shouldRun: () => loadsFeatureContext,
+      autoRevalidate: false,
+      // A late retry would replace values the user has started editing.
+      shouldRetryOnError: false,
+    },
   );
   const featureContextLoading =
     loadsFeatureContext && !featureContext && !featureContextError;
@@ -1055,9 +1045,9 @@ export default function CustomHookModal({
   const shownTestArgInfo: { description: string; details?: string } | null =
     hookTypeData?.availableArguments[shownTestArg] ?? null;
   const shownTestArgAbout = shownTestArgInfo
-    ? [shownTestArgInfo.description, shownTestArgInfo.details]
-        .filter(Boolean)
-        .join(". ")
+    ? shownTestArgInfo.details
+      ? `${shownTestArgInfo.description}. ${shownTestArgInfo.details}.`
+      : shownTestArgInfo.description
     : "";
   const hasTwoStates =
     incrementalChangesOnly && !SAME_IN_BOTH_STATES.includes(shownTestArg);
@@ -1115,9 +1105,15 @@ export default function CustomHookModal({
           </Flex>
         }
         editor={
-          <Flex direction="column" gap="5" flexGrow="1" minHeight="0">
+          <Flex
+            direction="column"
+            gap="5"
+            flexGrow="1"
+            minHeight="0"
+            className={styles.editorColumn}
+          >
             <Flex direction="column" gap="4">
-              <Box style={FIELD_LABEL_WIDTH}>
+              <Box className={styles.fieldLabels}>
                 <SetupFieldRow
                   labelWeight="semibold"
                   label="Name"
@@ -1209,20 +1205,13 @@ export default function CustomHookModal({
               )}
             </Flex>
 
-            <Flex
-              direction={{ initial: "column", sm: "row" }}
-              gap="4"
-              flexGrow="1"
-              minHeight={{ sm: "240px" }}
-            >
+            <Flex gap="4" flexGrow="1" className={styles.editorRow}>
               <Flex
                 direction="column"
-                width={{ sm: REFERENCE_WIDTH }}
-                height={{ initial: "240px", sm: "auto" }}
                 flexShrink="0"
                 minHeight="0"
                 overflow="hidden"
-                style={REFERENCE_FRAME}
+                className={styles.reference}
               >
                 <HookReference
                   args={hookTypeData.availableArguments}
@@ -1233,7 +1222,7 @@ export default function CustomHookModal({
                 direction="column"
                 flexGrow="1"
                 minWidth="0"
-                height={{ initial: "320px", sm: "auto" }}
+                className={styles.codePane}
               >
                 <CodeTextArea
                   language="javascript"
@@ -1376,16 +1365,7 @@ export default function CustomHookModal({
                         {shownTestArg}
                       </Text>
                       {shownTestArgAbout && (
-                        <Tooltip content={shownTestArgAbout}>
-                          <Box
-                            flexShrink="0"
-                            tabIndex={0}
-                            aria-label={`About ${shownTestArg}`}
-                            style={{ lineHeight: 0 }}
-                          >
-                            <PiInfo size={14} aria-hidden />
-                          </Box>
-                        </Tooltip>
+                        <InfoTip content={shownTestArgAbout} />
                       )}
                     </Flex>
                     {hasTwoStates && (

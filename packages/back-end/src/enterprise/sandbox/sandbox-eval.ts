@@ -1,4 +1,4 @@
-import { pick, union } from "lodash";
+import { difference, omit, pick, union } from "lodash";
 import type {
   EventUser,
   SDKConnectionRevisionSnapshot,
@@ -54,6 +54,7 @@ import {
 } from "back-end/src/services/resolvableValues";
 import {
   featureHookContextLoader,
+  requestFeatureHookContextLoader,
   type FeatureHookState,
 } from "./featureHookContext";
 import type { SandboxEvalResult } from "./sandbox-core";
@@ -82,6 +83,7 @@ async function featureHookCall(
   const call = (
     proposedArgs: Record<string, unknown>,
     originalArgs: Record<string, unknown> | undefined,
+    hooks?: CustomHookInterface[],
   ): HookCall => [
     context,
     hookType,
@@ -89,6 +91,8 @@ async function featureHookCall(
     feature.project,
     feature.id,
     originalArgs,
+    undefined,
+    hooks,
   ];
   if (!customHooksActive(context)) return call(proposed.args, original?.args);
 
@@ -101,10 +105,12 @@ async function featureHookCall(
   const namedBy = (matching: CustomHookInterface[]): FeatureHookContextArg[] =>
     union(...matching.map((h) => featureHookContextArgsUsed(h.code)));
   const names = namedBy(hooks);
-  if (!names.length) return call(proposed.args, original?.args);
+  if (!names.length) return call(proposed.args, original?.args, hooks);
 
   // A bulk publish reads the other items' proposed states through this.
-  const load = featureHookContextLoader(
+  const load = requestFeatureHookContextLoader(
+    context,
+    feature.id,
     context.scanContextOverride ?? adminContext,
   );
   return call(
@@ -118,8 +124,23 @@ async function featureHookCall(
           )),
         }
       : undefined,
+    hooks,
   );
 }
+
+// A hook receives only the context values its own code names.
+const withNamedContext = (
+  hook: CustomHookInterface,
+  args: Record<string, unknown> | undefined,
+) =>
+  args &&
+  omit(
+    args,
+    difference(
+      FEATURE_HOOK_CONTEXT_ARGS,
+      featureHookContextArgsUsed(hook.code),
+    ),
+  );
 
 const validateFeatureHookCall = ({
   context,
@@ -895,6 +916,7 @@ export async function collectCustomHookResults(
   entityId: string = "",
   originalFunctionArgs?: Record<string, unknown>,
   configBases?: { parent?: string; extends?: string[] },
+  matched?: CustomHookInterface[],
 ): Promise<CustomHookResults> {
   if (!customHooksActive(context)) return { hardErrors: [], warnings: [] };
 
@@ -903,21 +925,24 @@ export async function collectCustomHookResults(
   // — ignoreWarnings/skipSchemaValidation — is read from the original context).
   const adminContext = getContextForAgendaJobByOrgObject(context.org);
 
-  const hooks = await adminContext.models.customHooks.getByHook(
-    hookType,
-    project,
-    entityId,
-    configBases,
-  );
+  const hooks =
+    matched ??
+    (await adminContext.models.customHooks.getByHook(
+      hookType,
+      project,
+      entityId,
+      configBases,
+    ));
 
   const hardErrors: CustomHookErrorDetail[] = [];
   const warnings: string[] = [];
   for (const hook of hooks) {
+    const args = withNamedContext(hook, functionArgs) ?? functionArgs;
     const { error, warnings: hookWarnings } = await _runCustomHook(
       adminContext,
       hook,
-      withHookTarget(hook, functionArgs) ?? functionArgs,
-      withHookTarget(hook, originalFunctionArgs),
+      withHookTarget(hook, args) ?? args,
+      withHookTarget(hook, withNamedContext(hook, originalFunctionArgs)),
     );
     if (error) hardErrors.push(error);
     warnings.push(...hookWarnings);
@@ -936,6 +961,7 @@ async function _runCustomHooks(
   // Staged immediate bases of the target config (config hook types only) —
   // lets family-scoped hooks match descendants of their entityId.
   configBases?: { parent?: string; extends?: string[] },
+  matched?: CustomHookInterface[],
 ) {
   const { hardErrors, warnings } = await collectCustomHookResults(
     context,
@@ -945,6 +971,7 @@ async function _runCustomHooks(
     entityId,
     originalFunctionArgs,
     configBases,
+    matched,
   );
 
   // A hard hook error (a hook threw) blocks unless the caller passes the

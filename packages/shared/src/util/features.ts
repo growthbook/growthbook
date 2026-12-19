@@ -2867,8 +2867,7 @@ export function getRequireRegisteredAttributesSettings(
   };
 }
 
-// Whether a project-scoped attribute must be available in any of the projects
-// a rule or experiment reaches, or in all of them.
+// Whether a scoped attribute must be in any of the projects reached, or all.
 export type AttributeProjectMatch = "any" | "all";
 
 export function getAttributeProjectMatch(
@@ -2877,8 +2876,7 @@ export function getAttributeProjectMatch(
   return settings?.matchAttributesToAllProjects ? "all" : "any";
 }
 
-// An attribute with no projects is available everywhere, and an empty scope
-// means there is no project context to check against.
+// No attribute projects means everywhere; an empty scope means nothing to check.
 export function isAttributeInProjectScope(
   attributeProjects: string[] | undefined,
   scopeProjects: string[],

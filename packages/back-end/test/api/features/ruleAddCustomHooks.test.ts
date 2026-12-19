@@ -111,9 +111,10 @@ async function seedDraftRevision(context: ReqContextClass) {
 async function seedRevisionHook(
   code = "// behavior comes from the mock",
   hook = "validateFeatureRevision",
+  id = "hook_test_1",
 ) {
   await mongoose.connection.collection("customhooks").insertOne({
-    id: "hook_test_1",
+    id,
     organization: ORG.id,
     dateCreated: new Date(),
     dateUpdated: new Date(),
@@ -457,6 +458,21 @@ describe("rule-add custom hook prevalidation", () => {
 
     expect(Object.keys(args).sort()).toEqual([
       "dependents",
+      "feature",
+      "revision",
+    ]);
+  });
+
+  it("keeps one hook's context from a hook that does not name it", async () => {
+    const plain = "return feature.id;";
+    await seedRevisionHook(plain, "validateFeatureRevision", "hook_test_2");
+    await addRuleWithHook("return dependents;");
+
+    // The last run is the save itself, where both hooks match.
+    const plainArgs = mockRunInSandbox.mock.calls
+      .filter(([code]) => code === plain)
+      .pop()?.[1];
+    expect(Object.keys(plainArgs ?? {}).sort()).toEqual([
       "feature",
       "revision",
     ]);

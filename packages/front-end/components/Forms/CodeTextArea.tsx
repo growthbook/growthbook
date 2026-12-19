@@ -44,8 +44,7 @@ export type AceCompletion = {
   value: string;
   meta: string;
   score: number;
-  // The object path this is a field of (`feature.rules[]`), or "" for a name
-  // that stands alone. Leave unset to offer it wherever a path has no fields.
+  // The path this is a field of, "" for a standalone name; unset offers it for any unknown path.
   parent?: string;
 };
 
@@ -88,11 +87,27 @@ function objectPathBefore(code: string): string {
     .slice(0, -1);
 }
 
+// A sentence's words and full stops are not code to complete.
+const inProse = (session: Ace.EditSession, at: Ace.Point) =>
+  /comment|string/.test(session.getTokenAt(at.row, at.column)?.type ?? "");
+
 const isScoped = (completion: AceCompletion) =>
   (completion.parent ?? null) !== null;
 
-// An empty `feature.rules` has no fields of its own to offer, so borrow those
-// of another `rules[]`; failing that, every key offered for untraced variables.
+// An array's fields belong to its items, at `path[]`.
+function isArrayPath(completions: AceCompletion[], path: string): boolean {
+  const dot = path.lastIndexOf(".");
+  return completions.some(
+    (c) =>
+      c.parent === `${path}[]` ||
+      (dot > 0 &&
+        c.meta === "array" &&
+        c.parent === path.slice(0, dot) &&
+        c.caption === path.slice(dot + 1)),
+  );
+}
+
+// Fields of a same-named path elsewhere, else every key offered for untraced variables.
 function fieldsOfUnknownPath(
   completions: AceCompletion[],
   path: string,
@@ -125,7 +140,9 @@ export function matchingCompletions(
     offered =
       fields.length || path === ""
         ? fields
-        : fieldsOfUnknownPath(completions, path);
+        : isArrayPath(completions, path)
+          ? []
+          : fieldsOfUnknownPath(completions, path);
   }
   const lowerPrefix = prefix.trim().toLowerCase();
   const matches = (text: string) =>
@@ -250,11 +267,15 @@ const AceEditor = dynamic(
             getCompletions: (editor, session, pos, prefix, callback) =>
               callback(
                 null,
-                matchingCompletions(
-                  offered(),
-                  prefix,
-                  session.getLine(pos.row).slice(0, pos.column - prefix.length),
-                ),
+                offered().some(isScoped) && inProse(session, pos)
+                  ? []
+                  : matchingCompletions(
+                      offered(),
+                      prefix,
+                      session
+                        .getLine(pos.row)
+                        .slice(0, pos.column - prefix.length),
+                    ),
               ),
             identifierRegexps: [/[a-zA-Z_0-9{]/],
           },
@@ -262,10 +283,18 @@ const AceEditor = dynamic(
         // Ace opens suggestions on a word, not on the dot that asks for an object's fields.
         editorInstance.commands.on("afterExec", ({ command, args }) => {
           if (
-            command.name === "insertstring" &&
-            (args as unknown) === "." &&
-            offered().some(isScoped)
+            command.name !== "insertstring" ||
+            (args as unknown) !== "." ||
+            !offered().some(isScoped)
           ) {
+            return;
+          }
+          const { session } = editorInstance;
+          const cursor = editorInstance.getCursorPosition();
+          const readsObject = MEMBER_CHAIN.test(
+            session.getLine(cursor.row).slice(0, cursor.column),
+          );
+          if (readsObject && !inProse(session, cursor)) {
             editorInstance.execCommand("startAutocomplete");
           }
         });

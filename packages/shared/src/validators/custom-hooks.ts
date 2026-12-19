@@ -12,8 +12,7 @@ export const hooks = [
   "validateSdkConnectionRevision",
 ] as const;
 
-// What a Feature Flag hook can read beyond the flag itself. Each one is loaded
-// only for a hook whose code names it.
+// What a Feature Flag hook can read beyond the flag itself, by naming it.
 export const FEATURE_HOOK_CONTEXT_ARGS = [
   "attributes",
   "savedGroups",
@@ -332,7 +331,7 @@ export const testCustomHookValidator = {
       functionArgs: z
         .record(z.string(), z.unknown())
         .describe(
-          "Arguments exposed to the function as named globals (e.g. `feature`, `config`, `revision`, `sdkConnection`, `sdkWebhooks`). A Feature Flag hook that reads `attributes`, `savedGroups`, `prerequisites` or `dependents` needs them here too.",
+          "Arguments exposed to the function as named globals (e.g. `feature`, `config`, `revision`, `sdkConnection`, `sdkWebhooks`). A Feature Flag hook that reads `attributes`, `savedGroups`, `prerequisites`, `dependents` or `dependentExperiments` needs them here too.",
         )
         .optional(),
       originalFunctionArgs: z
