@@ -73,7 +73,7 @@ const scoped = gb.createScopedInstance(userContext);
 scoped.isOn("my-feature");
 ```
 
-`redisResolver` reads the Redis keys GrowthBook's loader writes. It takes a node-redis client, or any object with an `sMembers` method; for ioredis, pass `{ sMembers: (key) => redis.smembers(key) }`. If the lookup fails, `addRemoteSavedGroups` returns the user context unchanged, so rules using Remote Groups don't match.
+`redisResolver` reads the Redis keys GrowthBook's loader writes. Groups that check the same key share one `SMEMBERS` call, but each group matches only if its ID (or its source group's ID for a derived group) is in the result. It takes a node-redis client, or any object with an `sMembers` method; for ioredis, pass `{ sMembers: (key) => redis.smembers(key) }`. If the lookup fails, `addRemoteSavedGroups` returns the user context unchanged, so rules using Remote Groups don't match.
 
 <Warning>
 Unlike the Proxy, `redisResolver` doesn't check whether a group has been loaded, so a "not in group" rule matches everyone until it is. Publish such rules after the group's version shows in the **Data stores** column, or check in your resolver. The loader records each loaded group in the `gb:group-attributes` hash, and throwing makes the user count as being in no Remote Groups:

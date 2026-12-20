@@ -88,37 +88,53 @@ export type RedisSetClient = {
  */
 export function redisResolver(redis: RedisSetClient): SavedGroupResolver {
   return async ({ attributes, groups }) => {
-    // For each group and value: the Redis key, and the ID that means a match
-    const checks = groups.reduce<
-      { id: string; key: string; matchId: string }[]
-    >((all, group) => {
+    const groupsById = new Map<string, RemoteSavedGroup>();
+    for (const group of groups) {
+      if (!groupsById.has(group.id)) groupsById.set(group.id, group);
+    }
+
+    const checks: { id: string; matchId: string; missing: Set<string> }[] = [];
+    const missingByKey = new Map<string, Set<string>>();
+    for (const group of groups) {
       const source = group.valuesFrom
-        ? groups.find((g) => g.id === group.valuesFrom)
+        ? groupsById.get(group.valuesFrom)
         : group;
-      if (!source) return all;
-      return all.concat(
-        toLookupValues(attributes[group.attributeKey]).map((value) => ({
-          id: group.id,
-          key: `gb:member:${source.attributeKey}:${value}`,
-          matchId: source.id,
-        })),
-      );
-    }, []);
-    const keys = unique(checks.map((c) => c.key));
-    const members = await Promise.all(keys.map((k) => redis.sMembers(k)));
+      if (!source) continue;
+      for (const value of toLookupValues(attributes[group.attributeKey])) {
+        const key = `gb:member:${source.attributeKey}:${value}`;
+        let missing = missingByKey.get(key);
+        if (!missing) {
+          missing = new Set();
+          missingByKey.set(key, missing);
+        }
+        missing.add(source.id);
+        checks.push({ id: group.id, matchId: source.id, missing });
+      }
+    }
+    await Promise.all(
+      Array.from(missingByKey, async ([key, missing]) => {
+        const members = await redis.sMembers(key);
+        if (missing.size === 1) {
+          const id = missing.values().next().value;
+          if (id !== undefined && members.indexOf(id) !== -1)
+            missing.delete(id);
+          return;
+        }
+        // Index only the requested IDs: Redis may also hold IDs outside this payload.
+        for (const id of members) {
+          if (missing.delete(id) && missing.size === 0) break;
+        }
+      }),
+    );
     // Checking for the expected ID, not any ID in the set, also keeps keys
     // that collide when attributes or values contain ":" (`a:b` + `c` and
     // `a` + `b:c`) from mixing up groups.
-    return unique(
-      checks
-        .filter((c) => members[keys.indexOf(c.key)].indexOf(c.matchId) !== -1)
-        .map((c) => c.id),
-    );
+    const matched = new Set<string>();
+    for (const { id, matchId, missing } of checks) {
+      if (!missing.has(matchId)) matched.add(id);
+    }
+    return Array.from(matched);
   };
-}
-
-function unique(values: string[]): string[] {
-  return values.filter((value, i) => values.indexOf(value) === i);
 }
 
 // Each item of an array is looked up. Numbers use `String(value)`, the same
