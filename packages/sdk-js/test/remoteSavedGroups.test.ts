@@ -128,6 +128,51 @@ describe("GrowthBookClient.addRemoteSavedGroups", () => {
     expect(resolved.remoteGroupIds).toEqual(["grp_new"]);
   });
 
+  it("does not match a prospect rule with membership from a superseded retry", async () => {
+    const gb = client();
+    const prospectFeatures = {
+      prospect: {
+        defaultValue: false,
+        rules: [
+          {
+            condition: {
+              $not: { $savedGroup: { id: "grp_customer" } },
+              __gb_remoteGroupIds: { $exists: true },
+            },
+            force: true,
+          },
+        ],
+      },
+    };
+    const withCustomer: SavedGroupsPayload = {
+      ...savedGroups,
+      grp_customer: { type: "remote", attributeKey: "account_id" },
+    };
+    const resolver = jest
+      .fn<ReturnType<SavedGroupResolver>, Parameters<SavedGroupResolver>>(
+        async () => ["grp_customer"],
+      )
+      .mockImplementationOnce(async () => {
+        await gb.setPayload({ features, savedGroups: { ...savedGroups } });
+        return [];
+      })
+      .mockImplementationOnce(async () => {
+        await gb.setPayload({
+          features: prospectFeatures,
+          savedGroups: withCustomer,
+        });
+        return [];
+      });
+
+    const user = { attributes: { account_id: "a1" } };
+    const resolved = await gb.addRemoteSavedGroups(user, resolver);
+
+    expect(gb.isOn("prospect", resolved)).toBe(false);
+    expect(resolved).toBe(user);
+    expect(resolver).toHaveBeenCalledTimes(2);
+    gb.destroy();
+  });
+
   it("leaves the context unchanged when the resolver fails", async () => {
     const user = { attributes: { account_id: "a1" } };
     const resolved = await client().addRemoteSavedGroups(user, async () => {
