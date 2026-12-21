@@ -59,14 +59,6 @@ export class SavedGroupWarehouseImportModel extends BaseClass {
   protected canDelete(): boolean {
     return false;
   }
-  protected migrate(
-    legacyDoc: Partial<SavedGroupWarehouseImportInterface>,
-  ): SavedGroupWarehouseImportInterface {
-    return {
-      datasourceType: null,
-      ...legacyDoc,
-    } as SavedGroupWarehouseImportInterface;
-  }
 
   protected async beforeCreate() {
     // The lock only holds if the index exists when the import is inserted.

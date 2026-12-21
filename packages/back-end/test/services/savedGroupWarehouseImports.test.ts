@@ -136,6 +136,7 @@ describe("getWarehouseImport", () => {
       organization: "org_1",
       savedGroupId: "grp_1",
       createdBy: "u_1",
+      datasourceType: "snowflake",
       source: {
         type: "population",
         populationId: "pop_1",

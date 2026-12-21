@@ -74,7 +74,7 @@ export type AppEvents = {
     | { outcome: "refused"; datasourceType: string }
     | {
         outcome: "success" | "error" | "expired" | "timeLimit";
-        datasourceType: string | null;
+        datasourceType: string;
         durationMs: number;
         members: number | null;
         bytes: number | null;
