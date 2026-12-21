@@ -389,7 +389,7 @@ Metric types have changed.
 
 If you create metrics through the REST API, send them to `/api/v1/fact-metrics` instead of `/api/v1/metrics`. The [create](/api/fact-metrics/operation/postFactMetric) and [update](/api/fact-metrics/operation/updateFactMetric) endpoints (`POST /api/v1/fact-metrics` and `POST /api/v1/fact-metrics/{id}`) accept the legacy names below. Names with exactly one Fact Metric meaning are translated. The rest return a 400 error that names the field to send instead. Responses always use the Fact Metric names.
 
-Legacy fields can be sent at the top level or inside a `behavior` object, as in the legacy API.
+As in the legacy API, `goal`, the capping fields (`cap`, `capping`, `capValue`, `cappingSettings`), the conversion window fields (`conversionWindowStart`, `conversionWindowEnd`, `windowSettings`), `priorSettings`, and the threshold fields (`minPercentChange`, `maxPercentChange`, `minSampleSize`, `targetMDE`, `riskThresholdSuccess`, `riskThresholdDanger`) can be sent at the top level or inside a `behavior` object.
 
 | Legacy name                                     | Send instead                                                                                                         | API behavior                                                  |
 | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |

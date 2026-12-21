@@ -118,6 +118,10 @@ export function normalizeLegacyFactMetricInput(
     const rest = { ...body.behavior };
     for (const key of BEHAVIOR_KEYS) {
       if (!(key in rest)) continue;
+      if (!isSet(rest[key]) && key !== "capping") {
+        delete rest[key];
+        continue;
+      }
       if (isSet(body[key])) {
         issues.push({
           path: ["behavior", key],
@@ -148,7 +152,7 @@ export function normalizeLegacyFactMetricInput(
   }
 
   translateMetricType(body, fail);
-  translateGoal(body);
+  translateGoal(body, fail, nameOf);
   translateWindow(body, fail, nameOf);
   translateCapping(body, fail, nameOf, origins);
 
@@ -199,11 +203,20 @@ function translateMetricType(body: Body, fail: Fail) {
   body.numerator = numerator;
 }
 
-function translateGoal(body: Body) {
-  if (isSet(body.inverse)) return;
-  if (body.goal === "decrease" || body.goal === "increase") {
-    body.inverse = body.goal === "decrease";
-    delete body.goal;
+function translateGoal(body: Body, fail: Fail, nameOf: NameOf) {
+  if (!("goal" in body)) return;
+  const { goal } = body;
+  delete body.goal;
+  const name = nameOf("goal");
+  if (isSet(body.inverse)) {
+    fail(
+      "goal",
+      `Send either inverse or ${name}, not both. ${name} is a legacy name; use inverse.`,
+    );
+  } else if (goal !== "decrease" && goal !== "increase") {
+    fail("goal", `${name} must be "increase" or "decrease". Or use inverse.`);
+  } else {
+    body.inverse = goal === "decrease";
   }
 }
 

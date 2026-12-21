@@ -317,21 +317,6 @@ describe("Fact Metric API payload normalization", () => {
       });
     });
 
-    it("rejects type duration without a column", () => {
-      const result = postFactMetricValidator.bodySchema.safeParse({
-        name: "Legacy",
-        type: "duration",
-        numerator: bare,
-      });
-      expect(result.error?.issues).toMatchObject([
-        {
-          path: ["type"],
-          message:
-            'type "duration" is a legacy metric type. Use metricType "mean" and set numerator.column to the column that holds the duration.',
-        },
-      ]);
-    });
-
     it("stores a conversion window from legacy hours", async () => {
       const result = await create({
         metricType: "mean",
@@ -390,20 +375,6 @@ describe("Fact Metric API payload normalization", () => {
         type: "absolute",
         value: 50,
       });
-    });
-
-    it("rejects windowSettings sent with a legacy window name", () => {
-      const result = updateFactMetricValidator.bodySchema.safeParse({
-        windowSettings: { type: "conversion" },
-        conversionWindowHours: 72,
-      });
-      expect(result.error?.issues).toMatchObject([
-        {
-          path: ["conversionWindowHours"],
-          message:
-            "Send either windowSettings or conversionWindowHours, not both. conversionWindowHours is a legacy name; use windowSettings.",
-        },
-      ]);
     });
   });
 

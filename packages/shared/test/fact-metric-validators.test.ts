@@ -251,6 +251,17 @@ describe("Legacy names on Fact Metric input", () => {
       { metricType: "mean", cap: null, type: undefined, behavior: null },
       { metricType: "mean" },
     ],
+    [
+      "a null behavior key beside a top-level key",
+      { cap: 5, behavior: { cap: null } },
+      { cappingSettings: { type: "absolute", value: 5 } },
+    ],
+    ["a null behavior key", { behavior: { priorSettings: null } }, {}],
+    [
+      "null behavior capping",
+      { behavior: { capping: null } },
+      { cappingSettings: { type: "none" } },
+    ],
   ])("translates %s", (_, input, expected) => {
     expect(normalizeLegacyFactMetricInput(input)).toEqual({
       ok: true,
@@ -397,6 +408,30 @@ describe("Legacy names on Fact Metric input", () => {
       { behavior: "binomial" },
       ["behavior"],
       "behavior must be an object.",
+    ],
+    [
+      "goal sent with inverse",
+      { goal: "decrease", inverse: false },
+      ["goal"],
+      "Send either inverse or goal, not both. goal is a legacy name; use inverse.",
+    ],
+    [
+      "behavior goal sent with inverse",
+      { inverse: true, behavior: { goal: "increase" } },
+      ["behavior", "goal"],
+      "Send either inverse or behavior.goal, not both. behavior.goal is a legacy name; use inverse.",
+    ],
+    [
+      "a goal that is not increase or decrease",
+      { goal: "lower" },
+      ["goal"],
+      'goal must be "increase" or "decrease". Or use inverse.',
+    ],
+    [
+      "a behavior goal that is not increase or decrease",
+      { behavior: { goal: true } },
+      ["behavior", "goal"],
+      'behavior.goal must be "increase" or "decrease". Or use inverse.',
     ],
   ])("rejects %s", (_, input, path, message) => {
     expect(normalizeLegacyFactMetricInput(input)).toEqual({
