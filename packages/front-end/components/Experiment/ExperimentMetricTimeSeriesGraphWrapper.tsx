@@ -381,7 +381,7 @@ function Message({
       align="center"
       height={height}
       justify="center"
-      mb="-1rem"
+      mb="-0.75rem"
       position="relative"
       width="100%"
     >

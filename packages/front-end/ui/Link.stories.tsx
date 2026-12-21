@@ -62,6 +62,12 @@ export default function LinkStories() {
         </Link>
         : skipped by the keyboard, inert to clicks, and greyed out.
       </Box>
+
+      <Box width="320px" style={{ border: "1px solid var(--gray-a6)" }}>
+        <Link href="#" block underline="none" color="inherit">
+          <Box p="2">A block link fills its container, like a list row.</Box>
+        </Link>
+      </Box>
     </Flex>
   );
 }

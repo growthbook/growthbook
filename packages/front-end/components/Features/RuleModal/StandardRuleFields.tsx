@@ -361,6 +361,7 @@ export default function StandardRuleFields({
           feature={feature}
           renderJSONInline={true}
           sparse={!!form.watch("sparse")}
+          sparseStartsFull={isNew}
           // Config-backed rules are always sparse, so the toggle is dropped and a
           // config picker (restricted to the default's subtree) is offered instead.
           setSparse={

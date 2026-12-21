@@ -32,7 +32,7 @@ import {
 } from "shared/enterprise";
 import { isEqual } from "lodash";
 import { isFactFunnelMetric } from "shared/experiments";
-import { isManagedWarehouseUnavailable } from "shared/util";
+import { isManagedWarehouseAwaitingProvisioning } from "shared/util";
 import {
   cleanConfigForSubmission,
   compareConfig,
@@ -44,6 +44,7 @@ import {
   getInitialInlineFilters,
   getRelevantFactTableIds,
   hasUnsatisfiedInlineFilters,
+  getQueryTimeoutErrorMessage,
   isTimelessSqlExploration,
   isTimeSeriesChart,
   isSubmittableConfig,
@@ -81,6 +82,9 @@ export interface ExplorerContextValue {
   query: QueryInterface | null;
   loading: boolean;
   error: string | null;
+  /** The run hit the poll budget while still running server-side; `error`
+   * holds the timeout copy. A retry can reuse the finished result. */
+  timedOut: boolean;
   commonColumns: Pick<ColumnInterface, "column" | "name">[];
   /** Full (jsonFields-complete) fact table lookup for the columns/values pickers. */
   getFullFactTableById: (id: string) => FullFactTableColumns | null;
@@ -88,6 +92,8 @@ export interface ExplorerContextValue {
   needsFetch: boolean;
   needsUpdate: boolean;
   isSubmittable: boolean;
+  /** An always-filter column (e.g. event_name) is still waiting for a value. */
+  missingInlineFilterValue: boolean;
   managedWarehouseUnavailable: boolean;
   trackingSource: string | undefined;
 
@@ -145,19 +151,27 @@ const ExplorerContext = createContext<ExplorerContextValue | null>(null);
 const LOCALSTORAGE_EXPLORER_DATASOURCE_KEY =
   "product-analytics:explorer:datasource" as const;
 
-export function useDefaultDataSourceId(): string | undefined {
+/** The stored Data Source choice, checked against the ones that still exist, and its setter. */
+export function useDefaultDataSource(): [
+  string | undefined,
+  (id: string) => void,
+] {
   const { datasources } = useDefinitions();
 
-  const [defaultDataSourceId] = useLocalStorage<string | undefined>(
-    LOCALSTORAGE_EXPLORER_DATASOURCE_KEY,
-    datasources[0]?.id ?? "",
-  );
+  const [defaultDataSourceId, setDefaultDataSourceId] = useLocalStorage<
+    string | undefined
+  >(LOCALSTORAGE_EXPLORER_DATASOURCE_KEY, datasources[0]?.id ?? "");
 
-  return useMemo(() => {
+  const id = useMemo(() => {
     return datasources.some((d) => d.id === defaultDataSourceId)
       ? defaultDataSourceId
       : (datasources[0]?.id ?? "");
   }, [datasources, defaultDataSourceId]);
+  return [id, setDefaultDataSourceId];
+}
+
+export function useDefaultDataSourceId(): string | undefined {
+  return useDefaultDataSource()[0];
 }
 
 interface ExplorerProviderProps {
@@ -216,6 +230,7 @@ export function ExplorerProvider({
     submittedState: ExplorerDraftConfig | null;
     exploration: ProductAnalyticsExploration | null;
     error: string | null;
+    timedOut: boolean;
     query: QueryInterface | null;
   }>(() => {
     // The full-fact-table resolver doesn't exist yet at mount (it's derived
@@ -240,6 +255,7 @@ export function ExplorerProvider({
       submittedState: hasExistingResults ? normalizedSubmitted : null,
       exploration: initialExploration,
       error: null,
+      timedOut: false,
       query: null,
     };
   });
@@ -365,7 +381,9 @@ export function ExplorerProvider({
     const datasource = datasources.find(
       (d) => d.id === draftExploreState.datasource,
     );
-    return datasource ? isManagedWarehouseUnavailable(datasource) : false;
+    return datasource
+      ? isManagedWarehouseAwaitingProvisioning(datasource)
+      : false;
   }, [datasources, draftExploreState.datasource]);
 
   const setSubmittedExploreState = useCallback((state: ExplorerDraftConfig) => {
@@ -377,6 +395,7 @@ export function ExplorerProvider({
 
   const data = explorerState.exploration;
   const error = explorerState.error;
+  const timedOut = explorerState.timedOut;
   const submittedExploreState = explorerState.submittedState;
   const query = explorerState.query;
 
@@ -440,19 +459,24 @@ export function ExplorerProvider({
     comparisonMode,
   ]);
 
+  // Block submission while alwaysInlineFilter columns are seeded but empty.
+  // cleanConfigForSubmission would otherwise strip the placeholder filter
+  // and let the query run unfiltered, contradicting the "always filter" intent.
+  const missingInlineFilterValue = useMemo(
+    () => hasUnsatisfiedInlineFilters(draftExploreState, getFactTableById),
+    [draftExploreState, getFactTableById],
+  );
+
   const isSubmittable = useMemo(() => {
     return (
       queryEnabled &&
       isSubmittableConfig(cleanedDraftExploreState, getFactTableById) &&
-      // Block submission while alwaysInlineFilter columns are seeded but empty.
-      // cleanConfigForSubmission would otherwise strip the placeholder filter
-      // and let the query run unfiltered, contradicting the "always filter" intent.
-      !hasUnsatisfiedInlineFilters(draftExploreState, getFactTableById)
+      !missingInlineFilterValue
     );
   }, [
     cleanedDraftExploreState,
-    draftExploreState,
     getFactTableById,
+    missingInlineFilterValue,
     queryEnabled,
   ]);
 
@@ -506,6 +530,7 @@ export function ExplorerProvider({
       setExplorerState((prev) => ({
         ...prev,
         error: null,
+        timedOut: false,
       }));
 
       const startTime = Date.now();
@@ -580,6 +605,7 @@ export function ExplorerProvider({
               previousPeriod: comparison.previousPeriod,
             }
           : null,
+        resultTimedOut = false,
       ) => {
         if (!run.isCurrent()) return;
         setPolling(false);
@@ -604,6 +630,7 @@ export function ExplorerProvider({
             exploration: keepPrevious ? prev.exploration : result,
             query: keepPrevious ? prev.query : resultQuery,
             error: nextError,
+            timedOut: resultTimedOut,
           };
         });
         setComparisonExploration(resultComparison);
@@ -676,6 +703,7 @@ export function ExplorerProvider({
             : fetchResult,
           query: primaryIsRunning ? null : query,
           error: null,
+          timedOut: false,
         }));
         setComparisonExploration(comparisonIsRunning ? null : comparisonResult);
         setComparisonQuery(
@@ -715,10 +743,11 @@ export function ExplorerProvider({
                 finalize(
                   null,
                   latestPrimaryQuery,
-                  "This query is taking longer than expected. Try a shorter date range or fewer steps, then run again.",
+                  getQueryTimeoutErrorMessage(configToSubmit.dataset.type),
                   null,
                   latestComparisonQuery,
                   null,
+                  true,
                 );
               } else {
                 finalize(
@@ -804,18 +833,33 @@ export function ExplorerProvider({
       config?: ExplorerDraftConfig;
       setDraft?: boolean;
     }) => {
-      if (submitOptions?.setDraft && submitOptions.config) {
+      let config = submitOptions?.config;
+      if (submitOptions?.setDraft && config) {
+        // Submit what the draft will hold: normalizing can change the config, and
+        // a mismatch makes the auto-submit run the query again.
+        config = normalizeExplorerDraft(config, {
+          getFactTableById,
+          getFactMetricById,
+          getFullFactTableById,
+          fullFactTablesLoadedFor,
+        });
         skipNextAutoSubmitRef.current = true;
-        setDraftExploreState(submitOptions.config);
+        setDraftExploreState(config);
       }
 
-      if (submitOptions?.force) {
-        await doSubmit({ cache: "never", config: submitOptions?.config });
-      } else {
-        await doSubmit({ cache: "preferred", config: submitOptions?.config });
-      }
+      await doSubmit({
+        cache: submitOptions?.force ? "never" : "preferred",
+        config,
+      });
     },
-    [doSubmit, setDraftExploreState],
+    [
+      doSubmit,
+      setDraftExploreState,
+      getFactTableById,
+      getFactMetricById,
+      getFullFactTableById,
+      fullFactTablesLoadedFor,
+    ],
   );
 
   /** Handle auto-submit based on needsFetch and needsUpdate */
@@ -940,8 +984,15 @@ export function ExplorerProvider({
           }
         }
 
+        // A second metric usually sits on another scale, so start it on its own chart
+        const separateOnSecondMetric =
+          prev.dataset.type === "metric" && prev.dataset.values.length === 1;
+
         return {
           ...prev,
+          ...(separateOnSecondMetric && {
+            chartSettings: { ...prev.chartSettings, separateValueCharts: true },
+          }),
           dataset: {
             ...prev.dataset,
             values: [...prev.dataset.values, value],
@@ -1141,6 +1192,7 @@ export function ExplorerProvider({
         submittedState: null,
         exploration: null,
         error: null,
+        timedOut: false,
         query: null,
       };
     });
@@ -1233,6 +1285,7 @@ export function ExplorerProvider({
           submittedState: null,
           exploration: null,
           error: null,
+          timedOut: false,
           query: null,
         };
       });
@@ -1256,6 +1309,7 @@ export function ExplorerProvider({
       exploration: data,
       loading: loading || polling,
       error,
+      timedOut,
       commonColumns,
       getFullFactTableById,
       setDraftExploreState,
@@ -1271,6 +1325,7 @@ export function ExplorerProvider({
       needsFetch,
       needsUpdate,
       isSubmittable,
+      missingInlineFilterValue,
       managedWarehouseUnavailable,
       clearAllDatasets,
       query,
@@ -1310,10 +1365,12 @@ export function ExplorerProvider({
       deleteValueFromDataset,
       draftExploreState,
       error,
+      timedOut,
       getFullFactTableById,
       handleSubmit,
       isStale,
       isSubmittable,
+      missingInlineFilterValue,
       loading,
       polling,
       managedWarehouseUnavailable,

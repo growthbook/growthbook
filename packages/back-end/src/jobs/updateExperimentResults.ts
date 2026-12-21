@@ -9,7 +9,7 @@ import {
 } from "back-end/src/models/ExperimentModel";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import {
-  createSnapshot,
+  startResultsUpdate,
   determineNextDate,
   getAdditionalExperimentAnalysisSettings,
   getDefaultExperimentAnalysisSettings,
@@ -19,7 +19,7 @@ import {
 import { getScheduledAnalysisEndDate } from "back-end/src/services/scheduledAnalysisEndDate";
 import { findLatestSuccessfulSnapshotEndDate } from "back-end/src/models/ExperimentSnapshotModel";
 import {
-  ConcurrentIncrementalRefreshError,
+  SnapshotInProgressError,
   UnrecoverableSnapshotError,
 } from "back-end/src/util/errors";
 import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizations";
@@ -116,6 +116,21 @@ export const updateSingleExperiment = async (job: UpdateSingleExpJob) => {
   const experiment = await getExperimentById(context, experimentId);
   // Check if it is scheduled again because it might have changed between queued and now
   if (!experiment || !isAutoSnapshotScheduled(experiment)) return;
+
+  // Push the next attempt out, even when the schedule is off, so the queue
+  // doesn't retry every 5 minutes
+  if (organization.suspended) {
+    await updateExperiment({
+      context,
+      experiment,
+      changes: {
+        nextSnapshotAttempt:
+          determineNextDate(organization.settings?.updateSchedule ?? null) ??
+          new Date(Date.now() + UPDATE_EVERY),
+      },
+    });
+    return;
+  }
 
   let project = null;
   if (experiment.project) {
@@ -229,7 +244,7 @@ export const updateSingleExperiment = async (job: UpdateSingleExpJob) => {
       }
     }
 
-    const queryRunner = await createSnapshot({
+    const queryRunner = await startResultsUpdate({
       experiment,
       context,
       phaseIndex,
@@ -269,7 +284,7 @@ export const updateSingleExperiment = async (job: UpdateSingleExpJob) => {
     }
   } catch (e) {
     // Lock contention is transient so we don't disable auto-updates
-    if (e instanceof ConcurrentIncrementalRefreshError) {
+    if (e instanceof SnapshotInProgressError) {
       logger.info(
         "Skipping auto-update for experiment " +
           experimentId +

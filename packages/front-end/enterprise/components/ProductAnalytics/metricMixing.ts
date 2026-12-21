@@ -11,81 +11,45 @@ import type {
   ProductAnalyticsDimension,
 } from "shared/validators";
 import {
+  checkSavedPopulation,
   getChosenUnits,
+  getExplorationPopulationViolations,
   getMetricIdentifierTypes,
-  getMetricMixClass,
   getPopulationIncompatibility,
+  getPopulationIneligibility,
   getPopulationMetricFactTableId,
   isPopulationEligible,
   metricSupportsUnitSelection,
   parseMetricExplorationPopulation,
-  resolveSavedPopulation,
 } from "shared/enterprise";
 import type { PopulationRuleFactTable } from "shared/populations";
-import { isProjectListValidForProject } from "shared/util";
-import type { MetricMixClass } from "shared/enterprise";
+import {
+  type ExperimentAssignment,
+  findExperimentExposureQuery,
+  getExposureQueryIdentifierTypes,
+  isProjectListValidForProject,
+} from "shared/util";
+import type { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import type { GroupedValue, SingleValue } from "@/components/Forms/SelectField";
 import { metricTypeLabel } from "@/components/Metrics/FactMetricTypeDisplayName";
-
-/**
- * Given the other already-selected metrics in the dataset (excluding the slot
- * being edited), return the class any newly selected metric must match — or
- * null if any class is allowed.
- *
- * Unknown/unselected slots are ignored.
- */
-export function getLockedMixClass(
-  otherMetricTypes: (string | null | undefined)[],
-): "ratio" | "quantile" | "standard" | null {
-  for (const t of otherMetricTypes) {
-    const c = getMetricMixClass(t);
-    if (c !== "unknown") return c;
-  }
-  return null;
-}
-
-const RATIO_CONFLICT = "Ratio metrics can't be combined with other metrics.";
-const QUANTILE_CONFLICT =
-  "Quantile metrics can't be combined with other metrics.";
-
-/** Why a metric can't join a chart locked to `lockedClass`, or null if it can. */
-export function getMixClassConflict(
-  metricType: string | null | undefined,
-  lockedClass: Exclude<MetricMixClass, "unknown"> | null,
-): string | null {
-  const metricClass = getMetricMixClass(metricType);
-  if (!lockedClass || metricClass === lockedClass) return null;
-  // Standard metrics mix freely, so name whichever side can't be combined.
-  const exclusiveClass = lockedClass === "standard" ? metricClass : lockedClass;
-  return exclusiveClass === "ratio" ? RATIO_CONFLICT : QUANTILE_CONFLICT;
-}
-
-/**
- * Why no metric can be added to a chart with these metric types, or null if
- * one can. Ratio and quantile metrics chart alone.
- */
-export function getAddMetricConflict(
-  metricTypes: (string | null | undefined)[],
-): string | null {
-  const classes = metricTypes.map(getMetricMixClass);
-  if (classes.includes("ratio")) return RATIO_CONFLICT;
-  if (classes.includes("quantile")) return QUANTILE_CONFLICT;
-  return null;
-}
 
 /**
  * Why a metric can't join a chart whose Population reads from
  * `populationFactTable`, or null if it can. Populations only support
  * proportion and mean metrics on their own Fact Table. The reason names the
  * metric's type as the type picker does, or the Fact Table to pick from.
+ * `populationFactTable` is null for an ad-hoc experiment population, which
+ * isn't tied to a Fact Table.
  */
 export function getPopulationConflict(
   metric: FactMetricInterface,
-  populationFactTable: { id: string; name: string | null },
+  populationFactTable: { id: string; name: string | null } | null,
   getFactTableById: (id: string) => FactTableDefinition | null,
 ): string | null {
-  const { id, name } = populationFactTable;
-  const incompatibility = getPopulationIncompatibility(metric, id);
+  const name = populationFactTable?.name ?? null;
+  const incompatibility = populationFactTable
+    ? getPopulationIncompatibility(metric, populationFactTable.id)
+    : getPopulationIneligibility(metric);
   switch (incompatibility) {
     case null:
       return null;
@@ -113,7 +77,7 @@ export function getUnitConflict(
   if (!lockedUnit || !metricSupportsUnitSelection(metric)) return null;
   if (getMetricIdentifierTypes(metric, getFactTableById).includes(lockedUnit))
     return null;
-  return `This metric's Fact Table has no ${lockedUnit} identifier type. Change the identifier type below to use it.`;
+  return `This metric's Fact Table has no ${lockedUnit} identifier type. Change Counted by to use it.`;
 }
 
 /** The chart-level unit of a metric dataset, read across its values. */
@@ -244,11 +208,133 @@ export function getPopulationFactTableId(
 }
 
 /**
+ * Whether any metric is chosen and loaded. Until one is, a population can be
+ * picked first and nothing limits which.
+ */
+export function hasLoadedMetric(
+  values: MetricValue[],
+  getFactMetricById: (id: string) => FactMetricInterface | null,
+): boolean {
+  return values.some(
+    (value) => !!value.metricId && getFactMetricById(value.metricId) !== null,
+  );
+}
+
+/**
+ * The identifier types an experiment population can count by on a Data
+ * Source: those of its experiment assignment queries, in their order.
+ */
+export function getExperimentPopulationIdentifierTypes(
+  datasource: Pick<DataSourceInterfaceWithParams, "settings"> | null,
+): string[] {
+  return [
+    ...new Set(
+      (datasource?.settings?.queries?.exposure ?? []).flatMap((query) =>
+        getExposureQueryIdentifierTypes(query),
+      ),
+    ),
+  ];
+}
+
+/**
+ * The identifier types one experiment's population can be counted by: those
+ * of its assignment query. Empty when the query is no longer on the Data
+ * Source.
+ */
+export function getExperimentIdentifierTypes(
+  experiment: ExperimentAssignment,
+  datasource: Pick<DataSourceInterfaceWithParams, "settings"> | null,
+): string[] {
+  const query = findExperimentExposureQuery(datasource, experiment);
+  return query ? getExposureQueryIdentifierTypes(query) : [];
+}
+
+/**
+ * Whether an experiment's users can be a metric chart's population: it reads
+ * from the chart's Data Source, has run, and its assignment query has one of
+ * the identifier types the chart can count by. `units` is null before any
+ * metric is chosen, when the experiment picked supplies the identifier type.
+ */
+export function experimentFitsPopulationChart(
+  experiment: ExperimentAssignment & {
+    datasource: string;
+    phases: unknown[];
+  },
+  chart: {
+    datasourceId: string;
+    datasource: Pick<DataSourceInterfaceWithParams, "settings"> | null;
+    units: string[] | null;
+  },
+): boolean {
+  if (experiment.datasource !== chart.datasourceId) return false;
+  if (!experiment.phases.length) return false;
+  const types = getExperimentIdentifierTypes(experiment, chart.datasource);
+  const units = chart.units;
+  return units === null
+    ? types.length > 0
+    : types.some((type) => units.includes(type));
+}
+
+/**
+ * Whether these metrics can take an ad-hoc experiment population: at least one
+ * has loaded and every loaded one is a type Populations support. Unlike a saved
+ * Population, they don't have to share a Fact Table.
+ */
+export function metricsCanTakeExperimentPopulation(
+  values: MetricValue[],
+  getFactMetricById: (id: string) => FactMetricInterface | null,
+): boolean {
+  const metrics = values
+    .map((value) => (value.metricId ? getFactMetricById(value.metricId) : null))
+    .filter((metric): metric is FactMetricInterface => metric !== null);
+  return metrics.length > 0 && metrics.every(isPopulationEligible);
+}
+
+/**
+ * Why a metric chart's ad-hoc experiment population can't be used, for the
+ * editor. Values without a metric chosen yet are skipped.
+ */
+export function getMetricChartExperimentPopulationViolations({
+  unit,
+  values,
+  dimensions,
+  datasource,
+  getFactMetricById,
+  factTables,
+}: {
+  unit: string;
+  values: MetricDataset["values"];
+  dimensions: ProductAnalyticsDimension[];
+  datasource: string;
+  getFactMetricById: (id: string) => FactMetricInterface | null;
+  factTables: PopulationRuleFactTable[];
+}): string[] {
+  const chosenValues = values.filter((value) => value.metricId);
+  if (!chosenValues.length) return [];
+  const metricMap = new Map<string, FactMetricInterface>();
+  for (const value of chosenValues) {
+    const metric = getFactMetricById(value.metricId);
+    if (metric) metricMap.set(metric.id, metric);
+  }
+  return getExplorationPopulationViolations({
+    unit,
+    factTableStep: null,
+    isSaved: false,
+    // Metrics that haven't loaded yet aren't known to be missing.
+    values: chosenValues.filter((value) => metricMap.has(value.metricId)),
+    dimensions,
+    datasource,
+    metricMap,
+    factTableMap: new Map(factTables.map((table) => [table.id, table])),
+  });
+}
+
+/**
  * Whether a saved Population can be offered for a metric chart: it's in the
- * current Project, the query would accept it (`resolveSavedPopulation`: the
+ * current Project, the query would accept it (`checkSavedPopulation`: the
  * chart's Data Source, a single step, the chart's identifier type, or any
  * when none is chosen yet), and its step reads from the metrics' shared Fact
- * Table.
+ * Table. Before any metric is chosen (`anyFactTable`), every Fact Table fits.
  */
 export function populationFitsMetricChart(
   candidate: Pick<
@@ -260,6 +346,8 @@ export function populationFitsMetricChart(
     datasource: string;
     /** The metrics' shared Fact Table; null when they don't share one. */
     factTableId: string | null;
+    /** No metric is chosen yet, so no Fact Table is required. */
+    anyFactTable?: boolean;
     unit: string | null;
   },
 ): boolean {
@@ -268,14 +356,15 @@ export function populationFitsMetricChart(
   }
   const units = chart.unit ? [chart.unit] : candidate.userIdTypes;
   return units.some((unit) => {
-    const resolved = resolveSavedPopulation({
-      population: { populationId: candidate.id, unit },
+    const checked = checkSavedPopulation({
       savedPopulation: candidate,
+      unit,
       datasource: chart.datasource,
     });
     return (
-      resolved.ok &&
-      resolved.population.source.factTableId === chart.factTableId
+      checked.ok &&
+      (chart.anyFactTable ||
+        checked.step.source.factTableId === chart.factTableId)
     );
   });
 }

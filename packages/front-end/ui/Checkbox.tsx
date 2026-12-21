@@ -11,6 +11,8 @@ export type Size = SharedSize<"sm" | "md" | "lg">;
 
 export type Props = {
   label?: string | ReactElement;
+  /** Names a checkbox that has no visible label of its own. */
+  "aria-label"?: string;
   // Vertical alignment of the box against the label. Defaults to the flex
   // default (stretch); "center" suits single-line labels in toolbars/banners.
   align?: "start" | "center";
@@ -26,6 +28,9 @@ export type Props = {
   error?: string;
   errorLevel?: "error" | "warning";
   description?: string | ReactElement;
+  // Size "sm" and color "inherit" match RadioGroup option descriptions.
+  descriptionSize?: SharedSize<"sm" | "md" | "lg">;
+  descriptionColor?: "text-mid" | "inherit";
   weight?: "bold" | "regular" | "medium";
   setValue: (value: boolean) => void;
   required?: boolean;
@@ -35,6 +40,7 @@ export type Props = {
 export default forwardRef<HTMLLabelElement, Props>(function Checkbox(
   {
     label,
+    "aria-label": ariaLabel,
     align,
     labelSize = "md",
     id,
@@ -46,6 +52,8 @@ export default forwardRef<HTMLLabelElement, Props>(function Checkbox(
     checkboxTooltip,
     setValue,
     description,
+    descriptionSize,
+    descriptionColor = "text-mid",
     error,
     errorLevel = "error",
     weight = "bold",
@@ -63,6 +71,7 @@ export default forwardRef<HTMLLabelElement, Props>(function Checkbox(
       onCheckedChange={readOnly ? undefined : (v) => setValue(!!v)}
       tabIndex={readOnly ? -1 : undefined}
       aria-readonly={readOnly || undefined}
+      aria-label={ariaLabel}
       disabled={disabled}
       color={checkboxColor}
       size={radixSize(size)}
@@ -104,7 +113,16 @@ export default forwardRef<HTMLLabelElement, Props>(function Checkbox(
         >
           <Text weight={weight}>{label}</Text>
           {description && (
-            <Text weight="regular" style={{ color: "var(--color-text-mid)" }}>
+            <Text
+              weight="regular"
+              size={descriptionSize && radixSize(descriptionSize)}
+              style={{
+                color:
+                  descriptionColor === "inherit"
+                    ? undefined
+                    : "var(--color-text-mid)",
+              }}
+            >
               {description}
             </Text>
           )}

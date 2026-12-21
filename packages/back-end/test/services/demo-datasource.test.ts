@@ -73,7 +73,7 @@ jest.mock("back-end/src/services/datasource", () => ({
   decryptDataSourceParams: jest.fn(),
 }));
 jest.mock("back-end/src/services/experiments", () => ({
-  createSnapshot: jest.fn(),
+  startResultsUpdate: jest.fn(),
   getDefaultExperimentAnalysisSettings: jest.fn(),
 }));
 jest.mock("back-end/src/jobs/refreshFactTableColumns", () => ({
@@ -167,9 +167,10 @@ const mocked = {
     DatasourceService.decryptDataSourceParams as jest.MockedFunction<
       typeof DatasourceService.decryptDataSourceParams
     >,
-  createSnapshot: ExperimentsService.createSnapshot as jest.MockedFunction<
-    typeof ExperimentsService.createSnapshot
-  >,
+  startResultsUpdate:
+    ExperimentsService.startResultsUpdate as jest.MockedFunction<
+      typeof ExperimentsService.startResultsUpdate
+    >,
   getDefaultExperimentAnalysisSettings:
     ExperimentsService.getDefaultExperimentAnalysisSettings as jest.MockedFunction<
       typeof ExperimentsService.getDefaultExperimentAnalysisSettings
@@ -247,6 +248,10 @@ function makeContext(): ReqContext {
       savedQueries: {
         getAll: jest.fn(async () => []),
         delete: jest.fn(async () => undefined),
+      },
+      populations: {
+        getAll: jest.fn(async () => []),
+        dangerousDeleteBypassPermission: jest.fn(async () => undefined),
       },
       holdout: {
         getAll: jest.fn(async () => []),
@@ -355,8 +360,8 @@ beforeEach(() => {
   mocked.getLatestSuccessfulSnapshot.mockResolvedValue(null);
   mocked.deleteAllSnapshotsForExperiment.mockResolvedValue(undefined);
   mocked.getMetricMap.mockResolvedValue(new Map());
-  mocked.createSnapshot.mockResolvedValue(
-    {} as Awaited<ReturnType<typeof ExperimentsService.createSnapshot>>,
+  mocked.startResultsUpdate.mockResolvedValue(
+    {} as Awaited<ReturnType<typeof ExperimentsService.startResultsUpdate>>,
   );
   mocked.getDefaultExperimentAnalysisSettings.mockReturnValue(
     {} as ReturnType<
@@ -403,7 +408,7 @@ describe("seedDemoResources", () => {
       [...ids.factMetricIds].sort(),
     );
     expect(features.has(getDemoDataSourceFeatureId())).toBe(true);
-    expect(mocked.createSnapshot).toHaveBeenCalledTimes(1);
+    expect(mocked.startResultsUpdate).toHaveBeenCalledTimes(1);
   });
 
   it("is idempotent — a second run creates nothing new", async () => {
@@ -425,7 +430,7 @@ describe("seedDemoResources", () => {
     expect(mocked.createFactTable).toHaveBeenCalledTimes(2);
     expect(context.models.factMetrics.create).toHaveBeenCalledTimes(4);
     expect(context.models.projects.create).toHaveBeenCalledTimes(1);
-    expect(mocked.createSnapshot).toHaveBeenCalledTimes(1);
+    expect(mocked.startResultsUpdate).toHaveBeenCalledTimes(1);
   });
 
   it("heals a partial seed by creating only the missing resources", async () => {
@@ -447,7 +452,7 @@ describe("seedDemoResources", () => {
     expect(mocked.createDataSource).not.toHaveBeenCalled();
     expect(mocked.createExperiment).not.toHaveBeenCalled();
     expect(mocked.createFeature).not.toHaveBeenCalled();
-    expect(mocked.createSnapshot).not.toHaveBeenCalled();
+    expect(mocked.startResultsUpdate).not.toHaveBeenCalled();
     expect(mocked.createFactTable).toHaveBeenCalledTimes(1);
     expect(context.models.factMetrics.create).toHaveBeenCalledTimes(1);
     expect(factMetrics.has(ids.factMetricIds[0])).toBe(true);
@@ -517,6 +522,10 @@ describe("deleteDemoDatasourceAndDependents", () => {
       id: "sq_mine",
       datasourceId: DEMO_DATASOURCE_ID,
     };
+    const userPopulation = {
+      id: "pop_mine",
+      datasource: DEMO_DATASOURCE_ID,
+    };
     const otherDatasourceResource = {
       id: "ftb_other",
       datasource: "ds_other",
@@ -539,6 +548,10 @@ describe("deleteDemoDatasourceAndDependents", () => {
     (context.models.savedQueries.getAll as jest.Mock).mockResolvedValue([
       userSavedQuery,
       { id: "sq_other", datasourceId: "ds_other" },
+    ]);
+    (context.models.populations.getAll as jest.Mock).mockResolvedValue([
+      userPopulation,
+      { id: "pop_other", datasource: "ds_other" },
     ]);
     mocked.findDimensionsByDataSource.mockResolvedValue([
       userDimension,
@@ -578,6 +591,10 @@ describe("deleteDemoDatasourceAndDependents", () => {
     expect(context.models.savedQueries.delete).toHaveBeenCalledWith(
       userSavedQuery,
     );
+    expect(
+      jest.mocked(context.models.populations.dangerousDeleteBypassPermission)
+        .mock.calls,
+    ).toEqual([[userPopulation]]);
     expect(mocked.deleteDimensionById).toHaveBeenCalledWith(
       context,
       userDimension,

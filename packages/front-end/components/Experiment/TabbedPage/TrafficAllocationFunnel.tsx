@@ -17,8 +17,8 @@ import {
   onlyTrafficFields,
 } from "shared/experiments";
 import {
-  coverageToHoldoutSize,
   generateVariationId,
+  getHoldoutSizes,
   isNamespaceSelectable,
 } from "shared/util";
 import { Box, Flex, IconButton } from "@radix-ui/themes";
@@ -91,6 +91,7 @@ export interface Props {
   canEditFlagValues: boolean;
   implementationColumns: ImplementationColumn[];
   addImplementation: ReactNode;
+  qaOverrides?: ReactNode;
   canEditExperiment: boolean;
   safeToEdit: boolean;
   /** Targeting confirmed in a modal but not yet written. */
@@ -165,9 +166,13 @@ function FunnelCard({
   return (
     <Box
       className={clsx("appbox", styles.card)}
-      width={grow ? "fit-content" : "100%"}
+      // Narrow, as wide as the page's other cards.
+      width={{ initial: "100%", sm: grow ? "fit-content" : "100%" }}
       minWidth={grow ? `min(${CARD_WIDTH}px, 100%)` : undefined}
-      maxWidth={`min(${grow ? GROWN_CARD_WIDTH : CARD_WIDTH}px, 100%)`}
+      maxWidth={{
+        initial: "100%",
+        sm: `min(${grow ? GROWN_CARD_WIDTH : CARD_WIDTH}px, 100%)`,
+      }}
       mb="0"
       py="3"
       style={{ paddingLeft: 16, paddingRight: 16 }}
@@ -240,6 +245,7 @@ export default function TrafficAllocationFunnel({
   canEditFlagValues,
   implementationColumns,
   addImplementation,
+  qaOverrides,
   canEditExperiment,
   safeToEdit,
   targetingDraft,
@@ -398,9 +404,7 @@ export default function TrafficAllocationFunnel({
     ? experimentsMap.get(holdout.experimentId)
     : undefined;
   const holdoutPhase = holdoutExperiment?.phases.at(-1);
-  const holdoutSize = holdoutPhase
-    ? coverageToHoldoutSize(holdoutPhase.coverage)
-    : null;
+  const holdoutSizes = holdoutPhase ? getHoldoutSizes(holdoutPhase) : null;
   const getStatusIndicator = useExperimentStatusIndicator();
   const holdoutStatus = holdoutExperiment
     ? getStatusIndicator(holdoutExperiment)
@@ -434,6 +438,7 @@ export default function TrafficAllocationFunnel({
     <Frame
       px="4"
       noBackground
+      className={styles.funnel}
       style={{ backgroundColor: "var(--gray-a2)", border: "none" }}
     >
       {choosingHoldout ? (
@@ -480,13 +485,15 @@ export default function TrafficAllocationFunnel({
                     ) : null}
                   </Flex>
                 </FunnelRow>
-                {holdoutSize !== null ? (
+                {holdoutSizes !== null ? (
                   <FunnelRow
                     label="Holdout size"
-                    tip={holdoutSizeTip(holdoutSize)}
+                    tip={holdoutSizeTip(holdoutSizes)}
                   >
                     <Text color="text-high">
-                      {coveragePercentFormatter.format(holdoutSize)}
+                      {coveragePercentFormatter.format(
+                        holdoutSizes.holdoutSize,
+                      )}
                     </Text>
                   </FunnelRow>
                 ) : null}
@@ -622,34 +629,39 @@ export default function TrafficAllocationFunnel({
           />
         ) : null}
 
-        <VariationValuesTable
-          experiment={experiment}
-          linkedFeatures={linkedFeatures}
-          canEditFlagValues={canEditFlagValues}
-          flagEnvironments={flagEnvironments}
-          draftPicks={draftPicks}
-          split={variationWeights}
-          onChangeSplit={
-            editDeliveryInline && !isBandit
-              ? (weights) => stagePatch({ variationWeights: weights })
-              : null
-          }
-          splitNote={isBandit ? "Managed by Bandit" : null}
-          onEditKeys={
-            canEditExperiment && !variationsLocked
-              ? editVariationKeys
-              : undefined
-          }
-          onRemoveVariation={
-            canRestructure && numVariations > 2 ? removeVariation : undefined
-          }
-          onReorder={canRestructure ? () => setReordering(true) : undefined}
-          onAddVariation={
-            canStageVariations && canAddVariation ? addVariation : undefined
-          }
-          implementationColumns={implementationColumns}
-          addImplementation={addImplementation}
-        />
+        {/* As wide as the variations table, which already centers itself at
+            its own width, so the QA overrides below line up with it. */}
+        <Box width="fit-content" maxWidth="100%" mx="auto">
+          <VariationValuesTable
+            experiment={experiment}
+            linkedFeatures={linkedFeatures}
+            canEditFlagValues={canEditFlagValues}
+            flagEnvironments={flagEnvironments}
+            draftPicks={draftPicks}
+            split={variationWeights}
+            onChangeSplit={
+              editDeliveryInline && !isBandit
+                ? (weights) => stagePatch({ variationWeights: weights })
+                : null
+            }
+            splitNote={isBandit ? "Managed by Bandit" : null}
+            onEditKeys={
+              canEditExperiment && !variationsLocked
+                ? editVariationKeys
+                : undefined
+            }
+            onRemoveVariation={
+              canRestructure && numVariations > 2 ? removeVariation : undefined
+            }
+            onReorder={canRestructure ? () => setReordering(true) : undefined}
+            onAddVariation={
+              canStageVariations && canAddVariation ? addVariation : undefined
+            }
+            implementationColumns={implementationColumns}
+            addImplementation={addImplementation}
+          />
+          {qaOverrides}
+        </Box>
       </Flex>
     </Frame>
   );

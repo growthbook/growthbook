@@ -28,7 +28,7 @@ export type PermissionsValue = {
   customizing: boolean;
   scope: MemberRoleWithProjects;
   // Whether the role narrows the person a token or User key acts as. A
-  // token's `scoped`, which drops super-admin rights even at admin.
+  // token's `scoped`.
   restricted: boolean;
   requireConfirmation: boolean;
   rules: ConfirmRule[];
@@ -241,7 +241,7 @@ const isUnlimited = (scope: MemberRoleWithProjects) =>
   !scope.projectRoles?.length;
 
 // What a personal token saves. Unrestricted, it acts as its user, so it stays
-// unscoped rather than losing super-admin rights.
+// unscoped.
 export function tokenFields(value: PermissionsValue) {
   const { role, scope, restricted, confirmRules } = resolved(value);
   return {

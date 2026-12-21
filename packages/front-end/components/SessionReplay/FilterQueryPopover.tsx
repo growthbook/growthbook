@@ -281,6 +281,7 @@ export default function FilterQueryPopover({
       <Flex align="center" gap="2" wrap="wrap" mb="3">
         {/* Property select — grouped */}
         <Select
+          aria-label="Property"
           value={property}
           setValue={setProperty}
           placeholder="Choose property..."
@@ -341,6 +342,7 @@ export default function FilterQueryPopover({
 
         {/* Operator select */}
         <Select
+          aria-label="Operator"
           value={operator}
           setValue={(v) => setOperator(v as FilterOperator)}
           placeholder="Operator..."
@@ -362,6 +364,7 @@ export default function FilterQueryPopover({
             <PiCaretRight style={{ color: "var(--slate-a8)", flexShrink: 0 }} />
             {selectedDef?.type === "enum" ? (
               <Select
+                aria-label="Value"
                 value={value}
                 setValue={setValue}
                 placeholder="Choose value..."
@@ -377,6 +380,7 @@ export default function FilterQueryPopover({
               </Select>
             ) : (
               <Field
+                aria-label="Value"
                 ref={valueInputRef}
                 type={selectedDef?.type === "number" ? "number" : "text"}
                 value={value}

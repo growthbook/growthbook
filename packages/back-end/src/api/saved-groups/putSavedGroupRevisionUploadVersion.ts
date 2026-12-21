@@ -1,4 +1,6 @@
 import { putSavedGroupRevisionUploadVersionValidator } from "shared/validators";
+import { withEnvironmentOverride } from "shared/util";
+import { Revision } from "shared/enterprise";
 import { createApiRequestHandler } from "back-end/src/util/handler";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import {
@@ -7,8 +9,12 @@ import {
   ensureLiveRevisionExists,
 } from "back-end/src/revisions/util";
 import { dispatchSavedGroupRevisionEvent } from "back-end/src/services/savedGroupRevisionEvents";
-import { assertUsableUploadVersion } from "back-end/src/services/remoteSavedGroups";
 import {
+  assertUsableUploadVersion,
+  assertValidEnvironmentOverride,
+} from "back-end/src/services/remoteSavedGroups";
+import {
+  applyRevisionToSnapshot,
   assertRemoteGroup,
   discardIfJustCreated,
   isDraftStatus,
@@ -29,8 +35,6 @@ export const putSavedGroupRevisionUploadVersion = createApiRequestHandler(
 
   assertRemoteGroup(savedGroup);
 
-  const { currentUploadVersion } = req.body;
-
   if (
     !req.context.permissions.canRevisionAction(
       "saved-group",
@@ -42,11 +46,23 @@ export const putSavedGroupRevisionUploadVersion = createApiRequestHandler(
   }
 
   // Checked before any draft is created, so a bad version never persists
-  await assertUsableUploadVersion(
-    req.context,
-    savedGroup.id,
-    currentUploadVersion,
-  );
+  const body = req.body;
+  if ("environment" in body) {
+    if (body.override) {
+      await assertValidEnvironmentOverride(
+        req.context,
+        savedGroup.id,
+        body.environment,
+        body.override,
+      );
+    }
+  } else {
+    await assertUsableUploadVersion(
+      req.context,
+      savedGroup.id,
+      body.currentUploadVersion,
+    );
+  }
 
   await ensureLiveRevisionExists(
     req.context,
@@ -72,7 +88,21 @@ export const putSavedGroupRevisionUploadVersion = createApiRequestHandler(
       );
     }
 
-    const patchOps = buildPatchOps({ currentUploadVersion });
+    // Built from the row being written, so a concurrent edit to another
+    // environment's override is kept on a retry
+    const patchOps =
+      "environment" in body
+        ? (row: Revision | null) =>
+            buildPatchOps({
+              environmentOverrides: withEnvironmentOverride(
+                applyRevisionToSnapshot(row ?? revision).environmentOverrides,
+                body.environment,
+                body.override,
+              ),
+            })
+        : buildPatchOps({
+            currentUploadVersion: body.currentUploadVersion,
+          });
 
     const updated = await createOrUpdateRevision(
       req.context,

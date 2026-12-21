@@ -348,6 +348,21 @@ describe("reconcileCustomFieldValues", () => {
     expect(reconcileCustomFieldValues(fields, {}, false)).toEqual({});
   });
 
+  it("keeps values for unavailable fields when asked to", () => {
+    const field = makeField({ id: "cf_text", type: "text" });
+    expect(
+      reconcileCustomFieldValues(
+        [field],
+        { cf_text: "a", cf_deleted: "x" },
+        true,
+        true,
+      ),
+    ).toEqual({ cf_text: "a", cf_deleted: "x" });
+    expect(
+      reconcileCustomFieldValues([field], { cf_text: "a", cf_deleted: "x" }),
+    ).toEqual({ cf_text: "a" });
+  });
+
   it("omits optional non-boolean fields that have no entry and no default", () => {
     const field = makeField({ id: "cf_text", type: "text" });
     expect(reconcileCustomFieldValues([field], {})).toEqual({});

@@ -18,6 +18,7 @@ import {
   MetricParamsMean,
   MetricParams,
   PowerCalculationParams,
+  chanceToWinThresholdToAlpha,
 } from "../src/power";
 import {
   analyzeExperimentPower,
@@ -458,6 +459,39 @@ it("powerEstBayesian", () => {
   expect(parseFloat(powerAbsolute.toFixed(3))).toEqual(power);
 });
 
+it("powers a Bayesian test at the interval implied by the chance-to-win threshold", () => {
+  // A 95% chance to win is a 90% equal-tailed credible interval (alpha 0.1).
+  // 20,000 weekly users split 50/50, mean 100, sd 100, 4% lift, flat prior.
+  const params: PowerCalculationParams = {
+    usersPerWeek: 20000,
+    metrics: {
+      revenue: {
+        name: "revenue",
+        type: "mean",
+        effectSize: 0.04,
+        mean: 100,
+        standardDeviation: 100,
+        overrideMetricLevelSettings: false,
+        overridePriorLiftMean: 0,
+        overridePriorLiftStandardDeviation: 1,
+        overrideProper: false,
+        metricPriorLiftMean: 0,
+        metricPriorLiftStandardDeviation: 1,
+        metricProper: false,
+      },
+    },
+    nVariations: 2,
+    nWeeks: 1,
+    targetPower: 0.8,
+    alpha: chanceToWinThresholdToAlpha(0.95),
+    statsEngineSettings: { type: "bayesian", sequentialTesting: false },
+    metricValuesSource: "manual",
+  };
+  const week1 = powerMetricWeeks(params).weeks[0].metrics.revenue;
+  expect(week1.power).toBeCloseTo(0.87, 3);
+  expect(week1.effectSize).toBeCloseTo(0.0358, 4);
+});
+
 describe("getAverageExposureOverLastNDays", () => {
   it("should get average exposure over last 3 days", () => {
     const traffic: ExperimentSnapshotTraffic = {
@@ -690,6 +724,33 @@ describe("calculatePowerScalingFactor", () => {
         settings,
       ),
     ).toBeNull();
+  });
+
+  it("searches again after an earlier search failed, since the goal count may differ", () => {
+    const inputs = {
+      firstPeriodPairwiseSampleSize: 1000,
+      sigmahat2Delta: 1,
+      targetMDE: 2.6e-4,
+    };
+    const withThreeGoals = calculatePowerScalingFactor(
+      { status: "successful", ...inputs },
+      { ...settings, numGoalMetrics: 3 },
+    );
+    expect(withThreeGoals).toMatchObject({
+      status: "unsuccessful",
+      errorMessage: "could not find upper bound for scaling factor",
+    });
+
+    const withOneGoal = calculatePowerScalingFactor(
+      { ...inputs, ...withThreeGoals, status: "unsuccessful" },
+      { ...settings, numGoalMetrics: 1 },
+    );
+    expect(withOneGoal).toMatchObject({
+      status: "successful",
+      errorMessage: undefined,
+      upperBoundAchieved: false,
+    });
+    expect(withOneGoal?.scalingFactor).toBeGreaterThan(0);
   });
 
   it("leaves a response without the inputs alone", () => {

@@ -4,11 +4,10 @@ import {
   getMetricResultStatus,
   parseFunnelStepMetricId,
   getLatestPhaseVariations,
-  resolveSnapshotVariation,
+  getVariationsInSnapshotOrder,
+  getSnapshotSideEffects,
 } from "shared/experiments";
 import {
-  PRESET_DECISION_CRITERIA,
-  PRESET_DECISION_CRITERIAS,
   getExperimentResultStatus,
   getHealthSettings,
 } from "shared/enterprise";
@@ -40,7 +39,10 @@ import {
   getStoppedGoalMetricResults,
 } from "back-end/src/services/experimentChanges/experimentStoppedResults";
 import { getLatestSuccessfulSnapshot } from "back-end/src/models/ExperimentSnapshotModel";
-import { getExperimentMetricById } from "back-end/src/services/experiments";
+import {
+  getExperimentDecisionCriteria,
+  getExperimentMetricById,
+} from "back-end/src/services/experiments";
 import { getOwnerEmail } from "back-end/src/services/owner";
 import { hasEventSubscribers } from "back-end/src/events/hasEventSubscribers";
 import {
@@ -872,6 +874,10 @@ export const computeExperimentChanges = async ({
   const metricDefaults = getMetricDefaultsForOrg(context);
 
   const currentVariations = currentAnalysis.results[0].variations;
+  const variationsInSnapshotOrder = getVariationsInSnapshotOrder(
+    experiment.variations,
+    currentSnapshot.settings.variations,
+  );
   const lastVariations = lastAnalysis?.results?.[0]?.variations;
 
   const experimentChanges: ExperimentSignificanceChange[] = [];
@@ -948,13 +954,9 @@ export const computeExperimentChanges = async ({
 
       if (winning === null) continue;
 
-      const resolved = resolveSnapshotVariation(
-        experiment.variations,
-        currentSnapshot.settings.variations,
-        i,
-      );
-      if (!resolved) continue;
-      const { id: variationId, name: variationName } = resolved.variation;
+      const variation = variationsInSnapshotOrder[i];
+      if (!variation) continue;
+      const { id: variationId, name: variationName } = variation;
 
       experimentChanges.push({
         experimentId: experiment.id,
@@ -1149,31 +1151,6 @@ export const notifyDecision = async ({
   return false;
 };
 
-async function getDecisionCriteria(
-  context: Context,
-  decisionCriteriaId?: string,
-) {
-  if (!decisionCriteriaId) {
-    return PRESET_DECISION_CRITERIA;
-  }
-
-  const usedPresetCriteria = PRESET_DECISION_CRITERIAS.find(
-    (dc) => dc.id === decisionCriteriaId,
-  );
-  if (usedPresetCriteria) {
-    return usedPresetCriteria;
-  }
-
-  const decisionCriteria =
-    await context.models.decisionCriteria.getById(decisionCriteriaId);
-
-  if (!decisionCriteria) {
-    return PRESET_DECISION_CRITERIA;
-  }
-
-  return decisionCriteria;
-}
-
 // The scheduled end passing can itself flip the EDF status to decisive
 // (getExperimentResultStatus forces a decision once the end date is past), and
 // no snapshot update happens at that moment — the snapshot-driven
@@ -1192,10 +1169,9 @@ export const notifyScheduledEndDecision = async ({
     context.org.settings,
     orgHasPremiumFeature(context.org, "decision-framework"),
   );
-  const decisionCriteria = await getDecisionCriteria(
+  const decisionCriteria = await getExperimentDecisionCriteria(
     context,
-    experiment.decisionFrameworkSettings?.decisionCriteriaId ??
-      context.org.settings?.defaultDecisionCriteriaId,
+    experiment,
   );
 
   const currentStatus = getExperimentResultStatus({
@@ -1246,10 +1222,9 @@ export const notifyExperimentChange = async ({
     orgHasPremiumFeature(context.org, "decision-framework"),
   );
 
-  const decisionCriteria = await getDecisionCriteria(
+  const decisionCriteria = await getExperimentDecisionCriteria(
     context,
-    experiment.decisionFrameworkSettings?.decisionCriteriaId ??
-      context.org.settings?.defaultDecisionCriteriaId,
+    experiment,
   );
   const metricGroups = await context.models.metricGroups.getAll();
 
@@ -1260,11 +1235,13 @@ export const notifyExperimentChange = async ({
     metricGroups,
   });
 
-  await notifyExperimentUpdateFailed({
-    context,
-    experiment,
-    cause: null,
-  });
+  if (getSnapshotSideEffects(snapshot).ownsUpdateFailedAlert) {
+    await notifyExperimentUpdateFailed({
+      context,
+      experiment,
+      cause: null,
+    });
+  }
 
   const triggeredNoData = await notifyNoData({
     context,

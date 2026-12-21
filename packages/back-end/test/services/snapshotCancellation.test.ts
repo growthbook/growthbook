@@ -23,6 +23,7 @@ import {
   findSnapshotById,
 } from "back-end/src/models/ExperimentSnapshotModel";
 import { ExperimentSnapshotAnalysisChunkModel } from "back-end/src/models/ExperimentSnapshotAnalysisChunkModel";
+import { DimensionFindingsModel } from "back-end/src/enterprise/models/DimensionFindingsModel";
 import {
   createCompletedQuery,
   createNewQuery,
@@ -30,8 +31,11 @@ import {
   markPendingQueriesAsFailed,
   setQueryExternalId,
 } from "back-end/src/models/QueryModel";
-import { createReport, getReportById } from "back-end/src/models/ReportModel";
-import { QUERY_CANCELLED_BY_USER_ERROR } from "back-end/src/queryRunners/QueryRunner";
+import {
+  createReport,
+  dangerouslyGetReportByIdBypassPermission,
+} from "back-end/src/models/ReportModel";
+import { QUERY_CANCELLED_BY_USER_ERROR } from "back-end/src/queryRunners/QueryExecutor";
 import { getIntegrationFromDatasourceId } from "back-end/src/services/datasource";
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import { BadRequestError } from "back-end/src/util/errors";
@@ -224,6 +228,8 @@ describe("cancelExperimentSnapshot", () => {
     } as unknown as ReqContext;
     context.models.experimentSnapshotAnalysisChunks =
       new ExperimentSnapshotAnalysisChunkModel(context);
+    // Deleting a snapshot also deletes its dimension findings.
+    context.models.dimensionFindings = new DimensionFindingsModel(context);
     jest.mocked(getIntegrationFromDatasourceId).mockResolvedValue({
       datasource: { id: "ds_1" },
       cancelQuery,
@@ -367,7 +373,10 @@ describe("cancelExperimentSnapshot", () => {
   }
 
   async function reportSnapshotId(reportId: string) {
-    const report = await getReportById(organization, reportId);
+    const report = await dangerouslyGetReportByIdBypassPermission(
+      organization,
+      reportId,
+    );
     return report?.type === "experiment-snapshot" ? report.snapshot : null;
   }
 

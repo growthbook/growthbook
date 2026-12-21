@@ -1,10 +1,10 @@
 import { HoldoutInterfaceStringDates } from "shared/validators";
 import { useForm } from "react-hook-form";
-import { Box } from "@radix-ui/themes";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { getHoldoutStage } from "shared/util";
 import { useAuth } from "@/services/auth";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import Text from "@/ui/Text";
 import ScheduleStatusChangeInputs from "./ScheduleStatusChangeInputs";
 
@@ -35,7 +35,7 @@ const EditScheduleModal = ({
     },
   });
 
-  const onSubmit = form.handleSubmit(async (rawValue) => {
+  const onSubmit = validatedSubmit(form, async (rawValue) => {
     // Convert Date objects to ISO strings for API
     const statusUpdateSchedule = rawValue.statusUpdateSchedule
       ? {
@@ -70,11 +70,10 @@ const EditScheduleModal = ({
       }),
     });
     mutate();
-    close();
   });
 
   return (
-    <Modal
+    <ModalStandard
       open={true}
       ctaEnabled={holdoutStage !== "stopped" && !experiment.archived}
       trackingEventModalType=""
@@ -82,22 +81,16 @@ const EditScheduleModal = ({
       close={close}
       submit={onSubmit}
       size="lg"
-      autoCloseOnSubmit={false}
     >
-      <div className="px-2">
-        <Box mb="4">
-          <Text color="text-mid">
-            Schedule the Holdout to start, transition to analysis, and end
-            analysis.
-          </Text>
-        </Box>
-        <ScheduleStatusChangeInputs
-          form={form}
-          holdout={holdout}
-          experiment={experiment}
-        />
-      </div>
-    </Modal>
+      <Text color="text-mid">
+        Schedule the Holdout to start, transition to analysis, and end analysis.
+      </Text>
+      <ScheduleStatusChangeInputs
+        form={form}
+        holdout={holdout}
+        experiment={experiment}
+      />
+    </ModalStandard>
   );
 };
 
