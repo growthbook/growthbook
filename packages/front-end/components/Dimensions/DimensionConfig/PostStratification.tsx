@@ -531,12 +531,11 @@ function QuerySection({
             close={() => setEditingValues(false)}
           />
         )}
-        <Flex align="center" justify="between" gap="3" wrap="wrap">
-          <Flex align="center" gap="2" minWidth="0">
+        <Flex direction="column" gap="2">
+          <Flex align="center" justify="between" gap="4">
             <Heading as="h2" size="md" mb="0">
               <TruncatedText text={query.name} maxWidth={360} />
             </Heading>
-            <IdentifierTypeBadges types={identifierTypes} />
             {rows.length > 0 && (
               <Tooltip content={valuesReason} enabled={!!valuesReason}>
                 <Flex
@@ -555,59 +554,64 @@ function QuerySection({
               </Tooltip>
             )}
           </Flex>
-          {list.length > 0 && (
-            <Flex align="center" gap="2">
-              {overBudget.length > 0 && (
-                <Tooltip
-                  content={overBudgetText(
-                    overBudget.map((r) => r.column).join(", "),
-                  )}
-                >
-                  <Flex
-                    tabIndex={0}
-                    role="img"
-                    aria-label={overBudgetText(
+          <Flex align="center" justify="between" gap="4" wrap="wrap">
+            <IdentifierTypeBadges types={identifierTypes} />
+            {list.length > 0 && (
+              <Flex align="center" gap="2">
+                {overBudget.length > 0 && (
+                  <Tooltip
+                    content={overBudgetText(
                       overBudget.map((r) => r.column).join(", "),
                     )}
-                    display="inline-flex"
                   >
-                    <PiWarningFill color="var(--amber-11)" />
-                  </Flex>
-                </Tooltip>
-              )}
-              <Box width="160px" minWidth="0">
-                <Progress
-                  size="2"
-                  color={overBudget.length ? "amber" : "gray"}
-                  value={Math.min(
-                    100,
-                    (cells / MAX_PRECOMPUTED_DIMENSION_CELLS) * 100,
-                  )}
-                  aria-label={`Cells used in ${query.name}`}
-                  getValueLabel={() =>
-                    `${cells.toLocaleString()} of ${MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()} cells`
-                  }
-                />
-              </Box>
-              <Box flexShrink="0" style={{ whiteSpace: "nowrap" }}>
-                <Text color="text-low">
-                  <span
-                    style={{
-                      color: overBudget.length ? "var(--amber-11)" : undefined,
-                    }}
-                  >
-                    <Text
-                      weight="medium"
-                      color={overBudget.length ? undefined : "text-high"}
+                    <Flex
+                      tabIndex={0}
+                      role="img"
+                      aria-label={overBudgetText(
+                        overBudget.map((r) => r.column).join(", "),
+                      )}
+                      display="inline-flex"
                     >
-                      {cells.toLocaleString()}
-                    </Text>
-                  </span>{" "}
-                  / {MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()} cells
-                </Text>
-              </Box>
-            </Flex>
-          )}
+                      <PiWarningFill color="var(--amber-11)" />
+                    </Flex>
+                  </Tooltip>
+                )}
+                <Box width="160px" minWidth="0">
+                  <Progress
+                    size="2"
+                    color={overBudget.length ? "amber" : "gray"}
+                    value={Math.min(
+                      100,
+                      (cells / MAX_PRECOMPUTED_DIMENSION_CELLS) * 100,
+                    )}
+                    aria-label={`Cells used in ${query.name}`}
+                    getValueLabel={() =>
+                      `${cells.toLocaleString()} of ${MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()} cells`
+                    }
+                  />
+                </Box>
+                <Box flexShrink="0" style={{ whiteSpace: "nowrap" }}>
+                  <Text color="text-low">
+                    <span
+                      style={{
+                        color: overBudget.length
+                          ? "var(--amber-11)"
+                          : undefined,
+                      }}
+                    >
+                      <Text
+                        weight="medium"
+                        color={overBudget.length ? undefined : "text-high"}
+                      >
+                        {cells.toLocaleString()}
+                      </Text>
+                    </span>{" "}
+                    / {MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()} cells
+                  </Text>
+                </Box>
+              </Flex>
+            )}
+          </Flex>
         </Flex>
 
         <Table

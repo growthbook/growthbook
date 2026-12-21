@@ -2,6 +2,7 @@ import { ReactNode, useRef, useState } from "react";
 import clsx from "clsx";
 import { Flex, Progress } from "@radix-ui/themes";
 import { PiArrowClockwise, PiWarningFill } from "react-icons/pi";
+import { ago, datetime } from "shared/dates";
 import {
   getColumnsWithValues,
   getExperimentDimensionKey,
@@ -29,7 +30,6 @@ import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 import { getPostStratificationBudget } from "./dimensionConfigRows";
-import { UpdatedAgo } from "./EditValuesModal";
 import ValuesEditor, {
   getValuesState,
   getValuesUpdate,
@@ -262,36 +262,58 @@ function ValuesModalContent({
       )}
       <Flex className={styles.body}>
         <nav className={styles.nav} aria-label="Post-stratified dimensions">
-          <Flex align="center" justify="between" gap="2" px="2">
+          <Flex direction="column" gap="1" px="2">
             <Heading as="h3" size="sm" mb="0">
               Dimensions
             </Heading>
-            <Flex align="center" gap="2">
-              {updated && <UpdatedAgo updated={updated} />}
-              {refreshing
-                ? withReason(
-                    canRefresh ? null : refreshReason,
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={!canRefresh}
-                      onClick={refresh.cancel}
-                    >
-                      Cancel refresh
-                    </Button>,
-                  )
-                : withReason(
-                    refreshReason ?? "Refresh values for all dimensions",
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      icon={<PiArrowClockwise />}
-                      disabled={!!refreshReason}
-                      onClick={refresh.start}
-                    >
-                      Refresh
-                    </Button>,
-                  )}
+            <Flex align="center" justify="between" gap="2">
+              {updated ? (
+                <Tooltip content={`Updated ${datetime(updated)}`}>
+                  <Flex display="inline-flex" tabIndex={0}>
+                    <Text size="sm" color="text-low">
+                      {ago(updated)}
+                    </Text>
+                  </Flex>
+                </Tooltip>
+              ) : (
+                <span />
+              )}
+              {refreshing ? (
+                withReason(
+                  canRefresh ? null : refreshReason,
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={!canRefresh}
+                    onClick={refresh.cancel}
+                  >
+                    Cancel refresh
+                  </Button>,
+                )
+              ) : refreshReason ? (
+                withReason(
+                  refreshReason,
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={<PiArrowClockwise />}
+                    disabled
+                  >
+                    Refresh
+                  </Button>,
+                )
+              ) : (
+                <Tooltip content="Refresh values for all dimensions">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={<PiArrowClockwise />}
+                    onClick={refresh.start}
+                  >
+                    Refresh
+                  </Button>
+                </Tooltip>
+              )}
             </Flex>
           </Flex>
 

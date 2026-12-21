@@ -259,7 +259,7 @@ export default function EditValuesModal({
   );
 }
 
-export function UpdatedAgo({ updated }: { updated: string | Date }) {
+function UpdatedAgo({ updated }: { updated: string | Date }) {
   return (
     <Tooltip content={`Updated ${datetime(updated)}`}>
       <Flex display="inline-flex" align="center" gap="1" tabIndex={0}>
