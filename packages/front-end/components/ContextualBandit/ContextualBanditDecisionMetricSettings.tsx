@@ -2,6 +2,7 @@ import { useFormContext } from "react-hook-form";
 import { useEffect, useMemo, useRef } from "react";
 import {
   getMetricWindowHours,
+  isFactMetric,
   isFactMetricJoinable,
   isMetricJoinable,
 } from "shared/experiments";
@@ -98,9 +99,19 @@ export default function ContextualBanditDecisionMetricSettings({
   const queriesFailed = !!queriesError && !unitIdentifierType;
   const datasourceSettings = getDatasourceById(datasourceId)?.settings;
 
+  const decisionMetricId = form.watch("decisionMetric") || undefined;
+  const decisionMetric = decisionMetricId
+    ? getExperimentMetricById(decisionMetricId)
+    : null;
+
   const hasUsableFactMetric = useMemo(() => {
     if (!datasourceId) return true;
-    return factMetrics.some(
+    // The picker still offers an archived metric while it's selected.
+    const selectableFactMetrics =
+      decisionMetric && isFactMetric(decisionMetric)
+        ? [...factMetrics, decisionMetric]
+        : factMetrics;
+    return selectableFactMetrics.some(
       (m) =>
         m.datasource === datasourceId &&
         (m.metricType === "mean" || m.metricType === "proportion") &&
@@ -115,6 +126,7 @@ export default function ContextualBanditDecisionMetricSettings({
     );
   }, [
     factMetrics,
+    decisionMetric,
     datasourceId,
     project,
     unitIdentifierType,
@@ -137,10 +149,6 @@ export default function ContextualBanditDecisionMetricSettings({
         !unitIdentifierType ||
         isMetricJoinable(t.userIdTypes, unitIdentifierType, datasourceSettings),
     ) ?? null;
-  const decisionMetricId = form.watch("decisionMetric") || undefined;
-  const decisionMetric = decisionMetricId
-    ? getExperimentMetricById(decisionMetricId)
-    : null;
   const decisionMetricWindow =
     decisionMetric?.windowSettings.type === "conversion"
       ? decisionMetric.windowSettings
