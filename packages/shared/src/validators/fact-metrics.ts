@@ -947,6 +947,9 @@ export const listFactMetricsValidator = {
   path: "/fact-metrics",
 };
 
+const LEGACY_NAMES_DESCRIPTION =
+  "Accepts some legacy metric field names. See [Legacy Names on the Fact Metrics API](/app/metrics/legacy#legacy-names-on-the-fact-metrics-api).";
+
 export const postFactMetricValidator = {
   bodySchema: withLegacyFactMetricInput(postFactMetricBody),
   querySchema: z.never(),
@@ -957,6 +960,7 @@ export const postFactMetricValidator = {
     })
     .strict(),
   summary: "Create a single fact metric",
+  description: LEGACY_NAMES_DESCRIPTION,
   confirmation: ["metric.create"] as const,
   operationId: "postFactMetric",
   tags: ["fact-metrics"],
@@ -1008,6 +1012,7 @@ export const updateFactMetricValidator = {
     })
     .strict(),
   summary: "Update a single fact metric",
+  description: LEGACY_NAMES_DESCRIPTION,
   confirmation: ["metric.edit"] as const,
   operationId: "updateFactMetric",
   tags: ["fact-metrics"],
