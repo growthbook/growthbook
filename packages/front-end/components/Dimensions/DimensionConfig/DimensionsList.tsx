@@ -369,7 +369,6 @@ export default function DimensionsList() {
                   datasource,
                 ) ? (
                 <LinkButton
-                  variant="outline"
                   href={`/datasources/${datasource.id}#${EAQ_ANCHOR_ID}`}
                 >
                   Edit assignment queries
@@ -377,9 +376,7 @@ export default function DimensionsList() {
               ) : (
                 <Tooltip content="You don't have permission to edit this Data Source's assignment queries.">
                   <Flex display="inline-flex" tabIndex={0}>
-                    <Button variant="outline" disabled>
-                      Edit assignment queries
-                    </Button>
+                    <Button disabled>Edit assignment queries</Button>
                   </Flex>
                 </Tooltip>
               )
