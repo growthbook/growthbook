@@ -25,6 +25,7 @@ import Tooltip from "@/components/Tooltip/Tooltip";
 import useApi from "@/hooks/useApi";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import { isNotFoundError } from "@/services/apiCallError";
 import {
   ExplorerProvider,
   useExplorerContext,
@@ -48,7 +49,8 @@ function SqlExplorationEditorModal({
   return (
     <Modal.Root
       open
-      size="fill"
+      size="max"
+      fillOnPhone
       dismissible={false}
       hasDescription={false}
       trackingEventModalType="dashboard-sql-exploration-editor"
@@ -158,7 +160,7 @@ function SqlExplorationModalContent({
       {/* The data source stays selectable here, as it is for every other
           exploration block type — a new block would otherwise be stuck on
           whichever source the default resolved to. */}
-      <ExplorerContent height="100%" hideSidebarHeaderActions />
+      <ExplorerContent height="100%" hideHeaderActions />
     </SqlExplorationEditorModal>
   );
 }
@@ -205,7 +207,11 @@ function SqlExplorationModal({
     );
   }
 
-  if (error || comparisonError) {
+  // A result past retention is deleted; the block's own config still applies
+  if (
+    (error && !isNotFoundError(error)) ||
+    (comparisonError && !isNotFoundError(comparisonError))
+  ) {
     return (
       <SqlExplorationEditorModal close={close}>
         <Box p="5">

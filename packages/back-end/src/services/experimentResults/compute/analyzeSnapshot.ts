@@ -22,7 +22,7 @@ import type { ApiReqContext } from "back-end/types/api";
 import { findSnapshotById } from "back-end/src/models/ExperimentSnapshotModel";
 import { analyzeExperimentResults } from "back-end/src/services/stats";
 import { checkSrm } from "back-end/src/util/stats";
-import type { QueryMap } from "back-end/src/queryRunners/QueryRunner";
+import type { QueryMap } from "back-end/src/queryRunners/QueryExecutor";
 import { getQueriesStartedByNewMetricsUpdate } from "back-end/src/services/experimentResults/query/newMetricsUpdateQueries";
 
 export type AnalyzedSnapshotResults = {

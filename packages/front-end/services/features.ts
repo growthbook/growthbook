@@ -31,6 +31,7 @@ import {
   getNewDraftExperimentsToPublish,
   getRulesForEnvironment,
   validateAndFixCondition,
+  isSparseRule,
   validateFeatureValue,
   categorizeUnregisteredAttributes,
   extractConditionAttributeKeys,
@@ -691,7 +692,8 @@ export function validateUnregisteredAttributes(
 
 export function validateFeatureRule(
   rule: FeatureRule,
-  feature: Pick<FeatureInterface, "valueType" | "jsonSchema" | "project">,
+  feature: Pick<FeatureInterface, "valueType" | "jsonSchema" | "project"> &
+    Partial<Pick<FeatureInterface, "defaultValue">>,
   options: {
     attributeSchema?: SDKAttributeSchema;
     requireRegisteredAttributes?: RawRequireRegistered;
@@ -701,6 +703,8 @@ export function validateFeatureRule(
 ): null | FeatureRule {
   let hasChanges = false;
   const ruleCopy = cloneDeep(rule);
+  // What a sparse rule's values are merged onto.
+  const sparseBase = isSparseRule(rule) ? feature.defaultValue : null;
 
   validateSavedGroupTargeting(rule.savedGroups);
 
@@ -754,6 +758,7 @@ export function validateFeatureRule(
       feature,
       rule.value,
       "Value to Force",
+      sparseBase,
     );
     if (newValue !== rule.value) {
       hasChanges = true;
@@ -793,6 +798,7 @@ export function validateFeatureRule(
         feature,
         v.value,
         "Variation #" + i,
+        sparseBase,
       );
       if (newValue !== v.value) {
         hasChanges = true;
@@ -837,6 +843,7 @@ export function validateFeatureRule(
       feature,
       rule.value,
       "Value to Rollout",
+      sparseBase,
     );
     if (newValue !== rule.value) {
       hasChanges = true;
@@ -914,6 +921,7 @@ export function getRevisionPublishEnvs({
   });
 
   const rampEnvs = rampActionFootprint({
+    featureId: liveFeature.id,
     rampActions,
     liveRules: liveFeature.rules ?? [],
     environmentIds,
@@ -1203,10 +1211,21 @@ export function getDefaultRuleValue({
   throw new Error("Unknown Rule Type: " + ruleType);
 }
 
+export function hasAtMostOneRow(
+  json: string,
+  attributes?: Map<string, AttributeData>,
+): boolean {
+  const conds = jsonToConds(json, attributes);
+  return conds !== null && conds.flat().length <= 1;
+}
+
 export function jsonToConds(
   json: string,
   attributes?: Map<string, AttributeData>,
-  isNested: boolean = false,
+  {
+    isNested = false,
+    mustRoundTrip = true,
+  }: { isNested?: boolean; mustRoundTrip?: boolean } = {},
 ): null | Condition[][] {
   if (!json || json === "{}") return [];
   // Advanced use case where we can't use the simple editor
@@ -1223,7 +1242,10 @@ export function jsonToConds(
 
       const ret: Condition[][] = [];
       for (const part of parsed["$or"]) {
-        const conds = jsonToConds(JSON.stringify(part), attributes, true);
+        const conds = jsonToConds(JSON.stringify(part), attributes, {
+          isNested: true,
+          mustRoundTrip,
+        });
 
         // If any of the sub conditions could not be parsed
         if (!conds) return null;
@@ -1235,6 +1257,45 @@ export function jsonToConds(
         ret.push(conds[0]);
       }
       return ret;
+    }
+
+    if ("$and" in parsed) {
+      const parts = parsed.$and;
+      if (
+        !Array.isArray(parts) ||
+        !parts.length ||
+        Object.keys(parsed).length > 1
+      ) {
+        return null;
+      }
+
+      const rows: Condition[] = [];
+      for (const part of parts) {
+        // The simple editor supports OR of AND groups, not nested expressions.
+        if (
+          !part ||
+          typeof part !== "object" ||
+          Array.isArray(part) ||
+          "$and" in part
+        ) {
+          return null;
+        }
+        const group = jsonToConds(JSON.stringify(part), attributes, {
+          isNested: true,
+          mustRoundTrip,
+        });
+        if (!group || group.length !== 1 || !group[0].length) return null;
+        rows.push(...group[0]);
+      }
+      // The editor would change this on save, e.g. by coercing operand types.
+      if (
+        mustRoundTrip &&
+        attributes &&
+        !isEqual(serializeAndGroup(rows, attributes), parsed)
+      ) {
+        return null;
+      }
+      return [rows];
     }
 
     const conds: Condition[] = [];
@@ -1472,100 +1533,113 @@ function parseValue(
   return value;
 }
 
+// Several editor operators write the same JSON key, e.g. $not.
+export function serializeOperator(
+  operator: string,
+  value: string,
+  datatype: AttributeData["datatype"] | undefined,
+): [string, unknown] {
+  switch (operator) {
+    case "$notRegex":
+      return ["$not", { $regex: value }];
+    case "$notRegexi":
+      return ["$not", { $regexi: value }];
+    case "$regexi":
+    case "$inGroup":
+    case "$notInGroup":
+      return [operator, value];
+    case "$exists":
+    case "$notExists":
+      return ["$exists", operator === "$exists"];
+    case "$true":
+    case "$false":
+      return ["$eq", operator === "$true"];
+    case "$includes":
+      return ["$elemMatch", { $eq: parseValue(value, datatype) }];
+    case "$notIncludes":
+      return ["$not", { $elemMatch: { $eq: parseValue(value, datatype) } }];
+    case "$empty":
+      return ["$size", 0];
+    case "$notEmpty":
+      return ["$size", { $gt: 0 }];
+    case "$in":
+    case "$nin":
+    case "$ini":
+    case "$nini":
+      return [
+        operator,
+        value === ""
+          ? []
+          : value.split(",").map((x) => parseValue(x.trim(), datatype)),
+      ];
+    default:
+      return [operator, parseValue(value, datatype)];
+  }
+}
+
+function serializeAndGroup(
+  rows: Condition[],
+  attributes: Map<string, AttributeData>,
+) {
+  const clauses: Record<string, unknown>[] = [];
+  const fields = new Map<string, Record<string, unknown>>();
+  const savedGroups: string[] = [];
+  const excludedGroupRows: string[][] = [];
+
+  function finishClause() {
+    const clause: Record<string, unknown> = {};
+    for (const [field, operators] of fields) {
+      clause[field] =
+        Object.keys(operators).length === 1 && "$eq" in operators
+          ? operators.$eq
+          : operators;
+    }
+    clauses.push(clause);
+    fields.clear();
+  }
+
+  for (const { field, operator, value } of rows) {
+    if (field === "$savedGroups" || field === "$notSavedGroups") {
+      const ids = value
+        .split(",")
+        .map((id) => id.trim())
+        .filter(Boolean);
+      if (!ids.length) continue;
+      if (field === "$savedGroups") savedGroups.push(...ids);
+      else excludedGroupRows.push(ids);
+      continue;
+    }
+
+    const [key, operand] = serializeOperator(
+      operator,
+      value,
+      attributes.get(field)?.datatype,
+    );
+    // Different operators on one field, e.g. a range, can share an object.
+    const existing = fields.get(field);
+    if (existing && Object.hasOwn(existing, key)) finishClause();
+    const operators = fields.get(field) ?? {};
+    operators[key] = operand;
+    fields.set(field, operators);
+  }
+  finishClause();
+
+  if (savedGroups.length) clauses[0].$savedGroups = savedGroups;
+  // One shared $not would turn NOT A AND NOT B into NOT (A AND B).
+  excludedGroupRows.forEach((ids, i) => {
+    clauses[i] ??= {};
+    clauses[i].$not = { $savedGroups: ids };
+  });
+  return clauses.length === 1 ? clauses[0] : { $and: clauses };
+}
+
 export function condToJson(
   conds: Condition[][],
   attributes: Map<string, AttributeData>,
 ) {
-  const or: unknown[] = [];
-  conds.forEach((cond) => {
-    const obj = {};
-    cond.forEach(({ field, operator, value }) => {
-      // Special handling for $savedGroups, $notSavedGroups since they're not real attributes
-      if (field === "$savedGroups" || field === "$notSavedGroups") {
-        const ids = value
-          .split(",")
-          .map((x) => x.trim())
-          .filter((x) => !!x);
-        if (!ids.length) return;
-
-        // $notSavedGroups is a shortcut for $not: { $savedGroups: [...] }
-        if (field === "$notSavedGroups") {
-          obj["$not"] = obj["$not"] || {};
-          obj["$not"]["$savedGroups"] = obj["$not"]["$savedGroups"] || [];
-          obj["$not"]["$savedGroups"] = obj["$not"]["$savedGroups"].concat(ids);
-        } else {
-          // field === "$savedGroups"
-          obj["$savedGroups"] = obj["$savedGroups"] || [];
-          obj["$savedGroups"] = obj["$savedGroups"].concat(ids);
-        }
-        return;
-      }
-
-      obj[field] = obj[field] || {};
-      if (operator === "$notRegex") {
-        obj[field]["$not"] = { $regex: value };
-      } else if (operator === "$notRegexi") {
-        obj[field]["$not"] = { $regexi: value };
-      } else if (operator === "$regexi") {
-        obj[field]["$regexi"] = value;
-      } else if (operator === "$notExists") {
-        obj[field]["$exists"] = false;
-      } else if (operator === "$exists") {
-        obj[field]["$exists"] = true;
-      } else if (operator === "$true") {
-        obj[field]["$eq"] = true;
-      } else if (operator === "$false") {
-        obj[field]["$eq"] = false;
-      } else if (operator === "$includes") {
-        obj[field]["$elemMatch"] = {
-          $eq: parseValue(value, attributes.get(field)?.datatype),
-        };
-      } else if (operator === "$notIncludes") {
-        obj[field]["$not"] = {
-          $elemMatch: {
-            $eq: parseValue(value, attributes.get(field)?.datatype),
-          },
-        };
-      } else if (operator === "$empty") {
-        obj[field]["$size"] = 0;
-      } else if (operator === "$notEmpty") {
-        obj[field]["$size"] = { $gt: 0 };
-      } else if (
-        operator === "$in" ||
-        operator === "$nin" ||
-        operator === "$ini" ||
-        operator === "$nini"
-      ) {
-        // Allow for the empty list
-        if (value === "") {
-          obj[field][operator] = [];
-        } else {
-          obj[field][operator] = value
-            .split(",")
-            .map((x) => x.trim())
-            .map((x) => parseValue(x, attributes.get(field)?.datatype));
-        }
-      } else if (operator === "$inGroup" || operator === "$notInGroup") {
-        obj[field][operator] = value;
-      } else {
-        obj[field][operator] = parseValue(
-          value,
-          attributes.get(field)?.datatype,
-        );
-      }
-    });
-
-    // Simplify {$eg: ""} rules
-    Object.keys(obj).forEach((key) => {
-      if (Object.keys(obj[key]).length === 1 && "$eq" in obj[key]) {
-        obj[key] = obj[key]["$eq"];
-      }
-    });
-
-    if (Object.keys(obj).length) {
-      or.push(obj);
-    }
-  });
+  const or = conds
+    .map((group) => serializeAndGroup(group, attributes))
+    .filter((group) => Object.keys(group).length);
 
   // No conditions
   if (!or.length) return "{}";

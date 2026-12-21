@@ -1,5 +1,6 @@
 import { randomBytes } from "crypto";
 import * as cheerio from "cheerio";
+import type { LegacyVariation } from "shared/types/experiment";
 import type { VisualChange } from "shared/types/visual-changeset";
 import { BadRequestError } from "back-end/src/util/errors";
 
@@ -102,6 +103,8 @@ function mutationValueProblem({
   attribute,
   value = "",
 }: VisualChange["domMutations"][number]): string | null {
+  // Removing or emptying either one turns a JSON-LD <script> into JavaScript.
+  if (/^(type|language)$/i.test(attribute)) return `"${attribute}" attribute`;
   // Removing an attribute, or emptying one, is how a stored handler is cleared.
   if (action === "remove" || !value) return null;
   if (attribute === "html") return htmlProblem(value);
@@ -125,9 +128,9 @@ function mutationValueProblem({
 }
 
 // An existing <script> or <base> can be made to run JavaScript by changes that
-// are harmless anywhere else: drop the `type` of a JSON-LD <script> and set its
-// text, or point a <base> at another host. This only catches a selector that
-// names the tag; knowing what a selector matches takes the page itself.
+// are harmless anywhere else: set the text of an empty <script>, or point a
+// <base> at another host. This only catches a selector that names the tag;
+// knowing what a selector matches takes the page itself, so the SDK checks too.
 const targetsScriptOrBase = (selector: string) =>
   /(^|[\s>+~,(|])(script|base)(?![\w-])/i.test(
     selector.replace(/\[[^\]]*\]/g, ""),
@@ -194,4 +197,23 @@ export function assertNoInjectedJs(
       );
     }
   }
+}
+
+// The legacy Visual Designer script, /js/:key.js, still serves a variation's `css` and `dom`.
+export function assertNoLegacyInjectedJs(
+  variations: LegacyVariation[] | undefined,
+  stored: LegacyVariation[] = [],
+): void {
+  if (!variations) return;
+  const asChange = (v: LegacyVariation): VisualChange => ({
+    id: v.id,
+    description: "",
+    variation: v.id,
+    css: v.css ?? "",
+    domMutations: v.dom ?? [],
+  });
+  assertNoInjectedJs(variations.map(asChange), {
+    stored: stored.map(asChange),
+    variations,
+  });
 }

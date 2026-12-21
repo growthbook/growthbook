@@ -265,8 +265,16 @@ export type ApprovalFlowPolicy = Omit<
   "projects" | "requiredApproverTeams"
 >;
 
+export type AutoExperimentFeature =
+  | "visualEditor"
+  | "urlRedirects"
+  | "customJs"
+  | "crossOriginRedirects";
+
 export interface OrganizationSettings {
-  visualEditorEnabled?: boolean;
+  // Opt-ins for experiments that SDKs apply to pages on their own. A feature
+  // left unset is on: the organization predates the opt-in.
+  autoExperiments?: Partial<Record<AutoExperimentFeature, boolean>>;
   confidenceLevel?: number;
   northStar?: NorthStarMetric;
   namespaces?: Namespaces[];
@@ -293,6 +301,8 @@ export interface OrganizationSettings {
   runHealthTrafficQuery?: boolean;
   srmThreshold?: number;
   aiEnabled?: boolean;
+  // Opt-in: removes Product Analytics query results 30 days after they run.
+  productAnalyticsResultRetentionEnabled?: boolean;
   aiAskDataEnabled?: boolean;
   /** Inline suggestions in the AI Assistant composer. Unset means on. */
   aiAutocompleteEnabled?: boolean;
@@ -363,6 +373,9 @@ export interface OrganizationSettings {
   defaultDataSource?: string;
   testQueryDays?: number;
   disablePrecomputedDimensions?: boolean;
+  // Whether experiment results show each variation's value by default. Unset
+  // (orgs from before the setting) means shown.
+  showExperimentResultsValues?: boolean;
   useStickyBucketing?: boolean;
   stickyBucketingOnByDefault?: boolean;
   useFallbackAttributes?: boolean;
@@ -601,6 +614,9 @@ export type GetOrganizationResponse = {
   // Providers with a usable key, stored or inherited from the environment.
   // Non-secret, and rides along here so AI gating needs no separate request.
   aiKeyProviders: AIProvider[];
+  // The new-app-shell flag for this org, evaluated here so the app knows
+  // which shell to render as soon as the org loads.
+  newAppShell: boolean;
   // Resolved dictation model, null when unavailable. Hides the mic button.
   sttModel: STTModel | null;
 };

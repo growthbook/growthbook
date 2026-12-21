@@ -30,8 +30,7 @@ export const listExperimentResults = createApiRequestHandler(
   // TODO: Move pagination (limit/offset) to database for better performance
   const { filtered, returnFields } = applyPagination(experiments, req.query);
 
-  // Build one batched lookup for the page. `getLatestSnapshotMultipleExperiments`
-  // runs a single Mongo aggregation, so we avoid an N+1 over experiments.
+  // Build one batched lookup for the page: the latest phase of each experiment.
   const experimentPhaseMap = new Map<string, number>();
   for (const experiment of filtered) {
     if (experiment.phases.length > 0) {

@@ -1,9 +1,11 @@
 import cronstrue from "cronstrue";
 import React, { useState } from "react";
 import { useFormContext } from "react-hook-form";
+import { useFeatureIsOn } from "@growthbook/growthbook-react";
 import { Box } from "@radix-ui/themes";
 import { useSettingsForm } from "@/components/GeneralSettings/SettingsFormProvider";
 import Checkbox from "@/ui/Checkbox";
+import { RESULTS_REDESIGN_FLAG } from "@/components/Experiment/ResultsRedesign";
 import { hasFileConfig } from "@/services/env";
 import { useUser } from "@/services/UserContext";
 import Button from "@/ui/Button";
@@ -20,11 +22,14 @@ import {
   SettingsGroup,
   UnsavedMark,
 } from "@/components/GeneralSettings/SettingsGroup";
+import AutoExperimentSettings from "@/components/AutoExperiments/AutoExperimentSettings";
 import StickyBucketingSettings from "./StickyBucketingSettings";
 import DecisionFrameworkSettings from "./DecisionFrameworkSettings";
 
 export default function ExperimentSettings() {
   const { hasCommercialFeature } = useUser();
+  // The setting only has an effect in the results redesign.
+  const resultsRedesign = useFeatureIsOn(RESULTS_REDESIGN_FLAG);
   const form = useFormContext();
   const { defaultFor } = useSettingsForm();
   const cron = form.watch("updateSchedule.cron") || "";
@@ -441,7 +446,7 @@ export default function ExperimentSettings() {
                     </p>
                     <p>
                       This setting will also enable post-stratification, a
-                      forthcoming variance reduction technique.
+                      variance reduction technique.
                     </p>
                   </>
                 }
@@ -449,7 +454,7 @@ export default function ExperimentSettings() {
                 Pre-compute dimension breakdowns <GBInfo />
               </PremiumTooltip>
             }
-            description="Compute dimension slices in the main analysis query for faster breakdowns. Costs more aggregation in each query. Doesn't apply to standalone unit dimensions."
+            description="Compute dimension slices in the main analysis query for faster breakdowns. Costs more aggregation in each query. Doesn't apply to SQL Dimensions."
             disabled={!hasCommercialFeature("precomputed-dimensions")}
             value={
               hasCommercialFeature("precomputed-dimensions") &&
@@ -458,6 +463,18 @@ export default function ExperimentSettings() {
             setValue={(v) => form.setValue("disablePrecomputedDimensions", !v)}
           />
         </UnsavedMark>
+
+        {resultsRedesign ? (
+          <UnsavedMark name="showExperimentResultsValues">
+            <Checkbox
+              id="toggle-showExperimentResultsValues"
+              label="Show metric values in experiment results"
+              description="Adds each variation's value beside its result by default. Anyone can change this for themselves under View Options on an experiment's results."
+              value={form.watch("showExperimentResultsValues")}
+              setValue={(v) => form.setValue("showExperimentResultsValues", v)}
+            />
+          </UnsavedMark>
+        ) : null}
 
         <SettingsField
           name="pastExperimentsMinLength"
@@ -485,6 +502,15 @@ export default function ExperimentSettings() {
             />
           </Box>
         </SettingsField>
+      </SettingsGroup>
+
+      <SettingsGroup
+        id="exp-auto"
+        title="AI Visual Editor and URL Redirects"
+        description="Experiments that SDKs apply to your pages on their own."
+        keywords="visual editor url redirect custom javascript js cross origin auto experiments security"
+      >
+        <AutoExperimentSettings />
       </SettingsGroup>
 
       <SettingsGroup

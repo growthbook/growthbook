@@ -41,7 +41,7 @@ import {
   getExperimentById,
 } from "back-end/src/models/ExperimentModel";
 import {
-  createSnapshot,
+  startResultsUpdate,
   getDefaultExperimentAnalysisSettings,
 } from "back-end/src/services/experiments";
 import { decryptDataSourceParams } from "back-end/src/services/datasource";
@@ -610,7 +610,7 @@ async function ensureDemoSnapshot(
   const metricMap = await getMetricMap(context);
   const factTableMap = await getFactTableMap(context);
 
-  await createSnapshot({
+  await startResultsUpdate({
     experiment,
     context,
     phaseIndex: 0,
@@ -790,6 +790,15 @@ async function deleteResourcesForDatasource(
   );
   for (const savedQuery of savedQueries) {
     await context.models.savedQueries.delete(savedQuery);
+  }
+
+  const populations = (await context.models.populations.getAll()).filter(
+    (population) => population.datasource === datasourceId,
+  );
+  for (const population of populations) {
+    await context.models.populations.dangerousDeleteBypassPermission(
+      population,
+    );
   }
 
   const factTables = await getFactTablesForDatasource(context, datasourceId);

@@ -66,7 +66,6 @@ export default function FeatureValueCell({
           setValue={onChange}
           valueType={feature.valueType}
           feature={feature}
-          useDropdown
           compact
           size="md"
           fullWidth

@@ -30,7 +30,9 @@ export type {
 export {
   secretParamKeys,
   redactSecretParams,
+  knownDataSourceParams,
   mergeDataSourceParams,
+  dataSourceDestinationChanged,
   isSecretDatasourceParamKey,
 } from "./datasource-params";
 export type {

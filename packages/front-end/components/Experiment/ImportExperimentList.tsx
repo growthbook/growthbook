@@ -4,6 +4,9 @@ import {
   PastExperimentsInterface,
 } from "shared/types/past-experiments";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
+import { formatObservedSplit, observedSplitDiffers } from "shared/experiments";
+import { PiWarningFill } from "react-icons/pi";
+import { Box } from "@radix-ui/themes";
 import { getValidDate, ago, date, datetime, daysBetween } from "shared/dates";
 import {
   getExposureQueryIdentifierTypes,
@@ -728,6 +731,28 @@ const ImportExperimentList: FC<{
                     <td>{numberFormatter.format(e.users)}</td>
                     <td style={{ maxWidth: 180 }}>
                       {e.weights.map((w) => Math.round(w * 100)).join(" / ")}
+                      {existingId === undefined &&
+                      observedSplitDiffers(e.weights, e.observedWeights) ? (
+                        <UITooltip
+                          content={`Approximate observed split is ${formatObservedSplit(
+                            e.observedWeights ?? [],
+                          )}, which differs from the suggested split. Confirm the planned split before you import.`}
+                        >
+                          <Box
+                            as="span"
+                            display="inline-block"
+                            ml="1"
+                            role="img"
+                            tabIndex={0}
+                            aria-label="Observed split differs from the suggested split"
+                          >
+                            <PiWarningFill
+                              color="var(--amber-11)"
+                              aria-hidden
+                            />
+                          </Box>
+                        </UITooltip>
+                      ) : null}
                     </td>
                     <td>
                       {existingId ? (

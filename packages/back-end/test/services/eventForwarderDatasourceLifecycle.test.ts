@@ -43,7 +43,7 @@ describe("syncEventForwarderAfterDatasourceDeleted", () => {
     mockedTeardownRemote.mockResolvedValue(undefined);
   });
 
-  it("tears down Confluent before cascade-deleting the row for BigQuery", async () => {
+  it("tears down via license server before cascade-deleting the row for BigQuery", async () => {
     const existing: EventForwarderConfigInterface = {
       id: "efc_1",
       organization: "org1",
@@ -100,7 +100,7 @@ describe("syncEventForwarderAfterDatasourceDeleted", () => {
     expect(callOrder).toEqual(["teardown", "delete"]);
   });
 
-  it("tears down Confluent before cascade-deleting the row for Snowflake", async () => {
+  it("tears down via license server before cascade-deleting the row for Snowflake", async () => {
     const existing: EventForwarderConfigInterface = {
       id: "efc_s",
       organization: "org1",
@@ -302,7 +302,7 @@ describe("syncEventForwarderAfterDatasourceDeleted", () => {
         context as never,
         bqDatasource("ds_err"),
       ),
-    ).rejects.toThrow(/Event forwarder Confluent teardown failed/);
+    ).rejects.toThrow(/Event forwarder teardown failed/);
 
     expect(deleteForDatasourceCascade).not.toHaveBeenCalled();
     expect(auditLog).toHaveBeenCalledWith(
@@ -323,7 +323,7 @@ describe("deleteEventForwarderConfigForDatasource", () => {
     mockedTeardownRemote.mockResolvedValue(undefined);
   });
 
-  it("tears down Confluent before permission-deleting the row", async () => {
+  it("tears down via license server before permission-deleting the row", async () => {
     const existing: EventForwarderConfigInterface = {
       id: "efc_delete",
       organization: "org1",

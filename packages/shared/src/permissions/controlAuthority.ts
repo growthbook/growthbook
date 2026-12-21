@@ -233,6 +233,18 @@ export function canBypassStartApproval(
   );
 }
 
+// Skipping a family's schema validation takes its bypass in every project:
+// what a Config or Constant feeds isn't bounded by its own.
+export function holdsFlagFamilyBypass(
+  permissionsUtil: Pick<Permissions, "canBypassFlagApprovalChecks">,
+  model: Extract<RevisionModel, "feature" | "config" | "constant">,
+): boolean {
+  return permissionsUtil.canBypassFlagApprovalChecks(
+    { project: undefined },
+    model,
+  );
+}
+
 // Enabling an environment at creation reaches the SDK payload immediately.
 export function canEnableEnvironmentOnCreate(
   permissionsUtil: PermissionsUtil,

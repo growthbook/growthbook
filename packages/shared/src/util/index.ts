@@ -28,6 +28,7 @@ import {
   SafeRolloutSnapshotAnalysisSettings,
   SafeRolloutSnapshotInterface,
 } from "../validators/safe-rollout-snapshot";
+import { canonicalizeDimensionId } from "../experiments/dimension-ids";
 import {
   featureHasEnvironment,
   getAttributeScopeProjectIds,
@@ -44,6 +45,7 @@ export * from "./event-forwarder-destination";
 export * from "./event-forwarder-warehouse-region";
 export * from "./event-forwarder-region-inference";
 export * from "./features";
+export * from "./datadog";
 export * from "./featureHealth";
 export * from "./threeWayMerge";
 export * from "./tracking";
@@ -56,6 +58,7 @@ export * from "./deep-merge";
 export * from "./config-schema";
 export * from "./managedWarehouse";
 export * from "./saved-groups";
+export * from "./projects";
 export * from "./metric-time-series";
 export * from "./ruleId";
 export * from "./revertRampDetach";
@@ -66,6 +69,7 @@ export * from "./namespaces";
 export * from "./custom-fields";
 export * from "./holdouts";
 export * from "./experiment-cleanup";
+export * from "./auto-experiments";
 export * from "./sortObjectKeys";
 export * from "./interleaving";
 export * from "./diffFormats";
@@ -226,11 +230,17 @@ export function isAnalysisAllowed(
   analysisSettings: ExperimentSnapshotAnalysisSettings,
 ): boolean {
   // Analysis dimensions must be subset of snapshot dimensions
+  // Compared in sorted form: a combo saved before ids were sorted may name its
+  // dimensions in the other order than the snapshot does
   const snapshotDimIds = [
     ...snapshotSettings.dimensions.map((d) => d.id),
     ...(snapshotSettings.precomputedUnitDimensionIds ?? []),
-  ];
-  if (!analysisSettings.dimensions.every((d) => snapshotDimIds.includes(d))) {
+  ].map(canonicalizeDimensionId);
+  if (
+    !analysisSettings.dimensions.every((d) =>
+      snapshotDimIds.includes(canonicalizeDimensionId(d)),
+    )
+  ) {
     return false;
   }
 

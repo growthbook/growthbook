@@ -76,16 +76,16 @@ export function getMetricPreviewUnavailableReason(
     metric.metricType === "mean" &&
     metric.numerator?.column === "$$distinctDates"
   ) {
-    return "Active days cannot be previewed outside an experiment: each daily value would be 1.";
+    return "Active days cannot be previewed outside an experiment: each daily value would be 1";
   }
   if (
     metric.metricType === "retention" ||
     metric.metricType === "dailyParticipation"
   ) {
-    return "Calculating this rate requires an eligible user population from an experiment.";
+    return "Calculating this rate requires an eligible user population from an experiment";
   }
   if (metric.metricType === "compound") {
-    return "Compound metrics can only be calculated in an experiment.";
+    return "Compound metrics can only be calculated in an experiment";
   }
   return null;
 }

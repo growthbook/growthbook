@@ -234,6 +234,17 @@ export const deleteProject = async (
       });
     }
 
+    if (await context.models.populations.projectHasPopulations(id)) {
+      requirePermission(
+        context.permissions.canDeletePopulation({ projects: [id] }),
+      );
+      resourceDeletes.push({
+        label: "populations",
+        run: () =>
+          context.models.populations.deleteAllPopulationsForAProject(id),
+      });
+    }
+
     if (await projectHasFeatures(context, id)) {
       // Deleting a live feature drops it from the SDK payload in the
       // environments it is enabled in, so this cascade owes the same delete +
@@ -380,4 +391,34 @@ export const putProjectSettings = async (
     status: 200,
     settings,
   });
+};
+
+type PutProjectDefaultDashboardRequest = AuthRequest<
+  { defaultDashboardId: string | null },
+  { id: string }
+>;
+export const putProjectDefaultDashboard = async (
+  req: PutProjectDefaultDashboardRequest,
+  res: Response<{ status: 200 } | ApiErrorResponse>,
+) => {
+  const { id } = req.params;
+  const context = getContextFromReq(req);
+
+  if (!context.permissions.canUpdateProject(id)) {
+    context.permissions.throwPermissionError();
+  }
+
+  const project = await context.models.projects.getById(id);
+  if (!project) {
+    res.status(404).json({
+      message: "Could not find project",
+    });
+    return;
+  }
+
+  await context.models.projects.setDefaultDashboard(
+    project,
+    req.body.defaultDashboardId,
+  );
+  res.status(200).json({ status: 200 });
 };
