@@ -20,6 +20,7 @@ import {
   getAllMetricIdsFromExperiment,
   getAllVariations,
   canEditContextualBanditVisualChanges,
+  getPhaseMovesOnDelete,
 } from "shared/experiments";
 import {
   CLUSTER_BANDIT_NOT_SUPPORTED_MESSAGE,
@@ -2239,6 +2240,10 @@ export async function deleteExperimentPhase(
 
     await updateSnapshotsOnPhaseDelete(context, id, phaseIndex);
     await context.models.dimensionFindings.updateOnPhaseDelete(id, phaseIndex);
+    await context.models.populations.movePinnedPhases(
+      id,
+      getPhaseMovesOnDelete(phaseIndex, experiment.phases.length),
+    );
 
     await context.models.incrementalRefresh.deleteByExperimentIdAndPhase(
       id,

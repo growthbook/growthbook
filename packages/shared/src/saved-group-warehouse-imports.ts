@@ -1,5 +1,5 @@
 import type {
-  FactTableStepForUnit,
+  FactTablePopulationStep,
   PopulationInterface,
 } from "shared/validators";
 import type {
@@ -8,7 +8,8 @@ import type {
   DataSourceType,
 } from "shared/types/datasource";
 import {
-  getPopulationRuleViolations,
+  getFactTablePopulationRuleViolations,
+  hasPopulationSourceType,
   type PopulationRuleFactTable,
 } from "./populations";
 import { checkSavedPopulation } from "./enterprise/product-analytics/populations";
@@ -50,7 +51,7 @@ export function getWarehouseImportMemberLimit(
 }
 
 export type WarehouseImportCheck =
-  | { ok: true; step: FactTableStepForUnit }
+  | { ok: true; step: FactTablePopulationStep }
   | { ok: false; message: string };
 
 /**
@@ -101,18 +102,24 @@ export function checkWarehouseImportPopulation({
     unit,
     datasource: datasource.id,
   });
+  if (!checked.ok) {
+    return { ok: false, message: checked.violations.join(" ") };
+  }
+  if (!hasPopulationSourceType(checked.step, "factTable")) {
+    return {
+      ok: false,
+      message:
+        "Saved Groups can't be imported from experiment Populations yet.",
+    };
+  }
   // A Population can break after it's saved, e.g. when a Saved Filter it uses
   // is deleted, and the SQL would then drop that filter and widen the group.
-  const violations = checked.ok
-    ? getPopulationRuleViolations({
-        datasource: datasource.id,
-        userIdTypes: [unit],
-        steps: [checked.step],
-        factTables,
-      })
-    : checked.violations;
-  if (!checked.ok || violations.length) {
+  const violations = getFactTablePopulationRuleViolations(
+    { userIdTypes: [unit], steps: [checked.step] },
+    { datasource, factTables },
+  );
+  if (violations.length) {
     return { ok: false, message: violations.join(" ") };
   }
-  return { ok: true, step: { ...checked.step, unit } };
+  return { ok: true, step: checked.step };
 }
