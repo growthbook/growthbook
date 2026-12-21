@@ -118,7 +118,14 @@ describe("Legacy names on Fact Metric input", () => {
       { type: "count", numerator: { ...mean, aggregation: "max" } },
       { metricType: "mean", numerator: { ...mean, aggregation: "max" } },
     ],
-    ["count without a numerator", { type: "count" }, { metricType: "mean" }],
+    [
+      "count with an empty column",
+      { type: "count", numerator: { ...bare, column: "" } },
+      {
+        metricType: "mean",
+        numerator: { ...bare, column: "$$count", aggregation: "sum" },
+      },
+    ],
     [
       "duration with a column",
       { metricType: "duration", numerator: mean },
@@ -159,17 +166,6 @@ describe("Legacy names on Fact Metric input", () => {
       },
     ],
     [
-      "conversion delay hours alone",
-      { conversionDelayHours: 2 },
-      {
-        windowSettings: {
-          type: "conversion",
-          delayValue: 2,
-          delayUnit: "hours",
-        },
-      },
-    ],
-    [
       "behavior conversion window start and end",
       { behavior: { conversionWindowStart: 24, conversionWindowEnd: 72 } },
       {
@@ -201,6 +197,11 @@ describe("Legacy names on Fact Metric input", () => {
       "percentile capping",
       { behavior: { capping: "percentile", capValue: 0.99 } },
       { cappingSettings: { type: "percentile", value: 0.99 } },
+    ],
+    [
+      "percentile capping of zero",
+      { behavior: { capping: "percentile", capValue: 0 } },
+      { cappingSettings: { type: "none" } },
     ],
     [
       "absolute capping of zero",
@@ -281,6 +282,24 @@ describe("Legacy names on Fact Metric input", () => {
       { metricType: "revenue" },
       ["metricType"],
       'type "revenue" is a legacy metric type. Use metricType "mean" and set numerator.column to the column that holds the revenue amount.',
+    ],
+    [
+      "revenue with an empty column",
+      { type: "revenue", numerator: { ...bare, column: "" } },
+      ["type"],
+      'type "revenue" is a legacy metric type. Use metricType "mean" and set numerator.column to the column that holds the revenue amount.',
+    ],
+    [
+      "count without a numerator",
+      { metricType: "count" },
+      ["metricType"],
+      'type "count" is a legacy metric type. Use metricType "mean" and send numerator { factTableId, column }; column defaults to "$$count" when omitted.',
+    ],
+    [
+      "conversionDelayHours without conversionWindowHours",
+      { conversionDelayHours: 2 },
+      ["conversionDelayHours"],
+      "Send conversionWindowHours with conversionDelayHours, or use windowSettings.",
     ],
     [
       "type disagreeing with metricType",

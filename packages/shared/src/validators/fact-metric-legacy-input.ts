@@ -185,20 +185,26 @@ function translateMetricType(body: Body, fail: Fail) {
 
   const legacy = resolved.find((r) => r.row);
   if (!legacy?.row || legacy.row.metricType !== "mean") return;
+  const { columnHolds, defaultColumn } = legacy.row;
   const numerator = isObject(body.numerator) ? { ...body.numerator } : null;
+  const columnSet = isSet(numerator?.column) && numerator?.column !== "";
+  const prefix = `type "${legacy.value}" is a legacy metric type. Use metricType "mean" and`;
 
-  if (!isSet(numerator?.column)) {
-    if (legacy.row.columnHolds) {
-      fail(
-        legacy.key,
-        `type "${legacy.value}" is a legacy metric type. Use metricType "mean" and set numerator.column to the column that holds ${legacy.row.columnHolds}.`,
-      );
-      return;
-    }
-    if (!numerator) return;
-    numerator.column = legacy.row.defaultColumn;
+  if (columnHolds && !columnSet) {
+    fail(
+      legacy.key,
+      `${prefix} set numerator.column to the column that holds ${columnHolds}.`,
+    );
+    return;
   }
-  if (!numerator) return;
+  if (!numerator) {
+    fail(
+      legacy.key,
+      `${prefix} send numerator { factTableId, column }; column defaults to "${defaultColumn}" when omitted.`,
+    );
+    return;
+  }
+  if (!columnSet) numerator.column = defaultColumn;
   numerator.aggregation ??= "sum";
   body.numerator = numerator;
 }
@@ -244,9 +250,17 @@ function translateWindow(body: Body, fail: Fail, nameOf: NameOf) {
   } else if (hours.length) {
     const { conversionWindowHours: window, conversionDelayHours: delay } =
       values;
+    if (window === undefined) {
+      fail(
+        "conversionDelayHours",
+        `Send conversionWindowHours with ${nameOf("conversionDelayHours")}, or use windowSettings.`,
+      );
+      return;
+    }
     body.windowSettings = {
       type: "conversion",
-      ...(window !== undefined && { windowValue: window, windowUnit: "hours" }),
+      windowValue: window,
+      windowUnit: "hours",
       ...(delay !== undefined && { delayValue: delay, delayUnit: "hours" }),
     };
   } else if (range.length !== 2) {
@@ -325,9 +339,7 @@ function translateCapping(
     );
   } else {
     body.cappingSettings =
-      capping === "absolute" && capValue === 0
-        ? { type: "none" }
-        : { type: capping, value: capValue };
+      capValue === 0 ? { type: "none" } : { type: capping, value: capValue };
   }
 }
 
