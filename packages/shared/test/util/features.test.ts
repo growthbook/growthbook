@@ -373,6 +373,51 @@ describe("autoMerge", () => {
     });
   });
 
+  describe("environments the live feature has no record of", () => {
+    const base: RevisionFields = {
+      defaultValue: "false",
+      rules: [],
+      environmentsEnabled: { dev: true },
+      version: 1,
+    };
+    const draft: RevisionFields = {
+      ...base,
+      rules: [devRule("r1")],
+      environmentsEnabled: { dev: true, prod: false },
+      version: 3,
+    };
+
+    it.each([
+      ["same base", 1],
+      ["diverged", 2],
+    ])("does not report a disabled one as a toggle (%s)", (_, version) => {
+      expect(
+        autoMerge({ ...base, version }, base, draft, ["dev", "prod"], {}),
+      ).toEqual({
+        success: true,
+        conflicts: [],
+        result: { rules: draft.rules },
+      });
+    });
+
+    it.each([
+      ["same base", 1],
+      ["diverged", 2],
+    ])("reports enabling one as a toggle (%s)", (_, version) => {
+      const enabling = {
+        ...draft,
+        environmentsEnabled: { dev: true, prod: true },
+      };
+      expect(
+        autoMerge({ ...base, version }, base, enabling, ["dev", "prod"], {}),
+      ).toEqual({
+        success: true,
+        conflicts: [],
+        result: { rules: draft.rules, environmentsEnabled: { prod: true } },
+      });
+    });
+  });
+
   describe("granular rule merge (via autoMerge)", () => {
     // v2: flat FeatureRule[]. We keep the `environments: ["dev"]` scope on
     // every rule so the merge semantics match the v1 "dev-only" tests.
