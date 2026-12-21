@@ -8,7 +8,6 @@ import { PiArrowSquareOut, PiCheckBold } from "react-icons/pi";
 import clsx from "clsx";
 import { Flex } from "@radix-ui/themes";
 import NextLink from "next/link";
-import Link from "@/ui/Link";
 import useApi from "@/hooks/useApi";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import useExperimentEditing from "@/components/Experiment/TabbedPage/useExperimentEditing";
@@ -434,7 +433,7 @@ export function PreLaunchChecklistForDraftFeature({
   feature: FeatureInterface;
   mutateExperiment: () => unknown | Promise<unknown>;
   onReady?: (status: ChecklistReadyStatus) => void;
-  // Under the name, as the start popover has its schedule.
+  // Above the checklist, as the start popover has its schedule.
   details: ReactNode;
 }) {
   const { summary, isLoading, loadError } = useDraftFeatureChecklist(
@@ -459,11 +458,6 @@ export function PreLaunchChecklistForDraftFeature({
 
   return (
     <Flex direction="column" gap="3">
-      <Text as="div" size="md" weight="semibold">
-        <Link href={`/experiment/${experiment.id}`} external>
-          {experiment.name}
-        </Link>
-      </Text>
       {details}
       {showTodo ? (
         <>

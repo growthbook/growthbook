@@ -153,6 +153,7 @@ type ReviewSubTab = "overview" | "changes";
 import { useApprovalCoverage } from "@/components/Reviews/useApprovalCoverage";
 import DivergenceNotice from "@/components/Reviews/DivergenceNotice";
 import { NoticeIcon } from "@/components/Reviews/NoticeBanner";
+import Collapse from "@/ui/Collapse";
 import ScheduledPublishSummary from "@/components/Reviews/ScheduledPublishSummary";
 import PublishControls, {
   AdminCheckbox,
@@ -1280,9 +1281,11 @@ export default function ReviewAndPublish({
     },
     [resetChecklists],
   );
+  // Statuses stay: a mounted checklist reports only when its result changes,
+  // and its first report lands before this effect would clear it.
   useEffect(() => {
-    resetChecklists();
-  }, [version, resetChecklists]);
+    setChecklistAcknowledged(false);
+  }, [version]);
   const handleChecklistReady = useCallback(
     (expId: string, status: ChecklistReadyStatus) => {
       setChecklistAcknowledged(false);
@@ -2324,55 +2327,47 @@ export default function ReviewAndPublish({
       );
     });
 
-  const renderExperimentGroup = (
-    title: string,
-    group: ExperimentInterfaceStringDates[],
+  const renderExperimentOption = (
+    experiment: ExperimentInterfaceStringDates,
+    label: (name: React.ReactElement) => React.ReactElement,
   ) => (
-    <>
-      <Flex align="center" gap="1" mb="2">
-        <PiFlaskBold />
-        <Text>{title}</Text>
-      </Flex>
-      {group.map((experiment) => (
-        <Box key={experiment.id}>
-          <Checkbox
-            value={selectedExperiments.has(experiment.id)}
-            setValue={(e) => setExperimentStart(experiment.id, e === true)}
-            disabled={!canSetExperimentStarts}
-            disabledMessage="You don't have permission to edit this draft"
-            label={experiment.name}
-            weight="regular"
-          />
-        </Box>
-      ))}
-    </>
+    <Checkbox
+      key={experiment.id}
+      value={selectedExperiments.has(experiment.id)}
+      setValue={(e) => setExperimentStart(experiment.id, e === true)}
+      disabled={!canSetExperimentStarts}
+      disabledMessage="You don't have permission to edit this draft"
+      label={label(
+        <Link href={`/experiment/${experiment.id}`}>{experiment.name}</Link>,
+      )}
+      weight="regular"
+    />
   );
 
   const renderExperimentSelection = () =>
     experiments.length > 0 ? (
-      <Box mb="3">
-        {immediateStartExperiments.length > 0 && (
-          <Box mb={scheduledExperiments.length > 0 ? "3" : "0"}>
-            {renderExperimentGroup(
-              "Start running experiments upon publishing:",
-              immediateStartExperiments,
-            )}
-          </Box>
+      <Flex direction="column" gap="4" mb="4">
+        {immediateStartExperiments.map((exp) =>
+          renderExperimentOption(exp, (name) => <>Start {name} on publish</>),
         )}
-        {scheduledExperiments.length > 0 && (
-          <Box>
-            {renderExperimentGroup(
-              "Approve scheduled start for experiments:",
-              scheduledExperiments,
-            )}
-          </Box>
-        )}
+        {scheduledExperiments.map((exp) => {
+          const startAt = getFutureScheduledStartDate(exp);
+          return renderExperimentOption(exp, (name) =>
+            startAt ? (
+              <>
+                Approve {name}&apos;s start, {scheduledTime(startAt)}
+              </>
+            ) : (
+              <>Approve {name}&apos;s scheduled start</>
+            ),
+          );
+        })}
         {startSaveError && (
-          <HelperText status="error" size="sm" mt="2">
+          <HelperText status="error" size="sm">
             {startSaveError}
           </HelperText>
         )}
-      </Box>
+      </Flex>
     ) : null;
 
   // ── Focused sub-flow modals (launched from the page) ──
@@ -2715,72 +2710,71 @@ export default function ReviewAndPublish({
 
   // ── Left column: all of the changes, then history ──
   const launching = experiments.filter((e) => selectedExperiments.has(e.id));
-  const launchNoun = launching.every((e) => e.type === "multi-armed-bandit")
-    ? launching.length === 1
-      ? "this bandit"
-      : "these bandits"
-    : launching.length === 1
-      ? "this experiment"
-      : "these experiments";
+  const renderLaunchChecklist = (
+    experiment: ExperimentInterfaceStringDates,
+  ) => {
+    const scheduledStartDate = getFutureScheduledStartDate(experiment);
+    return (
+      <Box>
+        <Flex align="center" gap="3" mb="2">
+          <NoticeIcon color="violet">
+            <PiFlaskBold />
+          </NoticeIcon>
+          <Text size="md" weight="semibold">
+            {checklistStatuses[experiment.id]?.hasHardBlockers
+              ? "Resolve"
+              : "Check"}{" "}
+            before starting{" "}
+            <Link href={`/experiment/${experiment.id}`}>{experiment.name}</Link>
+          </Text>
+        </Flex>
+        {/* In line with the name, under the icon's column. */}
+        <Box style={{ marginLeft: 40 }}>
+          <PreLaunchChecklistForDraftFeature
+            experiment={experiment}
+            feature={feature}
+            mutateExperiment={mutate}
+            onReady={(status) => handleChecklistReady(experiment.id, status)}
+            details={
+              scheduledStartDate ? (
+                <SummaryGrid>
+                  <SummaryRow label="Start">
+                    {scheduledTime(scheduledStartDate)}
+                  </SummaryRow>
+                </SummaryGrid>
+              ) : null
+            }
+          />
+          <QaOverridesStartNote experiment={experiment} mt="3" />
+        </Box>
+      </Box>
+    );
+  };
+  // In the publish card each one opens as it's ticked, so nothing below jumps.
+  const launchChecklists = actionsOnly ? (
+    <Box
+      data-publish-check="caution"
+      data-check-shut={launching.length === 0 ? "" : undefined}
+    >
+      {experiments.map((experiment) => (
+        <Collapse
+          key={experiment.id}
+          open={selectedExperiments.has(experiment.id)}
+        >
+          <Box pb="4">{renderLaunchChecklist(experiment)}</Box>
+        </Collapse>
+      ))}
+    </Box>
+  ) : null;
   const changesColumn = experimentsStep ? (
-    <Box mb={actionsOnly ? "4" : undefined} data-publish-check="caution">
-      {/* In the publish card, its own title already says what this is. */}
-      {!actionsOnly && (
-        <Heading as="h3" size="md" mb="1">
-          Review &amp; {onlyScheduledSelected ? "Schedule" : "Publish"}
-        </Heading>
-      )}
-      <Flex align="center" gap="3" mb="2">
-        <NoticeIcon color="violet">
-          <PiFlaskBold />
-        </NoticeIcon>
-        <Text size="md" weight="semibold" color="text-high">
-          Publishing this draft {onlyScheduledSelected ? "schedules" : "starts"}{" "}
-          {launchNoun}
-          {onlyScheduledSelected
-            ? " to start"
-            : selectedScheduledCount > 0
-              ? " at the times below"
-              : ""}
-        </Text>
-      </Flex>
+    <Box data-publish-check="caution">
+      <Heading as="h3" size="md" mb="1">
+        Review &amp; {onlyScheduledSelected ? "Schedule" : "Publish"}
+      </Heading>
       <Flex direction="column" gap="4">
-        {launching.map((experiment) => {
-          const scheduledStartDate = getFutureScheduledStartDate(experiment);
-          return (
-            // The line above's detail, in line with its text.
-            <Box
-              key={experiment.id}
-              p="3"
-              style={{
-                marginLeft: 40,
-                background: "var(--gray-a2)",
-                border: "1px solid var(--gray-a4)",
-                borderRadius: "var(--radius-3)",
-              }}
-            >
-              <PreLaunchChecklistForDraftFeature
-                experiment={experiment}
-                feature={feature}
-                mutateExperiment={mutate}
-                onReady={(status) =>
-                  handleChecklistReady(experiment.id, status)
-                }
-                // Only a scheduled start says more than the line above.
-                details={
-                  scheduledStartDate ? (
-                    <SummaryGrid>
-                      <SummaryRow label="Start">
-                        {scheduledTime(scheduledStartDate)}
-                      </SummaryRow>
-                    </SummaryGrid>
-                  ) : null
-                }
-              />
-              <QaOverridesStartNote experiment={experiment} mt="3" />
-            </Box>
-          );
-        })}
+        {launching.map((experiment) => (
+          <Box key={experiment.id}>{renderLaunchChecklist(experiment)}</Box>
+        ))}
       </Flex>
     </Box>
   ) : (
@@ -3566,7 +3560,7 @@ export default function ReviewAndPublish({
     return (
       <>
         {conflictModal}
-        {experimentsStep && changesColumn}
+        {launchChecklists}
         {actionsColumn}
       </>
     );

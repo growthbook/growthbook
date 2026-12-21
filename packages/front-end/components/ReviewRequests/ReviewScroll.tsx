@@ -208,7 +208,7 @@ function scrollParent(el: HTMLElement): HTMLElement | null {
 // Calls `read` now, and once a frame when what's under `el` changes.
 function readOnChange(
   el: HTMLElement,
-  attribute: string,
+  attributes: string[],
   read: () => void,
 ): () => void {
   let frame = 0;
@@ -223,7 +223,7 @@ function readOnChange(
   observer.observe(el, {
     childList: true,
     subtree: true,
-    attributeFilter: [attribute],
+    attributeFilter: attributes,
   });
   return () => {
     observer.disconnect();
@@ -236,7 +236,7 @@ function useReviewSections(root: RefObject<HTMLElement | null>): Section[] {
   useEffect(() => {
     const el = root.current;
     if (!el) return;
-    return readOnChange(el, "data-review-label", () => {
+    return readOnChange(el, ["data-review-label"], () => {
       const next = [
         ...el.querySelectorAll<HTMLElement>("[data-review-section]"),
       ].map(
@@ -1084,7 +1084,7 @@ function PublishChecklist({ children }: { children: ReactNode }) {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    return readOnChange(el, "data-met", () => {
+    return readOnChange(el, ["data-met", "data-check-shut"], () => {
       const rows = [...el.querySelectorAll<HTMLElement>("[data-publish-todo]")];
       const met = rows.filter((r) => r.dataset.met === "1").length;
       // Checks sort done, then cautions, then owed, above the controls: the
@@ -1112,10 +1112,13 @@ function PublishChecklist({ children }: { children: ReactNode }) {
           : c.dataset.publishCheck === "caution"
             ? 2
             : 3;
-      const last = checks.reduce<HTMLElement | null>(
-        (prev, c) => (!prev || rank(c) >= rank(prev) ? c : prev),
-        null,
-      );
+      // A shut check is closing to nothing, so it can't carry the rule.
+      const last = checks
+        .filter((c) => c.dataset.checkShut === undefined)
+        .reduce<HTMLElement | null>(
+          (prev, c) => (!prev || rank(c) >= rank(prev) ? c : prev),
+          null,
+        );
       const controls = [...el.querySelectorAll("button, input")].some(
         (c) => !checks.some((k) => k.contains(c)),
       );
