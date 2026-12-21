@@ -2,9 +2,12 @@ import type { DataSourceInterface } from "shared/types/datasource";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { usePopulations } from "@/hooks/usePopulations";
-import useFullFactTables from "@/hooks/useFullFactTables";
 import {
-  getFactTableIdsToFetch,
+  usePopulationStepSources,
+  usePopulationStepSourcesInFull,
+} from "@/hooks/usePopulationStepSources";
+import {
+  getRejectedCandidateSteps,
   getPopulationImportCandidates,
   getPopulationImportOptions,
 } from "@/components/SavedGroups/populationImportOptions";
@@ -14,7 +17,7 @@ export function usePopulationImportOptions(
   attributeKey: string,
   groupProjects: string[],
 ) {
-  const { getDatasourceById, getFactTableById } = useDefinitions();
+  const { getDatasourceById } = useDefinitions();
   const permissionsUtil = usePermissionsUtil();
   const { populations, loading, error } = usePopulations();
 
@@ -29,28 +32,26 @@ export function usePopulationImportOptions(
         "population",
       ),
   });
-  const fullFactTables = useFullFactTables(
-    getFactTableIdsToFetch({ candidates, attributeKey, getFactTableById }),
+  const fromDefinitions = usePopulationStepSources();
+  // Only candidates the definitions reject can gain from sources read in full.
+  const inFull = usePopulationStepSourcesInFull(
+    fromDefinitions.attachSources,
+    getRejectedCandidateSteps({
+      candidates,
+      attributeKey,
+      attachSources: fromDefinitions.attachSources,
+    }),
   );
   const options = getPopulationImportOptions({
     candidates,
     attributeKey,
-    // The full copy's columns, where fetched; otherwise the definitions'
-    getFactTableById: (id) => {
-      const definition = getFactTableById(id);
-      const full = fullFactTables.getById(id);
-      return definition && full
-        ? { ...definition, columns: full.columns }
-        : definition;
-    },
+    attachSources: inFull.attachSources,
   });
 
   return {
     options,
     populationCount: populations.length,
-    // A failed request, or a table it left out, falls back to the
-    // definitions rather than blocking every import
-    loading: loading || !fullFactTables.settled,
+    loading: loading || inFull.loading,
     error,
   };
 }

@@ -1,6 +1,7 @@
 import type { ExplorationConfig } from "shared/validators";
 import type { DataSourceInterface } from "shared/types/datasource";
 import type { ExperimentInterface } from "shared/types/experiment";
+import { resolvePopulationStep } from "shared/populations";
 import { ExperimentModel } from "back-end/src/models/ExperimentModel";
 import {
   canReadExplorationPopulation,
@@ -133,11 +134,23 @@ describe("buildExperimentExposureStepQueryInput", () => {
   } as unknown as ExperimentInterface;
 
   it("applies the experiment's Custom SQL filter to its members", () => {
+    const resolved = resolvePopulationStep(
+      {
+        type: "experimentExposure",
+        step: {
+          source: { type: "experimentExposure", experimentId: "exp_filtered" },
+        },
+        experiment,
+      },
+      { userIdTypes: ["user_id"], datasource },
+    );
+    if (!resolved.ok || resolved.resolved.type !== "experimentExposure") {
+      throw new Error(JSON.stringify(resolved));
+    }
     const queryInput = buildExperimentExposureStepQueryInput(
-      { source: { type: "experimentExposure", experimentId: "exp_filtered" } },
+      resolved.resolved,
       "user_id",
       datasource,
-      experiment,
     );
     expect(queryInput.membersSql).toContain("e.is_bot = false");
     expect(queryInput.cacheKey.queryFilter).toBe("e.is_bot = false");

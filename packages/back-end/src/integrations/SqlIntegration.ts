@@ -26,6 +26,7 @@ import {
   generateProductAnalyticsSQL,
   generateFactTableMembersSQL,
   calculateProductAnalyticsDateRange,
+  type PopulationMembersQuery,
   PIPELINE_MODE_SUPPORTED_DATA_SOURCE_TYPES,
   type DateRange,
 } from "shared/enterprise";
@@ -133,11 +134,7 @@ import {
   FactMetricInterface,
   MetricQuantileSettings,
 } from "shared/types/fact-table";
-import {
-  ExplorationConfig,
-  FactTableStepForUnit,
-  PopulationQueryInput,
-} from "shared/validators";
+import { ExplorationConfig, PopulationQueryInput } from "shared/validators";
 import {
   AdditionalQueryMetadata,
   QueryStatistics,
@@ -4166,20 +4163,21 @@ export default abstract class SqlIntegration
 
   /** A Population's member ids over `dateRange`, in a `unit_id` column. */
   getPopulationMembersQuery(
-    population: FactTableStepForUnit,
-    factTableMap: FactTableMap,
+    members: PopulationMembersQuery,
     dateRange: DateRange,
     limit: number,
   ): string {
-    const sql = generateFactTableMembersSQL(
-      population,
-      this.compileFactTableTemplates(factTableMap, dateRange),
-      this.getSqlDialect(),
-      dateRange,
-      limit,
-    );
     return compileSqlTemplate(
-      sql,
+      generateFactTableMembersSQL(
+        members.population,
+        this.compileFactTableTemplates(
+          new Map([[members.factTable.id, members.factTable]]),
+          dateRange,
+        ),
+        this.getSqlDialect(),
+        dateRange,
+        limit,
+      ),
       { startDate: dateRange.startDate, endDate: dateRange.endDate },
       this.getSqlDialect(),
     );

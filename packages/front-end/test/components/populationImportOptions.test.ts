@@ -1,11 +1,16 @@
-import type { PopulationRuleFactTable } from "shared/populations";
+import {
+  attachPopulationStepSources,
+  type PopulationRuleExperiment,
+  type PopulationRuleFactTable,
+} from "shared/populations";
+import type { PopulationStep } from "shared/validators";
 import type { DataSourceType } from "shared/types/datasource";
 import {
-  getFactTableIdsToFetch,
+  getRejectedCandidateSteps,
   getPopulationImportCandidates,
   getPopulationImportOptions,
-  getPopulationImportUnits,
 } from "@/components/SavedGroups/populationImportOptions";
+import { getFactTableIdsToLoadInFull } from "@/hooks/usePopulationStepSources";
 
 const datasource = {
   id: "ds_1",
@@ -16,8 +21,27 @@ const datasource = {
       { userIdType: "user_id", attributes: ["id"] },
       { userIdType: "anonymous_id", attributes: [] },
     ],
+    queries: {
+      exposure: [
+        {
+          id: "user_id",
+          name: "Logged-in users",
+          userIdType: "user_id",
+          userIdTypes: ["user_id"],
+          query: "SELECT * FROM viewed",
+          dimensions: [],
+        },
+      ],
+    },
   },
 };
+const sources =
+  (
+    factTables: PopulationRuleFactTable[],
+    experiments: PopulationRuleExperiment[] = [],
+  ) =>
+  (steps: PopulationStep[]) =>
+    attachPopulationStepSources(steps, { factTables, experiments });
 const factTable: PopulationRuleFactTable = {
   id: "ft_1",
   datasource: "ds_1",
@@ -39,39 +63,33 @@ const population = (savedFilterId?: string) => ({
   ],
 });
 
-describe("getPopulationImportUnits", () => {
+describe("a Population's import identifier types", () => {
+  const units = (
+    saved: ReturnType<typeof population>,
+    factTables: PopulationRuleFactTable[],
+  ) =>
+    getPopulationImportOptions({
+      candidates: [
+        {
+          population: { ...saved, name: "Population" },
+          datasource: { ...datasource, projects: [] },
+        },
+      ],
+      attributeKey: "id",
+      attachSources: sources(factTables),
+    }).flatMap((option) => option.units);
+
   it("offers only the identifier types linked to the attribute", () => {
-    expect(
-      getPopulationImportUnits({
-        population: population(),
-        datasource,
-        attributeKey: "id",
-        getFactTableById: () => factTable,
-      }),
-    ).toEqual(["user_id"]);
+    expect(units(population(), [factTable])).toEqual(["user_id"]);
   });
 
   it("leaves out a Population whose Saved Filter was deleted", () => {
     // The server would refuse it, since the filter would drop out of the SQL
-    expect(
-      getPopulationImportUnits({
-        population: population("flt_deleted"),
-        datasource,
-        attributeKey: "id",
-        getFactTableById: () => factTable,
-      }),
-    ).toEqual([]);
+    expect(units(population("flt_deleted"), [factTable])).toEqual([]);
   });
 
   it("leaves out a Population whose Fact Table was deleted", () => {
-    expect(
-      getPopulationImportUnits({
-        population: population(),
-        datasource,
-        attributeKey: "id",
-        getFactTableById: () => null,
-      }),
-    ).toEqual([]);
+    expect(units(population(), [])).toEqual([]);
   });
 });
 
@@ -107,6 +125,17 @@ describe("getPopulationImportOptions", () => {
             { source: { type: "experimentExposure", experimentId: "exp_1" } },
           ],
         },
+        {
+          ...named("pop_unreadable_experiment", "ds_1"),
+          steps: [
+            {
+              source: {
+                type: "experimentExposure",
+                experimentId: "exp_private",
+              },
+            },
+          ],
+        },
       ],
       groupProjects: [],
       getDatasourceById: (id) => datasources[id] ?? null,
@@ -116,7 +145,7 @@ describe("getPopulationImportOptions", () => {
     const options = getPopulationImportOptions({
       candidates,
       attributeKey: "id",
-      getFactTableById: () => factTable,
+      attachSources: sources([factTable]),
     });
 
     expect(options.map((o) => [o.population.id, o.units])).toEqual([
@@ -169,7 +198,7 @@ describe("getPopulationImportOptions", () => {
   });
 });
 
-describe("getFactTableIdsToFetch", () => {
+describe("the Fact Tables loaded in full for import candidates", () => {
   const candidate = (
     id: string,
     factTableIds: string[],
@@ -190,17 +219,28 @@ describe("getFactTableIdsToFetch", () => {
     },
   });
   const known = (id: string) => ({ ...factTable, id });
+  const idsToLoadInFull = (
+    candidates: ReturnType<typeof candidate>[],
+    knownIds: string[],
+  ) =>
+    getFactTableIdsToLoadInFull(
+      getRejectedCandidateSteps({
+        candidates,
+        attributeKey: "id",
+        attachSources: sources(knownIds.map(known)),
+      }),
+      (id) => knownIds.includes(id),
+    );
 
   it("fetches each known table once, up to the endpoint's limit", () => {
     const candidates = Array.from({ length: 60 }, (_, i) =>
       candidate(`pop_${i}`, [`ft_${i}`, "ft_shared"], true),
     );
-    const ids = getFactTableIdsToFetch({
-      candidates,
-      attributeKey: "id",
+    const ids = idsToLoadInFull(candidates, [
+      "ft_shared",
       // ft_0 was deleted, so fetching it can't help
-      getFactTableById: (id) => (id === "ft_0" ? null : known(id)),
-    });
+      ...Array.from({ length: 59 }, (_, i) => `ft_${i + 1}`),
+    ]);
     expect(ids).toHaveLength(50);
     expect(new Set(ids).size).toBe(50);
     expect(ids).not.toContain("ft_0");
@@ -215,11 +255,10 @@ describe("getFactTableIdsToFetch", () => {
       candidate("pop_json", ["ft_json"], true),
     ];
     expect(
-      getFactTableIdsToFetch({
-        candidates,
-        attributeKey: "id",
-        getFactTableById: known,
-      }),
+      idsToLoadInFull(candidates, [
+        "ft_json",
+        ...Array.from({ length: 50 }, (_, i) => `ft_${i}`),
+      ]),
     ).toEqual(["ft_json"]);
   });
 });

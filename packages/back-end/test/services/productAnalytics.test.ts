@@ -5,6 +5,7 @@ import {
   explorationConfigValidator,
   internalExplorationConfigValidator,
 } from "shared/validators";
+import { attachPopulationStepSources } from "shared/populations";
 import { FactTableInterface } from "shared/types/fact-table";
 import { DataSourceInterface } from "shared/types/datasource";
 import { ReqContext } from "back-end/types/request";
@@ -331,6 +332,11 @@ describe("draft metric explorations", () => {
       factMetrics: { getByIds },
       populations: {
         loadDependencies: loadPopulationDependencies,
+        loadStepSources: async (steps: PopulationStep[]) =>
+          attachPopulationStepSources(
+            steps,
+            await loadPopulationDependencies(steps),
+          ),
         getById: jest.fn(async () => ({
           id: "pop_1",
           datasource: "ds_1",
@@ -496,6 +502,11 @@ describe("metric dataset population validation", () => {
       populations: {
         getById: getPopulationById,
         loadDependencies: loadPopulationDependencies,
+        loadStepSources: async (steps: PopulationStep[]) =>
+          attachPopulationStepSources(
+            steps,
+            await loadPopulationDependencies(steps),
+          ),
       },
       analyticsExplorations: { findLatestByConfig, create },
     },

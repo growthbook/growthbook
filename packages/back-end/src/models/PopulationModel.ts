@@ -16,6 +16,7 @@ import {
   getPopulationExperimentIds,
   getPopulationFactTableIds,
   getPopulationProjectViolations,
+  attachPopulationStepSources,
   getPopulationRuleViolations,
   hasPopulationSourceType,
   POPULATION_DEPENDENCY_LABELS,
@@ -110,6 +111,13 @@ export class PopulationModel extends BaseClass {
       getExperimentsByIds(this.context, getPopulationExperimentIds(steps)),
     ]);
     return { factTables, experiments };
+  }
+
+  public async loadStepSources(steps: PopulationStep[]) {
+    return attachPopulationStepSources(
+      steps,
+      await this.loadDependencies(steps),
+    );
   }
 
   // Phases are stored by position. Raw writes: a Population pinned to a
@@ -238,11 +246,16 @@ export class PopulationModel extends BaseClass {
 
     const { factTables, experiments } = await this.loadDependencies(doc.steps);
     const violations = [
-      ...getPopulationRuleViolations(doc, {
+      ...getPopulationRuleViolations(
+        {
+          userIdTypes: doc.userIdTypes,
+          steps: attachPopulationStepSources(doc.steps, {
+            factTables,
+            experiments,
+          }),
+        },
         datasource,
-        factTables,
-        experiments,
-      }),
+      ),
       ...getPopulationProjectViolations({
         population: doc,
         previous: previousDoc ?? null,

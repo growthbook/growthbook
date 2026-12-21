@@ -1,8 +1,7 @@
-import { isEqual, upperFirst } from "lodash";
+import { isEqual, omit, upperFirst } from "lodash";
 import type {
   ApiPopulationStepInput,
   FactTablePopulationStep,
-  PopulationInterface,
   PopulationSource,
   PopulationStep,
   SavedExperimentExposurePopulationStep,
@@ -70,6 +69,26 @@ export function hasPopulationSourceType<
   return sourced.source.type === type;
 }
 
+type SourcedByType<Sourced, T extends PopulationSourceType> = Extract<
+  Sourced,
+  { source: { type: T } }
+>;
+
+// One handler per source type, so a new type fails to compile until each
+// question asked of a step has an answer for it.
+export function matchPopulationSource<
+  Sourced extends { source: { type: PopulationSourceType } },
+  Result,
+>(
+  sourced: Sourced,
+  handlers: {
+    [T in PopulationSourceType]: (sourced: SourcedByType<Sourced, T>) => Result;
+  },
+): Result {
+  const handler = handlers[sourced.source.type] as (sourced: Sourced) => Result;
+  return handler(sourced);
+}
+
 /**
  * The Fact Table every metric combined with this step must use, or null when
  * metrics on any Fact Table can join its members by identifier type.
@@ -108,13 +127,49 @@ export type PopulationRuleDatasource = Pick<
   "id" | "settings"
 >;
 
-/** What a Population's rules are checked against. */
-export type PopulationDependencies = {
-  datasource: PopulationRuleDatasource;
-  factTables: PopulationRuleFactTable[];
-  /** Only those the caller can read: a missing one is a violation. */
-  experiments: PopulationRuleExperiment[];
-};
+/** A step with what it reads. Null when that doesn't exist or the caller can't read it. */
+export type PopulationStepWithSource<
+  FT extends PopulationRuleFactTable = PopulationRuleFactTable,
+  E extends PopulationRuleExperiment = PopulationRuleExperiment,
+> =
+  | { type: "factTable"; step: FactTablePopulationStep; factTable: FT | null }
+  | {
+      type: "experimentExposure";
+      step: SavedExperimentExposurePopulationStep;
+      experiment: E | null;
+    };
+
+export function attachPopulationStepSources<
+  FT extends PopulationRuleFactTable,
+  E extends PopulationRuleExperiment,
+>(
+  steps: PopulationStep[],
+  sources: { factTables: FT[]; experiments: E[] },
+): PopulationStepWithSource<FT, E>[] {
+  return steps.map((step) =>
+    matchPopulationSource<PopulationStep, PopulationStepWithSource<FT, E>>(
+      step,
+      {
+        factTable: (factTableStep) => ({
+          type: "factTable",
+          step: factTableStep,
+          factTable:
+            sources.factTables.find(
+              (f) => f.id === factTableStep.source.factTableId,
+            ) ?? null,
+        }),
+        experimentExposure: (experimentStep) => ({
+          type: "experimentExposure",
+          step: experimentStep,
+          experiment:
+            sources.experiments.find(
+              (e) => e.id === experimentStep.source.experimentId,
+            ) ?? null,
+        }),
+      },
+    ),
+  );
+}
 
 type ProjectScoped = { projects?: string[] };
 type PopulationScope = ProjectScoped & { steps: PopulationStep[] };
@@ -281,7 +336,7 @@ export type ResolvedExperimentExposureStep<
       ok: true;
       experiment: E;
       phaseIndex: number;
-      phase: PopulationRuleExperiment["phases"][number];
+      phase: E["phases"][number];
       exposureQuery: ExposureQuery;
       variationKeys: string[];
     }
@@ -369,49 +424,111 @@ export function resolveExperimentExposureStep<
 
 // Returns every violation so an editor can show them all at once.
 export function getPopulationRuleViolations(
-  { userIdTypes, steps }: Pick<PopulationInterface, "userIdTypes" | "steps">,
-  { datasource, factTables, experiments }: PopulationDependencies,
+  {
+    userIdTypes,
+    steps: stepsWithSources,
+  }: { userIdTypes: string[]; steps: PopulationStepWithSource[] },
+  datasource: PopulationRuleDatasource,
 ): string[] {
-  const factTableMap: FactTableMap = new Map(factTables.map((f) => [f.id, f]));
+  const steps = stepsWithSources.map(({ step }) => step);
+  const factTableMap: FactTableMap = new Map(
+    stepsWithSources.flatMap((s) =>
+      s.type === "factTable" && s.factTable
+        ? [[s.factTable.id, s.factTable]]
+        : [],
+    ),
+  );
   return [
     ...getFactTableViolations(steps, factTableMap, datasource.id, userIdTypes),
     ...getRowFilterViolations(steps, factTableMap),
     ...getAggregateFilterViolations(steps, factTableMap),
-    ...getExperimentViolations(steps, experiments, datasource, userIdTypes),
+    ...stepsWithSources.flatMap((s) => {
+      if (s.type !== "experimentExposure") return [];
+      const resolved = resolveExperimentExposureStep({
+        ...s,
+        datasource,
+        userIdTypes,
+      });
+      return resolved.ok ? [] : resolved.violations;
+    }),
   ];
 }
 
-// Fact Table steps have no experiments to check.
+/** A step that passed its rules, with what its query reads. */
+export type ResolvedPopulationStep<
+  FT extends PopulationRuleFactTable = PopulationRuleFactTable,
+  E extends PopulationRuleExperiment = PopulationRuleExperiment,
+> =
+  | { type: "factTable"; step: FactTablePopulationStep; factTable: FT }
+  | ({
+      type: "experimentExposure";
+      step: SavedExperimentExposurePopulationStep;
+    } & Omit<Extract<ResolvedExperimentExposureStep<E>, { ok: true }>, "ok">);
+
+export function resolvePopulationStep<
+  FT extends PopulationRuleFactTable,
+  E extends PopulationRuleExperiment,
+>(
+  stepWithSource: PopulationStepWithSource<FT, E>,
+  {
+    userIdTypes,
+    datasource,
+  }: { userIdTypes: string[]; datasource: PopulationRuleDatasource },
+):
+  | { ok: true; resolved: ResolvedPopulationStep<FT, E> }
+  | { ok: false; violations: string[] } {
+  switch (stepWithSource.type) {
+    case "factTable": {
+      const { step, factTable } = stepWithSource;
+      const violations = getPopulationRuleViolations(
+        { userIdTypes, steps: [stepWithSource] },
+        datasource,
+      );
+      if (violations.length || !factTable) return { ok: false, violations };
+      return { ok: true, resolved: { type: "factTable", step, factTable } };
+    }
+    case "experimentExposure": {
+      const { step } = stepWithSource;
+      const result = resolveExperimentExposureStep({
+        ...stepWithSource,
+        datasource,
+        userIdTypes,
+      });
+      if (!result.ok) return result;
+      return {
+        ok: true,
+        resolved: { type: "experimentExposure", step, ...omit(result, "ok") },
+      };
+    }
+  }
+}
+
 export function getFactTablePopulationRuleViolations(
-  population: { userIdTypes: string[]; steps: FactTablePopulationStep[] },
-  dependencies: Omit<PopulationDependencies, "experiments">,
+  {
+    userIdTypes,
+    steps,
+  }: { userIdTypes: string[]; steps: FactTablePopulationStep[] },
+  {
+    datasource,
+    factTables,
+  }: {
+    datasource: PopulationRuleDatasource;
+    factTables: PopulationRuleFactTable[];
+  },
 ): string[] {
-  return getPopulationRuleViolations(population, {
-    ...dependencies,
-    experiments: [],
-  });
+  return getPopulationRuleViolations(
+    {
+      userIdTypes,
+      steps: attachPopulationStepSources(steps, {
+        factTables,
+        experiments: [],
+      }),
+    },
+    datasource,
+  );
 }
 
 type FactTableMap = Map<string, PopulationRuleFactTable>;
-
-function getExperimentViolations(
-  steps: PopulationStep[],
-  experiments: PopulationRuleExperiment[],
-  datasource: PopulationRuleDatasource,
-  userIdTypes: string[],
-): string[] {
-  return steps.flatMap((step) => {
-    if (!hasPopulationSourceType(step, "experimentExposure")) return [];
-    const resolved = resolveExperimentExposureStep({
-      step,
-      experiment:
-        experiments.find((e) => e.id === step.source.experimentId) ?? null,
-      datasource,
-      userIdTypes,
-    });
-    return resolved.ok ? [] : resolved.violations;
-  });
-}
 
 function getFactTableViolations(
   steps: PopulationStep[],
