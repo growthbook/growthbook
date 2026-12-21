@@ -397,6 +397,9 @@ export default function AnalysisPlan({
     setQueuedPrefill,
   ]);
 
+  const exposureQuerySuggested =
+    !experiment.exposureQueryId && !touched.has("exposureQueryId");
+
   // Fields left alone follow the experiment as other surfaces write it.
   const touchedRef = useRef(touched);
   touchedRef.current = touched;
@@ -782,10 +785,8 @@ export default function AnalysisPlan({
           stagesAttribute={!!stageHashAttribute}
           value={{ datasource, exposureQueryId, identifierType }}
           cluster={{ isClusterExperiment, clusterSubUnitIdentifier }}
-          suggested={
-            !experiment.datasource ||
-            (!experiment.exposureQueryId && !touched.has("exposureQueryId"))
-          }
+          suggested={!experiment.datasource || exposureQuerySuggested}
+          exposureQuerySuggested={exposureQuerySuggested}
           options={datasourceOptions}
           close={() => setEditingDatasource(false)}
           change={(selection, cluster) => {
@@ -910,6 +911,7 @@ function DataSourceModal({
   value,
   cluster,
   suggested,
+  exposureQuerySuggested,
   options,
   close,
   change,
@@ -922,6 +924,7 @@ function DataSourceModal({
   cluster: ClusterSelection;
   // Filled in by the page rather than saved, so confirming it is a change.
   suggested: boolean;
+  exposureQuerySuggested: boolean;
   options: { value: string; label: string }[];
   close: () => void;
   change: (next: AssignmentSelection, cluster: ClusterSelection) => void;
@@ -1026,11 +1029,21 @@ function DataSourceModal({
         }
       />
       {selected?.properties?.exposureQueries ? (
-        <AssignmentQueryFields
-          selection={selection}
-          placeholder="Choose..."
-          progressive
-        />
+        <>
+          <AssignmentQueryFields
+            selection={selection}
+            placeholder="Choose..."
+            progressive
+          />
+          {exposureQuerySuggested &&
+          sameSource &&
+          !!exposureQueryId &&
+          exposureQueryId === value.exposureQueryId ? (
+            <HelperText status="info" size="sm">
+              Suggested, not saved yet. Confirm to use it.
+            </HelperText>
+          ) : null}
+        </>
       ) : null}
       {supportsClusterExperiments ? (
         <ClusterExperimentFields
