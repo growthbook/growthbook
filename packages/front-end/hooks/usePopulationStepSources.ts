@@ -16,12 +16,6 @@ export type AttachPopulationStepSources = (
   steps: PopulationStep[],
 ) => PopulationStepWithSource[];
 
-/** A kind of dependency that failed to load, named as a plural noun. */
-export type PopulationDependencyLoadError = {
-  dependencies: string;
-  retry: () => void;
-};
-
 // Tables missing from the definitions were deleted or can't be read, so
 // fetching them can't help.
 export function getFactTableIdsToLoadInFull(
@@ -53,15 +47,13 @@ export function usePopulationStepSources(steps: PopulationStep[]) {
         .filter(isDefined),
       experiments,
     });
-  const loadError: PopulationDependencyLoadError | null = experimentsError
-    ? { dependencies: "experiments", retry: () => void mutateExperiments() }
-    : null;
 
   return {
     attachSources,
     loading,
-    /** Set when steps that read these dependencies can't be checked. */
-    loadError,
+    /** Set when steps that read an experiment can't be checked. */
+    experimentsError: experimentsError ?? null,
+    retryExperiments: () => void mutateExperiments(),
   };
 }
 

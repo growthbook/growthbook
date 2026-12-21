@@ -8,7 +8,6 @@ import type {
   DataSourceType,
 } from "shared/types/datasource";
 import {
-  getPopulationEntry,
   resolvePopulationStep,
   type PopulationRuleExperiment,
   type PopulationRuleFactTable,
@@ -123,16 +122,19 @@ export function checkWarehouseImportPopulation<
   return resolved;
 }
 
-// A fixed entry period holds every member, however long ago it ended.
 export function getDefaultImportDateRange(
   population: ResolvedPopulationStep,
   now: Date,
 ): ExplorationDateRange {
-  const entry = getPopulationEntry(population);
-  if (entry.type === "anyDate") return { predefined: "last30Days" };
-  return {
-    predefined: "customDateRange",
-    startDate: entry.period.startDate.toISOString(),
-    endDate: (entry.period.endDate ?? now).toISOString(),
-  };
+  switch (population.type) {
+    case "factTable":
+      return { predefined: "last30Days" };
+    // Its period holds every member, however long ago it ended.
+    case "experimentExposure":
+      return {
+        predefined: "customDateRange",
+        startDate: population.period.startDate.toISOString(),
+        endDate: (population.period.endDate ?? now).toISOString(),
+      };
+  }
 }

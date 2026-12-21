@@ -63,15 +63,20 @@ export default function PopulationImportModal({
 }) {
   const { apiCall } = useAuth();
   const attributeKey = savedGroup.attributeKey ?? "";
-  const { options, populationCount, loading, error, dependenciesLoadError } =
-    usePopulationImportOptions(attributeKey, savedGroup.projects ?? []);
+  const {
+    options,
+    populationCount,
+    loading,
+    error,
+    experimentsError,
+    retryExperiments,
+  } = usePopulationImportOptions(attributeKey, savedGroup.projects ?? []);
   // An error when it leaves nothing to import, a warning beside what's listed.
-  const dependenciesFailed = (status: "error" | "warning") =>
-    dependenciesLoadError && (
+  const experimentsFailed = (status: "error" | "warning") =>
+    experimentsError && (
       <Callout status={status}>
-        Could not load {dependenciesLoadError.dependencies}, so Populations that
-        use them aren&apos;t listed.{" "}
-        <Link onClick={dependenciesLoadError.retry}>Try again</Link>
+        Could not load experiments, so Populations that use one aren&apos;t
+        listed. <Link onClick={retryExperiments}>Try again</Link>
       </Callout>
     );
 
@@ -175,8 +180,8 @@ export default function PopulationImportModal({
             </Callout>
           ) : loading ? (
             <Text color="text-low">Loading Populations...</Text>
-          ) : !selected && dependenciesLoadError ? (
-            dependenciesFailed("error")
+          ) : !selected && experimentsError ? (
+            experimentsFailed("error")
           ) : !selected ? (
             <Callout status="info">
               No Population can fill this group.{" "}
@@ -186,7 +191,7 @@ export default function PopulationImportModal({
             </Callout>
           ) : (
             <Flex direction="column" gap="4">
-              {dependenciesFailed("warning")}
+              {experimentsFailed("warning")}
               <Flex direction="column" gap="1">
                 <Select
                   label="Population"

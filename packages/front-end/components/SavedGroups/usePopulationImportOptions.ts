@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { DataSourceInterface } from "shared/types/datasource";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
@@ -44,11 +45,13 @@ export function usePopulationImportOptions(
       attachSources: fromDefinitions.attachSources,
     }),
   );
+  // Read once, so a default date range doesn't move while the user looks at it.
+  const [now] = useState(() => new Date());
   const options = getPopulationImportOptions({
     candidates,
     attributeKey,
     attachSources: inFull.attachSources,
-    now: new Date(),
+    now,
   });
 
   return {
@@ -56,7 +59,8 @@ export function usePopulationImportOptions(
     populationCount: populations.length,
     loading: loading || fromDefinitions.loading || inFull.loading,
     error,
-    /** Set when the Populations that read what failed to load are left out of `options`. */
-    dependenciesLoadError: fromDefinitions.loadError,
+    /** Set when the Populations that read an experiment are left out of `options`. */
+    experimentsError: fromDefinitions.experimentsError,
+    retryExperiments: fromDefinitions.retryExperiments,
   };
 }

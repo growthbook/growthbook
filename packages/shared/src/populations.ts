@@ -70,26 +70,6 @@ export function hasPopulationSourceType<
   return sourced.source.type === type;
 }
 
-type SourcedByType<Sourced, T extends PopulationSourceType> = Extract<
-  Sourced,
-  { source: { type: T } }
->;
-
-// One handler per source type, so a new type fails to compile until each
-// question asked of a step has an answer for it.
-export function matchPopulationSource<
-  Sourced extends { source: { type: PopulationSourceType } },
-  Result,
->(
-  sourced: Sourced,
-  handlers: {
-    [T in PopulationSourceType]: (sourced: SourcedByType<Sourced, T>) => Result;
-  },
-): Result {
-  const handler = handlers[sourced.source.type] as (sourced: Sourced) => Result;
-  return handler(sourced);
-}
-
 /**
  * The Fact Table every metric combined with this step must use, or null when
  * metrics on any Fact Table can join its members by identifier type.
@@ -148,27 +128,22 @@ export function attachPopulationStepSources<
   sources: { factTables: FT[]; experiments: E[] },
 ): PopulationStepWithSource<FT, E>[] {
   return steps.map((step) =>
-    matchPopulationSource<PopulationStep, PopulationStepWithSource<FT, E>>(
-      step,
-      {
-        factTable: (factTableStep) => ({
+    hasPopulationSourceType(step, "factTable")
+      ? {
           type: "factTable",
-          step: factTableStep,
+          step,
           factTable:
-            sources.factTables.find(
-              (f) => f.id === factTableStep.source.factTableId,
-            ) ?? null,
-        }),
-        experimentExposure: (experimentStep) => ({
+            sources.factTables.find((f) => f.id === step.source.factTableId) ??
+            null,
+        }
+      : {
           type: "experimentExposure",
-          step: experimentStep,
+          step,
           experiment:
             sources.experiments.find(
-              (e) => e.id === experimentStep.source.experimentId,
+              (e) => e.id === step.source.experimentId,
             ) ?? null,
-        }),
-      },
-    ),
+        },
   );
 }
 
@@ -330,24 +305,24 @@ export type PopulationRuleExperiment = Pick<
   "id" | "type" | "datasource" | "variations" | "exposureQueryId" | "userIdType"
 > & { phases: PopulationRulePhase[] };
 
-export type ResolvedExperimentExposureStep<
-  E extends PopulationRuleExperiment = PopulationRuleExperiment,
-> =
-  | {
-      ok: true;
-      experiment: E;
-      phaseIndex: number;
-      phase: E["phases"][number];
-      period: PopulationEntryPeriod;
-      exposureQuery: ExposureQuery;
-      variationKeys: string[];
-    }
+type ResolvedExperimentExposureStep<E extends PopulationRuleExperiment> = {
+  type: "experimentExposure";
+  step: SavedExperimentExposurePopulationStep;
+  experiment: E;
+  phaseIndex: number;
+  phase: E["phases"][number];
+  /** When its members entered. A null `endDate` is still open. */
+  period: { startDate: Date; endDate: Date | null };
+  exposureQuery: ExposureQuery;
+  variationKeys: string[];
+};
+
+type ResolvedStepResult<Resolved> =
+  | { ok: true; resolved: Resolved }
   | { ok: false; violations: string[] };
 
 // `experiment` is null when it doesn't exist or the caller can't read it.
-export function resolveExperimentExposureStep<
-  E extends PopulationRuleExperiment,
->({
+function resolveExperimentExposureStep<E extends PopulationRuleExperiment>({
   step,
   experiment,
   datasource,
@@ -357,7 +332,7 @@ export function resolveExperimentExposureStep<
   experiment: E | null;
   datasource: PopulationRuleDatasource;
   userIdTypes: string[];
-}): ResolvedExperimentExposureStep<E> {
+}): ResolvedStepResult<ResolvedExperimentExposureStep<E>> {
   const { experimentId } = step.source;
   const fail = (violation: string) => ({
     ok: false as const,
@@ -421,15 +396,19 @@ export function resolveExperimentExposureStep<
   }
   return {
     ok: true,
-    experiment,
-    phaseIndex,
-    phase,
-    period: {
-      startDate: new Date(phase.dateStarted),
-      endDate: phase.dateEnded ? new Date(phase.dateEnded) : null,
+    resolved: {
+      type: "experimentExposure",
+      step,
+      experiment,
+      phaseIndex,
+      phase,
+      period: {
+        startDate: new Date(phase.dateStarted),
+        endDate: phase.dateEnded ? new Date(phase.dateEnded) : null,
+      },
+      exposureQuery,
+      variationKeys,
     },
-    exposureQuery,
-    variationKeys,
   };
 }
 
@@ -437,40 +416,23 @@ export function resolveExperimentExposureStep<
 export function getPopulationRuleViolations(
   {
     userIdTypes,
-    steps: stepsWithSources,
+    steps,
   }: { userIdTypes: string[]; steps: PopulationStepWithSource[] },
   datasource: PopulationRuleDatasource,
 ): string[] {
-  const steps = stepsWithSources.map(({ step }) => step);
-  const factTableMap: FactTableMap = new Map(
-    stepsWithSources.flatMap((s) =>
-      s.type === "factTable" && s.factTable
-        ? [[s.factTable.id, s.factTable]]
-        : [],
-    ),
-  );
   return [
-    ...getFactTableViolations(steps, factTableMap, datasource.id, userIdTypes),
-    ...getRowFilterViolations(steps, factTableMap),
-    ...getAggregateFilterViolations(steps, factTableMap),
-    ...stepsWithSources.flatMap((s) => {
-      if (s.type !== "experimentExposure") return [];
-      const resolved = resolveExperimentExposureStep({
-        ...s,
+    ...getFactTableStepViolations(steps, { userIdTypes, datasource }),
+    ...steps.flatMap((stepWithSource) => {
+      if (stepWithSource.type !== "experimentExposure") return [];
+      const result = resolveExperimentExposureStep({
+        ...stepWithSource,
         datasource,
         userIdTypes,
       });
-      return resolved.ok ? [] : resolved.violations;
+      return result.ok ? [] : result.violations;
     }),
   ];
 }
-
-export type PopulationEntryPeriod = { startDate: Date; endDate: Date | null };
-
-// `anyDate` when members depend on the dates queried; a null `endDate` is open.
-export type PopulationEntry =
-  | { type: "anyDate" }
-  | { type: "period"; period: PopulationEntryPeriod };
 
 /** A step that passed its rules, with what its query reads. */
 export type ResolvedPopulationStep<
@@ -478,57 +440,29 @@ export type ResolvedPopulationStep<
   E extends PopulationRuleExperiment = PopulationRuleExperiment,
 > =
   | { type: "factTable"; step: FactTablePopulationStep; factTable: FT }
-  | ({
-      type: "experimentExposure";
-      step: SavedExperimentExposurePopulationStep;
-    } & Omit<Extract<ResolvedExperimentExposureStep<E>, { ok: true }>, "ok">);
+  | ResolvedExperimentExposureStep<E>;
+
+type PopulationStepRules = {
+  userIdTypes: string[];
+  datasource: PopulationRuleDatasource;
+};
 
 export function resolvePopulationStep<
   FT extends PopulationRuleFactTable,
   E extends PopulationRuleExperiment,
 >(
   stepWithSource: PopulationStepWithSource<FT, E>,
-  {
-    userIdTypes,
-    datasource,
-  }: { userIdTypes: string[]; datasource: PopulationRuleDatasource },
-):
-  | { ok: true; resolved: ResolvedPopulationStep<FT, E> }
-  | { ok: false; violations: string[] } {
+  rules: PopulationStepRules,
+): ResolvedStepResult<ResolvedPopulationStep<FT, E>> {
   switch (stepWithSource.type) {
     case "factTable": {
       const { step, factTable } = stepWithSource;
-      const violations = getPopulationRuleViolations(
-        { userIdTypes, steps: [stepWithSource] },
-        datasource,
-      );
+      const violations = getFactTableStepViolations([stepWithSource], rules);
       if (violations.length || !factTable) return { ok: false, violations };
       return { ok: true, resolved: { type: "factTable", step, factTable } };
     }
-    case "experimentExposure": {
-      const { step } = stepWithSource;
-      const result = resolveExperimentExposureStep({
-        ...stepWithSource,
-        datasource,
-        userIdTypes,
-      });
-      if (!result.ok) return result;
-      return {
-        ok: true,
-        resolved: { type: "experimentExposure", step, ...omit(result, "ok") },
-      };
-    }
-  }
-}
-
-export function getPopulationEntry(
-  resolved: ResolvedPopulationStep,
-): PopulationEntry {
-  switch (resolved.type) {
-    case "factTable":
-      return { type: "anyDate" };
     case "experimentExposure":
-      return { type: "period", period: resolved.period };
+      return resolveExperimentExposureStep({ ...stepWithSource, ...rules });
   }
 }
 
@@ -546,35 +480,43 @@ export function snapshotPopulationStep(
   }
 }
 
-export function getPopulationStepInSnapshot(
+function getPopulationStepInSnapshot(
   snapshot: PopulationStepSnapshot,
 ): PopulationStep {
-  return matchPopulationSource<PopulationStepSnapshot, PopulationStep>(
-    snapshot,
-    {
-      factTable: (step) => step,
-      experimentExposure: (step) => omit(step, "phaseStartDate"),
-    },
-  );
+  return hasPopulationSourceType(snapshot, "experimentExposure")
+    ? omit(snapshot, "phaseStartDate")
+    : snapshot;
 }
 
 // Why a snapshot's step, resolved again, would name other members than it
 // did. Null when it wouldn't.
-export function getPopulationSnapshotChange(
+function getPopulationSnapshotChange(
   snapshot: PopulationStepSnapshot,
   resolved: ResolvedPopulationStep,
 ): string | null {
-  return matchPopulationSource<PopulationStepSnapshot, string | null>(
-    snapshot,
-    {
-      factTable: () => null,
-      experimentExposure: ({ phaseStartDate, source }) =>
-        resolved.type === "experimentExposure" &&
-        resolved.period.startDate.toISOString() === phaseStartDate
-          ? null
-          : `The phases of experiment ${source.experimentId} changed since this Population was copied, so it would now use another phase's members.`,
-    },
-  );
+  if (!hasPopulationSourceType(snapshot, "experimentExposure")) return null;
+  return resolved.type === "experimentExposure" &&
+    resolved.period.startDate.toISOString() === snapshot.phaseStartDate
+    ? null
+    : `The phases of experiment ${snapshot.source.experimentId} changed since this Population was copied, so it would now use another phase's members.`;
+}
+
+/**
+ * Resolves a snapshot's step as it is now, and refuses one that would name
+ * other members than when it was copied. `resolveStep` loads what the step
+ * reads and applies the caller's rules.
+ */
+export async function resolvePopulationStepSnapshot<
+  Resolved extends ResolvedPopulationStep,
+>(
+  snapshot: PopulationStepSnapshot,
+  resolveStep: (step: PopulationStep) => Promise<Resolved>,
+): Promise<
+  { ok: true; resolved: Resolved } | { ok: false; violation: string }
+> {
+  const resolved = await resolveStep(getPopulationStepInSnapshot(snapshot));
+  const violation = getPopulationSnapshotChange(snapshot, resolved);
+  return violation ? { ok: false, violation } : { ok: true, resolved };
 }
 
 export function getFactTablePopulationRuleViolations(
@@ -602,25 +544,40 @@ export function getFactTablePopulationRuleViolations(
   );
 }
 
-type FactTableMap = Map<string, PopulationRuleFactTable>;
+function getFactTableStepViolations(
+  steps: PopulationStepWithSource[],
+  { userIdTypes, datasource }: PopulationStepRules,
+): string[] {
+  return [
+    ...getFactTableViolations(steps, datasource.id, userIdTypes),
+    ...getRowFilterViolations(steps),
+    ...getAggregateFilterViolations(steps),
+  ];
+}
 
 function getFactTableViolations(
-  steps: PopulationStep[],
-  factTableMap: FactTableMap,
+  steps: PopulationStepWithSource[],
   datasource: string,
   userIdTypes: string[],
 ): string[] {
   const violations: string[] = [];
 
-  const factTableIds = getPopulationFactTableIds(steps);
-  if (factTableIds.length > MAX_POPULATION_FACT_TABLES) {
+  // Each table is checked once, however many steps read it.
+  const factTablesById = new Map<string, PopulationRuleFactTable | null>();
+  for (const stepWithSource of steps) {
+    if (stepWithSource.type !== "factTable") continue;
+    factTablesById.set(
+      stepWithSource.step.source.factTableId,
+      stepWithSource.factTable,
+    );
+  }
+  if (factTablesById.size > MAX_POPULATION_FACT_TABLES) {
     violations.push(
-      `Populations can read from at most ${MAX_POPULATION_FACT_TABLES} distinct fact tables (this one reads from ${factTableIds.length}).`,
+      `Populations can read from at most ${MAX_POPULATION_FACT_TABLES} distinct fact tables (this one reads from ${factTablesById.size}).`,
     );
   }
 
-  for (const factTableId of factTableIds) {
-    const factTable = factTableMap.get(factTableId);
+  for (const [factTableId, factTable] of factTablesById) {
     if (!factTable) {
       violations.push(`Fact table ${factTableId} not found.`);
       continue;
@@ -644,19 +601,16 @@ function getFactTableViolations(
   return violations;
 }
 
-function getRowFilterViolations(
-  steps: PopulationStep[],
-  factTableMap: FactTableMap,
-): string[] {
+function getRowFilterViolations(steps: PopulationStepWithSource[]): string[] {
   const violations: string[] = [];
 
-  steps.forEach((step, i) => {
-    if (!hasPopulationSourceType(step, "factTable")) return;
+  steps.forEach((stepWithSource, i) => {
+    if (stepWithSource.type !== "factTable") return;
+    const { step, factTable } = stepWithSource;
     const label = stepLabel([i + 1], steps.length);
-    const factTable = factTableMap.get(step.source.factTableId);
 
     step.rowFilters.forEach((filter, j) => {
-      const violation = getRowFilterViolation(filter, factTable);
+      const violation = getRowFilterViolation(filter, factTable ?? undefined);
       if (violation) {
         violations.push(`Row filter ${j + 1} ${violation}${label}.`);
       }
@@ -718,13 +672,12 @@ export function getRowFilterViolation(
 }
 
 function getAggregateFilterViolations(
-  steps: PopulationStep[],
-  factTableMap: FactTableMap,
+  steps: PopulationStepWithSource[],
 ): string[] {
   const violations: string[] = [];
 
   const halfAggregateSteps = steps
-    .map((step, i) =>
+    .map(({ step }, i) =>
       hasPopulationSourceType(step, "factTable") &&
       !!step.aggregateFilter !== !!step.aggregateFilterColumn
         ? i + 1
@@ -737,8 +690,9 @@ function getAggregateFilterViolations(
     );
   }
 
-  steps.forEach((step, i) => {
-    if (!hasPopulationSourceType(step, "factTable")) return;
+  steps.forEach((stepWithSource, i) => {
+    if (stepWithSource.type !== "factTable") return;
+    const { step, factTable } = stepWithSource;
     const { aggregateFilter, aggregateFilterColumn } = step;
     if (!aggregateFilter || !aggregateFilterColumn) return;
     const label = stepLabel([i + 1], steps.length);
@@ -749,7 +703,6 @@ function getAggregateFilterViolations(
       );
     }
 
-    const factTable = factTableMap.get(step.source.factTableId);
     if (!factTable || aggregateFilterColumn === "$$count") return;
     const columnType = getSelectedColumnDatatype({
       factTable,
