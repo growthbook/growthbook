@@ -79,6 +79,7 @@ import {
   rampActionFootprint,
   featurePublishFootprint,
   holdoutEnvsForChange,
+  withStagedTargeting,
 } from "shared/permissions";
 import {
   getActiveVariations,
@@ -5344,4 +5345,17 @@ export async function assertCanAutoPublish(
       "This change requires approval before it can be published. Save it as a draft and request a review.",
     );
   }
+}
+
+// What a draft's rules can apply to: the flag's environments under the draft's
+// project and targeting projects, which the rule modal reads too.
+export function draftEnvironments(
+  context: ReqContext | ApiReqContext,
+  feature: FeatureInterface,
+  draft: Pick<FeatureRevisionInterface, "metadata"> | null,
+) {
+  return filterEnvironmentsByFeature(getEnvironments(context.org), {
+    ...feature,
+    ...withStagedTargeting(feature, draft?.metadata),
+  });
 }

@@ -502,7 +502,7 @@ export function reviewHistory(
     }
     return [];
   });
-  return { events, withdrawn, logs };
+  return { events, withdrawn, logs: sorted };
 }
 
 export type ThreadItem =

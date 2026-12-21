@@ -14,7 +14,6 @@ import { AuditInterfaceInput } from "shared/types/audit";
 import {
   autoMerge,
   fillRevisionFromFeature,
-  filterEnvironmentsByFeature,
   getAffectedEnvsForExperiment,
   getMatchingRules,
   getNewDraftExperimentsToPublish,
@@ -58,7 +57,10 @@ import {
   validateExperimentChange,
 } from "back-end/src/services/experimentChanges/changeExperimentStatus";
 import { StartGate } from "back-end/src/services/experimentChanges/startGates";
-import { getLiveAndBaseRevisionsForFeature } from "back-end/src/services/features";
+import {
+  draftEnvironments,
+  getLiveAndBaseRevisionsForFeature,
+} from "back-end/src/services/features";
 import { notifyStartOnPublishSkipped } from "back-end/src/services/experimentNotifications";
 import { auditDetailsUpdate } from "back-end/src/services/audit";
 import { logger } from "back-end/src/util/logger";
@@ -111,10 +113,7 @@ export async function draftExperimentsLaunchedByRevision(
   feature: FeatureInterface,
   revision: FeatureRevisionInterface,
 ): Promise<ExperimentInterface[]> {
-  const environments = filterEnvironmentsByFeature(
-    getEnvironments(context.org),
-    feature,
-  );
+  const environments = draftEnvironments(context, feature, revision);
   const ids = [
     ...new Set(
       getMatchingRules(
@@ -205,10 +204,9 @@ export async function planExperimentStarts(
     scheduled: [],
     skipped: [],
   };
-  const environmentIds = filterEnvironmentsByFeature(
-    getEnvironments(context.org),
-    feature,
-  ).map((e) => e.id);
+  const environmentIds = draftEnvironments(context, feature, revision).map(
+    (e) => e.id,
+  );
 
   const checklistSkipped = new Set(
     (revision.experimentActions ?? [])

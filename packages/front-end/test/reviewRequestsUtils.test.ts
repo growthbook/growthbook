@@ -695,6 +695,18 @@ describe("reviewHistory", () => {
   });
   const nameOf = (u: EventUser) => (u?.type === "dashboard" ? u.name : "");
 
+  it("returns every log oldest first, however the engine ordered them", () => {
+    const { logs } = reviewHistory(
+      [
+        log("b", "Alice", "Review Requested", "2026-11-05T02:00:00Z"),
+        log("c", "Bob", "Comment", "2026-11-05T03:00:00Z"),
+        log("a", "Bob", "Comment", "2026-11-05T01:00:00Z"),
+      ],
+      nameOf,
+    );
+    expect(logs.map((l) => l.id)).toEqual(["a", "b", "c"]);
+  });
+
   it("turns lifecycle entries into lines, oldest first, and skips edits", () => {
     const { events } = reviewHistory(
       [

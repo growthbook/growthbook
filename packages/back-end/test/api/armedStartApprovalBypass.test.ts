@@ -651,6 +651,31 @@ describe("a flag draft set to start its experiment when it publishes", () => {
     });
   });
 
+  it("plans the start for a rule in an environment only the draft's targeting brings in", async () => {
+    await seedStart({
+      flagProject: "prj_a",
+      draftRules: [
+        { ...expRule, allEnvironments: false, environments: ["staging"] },
+      ],
+      orgDoc: {
+        ...reviewOrg,
+        settings: {
+          ...reviewOrg.settings,
+          environments: [
+            { id: "production" },
+            { id: "staging", projects: ["prj_b"] },
+          ],
+        },
+      } as OrganizationInterface,
+    });
+    await updateDraft({ metadata: { targetingProjects: ["prj_b"] } });
+    const { context, feature, revision } = await load();
+    const plan = await planExperimentStarts(context, feature, revision, {
+      bypassApproval: true,
+    });
+    expect(plan.startNow.map((e) => e.id)).toEqual([EXP_ID]);
+  });
+
   it("starts the experiment as it is once the draft is live", async () => {
     await seedStart({ schedule: false });
     const { context, feature, revision } = await load();

@@ -3646,6 +3646,20 @@ export function ListChange({
 }
 
 // Each setting on its own labelled line, as a step's are.
+const settingValue = (lines: MonitoringLines | null, label: string) =>
+  lines?.settings.find(([l]) => l === label)?.[1];
+
+// Either side may leave out a setting, such as an unset identifier type.
+function settingLabels(
+  before: MonitoringLines | null,
+  after: MonitoringLines | null,
+): string[] {
+  const [more, fewer] = [before?.settings ?? [], after?.settings ?? []].sort(
+    (a, b) => b.length - a.length,
+  );
+  return [...new Set([...more, ...fewer].map(([label]) => label))];
+}
+
 function MonitoringValue({
   before,
   after,
@@ -3692,10 +3706,15 @@ function MonitoringValue({
       )}
       {metrics("Guardrails", before?.guardrails ?? [], after?.guardrails ?? [])}
       {metrics("Signals", before?.signals ?? [], after?.signals ?? [])}
-      {lines.settings.map(([label], k) => (
+      {settingLabels(before, after).map((label) => (
         <Fragment key={label}>
           <span className={styles.stackKey}>{label}</span>
-          <span>{value(before?.settings[k][1], after?.settings[k][1])}</span>
+          <span>
+            {value(
+              settingValue(before, label) ?? (after ? "None" : undefined),
+              settingValue(after, label) ?? (before ? "None" : undefined),
+            )}
+          </span>
         </Fragment>
       ))}
     </span>

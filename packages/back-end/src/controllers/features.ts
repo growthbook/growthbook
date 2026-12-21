@@ -193,6 +193,7 @@ import {
   assertHoldoutValueValid,
   revisionRequiresReview,
   assertCanUndoFeatureReview,
+  draftEnvironments,
 } from "back-end/src/services/features";
 import { assessRevisionApproval } from "back-end/src/services/featurePublishGates";
 import { linkFeatureToContextualBandit } from "back-end/src/enterprise/services/contextualBandits";
@@ -396,19 +397,6 @@ function normalizeRuleModalRampValues(
       ),
     }),
   );
-}
-
-// What a draft's rules can apply to: the flag's environments under the draft's
-// project and targeting projects, which the rule modal reads too.
-function draftEnvironmentIds(
-  context: ReqContext,
-  feature: FeatureInterface,
-  draft: Pick<FeatureRevisionInterface, "metadata"> | null,
-): string[] {
-  return filterEnvironmentsByFeature(getEnvironments(context.org), {
-    ...feature,
-    ...withStagedTargeting(feature, draft?.metadata),
-  }).map((e) => e.id);
 }
 
 // The draft a write targets, read without creating one; null when the write
@@ -3111,7 +3099,9 @@ export async function postFeatureRule(
   // Read-only: getDraftRevision would persist a draft before validation
   // passes.
   const staged = await stagedRevision(context, feature, parseInt(version));
-  const environmentIds = draftEnvironmentIds(context, feature, staged);
+  const environmentIds = draftEnvironments(context, feature, staged).map(
+    (e) => e.id,
+  );
   selectedEnvironments.forEach((env) => {
     if (!environmentIds.includes(env)) {
       throw new Error("Invalid environment");
@@ -4302,7 +4292,7 @@ export async function putFeatureRule(
   // Audit/review scope is the rule's own env scope.
   const ruleChangedEnvs: string[] =
     existingRule.allEnvironments || existingRule.environments === undefined
-      ? draftEnvironmentIds(context, feature, revision)
+      ? draftEnvironments(context, feature, revision).map((e) => e.id)
       : (existingRule.environments ?? []);
 
   // Opt-in attribute registration check — only validate fields that actually
