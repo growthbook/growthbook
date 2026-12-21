@@ -4,6 +4,7 @@ import {
   eventUserCredit,
   eventUserPersonId,
 } from "shared/validators";
+import type { HistoryEntityType } from "shared/constants";
 import type {
   AuditInterface,
   EntityType,
@@ -34,7 +35,7 @@ const RECENT_LINKS = {
     href: (id: string) => `/saved-groups/${id}`,
   },
 } as const satisfies Partial<
-  Record<EntityType, { type: ItemType; href: (id: string) => string }>
+  Record<HistoryEntityType, { type: ItemType; href: (id: string) => string }>
 >;
 export type RecentSource = keyof typeof RECENT_LINKS;
 
