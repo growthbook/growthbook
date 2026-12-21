@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useState } from "react";
+import React, { ReactNode, useId, useMemo, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiPlus, PiX } from "react-icons/pi";
 import { omit } from "lodash";
@@ -10,7 +10,7 @@ import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import HelperText from "@/ui/HelperText";
 import LabelWithHelp from "@/ui/LabelWithHelp";
-import Text from "@/ui/Text";
+import Text, { type TextWeights } from "@/ui/Text";
 import Link from "@/ui/Link";
 import MultiSelectField from "@/ui/MultiSelectField";
 import VariationLabel from "@/ui/VariationLabel";
@@ -35,68 +35,43 @@ function formatPhaseDates(phase: {
 }
 
 /**
- * Chooses the experiment, phase and variation behind a metric chart's ad-hoc
- * population.
+ * Chooses the experiment, phase and variations a population is defined by.
+ * `children` are the caller's notices about the experiments on offer or the
+ * one chosen.
  */
-export default function ExperimentPopulationFields({
+export function ExperimentStepFields({
   step,
-  unit,
-  datasource,
-  units,
   experiments,
   loading,
   error,
   onRetry,
+  onExperimentChange,
   onChange,
+  labelWeight = "semibold",
+  children,
 }: {
   step: ExperimentExposurePopulationStep;
-  /** The chart's identifier type; members are counted by it. */
-  unit: string;
-  datasource: string;
-  /**
-   * The identifier types the chart's metrics can be counted by; an experiment
-   * with any of them is offered, and choosing it switches to one it has. Null
-   * before any metric is chosen, when the experiment supplies it.
-   */
-  units: string[] | null;
+  /** The experiments on offer, with the one chosen so the select can name it. */
   experiments: ExperimentInterfaceStringDates[];
   loading: boolean;
   error: boolean;
   onRetry: () => void;
-  /** `unit` is set when the experiment chosen changes the identifier type. */
-  onChange: (step: ExperimentExposurePopulationStep, unit?: string) => void;
+  onExperimentChange: (experimentId: string) => void;
+  /** The phase or variations of the chosen experiment changed. */
+  onChange: (step: ExperimentExposurePopulationStep) => void;
+  labelWeight?: TextWeights;
+  children?: ReactNode;
 }) {
   const experimentSelectId = useId();
   const variationSelectId = useId();
   // Opened from the link; a filter with variations chosen shows without it.
   const [addingVariationFilter, setAddingVariationFilter] = useState(false);
-  const { getDatasourceById } = useDefinitions();
-  const datasourceObj = getDatasourceById(datasource);
 
   const selected = experiments.find((e) => e.id === step.source.experimentId);
-  const { options, selectedFits } = useMemo(() => {
-    const listed = experiments.filter((e) =>
-      experimentFitsPopulationChart(e, {
-        datasourceId: datasource,
-        datasource: datasourceObj,
-        units,
-      }),
-    );
-    const selectedFits =
-      !selected ||
-      experimentFitsPopulationChart(selected, {
-        datasourceId: datasource,
-        datasource: datasourceObj,
-        units: [unit],
-      });
-    // Keep the applied experiment listed once it no longer fits, so the
-    // select still names it.
-    if (selected && !listed.includes(selected)) listed.push(selected);
-    return {
-      options: listed.map((e) => ({ label: e.name, value: e.id })),
-      selectedFits,
-    };
-  }, [experiments, datasource, datasourceObj, units, unit, selected]);
+  const options = useMemo(
+    () => experiments.map((e) => ({ label: e.name, value: e.id })),
+    [experiments],
+  );
 
   if (error) {
     return (
@@ -115,14 +90,13 @@ export default function ExperimentPopulationFields({
   };
   const variationIds = step.variationIds ?? [];
   const showVariationFilter = addingVariationFilter || variationIds.length > 0;
-  const missing = !loading && !!step.source.experimentId && !selected;
 
   return (
-    <Flex direction="column" gap="2">
+    <>
       {/* The label sits outside the legacy select, laid out as @/ui/Select
           lays out its own, so it lines up with the selects around it. */}
       <Flex direction="column">
-        <Text as="label" weight="medium" htmlFor={experimentSelectId}>
+        <Text as="label" weight={labelWeight} htmlFor={experimentSelectId}>
           <LabelWithHelp
             label="Experiment"
             help="Members are those exposed during the phase. Only events after a member's first exposure and before the phase ends count. On a chart by date, % of Population and per-member values are running totals up to each day, not that day alone."
@@ -137,43 +111,15 @@ export default function ExperimentPopulationFields({
           disabled={loading}
           onChange={(experimentId) => {
             setAddingVariationFilter(false);
-            const experiment = experiments.find((e) => e.id === experimentId);
-            const types = experiment
-              ? getExperimentIdentifierTypes(experiment, datasourceObj)
-              : [];
-            onChange(
-              { source: { type: "experimentExposure", experimentId } },
-              // Switch to an identifier type the experiment has, when it lacks
-              // the chart's current one.
-              types.includes(unit)
-                ? undefined
-                : types.find((type) => units === null || units.includes(type)),
-            );
+            onExperimentChange(experimentId);
           }}
         />
       </Flex>
-      {!loading && !options.length && (
-        <HelperText status="warning">
-          No experiments on this Data Source can be used with this chart.
-        </HelperText>
-      )}
-      {missing && (
-        <Callout status="warning">
-          This experiment was deleted or you don&apos;t have access to it.
-          Choose another experiment or All users.
-        </Callout>
-      )}
-      {!selectedFits && (
-        <Callout status="warning">
-          This experiment can&apos;t be used with the <Text mono>{unit}</Text>{" "}
-          identifier type on this Data Source. Choose another experiment or
-          change Counted by.
-        </Callout>
-      )}
+      {children}
       {selected && selected.phases.length > 1 && (
         <Select
           label="Phase"
-          labelWeight="medium"
+          labelWeight={labelWeight}
           value={String(step.phase ?? latestPhase)}
           // The dates help choose between phases in the open menu; the closed
           // select has no room for them.
@@ -223,7 +169,7 @@ export default function ExperimentPopulationFields({
       {selected && showVariationFilter && (
         <Flex direction="column">
           <Flex align="center" justify="between">
-            <Text as="label" weight="medium" htmlFor={variationSelectId}>
+            <Text as="label" weight={labelWeight} htmlFor={variationSelectId}>
               Variations
             </Text>
             <Button
@@ -273,6 +219,112 @@ export default function ExperimentPopulationFields({
           />
         </Flex>
       )}
+    </>
+  );
+}
+
+/**
+ * Chooses the experiment, phase and variation behind a metric chart's ad-hoc
+ * population.
+ */
+export default function ExperimentPopulationFields({
+  step,
+  unit,
+  datasource,
+  units,
+  experiments,
+  loading,
+  error,
+  onRetry,
+  onChange,
+}: {
+  step: ExperimentExposurePopulationStep;
+  /** The chart's identifier type; members are counted by it. */
+  unit: string;
+  datasource: string;
+  /**
+   * The identifier types the chart's metrics can be counted by; an experiment
+   * with any of them is offered, and choosing it switches to one it has. Null
+   * before any metric is chosen, when the experiment supplies it.
+   */
+  units: string[] | null;
+  experiments: ExperimentInterfaceStringDates[];
+  loading: boolean;
+  error: boolean;
+  onRetry: () => void;
+  /** `unit` is set when the experiment chosen changes the identifier type. */
+  onChange: (step: ExperimentExposurePopulationStep, unit?: string) => void;
+}) {
+  const { getDatasourceById } = useDefinitions();
+  const datasourceObj = getDatasourceById(datasource);
+
+  const selected = experiments.find((e) => e.id === step.source.experimentId);
+  const { listed, selectedFits } = useMemo(() => {
+    const listed = experiments.filter((e) =>
+      experimentFitsPopulationChart(e, {
+        datasourceId: datasource,
+        datasource: datasourceObj,
+        units,
+      }),
+    );
+    const selectedFits =
+      !selected ||
+      experimentFitsPopulationChart(selected, {
+        datasourceId: datasource,
+        datasource: datasourceObj,
+        units: [unit],
+      });
+    // Keep the applied experiment listed once it no longer fits, so the
+    // select still names it.
+    if (selected && !listed.includes(selected)) listed.push(selected);
+    return { listed, selectedFits };
+  }, [experiments, datasource, datasourceObj, units, unit, selected]);
+  const missing = !loading && !!step.source.experimentId && !selected;
+
+  return (
+    <Flex direction="column" gap="2">
+      <ExperimentStepFields
+        step={step}
+        experiments={listed}
+        loading={loading}
+        error={error}
+        onRetry={onRetry}
+        labelWeight="medium"
+        onExperimentChange={(experimentId) => {
+          const experiment = experiments.find((e) => e.id === experimentId);
+          const types = experiment
+            ? getExperimentIdentifierTypes(experiment, datasourceObj)
+            : [];
+          onChange(
+            { source: { type: "experimentExposure", experimentId } },
+            // Switch to an identifier type the experiment has, when it lacks
+            // the chart's current one.
+            types.includes(unit)
+              ? undefined
+              : types.find((type) => units === null || units.includes(type)),
+          );
+        }}
+        onChange={onChange}
+      >
+        {!loading && !listed.length && (
+          <HelperText status="warning">
+            No experiments on this Data Source can be used with this chart.
+          </HelperText>
+        )}
+        {missing && (
+          <Callout status="warning">
+            This experiment was deleted or you don&apos;t have access to it.
+            Choose another experiment or All users.
+          </Callout>
+        )}
+        {!selectedFits && (
+          <Callout status="warning">
+            This experiment can&apos;t be used with the <Text mono>{unit}</Text>{" "}
+            identifier type on this Data Source. Choose another experiment or
+            change Counted by.
+          </Callout>
+        )}
+      </ExperimentStepFields>
     </Flex>
   );
 }

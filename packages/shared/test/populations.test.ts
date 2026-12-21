@@ -1,20 +1,25 @@
 import {
   apiCreatePopulationBody,
   apiUpdatePopulationBody,
+  type ExperimentExposurePopulationStep,
   type FactTablePopulationStep,
+  type PopulationStep,
   populationValidator,
 } from "shared/validators";
 import {
+  getPopulationExperimentOptions,
   getPopulationFactTableIds,
   getPopulationProjectViolations,
   getPopulationRuleViolations,
   getSinglePopulationStep,
   getPopulationDependencyOptions,
+  parseExperimentExposureStep,
   wouldPopulationLoseDependency,
   MAX_POPULATION_FACT_TABLES,
   MAX_POPULATION_STEPS,
   type PopulationRuleFactTable,
 } from "shared/populations";
+import type { ExposureQuery } from "shared/types/datasource";
 import type { ColumnInterface } from "shared/types/fact-table";
 
 function column(
@@ -41,6 +46,39 @@ function step(factTableId: string): FactTablePopulationStep {
     rowFilters: [],
   };
 }
+
+function experimentStep(
+  experimentId: string,
+  fields: Pick<ExperimentExposurePopulationStep, "phase" | "variationIds"> = {},
+): ExperimentExposurePopulationStep {
+  return { source: { type: "experimentExposure", experimentId }, ...fields };
+}
+
+const assignmentQuery: ExposureQuery = {
+  id: "logged_in",
+  name: "Logged-in users",
+  userIdType: "user_id",
+  userIdTypes: ["user_id", "device_id"],
+  query: "SELECT * FROM exposures",
+  dimensions: [],
+};
+const mainWarehouse = {
+  id: "ds_main",
+  settings: { queries: { exposure: [assignmentQuery] } },
+};
+const checkout = {
+  id: "exp_checkout",
+  name: "Checkout",
+  type: "standard",
+  datasource: "ds_main",
+  exposureQueryId: "logged_in",
+  project: "prj_a",
+  phases: [{ name: "Ramp" }, { name: "Main" }],
+  variations: [
+    { id: "var_control", key: "0" },
+    { id: "var_treatment", key: "1" },
+  ],
+};
 
 const events: PopulationRuleFactTable = {
   id: "ftb_events",
@@ -458,6 +496,17 @@ describe("getPopulationRuleViolations", () => {
     });
   });
 
+  it("leaves an experiment step to its own rules", () => {
+    expect(
+      getPopulationRuleViolations({
+        datasource: "ds_main",
+        userIdTypes: ["user_id"],
+        steps: [experimentStep("exp_checkout")],
+        factTables: [],
+      }),
+    ).toEqual([]);
+  });
+
   it("returns every violation together", () => {
     expect(
       getPopulationRuleViolations({
@@ -522,26 +571,142 @@ describe("population step limits in validators", () => {
   });
 });
 
-describe("getPopulationProjectViolations", () => {
-  const scope = (projects: string[], factTableId = "ft_a") => ({
-    projects,
-    steps: [
-      {
-        source: { type: "factTable" as const, factTableId },
-        rowFilters: [],
-      },
+describe("experiment exposure steps in validators", () => {
+  const body = (steps: unknown[]) => ({
+    name: "Checkout users",
+    owner: "u_1",
+    datasource: "ds_main",
+    userIdTypes: ["user_id"],
+    steps,
+  });
+  const exposure = experimentStep("exp_checkout", {
+    phase: 0,
+    variationIds: ["var_treatment"],
+  });
+
+  it("accepts one on the API bodies and the stored document, without fact table filters", () => {
+    expect(apiCreatePopulationBody.parse(body([exposure])).steps).toEqual([
+      exposure,
+    ]);
+    expect(apiUpdatePopulationBody.parse({ steps: [exposure] }).steps).toEqual([
+      exposure,
+    ]);
+    expect(populationValidator.shape.steps.parse([exposure])).toEqual([
+      exposure,
+    ]);
+    expect(
+      apiCreatePopulationBody.safeParse(
+        body([{ ...exposure, rowFilters: [], aggregateFilter: ">=3" }]),
+      ).success,
+    ).toBe(false);
+  });
+});
+
+describe("parseExperimentExposureStep", () => {
+  const parse = (
+    fields: Parameters<typeof experimentStep>[1] = {},
+    overrides: Partial<
+      Parameters<typeof parseExperimentExposureStep<typeof checkout>>[0]
+    > = {},
+  ) =>
+    parseExperimentExposureStep({
+      step: experimentStep(checkout.id, fields),
+      experiment: checkout,
+      datasource: mainWarehouse,
+      userIdTypes: ["user_id"],
+      sharesDataSourceWith: "Population",
+      ...overrides,
+    });
+
+  it("reads the latest phase and every variation unless the step names them", () => {
+    expect(parse()).toEqual({
+      ok: true,
+      experiment: checkout,
+      phaseIndex: 1,
+      phase: { name: "Main" },
+      exposureQuery: assignmentQuery,
+      variations: [],
+    });
+    expect(parse({ phase: 0, variationIds: ["var_treatment"] })).toMatchObject({
+      ok: true,
+      phaseIndex: 0,
+      phase: { name: "Ramp" },
+      variations: [{ id: "var_treatment", key: "1" }],
+    });
+  });
+
+  it.each<[string, Parameters<typeof parse>[1], string]>([
+    [
+      "an experiment that is missing or can't be read",
+      { experiment: null },
+      "Experiment exp_checkout not found.",
     ],
+    [
+      "an experiment that isn't a standard one",
+      { experiment: { ...checkout, type: "multi-armed-bandit" } },
+      "Only standard experiments can be used as a population.",
+    ],
+    [
+      "an experiment on another Data Source",
+      { experiment: { ...checkout, datasource: "ds_other" } },
+      "The experiment must use the same Data Source as the Population.",
+    ],
+    [
+      "an experiment that hasn't started",
+      { experiment: { ...checkout, phases: [] } },
+      "The experiment has no phases yet.",
+    ],
+    [
+      "an assignment query that is no longer on the Data Source",
+      { datasource: { id: "ds_main", settings: {} } },
+      "The experiment's assignment query was not found on the Data Source.",
+    ],
+  ])("rejects %s", (_, overrides, message) => {
+    expect(parse({}, overrides)).toEqual({ ok: false, violations: [message] });
+  });
+
+  it("returns every problem with the phase, identifier types and variations together", () => {
+    expect(
+      parse(
+        { phase: 5, variationIds: ["var_control", "var_gone"] },
+        { userIdTypes: ["user_id", "anonymous_id", "account_id"] },
+      ),
+    ).toEqual({
+      ok: false,
+      violations: [
+        "The experiment has no phase 5.",
+        "The experiment's assignment query doesn't support the identifier type \"anonymous_id\".",
+        "The experiment's assignment query doesn't support the identifier type \"account_id\".",
+        "The experiment has no variation var_gone.",
+      ],
+    });
+  });
+});
+
+describe("getPopulationProjectViolations", () => {
+  const scope = (
+    projects: string[],
+    factTableId = "ft_a",
+  ): { projects: string[]; steps: PopulationStep[] } => ({
+    projects,
+    steps: [step(factTableId)],
+  });
+  const experimentScope = (projects: string[], experimentId: string) => ({
+    projects,
+    steps: [experimentStep(experimentId)],
   });
   const sourceB = { name: "B events", projects: ["prj_b"] };
   const violations = (
     population: ReturnType<typeof scope>,
     previous: ReturnType<typeof scope> | null = null,
+    experiments: { name: string; projects: string[] }[] = [],
   ) =>
     getPopulationProjectViolations({
       population,
       previous,
       datasource: { name: "Warehouse", projects: [] },
       factTables: [sourceB, { name: "All events", projects: [] }],
+      experiments,
     });
   const outsideB =
     'Fact table "B events" must be in every Project this Population is in.';
@@ -578,6 +743,48 @@ describe("getPopulationProjectViolations", () => {
     expect(violations(scope(["prj_a"], "ft_b"), scope(["prj_a"]))).toEqual([
       outsideB,
     ]);
+  });
+
+  describe("with an experiment", () => {
+    const checkoutInB = [{ name: "Checkout", projects: ["prj_b"] }];
+    const experimentViolations = (
+      population: ReturnType<typeof experimentScope>,
+      previous: ReturnType<typeof experimentScope> | null = null,
+    ) =>
+      getPopulationProjectViolations({
+        population,
+        previous,
+        datasource: { name: "Warehouse", projects: [] },
+        factTables: [],
+        experiments: checkoutInB,
+      });
+    const outsideCheckout =
+      'Experiment "Checkout" must be in every Project this Population is in.';
+
+    it("names one outside a new Population's Projects", () => {
+      expect(experimentViolations(experimentScope(["prj_a"], "exp_1"))).toEqual(
+        [outsideCheckout],
+      );
+      expect(experimentViolations(experimentScope([], "exp_1"))).toEqual([
+        outsideCheckout,
+      ]);
+      expect(experimentViolations(experimentScope(["prj_b"], "exp_1"))).toEqual(
+        [],
+      );
+    });
+
+    it("checks a saved Population only once its experiment changes", () => {
+      const previous = experimentScope(["prj_a"], "exp_1");
+      expect(
+        experimentViolations(
+          { ...previous, steps: [experimentStep("exp_1", { phase: 0 })] },
+          previous,
+        ),
+      ).toEqual([]);
+      expect(
+        experimentViolations(experimentScope(["prj_a"], "exp_2"), previous),
+      ).toEqual([outsideCheckout]);
+    });
   });
 });
 
@@ -647,5 +854,51 @@ describe("getPopulationDependencyOptions", () => {
       datasources: ["ds_all"],
       factTables: ["ft_all", "ft_on_a", "ft_on_b"],
     });
+  });
+});
+
+describe("experiments a Population can be defined by", () => {
+  const withQuery = { queries: { exposure: [assignmentQuery] } };
+  const datasources = [
+    { id: "ds_main", projects: [], settings: withQuery },
+    { id: "ds_a", projects: ["prj_a"], settings: withQuery },
+    { id: "ds_no_queries", projects: [], settings: {} },
+  ];
+  const experiments = [
+    checkout,
+    { ...checkout, id: "exp_all", project: undefined },
+    { ...checkout, id: "exp_b", project: "prj_b" },
+    { ...checkout, id: "exp_all_on_a", project: undefined, datasource: "ds_a" },
+    { ...checkout, id: "exp_not_started", phases: [] },
+    { ...checkout, id: "exp_bandit", type: "multi-armed-bandit" },
+    { ...checkout, id: "exp_query_gone", exposureQueryId: "deleted" },
+    { ...checkout, id: "exp_datasource_gone", datasource: "ds_deleted" },
+  ];
+  const ids = (projects: string[]) => {
+    const options = getPopulationExperimentOptions({
+      datasources,
+      experiments,
+      projects,
+    });
+    return {
+      experiments: options.experiments.map((e) => e.id),
+      unavailableExperiments: options.unavailableExperiments.map((e) => e.id),
+    };
+  };
+
+  it("offers the experiments in every chosen Project whose exposures can be read", () => {
+    expect(ids(["prj_a"])).toEqual({
+      experiments: ["exp_checkout", "exp_all", "exp_all_on_a"],
+      unavailableExperiments: ["exp_b"],
+    });
+  });
+
+  it("offers only experiments in all Projects, on a Data Source in all Projects, to a Population in all or several Projects", () => {
+    const onlyUnscoped = {
+      experiments: ["exp_all"],
+      unavailableExperiments: ["exp_checkout", "exp_b", "exp_all_on_a"],
+    };
+    expect(ids([])).toEqual(onlyUnscoped);
+    expect(ids(["prj_a", "prj_b"])).toEqual(onlyUnscoped);
   });
 });

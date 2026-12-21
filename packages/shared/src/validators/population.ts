@@ -34,11 +34,12 @@ export const factTablePopulationStepValidator = z.strictObject({
 
 export const experimentExposurePopulationSourceValidator = z.strictObject({
   type: z.literal("experimentExposure"),
-  experimentId: z.string(),
+  experimentId: z
+    .string()
+    .describe("Id of the experiment. Only standard experiments are supported"),
 });
 
-// Members are the units exposed to the experiment during one phase. Only
-// usable in an exploration's ad-hoc population for now, not a saved Population.
+// Members are the units exposed to the experiment during one phase.
 export const experimentExposurePopulationStepValidator = z.strictObject({
   source: experimentExposurePopulationSourceValidator,
   phase: z
@@ -53,6 +54,11 @@ export const experimentExposurePopulationStepValidator = z.strictObject({
     .describe("Limit members to these variations. Omit to include all"),
 });
 
+export const populationStepValidator = z.union([
+  factTablePopulationStepValidator,
+  experimentExposurePopulationStepValidator,
+]);
+
 export const populationValidator = baseSchema
   .extend({
     projects: z.array(z.string()).optional(),
@@ -61,10 +67,7 @@ export const populationValidator = baseSchema
     description: z.string(),
     datasource: z.string(),
     userIdTypes: z.array(z.string()).min(1),
-    steps: z
-      .array(factTablePopulationStepValidator)
-      .min(1)
-      .max(MAX_POPULATION_STEPS),
+    steps: z.array(populationStepValidator).min(1).max(MAX_POPULATION_STEPS),
   })
   .strict();
 
@@ -75,9 +78,7 @@ export type FactTablePopulationStep = z.infer<
 export type ExperimentExposurePopulationStep = z.infer<
   typeof experimentExposurePopulationStepValidator
 >;
-export type PopulationStep =
-  | FactTablePopulationStep
-  | ExperimentExposurePopulationStep;
+export type PopulationStep = z.infer<typeof populationStepValidator>;
 
 /* ------------------------------------------------------------------ the API */
 
@@ -92,16 +93,19 @@ export const apiPopulationValidator = namedSchema(
       description: z.string(),
       datasource: z.string(),
       userIdTypes: z.array(z.string()),
-      steps: z.array(factTablePopulationStepValidator),
+      steps: z.array(populationStepValidator),
     })
     .strict(),
 );
 
 export type ApiPopulation = z.infer<typeof apiPopulationValidator>;
 
-const apiPopulationStepInput = factTablePopulationStepValidator.extend({
-  rowFilters: z.array(rowFilterValidator).optional(),
-});
+const apiPopulationStepInput = z.union([
+  factTablePopulationStepValidator.extend({
+    rowFilters: z.array(rowFilterValidator).optional(),
+  }),
+  experimentExposurePopulationStepValidator,
+]);
 
 export const apiCreatePopulationBody = z
   .strictObject({
@@ -112,21 +116,21 @@ export const apiCreatePopulationBody = z
       .array(z.string())
       .optional()
       .describe(
-        "Ids of the Projects the Population is in. An empty list means all Projects, which is the default for a new Population. The Data Source and every fact table must be in each of these Projects, or in all Projects",
+        "Ids of the Projects the Population is in. An empty list means all Projects, which is the default for a new Population. The Data Source and every fact table or experiment must be in each of these Projects, or in all Projects",
       ),
     datasource: z.string().describe("Id of the Data Source"),
     userIdTypes: z
       .array(z.string())
       .min(1)
       .describe(
-        "Identifier types the Population can be joined on. Every step's fact table must support all of them",
+        "Identifier types the Population can be joined on. Every step's fact table, or its experiment's assignment query, must support all of them",
       ),
     steps: z
       .array(apiPopulationStepInput)
       .min(1)
       .max(MAX_POPULATION_STEPS)
       .describe(
-        `Steps a unit must complete, in order, to be included. Currently limited to ${MAX_POPULATION_STEPS} step with support for multiple steps coming soon.`,
+        `Steps a unit must complete, in order, to be included: having matching rows in a fact table, or being exposed to an experiment. Currently limited to ${MAX_POPULATION_STEPS} step with support for multiple steps coming soon.`,
       ),
   })
   .describe("Create a Population");

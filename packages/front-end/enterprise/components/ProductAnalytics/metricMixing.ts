@@ -22,7 +22,10 @@ import {
   metricSupportsUnitSelection,
   parseMetricExplorationPopulation,
 } from "shared/enterprise";
-import type { PopulationRuleFactTable } from "shared/populations";
+import {
+  hasPopulationSourceType,
+  type PopulationRuleFactTable,
+} from "shared/populations";
 import {
   type ExperimentAssignment,
   findExperimentExposureQuery,
@@ -38,8 +41,8 @@ import { metricTypeLabel } from "@/components/Metrics/FactMetricTypeDisplayName"
  * `populationFactTable`, or null if it can. Populations only support
  * proportion and mean metrics on their own Fact Table. The reason names the
  * metric's type as the type picker does, or the Fact Table to pick from.
- * `populationFactTable` is null for an ad-hoc experiment population, which
- * isn't tied to a Fact Table.
+ * `populationFactTable` is null for an experiment population, saved or
+ * ad-hoc, which isn't tied to a Fact Table.
  */
 export function getPopulationConflict(
   metric: FactMetricInterface,
@@ -276,9 +279,9 @@ export function experimentFitsPopulationChart(
 }
 
 /**
- * Whether these metrics can take an ad-hoc experiment population: at least one
- * has loaded and every loaded one is a type Populations support. Unlike a saved
- * Population, they don't have to share a Fact Table.
+ * Whether these metrics can take an experiment population, saved or ad-hoc: at
+ * least one has loaded and every loaded one is a type Populations support.
+ * Unlike a Population that reads a Fact Table, they don't have to share one.
  */
 export function metricsCanTakeExperimentPopulation(
   values: MetricValue[],
@@ -334,7 +337,8 @@ export function getMetricChartExperimentPopulationViolations({
  * current Project, the query would accept it (`checkSavedPopulation`: the
  * chart's Data Source, a single step, the chart's identifier type, or any
  * when none is chosen yet), and its step reads from the metrics' shared Fact
- * Table. Before any metric is chosen (`anyFactTable`), every Fact Table fits.
+ * Table or, for an experiment's exposures, the metrics can take an experiment
+ * population. Before any metric is chosen (`noMetrics`), every step fits.
  */
 export function populationFitsMetricChart(
   candidate: Pick<
@@ -346,8 +350,10 @@ export function populationFitsMetricChart(
     datasource: string;
     /** The metrics' shared Fact Table; null when they don't share one. */
     factTableId: string | null;
-    /** No metric is chosen yet, so no Fact Table is required. */
-    anyFactTable?: boolean;
+    /** `metricsCanTakeExperimentPopulation` for the chart's metrics. */
+    canTakeExperimentPopulation: boolean;
+    /** No metric is chosen yet, so nothing limits the Population's step. */
+    noMetrics?: boolean;
     unit: string | null;
   },
 ): boolean {
@@ -361,11 +367,11 @@ export function populationFitsMetricChart(
       unit,
       datasource: chart.datasource,
     });
-    return (
-      checked.ok &&
-      (chart.anyFactTable ||
-        checked.step.source.factTableId === chart.factTableId)
-    );
+    if (!checked.ok) return false;
+    if (chart.noMetrics) return true;
+    return hasPopulationSourceType(checked.step, "factTable")
+      ? checked.step.source.factTableId === chart.factTableId
+      : chart.canTakeExperimentPopulation;
   });
 }
 

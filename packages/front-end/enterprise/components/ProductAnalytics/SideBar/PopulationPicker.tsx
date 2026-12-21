@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useState } from "react";
 import { omit } from "lodash";
 import { Box } from "@radix-ui/themes";
 import { useGrowthBook } from "@growthbook/growthbook-react";
@@ -9,7 +9,6 @@ import {
   type ExplorationPopulation,
   type MetricValue,
 } from "shared/validators";
-import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import Callout from "@/ui/Callout";
 import LabelWithHelp from "@/ui/LabelWithHelp";
 import Text from "@/ui/Text";
@@ -36,9 +35,7 @@ import {
 } from "@/enterprise/components/ProductAnalytics/metricMixing";
 import { useExplorerContext } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
 import { usePopulations } from "@/hooks/usePopulations";
-import { useExperiments } from "@/hooks/useExperiments";
-import useApi from "@/hooks/useApi";
-import { ApiCallError } from "@/services/apiCallError";
+import { usePopulationExperiments } from "@/hooks/usePopulationExperiments";
 import ExperimentPopulationFields from "./ExperimentPopulationFields";
 
 // Radix Select items can't use an empty string, so "no Population" needs a key.
@@ -119,7 +116,7 @@ export default function PopulationPicker({
     setRemovedGroupByFor(null);
   }
 
-  // Only offer Populations that read from the metrics' shared Fact Table.
+  // A Population that reads a Fact Table is only offered for metrics on it.
   const populationFactTableId = getPopulationFactTableId(
     values,
     getFactMetricById,
@@ -139,51 +136,15 @@ export default function PopulationPicker({
   // Fetched up front so the option can say when no experiment fits, rather
   // than after it's picked.
   const {
-    experiments: listedExperiments,
-    loading: experimentsListLoading,
+    experiments,
+    loading: experimentsLoading,
     error: experimentsError,
-    mutateExperiments,
-  } = useExperiments(project, false, "standard", {
+    retry: retryExperiments,
+  } = usePopulationExperiments({
+    project,
+    selectedExperimentId: experimentStep?.source.experimentId ?? "",
     enabled: populationsEnabled || experimentStep !== null,
   });
-  // The list leaves out archived experiments and other Projects, so a chart's
-  // experiment that isn't in it is fetched on its own.
-  const appliedExperimentId = experimentStep?.source.experimentId ?? "";
-  const appliedIsUnlisted =
-    !!appliedExperimentId &&
-    !experimentsListLoading &&
-    !experimentsError &&
-    !listedExperiments.some((e) => e.id === appliedExperimentId);
-  const {
-    data: appliedExperimentData,
-    error: appliedExperimentError,
-    mutate: retryAppliedExperiment,
-  } = useApi<{ experiment: ExperimentInterfaceStringDates }>(
-    `/experiment/${appliedExperimentId}`,
-    { shouldRun: () => appliedIsUnlisted },
-  );
-  // A 404 means the experiment was deleted or can't be read, which the fields
-  // explain. Anything else is a failed request that can be retried.
-  const appliedExperimentFailed =
-    appliedIsUnlisted &&
-    !!appliedExperimentError &&
-    !(
-      appliedExperimentError instanceof ApiCallError &&
-      appliedExperimentError.status === 404
-    );
-  const appliedExperiment = appliedIsUnlisted
-    ? (appliedExperimentData?.experiment ?? null)
-    : null;
-  const experiments = useMemo(
-    () =>
-      appliedExperiment
-        ? [...listedExperiments, appliedExperiment]
-        : listedExperiments,
-    [listedExperiments, appliedExperiment],
-  );
-  const experimentsLoading =
-    experimentsListLoading ||
-    (appliedIsUnlisted && !appliedExperimentData && !appliedExperimentError);
   // With metrics, an experiment fits when it has any identifier type they
   // can all be counted by; picking it switches the chart to that one.
   const experimentChartUnits = noMetrics
@@ -204,7 +165,8 @@ export default function PopulationPicker({
       project,
       datasource: draftExploreState.datasource,
       factTableId: populationFactTableId,
-      anyFactTable: noMetrics,
+      canTakeExperimentPopulation,
+      noMetrics,
       unit,
     }),
   );
@@ -450,10 +412,8 @@ export default function PopulationPicker({
           units={experimentChartUnits}
           experiments={experiments}
           loading={experimentsLoading}
-          error={!!experimentsError || appliedExperimentFailed}
-          onRetry={() =>
-            experimentsError ? mutateExperiments() : retryAppliedExperiment()
-          }
+          error={experimentsError}
+          onRetry={retryExperiments}
           onChange={handleExperimentStepChange}
         />
       )}
