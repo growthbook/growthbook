@@ -330,6 +330,8 @@ export type LinkedFeaturePendingDraft = {
   pendingApproval: boolean;
   /** The default value as of the draft, for expanding a sparse patch. */
   defaultValue: string;
+  /** The schema as of the draft, where it isn't the live one. */
+  jsonSchema?: FeatureInterface["jsonSchema"];
   /** The publish gate's answer when review is required; "approved" can still be blocked. */
   approval?: { satisfied: boolean };
   hasMergeConflict: boolean;

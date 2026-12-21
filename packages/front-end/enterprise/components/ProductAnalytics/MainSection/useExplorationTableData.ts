@@ -6,11 +6,15 @@ import type {
   ProductAnalyticsExploration,
   ProductAnalyticsResultRow,
 } from "shared/validators";
+import { datasetHasValues } from "shared/validators";
 import {
   calculateProductAnalyticsDateRange,
   getComparisonAlignmentStrategy,
   getDateGranularity,
   buildAlignedComparisonRowLookup,
+  getCurrentBucketXValues,
+  getValueName,
+  isComparedMetricColumn,
 } from "shared/enterprise";
 import type { ComparisonAlignmentStrategy } from "shared/enterprise";
 import { FactTableDefinition } from "shared/types/fact-table";
@@ -29,16 +33,48 @@ import {
   formatDateByGranularity,
   formatDurationMs,
   getFunnelStepDisplayLabel,
+  buildExplorationTableColumnFormats,
+  type ExplorationTableColumnFormat,
   type ResolvedGranularity,
   type ExplorationColumn,
   type RenderOpts,
 } from "@/enterprise/components/ProductAnalytics/util";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import { useExplorerValueFormats } from "@/enterprise/components/ProductAnalytics/useExplorerValueFormats";
+import {
+  getExplorationColumnFormat,
+  type ExplorerValueFormat,
+} from "@/enterprise/components/ProductAnalytics/valueFormat";
+
+// In compare mode only metric columns split into current and previous (a
+// ratio's Numerator / Denominator are hidden)
+function showsCurrentPeriodOnly(col: ExplorationColumn): boolean {
+  return col.kind !== "metric";
+}
+
+// The metric's own name, for headers that group or replace a ratio's parts
+function metricColumnName(
+  config: ExplorationConfig | null | undefined,
+  col: { metricIndex: number; label: string },
+): string {
+  const ds = config?.dataset;
+  const value = datasetHasValues(ds) ? ds.values[col.metricIndex] : undefined;
+  return value ? getValueName(value, col.metricIndex) : col.label;
+}
+
+// Compare mode hides a ratio's numerator and denominator, so its value column is just the metric
+function comparedColumnLabel(
+  config: ExplorationConfig | null | undefined,
+  col: Extract<ExplorationColumn, { kind: "metric" }>,
+): string {
+  return col.sub === "value" ? metricColumnName(config, col) : col.label;
+}
 
 /**
- * Format a raw cell value (from the shared column schema) for display in the
- * result table. The shared schema returns unformatted primitives; this adds
- * the UI-only concerns (date localization, rounding, Total fallback).
+ * Turn a raw cell value (from the shared column schema) into the row value
+ * the table shows and the CSV exports: date buckets become labels, metrics
+ * stay unrounded numbers. Rounding and number display formatting are not
+ * done here; see `formatExplorationTableCell`.
  */
 function formatCellForTable(
   raw: string | number | null,
@@ -69,8 +105,7 @@ function formatCellForTable(
     return raw;
   }
   if (raw == null) return "";
-  if (col.sub === "numerator" || col.sub === "denominator") return raw;
-  return typeof raw === "number" ? raw.toFixed(2) : raw;
+  return raw;
 }
 
 /**
@@ -111,6 +146,11 @@ export interface ExplorationTableData {
    * `previous` / `current` (and trend key for current). Dimension keys are omitted.
    */
   compareColumnMetaByKey?: Record<string, ExplorationTableCompareColumnMeta>;
+  /**
+   * How each column's cells are displayed, keyed by column key. Labels
+   * (dimension values, formatted dates) are text; quantities are numbers.
+   */
+  columnFormats: Record<string, ExplorationTableColumnFormat>;
 }
 
 /** Per-step subcolumn metadata for funnel result tables. */
@@ -151,6 +191,7 @@ function buildFunnelTableData(
       headerStructure: null,
       explorationReturnedNoData: true,
       tableCompareActive: false,
+      columnFormats: {},
     };
   }
   const steps = submittedExploreState.dataset.steps;
@@ -252,6 +293,11 @@ function buildFunnelTableData(
       headerStructure: null,
       explorationReturnedNoData: !firstRow || stepResults.length === 0,
       tableCompareActive: compareActive,
+      columnFormats: buildExplorationTableColumnFormats(
+        rowData,
+        ["step", "fromPrev", "fromStart", "avgTime"],
+        [compareActive ? ["count__curr", "count__prev"] : ["count"]],
+      ),
       ...(compareActive ? { compareColumnMetaByKey } : {}),
     };
   }
@@ -271,6 +317,8 @@ function buildFunnelTableData(
   const columnLabels: string[] = [dimensionLabel];
   const row1: HeaderStructure["row1"] = [{ label: dimensionLabel, rowSpan: 2 }];
   const row2Labels: string[] = [];
+  const textKeys: string[] = ["__dim_0__"];
+  const numberKeyGroups: string[][] = [];
   const compareColumnMetaByKey: Record<
     string,
     ExplorationTableCompareColumnMeta
@@ -288,6 +336,7 @@ function buildFunnelTableData(
         const prevKey = `__step_${stepIdx}_count_prev__`;
         const trendKey = `__step_${stepIdx}_count_trend__`;
         orderedColumnKeys.push(currKey, prevKey);
+        numberKeyGroups.push([currKey, prevKey]);
         columnLabels.push(
           `${label} Count — Current`,
           `${label} Count — Previous`,
@@ -301,6 +350,8 @@ function buildFunnelTableData(
       } else {
         const key = `__step_${stepIdx}_${sub.key}__`;
         orderedColumnKeys.push(key);
+        if (sub.key === "count") numberKeyGroups.push([key]);
+        else textKeys.push(key);
         columnLabels.push(`${label} ${sub.label}`);
         row2Labels.push(sub.label);
       }
@@ -319,7 +370,8 @@ function buildFunnelTableData(
         sortedRows,
         cmpRows,
         firstDimensionIsDate,
-        comparisonAlignment,
+        comparisonAlignment ?? "calendarYearOverYear",
+        sortedRows.map((r) => String(r.dimensions[0] ?? "")),
       )
     : null;
 
@@ -374,6 +426,11 @@ function buildFunnelTableData(
     headerStructure,
     explorationReturnedNoData: rowData.length === 0,
     tableCompareActive: compareActive,
+    columnFormats: buildExplorationTableColumnFormats(
+      rowData,
+      textKeys,
+      numberKeyGroups,
+    ),
     ...(compareActive ? { compareColumnMetaByKey } : {}),
   };
 }
@@ -424,6 +481,7 @@ export function buildJourneyTableData(
       headerStructure: null,
       explorationReturnedNoData: true,
       tableCompareActive: false,
+      columnFormats: {},
     };
   }
   const source =
@@ -469,6 +527,11 @@ export function buildJourneyTableData(
     headerStructure: null,
     explorationReturnedNoData: rows.length === 0,
     tableCompareActive: false,
+    columnFormats: buildExplorationTableColumnFormats(
+      rowData,
+      orderedColumnKeys.filter((key) => key !== "journeys"),
+      [["journeys"]],
+    ),
   };
 }
 
@@ -522,6 +585,11 @@ export default function useExplorationTableData(
     [submittedExploreState, getFactMetricById],
   );
 
+  const { valueFormats, displayCurrency } = useExplorerValueFormats(
+    submittedExploreState,
+    renderOpts,
+  );
+
   const columns = useMemo(
     () => buildExplorationColumns(submittedExploreState, renderOpts),
     [submittedExploreState, renderOpts],
@@ -539,21 +607,17 @@ export default function useExplorationTableData(
 
   const tableCompareActive = useMemo(
     () =>
-      Boolean(
-        compareEnabled &&
-          comparisonExploration?.result?.rows?.length &&
-          !hasAnyRatio,
-      ),
-    [compareEnabled, comparisonExploration?.result?.rows?.length, hasAnyRatio],
+      Boolean(compareEnabled && comparisonExploration?.result?.rows?.length),
+    [compareEnabled, comparisonExploration?.result?.rows?.length],
   );
 
   const orderedColumnKeys = useMemo(() => {
     if (tableCompareActive) {
       const keys: string[] = [];
       columns.forEach((col, i) => {
-        if (col.kind === "dimension") {
+        if (showsCurrentPeriodOnly(col)) {
           keys.push(col.key);
-        } else if (col.sub === "single") {
+        } else if (isComparedMetricColumn(col)) {
           keys.push(`${col.key}__curr`, `${col.key}__prev`);
         }
         // Insert the previous-date column immediately after the current date
@@ -573,8 +637,7 @@ export default function useExplorationTableData(
     if (!tableCompareActive) return undefined;
     const meta: Record<string, ExplorationTableCompareColumnMeta> = {};
     for (const col of columns) {
-      if (col.kind === "dimension") continue;
-      if (col.sub !== "single") continue;
+      if (!isComparedMetricColumn(col)) continue;
       const prevKey = `${col.key}__prev`;
       const currKey = `${col.key}__curr`;
       const trendKey = `${col.key}__trend`;
@@ -597,13 +660,11 @@ export default function useExplorationTableData(
       const { prevHeading, currHeading } = compareHeadings;
       const labels: string[] = [];
       columns.forEach((col, i) => {
-        if (col.kind === "dimension") {
+        if (showsCurrentPeriodOnly(col)) {
           labels.push(col.label);
-        } else if (col.sub === "single") {
-          labels.push(
-            `${col.label} — ${currHeading}`,
-            `${col.label} — ${prevHeading}`,
-          );
+        } else if (isComparedMetricColumn(col)) {
+          const label = comparedColumnLabel(submittedExploreState, col);
+          labels.push(`${label} — ${currHeading}`, `${label} — ${prevHeading}`);
         }
         if (i === 0 && firstDimensionIsDate) {
           labels.push(`${columns[0].label} (previous)`);
@@ -632,10 +693,13 @@ export default function useExplorationTableData(
       const row1: { label: string; colSpan?: number; rowSpan?: number }[] = [];
       const row2Labels: string[] = [];
       columns.forEach((col, i) => {
-        if (col.kind === "dimension") {
+        if (showsCurrentPeriodOnly(col)) {
           row1.push({ label: col.label, rowSpan: 2 });
-        } else if (col.sub === "single") {
-          row1.push({ label: col.label, colSpan: 2 });
+        } else if (isComparedMetricColumn(col)) {
+          row1.push({
+            label: comparedColumnLabel(submittedExploreState, col),
+            colSpan: 2,
+          });
           row2Labels.push(currHeading, prevHeading);
         }
         // Dedicated previous-date column, mirroring orderedColumnKeys.
@@ -650,19 +714,13 @@ export default function useExplorationTableData(
     const row1: { label: string; colSpan?: number; rowSpan?: number }[] = [];
     const row2Labels: string[] = [];
     for (const col of columns) {
-      if (col.kind === "dimension") {
+      // Columns with no Numerator / Denominator / Value parts span both
+      // header rows; only ratio metrics have them.
+      if (col.kind !== "metric" || col.sub === "single") {
         row1.push({ label: col.label, rowSpan: 2 });
         continue;
       }
-      if (col.sub === "single") {
-        row1.push({ label: col.label, rowSpan: 2 });
-        continue;
-      }
-      const ds = submittedExploreState?.dataset;
-      const metricName =
-        (ds && ds.type !== "funnel" && ds.type !== "journey"
-          ? ds.values?.[col.metricIndex]?.name
-          : undefined) ?? col.label;
+      const metricName = metricColumnName(submittedExploreState, col);
       if (col.sub === "numerator") {
         row1.push({ label: metricName, colSpan: 3 });
       }
@@ -723,6 +781,13 @@ export default function useExplorationTableData(
         cmpSorted,
         isTimeseries,
         comparisonAlignment,
+        exploration && submittedExploreState
+          ? getCurrentBucketXValues(
+              exploration,
+              submittedExploreState,
+              renderOpts,
+            )
+          : sortedRows.map((r) => String(r.dimensions[0] ?? "")),
       );
       return sortedRows.map((row, idx) => {
         // Pair by dimension key for both timeseries and categorical charts.
@@ -745,7 +810,7 @@ export default function useExplorationTableData(
           ] as const);
         }
         for (const col of columns) {
-          if (col.kind === "dimension") {
+          if (showsCurrentPeriodOnly(col)) {
             const raw = getExplorationCellValue(row, col, renderOpts);
             entries.push([
               col.key,
@@ -753,7 +818,7 @@ export default function useExplorationTableData(
             ] as const);
             continue;
           }
-          if (col.sub === "single") {
+          if (isComparedMetricColumn(col)) {
             const rawCurr = getExplorationCellValue(row, col, renderOpts);
             const rawPrev = cmpRow
               ? getExplorationCellValue(cmpRow, col, renderOpts)
@@ -796,7 +861,7 @@ export default function useExplorationTableData(
     columns,
     comparisonExploration?.result?.rows,
     comparisonAlignment,
-    exploration?.result?.rows,
+    exploration,
     firstDimensionIsDate,
     renderOpts,
     resolvedGranularity,
@@ -812,6 +877,42 @@ export default function useExplorationTableData(
     );
   }, [exploration?.result?.rows]);
 
+  const columnFormats = useMemo(() => {
+    const textKeys: string[] = [];
+    const numberKeyGroups: string[][] = [];
+    const groupValueFormats: ExplorerValueFormat[] = [];
+    for (const col of columns) {
+      if (col.kind === "dimension") {
+        textKeys.push(col.key);
+        continue;
+      }
+      if (tableCompareActive && col.kind === "metric") {
+        if (!isComparedMetricColumn(col)) continue;
+        // Current and previous share decimals so the pair reads consistently.
+        numberKeyGroups.push([`${col.key}__curr`, `${col.key}__prev`]);
+      } else {
+        numberKeyGroups.push([col.key]);
+      }
+      groupValueFormats.push(getExplorationColumnFormat(col, valueFormats));
+    }
+    if (tableCompareActive && firstDimensionIsDate) {
+      textKeys.push(PREV_BUCKET_DATE_KEY);
+    }
+    return buildExplorationTableColumnFormats(
+      rowData,
+      textKeys,
+      numberKeyGroups,
+      { groupValueFormats, currency: displayCurrency },
+    );
+  }, [
+    columns,
+    rowData,
+    tableCompareActive,
+    firstDimensionIsDate,
+    valueFormats,
+    displayCurrency,
+  ]);
+
   if (funnelTableData) return funnelTableData;
   if (journeyTableData) return journeyTableData;
 
@@ -822,6 +923,7 @@ export default function useExplorationTableData(
     headerStructure,
     explorationReturnedNoData,
     tableCompareActive,
+    columnFormats,
     ...(tableCompareActive
       ? { csvColumnKeys, csvColumnLabels, compareColumnMetaByKey }
       : {}),

@@ -13,7 +13,6 @@ import {
 } from "react-icons/bs";
 import { PiFolderDuotone, PiFlask, PiUsersThree } from "react-icons/pi";
 import { getMetricLink } from "shared/experiments";
-import { AppFeatures } from "shared/types/app-features";
 import Portal from "@/components/Modal/Portal";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
@@ -21,8 +20,11 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useFeatureMetaInfo } from "@/hooks/useFeatureMetaInfo";
 import { useExperiments } from "@/hooks/useExperiments";
 import { useDashboards } from "@/hooks/useDashboards";
-import { buildSidebarLinkFilterProps } from "@/components/Layout/SidebarLink";
-import { flattenNavItems, navlinks } from "@/components/Layout/sidebarNav";
+import {
+  buildSidebarLinkFilterProps,
+  flattenNavItems,
+  navlinks,
+} from "@/components/Layout/sidebarNav";
 import {
   ORG_PAGE_KEYWORDS,
   SETTINGS_SECTIONS,
@@ -188,7 +190,7 @@ const CommandPalette: FC<{ onClose: () => void }> = ({ onClose }) => {
   const { permissions, superAdmin } = useUser();
   const { project, segments, metrics, factMetrics, metricGroups, savedGroups } =
     useDefinitions();
-  const growthbook = useGrowthBook<AppFeatures>();
+  const growthbook = useGrowthBook();
   const permissionsUtils = usePermissionsUtil();
 
   const { features } = useFeatureMetaInfo();

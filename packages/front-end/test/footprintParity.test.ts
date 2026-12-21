@@ -6,6 +6,7 @@ import {
   canManageApiKeySecret,
   canSetApiKeyDisabled,
   featurePublishFootprint,
+  holdsSdkConnectionDraftDestination,
   interleavingEnvsForChange,
   revertFootprint,
   serveFootprint,
@@ -352,6 +353,47 @@ describe("the cancel footprint is the entity's own scope, unwidened", () => {
   });
 });
 
+describe("an SDK connection draft's footprint includes where it lands", () => {
+  // Manages SDK connections everywhere, but only in staging.
+  const stagingOnly = new Permissions({
+    global: {
+      permissions: { manageSDKConnections: true },
+      limitAccessByEnvironment: true,
+      environments: ["staging"],
+    },
+    projects: {},
+  });
+  const live = { projects: [] as string[], environment: "staging" };
+  const draftTo = (environment: string) => ({
+    target: {
+      snapshot: { sdkConnection: live },
+      proposedChanges: [
+        {
+          op: "replace" as const,
+          path: "/sdkConnection",
+          value: { ...live, environment },
+        },
+      ],
+    },
+  });
+
+  it("refuses a move into an environment the user can't manage", () => {
+    expect(
+      holdsSdkConnectionDraftDestination(
+        stagingOnly,
+        live,
+        draftTo("production"),
+      ),
+    ).toBe(false);
+  });
+
+  it("holds a draft that stays in the user's environment", () => {
+    expect(
+      holdsSdkConnectionDraftDestination(stagingOnly, live, draftTo("staging")),
+    ).toBe(true);
+  });
+});
+
 describe("metric creation has no environment footprint", () => {
   it("allows Fact Metric creation across environments when its project atom is granted", () => {
     const permissions = new Permissions({
@@ -366,6 +408,34 @@ describe("metric creation has no environment footprint", () => {
       true,
     );
     expect(permissions.canCreateMetric({ projects: ["prj_web"] })).toBe(false);
+  });
+});
+
+describe("session replay view has no environment footprint", () => {
+  it("keeps the project grant for an environment-limited role", () => {
+    const envLimited = new Permissions({
+      global: {
+        permissions: {},
+        limitAccessByEnvironment: true,
+        environments: ["dev"],
+      },
+      projects: {
+        prj_web: {
+          permissions: { viewSessionReplay: true },
+          limitAccessByEnvironment: true,
+          environments: ["dev"],
+        },
+      },
+    });
+
+    expect(envLimited.canViewSessionReplay({ projects: ["prj_web"] })).toBe(
+      true,
+    );
+    expect(envLimited.canViewSomeSessionReplays()).toBe(true);
+    // Still project-scoped: an ungranted project is refused regardless of env.
+    expect(envLimited.canViewSessionReplay({ projects: ["prj_other"] })).toBe(
+      false,
+    );
   });
 });
 

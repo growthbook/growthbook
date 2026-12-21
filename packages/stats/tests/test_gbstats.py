@@ -1,5 +1,6 @@
 import dataclasses
 from functools import partial
+from typing import cast
 from unittest import TestCase, main as unittest_main
 from unittest.mock import patch
 import numpy as np
@@ -32,6 +33,7 @@ from gbstats.models.statistics import (
 )
 from gbstats.models.results import (
     BaselineResponse,
+    BayesianVariationResponse,
     BayesianVariationResponseIndividual,
     DimensionResponse,
     FrequentistVariationResponseIndividual,
@@ -832,6 +834,21 @@ class TestDetectVariations(TestCase):
 
 
 class TestReduceDimensionality(TestCase):
+    def test_single_row_matches_dataframe_for_other_with_missing_denominators(self):
+        rows = MULTI_DIMENSION_STATISTICS_DF.assign(denominator_sum=np.nan)
+
+        def analyze(use_single_row):
+            dimensions = get_metric_dfs(
+                rows,
+                {"zero": 0, "one": 1},
+                ["zero", "one"],
+                use_single_row=use_single_row,
+            )
+            reduced = reduce_dimensionality(dimensions, num_variations=2, max=1)
+            return analyze_metric_df(reduced, 2, COUNT_METRIC, DEFAULT_ANALYSIS)
+
+        self.assertEqual(analyze(use_single_row=True), analyze(use_single_row=False))
+
     def test_reduce_dimensionality(self):
         rows = pd.concat([MULTI_DIMENSION_STATISTICS_DF, THIRD_DIMENSION_STATISTICS_DF])
         df = get_metric_dfs(
@@ -1051,6 +1068,32 @@ class TestAnalyzeMetricDfFrequentist(TestCase):
         else:
             raise TypeError(
                 f"Unexpected variation response type: {type(result[0].variations[1])}"
+            )
+
+    def test_effect_moments_on_each_dimension(self):
+        df = get_metric_dfs(
+            MULTI_DIMENSION_STATISTICS_DF,
+            {"zero": 0, "one": 1},
+            ["zero", "one"],
+        )
+        result = analyze_metric_df(
+            df,
+            num_variations=2,
+            metric=COUNT_METRIC,
+            analysis=dataclasses.replace(DEFAULT_ANALYSIS, stats_engine="frequentist"),
+        )
+
+        self.assertEqual(len(result), 2)
+        for dimension in result:
+            baseline, variation = dimension.variations
+            self.assertFalse(hasattr(baseline, "effectMoments"))
+            assert isinstance(variation, FrequentistVariationResponseIndividual)
+            assert variation.effectMoments is not None
+            self.assertEqual(
+                variation.effectMoments.pointEstimate, variation.uplift.mean
+            )
+            self.assertEqual(
+                variation.effectMoments.standardError, variation.uplift.stddev
             )
 
     def test_get_metric_dfs_frequentist_ratio(self):
@@ -1600,6 +1643,21 @@ class TestProcessAnalysis(TestCase):
             for i, v in enumerate(res.variations):
                 self.assertEqual(v.denominator, 510 if i == 0 else 500)
 
+    def test_supplemental_results_have_no_effect_moments(self):
+        result = process_analysis(
+            RA_STATISTICS_DF,
+            var_id_map={"zero": 0, "one": 1},
+            metric=RA_METRIC,
+            analysis=DEFAULT_ANALYSIS,
+        )
+        variation = result[0].variations[1]
+        assert isinstance(variation, BayesianVariationResponse)
+        assert variation.supplementalResults is not None
+        unadjusted = variation.supplementalResults.cupedUnadjusted
+        assert isinstance(unadjusted, BayesianVariationResponseIndividual)
+        self.assertIsNotNone(variation.effectMoments)
+        self.assertIsNone(unadjusted.effectMoments)
+
 
 # Test data for 3-armed test with CUPED
 THREE_ARMED_CUPED_DF = pd.DataFrame(
@@ -1903,6 +1961,86 @@ class TestSubCount(TestCase):
         for dim in result:
             for variation in dim.variations:
                 self.assertEqual(variation.stats.sub_count, 0)
+
+
+# Sub-unit cluster mean metric: analyzed as a ratio (value total / sub-unit
+# count per cluster), scalable by the sub-unit count.
+CLUSTER_SUBUNIT_METRIC = MetricSettingsForStatsEngine(
+    id="cluster_subunit_metric",
+    name="cluster_subunit_metric",
+    inverse=False,
+    statistic_type="ratio",
+    main_metric_type="count",
+    denominator_metric_type="count",
+    scale_by_sub_unit_count=True,
+)
+
+CLUSTER_SUBUNIT_ROWS = pd.DataFrame(
+    [
+        {
+            "dimension": "All",
+            "variation": "zero",
+            "users": 100,  # clusters (randomization unit)
+            "count": 100,
+            "sub_count": 500,  # sub-units behind the clusters
+            "main_sum": 200,
+            "main_sum_squares": 600,
+            "denominator_sum": 500,
+            "denominator_sum_squares": 3000,
+            "main_denominator_sum_product": 1200,
+        },
+        {
+            "dimension": "All",
+            "variation": "one",
+            "users": 100,
+            "count": 100,
+            "sub_count": 520,
+            "main_sum": 260,
+            "main_sum_squares": 900,
+            "denominator_sum": 520,
+            "denominator_sum_squares": 3200,
+            "main_denominator_sum_product": 1500,
+        },
+    ]
+)
+
+
+class TestScaledImpactSubUnitClusterPipeline(TestCase):
+    def test_scaled_impact_uses_sub_unit_count(self):
+        """End-to-end: a sub-unit cluster ratio metric scales by the total
+        sub-unit count (1020) rather than the cluster count (200)."""
+        frequentist = dataclasses.replace(DEFAULT_ANALYSIS, stats_engine="frequentist")
+        absolute_analysis = dataclasses.replace(frequentist, difference_type="absolute")
+        scaled_analysis = dataclasses.replace(frequentist, difference_type="scaled")
+
+        df = get_metric_dfs(
+            CLUSTER_SUBUNIT_ROWS, {"zero": 0, "one": 1}, ["zero", "one"]
+        )
+        absolute = analyze_metric_df(
+            df.copy(),
+            num_variations=2,
+            metric=CLUSTER_SUBUNIT_METRIC,
+            analysis=absolute_analysis,
+        )
+        scaled = analyze_metric_df(
+            df.copy(),
+            num_variations=2,
+            metric=CLUSTER_SUBUNIT_METRIC,
+            analysis=scaled_analysis,
+        )
+
+        absolute_var = cast(
+            FrequentistVariationResponseIndividual, absolute[0].variations[1]
+        )
+        scaled_var = cast(
+            FrequentistVariationResponseIndividual, scaled[0].variations[1]
+        )
+        absolute_expected = absolute_var.expected
+        scaled_expected = scaled_var.expected
+        self.assertIsNone(scaled_var.errorMessage)
+        self.assertAlmostEqual(absolute_expected, 0.1)
+        self.assertAlmostEqual(scaled_expected, absolute_expected * 1020)
+        self.assertNotAlmostEqual(scaled_expected, absolute_expected * 200)
 
 
 if __name__ == "__main__":

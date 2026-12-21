@@ -13,21 +13,23 @@ import {
   ReactNode,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
   useRef,
   useState,
   ComponentProps,
 } from "react";
-import { v4 as uuidv4 } from "uuid";
-import track, { TrackEventProps } from "@/services/track";
-import { Size as SharedSize } from "@/ui/sizes";
+import clsx from "clsx";
+import { ModalEventName } from "@/types/app-events";
+import { Fill, Size as SharedSize } from "@/ui/sizes";
+import useVisibleViewport from "@/hooks/useVisibleViewport";
 import ErrorDisplay from "../ErrorDisplay";
+import { TrackingEventModalProps, useDialogTracking } from "../internal/dialog";
 import styles from "./Modal.module.scss";
+import useResizeAnimation from "./useResizeAnimation";
 
-// "max" and "fill" are not steps on the t-shirt scale; both fill the viewport
-// ("fill" with no chrome at all).
-export type Size = SharedSize<"md" | "lg" | "xl"> | "max" | "fill";
+// "max" and "fill" are not steps on the t-shirt scale: "max" floats at 95% of
+// the viewport, up to 1400px wide, "fill" takes it over edge to edge.
+export type Size = SharedSize<"md" | "lg" | "xl"> | "max" | Fill;
 
 // "gutter" leaves the content box unpadded so Modal.Body's scrollbar sits at
 // the edge, and each section pads itself. "even" pads the content box on all
@@ -60,9 +62,9 @@ function getMaxWidth(size: Size) {
     case "xl":
       return "1100px";
     case "max":
-      return "95vw";
+      return "min(95vw, 1400px)";
     case "fill":
-      return "calc(100vw - 32px)";
+      return "100%";
   }
 }
 
@@ -83,7 +85,7 @@ type ModalContextValue = {
   scrollBodyToTop: () => void;
   bodyRef: React.RefObject<HTMLDivElement>;
   sendTrackingEvent: (
-    eventName: string,
+    eventName: ModalEventName,
     additionalProps?: Record<string, unknown>,
   ) => void;
   // True while a ModalForm submit is in flight. Root uses it to block dismiss.
@@ -109,20 +111,17 @@ export function useOptionalModalContext(): ModalContextValue | null {
 // Root
 // ---------------------------------------------------------------------------
 
-export type TrackingEventModalProps = {
-  // An empty string disables tracking, but the prop is still required to
-  // encourage developers to add it.
-  trackingEventModalType: string;
-  // The source (likely page or component) causing the modal to be shown
-  trackingEventModalSource?: string;
-  // The allowlist for valid tracking props is managed outside of this repo.
-  // Make sure anything passed here is on that list.
-  allowlistedTrackingEventProps?: TrackEventProps;
-};
+export type { TrackingEventModalProps };
 type RootProps = TrackingEventModalProps & {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   size?: Size;
+  /** With size "max": as tall as its content, up to 95vh, instead of always 95vh. */
+  fitHeight?: boolean;
+  /** On a phone, a sheet over the whole screen, as size "fill" always is. */
+  fillOnPhone?: boolean;
+  /** Changing it, or size, eases the dialog to its new size; null never animates. */
+  resizeKey?: string | null;
   padding?: Padding;
   dismissible?: boolean;
   /** Radix's corner close, for a composition with no other way out. */
@@ -137,6 +136,9 @@ function Root({
   open,
   onOpenChange,
   size = "md",
+  fitHeight = false,
+  fillOnPhone = false,
+  resizeKey = null,
   padding = "gutter",
   dismissible = false,
   showCloseButton = false,
@@ -144,15 +146,18 @@ function Root({
   onOpenAutoFocus,
   trackingEventModalType,
   trackingEventModalSource,
-  allowlistedTrackingEventProps = {},
+  allowlistedTrackingEventProps,
   children,
 }: RootProps) {
-  const [modalUuid] = useState(uuidv4());
   const [error, setErrorMessage] = useState<string | null>(null);
   const [errorDetails, setErrorDetails] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const contentRef = useRef<HTMLDivElement>(null);
+  const contentRef = useResizeAnimation<HTMLDivElement>(
+    resizeKey === null ? null : `${size}:${resizeKey}`,
+  );
+  const sheetVars = useVisibleViewport(open);
+  const isTall = size === "max" || size === "fill";
 
   const setError = useCallback(
     (message: string | null, details: string | null = null) => {
@@ -170,39 +175,19 @@ function Root({
     }, 50);
   }, []);
 
-  const sendTrackingEvent = useCallback(
-    (eventName: string, additionalProps?: Record<string, unknown>) => {
-      if (trackingEventModalType === "") {
-        return;
-      }
-      track(eventName, {
-        type: trackingEventModalType,
-        source: trackingEventModalSource,
-        eventGroupUuid: modalUuid,
-        ...allowlistedTrackingEventProps,
-        ...(additionalProps || {}),
-      });
-    },
-    [
+  const onClose = useCallback(() => {
+    setError(null);
+    setLoading(false);
+  }, [setError]);
+  const sendTrackingEvent = useDialogTracking(
+    open,
+    {
       trackingEventModalType,
       trackingEventModalSource,
       allowlistedTrackingEventProps,
-      modalUuid,
-    ],
+    },
+    onClose,
   );
-
-  const prevOpenRef = useRef(false);
-  useEffect(() => {
-    const prevOpen = prevOpenRef.current;
-    prevOpenRef.current = open;
-
-    if (open && !prevOpen) {
-      sendTrackingEvent("modal-open");
-    } else if (!open && prevOpen) {
-      setError(null);
-      setLoading(false);
-    }
-  }, [open, sendTrackingEvent, setError]);
 
   const ctx = useMemo<ModalContextValue>(
     () => ({
@@ -235,20 +220,22 @@ function Root({
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Content
         ref={contentRef}
-        // Radix's scrolling wrapper is padded; at this height that overflows
-        // the viewport, so global-radix-overrides drops it.
-        className={size === "max" ? "rt-DialogContent--max" : undefined}
+        className={clsx(
+          styles.content,
+          // Radix's scrolling wrapper is padded; at this height that overflows
+          // the viewport, so global-radix-overrides drops it.
+          isTall && "rt-DialogContent--max",
+          isTall && styles.tall,
+          size === "fill" && styles.fill,
+          (size === "fill" || fillOnPhone) && styles.phoneFill,
+        )}
         size={getRadixSize(size)}
         width={size === "max" ? "95vw" : undefined}
         maxWidth={getMaxWidth(size)}
         // Claim the height too, so the body sizes against the viewport.
-        height={size === "max" ? "95vh" : undefined}
+        height={size === "max" && !fitHeight ? "95vh" : undefined}
         maxHeight={
-          size === "max"
-            ? "95vh"
-            : size === "fill"
-              ? "calc(100vh - 32px)"
-              : "85vh"
+          size === "max" ? "95vh" : size === "fill" ? "100dvh" : "85vh"
         }
         {...ariaDescribedBy}
         onOpenAutoFocus={onOpenAutoFocus}
@@ -265,12 +252,7 @@ function Root({
           overflow: "hidden",
           // In gutter mode, header, body and footer each carry their own padding.
           padding: padding === "even" ? EVEN_PADDING : 0,
-          ...(size === "fill"
-            ? {
-                width: "calc(100vw - 32px)",
-                height: "calc(100vh - 32px)",
-              }
-            : {}),
+          ...sheetVars,
         }}
       >
         {showCloseButton ? (
@@ -307,7 +289,13 @@ function Root({
 
 function Header({ children }: { children: ReactNode }) {
   return (
-    <Flex flexShrink="0" justify="between" align="center" gap="3" pt="6" px="7">
+    <Flex
+      flexShrink="0"
+      justify="between"
+      align="center"
+      gap="3"
+      style={{ padding: "var(--modal-top) var(--modal-gutter) 0" }}
+    >
       {children}
     </Flex>
   );
@@ -323,7 +311,7 @@ function Title({ children }: { children: ReactNode }) {
 
 function Description({ children }: { children: ReactNode }) {
   return (
-    <Box flexShrink="0" px="7" mt="1">
+    <Box flexShrink="0" mt="1" style={{ paddingInline: "var(--modal-gutter)" }}>
       <Dialog.Description size="3" style={{ color: "var(--color-text-mid)" }}>
         {children}
       </Dialog.Description>
@@ -338,8 +326,31 @@ function Description({ children }: { children: ReactNode }) {
 // so ModalForm consumers get error handling for free.
 // ---------------------------------------------------------------------------
 
-function Body({ children }: { children: ReactNode }) {
+function Body({
+  children,
+  flush = false,
+}: {
+  children: ReactNode;
+  // Edge to edge under a rule, filling the modal; the children lay out and
+  // scroll their own panes, e.g. an editor beside a sidebar.
+  flush?: boolean;
+}) {
   const { bodyRef, error, errorDetails } = useModalContext();
+  if (flush) {
+    return (
+      <Flex direction="column" flexGrow="1" minHeight="0" mt="5" ref={bodyRef}>
+        <Separator size="4" />
+        {error && (
+          <Box pt="4" style={{ paddingInline: "var(--modal-gutter)" }}>
+            <ErrorDisplay error={error} details={errorDetails} />
+          </Box>
+        )}
+        <Flex direction="column" flexGrow="1" minHeight="0">
+          {children}
+        </Flex>
+      </Flex>
+    );
+  }
   return (
     <ScrollArea
       type="auto"
@@ -350,7 +361,7 @@ function Body({ children }: { children: ReactNode }) {
     >
       <Box
         className={styles.body}
-        style={{ padding: "0 var(--space-7) var(--space-5)" }}
+        style={{ padding: "0 var(--modal-gutter) var(--space-5)" }}
       >
         {error && <ErrorDisplay error={error} details={errorDetails} mb="5" />}
         {children}
@@ -398,8 +409,8 @@ function Footer({
         // action on the left lines up with the content.
         style={{
           padding: evenlyPadded
-            ? EVEN_PADDING
-            : "20px var(--space-7) 20px calc(var(--space-7) - var(--space-3))",
+            ? `${EVEN_PADDING} ${EVEN_PADDING} calc(${EVEN_PADDING} + var(--modal-bottom))`
+            : "20px var(--modal-gutter) calc(20px + var(--modal-bottom)) calc(var(--modal-gutter) - var(--space-3))",
         }}
       >
         {children}

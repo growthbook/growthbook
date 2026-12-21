@@ -1,4 +1,33 @@
-import { getInitialDataFromJWT } from "back-end/src/services/auth";
+import { getUserByEmail } from "back-end/src/models/UserModel";
+import { getInitialDataFromJWT, processJWT } from "back-end/src/services/auth";
+
+// Not spread from requireActual: UserModel imports services/auth
+jest.mock("back-end/src/models/UserModel", () => ({
+  getUserByEmail: jest.fn(),
+}));
+
+describe("processJWT", () => {
+  it("rejects a suspended user", async () => {
+    (getUserByEmail as jest.Mock).mockResolvedValue({
+      id: "u_1",
+      email: "alice@example.com",
+      suspended: true,
+    });
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+    const next = jest.fn();
+    await processJWT(
+      {
+        user: { email: "alice@example.com" },
+        headers: {},
+        originalUrl: "/user",
+      } as never,
+      res as never,
+      next,
+    );
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(next).not.toHaveBeenCalled();
+  });
+});
 
 describe("getInitialDataFromJWT", () => {
   it("prefers full name claim over given name", () => {

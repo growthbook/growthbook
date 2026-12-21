@@ -41,6 +41,7 @@ import {
   resolveDraftEdit,
   getReviewSetting,
   getRulesForEnvironment,
+  ruleFootprint,
   isFeatureStale,
   liveRevisionFromFeature,
   mergeResultHasChanges,
@@ -179,6 +180,7 @@ import {
 import { assessRevisionApproval } from "back-end/src/services/featurePublishGates";
 import { linkFeatureToContextualBandit } from "back-end/src/enterprise/services/contextualBandits";
 import { resolveHoldoutExperimentToLink } from "back-end/src/services/holdouts";
+import { resolveOwnerToUserId } from "back-end/src/services/owner";
 import { assertFeatureArchiveDependentsGuard } from "back-end/src/services/archiveDependentsGuard";
 import { assertFeatureMoveDependentsGuard } from "back-end/src/services/moveDependentsGuard";
 import { assertPendingScheduleAcknowledged } from "back-end/src/revisions/pendingScheduleGuard";
@@ -230,6 +232,7 @@ import {
   recallReview,
   undoReview,
   getActiveDraft,
+  getActiveDraftDates,
   getActiveDraftStates,
   DraftStatusCounts,
   getMinimalRevisions,
@@ -306,7 +309,7 @@ import {
 } from "back-end/src/services/experiment-feature";
 import { validateSafeRolloutFields } from "back-end/src/validators/safe-rollout";
 import { getSafeRolloutRuleFromFeature } from "back-end/src/routers/safe-rollout/safe-rollout.helper";
-import { UnrecoverableApiError } from "back-end/src/util/errors";
+import { UnrecoverableApiError, NotFoundError } from "back-end/src/util/errors";
 import {
   MAX_IDS_QUERY_LENGTH,
   parseIdsQuery,
@@ -544,6 +547,8 @@ export type SDKPayloadParams = Pick<
   | "includeDraftExperimentRefs"
   | "includeExperimentNames"
   | "includeRedirectExperiments"
+  | "allowCustomJs"
+  | "allowCrossOriginRedirects"
   | "includeRuleIds"
   | "hashSecureAttributes"
   | "savedGroupFormat"
@@ -554,7 +559,9 @@ export type SDKPayloadParams = Pick<
   | "includeTagsInMetadata"
   | "includeReferencedPrerequisites"
 > &
-  Partial<Pick<SDKConnectionInterface, "organization">> & {
+  // Without an `id` the payload is built for no connection in particular, and
+  // QA overrides are left out.
+  Partial<Pick<SDKConnectionInterface, "organization" | "id">> & {
     // Extend languages to allow "legacy" for old API keys
     languages: SDKLanguage[] | ["legacy"];
   };
@@ -589,6 +596,7 @@ export async function getPayloadParamsFromApiKey(
 
     return {
       key: connection.key,
+      id: connection.id,
       organization: connection.organization,
       environment: connection.environment,
       projects: connection.projects,
@@ -599,6 +607,8 @@ export async function getPayloadParamsFromApiKey(
       includeDraftExperimentRefs: connection.includeDraftExperimentRefs,
       includeExperimentNames: connection.includeExperimentNames,
       includeRedirectExperiments: connection.includeRedirectExperiments,
+      allowCustomJs: connection.allowCustomJs,
+      allowCrossOriginRedirects: connection.allowCrossOriginRedirects,
       includeRuleIds: connection.includeRuleIds,
       includeProjectIdInMetadata: connection.includeProjectIdInMetadata,
       includeCustomFieldsInMetadata: connection.includeCustomFieldsInMetadata,
@@ -614,11 +624,6 @@ export async function getPayloadParamsFromApiKey(
   }
   // Old, legacy API Key
   else {
-    let projectFilter = "";
-    if (typeof req.query?.project === "string") {
-      projectFilter = req.query.project;
-    }
-
     const {
       organization,
       secret,
@@ -639,9 +644,10 @@ export async function getPayloadParamsFromApiKey(
       );
     }
 
-    if (project && !projectFilter) {
-      projectFilter = project;
-    }
+    // A key limited to one project can't pick another with `?project=`
+    const projectFilter =
+      project ||
+      (typeof req.query?.project === "string" ? req.query.project : "");
 
     // Synthesize a legacy cache key in lieu of an SDK connection key
     const cacheKey = formatLegacyCacheKey({
@@ -724,6 +730,8 @@ export async function getFeatureDefinitionsWithCache({
       includeDraftExperimentRefs: params.includeDraftExperimentRefs,
       includeExperimentNames: params.includeExperimentNames,
       includeRedirectExperiments: params.includeRedirectExperiments,
+      allowCustomJs: params.allowCustomJs,
+      allowCrossOriginRedirects: params.allowCrossOriginRedirects,
       includeRuleIds: params.includeRuleIds,
       includeProjectIdInMetadata: params.includeProjectIdInMetadata,
       includeCustomFieldsInMetadata: params.includeCustomFieldsInMetadata,
@@ -734,6 +742,7 @@ export async function getFeatureDefinitionsWithCache({
       // it, so filtering here too would only make the two disagree.
       savedGroupFormat: params.savedGroupFormat,
       includeReferencedPrerequisites: params.includeReferencedPrerequisites,
+      sdkConnectionId: params.id,
     });
 
     // Write back to cache to populate it for future reads (fire and forget)
@@ -929,7 +938,7 @@ export async function postFeatureRebase(
   const feature = await getFeature(context, id);
 
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const allEnvironments = getEnvironments(org);
@@ -944,7 +953,7 @@ export async function postFeatureRebase(
     version: parseInt(version),
   });
   if (!revision) {
-    throw new Error("Could not find feature revision");
+    throw new NotFoundError("Could not find feature revision");
   }
   const rebasableStatuses = [
     "draft",
@@ -1069,7 +1078,7 @@ export async function postFeatureScheduledPublish(
   const { scheduledPublishAt, lockEdits, lockOthers } = req.body;
 
   const feature = await getFeature(context, id);
-  if (!feature) throw new Error("Could not find feature");
+  if (!feature) throw new NotFoundError("Could not find feature");
 
   const revision = await getRevision({
     context,
@@ -1078,7 +1087,7 @@ export async function postFeatureScheduledPublish(
     feature,
     version: parseInt(version),
   });
-  if (!revision) throw new Error("Could not find feature revision");
+  if (!revision) throw new NotFoundError("Could not find feature revision");
 
   if (
     !["draft", "pending-review", "changes-requested", "approved"].includes(
@@ -1183,7 +1192,7 @@ export async function postFeatureRequestReview(
   } = req.body;
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
   const revision = await getRevision({
     context,
@@ -1193,7 +1202,7 @@ export async function postFeatureRequestReview(
     version: parseInt(version),
   });
   if (!revision) {
-    throw new Error("Could not find feature revision");
+    throw new NotFoundError("Could not find feature revision");
   }
   // Draft authority, or revert authority over a draft that only restores a
   // published revision — otherwise a revert-only role can open a rollback it
@@ -1297,7 +1306,7 @@ export async function postFeatureReviewOrComment(
   const { comment, review = "Comment" } = req.body;
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   // A verdict is the review atom; a plain comment is participation, so the
@@ -1339,7 +1348,7 @@ export async function postFeatureReviewOrComment(
     version: parseInt(version),
   });
   if (!revision) {
-    throw new Error("Could not find feature revision");
+    throw new NotFoundError("Could not find feature revision");
   }
 
   // A verdict is judged against what the draft changes, so it waits on the
@@ -1464,7 +1473,7 @@ export async function postFeatureApproveAndPublish(
   const { id, version } = req.params;
   const { comment } = req.body;
   const feature = await getFeature(context, id);
-  if (!feature) throw new Error("Could not find feature");
+  if (!feature) throw new NotFoundError("Could not find feature");
 
   // Coarse refusal first: no review rights should 403, not 404 on a bad version.
   if (
@@ -1484,7 +1493,7 @@ export async function postFeatureApproveAndPublish(
     feature,
     version: parseInt(version),
   });
-  if (!revision) throw new Error("Could not find feature revision");
+  if (!revision) throw new NotFoundError("Could not find feature revision");
 
   // Granting the approval, so judge it against what the draft would change.
   const approveFootprint = await getFeatureReviewFootprint({
@@ -1784,7 +1793,7 @@ export async function postFeatureToggleAutoPublish(
   const { enabled } = req.body;
 
   const feature = await getFeature(context, id);
-  if (!feature) throw new Error("Could not find feature");
+  if (!feature) throw new NotFoundError("Could not find feature");
 
   const revision = await getRevision({
     context,
@@ -1793,7 +1802,7 @@ export async function postFeatureToggleAutoPublish(
     feature,
     version: parseInt(version),
   });
-  if (!revision) throw new Error("Could not find feature revision");
+  if (!revision) throw new NotFoundError("Could not find feature revision");
 
   if (
     !["draft", "pending-review", "changes-requested", "approved"].includes(
@@ -1858,7 +1867,7 @@ export async function postFeatureRecallReview(
   const context = getContextFromReq(req);
   const { id, version } = req.params;
   const feature = await getFeature(context, id);
-  if (!feature) throw new Error("Could not find feature");
+  if (!feature) throw new NotFoundError("Could not find feature");
   const revision = await getRevision({
     context,
     organization: context.org.id,
@@ -1866,7 +1875,7 @@ export async function postFeatureRecallReview(
     feature,
     version: parseInt(version),
   });
-  if (!revision) throw new Error("Could not find feature revision");
+  if (!revision) throw new NotFoundError("Could not find feature revision");
   if (!(await canRecallFeatureReview({ context, feature, draft: revision }))) {
     context.permissions.throwPermissionError();
   }
@@ -1902,7 +1911,7 @@ export async function postFeatureUndoReview(
   const context = getContextFromReq(req);
   const { id, version } = req.params;
   const feature = await getFeature(context, id);
-  if (!feature) throw new Error("Could not find feature");
+  if (!feature) throw new NotFoundError("Could not find feature");
   const revision = await getRevision({
     context,
     organization: context.org.id,
@@ -1910,7 +1919,7 @@ export async function postFeatureUndoReview(
     feature,
     version: parseInt(version),
   });
-  if (!revision) throw new Error("Could not find feature revision");
+  if (!revision) throw new NotFoundError("Could not find feature revision");
   await assertCanUndoFeatureReview({
     context,
     feature,
@@ -1964,7 +1973,7 @@ export async function putFeatureRevisionLogComment(
     throw new Error("Comment cannot be empty");
   }
   const feature = await getFeature(context, id);
-  if (!feature) throw new Error("Could not find feature");
+  if (!feature) throw new NotFoundError("Could not find feature");
   await context.models.featureRevisionLogs.updateCommentText(logId, comment, {
     featureId: feature.id,
     version: parseInt(version),
@@ -1985,7 +1994,7 @@ export async function deleteFeatureRevisionLogEntry(
   const context = getContextFromReq(req);
   const { id, version, logId } = req.params;
   const feature = await getFeature(context, id);
-  if (!feature) throw new Error("Could not find feature");
+  if (!feature) throw new NotFoundError("Could not find feature");
   await context.models.featureRevisionLogs.deleteOwnedEntry(logId, {
     featureId: feature.id,
     version: parseInt(version),
@@ -2017,7 +2026,7 @@ export async function postFeaturePublish(
   const feature = await getFeature(context, id);
 
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const allEnvironments = getEnvironments(org);
@@ -2040,7 +2049,7 @@ export async function postFeaturePublish(
     "approved",
   ];
   if (!revision) {
-    throw new Error("Could not find feature revision");
+    throw new NotFoundError("Could not find feature revision");
   }
   const { live, base } = await getLiveAndBaseRevisionsForFeature({
     context,
@@ -2500,7 +2509,7 @@ export async function postFeatureRevert(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const allEnvironments = getEnvironments(org);
@@ -2515,7 +2524,7 @@ export async function postFeatureRevert(
     version: parseInt(version),
   });
   if (!revision) {
-    throw new Error("Could not find feature revision");
+    throw new NotFoundError("Could not find feature revision");
   }
 
   if (revision.version === feature.version || revision.status !== "published") {
@@ -2867,7 +2876,7 @@ export async function postFeatureRevertDraft(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const revision = await getRevision({
@@ -2878,7 +2887,7 @@ export async function postFeatureRevertDraft(
     version: parseInt(version),
   });
   if (!revision) {
-    throw new Error("Could not find feature revision");
+    throw new NotFoundError("Could not find feature revision");
   }
 
   if (revision.version === feature.version || revision.status !== "published") {
@@ -2991,7 +3000,7 @@ export async function postFeatureFork(
   const feature = await getFeature(context, id);
 
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const revision = await getRevision({
@@ -3002,7 +3011,7 @@ export async function postFeatureFork(
     version: parseInt(version),
   });
   if (!revision) {
-    throw new Error("Could not find feature revision");
+    throw new NotFoundError("Could not find feature revision");
   }
 
   if (!context.permissions.canEditFeatureDrafts(feature)) {
@@ -3043,7 +3052,7 @@ export async function postFeatureDiscard(
   const feature = await getFeature(context, id);
 
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const revision = await getRevision({
@@ -3054,7 +3063,7 @@ export async function postFeatureDiscard(
     version: parseInt(version),
   });
   if (!revision) {
-    throw new Error("Could not find feature revision");
+    throw new NotFoundError("Could not find feature revision");
   }
 
   if (revision.status === "published" || revision.status === "discarded") {
@@ -3125,7 +3134,7 @@ export async function postFeatureReopen(
   const feature = await getFeature(context, id);
 
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const revision = await getRevision({
@@ -3136,7 +3145,7 @@ export async function postFeatureReopen(
     version: parseInt(version),
   });
   if (!revision) {
-    throw new Error("Could not find feature revision");
+    throw new NotFoundError("Could not find feature revision");
   }
 
   if (revision.status !== "discarded") {
@@ -3203,7 +3212,7 @@ export async function postFeatureRule(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const allEnvironments = getEnvironments(context.org);
@@ -3570,7 +3579,9 @@ export async function postFeatureSync(
     metadata.description = data.description;
   }
   if ((data.owner ?? null) !== null && data.owner !== feature.owner) {
-    metadata.owner = data.owner;
+    metadata.owner = data.owner
+      ? await resolveOwnerToUserId(data.owner, context)
+      : data.owner;
   }
   if ((data.tags ?? null) !== null && !isEqual(data.tags, feature.tags ?? [])) {
     metadata.tags = data.tags;
@@ -3717,7 +3728,7 @@ export async function postFeatureExperimentRefRule(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const experiment = await getExperimentById(context, rule.experimentId);
@@ -3765,7 +3776,7 @@ export async function postFeatureContextualBanditRefRule(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const contextualBandit = await context.models.contextualBandits.getById(
@@ -3813,7 +3824,7 @@ export async function putRevisionComment(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   // Editing a comment is commenting, judged by the same shared predicate as posting
@@ -3834,7 +3845,7 @@ export async function putRevisionComment(
     version: parseInt(version),
   });
   if (!revision) {
-    throw new Error("Could not find feature revision");
+    throw new NotFoundError("Could not find feature revision");
   }
 
   const updatedRevisionAfterComment = await updateRevision(
@@ -3874,7 +3885,7 @@ export async function putRevisionTitle(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   if (!context.permissions.canEditFeatureDrafts(feature)) {
@@ -3889,7 +3900,7 @@ export async function putRevisionTitle(
     version: parseInt(version),
   });
   if (!revision) {
-    throw new Error("Could not find feature revision");
+    throw new NotFoundError("Could not find feature revision");
   }
 
   const updatedRevisionAfterTitle = await updateRevision(
@@ -3939,7 +3950,7 @@ export async function postFeatureDefaultValue(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   if (!context.permissions.canEditFeatureDrafts(feature)) {
@@ -4036,7 +4047,7 @@ export async function postFeatureSchema(
   const feature = await getFeature(context, id);
 
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   if (!context.permissions.canEditFeatureDrafts(feature)) {
@@ -4105,22 +4116,32 @@ export async function putSafeRolloutStatus(
 ) {
   const context = getContextFromReq(req);
   const { id } = req.params;
-  // `environment` names the one environment this status flip reaches — it scopes
-  // the publish gate below as well as the audit context.
   const { status, environment, ruleId } = req.body;
   const { org } = context;
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
-  // A status flip is a live write in one environment; the revision below is
-  // just the mechanism. safe-rollout rules are deprecated, so no bespoke policy.
-  if (!context.permissions.canPublishFeature(feature, [environment])) {
+  // A status flip is a live write; the revision below is just the mechanism.
+  // Check every environment the rule reaches before creating the draft, so a
+  // refusal leaves none behind. safe-rollout rules are deprecated, so no bespoke policy.
+  const allEnvironments = getEnvironments(org);
+  const environments = filterEnvironmentsByFeature(allEnvironments, feature);
+  const environmentIds = environments.map((e) => e.id);
+  const rule = (feature.rules ?? []).find((r) => r.id === ruleId);
+  if (!rule) {
+    throw new NotFoundError("Could not find rule");
+  }
+  if (
+    !context.permissions.canPublishFeature(feature, [
+      ...new Set([environment, ...ruleFootprint(rule, environmentIds)]),
+    ])
+  ) {
     context.permissions.throwPermissionError();
   }
 
-  const revision = await createRevision({
+  const draft = await createRevision({
     context,
     feature,
     user: context.auditUser,
@@ -4129,10 +4150,11 @@ export async function putSafeRolloutStatus(
     org,
   });
 
-  await editFeatureRule(
+  // Merge and publish the edited draft: the publish claim is guarded on its dateUpdated.
+  const revision = await editFeatureRule(
     context,
     feature,
-    revision,
+    draft,
     ruleId,
     { status },
     res.locals.eventAudit,
@@ -4144,9 +4166,6 @@ export async function putSafeRolloutStatus(
     feature,
     revision,
   });
-  const allEnvironments = getEnvironments(org);
-  const environments = filterEnvironmentsByFeature(allEnvironments, feature);
-  const environmentIds = environments.map((e) => e.id);
 
   const requiresReview = checkIfRevisionNeedsReview({
     feature,
@@ -4265,7 +4284,7 @@ export async function putFeatureRule(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const allEnvironments = getEnvironments(context.org);
@@ -4726,7 +4745,7 @@ export async function postFeatureCreateDraft(
   const feature = await getFeature(context, id);
 
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   if (!context.permissions.canEditFeatureDrafts(feature)) {
@@ -4816,7 +4835,7 @@ export async function postFeatureToggle(
   const feature = await getFeature(context, id);
 
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   if (!environments || typeof environments !== "object") {
@@ -5029,7 +5048,7 @@ export async function postFeatureMoveRule(
   const feature = await getFeature(context, id);
 
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   if (!context.permissions.canEditFeatureDrafts(feature)) {
@@ -5092,10 +5111,13 @@ export async function getDraftandReviewRevisions(
   const featureIds = Array.from(new Set(revisions.map((r) => r.featureId)));
   const featureMeta = await getFeatureMetaInfoByIds(context, featureIds);
   const featureMetaMap = new Map(featureMeta.map((f) => [f.id, f]));
-  const revisionsWithMeta = revisions.map((r) => ({
-    ...r,
-    featureMeta: featureMetaMap.get(r.featureId),
-  }));
+  // getFeatureMetaInfoByIds only returns features the caller can read.
+  const revisionsWithMeta = revisions
+    .filter((r) => featureMetaMap.has(r.featureId))
+    .map((r) => ({
+      ...r,
+      featureMeta: featureMetaMap.get(r.featureId),
+    }));
 
   res.status(200).json({
     status: 200,
@@ -5117,7 +5139,7 @@ export async function deleteFeatureRule(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const allEnvironments = getEnvironments(context.org);
@@ -5229,7 +5251,7 @@ export async function putFeature(
   const feature = await getFeature(context, id);
 
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const {
@@ -5401,6 +5423,12 @@ export async function putFeature(
         !isEqual(v, effective(k)),
     ),
   ) as Partial<FeatureInterface>;
+  if (metadataUpdates.owner) {
+    metadataUpdates.owner = await resolveOwnerToUserId(
+      metadataUpdates.owner,
+      context,
+    );
+  }
   const stagedTargeting = withStagedTargeting(feature, targetDraft?.metadata);
   normalizeTargetingInUpdates(metadataUpdates, stagedTargeting);
   assertTargetingDestination({
@@ -5673,7 +5701,7 @@ export async function postFeatureEvaluate(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const revision = await getRevision({
@@ -5684,7 +5712,7 @@ export async function postFeatureEvaluate(
     version: parseInt(version),
   });
   if (!revision) {
-    throw new Error("Could not find feature revision");
+    throw new NotFoundError("Could not find feature revision");
   }
   const date = evalDate ? new Date(evalDate) : new Date();
 
@@ -5823,7 +5851,7 @@ export async function postFeatureArchive(
   const feature = await getFeature(context, id);
 
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const {
@@ -6025,7 +6053,7 @@ export async function getFeatureCodeRefs(
   const context = getContextFromReq(req);
   const feature = await getFeature(context, req.params.id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
   const codeRefs = await getAllCodeRefsForFeature({
     feature: feature.id,
@@ -6044,7 +6072,7 @@ export async function getFeatureRevisions(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const versionsParam = req.query.versions ?? "";
@@ -6085,7 +6113,7 @@ export async function getRevisionLog(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   // In the past logs were stored on the revisions.
@@ -6098,7 +6126,7 @@ export async function getRevisionLog(
     includeLog: true,
   });
   if (!revision) {
-    throw new Error("Could not find feature revision");
+    throw new NotFoundError("Could not find feature revision");
   }
 
   // But now we store logs in a separate table as they are too large
@@ -6137,7 +6165,7 @@ export async function getFeatureById(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const [minimalRevisions, rampScheduleDocs, holdout] = await Promise.all([
@@ -6176,8 +6204,7 @@ export async function getFeatureById(
     );
   }
 
-  // If feature doesn't have any revisions, add revision 1 automatically
-  // We haven't always created revisions when creating a feature, so this lets us backfill
+  // We haven't always created revisions when creating a feature
   if (!fullRevisions.length) {
     try {
       fullRevisions.push(
@@ -6299,7 +6326,7 @@ export async function getFeatureUsage(
   const feature = await getFeature(context, id);
 
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const allEnvironments = getEnvironments(org);
@@ -6507,7 +6534,7 @@ export async function toggleStaleFFDetectionForFeature(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   if (!context.permissions.canEditFeatureDrafts(feature)) {
@@ -6680,7 +6707,7 @@ export async function postPrerequisite(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   if (!context.permissions.canEditFeatureDrafts(feature)) {
@@ -6748,7 +6775,7 @@ export async function putPrerequisite(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   if (!context.permissions.canEditFeatureDrafts(feature)) {
@@ -6829,7 +6856,7 @@ export async function deletePrerequisite(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   if (!context.permissions.canEditFeatureDrafts(feature)) {
@@ -6900,7 +6927,7 @@ export async function getPrerequisiteStates(
 
   const baseFeature = await getFeature(context, id);
   if (!baseFeature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   let envIds: string[];
@@ -7358,9 +7385,8 @@ export async function getFeaturesHealth(
   const featureIds = parseIdsQuery(req.query.ids);
 
   const [
-    { features: allFeatures, experiments: allExperiments },
+    { features: allFeatures, experiments: allExperiments, draftDates },
     requestedFeatures,
-    draftRevisions,
     allRampSchedules,
     safeRollouts,
     jsonSchemas,
@@ -7372,17 +7398,18 @@ export async function getFeaturesHealth(
       : Promise.all([
           getAllFeaturesWithoutEditorFields(context),
           getAllExperimentsForStaleGraph(context),
-        ]).then(([features, experiments]) => ({ features, experiments })),
+          getActiveDraftDates(context.org.id),
+        ]).then(([features, experiments, draftDates]) => ({
+          features,
+          experiments,
+          draftDates,
+        })),
     featureIds
       ? getAllFeaturesWithoutEditorFields(context, {
           ids: featureIds,
           includeArchived: true,
         })
       : null,
-    getRevisionsByStatus(context as ReqContext, [...ACTIVE_DRAFT_STATUSES], {
-      sparse: true,
-      featureIds,
-    }),
     featureIds
       ? context.models.rampSchedules.getAllByFeatureIds(featureIds)
       : context.models.rampSchedules.getAll(),
@@ -7402,15 +7429,6 @@ export async function getFeaturesHealth(
     context.org.settings,
     context.hasPremiumFeature("decision-framework"),
   );
-
-  const mostRecentDraftDateByFeatureId = new Map<string, Date>();
-  for (const rev of draftRevisions) {
-    const existing = mostRecentDraftDateByFeatureId.get(rev.featureId);
-    const revDate = new Date(rev.dateUpdated ?? 0);
-    if (!existing || revDate > existing) {
-      mostRecentDraftDateByFeatureId.set(rev.featureId, revDate);
-    }
-  }
 
   const targetFeatures = requestedFeatures ?? allFeatures;
   // Whether a referenced group exists is checked org-wide: a group the viewer
@@ -7464,8 +7482,8 @@ export async function getFeaturesHealth(
       features: allFeatures,
       environments: applicableEnvIds,
       ...lookups,
-      mostRecentDraftDate:
-        mostRecentDraftDateByFeatureId.get(feature.id) ?? null,
+      mostRecentDraftDate: draftDates.get(feature.id) ?? null,
+      draftDates,
     });
 
     result[feature.id] = {
@@ -7876,6 +7894,9 @@ export async function getFeatureWatchers(
 ) {
   const context = getContextFromReq(req);
   const { id } = req.params;
+  if (!(await getFeature(context, id))) {
+    throw new NotFoundError("Could not find feature");
+  }
   const watchers = await context.models.watch.getFeatureWatchers(id);
   res.status(200).json({
     status: 200,

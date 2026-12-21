@@ -1,4 +1,5 @@
 import { createHash } from "crypto";
+import { getPhaseCustomFieldsKey } from "shared/experiments";
 import type { ExperimentExposureRecord } from "shared/validators";
 import type { RowFilter } from "shared/types/fact-table";
 import type { PhaseSQLVar } from "shared/types/sql";
@@ -23,6 +24,7 @@ export interface ExposuresCacheKeyParams {
   dimensions: string[];
   window: ExposuresWindow;
   rowFilters: RowFilter[];
+  multipleExposuresWindow?: { startDate: Date; endDate: Date };
   limit: number;
   phase?: PhaseSQLVar;
   customFields?: Record<string, unknown>;
@@ -35,6 +37,9 @@ function windowCacheKeyPart(window: ExposuresWindow): unknown[] {
 }
 
 export function getExposuresCacheKey(params: ExposuresCacheKeyParams): string {
+  const phaseCustomFieldsKey = getPhaseCustomFieldsKey(
+    params.phase?.customFields,
+  );
   return createHash("sha256")
     .update(
       JSON.stringify([
@@ -54,6 +59,14 @@ export function getExposuresCacheKey(params: ExposuresCacheKeyParams): string {
         params.limit,
         params.phase?.index ?? "",
         params.customFields ?? {},
+        // Only when set, so existing cache keys stay unchanged
+        ...(phaseCustomFieldsKey ? [phaseCustomFieldsKey] : []),
+        ...(params.multipleExposuresWindow
+          ? [
+              params.multipleExposuresWindow.startDate.toISOString(),
+              params.multipleExposuresWindow.endDate.toISOString(),
+            ]
+          : []),
       ]),
     )
     .digest("hex");

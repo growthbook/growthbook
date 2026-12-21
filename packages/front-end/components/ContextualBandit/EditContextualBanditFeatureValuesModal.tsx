@@ -365,6 +365,7 @@ export default function EditContextualBanditFeatureValuesModal({
                 configBackingOptionKeys={configBackingOptionKeys}
                 configBackingShowPatch={isConfigBacked}
                 lockConfigBacking={isConfigBacked}
+                collapseEmptyOverrides
                 confirmEmptyString
                 emptyStringConfirmed={
                   !!form.watch(`variations.${i}.emptyStringConfirmed`)
