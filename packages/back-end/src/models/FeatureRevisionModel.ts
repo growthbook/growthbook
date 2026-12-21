@@ -84,6 +84,7 @@ import {
 } from "back-end/src/util/featureContextualBanditSync";
 import {
   createWithVersionRetry,
+  isDuplicateKeyError,
   isDuplicateKeyErrorForIndex,
 } from "back-end/src/util/mongo.util";
 import { runValidateFeatureRevisionHooks } from "back-end/src/enterprise/sandbox/sandbox-eval";
@@ -223,7 +224,8 @@ featureRevisionSchema.index(
   { organization: 1, id: 1 },
   { partialFilterExpression: { id: { $exists: true } } },
 );
-featureRevisionSchema.index({ organization: 1, status: 1 });
+// Org-wide revision lists filter by status and sort by version.
+featureRevisionSchema.index({ organization: 1, status: 1, version: 1 });
 // Sparse: only scheduled revisions carry scheduledPublishAt, so the cross-org
 // due-poller scans a tiny set.
 featureRevisionSchema.index({ scheduledPublishAt: 1 }, { sparse: true });
@@ -255,6 +257,25 @@ const FeatureRevisionModel = mongoose.model<FeatureRevisionInterface>(
   "FeatureRevision",
   featureRevisionSchema,
 );
+
+// After autoIndex runs, drop the old {organization, status} index once its {organization, status, version} replacement exists.
+FeatureRevisionModel.on("index", async () => {
+  try {
+    const names = (await FeatureRevisionModel.collection.indexes()).map(
+      (i) => i.name,
+    );
+    if (
+      names.includes("organization_1_status_1_version_1") &&
+      names.includes("organization_1_status_1")
+    ) {
+      await FeatureRevisionModel.collection.dropIndex(
+        "organization_1_status_1",
+      );
+    }
+  } catch (e) {
+    logger.error(e, "Failed to drop redundant featurerevisions index");
+  }
+});
 
 // Project + env-settings the revision interface needs from the parent feature
 // to apply env applicability filtering and rule-env inheritance expansion.
@@ -1035,7 +1056,7 @@ export function normalizeRulesInputToV2(
   return deduped;
 }
 
-// The published revision a new flag starts on, unsaved.
+// The published revision a flag starts on, unsaved.
 export function initialRevision(
   feature: FeatureInterface,
   user: EventUser | null,
@@ -1055,7 +1076,8 @@ export function initialRevision(
   return {
     organization: feature.organization,
     featureId: feature.id,
-    version: 1,
+    // Above 1 for a flag last published before revisions existed
+    version: feature.version,
     dateCreated: date,
     dateUpdated: date,
     datePublished: date,
@@ -1088,6 +1110,36 @@ export async function createInitialRevision(
     initialRevision(feature, user, environments, date, comment),
   );
   return toInterface(doc, context, feature);
+}
+
+export async function ensureLiveRevision(
+  context: ReqContext | ApiReqContext,
+  feature: FeatureInterface,
+): Promise<boolean> {
+  const stored = await FeatureRevisionModel.exists({
+    organization: feature.organization,
+    featureId: feature.id,
+    version: feature.version,
+  });
+  if (stored) return true;
+  try {
+    await createInitialRevision(
+      context,
+      feature,
+      null,
+      context.environments,
+      feature.dateCreated,
+    );
+    return true;
+  } catch (e) {
+    // Another read stored it first
+    if (isDuplicateKeyError(e)) return true;
+    logger.warn(
+      { err: e, featureId: feature.id, orgId: feature.organization },
+      "Could not store the live revision of a flag last published before revisions",
+    );
+    return false;
+  }
 }
 
 export async function createRevisionFromLegacyDraft(
@@ -3507,6 +3559,28 @@ export async function getActiveDraftStates(
     result[fid][status] = (result[fid][status] ?? 0) + 1;
   }
   return result;
+}
+
+// Each flag's most recent active draft date
+export async function getActiveDraftDates(
+  orgId: string,
+  featureIds?: string[],
+): Promise<Map<string, Date>> {
+  const docs = await FeatureRevisionModel.find(
+    {
+      organization: orgId,
+      status: { $in: ACTIVE_DRAFT_STATUSES },
+      ...(featureIds ? { featureId: { $in: featureIds } } : {}),
+    },
+    { featureId: 1, dateUpdated: 1, _id: 0 },
+  ).lean();
+  const dates = new Map<string, Date>();
+  for (const { featureId, dateUpdated } of docs) {
+    const date = new Date(dateUpdated ?? 0);
+    const existing = dates.get(featureId);
+    if (!existing || date > existing) dates.set(featureId, date);
+  }
+  return dates;
 }
 
 /**

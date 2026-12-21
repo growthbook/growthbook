@@ -139,6 +139,8 @@ export interface UserContextValue {
   licenseError: string;
   commercialFeatures: CommercialFeature[];
   organization: Partial<OrganizationInterface>;
+  // Whether this org gets the new app shell; null until the org loads.
+  newAppShell: boolean | null;
   agreements?: AgreementType[];
   // AI providers with a usable API key, from the org's own stored keys or the
   // host's environment variables.
@@ -151,6 +153,7 @@ export interface UserContextValue {
   error?: string;
   // The Enterprise SSO connection the user's orgs require when the current login doesn't use it
   requiredSSOConnectionId?: string;
+  userSuspended: boolean;
   orgSuspended: boolean;
   hasCommercialFeature: (feature: CommercialFeature) => boolean;
   commercialFeatureLowestPlan?: Partial<Record<CommercialFeature, AccountPlan>>;
@@ -197,6 +200,7 @@ export const UserContext = createContext<UserContextValue>({
     // Do nothing
   },
   organization: {},
+  newAppShell: null,
   agreements: [],
   aiKeyProviders: [],
   sttModel: null,
@@ -222,6 +226,7 @@ export const UserContext = createContext<UserContextValue>({
   sdkPayloadSizeAlerts: [],
   expiringPersonalAccessTokens: [],
   expiringApiKeys: [],
+  userSuspended: false,
   orgSuspended: false,
 });
 
@@ -250,6 +255,10 @@ function getRequiredSSOConnectionId(error: unknown) {
   return parsed.success ? parsed.data.ssoConnectionId : undefined;
 }
 
+function isUserSuspendedError(error: unknown) {
+  return error instanceof ApiCallError && error.code === "user_suspended";
+}
+
 export function UserContextProvider({ children }: { children: ReactNode }) {
   const { apiCall, isAuthenticated, orgId, setOrganizations } = useAuth();
 
@@ -260,6 +269,7 @@ export function UserContextProvider({ children }: { children: ReactNode }) {
   } = useApi<UserResponse>(`/user`, {
     shouldRun: () => isAuthenticated,
     orgScoped: false,
+    shouldRetryOnError: (e) => !isUserSuspendedError(e),
   });
 
   const updateUser = useCallback(async () => {
@@ -449,7 +459,8 @@ export function UserContextProvider({ children }: { children: ReactNode }) {
       orgDateCreated: currentOrg?.organization?.dateCreated
         ? getValidDate(currentOrg.organization.dateCreated).toISOString()
         : "",
-      accountPlan: currentOrg?.effectiveAccountPlan || "loading",
+      // null until the plan loads, which the tracking plugin's eventFilter checks
+      accountPlan: currentOrg?.effectiveAccountPlan || null,
       hasLicenseKey: !!currentOrg?.organization?.licenseKey,
       freeSeats: currentOrg?.organization?.freeSeats || 3,
       discountCode: currentOrg?.organization?.discountCode || "",
@@ -647,10 +658,12 @@ export function UserContextProvider({ children }: { children: ReactNode }) {
         aiKeyProviders: currentOrg?.aiKeyProviders || [],
         sttModel: currentOrg?.sttModel || null,
         organization: organization || {},
+        newAppShell: currentOrg ? !!currentOrg.newAppShell : null,
         seatsInUse: currentOrg?.seatsInUse || 0,
         teams,
         error: error?.message || orgLoadingError?.message,
         requiredSSOConnectionId: getRequiredSSOConnectionId(error),
+        userSuspended: isUserSuspendedError(error),
         orgSuspended:
           organization?.suspended === true &&
           !hasSuperAdminPermission(data?.superAdmin, "impersonate"),

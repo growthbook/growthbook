@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
 import { getDemoDatasourceProjectIdForOrganization } from "shared/demo-datasource";
 import { useRouter } from "next/router";
+import { useFeatureIsOn } from "@growthbook/growthbook-react";
 import { DifferenceType } from "shared/types/stats";
 import { URLRedirectInterface } from "shared/types/url-redirect";
 import {
@@ -23,9 +24,14 @@ import {
   getAvailableSliceTags,
 } from "@/services/experiments";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
+import useOrgSettings from "@/hooks/useOrgSettings";
 import { DetailsPanelLayout, useDetailsPanel } from "@/components/DetailsPanel";
+import {
+  RESULTS_REDESIGN_FLAG,
+  ResultsRedesignContext,
+} from "@/components/Experiment/ResultsRedesign";
 import FeatureFromExperimentModal from "@/components/Features/FeatureModal/FeatureFromExperimentModal";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import {
   getBrowserDevice,
   openVisualEditor,
@@ -123,6 +129,8 @@ export interface Props {
   newPhase?: (() => void) | null;
   editPhases?: (() => void) | null;
   editTargeting?: (() => void) | null;
+  /** Opens the Make Changes form, set where it's the way to edit delivery. */
+  makeChanges?: ((openAt?: "traffic") => void) | null;
   /** Targeting confirmed in a modal but not yet written. */
   targetingDraft?: TargetingDraft;
   editTraffic?: (() => void) | null;
@@ -137,12 +145,18 @@ export interface Props {
 
 /** The provider has to sit outside, so the page itself can read its state. */
 export default function TabbedPage(props: Props) {
+  const resultsRedesign =
+    useFeatureIsOn(RESULTS_REDESIGN_FLAG) &&
+    props.experiment.type !== "multi-armed-bandit" &&
+    props.experiment.type !== "holdout";
   return (
     <ExperimentEditsProvider
       experiment={props.experiment}
       mutate={props.mutate}
     >
-      <TabbedPageContents {...props} />
+      <ResultsRedesignContext.Provider value={resultsRedesign}>
+        <TabbedPageContents {...props} />
+      </ResultsRedesignContext.Provider>
     </ExperimentEditsProvider>
   );
 }
@@ -161,6 +175,7 @@ function TabbedPageContents({
   datasourceMissing = false,
   urlRedirects,
   editTargeting,
+  makeChanges,
   targetingDraft,
   editTraffic,
   canAddVariation,
@@ -290,6 +305,19 @@ function TabbedPageContents({
   const [sortDirection, setSortDirection] = useLocalStorage<
     "asc" | "desc" | null
   >(`experiment-page__${experiment.id}__sort_direction`, null);
+
+  const orgSettings = useOrgSettings();
+  // The org sets the default; a viewer's own choice, kept in their browser,
+  // holds across experiments.
+  const [showValueChoice, setShowValue] = useLocalStorage<boolean | null>(
+    "experiment-results__show_values",
+    null,
+  );
+  const showValue =
+    showValueChoice ?? orgSettings.showExperimentResultsValues ?? true;
+  // Not persisted: this is a way to explore one experiment's findings, not a
+  // display preference to carry to the next one.
+  const [showAllValues, setShowAllValues] = useState(false);
 
   const setMetricTagFilterWithPriority = (newMetricTagFilter: string[]) => {
     setMetricTagFilter(newMetricTagFilter);
@@ -581,8 +609,9 @@ function TabbedPageContents({
   const showStoppedBanner =
     experiment.status === "stopped" && tab !== "dashboards";
   // Setup's content starts close under the tabs; the other tabs pad their own.
+  const resultsLikeTab = tab === "results" || (isBandit && tab === "explore");
   const bannerMargin = {
-    mt: "3",
+    mt: resultsLikeTab ? "5" : "3",
     mb: tab === "overview" ? "4" : "0",
   } as const;
   const showRunningBanners =
@@ -611,19 +640,19 @@ function TabbedPageContents({
         />
       )}
       {watchersModal && (
-        <Modal
+        <ModalStandard
           trackingEventModalType=""
           open={true}
           header="Experiment Watchers"
           close={() => setWatchersModal(false)}
           closeCta="Close"
         >
-          <ul>
+          <ul style={{ marginBottom: 0 }}>
             {usersWatching.map((u, i) => (
               <li key={i}>{u}</li>
             ))}
           </ul>
-        </Modal>
+        </ModalStandard>
       )}
       {visualEditorModal && (
         <VisualChangesetModal
@@ -705,6 +734,7 @@ function TabbedPageContents({
         mutateWatchers={mutateWatchers}
         editResult={editResult || undefined}
         editTargeting={editTargeting}
+        makeChanges={makeChanges ? () => makeChanges() : null}
         detailsOpen={details.open}
         setDetailsOpen={details.toggle}
         start={start}
@@ -742,7 +772,7 @@ function TabbedPageContents({
         <div className="experiment-column">
           <div
             className={clsx(
-              "container-fluid pagecontents px-4",
+              "container-fluid pagecontents px-0",
               showDashboardView && "pt-0",
             )}
           >
@@ -876,6 +906,7 @@ function TabbedPageContents({
                 visualChangesets={visualChangesets}
                 urlRedirects={urlRedirects}
                 editTargeting={editTargeting}
+                makeChanges={makeChanges}
                 targetingDraft={targetingDraft}
                 analysisSettingsOpen={analysisSettingsOpen}
                 setAnalysisSettingsOpen={showAnalysisSettings}
@@ -894,7 +925,7 @@ function TabbedPageContents({
                 className={
                   // todo: standardize explore & results tabs across experiment types
                   isBandit && tab === "results"
-                    ? "container-fluid pagecontents px-4 py-4 d-block"
+                    ? "container-fluid pagecontents px-0 py-4 d-block"
                     : "d-none d-print-block"
                 }
               >
@@ -912,7 +943,7 @@ function TabbedPageContents({
               ((!isBandit && tab === "results") ||
                 (isBandit && tab === "explore")) &&
               !showDashboardView
-                ? "container-fluid pagecontents px-4 py-4 d-block"
+                ? "container-fluid pagecontents px-0 py-4 d-block"
                 : "d-none d-print-block"
             }
           >
@@ -952,12 +983,16 @@ function TabbedPageContents({
               setSortBy={setSortBy}
               sortDirection={sortDirection}
               setSortDirection={setSortDirection}
+              showValue={showValue}
+              setShowValue={setShowValue}
+              showAllValues={showAllValues}
+              setShowAllValues={setShowAllValues}
             />
           </div>
           <div
             className={
               tab === "dashboards" && !showDashboardView
-                ? "container-fluid pagecontents px-4 py-4 d-block"
+                ? "container-fluid pagecontents px-0 py-4 d-block"
                 : "d-none d-print-block"
             }
           >
@@ -972,7 +1007,7 @@ function TabbedPageContents({
           <div
             className={
               tab === "health" && !showDashboardView
-                ? "container-fluid pagecontents px-4 py-4 d-block"
+                ? "container-fluid pagecontents px-0 py-4 d-block"
                 : "d-none d-print-block"
             }
           >

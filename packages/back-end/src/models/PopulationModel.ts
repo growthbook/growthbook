@@ -1,17 +1,23 @@
+import { isEqual } from "lodash";
+import type { UpdateFilter } from "mongodb";
 import { z } from "zod";
 import {
   ApiPopulation,
   apiCreatePopulationBody,
   apiUpdatePopulationBody,
   PopulationInterface,
-  PopulationStep,
+  FactTablePopulationStep,
   populationApiSpec,
   populationValidator,
 } from "shared/validators";
 import { CreateProps, UpdateProps } from "shared/types/base-model";
 import {
   getPopulationFactTableIds,
+  getPopulationProjectViolations,
   getPopulationRuleViolations,
+  POPULATION_DEPENDENCY_LABELS,
+  PopulationDependencyType,
+  wouldPopulationLoseDependency,
 } from "shared/populations";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getFactTablesByIds } from "back-end/src/models/FactTableModel";
@@ -21,11 +27,12 @@ import {
   resolveOwnerToUserId,
 } from "back-end/src/services/owner";
 import { applyPagination } from "back-end/src/util/handler";
+import { promiseAllChunks } from "back-end/src/util/promise";
 import { MakeModelClass } from "./BaseModel";
 
 function withStepDefaults(
   steps: NonNullable<z.infer<typeof apiUpdatePopulationBody>["steps"]>,
-): PopulationStep[] {
+): FactTablePopulationStep[] {
   return steps.map((step) => ({
     ...step,
     rowFilters: step.rowFilters ?? [],
@@ -51,6 +58,86 @@ const BaseClass = MakeModelClass({
 });
 
 export class PopulationModel extends BaseClass {
+  // Every Population in the org, ignoring the caller's read permissions. Only
+  // for authoritative dependency scans (blocking deletion of a fact table
+  // column a Population reads, or a dependency's move out of its Projects), where
+  // missing one the caller cannot read would let the change through. Never
+  // return these to the caller.
+  public async dangerousGetAllForDependencyScan(): Promise<
+    PopulationInterface[]
+  > {
+    return this._find({}, { bypassReadPermissionChecks: true });
+  }
+
+  // Refuses a change to a Data Source's or fact table's Projects that would
+  // leave a Population unable to use it. `projects` is undefined when the save
+  // doesn't change them.
+  public async assertDependencyProjectsChangeAllowed(
+    type: PopulationDependencyType,
+    dependency: { id: string; projects?: string[] },
+    projects: string[] | undefined,
+  ): Promise<void> {
+    const previousProjects = dependency.projects ?? [];
+    if (!projects || isEqual(previousProjects, projects)) return;
+    const populations = await this.dangerousGetAllForDependencyScan();
+    const losesDependency = populations.some(
+      (population) =>
+        (type === "datasource"
+          ? population.datasource === dependency.id
+          : getPopulationFactTableIds(population.steps).includes(
+              dependency.id,
+            )) &&
+        wouldPopulationLoseDependency(population, previousProjects, projects),
+    );
+    // Never name a Population the caller may not be able to read.
+    if (losesDependency) {
+      const label = POPULATION_DEPENDENCY_LABELS[type];
+      this.context.throwBadRequestError(
+        `A Population that uses this ${label} is in a Project the ${label} would no longer be in. Change that Population's Projects first.`,
+      );
+    }
+  }
+
+  // Both ignore read permissions, so a Population the caller can't read still
+  // needs delete permission and isn't left behind.
+  public async projectHasPopulations(projectId: string): Promise<boolean> {
+    return (await this._countDocuments({ projects: [projectId] })) > 0;
+  }
+
+  public async deleteAllPopulationsForAProject(
+    projectId: string,
+  ): Promise<void> {
+    const populations = await this._find(
+      { projects: [projectId] },
+      { bypassReadPermissionChecks: true },
+    );
+    await promiseAllChunks(
+      populations.map((population) => () => this.delete(population)),
+      5,
+    );
+  }
+
+  // A raw write, like Saved Groups': a model save would re-check sources that
+  // may still list the deleted Project.
+  public async removeProjectIdFromAll(
+    projectId: string,
+    { skipIfOnlyProject }: { skipIfOnlyProject: boolean },
+  ): Promise<void> {
+    const pullOperation: UpdateFilter<PopulationInterface> = {
+      projects: projectId,
+    };
+    await this._dangerousGetCollection().updateMany(
+      {
+        organization: this.context.org.id,
+        projects: {
+          $eq: projectId,
+          ...(skipIfOnlyProject && { $ne: [projectId] }),
+        },
+      },
+      { $pull: pullOperation },
+    );
+  }
+
   public override async handleApiList(
     req: Parameters<InstanceType<typeof BaseClass>["handleApiList"]>[0],
   ) {
@@ -89,7 +176,10 @@ export class PopulationModel extends BaseClass {
     return this.context.permissions.canDeletePopulation(doc);
   }
 
-  protected async customValidation(doc: PopulationInterface): Promise<void> {
+  protected async customValidation(
+    doc: PopulationInterface,
+    previousDoc?: PopulationInterface,
+  ): Promise<void> {
     const datasource = await getDataSourceById(this.context, doc.datasource);
     if (!datasource) {
       this.context.throwBadRequestError(
@@ -101,12 +191,20 @@ export class PopulationModel extends BaseClass {
       this.context,
       getPopulationFactTableIds(doc.steps),
     );
-    const violations = getPopulationRuleViolations({
-      datasource: doc.datasource,
-      userIdTypes: doc.userIdTypes,
-      steps: doc.steps,
-      factTables,
-    });
+    const violations = [
+      ...getPopulationRuleViolations({
+        datasource: doc.datasource,
+        userIdTypes: doc.userIdTypes,
+        steps: doc.steps,
+        factTables,
+      }),
+      ...getPopulationProjectViolations({
+        population: doc,
+        previous: previousDoc ?? null,
+        datasource,
+        factTables,
+      }),
+    ];
     if (violations.length) {
       this.context.throwBadRequestError(violations.join(" "));
     }

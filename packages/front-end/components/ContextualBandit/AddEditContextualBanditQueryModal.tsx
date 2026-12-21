@@ -10,13 +10,11 @@ import {
   getMalformedTargetingAttributeColumnsForExposureQueries,
 } from "shared/validators";
 import { useForm } from "react-hook-form";
-import { PiArrowSquareOut } from "react-icons/pi";
 import { TestQueryRow } from "shared/types/integrations";
 import Code from "@/components/SyntaxHighlighting/Code";
 import MultiSelectField from "@/ui/MultiSelectField";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Callout from "@/ui/Callout";
-import Button from "@/ui/Button";
 import Field from "@/components/Forms/Field";
 import SelectField from "@/components/Forms/SelectField";
 import EditSqlModal from "@/components/SchemaBrowser/EditSqlModal";
@@ -24,6 +22,7 @@ import Link from "@/ui/Link";
 import { useRestApiCall } from "@/services/restApi";
 import { useUser } from "@/services/UserContext";
 import { useAttributeSchema } from "@/services/features";
+import EditSqlButton from "@/components/SchemaBrowser/EditSqlButton";
 
 type CbQueryFormValues = {
   name: string;
@@ -266,14 +265,7 @@ export const AddEditContextualBanditQueryModal: FC<Props> = ({
             <Code language="sql" code={userEnteredQuery} expandable={true} />
           )}
           <div>
-            <Button
-              mt="2"
-              onClick={() => setUiMode("sql")}
-              icon={<PiArrowSquareOut />}
-              iconPosition="right"
-            >
-              Customize SQL
-            </Button>
+            <EditSqlButton onClick={() => setUiMode("sql")} />
           </div>
         </div>
 

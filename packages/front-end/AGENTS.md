@@ -4,7 +4,10 @@ Apply the repository instructions in the root `AGENTS.md` first.
 
 Before changing front-end code, read the relevant detailed guide:
 
-- React, UI components, and Bootstrap migration: `../../.agents/guides/frontend/react-patterns.md`
+- UI components, icons, layout, accessibility, and UI states: `../../.agents/guides/frontend/ui-components.md`
+- Design principles for a new or redesigned screen, flow, or component: `../../.agents/guides/frontend/design-principles.md`
+- UI review checklist, for reviewing a pull request: `../../.agents/guides/frontend/ui-review.md`
+- Adding or changing a component in `ui/`: `../../.agents/guides/frontend/design-system-authoring.md`
 - Data fetching, mutations, cache refresh, and error handling: `../../.agents/guides/frontend/data-fetching.md`
 - Permissions and commercial-feature gates: `../../.agents/guides/permissions.md`
 - Copy and casing for labels, headings, buttons, and body copy: `../../.agents/guides/ui-copy-style.md`

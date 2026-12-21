@@ -3,12 +3,19 @@ import type { ExperimentSnapshotInterface } from "shared/types/experiment-snapsh
 import { ExperimentResultsQueryRunner } from "back-end/src/queryRunners/ExperimentResultsQueryRunner";
 import { ExperimentIncrementalRefreshQueryRunner } from "back-end/src/queryRunners/ExperimentIncrementalRefreshQueryRunner";
 import { ExperimentIncrementalRefreshExploratoryQueryRunner } from "back-end/src/queryRunners/ExperimentIncrementalRefreshExploratoryQueryRunner";
-import { updateSnapshot } from "back-end/src/models/ExperimentSnapshotModel";
+import {
+  finalizeSnapshotIfRunning,
+  updateSnapshot,
+} from "back-end/src/models/ExperimentSnapshotModel";
 import type { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import type { ReqContext } from "back-end/types/request";
 
 jest.mock("back-end/src/models/ExperimentSnapshotModel", () => ({
   updateSnapshot: jest.fn(),
+  // True: the caller takes false to mean another actor concluded the run.
+  finalizeSnapshotIfRunning: jest.fn().mockResolvedValue(true),
+  // The exploratory runner checks it still owns the snapshot before writing.
+  getSnapshotStatusById: jest.fn().mockResolvedValue("running"),
 }));
 const context = {
   org: { id: "org_test" },
@@ -32,6 +39,13 @@ describe.each([
   ExperimentIncrementalRefreshQueryRunner,
   ExperimentIncrementalRefreshExploratoryQueryRunner,
 ])("%s failure persistence", (Runner) => {
+  // The exploratory runner concludes conditionally, so it must not lose a race
+  // with a cancel; the others write unconditionally.
+  const writer =
+    Runner === ExperimentIncrementalRefreshExploratoryQueryRunner
+      ? finalizeSnapshotIfRunning
+      : updateSnapshot;
+
   it.each([
     "query",
     "analysis",
@@ -50,7 +64,7 @@ describe.each([
         error: "private SQL",
         failureCause,
       });
-      expect(updateSnapshot).toHaveBeenCalledWith(
+      expect(writer).toHaveBeenCalledWith(
         expect.objectContaining({
           context,
           id: snapshot.id,
@@ -69,7 +83,7 @@ describe.each([
     await runner.finalizeFromPersistedResults();
     await runner.updateModel({ status: "failed", queries: [], error: "boom" });
 
-    expect(updateSnapshot).toHaveBeenCalledWith(
+    expect(writer).toHaveBeenCalledWith(
       expect.objectContaining({ conclusion: { concludedBy: "recovery" } }),
     );
   });

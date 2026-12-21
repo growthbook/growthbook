@@ -245,12 +245,229 @@ const dataSourceSettingsInput = {
     ),
 };
 
+// On update an optional field left out keeps its stored value, and `null` removes it
+const tlsFields = {
+  ssl: z.boolean().nullable().optional(),
+  caCert: z.string().nullable().optional(),
+  clientCert: z.string().nullable().optional(),
+  clientKey: z.string().nullable().optional(),
+};
+
+const postgresFields = {
+  host: z.string(),
+  port: z.number().int(),
+  database: z.string(),
+  user: z.string(),
+  password: z.string(),
+  defaultSchema: z.string().nullable().optional(),
+  ...tlsFields,
+};
+
+const connection = <T extends string, S extends z.ZodRawShape>(
+  type: T,
+  name: string,
+  shape: S,
+) =>
+  namedSchema(
+    `${name}Connection`,
+    z.strictObject({ type: z.literal(type), ...shape }),
+  );
+
+// Every warehouse the app can connect to except the Managed Warehouse and Google Analytics.
+export const apiDataSourceConnectionValidator = z.discriminatedUnion("type", [
+  connection("postgres", "Postgres", postgresFields),
+  connection("redshift", "Redshift", postgresFields),
+  connection("vertica", "Vertica", postgresFields),
+  connection("mysql", "Mysql", {
+    host: z.string(),
+    port: z.number().int(),
+    database: z.string(),
+    user: z.string(),
+    password: z.string(),
+    ...tlsFields,
+  }),
+  connection("mssql", "Mssql", {
+    server: z.string(),
+    port: z.number().int(),
+    database: z.string(),
+    user: z.string(),
+    password: z.string(),
+    defaultSchema: z.string().nullable().optional(),
+    requestTimeout: z.number().int().nullable().optional(),
+    options: z
+      .strictObject({
+        encrypt: z.boolean().optional(),
+        trustServerCertificate: z.boolean().optional(),
+      })
+      .nullable()
+      .optional(),
+  }),
+  connection("snowflake", "Snowflake", {
+    account: z.string(),
+    accessUrl: z.string().nullable().optional(),
+    username: z.string(),
+    password: z.string().nullable().optional().describe("For `password` auth"),
+    database: z.string(),
+    schema: z.string(),
+    role: z.string().nullable().optional(),
+    warehouse: z.string().nullable().optional(),
+    authMethod: z
+      .enum(["password", "key-pair", "workload-identity"])
+      .nullable()
+      .optional(),
+    privateKey: z.string().nullable().optional(),
+    privateKeyPassword: z.string().nullable().optional(),
+    workloadIdentityProvider: z
+      .enum(["AWS", "AZURE", "GCP"])
+      .nullable()
+      .optional(),
+  }),
+  connection("bigquery", "BigQuery", {
+    authType: z
+      .enum(["auto", "json"])
+      .nullable()
+      .optional()
+      .describe("`auto` uses the server's own credentials: self-hosted only"),
+    projectId: z.string().nullable().optional(),
+    clientEmail: z.string().nullable().optional(),
+    privateKey: z.string().nullable().optional(),
+    apiEndpoint: z.string().nullable().optional(),
+    reservation: z.string().nullable().optional(),
+    defaultProject: z.string(),
+    defaultDataset: z.string(),
+  }),
+  connection("athena", "Athena", {
+    authType: z
+      .enum(["auto", "accessKey", "assumeRole"])
+      .nullable()
+      .optional()
+      .describe("`auto` uses the server's own credentials: self-hosted only"),
+    accessKeyId: z.string().nullable().optional(),
+    secretAccessKey: z.string().nullable().optional(),
+    assumeRoleARN: z.string().nullable().optional(),
+    roleSessionName: z.string().nullable().optional(),
+    durationSeconds: z.number().int().nullable().optional(),
+    externalId: z.string().nullable().optional(),
+    region: z.string(),
+    database: z.string().nullable().optional(),
+    bucketUri: z.string(),
+    workGroup: z.string().nullable().optional(),
+    catalog: z.string().nullable().optional(),
+    resultReuseMaxAgeInMinutes: z.string().nullable().optional(),
+  }),
+  connection("presto", "Presto", {
+    engine: z.enum(["presto", "trino"]),
+    authType: z
+      .enum(["basicAuth", "none", "customAuth", "kerberos"])
+      .nullable()
+      .optional(),
+    host: z.string(),
+    port: z.number().int(),
+    user: z.string().nullable().optional().describe("Presto only"),
+    trinoUser: z.string().nullable().optional().describe("Trino only"),
+    username: z.string().nullable().optional().describe("For basicAuth"),
+    password: z.string().nullable().optional().describe("For basicAuth"),
+    customAuth: z.string().nullable().optional(),
+    kerberosServicePrincipal: z.string().nullable().optional(),
+    kerberosClientPrincipal: z.string().nullable().optional(),
+    kerberosUser: z.string().nullable().optional(),
+    source: z.string().nullable().optional(),
+    catalog: z.string(),
+    schema: z.string(),
+    requestTimeout: z.number().int().nullable().optional(),
+    ...tlsFields,
+  }),
+  connection("databricks", "Databricks", {
+    authType: z.enum(["pat", "oauth-m2m"]),
+    token: z.string().nullable().optional().describe("For pat"),
+    oauthClientId: z.string().nullable().optional().describe("For oauth-m2m"),
+    oauthClientSecret: z
+      .string()
+      .nullable()
+      .optional()
+      .describe("For oauth-m2m"),
+    host: z.string(),
+    port: z.number().int(),
+    path: z.string(),
+    catalog: z.string(),
+  }),
+  connection("clickhouse", "ClickHouse", {
+    url: z.string(),
+    port: z.number().int(),
+    username: z.string().nullable().optional(),
+    password: z.string(),
+    database: z.string(),
+    maxExecutionTime: z.number().int().nullable().optional(),
+    ...tlsFields,
+    caCertPath: z.string().nullable().optional(),
+    clientCertPath: z.string().nullable().optional(),
+    clientKeyPath: z.string().nullable().optional(),
+    clientCertChainPath: z
+      .string()
+      .nullable()
+      .optional()
+      .describe(
+        "The `*Path` fields read PEM files on the GrowthBook server: self-hosted with a single organization only",
+      ),
+  }),
+  connection("mixpanel", "Mixpanel", {
+    username: z.string(),
+    secret: z.string(),
+    projectId: z.string(),
+    server: z.enum(["standard", "eu"]).nullable().optional(),
+  }),
+  connection(
+    "adobe_experience_platform_query_service",
+    "AdobeExperiencePlatformQueryService",
+    {
+      host: z.string(),
+      port: z.number().int(),
+      database: z.string(),
+      username: z.string(),
+      technicalAccountId: z.string(),
+      credential: z.string(),
+    },
+  ),
+]);
+
+export const postDataSourceValidator = {
+  bodySchema: z
+    .object({
+      name: z.string().min(1),
+      description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
+      projectIds: z.array(z.string()).optional(),
+      connection: apiDataSourceConnectionValidator.describe(
+        "Credentials are stored encrypted and never returned",
+      ),
+      ...dataSourceSettingsInput,
+    })
+    .strict(),
+  querySchema: z.never(),
+  paramsSchema: z.never(),
+  responseSchema: z.object({ dataSource: apiDataSourceValidator }).strict(),
+  summary: "Create a data source",
+  description:
+    "Tests the connection and validates each assignment query against the warehouse before saving. The Managed Warehouse, Google Analytics and Event Forwarders are set up in the app.",
+  confirmation: ["settings.dataSources"] as const,
+  // Kept encrypted, and hidden on the confirm page, while the request is held.
+  secretBodyFields: ["connection"] as const,
+  operationId: "postDataSource",
+  tags: ["data-sources"],
+  method: "post" as const,
+  path: "/data-sources",
+};
+
 export const updateDataSourceValidator = {
   bodySchema: z
     .object({
       name: z.string().min(1).optional(),
       description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
       projectIds: z.array(z.string()).optional(),
+      connection: apiDataSourceConnectionValidator
+        .optional()
+        .describe(
+          "Same shape as on create; `type` must match. Optional fields left out keep their stored values and an empty secret keeps the stored one, while `null` removes an optional field. However a new host, port or account drops the stored secrets. Tested before it's saved.",
+        ),
       ...dataSourceSettingsInput,
     })
     .strict(),
@@ -269,8 +486,9 @@ export const updateDataSourceValidator = {
     .strict(),
   summary: "Update a data source",
   description:
-    'Fields left out keep their current values. To clear one, send an explicit empty value (`[]`, `""` or `false`). Connection settings are changed in the app.',
+    'Fields left out keep their current values. To clear one, send an explicit empty value (`[]`, `""` or `false`).',
   confirmation: ["settings.dataSources"] as const,
+  secretBodyFields: ["connection"] as const,
   operationId: "updateDataSource",
   tags: ["data-sources"],
   method: "post" as const,

@@ -1,11 +1,16 @@
 import {
   apiCreatePopulationBody,
-  type PopulationStep,
+  apiUpdatePopulationBody,
+  type FactTablePopulationStep,
   populationValidator,
 } from "shared/validators";
 import {
   getPopulationFactTableIds,
+  getPopulationProjectViolations,
   getPopulationRuleViolations,
+  getSinglePopulationStep,
+  getPopulationDependencyOptions,
+  wouldPopulationLoseDependency,
   MAX_POPULATION_FACT_TABLES,
   MAX_POPULATION_STEPS,
   type PopulationRuleFactTable,
@@ -30,7 +35,7 @@ function column(
   };
 }
 
-function step(factTableId: string): PopulationStep {
+function step(factTableId: string): FactTablePopulationStep {
   return {
     source: { type: "factTable", factTableId },
     rowFilters: [],
@@ -45,6 +50,7 @@ const events: PopulationRuleFactTable = {
   columns: [
     column("amount", "number"),
     column("country", "string"),
+    column("signup_date", "date"),
     column("props", "json", {
       jsonFields: {
         quantity: { datatype: "number" },
@@ -85,6 +91,22 @@ describe("getPopulationFactTableIds", () => {
   });
 });
 
+describe("getSinglePopulationStep", () => {
+  it("returns the only step", () => {
+    const only = step("ftb_orders");
+    expect(getSinglePopulationStep({ steps: [only] })).toBe(only);
+  });
+
+  it("returns null for no steps or several", () => {
+    expect(getSinglePopulationStep({ steps: [] })).toBeNull();
+    expect(
+      getSinglePopulationStep({
+        steps: [step("ftb_orders"), step("ftb_events")],
+      }),
+    ).toBeNull();
+  });
+});
+
 describe("getPopulationRuleViolations", () => {
   it("accepts a valid multi-step population", () => {
     expect(
@@ -109,7 +131,7 @@ describe("getPopulationRuleViolations", () => {
   });
 
   it("reports a saved filter the fact table doesn't have", () => {
-    const savedFilter = (id: string): PopulationStep => ({
+    const savedFilter = (id: string): FactTablePopulationStep => ({
       ...step("ftb_events"),
       rowFilters: [{ operator: "saved_filter", values: [id] }],
     });
@@ -122,7 +144,125 @@ describe("getPopulationRuleViolations", () => {
       });
     expect(check("flt_mobile")).toEqual([]);
     expect(check("flt_deleted")).toEqual([
-      "Saved filter not found on Fact Table ftb_events: flt_deleted (step 1).",
+      "Row filter 1 uses saved filter flt_deleted, which isn't on Fact Table ftb_events.",
+    ]);
+  });
+
+  it("reports row filters that would add no SQL", () => {
+    const check = (rowFilters: FactTablePopulationStep["rowFilters"]) =>
+      getPopulationRuleViolations({
+        datasource: "ds_main",
+        userIdTypes: ["user_id"],
+        steps: [{ ...step("ftb_events"), rowFilters }],
+        factTables: [events],
+      });
+    expect(
+      check([
+        { operator: "=", column: "country", values: ["US"] },
+        { operator: "=", values: ["US"] },
+        { operator: "sql_expr", values: ["  "] },
+        { operator: "in", column: "country", values: [] },
+        { operator: "is_null", column: "country" },
+      ]),
+    ).toEqual([
+      "Row filter 2 needs a column.",
+      "Row filter 3 has no SQL expression.",
+      "Row filter 4 needs a value.",
+    ]);
+  });
+
+  it("reports a date filter whose values are all blank", () => {
+    expect(
+      getPopulationRuleViolations({
+        datasource: "ds_main",
+        userIdTypes: ["user_id"],
+        steps: [
+          {
+            ...step("ftb_events"),
+            rowFilters: [
+              { operator: "=", column: "signup_date", values: [" "] },
+              { operator: ">=", column: "signup_date", values: ["2026-01-01"] },
+            ],
+          },
+        ],
+        factTables: [events],
+      }),
+    ).toEqual(["Row filter 1 needs a value."]);
+  });
+
+  it("reports a range whose two bounds are blank on any column", () => {
+    expect(
+      getPopulationRuleViolations({
+        datasource: "ds_main",
+        userIdTypes: ["user_id"],
+        steps: [
+          {
+            ...step("ftb_events"),
+            rowFilters: [
+              { operator: "between", column: "country", values: [" ", ""] },
+              { operator: "not_between", column: "country", values: [" "] },
+              { operator: "between", column: "country", values: ["", "", "5"] },
+              { operator: "between", column: "country", values: ["", "M"] },
+            ],
+          },
+        ],
+        factTables: [events],
+      }),
+    ).toEqual([
+      "Row filter 1 needs a value.",
+      "Row filter 2 needs a value.",
+      "Row filter 3 needs a value.",
+    ]);
+  });
+
+  it("reports the filters the editor leaves untouched", () => {
+    expect(
+      getPopulationRuleViolations({
+        datasource: "ds_main",
+        userIdTypes: ["user_id"],
+        steps: [
+          {
+            ...step("ftb_events"),
+            rowFilters: [
+              { operator: "=", column: "country", values: [""] },
+              { operator: "saved_filter", values: [""] },
+              { operator: "=", column: "country", values: [" "] },
+            ],
+          },
+        ],
+        factTables: [events],
+      }),
+    ).toEqual([
+      "Row filter 1 needs a value.",
+      "Row filter 2 has no saved filter.",
+    ]);
+  });
+
+  it("reports filters missing the parts getRowFilterSQL reads", () => {
+    expect(
+      getPopulationRuleViolations({
+        datasource: "ds_main",
+        userIdTypes: ["user_id"],
+        steps: [
+          {
+            ...step("ftb_events"),
+            rowFilters: [
+              { operator: "is_null" },
+              { operator: "sql_expr", values: [] },
+              { operator: "sql_expr", values: ["", "a = 1"] },
+              { operator: "saved_filter", values: ["  "] },
+              { operator: "saved_filter", values: ["", "flt_mobile"] },
+            ],
+          },
+        ],
+        factTables: [events],
+      }),
+    ).toEqual([
+      "Row filter 1 needs a column.",
+      "Row filter 2 has no SQL expression.",
+      "Row filter 3 has no SQL expression.",
+      "Row filter 4 has no saved filter.",
+      "Row filter 5 has no saved filter.",
     ]);
   });
 
@@ -195,7 +335,7 @@ describe("getPopulationRuleViolations", () => {
   });
 
   it("requires aggregateFilter and aggregateFilterColumn together", () => {
-    const run = (steps: PopulationStep[]) =>
+    const run = (steps: FactTablePopulationStep[]) =>
       getPopulationRuleViolations({
         datasource: "ds_main",
         userIdTypes: ["user_id"],
@@ -229,12 +369,12 @@ describe("getPopulationRuleViolations", () => {
       aggregateFilterColumn: string,
       aggregateFilter = ">=3",
       factTableId = "ftb_events",
-    ): PopulationStep => ({
+    ): FactTablePopulationStep => ({
       ...step(factTableId),
       aggregateFilter,
       aggregateFilterColumn,
     });
-    const run = (...steps: PopulationStep[]) =>
+    const run = (...steps: FactTablePopulationStep[]) =>
       getPopulationRuleViolations({
         datasource: "ds_main",
         userIdTypes: ["user_id"],
@@ -302,7 +442,7 @@ describe("getPopulationRuleViolations", () => {
           factTables: [slimEvents],
         }),
       ).toEqual([
-        `Aggregate filter column 'props.quantity' must be a numeric column or "$$count" (step 1).`,
+        `Aggregate filter column 'props.quantity' must be a numeric column or "$$count".`,
       ]);
     });
 
@@ -355,6 +495,22 @@ describe("population step limits in validators", () => {
     ).toBe(false);
   });
 
+  it("trims the name and rejects one that is only spaces", () => {
+    const parsed = apiCreatePopulationBody.parse({
+      ...createBody(1),
+      name: "  Purchasers  ",
+    });
+    expect(parsed.name).toBe("Purchasers");
+    expect(
+      apiCreatePopulationBody.safeParse({ ...createBody(1), name: "   " })
+        .success,
+    ).toBe(false);
+    expect(apiUpdatePopulationBody.safeParse({ name: "   " }).success).toBe(
+      false,
+    );
+    expect(apiUpdatePopulationBody.safeParse({}).success).toBe(true);
+  });
+
   it("caps steps on the stored document", () => {
     const stepsField = populationValidator.shape.steps;
     expect(stepsField.safeParse(steps(MAX_POPULATION_STEPS)).success).toBe(
@@ -363,5 +519,133 @@ describe("population step limits in validators", () => {
     expect(stepsField.safeParse(steps(MAX_POPULATION_STEPS + 1)).success).toBe(
       false,
     );
+  });
+});
+
+describe("getPopulationProjectViolations", () => {
+  const scope = (projects: string[], factTableId = "ft_a") => ({
+    projects,
+    steps: [
+      {
+        source: { type: "factTable" as const, factTableId },
+        rowFilters: [],
+      },
+    ],
+  });
+  const sourceB = { name: "B events", projects: ["prj_b"] };
+  const violations = (
+    population: ReturnType<typeof scope>,
+    previous: ReturnType<typeof scope> | null = null,
+  ) =>
+    getPopulationProjectViolations({
+      population,
+      previous,
+      datasource: { name: "Warehouse", projects: [] },
+      factTables: [sourceB, { name: "All events", projects: [] }],
+    });
+  const outsideB =
+    'Fact table "B events" must be in every Project this Population is in.';
+
+  it("names each source outside a new Population's Projects", () => {
+    expect(violations(scope(["prj_a"]))).toEqual([outsideB]);
+  });
+
+  it("only lets a Population in all Projects use sources in all Projects", () => {
+    expect(violations(scope([]))).toEqual([outsideB]);
+  });
+
+  it("leaves a saved Population alone when its Projects and fact tables are unchanged", () => {
+    const previous = scope(["prj_a"]);
+    expect(
+      violations(
+        {
+          ...previous,
+          steps: [{ ...previous.steps[0], aggregateFilter: ">=3" }],
+        },
+        previous,
+      ),
+    ).toEqual([]);
+  });
+
+  it("doesn't count reordered Projects as a change", () => {
+    expect(
+      violations(scope(["prj_c", "prj_a"]), scope(["prj_a", "prj_c"])),
+    ).toEqual([]);
+  });
+
+  it("checks a saved Population given new Projects or a new fact table", () => {
+    expect(violations(scope(["prj_c"]), scope(["prj_a"]))).toEqual([outsideB]);
+    expect(violations(scope(["prj_a"], "ft_b"), scope(["prj_a"]))).toEqual([
+      outsideB,
+    ]);
+  });
+});
+
+describe("wouldPopulationLoseDependency", () => {
+  it("is true only when the Population could use the dependency before and can't after", () => {
+    const population = { projects: ["prj_a"] };
+    expect(wouldPopulationLoseDependency(population, [], ["prj_b"])).toBe(true);
+    expect(
+      wouldPopulationLoseDependency(population, [], ["prj_a", "prj_b"]),
+    ).toBe(false);
+    expect(
+      wouldPopulationLoseDependency(population, ["prj_b"], ["prj_c"]),
+    ).toBe(false);
+  });
+});
+
+describe("getPopulationDependencyOptions", () => {
+  const datasources = [
+    { id: "ds_all", projects: [] },
+    { id: "ds_a", projects: ["prj_a"] },
+    { id: "ds_b", projects: ["prj_b"] },
+    { id: "ds_empty", projects: [] },
+  ];
+  const factTables = [
+    { id: "ft_all", datasource: "ds_all", projects: [] },
+    { id: "ft_a", datasource: "ds_all", projects: ["prj_a"] },
+    { id: "ft_ab", datasource: "ds_all", projects: ["prj_a", "prj_b"] },
+    { id: "ft_b", datasource: "ds_all", projects: ["prj_b"] },
+    { id: "ft_on_a", datasource: "ds_a", projects: [] },
+    { id: "ft_on_b", datasource: "ds_b", projects: [] },
+  ];
+  const ids = (projects: string[]) => {
+    const options = getPopulationDependencyOptions({
+      datasources,
+      factTables,
+      projects,
+    });
+    return {
+      datasources: options.datasources.map((d) => d.id),
+      factTables: options.factTables.map((ft) => ft.id),
+    };
+  };
+
+  it("offers only fact tables in every chosen Project", () => {
+    expect(ids(["prj_a"]).factTables).toEqual([
+      "ft_all",
+      "ft_a",
+      "ft_ab",
+      "ft_on_a",
+      "ft_on_b",
+    ]);
+    expect(ids(["prj_a", "prj_b"]).factTables).toEqual([
+      "ft_all",
+      "ft_ab",
+      "ft_on_a",
+      "ft_on_b",
+    ]);
+  });
+
+  it("offers only Data Sources in every chosen Project with a fact table to use", () => {
+    expect(ids(["prj_a"]).datasources).toEqual(["ds_all", "ds_a"]);
+    expect(ids(["prj_a", "prj_b"]).datasources).toEqual(["ds_all"]);
+  });
+
+  it("offers only sources in all Projects for a Population in all Projects", () => {
+    expect(ids([])).toEqual({
+      datasources: ["ds_all"],
+      factTables: ["ft_all", "ft_on_a", "ft_on_b"],
+    });
   });
 });

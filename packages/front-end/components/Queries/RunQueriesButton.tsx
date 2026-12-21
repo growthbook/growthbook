@@ -77,7 +77,7 @@ type Props = CancelProps & {
   icon?: "run" | "refresh";
   position?: "left" | "right";
   resetFilters?: () => void | Promise<void>;
-  radixVariant?: "outline" | "solid" | "soft";
+  radixVariant?: "outline" | "solid" | "soft" | "ghost";
   size?: "sm" | "md";
   onSubmit?: () => void | Promise<void>;
   setError?: (error: string | null) => void;

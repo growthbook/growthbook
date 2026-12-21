@@ -57,7 +57,7 @@ export const customMetricSlice = z.object({
 });
 export type CustomMetricSlice = z.infer<typeof customMetricSlice>;
 
-const maxPrecomputedUnitDimensionsError = `A maximum of ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} precomputed unit dimensions are allowed`;
+const maxPrecomputedUnitDimensionsError = `A maximum of ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} pre-computed SQL Dimensions are allowed`;
 
 export const experimentResultsType = [
   "dnf",
@@ -137,6 +137,7 @@ export const experimentPhase = z
     variations: z.array(phaseVariation),
     banditEvents: z.array(banditEvent).optional(),
     lookbackStartDate: z.date().optional(),
+    customFields: z.record(z.string(), z.unknown()).optional(),
   })
   .strict();
 export type ExperimentPhase = z.infer<typeof experimentPhase>;
@@ -340,6 +341,7 @@ export const experimentAnalysisSettingsDraft = experimentAnalysisSettings
       .array(z.string())
       .max(MAX_PRECOMPUTED_UNIT_DIMENSIONS, maxPrecomputedUnitDimensionsError)
       .optional(),
+    overridePrecomputedUnitDimensions: z.boolean().optional(),
   })
   .strip();
 export type ExperimentAnalysisSettingsDraft = z.infer<
@@ -655,6 +657,7 @@ export const experimentInterface = z
       .array(z.string())
       .max(MAX_PRECOMPUTED_UNIT_DIMENSIONS, maxPrecomputedUnitDimensionsError)
       .optional(),
+    overridePrecomputedUnitDimensions: z.boolean().optional(),
   })
   .strict()
   .merge(experimentAnalysisSettings);
@@ -946,6 +949,7 @@ const apiExperimentPhase = z.object({
     )
     .optional(),
   savedGroupTargeting: apiPhaseSavedGroupTargeting,
+  customFields: z.record(z.string(), z.unknown()).optional(),
 });
 
 // Result summary sub-schema
@@ -1115,6 +1119,12 @@ const apiExperimentShape = z.object({
     .array(z.string())
     .max(MAX_PRECOMPUTED_UNIT_DIMENSIONS, maxPrecomputedUnitDimensionsError)
     .optional(),
+  overridePrecomputedUnitDimensions: z
+    .boolean()
+    .optional()
+    .describe(
+      "Whether `precomputedUnitDimensionIds` replaces the SQL Dimensions the Data Source pre-computes for every experiment.",
+    ),
   defaultDashboardId: z
     .string()
     .describe("ID of the default dashboard for this experiment.")
@@ -1136,6 +1146,95 @@ export const apiExperimentValidator = namedSchema(
 
 export type ApiExperiment = z.infer<typeof apiExperimentValidator>;
 
+const apiExperimentDecisionValidator = z
+  .object({
+    category: z
+      .enum(["ready-for-action", "has-issue", "collecting-data"])
+      .describe(
+        "What `status` asks of you. `ready-for-action`: the results are ready to act on (`ship-now`, `rollback-now`, `ready-for-review`, `scheduled-end-review`). `has-issue`: something needs fixing before the results can be trusted (`unhealthy`, `data-incomplete`, `no-data`). `collecting-data`: keep the experiment running (`days-left`, `before-min-duration`).",
+      ),
+    status: z
+      .enum([
+        "ship-now",
+        "rollback-now",
+        "ready-for-review",
+        "scheduled-end-review",
+        "days-left",
+        "before-min-duration",
+        "no-data",
+        "unhealthy",
+        "data-incomplete",
+      ])
+      .describe(
+        "`ship-now`, `rollback-now` and `ready-for-review` are recommendations from the Experiment Decision Framework and are only rendered if the Decision Framework is enabled for your organization. `unhealthy` means a health check is failing (see `healthIssues`). `data-incomplete` means some metrics could not be computed (see `erroredMetricIds`). `days-left` and `before-min-duration` mean the experiment should keep running. `scheduled-end-review` means the scheduled end date passed without a recommendation.",
+      ),
+    reason: z
+      .string()
+      .optional()
+      .describe("Explanation of the status, as shown in the app."),
+    daysLeft: z
+      .number()
+      .nullable()
+      .optional()
+      .describe(
+        "Days until the scheduled end date or, without one, until the experiment is expected to reach its target power. Set when `status` is `days-left`. null when the experiment is not expected to reach its target power at the current traffic.",
+      ),
+    variations: z
+      .array(
+        z.object({
+          variationId: z.string(),
+          action: z
+            .enum(["ship", "rollback", "review"])
+            .nullable()
+            .describe(
+              "Action the decision criteria reached for this variation. null when no rule applied.",
+            ),
+        }),
+      )
+      .optional()
+      .describe(
+        "Variations the recommendation applies to. Set for `ship-now`, `rollback-now` and `ready-for-review`.",
+      ),
+    healthIssues: z
+      .array(
+        z.enum([
+          "sample-ratio-mismatch",
+          "multiple-exposures",
+          "low-power",
+          "covariate-imbalance",
+          "mixed-cluster-assignment",
+          "units-in-multiple-clusters",
+        ]),
+      )
+      .optional()
+      .describe(
+        "What is wrong with the experiment. Set when `status` is `unhealthy`. The results endpoint has the numbers behind each one under `result.health`: `sample-ratio-mismatch` in `srm`, `multiple-exposures` in `multipleExposures`, `low-power` in `power`, `covariate-imbalance` in `covariateImbalance`, `mixed-cluster-assignment` in `cluster.mixedAssignment` and `units-in-multiple-clusters` in `cluster.unitsInMultipleClusters`.",
+      ),
+    erroredMetricIds: z
+      .array(z.string())
+      .optional()
+      .describe(
+        "Metrics that could not be computed. Set when `status` is `data-incomplete`.",
+      ),
+  })
+  .describe(
+    "The decision behind `detailedStatus` for a running experiment, based on the latest successful standard snapshot of the latest phase. Omitted when there is nothing to report yet.",
+  );
+
+export type ApiExperimentDecision = z.infer<
+  typeof apiExperimentDecisionValidator
+>;
+
+const apiExperimentEnhancedStatusValidator = z.object({
+  status: z.enum(["Running", "Stopped", "Draft", "Scheduled", "Archived"]),
+  detailedStatus: z.string().optional(),
+  needsAttention: z
+    .boolean()
+    .optional()
+    .describe("Whether the app flags this experiment as needing attention."),
+  decision: apiExperimentDecisionValidator.optional(),
+});
+
 // Corresponds to schemas/ExperimentWithEnhancedStatus.yaml (allOf Experiment + enhancedStatus)
 // Uses the non-strict shape so z.intersection can add enhancedStatus.
 export const apiExperimentWithEnhancedStatus = namedSchema(
@@ -1143,18 +1242,7 @@ export const apiExperimentWithEnhancedStatus = namedSchema(
   z.intersection(
     apiExperimentShape,
     z.object({
-      enhancedStatus: z
-        .object({
-          status: z.enum([
-            "Running",
-            "Stopped",
-            "Draft",
-            "Scheduled",
-            "Archived",
-          ]),
-          detailedStatus: z.string().optional(),
-        })
-        .optional(),
+      enhancedStatus: apiExperimentEnhancedStatusValidator.optional(),
     }),
   ),
 );
@@ -1163,12 +1251,200 @@ export const apiExperimentWithEnhancedStatus = namedSchema(
 const apiExperimentSnapshotShape = z.object({
   id: z.string(),
   experiment: z.string(),
-  status: z.string(),
+  status: z
+    .enum(["queued", "running", "success", "error"])
+    .describe(
+      '"queued" until the update starts, "running" while it is in progress, then "success" or "error"',
+    ),
+  error: z
+    .string()
+    .describe('Why the update failed. Present only when "status" is "error"')
+    .optional(),
+  updateScope: z
+    .enum(["all_metrics", "new_metrics"])
+    .describe(
+      '"new_metrics" when the update computed only the metrics added since the latest results, otherwise "all_metrics".',
+    ),
 });
+
 export const apiExperimentSnapshotValidator = namedSchema(
   "ExperimentSnapshot",
   apiExperimentSnapshotShape.strict(),
 );
+
+const apiHealthCheckStatus = z
+  .enum(["healthy", "unhealthy", "not-enough-traffic"])
+  .describe(
+    "`unhealthy` when the check fails the organization's threshold. `not-enough-traffic` when there are too few units to judge.",
+  );
+
+const apiExperimentResultHealthValidator = z
+  .object({
+    srm: z
+      .object({
+        pValue: z.number().describe("Sample ratio mismatch p-value."),
+        status: apiHealthCheckStatus,
+        threshold: z
+          .number()
+          .describe(
+            "The organization's SRM p-value threshold. The check is `unhealthy` when `pValue` is below it.",
+          ),
+        totalUnits: z
+          .number()
+          .nullable()
+          .describe(
+            "Units the p-value was computed on: clusters for cluster experiments, otherwise the randomization unit.",
+          ),
+        variationUnits: z
+          .array(z.number())
+          .nullable()
+          .describe(
+            "Units per variation, in the experiment's variation order.",
+          ),
+      })
+      .nullable()
+      .describe(
+        "Sample ratio mismatch check for the experiment as a whole. It comes from the traffic query, or from the overall result when that query did not run or failed. null when neither is available, for example on some dimension breakdowns.",
+      ),
+    multipleExposures: z
+      .object({
+        count: z
+          .number()
+          .describe(
+            "Units exposed to more than one variation. They are excluded from the analysis.",
+          ),
+        totalUnits: z.number().describe("Units `percent` is measured against."),
+        percent: z
+          .number()
+          .describe(
+            "`count` divided by `totalUnits`, as a fraction from 0 to 1.",
+          ),
+        status: apiHealthCheckStatus,
+        threshold: z
+          .number()
+          .describe(
+            "The organization's threshold, as a fraction from 0 to 1. The check is `unhealthy` when `percent` reaches or exceeds it.",
+          ),
+      })
+      .nullable()
+      .describe(
+        "Multiple exposures check. For cluster experiments it counts sub-units. null when the snapshot has no unit total to measure against, for example on dimension breakdowns whose traffic query did not run or failed.",
+      ),
+    unknownVariations: z
+      .array(z.string())
+      .describe(
+        "Variation IDs found in the exposure data that match none of the experiment's variations. A non-empty list usually means the tracked variation IDs are misconfigured.",
+      ),
+    power: z
+      .object({
+        isLowPowered: z
+          .boolean()
+          .describe(
+            "Whether the experiment is unlikely to detect its target effect by the end of its planned run.",
+          ),
+        additionalDaysNeeded: z
+          .number()
+          .nullable()
+          .describe(
+            "Estimated extra days needed to reach the target power. null when the experiment is not expected to reach it at the current traffic.",
+          ),
+      })
+      .nullable()
+      .describe(
+        "Mid-experiment power estimate. null when the snapshot did not compute one or the calculation failed.",
+      ),
+    covariateImbalance: z
+      .object({
+        isImbalanced: z
+          .boolean()
+          .describe(
+            "Whether variations already differed on the experiment's metrics before exposure (pre-exposure bias).",
+          ),
+        numGoalMetricsImbalanced: z.number(),
+        numGuardrailMetricsImbalanced: z.number(),
+        numSecondaryMetricsImbalanced: z.number(),
+      })
+      .nullable()
+      .describe(
+        "Pre-exposure bias check. null when the snapshot did not compute one.",
+      ),
+    cluster: z
+      .object({
+        mixedAssignment: z
+          .object({
+            totalClusters: z.number(),
+            mixedClusters: z
+              .number()
+              .describe(
+                "Clusters whose sub-units saw more than one variation.",
+              ),
+            percent: z.number(),
+            status: apiHealthCheckStatus,
+          })
+          .nullable(),
+        unitsInMultipleClusters: z
+          .object({
+            totalUnits: z.number(),
+            multiClusterUnits: z
+              .number()
+              .describe("Sub-units that appear in more than one cluster."),
+            percent: z.number(),
+            status: apiHealthCheckStatus,
+          })
+          .nullable(),
+        reliability: z
+          .object({
+            status: z.enum(["healthy", "unhealthy"]),
+            minClustersPerVariation: z
+              .number()
+              .describe(
+                "Recommended minimum number of clusters per variation.",
+              ),
+            maxClusterShare: z
+              .number()
+              .describe(
+                "Share of sub-units, as a fraction from 0 to 1, that no single cluster should reach.",
+              ),
+            tooFewClusters: z
+              .object({
+                variationIndex: z.number(),
+                variationKey: z.string(),
+                variationId: z.string().optional(),
+                clusters: z.number(),
+              })
+              .nullable()
+              .describe(
+                "The variation with the fewest clusters, when it has fewer than `minClustersPerVariation`. `variationIndex` and `variationKey` come from the snapshot; `variationId` is the current variation with that key, omitted when none matches.",
+              ),
+            oversizedCluster: z
+              .object({
+                id: z.string(),
+                percent: z
+                  .number()
+                  .describe(
+                    "The cluster's share of sub-units, as a fraction from 0 to 1.",
+                  ),
+              })
+              .nullable()
+              .describe(
+                "The largest cluster, when its share reaches `maxClusterShare`.",
+              ),
+          })
+          .nullable()
+          .describe(
+            "Whether there are enough clusters, evenly sized enough, to trust the results. `unhealthy` when either `tooFewClusters` or `oversizedCluster` is set. The app shows it as a warning on the results; it is not part of `enhancedStatus.decision`. null when the snapshot has no cluster counts.",
+          ),
+      })
+      .optional()
+      .describe("Cluster experiment checks. Omitted for other experiments."),
+  })
+  .describe(
+    "Health checks for the snapshot as a whole, with the same verdicts the app shows. They are not broken down by dimension value.",
+  );
+
+export type ApiExperimentResultHealth = z.infer<
+  typeof apiExperimentResultHealthValidator
+>;
 
 // Corresponds to schemas/ExperimentResults.yaml
 export const apiExperimentResultsValidator = namedSchema(
@@ -1184,19 +1460,25 @@ export const apiExperimentResultsValidator = namedSchema(
       dimension: z.object({
         type: z.string(),
         id: z.string().optional(),
-        // Constituents of a "combo" dimension, in the order they were combined
+        // Constituents of a "combo" dimension, sorted by dimension id
         dimensions: z
           .array(z.object({ type: z.string(), id: z.string().optional() }))
           .optional(),
       }),
       settings: apiExperimentAnalysisSettingsValidator,
       queryIds: z.array(z.string()),
+      // Set by the experiment results endpoints; report results have none.
+      health: apiExperimentResultHealthValidator.optional(),
       results: z.array(
         z.object({
           dimension: z.string(),
           totalUsers: z.coerce.number(),
           checks: z.object({
-            srm: z.coerce.number(),
+            srm: z.coerce
+              .number()
+              .describe(
+                "Sample ratio mismatch p-value for this row's units. `health.srm` is the experiment-wide check with a verdict; the two can differ slightly as this comes from the metric query and the other comes from the traffic query. If they disagree, rely on the `health.srm` value.",
+              ),
           }),
           metrics: z.array(
             z.object({
@@ -1367,12 +1649,14 @@ export const apiExperimentBulkResultValidator = componentSchema(
         type: z.string(),
         id: z.string().optional(),
         precomputed: z.boolean(),
-        // Constituents of a "combo" dimension, in the order they were combined
+        // Constituents of a "combo" dimension, sorted by dimension id
         dimensions: z
           .array(z.object({ type: z.string(), id: z.string().optional() }))
           .optional(),
       }),
       settings: apiBulkResultSettings,
+      // Snapshot-wide, so repeated on every item expanded from the snapshot.
+      health: apiExperimentResultHealthValidator,
       results: z.array(
         z.object({
           dimensionValue: z.string(),
@@ -1538,6 +1822,10 @@ const apiPhaseInput = z.object({
     )
     .describe("Per-variation weights. Mirrors the GET response.")
     .optional(),
+  customFields: z
+    .record(z.string(), z.string())
+    .describe("Values for custom fields that apply to phases.")
+    .optional(),
 });
 
 // PostExperimentPayload.yaml
@@ -1684,10 +1972,16 @@ const postExperimentBody = z
     precomputedUnitDimensionIds: z
       .array(z.string())
       .describe(
-        "A list of unit dimension ids that will be calculated every update and generate timeseries data. Requires the datasource to have pipeline mode enabled.",
+        "SQL Dimension IDs pre-computed on every update, with timeseries data. Requires the datasource to have pipeline mode enabled. Used instead of the Data Source's pre-computed SQL Dimensions while `overridePrecomputedUnitDimensions` is true. If a request leaves `overridePrecomputedUnitDimensions` out, a non-empty list sets it to true.",
       )
       .max(MAX_PRECOMPUTED_UNIT_DIMENSIONS, maxPrecomputedUnitDimensionsError)
       .optional(),
+    overridePrecomputedUnitDimensions: z
+      .boolean()
+      .optional()
+      .describe(
+        "Whether `precomputedUnitDimensionIds` replaces the SQL Dimensions the Data Source pre-computes for every experiment. When false, the Data Source's are used.",
+      ),
     statusUpdateSchedule: apiStatusUpdateScheduleInput.optional(),
     ignoreWarnings: ignoreWarningsBodyField,
   })
@@ -1721,7 +2015,7 @@ const updateExperimentBody = z
     datasourceId: z
       .string()
       .describe(
-        "Changing it needs an `assignmentQueryId` from the new one, and drops the metrics, segment and unit dimensions that aren't from it.",
+        "Changing it needs an `assignmentQueryId` from the new one, and drops the metrics, segment and SQL Dimensions that aren't from it.",
       )
       .optional(),
     ...apiAssignmentQueryInputFields("assignmentQuery"),
@@ -1891,6 +2185,12 @@ const updateExperimentBody = z
             )
             .describe("Per-variation weights. Mirrors the GET response.")
             .optional(),
+          customFields: z
+            .record(z.string(), z.string())
+            .describe(
+              "Values for custom fields that apply to phases. Omit to keep the existing values of the phase at the same position. Required for every phase when removing phases from an experiment whose phases have custom field values.",
+            )
+            .optional(),
         }),
       )
       .optional(),
@@ -1941,10 +2241,16 @@ const updateExperimentBody = z
     precomputedUnitDimensionIds: z
       .array(z.string())
       .describe(
-        "A list of unit dimension ids that will be calculated every update and generate timeseries data. Requires the datasource to have pipeline mode enabled.",
+        "SQL Dimension IDs pre-computed on every update, with timeseries data. Requires the datasource to have pipeline mode enabled. Used instead of the Data Source's pre-computed SQL Dimensions while `overridePrecomputedUnitDimensions` is true. If a request leaves `overridePrecomputedUnitDimensions` out, a non-empty list sets it to true.",
       )
       .max(MAX_PRECOMPUTED_UNIT_DIMENSIONS, maxPrecomputedUnitDimensionsError)
       .optional(),
+    overridePrecomputedUnitDimensions: z
+      .boolean()
+      .optional()
+      .describe(
+        "Whether `precomputedUnitDimensionIds` replaces the SQL Dimensions the Data Source pre-computes for every experiment. When false, the Data Source's are used.",
+      ),
     ignoreWarnings: ignoreWarningsBodyField,
     skipChecklist: z
       .boolean()
@@ -2132,12 +2438,9 @@ export const listExperimentsValidator = {
           "Filter by comma-separated metric ids. Matches experiments that use a metric as a goal, secondary, or guardrail metric",
         )
         .optional(),
-      bandits: z
-        .enum(["true", "false"])
-        .describe(
-          "When true, return only multi-armed bandits; when false, exclude them",
-        )
-        .optional(),
+      bandits: booleanQueryField.describe(
+        "When true, return only multi-armed bandits; when false, exclude them",
+      ),
       archived: booleanQueryField.describe(
         "Filter by archived status. Set to `true` to return only archived experiments, `false` to exclude them. If omitted, both archived and non-archived experiments are returned.",
       ),
@@ -2247,7 +2550,7 @@ export const postExperimentArchiveValidator = {
 };
 
 export const postExperimentUnarchiveValidator = {
-  bodySchema: z.object({}).strict(),
+  bodySchema: z.never(),
   querySchema: z.never(),
   paramsSchema: idParams,
   responseSchema: z
@@ -2682,6 +2985,24 @@ export const putExperimentScheduleValidator = {
   possibleErrors: ["invalid_status"] as const,
 };
 
+export const snapshotUpdateScopes = [
+  "auto",
+  "new_metrics",
+  "all_metrics",
+] as const;
+export type SnapshotUpdateScope = (typeof snapshotUpdateScopes)[number];
+
+// The app's POST /experiment/:id/snapshot body. The app asks for a scope
+// itself, so "auto" isn't one; the update that runs can differ.
+export const postExperimentSnapshotBody = z.object({
+  phase: z.number(),
+  dimension: z.string().optional(),
+  updateScope: z.enum(["all_metrics", "new_metrics"]).optional(),
+});
+export type PostExperimentSnapshotBody = z.infer<
+  typeof postExperimentSnapshotBody
+>;
+
 export const postExperimentSnapshotValidator = {
   bodySchema: z
     .object({
@@ -2694,7 +3015,7 @@ export const postExperimentSnapshotValidator = {
       dimension: z
         .string()
         .describe(
-          'Dimension to break results down by. For Unit Dimensions, use the dimension id (e.g. "dim_abc123"). For Experiment Dimensions, use "exp:<dimensionName>" (e.g. "exp:country"). Built-in pre-exposure dimensions include "pre:date" and, when configured, "pre:activation". Use "cutoff:<ISO datetime>" (e.g. "cutoff:2026-01-15T00:12:00.000Z") to split units by whether they were first exposed before or after the cutoff; it must fall within the phase dates. Use "combo:<dimA>::<dimB>" (e.g. "combo:exp:country::dim_abc123") to break down by the intersection of two dimensions, each an Experiment Dimension or Unit Dimension id; values beyond the top 20 combined slices are merged into "(other)". Omit this field to create a standard snapshot.',
+          'Dimension to break results down by. For SQL Dimensions, use the dimension id (e.g. "dim_abc123"). For Exposure Dimensions, use "exp:<dimensionName>" (e.g. "exp:country"). Built-in pre-Exposure Dimensions include "pre:date" and, when configured, "pre:activation". Use "cutoff:<ISO datetime>" (e.g. "cutoff:2026-01-15T00:12:00.000Z") to split units by whether they were first exposed before or after the cutoff; it must fall within the phase dates. Use "combo:<dimA>::<dimB>" (e.g. "combo:exp:country::dim_abc123") to break down by the intersection of two dimensions, each an Exposure Dimension or SQL Dimension id; values beyond the top 20 combined slices are merged into "(other)". Omit this field to create a standard snapshot.',
         )
         .optional(),
       phase: z
@@ -2703,6 +3024,12 @@ export const postExperimentSnapshotValidator = {
         .nonnegative()
         .describe(
           "Zero-based phase index to snapshot, where 0 is the first experiment phase. Defaults to the latest phase.",
+        )
+        .optional(),
+      updateScope: z
+        .enum(snapshotUpdateScopes)
+        .describe(
+          'Which metrics the update computes. "auto" (default) computes only the metrics added since the latest results when nothing else changed and those results are recent, otherwise all metrics. "new_metrics" computes only the added metrics and returns a 409 when it cannot. "all_metrics" computes every metric.',
         )
         .optional(),
       ignoreWarnings: ignoreWarningsBodyField,
@@ -2730,6 +3057,9 @@ export const postExperimentSnapshotValidator = {
   possibleErrors: [
     "requires_full_refresh",
     "dimension_already_up_to_date",
+    "metrics_already_up_to_date",
+    "snapshot_in_progress",
+    "new_metrics_update_unavailable",
   ] as const,
 };
 
@@ -2800,18 +3130,81 @@ export const deleteVariationScreenshotValidator = {
   },
 };
 
+export const MAX_API_ADVISORIES = 20;
+
+export const advisoryKinds = ["caution", "insight"] as const;
+
+export const apiAdvisoryValidator = namedSchema(
+  "Advisory",
+  z
+    .object({
+      type: z
+        .string()
+        .describe(
+          "Identifies the finding. The shape of `subject` and `evidence` depends on it.",
+        ),
+      kind: z
+        .enum(advisoryKinds)
+        .describe(
+          "How to read the finding: `caution` is something to keep in mind when reading a result, and `insight` is something worth knowing. More kinds may be added, so handle values that are not listed here.",
+        ),
+      message: z.string().describe("A readable summary of the finding."),
+      subject: z
+        .record(z.string(), z.unknown())
+        .optional()
+        .describe("What the finding relates to. Its shape depends on `type`."),
+      evidence: z
+        .record(z.string(), z.unknown())
+        .optional()
+        .describe(
+          "The data that supports the message. Its shape depends on `type`.",
+        ),
+    })
+    .describe(
+      "An interesting finding about the results, with supporting data.",
+    ),
+);
+
+export type ApiAdvisory = z.infer<typeof apiAdvisoryValidator>;
+export type AdvisoryKind = ApiAdvisory["kind"];
+
 export const getExperimentResultsValidator = {
   bodySchema: z.never(),
   querySchema: z
     .object({
-      phase: z.string().optional(),
+      phase: z
+        .string()
+        .optional()
+        .describe(
+          "Phase index, defaulting to the latest phase. `experiment.enhancedStatus` describes the latest phase, so it is omitted for any other phase.",
+        ),
       dimension: z.string().optional(),
     })
     .strict(),
   paramsSchema: idParams,
   responseSchema: z
     .object({
-      experiment: apiExperimentValidator,
+      experiment: apiExperimentWithEnhancedStatus,
+      advisories: namedSchema(
+        "Advisories",
+        z.object({
+          status: z
+            .enum(["analyzing", "done"])
+            .optional()
+            .describe(
+              "Whether everything behind `items` has finished computing. `analyzing` means more advisories may still appear for this snapshot, so it is worth asking again; `done` means the list is complete. Absent when nothing beyond the results themselves was checked.",
+            ),
+          items: z
+            .array(apiAdvisoryValidator)
+            .describe(
+              `Interesting findings about these results that are worth a look, most important first. At most ${MAX_API_ADVISORIES} are returned, so less important findings may be left out. An empty list means there is nothing to surface.`,
+            ),
+        }),
+      )
+        .optional()
+        .describe(
+          "Interesting findings about these results, and whether the list is complete. Absent when there was nothing to check.",
+        ),
       result: apiExperimentResultsValidator,
     })
     .strict(),

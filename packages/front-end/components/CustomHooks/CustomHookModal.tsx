@@ -1,12 +1,24 @@
+import { pick } from "lodash";
 import React, { useState } from "react";
 import { useForm } from "react-hook-form";
 import {
   CustomHookInterface,
   CustomHookType,
+  HOOK_REVISION_FIELDS,
+  SDKConnectionRevisionSnapshot,
+  customHookEntityNoun,
+  sdkConnectionHookArgs,
   hookEntityType,
 } from "shared/validators";
 import { CreateProps } from "shared/types/base-model";
-import { Box, Flex, Kbd, Separator } from "@radix-ui/themes";
+import {
+  Revision,
+  applyTopLevelPatchOps,
+  coauthorIds,
+  toHookReviewerVerdicts,
+} from "shared/enterprise";
+import { teamsForMember } from "shared/permissions";
+import { Box, Flex, Grid, Kbd } from "@radix-ui/themes";
 import stringify from "json-stringify-pretty-compact";
 import { FeatureInterface } from "shared/types/feature";
 import { FeatureRevisionInterface } from "shared/types/feature-revision";
@@ -15,8 +27,10 @@ import {
   ExperimentInterfaceStringDates,
 } from "shared/types/experiment";
 import { useAuth } from "@/services/auth";
+import { useUser } from "@/services/UserContext";
 import { useFeaturesList } from "@/services/features";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import Field from "@/components/Forms/Field";
 import SelectField from "@/components/Forms/SelectField";
 import useProjectOptions from "@/hooks/useProjectOptions";
@@ -26,6 +40,7 @@ import Checkbox from "@/ui/Checkbox";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Text from "@/ui/Text";
+import Heading from "@/ui/Heading";
 import { DocLink, DocSection } from "@/components/DocLink";
 import InlineCode from "@/components/SyntaxHighlighting/InlineCode";
 import MarkdownLinks from "@/components/Markdown/MarkdownLinks";
@@ -37,6 +52,8 @@ const EXAMPLE_DOC_SECTIONS: Record<CustomHookType, DocSection> = {
   validateConfig: "customHooks#validateconfig",
   validateConfigRevision: "customHooks#validateconfigrevision",
   validateExperiment: "customHooks#validateexperiment",
+  validateSdkConnection: "customHooks#validatesdkconnection",
+  validateSdkConnectionRevision: "customHooks#validatesdkconnectionrevision",
 };
 
 const dummyFeature: FeatureInterface = {
@@ -242,6 +259,54 @@ const dummyConfigRevision = {
   ],
 };
 
+const dummySdkConnection: SDKConnectionRevisionSnapshot = {
+  sdkConnection: {
+    id: "sdk_abc123",
+    organization: "org_abc123",
+    name: "Web app",
+    languages: ["javascript"],
+    sdkVersion: "1.6.0",
+    environment: "production",
+    projects: [],
+    encryptPayload: false,
+    hashSecureAttributes: false,
+    includeVisualExperiments: false,
+    includeDraftExperiments: false,
+    includeDraftExperimentRefs: false,
+    includeExperimentNames: false,
+    includeRedirectExperiments: false,
+    includeRuleIds: false,
+    includeProjectIdInMetadata: false,
+    includeCustomFieldsInMetadata: false,
+    allowedCustomFieldsInMetadata: [],
+    includeTagsInMetadata: false,
+    remoteEvalEnabled: false,
+    savedGroupFormat: "inline",
+    includeReferencedPrerequisites: true,
+    proxyEnabled: false,
+    proxyHost: "",
+    archived: false,
+  },
+  sdkWebhooks: [
+    {
+      id: "wh_abc123",
+      name: "Purge CDN",
+      endpoint: "https://example.com/purge",
+      httpMethod: "POST",
+      headers: '{"Authorization":"Bearer {{ CDN_TOKEN }}"}',
+      payloadFormat: "standard",
+      timeoutSeconds: 10,
+    },
+  ],
+};
+const dummySdkConnectionArgs = sdkConnectionHookArgs(dummySdkConnection);
+
+const dummySdkConnectionRevision = {
+  ...dummyConfigRevision,
+  title: "Include rule ids",
+  comment: "Needed to debug targeting in production",
+};
+
 export const hookTypes: Record<
   CustomHookType,
   {
@@ -336,6 +401,45 @@ export const hookTypes: Record<
     },
     example: `\n// Block the save (hard error):\nconst attributes = experiment.customFields?.contextualAttributes || [];\nif (!attributes.length) {\n  throw new Error("Select at least one contextual attribute");\n}\n\n// Or raise a soft warning the user can acknowledge:\nif (!experiment.hypothesis) {\n  addWarning("Consider adding a hypothesis");\n}`,
   },
+  validateSdkConnection: {
+    label: "Validate SDK Connection",
+    availableArguments: {
+      sdkConnection: {
+        description:
+          "The SDK Connection's settings as the change leaves them. Keys and other secrets are left out",
+        testValue: stringify(dummySdkConnectionArgs.sdkConnection),
+      },
+      sdkWebhooks: {
+        description:
+          "The SDK Connection's webhooks as the change leaves them. A secret referenced in a header or endpoint stays as written",
+        testValue: stringify(dummySdkConnectionArgs.sdkWebhooks),
+      },
+    },
+    example: `\n// Block the save (hard error):\nif (sdkConnection.environment === "production" && !sdkConnection.encryptPayload) {\n  throw new Error("Production SDK Connections must encrypt their payload");\n}\n\n// Or raise a soft warning the user can acknowledge:\nif (sdkWebhooks.some((webhook) => !webhook.endpoint.startsWith("https://"))) {\n  addWarning("Webhooks should use HTTPS");\n}`,
+  },
+  validateSdkConnectionRevision: {
+    label: "Validate SDK Connection Revision",
+    availableArguments: {
+      sdkConnection: {
+        description:
+          "The live SDK Connection's settings, before this revision is published. Keys and other secrets are left out",
+        testValue: stringify(dummySdkConnectionArgs.sdkConnection),
+      },
+      sdkWebhooks: {
+        description: "The live SDK Connection's webhooks",
+        testValue: stringify(dummySdkConnectionArgs.sdkWebhooks),
+      },
+      revision: {
+        description:
+          "The revision being written: what it proposes (`sdkConnection`, `sdkWebhooks`) and where it stands (version, status, author, reviews)",
+        testValue: stringify({
+          ...dummySdkConnectionRevision,
+          ...dummySdkConnectionArgs,
+        }),
+      },
+    },
+    example: `\n// Block staging a change (hard error):\nif (revision.sdkConnection.environment !== sdkConnection.environment) {\n  throw new Error("An SDK Connection cannot be moved to another environment");\n}\n\n// Gate on approval policy:\nconst approvals = (revision.reviews || []).filter(r => r.status === "approved");\nif (revision.status === "approved" && !approvals.some(r => r.userId === "key_abc123")) {\n  throw new Error("Requires release-bot approval");\n}`,
+  },
 };
 
 export default function CustomHookModal({
@@ -346,6 +450,8 @@ export default function CustomHookModal({
   experiment,
   revision,
   config,
+  sdkConnection,
+  sdkConnectionRevision,
 }: {
   close: () => void;
   current?: CustomHookInterface;
@@ -373,23 +479,36 @@ export default function CustomHookModal({
       isLeaf: boolean;
     };
   };
+  // When set, scopes the hook to this SDK Connection and hides the Projects
+  // field. Its settings and webhooks prefill the test arguments.
+  sdkConnection?: SDKConnectionRevisionSnapshot;
+  // The draft being viewed, which prefills the revision test argument.
+  sdkConnectionRevision?: Revision | null;
 }) {
-  // The entity this modal is scoped to (feature or config), if any. Drives the
-  // hook-type options, the hidden Projects field, and the submit/test scope.
-  const scope: "feature" | "config" | "experiment" | null = feature
-    ? "feature"
+  // The entity this modal is scoped to, if any. Drives the hook-type options,
+  // the hidden Projects field, and the submit/test scope.
+  const entity = feature
+    ? { entityType: "feature" as const, entityId: feature.id }
     : experiment
-      ? "experiment"
+      ? { entityType: "experiment" as const, entityId: experiment.id }
       : config
-        ? "config"
-        : null;
+        ? { entityType: "config" as const, entityId: config.key }
+        : sdkConnection
+          ? {
+              entityType: "sdkConnection" as const,
+              entityId: sdkConnection.sdkConnection.id,
+            }
+          : null;
+  const scope = entity?.entityType ?? null;
   const defaultHook: CustomHookType =
     current?.hook ||
     (scope === "config"
       ? "validateConfigRevision"
       : scope === "experiment"
         ? "validateExperiment"
-        : "validateFeature");
+        : scope === "sdkConnection"
+          ? "validateSdkConnection"
+          : "validateFeature");
 
   const form = useForm<CreateProps<CustomHookInterface>>({
     defaultValues: {
@@ -417,6 +536,52 @@ export default function CustomHookModal({
     )
     .map(([value, { label }]) => ({ value, label }));
 
+  const sdkConnectionArgs: Record<string, unknown> | null = sdkConnection
+    ? sdkConnectionHookArgs(sdkConnection)
+    : null;
+  // The draft as its hook sees it: its details, its author and reviewers
+  // resolved, and what it proposes.
+  const { users, teams } = useUser();
+  const member = (userId: string) => {
+    const found = users.get(userId);
+    return {
+      user: found
+        ? {
+            type: "dashboard" as const,
+            id: userId,
+            name: found.name,
+            email: found.email,
+          }
+        : { type: "api_key" as const, apiKey: userId },
+      teams: teamsForMember(
+        userId,
+        { members: [...users.values()] },
+        teams ?? [],
+      ),
+    };
+  };
+  const sdkConnectionRevisionArg = sdkConnectionRevision
+    ? {
+        ...pick(sdkConnectionRevision, HOOK_REVISION_FIELDS),
+        author: {
+          userId: sdkConnectionRevision.authorId,
+          ...member(sdkConnectionRevision.authorId),
+        },
+        coauthors: coauthorIds(
+          sdkConnectionRevision.authorId,
+          sdkConnectionRevision.contributors,
+        ).map((userId) => ({ userId, ...member(userId) })),
+        reviews: toHookReviewerVerdicts(sdkConnectionRevision.reviews, member),
+        ...sdkConnectionHookArgs(
+          applyTopLevelPatchOps(
+            sdkConnectionRevision.target
+              .snapshot as SDKConnectionRevisionSnapshot,
+            sdkConnectionRevision.target.proposedChanges,
+          ),
+        ),
+      }
+    : { ...dummySdkConnectionRevision, ...sdkConnectionArgs };
+
   const initialTestValues = (h: CustomHookType): Record<string, string> =>
     Object.fromEntries(
       Object.entries(hookTypes[h].availableArguments).map(([k, v]) => [
@@ -436,7 +601,11 @@ export default function CustomHookModal({
                     hookTargetKey: config.key,
                     isHookTarget: true,
                   })
-                : v.testValue,
+                : sdkConnectionArgs && k in sdkConnectionArgs
+                  ? stringify(sdkConnectionArgs[k])
+                  : sdkConnectionArgs && k === "revision"
+                    ? stringify(sdkConnectionRevisionArg)
+                    : v.testValue,
       ]),
     );
 
@@ -504,13 +673,7 @@ export default function CustomHookModal({
           ...(incrementalChangesOnly
             ? { originalFunctionArgs: parseArgs(priorTestValues) }
             : {}),
-          ...(feature
-            ? { entityType: "feature" as const, entityId: feature.id }
-            : experiment
-              ? { entityType: "experiment" as const, entityId: experiment.id }
-              : config
-                ? { entityType: "config" as const, entityId: config.key }
-                : {}),
+          ...entity,
         }),
       });
       setTestResult({
@@ -530,36 +693,24 @@ export default function CustomHookModal({
     typeof navigator !== "undefined" && navigator.userAgent.includes("Mac");
   const modKey = isMac ? "⌘" : "Ctrl";
 
+  const flush = { marginBottom: 0 };
+  const preStyle = {
+    padding: "var(--space-3)",
+    marginBottom: 0,
+  };
   return (
-    <Modal
+    <ModalStandard
       header={current?.id ? "Edit Custom Hook" : "Add Custom Hook"}
       close={close}
       open={true}
       size="max"
+      fillOnPhone
       trackingEventModalType="custom-hooks"
-      submit={form.handleSubmit(async (value) => {
+      submit={validatedSubmit(form, async (value) => {
         const body = {
           ...value,
           enabled: current?.enabled ?? true,
-          ...(feature
-            ? {
-                projects: [],
-                entityType: "feature" as const,
-                entityId: feature.id,
-              }
-            : experiment
-              ? {
-                  projects: [],
-                  entityType: "experiment" as const,
-                  entityId: experiment.id,
-                }
-              : config
-                ? {
-                    projects: [],
-                    entityType: "config" as const,
-                    entityId: config.key,
-                  }
-                : {}),
+          ...(entity ? { projects: [], ...entity } : {}),
         };
         if (current?.id) {
           await apiCall(`/custom-hooks/${current.id}`, {
@@ -576,85 +727,102 @@ export default function CustomHookModal({
         if (onSave) onSave();
       })}
     >
-      <Flex align="start" gap="5">
-        <div style={{ width: "50%" }} className="border-right pr-4">
-          <Field label="Name" required {...form.register("name")} />
-          <SelectField
-            label="Hook Type"
-            required
-            options={hookTypeOptions}
-            value={hookType}
-            onChange={(value) => {
-              form.setValue("hook", value as CustomHookType);
-              setTestValues(initialTestValues(value as CustomHookType));
-              setPriorTestValues(initialTestValues(value as CustomHookType));
-              setPrefillFeatureId("");
-            }}
-          />
-          {!scope && (
-            <MultiSelectField
-              label={"Projects"}
-              placeholder="All Projects"
-              value={form.watch("projects") || []}
-              options={projectOptions}
-              onChange={(v) => form.setValue("projects", v)}
-              customClassName="label-overflow-ellipsis"
-              helpText="Only run this hook for selected projects"
+      <Grid columns={{ initial: "1", md: "2" }} gapX="7" gapY="6" align="start">
+        <Flex direction="column" gap="6">
+          <Flex direction="column" gap="4">
+            <Field
+              label="Name"
+              required
+              {...form.register("name")}
+              containerStyle={flush}
             />
-          )}
-          {scope === "config" && (
-            <Callout status="info" mb="3">
-              This hook applies to {config?.key} and all of its descendant
-              configs.
-            </Callout>
-          )}
-          <Separator size="4" mb="4" my="2" />
-
-          <strong>Available Variables</strong>
-          <ul>
-            {Object.entries(hookTypeData?.availableArguments).map(
-              ([arg, { description }]) => (
-                <li key={arg}>
-                  <strong>{arg}</strong>: {description}
-                </li>
-              ),
+            <SelectField
+              label="Hook Type"
+              required
+              options={hookTypeOptions}
+              value={hookType}
+              onChange={(value) => {
+                form.setValue("hook", value as CustomHookType);
+                setTestValues(initialTestValues(value as CustomHookType));
+                setPriorTestValues(initialTestValues(value as CustomHookType));
+                setPrefillFeatureId("");
+              }}
+              containerStyle={flush}
+            />
+            {!scope && (
+              <MultiSelectField
+                label={"Projects"}
+                placeholder="All Projects"
+                value={form.watch("projects") || []}
+                options={projectOptions}
+                onChange={(v) => form.setValue("projects", v)}
+                customClassName="label-overflow-ellipsis"
+                helpText="Only run this hook for selected projects"
+                containerStyle={flush}
+              />
             )}
-          </ul>
+            {scope === "config" && (
+              <Callout status="info">
+                This hook applies to {config?.key} and all of its descendant
+                configs.
+              </Callout>
+            )}
+          </Flex>
 
-          <Callout status="info" mb="4">
-            <Flex align="baseline" wrap="wrap" gapX="2">
-              <Text as="span">Call</Text>
-              <InlineCode
+          <Flex direction="column" gap="4">
+            <Box>
+              <strong>Available Variables</strong>
+              <ul style={flush}>
+                {Object.entries(hookTypeData?.availableArguments).map(
+                  ([arg, { description }]) => (
+                    <li key={arg}>
+                      <strong>{arg}</strong>: {description}
+                    </li>
+                  ),
+                )}
+              </ul>
+            </Box>
+
+            <Callout status="info">
+              <Flex align="baseline" wrap="wrap" gapX="2">
+                <Text as="span">Call</Text>
+                <InlineCode
+                  language="javascript"
+                  code="throw new Error('...')"
+                />{" "}
+                <Text>to block the action, or</Text>
+                <InlineCode
+                  language="javascript"
+                  code="addWarning('...')"
+                />{" "}
+                <Text>
+                  for a soft warning the user can acknowledge and override.
+                </Text>
+              </Flex>
+            </Callout>
+
+            <Box>
+              <CodeTextArea
                 language="javascript"
-                code="throw new Error('...')"
-              />{" "}
-              <Text>to block the action, or</Text>
-              <InlineCode language="javascript" code="addWarning('...')" />{" "}
-              <Text>
-                for a soft warning the user can acknowledge and override.
+                label="JavaScript code"
+                required
+                value={form.watch("code")}
+                setValue={(value) => form.setValue("code", value)}
+                placeholder="// Your validation logic (throw to block, addWarning to warn)"
+                onCtrlEnter={runTest}
+                containerStyle={flush}
+                showCopyButton
+                showFullscreenButton
+              />
+              <Text as="div" size="sm" color="text-low" mt="1">
+                Need a starting point? See an{" "}
+                <DocLink docSection={exampleDocSection}>
+                  example {customHookEntityNoun[hookEntityType[hookType]]} hook
+                </DocLink>
+                .
               </Text>
-            </Flex>
-          </Callout>
-
-          <CodeTextArea
-            language="javascript"
-            label="Javascript Code"
-            required
-            value={form.watch("code")}
-            setValue={(value) => form.setValue("code", value)}
-            placeholder="// Your validation logic (throw to block, addWarning to warn)"
-            onCtrlEnter={runTest}
-            containerClassName="mb-0"
-            showCopyButton
-            showFullscreenButton
-          />
-          <Text as="div" size="sm" color="text-low" mt="1" mb="5">
-            Need a starting point? See an{" "}
-            <DocLink docSection={exampleDocSection}>
-              example {hookEntityType[hookType]} hook
-            </DocLink>
-            .
-          </Text>
+            </Box>
+          </Flex>
 
           <Checkbox
             label="Incremental Changes Only"
@@ -662,9 +830,11 @@ export default function CustomHookModal({
             setValue={(value) => form.setValue("incrementalChangesOnly", value)}
             description="Ignore this hook if the same error was already present before attempting to save."
           />
-        </div>
-        <div style={{ width: "50%" }}>
-          <h3>Test Your Hook</h3>
+        </Flex>
+        <Flex direction="column" gap="4">
+          <Heading as="h3" size="lg" mb="0">
+            Test Your Hook
+          </Heading>
           {showFeaturePicker && (
             <SelectField
               label="Prefill from a Feature Flag"
@@ -672,6 +842,7 @@ export default function CustomHookModal({
               value={prefillFeatureId}
               onChange={prefillFromFeature}
               options={featuresList.map((f) => ({ label: f.id, value: f.id }))}
+              containerStyle={flush}
             />
           )}
           {Object.keys(hookTypeData?.availableArguments).map((arg) => (
@@ -691,11 +862,12 @@ export default function CustomHookModal({
               maxLines={8}
               showCopyButton
               showFullscreenButton
+              containerStyle={flush}
             />
           ))}
           {incrementalChangesOnly && (
             <>
-              <Text as="div" size="sm" color="text-low" mb="2">
+              <Text as="div" size="sm" color="text-low">
                 Incremental Changes Only also runs the hook against the state
                 before the change. Edit the values above to represent the
                 change; anything this hook reports for both states is suppressed
@@ -718,42 +890,41 @@ export default function CustomHookModal({
                   maxLines={8}
                   showCopyButton
                   showFullscreenButton
+                  containerStyle={flush}
                 />
               ))}
             </>
           )}
-          <Button
-            onClick={runTest}
-            disabled={!form.watch("code")}
-            variant="outline"
-          >
-            <Flex align="center" gap="3">
-              <Text>Run Test</Text>
-              <Kbd size="1">{modKey} + Enter</Kbd>
-            </Flex>
-          </Button>
+          <Box>
+            <Button
+              onClick={runTest}
+              disabled={!form.watch("code")}
+              variant="outline"
+            >
+              <Flex align="center" gap="3">
+                <Text>Run Test</Text>
+                <Kbd size="1">{modKey} + Enter</Kbd>
+              </Flex>
+            </Button>
+          </Box>
           {testResult.status === "success" && !testResult.warnings?.length && (
-            <Callout mt="3" status="success">
-              Success!
-            </Callout>
+            <Callout status="success">Success!</Callout>
           )}
           {testResult.status === "error" && (
-            <Callout mt="3" status="error">
-              Error!
-            </Callout>
+            <Callout status="error">Error!</Callout>
           )}
           {testResult.warnings && testResult.warnings.length > 0 && (
-            <div className="mt-3">
+            <Flex direction="column" gap="2">
               <strong>Warnings:</strong>
               {testResult.warnings.map((w, i) => (
-                <Callout key={i} status="warning" mt="2">
+                <Callout key={i} status="warning">
                   <MarkdownLinks text={w} />
                 </Callout>
               ))}
-            </div>
+            </Flex>
           )}
           {testResult.suppressed && (
-            <Box mt="3">
+            <Flex direction="column" gap="2">
               <strong>Suppressed by Incremental Changes Only:</strong>
               {[
                 ...(testResult.suppressed.error
@@ -761,32 +932,35 @@ export default function CustomHookModal({
                   : []),
                 ...(testResult.suppressed.warnings ?? []),
               ].map((m, i) => (
-                <Callout key={i} status="info" mt="2">
+                <Callout key={i} status="info">
                   <MarkdownLinks text={m} />
                 </Callout>
               ))}
-            </Box>
+            </Flex>
           )}
           {testResult.returnVal && (
-            <div className="mt-3">
+            <Box>
               <strong>Return Value:</strong>
-              <pre className="p-3 bg-light">{testResult.returnVal}</pre>
-            </div>
+              <pre className="bg-light" style={preStyle}>
+                {testResult.returnVal}
+              </pre>
+            </Box>
           )}
           {testResult.error && (
-            <div className="mt-3">
+            <Box>
               <strong>Error:</strong>
-              <pre className="p-3 bg-light">
+              <pre className="bg-light" style={preStyle}>
                 <MarkdownLinks text={testResult.error} />
               </pre>
-            </div>
+            </Box>
           )}
           {testResult.log && (
-            <div className="mt-3">
+            <Box>
               <strong>Log:</strong>
               <pre
-                className="p-3 bg-light"
+                className="bg-light"
                 style={{
+                  ...preStyle,
                   whiteSpace: "pre-wrap",
                   maxHeight: 200,
                   overflowY: "auto",
@@ -794,10 +968,10 @@ export default function CustomHookModal({
               >
                 {testResult.log}
               </pre>
-            </div>
+            </Box>
           )}
-        </div>
-      </Flex>
-    </Modal>
+        </Flex>
+      </Grid>
+    </ModalStandard>
   );
 }

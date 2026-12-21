@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { ApiPopulation, ProductAnalyticsExploration } from "shared/validators";
+import { getSinglePopulationStep } from "shared/populations";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import DailyBarChart from "@/components/QueryPreview/DailyBarChart";
@@ -64,7 +65,7 @@ function MembersChart({
 export default function PopulationPreview({
   population,
 }: {
-  population: ApiPopulation;
+  population: Pick<ApiPopulation, "datasource" | "userIdTypes" | "steps">;
 }) {
   const { getDatasourceById, getFactTableById } = useDefinitions();
   const permissions = usePermissionsUtil();
@@ -74,12 +75,16 @@ export default function PopulationPreview({
       ? selectedUnit
       : population.userIdTypes[0];
   const dateRange = usePreviewDateRange();
+  const isDefinitionComplete = population.steps.length > 0;
   const config = useMemo(
-    () => getPopulationPreviewConfig(population, unit, dateRange),
-    [population, unit, dateRange],
+    () =>
+      isDefinitionComplete
+        ? getPopulationPreviewConfig(population, unit, dateRange)
+        : null,
+    [isDefinitionComplete, population, unit, dateRange],
   );
   const datasource = getDatasourceById(population.datasource);
-  const step = population.steps[0];
+  const step = getSinglePopulationStep(population);
   const factTable =
     step?.source.type === "factTable"
       ? getFactTableById(step.source.factTableId)
@@ -93,7 +98,7 @@ export default function PopulationPreview({
       {!datasource ? (
         <Callout status="error">The Data Source is unavailable.</Callout>
       ) : !permissions.canRunMetricQueries(datasource) ? (
-        <DisabledPreview description="Daily member counts for the last 7 complete days appear here.">
+        <DisabledPreview description="Daily member counts for the last 7 complete days appear here">
           <PermissionBlocker>
             You don’t have permission to run queries on this Data Source.
           </PermissionBlocker>
@@ -102,8 +107,9 @@ export default function PopulationPreview({
         <PreviewExplorer
           config={config}
           trackingSource="population-preview"
-          emptyDescription="Run the query to see daily member counts for the last 7 complete days."
-          warehouseUnavailableText="The preview will be available when the warehouse is ready."
+          emptyDescription="Run the query to see daily member counts"
+          incompleteDescription="Complete the definition to preview members"
+          warehouseUnavailableText="The preview will be available when the warehouse is ready"
           renderChart={({ exploration, submittedExploreState }) => (
             <MembersChart
               exploration={exploration}

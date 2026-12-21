@@ -6,6 +6,7 @@ import type { MarginProps } from "@radix-ui/themes/dist/esm/props/margin.props.j
 import { PiX } from "react-icons/pi";
 import { RadixTheme } from "@/services/RadixTheme";
 import Button from "./Button";
+import ScrollArea from "./ScrollArea";
 import styles from "./Popover.module.scss";
 
 type AllowedChildren = string | React.ReactNode;
@@ -42,6 +43,10 @@ type PopoverProps = (ControlledPopoverProps | UncontrolledPopoverProps) & {
   anchorOnly?: boolean;
   contentStyle?: React.CSSProperties;
   contentClassName?: string;
+  /** Accessible name for the popover's dialog. */
+  "aria-label"?: string;
+  /** Past this height, or the room on screen, the content scrolls. */
+  maxHeight?: number | string;
   /** Called when focus moves outside — call e.preventDefault() to keep the popover open. */
   onFocusOutside?: React.ComponentProps<
     typeof RadixPopover.Content
@@ -59,8 +64,14 @@ type PopoverProps = (ControlledPopoverProps | UncontrolledPopoverProps) & {
   onCloseAutoFocus?: React.ComponentProps<
     typeof RadixPopover.Content
   >["onCloseAutoFocus"];
+  /** Called on Escape. Call e.preventDefault() to keep the popover open. */
+  onEscapeKeyDown?: React.ComponentProps<
+    typeof RadixPopover.Content
+  >["onEscapeKeyDown"];
   // False pins the popover to `side` instead of flipping it when space runs out.
   avoidCollisions?: boolean;
+  /** Room in px it keeps from the window's edges. */
+  collisionPadding?: number;
   // Open on hover of the trigger (and stay open while hovering the content)
   // instead of on click. The content does not steal focus — suitable for
   // read-only previews, including inside menus.
@@ -68,6 +79,10 @@ type PopoverProps = (ControlledPopoverProps | UncontrolledPopoverProps) & {
   // With openOnHover: ms the pointer rests on the trigger before it opens.
   hoverDelay?: number;
 } & MarginProps;
+
+// Hover cards and tooltips on select options and values wait this long, so
+// moving through a list doesn't flash one per row.
+export const OPTION_HOVER_DELAY_MS = 500;
 
 export function Popover({
   trigger,
@@ -84,13 +99,17 @@ export function Popover({
   anchorOnly = false,
   contentStyle,
   contentClassName,
+  "aria-label": ariaLabel,
+  maxHeight,
   onFocusOutside,
   onInteractOutside,
   onOpenAutoFocus,
   onCloseAutoFocus,
+  onEscapeKeyDown,
   openOnHover = false,
   hoverDelay = 0,
   avoidCollisions,
+  collisionPadding,
   ...props
 }: PopoverProps) {
   const {
@@ -170,10 +189,22 @@ export function Popover({
         defaultOpen,
       };
 
-  const appliedContentStyle = {
-    padding: "15px 20px",
-    ...contentStyle,
-  };
+  // A scrolling popover scrolls inside its padding, so the box itself never
+  // overflows: that would clip its arrow and show a bar for the arrow alone.
+  const { padding = "15px 20px", ...boxStyle } = contentStyle ?? {};
+  const scrolls = maxHeight !== undefined;
+  const appliedContentStyle = { padding: scrolls ? 0 : padding, ...boxStyle };
+  const body = scrolls ? (
+    <ScrollArea
+      style={{
+        maxHeight: `min(${typeof maxHeight === "number" ? `${maxHeight}px` : maxHeight}, var(--radix-popover-content-available-height))`,
+      }}
+    >
+      <div style={{ padding }}>{content}</div>
+    </ScrollArea>
+  ) : (
+    content
+  );
 
   // Override the @/ui/Button default of preventDefault=true so it doesn't
   // interfere with Radix Popover's open/close handling. Only applies to that
@@ -217,6 +248,7 @@ export function Popover({
               side={side}
               align={align}
               sideOffset={sideOffset}
+              collisionPadding={collisionPadding}
               alignOffset={alignOffset}
               avoidCollisions={avoidCollisions}
               className={clsx(
@@ -225,6 +257,7 @@ export function Popover({
                 contentClassName,
               )}
               style={appliedContentStyle}
+              aria-label={ariaLabel}
               {...hoverHandlers}
               onAnimationStart={openOnHover ? fitBridge : undefined}
               onOpenAutoFocus={
@@ -232,7 +265,7 @@ export function Popover({
               }
               onCloseAutoFocus={onCloseAutoFocus}
               onEscapeKeyDown={
-                disableDismiss ? (e) => e.preventDefault() : undefined
+                disableDismiss ? (e) => e.preventDefault() : onEscapeKeyDown
               }
               onPointerDownOutside={
                 disableDismiss ? (e) => e.preventDefault() : undefined
@@ -256,12 +289,13 @@ export function Popover({
                     color="gray"
                     size="1"
                     radius="full"
+                    aria-label="Close"
                   >
                     <PiX />
                   </IconButton>
                 </RadixPopover.Close>
               )}
-              {content}
+              {body}
               {showArrow && <RadixPopover.Arrow className={styles.Arrow} />}
             </RadixPopover.Content>
           </RadixTheme>

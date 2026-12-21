@@ -17,8 +17,18 @@ const STORED_TYPE_LABELS: Record<FactMetricType, string> = {
   dailyParticipation: "Daily participation",
 };
 
-// The metric editor's type picker name, or the stored type's when the editor
-// can't show the metric.
+// The metric editor's type picker name for a Fact Metric's shape, or the
+// stored type's when the editor can't show it.
+export function factMetricShapeLabel(
+  metric: Parameters<typeof formTypeFromStored>[0],
+  factTable?: Parameters<typeof formTypeFromStored>[1],
+): string {
+  const form = formTypeFromStored(metric, factTable);
+  return form.representable
+    ? TYPE_LABELS[form.type]
+    : STORED_TYPE_LABELS[metric.metricType];
+}
+
 export function metricTypeLabel(
   metric: ExperimentMetricDefinition,
   getFactTableById: (id: string) => FactTableDefinition | null,
@@ -27,21 +37,14 @@ export function metricTypeLabel(
   const factTable = metric.numerator
     ? getFactTableById(metric.numerator.factTableId)
     : null;
-  const form = formTypeFromStored(metric, factTable ?? undefined);
-  return form.representable
-    ? TYPE_LABELS[form.type]
-    : STORED_TYPE_LABELS[metric.metricType];
+  return factMetricShapeLabel(metric, factTable ?? undefined);
 }
 
-export default function FactMetricTypeDisplayName(
-  props: { type: FactMetricType } | { metric: ExperimentMetricDefinition },
-) {
+export default function FactMetricTypeDisplayName({
+  metric,
+}: {
+  metric: ExperimentMetricDefinition;
+}) {
   const { getFactTableById } = useDefinitions();
-  return (
-    <>
-      {"metric" in props
-        ? metricTypeLabel(props.metric, getFactTableById)
-        : STORED_TYPE_LABELS[props.type]}
-    </>
-  );
+  return <>{metricTypeLabel(metric, getFactTableById)}</>;
 }

@@ -20,8 +20,8 @@ import {
 import { UPLOAD_METHOD } from "back-end/src/util/secrets";
 import { getExperimentByUid } from "back-end/src/models/ExperimentModel";
 import {
+  getPublicReportsByExperimentId,
   getReportByUid,
-  getReportsByExperimentId,
 } from "back-end/src/models/ReportModel";
 import { getOrgScopedPath } from "back-end/src/routers/upload/upload.util";
 
@@ -140,6 +140,7 @@ export async function getSignedImageToken(
 
   const signedUrl = await getSignedImageUrl(
     fullPath,
+    org.id,
     SIGNED_IMAGE_EXPIRY_MINUTES,
   );
 
@@ -206,6 +207,9 @@ export async function getSignedPublicImageToken(
   req: Request<{ path: string }>,
   res: Response<SignedImageUrlResponse | { status: number; message: string }>,
 ) {
+  // Mounted outside uploadRouter, so it sets the router's no-store header itself.
+  res.setHeader("Cache-Control", "no-store");
+
   // Get the shareUid and shareType from query parameters
   const { shareUid } = req.query;
   const shareType = req.query.shareType as "experiment" | "report" | undefined;
@@ -372,12 +376,9 @@ export async function getSignedPublicImageToken(
 
     // Check public reports associated with this experiment for image references
     if (!imageFound) {
-      const reports = await getReportsByExperimentId(
+      const publicReports = await getPublicReportsByExperimentId(
         experiment.organization,
         experiment.id,
-      );
-      const publicReports = reports.filter(
-        (r) => r.type === "experiment-snapshot" && r.shareLevel === "public",
       );
 
       for (const report of publicReports) {
@@ -406,6 +407,7 @@ export async function getSignedPublicImageToken(
   // Generate the signed URL
   const signedUrl = await getSignedImageUrl(
     fullPath,
+    organizationId,
     SIGNED_IMAGE_EXPIRY_MINUTES,
   );
 

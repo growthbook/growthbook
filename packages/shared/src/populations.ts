@@ -1,10 +1,42 @@
-import type { PopulationStep } from "shared/validators";
+import { isEqual, upperFirst } from "lodash";
+import type {
+  FactTablePopulationStep,
+  PopulationStep,
+} from "shared/validators";
 import type { FactTableInterface } from "shared/types/fact-table";
+import { columnOnlyRowFilterOperators } from "./validators/fact-table";
 import { getSelectedColumnDatatype } from "./experiments/experiments";
 import { parseAggregateFilter } from "./aggregate-filters";
+import { isResourceAvailableTo } from "./util/projects";
 
 // Multi-step populations aren't supported yet.
 export const MAX_POPULATION_STEPS = 1;
+
+/**
+ * A Population's only step. Null for any other number of steps, so callers
+ * reject or skip a multi-step Population instead of reading just its first
+ * step. Every single-step assumption goes through here; revisit each caller
+ * when multi-step Populations are supported.
+ */
+export function getSinglePopulationStep<Step>(population: {
+  steps: Step[];
+}): Step | null {
+  if (population.steps.length !== 1) return null;
+  return population.steps[0];
+}
+type PopulationSourceType = PopulationStep["source"]["type"];
+
+// TypeScript doesn't narrow an object by its nested `source.type` on its own.
+export function hasPopulationSourceType<
+  Sourced extends { source: { type: PopulationSourceType } },
+  T extends PopulationSourceType,
+>(
+  sourced: Sourced,
+  type: T,
+): sourced is Extract<Sourced, { source: { type: T } }> {
+  return sourced.source.type === type;
+}
+
 /** Distinct fact tables a population's steps may read from. */
 export const MAX_POPULATION_FACT_TABLES = 5;
 
@@ -20,14 +52,128 @@ function isValidAggregateFilter(aggregateFilter: string): boolean {
   return conditions.length > 0 && !invalid.length;
 }
 
+// Names the steps a violation is about. With a single step the label adds
+// nothing, and the editor never mentions steps.
+function stepLabel(stepNumbers: number[], stepCount: number): string {
+  return stepCount > 1 ? ` (step ${stepNumbers.join(", ")})` : "";
+}
+
 export type PopulationRuleInput = {
   datasource: string;
   userIdTypes: string[];
-  steps: PopulationStep[];
+  steps: FactTablePopulationStep[];
   factTables: PopulationRuleFactTable[];
 };
 
-export function getPopulationFactTableIds(steps: PopulationStep[]): string[] {
+type ProjectScoped = { projects?: string[] };
+type PopulationScope = ProjectScoped & { steps: FactTablePopulationStep[] };
+
+export type PopulationDependencyType = "datasource" | "factTable";
+export const POPULATION_DEPENDENCY_LABELS: Record<
+  PopulationDependencyType,
+  string
+> = {
+  datasource: "Data Source",
+  factTable: "fact table",
+};
+
+// Like a Feature Flag's Saved Group references, a Population whose Projects
+// and fact tables are unchanged keeps them, even if a dependency's Projects
+// changed since. Only a new Population or a new scope is checked.
+function hasPopulationScopeChanged(
+  previous: PopulationScope | null,
+  next: PopulationScope,
+): boolean {
+  return (
+    !previous ||
+    !isEqual(
+      [...(previous.projects ?? [])].sort(),
+      [...(next.projects ?? [])].sort(),
+    ) ||
+    !isEqual(
+      getPopulationFactTableIds(previous.steps),
+      getPopulationFactTableIds(next.steps),
+    )
+  );
+}
+
+type NamedDependency = ProjectScoped & { name: string };
+
+// The dependencies a Population can't use, as messages. Empty when its scope is
+// unchanged since `previous`, the saved version (null for a new Population).
+export function getPopulationProjectViolations({
+  population,
+  previous,
+  datasource,
+  factTables,
+}: {
+  population: PopulationScope;
+  previous: PopulationScope | null;
+  datasource: NamedDependency | null;
+  factTables: NamedDependency[];
+}): string[] {
+  if (!hasPopulationScopeChanged(previous, population)) return [];
+  const dependencies = [
+    ...(datasource
+      ? [{ type: "datasource" as const, dependency: datasource }]
+      : []),
+    ...factTables.map((dependency) => ({
+      type: "factTable" as const,
+      dependency,
+    })),
+  ];
+  return dependencies
+    .filter(({ dependency }) => !isResourceAvailableTo(dependency, population))
+    .map(
+      ({ type, dependency }) =>
+        `${upperFirst(POPULATION_DEPENDENCY_LABELS[type])} "${dependency.name}" must be in every Project this Population is in.`,
+    );
+}
+
+// Whether moving a dependency from one Projects list to another leaves this
+// Population unable to use it. As when narrowing a Saved Group, a Population
+// that already couldn't use it doesn't count.
+export function wouldPopulationLoseDependency(
+  population: ProjectScoped,
+  previousProjects: string[],
+  projects: string[],
+): boolean {
+  return (
+    isResourceAvailableTo({ projects: previousProjects }, population) &&
+    !isResourceAvailableTo({ projects }, population)
+  );
+}
+
+type DependencyOption = ProjectScoped & { id: string };
+
+// The Data Sources and fact tables a Population in these Projects can use. A
+// Data Source is only offered when it has a fact table to use.
+export function getPopulationDependencyOptions<
+  D extends DependencyOption,
+  F extends DependencyOption & { datasource: string },
+>({
+  datasources,
+  factTables,
+  projects,
+}: {
+  datasources: D[];
+  factTables: F[];
+  projects: string[];
+}): { datasources: D[]; factTables: F[] } {
+  const usable = (dependency: DependencyOption) =>
+    isResourceAvailableTo(dependency, { projects });
+  const usableFactTables = factTables.filter(usable);
+  return {
+    datasources: datasources.filter(
+      (d) => usable(d) && usableFactTables.some((ft) => ft.datasource === d.id),
+    ),
+    factTables: usableFactTables,
+  };
+}
+
+export function getPopulationFactTableIds(
+  steps: FactTablePopulationStep[],
+): string[] {
   return [...new Set(steps.map((step) => step.source.factTableId))];
 }
 
@@ -38,18 +184,23 @@ export function getPopulationRuleViolations({
   steps,
   factTables,
 }: PopulationRuleInput): string[] {
-  const violations: string[] = [];
+  const factTableMap: FactTableMap = new Map(factTables.map((f) => [f.id, f]));
+  return [
+    ...getFactTableViolations(steps, factTableMap, datasource, userIdTypes),
+    ...getRowFilterViolations(steps, factTableMap),
+    ...getAggregateFilterViolations(steps, factTableMap),
+  ];
+}
 
-  const halfAggregateSteps = steps
-    .map((step, i) =>
-      !!step.aggregateFilter !== !!step.aggregateFilterColumn ? i + 1 : null,
-    )
-    .filter((n): n is number => n !== null);
-  if (halfAggregateSteps.length) {
-    violations.push(
-      `Must specify both "aggregateFilter" and "aggregateFilterColumn" or neither (step ${halfAggregateSteps.join(", ")}).`,
-    );
-  }
+type FactTableMap = Map<string, PopulationRuleFactTable>;
+
+function getFactTableViolations(
+  steps: FactTablePopulationStep[],
+  factTableMap: FactTableMap,
+  datasource: string,
+  userIdTypes: string[],
+): string[] {
+  const violations: string[] = [];
 
   const factTableIds = getPopulationFactTableIds(steps);
   if (factTableIds.length > MAX_POPULATION_FACT_TABLES) {
@@ -58,7 +209,6 @@ export function getPopulationRuleViolations({
     );
   }
 
-  const factTableMap = new Map(factTables.map((f) => [f.id, f]));
   for (const factTableId of factTableIds) {
     const factTable = factTableMap.get(factTableId);
     if (!factTable) {
@@ -81,28 +231,106 @@ export function getPopulationRuleViolations({
     }
   }
 
-  steps.forEach((step, i) => {
-    // An unknown saved filter would be dropped from the SQL, silently widening
-    // the population.
-    const stepFactTable = factTableMap.get(step.source.factTableId);
-    const missingFilters = stepFactTable
-      ? step.rowFilters
-          .filter((f) => f.operator === "saved_filter")
-          .map((f) => f.values?.[0] ?? "")
-          .filter((id) => !stepFactTable.filters.some((f) => f.id === id))
-      : [];
-    if (missingFilters.length) {
-      violations.push(
-        `Saved filter not found on Fact Table ${step.source.factTableId}: ${missingFilters.join(", ")} (step ${i + 1}).`,
-      );
-    }
+  return violations;
+}
 
+function getRowFilterViolations(
+  steps: FactTablePopulationStep[],
+  factTableMap: FactTableMap,
+): string[] {
+  const violations: string[] = [];
+
+  steps.forEach((step, i) => {
+    const label = stepLabel([i + 1], steps.length);
+    const factTable = factTableMap.get(step.source.factTableId);
+
+    step.rowFilters.forEach((filter, j) => {
+      const violation = getRowFilterViolation(filter, factTable);
+      if (violation) {
+        violations.push(`Row filter ${j + 1} ${violation}${label}.`);
+      }
+    });
+  });
+
+  return violations;
+}
+
+/**
+ * Why a row filter can't be saved, or null when it can. Each of these would be
+ * dropped from the SQL, silently widening the population, or is an input the
+ * editor treats as untouched. The editor uses it to block the same filters the
+ * server rejects.
+ */
+export function getRowFilterViolation(
+  filter: FactTablePopulationStep["rowFilters"][number],
+  factTable: PopulationRuleFactTable | undefined,
+): string | null {
+  const values = filter.values ?? [];
+
+  // getRowFilterSQL reads only the first value of these two.
+  if (filter.operator === "sql_expr") {
+    return values[0]?.trim() ? null : "has no SQL expression";
+  }
+  if (filter.operator === "saved_filter") {
+    const id = values[0];
+    if (!id?.trim()) return "has no saved filter";
+    // A missing fact table is already its own violation.
+    if (factTable && !factTable.filters.some((f) => f.id === id)) {
+      return `uses saved filter ${id}, which isn't on Fact Table ${factTable.id}`;
+    }
+    return null;
+  }
+
+  if (!filter.column) return "needs a column";
+  if (
+    (columnOnlyRowFilterOperators as readonly string[]).includes(
+      filter.operator,
+    )
+  ) {
+    return null;
+  }
+
+  // An empty value is what an untouched input holds. getRowFilterSQL also
+  // ignores blank bounds on a range, which reads only its first two values,
+  // and blank values on a date column.
+  if (filter.operator === "between" || filter.operator === "not_between") {
+    return values.slice(0, 2).some((v) => v.trim() !== "")
+      ? null
+      : "needs a value";
+  }
+  const isDate =
+    !!factTable &&
+    getSelectedColumnDatatype({ factTable, column: filter.column }) === "date";
+  return values.some((v) => (isDate ? v.trim() : v) !== "")
+    ? null
+    : "needs a value";
+}
+
+function getAggregateFilterViolations(
+  steps: FactTablePopulationStep[],
+  factTableMap: FactTableMap,
+): string[] {
+  const violations: string[] = [];
+
+  const halfAggregateSteps = steps
+    .map((step, i) =>
+      !!step.aggregateFilter !== !!step.aggregateFilterColumn ? i + 1 : null,
+    )
+    .filter((n): n is number => n !== null);
+  if (halfAggregateSteps.length) {
+    violations.push(
+      `Must specify both "aggregateFilter" and "aggregateFilterColumn" or neither${stepLabel(halfAggregateSteps, steps.length)}.`,
+    );
+  }
+
+  steps.forEach((step, i) => {
     const { aggregateFilter, aggregateFilterColumn } = step;
     if (!aggregateFilter || !aggregateFilterColumn) return;
+    const label = stepLabel([i + 1], steps.length);
 
     if (!isValidAggregateFilter(aggregateFilter)) {
       violations.push(
-        `Invalid aggregate filter "${aggregateFilter}" (step ${i + 1}). Use comparisons such as ">=3" or ">=3,<10".`,
+        `Invalid aggregate filter "${aggregateFilter}"${label}. Use comparisons such as ">=3" or ">=3,<10".`,
       );
     }
 
@@ -115,7 +343,7 @@ export function getPopulationRuleViolations({
     });
     if (columnType !== "number") {
       violations.push(
-        `Aggregate filter column '${aggregateFilterColumn}' must be a numeric column or "$$count" (step ${i + 1}).`,
+        `Aggregate filter column '${aggregateFilterColumn}' must be a numeric column or "$$count"${label}.`,
       );
     }
   });

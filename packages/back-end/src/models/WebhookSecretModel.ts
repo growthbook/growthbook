@@ -1,10 +1,14 @@
 import { omit } from "lodash";
 import {
+  webhookSecretAllowsOrigin,
   WebhookSecretFrontEndInterface,
   WebhookSecretInterface,
   webhookSecretSchema,
 } from "shared/validators";
-import { secretsReplacer } from "back-end/src/util/secrets";
+import {
+  renderedWebhookOrigin,
+  secretsReplacer,
+} from "back-end/src/util/secrets";
 import { webhookSecretApiSpec } from "back-end/src/api/specs/webhook-secret.spec";
 import { MakeModelClass } from "./BaseModel";
 
@@ -95,19 +99,37 @@ export class WebhookSecretDataModel extends BaseClass {
     await this._deleteOne(existing);
   }
 
-  public async getBackEndSecretsReplacer(origin: string) {
-    const secrets = await this.getAll();
-    const replacements: Record<string, string> = {};
-    for (const secret of secrets) {
-      if (
-        !secret.allowedOrigins ||
-        !secret.allowedOrigins.length ||
-        secret.allowedOrigins.includes(origin)
-      ) {
-        replacements[secret.key] = secret.value;
-      }
-    }
+  // The secrets a webhook may use, judged by the origin its URL renders to.
+  // `placeholders` stand in for referenced keys that don't exist, so they
+  // don't stop the URL from rendering.
+  private async usableAt(url: string, placeholders: string[] = []) {
+    const all = await this.getAll();
+    // Substitution has no side effects, and dropping a secret can only make
+    // the send fail, never change its URL, so one render settles the origin.
+    const origin = renderedWebhookOrigin(url, {
+      ...Object.fromEntries(placeholders.map((key) => [key, "x"])),
+      ...Object.fromEntries(all.map((secret) => [secret.key, secret.value])),
+    });
+    if (origin === null) return [];
+    return all.filter((secret) => webhookSecretAllowsOrigin(secret, origin));
+  }
 
-    return secretsReplacer(replacements);
+  public async getUsableKeys(
+    url: string,
+    referenced: string[],
+  ): Promise<Set<string>> {
+    return new Set(
+      (await this.usableAt(url, referenced)).map((secret) => secret.key),
+    );
+  }
+
+  // A referenced secret that isn't usable is absent here, so rendering throws
+  // inside the send and is recorded as a failed delivery.
+  public async getBackEndSecretsReplacer(url: string) {
+    return secretsReplacer(
+      Object.fromEntries(
+        (await this.usableAt(url)).map((secret) => [secret.key, secret.value]),
+      ),
+    );
   }
 }

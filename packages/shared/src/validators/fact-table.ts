@@ -1,5 +1,6 @@
 import { z } from "zod";
 import isEqual from "lodash/isEqual";
+import omit from "lodash/omit";
 import { MAX_DESCRIPTION_LENGTH } from "shared/constants";
 import { MAX_FUNNEL_STEPS } from "shared/funnels";
 import type { FactMetricInterface } from "shared/types/fact-table";
@@ -73,6 +74,8 @@ export const jsonColumnFieldsValidator = z.record(
   z.string(),
   z.object({
     datatype: factTableColumnTypeValidator,
+    // Written only by updateColumnsTopValues
+    topValues: z.array(z.string()).optional(),
   }),
 );
 
@@ -109,7 +112,7 @@ export const createColumnPropsValidator = z
     deleted: z.boolean().optional(),
     alwaysInlineFilter: z.boolean().optional(),
     conditionalInlineFilters: conditionalInlineFiltersValidator.optional(),
-    topValues: z.array(z.string()).optional(),
+    disableTopValues: z.boolean().optional(),
     isAutoSliceColumn: z.boolean().optional(),
     autoSlices: z.array(z.string()).optional(),
     lockedAutoSlices: z.array(z.string()).optional(),
@@ -146,7 +149,7 @@ export const updateColumnPropsValidator = z
     jsonFields: jsonColumnFieldsInputValidator.optional(),
     alwaysInlineFilter: z.boolean().optional(),
     conditionalInlineFilters: conditionalInlineFiltersValidator.optional(),
-    topValues: z.array(z.string()).optional(),
+    disableTopValues: z.boolean().optional(),
     deleted: z.boolean().optional(),
     isAutoSliceColumn: z.boolean().optional(),
     autoSlices: z.array(z.string()).optional(),
@@ -194,7 +197,7 @@ export const isExternallyManaged = (managedBy?: string | null): boolean =>
 
 export const externallyManagedError = (
   action: "create" | "update" | "delete",
-  resource: "fact table" | "fact metric",
+  resource: "fact table" | "fact metric" | "fact filter",
   managedBy?: string | null,
 ): string =>
   managedBy === "dbt"
@@ -265,6 +268,13 @@ export const updateFactTablePropsValidator = z
   })
   .strict();
 
+// The internal PUT /fact-tables/:id. A whole column list would replace stored
+// columns without the official and virtual column checks; column edits go
+// through columnUpdates or the column endpoints.
+export const putFactTableBodyValidator = updateFactTablePropsValidator.omit({
+  columns: true,
+});
+
 export const columnAggregationValidator = z.enum([
   "sum",
   "max",
@@ -302,6 +312,14 @@ export const rowFilterOperators = [
   "is_false",
   "sql_expr",
   "saved_filter",
+] as const;
+
+/** Operators that check the column itself and take no values. */
+export const columnOnlyRowFilterOperators = [
+  "is_true",
+  "is_false",
+  "is_null",
+  "not_null",
 ] as const;
 
 /**
@@ -1090,6 +1108,13 @@ export const apiFactTableColumnValidator = namedSchema(
           'Value -> additional column to prompt for when a metric filters this column to that value, e.g. {"Page View": "path", "Modal Open": "properties.modalType"}. Requires alwaysInlineFilter.',
         )
         .optional(),
+      disableTopValues: z
+        .boolean()
+        .describe(
+          "Never query or store top values for this column, for example for a primary key or personal data. Turning it on deletes the stored top values. When unset, the default applies: off for the event id and IP columns of a managed warehouse, on otherwise. Set to false to keep them on.",
+        )
+        .optional()
+        .meta({ default: false }),
       deleted: z.boolean().optional().meta({ default: false }),
       isAutoSliceColumn: z
         .boolean()
@@ -1148,24 +1173,33 @@ export const apiFactTableColumnValidator = namedSchema(
     .strict(),
 );
 
+const readOnlyColumnKeys = {
+  dataTypeFromWarehouse: true,
+  dateCreated: true,
+  dateUpdated: true,
+  topValues: true,
+  topValuesDate: true,
+} as const;
+
 export const apiFactTableColumnInputValidator = componentSchema(
   "FactTableColumnInput",
-  apiFactTableColumnValidator
-    .omit({
-      dataTypeFromWarehouse: true,
-      dateCreated: true,
-      dateUpdated: true,
-      topValues: true,
-      topValuesDate: true,
-    })
-    .extend({
-      datatype: apiFactTableColumnValidator.shape.datatype
-        .describe(
-          'The column\'s data type. Omit (or send "") to have it auto-detected from the SQL.',
-        )
-        .optional(),
-    })
-    .strict(),
+  // Drop the read-only keys a GET returns, so a column can be sent back as-is.
+  z.preprocess(
+    (raw) =>
+      raw && typeof raw === "object" && !Array.isArray(raw)
+        ? omit(raw, Object.keys(readOnlyColumnKeys))
+        : raw,
+    apiFactTableColumnValidator
+      .omit(readOnlyColumnKeys)
+      .extend({
+        datatype: apiFactTableColumnValidator.shape.datatype
+          .describe(
+            'The column\'s data type. Omit (or send "") to have it auto-detected from the SQL.',
+          )
+          .optional(),
+      })
+      .strict(),
+  ),
 );
 
 // Corresponds to schemas/FactTable.yaml
