@@ -93,6 +93,8 @@ export type DimensionValuesRunStatus = z.infer<
 // An exposure dimension's traffic from one values run
 export type DimensionValuesTraffic = {
   topValues: { value: string; share: number }[];
+  // How many values the column has in all, or null for older runs
+  totalValues: number | null;
 };
 
 export type DimensionValuesEntry = {
