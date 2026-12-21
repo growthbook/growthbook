@@ -15,9 +15,11 @@ import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import HelperText from "@/ui/HelperText";
 import Text from "@/ui/Text";
+import TruncatedText from "@/ui/TruncatedText";
+import CopyableValue from "@/components/SavedGroups/CopyableValue";
 import styles from "./FactTableSampleRows.module.scss";
 
-// e.g. "Oct 1, 07:00"; the year and seconds are in the tooltip
+// e.g. "Oct 1, 07:00"; the year and seconds are in the popover
 const shortTimestamp = new Intl.DateTimeFormat(undefined, {
   month: "short",
   day: "numeric",
@@ -27,8 +29,8 @@ const shortTimestamp = new Intl.DateTimeFormat(undefined, {
 });
 const TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/;
 
-// Fixed-width, truncated cells so every column reads at a glance; the
-// full value is in the tooltip
+// Fixed-width, truncated cells so every column reads at a glance; a cut-off
+// value opens in full, with a copy button, on a click or Enter
 function renderSampleCell(key: string, value: unknown) {
   if ((value ?? null) === null) {
     return <span className={`${styles.cell} ${styles.null}`}>NULL</span>;
@@ -39,15 +41,32 @@ function renderSampleCell(key: string, value: unknown) {
       : typeof value === "string" || typeof value === "boolean"
         ? String(value)
         : JSON.stringify(value);
-  // Timestamps read as the viewer's local time; the tooltip keeps the raw value
+  // Timestamps read as the viewer's local time; the popover keeps the raw value
   const when =
     typeof value === "string" && TIMESTAMP_RE.test(value)
       ? parseWarehouseDate(value)
       : null;
+  const isTimestamp = !!when && !isNaN(when.getTime());
   return (
-    <span className={styles.cell} title={text}>
-      {when && !isNaN(when.getTime()) ? shortTimestamp.format(when) : text}
-    </span>
+    <TruncatedText
+      text={isTimestamp ? shortTimestamp.format(when) : text}
+      className={styles.cell}
+      openPopoverOn="click"
+      // A shortened timestamp opens even when it fits; other values only once
+      // cut off, so the rest stay plain text
+      popoverWhenFits={isTimestamp}
+      // Opened to read or copy a whole value, so a long one scrolls instead of
+      // covering the page
+      popoverMaxHeight={320}
+      popover={
+        <Box className={styles.cellPopover}>
+          {/* Copy the raw number, not the rounded, localized display */}
+          <CopyableValue
+            value={typeof value === "number" ? String(value) : text}
+          />
+        </Box>
+      }
+    />
   );
 }
 
@@ -122,27 +141,36 @@ export default function FactTableSampleRows({
           </Box>
         ))}
         <Flex className={styles.overlay}>
-          {error ? <Callout status="error">{error}</Callout> : null}
-          {canRun ? (
-            <>
-              <Button
-                variant="outline"
-                size="sm"
-                setError={setError}
-                onClick={load}
-              >
-                {error ? "Try again" : "Load sample rows"}
-              </Button>
+          <Flex
+            direction="column"
+            align="center"
+            gap="2"
+            p="4"
+            className={styles.overlayPanel}
+          >
+            {error ? <Callout status="error">{error}</Callout> : null}
+            {canRun ? (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  setError={setError}
+                  onClick={load}
+                >
+                  {error ? "Try again" : "Load sample rows"}
+                </Button>
+                <Text size="sm" color="text-mid">
+                  Runs a small query
+                  {datasource ? ` on ${datasource.name}` : ""}
+                </Text>
+              </>
+            ) : (
               <Text size="sm" color="text-mid">
-                Runs a small query
-                {datasource ? ` on ${datasource.name}` : ""}
+                You don&apos;t have permission to run queries on this Data
+                Source.
               </Text>
-            </>
-          ) : (
-            <Text size="sm" color="text-mid">
-              You don&apos;t have permission to run queries on this Data Source.
-            </Text>
-          )}
+            )}
+          </Flex>
         </Flex>
       </Box>
     );

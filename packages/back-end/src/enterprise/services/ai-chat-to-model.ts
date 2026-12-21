@@ -23,7 +23,7 @@ function mapMediaPart(p: AIChatImagePart | AIChatFilePart) {
  * along with the (already per-turn-unique) user message. A trailing blank
  * line separates the prefix from the user's actual text.
  */
-function buildContextPrefix(
+export function buildContextPrefix(
   currentPage?: string,
   datasourceHint?: string,
   mentions?: AIChatMention[],

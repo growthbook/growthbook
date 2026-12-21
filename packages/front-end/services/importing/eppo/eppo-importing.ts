@@ -1468,7 +1468,10 @@ export function updatedByLaterRuns(
 ): ApiAutoRun["artifacts"] {
   const updated = new Set(
     runs
-      .filter((r) => r.source === run.source && r.dateCreated > run.dateCreated)
+      // Every importer writes to the same Saved Groups, Fact Metrics and flags
+      .filter(
+        (r) => r.source.endsWith("-import") && r.dateCreated > run.dateCreated,
+      )
       .flatMap((r) => r.artifacts.filter(wasUpdated))
       .map((a) => `${a.kind}:${a.id}`),
   );

@@ -15,7 +15,7 @@ import { validateDimensionBeforeSave } from "back-end/src/services/dimensions";
 
 export const postDimension = createApiRequestHandler(postDimensionValidator)(
   async (req) => {
-    if (!req.context.permissions.canCreateDimension()) {
+    if (!req.context.permissions.canCreateDimension({})) {
       req.context.permissions.throwPermissionError();
     }
 

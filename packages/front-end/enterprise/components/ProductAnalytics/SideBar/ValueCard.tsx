@@ -8,12 +8,12 @@ import {
   PiCaretUp,
   PiUserFill,
 } from "react-icons/pi";
-import Collapsible from "react-collapsible";
 import { z } from "zod";
 import { rowFilterValidator } from "shared/validators";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import useFullFactTable from "@/hooks/useFullFactTable";
 import Button from "@/ui/Button";
+import Collapse from "@/ui/Collapse";
 import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
 import { useExplorerContext } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
 import Text from "@/ui/Text";
@@ -101,6 +101,8 @@ export default function ValueCard({
   if (!dataset || !value) return null;
 
   const displayName = name.trim();
+  const removeLabel = `Remove ${displayName || "value"}`;
+  const isOnlyValue = dataset.values.length === 1;
 
   const handleStartEdit = () => {
     setEditValue(name);
@@ -226,23 +228,32 @@ export default function ValueCard({
             {isCollapsed ? <PiCaretDown size={14} /> : <PiCaretUp size={14} />}
           </Button>
           {
-            <Button
-              variant="ghost"
-              disabled={dataset.values.length === 1}
-              size="sm"
-              onClick={() => deleteValueFromDataset(index)}
+            <Tooltip
+              content={
+                isOnlyValue ? "At least one value is required" : removeLabel
+              }
             >
-              <PiX size={14} />
-            </Button>
+              {/* aria-disabled, unlike disabled, keeps focus and hover for the
+                  tooltip; data-disabled gives it Radix's disabled look */}
+              <Button
+                variant="ghost"
+                aria-disabled={isOnlyValue || undefined}
+                data-disabled={isOnlyValue || undefined}
+                size="sm"
+                onClick={
+                  isOnlyValue ? undefined : () => deleteValueFromDataset(index)
+                }
+                aria-label={removeLabel}
+                // Bootstrap's pointer cursor outranks Radix's [data-disabled] one
+                style={isOnlyValue ? { cursor: "not-allowed" } : undefined}
+              >
+                <PiX size={14} />
+              </Button>
+            </Tooltip>
           }
         </Flex>
       </Flex>
-      <Collapsible
-        open={!isCollapsed}
-        trigger=""
-        triggerDisabled
-        transitionTime={100}
-      >
+      <Collapse open={!isCollapsed} duration={100}>
         <Box mt="2">
           {children}
           {columnSource && (
@@ -283,7 +294,7 @@ export default function ValueCard({
             </Box>
           )}
         </Box>
-      </Collapsible>
+      </Collapse>
     </Box>
   );
 }

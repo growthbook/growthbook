@@ -21,6 +21,7 @@ import {
   isRowFilterComplete,
   getRowFilterDescription,
   getRowFilterDisplaySQL,
+  unwrapParens,
   getRowFiltersDisplaySQL,
 } from "@/components/FactTables/rowFilterUtils";
 
@@ -612,6 +613,16 @@ describe("getRowFilterDisplaySQL", () => {
     ).toBe("= US");
   });
 
+  it("shows a filter alone without its comment or outer parentheses", () => {
+    expect(
+      getRowFilterDisplaySQL(
+        { operator: "saved_filter", values: ["flt_purchases"] },
+        ft,
+        true,
+      ),
+    ).toBe("event_name = 'purchase'");
+  });
+
   it("renders a column comparison", () => {
     expect(
       getRowFilterDisplaySQL(
@@ -619,6 +630,16 @@ describe("getRowFilterDisplaySQL", () => {
         ft,
       ),
     ).toBe("(country = 'US')");
+  });
+});
+
+describe("unwrapParens", () => {
+  it("drops parentheses only when they hold the whole expression", () => {
+    expect(unwrapParens("(a = 1)")).toBe("a = 1");
+    expect(unwrapParens("((a = 1))")).toBe("(a = 1)");
+    expect(unwrapParens("(a = 1) OR (b = 2)")).toBe("(a = 1) OR (b = 2)");
+    expect(unwrapParens("(a = ')(')")).toBe("a = ')('");
+    expect(unwrapParens("a = 1")).toBe("a = 1");
   });
 });
 

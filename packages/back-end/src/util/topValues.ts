@@ -1,11 +1,13 @@
-import { isEqual, omit, pick } from "lodash";
+import { isEqual, mapValues, omit, pick } from "lodash";
 import { canInlineFilterColumn } from "shared/experiments";
 import { DEFAULT_MAX_METRIC_SLICE_LEVELS } from "shared/constants";
 import {
   ColumnInterface,
   FactTableInterface,
+  JSONColumnFields,
   TopValuesSnapshot,
 } from "shared/types/fact-table";
+import { columnNamesMatch } from "back-end/src/util/sql";
 
 // Only updateColumnsTopValues writes these; every other column write keeps the
 // stored ones
@@ -103,10 +105,51 @@ export function canHaveTopValues(
   return (
     col.datatype === "string" &&
     !col.deleted &&
+    !col.disableTopValues &&
     // Virtual columns get top values on demand (column modal, Auto Slice
     // job), not from a schema refresh.
     !col.isVirtual &&
     canInlineFilterColumn(factTable, col.column)
+  );
+}
+
+// `before` has any managed warehouse presets applied
+export function loadsTopValuesOnSave(
+  factTable: Pick<
+    FactTableInterface,
+    "columns" | "userIdTypes" | "userIdColumns"
+  >,
+  before: ColumnInterface,
+  after: ColumnInterface,
+): boolean {
+  if (after.disableTopValues) return false;
+  if (
+    before.disableTopValues &&
+    (canHaveTopValues(factTable, after) ||
+      (after.datatype === "json" && !after.deleted && !after.isVirtual))
+  ) {
+    return true;
+  }
+  return (
+    !before.alwaysInlineFilter &&
+    !!after.alwaysInlineFilter &&
+    after.datatype === "string" &&
+    canInlineFilterColumn(factTable, after.column)
+  );
+}
+
+export function topValuesDisabled(
+  columns: ColumnInterface[],
+  path: string,
+  caseSensitive: boolean,
+): boolean {
+  const base = path.split(".")[0];
+  return columns.some(
+    (c) =>
+      c.disableTopValues &&
+      (columnNamesMatch(c.column, path, caseSensitive) ||
+        (c.datatype === "json" &&
+          columnNamesMatch(c.column, base, caseSensitive))),
   );
 }
 
@@ -151,18 +194,48 @@ export function buildTopValuesWrite(
 ): {
   $set: Record<string, unknown>;
   $unset: Record<string, "">;
-  arrayFilters: Record<string, string>[];
+  arrayFilters: Record<string, unknown>[];
   filter: Record<string, unknown>;
   changed: boolean;
 } | null {
   const $set: Record<string, unknown> = {};
   const $unset: Record<string, ""> = {};
-  const arrayFilters: Record<string, string>[] = [];
+  const arrayFilters: Record<string, unknown>[] = [];
   const guards: Record<string, unknown>[] = [];
   let changed = false;
+  // A JSON field's top values live on its jsonFields entry, so the column's
+  // whole map is rewritten
+  const jsonWrites = new Map<
+    ColumnInterface,
+    { fields: JSONColumnFields; refreshedAt: Date }
+  >();
   updates.forEach((update, i) => {
+    // Updates carry stored column names, so they match exactly
+    if (topValuesDisabled(current.columns, update.column, true)) return;
     const column = current.columns.find((c) => c.column === update.column);
-    if (!column || column.deleted || !update.snapshot.values.length) return;
+    if (!column && update.snapshot.values.length) {
+      const [base, ...path] = update.column.split(".");
+      const field = path.join(".");
+      const jsonColumn = current.columns.find(
+        (c) => c.column === base && c.datatype === "json" && !c.deleted,
+      );
+      if (!jsonColumn?.jsonFields?.[field]) return;
+      const fields = jsonWrites.get(jsonColumn)?.fields ?? {
+        ...jsonColumn.jsonFields,
+      };
+      fields[field] = {
+        ...fields[field],
+        topValues: update.snapshot.values.map((v) => v.value),
+      };
+      jsonWrites.set(jsonColumn, {
+        fields,
+        refreshedAt: update.snapshot.refreshedAt,
+      });
+      return;
+    }
+    if (!column || column.deleted || !update.snapshot.values.length) {
+      return;
+    }
     const id = `c${i}`;
     const fields = getTopValuesUpdateFields(column, update, maxSliceLevels);
     if (fields.autoSlices) {
@@ -185,12 +258,37 @@ export function buildTopValuesWrite(
         changed ||= !isEqual(column[key as keyof ColumnInterface], value);
       }
     });
-    arrayFilters.push({ [`${id}.column`]: update.column });
+    arrayFilters.push(columnFilter(id, update.column));
+  });
+  [...jsonWrites].forEach(([jsonColumn, { fields, refreshedAt }], i) => {
+    const id = `j${i}`;
+    $set[`columns.$[${id}].jsonFields`] = fields;
+    // Fails a whole-column write's storedTopValuesFilter read before this
+    $set[`columns.$[${id}].topValuesDate`] = refreshedAt;
+    arrayFilters.push(columnFilter(id, jsonColumn.column));
+    // A jsonFields edit between the read and the write fails the match
+    guards.push({
+      columns: {
+        $elemMatch: {
+          column: jsonColumn.column,
+          jsonFields: jsonColumn.jsonFields,
+        },
+      },
+    });
+    changed ||= !isEqual(jsonColumn.jsonFields, fields);
   });
   const filter = guards.length ? { $and: guards } : {};
   return arrayFilters.length
     ? { $set, $unset, arrayFilters, filter, changed }
     : null;
+}
+
+// Skips a column that turned top values off after the read (may be PII)
+function columnFilter(id: string, column: string) {
+  return {
+    [`${id}.column`]: column,
+    [`${id}.disableTopValues`]: { $ne: true },
+  };
 }
 
 // Mongoose loads a missing array as [], so an empty one may be stored as
@@ -200,17 +298,32 @@ function storedArray(values: string[] | undefined) {
 }
 
 // A whole-column write carries each column's stored top values, never the
-// caller's: a column that isn't stored yet gets none
-export function keepStoredTopValues<T extends { column: string }>(
-  stored: ColumnInterface[],
-  incoming: T[],
-): T[] {
+// caller's: a column that isn't stored yet gets none. JSON fields too. One
+// that turns top values off drops them (may be PII).
+export function keepStoredTopValues<
+  T extends {
+    column: string;
+    jsonFields?: Record<string, object>;
+    disableTopValues?: boolean;
+  },
+>(stored: ColumnInterface[], incoming: T[]): T[] {
   const byColumn = new Map(stored.map((c) => [c.column, c]));
   return incoming.map((column) => {
-    const current = byColumn.get(column.column);
+    const current = column.disableTopValues
+      ? undefined
+      : byColumn.get(column.column);
     return {
       ...omit(column, TOP_VALUE_FIELDS),
       ...(current && pick(current, TOP_VALUE_FIELDS)),
+      ...(column.jsonFields && {
+        jsonFields: mapValues(column.jsonFields, (field, name) => {
+          const topValues = current?.jsonFields?.[name]?.topValues;
+          return {
+            ...omit(field, "topValues"),
+            ...(topValues && { topValues }),
+          };
+        }),
+      }),
     } as T;
   });
 }

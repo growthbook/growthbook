@@ -4,21 +4,16 @@ import {
   ApiAnalyticsExploration,
   ProductAnalyticsExploration,
   productAnalyticsExplorationValidator,
-  omitRenderOnlyFields,
-  PopulationInterface,
+  PopulationQueryInput,
 } from "shared/validators";
-import md5 from "md5";
 import {
   calculateProductAnalyticsDateRange,
-  getDateGranularity,
-  getPopulationCacheKey,
   hasTimestampColumn,
   withRequestedDisplayConfig,
 } from "shared/enterprise";
 import { getValidDate } from "shared/dates";
 import {
   JOURNEY_CACHE_CANDIDATE_LIMIT,
-  journeyFamilyIdentity,
   journeyCacheCandidateVerdict,
   journeyResultCanServe,
 } from "shared/journeys";
@@ -27,10 +22,12 @@ import {
   toQueryApiInterface,
 } from "back-end/src/models/QueryModel";
 import { defineCustomApiHandler } from "back-end/src/api/apiModelHandlers";
+import { getExplorationConfigHashes } from "back-end/src/util/explorationConfigHashes";
 import {
   getProductAnalyticsExplorationUrl,
   runProductAnalyticsExploration,
 } from "back-end/src/enterprise/services/product-analytics";
+import { canReadExplorationPopulation } from "back-end/src/enterprise/services/product-analytics-populations";
 import analyticsExplorationApiSpec, {
   type makeExplorationEndpoint,
   postMetricExplorationEndpoint,
@@ -50,6 +47,7 @@ import {
   searchProductAnalyticsResources,
 } from "back-end/src/services/product-analytics-tools";
 import { resolveOwnerEmails } from "back-end/src/services/owner";
+import { getCollection } from "back-end/src/util/mongo.util";
 import { MakeModelClass } from "./BaseModel";
 
 function toApiInterface(
@@ -115,7 +113,18 @@ const BaseClass = MakeModelClass({
   collectionName: COLLECTION_NAME,
   idPrefix: "ae_",
   globallyUniquePrimaryKeys: false,
-  additionalIndexes: [],
+  additionalIndexes: [
+    // expireOldQueries scans running explorations across every org each minute.
+    {
+      fields: { dateCreated: 1 },
+      name: "running_dateCreated",
+      partialFilterExpression: { status: "running" },
+    },
+    // The retention job's per-org range scans. Not a TTL, since retention is
+    // opt-in per org and deletes are throttled. Every run writes a new doc, so
+    // dateCreated is when its rows were produced.
+    { fields: { organization: 1, dateCreated: 1 } },
+  ],
   apiConfig: {
     modelKey: "analyticsExplorations",
     openApiSpec: analyticsExplorationApiSpec,
@@ -161,7 +170,14 @@ const BaseClass = MakeModelClass({
           const exploration = await analyticsExplorations.getById(
             req.params.id,
           );
-          if (!exploration || exploration.config.type === "population") {
+          if (
+            !exploration ||
+            exploration.config.type === "population" ||
+            !(await canReadExplorationPopulation(
+              req.context,
+              exploration.config,
+            ))
+          ) {
             return req.context.throwNotFoundError();
           }
           const queryId = exploration.queries?.[0]?.query;
@@ -182,108 +198,52 @@ const BaseClass = MakeModelClass({
 });
 
 export class AnalyticsExplorationModel extends BaseClass {
-  // Every saved exploration in the org, ignoring the caller's read permissions.
-  // Only for authoritative dependency scans (e.g. blocking deletion of a fact
-  // table column an exploration still references), where missing an exploration
-  // the caller cannot read would let the delete through and leave that
-  // exploration generating SQL for a column that no longer exists. Never return
-  // these to the caller.
-  public async dangerousGetAllForDependencyScan(): Promise<
-    ProductAnalyticsExploration[]
-  > {
-    return this._find({}, { bypassReadPermissionChecks: true });
+  public static async dangerousGetOldestDateCreatedForOrgs(
+    organizations: string[],
+  ): Promise<Date | null> {
+    const doc = await getCollection(COLLECTION_NAME).findOne(
+      { organization: { $in: organizations } },
+      { projection: { dateCreated: 1 }, sort: { dateCreated: 1 } },
+    );
+    return doc?.dateCreated ?? null;
   }
 
-  /**
-   * `savedPopulation` is the saved Population behind a metric dataset's
-   * `population`. Required when the config has one: the cache is keyed on its
-   * definition, so edits to it invalidate cached results and Populations with
-   * the same definition share them.
-   */
-  public getConfigHashes(
-    config: ExplorationConfig,
-    savedPopulation: Pick<PopulationInterface, "steps"> | null = null,
-  ) {
-    const dataset = config.dataset;
-    if (!dataset) return null;
-
-    let populationKey: object | null = null;
-    if (dataset.type === "metric" && dataset.population) {
-      if (!savedPopulation) {
-        throw new Error("The exploration's saved Population is required");
-      }
-      populationKey = getPopulationCacheKey(
-        savedPopulation,
-        dataset.population.unit,
-      );
-    }
-
-    const dateRange = calculateProductAnalyticsDateRange(config.dateRange);
-
-    const dimensions = config.dimensions.map((dimension) => {
-      if (dimension.dimensionType === "date") {
-        // Evaluate "auto" granularity for higher cache hit rates
-        return {
-          ...dimension,
-          dateGranularity: getDateGranularity(
-            dimension.dateGranularity,
-            dateRange,
-          ),
-        };
-      }
-      return dimension;
+  // For the retention job, which has no request context
+  public static async dangerousDeleteExpiredForOrgs(
+    organizations: string[],
+    cutoff: Date,
+    limit: number,
+  ): Promise<{ found: number; deleted: number }> {
+    const collection = getCollection(COLLECTION_NAME);
+    const docs = await collection
+      .find(
+        { organization: { $in: organizations }, dateCreated: { $lt: cutoff } },
+        { projection: { _id: 1 }, limit },
+      )
+      .toArray();
+    if (!docs.length) return { found: 0, deleted: 0 };
+    const res = await collection.deleteMany({
+      _id: { $in: docs.map((d) => d._id) },
     });
+    return { found: docs.length, deleted: res.deletedCount };
+  }
 
-    // General settings hash
-    const generalSettingsHash = md5(
-      JSON.stringify({
-        type: config.type,
-        datasource: config.datasource,
-        dimensions: dimensions,
-        factTableId: dataset.type === "fact_table" ? dataset.factTableId : null,
-        table: dataset.type === "data_source" ? dataset.table : null,
-        path: dataset.type === "data_source" ? dataset.path : null,
-        sql: dataset.type === "sql" ? dataset.sql : null,
-        rawTable: config.chartType === "rawTable",
-        ...(populationKey ? { population: populationKey } : {}),
-        timestampColumn:
-          dataset.type === "data_source" || dataset.type === "sql"
-            ? dataset.timestampColumn
-            : null,
-        // Funnel-specific keys: unit and concurrency window affect query
-        // results but live at the dataset level rather than per-step.
-        funnelUnit: dataset.type === "funnel" ? dataset.unit : null,
-        funnelConcurrencyWindowSeconds:
-          dataset.type === "funnel"
-            ? (dataset.concurrencyWindowSeconds ?? 0)
-            : null,
-        // Omitted (not null) for other types so pre-existing cache hashes
-        // stay valid.
-        ...(dataset.type === "journey"
-          ? { journeyFamily: journeyFamilyIdentity(dataset) }
-          : {}),
-      }),
+  // Cached results on one datasource, newest first, without their result rows
+  // (journeys can be large). Read-filtered, so callers only see what they can read.
+  // shortcut: loads every cached row for the datasource; add a
+  // { datasource, dateUpdated } index or a cap if the cache grows large.
+  public getAllWithoutResultsForDatasource(datasource: string) {
+    return this._find(
+      { datasource },
+      { projection: { result: 0 }, sort: { dateUpdated: -1 } },
     );
+  }
 
-    // Value hashes. Funnels treat the whole steps array as one logical
-    // "value" (decision in the funnels plan): a single hash invalidates
-    // the cache on any step change. Per-step incremental refresh is a
-    // future optimization.
-    const valueHashes =
-      dataset.type === "funnel"
-        ? [md5(JSON.stringify(dataset.steps))]
-        : dataset.type === "journey"
-          ? [md5("journey")]
-          : config.chartType === "rawTable"
-            ? []
-            : dataset.values.map((value) =>
-                md5(JSON.stringify(omitRenderOnlyFields(value))),
-              );
-
-    return {
-      generalSettingsHash,
-      valueHashes,
-    };
+  /** See `getExplorationConfigHashes`. */
+  public getConfigHashes(
+    ...args: Parameters<typeof getExplorationConfigHashes>
+  ) {
+    return getExplorationConfigHashes(...args);
   }
 
   public static migrateFunnelSteps(
@@ -337,7 +297,8 @@ export class AnalyticsExplorationModel extends BaseClass {
     options?: {
       minUnusedLookahead?: number;
       /** See `getConfigHashes`. */
-      savedPopulation?: Pick<PopulationInterface, "steps"> | null;
+      population?: PopulationQueryInput | null;
+      metricDefinitions?: Map<string, object> | null;
     },
   ) {
     const { dataset } = config;
@@ -345,7 +306,8 @@ export class AnalyticsExplorationModel extends BaseClass {
 
     const configHashes = this.getConfigHashes(
       config,
-      options?.savedPopulation ?? null,
+      options?.population ?? null,
+      options?.metricDefinitions ?? null,
     );
     if (!configHashes) return null;
 

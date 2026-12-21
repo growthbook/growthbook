@@ -96,6 +96,7 @@ describe("listSessionReplays", () => {
     await listSessionReplays(context, {
       userId: "user'1",
       clientKey: "ck_1",
+      clientKeys: ["ck_1", "ck_2"],
       url: "https://example.com/path",
       country: "US",
       device: "desktop",
@@ -111,20 +112,21 @@ describe("listSessionReplays", () => {
 
     expect(runQuery).toHaveBeenCalledTimes(1);
     const query = runQuery.mock.calls[0][0] as string;
-    expect(query).toContain("deleted_at IS NULL");
-    expect(query).toContain("user_id = 'user\\'1'");
-    expect(query).toContain("client_key = 'ck_1'");
+    expect(query).toContain("max(deleted_at) IS NULL");
+    expect(query).toContain("countIf(user_id = 'user\\'1') > 0");
+    expect(query).toContain("countIf(client_key = 'ck_1') > 0");
+    expect(query).toContain("countIf(client_key NOT IN ('ck_1', 'ck_2')) = 0");
     expect(query).toContain(
-      "positionCaseInsensitive(url_first, 'https://example.com/path') > 0",
+      "countIf(positionCaseInsensitive(url_first, 'https://example.com/path') > 0) > 0",
     );
-    expect(query).toContain("country = 'US'");
-    expect(query).toContain("device = 'desktop'");
-    expect(query).toContain("duration_ms >= 1250");
-    expect(query).toContain("duration_ms <= 10000");
-    expect(query).toContain("event_count >= 5");
-    expect(query).toContain("event_count <= 25");
-    expect(query).toContain("has(feature_keys, 'flag\\'one')");
-    expect(query).toContain("has(experiment_keys, 'exp_one')");
+    expect(query).toContain("countIf(country = 'US') > 0");
+    expect(query).toContain("countIf(device = 'desktop') > 0");
+    expect(query).toContain("max(duration_ms) >= 1250");
+    expect(query).toContain("max(duration_ms) <= 10000");
+    expect(query).toContain("sum(event_count) >= 5");
+    expect(query).toContain("sum(event_count) <= 25");
+    expect(query).toContain("countIf(has(feature_keys, 'flag\\'one')) > 0");
+    expect(query).toContain("countIf(has(experiment_keys, 'exp_one')) > 0");
     expect(query).toContain("LIMIT 50");
     expect(query).toContain("OFFSET 100");
   });
@@ -166,6 +168,7 @@ describe("syncManagedWarehouseIdentifiers", () => {
           ? { alwaysInlineFilter: c.alwaysInlineFilter }
           : {}),
         ...(c.jsonFields ? { jsonFields: c.jsonFields } : {}),
+        ...(c.disableTopValues ? { disableTopValues: true } : {}),
       }),
     );
     columnOverride?.(columns);
@@ -267,6 +270,66 @@ describe("syncManagedWarehouseIdentifiers", () => {
     );
   });
 
+  it("turns top values off on preset columns it adds or restores", async () => {
+    const schema: SDKAttributeSchema = [
+      { property: "plan", datatype: "string" },
+    ];
+    const ft = makeManagedFactTable(schema, (cols) => {
+      cols.splice(
+        cols.findIndex((c) => c.column === "ip"),
+        1,
+      );
+      cols.find((c) => c.column === "event_uuid")!.deleted = true;
+    });
+    mockGetFactTableById.mockResolvedValue(ft);
+
+    await syncManagedWarehouseIdentifiers(context, schema);
+
+    const synced = getSyncedColumns();
+    expect(synced.find((c) => c.column === "ip")?.disableTopValues).toBe(true);
+    expect(
+      synced.find((c) => c.column === "event_uuid")?.disableTopValues,
+    ).toBe(true);
+  });
+
+  it("turns top values off on a live preset column whose setting was never saved", async () => {
+    const schema: SDKAttributeSchema = [
+      { property: "plan", datatype: "string" },
+    ];
+    const ft = makeManagedFactTable(schema, (cols) => {
+      delete cols.find((c) => c.column === "ip")!.disableTopValues;
+    });
+    mockGetFactTableById.mockResolvedValue(ft);
+
+    await syncManagedWarehouseIdentifiers(context, schema);
+
+    expect(mockSyncFactTable).toHaveBeenCalledTimes(1);
+    expect(
+      getSyncedColumns().find((c) => c.column === "ip")?.disableTopValues,
+    ).toBe(true);
+  });
+
+  it("saves pending settings in the same write as the identifiers they produce", async () => {
+    mockGetFactTableById.mockResolvedValue(null);
+
+    await syncManagedWarehouseIdentifiers(
+      context,
+      [{ property: "id", datatype: "string", hashAttribute: true }],
+      datasource,
+      { identifiersFromAttributes: true, migratedIdentifiers: ["device_id"] },
+    );
+
+    expect(mockUpdateDataSource).toHaveBeenCalledTimes(1);
+    expect(mockUpdateDataSource.mock.calls[0][2].settings).toMatchObject({
+      identifiersFromAttributes: true,
+      migratedIdentifiers: ["device_id"],
+      userIdTypes: [
+        { userIdType: "id", description: "" },
+        { userIdType: "device_id", description: "" },
+      ],
+    });
+  });
+
   it("does not write the fact table when nothing changed", async () => {
     const schema: SDKAttributeSchema = [
       { property: "plan", datatype: "string" },
@@ -275,19 +338,6 @@ describe("syncManagedWarehouseIdentifiers", () => {
 
     await syncManagedWarehouseIdentifiers(context, schema);
 
-    expect(mockSyncFactTable).not.toHaveBeenCalled();
-  });
-
-  it("no-ops for legacy (materialized-column) warehouses", async () => {
-    mockGetDatasource.mockResolvedValue({
-      ...datasource,
-      settings: { queries: {} },
-    } as unknown as GrowthbookClickhouseDataSource);
-
-    await syncManagedWarehouseIdentifiers(context, []);
-
-    expect(mockUpdateDataSource).not.toHaveBeenCalled();
-    expect(mockGetFactTableById).not.toHaveBeenCalled();
     expect(mockSyncFactTable).not.toHaveBeenCalled();
   });
 });

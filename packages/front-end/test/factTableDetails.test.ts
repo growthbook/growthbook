@@ -4,8 +4,11 @@ import {
   RowFilter,
 } from "shared/types/fact-table";
 import {
+  getColumnRoleLabels,
   getColumnTopValues,
+  getMatchingJsonFields,
   getTopValuesNote,
+  isRowCountStale,
   pluralize,
 } from "@/services/factTableColumns";
 import {
@@ -426,5 +429,166 @@ describe("getTopValuesNote", () => {
     ).toBe(
       "Top 1 event by row count over the last 14 days. Counts may be approximate on some Data Sources.",
     );
+  });
+});
+
+describe("isRowCountStale", () => {
+  const run = {
+    runStarted: new Date("2026-11-20T10:00:00Z"),
+    dateUpdated: new Date("2026-11-20T10:05:00Z"),
+  };
+
+  it("is stale when the SQL changed after the run started", () => {
+    expect(isRowCountStale(new Date("2026-11-20T11:00:00Z"), run)).toBe(true);
+  });
+
+  it("is stale when the SQL changed while the run was in progress", () => {
+    expect(isRowCountStale(new Date("2026-11-20T10:02:00Z"), run)).toBe(true);
+  });
+
+  it("is fresh when the SQL changed before the run started", () => {
+    expect(isRowCountStale(new Date("2026-11-20T09:00:00Z"), run)).toBe(false);
+  });
+
+  it("falls back to dateUpdated when runStarted is missing", () => {
+    const old = { runStarted: null, dateUpdated: run.dateUpdated };
+    expect(isRowCountStale(new Date("2026-11-20T10:02:00Z"), old)).toBe(false);
+    expect(isRowCountStale(new Date("2026-11-20T10:06:00Z"), old)).toBe(true);
+  });
+
+  it("reads dates sent as JSON strings", () => {
+    expect(isRowCountStale("2026-11-20T11:00:00.000Z", run)).toBe(true);
+  });
+
+  it("is fresh without counts or a recorded SQL change", () => {
+    expect(isRowCountStale(new Date(), null)).toBe(false);
+    expect(isRowCountStale(undefined, run)).toBe(false);
+  });
+});
+
+describe("getMatchingJsonFields", () => {
+  const column = {
+    column: "properties",
+    jsonFields: {
+      path: { datatype: "string" as const },
+      "page.title": { datatype: "string" as const },
+      referrer: { datatype: "string" as const },
+    },
+  };
+
+  it("finds sub-fields by part of their name, ignoring case", () => {
+    expect(getMatchingJsonFields(column, "PA")).toEqual(["path", "page.title"]);
+    expect(getMatchingJsonFields(column, "title")).toEqual(["page.title"]);
+  });
+
+  it("finds sub-fields by their full path under the column", () => {
+    expect(getMatchingJsonFields(column, "properties.ref")).toEqual([
+      "referrer",
+    ]);
+  });
+
+  it("matches any of several words", () => {
+    expect(getMatchingJsonFields(column, "title referrer")).toEqual([
+      "page.title",
+      "referrer",
+    ]);
+  });
+
+  it("tolerates a typo, like the search that found the column", () => {
+    expect(getMatchingJsonFields(column, "referer")).toEqual(["referrer"]);
+  });
+
+  it("matches at word starts only, so a word from the description doesn't narrow the fields", () => {
+    // "view" finds the column through a description like "Page view data"
+    expect(
+      getMatchingJsonFields(
+        {
+          column: "properties",
+          jsonFields: { preview_url: { datatype: "string" } },
+        },
+        "view",
+      ),
+    ).toEqual([]);
+  });
+
+  it("finds sub-fields when the path is written with other separators or part of the column name", () => {
+    const eventProps = {
+      column: "event_props",
+      jsonFields: {
+        page: { datatype: "string" as const },
+        path: { datatype: "string" as const },
+      },
+    };
+    for (const search of [
+      "event_props_page",
+      "event_props-page",
+      "props.page",
+      "EVENT_PROPS.PAGE",
+    ]) {
+      expect(getMatchingJsonFields(eventProps, search)).toEqual(["page"]);
+    }
+    expect(getMatchingJsonFields(eventProps, "event_props")).toEqual([]);
+    expect(getMatchingJsonFields(eventProps, "props")).toEqual([]);
+    expect(getMatchingJsonFields(eventProps, "event-props.")).toEqual([]);
+  });
+
+  it("doesn't read a sub-field that shares a word with the column as a path", () => {
+    // "props" ends the column's name, but here it starts the sub-field's
+    expect(
+      getMatchingJsonFields(
+        {
+          column: "event_props",
+          jsonFields: {
+            props_id: { datatype: "string" },
+            user_id: { datatype: "string" },
+          },
+        },
+        "props_id",
+      ),
+    ).toEqual(["props_id"]);
+  });
+
+  it("matches nothing for the column's own name or an empty search", () => {
+    expect(getMatchingJsonFields(column, "properties")).toEqual([]);
+    expect(getMatchingJsonFields(column, "properties.")).toEqual([]);
+    expect(getMatchingJsonFields(column, "  ")).toEqual([]);
+    expect(getMatchingJsonFields({ column: "x" }, "path")).toEqual([]);
+  });
+});
+
+describe("getColumnRoleLabels", () => {
+  const factTable = {
+    userIdTypes: ["user_id", "anonymous_id"],
+    userIdColumns: { user_id: "properties.userId", anonymous_id: "anon" },
+    timestampColumn: "properties.sentAt",
+    columns: [],
+  };
+
+  it("labels a column mapped to a role by the role alone", () => {
+    expect(getColumnRoleLabels(factTable, { column: "anon" })).toEqual([
+      "Identifier",
+    ]);
+  });
+
+  it("labels a JSON column by the sub-fields mapped to roles", () => {
+    expect(
+      getColumnRoleLabels(factTable, {
+        column: "properties",
+        jsonFields: {
+          path: { datatype: "string" },
+          userId: { datatype: "string" },
+          sentAt: { datatype: "date" },
+        },
+      }),
+    ).toEqual(["Identifier: userId", "Timestamp: sentAt"]);
+  });
+
+  it("labels nothing for a column with no role", () => {
+    expect(
+      getColumnRoleLabels(factTable, {
+        column: "context",
+        jsonFields: { userId: { datatype: "string" } },
+      }),
+    ).toEqual([]);
   });
 });

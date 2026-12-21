@@ -4,6 +4,8 @@ import {
   renderSavedGroupTargeting,
   renderSavedGroupValues,
   renderSavedGroupUploadVersion,
+  renderSavedGroupEnvironmentUploads,
+  getSavedGroupEnvironmentUploadBadges,
   getSavedGroupUploadVersionBadges,
   getSavedGroupSettingsBadges,
   getSavedGroupTargetingBadges,
@@ -43,6 +45,12 @@ export const REVISION_SAVED_GROUP_DIFF_CONFIG: RevisionDiffConfig<SavedGroupInte
         keys: ["currentUploadVersion"] as (keyof SavedGroupInterface)[],
         render: renderSavedGroupUploadVersion,
         getBadges: getSavedGroupUploadVersionBadges,
+      },
+      {
+        label: "Environment uploads",
+        keys: ["environmentOverrides"] as (keyof SavedGroupInterface)[],
+        render: renderSavedGroupEnvironmentUploads,
+        getBadges: getSavedGroupEnvironmentUploadBadges,
       },
     ],
     normalizeSnapshot: (snapshot: SavedGroupInterface): SavedGroupInterface => {
