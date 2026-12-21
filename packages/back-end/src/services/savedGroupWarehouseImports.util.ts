@@ -140,7 +140,6 @@ export function logUnrecordedImportVersion(
 
 type ImportEndDetails = {
   outcome?: "timeLimit";
-  datasourceType: string | null;
   bytes?: number;
 };
 
@@ -155,7 +154,7 @@ export async function endImport(
   updates: UpdateProps<SavedGroupWarehouseImportInterface> & {
     status: "success" | "error";
   },
-  details: ImportEndDetails,
+  details: ImportEndDetails = {},
 ): Promise<SavedGroupWarehouseImportInterface | null> {
   const ended = await context.models.savedGroupWarehouseImports.updateIfRunning(
     warehouseImport.id,
@@ -193,19 +192,19 @@ export function logImportRefused(
 }
 
 /**
- * One log line and one product event per import when it ends, so we can see how often imports are
- * refused, killed (expired), stopped at the time limit or slow, and how much
- * they move.
+ * One log line and one product event per import when it ends, so we can see
+ * how often imports are refused, killed (expired), stopped at the time limit
+ * or slow, and how much they move.
  */
 export function logImportEnded(
   context: Context,
   warehouseImport: SavedGroupWarehouseImportInterface,
   outcome: "success" | "error" | "expired" | "timeLimit",
-  details: ImportEndDetails,
+  details: ImportEndDetails = {},
 ): void {
   const measures = {
     outcome,
-    datasourceType: details.datasourceType,
+    datasourceType: warehouseImport.datasourceType,
     durationMs: Date.now() - warehouseImport.dateCreated.getTime(),
     members: warehouseImport.memberCount,
     bytes: details.bytes ?? null,

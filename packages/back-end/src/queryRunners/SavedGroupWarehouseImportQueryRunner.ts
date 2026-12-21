@@ -93,10 +93,7 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
       this.context,
       this.model,
       { status: "error", error },
-      {
-        outcome: "timeLimit",
-        datasourceType: this.integration.datasource.type,
-      },
+      { outcome: "timeLimit" },
     );
     await this.cancelQueries(error);
   }
@@ -274,10 +271,7 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
             this.context,
             this.model,
             { ...updates, status: importStatus },
-            {
-              datasourceType: this.integration.datasource.type,
-              bytes: result?.bytes,
-            },
+            { bytes: result?.bytes },
           );
     // A lost update is expected once the import is stale. Logging is for the
     // case that already created a version, which the import then can't name.

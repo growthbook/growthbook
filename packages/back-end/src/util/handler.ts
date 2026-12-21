@@ -1,6 +1,6 @@
 import { Request, RequestHandler } from "express";
 import rateLimit, { MemoryStore } from "express-rate-limit";
-import { z, ZodType, ZodNever, output, core } from "zod";
+import { z, ZodType, ZodNever, core } from "zod";
 import {
   ApiPaginationFields,
   ApiErrorCode,
@@ -145,9 +145,9 @@ function bestBranch(
   });
 }
 
-/** A union issue's own message is just "Invalid input"; the real ones are per-branch in `errors`. */
 type SpecificIssue = { path: PropertyKey[]; issue: core.$ZodIssue };
 
+/** A union issue's own message is just "Invalid input"; the real ones are per-branch in `errors`. */
 function specificIssues(
   issue: core.$ZodIssue,
   prefix: PropertyKey[] = [],
@@ -167,40 +167,17 @@ function issueReason({ path, issue }: SpecificIssue): string {
   return `[${fields.join(".")}] ${issue.code}`;
 }
 
-function validate<T extends ZodType>(
-  schema: T,
-  value: unknown,
-):
-  | {
-      success: true;
-      data: output<T>;
-    }
-  | {
-      success: false;
-      errors: string[];
-      reasons: string[];
-    } {
-  const result = schema.safeParse(value);
-  if (!result.success) {
-    const issues = result.error.issues.flatMap((i) => specificIssues(i));
-    return {
-      success: false,
-      errors: [
-        ...new Set(
-          issues.map(
-            ({ path, issue }) => `[${path.join(".")}] ${issue.message}`,
-          ),
-        ),
-      ],
-      reasons: [...new Set(issues.map(issueReason))],
-    };
-  }
-
-  return {
-    success: true,
-    data: result.data,
-  };
+function issueMessage({ path, issue }: SpecificIssue): string {
+  return `[${path.join(".")}] ${issue.message}`;
 }
+
+const unique = (values: string[]) => [...new Set(values)];
+
+const REQUEST_PARTS = [
+  ["params", "Request params"],
+  ["query", "Querystring"],
+  ["body", "Request body"],
+] as const;
 
 export type WrappedRequestHandler<
   ParamsSchema extends ZodType = ZodType<never>,
@@ -269,32 +246,17 @@ export async function runApiHandler(
 }> {
   const allErrors: string[] = [];
   const reasons: string[] = [];
-  if (schemas.params && !(schemas.params instanceof ZodNever)) {
-    const validated = validate(schemas.params, req.params);
-    if (!validated.success) {
-      allErrors.push(`Request params: ` + validated.errors.join(", "));
-      reasons.push(...validated.reasons.map((r) => `params ${r}`));
-    } else {
-      req.params = validated.data;
+  for (const [part, label] of REQUEST_PARTS) {
+    const schema = schemas[part];
+    if (!schema || schema instanceof ZodNever) continue;
+    const result = schema.safeParse(req[part]);
+    if (result.success) {
+      req[part] = result.data;
+      continue;
     }
-  }
-  if (schemas.query && !(schemas.query instanceof ZodNever)) {
-    const validated = validate(schemas.query, req.query);
-    if (!validated.success) {
-      allErrors.push(`Querystring: ` + validated.errors.join(", "));
-      reasons.push(...validated.reasons.map((r) => `query ${r}`));
-    } else {
-      req.query = validated.data;
-    }
-  }
-  if (schemas.body && !(schemas.body instanceof ZodNever)) {
-    const validated = validate(schemas.body, req.body);
-    if (!validated.success) {
-      allErrors.push(`Request body: ` + validated.errors.join(", "));
-      reasons.push(...validated.reasons.map((r) => `body ${r}`));
-    } else {
-      req.body = validated.data;
-    }
+    const issues = result.error.issues.flatMap((i) => specificIssues(i));
+    allErrors.push(`${label}: ` + unique(issues.map(issueMessage)).join(", "));
+    reasons.push(...unique(issues.map(issueReason)).map((r) => `${part} ${r}`));
   }
   if (allErrors.length > 0) {
     return {
@@ -559,7 +521,7 @@ export function createApiRequestHandler<
             ),
           );
         }
-        if (reportRejections && status >= 400 && status < 500) {
+        if (reportRejections && rejectionReason && status < 500) {
           reportRejection({
             operationId,
             status,

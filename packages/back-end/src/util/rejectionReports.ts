@@ -10,7 +10,7 @@ const windows = new Map<string, { start: number; reported: number }>();
 export function reportRejection(rejection: {
   operationId: string;
   status: number;
-  reason: string | undefined;
+  reason: string;
   route: string;
 }): void {
   const now = Date.now();

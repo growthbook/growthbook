@@ -25,6 +25,8 @@ export type SavedGroupWarehouseImportSource = z.infer<
 export const savedGroupWarehouseImportValidator = baseSchema.safeExtend({
   savedGroupId: z.string(),
   createdBy: z.string(),
+  // Null on imports created before it was stored
+  datasourceType: z.string().nullable(),
   source: savedGroupWarehouseImportSourceValidator.safeExtend({
     // The UTC dates the range resolved to when the import was requested
     dateStart: z.string(),

@@ -197,6 +197,7 @@ const insertImport = (
     organization: "org_1",
     savedGroupId,
     createdBy: "u_1",
+    datasourceType: "snowflake",
     source: {
       type: "population",
       populationId: "pop_1",
@@ -239,17 +240,6 @@ describe("failDeadImportsAndCount", () => {
     );
     // Still running
     await insertImport("sgwimp_3", "grp_3", now, 0);
-    await getCollection("datasources").insertOne({
-      id: "ds_1",
-      organization: "org_1",
-      name: "Warehouse",
-      type: "postgres",
-      params: encryptParams({}),
-      projects: [],
-      settings: {},
-      dateCreated: now,
-      dateUpdated: now,
-    });
     const context = makeContext();
     trackedEvents.mockClear();
 
@@ -263,14 +253,14 @@ describe("failDeadImportsAndCount", () => {
         "Saved Group Import Ended",
         expect.objectContaining({
           outcome: "expired",
-          datasourceType: "postgres",
+          datasourceType: "snowflake",
         }),
       ],
       [
         "Saved Group Import Ended",
         expect.objectContaining({
           outcome: "expired",
-          datasourceType: "postgres",
+          datasourceType: "snowflake",
         }),
       ],
     ]);

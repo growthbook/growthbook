@@ -32,6 +32,7 @@ const BaseClass = MakeModelClass({
   readonlyFields: [
     "savedGroupId",
     "createdBy",
+    "datasourceType",
     "source",
     "stagingKey",
     "fileName",
@@ -57,6 +58,14 @@ export class SavedGroupWarehouseImportModel extends BaseClass {
   }
   protected canDelete(): boolean {
     return false;
+  }
+  protected migrate(
+    legacyDoc: Partial<SavedGroupWarehouseImportInterface>,
+  ): SavedGroupWarehouseImportInterface {
+    return {
+      datasourceType: null,
+      ...legacyDoc,
+    } as SavedGroupWarehouseImportInterface;
   }
 
   protected async beforeCreate() {
