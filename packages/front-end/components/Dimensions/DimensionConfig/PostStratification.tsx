@@ -106,10 +106,10 @@ function getStoredList(query: ExposureQuery): string[] {
   );
 }
 
-function listNames(names: string[]): ReactNode {
+function listNames(names: string[], inOrder = false): ReactNode {
   return names.map((name, i) => (
     <Fragment key={name}>
-      {i > 0 && (i === names.length - 1 ? " and " : ", ")}
+      {i > 0 && (inOrder ? ", then " : i === names.length - 1 ? " and " : ", ")}
       <Text weight="semibold">{name}</Text>
     </Fragment>
   ));
@@ -280,7 +280,8 @@ function PostStratificationContent({
         ) : null
       }
     >
-      <Box className="container-fluid pagecontents" p="3">
+      {/* Not a page container: the frame only uncaps and unpads its direct children */}
+      <Flex direction="column" gap="6">
         <Flex direction="column" gap="4">
           {navigationGuard.pendingHref ? (
             <ConfirmDialog
@@ -397,13 +398,16 @@ function PostStratificationContent({
               gap="4"
             >
               <Flex direction="column" gap="1">
-                <Text weight="semibold">Cell limit</Text>
+                <Text weight="semibold">
+                  <LabelWithHelp
+                    label="Cell limit"
+                    help="A cell is one combination of a variation and a value of each dimension, like Control · US · Chrome. Each dimension also gets one extra value for everything else."
+                  />
+                </Text>
                 <Text color="text-mid">
-                  Experiments post-stratify by up to{" "}
-                  {MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()} cells: the
-                  variations times each dimension&apos;s values, plus one for
-                  other values. Dimensions are added in the order below until
-                  the limit is reached.
+                  Experiments post-stratify by the dimensions below in order,
+                  and leave out any that would go over{" "}
+                  {MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()} cells.
                 </Text>
               </Flex>
               <Flex align="center" gap="2" flexShrink="0">
@@ -419,36 +423,40 @@ function PostStratificationContent({
                     onBlur={() => setNVariationsInput(String(nVariations))}
                   />
                 </Box>
-                <Text color="text-mid">variations</Text>
+                <Text color="text-mid">
+                  <LabelWithHelp
+                    label="variations"
+                    help="Experiments with more variations have more cells, so fewer dimensions fit. Change this to see which ones they'd use."
+                  />
+                </Text>
               </Flex>
             </Flex>
           </Frame>
-
-          {queries.length === 0 ? (
-            <Text color="text-low">
-              None of {datasource.name}&apos;s assignment queries have
-              dimensions.
-            </Text>
-          ) : (
-            queries.map((q) => (
-              <QuerySection
-                key={q.id}
-                datasource={datasource}
-                query={q}
-                list={listOf(q)}
-                setList={(list) =>
-                  setDraft((current) => ({ ...current, [q.id]: list }))
-                }
-                nVariations={nVariations}
-                flagged={flagged}
-                editReason={sectionReason(q)}
-                turnOnReason={turnOnReason}
-                sqlDimensions={sqlDimensions}
-              />
-            ))
-          )}
         </Flex>
-      </Box>
+
+        {queries.length === 0 ? (
+          <Text color="text-low">
+            None of {datasource.name}&apos;s assignment queries have dimensions.
+          </Text>
+        ) : (
+          queries.map((q) => (
+            <QuerySection
+              key={q.id}
+              datasource={datasource}
+              query={q}
+              list={listOf(q)}
+              setList={(list) =>
+                setDraft((current) => ({ ...current, [q.id]: list }))
+              }
+              nVariations={nVariations}
+              flagged={flagged}
+              editReason={sectionReason(q)}
+              turnOnReason={turnOnReason}
+              sqlDimensions={sqlDimensions}
+            />
+          ))
+        )}
+      </Flex>
     </CollapsiblePanelLayout>
   );
 }
@@ -719,28 +727,22 @@ function QuerySection({
                     </Flex>
                   </TableCell>
                   <TableCell>
-                    <Flex direction="column" gap="1">
-                      <TruncatedText
-                        text={column}
-                        maxWidth={280}
-                        color="text-low"
-                      />
-                      {!hasValues && (
-                        <Text size="sm" color="text-low">
-                          No values in this query.{" "}
-                          <Link href={valuesPath(column)} external>
-                            Add values
-                          </Link>
-                        </Text>
-                      )}
-                    </Flex>
+                    <TruncatedText
+                      text={column}
+                      maxWidth={280}
+                      color="text-low"
+                    />
                   </TableCell>
                   <TableCell justify="end">
-                    <Text color="text-low">
-                      {hasValues
-                        ? (metadata?.specifiedSlices?.length ?? 0)
-                        : "—"}
-                    </Text>
+                    {hasValues ? (
+                      <Text color="text-low">
+                        {metadata?.specifiedSlices?.length ?? 0}
+                      </Text>
+                    ) : (
+                      <Link href={valuesPath(column)} external>
+                        Add values
+                      </Link>
+                    )}
                   </TableCell>
                   <TableCell justify="end">
                     <Text color="text-low">—</Text>
@@ -889,29 +891,7 @@ function SaveConfirmation({
       close={close}
       submit={submit}
     >
-      <Flex direction="column" gap="3">
-        <Box asChild pl="4" m="0">
-          <ul>
-            {changedQueries.map((q) => {
-              const list = listOf(q).map(columnOf);
-              return (
-                <li key={q.id}>
-                  <Text weight="semibold">{q.name}</Text>:{" "}
-                  {list.length ? (
-                    <>post-stratify by {listNames(list)}, in that order</>
-                  ) : (
-                    "no post-stratification"
-                  )}
-                </li>
-              );
-            })}
-            {turnedOn.map((d) => (
-              <li key={d}>
-                Start pre-computing <Text weight="semibold">{columnOf(d)}</Text>
-              </li>
-            ))}
-          </ul>
-        </Box>
+      <Flex direction="column" gap="4">
         {separateQueries.length > 0 && (
           <SeparateQueriesWarning
             rows={separateQueries}
@@ -929,6 +909,29 @@ function SaveConfirmation({
               </Fragment>
             ))}
           </Callout>
+        )}
+        <Text as="p" mb="0">
+          Running experiments use the new order at their next update.
+        </Text>
+        {changedQueries.map((q) => {
+          const list = listOf(q).map(columnOf);
+          return (
+            <Flex key={q.id} direction="column" gap="1">
+              <Text weight="semibold">{q.name}</Text>
+              <Text>
+                {list.length ? (
+                  <>Post-stratify by {listNames(list, true)}</>
+                ) : (
+                  "No post-stratification"
+                )}
+              </Text>
+            </Flex>
+          );
+        })}
+        {turnedOn.length > 0 && (
+          <Text as="p" mb="0">
+            Also starts pre-computing {listNames(turnedOn.map(columnOf))}.
+          </Text>
         )}
       </Flex>
     </ModalStandard>
