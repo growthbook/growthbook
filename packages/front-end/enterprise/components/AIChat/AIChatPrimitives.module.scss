@@ -89,11 +89,19 @@
     opacity: 0;
     pointer-events: none;
     transition: opacity 100ms ease;
+
+    @media (hover: none) {
+      opacity: 1;
+      pointer-events: auto;
+    }
   }
 
   &:hover {
     background: var(--gray-a3);
+  }
 
+  &:hover,
+  &:focus-within {
     .conversationDeleteBtn {
       opacity: 1;
       pointer-events: auto;
@@ -195,6 +203,7 @@
   flex-direction: column;
   gap: 5px;
   min-height: 22px;
+  flex-shrink: 0;
 }
 
 .activityCaret {
@@ -236,6 +245,10 @@
     background: rgba(255, 255, 255, 0.35);
     color: #fff;
   }
+}
+
+.userBubbleSoft {
+  color: var(--slate-12);
 }
 
 .collapsedToggle {

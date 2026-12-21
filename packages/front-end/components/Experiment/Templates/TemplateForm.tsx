@@ -19,8 +19,7 @@ import { useDemoDataSourceProject } from "@/hooks/useDemoDataSourceProject";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import { useIncrementer } from "@/hooks/useIncrementer";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
-import PagedModal from "@/components/Modal/PagedModal";
-import Page from "@/components/Modal/Page";
+import ModalPaged from "@/ui/Modal/Patterns/ModalPaged";
 import Field from "@/components/Forms/Field";
 import TagsInput from "@/components/Tags/TagsInput";
 import ExperimentRefNewFields from "@/components/Features/RuleModal/ExperimentRefNewFields";
@@ -56,7 +55,7 @@ const TemplateForm: FC<Props> = ({
   isNewTemplate,
 }) => {
   const router = useRouter();
-  const [step, setStep] = useState(0);
+  const [page, setPage] = useState("overview");
 
   const { getDatasourceById, refreshTags, project, projects } =
     useDefinitions();
@@ -165,7 +164,7 @@ const TemplateForm: FC<Props> = ({
 
     // Make sure there's an experiment name
     if ((value.templateMetadata?.name?.length ?? 0) < 1) {
-      setStep(0);
+      setPage("overview");
       throw new Error("Template Name must not be empty");
     }
 
@@ -176,7 +175,7 @@ const TemplateForm: FC<Props> = ({
       value.exposureQueryId &&
       !value.exposureQueryIdentifierType
     ) {
-      setStep(3);
+      setPage("metrics");
       throw new Error("Choose an identifier type for the assignment query");
     }
 
@@ -253,162 +252,170 @@ const TemplateForm: FC<Props> = ({
     setValueAs: (s) => s?.trim(),
   });
 
+  const refFields = (step: number) => (
+    <ExperimentRefNewFields
+      step={step}
+      source="experiment"
+      keepAssignmentSelection={!isNewTemplate && !duplicate}
+      assignmentQueryCopySource={assignmentQueryCopySource}
+      project={form.watch("project")}
+      environments={envs}
+      noSchedule={true}
+      prerequisiteValue={form.watch("targeting.prerequisites") || []}
+      setPrerequisiteValue={(prerequisites) =>
+        form.setValue("targeting.prerequisites", prerequisites)
+      }
+      setPrerequisiteTargetingSdkIssues={setPrerequisiteTargetingSdkIssues}
+      savedGroupValue={form.watch("targeting.savedGroups") || []}
+      setSavedGroupValue={(savedGroups) =>
+        form.setValue("targeting.savedGroups", savedGroups)
+      }
+      defaultConditionValue={form.watch("targeting.condition") || ""}
+      setConditionValue={(value) => form.setValue("targeting.condition", value)}
+      conditionKey={conditionKey}
+      namespaceFormPrefix={"targeting."}
+      coverage={form.watch("targeting.coverage")}
+      setCoverage={(coverage) => form.setValue("targeting.coverage", coverage)}
+      variationValuesAsIds={true}
+      hideVariationIds={true}
+      orgStickyBucketing={orgStickyBucketing}
+      isTemplate
+    />
+  );
+
   return (
     <FormProvider {...form}>
-      <PagedModal
+      <ModalPaged
+        open={true}
         trackingEventModalType={trackingEventModalType}
         trackingEventModalSource={source}
         header={header}
-        close={onClose}
+        close={() => onClose?.()}
         submit={onSubmit}
-        cta={"Save"}
-        ctaEnabled={canSubmit && hasProjectPermission}
-        disabledMessage={
-          !hasProjectPermission
-            ? !selectedProject && availableProjects.length > 0
-              ? "Select a project to continue."
-              : "You don't have permission to create experiment templates."
-            : undefined
-        }
-        closeCta="Cancel"
         size="lg"
-        step={step}
-        setStep={setStep}
-        backButton={true}
-        bodyClassName="px-4"
-        navFill
-      >
-        <Page display="Overview">
-          <div>
-            {msg && <Callout status="info">{msg}</Callout>}
+        page={page}
+        setPage={setPage}
+        pages={[
+          {
+            id: "overview",
+            label: "Overview",
+            blocked: !hasProjectPermission
+              ? !selectedProject && availableProjects.length > 0
+                ? "Select a Project to continue"
+                : "You don't have permission to create Experiment Templates"
+              : false,
+            content: (
+              <div>
+                {msg && <Callout status="info">{msg}</Callout>}
 
-            {currentProjectIsDemo && (
-              <Callout status="warning">
-                You are creating a template in the Sample Data Project.
-              </Callout>
-            )}
+                {currentProjectIsDemo && (
+                  <Callout status="warning">
+                    You are creating a template in the Sample Data Project.
+                  </Callout>
+                )}
 
-            <h4 className="mb-3">Template Details</h4>
+                <h4 className="mb-3">Template Details</h4>
 
-            <Field
-              size="legacy"
-              label="Template Name"
-              required
-              minLength={2}
-              {...nameFieldHandlers}
-            />
-
-            {projects.length >= 1 && (
-              <div className="form-group">
-                <label>Available in Project</label>
-                <SelectField
+                <Field
                   size="legacy"
-                  value={form.watch("project") ?? ""}
-                  onChange={(p) => {
-                    form.setValue("project", p);
-                  }}
-                  name="project"
-                  initialOption={allowAllProjects ? "All Projects" : undefined}
-                  options={availableProjects}
+                  label="Template Name"
+                  required
+                  minLength={2}
+                  {...nameFieldHandlers}
                 />
-              </div>
-            )}
 
-            <Field
-              size="legacy"
-              label="Template Description"
-              textarea
-              minRows={1}
-              {...form.register("templateMetadata.description")}
-              placeholder={"Short human-readable description of the template"}
-            />
+                {projects.length >= 1 && (
+                  <div className="form-group">
+                    <label>Available in Project</label>
+                    <SelectField
+                      size="legacy"
+                      value={form.watch("project") ?? ""}
+                      onChange={(p) => {
+                        form.setValue("project", p);
+                      }}
+                      name="project"
+                      initialOption={
+                        allowAllProjects ? "All Projects" : undefined
+                      }
+                      options={availableProjects}
+                    />
+                  </div>
+                )}
 
-            <hr />
-
-            <h4 className="my-3">Experiment Details</h4>
-
-            <Field
-              size="legacy"
-              label="Experiment Hypothesis"
-              textarea
-              minRows={1}
-              placeholder="e.g. Making the signup button bigger will increase clicks and ultimately improve revenue"
-              {...form.register("hypothesis")}
-            />
-
-            <Field
-              size="legacy"
-              label="Experiment Description"
-              textarea
-              minRows={1}
-              maxLength={MAX_DESCRIPTION_LENGTH}
-              {...form.register("description")}
-              placeholder={"Short human-readable description of the experiment"}
-            />
-
-            <div className="form-group">
-              <label>Experiment Tags</label>
-              <TagsInput
-                value={form.watch("tags") ?? []}
-                onChange={(tags) => form.setValue("tags", tags)}
-              />
-            </div>
-
-            {customFields.length > 0 && (
-              <div className="form-group">
-                <CustomFieldInput
-                  fields={customFields}
-                  value={customFieldValues}
-                  onChange={(value) => form.setValue("customFields", value)}
+                <Field
+                  size="legacy"
+                  label="Template Description"
+                  textarea
+                  minRows={1}
+                  {...form.register("templateMetadata.description")}
+                  placeholder={
+                    "Short human-readable description of the template"
+                  }
                 />
-              </div>
-            )}
-          </div>
-        </Page>
 
-        {["Overview", "Traffic", "Targeting", "Metrics"].map((p, i) => {
-          // skip, custom overview page above
-          if (i === 0) return null;
-          return (
-            <Page display={p} key={i}>
-              <ExperimentRefNewFields
-                step={i}
-                source="experiment"
-                keepAssignmentSelection={!isNewTemplate && !duplicate}
-                assignmentQueryCopySource={assignmentQueryCopySource}
-                project={form.watch("project")}
-                environments={envs}
-                noSchedule={true}
-                prerequisiteValue={form.watch("targeting.prerequisites") || []}
-                setPrerequisiteValue={(prerequisites) =>
-                  form.setValue("targeting.prerequisites", prerequisites)
-                }
-                setPrerequisiteTargetingSdkIssues={
-                  setPrerequisiteTargetingSdkIssues
-                }
-                savedGroupValue={form.watch("targeting.savedGroups") || []}
-                setSavedGroupValue={(savedGroups) =>
-                  form.setValue("targeting.savedGroups", savedGroups)
-                }
-                defaultConditionValue={form.watch("targeting.condition") || ""}
-                setConditionValue={(value) =>
-                  form.setValue("targeting.condition", value)
-                }
-                conditionKey={conditionKey}
-                namespaceFormPrefix={"targeting."}
-                coverage={form.watch("targeting.coverage")}
-                setCoverage={(coverage) =>
-                  form.setValue("targeting.coverage", coverage)
-                }
-                variationValuesAsIds={true}
-                hideVariationIds={true}
-                orgStickyBucketing={orgStickyBucketing}
-                isTemplate
-              />
-            </Page>
-          );
-        })}
-      </PagedModal>
+                <hr />
+
+                <h4 className="my-3">Experiment Details</h4>
+
+                <Field
+                  size="legacy"
+                  label="Experiment Hypothesis"
+                  textarea
+                  minRows={1}
+                  placeholder="e.g. Making the signup button bigger will increase clicks and ultimately improve revenue"
+                  {...form.register("hypothesis")}
+                />
+
+                <Field
+                  size="legacy"
+                  label="Experiment Description"
+                  textarea
+                  minRows={1}
+                  maxLength={MAX_DESCRIPTION_LENGTH}
+                  {...form.register("description")}
+                  placeholder={
+                    "Short human-readable description of the experiment"
+                  }
+                />
+
+                <div className="form-group">
+                  <label>Experiment Tags</label>
+                  <TagsInput
+                    value={form.watch("tags") ?? []}
+                    onChange={(tags) => form.setValue("tags", tags)}
+                  />
+                </div>
+
+                {customFields.length > 0 && (
+                  <div className="form-group">
+                    <CustomFieldInput
+                      fields={customFields}
+                      value={customFieldValues}
+                      onChange={(value) => form.setValue("customFields", value)}
+                    />
+                  </div>
+                )}
+              </div>
+            ),
+          },
+          {
+            id: "traffic",
+            label: "Traffic",
+            content: refFields(1),
+          },
+          {
+            id: "targeting",
+            label: "Targeting",
+            blocked: !canSubmit,
+            content: refFields(2),
+          },
+          {
+            id: "metrics",
+            label: "Metrics",
+            content: refFields(3),
+          },
+        ]}
+      />
     </FormProvider>
   );
 };

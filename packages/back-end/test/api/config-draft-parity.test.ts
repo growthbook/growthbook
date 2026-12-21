@@ -139,29 +139,38 @@ describe.each([
       name: "a key its own schema lacks",
       key: "strict",
       value: { limit: 1, x: 1 },
-      message: `"x" isn't in the schema`,
+      message: `x isn't in the schema`,
     },
     {
       name: "a wrong inherited type",
       key: "child",
       value: { limit: "1" },
-      message: `"limit" must be number`,
+      message: `limit must be number`,
     },
     {
       name: "a key the base lacks",
       key: "base_prod",
       value: { x: 1 },
-      message: `"x" isn't in the schema`,
+      message: `x isn't in the schema`,
     },
-  ])("rejects $name", async ({ key, value, message }) => {
-    const draft = await api.open(key);
-    if (key === "strict") {
-      expectOk(await api.schema(key, draft, requiredLimit));
-    }
-    const outcome = await api.value(key, draft, value);
-    expect(outcome.ok).toBe(false);
-    expect(outcome.text).toContain(message);
-  });
+  ])(
+    "keeps $name in a draft only once acknowledged, and never publishes it",
+    async ({ key, value, message }) => {
+      const draft = await api.open(key);
+      if (key === "strict") {
+        expectOk(await api.schema(key, draft, requiredLimit));
+      }
+      const refused = await api.value(key, draft, value);
+      expect(refused.ok).toBe(false);
+      expect(refused.text).toContain(message);
+      expectOk(await api.value(key, draft, value, { ignoreWarnings: true }));
+      const unpublished = await api.publish(key, draft, {
+        ignoreWarnings: true,
+      });
+      expect(unpublished.ok).toBe(false);
+      expect(unpublished.text).toContain(message);
+    },
+  );
 
   it("warns before disallowing extra fields a child still sets", async () => {
     const draft = await api.open("open");
@@ -179,7 +188,7 @@ describe.each([
     expectOk(await api.schema("strict", draft, requiredLimit));
     const outcome = await api.publish("strict", draft);
     expect(outcome.ok).toBe(false);
-    expect(outcome.text).toContain(`"limit" is required`);
+    expect(outcome.text).toContain(`limit is required`);
   });
 });
 
@@ -193,7 +202,7 @@ describe("inferring undeclared fields from a REST value", () => {
     const draft = await restDriver.open("base");
     const value = { limit: 1, color: "red" };
     expect((await putValue(draft, { value })).text).toContain(
-      `"color" isn't in the schema`,
+      `color isn't in the schema`,
     );
     const declared = await putValue(draft, {
       value,
@@ -221,6 +230,6 @@ describe("inferring undeclared fields from a REST value", () => {
       inferUndeclaredFields: true,
     });
     expect(res.ok).toBe(false);
-    expect(res.text).toContain(`"limit" must be number`);
+    expect(res.text).toContain(`limit must be number`);
   });
 });

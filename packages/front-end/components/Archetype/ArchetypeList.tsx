@@ -14,6 +14,7 @@ import PremiumEmptyState from "@/components/PremiumEmptyState";
 import Badge from "@/ui/Badge";
 import Callout from "@/ui/Callout";
 import Text from "@/ui/Text";
+import Heading from "@/ui/Heading";
 import Table, {
   TableBody,
   TableCell,
@@ -69,32 +70,36 @@ export const ArchetypeList: FC<{
 
   return (
     <>
-      <div className="row mb-3">
-        <div className="col">
-          <h1>Archetypes</h1>
-        </div>
+      <Flex align="center" justify="between" gap="3" mb="1">
+        <Heading as="h1" size="xl" mb="2">
+          Archetypes
+        </Heading>
         {canCreateGlobal && (
-          <div className="col-auto">
-            <Button
-              onClick={() => {
-                setEditArchetype({});
-              }}
-            >
-              Add Archetype
-            </Button>
-          </div>
+          <Button
+            onClick={() => {
+              setEditArchetype({});
+            }}
+          >
+            Add Archetype
+          </Button>
         )}
-      </div>
-      <p className="text-gray mb-3">
-        Archetypes are named sets of attributes that help you test your
-        features.
-      </p>
+      </Flex>
+      <Text as="p" color="text-mid" mb="3">
+        Archetypes are named sets of attributes that help you test your features
+      </Text>
       <div className="mb-3">
         <div className={`mb-3`}>
-          <Table variant="list" stickyHeader={false} roundedCorners>
+          <Table
+            variant="list"
+            stickyHeader={false}
+            roundedCorners
+            stickyLastColumn
+          >
             <TableHeader>
               <TableRow>
-                <TableColumnHeader>Archetype</TableColumnHeader>
+                <TableColumnHeader style={{ minWidth: 180 }}>
+                  Archetype
+                </TableColumnHeader>
                 <TableColumnHeader>Projects</TableColumnHeader>
                 <TableColumnHeader>Environments</TableColumnHeader>
                 <TableColumnHeader>Owner</TableColumnHeader>
@@ -163,21 +168,20 @@ export const ArchetypeList: FC<{
                       </Flex>
                     </TableCell>
                     <TableCell>
-                      {archetype.environments &&
-                      archetype.environments.length > 0 ? (
-                        archetype.environments.map((env, i) => (
-                          <Badge
-                            key={env}
-                            label={env}
-                            color="gray"
-                            ml={i === 0 ? "0" : "2"}
-                          />
-                        ))
-                      ) : (
-                        <Badge label="All environments" color="gray" />
-                      )}
+                      <Flex gap="1" wrap="wrap">
+                        {archetype.environments &&
+                        archetype.environments.length > 0 ? (
+                          archetype.environments.map((env) => (
+                            <Badge key={env} label={env} color="gray" />
+                          ))
+                        ) : (
+                          <Badge label="All environments" color="gray" />
+                        )}
+                      </Flex>
                     </TableCell>
-                    <TableCell>{getOwnerDisplay(archetype.owner)}</TableCell>
+                    <TableCell style={{ whiteSpace: "nowrap" }}>
+                      {getOwnerDisplay(archetype.owner)}
+                    </TableCell>
                     <TableCell>{archetype.isPublic ? "Yes" : "No"}</TableCell>
                     <TableCell justify="end">
                       {canEdit || canDelete ? (

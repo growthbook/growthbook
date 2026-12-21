@@ -1,18 +1,24 @@
 import { FeatureInterface } from "shared/types/feature";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { SDKLanguage } from "shared/types/sdk-connection";
-import Modal from "@/components/Modal";
+import { Flex } from "@radix-ui/themes";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import Text from "@/ui/Text";
+import Link from "@/ui/Link";
 import { DocLink } from "@/components/DocLink";
 import BooleanFeatureCodeSnippet from "@/components/SyntaxHighlighting/Snippets/BooleanFeatureCodeSnippet";
 import MultivariateFeatureCodeSnippet from "@/components/SyntaxHighlighting/Snippets/MultivariateFeatureCodeSnippet";
-import useSDKConnections from "@/hooks/useSDKConnections";
-import {
-  getConnectionLanguageFilter,
-  LanguageFilter,
-  languageMapping,
-} from "./SDKConnections/SDKLanguageLogo";
-import SDKLanguageSelector from "./SDKConnections/SDKLanguageSelector";
+import CodeImplementation, {
+  SDKLanguageSelect,
+  connectionLanguageGroups,
+  useSnippetLanguages,
+} from "@/components/SyntaxHighlighting/Snippets/CodeImplementation";
+import { languageMapping } from "./SDKConnections/SDKLanguageLogo";
 import InitialSDKConnectionForm from "./SDKConnections/InitialSDKConnectionForm";
+
+const FEATURE_LANGUAGES = (
+  Object.keys(languageMapping) as SDKLanguage[]
+).filter((l) => l !== "other");
 
 export interface Props {
   feature: FeatureInterface;
@@ -25,26 +31,15 @@ export default function FeatureImplementationModal({
   close,
   first = true,
 }: Props) {
-  const [language, setLanguage] = useState<SDKLanguage>("javascript");
+  const [pickedLanguage, setPickedLanguage] = useState<SDKLanguage | null>(
+    null,
+  );
   const [fullSnippet, setFullSnippet] = useState(false);
-  const [languageFilter, setLanguageFilter] =
-    useState<LanguageFilter>("popular");
-  const codeType = feature.valueType === "boolean" ? "boolean" : "multivariate";
-
-  // Default the language to the one used by the first SDK connection in the
-  // account (e.g. the language selected during initial setup)
-  const { data: sdkConnectionData } = useSDKConnections();
-  const [languageInitialized, setLanguageInitialized] = useState(false);
-  useEffect(() => {
-    if (languageInitialized) return;
-    const firstLanguage = sdkConnectionData?.connections.find(
-      (c) => !c.archived,
-    )?.languages[0];
-    if (!firstLanguage) return;
-    setLanguage(firstLanguage);
-    setLanguageFilter(getConnectionLanguageFilter([firstLanguage]));
-    setLanguageInitialized(true);
-  }, [sdkConnectionData, languageInitialized]);
+  const { connected, other } = useSnippetLanguages(
+    FEATURE_LANGUAGES,
+    feature.project ? [feature.project] : [],
+  );
+  const language = pickedLanguage ?? connected[0] ?? "javascript";
 
   if (fullSnippet) {
     return <InitialSDKConnectionForm close={close} feature={feature} />;
@@ -53,7 +48,7 @@ export default function FeatureImplementationModal({
   const data = languageMapping[language];
 
   return (
-    <Modal
+    <ModalStandard
       trackingEventModalType=""
       open={true}
       close={close}
@@ -61,50 +56,43 @@ export default function FeatureImplementationModal({
       closeCta="Close"
       header="Feature Implementation"
     >
-      {first && <p>Congratulations on adding your first feature!</p>}
-      <div>
-        <SDKLanguageSelector
-          value={[language]}
-          setValue={([language]) => setLanguage(language)}
-          multiple={false}
-          includeOther={false}
-          languageFilter={languageFilter}
-          setLanguageFilter={setLanguageFilter}
-        />
-        <h3 className="mt-4">
-          {languageMapping[language]?.label} Usage Instructions
-        </h3>
-        <p>
-          Read the{" "}
-          <DocLink useRadix={false} docSection={data.docs}>
-            {data.label} SDK docs
-          </DocLink>{" "}
-          or view a{" "}
-          <a
-            href="#"
-            onClick={(e) => {
-              e.preventDefault();
-              setFullSnippet(true);
-            }}
-          >
-            complete implementation example
-          </a>
-          .
-        </p>
-
-        {codeType === "boolean" ? (
-          <BooleanFeatureCodeSnippet
-            language={language}
-            featureId={feature.id}
-          />
-        ) : (
-          <MultivariateFeatureCodeSnippet
-            language={language}
-            featureId={feature.id}
-            valueType={feature.valueType}
-          />
+      <Flex direction="column" gap="4">
+        {first && (
+          <Text as="p" mb="0">
+            Congratulations on adding your first feature!
+          </Text>
         )}
-      </div>
-    </Modal>
+        <CodeImplementation
+          picker={
+            <SDKLanguageSelect
+              value={language}
+              setValue={setPickedLanguage}
+              groups={connectionLanguageGroups(connected, other)}
+            />
+          }
+        >
+          <Text as="p" mb="0" color="text-mid">
+            Read the{" "}
+            <DocLink docSection={data.docs}>{data.label} SDK docs</DocLink> or
+            view a{" "}
+            <Link onClick={() => setFullSnippet(true)}>
+              complete implementation example
+            </Link>
+          </Text>
+          {feature.valueType === "boolean" ? (
+            <BooleanFeatureCodeSnippet
+              language={language}
+              featureId={feature.id}
+            />
+          ) : (
+            <MultivariateFeatureCodeSnippet
+              language={language}
+              featureId={feature.id}
+              valueType={feature.valueType}
+            />
+          )}
+        </CodeImplementation>
+      </Flex>
+    </ModalStandard>
   );
 }

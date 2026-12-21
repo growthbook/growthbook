@@ -1,5 +1,5 @@
 import type { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
-import type { QueryMap } from "back-end/src/queryRunners/QueryRunner";
+import type { QueryMap } from "back-end/src/queryRunners/QueryExecutor";
 
 // Pre-computed unit-dimension metric Queries are named with this prefix.
 //

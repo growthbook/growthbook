@@ -4599,6 +4599,7 @@ Triggered when an experiment is created
                     matchType: "all" | "any" | "none";
                     savedGroups: string[];
                 }[] | undefined;
+                customFields?: Record<string, unknown> | undefined;
             }[];
             settings: {
                 datasourceId: string;
@@ -4767,6 +4768,7 @@ Triggered when an experiment is created
                 }[];
             }[] | undefined;
             precomputedUnitDimensionIds?: string[] | undefined;
+            overridePrecomputedUnitDimensions?: boolean | undefined;
             /** ID of the default dashboard for this experiment. */
             defaultDashboardId?: string | undefined;
             templateId?: string | undefined;
@@ -4925,6 +4927,7 @@ Triggered when an experiment is updated
                     matchType: "all" | "any" | "none";
                     savedGroups: string[];
                 }[] | undefined;
+                customFields?: Record<string, unknown> | undefined;
             }[];
             settings: {
                 datasourceId: string;
@@ -5093,6 +5096,7 @@ Triggered when an experiment is updated
                 }[];
             }[] | undefined;
             precomputedUnitDimensionIds?: string[] | undefined;
+            overridePrecomputedUnitDimensions?: boolean | undefined;
             /** ID of the default dashboard for this experiment. */
             defaultDashboardId?: string | undefined;
             templateId?: string | undefined;
@@ -5177,6 +5181,7 @@ Triggered when an experiment is updated
                     matchType: "all" | "any" | "none";
                     savedGroups: string[];
                 }[] | undefined;
+                customFields?: Record<string, unknown> | undefined;
             }[] | undefined;
             settings?: {
                 datasourceId: string;
@@ -5345,6 +5350,7 @@ Triggered when an experiment is updated
                 }[];
             }[] | undefined;
             precomputedUnitDimensionIds?: string[] | undefined;
+            overridePrecomputedUnitDimensions?: boolean | undefined;
             /** ID of the default dashboard for this experiment. */
             defaultDashboardId?: string | undefined;
             templateId?: string | undefined;
@@ -5508,6 +5514,7 @@ Triggered when an experiment is deleted
                     matchType: "all" | "any" | "none";
                     savedGroups: string[];
                 }[] | undefined;
+                customFields?: Record<string, unknown> | undefined;
             }[];
             settings: {
                 datasourceId: string;
@@ -5676,6 +5683,7 @@ Triggered when an experiment is deleted
                 }[];
             }[] | undefined;
             precomputedUnitDimensionIds?: string[] | undefined;
+            overridePrecomputedUnitDimensions?: boolean | undefined;
             /** ID of the default dashboard for this experiment. */
             defaultDashboardId?: string | undefined;
             templateId?: string | undefined;
@@ -11936,13 +11944,25 @@ Triggered when a saved group is created
             useEmptyListGroup?: boolean | undefined;
             /** When type = 'remote', the version of the upload the group uses. Absent when it uses none. */
             currentUploadVersion?: number | undefined;
-            /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version. */
+            /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override. */
             currentUpload?: ({
                 version: number;
                 dateCreated: string;
                 /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
                 numeric: boolean;
             } | null) | undefined;
+            /** When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`. */
+            environmentOverrides?: Record<string, {
+                /** The upload this environment uses, or null for no IDs (the group matches nobody there). */
+                uploadVersion: number | null;
+                /** The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events. */
+                upload?: ({
+                    version: number;
+                    dateCreated: string;
+                    /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
+                    numeric: boolean;
+                } | null) | undefined;
+            }> | undefined;
         };
     };
     user: {
@@ -12039,13 +12059,25 @@ Triggered when a saved group is updated
             useEmptyListGroup?: boolean | undefined;
             /** When type = 'remote', the version of the upload the group uses. Absent when it uses none. */
             currentUploadVersion?: number | undefined;
-            /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version. */
+            /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override. */
             currentUpload?: ({
                 version: number;
                 dateCreated: string;
                 /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
                 numeric: boolean;
             } | null) | undefined;
+            /** When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`. */
+            environmentOverrides?: Record<string, {
+                /** The upload this environment uses, or null for no IDs (the group matches nobody there). */
+                uploadVersion: number | null;
+                /** The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events. */
+                upload?: ({
+                    version: number;
+                    dateCreated: string;
+                    /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
+                    numeric: boolean;
+                } | null) | undefined;
+            }> | undefined;
         };
         previous_attributes: {
             id?: string | undefined;
@@ -12068,13 +12100,25 @@ Triggered when a saved group is updated
             useEmptyListGroup?: boolean | undefined;
             /** When type = 'remote', the version of the upload the group uses. Absent when it uses none. */
             currentUploadVersion?: number | undefined;
-            /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version. */
+            /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override. */
             currentUpload?: ({
                 version: number;
                 dateCreated: string;
                 /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
                 numeric: boolean;
             } | null) | undefined;
+            /** When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`. */
+            environmentOverrides?: Record<string, {
+                /** The upload this environment uses, or null for no IDs (the group matches nobody there). */
+                uploadVersion: number | null;
+                /** The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events. */
+                upload?: ({
+                    version: number;
+                    dateCreated: string;
+                    /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
+                    numeric: boolean;
+                } | null) | undefined;
+            }> | undefined;
         };
         changes?: {
             added: Record<string, unknown>;
@@ -12176,13 +12220,25 @@ Triggered when a saved group is deleted
             useEmptyListGroup?: boolean | undefined;
             /** When type = 'remote', the version of the upload the group uses. Absent when it uses none. */
             currentUploadVersion?: number | undefined;
-            /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version. */
+            /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override. */
             currentUpload?: ({
                 version: number;
                 dateCreated: string;
                 /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
                 numeric: boolean;
             } | null) | undefined;
+            /** When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`. */
+            environmentOverrides?: Record<string, {
+                /** The upload this environment uses, or null for no IDs (the group matches nobody there). */
+                uploadVersion: number | null;
+                /** The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events. */
+                upload?: ({
+                    version: number;
+                    dateCreated: string;
+                    /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
+                    numeric: boolean;
+                } | null) | undefined;
+            }> | undefined;
         };
     };
     user: {
@@ -12348,13 +12404,25 @@ Triggered when a new draft revision is created for a saved group
                 useEmptyListGroup?: boolean | undefined;
                 /** When type = 'remote', the version of the upload the group uses. Absent when it uses none. */
                 currentUploadVersion?: number | undefined;
-                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version. */
+                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override. */
                 currentUpload?: ({
                     version: number;
                     dateCreated: string;
                     /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
                     numeric: boolean;
                 } | null) | undefined;
+                /** When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`. */
+                environmentOverrides?: Record<string, {
+                    /** The upload this environment uses, or null for no IDs (the group matches nobody there). */
+                    uploadVersion: number | null;
+                    /** The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events. */
+                    upload?: ({
+                        version: number;
+                        dateCreated: string;
+                        /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
+                        numeric: boolean;
+                    } | null) | undefined;
+                }> | undefined;
             };
             proposedSavedGroup: {
                 id: string;
@@ -12377,13 +12445,25 @@ Triggered when a new draft revision is created for a saved group
                 useEmptyListGroup?: boolean | undefined;
                 /** When type = 'remote', the version of the upload the group uses. Absent when it uses none. */
                 currentUploadVersion?: number | undefined;
-                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version. */
+                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override. */
                 currentUpload?: ({
                     version: number;
                     dateCreated: string;
                     /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
                     numeric: boolean;
                 } | null) | undefined;
+                /** When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`. */
+                environmentOverrides?: Record<string, {
+                    /** The upload this environment uses, or null for no IDs (the group matches nobody there). */
+                    uploadVersion: number | null;
+                    /** The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events. */
+                    upload?: ({
+                        version: number;
+                        dateCreated: string;
+                        /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
+                        numeric: boolean;
+                    } | null) | undefined;
+                }> | undefined;
             };
             /** The JSON Patch the draft applies, with each change's value */
             proposedChanges: {
@@ -12614,13 +12694,25 @@ Triggered when a draft revision's proposed changes are modified (values, conditi
                 useEmptyListGroup?: boolean | undefined;
                 /** When type = 'remote', the version of the upload the group uses. Absent when it uses none. */
                 currentUploadVersion?: number | undefined;
-                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version. */
+                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override. */
                 currentUpload?: ({
                     version: number;
                     dateCreated: string;
                     /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
                     numeric: boolean;
                 } | null) | undefined;
+                /** When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`. */
+                environmentOverrides?: Record<string, {
+                    /** The upload this environment uses, or null for no IDs (the group matches nobody there). */
+                    uploadVersion: number | null;
+                    /** The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events. */
+                    upload?: ({
+                        version: number;
+                        dateCreated: string;
+                        /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
+                        numeric: boolean;
+                    } | null) | undefined;
+                }> | undefined;
             };
             proposedSavedGroup: {
                 id: string;
@@ -12643,13 +12735,25 @@ Triggered when a draft revision's proposed changes are modified (values, conditi
                 useEmptyListGroup?: boolean | undefined;
                 /** When type = 'remote', the version of the upload the group uses. Absent when it uses none. */
                 currentUploadVersion?: number | undefined;
-                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version. */
+                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override. */
                 currentUpload?: ({
                     version: number;
                     dateCreated: string;
                     /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
                     numeric: boolean;
                 } | null) | undefined;
+                /** When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`. */
+                environmentOverrides?: Record<string, {
+                    /** The upload this environment uses, or null for no IDs (the group matches nobody there). */
+                    uploadVersion: number | null;
+                    /** The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events. */
+                    upload?: ({
+                        version: number;
+                        dateCreated: string;
+                        /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
+                        numeric: boolean;
+                    } | null) | undefined;
+                }> | undefined;
             };
             /** The JSON Patch the draft applies, with each change's value */
             proposedChanges: {
@@ -12881,13 +12985,25 @@ Triggered when a draft revision is submitted for review
                 useEmptyListGroup?: boolean | undefined;
                 /** When type = 'remote', the version of the upload the group uses. Absent when it uses none. */
                 currentUploadVersion?: number | undefined;
-                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version. */
+                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override. */
                 currentUpload?: ({
                     version: number;
                     dateCreated: string;
                     /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
                     numeric: boolean;
                 } | null) | undefined;
+                /** When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`. */
+                environmentOverrides?: Record<string, {
+                    /** The upload this environment uses, or null for no IDs (the group matches nobody there). */
+                    uploadVersion: number | null;
+                    /** The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events. */
+                    upload?: ({
+                        version: number;
+                        dateCreated: string;
+                        /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
+                        numeric: boolean;
+                    } | null) | undefined;
+                }> | undefined;
             };
             proposedSavedGroup: {
                 id: string;
@@ -12910,13 +13026,25 @@ Triggered when a draft revision is submitted for review
                 useEmptyListGroup?: boolean | undefined;
                 /** When type = 'remote', the version of the upload the group uses. Absent when it uses none. */
                 currentUploadVersion?: number | undefined;
-                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version. */
+                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override. */
                 currentUpload?: ({
                     version: number;
                     dateCreated: string;
                     /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
                     numeric: boolean;
                 } | null) | undefined;
+                /** When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`. */
+                environmentOverrides?: Record<string, {
+                    /** The upload this environment uses, or null for no IDs (the group matches nobody there). */
+                    uploadVersion: number | null;
+                    /** The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events. */
+                    upload?: ({
+                        version: number;
+                        dateCreated: string;
+                        /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
+                        numeric: boolean;
+                    } | null) | undefined;
+                }> | undefined;
             };
             /** The JSON Patch the draft applies, with each change's value */
             proposedChanges: {
@@ -13147,13 +13275,25 @@ Triggered when a draft revision is approved by a reviewer
                 useEmptyListGroup?: boolean | undefined;
                 /** When type = 'remote', the version of the upload the group uses. Absent when it uses none. */
                 currentUploadVersion?: number | undefined;
-                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version. */
+                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override. */
                 currentUpload?: ({
                     version: number;
                     dateCreated: string;
                     /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
                     numeric: boolean;
                 } | null) | undefined;
+                /** When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`. */
+                environmentOverrides?: Record<string, {
+                    /** The upload this environment uses, or null for no IDs (the group matches nobody there). */
+                    uploadVersion: number | null;
+                    /** The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events. */
+                    upload?: ({
+                        version: number;
+                        dateCreated: string;
+                        /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
+                        numeric: boolean;
+                    } | null) | undefined;
+                }> | undefined;
             };
             proposedSavedGroup: {
                 id: string;
@@ -13176,13 +13316,25 @@ Triggered when a draft revision is approved by a reviewer
                 useEmptyListGroup?: boolean | undefined;
                 /** When type = 'remote', the version of the upload the group uses. Absent when it uses none. */
                 currentUploadVersion?: number | undefined;
-                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version. */
+                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override. */
                 currentUpload?: ({
                     version: number;
                     dateCreated: string;
                     /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
                     numeric: boolean;
                 } | null) | undefined;
+                /** When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`. */
+                environmentOverrides?: Record<string, {
+                    /** The upload this environment uses, or null for no IDs (the group matches nobody there). */
+                    uploadVersion: number | null;
+                    /** The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events. */
+                    upload?: ({
+                        version: number;
+                        dateCreated: string;
+                        /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
+                        numeric: boolean;
+                    } | null) | undefined;
+                }> | undefined;
             };
             /** The JSON Patch the draft applies, with each change's value */
             proposedChanges: {
@@ -13435,13 +13587,25 @@ Triggered when a reviewer requests changes on a draft revision
                 useEmptyListGroup?: boolean | undefined;
                 /** When type = 'remote', the version of the upload the group uses. Absent when it uses none. */
                 currentUploadVersion?: number | undefined;
-                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version. */
+                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override. */
                 currentUpload?: ({
                     version: number;
                     dateCreated: string;
                     /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
                     numeric: boolean;
                 } | null) | undefined;
+                /** When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`. */
+                environmentOverrides?: Record<string, {
+                    /** The upload this environment uses, or null for no IDs (the group matches nobody there). */
+                    uploadVersion: number | null;
+                    /** The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events. */
+                    upload?: ({
+                        version: number;
+                        dateCreated: string;
+                        /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
+                        numeric: boolean;
+                    } | null) | undefined;
+                }> | undefined;
             };
             proposedSavedGroup: {
                 id: string;
@@ -13464,13 +13628,25 @@ Triggered when a reviewer requests changes on a draft revision
                 useEmptyListGroup?: boolean | undefined;
                 /** When type = 'remote', the version of the upload the group uses. Absent when it uses none. */
                 currentUploadVersion?: number | undefined;
-                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version. */
+                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override. */
                 currentUpload?: ({
                     version: number;
                     dateCreated: string;
                     /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
                     numeric: boolean;
                 } | null) | undefined;
+                /** When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`. */
+                environmentOverrides?: Record<string, {
+                    /** The upload this environment uses, or null for no IDs (the group matches nobody there). */
+                    uploadVersion: number | null;
+                    /** The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events. */
+                    upload?: ({
+                        version: number;
+                        dateCreated: string;
+                        /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
+                        numeric: boolean;
+                    } | null) | undefined;
+                }> | undefined;
             };
             /** The JSON Patch the draft applies, with each change's value */
             proposedChanges: {
@@ -13723,13 +13899,25 @@ Triggered when a comment is added to a draft revision
                 useEmptyListGroup?: boolean | undefined;
                 /** When type = 'remote', the version of the upload the group uses. Absent when it uses none. */
                 currentUploadVersion?: number | undefined;
-                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version. */
+                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override. */
                 currentUpload?: ({
                     version: number;
                     dateCreated: string;
                     /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
                     numeric: boolean;
                 } | null) | undefined;
+                /** When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`. */
+                environmentOverrides?: Record<string, {
+                    /** The upload this environment uses, or null for no IDs (the group matches nobody there). */
+                    uploadVersion: number | null;
+                    /** The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events. */
+                    upload?: ({
+                        version: number;
+                        dateCreated: string;
+                        /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
+                        numeric: boolean;
+                    } | null) | undefined;
+                }> | undefined;
             };
             proposedSavedGroup: {
                 id: string;
@@ -13752,13 +13940,25 @@ Triggered when a comment is added to a draft revision
                 useEmptyListGroup?: boolean | undefined;
                 /** When type = 'remote', the version of the upload the group uses. Absent when it uses none. */
                 currentUploadVersion?: number | undefined;
-                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version. */
+                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override. */
                 currentUpload?: ({
                     version: number;
                     dateCreated: string;
                     /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
                     numeric: boolean;
                 } | null) | undefined;
+                /** When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`. */
+                environmentOverrides?: Record<string, {
+                    /** The upload this environment uses, or null for no IDs (the group matches nobody there). */
+                    uploadVersion: number | null;
+                    /** The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events. */
+                    upload?: ({
+                        version: number;
+                        dateCreated: string;
+                        /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
+                        numeric: boolean;
+                    } | null) | undefined;
+                }> | undefined;
             };
             /** The JSON Patch the draft applies, with each change's value */
             proposedChanges: {
@@ -14011,13 +14211,25 @@ Triggered when a draft revision is discarded
                 useEmptyListGroup?: boolean | undefined;
                 /** When type = 'remote', the version of the upload the group uses. Absent when it uses none. */
                 currentUploadVersion?: number | undefined;
-                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version. */
+                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override. */
                 currentUpload?: ({
                     version: number;
                     dateCreated: string;
                     /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
                     numeric: boolean;
                 } | null) | undefined;
+                /** When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`. */
+                environmentOverrides?: Record<string, {
+                    /** The upload this environment uses, or null for no IDs (the group matches nobody there). */
+                    uploadVersion: number | null;
+                    /** The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events. */
+                    upload?: ({
+                        version: number;
+                        dateCreated: string;
+                        /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
+                        numeric: boolean;
+                    } | null) | undefined;
+                }> | undefined;
             };
             proposedSavedGroup: {
                 id: string;
@@ -14040,13 +14252,25 @@ Triggered when a draft revision is discarded
                 useEmptyListGroup?: boolean | undefined;
                 /** When type = 'remote', the version of the upload the group uses. Absent when it uses none. */
                 currentUploadVersion?: number | undefined;
-                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version. */
+                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override. */
                 currentUpload?: ({
                     version: number;
                     dateCreated: string;
                     /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
                     numeric: boolean;
                 } | null) | undefined;
+                /** When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`. */
+                environmentOverrides?: Record<string, {
+                    /** The upload this environment uses, or null for no IDs (the group matches nobody there). */
+                    uploadVersion: number | null;
+                    /** The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events. */
+                    upload?: ({
+                        version: number;
+                        dateCreated: string;
+                        /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
+                        numeric: boolean;
+                    } | null) | undefined;
+                }> | undefined;
             };
             /** The JSON Patch the draft applies, with each change's value */
             proposedChanges: {
@@ -14277,13 +14501,25 @@ Triggered when a draft revision is rebased onto the latest live state
                 useEmptyListGroup?: boolean | undefined;
                 /** When type = 'remote', the version of the upload the group uses. Absent when it uses none. */
                 currentUploadVersion?: number | undefined;
-                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version. */
+                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override. */
                 currentUpload?: ({
                     version: number;
                     dateCreated: string;
                     /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
                     numeric: boolean;
                 } | null) | undefined;
+                /** When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`. */
+                environmentOverrides?: Record<string, {
+                    /** The upload this environment uses, or null for no IDs (the group matches nobody there). */
+                    uploadVersion: number | null;
+                    /** The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events. */
+                    upload?: ({
+                        version: number;
+                        dateCreated: string;
+                        /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
+                        numeric: boolean;
+                    } | null) | undefined;
+                }> | undefined;
             };
             proposedSavedGroup: {
                 id: string;
@@ -14306,13 +14542,25 @@ Triggered when a draft revision is rebased onto the latest live state
                 useEmptyListGroup?: boolean | undefined;
                 /** When type = 'remote', the version of the upload the group uses. Absent when it uses none. */
                 currentUploadVersion?: number | undefined;
-                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version. */
+                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override. */
                 currentUpload?: ({
                     version: number;
                     dateCreated: string;
                     /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
                     numeric: boolean;
                 } | null) | undefined;
+                /** When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`. */
+                environmentOverrides?: Record<string, {
+                    /** The upload this environment uses, or null for no IDs (the group matches nobody there). */
+                    uploadVersion: number | null;
+                    /** The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events. */
+                    upload?: ({
+                        version: number;
+                        dateCreated: string;
+                        /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
+                        numeric: boolean;
+                    } | null) | undefined;
+                }> | undefined;
             };
             /** The JSON Patch the draft applies, with each change's value */
             proposedChanges: {
@@ -14543,13 +14791,25 @@ Triggered when a draft revision is published. Overlaps with `savedGroup.updated`
                 useEmptyListGroup?: boolean | undefined;
                 /** When type = 'remote', the version of the upload the group uses. Absent when it uses none. */
                 currentUploadVersion?: number | undefined;
-                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version. */
+                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override. */
                 currentUpload?: ({
                     version: number;
                     dateCreated: string;
                     /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
                     numeric: boolean;
                 } | null) | undefined;
+                /** When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`. */
+                environmentOverrides?: Record<string, {
+                    /** The upload this environment uses, or null for no IDs (the group matches nobody there). */
+                    uploadVersion: number | null;
+                    /** The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events. */
+                    upload?: ({
+                        version: number;
+                        dateCreated: string;
+                        /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
+                        numeric: boolean;
+                    } | null) | undefined;
+                }> | undefined;
             };
             proposedSavedGroup: {
                 id: string;
@@ -14572,13 +14832,25 @@ Triggered when a draft revision is published. Overlaps with `savedGroup.updated`
                 useEmptyListGroup?: boolean | undefined;
                 /** When type = 'remote', the version of the upload the group uses. Absent when it uses none. */
                 currentUploadVersion?: number | undefined;
-                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version. */
+                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override. */
                 currentUpload?: ({
                     version: number;
                     dateCreated: string;
                     /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
                     numeric: boolean;
                 } | null) | undefined;
+                /** When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`. */
+                environmentOverrides?: Record<string, {
+                    /** The upload this environment uses, or null for no IDs (the group matches nobody there). */
+                    uploadVersion: number | null;
+                    /** The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events. */
+                    upload?: ({
+                        version: number;
+                        dateCreated: string;
+                        /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
+                        numeric: boolean;
+                    } | null) | undefined;
+                }> | undefined;
             };
             /** The JSON Patch the draft applies, with each change's value */
             proposedChanges: {
@@ -14810,13 +15082,25 @@ Triggered when a saved group is reverted to a previous published revision
                 useEmptyListGroup?: boolean | undefined;
                 /** When type = 'remote', the version of the upload the group uses. Absent when it uses none. */
                 currentUploadVersion?: number | undefined;
-                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version. */
+                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override. */
                 currentUpload?: ({
                     version: number;
                     dateCreated: string;
                     /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
                     numeric: boolean;
                 } | null) | undefined;
+                /** When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`. */
+                environmentOverrides?: Record<string, {
+                    /** The upload this environment uses, or null for no IDs (the group matches nobody there). */
+                    uploadVersion: number | null;
+                    /** The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events. */
+                    upload?: ({
+                        version: number;
+                        dateCreated: string;
+                        /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
+                        numeric: boolean;
+                    } | null) | undefined;
+                }> | undefined;
             };
             proposedSavedGroup: {
                 id: string;
@@ -14839,13 +15123,25 @@ Triggered when a saved group is reverted to a previous published revision
                 useEmptyListGroup?: boolean | undefined;
                 /** When type = 'remote', the version of the upload the group uses. Absent when it uses none. */
                 currentUploadVersion?: number | undefined;
-                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version. */
+                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override. */
                 currentUpload?: ({
                     version: number;
                     dateCreated: string;
                     /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
                     numeric: boolean;
                 } | null) | undefined;
+                /** When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`. */
+                environmentOverrides?: Record<string, {
+                    /** The upload this environment uses, or null for no IDs (the group matches nobody there). */
+                    uploadVersion: number | null;
+                    /** The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events. */
+                    upload?: ({
+                        version: number;
+                        dateCreated: string;
+                        /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
+                        numeric: boolean;
+                    } | null) | undefined;
+                }> | undefined;
             };
             /** The JSON Patch the draft applies, with each change's value */
             proposedChanges: {
@@ -15078,13 +15374,25 @@ Triggered when a discarded revision is reopened
                 useEmptyListGroup?: boolean | undefined;
                 /** When type = 'remote', the version of the upload the group uses. Absent when it uses none. */
                 currentUploadVersion?: number | undefined;
-                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version. */
+                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override. */
                 currentUpload?: ({
                     version: number;
                     dateCreated: string;
                     /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
                     numeric: boolean;
                 } | null) | undefined;
+                /** When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`. */
+                environmentOverrides?: Record<string, {
+                    /** The upload this environment uses, or null for no IDs (the group matches nobody there). */
+                    uploadVersion: number | null;
+                    /** The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events. */
+                    upload?: ({
+                        version: number;
+                        dateCreated: string;
+                        /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
+                        numeric: boolean;
+                    } | null) | undefined;
+                }> | undefined;
             };
             proposedSavedGroup: {
                 id: string;
@@ -15107,13 +15415,25 @@ Triggered when a discarded revision is reopened
                 useEmptyListGroup?: boolean | undefined;
                 /** When type = 'remote', the version of the upload the group uses. Absent when it uses none. */
                 currentUploadVersion?: number | undefined;
-                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version. */
+                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override. */
                 currentUpload?: ({
                     version: number;
                     dateCreated: string;
                     /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
                     numeric: boolean;
                 } | null) | undefined;
+                /** When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`. */
+                environmentOverrides?: Record<string, {
+                    /** The upload this environment uses, or null for no IDs (the group matches nobody there). */
+                    uploadVersion: number | null;
+                    /** The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events. */
+                    upload?: ({
+                        version: number;
+                        dateCreated: string;
+                        /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
+                        numeric: boolean;
+                    } | null) | undefined;
+                }> | undefined;
             };
             /** The JSON Patch the draft applies, with each change's value */
             proposedChanges: {
@@ -15344,13 +15664,25 @@ Triggered when the author (or an editor) recalls a review request, returning the
                 useEmptyListGroup?: boolean | undefined;
                 /** When type = 'remote', the version of the upload the group uses. Absent when it uses none. */
                 currentUploadVersion?: number | undefined;
-                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version. */
+                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override. */
                 currentUpload?: ({
                     version: number;
                     dateCreated: string;
                     /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
                     numeric: boolean;
                 } | null) | undefined;
+                /** When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`. */
+                environmentOverrides?: Record<string, {
+                    /** The upload this environment uses, or null for no IDs (the group matches nobody there). */
+                    uploadVersion: number | null;
+                    /** The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events. */
+                    upload?: ({
+                        version: number;
+                        dateCreated: string;
+                        /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
+                        numeric: boolean;
+                    } | null) | undefined;
+                }> | undefined;
             };
             proposedSavedGroup: {
                 id: string;
@@ -15373,13 +15705,25 @@ Triggered when the author (or an editor) recalls a review request, returning the
                 useEmptyListGroup?: boolean | undefined;
                 /** When type = 'remote', the version of the upload the group uses. Absent when it uses none. */
                 currentUploadVersion?: number | undefined;
-                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version. */
+                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override. */
                 currentUpload?: ({
                     version: number;
                     dateCreated: string;
                     /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
                     numeric: boolean;
                 } | null) | undefined;
+                /** When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`. */
+                environmentOverrides?: Record<string, {
+                    /** The upload this environment uses, or null for no IDs (the group matches nobody there). */
+                    uploadVersion: number | null;
+                    /** The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events. */
+                    upload?: ({
+                        version: number;
+                        dateCreated: string;
+                        /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
+                        numeric: boolean;
+                    } | null) | undefined;
+                }> | undefined;
             };
             /** The JSON Patch the draft applies, with each change's value */
             proposedChanges: {
@@ -15610,13 +15954,25 @@ Triggered when a reviewer retracts their own verdict. The status is recomputed f
                 useEmptyListGroup?: boolean | undefined;
                 /** When type = 'remote', the version of the upload the group uses. Absent when it uses none. */
                 currentUploadVersion?: number | undefined;
-                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version. */
+                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override. */
                 currentUpload?: ({
                     version: number;
                     dateCreated: string;
                     /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
                     numeric: boolean;
                 } | null) | undefined;
+                /** When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`. */
+                environmentOverrides?: Record<string, {
+                    /** The upload this environment uses, or null for no IDs (the group matches nobody there). */
+                    uploadVersion: number | null;
+                    /** The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events. */
+                    upload?: ({
+                        version: number;
+                        dateCreated: string;
+                        /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
+                        numeric: boolean;
+                    } | null) | undefined;
+                }> | undefined;
             };
             proposedSavedGroup: {
                 id: string;
@@ -15639,13 +15995,25 @@ Triggered when a reviewer retracts their own verdict. The status is recomputed f
                 useEmptyListGroup?: boolean | undefined;
                 /** When type = 'remote', the version of the upload the group uses. Absent when it uses none. */
                 currentUploadVersion?: number | undefined;
-                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version. */
+                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override. */
                 currentUpload?: ({
                     version: number;
                     dateCreated: string;
                     /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
                     numeric: boolean;
                 } | null) | undefined;
+                /** When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`. */
+                environmentOverrides?: Record<string, {
+                    /** The upload this environment uses, or null for no IDs (the group matches nobody there). */
+                    uploadVersion: number | null;
+                    /** The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events. */
+                    upload?: ({
+                        version: number;
+                        dateCreated: string;
+                        /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
+                        numeric: boolean;
+                    } | null) | undefined;
+                }> | undefined;
             };
             /** The JSON Patch the draft applies, with each change's value */
             proposedChanges: {
@@ -15876,13 +16244,25 @@ Triggered when a deferred publish is armed, re-armed, or cancelled on a revision
                 useEmptyListGroup?: boolean | undefined;
                 /** When type = 'remote', the version of the upload the group uses. Absent when it uses none. */
                 currentUploadVersion?: number | undefined;
-                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version. */
+                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override. */
                 currentUpload?: ({
                     version: number;
                     dateCreated: string;
                     /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
                     numeric: boolean;
                 } | null) | undefined;
+                /** When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`. */
+                environmentOverrides?: Record<string, {
+                    /** The upload this environment uses, or null for no IDs (the group matches nobody there). */
+                    uploadVersion: number | null;
+                    /** The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events. */
+                    upload?: ({
+                        version: number;
+                        dateCreated: string;
+                        /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
+                        numeric: boolean;
+                    } | null) | undefined;
+                }> | undefined;
             };
             proposedSavedGroup: {
                 id: string;
@@ -15905,13 +16285,25 @@ Triggered when a deferred publish is armed, re-armed, or cancelled on a revision
                 useEmptyListGroup?: boolean | undefined;
                 /** When type = 'remote', the version of the upload the group uses. Absent when it uses none. */
                 currentUploadVersion?: number | undefined;
-                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version. */
+                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override. */
                 currentUpload?: ({
                     version: number;
                     dateCreated: string;
                     /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
                     numeric: boolean;
                 } | null) | undefined;
+                /** When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`. */
+                environmentOverrides?: Record<string, {
+                    /** The upload this environment uses, or null for no IDs (the group matches nobody there). */
+                    uploadVersion: number | null;
+                    /** The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events. */
+                    upload?: ({
+                        version: number;
+                        dateCreated: string;
+                        /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
+                        numeric: boolean;
+                    } | null) | undefined;
+                }> | undefined;
             };
             /** The JSON Patch the draft applies, with each change's value */
             proposedChanges: {
@@ -16142,13 +16534,25 @@ Triggered when a deferred publish (scheduled publish or auto-publish-on-approval
                 useEmptyListGroup?: boolean | undefined;
                 /** When type = 'remote', the version of the upload the group uses. Absent when it uses none. */
                 currentUploadVersion?: number | undefined;
-                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version. */
+                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override. */
                 currentUpload?: ({
                     version: number;
                     dateCreated: string;
                     /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
                     numeric: boolean;
                 } | null) | undefined;
+                /** When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`. */
+                environmentOverrides?: Record<string, {
+                    /** The upload this environment uses, or null for no IDs (the group matches nobody there). */
+                    uploadVersion: number | null;
+                    /** The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events. */
+                    upload?: ({
+                        version: number;
+                        dateCreated: string;
+                        /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
+                        numeric: boolean;
+                    } | null) | undefined;
+                }> | undefined;
             };
             proposedSavedGroup: {
                 id: string;
@@ -16171,13 +16575,25 @@ Triggered when a deferred publish (scheduled publish or auto-publish-on-approval
                 useEmptyListGroup?: boolean | undefined;
                 /** When type = 'remote', the version of the upload the group uses. Absent when it uses none. */
                 currentUploadVersion?: number | undefined;
-                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version. */
+                /** When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override. */
                 currentUpload?: ({
                     version: number;
                     dateCreated: string;
                     /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
                     numeric: boolean;
                 } | null) | undefined;
+                /** When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`. */
+                environmentOverrides?: Record<string, {
+                    /** The upload this environment uses, or null for no IDs (the group matches nobody there). */
+                    uploadVersion: number | null;
+                    /** The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events. */
+                    upload?: ({
+                        version: number;
+                        dateCreated: string;
+                        /** Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)). */
+                        numeric: boolean;
+                    } | null) | undefined;
+                }> | undefined;
             };
             /** The JSON Patch the draft applies, with each change's value */
             proposedChanges: {

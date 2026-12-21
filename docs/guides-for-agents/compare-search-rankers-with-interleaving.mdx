@@ -1,0 +1,499 @@
+---
+title: "Compare two search rankers with interleaving"
+sidebarTitle: "Compare search rankers with interleaving"
+description: "Compare how people engage with two search rankings. Draft one result list in Node.js, trace a click to its source, and rehearse the fallback."
+last_verified: "2026-12-02"
+last_verified_growthbook_commit: "212337263e262fbd1555a85890f8b9a4143b74ff"
+tested_stack:
+  - "@growthbook/growthbook 2.0.0"
+  - "Node.js 24.12.0"
+  - "@electric-sql/pglite 0.6.1"
+---
+
+## TL;DR
+
+“I changed our search ranking. Can we tell which order people prefer?” Interleaving draws one result list from two rankers that answer the same query. Start by following one click from the displayed item back to the ranker that contributed it.
+
+The Node.js and PostgreSQL examples run locally with synthetic data. A hosted analysis requires access to GrowthBook's Enterprise private beta and a supported warehouse. Keep the control ranker available for rollback. Choose a separate whole-page test if the decision depends on revenue or retention.
+
+## Guide map
+
+| Step                 | Action                                                                         |
+| -------------------- | ------------------------------------------------------------------------------ |
+| Baseline             | Reproduce the control order and identify a query where the rankers disagree.   |
+| Draft and trace      | Use the SDK to mix both rankings and trace a displayed item through its click. |
+| Staging and rollback | Verify a hosted impression and restore control for new requests.               |
+
+## Give this guide to your coding agent
+
+Replace `REPO_PATH` with the local search-service checkout and `GUIDE_URL` with this guide's URL or Markdown path. Identify the existing control ranker, candidate ranker and a synthetic query your team can replay without customer data.
+
+```text
+I changed the order of our search results in REPO_PATH. Compare the two rankers
+on the same query and show me how you know which one contributed a clicked item.
+Read all of GUIDE_URL and the repository instructions before editing. Stop and
+request the full Markdown if the guide is unavailable or truncated. Follow my
+instructions and repository evidence first, then current official documentation.
+Recheck package versions. Without authorized project access, return beta availability
+as a remaining hosted check. Explain if an offline comparison or whole-page A/B test fits better.
+
+Start on a local branch with synthetic data. Find the final ordering step, user
+and item IDs, cache policy, and click handler. Use the actual SDK draft and a
+fresh local database to trace a competitive click, a tie, and a mismatched
+impression. Test the control-only fallback. Never invent credentials, rankers,
+analytics tables, or business thresholds. Get explicit approval for deployments,
+external writes, and live traffic. Return changed files, commands, tests, actual
+results, deviations from the guide, rollback limits, and remaining hosted checks.
+```
+
+## Inspect the search experience before choosing a method
+
+### Find a query that can distinguish the rankers
+
+Run both rankers against one candidate set. When they choose different items, a team-draft list can present both and record which ranker contributed each pick.
+
+| What the team needs to know                          | Useful comparison                                            | What to retain                                                                                                     |
+| ---------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| Do the rankers actually disagree?                    | Run them offline on the same candidates.                     | The ordered IDs and contested choices. Near-identical lists offer few opportunities to learn from live engagement. |
+| Which contested items attract more clicks?           | Draft one list for the same shopper, permissions and query.  | A visible item, the exact list it came from, the contributing ranker and a genuine action on that item.            |
+| Does the new ordering change purchases or retention? | Randomly serve the complete control or candidate experience. | A stable population, business outcome and guardrails for the whole-page A/B test.                                  |
+
+### Trace the request that actually renders the list
+
+Locate the two ranking functions and the existing click event in a local checkout. These commands look for entry points and the installed SDK version. Substitute your package manager's dependency inspection command when the repository uses a different lockfile.
+
+```bash
+rg --files -g 'package.json' -g '*lock*' -g '*search*' -g '*rank*'
+rg -n 'rankResults|searchResults|rankingId|item_id|result_clicked|sortBy|pageToken' .
+npm ls @growthbook/growthbook
+```
+
+Follow one synthetic request through the matches you found.
+
+1. **Identify the viewer and search inputs.** Record the synthetic account, query, filters, catalog revision, locale and permission checks. Capture the control's ordered IDs and ordinary no-results response before introducing a second ranker.
+2. **Compare the input populations.** Run both rankers against the same available inventory. If the candidate queried a newer index replica, it also tested retrieval freshness. Record whether that difference belongs in the experiment.
+3. **Find the final ordering boundary.** Inspect personalization, merchandising, deduplication, virtual scrolling and pagination. Check the cards a shopper can actually see. A component that silently sorts a drafted response by price invalidates the recorded positions.
+4. **Trace one user action back to the server.** Check that a touch or keyboard activation emits the same item ID rendered in the clicked card. Record whether the current handler knows which search request produced that card.
+
+For user-selected sorts, preserve the ordering promised by the application. If someone asks for the lowest price first, bypass the experimental ranking path. Passing `enabled: false` serves the first configured ranker and works only if that path implements the requested sort.
+
+Keep sponsored blocks and mandatory placements outside the drafted surface, or enforce their existing contract before drafting. Moving a competitive item after its position has been recorded breaks the link between the displayed choice and its attribution.
+
+### Check whether the team can run the end-to-end analysis
+
+Check the [setup prerequisites](/experimentation-analysis/interleaving/setup) against the target deployment. The documented hosted path requires:
+
+- An enabled Enterprise private-beta project for configuring and reading the experiment.
+- A JavaScript, React or Node SDK at version 2.0.0 or later. The server example needs a boundary that can obtain both ordered lists for the same request.
+- A supported warehouse and consistent user identity across exposure and click streams. The documented version excludes Redshift and Vertica.
+
+For a service without a supported execution boundary, start with the offline comparison. For a live surface, choose an item-level action and verify that touch, pointer and keyboard activation emit it once. Exclude automatic loads and prefetch.
+
+### Keep these identifiers separate
+
+| Identifier              | In this fixture                          | Reuse boundary                                                                                                 |
+| ----------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Shopper                 | `reader-7`, passed as SDK attribute `id` | The same approved identifier must appear in the exposure and click.                                            |
+| Ranking ID              | `impression-1`                           | Identifies one displayed draft, including pagination through its results. A new query gets its own ID.         |
+| Item ID                 | `new-pick`                               | Stable across rankers and lists. The item's ranker credit can change between impressions.                      |
+| Experiment lookup key   | `catalog-search`                         | Code uses it to select the configuration.                                                                      |
+| Experiment tracking key | `catalog-search-relevance-r1`            | The exposure and the click carry this key for this measurement run.                                            |
+| Ranker key              | `original` or `relevance`                | A stable variation key links a drafted item to its contributing ranker even if a model's display name changes. |
+
+## Run one real SDK draft locally
+
+Create a new scratch directory outside the search-service repository. Install the published SDK there. The experiment payload and rankers are synthetic and need no hosted project.
+
+```bash
+npm init -y
+npm install --save-exact @growthbook/growthbook@2.0.0
+```
+
+Save `search-interleaving.mjs`. The `$interleave:` feature key below is for the local test payload only. In staging, [create the experiment in GrowthBook](#create-a-staging-experiment-and-rehearse-rollback) and let the SDK load its published configuration. The two rankers agree on the top item and disagree on later choices.
+
+```js
+import { GrowthBookClient } from "@growthbook/growthbook";
+import { interleave, interleavePlugin } from "@growthbook/growthbook/plugins";
+
+export const key = "catalog-search";
+export const trackingKey = "catalog-search-relevance-r1";
+export const baseline = ["shared", "old-pick", "new-pick", "tail"];
+export const candidate = ["shared", "new-pick", "old-pick", "tail"];
+
+export const fixturePayload = {
+  features: { ["$interleave:" + key]: { defaultValue: { interleave: true } } },
+  interleavings: {
+    [key]: {
+      trackingKey,
+      seed: "catalog-draft-fixture",
+      hashAttribute: "id",
+      variations: [
+        { key: "original", config: { model: "existing" } },
+        { key: "relevance", config: { model: "candidate" } },
+      ],
+    },
+  },
+};
+
+export function fixtureClient(onExposure, payload = fixturePayload) {
+  const client = new GrowthBookClient({
+    plugins: [interleavePlugin({ onExposure })],
+  });
+  client.initSync({ payload });
+  return client;
+}
+
+export function rankCatalog({ model }) {
+  if (model === "existing") return baseline;
+  if (model === "candidate") return candidate;
+  throw new Error("Unknown ranker config");
+}
+
+export async function search(client, { userId, rankingId, rank = rankCatalog }) {
+  const scope = client.createScopedInstance({ attributes: { id: userId } });
+  return interleave(scope, {
+    key,
+    rankingId,
+    fallbackConfig: { model: "existing" },
+    getList: rank,
+    getItemId: (id) => id,
+  });
+}
+
+export function clickRow(draft, userId, itemId, occurredAt) {
+  if (!draft.result.includes(itemId)) throw new Error("Item absent from draft");
+  return {
+    user_id: userId,
+    item_id: itemId,
+    occurred_at: occurredAt,
+    ...draft.trackingProps,
+  };
+}
+```
+
+Create `search-interleaving.test.mjs` beside it. The test chooses a competitive item from the actual draft rather than assuming which ranker picked first. The SDK's item metadata is the attribution record. An item's appearance anywhere in the candidate's input, or its final slot in the UI on its own, cannot tell you which ranker drafted it in the displayed list.
+
+```js
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  baseline, clickRow, fixtureClient, key, rankCatalog, search, trackingKey,
+} from "./search-interleaving.mjs";
+
+const request = { userId: "reader-7", rankingId: "impression-1" };
+
+test("one merged response, one attributable click and a shared top item", async () => {
+  const exposures = [];
+  const client = fixtureClient((value) => exposures.push(value));
+  try {
+    const draft = await search(client, request);
+    assert.equal(draft.inExperiment, true);
+    assert.equal(exposures.length, 1);
+    const [exposure] = exposures;
+    assert.equal(exposure.hashValue, request.userId);
+    assert.equal(exposure.experimentId, trackingKey);
+    assert.notEqual(key, trackingKey);
+    assert.equal(exposure.rankingId, request.rankingId);
+    assert.deepEqual(exposure.items.map((item) => item.itemId), draft.result);
+    assert.deepEqual(exposure.items.map((item) => item.position), [0, 1, 2, 3]);
+    assert.equal(exposure.items[0].itemId, "shared");
+    assert.equal(exposure.items[0].competitive, false);
+    const disputed = exposure.items.filter((item) => item.competitive);
+    assert.equal(disputed.length, 2);
+    const pick = disputed.find((item) => item.variation === "relevance");
+    assert.equal(pick.itemId, "new-pick");
+    const click = clickRow(draft, request.userId, pick.itemId, exposure.timestamp + 1);
+    assert.equal(click.ranking_id, exposure.rankingId);
+    assert.equal(click.experiment_id, exposure.experimentId);
+    assert.equal(click.item_id, pick.itemId);
+    assert.equal(click.user_id, exposure.hashValue);
+  } finally {
+    client.destroy();
+  }
+});
+
+test("missing definition, missing identity and candidate error preserve control", async () => {
+  const exposures = [];
+  const record = (value) => exposures.push(value);
+  const absent = fixtureClient(record, { features: {} });
+  const present = fixtureClient(record);
+  try {
+    const missing = await search(absent, request);
+    const anonymous = await search(present, { ...request, userId: "" });
+    const failed = await search(present, {
+      ...request,
+      rank(config) {
+        if (config.model === "candidate") throw new Error("Synthetic timeout");
+        return rankCatalog(config);
+      },
+    });
+    for (const draft of [missing, anonymous, failed]) {
+      assert.deepEqual(draft.result, baseline);
+      assert.equal(draft.inExperiment, false);
+      assert.deepEqual(draft.trackingProps, {});
+    }
+    assert.equal(exposures.length, 0);
+  } finally {
+    absent.destroy();
+    present.destroy();
+  }
+});
+
+test("identical and empty rankings contain no competitive items", async () => {
+  const exposures = [];
+  const client = fixtureClient((value) => exposures.push(value));
+  try {
+    for (const values of [baseline, []]) {
+      const draft = await search(client, {
+        ...request, rankingId: "test-" + values.length, rank: () => values,
+      });
+      assert.deepEqual(draft.result, values);
+      assert.ok(exposures.at(-1).items.every((item) => !item.competitive));
+    }
+  } finally {
+    client.destroy();
+  }
+});
+```
+
+Run the test from the directory containing both files.
+
+```bash
+node --test search-interleaving.test.mjs
+```
+
+Expect **3 passing tests**. The injected candidate exception may print an SDK diagnostic while the control-path assertions pass.
+
+Here is one `onExposure` callback from the printed fixture. Each run has its own millisecond timestamp. The `hashAttribute` names the user ID field that the SQL projection expects.
+
+```json
+{
+  "timestamp": 1796683896915,
+  "experimentId": "catalog-search-relevance-r1",
+  "rankingId": "impression-1",
+  "hashAttribute": "id",
+  "hashValue": "reader-7",
+  "items": [
+    {"itemId": "shared", "variation": "original", "position": 0, "competitive": false},
+    {"itemId": "new-pick", "variation": "relevance", "position": 1, "competitive": true},
+    {"itemId": "old-pick", "variation": "original", "position": 2, "competitive": true},
+    {"itemId": "tail", "variation": "original", "position": 3, "competitive": false}
+  ]
+}
+```
+
+## Adapt the draft to the real serving path
+
+### Scope the client and each ranker call
+
+1. **Initialize the worker.** Create one shared [Node SDK client](/lib/node) per service worker. Register the interleaving plugin, configure the environment's connection, use the service's normal refresh policy and close the client during shutdown. Replace the fixture's `initSync` with network initialization and an explicit startup timeout.
+2. **Scope the request.** Create a scoped instance with the request's trusted identity. Reusing a mutable user scope across concurrent requests can attach the wrong shopper to an impression. Check what a newly launched and a warm, temporarily disconnected worker each serves.
+3. **Hold ranker inputs constant.** Use the same search term, filters, permissions, locale, identity scope and candidate snapshot. Validate the supplied model selector against the application's supported configurations. Reject unknown selectors through the existing service error path. Permission and visibility rules apply to both rankers.
+4. **Bound ranker execution.** Set deadlines on ranker calls and cancel underlying work where supported. A timeout at the HTTP gateway can leave both rankers consuming compute after the client has abandoned the page. Measure failure latency at the user-facing request boundary.
+
+### Keep an impression stable from render to click
+
+| User or system action                                 | What to preserve                                                                                                                                         | Check                                                                                                                     |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| A new search, filter change or recommendation request | Generate a collision-resistant opaque ID for this logical impression.                                                                                    | Two independent searches cannot inherit one another's item array or tracking properties.                                  |
+| The user opens page two                               | Slice the saved draft using a short-lived snapshot or continuation token bound to user, query and catalog revision.                                      | Both pages share the original ranking ID. Pagination does not draft again or emit a second exposure.                      |
+| A bot, prefetch or cancellation hits the endpoint     | Track the gap between generated and displayed lists. Bypass the experimental path or retain the original callback until presentation can be established. | A backend callback alone cannot prove that the first card painted. Keep the list consistent with what the user could see. |
+| A shopper clicks in an old browser tab                | Attach the rendered card's stable item ID and its own response's `trackingProps`. Validate the normal session at the collector.                          | A newer tab or global “last search” store cannot replace this ranking ID. The stored item metadata determines credit.     |
+
+Bind each cached draft to its authorized viewer, query and pagination state. Keep another shopper from inheriting its list or identifiers.
+
+### Verify delivery independently of serving
+
+The plugin callback is fire-and-forget. A served list alone cannot verify analytics delivery.
+
+1. **Queue acceptance.** Enqueue the complete emitted exposure. Retain its original item array, event ID and event time on retries. Recomputing the draft when the page renders can produce a different assignment.
+2. **Storage.** Check a stored copy against the original callback. A replay of the same request ID can generate a second callback with the same order. Detect identical redeliveries separately from two different item arrays sharing one ranking ID.
+3. **Click attribution.** Carry the response's tracking properties to the item action. Derive its ranker from the stored exposure. Treat ordinary control-only clicks without interleaving tracking properties as normal product analytics.
+
+### Failures worth rehearsing
+
+| Injection                                                                       | Expected result and follow-up                                                                                                                                                                  |
+| ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Disabled environment, unknown definition or missing configuration at cold start | Existing ranking remains usable. Look for absent tracking properties and no interleaving exposure. Separately rehearse a warm worker holding an older payload.                                 |
+| No valid hash attribute on the scoped instance                                  | The request uses a single list. A fallback click should remain an ordinary analytics event. Count missing identities through your normal instrumentation.                                      |
+| Candidate throws or times out                                                   | SDK returns the first ranker's list without an exposure when the candidate rejects. Check the timeout belongs to the ranker call. Measure end-to-end latency under this failure.               |
+| Control ranker throws                                                           | The SDK propagates the error to the caller. Exercise the service's normal known-good fallback or search error handling. An operational dependency failure is distinct from a statistical loss. |
+| Both output the same order, or both return empty results                        | There are no competitive items. Keep valid no-results behavior. Verify the small count of eligible comparisons is explainable from the input lists.                                            |
+| Telemetry sink drops a message or delivers it twice                             | The shopper's list remains usable. Record missing exposure/click joins, quantify delivery failure and pause interpretation until you can reconcile copies.                                     |
+
+A competitive pick means the rankers’ next available choices differed at that draft step. Read the emitted `competitive` field. A tie, leftover candidate or size-limit fill can have a source ranker and still provide no preference evidence.
+
+## Trace an actual draft into an empty PostgreSQL database
+
+Use the same scratch directory. Save the next three SQL files beside `search-interleaving.mjs`. The runner creates a fresh PGlite database and loads rows derived from a real SDK callback.
+
+### Project exposures and clicks
+
+Save the first query as `exposures.sql`. In a real [data source](/app/datasources), its projection forms the **Interleaving Exposure Query**. It must return one row per impression with the stable user identifier, timestamp, tracking key, ranking ID and unflattened JSON item array. The SDK uses camel case and the warehouse projection supplies the required snake-case columns.
+
+```sql
+SELECT
+  payload->>'hashValue' AS user_id,
+  to_timestamp((payload->>'timestamp')::double precision / 1000.0) AS timestamp,
+  payload->>'experimentId' AS experiment_id,
+  payload->>'rankingId' AS ranking_id,
+  payload->'items' AS items
+FROM search_interleave_exposure
+WHERE payload->>'hashAttribute' = 'id'
+```
+
+Inspect one projected impression before flattening it. The first `itemId` in the array should match the first returned card, with `position` equal to zero. A JSON string containing an escaped array has the wrong type. Confirm the SDK millisecond timestamp converts to the time the request actually occurred.
+
+Save the next query as `clicks.sql`. This becomes the click Fact Table in the hosted integration. The local table contains only search-result clicks. In a shared event table, filter to the intended user action. Ensure the identifier, item ID and ranking ID reach the metric with their existing semantics. A paired click metric needs all three. [Fact Metrics](/app/metrics)
+
+```sql
+SELECT event_id, user_id, occurred_at AS timestamp,
+       item_id, ranking_id, experiment_id
+FROM search_click
+```
+
+Save the attribution query as `attribution.sql`. The left joins keep unmatched and early clicks visible. An inner join could hide the very records you need to understand an apparent loss of engagement.
+
+```sql
+SELECT c.event_id, c.ranking_id, c.item_id,
+       (shown.item->>'position')::integer AS position,
+       CASE
+         WHEN e.ranking_id IS NULL THEN 'no matching impression'
+         WHEN c.timestamp < e.timestamp THEN 'before exposure'
+         WHEN shown.item IS NULL THEN 'not in displayed list'
+         WHEN (shown.item->>'competitive')::boolean IS NOT TRUE THEN 'noncompetitive'
+         ELSE 'credited'
+       END AS status,
+       CASE WHEN c.timestamp >= e.timestamp
+              AND (shown.item->>'competitive')::boolean IS TRUE
+            THEN shown.item->>'variation' END AS credited_ranker
+FROM click_facts AS c
+LEFT JOIN exposure_rows AS e
+  ON e.user_id = c.user_id AND e.experiment_id = c.experiment_id
+ AND e.ranking_id = c.ranking_id
+LEFT JOIN LATERAL jsonb_array_elements(e.items) AS shown(item)
+  ON shown.item->>'itemId' = c.item_id
+ORDER BY c.event_id
+```
+
+### Load the SDK callback and run all three queries
+
+Save `trace-search.mjs` beside the SQL files. The temporary input tables below model application-owned events. The runner inserts one actual callback as JSONB and turns the click's millisecond time into a timestamp at ingestion. The other rows deliberately change one field at a time.
+
+```js
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { PGlite } from "@electric-sql/pglite";
+import { clickRow, fixtureClient, search } from "./search-interleaving.mjs";
+
+const sql = (name) => readFile(new URL(name, import.meta.url), "utf8");
+const db = new PGlite();
+const exposures = [];
+const client = fixtureClient((event) => exposures.push(event));
+try {
+  const request = { userId: "reader-7", rankingId: "impression-1" };
+  const draft = await search(client, request);
+  assert.equal(exposures.length, 1);
+  const [exposure] = exposures;
+  await db.exec(`
+    CREATE TEMP TABLE search_interleave_exposure (
+      event_id text PRIMARY KEY, payload jsonb NOT NULL
+    );
+    CREATE TEMP TABLE search_click (
+      event_id text PRIMARY KEY, user_id text NOT NULL,
+      occurred_at timestamptz NOT NULL, item_id text NOT NULL,
+      ranking_id text NOT NULL, experiment_id text NOT NULL
+    );
+  `);
+  await db.query("INSERT INTO search_interleave_exposure VALUES ($1, $2::jsonb)",
+    ["exposure-1", JSON.stringify(exposure)]);
+
+  const pick = clickRow(draft, request.userId, "new-pick", exposure.timestamp + 1);
+  const shared = clickRow(draft, request.userId, "shared", exposure.timestamp + 1);
+  const cases = [
+    ["01-disputed", pick, "credited", "relevance"],
+    ["02-shared", shared, "noncompetitive", null],
+    ["03-other-list", { ...pick, ranking_id: "another-impression" }, "no matching impression", null],
+    ["04-other-user", { ...pick, user_id: "another-reader" }, "no matching impression", null],
+    ["05-early", { ...pick, occurred_at: exposure.timestamp - 1 }, "before exposure", null],
+    ["06-absent", { ...pick, item_id: "absent-item" }, "not in displayed list", null],
+  ];
+  for (const [id, click] of cases) {
+    await db.query("INSERT INTO search_click VALUES ($1, $2, $3, $4, $5, $6)", [
+      id, click.user_id, new Date(click.occurred_at).toISOString(),
+      click.item_id, click.ranking_id, click.experiment_id,
+    ]);
+  }
+  await db.exec("CREATE TEMP VIEW exposure_rows AS " + await sql("exposures.sql"));
+  await db.exec("CREATE TEMP VIEW click_facts AS " + await sql("clicks.sql"));
+  const result = await db.query(await sql("attribution.sql"));
+  assert.deepEqual(result.rows.map(row => [row.event_id, row.status, row.credited_ranker]),
+    cases.map(([id, , status, ranker]) => [id, status, ranker]));
+  console.table(result.rows);
+} finally {
+  client.destroy();
+  await db.close();
+}
+```
+
+Run these commands from that directory. The install adds the pinned local PostgreSQL runtime. The runner needs no database URL or analytics credentials.
+
+```bash
+npm install --save-exact @electric-sql/pglite@0.6.1
+node trace-search.mjs
+```
+
+Expect six output rows, one per synthetic click.
+
+| Click           | Expected status          | Evidence                                                                                                                        |
+| --------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `01-disputed`   | `credited`               | For this impression, `new-pick` was a competitive selection from `relevance`. Its recorded position comes from the SDK payload. |
+| `02-shared`     | `noncompetitive`         | `shared` appears in the actual list, but the tied top pick gives no ranker credit.                                              |
+| `03-other-list` | `no matching impression` | Even a valid item and viewer cannot borrow credit from a different ranking ID.                                                  |
+
+The other-user case also has no matching impression. The early click is flagged `before exposure`. The absent item is flagged `not in displayed list`. Each has a null credited ranker.
+
+Back up `attribution.sql` in the scratch directory. Delete the line `AND e.ranking_id = c.ranking_id` from the **active** `attribution.sql` and run `node trace-search.mjs`. Expect the assertion to fail because `03-other-list` now receives `relevance` credit from the wrong impression. Restore `attribution.sql` from the backup and rerun the command. All six original statuses should return.
+
+### Map the rehearsal to a real data source
+
+1. **Identify both inputs.** Map `search_interleave_exposure` and `search_click` to the approved event schemas. Start with a bounded staging interval. For each stream retain the unique event ID, occurrence time and warehouse ingestion watermark.
+2. **Check duplicate semantics.** Verify one logical click per event ID and one distinct exposure payload per impression. More than one conflicting payload can give the same click two different owners. Quarantine the conflicting impressions and investigate ingestion before analyzing preference.
+3. **Test the projections against stored events.** Inspect the warehouse type of `items`, compare the draft's first card with its stored position, and confirm real clicks use the same shopper ID, item ID and tracking key. Check that GrowthBook detected the Fact Table columns after a schema change.
+4. **Keep the diagnostic separate from the metric.** The six-row trace explains matches individually. The results workflow also applies the configured eligibility, aggregation, metric and run window. Record differences between its counts and a bounded diagnostic query before interpreting the outcome.
+
+## Create a staging experiment and rehearse rollback
+
+1. **Configure the draft.** With operator approval for the staging project, open the interleaving experiments area and create a draft. Set the lookup key used in code, choose stable ranker keys and put the existing model first. Record the actual tracking key and the configuration object each ranker accepts. Inspect the draft before starting it.
+2. **Set the population and metric.** Select the tested exposure query, its data source and the identifier type shared by the click Fact Table. For an immediate item click, select the paired analysis. Restrict the audience to the intended staging SDK environment. Save the metric definition and a configuration snapshot the reviewer can identify.
+3. **Start and prove one impression.** Once starting is authorized, request a fresh eligible list and click a competitive item. Retain the ranking ID, scrubbed identifiers, event IDs and UTC times. Check the actual response, stored exposure, stored click and warehouse attribution in that order. Then inspect the results refresh or record when its inputs will be available.
+4. **Stop and verify the next request.** Stop the staging experiment while both implementations still exist. Fetch a fresh SDK payload and request a new list. Confirm the control ranker alone serves that request, the interleaving callback stays quiet, and ordinary search clicks still work.
+
+Rehearse the stop in three client states.
+
+| State                                    | What to inspect                                                                                                                                                                        |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fresh worker and warm worker             | Each picks up the stopped payload. Record elapsed time and verify a new request emits no interleaving callback.                                                                        |
+| Worker unable to refresh                 | Use the existing application control to route new requests to the original ranker. Recheck hot cache, cold start and a shopper-selected sort.                                          |
+| Browser with a list from before the stop | A later click can still carry the original tracking properties. Preserve the historical impression and item array. Use the recorded time and analysis policy to determine eligibility. |
+
+Keep the existing model artifact and compatible index available through the rollback window. A config change can route traffic back only while that model and its data still exist. Name who can restore the direct-control path if workers cannot pick up the remote stop in time.
+
+## Inspect the hosted result
+
+For a paired comparison, count distinct users and impressions with qualifying competitive engagement. Inspect whether a single query or frequently clicked item dominates. For preference analysis of a later purchase, check the user and item IDs, the exposure window and how competitive appearances share credit. [Understanding interleaving results](/experimentation-analysis/interleaving/results)
+
+If the decision requires the effect on purchases or retention from serving the candidate alone, test whole pages with a business outcome and latency guardrail. [Where interleaving fits](https://www.growthbook.io/blog/where-does-interleaving-fit)
+
+## Definition of done
+
+- [ ] **Baseline and fit.** A repeatable query, control order, applicable permissions and reason this surface offers competitive choices are recorded.
+- [ ] **Configuration.** Both ranker versions, the lookup key, tracking key, catalog revision and tested SDK version are identifiable.
+- [ ] **Local proof.** The three SDK tests pass. The local database run prints six diagnostic rows. The disputed item receives `relevance` credit, while the shared and mismatched cases receive none.
+- [ ] **Delivery.** For an approved connected run, the rendered order, stored impression, click and joined row agree. If access ends at the local fixture, identify the missing integration and its owner.
+- [ ] **Rollback.** A new request after a confirmed stop serves control and has no interleaving tracking properties. Record which workers observed the change and how to handle clicks on previously displayed lists.
+- [ ] **Decision.** The owner can state whose preference the observed data represents, what remains uncertain, and whether a full A/B test is warranted.
+
+## Sources and version checks
+
+The SDK and GrowthBook setup were checked December 2, 2026 against Node 24.12.0, `@growthbook/growthbook` 2.0.0 and GrowthBook docs revision `212337263e262fbd1555a85890f8b9a4143b74ff`. The self-contained database rehearsal uses `@electric-sql/pglite` 0.6.1. Recheck payload fields, supported SDKs and warehouses, attribution options and control fallback when upgrading. If you lack project access, list beta availability among the remaining hosted checks. [Interleaving overview](/experimentation-analysis/interleaving) · [SDK API and setup](/experimentation-analysis/interleaving/setup) · [Field study of interleaved search evaluation](https://www.cs.cornell.edu/~tj/publications/chapelle_etal_12a.pdf)

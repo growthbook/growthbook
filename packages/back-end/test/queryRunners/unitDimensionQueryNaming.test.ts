@@ -4,7 +4,7 @@ import {
   getUnitDimQueryName,
   parseUnitDimQueryName,
 } from "back-end/src/queryRunners/unitDimensionQueryNaming";
-import type { QueryMap } from "back-end/src/queryRunners/QueryRunner";
+import type { QueryMap } from "back-end/src/queryRunners/QueryExecutor";
 
 describe("unitDimensionQueryNaming", () => {
   it("parses unit-dimension query names", () => {

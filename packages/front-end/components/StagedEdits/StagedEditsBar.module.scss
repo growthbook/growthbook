@@ -8,6 +8,9 @@
   box-shadow:
     0 -1px 2px var(--lift-shadow-near),
     0 -4px 4px var(--lift-shadow-far);
+  // Its own layer in a view transition (services/viewTransition), above the
+  // page content animating behind it.
+  view-transition-name: staged-edits-bar;
 }
 
 :global([data-panel-docked]) .bar {
@@ -29,11 +32,20 @@
     var(--settings-nav-left) + var(--settings-nav-inset) - var(--pinned-left)
   );
   padding-right: max(
-    var(--page-padding),
+    var(--page-padding) + var(--agent-rail-width, 0px),
     100% - var(--settings-layout-left) - var(--page-padding) - var(
         --settings-content-max-width
       )
   );
+  // Follows the new sidebar as it collapses (the new app shell:
+  // useNewAppShell).
+  &.followsSidebar {
+    transition: left 200ms ease;
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+  }
   // The side nav is a drawer from here down.
   @media (max-width: 1180px) {
     --pinned-left: 0px;

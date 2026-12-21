@@ -2,31 +2,11 @@
 
 ## General Rules
 
-- DO NOT write tests for front-end components or back-end routers/controllers/models. DO write tests for critical utility/helper functions
+- Follow the Testing section of the root `AGENTS.md` when deciding whether and how to test a change
 - Follow existing patterns in the codebase
 - When in doubt, search for similar existing code and follow that pattern
 - Use existing ESLint rules - they're comprehensive and enforced in CI
 - Do not use `//eslint-disable-next-line` comments to fix type issues
-
-## Comments
-
-Keep comments sparse — only write ones that are necessary.
-
-- Do NOT narrate what the code does (e.g. `// loop over items`, `// GET /configs — ...`, `// Create the modal`). The code and signatures already say this.
-- Only comment non-obvious intent, trade-offs, or constraints the code can't convey (e.g. why a workaround exists, a subtle ordering requirement).
-- Prefer one short line over a multi-line block. Cut rationale down to the load-bearing sentence.
-- Don't add header/banner comments summarizing a component or function; let the name and types speak.
-
-```typescript
-// ❌ BAD — narrates the obvious, over-explains
-// GET /configs/:id/references — features, constants, and configs that
-// reference this config via `@const:key`. Scoped to the project + globals.
-router.get("/:id/references", ...)
-
-// ✅ GOOD — only the non-obvious caveat survives
-// Spans both collections: configs and constants share the @const: namespace.
-router.get("/:id/references", ...)
-```
 
 ## Code Quality
 

@@ -1,4 +1,4 @@
-import { FactMetricInterface } from "shared/types/fact-table";
+import { FactMetricInterface, RowFilter } from "shared/types/fact-table";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import {
   duplicateFactMetric,
@@ -185,6 +185,22 @@ describe("validateFactMetricFormValues", () => {
     ).toThrow(/retention delay/);
   });
 
+  it("rejects a row filter left without values, but not an inline prompt", () => {
+    const withFilters = (rowFilters: RowFilter[]) =>
+      validate({
+        numerator: { ...formValues().numerator, rowFilters },
+      });
+    expect(
+      withFilters([{ operator: "not_in", column: "amount", values: [] }]),
+    ).toThrow(/row filter/);
+    expect(
+      withFilters([{ operator: "=", column: "country", values: [""] }]),
+    ).not.toThrow();
+    expect(
+      withFilters([{ operator: "in", column: "amount", values: ["5"] }]),
+    ).not.toThrow();
+  });
+
   it("rejects a percentile cap entered as a whole percent", () => {
     expect(
       validate({ cappingSettings: { type: "percentile", value: 95 } }),
@@ -209,7 +225,7 @@ describe("validateFactMetricFormValues", () => {
     expect(validate({ minSampleSize: NaN })).toThrow(/Minimum sample size/);
   });
 
-  it("requires a threshold comparison", () => {
+  it("requires a threshold amount", () => {
     expect(
       validate({
         metricType: "proportion",
@@ -221,7 +237,7 @@ describe("validateFactMetricFormValues", () => {
           aggregateFilter: "",
         },
       }),
-    ).toThrow(/threshold comparison/);
+    ).toThrow(/threshold amount/);
   });
 
   it("rejects capping with a ratio user filter", () => {

@@ -11,6 +11,8 @@ export type Size = SharedSize<"sm" | "md" | "lg">;
 
 export type Props = {
   label?: string | ReactElement;
+  /** Names a checkbox that has no visible label of its own. */
+  "aria-label"?: string;
   // Vertical alignment of the box against the label. Defaults to the flex
   // default (stretch); "center" suits single-line labels in toolbars/banners.
   align?: "start" | "center";
@@ -38,6 +40,7 @@ export type Props = {
 export default forwardRef<HTMLLabelElement, Props>(function Checkbox(
   {
     label,
+    "aria-label": ariaLabel,
     align,
     labelSize = "md",
     id,
@@ -68,6 +71,7 @@ export default forwardRef<HTMLLabelElement, Props>(function Checkbox(
       onCheckedChange={readOnly ? undefined : (v) => setValue(!!v)}
       tabIndex={readOnly ? -1 : undefined}
       aria-readonly={readOnly || undefined}
+      aria-label={ariaLabel}
       disabled={disabled}
       color={checkboxColor}
       size={radixSize(size)}

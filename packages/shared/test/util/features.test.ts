@@ -2253,6 +2253,69 @@ describe("validateFeatureValue", () => {
     });
   });
 
+  describe("sparse patches with a schema", () => {
+    const f: Pick<FeatureInterface, "valueType" | "jsonSchema"> = {
+      valueType: "json",
+      jsonSchema: {
+        schemaType: "schema",
+        schema: JSON.stringify({
+          type: "object",
+          required: ["a", "b"],
+          properties: {
+            a: { type: "string" },
+            b: {
+              type: "object",
+              required: ["c"],
+              properties: { c: { type: "integer" } },
+            },
+          },
+          additionalProperties: false,
+        }),
+        simple: { type: "object", fields: [] },
+        date: new Date(),
+        enabled: true,
+      },
+    };
+
+    const base = '{"a":"x","b":{"c":1}}';
+
+    it("checks what a patch serves, merged onto the default", () => {
+      expect(() => validateFeatureValue(f, '{"a":"y"}', "testVal")).toThrow(
+        "Missing required field",
+      );
+      expect(validateFeatureValue(f, '{"a":"y"}', "testVal", base)).toEqual(
+        '{"a":"y"}',
+      );
+      expect(validateFeatureValue(f, "{}", "testVal", base)).toEqual("{}");
+    });
+
+    it.each([
+      { name: "a wrong type", value: '{"a":1}' },
+      { name: "a key the schema doesn't have", value: '{"z":1}' },
+      { name: "a nested object missing its required key", value: '{"b":{}}' },
+      { name: "a value that isn't an object", value: "[]" },
+    ])("still rejects $name", ({ value }) => {
+      expect(() =>
+        validateFeatureValue(f, value, "testVal", base),
+      ).toThrowError();
+    });
+
+    it.each([
+      { name: "isn't an object", base: "[]" },
+      { name: "lacks a required key itself", base: '{"a":"x"}' },
+    ])("rejects a patch whose default $name", ({ base }) => {
+      expect(() =>
+        validateFeatureValue(f, '{"a":"y"}', "testVal", base),
+      ).toThrow("Missing required field");
+    });
+
+    it("returns a loose patch repaired, not merged", () => {
+      expect(validateFeatureValue(f, "{a:'y',}", "testVal", base)).toEqual(
+        '{"a": "y"}',
+      );
+    });
+  });
+
   describe("string values with a schema", () => {
     const stringFeature = (
       schema: object,
@@ -4702,6 +4765,16 @@ describe("sparse JSON rule helpers", () => {
           ),
         ),
       ).toEqual({});
+    });
+
+    it("keeps a pinned key that matches the default", () => {
+      const def = JSON.stringify({ a: 1, b: 2 });
+      const full = JSON.stringify({ a: 1, b: 3 });
+      expect(JSON.parse(stripDefaultsForSparse(full, def))).toEqual({ b: 3 });
+      expect(JSON.parse(stripDefaultsForSparse(full, def, ["a"]))).toEqual({
+        a: 1,
+        b: 3,
+      });
     });
   });
 
