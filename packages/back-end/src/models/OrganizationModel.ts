@@ -2,7 +2,11 @@ import mongoose, { FilterQuery } from "mongoose";
 import uniqid from "uniqid";
 import escapeRegExp from "lodash/escapeRegExp";
 import { z } from "zod";
-import { OWNER_JOB_TITLES, USAGE_INTENTS } from "shared/constants";
+import {
+  NEW_ORG_DEFAULT_CONFIDENCE_LEVEL,
+  OWNER_JOB_TITLES,
+  USAGE_INTENTS,
+} from "shared/constants";
 import { POLICIES, RESERVED_ROLE_IDS } from "shared/permissions";
 import {
   DemographicData,
@@ -18,6 +22,7 @@ import { ApiOrganization } from "shared/validators";
 import { getStampedOrgLimits } from "back-end/src/services/plan-limits";
 import { upgradeOrganizationDoc } from "back-end/src/util/migrations";
 import { IS_CLOUD } from "back-end/src/util/secrets";
+import { getConfigOrganizationSettings } from "back-end/src/init/config";
 import { NotFoundError } from "back-end/src/util/errors";
 import {
   ToInterface,
@@ -224,6 +229,7 @@ export async function createOrganization({
     id: uniqid("org_"),
     dateCreated: new Date(),
     settings: {
+      confidenceLevel: NEW_ORG_DEFAULT_CONFIDENCE_LEVEL,
       environments: [
         {
           id: "production",
@@ -234,9 +240,20 @@ export async function createOrganization({
       ],
       killswitchConfirmation: true,
       runHealthTrafficQuery: true,
+      autoExperiments: {
+        visualEditor: false,
+        urlRedirects: false,
+        customJs: false,
+        crossOriginRedirects: false,
+      },
       // Default to the same attributes as the auto-wrapper for the Javascript SDK
       attributeSchema: [
-        { property: "id", datatype: "string", hashAttribute: true },
+        {
+          property: "id",
+          datatype: "string",
+          hashAttribute: true,
+          description: "Anonymous device ID",
+        },
         { property: "url", datatype: "string" },
         { property: "path", datatype: "string" },
         { property: "host", datatype: "string" },
@@ -254,6 +271,7 @@ export async function createOrganization({
         { property: "utmContent", datatype: "string" },
       ],
       disablePrecomputedDimensions: false,
+      showExperimentResultsValues: false,
       restApiBypassesReviews: false,
       requireRebaseBeforePublish: false,
       revertsBypassApproval: false,
@@ -569,6 +587,7 @@ export async function findOrganizationByInviteKey(key: string) {
   const doc = await OrganizationModel.findOne({
     "invites.key": key,
     disabled: { $ne: true },
+    suspended: { $ne: true },
   });
   return doc ? toInterface(doc) : null;
 }
@@ -594,10 +613,28 @@ export async function getOrganizationsWithNorthStars() {
   return withNorthStars.map(toInterface);
 }
 
+// For the retention job: the orgs that opted in to result retention. A value
+// in config.yml overrides every org's stored setting, as it does on reads.
+export async function getOrganizationIdsWithProductAnalyticsRetention(): Promise<
+  string[]
+> {
+  const fromConfig =
+    getConfigOrganizationSettings().productAnalyticsResultRetentionEnabled;
+  if (fromConfig === false) return [];
+  const docs = await OrganizationModel.find(
+    fromConfig
+      ? {}
+      : { "settings.productAnalyticsResultRetentionEnabled": true },
+    { id: 1 },
+  ).lean();
+  return docs.map((d) => d.id);
+}
+
 export async function findOrganizationsByDomain(domain: string) {
   const docs = await OrganizationModel.find({
     verifiedDomain: domain,
     disabled: { $ne: true },
+    suspended: { $ne: true },
   });
   return docs.map(toInterface);
 }

@@ -8,6 +8,7 @@ import {
   GlobalPermission,
   MemberRoleWithProjects,
   Permission,
+  ProjectMemberRole,
   ProjectScopedPermission,
   SDKAttribute,
   UserPermissions,
@@ -26,6 +27,7 @@ import {
 import { DataSourceInterface, ExposureQuery } from "shared/types/datasource";
 import { UpdateProps } from "shared/types/base-model";
 import { SegmentInterface } from "shared/types/segment";
+import { DimensionInterface } from "shared/types/dimension";
 import { SDKConnectionInterface } from "shared/types/sdk-connection";
 import { IdeaInterface } from "shared/types/idea";
 import { ArchetypeInterface } from "shared/types/archetype";
@@ -53,6 +55,7 @@ import {
 import type { ReviewAuthorityFootprint } from "../util/features";
 import {
   changedProjectRoleProjects,
+  projectRulesGrantAdmin,
   envsAllowedBy,
   hasUnrestrictedEnvAuthority,
   isProjectScopedTeam,
@@ -121,18 +124,6 @@ export class Permissions {
     return this.checkGlobalPermission("createPresentations");
   };
 
-  public canCreateDimension = (): boolean => {
-    return this.checkGlobalPermission("createDimensions");
-  };
-
-  public canUpdateDimension = (): boolean => {
-    return this.checkGlobalPermission("createDimensions");
-  };
-
-  public canDeleteDimension = (): boolean => {
-    return this.checkGlobalPermission("createDimensions");
-  };
-
   public canCreateAndUpdateTag = (): boolean => {
     return this.checkGlobalPermission("manageTags");
   };
@@ -193,19 +184,17 @@ export class Permissions {
   public canViewSessionReplay = (
     session?: { projects?: string[] } | null,
   ): boolean => {
-    return this.checkProjectFilterPermission(
-      { projects: session?.projects },
-      "viewSessionReplay",
-    );
+    return this.checkSessionReplayPermission(session, "viewSessionReplay");
+  };
+
+  public canViewSomeSessionReplays = (): boolean => {
+    return this.holdsSomewhere("viewSessionReplay");
   };
 
   public canDeleteSessionReplay = (
     session?: { projects?: string[] } | null,
   ): boolean => {
-    return this.checkProjectFilterPermission(
-      { projects: session?.projects },
-      "deleteSessionReplay",
-    );
+    return this.checkSessionReplayPermission(session, "deleteSessionReplay");
   };
 
   public canManageOrgSettings = (): boolean => {
@@ -320,6 +309,29 @@ export class Permissions {
     segment: Pick<SegmentInterface, "projects">,
   ): boolean => {
     return this.checkProjectFilterPermission(segment, "createSegments");
+  };
+
+  public canCreateDimension = (
+    dimension: Pick<DimensionInterface, "projects">,
+  ): boolean => {
+    return this.checkProjectFilterPermission(dimension, "createDimensions");
+  };
+
+  public canUpdateDimension = (
+    existing: Pick<DimensionInterface, "projects">,
+    updates: Pick<DimensionInterface, "projects">,
+  ): boolean => {
+    return this.checkProjectFilterUpdatePermission(
+      existing,
+      updates,
+      "createDimensions",
+    );
+  };
+
+  public canDeleteDimension = (
+    dimension: Pick<DimensionInterface, "projects">,
+  ): boolean => {
+    return this.checkProjectFilterPermission(dimension, "createDimensions");
   };
 
   public canCreatePopulation = (
@@ -1305,7 +1317,10 @@ export class Permissions {
   // project-scoped team, and only on projects they administer: the same
   // authority manageProjects already carries for a member's project roles.
   public canCreateTeam = (team: TeamAuthority): boolean => {
-    return this.canAdministerProjectScopedTeam(team);
+    return (
+      this.canAdministerProjectScopedTeam(team) &&
+      this.canChangeProjectRoles(undefined, team.projectRoles)
+    );
   };
 
   public canUpdateTeam = (
@@ -1323,11 +1338,9 @@ export class Permissions {
     );
     if (!changedKeys.length) return true;
     if (changedKeys.some((key) => key !== "projectRoles")) return false;
-    return this.canManageProjectRoles(
-      changedProjectRoleProjects(
-        existing.projectRoles,
-        updates.projectRoles ?? existing.projectRoles,
-      ),
+    return this.canChangeProjectRoles(
+      existing.projectRoles,
+      updates.projectRoles ?? existing.projectRoles,
     );
   };
 
@@ -1338,6 +1351,15 @@ export class Permissions {
   // Membership grants the whole team's authority, so it is gated like the team.
   public canManageTeamMembership = (team: TeamAuthority): boolean => {
     return this.canAdministerProjectScopedTeam(team);
+  };
+
+  // Joining a team that already carries admin hands it over; removal stays
+  // under canManageTeamMembership so a Project Admin can still take it away.
+  public canAddTeamMembers = (team: TeamAuthority): boolean => {
+    return (
+      this.canManageTeamMembership(team) &&
+      this.canChangeProjectRoles(undefined, team.projectRoles)
+    );
   };
 
   // A whole-member write without manageTeam must leave the global role alone
@@ -1354,8 +1376,24 @@ export class Permissions {
       additionalRoles: info.additionalRoles,
     });
     if (!sameRoleValue(globalRole(existing), globalRole(updated))) return false;
-    return this.canManageProjectRoles(
-      changedProjectRoleProjects(existing.projectRoles, updated.projectRoles),
+    return this.canChangeProjectRoles(
+      existing.projectRoles,
+      updated.projectRoles,
+    );
+  };
+
+  // Every path that grants project roles goes through here. Project-scoped
+  // admin carries more than Project Admin does, so without manageTeam a caller
+  // can't add or change a rule that names it.
+  public canChangeProjectRoles = (
+    before: ProjectMemberRole[] | undefined,
+    after: ProjectMemberRole[] | undefined,
+  ): boolean => {
+    if (this.canManageTeam()) return true;
+    const changed = changedProjectRoleProjects(before, after);
+    return (
+      this.canManageProjectRoles(changed) &&
+      !projectRulesGrantAdmin(after, changed)
     );
   };
 
@@ -2218,6 +2256,18 @@ export class Permissions {
       updatedObj.environment ? [updatedObj.environment] : [],
       permission,
     );
+  }
+
+  // An All Projects connection records traffic for every Project, so a
+  // Project role that withholds the permission must still refuse it.
+  private checkSessionReplayPermission(
+    session: { projects?: string[] } | null | undefined,
+    permission: "viewSessionReplay" | "deleteSessionReplay",
+  ): boolean {
+    const projects = session?.projects?.length
+      ? session.projects
+      : ["", ...Object.keys(this.userPermissions.projects)];
+    return projects.every((project) => this.hasPermission(permission, project));
   }
 
   // True if any Project grants the permission, in any environment.

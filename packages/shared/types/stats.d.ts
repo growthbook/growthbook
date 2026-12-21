@@ -62,6 +62,10 @@ interface TestResult {
     mean?: number;
     stddev?: number;
   };
+  effectMoments?: {
+    pointEstimate: number;
+    standardError: number;
+  };
   ci?: [number, number];
   errorMessage?: string;
   power?: MetricPowerResponseFromStatsEngine;

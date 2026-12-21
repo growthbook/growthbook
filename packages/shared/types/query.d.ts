@@ -112,6 +112,8 @@ export type QueryType =
   | "impactEstimate"
   // Query used by the product analytics tool
   | "productAnalyticsExploration"
+  // Lists a Population's members to import into a remote Saved Group
+  | "populationImport"
 
   // ---
   // Non-persisted / utility queries (for cost attribution tracking)

@@ -8,6 +8,7 @@ import {
   helpers,
 } from "../src";
 import { evaluateFeatures } from "./helpers/evaluateFeatures";
+import { advanceClock, useFrozenClock } from "./helpers/frozenClock";
 
 /* eslint-disable */
 const { webcrypto } = require("node:crypto");
@@ -32,33 +33,6 @@ configureCache({
 
 async function sleep(ms: number) {
   await new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-// Fake Date only, so cache staleness follows explicit clock moves rather than how
-// long SDK init happens to take on a loaded machine.
-function useFrozenClock() {
-  jest.useFakeTimers({
-    doNotFake: [
-      "hrtime",
-      "nextTick",
-      "performance",
-      "queueMicrotask",
-      "requestAnimationFrame",
-      "cancelAnimationFrame",
-      "requestIdleCallback",
-      "cancelIdleCallback",
-      "setImmediate",
-      "clearImmediate",
-      "setInterval",
-      "clearInterval",
-      "setTimeout",
-      "clearTimeout",
-    ],
-  });
-}
-
-function advanceClock(ms: number) {
-  jest.setSystemTime(Date.now() + ms);
 }
 
 function mockApi(

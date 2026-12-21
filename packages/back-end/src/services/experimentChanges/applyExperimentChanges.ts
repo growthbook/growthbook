@@ -1,5 +1,5 @@
 import isEqual from "lodash/isEqual";
-import { validateFeatureValue } from "shared/util";
+import { isSparseRule, validateFeatureValue } from "shared/util";
 import { conflictingFields } from "shared/experiments";
 import { ExperimentInterface } from "shared/types/experiment";
 import { FeatureRevisionInterface } from "shared/types/feature-revision";
@@ -285,12 +285,18 @@ async function planFlagValues(
       const base = projected ?? startingRevision;
 
       const judgedFeature = withStagedSchema(feature, base);
+      // Left as the rules have it, the values must hold for each of them.
+      const sparse =
+        update.sparse ??
+        (plan.matchingRules.length > 0 &&
+          plan.matchingRules.every(({ rule }) => isSparseRule(rule)));
       // Normalizes too: loose JSON is repaired rather than stored malformed.
       update.variations.forEach((v, i) => {
         v.value = validateFeatureValue(
           judgedFeature,
           v.value,
           `Variation ${i}`,
+          sparse ? judgedFeature.defaultValue : null,
         );
       });
 
