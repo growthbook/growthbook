@@ -4,9 +4,14 @@ import {
   ExperimentSnapshotInterface,
   SnapshotUpdateScopeKind,
 } from "shared/types/experiment-snapshot";
-import { isDimensionPrecomputed } from "shared/experiments";
+import {
+  getEffectivePrecomputedSqlDimensionIds,
+  isDimensionPrecomputed,
+} from "shared/experiments";
+import { DimensionInterface } from "shared/types/dimension";
 import type { PostExperimentSnapshotBody } from "shared/validators";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
+import type { OrganizationSettings } from "shared/types/organization";
 import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
@@ -67,17 +72,26 @@ function getSnapshotDimensionForPostRequest({
   dimension,
   experiment,
   datasource,
+  dimensions,
+  orgSettings,
   hasPipelineModeFeature,
 }: {
   dimension?: string;
   experiment: ExperimentInterfaceStringDates;
   datasource?: DataSourceInterfaceWithParams;
+  dimensions: DimensionInterface[];
+  orgSettings: OrganizationSettings | undefined;
   hasPipelineModeFeature: boolean;
 }): string {
   return isDimensionPrecomputed(
     dimension,
     getHonoredPrecomputedUnitDimensionIds(
-      experiment.precomputedUnitDimensionIds,
+      getEffectivePrecomputedSqlDimensionIds(
+        experiment,
+        datasource,
+        dimensions,
+        orgSettings,
+      ),
       datasource,
       hasPipelineModeFeature,
     ),
@@ -119,8 +133,8 @@ export function useExperimentSnapshotUpdate({
   };
 }) {
   const { apiCall } = useAuth();
-  const { getDatasourceById } = useDefinitions();
-  const { hasCommercialFeature } = useUser();
+  const { getDatasourceById, dimensions } = useDefinitions();
+  const { hasCommercialFeature, settings: orgSettings } = useUser();
 
   const [loading, setLoading] = useState(false);
   // Set from a submit until it fails or the refetch shows its update, so a
@@ -294,6 +308,8 @@ export function useExperimentSnapshotUpdate({
           dimension,
           experiment,
           datasource,
+          dimensions,
+          orgSettings,
           hasPipelineModeFeature: hasCommercialFeature("pipeline-mode"),
         });
         const force = options.force ?? false;
@@ -321,6 +337,8 @@ export function useExperimentSnapshotUpdate({
       dimension,
       experiment,
       getDatasourceById,
+      dimensions,
+      orgSettings,
       hasCommercialFeature,
       promptFullRefresh,
     ],

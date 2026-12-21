@@ -787,7 +787,6 @@ export default function EventWebHookPage({
             value={values.tags}
             id="webhook-tags"
             prompt="All tags"
-            autoFocus={false}
             disabled={disabled}
             onChange={(selected) => form.setValue("tags", selected)}
           />

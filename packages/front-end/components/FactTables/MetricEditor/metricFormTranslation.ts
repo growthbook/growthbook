@@ -136,6 +136,11 @@ export function fitColumn(
     : (candidates[0] ?? "");
 }
 
+// Whether the shape counts a column the user picks, rather than rows or units.
+export function shapeNeedsColumn(shape: RatioShape): boolean {
+  return SHAPE_SETTINGS[shape].column === null;
+}
+
 // Exported for read-only rendering: a shape determines its aggregation
 // deterministically (shapeFromColumnRef is the reverse mapping), so a
 // read-only display can derive "Per-User Aggregation" from shape alone
@@ -248,7 +253,12 @@ export function onQuantileScopeChange(
       aggregation: undefined,
     };
   }
-  const shape = shapeFromColumnRef(current) ?? "count";
+  // Keep the shape if the table supports it, else fall back to one it does.
+  const available = availableShapes(SHAPES, factTable, dialect);
+  const preferred = shapeFromColumnRef(current) ?? "count";
+  const shape = available.includes(preferred)
+    ? preferred
+    : (available[0] ?? "count");
   return {
     ...current,
     column: fitColumn(shape, factTable, current.column, dialect),

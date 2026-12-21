@@ -357,11 +357,15 @@ function mergeRecord(
       return;
     }
 
+    // An explicit null removes the stored value
+    if (value === null) {
+      delete merged[key];
+      return;
+    }
     const sensitivity = classification[key];
     if (sensitivity === "secret") {
-      // Blank keeps the stored secret; an explicit null removes it
-      if (value === null) delete merged[key];
-      else if (value) merged[key] = value;
+      // Blank keeps the stored secret
+      if (value) merged[key] = value;
       return;
     }
     if (sensitivity === "public") {
@@ -406,6 +410,11 @@ export function mergeDataSourceParams(
     delete merged.privateKeyPassword;
   }
   return merged;
+}
+
+// Drivers act on settings we never offer, such as a pg connection string
+export function knownDataSourceParams<P>(type: DataSourceType, params: P): P {
+  return mergeDataSourceParams(type, {}, params) as P;
 }
 
 function secretKeysOf(classification: object): string[] {

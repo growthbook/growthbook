@@ -20,8 +20,10 @@ import { isManagedWarehousePendingQueryError } from "shared/util";
 import { parseWarehouseDate } from "shared/dates";
 import {
   calculateProductAnalyticsDateRange,
-  densifyPopulationTimeseriesRows,
+  configHasPopulation,
+  densifyTimeseriesRows,
   extendDateBucketsForward,
+  getCurrentBucketXValues,
   getComparisonAlignmentStrategy,
   getDateGranularity,
   getSecondaryValueAxisName,
@@ -40,6 +42,11 @@ import {
   type RenderOpts,
 } from "@/enterprise/components/ProductAnalytics/util";
 import { buildDateTimeAxisOption } from "@/enterprise/components/ProductAnalytics/dateTimeAxis";
+import {
+  getBucketsAfterPhaseEnd,
+  getPopulationPhaseMarkers,
+  toPopulationPhaseDates,
+} from "@/enterprise/components/ProductAnalytics/populationPhase";
 import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useDashboardCharts } from "@/enterprise/components/Dashboards/DashboardChartsContext";
@@ -54,6 +61,7 @@ import {
   buildAlignedComparisonOverlayForExplorer,
   buildComparisonOverlaySeriesMaps,
   getPopulationSeriesKeys,
+  getJoinGapsSeriesKeys,
   fillPopulationSeriesGaps,
   sortDateXValues,
   assignSecondaryValueAxis,
@@ -63,13 +71,24 @@ import {
   computeBigNumberComparisonTrends,
   getComparisonPeriodLabels,
   parseComparisonTooltipSeriesName,
-  sortProductAnalyticsTooltipAxisItems,
+  getProductAnalyticsTooltipRowOrder,
+  getSeriesValueAxes,
+  getSeriesValueIndexes,
   supportsAlwaysOnComparisonOverlay,
   buildExplorerChartTooltipFormatter,
   buildCompareChartLegendModel,
   type CompareCategoryAxisKey,
   compareBarFramePx,
+  buildBigNumberTiles,
 } from "@/enterprise/components/ProductAnalytics/comparison-chart";
+import { getBigNumberComparisonText } from "@/enterprise/components/ProductAnalytics/dateRangeLabels";
+import {
+  formatExplorerAxisTick,
+  formatExplorerValue,
+  getAxisTitleWithUnit,
+  getValueAxisFormat,
+} from "@/enterprise/components/ProductAnalytics/valueFormat";
+import { useExplorerValueFormats } from "@/enterprise/components/ProductAnalytics/useExplorerValueFormats";
 import ComparisonTrendLabel from "@/enterprise/components/ProductAnalytics/ComparisonTrendLabel";
 import ComparisonChartLegend from "@/enterprise/components/ProductAnalytics/ComparisonChartLegend";
 import {
@@ -78,6 +97,7 @@ import {
   getChartThemeColors,
 } from "@/components/DataViz/chart-theme";
 import FunnelChart from "./FunnelChart";
+import BigNumberTiles from "./BigNumberTiles";
 import JourneyChart from "./JourneyChart";
 
 // ECharts 6 treats these as a minimum around the plot, then shrinks the grid
@@ -125,24 +145,6 @@ function seriesNameFromEChartsSeriesConfig(s: unknown): string | undefined {
     return (s as { name: string }).name;
   }
   return undefined;
-}
-
-/** Legend + series list order: group each metric’s current then previous (same as axis tooltip). */
-function sortSeriesConfigsForCompareLegendOrder(
-  seriesConfigs: unknown[],
-  comparisonPeriodLabels: {
-    currentLabel: string;
-    previousLabel: string;
-  },
-): unknown[] {
-  const tagged = seriesConfigs.map((cfg) => ({
-    cfg,
-    seriesName: seriesNameFromEChartsSeriesConfig(cfg) ?? "",
-  }));
-  return sortProductAnalyticsTooltipAxisItems(
-    tagged,
-    comparisonPeriodLabels,
-  ).map((row) => row.cfg);
 }
 
 function ExplorerChartPanel({
@@ -227,6 +229,10 @@ function ExplorerChartPanel({
     () => getExplorationRenderOpts(submittedExploreState, getFactMetricById),
     [submittedExploreState, getFactMetricById],
   );
+  const { valueFormats, displayCurrency } = useExplorerValueFormats(
+    submittedExploreState,
+    renderOpts,
+  );
 
   // Empty string hides the axis name; unset falls back to the inferred default.
   const customCategoryAxisName =
@@ -285,6 +291,35 @@ function ExplorerChartPanel({
     });
   }, [exploration?.result?.rows, submittedExploreState, renderOpts]);
 
+  const tiles = useMemo(
+    () =>
+      buildBigNumberTiles({
+        config: submittedExploreState,
+        cards: bigNumberCards,
+        renderOpts,
+        valueFormats,
+        formatValue: (value, format) =>
+          formatExplorerValue(value, format, {
+            currency: displayCurrency,
+            compact: true,
+            formatPlain: formatNumber,
+          }),
+        compareEnabled,
+        comparisonExploration,
+        getFactMetricById,
+      }),
+    [
+      bigNumberCards,
+      comparisonExploration,
+      compareEnabled,
+      displayCurrency,
+      getFactMetricById,
+      renderOpts,
+      submittedExploreState,
+      valueFormats,
+    ],
+  );
+
   // Compare is on and the previous-period query finished, but returned no rows
   // (e.g. a grouped breakdown with no prior data that densification can't fill).
   // Surface this explicitly instead of silently dropping the comparison overlay.
@@ -312,10 +347,26 @@ function ExplorerChartPanel({
       submittedExploreState.dataset?.type === "journey"
     )
       return null;
-    const rows = densifyPopulationTimeseriesRows(
+    const chartType = submittedExploreState.chartType;
+    const isLineOrArea = chartType === "line" || chartType === "area";
+    // Line/area charts get a row for every bucket in the range the result ran
+    // over, up to when it ran, so the axis covers the whole range: counts and
+    // sums drop to 0 and averages join across (see getJoinGapsSeriesKeys).
+    // Bars sort by value, so filled bars would only pile up at the end;
+    // they're filled only for a Population, as before.
+    const rows =
+      isLineOrArea || configHasPopulation(submittedExploreState)
+        ? densifyTimeseriesRows(exploration, submittedExploreState, renderOpts)
+        : (exploration.result.rows ?? []);
+    // Every chart type ranks comparison dates against every bucket, as the
+    // table does, whether or not it draws them.
+    const currentXValues = getCurrentBucketXValues(
       exploration,
       submittedExploreState,
+      renderOpts,
     );
+    // Already filled the same way by computeExplorationComparisonPayload.
+    const comparisonRows = comparisonExploration?.result?.rows ?? [];
 
     // Resolve date granularity for tooltip formatting
     const dateDimension = submittedExploreState.dimensions?.find(
@@ -327,7 +378,6 @@ function ExplorerChartPanel({
           calculateProductAnalyticsDateRange(submittedExploreState.dateRange),
         )
       : null;
-    const chartType = submittedExploreState.chartType;
     const firstDimensionIsDate =
       submittedExploreState.dimensions?.[0]?.dimensionType === "date";
     const isHorizontalBar =
@@ -382,9 +432,7 @@ function ExplorerChartPanel({
     // comparison's rank-aligned values fill in.
     if (firstDimensionIsDate && !isBarType && resolvedGranularity) {
       const comparisonBucketCount = new Set(
-        (comparisonExploration?.result?.rows ?? []).map((r) =>
-          String(r.dimensions[0] ?? ""),
-        ),
+        comparisonRows.map((r) => String(r.dimensions[0] ?? "")),
       ).size;
       const shortfall = comparisonBucketCount - sortedXValues.length;
       const lastBucket = sortedXValues[sortedXValues.length - 1];
@@ -404,6 +452,31 @@ function ExplorerChartPanel({
       renderOpts,
     );
     fillPopulationSeriesGaps(dataMap, populationSeriesKeys, sortedXValues);
+
+    const populationPhase =
+      isLineOrArea && firstDimensionIsDate && exploration.result.populationPhase
+        ? toPopulationPhaseDates(exploration.result.populationPhase)
+        : null;
+    if (populationPhase?.endDate) {
+      // Events after the phase aren't counted, so the lines end with it.
+      const uncounted = getBucketsAfterPhaseEnd(
+        sortedXValues,
+        populationPhase.endDate,
+      );
+      for (const points of Object.values(dataMap)) {
+        for (const x of uncounted) points[x] = { value: null };
+      }
+    }
+    const phaseMarkers = populationPhase
+      ? getPopulationPhaseMarkers({
+          phase: populationPhase,
+          bucketIsos: sortedXValues,
+          range: calculateProductAnalyticsDateRange(
+            submittedExploreState.dateRange,
+          ),
+        })
+      : [];
+    const joinGapsSeriesKeys = getJoinGapsSeriesKeys(seriesMeta, renderOpts);
 
     // 3. Build Series (ordered by cumulative total, highest first)
     const seriesColor = (i: number) => CHART_COLORS[i % CHART_COLORS.length];
@@ -435,10 +508,11 @@ function ExplorerChartPanel({
       : null;
 
     const alignedComparisonOverlay =
-      compareOverlayActive && comparisonExploration?.result?.rows?.length
+      compareOverlayActive && comparisonRows.length
         ? buildAlignedComparisonOverlayForExplorer({
             sortedXValues,
-            comparisonRows: comparisonExploration.result.rows,
+            currentXValues,
+            comparisonRows,
             submittedExploreState,
             renderOpts,
             sortedSeriesKeys,
@@ -457,7 +531,7 @@ function ExplorerChartPanel({
       Boolean(comparisonPeriodLabels);
 
     const showLineAreaCompareTooltipDates =
-      (chartType === "line" || chartType === "area") &&
+      isLineOrArea &&
       compareOverlayActive &&
       Boolean(comparisonPeriodLabels) &&
       Boolean(alignedComparisonOverlay) &&
@@ -570,6 +644,7 @@ function ExplorerChartPanel({
           : undefined,
         currentBarWidth: compareBarWidths.current,
         previousBarWidth: compareBarWidths.previous,
+        joinGapsSeriesKeys,
       });
 
       if (compareOverlayActive && alignedComparisonDataForCurrent) {
@@ -595,16 +670,10 @@ function ExplorerChartPanel({
               : undefined,
             currentBarWidth: compareBarWidths.current,
             previousBarWidth: compareBarWidths.previous,
+            joinGapsSeriesKeys,
           }),
         ];
       }
-    }
-
-    if (comparisonPeriodLabels && seriesConfigs.length > 1) {
-      seriesConfigs = sortSeriesConfigsForCompareLegendOrder(
-        seriesConfigs,
-        comparisonPeriodLabels,
-      );
     }
 
     // "% of Population" values mixed with other modes get a second value
@@ -653,7 +722,6 @@ function ExplorerChartPanel({
         : plotSize.height
       : undefined;
 
-    const isLineOrArea = chartType === "line" || chartType === "area";
     // Pin a date axis's ticks to bucket starts; ECharts' own choice ignores
     // bucket size (e.g. hour labels around a single yearly bucket).
     const dateTimeAxis =
@@ -713,6 +781,11 @@ function ExplorerChartPanel({
       splitLine: { lineStyle: { color: gridLineColor, width: 1 } },
     };
 
+    const primaryAxisFormat = getValueAxisFormat(
+      valueFormats,
+      renderOpts,
+      "primary",
+    );
     const primaryValueAxis = {
       type: "value" as const,
       // Anchored to 0 unless a line chart opts out; `scale: true` lets ECharts
@@ -720,10 +793,24 @@ function ExplorerChartPanel({
       scale:
         chartType === "line" &&
         submittedExploreState.chartSettings?.anchorYAxisToZero === false,
-      ...axisTitle(valueAxisName, valueNameMaxWidth),
+      ...axisTitle(
+        getAxisTitleWithUnit(
+          valueAxisName,
+          primaryAxisFormat,
+          submittedExploreState.chartSettings?.valueAxisLabel?.trim() === "",
+        ),
+        valueNameMaxWidth,
+      ),
       nameLocation: "middle" as const,
       nameTextStyle,
-      axisLabel: { color: textColor, formatter: formatNumber },
+      axisLabel: {
+        color: textColor,
+        formatter: (value: number) =>
+          formatExplorerAxisTick(value, primaryAxisFormat, {
+            currency: displayCurrency,
+            formatPlain: formatNumber,
+          }),
+      },
       splitLine: { lineStyle: { color: gridLineColor, width: 1 } },
     };
     const valueAxis = buildValueAxes(
@@ -767,6 +854,23 @@ function ExplorerChartPanel({
     const xAxis = isHorizontalBar ? valueAxis : categoryAxisOption;
     const yAxis = isHorizontalBar ? categoryAxisOption : valueAxis;
 
+    const tooltipRowOrder = getProductAnalyticsTooltipRowOrder(chartType);
+
+    const seriesValueIndexes = getSeriesValueIndexes(seriesConfigs);
+    const formatSeriesValue = (value: number, valueIndex: number | null) =>
+      formatExplorerValue(
+        value,
+        valueIndex !== null ? (valueFormats[valueIndex]?.value ?? "") : "",
+        { currency: displayCurrency, formatPlain: formatNumber },
+      );
+    // A lone series without a date axis keeps ECharts' default tooltip, which
+    // needs the value's format handed to it.
+    const loneValueIndex =
+      seriesValueIndexes.length === 1 ? (seriesValueIndexes[0] ?? null) : null;
+    const loneValueHasFormat =
+      loneValueIndex !== null &&
+      (valueFormats[loneValueIndex]?.value ?? "") !== "";
+
     const tooltipFormatter = buildExplorerChartTooltipFormatter({
       chartType,
       resolvedGranularity,
@@ -779,6 +883,11 @@ function ExplorerChartPanel({
       seriesConfigsLength: seriesConfigs.length,
       formatNumber,
       comparisonAlignment,
+      rowOrder: tooltipRowOrder,
+      seriesValueAxes: getSeriesValueAxes(seriesConfigs),
+      seriesValueFormatters: seriesValueIndexes.map(
+        (valueIndex) => (value: number) => formatSeriesValue(value, valueIndex),
+      ),
     });
 
     return {
@@ -801,6 +910,14 @@ function ExplorerChartPanel({
             : "cross",
         },
         formatter: tooltipFormatter,
+        ...(!tooltipFormatter && loneValueHasFormat
+          ? {
+              valueFormatter: (value: unknown) =>
+                typeof value === "number"
+                  ? formatSeriesValue(value, loneValueIndex)
+                  : "-",
+            }
+          : {}),
       },
       // Link the overlaid category axes so the axis tooltip gathers both the
       // current and previous series (otherwise it only collects one axis).
@@ -841,16 +958,55 @@ function ExplorerChartPanel({
       },
       xAxis,
       yAxis,
-      series: seriesConfigs,
+      series: phaseMarkers.length
+        ? [
+            ...seriesConfigs,
+            // Unnamed, so it stays out of the legends and the tooltip.
+            {
+              type: "line" as const,
+              data: [],
+              silent: true,
+              markLine: {
+                silent: true,
+                symbol: "none",
+                animation: false,
+                lineStyle: {
+                  type: "dashed" as const,
+                  color: textColor,
+                  opacity: 0.6,
+                  width: 1,
+                },
+                label: {
+                  formatter: "{b}",
+                  color: textColor,
+                  fontSize: 11,
+                },
+                data: phaseMarkers.map((marker) => ({
+                  name: marker.label,
+                  xAxis: marker.time,
+                  // Each label sits inside the phase, clear of the value axis.
+                  label: {
+                    position:
+                      marker.kind === "start"
+                        ? ("insideEndBottom" as const)
+                        : ("insideEndTop" as const),
+                  },
+                })),
+              },
+            },
+          ]
+        : seriesConfigs,
     };
   }, [
     exploration,
-    comparisonExploration?.result?.rows,
+    comparisonExploration,
     compareEnabled,
     submittedExploreState,
     submittedPreviousTimeFrame,
     submittedComparisonMode,
     renderOpts,
+    valueFormats,
+    displayCurrency,
     textColor,
     gridLineColor,
     tooltipBackgroundColor,
@@ -1039,12 +1195,22 @@ function ExplorerChartPanel({
     );
   }
 
+  // Big Numbers tiles draw their own rounded border, so they skip this frame.
+  const shownTiles = !error && !hasEmptyData && tiles?.length ? tiles : null;
+
   return (
     <Flex
       direction="column"
       position="relative"
+      // Set by its container (the AI Assistant panel, AgentPanel.tsx); as before
+      // otherwise.
       style={{
-        border: "1px solid var(--gray-a3)",
+        border: shownTiles
+          ? "none"
+          : "var(--ai-artifact-inner-border, 1px solid var(--gray-a3))",
+        background: shownTiles
+          ? "transparent"
+          : "var(--ai-artifact-inner-bg, transparent)",
         borderRadius: "var(--radius-4)",
         flex: 1,
         minHeight: 0,
@@ -1082,6 +1248,14 @@ function ExplorerChartPanel({
             The query ran successfully, but no data was returned.
           </Text>
         </Flex>
+      ) : shownTiles ? (
+        <BigNumberTiles
+          tiles={shownTiles}
+          comparisonText={getBigNumberComparisonText(
+            submittedExploreState.dateRange,
+            submittedComparisonMode ?? "previousPeriod",
+          )}
+        />
       ) : bigNumberCards && bigNumberCards.length > 0 ? (
         <Flex
           direction="column"
@@ -1126,7 +1300,17 @@ function ExplorerChartPanel({
                 >
                   <BigValueChart
                     value={card.value}
-                    formatter={formatNumber}
+                    formatter={(value) =>
+                      formatExplorerValue(
+                        value,
+                        valueFormats[metricIndex]?.value ?? "",
+                        {
+                          currency: displayCurrency,
+                          compact: true,
+                          formatPlain: formatNumber,
+                        },
+                      )
+                    }
                     label={card.label}
                     fillContainer
                     compareSlot={

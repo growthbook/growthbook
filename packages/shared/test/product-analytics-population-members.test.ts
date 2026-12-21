@@ -1,5 +1,5 @@
-import { generatePopulationMembersSQL } from "shared/enterprise";
-import { ResolvedExplorationPopulation } from "shared/validators";
+import { generateFactTableMembersSQL } from "shared/enterprise";
+import { PerBucketPopulationQueryInput } from "shared/validators";
 import {
   dialect,
   explore,
@@ -11,23 +11,25 @@ import {
   table,
 } from "./product-analytics-populations.fixture";
 
-describe("generatePopulationMembersSQL", () => {
+describe("generateFactTableMembersSQL", () => {
   const SEPT_1_TO_3_DATES = {
     startDate: new Date("2026-09-01T00:00:00Z"),
     endDate: new Date("2026-09-03T23:59:59Z"),
   };
 
   function members(
-    population: ResolvedExplorationPopulation,
+    population: PerBucketPopulationQueryInput,
     dateRange = SEPT_1_TO_3_DATES,
+    limit = 1000,
   ): string[] {
     const db = openEventsDb();
     try {
-      const sql = generatePopulationMembersSQL(
+      const sql = generateFactTableMembersSQL(
         population,
         new Map([[table.id, table]]),
         dialect,
         dateRange,
+        limit,
       );
       return db
         .prepare(sql)
@@ -62,6 +64,10 @@ describe("generatePopulationMembersSQL", () => {
         endDate: new Date("2026-09-03T23:59:59Z"),
       }),
     ).toEqual(["Erin", "Gina"]);
+  });
+
+  it("returns at most `limit` members", () => {
+    expect(members(mobileUsers(), SEPT_1_TO_3_DATES, 2)).toHaveLength(2);
   });
 
   it("agrees with the explorer's overall Population count, less the NULL id", () => {

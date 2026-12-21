@@ -19,10 +19,14 @@ import {
   SETTINGS_SECTIONS,
   tokenizeSettingsQuery,
 } from "@/components/GeneralSettings/settingsSections";
-import { useSettingsForm } from "@/components/GeneralSettings/SettingsFormProvider";
 import sectionStyles from "@/components/GeneralSettings/SettingsSection.module.scss";
-import { buildSidebarLinkFilterProps, SidebarLinkProps } from "./SidebarLink";
-import { settingsNavLink } from "./sidebarNav";
+import { useShowDataRetentionSettings } from "@/components/GeneralSettings/DataRetentionSettings";
+import {
+  buildSidebarLinkFilterProps,
+  settingsNavLink,
+  SidebarLinkProps,
+} from "./sidebarNav";
+import { useNewAppShell } from "./newAppShellContext";
 import { useSettingsNav } from "./SettingsNavContext";
 import styles from "./SettingsNav.module.scss";
 
@@ -82,8 +86,8 @@ export function useSettingsSearchShortcut(onShortcut: () => void) {
 
 export function SettingsNavBody({ onNavigate }: { onNavigate?: () => void }) {
   const router = useRouter();
-  const { query, setQuery, counts, searchRef, pinSection } = useSettingsNav();
-  const { dirtySectionIds } = useSettingsForm();
+  const { query, setQuery, counts, searchRef, pinSection, dirtySectionIds } =
+    useSettingsNav();
   const permissionsUtils = usePermissionsUtil();
   const current = useCurrentSettingsItem();
   const onGeneral = router.route === "/settings";
@@ -91,8 +95,11 @@ export function SettingsNavBody({ onNavigate }: { onNavigate?: () => void }) {
   const tokens = tokenizeSettingsQuery(query);
   const hasQuery = tokens.length > 0;
 
+  const showDataRetentionSettings = useShowDataRetentionSettings();
   const sections = SETTINGS_SECTIONS.filter(
-    (s) => !hasQuery || (counts[s.id] ?? 0) > 0,
+    (s) =>
+      (s.id !== "data-retention" || showDataRetentionSettings) &&
+      (!hasQuery || (counts[s.id] ?? 0) > 0),
   );
   const pages = useSettingsPages().filter(
     (l) =>
@@ -257,12 +264,16 @@ export function SettingsNavBody({ onNavigate }: { onNavigate?: () => void }) {
 
 export default function SettingsNav() {
   const { searchRef } = useSettingsNav();
+  const newShell = useNewAppShell() === true;
   useSettingsSearchShortcut(() => {
     searchRef.current?.focus();
     searchRef.current?.select();
   });
   return (
-    <aside className={styles.nav} aria-label="Settings navigation">
+    <aside
+      className={clsx(styles.nav, newShell && styles.followsSidebar)}
+      aria-label="Settings navigation"
+    >
       <div className={styles.header}>
         <Heading as="h2" size="2xl" mb="0">
           Settings

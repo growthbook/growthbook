@@ -1,10 +1,13 @@
+import { omit } from "lodash";
 import type {
   ExplorationConfig,
   ExplorationPopulation,
+  FactTablePopulationStep,
   MetricDataset,
+  PerBucketPopulationQueryInput,
   PopulationInterface,
+  PopulationQueryInput,
   ProductAnalyticsDimension,
-  ResolvedExplorationPopulation,
 } from "shared/validators";
 import {
   getPopulationRuleViolations,
@@ -101,29 +104,28 @@ export function getPopulationMetricFactTableId(
 }
 
 /**
- * A metric exploration's Population as it appears in the results cache key:
- * the whole step, so a field added to it changes the key. Every step field
- * changes the query; a render-only one would be omitted here, like metric
- * values' are. The key reads the same as the inline definition explorations
- * sent before they referenced saved Populations, so results cached then still
- * match.
+ * A metric exploration's population as it appears in the results cache key.
+ * A Fact Table population is keyed on its whole step, so a field added to it
+ * changes the key. Every step field changes the query; a render-only one would
+ * be omitted here, like metric values' are. That key reads the same as the
+ * inline definition explorations sent before they referenced saved
+ * Populations, so results cached then still match. `membership` follows from
+ * the step, so leaving it out keeps those keys too.
  */
 export function getPopulationCacheKey(
-  savedPopulation: Pick<PopulationInterface, "steps">,
-  unit: string,
+  population: PopulationQueryInput,
 ): object {
-  const step = getSinglePopulationStep(savedPopulation);
-  // Multi-step Populations can't be saved yet; key on every step so one never
-  // collides with a single-step definition.
-  if (!step) return { steps: savedPopulation.steps, unit };
-  return { ...step, unit };
+  if (population.membership === "sinceQualified") {
+    return { ...population.cacheKey, unit: population.unit };
+  }
+  return omit(population, "membership");
 }
 
 export type ParsedMetricExplorationPopulation =
   | {
       ok: true;
       /** The saved Population's single step, counted by the chosen unit. */
-      population: ResolvedExplorationPopulation;
+      population: PerBucketPopulationQueryInput;
     }
   | {
       ok: false;
@@ -137,22 +139,24 @@ type SavedPopulationForExploration = Pick<
 >;
 
 /**
- * Checks a metric exploration's saved Population against the request without
- * looking at its metrics, and returns the definition the query runs. Run it
- * before serving cached results: the cache is keyed on the Population's steps,
- * so a Population that stopped fitting the request (another Data Source, or no
+ * Checks a saved Population against a metric exploration's request without
+ * looking at its metrics, and returns the step the query runs. Run it before
+ * serving cached results: the cache is keyed on the Population's steps, so a
+ * Population that stopped fitting the request (another Data Source, or no
  * longer supporting the identifier type) would otherwise still be served.
  */
-export function resolveSavedPopulation({
-  population,
+export function checkSavedPopulation({
   savedPopulation,
+  unit,
   datasource,
 }: {
-  population: ExplorationPopulation;
   /** Callers handle a missing Population, each with its own message. */
   savedPopulation: SavedPopulationForExploration;
+  unit: string;
   datasource: string;
-}): ParsedMetricExplorationPopulation {
+}):
+  | { ok: true; step: FactTablePopulationStep }
+  | { ok: false; violations: string[] } {
   if (savedPopulation.datasource !== datasource) {
     return {
       ok: false,
@@ -170,22 +174,27 @@ export function resolveSavedPopulation({
       ],
     };
   }
-  if (!savedPopulation.userIdTypes.includes(population.unit)) {
+  if (!savedPopulation.userIdTypes.includes(unit)) {
     return {
       ok: false,
       violations: [
-        `The Population doesn't support the identifier type "${population.unit}".`,
+        `The Population doesn't support the identifier type "${unit}".`,
       ],
     };
   }
-  return { ok: true, population: { ...step, unit: population.unit } };
+  return { ok: true, step };
+}
+
+export function buildFactTableStepQueryInput(
+  step: FactTablePopulationStep,
+  unit: string,
+): PerBucketPopulationQueryInput {
+  return { ...step, membership: "perBucket", unit };
 }
 
 /**
  * Validates a metric exploration's Population against its saved definition
- * and the request, and returns the definition the query runs. The Population
- * applies to every metric in the request, so one incompatible metric rejects
- * the request.
+ * and the request, and returns the definition the query runs.
  */
 export function parseMetricExplorationPopulation({
   population,
@@ -196,7 +205,7 @@ export function parseMetricExplorationPopulation({
   metricMap,
   factTableMap,
 }: {
-  population: ExplorationPopulation;
+  population: Pick<ExplorationPopulation, "unit">;
   /** Callers handle a missing Population, each with its own message. */
   savedPopulation: SavedPopulationForExploration;
   values: MetricDataset["values"];
@@ -205,20 +214,63 @@ export function parseMetricExplorationPopulation({
   metricMap: Map<string, FactMetricInterface>;
   factTableMap: Map<string, PopulationRuleFactTable>;
 }): ParsedMetricExplorationPopulation {
-  const resolvedPopulation = resolveSavedPopulation({
-    population,
+  const checked = checkSavedPopulation({
     savedPopulation,
+    unit: population.unit,
     datasource,
   });
-  if (!resolvedPopulation.ok) return resolvedPopulation;
-  const resolved = resolvedPopulation.population;
+  if (!checked.ok) return checked;
+
+  const queryInput = buildFactTableStepQueryInput(
+    checked.step,
+    population.unit,
+  );
+  const violations = getExplorationPopulationViolations({
+    unit: population.unit,
+    factTableStep: checked.step,
+    isSaved: true,
+    values,
+    dimensions,
+    datasource,
+    metricMap,
+    factTableMap,
+  });
+  return violations.length
+    ? { ok: false, violations }
+    : { ok: true, population: queryInput };
+}
+
+// The population applies to every metric in the request, so one incompatible
+// metric rejects the request.
+export function getExplorationPopulationViolations({
+  unit,
+  factTableStep,
+  isSaved,
+  values,
+  dimensions,
+  datasource,
+  metricMap,
+  factTableMap,
+}: {
+  unit: string;
+  /** Null when the population's source isn't a Fact Table. */
+  factTableStep: FactTablePopulationStep | null;
+  /** A saved Population is a named entity; an ad-hoc one isn't. */
+  isSaved: boolean;
+  values: MetricDataset["values"];
+  dimensions: ProductAnalyticsDimension[];
+  datasource: string;
+  metricMap: Map<string, FactMetricInterface>;
+  factTableMap: Map<string, PopulationRuleFactTable>;
+}): string[] {
+  const noun = isSaved ? "Population" : "population";
 
   const violations: string[] = [];
   if (values.some((value) => value.draftMetric)) {
     violations.push("Metrics with populations require a saved metric.");
   }
   // The chart sums rows that share a series and x, which a second dimension
-  // would cause; summed shares of a Population are meaningless.
+  // would cause; summed shares of a population are meaningless.
   if (
     dimensions.length > 1 ||
     dimensions.some((d) => d.dimensionType !== "date")
@@ -233,39 +285,43 @@ export function parseMetricExplorationPopulation({
       violations.push(`Metric ${value.metricId} not found.`);
       continue;
     }
-    const incompatibility = getPopulationIncompatibility(
-      metric,
-      resolved.source.factTableId,
-    );
-    // A metric no Population can use has to be replaced, so its identifier
-    // type doesn't matter. A Fact Table mismatch can be fixed by choosing
-    // another Population instead, so the metric is still worth checking.
-    switch (incompatibility) {
-      case "metricType":
-        violations.push(
-          `Metric "${metric.name}" can't be combined with a Population. Populations currently support only proportion and mean metrics, and the Population applies to every metric in the request.`,
-        );
-        continue;
-      case "percentileCap":
-        violations.push(
-          `Metric "${metric.name}" can't be combined with a Population because it uses percentile capping, which is computed across all units rather than the Population's members.`,
-        );
-        continue;
-      case "factTable":
+    // A metric no population can use has to be replaced, so nothing else
+    // about it is worth checking.
+    const ineligibility = getPopulationIneligibility(metric);
+    if (ineligibility === "metricType") {
+      violations.push(
+        `Metric "${metric.name}" can't be combined with a ${noun}. Populations currently support only proportion and mean metrics, and the ${noun} applies to every metric in the request.`,
+      );
+      continue;
+    }
+    if (ineligibility === "percentileCap") {
+      violations.push(
+        `Metric "${metric.name}" can't be combined with a ${noun} because it uses percentile capping, which is computed across all units rather than the ${noun}'s members.`,
+      );
+      continue;
+    }
+    const metricFactTableId = getPopulationMetricFactTableId(metric);
+    if (factTableStep) {
+      if (metricFactTableId !== factTableStep.source.factTableId) {
         violations.push(
           `Metric "${metric.name}" must use the same Fact Table as the Population.`,
         );
-        break;
-      case null:
-        break;
-      default: {
-        const unhandled: never = incompatibility;
-        throw new Error(`Unhandled Population incompatibility: ${unhandled}`);
+      }
+    } else {
+      // The metric's Fact Table is joined to the members on the identifier
+      // type, so it only has to support that type.
+      const factTable = metricFactTableId
+        ? factTableMap.get(metricFactTableId)
+        : undefined;
+      if (factTable && !factTable.userIdTypes.includes(unit)) {
+        violations.push(
+          `Metric "${metric.name}" is on a Fact Table that doesn't support the identifier type "${unit}".`,
+        );
       }
     }
-    if (value.unit !== population.unit) {
+    if (value.unit !== unit) {
       violations.push(
-        `Metric "${metric.name}" must use the population's identifier type "${population.unit}".`,
+        `Metric "${metric.name}" must use the population's identifier type "${unit}".`,
       );
     }
   }
@@ -273,15 +329,12 @@ export function parseMetricExplorationPopulation({
     violations.push("Populations require at least one metric.");
   }
   // Check the Population's own rules only once the metrics fit it.
-  if (violations.length) return { ok: false, violations };
+  if (violations.length || !factTableStep) return violations;
 
-  const ruleViolations = getPopulationRuleViolations({
+  return getPopulationRuleViolations({
     datasource,
-    userIdTypes: [resolved.unit],
-    steps: [resolved],
+    userIdTypes: [unit],
+    steps: [factTableStep],
     factTables: [...factTableMap.values()],
   });
-  if (ruleViolations.length) return { ok: false, violations: ruleViolations };
-
-  return { ok: true, population: resolved };
 }

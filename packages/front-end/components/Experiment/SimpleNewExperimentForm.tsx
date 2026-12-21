@@ -13,6 +13,8 @@ import {
   getExposureQueryIdentifierTypes,
   getManagedWarehouseExposureQueryIdForAttribute,
   isProjectListValidForProject,
+  getExposureQueriesForProject,
+  getHashAttributeIdentifierTypeMap,
 } from "shared/util";
 import { Box, Flex } from "@radix-ui/themes";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
@@ -35,9 +37,7 @@ import track from "@/services/track";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import {
   getExposureQueriesForAttribute,
-  getExposureQueriesForProject,
   getDefaultIdentifierTypeForQuery,
-  getHashAttributeIdentifierTypeMap,
 } from "@/services/datasources";
 import { useUser } from "@/services/UserContext";
 import { useWatching } from "@/services/WatchProvider";

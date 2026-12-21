@@ -18,11 +18,19 @@ import {
   clearLeader,
   getExperimentResultStatus,
   getSafeRolloutResultStatus,
+  getSafeRolloutDaysLeft,
+  resolveDecisionCriteria,
 } from "../src/enterprise/decision-criteria/decisionCriteria";
-import { PRESET_DECISION_CRITERIA } from "../src/enterprise/decision-criteria/constants";
+import {
+  PRESET_DECISION_CRITERIA,
+  DO_NO_HARM_DECISION_CRITERIA,
+} from "../src/enterprise/decision-criteria/constants";
 import { getStatusIndicatorData } from "../src/enterprise/decision-criteria/statusIndicatorData";
 import { MetricGroupInterface } from "../types/metric-groups";
-import { SafeRolloutInterface } from "../types/safe-rollout";
+import {
+  SafeRolloutInterface,
+  SafeRolloutSnapshotInterface,
+} from "../types/safe-rollout";
 
 function shipNow(variationIds: string[]): ExperimentResultStatusData {
   return {
@@ -60,6 +68,46 @@ function setMetricsOnResultsStatus({
     ],
   };
 }
+
+describe("getSafeRolloutDaysLeft", () => {
+  const startedAt = new Date("2020-01-01T00:00:00Z");
+  const rollout = (
+    maxDuration: SafeRolloutInterface["maxDuration"],
+  ): SafeRolloutInterface =>
+    ({ startedAt, maxDuration }) as SafeRolloutInterface;
+  const now = new Date("2020-01-02T00:00:00Z");
+
+  it("converts the planned duration's unit to days", () => {
+    expect(
+      getSafeRolloutDaysLeft({
+        safeRollout: rollout({ amount: 48, unit: "hours" }),
+        now,
+      }),
+    ).toBe(1);
+    expect(
+      getSafeRolloutDaysLeft({
+        safeRollout: rollout({ amount: 1, unit: "weeks" }),
+        now,
+      }),
+    ).toBe(6);
+    expect(
+      getSafeRolloutDaysLeft({
+        safeRollout: rollout({ amount: 2880, unit: "minutes" }),
+      }),
+    ).toBe(2);
+  });
+
+  it("measures from the latest snapshot when no time is given", () => {
+    expect(
+      getSafeRolloutDaysLeft({
+        safeRollout: rollout({ amount: 36, unit: "hours" }),
+        snapshotWithResults: {
+          runStarted: new Date("2020-01-01T12:00:00Z"),
+        } as SafeRolloutSnapshotInterface,
+      }),
+    ).toBe(1);
+  });
+});
 
 describe("getSafeRolloutResultStatus with errored guardrails", () => {
   const healthSettings: ExperimentHealthSettings = {
@@ -2719,5 +2767,103 @@ describe("clearLeader", () => {
         metricId: "m",
       }),
     ).toBeNull();
+  });
+});
+
+describe("resolveDecisionCriteria", () => {
+  const custom: DecisionCriteriaData = {
+    id: "deccrit__custom",
+    name: "Custom",
+    description: "",
+    rules: [],
+    defaultAction: "review",
+  };
+  const otherCustom: DecisionCriteriaData = {
+    ...custom,
+    id: "deccrit__other",
+    name: "Other",
+  };
+  const customCriteria = [custom, otherCustom];
+  const deletedId = "deccrit__deleted";
+
+  // Rows: [experiment criteria id, org default id, expected criteria]
+  it.each([
+    ["nothing set", undefined, undefined, PRESET_DECISION_CRITERIA],
+    [
+      "no experiment id, preset org default",
+      undefined,
+      DO_NO_HARM_DECISION_CRITERIA.id,
+      DO_NO_HARM_DECISION_CRITERIA,
+    ],
+    ["no experiment id, custom org default", undefined, custom.id, custom],
+    [
+      "no experiment id, deleted org default",
+      undefined,
+      deletedId,
+      PRESET_DECISION_CRITERIA,
+    ],
+    [
+      "empty experiment id is treated as unset",
+      "",
+      DO_NO_HARM_DECISION_CRITERIA.id,
+      DO_NO_HARM_DECISION_CRITERIA,
+    ],
+    [
+      "preset experiment id, no org default",
+      DO_NO_HARM_DECISION_CRITERIA.id,
+      undefined,
+      DO_NO_HARM_DECISION_CRITERIA,
+    ],
+    [
+      "preset experiment id wins over a custom org default",
+      DO_NO_HARM_DECISION_CRITERIA.id,
+      custom.id,
+      DO_NO_HARM_DECISION_CRITERIA,
+    ],
+    ["custom experiment id, no org default", custom.id, undefined, custom],
+    [
+      "custom experiment id wins over a preset org default",
+      custom.id,
+      DO_NO_HARM_DECISION_CRITERIA.id,
+      custom,
+    ],
+    [
+      "custom experiment id wins over a custom org default",
+      custom.id,
+      otherCustom.id,
+      custom,
+    ],
+    [
+      "deleted experiment id, no org default",
+      deletedId,
+      undefined,
+      PRESET_DECISION_CRITERIA,
+    ],
+    [
+      "deleted experiment id falls back to a preset org default",
+      deletedId,
+      DO_NO_HARM_DECISION_CRITERIA.id,
+      DO_NO_HARM_DECISION_CRITERIA,
+    ],
+    [
+      "deleted experiment id falls back to a custom org default",
+      deletedId,
+      custom.id,
+      custom,
+    ],
+    [
+      "deleted experiment id and deleted org default",
+      deletedId,
+      "deccrit__gone",
+      PRESET_DECISION_CRITERIA,
+    ],
+  ])("%s", (_name, experimentCriteriaId, orgDefaultCriteriaId, expected) => {
+    expect(
+      resolveDecisionCriteria({
+        experimentCriteriaId,
+        orgDefaultCriteriaId,
+        customCriteria,
+      }),
+    ).toBe(expected);
   });
 });

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import escapeRegExp from "lodash/escapeRegExp";
+import clsx from "clsx";
 import { Box, Flex } from "@radix-ui/themes";
 import { hasFileConfig, isCloud } from "@/services/env";
 import { useUser } from "@/services/UserContext";
@@ -18,6 +19,9 @@ import DatasourceSettings from "@/components/GeneralSettings/DatasourceSettings"
 import BanditSettings from "@/components/GeneralSettings/BanditSettings";
 import LearningSettings from "@/components/GeneralSettings/LearningSettings";
 import AISettings from "@/components/GeneralSettings/AISettings";
+import DataRetentionSettings, {
+  useShowDataRetentionSettings,
+} from "@/components/GeneralSettings/DataRetentionSettings";
 import {
   resolveSettingsHash,
   scrollToSettingsSection,
@@ -54,8 +58,10 @@ const GeneralSettingsPage = (): React.ReactElement => {
     pinnedSection,
     pinSection,
     counts,
+    crowded,
   } = useSettingsNav();
   const { settings, organization, refreshOrganization } = useUser();
+  const showDataRetentionSettings = useShowDataRetentionSettings();
   const { promptForm } = useSettingsForm();
   const pageRef = useRef<HTMLDivElement>(null);
   // Re-applies the hash scroll while cards above load, until the user takes over.
@@ -173,7 +179,10 @@ const GeneralSettingsPage = (): React.ReactElement => {
           { display: "General" },
           ...(activeTitle ? [{ display: activeTitle }] : []),
         ]}
-        contentClassName={sectionStyles.generalContent}
+        contentClassName={clsx(
+          sectionStyles.generalContent,
+          crowded && sectionStyles.crowded,
+        )}
       >
         {/* Injected at runtime: Turbopack's CSS parser rejects ::highlight(). */}
         <style>{SEARCH_HIGHLIGHT_CSS}</style>
@@ -251,6 +260,12 @@ const GeneralSettingsPage = (): React.ReactElement => {
             <DatasourceSettings />
             <NorthStarMetricSettings />
           </SettingsSection>
+
+          {showDataRetentionSettings && (
+            <SettingsSection id="data-retention">
+              <DataRetentionSettings />
+            </SettingsSection>
+          )}
 
           <SettingsSection id="features">
             <FeatureSettings />

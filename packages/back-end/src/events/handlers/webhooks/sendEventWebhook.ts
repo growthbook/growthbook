@@ -53,7 +53,8 @@ export async function sendEventWebhook<DataType>({
       },
     );
 
-    const { stringBody, responseWithoutBody } = result;
+    const { responseWithoutBody } = result;
+    const stringBody = applySecrets.redact(result.stringBody);
 
     if (!responseWithoutBody.ok) {
       // Server error
@@ -71,13 +72,14 @@ export async function sendEventWebhook<DataType>({
       responseBody: stringBody,
     };
   } catch (e) {
-    // Unknown error
-    logger.error(e, "Unknown Error");
+    // A failed request's message quotes the URL it sent
+    const error = applySecrets.redact(e.message);
+    logger.error({ error }, "Unknown Error");
 
     return {
       result: "error",
       statusCode: null,
-      error: e.message,
+      error,
     };
   }
 }
