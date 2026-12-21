@@ -1,5 +1,6 @@
 import { SDKConnectionInterface } from "shared/types/sdk-connection";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { StopSubmit } from "@/ui/Modal/StopSubmit";
 import ConnectionDiagram from "@/components/Features/SDKConnections/ConnectionDiagram";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 
@@ -17,27 +18,33 @@ export default function CheckSDKConnectionModal({
   connection,
   mutate,
   goToNextStep,
-  cta,
+  cta = "Save",
   showModalClose,
 }: Props) {
   const permissionsUtil = usePermissionsUtil();
   const canUpdate = permissionsUtil.canUpdateSDKConnection(connection, {});
   return (
-    <Modal
+    <ModalStandard
       trackingEventModalType=""
       open={true}
-      close={showModalClose ? close : undefined}
-      closeCta="Close"
-      size="lg"
+      header="Check SDK Connection"
+      size="xl"
+      close={close}
+      // Without showModalClose the CTA is the only way on, and it moves on
+      // without closing.
+      closeCta={showModalClose ? "Close" : null}
+      dismissible={!!showModalClose}
       cta={cta}
-      header={"Check SDK Connection"}
-      submit={async () => goToNextStep?.()}
+      submit={() => {
+        goToNextStep?.();
+        if (!showModalClose) throw new StopSubmit();
+      }}
     >
       <ConnectionDiagram
         connection={connection}
         mutate={mutate}
         canUpdate={canUpdate}
       />
-    </Modal>
+    </ModalStandard>
   );
 }

@@ -8,6 +8,7 @@ import {
   updateFactFilterPropsValidator,
   updateColumnPropsValidator,
   updateFactTablePropsValidator,
+  putFactTableBodyValidator,
   columnRefValidator,
   metricTypeValidator,
   factTableColumnTypeValidator,
@@ -86,6 +87,8 @@ export interface ColumnInterface {
   topValueCounts?: { value: string; count?: number }[];
   jsonFields?: JSONColumnFields;
   deleted: boolean;
+  // Unset is no saved choice, so a managed warehouse preset may turn them off
+  disableTopValues?: boolean;
   isAutoSliceColumn?: boolean;
   autoSlices?: string[];
   lockedAutoSlices?: string[];
@@ -113,6 +116,10 @@ export interface FactTableInterface {
   managedBy?: FactManagedBy;
   dateCreated: Date | null;
   dateUpdated: Date | null;
+  // Last time `sql` changed. dateUpdated also moves on column and filter
+  // writes, so cached query results compare against this instead. Absent on
+  // fact tables whose SQL hasn't changed since this field was added.
+  sqlUpdated?: Date;
   name: string;
   description: string;
   owner: string;
@@ -237,6 +244,7 @@ export type CreateFactTableProps = z.infer<
 export type UpdateFactTableProps = z.infer<
   typeof updateFactTablePropsValidator
 >;
+export type PutFactTableBody = z.infer<typeof putFactTableBodyValidator>;
 export type CreateFactFilterProps = z.infer<
   typeof createFactFilterPropsValidator
 >;

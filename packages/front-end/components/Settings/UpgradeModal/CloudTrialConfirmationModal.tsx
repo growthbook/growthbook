@@ -1,8 +1,12 @@
-import Modal from "@/components/Modal";
+import { Flex } from "@radix-ui/themes";
+import Text from "@/ui/Text";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { StopSubmit } from "@/ui/Modal/StopSubmit";
+import Callout from "@/ui/Callout";
 
 interface Props {
   close: () => void;
-  submit: () => void;
+  submit: () => void | Promise<void>;
   plan: "Pro" | "Enterprise";
   error: string;
 }
@@ -14,22 +18,31 @@ export default function CloudTrialConfirmationModal({
   error,
 }: Props) {
   return (
-    <Modal
+    <ModalStandard
       trackingEventModalType=""
       open={true}
       close={close}
       size="md"
-      header={<h3>Start your free 14-day {plan} Trial</h3>}
+      header={`Start your free 14-day ${plan} Trial`}
       cta="Start Trial"
-      error={error}
-      autoCloseOnSubmit={false}
-      submit={submit}
+      submit={async () => {
+        await submit();
+        // The parent swaps to the success modal, or passes back an error.
+        throw new StopSubmit();
+      }}
     >
-      Gain access to {plan} features immediately — no credit card required.
-      After 14 days, your account will automatically downgrade to our Starter
-      version unless you{" "}
-      {plan === "Enterprise" ? "contact sales@growthbook.io" : "pay to upgrade"}
-      .
-    </Modal>
+      <Flex direction="column" gap="4">
+        {error ? <Callout status="error">{error}</Callout> : null}
+        <Text as="div">
+          Gain access to {plan} features immediately — no credit card required.
+          After 14 days, your account will automatically downgrade to our
+          Starter version unless you{" "}
+          {plan === "Enterprise"
+            ? "contact sales@growthbook.io"
+            : "pay to upgrade"}
+          .
+        </Text>
+      </Flex>
+    </ModalStandard>
   );
 }

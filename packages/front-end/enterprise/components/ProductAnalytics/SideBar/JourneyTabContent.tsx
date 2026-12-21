@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { reconcileInlineFilterPrompts } from "shared/experiments";
 import { Box, Flex, IconButton } from "@radix-ui/themes";
-import Collapsible from "react-collapsible";
 import {
   PiCaretDown,
   PiCaretRight,
@@ -22,6 +21,7 @@ import {
   suggestJourneyStepGroups,
 } from "shared/journeys";
 import Button from "@/ui/Button";
+import Collapse from "@/ui/Collapse";
 import MultiSelectField from "@/ui/MultiSelectField";
 import Text from "@/ui/Text";
 import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
@@ -624,12 +624,7 @@ export default function JourneyTabContent() {
                   </Flex>
                 </Button>
               </Flex>
-              <Collapsible
-                transitionTime={100}
-                open={advancedOpen}
-                trigger=""
-                triggerDisabled
-              >
+              <Collapse open={advancedOpen} duration={100}>
                 <Flex direction="column" gap="2" mt="1">
                   <JourneyStepGroups
                     dataset={dataset}
@@ -648,7 +643,7 @@ export default function JourneyTabContent() {
                     }
                   />
                 </Flex>
-              </Collapsible>
+              </Collapse>
             </Flex>
           )}
         </>

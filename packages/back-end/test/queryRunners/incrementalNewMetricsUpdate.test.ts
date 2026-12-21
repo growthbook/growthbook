@@ -9,7 +9,8 @@ import {
   startExperimentIncrementalRefreshQueries,
 } from "back-end/src/queryRunners/ExperimentIncrementalRefreshQueryRunner";
 import type { ExperimentIncrementalRefreshQueryParams } from "back-end/src/queryRunners/ExperimentIncrementalRefreshQueryRunner";
-import type { StartQueryParams } from "back-end/src/queryRunners/QueryRunner";
+import type { StartQueryParams } from "back-end/src/queryRunners/QueryExecutor";
+import { getUnitDimQueryName } from "back-end/src/queryRunners/unitDimensionQueryNaming";
 import { getMetricSettingsHashForIncrementalRefresh } from "back-end/src/enterprise/services/data-pipeline";
 import { getClusterMetricCacheLevel } from "back-end/src/integrations/sql/fact-metrics/cluster-metric-grain";
 import type { SourceIntegrationInterface } from "back-end/src/types/Integration";
@@ -158,6 +159,11 @@ function snapshotSettings(
   return {
     manual: false,
     dimensions: [],
+    exposureDimensions: {
+      unitsQuery: [],
+      healthQuery: [],
+      postStratification: [],
+    },
     metricSettings: metricIds.map(metricSettings),
     goalMetrics: metricIds,
     secondaryMetrics: [],
@@ -301,7 +307,7 @@ function makeContext(
   updateState = jest.fn().mockResolvedValue(true),
 ) {
   return {
-    org: { id: "org_1", settings: { runHealthTrafficQuery: true } },
+    org: { id: "org_1", settings: {} },
     permissions: { canRunExperimentQueries: () => true },
     logger: {
       warn: jest.fn(),
@@ -699,6 +705,100 @@ describe("new-metrics update (new-metrics runs)", () => {
       state: await finishWrites(update, baseState()),
     });
     expect(afterRefresh.recorded.length).toBe(afterUpdate.recorded.length);
+  });
+});
+
+describe("the dimensions planned on the snapshot settings", () => {
+  const sliced = (id: string) => ({ id, slices: ["a"] });
+  const experimentDimension = (id: string) => ({
+    type: "experiment",
+    id,
+    specifiedSlices: ["a"],
+  });
+  const plannedDag = () =>
+    buildDag({
+      params: {
+        snapshotSettings: {
+          ...snapshotSettings(BASE_METRICS, LATER_END),
+          exposureDimensions: {
+            unitsQuery: ["country", "browser", "device"].map((id) => ({
+              id,
+              slices: null,
+            })),
+            healthQuery: [sliced("country"), sliced("browser")],
+            postStratification: [sliced("country")],
+          },
+        },
+        incrementalRefreshStartTime: LATER_END,
+      },
+      state: {
+        ...baseState(),
+        unitsDimensions: ["country", "browser", "device"],
+      },
+    });
+
+  it("are what the units, traffic and statistics queries run on", async () => {
+    const dag = await plannedDag();
+
+    expect(argsOf(dag, "update_snp_run")[0].dimensions).toEqual(
+      ["country", "browser", "device"].map((id) => ({
+        type: "experiment",
+        id,
+      })),
+    );
+    expect(argsOf(dag, "traffic")[0].dimensions).toEqual([
+      experimentDimension("country"),
+      experimentDimension("browser"),
+    ]);
+    const statistics = argsOf(dag, "statistics_");
+    expect(statistics.length).toBeGreaterThan(0);
+    statistics.forEach((a) =>
+      expect(a.dimensionsForPrecomputation).toEqual([
+        experimentDimension("country"),
+      ]),
+    );
+
+    await dag.recorded
+      .find((r) => r.name === "max_timestamp_snp_run")
+      ?.onSuccess?.([{ max_timestamp: "2026-11-11T11:59:30Z" }]);
+    expect(dag.updateState.mock.calls.at(-1)?.[2].unitsDimensions).toEqual([
+      "country",
+      "browser",
+      "device",
+    ]);
+  });
+
+  it("give each `precomputed:` dimension of a cluster experiment its own statistics queries", async () => {
+    const dag = await buildDag({
+      params: {
+        snapshotSettings: {
+          ...snapshotSettings(BASE_METRICS, LATER_END),
+          isClusterExperiment: true,
+          clusterSubUnitIdentifier: "device_id",
+          dimensions: [
+            { id: "precomputed:country", slices: ["a"] },
+            { id: "exp:browser" },
+          ],
+        },
+        incrementalRefreshStartTime: LATER_END,
+      },
+      state: baseState(),
+    });
+
+    const main = argsOf(dag, "statistics_");
+    expect(main.length).toBeGreaterThan(0);
+    main.forEach((a) => expect(a.dimensionsForPrecomputation).toEqual([]));
+    const isolated = argsOf(dag, "").filter(
+      (a) => (a.dimensionsForPrecomputation as unknown[] | undefined)?.length,
+    );
+    expect(isolated.map((a) => a.name)).toEqual(
+      main.map(({ name }) => getUnitDimQueryName("precomputed:country", name)),
+    );
+    isolated.forEach((a) =>
+      expect(a.dimensionsForPrecomputation).toEqual([
+        experimentDimension("country"),
+      ]),
+    );
   });
 });
 

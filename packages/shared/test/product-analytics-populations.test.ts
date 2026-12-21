@@ -1,8 +1,11 @@
+import { omit } from "lodash";
 import {
   encodeExplorationConfig,
   decodeExplorationConfigJson,
   getPopulationCacheKey,
   parseMetricExplorationPopulation,
+  buildFactTableStepQueryInput,
+  checkSavedPopulation,
 } from "shared/enterprise";
 import {
   MetricExplorationConfig,
@@ -11,7 +14,8 @@ import {
   explorationConfigValidator,
   productAnalyticsExplorationValidator,
   populationExplorationConfigValidator,
-  populationStepValidator,
+  FactTablePopulationStep,
+  factTablePopulationStepValidator,
 } from "shared/validators";
 import { FactMetricInterface } from "shared/types/fact-table";
 import {
@@ -492,7 +496,9 @@ describe("metric explorations with a population", () => {
         type: "population",
         dataset: {
           type: "population",
-          values: [{ ...mobileRevenueOver10, type: "population" }],
+          values: [
+            { ...omit(mobileRevenueOver10, "membership"), type: "population" },
+          ],
         },
       };
       expect(
@@ -611,11 +617,27 @@ describe("metric explorations without a population", () => {
 });
 
 describe("getPopulationCacheKey", () => {
+  const savedPopulationKey = (step: FactTablePopulationStep) => {
+    const checked = checkSavedPopulation({
+      savedPopulation: {
+        datasource: "ds",
+        userIdTypes: ["user_id"],
+        steps: [step],
+      },
+      unit: "user_id",
+      datasource: "ds",
+    });
+    if (!checked.ok) throw new Error(checked.violations.join(" "));
+    return getPopulationCacheKey(
+      buildFactTableStepQueryInput(checked.step, "user_id"),
+    );
+  };
+
   // Every step field changes the query, so the key takes the whole step.
   // Adding a field here means deciding whether it does; a render-only field
   // must be omitted in getPopulationCacheKey.
   it("is reconsidered when a field is added to the step", () => {
-    expect(Object.keys(populationStepValidator.shape).sort()).toEqual([
+    expect(Object.keys(factTablePopulationStepValidator.shape).sort()).toEqual([
       "aggregateFilter",
       "aggregateFilterColumn",
       "rowFilters",
@@ -626,7 +648,7 @@ describe("getPopulationCacheKey", () => {
   // Explorations once sent the Population inline, in this shape; results
   // cached then are still served when a saved Population's key reads the same.
   it("reads the same as the inline definition it replaced", () => {
-    const step = populationStepValidator.parse({
+    const step = factTablePopulationStepValidator.parse({
       aggregateFilterColumn: "revenue",
       aggregateFilter: ">10",
       rowFilters: [{ column: "device", operator: "=", values: ["mobile"] }],
@@ -640,19 +662,17 @@ describe("getPopulationCacheKey", () => {
       aggregateFilterColumn: "revenue",
       unit: "user_id",
     };
-    expect(
-      JSON.stringify(getPopulationCacheKey({ steps: [step] }, "user_id")),
-    ).toBe(JSON.stringify(inline));
+    expect(JSON.stringify(savedPopulationKey(step))).toBe(
+      JSON.stringify(inline),
+    );
   });
 
   it("leaves absent aggregate fields out, as the inline definition did", () => {
-    const step = populationStepValidator.parse({
+    const step = factTablePopulationStepValidator.parse({
       source: { type: "factTable", factTableId: "ft_1" },
       rowFilters: [],
     });
-    expect(
-      JSON.stringify(getPopulationCacheKey({ steps: [step] }, "user_id")),
-    ).toBe(
+    expect(JSON.stringify(savedPopulationKey(step))).toBe(
       JSON.stringify({
         source: { type: "factTable", factTableId: "ft_1" },
         rowFilters: [],

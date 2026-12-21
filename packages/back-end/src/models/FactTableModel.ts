@@ -73,6 +73,7 @@ const factTableSchema = new mongoose.Schema({
   organization: String,
   dateCreated: Date,
   dateUpdated: Date,
+  sqlUpdated: Date,
   name: String,
   description: String,
   owner: String,
@@ -100,6 +101,7 @@ const factTableSchema = new mongoose.Schema({
       deleted: Boolean,
       alwaysInlineFilter: Boolean,
       conditionalInlineFilters: {},
+      disableTopValues: Boolean,
       // Read-only: columns saved before topValueCounts existed. Never written.
       topValues: { type: [String], default: undefined },
       topValuesDate: Date,
@@ -239,6 +241,7 @@ export function createPropsToInterface(
     description: props.description,
     dateCreated: new Date(),
     dateUpdated: new Date(),
+    sqlUpdated: new Date(),
     datasource: props.datasource,
     filters: [],
     owner: props.owner,
@@ -379,6 +382,16 @@ export async function getAllFactTablesWithAutoSliceUpdatesEnabled(): Promise<
   return docs.map((doc) => toInterface(doc));
 }
 
+// Across all organizations
+export async function getAllFactTablesForColumnRefresh(): Promise<
+  Pick<FactTableInterface, "id" | "organization">[]
+> {
+  return await FactTableModel.find(
+    { archived: { $ne: true } },
+    { _id: 0, id: 1, organization: 1 },
+  ).lean();
+}
+
 // Across all organizations; used by the nightly aggregated fact table job.
 export async function getAllFactTablesWithAggregatedTablesEnabled(): Promise<
   FactTableInterface[]
@@ -469,10 +482,16 @@ export async function updateFactTable(
   );
   if (!changed) return;
 
+  await context.models.populations.assertDependencyProjectsChangeAllowed(
+    "factTable",
+    factTable,
+    changes.projects,
+  );
+
   const { columns, ...rest } = changes;
   await persistColumns(factTable, columns, {
     ...rest,
-    dateUpdated: new Date(),
+    ...updateTimestamps(factTable, changes),
   });
 
   await audit.logUpdate(context, factTable, { ...factTable, ...changes });
@@ -605,6 +624,17 @@ export async function updateFactTableColumns(
   }
 }
 
+// Every write that can change sql spreads this into its $set, so a SQL edit
+// always moves sqlUpdated and the Rows Per Day staleness warning stays correct.
+function updateTimestamps(
+  factTable: Pick<FactTableInterface, "sql">,
+  changes: Pick<UpdateFactTableProps, "sql">,
+): Pick<FactTableInterface, "dateUpdated" | "sqlUpdated"> {
+  const now = new Date();
+  const sqlChanged = changes.sql !== undefined && changes.sql !== factTable.sql;
+  return { dateUpdated: now, ...(sqlChanged && { sqlUpdated: now }) };
+}
+
 // System-driven update of the managed-warehouse events fact table (managedBy "api").
 // Unlike updateFactTable, this is allowed from internal (non-API) requests because
 // GrowthBook itself owns this table's sql/columns/userIdTypes. Used when the org's
@@ -627,7 +657,7 @@ export async function dangerouslySyncManagedWarehouseFactTable(
   const { columns, ...rest } = changes;
   await persistColumns(factTable, columns, {
     ...rest,
-    dateUpdated: new Date(),
+    ...updateTimestamps(factTable, changes),
   });
   await touchDefinitionsVersion(
     factTable.organization,
@@ -1192,11 +1222,13 @@ export async function updateFactFilter(
   const existingFilter = filters[filterIndex];
 
   if (
-    factTable.managedBy === "api" &&
-    existingFilter?.managedBy === "api" &&
+    isExternallyManaged(factTable.managedBy) &&
+    isExternallyManaged(existingFilter?.managedBy) &&
     context.auditUser?.type !== "api_key"
   ) {
-    throw new Error("This fact filter is managed by the API");
+    throw new Error(
+      externallyManagedError("update", "fact filter", factTable.managedBy),
+    );
   }
 
   // Bail on a no-op save before writing — see updateFactTable. Returning here
@@ -1318,11 +1350,13 @@ export async function deleteFactFilter(
   const filter = factTable.filters.find((f) => f.id === filterId);
 
   if (
-    factTable.managedBy === "api" &&
-    filter?.managedBy === "api" &&
+    isExternallyManaged(factTable.managedBy) &&
+    isExternallyManaged(filter?.managedBy) &&
     context.auditUser?.type !== "api_key"
   ) {
-    throw new Error("This filter is managed by the API");
+    throw new Error(
+      externallyManagedError("delete", "fact filter", factTable.managedBy),
+    );
   }
 
   const newFilters = factTable.filters.filter((f) => f.id !== filterId);
@@ -1396,6 +1430,8 @@ export function toFactTableColumnApiInterface(
     description: column.description,
     alwaysInlineFilter: column.alwaysInlineFilter ?? false,
     conditionalInlineFilters: column.conditionalInlineFilters,
+    // Unset stays unset so a managed warehouse preset still applies
+    disableTopValues: column.disableTopValues,
     deleted: column.deleted,
     isAutoSliceColumn: column.isAutoSliceColumn ?? false,
     autoSlices: column.autoSlices,

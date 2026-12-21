@@ -4,7 +4,11 @@ import {
   EventType,
   EventTypes,
 } from "shared/types/audit";
-import { entityTypes } from "shared/constants";
+import {
+  entityTypes,
+  watchedExperimentEvents,
+  watchedFeatureEvents,
+} from "shared/constants";
 import { findAuditByEntityList } from "back-end/src/models/AuditModel";
 import { ApiReqContext } from "back-end/types/api";
 import { ReqContext } from "back-end/types/request";
@@ -27,29 +31,14 @@ export async function getRecentWatchedAudits(
   startTime.setDate(startTime.getDate() - 7);
 
   const experimentsFilter = {
-    event: {
-      $in: [
-        "experiment.start",
-        "experiment.stop",
-        "experiment.phase",
-        "experiment.results",
-      ],
-    },
+    event: { $in: [...watchedExperimentEvents] },
     dateCreated: {
       $gte: startTime,
     },
   };
 
   const featuresFilter = {
-    event: {
-      $in: [
-        "feature.publish",
-        "feature.update",
-        "feature.toggle",
-        "feature.create",
-        "feature.delete",
-      ],
-    },
+    event: { $in: [...watchedFeatureEvents] },
     dateCreated: {
       $gte: startTime,
     },

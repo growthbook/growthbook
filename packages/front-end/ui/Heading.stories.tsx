@@ -57,6 +57,17 @@ export default function HeadingStories() {
           </Heading>
         </Grid>
         <Separator size="4" />
+        <Text weight="semibold">Narrow size (below 768px)</Text>
+        <Heading
+          as="h3"
+          size="2xl"
+          narrowSize="xl"
+          weight="medium"
+          color={headingColor}
+        >
+          heading/2x-large, x-large when narrow
+        </Heading>
+        <Separator size="4" />
         <Flex direction="column" gap="2">
           <Callout status="warning">
             <Text size="md">

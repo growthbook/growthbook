@@ -244,10 +244,10 @@ If you were relying on a Segment to filter out bad data (rather than to explore 
 
 ### How do I break down experiment results by more than one dimension?
 
-GrowthBook only lets you select a single dimension at a time when viewing experiment results. There isn't native support yet for combining two or more dimensions in one breakdown, but there are two workarounds:
+There are two ways, depending on how complex the breakdown is:
 
-- **Custom SQL filter**: If one of the dimensions you care about already exists on your experiment assignment query, add a custom SQL filter in the experiment's analysis settings to restrict results to a specific value of that dimension, then use the dimension selector to break down by the second dimension.
-- **Custom dimension SQL**: Create a new dimension whose SQL computes the intersection of the two dimensions you care about (for example, concatenating `country` and `account_type` into a single value like `US - premium`). See [Dimensions](/app/dimensions) for how to write custom dimension SQL.
+- **Combination of dimensions**: In the dimension selector on experiment results, choose **Combination of dimensions...** under the **Custom** group and pick two dimensions. GrowthBook breaks results down by their intersection, with one slice per pair of values such as `country: US & plan: premium`. No setup is required. See [Combination of dimensions](/app/dimensions#combination-of-dimensions).
+- **Custom dimension SQL**: For anything more complex, such as grouping values with your own logic, create a SQL Dimension whose query computes the value you want (for example, a `CASE` statement that buckets `country`, `account_type`, and `browser` into a single value like `US - premium - mobile`). See [SQL Dimensions](/app/dimensions#sql-dimensions) for how to write the query.
 
 ### My old exported notebook stopped working. How can I fix it?
 

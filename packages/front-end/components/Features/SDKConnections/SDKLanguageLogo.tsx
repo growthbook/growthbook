@@ -35,6 +35,15 @@ export type LanguageFilter =
   | "server"
   | "mobile"
   | "edge";
+
+export const LANGUAGE_FILTER_LABELS: Record<LanguageFilter, string> = {
+  popular: "Popular",
+  all: "All",
+  browser: "Browser",
+  server: "Server",
+  mobile: "Mobile",
+  edge: "Edge",
+};
 export type LanguageType =
   | "frontend"
   | "backend"
@@ -102,8 +111,8 @@ export const languageMapping: Record<SDKLanguage, LanguageLogo> = {
     color: "#4F01A3",
     label: "Roku",
     docs: "roku",
-    type: "frontend",
-    filters: ["browser"],
+    type: "mobile",
+    filters: ["mobile"],
     packageName: "growthbook-roku",
     packageUrl: "https://www.npmjs.com/package/growthbook-roku",
   },

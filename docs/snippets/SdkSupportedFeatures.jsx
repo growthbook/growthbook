@@ -2,7 +2,7 @@ export const SdkSupportedFeatures = ({ sdk }) => {
   const sdkInfo = {
     js: {
       name: "JS SDK",
-      version: "2.1.0",
+      version: "2.2.0",
       github:
         "https://github.com/growthbook/growthbook/tree/main/packages/sdk-js",
       examples: [
@@ -94,7 +94,7 @@ export const SdkSupportedFeatures = ({ sdk }) => {
     },
     react: {
       name: "React SDK",
-      version: "2.1.0",
+      version: "2.2.0",
       github:
         "https://github.com/growthbook/growthbook/tree/main/packages/sdk-react",
       examples: [
@@ -247,7 +247,7 @@ export const SdkSupportedFeatures = ({ sdk }) => {
     },
     php: {
       name: "PHP SDK",
-      version: "3.0.1",
+      version: "3.1.0",
       github: "https://github.com/growthbook/growthbook-php",
       examples: [],
       packageRepos: [
@@ -262,6 +262,9 @@ export const SdkSupportedFeatures = ({ sdk }) => {
         },
         {
           experimentation: "All versions",
+        },
+        {
+          savedGroupReferencesRemote: "≥ v3.1.0",
         },
         {
           savedGroupReferencesV2: "≥ v3.0.0",
@@ -306,7 +309,7 @@ export const SdkSupportedFeatures = ({ sdk }) => {
     },
     node: {
       name: "Node SDK",
-      version: "2.1.0",
+      version: "2.2.0",
       github:
         "https://github.com/growthbook/growthbook/tree/main/packages/sdk-js",
       examples: [
@@ -386,7 +389,7 @@ export const SdkSupportedFeatures = ({ sdk }) => {
     },
     ruby: {
       name: "Ruby SDK",
-      version: "2.0.0",
+      version: "2.1.1",
       github: "https://github.com/growthbook/growthbook-ruby",
       examples: [
         {
@@ -406,6 +409,9 @@ export const SdkSupportedFeatures = ({ sdk }) => {
         },
         {
           experimentation: "All versions",
+        },
+        {
+          savedGroupReferencesRemote: "≥ v2.1.0",
         },
         {
           caseInsensitiveMembership: "≥ v2.0.0",
@@ -444,7 +450,7 @@ export const SdkSupportedFeatures = ({ sdk }) => {
     },
     python: {
       name: "Python SDK",
-      version: "4.1.0",
+      version: "4.1.1",
       github: "https://github.com/growthbook/growthbook-python",
       examples: [],
       packageRepos: [
@@ -716,7 +722,7 @@ export const SdkSupportedFeatures = ({ sdk }) => {
     },
     csharp: {
       name: "C# SDK",
-      version: "2.1.1",
+      version: "2.2.0",
       github: "https://github.com/growthbook/growthbook-c-sharp",
       examples: [
         {
@@ -736,6 +742,9 @@ export const SdkSupportedFeatures = ({ sdk }) => {
         },
         {
           experimentation: "All versions",
+        },
+        {
+          savedGroupReferencesRemote: "≥ v2.2.0",
         },
         {
           savedGroupReferencesV2: "≥ v2.0.0",
@@ -824,7 +833,7 @@ export const SdkSupportedFeatures = ({ sdk }) => {
     },
     kotlin: {
       name: "Kotlin SDK",
-      version: "10.2.0",
+      version: "10.3.0",
       github: "https://github.com/growthbook/growthbook-kotlin",
       examples: [],
       packageRepos: [
@@ -892,7 +901,7 @@ export const SdkSupportedFeatures = ({ sdk }) => {
     },
     swift: {
       name: "Swift SDK",
-      version: "2.1.0",
+      version: "2.1.1",
       github: "https://github.com/growthbook/growthbook-swift",
       examples: [],
       packageRepos: [
@@ -960,7 +969,7 @@ export const SdkSupportedFeatures = ({ sdk }) => {
     },
     reactNative: {
       name: "React Native SDK",
-      version: "2.1.0",
+      version: "2.2.0",
       github:
         "https://github.com/growthbook/growthbook/tree/main/packages/sdk-react",
       examples: [
@@ -1052,7 +1061,7 @@ export const SdkSupportedFeatures = ({ sdk }) => {
     },
     edgeCloudflare: {
       name: "Cloudflare Workers App & SDK",
-      version: "0.3.0",
+      version: "0.4.0",
       github:
         "https://github.com/growthbook/growthbook-proxy/tree/main/packages/lib/edge-cloudflare",
       examples: [
@@ -1135,7 +1144,7 @@ export const SdkSupportedFeatures = ({ sdk }) => {
     },
     edgeFastly: {
       name: "Fastly Compute App & SDK",
-      version: "0.3.0",
+      version: "0.4.0",
       github:
         "https://github.com/growthbook/growthbook-proxy/tree/main/packages/lib/edge-fastly",
       examples: [
@@ -1218,7 +1227,7 @@ export const SdkSupportedFeatures = ({ sdk }) => {
     },
     edgeLambda: {
       name: "Lambda@Edge App & SDK",
-      version: "0.3.0",
+      version: "0.4.0",
       github:
         "https://github.com/growthbook/growthbook-proxy/tree/main/packages/lib/edge-lambda",
       examples: [],
@@ -1296,7 +1305,7 @@ export const SdkSupportedFeatures = ({ sdk }) => {
     },
     edgeUtils: {
       name: "Edge Utils",
-      version: "0.3.0",
+      version: "0.4.0",
       github:
         "https://github.com/growthbook/growthbook-proxy/tree/main/packages/lib/edge-utils",
       examples: [],
@@ -1374,7 +1383,7 @@ export const SdkSupportedFeatures = ({ sdk }) => {
     },
     flutter: {
       name: "Flutter SDK",
-      version: "5.1.0",
+      version: "5.1.1",
       github: "https://github.com/growthbook/growthbook-flutter",
       examples: [],
       packageRepos: [

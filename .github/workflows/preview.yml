@@ -71,12 +71,13 @@ jobs:
 
       # Fly's remote builder can't authenticate to the private dhi.io base image,
       # so we build on CI via Depot (which can) and deploy the prebuilt image.
+      # Any branch can run this job, so it gets a pull-only token; the push token is an environment secret.
       - name: Login to Docker Hardened Images
         uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
         with:
           registry: dhi.io
           username: ${{ secrets.DOCKER_HUB_USERNAME }}
-          password: ${{ secrets.DOCKER_HUB_ACCESS_TOKEN }}
+          password: ${{ secrets.DOCKER_HUB_READ_TOKEN }}
 
       - name: Install Depot CLI
         uses: depot/setup-action@91bc8495a33ebfc504ffc89e5674379ccf23c29c # v1.7.2
@@ -117,6 +118,10 @@ jobs:
           name: ${{ env.APP_NAME }}
           org: growthbook
           region: sjc
+          # The action's defaults (1 CPU / 256MB) override [[vm]] in preview-pr-fly.toml.
+          cpu: 4
+          cpukind: shared
+          memory: 2048
           secrets: APP_ORIGIN=${{ env.APP_URL }}
             API_HOST=${{ env.APP_URL }}:4433
             MONGODB_URI=${{ secrets.MONGODB_URI_STAGING }}
@@ -133,7 +138,7 @@ jobs:
           URL="${{ env.APP_URL }}:4433/healthcheck"
           echo "Waiting for $URL to become healthy..."
           for i in $(seq 1 12); do
-            if curl -sf "$URL" > /dev/null 2>&1; then
+            if curl -sf -m 10 "$URL" > /dev/null 2>&1; then
               echo "Health check passed after $((i * 5))s"
               exit 0
             fi

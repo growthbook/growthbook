@@ -73,6 +73,7 @@ function BlockTypePopoverContent({
 
 interface Props {
   dashboardId: string;
+  publishedSavedQueryIds?: string[];
   projects: string[];
   experiment: ExperimentInterfaceStringDates | null;
   isGeneralDashboard?: boolean;
@@ -102,6 +103,7 @@ interface Props {
 export default function DashboardEditorSidebar({
   projects,
   dashboardId,
+  publishedSavedQueryIds,
   experiment,
   isGeneralDashboard = false,
   dashboardGlobalControls,
@@ -269,6 +271,7 @@ export default function DashboardEditorSidebar({
           GENERAL_DASHBOARD_BLOCK_TYPES.includes(stagedBlock.type) ? (
             <EditSingleBlock
               dashboardId={dashboardId}
+              publishedSavedQueryIds={publishedSavedQueryIds}
               experiment={experiment}
               projects={projects}
               dashboardGlobalControls={dashboardGlobalControls}
@@ -289,7 +292,7 @@ export default function DashboardEditorSidebar({
           <div style={{ width: "440px" }}>
             <Box px="4" pt="4">
               <Text size="lg" weight="semibold">
-                Add a Block
+                Add a block
               </Text>
             </Box>
             {addBlocksContent}
@@ -297,8 +300,8 @@ export default function DashboardEditorSidebar({
         ) : (
           <Tabs defaultValue="add-block" style={{ width: "440px" }}>
             <TabsList>
-              <TabsTrigger value="add-block">Add Block</TabsTrigger>
-              <TabsTrigger value="block-navigator">Block Navigator</TabsTrigger>
+              <TabsTrigger value="add-block">Add block</TabsTrigger>
+              <TabsTrigger value="block-navigator">Block navigator</TabsTrigger>
             </TabsList>
             <TabsContent value="add-block">{addBlocksContent}</TabsContent>
             <TabsContent value="block-navigator">

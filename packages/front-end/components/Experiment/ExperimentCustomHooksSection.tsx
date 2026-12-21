@@ -96,7 +96,14 @@ export default function ExperimentCustomHooksSection({
         </PremiumCallout>
       ) : (
         <>
-          <Flex align="center" justify="between" gap="1" mb="1">
+          <Flex
+            align="center"
+            justify="between"
+            wrap="wrap"
+            gapX="4"
+            gapY="2"
+            mb="1"
+          >
             <Heading as="h4" size="sm" mb="0">
               Experiment-specific Hooks
             </Heading>
@@ -119,17 +126,28 @@ export default function ExperimentCustomHooksSection({
             mutate={mutate}
           />
 
-          <Flex align="center" justify="between" gap="1" mb="1" mt="5" pt="5">
+          <Flex
+            align="center"
+            justify="between"
+            wrap="wrap"
+            gapX="4"
+            gapY="2"
+            mb="1"
+            mt="5"
+            pt="5"
+          >
             <Heading as="h4" size="sm" mb="0">
               Global/Project Hooks
             </Heading>
-            <LinkButton
-              href="/settings/custom-hooks"
-              variant="soft"
-              disabled={!hasAccessToCustomHooks || !canManage}
-            >
-              Manage in Settings <PiArrowSquareOut />
-            </LinkButton>
+            <Box flexShrink="0">
+              <LinkButton
+                href="/settings/custom-hooks"
+                variant="soft"
+                disabled={!hasAccessToCustomHooks || !canManage}
+              >
+                Manage in Settings <PiArrowSquareOut />
+              </LinkButton>
+            </Box>
           </Flex>
 
           <CustomHooksTable

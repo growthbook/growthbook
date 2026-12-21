@@ -76,6 +76,9 @@ export type Props = Omit<TestQueryResultsTableProps, "onViewSql"> & {
   paddingTop?: number;
 };
 
+// Low enough that a handful of columns fit without scrolling sideways.
+const COLUMN_MIN_WIDTH = 100;
+
 export function TestQueryResultsTable({
   results,
   duration,
@@ -204,47 +207,41 @@ export function TestQueryResultsTable({
   }
 
   const renderedSqlContent = (
-    <div
-      style={{
-        overflowY: "auto",
-        height: "100%",
-        paddingLeft: "12px",
-        paddingRight: "12px",
-      }}
-      className="mt-3"
-    >
-      {closeButton ? (
-        <Flex justify="end" mb="2">
-          {closeButton}
-        </Flex>
-      ) : null}
-      {error ? (
-        isManagedWarehousePendingQueryError(error) ? (
-          <div className="mb-3 mr-auto" style={{ maxWidth: 720 }}>
-            <ManagedWarehouseNoEventsCallout size={compact ? "sm" : "md"} />
-          </div>
+    <ScrollArea style={{ flexGrow: 1, minHeight: 0 }}>
+      <div style={{ padding: "16px 12px 0" }}>
+        {closeButton ? (
+          <Flex justify="end" mb="2">
+            {closeButton}
+          </Flex>
+        ) : null}
+        {error ? (
+          isManagedWarehousePendingQueryError(error) ? (
+            <div className="mb-3 mr-auto" style={{ maxWidth: 720 }}>
+              <ManagedWarehouseNoEventsCallout size={compact ? "sm" : "md"} />
+            </div>
+          ) : (
+            <Callout status="error" size={compact ? "sm" : "md"} mr="auto">
+              {error}
+            </Callout>
+          )
         ) : (
-          <Callout status="error" size={compact ? "sm" : "md"} mr="auto">
-            {error}
-          </Callout>
-        )
-      ) : (
-        showNoRowsWarning &&
-        !results.length && (
-          <Callout status="warning" size={compact ? "sm" : "md"} mr="auto">
-            No rows returned, could not verify result
-          </Callout>
-        )
-      )}
-      <Code
-        code={sql}
-        language="sql"
-        errorLine={errorLine}
-        expandable={expandable}
-        style={sqlStyle}
-        maxHeight={sqlMaxHeight}
-      />
-    </div>
+          showNoRowsWarning &&
+          !results.length && (
+            <Callout status="warning" size={compact ? "sm" : "md"} mr="auto">
+              No rows returned, could not verify result
+            </Callout>
+          )
+        )}
+        <Code
+          code={sql}
+          language="sql"
+          errorLine={errorLine}
+          expandable={expandable}
+          style={sqlStyle}
+          maxHeight={sqlMaxHeight}
+        />
+      </div>
+    </ScrollArea>
   );
 
   return (
@@ -337,7 +334,7 @@ export function TestQueryResultsTable({
                   <span
                     aria-label={`${durationStatus} in ${floatRound(duration, 2)} milliseconds`}
                     style={{
-                      display: "inline-flex",
+                      display: "flex",
                       alignItems: "center",
                       gap: 4,
                       color: error ? "var(--red-11)" : "var(--green-11)",
@@ -414,7 +411,7 @@ export function TestQueryResultsTable({
                           key={idx}
                           rowSpan={cell.rowSpan}
                           colSpan={cell.colSpan ?? 1}
-                          style={{ minWidth: 150 }}
+                          style={{ minWidth: COLUMN_MIN_WIDTH }}
                         >
                           {cell.label}
                         </th>
@@ -422,7 +419,7 @@ export function TestQueryResultsTable({
                     </tr>
                     <tr>
                       {headerStructure.row2Labels.map((label, idx) => (
-                        <th key={idx} style={{ minWidth: 150 }}>
+                        <th key={idx} style={{ minWidth: COLUMN_MIN_WIDTH }}>
                           {label}
                         </th>
                       ))}
@@ -431,7 +428,7 @@ export function TestQueryResultsTable({
                 ) : (
                   <tr>
                     {cols.map((col, i) => (
-                      <th key={col} style={{ minWidth: 150 }}>
+                      <th key={col} style={{ minWidth: COLUMN_MIN_WIDTH }}>
                         {labels[i] ?? col}
                       </th>
                     ))}

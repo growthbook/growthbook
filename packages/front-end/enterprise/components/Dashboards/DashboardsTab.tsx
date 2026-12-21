@@ -181,7 +181,7 @@ function DashboardsTab({
     experiment.project,
   );
   const isOwner = userId === dashboard?.userId;
-  const isAdmin = permissionsUtil.canManageOrgSettings();
+  const isAdmin = permissionsUtil.canSuperDeleteReport();
   const canDelete =
     permissionsUtil.canDeleteGeneralDashboards({
       projects: experiment.project ? [experiment.project] : [],

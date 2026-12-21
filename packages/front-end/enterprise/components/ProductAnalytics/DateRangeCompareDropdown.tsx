@@ -87,6 +87,7 @@ export default function DateRangeCompareDropdown({
   disabled,
   clearOption,
   triggerFallbackLabel = "Date range",
+  fieldLabel,
   fullWidth = false,
 }: {
   value: DateRangeCompareValue;
@@ -102,6 +103,8 @@ export default function DateRangeCompareDropdown({
   clearOption?: { label: string; tooltip?: string };
   /** Trigger text when a custom range has no bounds set yet. */
   triggerFallbackLabel?: string;
+  /** The visible field label above the trigger, announced with its value. */
+  fieldLabel?: string;
   fullWidth?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -113,6 +116,7 @@ export default function DateRangeCompareDropdown({
       open={open}
       onOpenChange={setOpen}
       label={triggerLabel(value.dateRange, triggerFallbackLabel)}
+      fieldLabel={fieldLabel}
       tooltip={tooltip}
       suffix={suffix}
       disabled={disabled}

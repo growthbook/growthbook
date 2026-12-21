@@ -38,9 +38,11 @@ To load uploaded IDs into your own store:
 1. Poll `GET /api/v1/saved-groups?type=remote&limit=100`. The response is paginated: while `hasMore` is true, fetch the next page by passing `nextOffset` as `offset`. Each group's `currentUpload` has the `version` it uses, or is `null` when it uses none. Archived groups are included. Only after every page succeeds, remove the IDs of groups missing from the complete list.
 2. Download a version with `GET /api/v1/saved-groups/{id}/uploads/{version}/file`. It redirects to a short-lived download URL; follow the redirect without the `Authorization` header.
 3. Load the IDs. Remove duplicates, and when `currentUpload.numeric` is true, store numbers in their shortest form (`String(Number(id))`).
-4. Optionally report the result with `POST /api/v1/saved-groups/{id}/uploads/{version}/loads`, so it shows in GrowthBook.
+4. Optionally report the result with `POST /api/v1/saved-groups/{id}/uploads/{version}/loads`, so it shows in GrowthBook. Include `environment` when the store serves one.
 
 The version a group uses can move back to an earlier one. Load whichever version `currentUpload` names.
+
+A group can use a different upload in some environments. When your store serves one environment, check `environmentOverrides[environment]` first: if it's there, load its `upload` instead of `currentUpload`. An `upload` of `null` means that environment has no IDs.
 
 To read files the same way GrowthBook does, use the [`@growthbook/remote-saved-groups-csv-parser`](https://www.npmjs.com/package/@growthbook/remote-saved-groups-csv-parser) package. It parses and validates a file as a stream, gives each ID in the form to store, and converts attribute values for lookups with `toRemoteGroupKey`.
 
