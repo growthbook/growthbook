@@ -12,7 +12,6 @@ import ConditionDisplay from "@/components/Features/ConditionDisplay";
 import ValueDisplay from "@/components/Features/ValueDisplay";
 import ConstantValueDisplay from "@/components/Constants/ConstantValueDisplay";
 import { renderConfigInvariants } from "@/components/Constants/ConstantDiffRenders";
-import { useDefinitions } from "@/services/DefinitionsContext";
 import {
   CopyDiffButton,
   ExpandableDiff,
@@ -23,7 +22,6 @@ import type {
   ReviewRequestView,
 } from "@/components/Notifications/types";
 import Text from "@/ui/Text";
-import ListItems from "./ListItems";
 import {
   schemaFieldPath,
   schemaFields,
@@ -49,6 +47,7 @@ import {
   keyStatus,
   DiffLineSpot,
   KeyedChanges,
+  ListChange,
   useRuleSectionLabels,
 } from "./ChangeCards";
 import {
@@ -172,7 +171,6 @@ export default function ReviewChanges({
     { shouldRun: () => parentType === "saved-group" },
   );
   const group = data?.savedGroup;
-  const { getProjectById } = useDefinitions();
   const merged = view.status === "merged" || view.status === "published";
   const isConstant = parentType === "constant";
   const isConfig = parentType === "config";
@@ -265,26 +263,23 @@ export default function ReviewChanges({
     const live = l.field === "values" && group ? strings(group.values) : [];
     const kept = live.filter((v) => !gone.has(v) && !(merged && fresh.has(v)));
     // A Saved Group's items sit under its attribute; any other list under its
-    // own name, and Projects by name, not by id.
+    // own name.
     const label =
       l.field === "values"
         ? (group?.attributeKey ?? humanize(l.field))
         : fieldTitle(l.field);
-    const shown = (items: string[]) =>
-      l.field === "projects"
-        ? items.map((id) => getProjectById(id)?.name ?? id)
-        : items;
     cards.push(
       card({
         field: l.field,
         title: l.field === "values" ? "List Items" : fieldTitle(l.field),
         body: (
           <Box p="3">
-            <ListItems
+            <ListChange
+              field={l.field}
               label={label}
-              added={shown(added)}
-              removed={shown(removed)}
-              kept={shown(kept)}
+              added={added}
+              removed={removed}
+              kept={kept}
             />
           </Box>
         ),

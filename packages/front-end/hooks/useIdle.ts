@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const ACTIVITY = [
   "pointerdown",
@@ -32,4 +32,13 @@ export default function useIdle(idleMs: number): boolean {
     };
   }, [idleMs]);
   return idle;
+}
+
+// For polling that stops while idle: refetch once when someone's back.
+export function useRefetchOnReturn(idle: boolean, refetch: () => unknown) {
+  const wasIdle = useRef(idle);
+  useEffect(() => {
+    if (wasIdle.current && !idle) void refetch();
+    wasIdle.current = idle;
+  }, [idle, refetch]);
 }

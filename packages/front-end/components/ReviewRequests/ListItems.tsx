@@ -31,7 +31,7 @@ function ListGroup({
   return (
     <>
       {items.slice(0, limit).map((v, i) => (
-        <TableRow key={`${word}:${i}`}>
+        <TableRow key={`${word}:${i}`} data-no-hover>
           <TableCell>
             {status ? (
               <Flex align="center" justify="between" gap="2">
@@ -50,7 +50,7 @@ function ListGroup({
         </TableRow>
       ))}
       {hidden > 0 && (
-        <TableRow>
+        <TableRow data-no-hover>
           <TableCell>
             <Link onClick={() => setLimit(limit + PAGE)}>
               {`+ ${hidden.toLocaleString()} more ${word}`}
@@ -93,7 +93,7 @@ export default function ListItems({
         <ListGroup items={added} status="new" first={20} />
         <ListGroup items={kept} status={null} first={3} />
         {!added.length && !removed.length && !kept.length && (
-          <TableRow>
+          <TableRow data-no-hover>
             <TableCell>
               <Text color="text-low">No items</Text>
             </TableCell>

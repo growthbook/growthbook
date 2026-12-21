@@ -636,13 +636,45 @@ button.decisionBox {
 .ribbonCommentsInline {
   position: static;
   flex: none;
-  // Its ghost button's own padding is most of the gap.
-  margin-left: calc(-1 * var(--space-1));
+  // Set apart from the actions, its icons close together.
+  margin-left: var(--space-2);
+
+  .allCommentsTrigger {
+    gap: var(--space-1);
+  }
 }
 
 .allCommentsTrigger {
   margin-left: auto;
   display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.activityButton {
+  position: relative;
+  margin: 0;
+}
+
+.activityCount {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--violet-4);
+  color: var(--violet-11);
+  font-size: 10px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.activitySheetList {
+  margin: 0 calc(-1 * var(--space-3));
 }
 
 // The publish controls, opened from the action bar.
@@ -679,8 +711,41 @@ button.decisionBox {
 }
 
 .allCommentsTools {
-  padding: var(--space-3) var(--space-4) var(--space-2);
+  min-height: 44px;
+  padding: var(--space-2) var(--space-4);
   border-bottom: 1px solid var(--gray-a4);
+}
+
+// An event with nothing more to show: a row like the rest, not a button.
+.historyLine {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 7px var(--space-3);
+  font-size: var(--font-size-1);
+}
+
+.historyTime {
+  flex: none;
+  color: var(--gray-11);
+  white-space: nowrap;
+}
+
+.historyVerb {
+  color: var(--gray-11);
+}
+
+// On every row, so the times line up whether a row opens or not.
+.historyCaret {
+  flex: none;
+  display: inline-flex;
+  width: 1em;
+  color: var(--gray-10);
+}
+
+// Under its row, in line with the text after the avatar.
+.historyDetails {
+  padding: 0 var(--space-3) var(--space-2) calc(var(--space-3) + 32px);
 }
 
 .allCommentsScroll {
@@ -1291,8 +1356,9 @@ button.decisionBox {
     padding-right: var(--page-padding);
   }
 
+  // Room for the comment count past the last button.
   .allCommentsTrigger {
-    margin-right: calc(-1 * var(--space-3));
+    margin-right: 2px;
   }
 }
 

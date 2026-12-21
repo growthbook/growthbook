@@ -94,6 +94,7 @@ import {
   SchemaFieldValue,
 } from "./SchemaFields";
 import { isReferenceField, ReadableValue, ReferenceName } from "./FieldValues";
+import ListItems from "./ListItems";
 import {
   anchorCovers,
   fieldPath,
@@ -2613,30 +2614,7 @@ export function GeneralValue({
       : null;
   const a = list(before);
   const b = list(after);
-  if (a && b) {
-    const d = listDiff(a, b);
-    return (
-      <span className={styles.chips}>
-        {d.kept.map((v) => (
-          <Tag key={`k:${v}`}>
-            <ReferenceName field={field} id={v} />
-          </Tag>
-        ))}
-        {d.added.map((v) => (
-          <Tag key={`a:${v}`} tone="new">
-            + <ReferenceName field={field} id={v} />
-          </Tag>
-        ))}
-        {d.removed.map((v) => (
-          <Tag key={`r:${v}`} tone="removed">
-            <s>
-              <ReferenceName field={field} id={v} />
-            </s>
-          </Tag>
-        ))}
-      </span>
-    );
-  }
+  if (a && b) return <ListChange field={field} {...listDiff(a, b)} />;
   return (
     <InlineChange
       before={<ReadableValue field={field} value={before} />}
@@ -3595,23 +3573,52 @@ function RampChangeValue({ change: c }: { change: Change }) {
 }
 
 function ListChips({ before, after }: { before: string[]; after: string[] }) {
-  const d = listDiff(before, after);
+  return <DiffChips field="" {...listDiff(before, after)} />;
+}
+
+type ListParts = { added: string[]; removed: string[]; kept: string[] };
+
+function DiffChips({
+  field,
+  added,
+  removed,
+  kept,
+}: ListParts & { field: string }) {
   return (
     <span className={styles.chips}>
-      {d.kept.map((v) => (
-        <Tag key={`k:${v}`}>{v}</Tag>
-      ))}
-      {d.added.map((v) => (
-        <Tag key={`a:${v}`} tone="new">
-          + {v}
+      {kept.map((v) => (
+        <Tag key={`k:${v}`}>
+          <ReferenceName field={field} id={v} />
         </Tag>
       ))}
-      {d.removed.map((v) => (
+      {added.map((v) => (
+        <Tag key={`a:${v}`} tone="new">
+          + <ReferenceName field={field} id={v} />
+        </Tag>
+      ))}
+      {removed.map((v) => (
         <Tag key={`r:${v}`} tone="removed">
-          <s>{v}</s>
+          <s>
+            <ReferenceName field={field} id={v} />
+          </s>
         </Tag>
       ))}
     </span>
+  );
+}
+
+// A list setting's change, in the review and on the conflict screen alike: a
+// Saved Group's items, which can run to thousands, as a table; any other list
+// as chips.
+export function ListChange({
+  field,
+  label,
+  ...parts
+}: ListParts & { field: string; label?: string }) {
+  return field === "values" ? (
+    <ListItems label={label} {...parts} />
+  ) : (
+    <DiffChips field={field} {...parts} />
   );
 }
 

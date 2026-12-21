@@ -1,4 +1,7 @@
 import {
+  ComponentPropsWithoutRef,
+  forwardRef,
+  ReactElement,
   ReactNode,
   RefObject,
   useCallback,
@@ -10,7 +13,13 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import clsx from "clsx";
-import { Flex, Separator, VisuallyHidden } from "@radix-ui/themes";
+import {
+  Box,
+  Flex,
+  IconButton,
+  Separator,
+  VisuallyHidden,
+} from "@radix-ui/themes";
 import {
   PiCaretDown,
   PiCaretDownFill,
@@ -18,14 +27,14 @@ import {
   PiCaretRight,
   PiCaretRightBold,
   PiChatCircle,
+  PiChatsCircle,
   PiCheckBold,
   PiCheckFatFill,
-  PiChatsCircle,
   PiPlus,
   PiTrash,
 } from "react-icons/pi";
 import { formatShortAgo } from "shared/dates";
-import { isInReviewCycle } from "shared/enterprise";
+import { isInReviewCycle, isReaction } from "shared/enterprise";
 import {
   isActiveDraftStatus,
   reviewAnchorSchema,
@@ -45,6 +54,7 @@ import type {
   ReviewRequestView,
 } from "@/components/Notifications/types";
 import Avatar from "@/ui/Avatar";
+import Switch from "@/ui/Switch";
 import ScrollArea from "@/ui/ScrollArea";
 import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
@@ -79,11 +89,9 @@ import {
   isSettled,
   isVerdictLine,
   lastSaidAt,
-  matchesCommentFilter,
   reviewTodoSummary,
   threadHas,
   type ReviewHistory,
-  type CommentFilter,
   type CommentItem,
 } from "./utils";
 import {
@@ -95,6 +103,8 @@ import {
   type SectionState,
 } from "./ChangeCards";
 import CommentContext from "./CommentContext";
+import HistoryFeed from "./HistoryFeed";
+import HistoryIcon from "./HistoryIcon";
 import styles from "./ReviewScroll.module.scss";
 import RetractVerdictMenu, {
   type ReviewFormMenu,
@@ -469,121 +479,206 @@ function VerdictState({
   );
 }
 
-const COMMENT_FILTERS: { value: CommentFilter; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "current", label: "Current" },
-  { value: "mine", label: "Mine" },
-];
-
 const COMMENT_SORTS = { page: "Page order", newest: "Newest first" };
 
-const NO_MATCHES: Record<CommentFilter, string> = {
-  all: "No comments yet",
-  current: "No current comments",
-  mine: "No comments from you",
-};
-
 // Every thread on the revision. `threads` come in page order.
-function AllComments({
+type CommentSortKey = keyof typeof COMMENT_SORTS;
+
+function CommentSort({
+  sort,
+  setSort,
+}: {
+  sort: CommentSortKey;
+  setSort: (sort: CommentSortKey) => void;
+}) {
+  return (
+    <DropdownMenu
+      variant="soft"
+      menuPlacement="end"
+      trigger={
+        <Button
+          variant="ghost"
+          color="gray"
+          size="sm"
+          icon={<PiCaretDown />}
+          iconPosition="right"
+          aria-label={`Sort: ${COMMENT_SORTS[sort]}`}
+        >
+          {COMMENT_SORTS[sort]}
+        </Button>
+      }
+    >
+      {(["page", "newest"] as const).map((key) => (
+        <DropdownMenuItem key={key} onClick={() => setSort(key)}>
+          <Flex align="center" gap="2">
+            <OptionCheck checked={key === sort} />
+            {COMMENT_SORTS[key]}
+            {key === sort && <VisuallyHidden>(selected)</VisuallyHidden>}
+          </Flex>
+        </DropdownMenuItem>
+      ))}
+    </DropdownMenu>
+  );
+}
+
+function sortThreads(threads: Placed[], sort: CommentSortKey): Placed[] {
+  return sort === "newest"
+    ? [...threads].sort(
+        (a, b) =>
+          new Date(lastSaidAt(b.item)).getTime() -
+          new Date(lastSaidAt(a.item)).getTime(),
+      )
+    : threads;
+}
+
+function CommentList({
   threads,
   onPick,
 }: {
   threads: Placed[];
   onPick: (p: Placed) => void;
 }) {
-  const { userId } = useUser();
-  const [filter, setFilter] = useState<CommentFilter>("all");
-  const [sort, setSort] = useLocalStorage<keyof typeof COMMENT_SORTS>(
-    "review-comments-sort",
-    "page",
-  );
-  const matching = threads.filter((p) =>
-    matchesCommentFilter(p.item, filter, userId),
-  );
-  const shown =
-    sort === "newest"
-      ? [...matching].sort(
-          (a, b) =>
-            new Date(lastSaidAt(b.item)).getTime() -
-            new Date(lastSaidAt(a.item)).getTime(),
-        )
-      : matching;
   return (
     <>
-      {threads.length > 1 && (
-        <Flex
-          align="center"
-          justify="between"
-          gap="2"
-          className={styles.allCommentsTools}
+      {threads.map((p) => (
+        <button
+          key={p.item.comment.id}
+          type="button"
+          className={styles.threadHead}
+          onClick={() => onPick(p)}
         >
-          <SegmentedControl
-            aria-label="Show comments"
-            size="sm"
-            narrow
-            value={filter}
-            setValue={setFilter}
-            options={COMMENT_FILTERS}
+          <ThreadLine
+            item={p.item}
+            label={p.item.comment.author?.name || null}
+            byline
           />
-          <DropdownMenu
-            variant="soft"
-            menuPlacement="end"
-            trigger={
-              <Button
-                variant="ghost"
-                color="gray"
-                size="sm"
-                icon={<PiCaretDown />}
-                iconPosition="right"
-                aria-label={`Sort: ${COMMENT_SORTS[sort]}`}
-              >
-                {COMMENT_SORTS[sort]}
-              </Button>
-            }
-          >
-            {(["page", "newest"] as const).map((key) => (
-              <DropdownMenuItem key={key} onClick={() => setSort(key)}>
-                <Flex align="center" gap="2">
-                  <OptionCheck checked={key === sort} />
-                  {COMMENT_SORTS[key]}
-                  {key === sort && <VisuallyHidden>(selected)</VisuallyHidden>}
-                </Flex>
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenu>
-        </Flex>
+        </button>
+      ))}
+      {!threads.length && (
+        <Box px="3" py="2">
+          <Text size="sm" color="text-low">
+            No comments yet
+          </Text>
+        </Box>
       )}
-      <ScrollArea className={styles.allCommentsScroll}>
-        <div className={styles.allCommentsList}>
-          {shown.map((p) => (
-            <button
-              key={p.item.comment.id}
-              type="button"
-              className={styles.threadHead}
-              onClick={() => onPick(p)}
-            >
-              <ThreadLine
-                item={p.item}
-                label={p.item.comment.author?.name || null}
-                byline
-              />
-            </button>
-          ))}
-          {!shown.length && (
-            <Flex align="center" gap="3" px="3" py="2">
-              <Text size="sm" color="text-low">
-                {NO_MATCHES[filter]}
-              </Text>
-              {filter !== "all" && (
-                <Link size="sm" onClick={() => setFilter("all")}>
-                  Show all
-                </Link>
-              )}
-            </Flex>
-          )}
-        </div>
-      </ScrollArea>
     </>
+  );
+}
+
+// A square ghost button, its count in its corner. It passes on what a
+// popover or sheet gives its trigger.
+const ActivityButton = forwardRef<
+  HTMLButtonElement,
+  {
+    label: string;
+    icon: ReactNode;
+    count?: number;
+    // Smaller around the same icon, for a phone's bar.
+    compact?: boolean;
+  } & Omit<ComponentPropsWithoutRef<"button">, "children">
+>(function ActivityButton(
+  { label, icon, count = 0, compact = false, ...rest },
+  ref,
+) {
+  return (
+    <IconButton
+      {...rest}
+      ref={ref}
+      type="button"
+      variant="ghost"
+      color="gray"
+      size={compact ? "1" : "2"}
+      aria-label={label}
+      className={styles.activityButton}
+    >
+      {icon}
+      {count > 0 && (
+        <span className={styles.activityCount} aria-hidden>
+          {count > 99 ? "99+" : count}
+        </span>
+      )}
+    </IconButton>
+  );
+});
+
+// A popover, or on a phone a sheet across the bottom.
+function ActivityMenu({
+  sheet,
+  open,
+  setOpen,
+  title,
+  tooltip,
+  trigger,
+  tools,
+  children,
+}: {
+  sheet: boolean;
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  title: string;
+  tooltip: string;
+  trigger: ReactElement;
+  tools?: ReactNode;
+  children: ReactNode;
+}) {
+  if (sheet) {
+    return (
+      <BottomSheet
+        open={open}
+        onOpenChange={setOpen}
+        title={title}
+        trigger={trigger}
+        header={
+          <Flex align="center" justify="between" gap="3">
+            <Heading as="h5" size="sm" mb="0">
+              {title}
+            </Heading>
+            <Flex align="center" gap="4">
+              {tools}
+              <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
+                Close
+              </Button>
+            </Flex>
+          </Flex>
+        }
+      >
+        <div className={styles.activitySheetList}>{children}</div>
+      </BottomSheet>
+    );
+  }
+  return (
+    <Popover
+      open={open}
+      onOpenChange={setOpen}
+      side="bottom"
+      align="end"
+      showArrow={false}
+      contentClassName={styles.allComments}
+      contentStyle={{ padding: 0 }}
+      trigger={
+        <Flex>
+          <Tooltip content={tooltip}>{trigger}</Tooltip>
+        </Flex>
+      }
+      content={
+        <>
+          <Flex
+            align="center"
+            justify="between"
+            gap="2"
+            className={styles.allCommentsTools}
+          >
+            <Text size="sm" weight="semibold">
+              {title}
+            </Text>
+            {tools}
+          </Flex>
+          <ScrollArea className={styles.allCommentsScroll}>
+            <div className={styles.allCommentsList}>{children}</div>
+          </ScrollArea>
+        </>
+      }
+    />
   );
 }
 
@@ -1276,9 +1371,10 @@ export default function ReviewScroll({
   const [actionsEnd, setActionsEnd] = useState<number | null>(null);
   // The comment column's header sits in the bar, right above the column.
   const railColRef = useRef<HTMLDivElement>(null);
-  const [railBox, setRailBox] = useState<{ end: number; width: number } | null>(
-    null,
-  );
+  const [railBox, setRailBox] = useState<{
+    end: number;
+    width: number;
+  } | null>(null);
   useEffect(() => {
     const el = ribbonRef.current;
     const col = railColRef.current;
@@ -1288,7 +1384,10 @@ export default function ReviewScroll({
       const rail = col.getBoundingClientRect();
       setRibbonH(el.offsetHeight);
       setActionsEnd(bar.right - headingEl.getBoundingClientRect().right);
-      setRailBox({ end: bar.right - rail.right, width: rail.width });
+      setRailBox({
+        end: bar.right - rail.right,
+        width: rail.width,
+      });
     });
     observer.observe(el);
     observer.observe(headingEl);
@@ -1636,6 +1735,43 @@ export default function ReviewScroll({
   const openSheet = (section: string, thread: string | null = null) =>
     setSheet({ open: true, section, thread });
   const [allOpen, setAllOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [showHistoryComments, setShowHistoryComments] = useLocalStorage(
+    "review-history-comments",
+    true,
+  );
+  const [commentSort, setCommentSort] = useLocalStorage<CommentSortKey>(
+    "review-comments-sort",
+    "page",
+  );
+  // Reactions are comments too, but not events.
+  const historyLogs = useMemo(() => {
+    const reactions = new Set(
+      view.comments.filter((c) => isReaction(c.anchor)).map((c) => c.id),
+    );
+    return history.logs.filter((l) => !l.id || !reactions.has(l.id));
+  }, [view.comments, history.logs]);
+  const historyComments = useMemo(
+    () =>
+      new Map([...view.comments, ...history.withdrawn].map((c) => [c.id, c])),
+    [view.comments, history.withdrawn],
+  );
+  const historyFeed = (
+    <HistoryFeed
+      logs={historyLogs}
+      comments={historyComments}
+      showComments={showHistoryComments}
+      openComment={(id) => {
+        const p = placed.find((q) => threadHas(q.item, id));
+        return p
+          ? () => {
+              setHistoryOpen(false);
+              jumpToThread(p, true);
+            }
+          : null;
+      }}
+    />
+  );
   const commentCount = commentsIn(placed.map((p) => p.item));
 
   const canRequestChanges = canReview && view.permissions.canRequestChanges;
@@ -2303,42 +2439,59 @@ export default function ReviewScroll({
             }
           >
             <span className={styles.allCommentsTrigger}>
-              <Popover
-                open={allOpen}
-                onOpenChange={setAllOpen}
-                side="bottom"
-                align="end"
-                showArrow={false}
-                contentClassName={styles.allComments}
-                contentStyle={{ padding: 0 }}
-                trigger={
-                  <Button
-                    variant="ghost"
-                    color="gray"
-                    size="md"
-                    icon={<PiChatsCircle size={20} />}
-                    aria-label={
-                      inline ? `All comments: ${commentCount}` : undefined
-                    }
-                  >
-                    {commentCount}
-                    {inline
-                      ? null
-                      : commentCount === 1
-                        ? " comment"
-                        : " comments"}
-                  </Button>
-                }
-                content={
-                  <AllComments
-                    threads={pageOrder}
-                    onPick={(p) => {
-                      setAllOpen(false);
-                      jumpToThread(p, true);
-                    }}
+              <ActivityMenu
+                sheet={inline}
+                open={historyOpen}
+                setOpen={setHistoryOpen}
+                title="History"
+                tooltip="History"
+                tools={
+                  <Switch
+                    id="review-history-comments"
+                    size="sm"
+                    label="Show comments"
+                    value={showHistoryComments}
+                    onChange={setShowHistoryComments}
                   />
                 }
-              />
+                trigger={
+                  <ActivityButton
+                    label="History"
+                    icon={<HistoryIcon />}
+                    compact={inline}
+                  />
+                }
+              >
+                {historyFeed}
+              </ActivityMenu>
+              <ActivityMenu
+                sheet={inline}
+                open={allOpen}
+                setOpen={setAllOpen}
+                title="Comments"
+                tooltip="All comments"
+                trigger={
+                  <ActivityButton
+                    label={`Comments: ${commentCount}`}
+                    icon={<PiChatsCircle size={20} />}
+                    count={commentCount}
+                    compact={inline}
+                  />
+                }
+                tools={
+                  pageOrder.length > 1 && (
+                    <CommentSort sort={commentSort} setSort={setCommentSort} />
+                  )
+                }
+              >
+                <CommentList
+                  threads={sortThreads(pageOrder, commentSort)}
+                  onPick={(p) => {
+                    setAllOpen(false);
+                    jumpToThread(p, true);
+                  }}
+                />
+              </ActivityMenu>
             </span>
           </div>
         )}

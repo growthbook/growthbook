@@ -20,7 +20,6 @@ import {
   ruleTitle,
   Tag,
 } from "@/components/ReviewRequests/ChangeCards";
-import ListItems from "@/components/ReviewRequests/ListItems";
 import styles from "./ConflictCard.module.scss";
 
 function conflictText(value: unknown): string {
@@ -45,9 +44,6 @@ const isJsonText = (v: unknown) => {
     return false;
   }
 };
-
-const isStringList = (v: unknown): v is string[] =>
-  Array.isArray(v) && v.every((x) => typeof x === "string");
 
 // What a Feature Flag's rule conflicts read their values against.
 export type RuleConflictContext = {
@@ -103,17 +99,6 @@ function SideChange({
         rule={asRule(value)}
         feature={rules.feature}
         experiments={rules.experiments}
-      />
-    );
-  }
-  if (!raw && isStringList(base) && isStringList(value)) {
-    const was = new Set(base);
-    const now = new Set(value);
-    return (
-      <ListItems
-        added={value.filter((v) => !was.has(v))}
-        removed={base.filter((v) => !now.has(v))}
-        kept={value.filter((v) => was.has(v))}
       />
     );
   }

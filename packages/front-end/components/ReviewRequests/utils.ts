@@ -439,9 +439,15 @@ export type ReviewHistory = {
   // request's comments, so they come back from the log. One whose card its
   // reviewer deleted comes back as a placeholder, kept only for its replies.
   withdrawn: ReviewComment[];
+  // Everything the revision recorded, for its History.
+  logs: RevisionLog[];
 };
 
-export const NO_HISTORY: ReviewHistory = { events: [], withdrawn: [] };
+export const NO_HISTORY: ReviewHistory = {
+  events: [],
+  withdrawn: [],
+  logs: [],
+};
 
 export function reviewHistory(
   logs: RevisionLog[],
@@ -496,7 +502,7 @@ export function reviewHistory(
     }
     return [];
   });
-  return { events, withdrawn };
+  return { events, withdrawn, logs };
 }
 
 export type ThreadItem =
@@ -521,22 +527,6 @@ export type CommentItem = Extract<ThreadItem, { kind: "comment" }>;
 // Its verdict was resolved, retracted or replaced. A plain comment can't be.
 export function isSettled(item: CommentItem): boolean {
   return item.comment.resolved || item.withdrawn || item.superseded;
-}
-
-export type CommentFilter = "all" | "current" | "mine";
-
-export function matchesCommentFilter(
-  item: CommentItem,
-  filter: CommentFilter,
-  userId: string | undefined,
-): boolean {
-  if (filter === "current") return !isSettled(item);
-  if (filter === "mine") {
-    return [item.comment, ...item.replies].some(
-      (c) => !c.deleted && c.author?.id === userId,
-    );
-  }
-  return true;
 }
 
 export function lastSaidAt(item: CommentItem): string {

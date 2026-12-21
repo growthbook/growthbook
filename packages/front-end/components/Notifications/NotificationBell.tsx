@@ -9,7 +9,7 @@ import router from "next/router";
 import { Box, IconButton } from "@radix-ui/themes";
 import { PiArrowsOutSimple, PiBell, PiCheck, PiX } from "react-icons/pi";
 import { useAttempt } from "@/hooks/useAttempt";
-import useIdle from "@/hooks/useIdle";
+import useIdle, { useRefetchOnReturn } from "@/hooks/useIdle";
 import { Popover } from "@/ui/Popover";
 import Heading from "@/ui/Heading";
 import HelperText from "@/ui/HelperText";
@@ -247,11 +247,7 @@ function Bell() {
   const { count, label, mutate } = useNotificationBadge({
     refreshInterval: idle ? 0 : 60_000,
   });
-  const wasIdle = useRef(idle);
-  useEffect(() => {
-    if (wasIdle.current && !idle) void mutate();
-    wasIdle.current = idle;
-  }, [idle, mutate]);
+  useRefetchOnReturn(idle, mutate);
 
   // Stays while open, so resolving the last one doesn't close the panel.
   if (!count && !open) return null;

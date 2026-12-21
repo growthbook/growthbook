@@ -34,8 +34,6 @@ export function CommentHeader({
   // At the line's end, after the actions: e.g. its verdict.
   aside?: ReactNode;
 }) {
-  // A thread's own verdict is shown above it, with what can be done about it.
-  const state = reply ? DECISION_STATE[c.decision] : null;
   const ago = formatShortAgo(new Date(c.dateCreated));
   return (
     <Flex align="center" gap="2" style={{ minHeight: 28 }}>
@@ -43,23 +41,9 @@ export function CommentHeader({
         <Text size="sm" weight="semibold" color="text-high" truncate>
           {c.author?.name || "Unknown"}
         </Text>
-        {state && (
-          <Badge
-            color={c.resolved ? "gray" : REVIEWER_STATE[state].color}
-            radius="full"
-            size="xs"
-            label={
-              <Flex as="span" align="center" gap="1">
-                {state === "approved" ? (
-                  <PiCheckCircleFill size={12} />
-                ) : (
-                  <PiWarningCircleFill size={12} />
-                )}
-                {REVIEWER_STATE[state].label}
-              </Flex>
-            }
-          />
-        )}
+        {/* A thread's own verdict is shown above it, with what can be done
+            about it. */}
+        {reply && <DecisionBadge comment={c} />}
         {reply && c.resolved && (
           <Badge label="Resolved" color="gray" variant="solid" size="xs" />
         )}
@@ -80,6 +64,28 @@ export function CommentHeader({
         </Flex>
       )}
     </Flex>
+  );
+}
+
+export function DecisionBadge({ comment: c }: { comment: ReviewComment }) {
+  const state = DECISION_STATE[c.decision];
+  if (!state) return null;
+  return (
+    <Badge
+      color={c.resolved ? "gray" : REVIEWER_STATE[state].color}
+      radius="full"
+      size="xs"
+      label={
+        <Flex as="span" align="center" gap="1">
+          {state === "approved" ? (
+            <PiCheckCircleFill size={12} />
+          ) : (
+            <PiWarningCircleFill size={12} />
+          )}
+          {REVIEWER_STATE[state].label}
+        </Flex>
+      }
+    />
   );
 }
 

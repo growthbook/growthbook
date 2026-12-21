@@ -17,7 +17,6 @@ import {
   joinNames,
   keyPath,
   lastSaidAt,
-  matchesCommentFilter,
   mergedNewestFirst,
   previousPublishedFeatureVersion,
   reRequestRef,
@@ -290,7 +289,7 @@ describe("commentThreads", () => {
     comment: "",
     date: "2026-11-05T06:00:00Z",
   };
-  const withRequest = { events: [request], withdrawn: [] };
+  const withRequest = { events: [request], withdrawn: [], logs: [] };
   const changes = comment(
     "v1",
     "Bob",
@@ -327,30 +326,14 @@ describe("commentThreads", () => {
     ]);
   });
 
-  it("filters threads to what still counts, or to what you joined", () => {
+  it("dates a thread by its latest reply", () => {
     const items = commentThreads({
       view: {
-        comments: [
-          comment("old", "Bob", "request-changes", "2026-11-05T06:30:00Z", {
-            resolved: true,
-          }),
-          reply,
-          changes,
-          ruleComment,
-        ],
+        comments: [reply, changes, ruleComment],
         verdicts: view.verdicts,
       },
       history: NO_HISTORY,
     }).flatMap((i) => (i.kind === "comment" ? [i] : []));
-    const ids = (filter: "all" | "current" | "mine", userId?: string) =>
-      items
-        .filter((i) => matchesCommentFilter(i, filter, userId))
-        .map((i) => i.comment.id);
-    expect(ids("all")).toContain("old");
-    expect(ids("current")).not.toContain("old");
-    expect(ids("current")).toEqual(expect.arrayContaining(["v1", "p1"]));
-    // Alice only replied in Bob's thread.
-    expect(ids("mine", "u_Alice")).toEqual(["v1"]);
     expect(lastSaidAt(items.find((i) => i.comment.id === "v1")!)).toBe(
       reply.dateCreated,
     );
@@ -444,7 +427,7 @@ describe("commentThreads", () => {
     );
     const items = commentThreads({
       view,
-      history: { events: [], withdrawn: [changes, dropped] },
+      history: { events: [], withdrawn: [changes, dropped], logs: [] },
     });
     const flags = items.flatMap((i) =>
       i.kind === "comment" ? [[i.comment.id, i.withdrawn]] : [],

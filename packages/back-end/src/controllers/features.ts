@@ -398,6 +398,19 @@ function normalizeRuleModalRampValues(
   );
 }
 
+// What a draft's rules can apply to: the flag's environments under the draft's
+// project and targeting projects, which the rule modal reads too.
+function draftEnvironmentIds(
+  context: ReqContext,
+  feature: FeatureInterface,
+  draft: Pick<FeatureRevisionInterface, "metadata"> | null,
+): string[] {
+  return filterEnvironmentsByFeature(getEnvironments(context.org), {
+    ...feature,
+    ...withStagedTargeting(feature, draft?.metadata),
+  }).map((e) => e.id);
+}
+
 // The draft a write targets, read without creating one; null when the write
 // starts a new draft off live.
 async function stagedRevision(
@@ -3091,16 +3104,6 @@ export async function postFeatureRule(
     throw new NotFoundError("Could not find feature");
   }
 
-  const allEnvironments = getEnvironments(context.org);
-  const environments = filterEnvironmentsByFeature(allEnvironments, feature);
-  const environmentIds = environments.map((e) => e.id);
-
-  selectedEnvironments.forEach((env) => {
-    if (!environmentIds.includes(env)) {
-      throw new Error("Invalid environment");
-    }
-  });
-
   if (!context.permissions.canEditFeatureDrafts(feature)) {
     context.permissions.throwPermissionError();
   }
@@ -3108,6 +3111,12 @@ export async function postFeatureRule(
   // Read-only: getDraftRevision would persist a draft before validation
   // passes.
   const staged = await stagedRevision(context, feature, parseInt(version));
+  const environmentIds = draftEnvironmentIds(context, feature, staged);
+  selectedEnvironments.forEach((env) => {
+    if (!environmentIds.includes(env)) {
+      throw new Error("Invalid environment");
+    }
+  });
   await assertRegisteredAttributesScoped(
     context,
     {
@@ -4159,10 +4168,6 @@ export async function putFeatureRule(
     throw new NotFoundError("Could not find feature");
   }
 
-  const allEnvironments = getEnvironments(context.org);
-  const environments = filterEnvironmentsByFeature(allEnvironments, feature);
-  const environmentIds = environments.map((e) => e.id);
-
   if (!context.permissions.canEditFeatureDrafts(feature)) {
     context.permissions.throwPermissionError();
   }
@@ -4297,7 +4302,7 @@ export async function putFeatureRule(
   // Audit/review scope is the rule's own env scope.
   const ruleChangedEnvs: string[] =
     existingRule.allEnvironments || existingRule.environments === undefined
-      ? environmentIds
+      ? draftEnvironmentIds(context, feature, revision)
       : (existingRule.environments ?? []);
 
   // Opt-in attribute registration check — only validate fields that actually
