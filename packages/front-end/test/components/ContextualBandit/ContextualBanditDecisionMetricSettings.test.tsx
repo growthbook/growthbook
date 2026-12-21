@@ -1,4 +1,10 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { Theme } from "@radix-ui/themes";
 import { FormProvider, useForm } from "react-hook-form";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -106,11 +112,13 @@ describe("ContextualBanditDecisionMetricSettings", () => {
     );
   });
 
-  it("disables the picker and shows the error when the queries fail to load", () => {
+  it("disables the picker and offers a retry when the queries fail to load", async () => {
+    const mutate = vi.fn().mockResolvedValue(undefined);
     mockDefinitions({ factTables: [{ id: "ft_user", userIdTypes: ["id"] }] });
     mocks.queries.mockReturnValue({
       loading: false,
       error: new Error("Network down"),
+      mutate,
       contextualBanditQueriesMap: new Map(),
     });
     render(<Harness />);
@@ -119,6 +127,9 @@ describe("ContextualBanditDecisionMetricSettings", () => {
       expect.objectContaining({ disabled: true }),
     );
     expect(screen.getByText(/Network down/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(mutate).toHaveBeenCalledOnce());
   });
 
   it("offers metrics that reach the query's identifier through an identity join", () => {

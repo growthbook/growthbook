@@ -14,6 +14,7 @@ import SelectField from "@/components/Forms/SelectField";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import ExperimentMetricsSelector from "@/components/Experiment/ExperimentMetricsSelector";
 import Text from "@/ui/Text";
+import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Link from "@/ui/Link";
 import useFactMetricFlow from "@/hooks/useFactMetricFlow";
@@ -90,6 +91,7 @@ export default function ContextualBanditDecisionMetricSettings({
     contextualBanditQueriesMap,
     loading: queriesLoading,
     error: queriesError,
+    mutate: mutateQueries,
   } = useContextualBanditQueries(datasourceId || undefined);
   const unitIdentifierType =
     contextualBanditQueriesMap.get(exposureQueryId)?.userIdType;
@@ -246,9 +248,9 @@ export default function ContextualBanditDecisionMetricSettings({
     return (
       <Callout status="info" my="2">
         None of this Data Source&apos;s Fact Tables can join to{" "}
-        <code>{unitIdentifierType}</code>, the selected query&apos;s identifier
-        type. Add that identifier type to a Fact Table, then add a mean or
-        proportion Fact Metric to it.{" "}
+        <Text mono>{unitIdentifierType}</Text>, the selected query&apos;s
+        identifier type. Add that identifier type to a Fact Table, then add a
+        mean or proportion Fact Metric to it.{" "}
         <Link href="/fact-tables" external>
           View Fact Tables
         </Link>
@@ -268,11 +270,20 @@ export default function ContextualBanditDecisionMetricSettings({
           <Flex direction="column" align="start" gap="2">
             <Text>
               {factMetricFlow.creation(creationTarget).disabledReason ??
-                (factTableForMetric
-                  ? unitIdentifierType
-                    ? `Add a mean or proportion Fact Metric that can join to the selected query's identifier type (${unitIdentifierType}) to use as the decision metric, then continue.`
-                    : "Add a mean or proportion Fact Metric to use as the decision metric, then continue."
-                  : "This Data Source has no Fact Tables. Contextual Bandits can only use a mean or proportion Fact Metric as the decision metric. Create a Fact Table for this Data Source, then add a Fact Metric to it.")}
+                (factTableForMetric ? (
+                  unitIdentifierType ? (
+                    <>
+                      Add a mean or proportion Fact Metric that can join to the
+                      selected query&apos;s identifier type (
+                      <Text mono>{unitIdentifierType}</Text>) to use as the
+                      decision metric, then continue.
+                    </>
+                  ) : (
+                    "Add a mean or proportion Fact Metric to use as the decision metric, then continue."
+                  )
+                ) : (
+                  "This Data Source has no Fact Tables. Contextual Bandits can only use a mean or proportion Fact Metric as the decision metric. Create a Fact Table for this Data Source, then add a Fact Metric to it."
+                ))}
             </Text>
             {factMetricFlow.createButton(creationTarget, {
               variant: "outline",
@@ -288,9 +299,24 @@ export default function ContextualBanditDecisionMetricSettings({
   return (
     <>
       {queriesFailed && (
-        <Callout status="error" my="2">
-          Couldn&apos;t load this Data Source&apos;s Contextual Bandit queries (
-          {queriesError.message}). Reload the page and try again.
+        <Callout
+          status="error"
+          my="2"
+          action={
+            <Button
+              size="sm"
+              variant="outline"
+              color="inherit"
+              onClick={async () => {
+                await mutateQueries();
+              }}
+            >
+              Retry
+            </Button>
+          }
+        >
+          Couldn&apos;t load this Data Source&apos;s Contextual Bandit queries:{" "}
+          {queriesError.message}
         </Callout>
       )}
       <ExperimentMetricsSelector
