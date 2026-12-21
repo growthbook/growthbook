@@ -100,11 +100,7 @@ export default function DimensionDetail({
     return (
       <Box className="container-fluid pagecontents" p="3">
         <PageHead breadcrumb={breadcrumb} />
-        <SqlDimensionDetail
-          datasource={datasource}
-          dimension={sqlDimension}
-          showDatasource={showDatasource}
-        />
+        <SqlDimensionDetail datasource={datasource} dimension={sqlDimension} />
       </Box>
     );
   }
