@@ -387,7 +387,8 @@ export default function DimensionsList() {
             {hasPrecomputeFeature && precomputeOffForOrg && (
               <Callout status="info">
                 Pre-computed dimensions are turned off for your organization, so
-                none of these are pre-computed.{" "}
+                experiments don&apos;t pre-compute or post-stratify by these
+                dimensions.{" "}
                 <Link href="/settings">Change it in General Settings</Link>
               </Callout>
             )}
@@ -498,7 +499,8 @@ export default function DimensionsList() {
                       <IdentifierTypeBadges types={row.identifierTypes} />
                     </TableCell>
                     <TableCell justify="center">
-                      {row.postStratifiedExposureQueryIds.length ? (
+                      {!precomputeOffForOrg &&
+                      row.postStratifiedExposureQueryIds.length ? (
                         <QueryCoverage
                           label="Post-stratification"
                           used={row.postStratifiedExposureQueryIds}
