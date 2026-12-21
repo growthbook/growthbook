@@ -14,7 +14,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import { isEqual, noop } from "lodash";
+import { isEqual } from "lodash";
 import { PiDotsSixVertical, PiWarningFill } from "react-icons/pi";
 import {
   applyDimensionConfigChanges,
@@ -48,7 +48,7 @@ import useOrgSettings from "@/hooks/useOrgSettings";
 import useSortableItem from "@/hooks/useSortableItem";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import PageHead from "@/components/Layout/PageHead";
-import CollapsiblePanelLayout from "@/components/CollapsiblePanelLayout";
+import { DetailsPanelLayout, useDetailsPanel } from "@/components/DetailsPanel";
 import StagedEditsBar from "@/components/StagedEdits/StagedEditsBar";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import FunnelStepDragHandle from "@/components/FactTables/FunnelStepDragHandle";
@@ -186,6 +186,13 @@ function PostStratificationContent({
   );
   const nVariations = clampPreviewVariations(nVariationsInput);
   const [confirming, setConfirming] = useState(false);
+  // No panel: the layout is only used for its edge-to-edge save bar
+  const details = useDetailsPanel({
+    openKey: "post-stratification-panel-open",
+    widthKey: "post-stratification-panel-width",
+    tab: "",
+    homeTab: "",
+  });
 
   const settings = datasource.settings;
   const queries = (settings.queries?.exposure ?? []).filter(
@@ -257,12 +264,9 @@ function PostStratificationContent({
       : null;
 
   return (
-    // No panel: used for its footer, which sticks to the window's bottom
-    <CollapsiblePanelLayout
-      open={false}
+    <DetailsPanelLayout
+      details={details}
       panel={null}
-      onWidthChange={noop}
-      onCollapse={noop}
       footer={
         hasChanges ? (
           <StagedEditsBar
@@ -280,7 +284,6 @@ function PostStratificationContent({
         ) : null
       }
     >
-      {/* Not a page container: the frame only uncaps and unpads its direct children */}
       <Flex direction="column" gap="6">
         <Flex direction="column" gap="4">
           {navigationGuard.pendingHref ? (
@@ -457,7 +460,7 @@ function PostStratificationContent({
           ))
         )}
       </Flex>
-    </CollapsiblePanelLayout>
+    </DetailsPanelLayout>
   );
 }
 
