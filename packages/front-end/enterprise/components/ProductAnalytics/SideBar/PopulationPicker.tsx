@@ -228,19 +228,18 @@ export default function PopulationPicker({
         unit: population.unit,
         values,
         dimensions: draftExploreState.dimensions,
-        datasource: draftExploreState.datasource,
         getFactMetricById,
         factTables,
       });
     }
     // Without a list, whether the applied Population still exists is unknown.
-    if (!hasPopulationList) return [];
+    if (!hasPopulationList || !datasource) return [];
     return getMetricChartPopulationViolations({
       population,
       savedPopulation,
       values,
       dimensions: draftExploreState.dimensions,
-      datasource: draftExploreState.datasource,
+      datasource,
       getFactMetricById,
       factTables,
     });

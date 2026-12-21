@@ -26,6 +26,8 @@ export interface DimensionInterface {
 export interface DimensionSlicesResult {
   dimension: string;
   dimensionSlices: { name: string; percent: number }[];
+  // How many values the dimension has, missing on older runs
+  totalValues?: number;
 }
 
 export interface DimensionSlicesInterface {

@@ -388,7 +388,9 @@ function ExplorerChartPanel({
     const { uniqueXValues, dataMap, seriesMeta } =
       buildComparisonOverlaySeriesMaps(rows, submittedExploreState, renderOpts);
 
-    const numMetrics = submittedExploreState?.dataset?.values?.length ?? 0;
+    const numMetrics = datasetHasValues(submittedExploreState?.dataset)
+      ? submittedExploreState.dataset.values.length
+      : 0;
     const numDimensions = submittedExploreState?.dimensions?.length ?? 0;
 
     // 2. Compute cumulative totals for sorting

@@ -1,103 +1,182 @@
 import {
-  ExperimentExposurePopulationStep,
   ExplorationConfig,
+  PopulationQueryInput,
+  PopulationSource,
+  PopulationStep,
+  ProductAnalyticsExploration,
+  SavedExperimentExposurePopulationStep,
   SinceQualifiedPopulationQueryInput,
   isSavedExplorationPopulation,
 } from "shared/validators";
 import {
   POPULATION_EXPOSURES_CTE,
   POPULATION_MEMBER_COLUMNS,
+  buildFactTableStepQueryInput,
+  checkSavedPopulation,
 } from "shared/enterprise";
 import {
-  findExperimentExposureQuery,
   getExposureQueryExperimentIdColumn,
   getExposureQueryIdentifierColumn,
-  getExposureQueryIdentifierTypes,
   getExposureQueryTimestampColumn,
   getExposureQueryVariationIdColumn,
 } from "shared/util";
 import { getDataSourceSqlDialect } from "shared/dialects";
+import {
+  getPopulationExperimentIds,
+  getPopulationRuleViolations,
+  getSinglePopulationStep,
+  hasPopulationSourceType,
+  resolveExperimentExposureStep,
+} from "shared/populations";
 import { DataSourceInterface } from "shared/types/datasource";
-import { getExperimentById } from "back-end/src/models/ExperimentModel";
+import { ExperimentInterface } from "shared/types/experiment";
+import { getExperimentsByIds } from "back-end/src/models/ExperimentModel";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import { compileSqlTemplate } from "back-end/src/util/sql";
 import { ApiReqContext } from "back-end/types/api";
 import { ReqContext } from "back-end/types/request";
 
 // An exploration's results are its experiment's members, so reading the Data
-// Source alone isn't enough.
+// Source alone isn't enough. A saved Population's own Projects aren't checked,
+// as stored results don't check their metrics' or Fact Tables'.
 export async function canReadExplorationPopulation(
   context: ReqContext | ApiReqContext,
-  config: ExplorationConfig,
+  exploration: Pick<
+    ProductAnalyticsExploration,
+    "config" | "populationExperimentIds"
+  >,
 ): Promise<boolean> {
-  const population =
-    config.dataset.type === "metric" ? config.dataset.population : undefined;
-  if (!population || isSavedExplorationPopulation(population)) return true;
-  const experimentIds = population.steps.map(
-    (step) => step.source.experimentId,
-  );
-  for (const experimentId of new Set(experimentIds)) {
-    // Returns null when the experiment doesn't exist or can't be read.
-    if (!(await getExperimentById(context, experimentId))) return false;
+  const experimentIds = [
+    ...new Set([
+      ...getConfigExperimentIds(exploration.config),
+      ...(exploration.populationExperimentIds ?? []),
+    ]),
+  ];
+  // Leaves out experiments that don't exist or can't be read.
+  const readable = await getExperimentsByIds(context, experimentIds);
+  return readable.length === experimentIds.length;
+}
+
+function getConfigExperimentIds(config: ExplorationConfig): string[] {
+  const { dataset } = config;
+  if (dataset.type === "population") {
+    return getPopulationExperimentIds(dataset.steps);
   }
-  return true;
+  const population = dataset.type === "metric" ? dataset.population : null;
+  return population && !isSavedExplorationPopulation(population)
+    ? getPopulationExperimentIds(population.steps)
+    : [];
+}
+
+export type ResolvedExplorationPopulation = {
+  /** How members are counted. */
+  queryInput: PopulationQueryInput;
+  /** Where members come from. Stored results are only for readers of its experiments. */
+  sources: PopulationSource[];
+};
+
+// Checked before any cache lookup, so a deleted, unreadable, mismatched or
+// broken population can't serve cached results. Null when the config has none.
+export async function resolveExplorationPopulation(
+  context: ReqContext | ApiReqContext,
+  config: ExplorationConfig,
+  datasource: DataSourceInterface,
+): Promise<ResolvedExplorationPopulation | null> {
+  const populationStep = await getPopulationStep(context, config);
+  if (!populationStep) return null;
+  const { step, unit } = populationStep;
+  const { factTables, experiments } =
+    await context.models.populations.loadDependencies([step]);
+  const missingExperimentId = getPopulationExperimentIds([step]).find(
+    (id) => !experiments.some((e) => e.id === id),
+  );
+  if (missingExperimentId) {
+    throw new NotFoundError(`Experiment ${missingExperimentId} not found.`);
+  }
+  const violations = getPopulationRuleViolations(
+    { userIdTypes: [unit], steps: [step] },
+    { datasource, factTables, experiments },
+  );
+  if (violations.length) {
+    throw new BadRequestError(violations.join(" "));
+  }
+  return {
+    queryInput: hasPopulationSourceType(step, "factTable")
+      ? buildFactTableStepQueryInput(step, unit)
+      : buildExperimentExposureStepQueryInput(
+          step,
+          unit,
+          datasource,
+          experiments.find((e) => e.id === step.source.experimentId) ?? null,
+        ),
+    sources: [step.source],
+  };
+}
+
+type PopulationStepForUnit = { step: PopulationStep; unit: string };
+
+async function getPopulationStep(
+  context: ReqContext | ApiReqContext,
+  config: ExplorationConfig,
+): Promise<PopulationStepForUnit | null> {
+  const { dataset } = config;
+  if (dataset.type === "population") return getInlinePopulationStep(dataset);
+  if (dataset.type !== "metric" || !dataset.population) return null;
+
+  const { population } = dataset;
+  if (!isSavedExplorationPopulation(population)) {
+    return getInlinePopulationStep(population);
+  }
+
+  // Returns null when the Population doesn't exist or can't be read.
+  const savedPopulation = await context.models.populations.getById(
+    population.populationId,
+  );
+  if (!savedPopulation) {
+    throw new NotFoundError(`Population ${population.populationId} not found.`);
+  }
+  const checked = checkSavedPopulation({
+    savedPopulation,
+    unit: population.unit,
+    datasource: config.datasource,
+  });
+  if (!checked.ok) {
+    throw new BadRequestError(checked.violations.join(" "));
+  }
+  return { step: checked.step, unit: population.unit };
+}
+
+function getInlinePopulationStep(population: {
+  steps: PopulationStep[];
+  unit: string;
+}): PopulationStepForUnit {
+  const step = getSinglePopulationStep(population);
+  if (!step) {
+    throw new BadRequestError("Populations currently support a single step.");
+  }
+  return { step, unit: population.unit };
 }
 
 // Membership follows experiment results: units seen in more than one variation
 // are left out, and only events after a member's first exposure count.
-export async function buildExperimentExposureStepQueryInput(
-  context: ReqContext | ApiReqContext,
-  step: ExperimentExposurePopulationStep,
+export function buildExperimentExposureStepQueryInput(
+  step: SavedExperimentExposurePopulationStep,
   unit: string,
   datasource: DataSourceInterface,
-): Promise<SinceQualifiedPopulationQueryInput> {
-  const { source } = step;
-
-  // Returns null when the experiment doesn't exist or can't be read.
-  const experiment = await getExperimentById(context, source.experimentId);
-  if (!experiment) {
-    throw new NotFoundError(`Experiment ${source.experimentId} not found.`);
-  }
-  if ((experiment.type ?? "standard") !== "standard") {
-    throw new BadRequestError(
-      "Only standard experiments can be used as a population.",
-    );
-  }
-  if (experiment.datasource !== datasource.id) {
-    throw new BadRequestError(
-      "The experiment must use the same Data Source as the metrics.",
-    );
-  }
-
-  const phaseIndex = step.phase ?? experiment.phases.length - 1;
-  const phase = experiment.phases[phaseIndex];
-  if (!phase) {
-    throw new BadRequestError(
-      step.phase === undefined
-        ? "The experiment has no phases yet."
-        : `The experiment has no phase ${step.phase}.`,
-    );
-  }
-
-  const exposureQuery = findExperimentExposureQuery(datasource, experiment);
-  if (!exposureQuery) {
-    throw new BadRequestError(
-      "The experiment's assignment query was not found on the Data Source.",
-    );
-  }
-  if (!getExposureQueryIdentifierTypes(exposureQuery).includes(unit)) {
-    throw new BadRequestError(
-      `The experiment's assignment query doesn't support the identifier type "${unit}".`,
-    );
-  }
-
-  const variationKeys = (step.variationIds ?? []).map((id) => {
-    const variation = experiment.variations.find((v) => v.id === id);
-    if (!variation) {
-      throw new BadRequestError(`The experiment has no variation ${id}.`);
-    }
-    return variation.key;
+  // Null when it doesn't exist or the caller can't read it.
+  loadedExperiment: ExperimentInterface | null,
+): SinceQualifiedPopulationQueryInput {
+  const resolved = resolveExperimentExposureStep({
+    step,
+    experiment: loadedExperiment,
+    datasource,
+    userIdTypes: [unit],
   });
+  if (!resolved.ok) {
+    throw new BadRequestError(resolved.violations.join(" "));
+  }
+  const { experiment, phaseIndex, phase, exposureQuery, variationKeys } =
+    resolved;
 
   const dialect = getDataSourceSqlDialect(datasource.type);
   if (!dialect) {
@@ -156,7 +235,7 @@ export async function buildExperimentExposureStepQueryInput(
 
   return {
     membership: "sinceQualified",
-    source,
+    source: step.source,
     unit,
     exposuresSql,
     membersSql,

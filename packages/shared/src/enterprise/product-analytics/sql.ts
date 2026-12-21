@@ -41,8 +41,8 @@ import {
   ProductAnalyticsResult,
   ProductAnalyticsResultRow,
   FunnelDataset,
-  PopulationDataset,
   PopulationQueryInput,
+  SinceQualifiedPopulationQueryInput,
   FactTableStepForUnit,
   dateGranularity,
 } from "../../validators/product-analytics";
@@ -61,6 +61,7 @@ import { getCappingTailState, FunnelStep } from "../../validators/fact-table";
 import { hasTimestampColumn } from "./utils";
 import { buildJourneySql, transformJourneyRowsToResult } from "./journey-sql";
 import { factTableHasResolvableColumn } from "./columns";
+import { getExperimentPreviewPopulation } from "./populations";
 
 // Internal Type definitions
 type MinimalFactTable = Pick<
@@ -318,38 +319,33 @@ function createPopulationCountSeries(population: FactTableStepForUnit): Series {
   };
 }
 
-// Each population value is a distinct-units count with an optional aggregate
-// filter. The aggregate filter is applied per unit within each dimension
-// bucket (e.g. per day), not across the whole date range.
-function getPopulationFactTableGroups(
-  dataset: PopulationDataset,
+// A Fact Table population's members are a distinct-units count with an
+// optional aggregate filter, applied per unit within each dimension bucket
+// (e.g. per day), not across the whole date range.
+function getPopulationFactTableGroup(
+  population: PopulationQueryInput | null,
   factTableMap: FactTableMap,
-): FactTableGroup[] {
-  const groups: Record<string, FactTableGroup> = {};
-  dataset.values.forEach((value, index) => {
-    if (!value.unit) {
-      throw new Error("Population unit is required");
-    }
-    const factTable = factTableMap.get(value.source.factTableId);
-    if (!factTable) {
-      throw new Error(`Fact table ${value.source.factTableId} not found`);
-    }
-    groups[factTable.id] ??= {
-      index: Object.keys(groups).length,
-      factTable: toMinimalFactTable(factTable),
-      series: [],
-      units: [],
-    };
-    const group = groups[factTable.id];
-    group.series.push({
-      index,
-      unit: value.unit,
-      metric: createPopulationMetric(value, `population_${index}`, value.name),
-      role: "value",
-    });
-    if (!group.units.includes(value.unit)) group.units.push(value.unit);
-  });
-  return Object.values(groups);
+): FactTableGroup {
+  if (population?.membership !== "perBucket") {
+    throw new Error("The population was not resolved");
+  }
+  const factTable = factTableMap.get(population.source.factTableId);
+  if (!factTable) {
+    throw new Error(`Fact table ${population.source.factTableId} not found`);
+  }
+  return {
+    index: 0,
+    factTable: toMinimalFactTable(factTable),
+    series: [
+      {
+        index: 0,
+        unit: population.unit,
+        metric: createPopulationMetric(population, "population_0", "Members"),
+        role: "value",
+      },
+    ],
+    units: [population.unit],
+  };
 }
 
 function getFactTableGroups({
@@ -432,7 +428,7 @@ function getFactTableGroups({
         ];
       })();
     case "population":
-      return getPopulationFactTableGroups(config.dataset, factTableMap);
+      return [getPopulationFactTableGroup(population, factTableMap)];
     case "funnel":
     case "journey":
       // Dispatched away from this code path in generateProductAnalyticsSQL;
@@ -2229,6 +2225,14 @@ export function generateProductAnalyticsSQL(
 
   const dateRange = calculateProductAnalyticsDateRange(config.dateRange);
 
+  const experimentPreview = getExperimentPreviewPopulation(config, population);
+  if (experimentPreview) {
+    return {
+      sql: generateNewMembersSQL(config, experimentPreview, dialect),
+      orderedMetricIds: ["population_0"],
+    };
+  }
+
   const variationDimensionIndex = config.dimensions.findIndex(
     (d) => d.dimensionType === "experimentVariation",
   );
@@ -2538,6 +2542,40 @@ export function generateProductAnalyticsSQL(
     sql,
     orderedMetricIds,
   };
+}
+
+// A `sinceQualified` population preview: each member counts once, in the date
+// bucket of its first qualifying event.
+function generateNewMembersSQL(
+  config: ExplorationConfig,
+  population: SinceQualifiedPopulationQueryInput,
+  dialect: SqlDialect,
+): string {
+  const dateDimensionIndex = config.dimensions.findIndex(
+    (d) => d.dimensionType === "date",
+  );
+  // Daily across the whole phase, which can outrun getDateGranularity's limit.
+  const bucket =
+    dateDimensionIndex === -1
+      ? null
+      : dialect.dateTrunc(POPULATION_MEMBER_COLUMNS.enteredAt, "day");
+  return format(
+    `
+  WITH
+    ${POPULATION_EXPOSURES_CTE} AS (
+${population.exposuresSql}
+),
+    ${POPULATION_MEMBERS_CTE} AS (
+${population.membersSql}
+)
+  SELECT
+    ${bucket ? `${bucket} AS dimension${dateDimensionIndex},` : ""}
+    COUNT(*) AS ${getSeriesAliases(0).numerator}
+  FROM ${POPULATION_MEMBERS_CTE}
+  ${bucket ? `GROUP BY ${bucket}` : ""}
+  `,
+    dialect.formatDialect,
+  );
 }
 
 // The member count is those first exposed by the end of the row's date bucket,

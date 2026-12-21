@@ -499,7 +499,7 @@ describe("getMetricChartPopulationViolations", () => {
       },
       values: [value("signups", "user_id")],
       dimensions: [],
-      datasource: "ds",
+      datasource: { id: "ds", settings: {} },
       getFactMetricById,
       factTables: [factTable],
       ...overrides,

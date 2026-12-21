@@ -337,6 +337,7 @@ export default function GroupBySection() {
   const hasMultipleValues =
     draftExploreState.dataset.type !== "funnel" &&
     draftExploreState.dataset.type !== "journey" &&
+    draftExploreState.dataset.type !== "population" &&
     draftExploreState.dataset.values.length > 1;
   const getAtMaxDimensionsReason = (): string | null => {
     if (maxDimensions > draftExploreState.dimensions.length) return null;

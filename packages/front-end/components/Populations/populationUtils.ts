@@ -6,6 +6,7 @@ import type {
   ProductAnalyticsExploration,
 } from "shared/validators";
 import type { FactTableDefinition, RowFilter } from "shared/types/fact-table";
+import { hasPopulationSourceType } from "shared/populations";
 import { getRowFilterDescription } from "@/components/FactTables/rowFilterUtils";
 import { getDailyBuckets } from "@/components/QueryPreview/activityChart";
 
@@ -81,18 +82,7 @@ export function getPopulationPreviewConfig(
     dimensions: [
       { dimensionType: "date", column: "date", dateGranularity: "day" },
     ],
-    dataset: {
-      type: "population",
-      values: population.steps.map((step) => ({
-        type: "population",
-        name: "Members",
-        unit,
-        source: step.source,
-        rowFilters: step.rowFilters,
-        aggregateFilter: step.aggregateFilter,
-        aggregateFilterColumn: step.aggregateFilterColumn,
-      })),
-    },
+    dataset: { type: "population", unit, steps: population.steps },
   };
 }
 
@@ -134,7 +124,11 @@ export function toFormValues(
   existing: ApiPopulation | null,
   defaultDatasource: string,
 ): PopulationFormValues {
-  const step = existing?.steps[0];
+  const firstStep = existing?.steps[0];
+  const step =
+    firstStep && hasPopulationSourceType(firstStep, "factTable")
+      ? firstStep
+      : undefined;
   return {
     name: existing?.name ?? "",
     description: existing?.description ?? "",

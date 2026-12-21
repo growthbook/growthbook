@@ -22,7 +22,11 @@ import {
   metricSupportsUnitSelection,
   parseMetricExplorationPopulation,
 } from "shared/enterprise";
-import type { PopulationRuleFactTable } from "shared/populations";
+import {
+  getPopulationRequiredFactTableId,
+  type PopulationRuleDatasource,
+  type PopulationRuleFactTable,
+} from "shared/populations";
 import {
   type ExperimentAssignment,
   findExperimentExposureQuery,
@@ -298,14 +302,12 @@ export function getMetricChartExperimentPopulationViolations({
   unit,
   values,
   dimensions,
-  datasource,
   getFactMetricById,
   factTables,
 }: {
   unit: string;
   values: MetricDataset["values"];
   dimensions: ProductAnalyticsDimension[];
-  datasource: string;
   getFactMetricById: (id: string) => FactMetricInterface | null;
   factTables: PopulationRuleFactTable[];
 }): string[] {
@@ -323,7 +325,6 @@ export function getMetricChartExperimentPopulationViolations({
     // Metrics that haven't loaded yet aren't known to be missing.
     values: chosenValues.filter((value) => metricMap.has(value.metricId)),
     dimensions,
-    datasource,
     metricMap,
     factTableMap: new Map(factTables.map((table) => [table.id, table])),
   });
@@ -361,10 +362,12 @@ export function populationFitsMetricChart(
       unit,
       datasource: chart.datasource,
     });
+    if (!checked.ok) return false;
+    const requiredFactTableId = getPopulationRequiredFactTableId(checked.step);
     return (
-      checked.ok &&
-      (chart.anyFactTable ||
-        checked.step.source.factTableId === chart.factTableId)
+      chart.anyFactTable ||
+      requiredFactTableId === null ||
+      requiredFactTableId === chart.factTableId
     );
   });
 }
@@ -390,7 +393,7 @@ export function getMetricChartPopulationViolations({
   > | null;
   values: MetricDataset["values"];
   dimensions: ProductAnalyticsDimension[];
-  datasource: string;
+  datasource: PopulationRuleDatasource;
   getFactMetricById: (id: string) => FactMetricInterface | null;
   factTables: PopulationRuleFactTable[];
 }): string[] {
