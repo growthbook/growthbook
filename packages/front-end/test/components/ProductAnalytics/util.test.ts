@@ -13,6 +13,7 @@ import {
   applyTimestampColumn,
   createEmptyFunnelStep,
   getAvailableDimensionColumns,
+  getQueryTimeoutErrorMessage,
   getColumnTopValues,
   normalizeFunnelStepOrder,
   normalizeTimelessSqlConfig,
@@ -637,6 +638,17 @@ describe("applyTimestampColumn", () => {
     ).toBe("created_at");
   });
 
+  it("keeps a bigNumber chart free of dimensions when a timestamp appears", () => {
+    const config = sqlDraft({
+      chartType: "bigNumber",
+      dimensions: [],
+      dataset: { timestampColumn: null },
+    });
+    const next = applyTimestampColumn(config, "created_at");
+    expect(next.chartType).toBe("bigNumber");
+    expect(next.dimensions).toEqual([]);
+  });
+
   it("resets a line chart, date dimension, and comparison window when the timestamp is cleared", () => {
     const config = sqlDraft({
       previousTimeFrame: {
@@ -711,6 +723,20 @@ describe("resolveSqlPreviewTimestamp", () => {
         inferredTimestamp: "created_at",
       }),
     ).toBe(null);
+  });
+});
+
+describe("getQueryTimeoutErrorMessage", () => {
+  it("suggests fewer steps for funnels", () => {
+    expect(getQueryTimeoutErrorMessage("funnel")).toBe(
+      "This query is taking longer than expected. Try a shorter date range or fewer steps, then run again.",
+    );
+  });
+
+  it("suggests only a shorter date range otherwise", () => {
+    expect(getQueryTimeoutErrorMessage("metric")).toBe(
+      "This query is taking longer than expected. Try a shorter date range, then run again.",
+    );
   });
 });
 
@@ -828,6 +854,19 @@ describe("stripExplorerDraftFields", () => {
       ).chartSettings,
     ).toEqual({ valueAxisLabel: "Revenue" });
   });
+
+  it("keeps the Tiles style for Big Numbers", () => {
+    expect(
+      stripExplorerDraftFields(lineDraft({ bigNumberStyle: "tiles" }))
+        .chartSettings,
+    ).toEqual({ bigNumberStyle: "tiles" });
+  });
+
+  it("drops the Cards style, which is the default", () => {
+    expect(
+      stripExplorerDraftFields(lineDraft({ bigNumberStyle: "cards" })),
+    ).not.toHaveProperty("chartSettings");
+  });
 });
 
 describe("formatExplorationTableCell", () => {
@@ -899,5 +938,22 @@ describe("buildExplorationTableColumnFormats", () => {
     );
     expect(formats.curr).toEqual({ type: "number", fractionDigits: 2 });
     expect(formats.prev).toEqual({ type: "number", fractionDigits: 2 });
+  });
+
+  it("gives a group its value format, keeping the shared decimal count", () => {
+    const formats = buildExplorationTableColumnFormats(
+      rows,
+      [],
+      [["count"], ["curr", "prev"]],
+      { groupValueFormats: ["", "currency"], currency: "USD" },
+    );
+    expect(formats.count).toEqual({ type: "number", fractionDigits: 0 });
+    expect(formats.prev).toEqual({
+      type: "value",
+      format: "currency",
+      currency: "USD",
+      fractionDigits: 2,
+    });
+    expect(formatExplorationTableCell(4, formats.curr)).toBe("$4.00");
   });
 });

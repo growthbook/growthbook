@@ -9,7 +9,7 @@ import ConfirmDialog from "@/ui/ConfirmDialog";
 import FileInput from "@/ui/FileInput";
 import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
-import Switch from "@/ui/Switch";
+import Checkbox from "@/ui/Checkbox";
 import { GBInfo } from "@/components/Icons";
 import {
   KEEP_EXISTING_PLACEHOLDER,
@@ -67,7 +67,10 @@ const SnowflakeForm: FC<{
   // generated key in use" so uploading a file afterward keeps its name.
   const [generation, setGeneration] = useState(0);
   // Saved connections without authMethod used password; new ones default to key-pair.
-  const authMethod = params.authMethod ?? (existing ? "password" : "key-pair");
+  // Pinned at mount: `existing` turns false once the destination is edited.
+  const [savedConnection] = useState(existing);
+  const authMethod =
+    params.authMethod ?? (savedConnection ? "password" : "key-pair");
   const canKeepExistingCredentials = useCanKeepExistingCredentials(
     existing,
     authMethod,
@@ -380,11 +383,11 @@ const SnowflakeForm: FC<{
       </div>
       <div className="col-md-12">
         <div className="form-group">
-          <Switch
+          <Checkbox
             id="access-url"
             label="Use Access URL (optional)"
             value={useAccessUrl}
-            onChange={(v) => {
+            setValue={(v) => {
               setUseAccessUrl(v);
               if (!v) {
                 onManualParamChange("accessUrl", "");

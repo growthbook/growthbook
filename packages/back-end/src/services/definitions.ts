@@ -5,7 +5,10 @@ import {
   getEventPipelineStatusForOrganization,
 } from "back-end/src/models/DataSourceModel";
 import { getDataSourcesWithParams } from "back-end/src/services/datasourceResponse";
-import { findDimensionsByOrganization } from "back-end/src/models/DimensionModel";
+import {
+  canReadDimension,
+  findDimensionsByOrganization,
+} from "back-end/src/models/DimensionModel";
 import { getAllTags } from "back-end/src/models/TagModel";
 import { getAllFactTablesForDefinitions } from "back-end/src/models/FactTableModel";
 
@@ -70,11 +73,9 @@ export async function getDefinitionsData(context: ReqContext) {
     context.getTargetingOptOutProjectIds(),
   ]);
 
-  // A dimension inherits project access from its datasource, so drop any whose
-  // datasource is inaccessible or no longer exists.
   const readableDatasourceIds = new Set(datasources.map((ds) => ds.id));
   const visibleDimensions = dimensions.filter((dimension) =>
-    readableDatasourceIds.has(dimension.datasource),
+    canReadDimension(context, dimension, readableDatasourceIds),
   );
 
   return {

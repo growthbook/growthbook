@@ -1,66 +1,73 @@
-@use "../../styles/colors.scss";
-
-$sidebarwidth: 240px;
 .topbar {
   display: flex;
   justify-content: space-between;
   position: fixed;
   top: 0;
-  left: $sidebarwidth;
-  right: 0;
-  height: 56px;
+  left: var(--sidebar-width, 240px);
+  // Ends at the docked AI Assistant panel's edge while it's open (AgentPanel
+  // .tsx), as the page does.
+  right: var(--agent-rail-width, 0px);
+  height: var(--header-height);
   z-index: 1010;
-  background-color: var(--color-surface-solid);
-  box-shadow: 0px 0px 1px 0px var(--border-color-200);
-  // The step padding, as the page's header bands: past --page-max-width the
-  // page centers and the bar stays wide.
+  // The page's, or that of a bar the page starts with (global.scss).
+  background-color: var(--header-bg);
+  // The page's padding steps (global.scss), without growing past 32px where
+  // the page centers its content.
   padding: 0 var(--page-padding-step);
-  @media (max-width: 1180px) {
-    left: 0;
-    .pagetitle {
-      padding-left: 10px;
-    }
-    .mobilemenu {
-      display: block;
+  transition:
+    left 200ms ease,
+    right var(--agent-dock-duration) var(--agent-dock-easing);
+  :global(html.agent-dock-motion) & {
+    transition:
+      left var(--agent-dock-duration) var(--agent-dock-easing),
+      right var(--agent-dock-duration) var(--agent-dock-easing);
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
     }
   }
-}
-.topbarlite {
-  display: flex;
-  justify-content: space-between;
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 56px;
-  z-index: 1010;
-  background-color: var(--color-surface-solid);
-  border-bottom: 1px solid var(--slate-a3);
-  padding: 0 16px;
-  @media (max-width: 520px) {
-    padding: 0 8px;
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+  :global(html.agent-dock-resizing) & {
+    transition: none;
+  }
+  @media (max-width: 1180px) {
+    left: 0;
+    .mobilemenu.mobilemenu {
+      display: inline-flex;
+      margin-right: var(--space-3);
+    }
   }
 }
 .pagetitle {
   flex: 1;
   min-width: 0;
+  // Room for the hover fill of a first crumb shifted onto the content edge
+  // (HeaderBreadcrumb.module.scss).
+  margin-left: calc(-1 * var(--space-2));
+  padding-left: var(--space-2);
   overflow: hidden;
   display: inline-block;
   white-space: nowrap;
   vertical-align: middle;
-  // Fades a title the notices crowd out instead of cutting it hard. The box
-  // fills the free space, so a title that fits never reaches the fade.
-  -webkit-mask-image: linear-gradient(
-    to right,
-    #000 calc(100% - 32px),
-    transparent
-  );
-  mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+  // Fades a title the notices crowd out past its crumbs' truncating, instead
+  // of cutting it hard.
+  &.overflows {
+    -webkit-mask-image: linear-gradient(
+      to right,
+      #000 calc(100% - 32px),
+      transparent
+    );
+    mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+  }
 }
-.mobilemenu {
+.mobilemenu.mobilemenu {
   display: none;
-  font-size: 24px;
-  line-height: 24px;
+  flex-shrink: 0;
+  // Puts the icon on the page's left content edge.
+  margin: 0 0 0 -6px;
+  color: color-mix(in srgb, var(--slate-12) 75%, var(--slate-11));
 }
 
 .navbar {
@@ -68,61 +75,28 @@ $sidebarwidth: 240px;
   justify-content: flex-start;
   align-items: center;
   width: 100%;
+}
+
+.actions {
+  display: contents;
 
   // A notice slot whose notice renders nothing would otherwise keep its padding.
   > :global(.nav-link):empty {
     display: none;
   }
-}
 
-.navbar .account {
-  gap: var(--space-2);
-  // Its caret ends on the bar's edge.
-  padding-right: 0;
-}
-
-.dropdownItemIconColor {
-  &:focus {
-    svg {
-      color: white;
-    }
-  }
-  svg {
-    color: var(--text-color-muted);
+  // .aiAssistantButton spaces itself from the notices.
+  > :global(.nav-link) {
+    padding-right: 0;
   }
 }
 
-.agentTrigger {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  color: var(--text-color-main);
-  padding: 6px 8px;
-  margin-right: 4px;
-  border-radius: 6px;
-  transition:
-    background-color 120ms ease,
-    color 120ms ease;
-
-  &:hover {
-    background-color: var(--gray-a3);
-    color: var(--violet-11);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--violet-8);
-    outline-offset: 2px;
-  }
-}
-
-.agentTriggerActive {
-  background-color: var(--violet-a3);
-  color: var(--violet-11);
-
-  &:hover {
-    background-color: var(--violet-a4);
-  }
+// Shifted right by its padding, so the label ends on the content edge. On a
+// wrapper, since the app zeroes ghost buttons' margins
+// (global-radix-overrides.scss).
+.aiAssistantButton {
+  display: flex;
+  flex-shrink: 0;
+  margin-right: calc(-1 * var(--space-2));
+  margin-left: var(--space-3);
 }

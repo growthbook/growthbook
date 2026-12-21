@@ -1,19 +1,37 @@
 import { ReactNode } from "react";
-import { Box, Flex } from "@radix-ui/themes";
+import { Box, Flex, VisuallyHidden } from "@radix-ui/themes";
 import { PiInfo } from "react-icons/pi";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 import UnsavedDot from "@/components/UnsavedDot";
+import styles from "./SetupFieldRow.module.scss";
 
 // Shared by every setup field so their controls line up.
 export const LABEL_WIDTH = "180px";
 
-const MIN_FIELD_WIDTH = "260px";
+// Below this, a row puts its label above its value.
+export const MIN_FIELD_WIDTH_PX = 260;
+
+/**
+ * Put on a layout whose rows should stack their labels all at once, below
+ * SETUP_ROWS_STACK_BELOW_PX wide, rather than each row as it runs out of room.
+ */
+export const stacksSetupRows = {
+  className: styles.stacksRows,
+  "data-stacks-setup-rows": "",
+};
+// SetupFieldRow.module.scss holds the same number, less one.
+export const SETUP_ROWS_STACK_BELOW_PX = 660;
+const MIN_FIELD_WIDTH = `${MIN_FIELD_WIDTH_PX}px`;
 
 // Nudges the label level with the text a taller control centres.
 const LABEL_OFFSET: Record<LabelSize, string> = { md: "10px", lg: "6px" };
 // Text inside a padded panel starts the panel's padding down.
 const PANEL_PADDING = "var(--space-4)";
+// A rich-text editor's text sits its border and padding down.
+const EDITOR_INSET = "calc(var(--space-3) + 1px)";
+// Centres the label on a 32px field, such as a ui Select.
+const FIELD_OFFSET = "6px";
 
 type LabelSize = "md" | "lg";
 
@@ -27,6 +45,8 @@ export default function SetupFieldRow({
   labelAlign = "top",
   stacked = false,
   changed = false,
+  required = false,
+  htmlFor,
   children,
 }: {
   /** For pointing at the field from elsewhere on the page. */
@@ -39,15 +59,20 @@ export default function SetupFieldRow({
   labelBadge?: ReactNode;
   /**
    * `text` for a row that only reads a value back, which needs no offset;
-   * `panel` for values inside a padded panel.
+   * `panel` for values inside a padded panel; `editor` for a rich-text editor;
+   * `field` for controls that start with a 32px field and may run on below it.
    */
-  content?: "control" | "text" | "panel";
+  content?: "control" | "text" | "panel" | "editor" | "field";
   /** `center` for a row whose control is a single line, such as a select. */
   labelAlign?: "top" | "center";
   /** Label above, for a control that needs the row's full width. */
   stacked?: boolean;
   /** Marks the label for an unsaved change. */
   changed?: boolean;
+  /** Marks the label as needing a value before saving. */
+  required?: boolean;
+  /** The control the label names, by its id. */
+  htmlFor?: string;
   children: ReactNode;
 }) {
   return (
@@ -68,14 +93,20 @@ export default function SetupFieldRow({
     >
       <Box
         flexShrink="0"
-        width={stacked ? "100%" : LABEL_WIDTH}
+        className={styles.label}
+        // Narrowed by `--setup-label-width` for rows nested in a card.
+        width={stacked ? "100%" : `var(--setup-label-width, ${LABEL_WIDTH})`}
         style={{
           paddingTop:
             stacked || content === "text" || labelAlign === "center"
               ? "0"
               : content === "panel"
                 ? PANEL_PADDING
-                : LABEL_OFFSET[labelSize],
+                : content === "editor"
+                  ? EDITOR_INSET
+                  : content === "field"
+                    ? FIELD_OFFSET
+                    : LABEL_OFFSET[labelSize],
         }}
       >
         <Flex align="center" gap="1" position="relative">
@@ -86,8 +117,18 @@ export default function SetupFieldRow({
             weight={labelSize === "lg" ? "semibold" : "medium"}
             color="text-high"
             mb="0"
+            htmlFor={htmlFor}
           >
             {label}
+            {required ? (
+              <>
+                <span aria-hidden="true" style={{ color: "var(--red-11)" }}>
+                  {" "}
+                  *
+                </span>
+                <VisuallyHidden> (required)</VisuallyHidden>
+              </>
+            ) : null}
           </Text>
           {tooltip ? (
             <InfoTip content={<Text align="left">{tooltip}</Text>} />
@@ -112,7 +153,7 @@ export function InfoTip({ content }: { content: ReactNode }) {
       {/* Focusable, so the tip opens from the keyboard too. */}
       <span
         tabIndex={0}
-        role="button"
+        role="img"
         aria-label="More information"
         style={{
           display: "inline-flex",

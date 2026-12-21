@@ -187,8 +187,10 @@ export function jsonSchemaStringToFields(text: string): SchemaConversionResult {
   }
 
   const props = root.properties;
-  if (props === undefined) return { fields: [], error: null, warnings };
-  if (!props || typeof props !== "object" || Array.isArray(props)) {
+  if (
+    props !== undefined &&
+    (!props || typeof props !== "object" || Array.isArray(props))
+  ) {
     return {
       fields: [],
       error: '"properties" must be an object',
@@ -198,17 +200,41 @@ export function jsonSchemaStringToFields(text: string): SchemaConversionResult {
   const required = Array.isArray(root.required)
     ? (root.required.filter((r) => typeof r === "string") as string[])
     : [];
-  const fields = Object.entries(props as Record<string, unknown>).map(
-    ([key, sub]) =>
-      normalizeField({
-        key,
-        type: "string",
-        required: required.includes(key),
-        default: "",
-        description: "",
-        enum: [],
-        jsonSchema: JSON.stringify(sub),
-      }),
+  // Requiring a name declares no field, so one without a property is lost.
+  for (const name of required) {
+    if (Object.prototype.hasOwnProperty.call(props ?? {}, name)) continue;
+    warnings.push({
+      code: "unsupported-member",
+      path: name,
+      message: `"${name}" is required but not declared in "properties", so it was dropped.`,
+    });
+  }
+  if (props === undefined) return { fields: [], error: null, warnings };
+  // A property is declared by a schema: an object, or a boolean.
+  const entries = Object.entries(props as Record<string, unknown>);
+  const undefinedKey = entries.find(
+    ([, sub]) =>
+      typeof sub !== "boolean" &&
+      (!sub || typeof sub !== "object" || Array.isArray(sub)),
+  )?.[0];
+  if (undefinedKey !== undefined) {
+    return {
+      fields: [],
+      error: `"${undefinedKey}" must be defined by a schema object, such as { "type": "string" }`,
+      errorPath: undefinedKey,
+      warnings,
+    };
+  }
+  const fields = entries.map(([key, sub]) =>
+    normalizeField({
+      key,
+      type: "string",
+      required: required.includes(key),
+      default: "",
+      description: "",
+      enum: [],
+      jsonSchema: JSON.stringify(sub),
+    }),
   );
   return { fields, error: null, warnings };
 }

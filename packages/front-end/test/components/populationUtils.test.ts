@@ -1,4 +1,4 @@
-import type { PopulationStep } from "shared/validators";
+import type { FactTablePopulationStep } from "shared/validators";
 import type {
   ColumnInterface,
   FactTableDefinition,
@@ -31,7 +31,7 @@ function column(
   };
 }
 
-function step(factTableId: string): PopulationStep {
+function step(factTableId: string): FactTablePopulationStep {
   return {
     source: { type: "factTable", factTableId },
     rowFilters: [],
@@ -76,7 +76,7 @@ describe("describePopulationStep", () => {
   };
 
   const getStepDescription = (
-    overrides: Partial<PopulationStep>,
+    overrides: Partial<FactTablePopulationStep>,
     factTable: FactTableDefinition | null = eventsTable,
   ) => {
     return describePopulationStep({
@@ -332,7 +332,7 @@ describe("toFormValues", () => {
   });
 
   it("gives back the saved step when an existing Population is saved unchanged", () => {
-    const savedStep: PopulationStep = {
+    const savedStep: FactTablePopulationStep = {
       source: { type: "factTable", factTableId: "ftb_events" },
       rowFilters: [{ operator: "=", column: "country", values: ["US"] }],
       aggregateFilter: ">=3",

@@ -13,6 +13,7 @@ import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
 import { getAdapter } from "back-end/src/revisions/index";
 import { advanceAuthorityOnRow } from "back-end/src/revisions/revisionAuthority";
+import { verifyRevertedFrom } from "back-end/src/revisions/revertPurity";
 import type { EntityRevisionAdapter } from "back-end/src/revisions/EntityRevisionAdapter";
 
 // Apply a set of JSON Patch ops to a snapshot, returning a new object.
@@ -212,7 +213,8 @@ function upsertByPath(
  * @property forceCreate    If true, always create a new revision (don't update existing)
  * @property title          Optional title for the revision
  * @property comment        Optional free-form comment captured at draft creation
- * @property revertedFrom   Optional ID of the revision this is reverting
+ * @property revertedFrom   Optional ID of the revision this is reverting; dropped
+ *                          unless it is a merged revision of this entity
  * @property revisionId     Optional specific revision ID to update (instead of finding by author)
  */
 // A deriver recomputes the patch from the row being written, so a CAS retry
@@ -383,7 +385,11 @@ export async function createOrUpdateRevision(
         : proposedChanges,
     title,
     comment,
-    revertedFrom,
+    revertedFrom: await verifyRevertedFrom(context, {
+      revertedFrom,
+      entityType,
+      entityId: entity.id,
+    }),
   });
 }
 

@@ -7,7 +7,7 @@ import {
   isRemoteGroupSupportedAttribute,
 } from "shared/util";
 import { isInternalAttributeName } from "shared/constants";
-import { some } from "lodash";
+import { some, uniq } from "lodash";
 import { PiPlusCircleBold, PiXBold } from "react-icons/pi";
 import clsx from "clsx";
 import format from "date-fns/format";
@@ -16,6 +16,7 @@ import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 import Switch from "@/ui/Switch";
 import {
+  AttributeData,
   Condition,
   condToJson,
   jsonToConds,
@@ -46,6 +47,12 @@ import Link from "@/ui/Link";
 import RadioGroup from "@/ui/RadioGroup";
 import RemoteGroupNotLoadedWarning from "@/components/SavedGroups/RemoteGroupNotLoadedWarning";
 import CaseInsensitiveToggle from "@/components/Features/CaseInsensitiveToggle";
+import {
+  describeJsonWarning,
+  describeRowWarning,
+  getConditionWarnings,
+  getJsonConditionRows,
+} from "@/services/conditionWarnings";
 import SDKCapabilityWarning from "./SDKCapabilityWarning";
 import {
   OperatorOption,
@@ -132,6 +139,29 @@ function useScopedAttributes(
     );
     return { attributes, attributeSchema };
   }, [allAttributes, scopedSchema, allSchema, referencedKey]);
+}
+
+function isSavedGroupField(field: string): boolean {
+  return field === "$savedGroups" || field === "$notSavedGroups";
+}
+
+function describeConditionSubject(field: string): string {
+  return isSavedGroupField(field)
+    ? "Saved Group condition"
+    : `${field} condition`;
+}
+
+function getJsonConditionWarnings(
+  json: string,
+  attributes: Map<string, AttributeData>,
+): string[] {
+  return uniq(
+    getJsonConditionRows(json, attributes).flatMap((conds) =>
+      [...getConditionWarnings(conds, attributes)].map(([i, warning]) =>
+        describeJsonWarning(warning, describeConditionSubject(conds[i].field)),
+      ),
+    ),
+  );
 }
 
 export function operatorSupportsCaseInsensitive(operator: string): boolean {
@@ -278,6 +308,11 @@ export default function ConditionInput({
     ]);
   }, [showAddRemoveSelector, addRemoveValue, conds, attributeSchema]);
 
+  const jsonWarnings = useMemo(
+    () => (advanced ? getJsonConditionWarnings(value, attributes) : []),
+    [advanced, value, attributes],
+  );
+
   const usingDisabledEqualityAttributes = conds.some((cond) =>
     cond.some((c) => !!attributes.get(c.field)?.disableEqualityConditions),
   );
@@ -293,13 +328,16 @@ export default function ConditionInput({
 
     const combinedHelpText = (
       <>
-        <div>JSON format using MongoDB query syntax.</div>
-        {hasSecureAttributes && (
-          <HelperText status="warning" mt="2">
-            Secure attribute hashing not guaranteed to work for complicated
-            rules
+        <div>
+          JSON format using MongoDB query syntax.
+          {hasSecureAttributes &&
+            " Secure attribute hashing is not guaranteed to work for complicated rules."}
+        </div>
+        {jsonWarnings.map((warning) => (
+          <HelperText key={warning} status="warning" mt="2">
+            {warning}
           </HelperText>
-        )}
+        ))}
         <CaseInsensitiveRegexWarning value={value} project={project} />
       </>
     );
@@ -714,12 +752,21 @@ function ConditionAndGroupInput({
     if (changed) setConds(next);
   }, [conds, attributes, setConds]);
 
+  const warnings = useMemo(
+    () => getConditionWarnings(conds, attributes),
+    [conds, attributes],
+  );
+
   const listOperators = ["$in", "$nin", "$ini", "$nini"];
 
   return (
     <>
       {conds.flatMap(({ field, operator, value }, i) => {
         const attribute = attributes.get(field);
+        const warning = warnings.get(i);
+        const warningText =
+          warning &&
+          describeRowWarning(warning, i, describeConditionSubject(field));
 
         const handleCondsChange = (value: string, name: string) => {
           const newConds = [...conds];
@@ -749,6 +796,7 @@ function ConditionAndGroupInput({
             disabled={disabled}
             withRadixThemedPortal
             extraIndicator={props.attributeSelectIndicator}
+            outlineStyle={warning ? "warning" : undefined}
             value={field}
             options={
               props.allowNestedSavedGroups
@@ -834,7 +882,7 @@ function ConditionAndGroupInput({
           />
         );
 
-        if (field === "$savedGroups" || field === "$notSavedGroups") {
+        if (isSavedGroupField(field)) {
           const groupOptions = savedGroups
             .filter((g) => g.id !== props.excludeSavedGroupId)
             .filter(
@@ -884,6 +932,7 @@ function ConditionAndGroupInput({
                 )
               }
               attributeSlot={fieldSelector}
+              warning={warningText}
               valueSlot={
                 <Box style={{ flexBasis: "100%", minWidth: 0 }}>
                   <MultiSelectField
@@ -894,7 +943,6 @@ function ConditionAndGroupInput({
                     onChange={handleListChange}
                     name="value"
                     formatOptionLabel={formatSavedGroupOptionLabel}
-                    valueTitles={false}
                     required
                   />
                   {field === "$notSavedGroups" &&
@@ -1040,6 +1088,7 @@ function ConditionAndGroupInput({
               )
             }
             attributeSlot={fieldSelector}
+            warning={warningText}
             operatorSlot={
               <SelectField
                 size="legacy"

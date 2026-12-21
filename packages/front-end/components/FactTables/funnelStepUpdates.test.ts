@@ -3,6 +3,7 @@ import {
   insertFunnelStep,
   moveFunnelStep,
   updateFunnelSteps,
+  withTableOverrides,
 } from "./funnelStepUpdates";
 
 const steps: FunnelStep[] = [1, 2, 3].map((number) => ({
@@ -179,4 +180,18 @@ describe("insertFunnelStep", () => {
     // Old step 2's override moves with it; the new step inherits.
     expect([...result.overriddenTables]).toEqual([2]);
   });
+});
+
+it("counts a step on another table as its own, so a reset keeps it there", () => {
+  const restored = steps.map((step, i) =>
+    i > 0 ? { ...step, factTableId: "b" } : step,
+  );
+  const overrides = withTableOverrides(restored, new Set());
+  expect([...overrides]).toEqual([1]);
+  const renamed = updateFunnelSteps(restored, 0, { name: "First" }, overrides);
+  expect(renamed.steps.map((step) => step.factTableId)).toEqual([
+    "a",
+    "b",
+    "b",
+  ]);
 });

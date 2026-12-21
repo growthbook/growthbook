@@ -56,3 +56,57 @@
 .disabledResult {
   opacity: 0.6;
 }
+
+// The attributes button fades in while its row is hovered or focused.
+.revealOnHover {
+  display: inline-flex;
+  flex-shrink: 0;
+  opacity: 0;
+  transition: opacity 150ms ease;
+
+  // Touch screens have no hover, so it would never show.
+  @media (hover: none) {
+    opacity: 1;
+  }
+}
+:global(tr):hover .revealOnHover,
+:global(tr):focus-within .revealOnHover,
+.revealOnHover[data-open] {
+  opacity: 1;
+}
+
+// A value cell's details link fades in while the cell is hovered or focused,
+// and stays while its popover is open.
+.revealOnCellHover {
+  display: inline-flex;
+  opacity: 0;
+  transition: opacity 150ms ease;
+
+  // Touch screens get no per-cell Details link: a link in every cell is too
+  // much on a phone, and the table's "Evaluation details" toggle shows them all.
+  @media (hover: none) {
+    display: none;
+  }
+
+  &:has([data-state="open"]) {
+    opacity: 1;
+  }
+}
+:global(td):hover .revealOnCellHover,
+:global(td):focus-within .revealOnCellHover {
+  opacity: 1;
+}
+
+.logStep {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background-color: var(--violet-a3);
+  color: var(--violet-11);
+  font-size: var(--font-size-1);
+  font-weight: var(--font-weight-medium);
+}

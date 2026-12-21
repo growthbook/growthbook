@@ -493,6 +493,93 @@ describe("schema validation overrides", () => {
     ).toThrow();
   });
 
+  it.each([assertFeatureValuesValid, assertFeatureValuesValidForPublish])(
+    "%p checks a sparse rule's value merged onto the default",
+    (validate) => {
+      const feature = { ...jsonFeature, defaultValue: '{"requiredKey":1}' };
+      const rule: FeatureRule = { ...baseRule, type: "force", value: "{}" };
+      const sparseRule = { ...rule, sparse: true };
+      expect(() =>
+        validate(context(false), feature, { rules: [rule] }),
+      ).toThrow("Rule #1");
+      expect(() =>
+        validate(context(false), feature, { rules: [sparseRule] }),
+      ).not.toThrow();
+      // Without a default to merge onto, the patch is the whole value.
+      expect(() =>
+        validate(context(false), jsonFeature, { rules: [sparseRule] }),
+      ).toThrow("Rule #1");
+      // The same value, no longer sparse.
+      expect(() =>
+        validate(
+          context(false),
+          feature,
+          { rules: [rule] },
+          { rules: [sparseRule] },
+        ),
+      ).toThrow("Rule #1");
+    },
+  );
+
+  it.each([assertFeatureValuesValid, assertFeatureValuesValidForPublish])(
+    "%p rechecks an unchanged sparse rule once its default changes",
+    (validate) => {
+      const feature: typeof jsonFeature = {
+        valueType: "json",
+        jsonSchema: {
+          schemaType: "schema",
+          schema: '{"type":["object","null"],"required":["requiredKey"]}',
+          simple: { type: "object", fields: [] },
+          date: new Date(),
+          enabled: true,
+        },
+      };
+      const sparseRule: FeatureRule = {
+        ...baseRule,
+        type: "force",
+        value: "{}",
+        sparse: true,
+      };
+      const wholeRule: FeatureRule = { ...sparseRule, id: "whole" };
+      delete wholeRule.sparse;
+      const live = {
+        defaultValue: '{"requiredKey":1}',
+        rules: [sparseRule, wholeRule],
+      };
+      expect(() => validate(context(false), feature, live, live)).not.toThrow();
+      // With nothing to merge onto, the patch is served whole.
+      expect(() =>
+        validate(
+          context(false),
+          feature,
+          { ...live, defaultValue: "null" },
+          live,
+        ),
+      ).toThrow("Rule #1");
+      expect(() =>
+        validate(
+          context(false),
+          feature,
+          { defaultValue: "null", rules: [wholeRule] },
+          live,
+        ),
+      ).not.toThrow();
+      // Only the schema reads a sparse value with its default: skipped, or
+      // with none, an unchanged value that no longer parses stays as it is.
+      const legacy = {
+        defaultValue: live.defaultValue,
+        rules: [{ ...sparseRule, value: "{ not-an-object }" }],
+      };
+      const moved = { ...legacy, defaultValue: '{"requiredKey":2}' };
+      expect(() =>
+        validate(context(true), feature, moved, legacy),
+      ).not.toThrow();
+      expect(() =>
+        validate(context(false), { valueType: "json" }, moved, legacy),
+      ).not.toThrow();
+    },
+  );
+
   it("still permits acknowledged schema warnings at publish", () => {
     expect(() =>
       assertFeatureValuesValidForPublish(context(false, true), jsonFeature, {

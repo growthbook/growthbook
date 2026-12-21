@@ -1,5 +1,9 @@
 import { snowflakeCreateTableOptions } from "shared/enterprise";
-import { QueryResponse, ExternalIdCallback } from "shared/types/integrations";
+import {
+  QueryResponse,
+  QueryRowStream,
+  ExternalIdCallback,
+} from "shared/types/integrations";
 import { SnowflakeConnectionParams } from "shared/types/integrations/snowflake";
 import { RunQueryMetadata } from "shared/types/query";
 import { decryptDataSourceParams } from "back-end/src/services/datasource";
@@ -7,6 +11,7 @@ import {
   cancelSnowflakeQuery,
   getSnowflakeQueryStatus,
   runSnowflakeQuery,
+  streamSnowflakeQuery,
 } from "back-end/src/services/snowflake";
 import { ExternalQueryStatus } from "back-end/src/types/Integration";
 import SqlIntegration from "./SqlIntegration";
@@ -14,6 +19,7 @@ import SqlIntegration from "./SqlIntegration";
 export default class Snowflake extends SqlIntegration {
   params!: SnowflakeConnectionParams;
   requiresSchema = false;
+  protected unquotedNameCharacters = "$";
   setParams(encryptedParams: string) {
     this.params =
       decryptDataSourceParams<SnowflakeConnectionParams>(encryptedParams);
@@ -35,6 +41,13 @@ export default class Snowflake extends SqlIntegration {
     queryMetadata: RunQueryMetadata,
   ): Promise<QueryResponse> {
     return runSnowflakeQuery(this.params, sql, setExternalId, queryMetadata);
+  }
+  streamQuery(
+    sql: string,
+    setExternalId: ExternalIdCallback | undefined,
+    queryMetadata: RunQueryMetadata,
+  ): QueryRowStream {
+    return streamSnowflakeQuery(this.params, sql, setExternalId, queryMetadata);
   }
   async cancelQuery(externalId: string): Promise<void> {
     await cancelSnowflakeQuery(this.params, externalId);

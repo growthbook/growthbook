@@ -6,6 +6,16 @@ import {
 import { experimentFieldLabels } from "shared/experiments";
 import { capitalizeFirstCharacter } from "shared/util";
 import type { PublishGate } from "back-end/src/revisions/publishGates";
+import { IS_CLOUD } from "back-end/src/util/secrets";
+
+// Self-hosted suspensions come from the instance's own admin, not GrowthBook
+export function suspendedMessage(
+  subject: "Your account" | "This organization",
+) {
+  return `${subject} has been suspended. Please contact ${
+    IS_CLOUD ? "support@growthbook.io" : "your GrowthBook administrator"
+  } for assistance.`;
+}
 
 export abstract class ApiError<C extends ApiErrorCode> extends Error {
   readonly code: C;
@@ -39,6 +49,20 @@ export class CustomHookError extends ApiError<"custom_hook_error"> {
   ) {
     super("custom_hook_error", message, { hooks });
     this.name = "CustomHookError";
+  }
+}
+
+export class InvalidDimensionChangesError extends ApiError<"invalid_dimension_changes"> {
+  constructor(
+    errors: ApiErrorDetails<"invalid_dimension_changes">["errors"],
+    intro = "These dimension changes can't be made, so nothing was saved:",
+  ) {
+    super(
+      "invalid_dimension_changes",
+      [intro, ...errors.map((e) => `- ${e.path}: ${e.message}`)].join("\n"),
+      { errors },
+    );
+    this.name = "InvalidDimensionChangesError";
   }
 }
 
@@ -77,7 +101,7 @@ export class InvalidTrackingKeyError extends ApiError<"invalid_tracking_key"> {
 }
 
 // "A", "A and B", "A, B, and C", as Intl.ListFormat joins them.
-const joinList = (names: string[]) =>
+export const joinList = (names: string[]) =>
   names.length < 3
     ? names.join(" and ")
     : `${names.slice(0, -1).join(", ")}, and ${names[names.length - 1]}`;
@@ -175,6 +199,10 @@ export class BadRequestError extends Error {
   }
 }
 
+// Refused for values that don't match a schema. A caller with bypass authority
+// may re-submit with `skipSchemaValidation`.
+export class SchemaValidationError extends BadRequestError {}
+
 export class UnauthorizedError extends Error {
   status = 401;
   constructor(message: string) {
@@ -189,6 +217,14 @@ export class PaymentRequiredError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "PaymentRequiredError";
+  }
+}
+
+export class ForbiddenError extends Error {
+  status = 403;
+  constructor(message: string) {
+    super(message);
+    this.name = "ForbiddenError";
   }
 }
 
@@ -217,6 +253,14 @@ export class ConflictError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "ConflictError";
+  }
+}
+
+export class TooManyRequestsError extends Error {
+  status = 429;
+  constructor(message: string) {
+    super(message);
+    this.name = "TooManyRequestsError";
   }
 }
 
@@ -316,6 +360,15 @@ export class InternalServerError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "InternalServerError";
+  }
+}
+
+// A queued snapshot whose source is not the run that built the current tables,
+// so it belongs to a cycle that a later update replaced.
+export class QueuedSnapshotSupersededError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "QueuedSnapshotSupersededError";
   }
 }
 
