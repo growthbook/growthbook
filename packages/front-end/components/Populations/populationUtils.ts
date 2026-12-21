@@ -2,7 +2,7 @@ import type {
   ApiPopulation,
   ExplorationConfig,
   PopulationExplorationConfig,
-  PopulationStep,
+  FactTablePopulationStep,
   ProductAnalyticsExploration,
 } from "shared/validators";
 import type { FactTableDefinition, RowFilter } from "shared/types/fact-table";
@@ -28,7 +28,7 @@ export function describePopulationStep({
   identifierTypes,
   factTable,
 }: {
-  step: PopulationStep;
+  step: FactTablePopulationStep;
   identifierTypes: string[];
   factTable: FactTableDefinition | null;
 }): PopulationStepDescriptionSegment[] {
@@ -147,7 +147,7 @@ export function toFormValues(
   };
 }
 
-export function toStep(values: PopulationFormValues): PopulationStep {
+export function toStep(values: PopulationFormValues): FactTablePopulationStep {
   const hasThreshold = values.aggregateFilter.trim() !== "";
   return {
     source: { type: "factTable", factTableId: values.factTableId },
