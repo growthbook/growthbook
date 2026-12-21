@@ -527,29 +527,26 @@ function PrecomputeSetting({
         />
       )}
       <Flex direction="column" gap="2">
-        <Tooltip content={disabledReason} enabled={!!disabledReason}>
-          <Flex display="inline-flex" tabIndex={disabledReason ? 0 : undefined}>
-            <Switch
-              value={locked || row.precompute}
-              disabled={!!disabledReason || saving}
-              onChange={(on) => {
-                // Saving can confirm the settings, which may add queries for
-                // other dimensions too
-                if (!on || addedSeparateQueries(on).length > 0) {
-                  setPending(on);
-                  return;
-                }
-                void save(on);
-              }}
-              label="Pre-compute on every experiment update"
-              description={
-                hasIncrementalRefresh
-                  ? "Applies to experiments analyzed by the identifier types below."
-                  : "Applies to experiments analyzed by the identifier types below that have values."
-              }
-            />
-          </Flex>
-        </Tooltip>
+        <Switch
+          value={locked || row.precompute}
+          disabled={!!disabledReason || saving}
+          disabledMessage={disabledReason ?? undefined}
+          onChange={(on) => {
+            // Saving can confirm the settings, which may add queries for
+            // other dimensions too
+            if (!on || addedSeparateQueries(on).length > 0) {
+              setPending(on);
+              return;
+            }
+            void save(on);
+          }}
+          label="Pre-compute on every experiment update"
+          description={
+            hasIncrementalRefresh
+              ? "Applies to experiments analyzed by the identifier types below."
+              : "Applies to experiments analyzed by the identifier types below that have values."
+          }
+        />
         {saveError && <Callout status="error">{saveError}</Callout>}
       </Flex>
     </Frame>

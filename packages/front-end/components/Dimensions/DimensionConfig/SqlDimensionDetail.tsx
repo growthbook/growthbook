@@ -260,28 +260,25 @@ function SqlPrecomputeSetting({
         />
       )}
       <Flex direction="column" gap="2">
-        <Tooltip content={disabledReason} enabled={!!disabledReason}>
-          <Flex display="inline-flex" tabIndex={disabledReason ? 0 : undefined}>
-            <Switch
-              value={precompute}
-              disabled={!!disabledReason || saving}
-              onChange={(on) => {
-                // On incremental refresh it runs as its own query
-                if (on && hasIncrementalRefresh) {
-                  setConfirming(true);
-                  return;
-                }
-                void save(on);
-              }}
-              label="Pre-compute on every experiment update"
-              description={
-                precompute && !hasPipeline
-                  ? SQL_PRECOMPUTE_PAUSED
-                  : `Applies to experiments analyzed by ${dimension.userIdType}.`
-              }
-            />
-          </Flex>
-        </Tooltip>
+        <Switch
+          value={precompute}
+          disabled={!!disabledReason || saving}
+          disabledMessage={disabledReason ?? undefined}
+          onChange={(on) => {
+            // On incremental refresh it runs as its own query
+            if (on && hasIncrementalRefresh) {
+              setConfirming(true);
+              return;
+            }
+            void save(on);
+          }}
+          label="Pre-compute on every experiment update"
+          description={
+            precompute && !hasPipeline
+              ? SQL_PRECOMPUTE_PAUSED
+              : `Applies to experiments analyzed by ${dimension.userIdType}.`
+          }
+        />
         {saveError && <Callout status="error">{saveError}</Callout>}
       </Flex>
     </Frame>

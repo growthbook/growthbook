@@ -10,6 +10,7 @@ import { MarginProps } from "@radix-ui/themes/dist/esm/props/margin.props.js";
 import { Size } from "@/ui/sizes";
 import styles from "./Switch.module.scss";
 import Text from "./Text";
+import Tooltip from "./Tooltip";
 
 type UncontrolledSwitchProps = {
   defaultValue?: boolean;
@@ -37,6 +38,8 @@ type BaseProps = {
   name?: string;
   required?: boolean;
   disabled?: boolean;
+  // Shown on the toggle while it's disabled
+  disabledMessage?: string;
 };
 
 export type Props = (UncontrolledSwitchProps | ControlledSwitchProps) &
@@ -59,6 +62,7 @@ const Switch = forwardRef<HTMLButtonElement, Props>(function Switch(
     size = "md",
     required,
     disabled,
+    disabledMessage,
     ...props
   }: Props,
   ref,
@@ -113,6 +117,23 @@ const Switch = forwardRef<HTMLButtonElement, Props>(function Switch(
     return "'switch'";
   }
 
+  const switchEl = (
+    <RadixSwitch
+      ref={ref}
+      color={color}
+      id={switchId}
+      aria-label={ariaLabel}
+      size={getSwitchSize()}
+      disabled={disabled}
+      defaultChecked={defaultValue}
+      checked={value}
+      onCheckedChange={onChange}
+      name={name}
+      required={required}
+      className={styles.switchRoot}
+    />
+  );
+
   return (
     <Grid
       areas={getGridAreas()}
@@ -123,20 +144,15 @@ const Switch = forwardRef<HTMLButtonElement, Props>(function Switch(
       data-state={state}
       {...props}
     >
-      <RadixSwitch
-        ref={ref}
-        color={color}
-        id={switchId}
-        aria-label={ariaLabel}
-        size={getSwitchSize()}
-        disabled={disabled}
-        defaultChecked={defaultValue}
-        checked={value}
-        onCheckedChange={onChange}
-        name={name}
-        required={required}
-        className={styles.switchRoot}
-      />
+      {disabled && disabledMessage ? (
+        <Tooltip content={disabledMessage}>
+          <Flex display="inline-flex" tabIndex={0}>
+            {switchEl}
+          </Flex>
+        </Tooltip>
+      ) : (
+        switchEl
+      )}
       {label && (
         <Text
           as="label"
