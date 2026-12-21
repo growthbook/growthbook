@@ -381,6 +381,16 @@ export async function applyExperimentStarts({
     try {
       const reloaded =
         (await getExperimentById(context, experiment.id)) ?? experiment;
+      // A checklist item unchecked while the draft was publishing counts. Judged
+      // before the other flags' drafts publish, so a block publishes nothing.
+      const { blocking } = await planStartGates(context, reloaded, {
+        when: "now",
+        skipChecklist: plan.gates.skipChecklist.includes(reloaded.id),
+        bypassApproval: plan.gates.bypassApproval,
+        publishingFeatureId: feature.id,
+      });
+      const gate = blocking.find((g) => g.featureId !== feature.id);
+      if (gate) throw new Error(checklistReason(gate));
       const drafts = await publishPendingFeatureDraftsForExperiment(
         context,
         reloaded,
@@ -404,15 +414,6 @@ export async function applyExperimentStarts({
       ) {
         throw new Error("It changed while this draft was publishing");
       }
-      // A checklist item unchecked while the draft was publishing counts.
-      const { blocking } = await planStartGates(context, current, {
-        when: "now",
-        skipChecklist: plan.gates.skipChecklist.includes(current.id),
-        bypassApproval: plan.gates.bypassApproval,
-        publishingFeatureId: feature.id,
-      });
-      const gate = blocking.find((g) => g.featureId !== feature.id);
-      if (gate) throw new Error(checklistReason(gate));
       const updated = await updateExperiment({
         context,
         experiment: current,

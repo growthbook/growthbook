@@ -3,7 +3,7 @@ import { z } from "zod";
 import uniqid from "uniqid";
 import omit from "lodash/omit";
 import isEqual from "lodash/isEqual";
-import { reachedTargeting, withStagedTargeting } from "shared/permissions";
+import { withStagedTargeting } from "shared/permissions";
 import {
   checkIfRevisionNeedsReview,
   featureMetadataEnvelope,
@@ -378,17 +378,20 @@ export function buildFeatureRevisionInterface(
   }
 
   const orgEnvs = getEnvironments(context.org);
-  // Every project the live flag or this revision's staged targeting reaches,
-  // so a rule in an environment only one of them brings in isn't scrubbed:
-  // narrowing it here would publish as an edit nobody made.
-  const applicableEnvs = getApplicableEnvIds(
-    orgEnvs,
-    feature &&
-      reachedTargeting(
-        withStagedTargeting(feature, revision.metadata),
-        feature,
-      ),
-  );
+  // What the live flag or this revision's staged targeting reaches, so a rule
+  // in an environment only one of them brings in isn't scrubbed: narrowing it
+  // here would publish as an edit nobody made.
+  const applicableEnvs = [
+    ...new Set([
+      ...getApplicableEnvIds(orgEnvs, feature),
+      ...(feature
+        ? getApplicableEnvIds(
+            orgEnvs,
+            withStagedTargeting(feature, revision.metadata),
+          )
+        : []),
+    ]),
+  ];
   const applicableSet = new Set(applicableEnvs);
   // Mirrors `migrateRawFeatureToV2`'s v2 inheritance gating: a child env with
   // an explicit `environmentSettings` entry is treated as customized and does

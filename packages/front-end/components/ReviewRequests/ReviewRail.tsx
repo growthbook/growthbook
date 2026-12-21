@@ -142,6 +142,7 @@ function CommentEntry({
   comment: c,
   reply = false,
   withdrawn = false,
+  readOnly = false,
   superseded = false,
   own,
   reactions = [],
@@ -155,6 +156,7 @@ function CommentEntry({
   comment: ReviewComment;
   reply?: boolean;
   withdrawn?: boolean;
+  readOnly?: boolean;
   superseded?: boolean;
   own: OwnComments;
   reactions?: ReviewComment[];
@@ -167,11 +169,12 @@ function CommentEntry({
   editing: boolean;
   onEditing: (editing: boolean) => void;
 }) {
-  const canEdit = own.isMine(c);
+  const mine = own.isMine(c);
+  const canEdit = mine && !readOnly;
   const standing = own.stands(c) && !withdrawn && !superseded;
   const canRetract = standing && own.canRetract;
   // A verdict that still counts is retracted before it's deleted.
-  const canDelete = canEdit && (!standing || canRetract);
+  const canDelete = mine && (!standing || canRetract);
   const noun =
     c.decision === "approve"
       ? "approval"
@@ -419,6 +422,7 @@ export function CommentThread({
           <CommentEntry
             comment={c}
             withdrawn={item.withdrawn}
+            readOnly={item.readOnly}
             superseded={item.superseded}
             own={own}
             reactions={item.reactions[c.id]}

@@ -898,6 +898,14 @@ describe("a retracted generic verdict's card", () => {
     }).withdrawn;
     expect(withdrawn).toMatchObject({ text: "Needs a lower rollout", anchor });
   });
+
+  it("can't be edited, with no entry left to save to", () => {
+    const item = commentThreads({
+      view: { comments: [], verdicts: [] },
+      history: history({ reviewId: "v1", comment: "Too risky" }),
+    }).find((i) => i.kind === "comment");
+    expect(item).toMatchObject({ readOnly: true });
+  });
 });
 
 describe("expandJsonStrings", () => {

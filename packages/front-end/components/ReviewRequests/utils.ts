@@ -520,6 +520,8 @@ export type ThreadItem =
       // Each comment's reactions, by its id, oldest first.
       reactions: Record<string, ReviewComment[]>;
       withdrawn: boolean;
+      // Kept only in the history, so there's no entry left to edit.
+      readOnly: boolean;
       // No longer counts: a later verdict of its reviewer's took its place,
       // or it went stale.
       superseded: boolean;
@@ -617,11 +619,9 @@ export function commentThreads({
 }): ThreadItem[] {
   const withdrawn = new Set(history.withdrawn.map((c) => c.id));
   const shown = new Set(view.comments.map((c) => c.id));
-  const said = [
-    ...view.comments,
-    ...verdictLines(view),
-    ...history.withdrawn.filter((c) => !shown.has(c.id)),
-  ];
+  const historyOnly = history.withdrawn.filter((c) => !shown.has(c.id));
+  const readOnly = new Set(historyOnly.map((c) => c.id));
+  const said = [...view.comments, ...verdictLines(view), ...historyOnly];
   const all = said.filter((c) => !isReaction(c.anchor));
   const reactions: Record<string, ReviewComment[]> = {};
   said
@@ -682,6 +682,7 @@ export function commentThreads({
         reactions,
         // Resolving your last change request withdraws it; it reads resolved.
         withdrawn: withdrawn.has(c.id) && !c.resolved && !c.deleted,
+        readOnly: readOnly.has(c.id),
         superseded: superseded.has(c.id) || stale(c),
         stale: stale(c),
       })),

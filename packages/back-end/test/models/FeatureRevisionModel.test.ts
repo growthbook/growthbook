@@ -146,6 +146,32 @@ describe("buildFeatureRevisionInterface", () => {
       expect(read(["prj_b"], [])?.environments).toEqual(["staging"]);
     });
 
+    it("keeps a projectless flag's environments while a draft moves it into a project", () => {
+      const out = buildFeatureRevisionInterface(
+        {
+          ...BASE_REVISION,
+          metadata: { project: "prj_a" },
+          rules: [
+            {
+              id: "r_staging",
+              type: "force",
+              description: "",
+              value: "true",
+              enabled: true,
+              allEnvironments: false,
+              environments: ["staging"],
+            },
+          ] as FeatureRule[],
+        } as FeatureRevisionInterface,
+        mockContext([
+          { id: "production", description: "" },
+          { id: "staging", description: "", projects: ["prj_b"] },
+        ]),
+        { project: "" },
+      );
+      expect(out.rules[0].environments).toEqual(["staging"]);
+    });
+
     it("preserves migration-suffixed rule ids on v2 pass-through", () => {
       const raw = {
         ...BASE_REVISION,
