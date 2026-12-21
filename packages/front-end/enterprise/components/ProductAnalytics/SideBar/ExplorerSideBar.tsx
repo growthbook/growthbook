@@ -58,6 +58,7 @@ interface Props {
   /** When true, only show explore chart controls (no SQL schema browser). */
   sqlExploreConfigOnly?: boolean;
   dashboardHeaderLeadingContent?: ReactNode;
+  chartSettingsLeadingContent?: ReactNode;
 }
 
 export default function ExplorerSideBar({
@@ -70,6 +71,7 @@ export default function ExplorerSideBar({
   hideDataSourceSelector = false,
   sqlExploreConfigOnly = false,
   dashboardHeaderLeadingContent,
+  chartSettingsLeadingContent,
 }: Props) {
   const {
     draftExploreState,
@@ -346,6 +348,7 @@ export default function ExplorerSideBar({
           </Text>
           <SelectField
             size="legacy"
+            aria-label="Fact table"
             value={factTableDataset.factTableId ?? ""}
             disabled={
               !permissionsUtil.canRunFactQueries({ projects: [project] }) &&
@@ -426,7 +429,9 @@ export default function ExplorerSideBar({
       )}
       {showChartControls &&
         activeType !== "funnel" &&
-        activeType !== "journey" && <ChartSettingsSection />}
+        activeType !== "journey" && (
+          <ChartSettingsSection leadingContent={chartSettingsLeadingContent} />
+        )}
     </Flex>
   );
 }

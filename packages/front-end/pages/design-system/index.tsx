@@ -8,6 +8,7 @@ import AnalysisResultSummaryStories from "@/ui/AnalysisResultSummary.stories";
 import SizeCohesionStories from "@/ui/SizeCohesion.stories";
 import AvatarStories from "@/ui/Avatar.stories";
 import BadgeStories from "@/ui/Badge.stories";
+import BottomSheetStories from "@/ui/BottomSheet.stories";
 import BreadcrumbsStories from "@/ui/Breadcrumbs.stories";
 import ButtonStories from "@/ui/Button.stories";
 import CalloutStories from "@/ui/Callout.stories";
@@ -27,6 +28,7 @@ import TruncatedTextStories from "@/ui/TruncatedText.stories";
 import TextFieldStories from "@/ui/TextField.stories";
 import HeadingStories from "@/ui/Heading.stories";
 import HelperTextStories from "@/ui/HelperText.stories";
+import HoverCardStories from "@/ui/HoverCard.stories";
 import LabelWithHelpStories from "@/ui/LabelWithHelp.stories";
 import LinkStories from "@/ui/Link.stories";
 import MetadataStories from "@/ui/Metadata.stories";
@@ -46,11 +48,13 @@ import StepperStories from "@/ui/Stepper.stories";
 import SwitchStories from "@/ui/Switch.stories";
 import TableStories from "@/ui/Table.stories";
 import TabsStories from "@/ui/Tabs.stories";
+import TooltipStories from "@/ui/Tooltip.stories";
 import ProgressBarStories from "@/ui/ProgressBar.stories";
 import RichTextEditorStories from "@/ui/RichTextEditor.stories";
 import VariationLabelStories from "@/ui/VariationLabel.stories";
 import VariationNumberStories from "@/ui/VariationNumber.stories";
 import VariationStatsTableStories from "@/ui/VariationStatsTable.stories";
+import DrawerStories from "@/ui/Drawer/Drawer.stories";
 import ModalStories from "@/ui/Modal/Modal.stories";
 
 type StoryEntry = {
@@ -87,6 +91,7 @@ export default function DesignSystemPage() {
     },
     { name: "Avatar", Stories: AvatarStories },
     { name: "Badge", Stories: BadgeStories },
+    { name: "BottomSheet", Stories: BottomSheetStories },
     { name: "Breadcrumbs", Stories: BreadcrumbsStories },
     { name: "Button", Stories: ButtonStories },
     { name: "Callout", Stories: CalloutStories },
@@ -128,6 +133,7 @@ export default function DesignSystemPage() {
         "A field/checkbox label with an optional PiInfo help tooltip and an optional trailing adornment (e.g. a PremiumTooltip). The help icon and adornment guard their own clicks so interacting with them never toggles the control the label is attached to.",
       Stories: LabelWithHelpStories,
     },
+    { name: "HoverCard", Stories: HoverCardStories },
     { name: "Link", Stories: LinkStories },
     { name: "Metadata", Stories: MetadataStories },
     { name: "Pagination", Stories: PaginationStories },
@@ -153,7 +159,9 @@ export default function DesignSystemPage() {
     { name: "Switch", Stories: SwitchStories },
     { name: "Table", Stories: TableStories },
     { name: "Tabs", Stories: TabsStories },
+    { name: "Tooltip", Stories: TooltipStories },
     { name: "Modal", Stories: ModalStories },
+    { name: "Drawer", Stories: DrawerStories },
     { name: "RichTextEditor", Stories: RichTextEditorStories },
   ] satisfies StoryEntry[];
 

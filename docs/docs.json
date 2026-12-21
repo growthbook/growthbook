@@ -109,7 +109,11 @@
                 "group": "Data & Metrics",
                 "pages": [
                   "app/choose-data-path",
-                  "app/managed-warehouse",
+                  {
+                    "group": "Managed Warehouse",
+                    "root": "app/managed-warehouse",
+                    "pages": ["app/managed-warehouse-privacy"]
+                  },
                   {
                     "group": "Connecting to Your Data Warehouse",
                     "root": "warehouses",
@@ -773,7 +777,11 @@
                   "api/dimensions/operation/postDimension",
                   "api/dimensions/operation/getDimension",
                   "api/dimensions/operation/updateDimension",
-                  "api/dimensions/operation/deleteDimension"
+                  "api/dimensions/operation/deleteDimension",
+                  "api/dimensions/operation/getDataSourceDimensionSettings",
+                  "api/dimensions/operation/postDataSourceDimensionSettings",
+                  "api/dimensions/operation/postTopValuesRefresh",
+                  "api/dimensions/operation/getTopValuesRun"
                 ]
               },
               {
@@ -1318,6 +1326,7 @@
             "group": "Models",
             "pages": [
               "api/AdobeExperiencePlatformQueryServiceConnection_model",
+              "api/Advisories_model",
               "api/Advisory_model",
               "api/AggregatedFactTable_model",
               "api/AnalyticsExploration_model",
@@ -1358,6 +1367,7 @@
               "api/DataSource_model",
               "api/DatabricksConnection_model",
               "api/Dimension_model",
+              "api/DimensionSettings_model",
               "api/Environment_model",
               "api/Event_model",
               "api/EventUser_model",
@@ -1457,6 +1467,7 @@
               "api/Targeting Rule_model",
               "api/TargetingReviewRule_model",
               "api/Team_model",
+              "api/TopValuesRun_model",
               "api/VerticaConnection_model",
               "api/VisualChange_model",
               "api/VisualChangeset_model",

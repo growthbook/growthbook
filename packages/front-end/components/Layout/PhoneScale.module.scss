@@ -1,0 +1,7 @@
+// Phones show dense review and history views at 75%, so more of them fits.
+// A stopgap until those views are rebuilt.
+.phoneScale {
+  @media (max-width: 767px) {
+    zoom: 0.75;
+  }
+}

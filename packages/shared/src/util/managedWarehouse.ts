@@ -15,6 +15,7 @@ import type {
   FactTableColumnType,
   JSONColumnFields,
 } from "shared/types/fact-table";
+import { MANAGED_WAREHOUSE_EVENTS_FACT_TABLE_ID } from "../constants";
 
 /**
  * Managed Warehouse derived tables that can be recreated using the license
@@ -574,6 +575,26 @@ export function getManagedWarehouseAttributeIdentifierMap(
   return map;
 }
 
+/**
+ * The identifier types linked to an attribute on a Data Source. Managed
+ * warehouses don't fill userIdType.attributes, so they link by their fixed
+ * attribute -> identifier mapping instead.
+ */
+export function getDataSourceUserIdTypesForAttribute(
+  datasource: Pick<DataSourceInterface, "type" | "settings">,
+  attribute: string,
+): string[] {
+  if (isManagedWarehouse(datasource)) {
+    const identifier = getManagedWarehouseAttributeIdentifierMap(
+      datasource.settings ?? {},
+    ).get(attribute);
+    return identifier ? [identifier] : [];
+  }
+  return (datasource.settings?.userIdTypes ?? [])
+    .filter((type) => type.attributes?.includes(attribute))
+    .map((type) => type.userIdType);
+}
+
 // Resolve the exposure query (Experiment Assignment Query) a hash attribute maps
 // to on a managed warehouse, using the identifier mapping stored in the datasource
 // settings. Returns "" when no query matches.
@@ -836,6 +857,7 @@ export type ManagedWarehouseFactColumn = {
   column: string;
   datatype: FactTableColumnType;
   alwaysInlineFilter?: boolean;
+  disableTopValues?: boolean;
   jsonFields?: JSONColumnFields;
 };
 
@@ -852,8 +874,9 @@ const MANAGED_WAREHOUSE_EVENTS_BASE_COLUMNS: ManagedWarehouseFactColumn[] = [
   { column: "environment", datatype: "string" },
   { column: "sdk_language", datatype: "string" },
   { column: "sdk_version", datatype: "string" },
-  { column: "event_uuid", datatype: "string" },
-  { column: "ip", datatype: "string" },
+  // A unique id and personal data: their top values are noise or PII
+  { column: "event_uuid", datatype: "string", disableTopValues: true },
+  { column: "ip", datatype: "string", disableTopValues: true },
   { column: "geo_country", datatype: "string" },
   { column: "ua_device_type", datatype: "string" },
   { column: "ua_browser", datatype: "string" },
@@ -863,6 +886,33 @@ const MANAGED_WAREHOUSE_EVENTS_BASE_COLUMNS: ManagedWarehouseFactColumn[] = [
   { column: "utm_campaign", datatype: "string" },
   { column: "url_path", datatype: "string" },
 ];
+
+// A column whose setting was already saved keeps it
+export function applyManagedWarehouseColumnPresets<
+  T extends { column: string; disableTopValues?: boolean },
+>(columns: T[]): T[] {
+  return columns.map((c) =>
+    c.disableTopValues === undefined &&
+    MANAGED_WAREHOUSE_EVENTS_BASE_COLUMNS.some(
+      (base) => base.column === c.column && base.disableTopValues,
+    )
+      ? { ...c, disableTopValues: true }
+      : c,
+  );
+}
+
+export function withManagedWarehouseColumnPresets<
+  T extends { column: string; disableTopValues?: boolean },
+>(
+  datasourceType: string | undefined,
+  factTableId: string | null,
+  columns: T[],
+): T[] {
+  return datasourceType === "growthbook_clickhouse" &&
+    factTableId === MANAGED_WAREHOUSE_EVENTS_FACT_TABLE_ID
+    ? applyManagedWarehouseColumnPresets(columns)
+    : columns;
+}
 
 // Base columns (with non-identifier attributes attached as `attributes` JSON fields)
 // plus one column per custom identifier and one per preserved (migrated) dimension.

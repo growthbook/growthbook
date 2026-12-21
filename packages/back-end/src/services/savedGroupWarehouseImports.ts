@@ -1,21 +1,20 @@
-import {
-  calculateProductAnalyticsDateRange,
-  resolveSavedPopulation,
-} from "shared/enterprise";
+import { calculateProductAnalyticsDateRange } from "shared/enterprise";
+import { checkWarehouseImportPopulation } from "shared/saved-group-warehouse-imports";
+import { isResourceAvailableTo } from "shared/util";
 import type {
   SavedGroupWarehouseImportInterface,
   SavedGroupWarehouseImportSource,
 } from "shared/validators";
-import { getPopulationRuleViolations } from "shared/populations";
+import { getPopulationFactTableIds } from "shared/populations";
 import { ReqContext } from "back-end/types/request";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
-import { getFactTable } from "back-end/src/models/FactTableModel";
+import { getFactTablesByIds } from "back-end/src/models/FactTableModel";
 import { getSourceIntegrationObject } from "back-end/src/services/datasource";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
 import { SavedGroupWarehouseImportQueryRunner } from "back-end/src/queryRunners/SavedGroupWarehouseImportQueryRunner";
 import {
-  getRemoteSavedGroup,
   deleteStagedFile,
+  getRemoteSavedGroup,
   getRemoteSavedGroupForUpload,
   newStagingKey,
 } from "back-end/src/services/remoteSavedGroups";
@@ -70,7 +69,7 @@ export async function startWarehouseImport(
   // shortcut: counted before the insert, so two requests at once can both
   // pass; fine for a fairness limit.
   if (
-    (await expireDeadImportsAndCount(context)) >=
+    (await failDeadImportsAndCount(context)) >=
     MAX_RUNNING_WAREHOUSE_IMPORTS_PER_ORG
   ) {
     logImportRefused(context, group.id, datasource.type);
@@ -81,7 +80,7 @@ export async function startWarehouseImport(
 
   // Fixed now, so the import keeps the dates it was requested for.
   const dateRange = calculateProductAnalyticsDateRange(source.dateRange);
-  // The count above has just expired the organization's dead imports, so a
+  // The count above has just failed the organization's dead imports, so a
   // running import found now is a live one.
   const record = await imports.createIfNoneRunning({
     savedGroupId: group.id,
@@ -137,10 +136,10 @@ export async function runWarehouseImport(
   if (!record) return;
   // Waited in the queue past its limit, e.g. while no job process ran, or a
   // job that runs again finds the run its process started has died.
-  if (await expireIfDead(systemContext, record.id)) return;
+  if (await failImportIfDead(systemContext, record.id)) return;
   // Only a queued import is claimed, in one write, so of two jobs for this
   // import only one runs it. From here a process that dies leaves a running
-  // import, which expires in minutes, not a queued one, which takes an hour.
+  // import, which counts as dead in minutes, not a queued one, which takes an hour.
   const claimed =
     await systemContext.models.savedGroupWarehouseImports.claimQueued(
       record.id,
@@ -155,14 +154,14 @@ export async function runWarehouseImport(
     await endImport(systemContext, record, {
       status: "error",
       error:
-        "The user who started this import is no longer in the organization. Start a new import.",
+        "The user who started this import is no longer in the organization.",
     });
     return;
   }
 
   let datasourceType: string | undefined;
   try {
-    const { group, population, integration, factTable } =
+    const { group, population, integration, factTables } =
       await loadImportInputs(
         context,
         record.savedGroupId,
@@ -180,7 +179,7 @@ export async function runWarehouseImport(
     );
     await runner.startAnalysis({
       population,
-      factTableMap: new Map([[factTable.id, factTable]]),
+      factTableMap: new Map(factTables.map((f) => [f.id, f])),
       dateRange: {
         startDate: new Date(record.source.dateStart),
         endDate: new Date(record.source.dateEnd),
@@ -218,14 +217,12 @@ async function loadImportInputs(
   }
 
   const loaded = await getImportPopulation(context, populationId);
+  if (!isResourceAvailableTo(loaded, group)) {
+    throw new BadRequestError(
+      "This Population isn't in every Project this Saved Group is in.",
+    );
+  }
   const savedPopulation = steps ? { ...loaded, steps } : loaded;
-  const resolved = resolveSavedPopulation({
-    population: { populationId: savedPopulation.id, unit },
-    savedPopulation,
-    datasource: savedPopulation.datasource,
-  });
-  if (!resolved.ok) throw new BadRequestError(resolved.violations.join(" "));
-  const population = resolved.population;
 
   const datasource = await getDataSourceById(
     context,
@@ -241,52 +238,49 @@ async function loadImportInputs(
     context.permissions.throwPermissionError();
   }
   const integration = getSourceIntegrationObject(context, datasource, true);
-  if (!(integration instanceof SqlIntegration)) {
-    throw new BadRequestError("Populations only support SQL Data Sources.");
-  }
-  // Athena's runQuery returns only the first page (999 rows), which would
-  // import a partial group. Lift this once services/athena.ts pages results.
-  if (datasource.type === "athena") {
-    throw new BadRequestError(
-      "Warehouse imports don't support Athena Data Sources yet.",
-    );
-  }
-
-  const factTable = await getFactTable(context, population.source.factTableId);
-  if (!factTable) throw new NotFoundError("Fact table not found.");
-  // A Population can break after it's saved, e.g. when a saved filter it uses
-  // is deleted, and the SQL would then drop that filter and widen the group.
-  const ruleViolations = getPopulationRuleViolations({
-    datasource: datasource.id,
-    userIdTypes: [population.unit],
-    steps: [population],
-    factTables: [factTable],
+  const factTables = await getFactTablesByIds(
+    context,
+    getPopulationFactTableIds(savedPopulation.steps),
+  );
+  // Checked after query permission, so its message can't reveal the Data
+  // Source's links to someone who can't query it.
+  const checked = checkWarehouseImportPopulation({
+    population: savedPopulation,
+    unit,
+    datasource: {
+      ...datasource,
+      properties: integration.getSourceProperties(),
+    },
+    attributeKey,
+    factTables,
   });
-  if (ruleViolations.length) {
-    throw new BadRequestError(ruleViolations.join(" "));
+  if (!checked.ok) throw new BadRequestError(checked.message);
+  // Only SQL Data Sources pass the check above; this tells TypeScript so
+  if (!(integration instanceof SqlIntegration)) {
+    throw new Error("Warehouse imports need a SQL Data Source.");
   }
 
   return {
     group: { ...group, attributeKey },
     savedPopulation,
-    population,
+    population: checked.step,
     datasource,
     integration,
-    factTable,
+    factTables,
   };
 }
 
 /**
  * Fails the organization's running imports whose process died, and counts
- * the rest. Nothing else expires an import nobody polls, so without this dead
+ * the rest. Nothing else fails a dead import nobody polls, so without this dead
  * imports would hold the org's slots for good. Exported for tests.
  */
-export async function expireDeadImportsAndCount(
+export async function failDeadImportsAndCount(
   context: ReqContext,
 ): Promise<number> {
   let live = 0;
   for (const running of await context.models.savedGroupWarehouseImports.getAllRunning()) {
-    if (!(await expireIfDead(context, running.id))) live++;
+    if (!(await failImportIfDead(context, running.id))) live++;
   }
   return live;
 }
@@ -319,24 +313,25 @@ export async function getWarehouseImport(
   }
   await getImportPopulation(context, found.source.populationId);
   if (found.status !== "running") return found;
-  return (await expireIfDead(context, found.id)) ?? found;
+  return (await failImportIfDead(context, found.id)) ?? found;
 }
 
 /**
- * Fails a running import whose process died, cleans up after it, and returns
- * it, or null if it's alive or already over.
+ * Fails a running import whose process died, and cleans up after it. For
+ * anyone but its runner. Returns the failed import, or null if it's alive or
+ * had ended.
  */
-async function expireIfDead(
+async function failImportIfDead(
   context: ReqContext,
   importId: string,
 ): Promise<SavedGroupWarehouseImportInterface | null> {
-  const expired =
-    await context.models.savedGroupWarehouseImports.expireIfStale(importId);
-  if (!expired) return null;
-  logImportEnded(context, expired, "expired");
-  await deleteStagedFile(expired.stagingKey);
-  await logIfVersionPublishedUnrecorded(context, expired);
-  return expired;
+  const failed =
+    await context.models.savedGroupWarehouseImports.failIfDead(importId);
+  if (!failed) return null;
+  logImportEnded(context, failed, "expired");
+  await deleteStagedFile(failed.stagingKey);
+  await logIfVersionPublishedUnrecorded(context, failed);
+  return failed;
 }
 
 /**

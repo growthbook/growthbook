@@ -143,10 +143,11 @@ for the experiment. Secondly, we added launch checklists, which require completi
 
 ### Custom Fields
 
-Enterprise users can add custom fields to features and experiments. For example, these custom fields can be
+Enterprise users can add custom fields to features, experiments, experiment phases, and attributes. For example, these custom fields can be
 used to require links to Jira tickets, or to capture additional information that is important to your process
 or organization. Custom fields can be added from the **Settings** → **Custom Fields** page. Custom fields can be set to
-required or optional, and scoped to specific projects. Currently, custom fields has support for URL, text,
+required or optional, and scoped to specific projects. Phase custom fields are always optional, and their values can be
+used in [SQL templates](/app/sql-templates#phase-custom-fields). Currently, custom fields has support for URL, text,
 textarea (larger text), markdown, number, enum, multiselect, date, and boolean types.
 
 <Frame>![Custom Fields Page](/static/images/using/custom-fields-page.png)</Frame>

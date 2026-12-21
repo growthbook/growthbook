@@ -61,7 +61,7 @@ describe("isNavIntroDue", () => {
   });
 
   it("is not due for an account created at or after the cutoff", () => {
-    expect(isNavIntroDue("2026-11-19T00:00:00.000Z")).toBe(false);
+    expect(isNavIntroDue("2026-12-15T23:00:00.000Z")).toBe(false);
     expect(isNavIntroDue("2027-01-01T00:00:00.000Z")).toBe(false);
   });
 });
@@ -114,11 +114,11 @@ describe("accountPredatesNewNav", () => {
   });
 
   it("is true for an account created before the cutoff", () => {
-    expect(accountPredatesNewNav("2026-11-18T23:59:59.999Z")).toBe(true);
+    expect(accountPredatesNewNav("2026-12-15T22:59:59.999Z")).toBe(true);
   });
 
   it("is false for an account created exactly at the cutoff", () => {
-    expect(accountPredatesNewNav("2026-11-19T00:00:00.000Z")).toBe(false);
+    expect(accountPredatesNewNav("2026-12-15T23:00:00.000Z")).toBe(false);
   });
 
   it("is false for an account created after the cutoff", () => {
@@ -126,9 +126,9 @@ describe("accountPredatesNewNav", () => {
   });
 
   it("compares moments, not the text, across time zones", () => {
-    // 2026-11-19T00:30Z, after the cutoff.
-    expect(accountPredatesNewNav("2026-11-18T23:30:00.000-01:00")).toBe(false);
-    // 2026-11-18T23:00Z, before the cutoff.
-    expect(accountPredatesNewNav("2026-11-19T01:00:00.000+02:00")).toBe(true);
+    // 2026-12-16T00:30Z, after the cutoff.
+    expect(accountPredatesNewNav("2026-12-15T23:30:00.000-01:00")).toBe(false);
+    // 2026-12-15T22:00Z, before the cutoff.
+    expect(accountPredatesNewNav("2026-12-16T00:00:00.000+02:00")).toBe(true);
   });
 });

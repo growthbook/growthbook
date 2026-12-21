@@ -47,6 +47,7 @@ import {
   assertExposureQueryDeclaresIdentifierType,
   toApiAssignmentQueryRef,
   resolveAnalysisIdentifierType,
+  getExperimentExposureQueryId,
   validateClusterExperimentIdentifiers,
   linkedFeatureEnvStates,
   orgRequiresAnyReview,
@@ -84,6 +85,7 @@ import {
   isFactMetricId,
   isFactMetricJoinable,
   isMetricJoinable,
+  canonicalizeDimensionId,
   parseDimensionId,
   parseFunnelStepMetricId,
   parseSliceMetricId,
@@ -101,6 +103,8 @@ import {
   getSnapshotSideEffects,
   getNewMetricsUpdate,
   getResultsDateEnd,
+  overridesPrecomputedSqlDimensions,
+  getPhaseCustomFieldsKey,
 } from "shared/experiments";
 import { getValidDate, hoursBetween, resolveScheduledStop } from "shared/dates";
 import { buildAnalysisKey } from "shared/snapshot-analysis-chunks";
@@ -138,6 +142,7 @@ import {
   MetricPriorSettings,
 } from "shared/types/fact-table";
 import {
+  DimensionForSnapshot,
   ExperimentAnalysisParamsContextData,
   ExperimentSnapshotAnalysis,
   ExperimentSnapshotAnalysisSettings,
@@ -274,6 +279,11 @@ import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { ExperimentIncrementalRefreshQueryRunner } from "back-end/src/queryRunners/ExperimentIncrementalRefreshQueryRunner";
 import { getSignedImageUrl } from "back-end/src/services/files";
 import { updateExperimentDashboards } from "back-end/src/enterprise/services/dashboards";
+import {
+  createDimensionFindingsForUpdate,
+  getExposureDimensionIdsForFindings,
+  planDimensionFindingsForUpdate,
+} from "back-end/src/enterprise/services/dimensionFindings";
 import { ExperimentIncrementalRefreshExploratoryQueryRunner } from "back-end/src/queryRunners/ExperimentIncrementalRefreshExploratoryQueryRunner";
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import {
@@ -780,9 +790,9 @@ export function getSnapshotSettings({
   };
 
   const queries = datasource?.settings?.queries?.exposure || [];
-  const exposureQuery = queries.find(
-    (q) => q.id === experiment.exposureQueryId,
-  );
+  // Resolved here so every runner uses the query the planner did
+  const exposureQueryId = getExperimentExposureQueryId(experiment);
+  const exposureQuery = queries.find((q) => q.id === exposureQueryId);
   // A missing query is left to the query builder to surface.
   if (exposureQuery) {
     assertExposureQueryDeclaresIdentifierType(
@@ -996,8 +1006,12 @@ export function getSnapshotSettings({
     startDate: phase.dateStarted,
     endDate: analysisEndDate,
     experimentId: experiment.trackingKey || experiment.id,
+    // Only when set, so settings stay comparable with older snapshots.
     phase: {
       index: phaseIndex + "",
+      ...(getPhaseCustomFieldsKey(phase.customFields) && {
+        customFields: phase.customFields,
+      }),
     },
     customFields: experiment.customFields,
     goalMetrics,
@@ -1005,7 +1019,7 @@ export function getSnapshotSettings({
     guardrailMetrics,
     regressionAdjustmentEnabled,
     defaultMetricPriorSettings: defaultPriorSettings,
-    exposureQueryId: experiment.exposureQueryId,
+    exposureQueryId: exposureQuery?.id ?? experiment.exposureQueryId,
     exposureQueryIdentifierType,
     isClusterExperiment: !!clusterSubUnitIdentifier,
     clusterSubUnitIdentifier,
@@ -1038,7 +1052,7 @@ async function parseComboConstituent(
     throw new Error(`Dimension "${constituentId}" not found`);
   }
   throw new Error(
-    `Invalid combination dimension "${constituentId}". Each must be an experiment dimension ("exp:<name>") or a unit dimension id`,
+    `Invalid combination dimension "${constituentId}". Each must be an Exposure Dimension ("exp:<name>") or a SQL Dimension id`,
   );
 }
 
@@ -1896,9 +1910,11 @@ export type PlannedSnapshot = {
 
 export type PlannedResultsUpdate = {
   main: PlannedSnapshot;
-  // Stored as queued. The DAG starts each once the main snapshot succeeds.
-  queuedSnapshots: RunnableSnapshot[];
-  dag: { nodes: DagNode[] } | null;
+  // One per dimension. Its snapshot is stored as queued, and the DAG starts
+  // it once the main snapshot succeeds.
+  queuedBreakdowns: { dimension: string; snapshot: RunnableSnapshot }[];
+  // Stored only when something runs behind the main snapshot
+  dag: { nodes: DagNode[] };
 };
 
 function shouldIncrementalThrowErrorInsteadOfFallback(
@@ -2336,7 +2352,7 @@ export async function planResultsUpdate({
     },
     queuedDimensions: [
       ...queuedExposureDimensions,
-      ...queuedStandaloneDimensions,
+      ...queuedStandaloneDimensions.map((id) => ({ id })),
     ],
     queuedSettings: definition,
   });
@@ -2348,43 +2364,45 @@ export function planUpdateSnapshots({
   queuedSettings,
 }: {
   main: PlannedSnapshot;
-  queuedDimensions: string[];
+  queuedDimensions: DimensionForSnapshot[];
   queuedSettings: ExperimentSnapshotSettings;
 }): PlannedResultsUpdate {
+  const mainNode: DagNode = {
+    id: "main",
+    dependsOn: [],
+    type: "experiment-snapshot",
+    targetId: main.snapshot.id,
+    previousTargetIds: [],
+    maxAttempts: 1,
+  };
   const mainAnalysisSettings = main.snapshot.analyses[0]?.settings;
   if (!queuedDimensions.length || !mainAnalysisSettings) {
-    return { main, queuedSnapshots: [], dag: null };
+    return { main, queuedBreakdowns: [], dag: { nodes: [mainNode] } };
   }
-  const queuedSnapshots = queuedDimensions.map((dimension) =>
-    planQueuedSnapshot({
+  const queuedBreakdowns = queuedDimensions.map((dimension) => ({
+    dimension: dimension.id,
+    snapshot: planQueuedSnapshot({
       dimension,
       settings: queuedSettings,
       mainSnapshot: main.snapshot,
       mainAnalysisSettings,
     }),
-  );
+  }));
 
   const nodes: DagNode[] = [
-    {
-      id: "main",
-      dependsOn: [],
-      type: "experiment-snapshot",
-      targetId: main.snapshot.id,
-      previousTargetIds: [],
-      maxAttempts: 1,
-    },
-    ...queuedDimensions.map(
-      (dimension, i): DagNode => ({
+    mainNode,
+    ...queuedBreakdowns.map(
+      ({ dimension, snapshot }): DagNode => ({
         id: dimension,
         dependsOn: ["main"],
         type: "experiment-snapshot",
-        targetId: queuedSnapshots[i].id,
+        targetId: snapshot.id,
         previousTargetIds: [],
         maxAttempts: 3,
       }),
     ),
   ];
-  return { main, queuedSnapshots, dag: { nodes } };
+  return { main, queuedBreakdowns, dag: { nodes } };
 }
 
 // The runner and parent snapshot are set here rather than resolved
@@ -2395,7 +2413,7 @@ function planQueuedSnapshot({
   mainSnapshot,
   mainAnalysisSettings,
 }: {
-  dimension: string;
+  dimension: DimensionForSnapshot;
   settings: ExperimentSnapshotSettings;
   mainSnapshot: RunnableSnapshot;
   mainAnalysisSettings: ExperimentSnapshotAnalysisSettings;
@@ -2405,15 +2423,15 @@ function planQueuedSnapshot({
   // regression adjustment is part of that hash.
   const defaultAnalysisSettings = {
     ...mainAnalysisSettings,
-    dimensions: [dimension],
+    dimensions: [dimension.id],
   };
   const data = buildSnapshotContent({
     organization: mainSnapshot.organization,
     experiment: mainSnapshot.experiment,
     phase: mainSnapshot.phase,
     type: "exploratory",
-    dimension,
-    snapshotSettings: { ...settings, dimensions: [{ id: dimension }] },
+    dimension: dimension.id,
+    snapshotSettings: { ...settings, dimensions: [dimension] },
     triggeredBy: "dag",
     defaultAnalysisSettings,
     additionalAnalysisSettings: getAdditionalExperimentAnalysisSettings(
@@ -2432,15 +2450,15 @@ function planQueuedSnapshot({
 // Swaps in a rewritten main snapshot. The queued snapshots take their source
 // dates from the main one, so they are stamped again.
 export function replaceMainSnapshot(
-  { main, queuedSnapshots, dag }: PlannedResultsUpdate,
+  { main, queuedBreakdowns, dag }: PlannedResultsUpdate,
   snapshot: RunnableSnapshot,
 ): PlannedResultsUpdate {
   return {
     main: { ...main, snapshot },
-    queuedSnapshots: queuedSnapshots.map((queued) => {
-      const stamped = { ...queued };
+    queuedBreakdowns: queuedBreakdowns.map((queued) => {
+      const stamped = { ...queued.snapshot };
       setSourceSnapshot(stamped, snapshot);
-      return stamped;
+      return { ...queued, snapshot: stamped };
     }),
     dag,
   };
@@ -2684,11 +2702,36 @@ async function createQueuedSnapshots({
   plan: PlannedResultsUpdate;
   context: ReqContext | ApiReqContext;
 }): Promise<void> {
-  if (!plan.dag) return;
+  const findings = planDimensionFindingsForUpdate({
+    context,
+    experimentId: plan.main.snapshot.experiment,
+    snapshot: plan.main.snapshot,
+    dimensionIds: [
+      ...getExposureDimensionIdsForFindings(plan.main.snapshot.settings),
+      ...plan.queuedBreakdowns.map(({ dimension }) => dimension),
+    ],
+  });
+  // The main snapshot alone runs without a stored DAG
+  if (!plan.queuedBreakdowns.length && !findings) return;
 
-  // Create the DAG before any snapshots that it contains start
-  await context.models.dags.create({ status: "active", ...plan.dag });
-  for (const data of plan.queuedSnapshots) {
+  const nodes: DagNode[] = [...plan.dag.nodes];
+  if (findings) {
+    nodes.push({
+      id: "cleanup",
+      dependsOn: plan.dag.nodes.map((node) => node.id),
+      startsWhenDependencies: "finished",
+      type: "dimension-findings-cleanup",
+      targetId: findings.id,
+      previousTargetIds: [],
+      maxAttempts: 1,
+    });
+  }
+  // Create the DAG before anything it names: a node whose target was never
+  // stored counts as finished, but a target with no DAG is never cleaned up.
+  await context.models.dags.create({ status: "active", nodes });
+  // Before the breakdowns, whose runners fill it in
+  if (findings) await createDimensionFindingsForUpdate(context, findings);
+  for (const { snapshot: data } of plan.queuedBreakdowns) {
     try {
       await createExperimentSnapshotModel({ context, data });
     } catch (e) {
@@ -3611,6 +3654,8 @@ export async function planExperimentResultsUpdate({
     ]);
   }
 
+  dimension = dimension && canonicalizeDimensionId(dimension);
+
   const snapshotType =
     type ??
     getSnapshotType({
@@ -4184,6 +4229,7 @@ export async function toExperimentApiInterface(
         matchType: s.match,
         savedGroups: s.ids,
       })),
+      ...(p.customFields && { customFields: p.customFields }),
       namespace: p.namespace?.enabled
         ? (() => {
             const ranges = getNamespaceRanges(p.namespace);
@@ -4296,6 +4342,8 @@ export async function toExperimentApiInterface(
     customFields: experiment.customFields ?? {},
     customMetricSlices: experiment.customMetricSlices ?? [],
     precomputedUnitDimensionIds: experiment.precomputedUnitDimensionIds ?? [],
+    overridePrecomputedUnitDimensions:
+      !!experiment.overridePrecomputedUnitDimensions,
     defaultDashboardId: experiment.defaultDashboardId,
     templateId: experiment.templateId || undefined,
     statusUpdateSchedule: (() => {
@@ -5785,6 +5833,8 @@ export function postExperimentApiPayloadToInterface(
     shareLevel: payload.shareLevel,
     customMetricSlices: payload.customMetricSlices || [],
     precomputedUnitDimensionIds: payload.precomputedUnitDimensionIds || [],
+    overridePrecomputedUnitDimensions:
+      overridesPrecomputedSqlDimensions(payload),
     customFields: payload.customFields,
     templateId: payload.templateId || undefined,
     ...(payload.defaultDashboardId !== undefined
@@ -5930,6 +5980,8 @@ function resolveExperimentUpdateVariationsAndPhases(
         namespace: toPhaseNamespaceValue(p.namespace, orgNamespaces),
         variationWeights,
         variations: phaseVariations,
+        customFields:
+          p.customFields ?? experiment.phases[phaseIndex]?.customFields,
       };
     });
   } else if (hasVariationPayload) {
@@ -6091,6 +6143,7 @@ export function updateExperimentApiPayloadToInterface(
     shareLevel,
     customMetricSlices,
     precomputedUnitDimensionIds,
+    overridePrecomputedUnitDimensions,
     customFields,
     autoRefresh,
     banditScheduleValue,
@@ -6167,6 +6220,15 @@ export function updateExperimentApiPayloadToInterface(
     ...(customMetricSlices !== undefined ? { customMetricSlices } : {}),
     ...(precomputedUnitDimensionIds !== undefined
       ? { precomputedUnitDimensionIds }
+      : {}),
+    ...(overridePrecomputedUnitDimensions !== undefined ||
+    precomputedUnitDimensionIds?.length
+      ? {
+          overridePrecomputedUnitDimensions: overridesPrecomputedSqlDimensions({
+            overridePrecomputedUnitDimensions,
+            precomputedUnitDimensionIds,
+          }),
+        }
       : {}),
     ...(customFields !== undefined ? { customFields } : {}),
     ...(autoRefresh !== undefined

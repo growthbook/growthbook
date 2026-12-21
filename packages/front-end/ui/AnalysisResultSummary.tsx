@@ -198,7 +198,7 @@ export default function AnalysisResultSummary({
         </Flex>
         {data.dimensionName ? (
           <Flex gap="1" mt="-1" align="center">
-            <span className="uppercase-title">Unit dimension:</span>{" "}
+            <span className="uppercase-title">Dimension:</span>{" "}
             <Flex gap="1">
               <span className="text-ellipsis" style={{ maxWidth: 150 }}>
                 {data.dimensionName}:

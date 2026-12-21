@@ -42,9 +42,12 @@ import {
   ProductAnalyticsResultRow,
   FunnelDataset,
   PopulationDataset,
-  ResolvedExplorationPopulation,
+  PopulationQueryInput,
+  FactTableStepForUnit,
   dateGranularity,
 } from "../../validators/product-analytics";
+import type { FactTablePopulationStep } from "../../validators/population";
+import { hasPopulationSourceType } from "../../populations";
 import {
   getRowFilterSQL,
   getColumnExpression,
@@ -183,12 +186,45 @@ function assertNever(value: never): never {
 // name rather than by position among the series.
 const POPULATION_COUNT_ALIAS = "population_count";
 
+// Columns of a `sinceQualified` population's `membersSql`. Named so they
+// can't collide with a fact table's own columns when the two are joined.
+export const POPULATION_MEMBER_COLUMNS = {
+  unit: "gb_member_unit_id",
+  variation: "gb_member_variation",
+  enteredAt: "gb_member_entered_at",
+} as const;
+// Kept as its own CTE, as experiment results do, so an assignment query that
+// starts with its own WITH clause is nested no deeper than it is there.
+export const POPULATION_EXPOSURES_CTE = "_population_exposures";
+const POPULATION_MEMBERS_CTE = "_population_members";
+
 function getSeriesAliases(index: number) {
   return {
     base: `m${index}`,
     numerator: `m${index}_numerator`,
     denominator: `m${index}_denominator`,
+    populationNumerator: `m${index}_population_numerator`,
   };
+}
+
+// How a series' running total since exposure is built for an experiment
+// exposure population: members counted once, from the first date bucket they
+// have a value in, or a running sum of each bucket's total.
+type CumulativeSeries =
+  | { kind: "members"; alias: string; unitCTE: string; unitColumn: string }
+  | { kind: "sum"; alias: string };
+
+// Null for series a running total isn't defined for, such as a max or a
+// distinct count, which can't be added up across date buckets.
+function getCumulativeKind(series: Series): CumulativeSeries["kind"] | null {
+  if (series.role !== "value") return null;
+  const { metricType, numerator } = series.metric;
+  if (metricType === "proportion") return "members";
+  const sums =
+    numerator.column === "$$count" ||
+    (numerator.column !== "$$distinctDates" &&
+      (numerator.aggregation === undefined || numerator.aggregation === "sum"));
+  return metricType === "mean" && sums ? "sum" : null;
 }
 
 function getSeriesAlias(series: Series): string {
@@ -243,7 +279,7 @@ function getSeriesAndUnitsFromValues(
 // A population as a distinct-units count with an optional aggregate filter.
 // Used for population previews and for a metric dataset's population.
 function createPopulationMetric(
-  population: Omit<ResolvedExplorationPopulation, "unit">,
+  population: FactTablePopulationStep,
   id: string,
   name: string,
 ): MinimalMetric {
@@ -270,9 +306,7 @@ function createPopulationMetric(
 }
 
 // The Population count series, placed after a metric dataset's other series.
-function createPopulationCountSeries(
-  population: ResolvedExplorationPopulation,
-): Series {
+function createPopulationCountSeries(population: FactTableStepForUnit): Series {
   return {
     metric: createPopulationMetric(population, "population", "Population"),
     unit: population.unit,
@@ -326,7 +360,7 @@ function getFactTableGroups({
   factTableMap: FactTableMap;
   metricMap: Map<string, FactMetricInterface>;
   datasource: MinimalDatasourceInterface;
-  population: ResolvedExplorationPopulation | null;
+  population: PopulationQueryInput | null;
   dialect: SqlDialect;
 }): FactTableGroup[] {
   if (!config.dataset) {
@@ -508,7 +542,9 @@ function getFactTableGroups({
           }
           seriesIndex++;
         }
-        if (population) {
+        // A population from another source joins its members to every
+        // group instead (see generateFactTableCTE).
+        if (population && hasPopulationSourceType(population, "factTable")) {
           const group = groups[population.source.factTableId];
           if (
             !group ||
@@ -666,6 +702,32 @@ export function getDateGranularity(
   if (days < 3) return "hour";
   if (days < 63) return "day";
   return "month";
+}
+
+/** `config.dimensions` with each date dimension's granularity resolved for
+ * the config's date range, so `auto` and what it resolves to count as the
+ * same run. The cache key, dashboard staleness and fetch keys all use it. */
+export function resolveDateDimensions<
+  D extends {
+    dimensionType: string;
+    dateGranularity?: (typeof dateGranularity)[number];
+  },
+>(config: {
+  dateRange: ExplorationConfig["dateRange"];
+  dimensions: readonly D[];
+}): D[] {
+  const dateRange = calculateProductAnalyticsDateRange(config.dateRange);
+  return config.dimensions.map((dimension) =>
+    dimension.dimensionType === "date" && dimension.dateGranularity
+      ? {
+          ...dimension,
+          dateGranularity: getDateGranularity(
+            dimension.dateGranularity,
+            dateRange,
+          ),
+        }
+      : dimension,
+  );
 }
 
 /** Date granularities valid for a resolved date range (for filtering dropdown
@@ -1300,6 +1362,8 @@ function generateFactTableCTE(
   helpers: SqlDialect,
   dateRange: DateRange,
   staticDimensionFilters: string[],
+  // Keeps only members' rows, from their first exposure to the phase's end.
+  members: { unit: string; phaseEndDate: Date | null } | null = null,
 ): CTE {
   const factTable = factTableGroup.factTable;
 
@@ -1338,13 +1402,47 @@ function generateFactTableCTE(
 
   whereClauses.push(...staticDimensionFilters);
 
+  let membersJoin = "";
+  if (members !== null) {
+    const membersUnit = members.unit;
+    if (!factTable.userIdTypes.includes(membersUnit)) {
+      throw new Error(
+        `The population's identifier type ${membersUnit} is not in the fact table user id types`,
+      );
+    }
+    if (!timestampColumn) {
+      throw new Error(
+        "Experiment exposure populations require a timestamp column",
+      );
+    }
+    const unitColumn = getFactTableIdColumnExpression(
+      factTable,
+      membersUnit,
+      helpers,
+    );
+    membersJoin = `
+    INNER JOIN ${POPULATION_MEMBERS_CTE} p
+      ON (p.${POPULATION_MEMBER_COLUMNS.unit} = ${unitColumn})`;
+    // Cast as the first exposure is, since BigQuery won't compare a
+    // TIMESTAMP with a DATETIME.
+    whereClauses.push(
+      `${helpers.castUserDateCol(timestampColumn)} >= p.${POPULATION_MEMBER_COLUMNS.enteredAt}`,
+    );
+    // Later events can come from another phase or a rolled-out variation.
+    if (members.phaseEndDate) {
+      whereClauses.push(
+        `${timestampColumn} <= ${helpers.toTimestamp(members.phaseEndDate)}`,
+      );
+    }
+  }
+
   return {
     name: `_factTable${factTableGroup.index}`,
     sql: `
-    SELECT * FROM (
+    SELECT ${membersJoin ? "t.*" : "*"} FROM (
       -- Raw fact table SQL
       ${baseSql}
-    ) t${
+    ) t${membersJoin}${
       whereClauses.length
         ? `
     WHERE
@@ -2079,9 +2177,8 @@ export function generateProductAnalyticsSQL(
   metricMap: Map<string, FactMetricInterface>,
   dialect: SqlDialect,
   datasource: MinimalDatasourceInterface,
-  // The saved Population behind `config.dataset.population`, resolved by the
-  // caller. Null when the config has none.
-  population: ResolvedExplorationPopulation | null = null,
+  // Null when the config has no population.
+  population: PopulationQueryInput | null = null,
 ): {
   sql: string;
   orderedMetricIds: string[];
@@ -2155,7 +2252,23 @@ export function generateProductAnalyticsSQL(
 
   const ctes: CTE[] = [];
 
+  const sinceQualifiedPopulation =
+    population?.membership === "sinceQualified" ? population : null;
+  if (sinceQualifiedPopulation) {
+    ctes.push(
+      {
+        name: POPULATION_EXPOSURES_CTE,
+        sql: sinceQualifiedPopulation.exposuresSql,
+      },
+      {
+        name: POPULATION_MEMBERS_CTE,
+        sql: sinceQualifiedPopulation.membersSql,
+      },
+    );
+  }
+
   const ctesToRollup: CTE[] = [];
+  const cumulativeSeries: CumulativeSeries[] = [];
 
   factTableGroups.forEach((factTableGroup, i) => {
     // Recomputed against this group's own fact table — a ratio metric's
@@ -2198,6 +2311,18 @@ export function generateProductAnalyticsSQL(
       dialect,
       dateRange,
       staticDimensionFilters,
+      sinceQualifiedPopulation
+        ? {
+            unit: sinceQualifiedPopulation.unit,
+            phaseEndDate:
+              hasPopulationSourceType(
+                sinceQualifiedPopulation,
+                "experimentExposure",
+              ) && sinceQualifiedPopulation.phase.endDate
+                ? new Date(sinceQualifiedPopulation.phase.endDate)
+                : null,
+          }
+        : null,
     );
     ctes.push(factTableCTE);
 
@@ -2238,8 +2363,17 @@ export function generateProductAnalyticsSQL(
     // Split series into unit/event groups
     const unitSeries: Record<string, SeriesData[]> = {};
     const eventSeries: SeriesData[] = [];
+    const memberCountedAliases = new Set<string>();
     factTableGroup.series.forEach((s) => {
       const seriesData = getSeriesData(s, factTableGroup, dialect);
+      const cumulativeKind = sinceQualifiedPopulation
+        ? getCumulativeKind(s)
+        : null;
+      if (cumulativeKind === "sum") {
+        cumulativeSeries.push({ kind: "sum", alias: seriesData.alias });
+      } else if (cumulativeKind === "members" && seriesData.unit) {
+        memberCountedAliases.add(seriesData.alias);
+      }
       if (seriesData.unit) {
         if (!unitSeries[seriesData.unit]) {
           unitSeries[seriesData.unit] = [];
@@ -2264,6 +2398,15 @@ export function generateProductAnalyticsSQL(
         seriesData,
       );
       ctes.push(unitAggregationCTE);
+      seriesData.forEach((sd) => {
+        if (!memberCountedAliases.has(sd.alias)) return;
+        cumulativeSeries.push({
+          kind: "members",
+          alias: sd.alias,
+          unitCTE: unitAggregationCTE.name,
+          unitColumn: unitAggregationCTE.unitColumn,
+        });
+      });
 
       // Unit rollup
       const unitRollupCTE = generateUnitAggregationRollupCTE(
@@ -2307,12 +2450,32 @@ export function generateProductAnalyticsSQL(
     needsReaggregation = false;
   }
 
+  let finalSelect = generateFinalSelect(
+    finalSelectSource,
+    allDimensions,
+    allSeriesData,
+    needsReaggregation,
+  );
+  if (sinceQualifiedPopulation) {
+    const resultCTE: CTE = { name: "_result", sql: finalSelect };
+    ctes.push(resultCTE);
+    const populationColumns = generateSinceQualifiedPopulationColumns(
+      config,
+      resultCTE,
+      dialect,
+      dateRange,
+      cumulativeSeries,
+    );
+    ctes.push(...populationColumns.ctes);
+    finalSelect = populationColumns.finalSelect;
+  }
+
   // Final select
   const sql = format(
     `
   WITH 
     ${ctes.map((c) => `${c.name} AS (\n${c.sql}\n)`).join(",\n  ")}
-  ${generateFinalSelect(finalSelectSource, allDimensions, allSeriesData, needsReaggregation)}
+  ${finalSelect}
   `,
     dialect.formatDialect,
   );
@@ -2320,6 +2483,152 @@ export function generateProductAnalyticsSQL(
   return {
     sql,
     orderedMetricIds,
+  };
+}
+
+// The member count is those first exposed by the end of the row's date bucket,
+// so it doesn't shift as an experiment enrolls. Running totals cover the same
+// span: a single bucket's value over a growing count would fall regardless.
+function generateSinceQualifiedPopulationColumns(
+  config: ExplorationConfig,
+  resultCTE: CTE,
+  dialect: SqlDialect,
+  dateRange: DateRange,
+  cumulativeSeries: CumulativeSeries[],
+): { ctes: CTE[]; finalSelect: string } {
+  const countColumn = getValueColumn(POPULATION_COUNT_ALIAS);
+  const enteredAt = POPULATION_MEMBER_COLUMNS.enteredAt;
+  const dateDimensionIndex = config.dimensions.findIndex(
+    (d) => d.dimensionType === "date",
+  );
+  const dateDimension = config.dimensions[dateDimensionIndex];
+
+  if (!dateDimension || dateDimension.dimensionType !== "date") {
+    const countCTE: CTE = {
+      name: "_population_count",
+      sql: `
+    SELECT COUNT(*) AS members
+    FROM ${POPULATION_MEMBERS_CTE}
+    WHERE ${enteredAt} <= ${dialect.toTimestamp(dateRange.endDate)}
+  `,
+    };
+    return {
+      ctes: [countCTE],
+      finalSelect: `
+  SELECT r.*, ${dialect.castToFloat("c.members")} AS ${countColumn}
+  FROM ${resultCTE.name} r
+  CROSS JOIN ${countCTE.name} c`,
+    };
+  }
+
+  const bucketAlias = `dimension${dateDimensionIndex}`;
+  const bucketExpr = dialect.dateTrunc(
+    enteredAt,
+    getDateGranularity(dateDimension.dateGranularity, dateRange),
+  );
+
+  // One union with a column per total, so the result is read once however many
+  // totals there are: some warehouses run a CTE again for each reference to it.
+  const memberCount = "members";
+  const totals: { increment: string; column: string }[] = [
+    { increment: memberCount, column: countColumn },
+    ...cumulativeSeries.map((series) => ({
+      increment: `${series.alias}_increment`,
+      column: `${series.alias}_population_numerator`,
+    })),
+  ];
+  const sumSeries = new Map(
+    cumulativeSeries
+      .filter((series) => series.kind === "sum")
+      .map((series) => [`${series.alias}_increment`, series]),
+  );
+  // Buckets are cast because the result's and the members' can differ in type:
+  // on BigQuery one is a TIMESTAMP and the other a DATETIME.
+  const branch = (
+    bucket: string,
+    increments: Record<string, string>,
+    from: string,
+  ) => `
+      SELECT ${dialect.castUserDateCol(bucket)} AS bucket, ${totals
+        .map(
+          ({ increment }) => `${increments[increment] ?? "0"} AS ${increment}`,
+        )
+        .join(", ")}
+      ${from}`;
+
+  const branches = [
+    // Every bucket of the result, so one with nothing new still carries the
+    // totals forward.
+    branch(
+      bucketAlias,
+      Object.fromEntries(
+        [...sumSeries].map(([increment, series]) => [
+          increment,
+          `COALESCE(${getValueColumn(series.alias)}, 0)`,
+        ]),
+      ),
+      `FROM ${resultCTE.name}`,
+    ),
+    // Includes buckets before the result's first, whose members still count.
+    branch(
+      bucketExpr,
+      { [memberCount]: "COUNT(*)" },
+      `FROM ${POPULATION_MEMBERS_CTE}
+      WHERE ${enteredAt} <= ${dialect.toTimestamp(dateRange.endDate)}
+      GROUP BY ${bucketExpr}`,
+    ),
+    ...cumulativeSeries
+      .filter((series) => series.kind === "members")
+      .map((series) =>
+        branch(
+          "f.bucket",
+          { [`${series.alias}_increment`]: "COUNT(*)" },
+          `FROM (
+        SELECT ${series.unitColumn}, MIN(${bucketAlias}) AS bucket
+        FROM ${series.unitCTE}
+        WHERE ${series.alias} IS NOT NULL
+        GROUP BY ${series.unitColumn}
+      ) f
+      GROUP BY f.bucket`,
+        ),
+      ),
+  ];
+
+  const incrementsCTE: CTE = {
+    name: "_population_increments",
+    sql: `
+    SELECT bucket, ${totals
+      .map(({ increment }) => `SUM(${increment}) AS ${increment}`)
+      .join(", ")}
+    FROM (${branches.join("\n      UNION ALL")}
+    ) i
+    GROUP BY bucket
+  `,
+  };
+  const totalsCTE: CTE = {
+    name: "_population_totals",
+    sql: `
+    SELECT bucket, ${totals
+      .map(
+        ({ increment }) =>
+          `SUM(${increment}) OVER (ORDER BY bucket ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS ${increment}`,
+      )
+      .join(", ")}
+    FROM ${incrementsCTE.name}
+  `,
+  };
+
+  return {
+    ctes: [incrementsCTE, totalsCTE],
+    finalSelect: `
+  SELECT r.*, ${totals
+    .map(
+      ({ increment, column }) =>
+        `${dialect.castToFloat(`COALESCE(c.${increment}, 0)`)} AS ${column}`,
+    )
+    .join(", ")}
+  FROM ${resultCTE.name} r
+  LEFT JOIN ${totalsCTE.name} c ON (c.bucket = ${dialect.castUserDateCol(`r.${bucketAlias}`)})`,
   };
 }
 
@@ -2331,8 +2640,8 @@ export function generateProductAnalyticsSQL(
  * they can't be targeted. Fact table template variables must already be
  * compiled into `factTableMap`. Returns at most `limit` rows.
  */
-export function generatePopulationMembersSQL(
-  population: ResolvedExplorationPopulation,
+export function generateFactTableMembersSQL(
+  population: FactTableStepForUnit,
   factTableMap: FactTableMap,
   dialect: SqlDialect,
   dateRange: DateRange,
@@ -2477,6 +2786,13 @@ export function transformProductAnalyticsRowsToResult(
         metricId,
         numerator: parseNumberValue(row[aliases.numerator]),
         denominator: parseNumberValue(row[aliases.denominator]),
+        ...(aliases.populationNumerator in row
+          ? {
+              populationNumerator: parseNumberValue(
+                row[aliases.populationNumerator],
+              ),
+            }
+          : {}),
       });
     });
   }

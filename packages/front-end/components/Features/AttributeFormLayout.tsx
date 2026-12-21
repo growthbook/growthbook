@@ -12,10 +12,11 @@ import { Select, SelectItem } from "@/ui/Select";
 import Callout from "@/ui/Callout";
 import HelperText from "@/ui/HelperText";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
-import MarkdownInput from "@/components/Markdown/MarkdownInput";
+import AIRichTextField from "@/components/Markdown/AIRichTextField";
 import { AttributeRefEntry } from "@/hooks/useAttributeReferences";
 import SDKCapabilityWarning from "./SDKCapabilityWarning";
 import AttributeReferencesList from "./AttributeReferencesList";
+import styles from "./AttributeFormLayout.module.scss";
 
 export const ATTRIBUTE_DATA_TYPES: {
   value: SDKAttributeType;
@@ -159,20 +160,7 @@ export default function AttributeFormLayout({
       <Flex direction="column" gap="5" style={{ minWidth: 0 }}>
         {children}
       </Flex>
-      <Flex
-        direction="column"
-        gap="5"
-        p="4"
-        style={{
-          alignSelf: "start",
-          position: "sticky",
-          top: 0,
-          minWidth: 0,
-          background: "var(--gray-a2)",
-          border: "1px solid var(--gray-a4)",
-          borderRadius: "var(--radius-3)",
-        }}
-      >
+      <Flex direction="column" gap="5" className={styles.panel}>
         {panel}
       </Flex>
     </Grid>
@@ -208,16 +196,17 @@ export function DescriptionField({
   }
   return (
     <Flex direction="column" gap="1">
-      <Text as="label" htmlFor={id} weight="semibold">
-        Description
-      </Text>
-      <MarkdownInput
-        id={id}
+      <Box id={id}>
+        <Text weight="semibold">Description</Text>
+      </Box>
+      <AIRichTextField
         value={value}
-        setValue={setValue}
+        onChange={setValue}
         placeholder={placeholder}
-        autofocus={!hadValue}
-        showButtons={false}
+        autoFocus={!hadValue}
+        height="xs"
+        collapsibleToolbar
+        ariaLabelledBy={id}
       />
     </Flex>
   );
@@ -338,7 +327,6 @@ export function RenameWarning({
           features={references.features}
           experiments={references.experiments}
           conditionGroups={references.savedGroups}
-          collapsed
         />
       )}
     </>

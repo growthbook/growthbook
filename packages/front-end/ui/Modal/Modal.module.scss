@@ -1,21 +1,55 @@
-// Themes sets width: fit-content for horizontal scroll measurement. Force 100%
-// so the modal body stays vertical-only; wide children manage their own overflow.
-.bodyScrollArea :global(.rt-ScrollAreaViewport) > * {
-  width: 100%;
+@use "../sheet";
+@use "../dialog";
+
+.bodyScrollArea {
+  @include dialog.body-scroll-area;
 }
 
 .body {
-  min-width: 0;
+  @include dialog.body;
   label:not(:global(.rt-Text)) {
     color: var(--text-color-main);
     font-weight: var(--font-weight-bold);
   }
+}
 
-  // Prevents margin-collapsing artifacts from causing a spurious
-  // scrollbar inside the ScrollArea.
-  &::after {
-    content: "";
-    display: block;
-    height: 0;
+// The inset of the header, body and footer.
+.content {
+  --modal-gutter: var(--space-7);
+  --modal-top: var(--space-6);
+  --modal-bottom: 0px;
+}
+
+// A takeover covers the whole screen, so the page under it gives up its
+// scrollbar, as it does under a sheet. global.scss turns off Radix's own lock.
+.fill {
+  width: 100%;
+  height: 100dvh;
+  border-radius: 0;
+}
+
+:global(html):has(.fill) {
+  overflow: hidden;
+}
+
+// On a phone a modal is a sheet across the bottom, under the dimmed page.
+@include sheet.phone {
+  @include sheet.sheet-layers(".content");
+
+  .content.content {
+    @include sheet.bottom-sheet;
+    --modal-gutter: var(--space-4);
+    --modal-top: var(--space-5);
+    --modal-bottom: env(safe-area-inset-bottom);
+  }
+
+  // Sized to the viewport elsewhere, so the whole sheet here.
+  .tall.tall {
+    height: calc(var(--sheet-viewport-height, 100dvh) * 0.85);
+  }
+
+  .phoneFill.phoneFill.phoneFill {
+    @include sheet.full-screen-sheet;
+    --modal-top: calc(var(--space-5) + env(safe-area-inset-top));
   }
 }

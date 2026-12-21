@@ -15,15 +15,32 @@ import QuickEditButton from "@/components/Experiment/TabbedPage/QuickEditButton"
 import UnsavedDot from "@/components/UnsavedDot";
 import styles from "./EditableTitle.module.scss";
 
-// Put on what holds the title, where that doesn't already fill its row.
-export const editableTitleSlot = styles.slot;
-
 // Beside the title, centred on its line.
-export const titleInline: CSSProperties = {
+const titleInline: CSSProperties = {
   verticalAlign: "top",
-  height: "var(--heading-line-height-7)",
+  height: "var(--page-title-line-height)",
   lineHeight: 0,
 };
+
+// A title's badges, as children: after the name's last word, centred on its
+// line, wrapping as one. A space rather than a margin, so a wrapped group
+// starts at the title's edge.
+export function TitleBadges({ children }: { children: ReactNode }) {
+  return (
+    <>
+      {" "}
+      <Flex
+        as="span"
+        display="inline-flex"
+        align="center"
+        gap="2"
+        style={titleInline}
+      >
+        {children}
+      </Flex>
+    </>
+  );
+}
 
 // A page's title, renamed in place from its hover pencil: Enter saves, Escape
 // puts it back, and clicking away closes it unchanged.
@@ -175,6 +192,7 @@ export default function EditableTitle({
     <Heading
       as="h1"
       size="2xl"
+      narrowSize="xl"
       color="text-high"
       overflowWrap="anywhere"
       weight="medium"
