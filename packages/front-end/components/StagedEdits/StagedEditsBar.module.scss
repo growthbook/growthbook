@@ -8,6 +8,9 @@
   box-shadow:
     0 -1px 2px var(--lift-shadow-near),
     0 -4px 4px var(--lift-shadow-far);
+  // Its own layer in a view transition (services/viewTransition), above the
+  // page content animating behind it.
+  view-transition-name: staged-edits-bar;
 }
 
 :global([data-panel-docked]) .bar {

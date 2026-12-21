@@ -57,6 +57,17 @@
   box-shadow: none;
 }
 
+// The text sits in a well, the page's colour, which shows against the panel
+// an editor is usually on. Where that colour would read as a hole (a panel on
+// the page itself), an ancestor sets --code-editor-background.
+.editor :global(.ace_editor) {
+  background: var(--code-editor-background, var(--color-background));
+
+  :global(.ace_gutter) {
+    background: var(--color-panel-solid);
+  }
+}
+
 // Read-only: a faint fill, so it doesn't look like it takes typing.
 .editor.readOnly :global(.ace_editor) {
   &,
@@ -68,12 +79,9 @@
 // See CodeTextArea's matchValueDisplay.
 .valueEditor {
   // The text and gutter share one surface.
-  :global(.ace_editor) {
-    &,
-    :global(.ace_gutter) {
-      background: var(--color-panel-solid) !important;
-    }
+  --code-editor-background: var(--color-panel-solid);
 
+  :global(.ace_editor) {
     &:global(.ace_focus) {
       :global(.ace_marker-layer .ace_active-line) {
         background: var(--gray-a2);

@@ -93,6 +93,7 @@ import ReviewHeader from "@/components/Reviews/ReviewHeader";
 import { RevisionDiffContent } from "@/components/Reviews/RevisionDiffContent";
 import RevisionDescription from "@/components/Reviews/RevisionDescription";
 import { mergedNewestFirst } from "@/components/ReviewRequests/utils";
+import phoneScale from "@/components/Layout/PhoneScale.module.scss";
 import {
   useRevisionBehindLive,
   useRevisionDiff,
@@ -1835,7 +1836,7 @@ function ReviewAndPublishRevision<T>({
   );
 
   return (
-    <Box pt={actionsOnly ? "0" : "4"}>
+    <Box pt={actionsOnly ? "0" : "4"} className={phoneScale.phoneScale}>
       {showFixConflicts && mergeResult && !mergeResult.success && (
         <FixRevisionConflictsModal
           revision={revision}
@@ -1882,7 +1883,7 @@ function ReviewAndPublishRevision<T>({
           <Flex
             gap="5"
             align="start"
-            direction={{ initial: "column", md: "row" }}
+            direction={{ initial: "column-reverse", md: "row" }}
           >
             <Box
               width={{ initial: "100%", md: "auto" }}

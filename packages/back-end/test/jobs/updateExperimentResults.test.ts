@@ -129,6 +129,38 @@ describe("scheduled experiment updates", () => {
     expect(getDataSourceById).not.toHaveBeenCalled();
   });
 
+  it("skips a suspended organization and takes it out of the queue, even with its schedule off", async () => {
+    const organizations = mongoose.connection.collection("organizations");
+    await organizations.updateOne(
+      { id: ORG_ID },
+      {
+        $set: {
+          suspended: true,
+          settings: { updateSchedule: { type: "never" } },
+        },
+      },
+    );
+    await experiments().insertOne({
+      ...running,
+      id: "exp_suspended",
+      dateCreated: new Date(),
+      dateUpdated: new Date(),
+      variations: running.variations.map((v) => ({ ...v, screenshots: [] })),
+      nextSnapshotAttempt: new Date(Date.now() - 1000),
+    });
+
+    try {
+      await updateSingleExperiment(jobFor("exp_suspended"));
+      expect(getDataSourceById).not.toHaveBeenCalled();
+      expect(await getExperimentsToUpdate([])).toEqual([]);
+    } finally {
+      await organizations.updateOne(
+        { id: ORG_ID },
+        { $set: { settings: {} }, $unset: { suspended: "" } },
+      );
+    }
+  });
+
   it("skips when the latest snapshot already covers the lagged cutoff", async () => {
     const organizations = mongoose.connection.collection("organizations");
     const snapshots = mongoose.connection.collection("experimentsnapshots");

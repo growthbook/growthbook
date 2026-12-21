@@ -1,15 +1,13 @@
 import { DagInterface, DagNode } from "shared/validators";
 import { ExperimentInterface } from "shared/types/experiment";
 import { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
-import {
-  getActions,
-  getExperimentSnapshotNodeState,
-  runDagTick,
-  sweepDags,
-} from "back-end/src/jobs/runDags";
+import { getActions, runDagTick, sweepDags } from "back-end/src/jobs/runDags";
 import { DagModel } from "back-end/src/models/DagModel";
+import { DimensionFindingsModel } from "back-end/src/enterprise/models/DimensionFindingsModel";
+import { computeMissingDimensionFindingsForExposureDimensions } from "back-end/src/enterprise/services/exposureDimensionFindings";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import { DagNodeState } from "back-end/src/services/dags";
+import { getExperimentSnapshotNodeState } from "back-end/src/services/experimentSnapshotDagNode";
 import {
   cloneSnapshotAsQueued,
   createExperimentSnapshotModel,
@@ -52,6 +50,17 @@ jest.mock("back-end/src/models/DagModel", () => ({
   },
 }));
 
+jest.mock("back-end/src/enterprise/models/DimensionFindingsModel", () => ({
+  DimensionFindingsModel: {
+    dangerousFindCompletionByIds: jest.fn().mockResolvedValue([]),
+    dangerousMarkComplete: jest.fn(),
+  },
+}));
+
+jest.mock("back-end/src/enterprise/services/exposureDimensionFindings", () => ({
+  computeMissingDimensionFindingsForExposureDimensions: jest.fn(),
+}));
+
 jest.mock("back-end/src/models/ExperimentSnapshotModel", () => ({
   createExperimentSnapshotModel: jest.fn(),
   dangerousDeleteQueuedSnapshotsByIds: jest.fn(),
@@ -78,12 +87,6 @@ const snapshot = (
 });
 
 describe("getExperimentSnapshotNodeState", () => {
-  it("reads a deleted snapshot as missing", () => {
-    expect(getExperimentSnapshotNodeState(undefined, now)).toEqual({
-      status: "missing",
-    });
-  });
-
   it("passes queued and success through", () => {
     expect(
       getExperimentSnapshotNodeState(
@@ -146,10 +149,8 @@ describe("getActions", () => {
   });
   const nodes = [node("main", []), node("a", ["main"]), node("b", ["main"])];
   // A breakdown that is still queued, as when its start keeps being refused
-  const states = new Map<string, DagNodeState>([
-    ["snp_main", { status: "success" }],
-    ["snp_a", { status: "queued" }],
-  ]);
+  const states = (n: DagNode): DagNodeState =>
+    n.id === "a" ? { status: "queued" } : { status: "success" };
 
   it("keeps trying to start a queued node until the DAG is 48 hours old", () => {
     expect(
@@ -213,6 +214,27 @@ describe("sweepDags", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  it("completes the findings of a DAG it closes without a tick", async () => {
+    const dag = dagCreatedHoursAgo(49.5);
+    dag.nodes.push({
+      id: "cleanup",
+      dependsOn: ["a"],
+      startsWhenDependencies: "finished",
+      type: "dimension-findings-cleanup",
+      targetId: "dfnd_1",
+      previousTargetIds: [],
+      maxAttempts: 1,
+    });
+    jest.mocked(DagModel.dangerousFindAllActive).mockResolvedValue([dag]);
+
+    await sweepDags();
+
+    expect(DimensionFindingsModel.dangerousMarkComplete).toHaveBeenCalledWith(
+      "dfnd_1",
+    );
+    expect(DagModel.dangerousMarkDone).toHaveBeenCalledWith("dag_1");
+  });
+
   it("still schedules a tick for a DAG just past the cap", async () => {
     jest
       .mocked(DagModel.dangerousFindAllActive)
@@ -243,6 +265,8 @@ describe("runDagTick", () => {
       id: "dag_1",
       status: "active",
       dateCreated: new Date(0),
+      dateUpdated: new Date(0),
+      organization: "org_1",
       nodes: [
         {
           id: "a",
@@ -255,7 +279,7 @@ describe("runDagTick", () => {
       ],
     };
     jest.mocked(getContextForAgendaJobByOrgId).mockResolvedValue({
-      models: { dags: { getById: async () => dag, markDone } },
+      models: { dags: { getActiveById: async () => dag, markDone } },
     } as unknown as Awaited<ReturnType<typeof getContextForAgendaJobByOrgId>>);
     jest
       .mocked(dangerousFindSnapshotStatusesByIds)
@@ -283,6 +307,173 @@ describe("runDagTick", () => {
     expect(markDone).not.toHaveBeenCalled();
   });
 
+  describe("cleaning up after an update", () => {
+    const markComplete = jest.fn();
+    const getById = jest.fn();
+    const promoteDimensionFindingsEntry = jest.fn();
+    const mockDag = (dateCreated: Date) =>
+      jest.mocked(getContextForAgendaJobByOrgId).mockResolvedValue({
+        models: {
+          dags: {
+            getActiveById: async () => ({
+              id: "dag_1",
+              status: "active",
+              dateCreated,
+              dateUpdated: dateCreated,
+              organization: "org_1",
+              nodes: [
+                {
+                  id: "main",
+                  dependsOn: [],
+                  type: "experiment-snapshot",
+                  targetId: "snp_main",
+                  previousTargetIds: [],
+                  maxAttempts: 1,
+                },
+                {
+                  id: "a",
+                  dependsOn: ["main"],
+                  type: "experiment-snapshot",
+                  targetId: "snp_a",
+                  previousTargetIds: [],
+                  maxAttempts: 1,
+                },
+                {
+                  id: "cleanup",
+                  dependsOn: ["main", "a"],
+                  startsWhenDependencies: "finished",
+                  type: "dimension-findings-cleanup",
+                  targetId: "dfnd_1",
+                  previousTargetIds: [],
+                  maxAttempts: 1,
+                },
+              ],
+            }),
+            markDone,
+          },
+          dimensionFindings: {
+            markComplete,
+            getById,
+            promoteDimensionFindingsEntry,
+          },
+        },
+      } as unknown as Awaited<
+        ReturnType<typeof getContextForAgendaJobByOrgId>
+      >);
+    const mockStates = (
+      breakdown: Partial<SnapshotRunStatus>,
+      completedAt: Date | null,
+    ) => {
+      jest
+        .mocked(dangerousFindSnapshotStatusesByIds)
+        .mockResolvedValue([
+          snapshot({ id: "snp_main", status: "success" }),
+          snapshot({ id: "snp_a", ...breakdown }),
+        ]);
+      jest
+        .mocked(DimensionFindingsModel.dangerousFindCompletionByIds)
+        .mockResolvedValue([{ id: "dfnd_1", completedAt }]);
+    };
+
+    const mockFindings = (dimensions: Record<string, unknown>) =>
+      getById.mockImplementation(async (id: string) =>
+        id === "dfnd_1" ? { snapshotId: "snp_main", dimensions } : null,
+      );
+
+    beforeEach(() => {
+      getById.mockResolvedValue(null);
+      mockDag(new Date());
+    });
+
+    it("publishes rows a breakdown won before closing the document", async () => {
+      // The breakdown stored its rows and claimed its snapshot; this tick
+      // landed before its own promote could run.
+      mockStates({ status: "success" }, null);
+      mockFindings({
+        dim_country: { status: "prepared", snapshotId: "snp_a" },
+      });
+
+      await tick();
+
+      expect(promoteDimensionFindingsEntry).toHaveBeenCalledWith(
+        "snp_main",
+        "dim_country",
+        "snp_a",
+      );
+      expect(markComplete).toHaveBeenCalledWith("dfnd_1");
+    });
+
+    it.each([
+      ["finished", new Date()],
+      ["expired", new Date(0)],
+    ])(
+      "computes the missing exposure dimensions of a %s update before completing its findings",
+      async (_label, dateCreated) => {
+        mockDag(dateCreated);
+        mockStates({ status: "success" }, null);
+
+        await tick();
+
+        expect(
+          computeMissingDimensionFindingsForExposureDimensions,
+        ).toHaveBeenCalledWith(expect.anything(), "dfnd_1");
+        expect(
+          jest.mocked(computeMissingDimensionFindingsForExposureDimensions).mock
+            .invocationCallOrder[0],
+        ).toBeLessThan(markComplete.mock.invocationCallOrder[0]);
+      },
+    );
+
+    it("leaves a prepared entry alone when its breakdown did not succeed", async () => {
+      mockStates({ status: "error", error: "Query timed out" }, null);
+      mockFindings({
+        dim_country: { status: "prepared", snapshotId: "snp_a" },
+      });
+
+      await tick();
+
+      expect(promoteDimensionFindingsEntry).not.toHaveBeenCalled();
+      expect(markComplete).toHaveBeenCalledWith("dfnd_1");
+    });
+
+    it("completes the findings once every snapshot is finished, even one that failed", async () => {
+      mockStates({ status: "error", error: "Query timed out" }, null);
+
+      await tick();
+
+      expect(markComplete).toHaveBeenCalledWith("dfnd_1");
+      expect(markDone).not.toHaveBeenCalled();
+    });
+
+    it("waits while a snapshot is still running", async () => {
+      mockStates({ status: "running" }, null);
+
+      await tick();
+
+      expect(markComplete).not.toHaveBeenCalled();
+      expect(markDone).not.toHaveBeenCalled();
+    });
+
+    it("closes the DAG once the findings are complete", async () => {
+      mockStates({ status: "error", error: "Query timed out" }, new Date());
+
+      await tick();
+
+      expect(markComplete).not.toHaveBeenCalled();
+      expect(markDone).toHaveBeenCalledWith("dag_1");
+    });
+
+    it("completes the findings of an expired DAG before closing it", async () => {
+      mockDag(new Date(0));
+      mockStates({ status: "running" }, null);
+
+      await tick();
+
+      expect(markComplete).toHaveBeenCalledWith("dfnd_1");
+      expect(markDone).toHaveBeenCalledWith("dag_1");
+    });
+  });
+
   describe("retrying a failed node", () => {
     const replaceNodeTarget = jest.fn();
     const retry = { id: "snp_retry" } as ExperimentSnapshotInterface;
@@ -291,10 +482,12 @@ describe("runDagTick", () => {
       jest.mocked(getContextForAgendaJobByOrgId).mockResolvedValue({
         models: {
           dags: {
-            getById: async () => ({
+            getActiveById: async () => ({
               id: "dag_1",
               status: "active",
               dateCreated: new Date(),
+              dateUpdated: new Date(0),
+              organization: "org_1",
               nodes: [
                 {
                   id: "a",
@@ -357,10 +550,12 @@ describe("runDagTick", () => {
       jest.mocked(getContextForAgendaJobByOrgId).mockResolvedValue({
         models: {
           dags: {
-            getById: async () => ({
+            getActiveById: async () => ({
               id: "dag_1",
               status: "active",
               dateCreated: new Date(),
+              dateUpdated: new Date(0),
+              organization: "org_1",
               nodes: [
                 {
                   id: "main",

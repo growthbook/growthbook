@@ -1,6 +1,12 @@
 import Handlebars from "handlebars";
 import { SQLVars, SqlDialect } from "shared/types/sql";
 import { FactTableColumnType, JSONColumnFields } from "shared/types/fact-table";
+import {
+  assertSafeReadOnlySQL,
+  format,
+  getSqlStringRules,
+  MAX_USER_SQL_LENGTH,
+} from "shared/sql";
 import { helpers } from "./handlebarsHelpers";
 
 // Register all the helpers from handlebarsHelpers
@@ -100,7 +106,7 @@ export function compileSqlTemplate(
   const replacements: Record<string, unknown> = {
     ...templateVariables,
     customFields: customFields || {},
-    phase: phase || {},
+    phase: { ...phase, customFields: phase?.customFields ?? {} },
     startDateUnix: "" + Math.floor(startDate.getTime() / 1000),
     startDateISO: startDate.toISOString(),
     startDate: startDate.toISOString().substr(0, 19).replace("T", " "),
@@ -166,6 +172,23 @@ export function compileSqlTemplate(
       );
     }
     throw new Error(`Error compiling SQL template: ${e.message}`);
+  }
+}
+
+// Read-only check for SQL a person wrote that is formatted and compiled as a
+// template before it runs. `dates` must be the ones it is compiled with.
+export function assertReadOnlySqlTemplate(
+  sql: string,
+  dates: { startDate: Date; endDate: Date },
+  dialect: SqlDialect,
+): void {
+  const rules = getSqlStringRules(dialect);
+  for (const text of [
+    sql,
+    format(sql, dialect.formatDialect),
+    compileSqlTemplate(sql, dates, dialect),
+  ]) {
+    assertSafeReadOnlySQL(text, rules, { maxLength: MAX_USER_SQL_LENGTH });
   }
 }
 

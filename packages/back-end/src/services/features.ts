@@ -160,6 +160,7 @@ import {
   liveRevisionFromFeature,
   type ReviewAuthorityFootprint,
   getEnvsForRampTarget,
+  HOLDOUT_HASH_VERSION,
 } from "shared/util";
 import { measureSdkPayloadSize } from "shared/health";
 import { getAutoExperimentAccess } from "back-end/src/services/autoExperiments";
@@ -193,6 +194,7 @@ import { getResolvableValues } from "back-end/src/services/resolvableValues";
 import {
   getAllFeatures,
   getAllFeaturesWithoutEditorFields,
+  loadLiveRevision,
 } from "back-end/src/models/FeatureModel";
 import {
   getAllExperimentsForStaleGraph,
@@ -464,9 +466,9 @@ export function generateHoldoutsPayload({
       coverage: mainPhase.coverage,
       hashAttribute: exp.hashAttribute,
       seed: mainPhase.seed,
-      hashVersion: 2,
+      hashVersion: HOLDOUT_HASH_VERSION,
       variations: ["holdoutcontrol", "holdouttreatment"],
-      weights: [0.5, 0.5],
+      weights: mainPhase.variationWeights,
       key: exp.trackingKey,
       phase: `${exp.phases.length - 1}`,
       meta: [{ key: "0" }, { key: "1" }],
@@ -4968,13 +4970,7 @@ export async function getLiveRevisionForFeature(
   context: ReqContext | ApiReqContext,
   feature: FeatureInterface,
 ): Promise<FeatureRevisionInterface> {
-  const live = await getRevision({
-    context,
-    organization: feature.organization,
-    featureId: feature.id,
-    feature,
-    version: feature.version,
-  });
+  const live = await loadLiveRevision(context, feature);
   if (!live) {
     throw new Error(`Could not find live revision for feature ${feature.id}`);
   }
@@ -5201,11 +5197,15 @@ export async function getMergeResultPublishEnvs({
     ),
   ];
   const rampEnvs = rampActionFootprint({
+    featureId: feature.id,
     rampActions,
     liveRules: filledLiveRules,
     environmentIds: effectiveEnvironmentIds,
+    // Unfiltered, as the detach reads them: a hidden schedule still sizes its reach.
     schedules: detachScheduleIds.length
-      ? await context.models.rampSchedules.getByIds(detachScheduleIds)
+      ? await context.models.rampSchedules.dangerousGetByIdsBypassPermission(
+          detachScheduleIds,
+        )
       : [],
   });
   if (rampEnvs === "all") return [...effectiveEnvironmentIds];

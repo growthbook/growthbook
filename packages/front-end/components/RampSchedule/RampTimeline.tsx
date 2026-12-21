@@ -1,4 +1,4 @@
-import { Fragment, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiCheckBold } from "react-icons/pi";
 import { format } from "date-fns";
@@ -1013,7 +1013,7 @@ export default function RampTimeline({
         <Flex align="start" className={styles.timelineRow}>
           {/* Pre-timeline indicator: pending detach overrides all other pre-nodes */}
           {pendingDetach ? (
-            <>
+            <Flex align="start" flexShrink="0">
               <Node
                 node={{
                   key: "pending-removal",
@@ -1026,12 +1026,12 @@ export default function RampTimeline({
                 pulse={false}
               />
               <Box className={styles.connectorSpacer} />
-            </>
+            </Flex>
           ) : (
             /* Normal pre-timeline indicator node for states where the ramp hasn't started yet */
             (status === "pending" ||
               (awaitingStartApproval && status === "ready")) && (
-              <>
+              <Flex align="start" flexShrink="0">
                 <Node
                   node={{
                     key: "pre-indicator",
@@ -1050,12 +1050,14 @@ export default function RampTimeline({
                   pulse={pendingVisual.pulse}
                 />
                 <Box className={styles.connectorSpacer} />
-              </>
+              </Flex>
             )
           )}
 
+          {/* Each connector wraps with the node it leads into, so a wrapped
+              row starts with a line instead of breaking pairs apart. */}
           {nodes.map((node, i) => (
-            <Fragment key={node.key}>
+            <Flex key={node.key} align="start" flexShrink="0">
               {i > 0 && (
                 <Connector
                   color={visuals[i - 1].connectorColor}
@@ -1071,7 +1073,7 @@ export default function RampTimeline({
                 labelColor={visuals[i].labelColor}
                 pulse={visuals[i].pulse}
               />
-            </Fragment>
+            </Flex>
           ))}
         </Flex>
       </Box>

@@ -6,7 +6,10 @@ import {
   setRootProperty,
 } from "./rootState";
 
-/** A pinned tab row's height. Keep in sync with --tabs-bar-height in global.scss. */
+/**
+ * A pinned tab row's height until it's measured; 40px below 768px. Keep in
+ * sync with --tabs-bar-height in global.scss.
+ */
 const TABS_BAR_HEIGHT_PX = 45;
 
 // A bar pinned under the app header (the getting-started bar) pushes down
@@ -83,8 +86,35 @@ export function usePageTopOffset(): number {
  * 1px under the header and any bar under it, so pinned tabs cover its edge.
  * Keep in sync with --tabs-top in global.scss.
  */
-export function useTabsTop(): number {
+function useTabsTop(): number {
   return usePageTopOffset() - 1;
+}
+
+// The pinned tab row as drawn: taller than the bar once a narrow screen
+// wraps its revision picker onto a line of its own.
+let tabsRowHeight = 0;
+let tabsRowObserver: ResizeObserver | null = null;
+
+function setTabsRowHeight(next: number) {
+  if (next === tabsRowHeight) return;
+  tabsRowHeight = next;
+  listeners.forEach((listener) => listener());
+}
+
+export function useTabsRow<T extends HTMLElement>() {
+  return useCallback((el: T | null) => {
+    tabsRowObserver?.disconnect();
+    tabsRowObserver = null;
+    if (!el) {
+      setTabsRowHeight(0);
+      return;
+    }
+    tabsRowObserver = new ResizeObserver(() =>
+      setTabsRowHeight(Math.ceil(el.getBoundingClientRect().height)),
+    );
+    tabsRowObserver.observe(el);
+    setTabsRowHeight(Math.ceil(el.getBoundingClientRect().height));
+  }, []);
 }
 
 /**
@@ -92,5 +122,10 @@ export function useTabsTop(): number {
  * --tabs-bottom in global.scss.
  */
 export function useTabsBottom(): number {
-  return useTabsTop() + TABS_BAR_HEIGHT_PX;
+  const row = useSyncExternalStore(
+    subscribe,
+    () => tabsRowHeight,
+    () => 0,
+  );
+  return useTabsTop() + (row || TABS_BAR_HEIGHT_PX);
 }

@@ -40,6 +40,11 @@ jobs:
   # assets are already served when the new revision starts handling requests.
   assets:
     runs-on: ubuntu-latest
+    # Holds the Sentry token and is the identity the AWS deploy role trusts.
+    environment: cloud-production
+    permissions:
+      contents: read
+      id-token: write
     needs: [docker]
     if: ${{ github.repository == 'growthbook/growthbook' }}
     steps:
@@ -56,8 +61,7 @@ jobs:
       - name: Configure AWS credentials for GrowthBook Cloud
         uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: us-east-1
 
       - name: Login to Amazon ECR
@@ -144,7 +148,11 @@ jobs:
   # defined in Terraform carry over) and rolls the service to it.
   deploy:
     runs-on: ubuntu-latest
+    environment: cloud-production
     needs: [docker, assets]
+    permissions:
+      contents: read
+      id-token: write
     if: ${{ github.repository == 'growthbook/growthbook' }}
     strategy:
       # Don't cancel a healthy service's rollout because another service failed.
@@ -158,8 +166,7 @@ jobs:
       - name: Configure AWS credentials for GrowthBook Cloud
         uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: us-east-1
 
       - name: Login to Amazon ECR

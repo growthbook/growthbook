@@ -73,8 +73,11 @@ import {
   PiCheck,
   PiCopy,
   PiLockSimple,
+  PiTable,
+  PiBracketsCurly,
 } from "react-icons/pi";
 import useApi from "@/hooks/useApi";
+import useMediaQuery from "@/hooks/useMediaQuery";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import Button from "@/ui/Button";
 import SegmentedControl from "@/ui/SegmentedControl";
@@ -123,7 +126,11 @@ import CompareRevisionsModal from "@/components/Revision/CompareRevisionsModal";
 import RevisionStatusBar, {
   hasRevisionStatus,
 } from "@/components/Revision/RevisionStatusBar";
-import { getStatusBadge } from "@/components/Revision/revisionUtils";
+import {
+  getStatusBadge,
+  pastRevisionEditReason,
+  putInDraft,
+} from "@/components/Revision/revisionUtils";
 import RevisionLabel from "@/components/Reviews/RevisionLabel";
 import NewDraftButton from "@/components/Reviews/NewDraftButton";
 import { useRevisionStatusBarHeight } from "@/components/Reviews/RevisionStatusBarView";
@@ -134,11 +141,9 @@ import DetailsPanel, {
   useDetailsPanel,
 } from "@/components/DetailsPanel";
 import {
-  DetailsPageActions,
   DetailsPageMenu,
   DetailsPageTabs,
   DetailsPageTitleBar,
-  REVISION_SELECTOR_WIDTH_PX,
   ReviewTabCount,
 } from "@/components/Layout/DetailsPageHeader";
 import { useTabsBottom } from "@/components/Layout/pageTopOffset";
@@ -204,6 +209,7 @@ import {
   configRelation,
   SCHEMA_LANG_LABEL,
 } from "@/components/Configs/fieldSchema";
+import { SMALL_PHONE_QUERY } from "@/components/Layout/constants";
 
 type ResolvedResponse = {
   status: number;
@@ -433,6 +439,8 @@ export default function ConfigDetailPage(): React.ReactElement {
   );
   // Inner content view shown under the Overview tab.
   const [activeTab, setActiveTab] = useState<"form" | "json">("form");
+  // On a phone, the view switch is slim icons that cycle.
+  const phone = useMediaQuery(SMALL_PHONE_QUERY);
   const [editKey, setEditKey] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
   const [editError, setEditError] = useState<string | null>(null);
@@ -466,17 +474,19 @@ export default function ConfigDetailPage(): React.ReactElement {
   // The key whose field definition is open, or a blank form for a new field.
   const [schemaEdit, setSchemaEdit] = useState<string | null>(null);
   const [addingField, setAddingField] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const [fieldDirty, setFieldDirty] = useState(false);
   // An open edit holds the page, as other pages' edit ribbons do: other edits
   // wait. Leaving, or switching away from it, asks first if it has changes.
   const [jsonDirty, setJsonDirty] = useState(false);
   const editOpen =
     editKey !== null || schemaEdit !== null || addingField || jsonDirty;
-  const editsBlocked = editOpen
-    ? EDITS_BLOCKED_REASON
-    : openingDraft
-      ? "Opening a draft…"
-      : null;
+  const editsBlocked =
+    editOpen || renaming
+      ? EDITS_BLOCKED_REASON
+      : openingDraft
+        ? "Opening a draft…"
+        : null;
   const valueDirty =
     editKey !== null &&
     (editText !== editSeed.text || editKind !== editSeed.kind);
@@ -1368,6 +1378,17 @@ export default function ConfigDetailPage(): React.ReactElement {
     if (res?.revision) await onRevisionCreated(res.revision);
   };
 
+  const renameConfig = async (name: string) => {
+    const revision = await putInDraft(
+      apiCall,
+      `/configs/${config.id}`,
+      selectedRevision,
+      { name },
+    );
+    await mutate();
+    if (revision) await onRevisionCreated(revision);
+  };
+
   const removePropertyValue = async (property: string) => {
     const res = await apiCall<{ revision?: Revision }>(
       `/configs/${config.id}/property${writeQuery()}`,
@@ -2106,8 +2127,15 @@ export default function ConfigDetailPage(): React.ReactElement {
 
       <DetailsPageTitleBar
         title={displayedConfig.name}
-        onRename={canEditInfo ? () => setEditInfoOpen("info") : null}
-        renameBlockedReason={editLockReason ?? editsBlocked}
+        name={displayedConfig.name}
+        renameTarget={`${config.id}:${selectedRevision?.id ?? "live"}`}
+        onRenamingChange={setRenaming}
+        onRename={canDraft ? renameConfig : null}
+        renameBlockedReason={
+          pastRevisionEditReason(selectedRevision) ??
+          editLockReason ??
+          editsBlocked
+        }
         badges={
           <>
             {/* Live state, like the menu's Archive/Unarchive. */}
@@ -2130,13 +2158,9 @@ export default function ConfigDetailPage(): React.ReactElement {
             )}
           </>
         }
-        actions={
-          <DetailsPageActions
-            // A draft's way to review is on the status bar under the tabs.
-            newDraft={isDraft ? null : newDraft}
-            menu={menu}
-          />
-        }
+        // A draft's way to review is on the status bar under the tabs.
+        actions={isDraft ? null : newDraft}
+        menu={menu}
       >
         <ArchiveStateCallout
           noun="Config"
@@ -2161,16 +2185,19 @@ export default function ConfigDetailPage(): React.ReactElement {
           </>
         }
         revisionPicker={
-          <RevisionDropdown
-            entityId={config.id}
-            allRevisions={allRevisions}
-            selectedRevisionId={selectedRevisionId}
-            onSelectRevision={selectRevision}
-            requiresApproval={approvalRequired}
-            context="header"
-            width={REVISION_SELECTOR_WIDTH_PX}
-            disabled={!!editsBlocked}
-          />
+          <Tooltip content={editsBlocked} enabled={!!editsBlocked}>
+            <div>
+              <RevisionDropdown
+                entityId={config.id}
+                allRevisions={allRevisions}
+                selectedRevisionId={selectedRevisionId}
+                onSelectRevision={selectRevision}
+                requiresApproval={approvalRequired}
+                context="header"
+                disabled={!!editsBlocked}
+              />
+            </div>
+          </Tooltip>
         }
         detailsOpen={hostsReview ? reviewPanel.open : details.open}
         setDetailsOpen={hostsReview ? reviewPanel.setOpen : details.toggle}
@@ -2291,6 +2318,7 @@ export default function ConfigDetailPage(): React.ReactElement {
                   title="Fields"
                   description={liveDraftNote}
                   mb="4"
+                  flushOnPhone
                   stickyTop={stickyTop}
                   tabs={
                     <ConfigEnvTabs
@@ -2314,12 +2342,29 @@ export default function ConfigDetailPage(): React.ReactElement {
                     <>
                       <SegmentedControl
                         aria-label="View"
+                        narrow={phone}
+                        cycle={phone}
                         value={activeTab}
                         setValue={(v) => discardThen(() => setActiveTab(v))}
-                        options={[
-                          { value: "form", label: "Form" },
-                          { value: "json", label: "JSON" },
-                        ]}
+                        options={
+                          phone
+                            ? [
+                                {
+                                  value: "form",
+                                  ariaLabel: "Form",
+                                  label: <PiTable size={16} />,
+                                },
+                                {
+                                  value: "json",
+                                  ariaLabel: "JSON",
+                                  label: <PiBracketsCurly size={16} />,
+                                },
+                              ]
+                            : [
+                                { value: "form", label: "Form" },
+                                { value: "json", label: "JSON" },
+                              ]
+                        }
                       />
                       <ConfigExportMenu
                         payloads={exportPayloads}

@@ -1,9 +1,7 @@
 import { Queries, QueryInterface, QueryStatus } from "shared/types/query";
-import { ExternalIdCallback } from "shared/types/integrations";
 import { ReqContext } from "back-end/types/request";
 import {
   QueryRunner,
-  QueryMap,
   InterfaceWithQueries,
   assertQueryMapComplete,
   rollupQueryStatus,
@@ -11,20 +9,33 @@ import {
   getQueryFailureCause,
   QUERY_RUNNER_PARAMS,
 } from "back-end/src/queryRunners/QueryRunner";
+import {
+  QueryMap,
+  QUERY_EXECUTOR_PARAMS,
+} from "back-end/src/queryRunners/QueryExecutor";
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import {
   countRunningQueries,
+  createNewQuery,
   getQueriesByIds,
-  getQueryStatusesByIds,
   markPendingQueriesAsFailed,
-  setQueryExternalId,
-  updateQuery,
   updateQueryIfPending,
   updateQueryIfRunning,
   touchQueuedQueriesHeartbeat,
 } from "back-end/src/models/QueryModel";
 
+import {
+  createMockContext,
+  createMockIntegration,
+  createMockQuery,
+  MAX_CONCURRENT_QUERIES,
+} from "./queryMocks";
+
 jest.mock("back-end/src/models/QueryModel");
+// A query waiting on a slot re-reads its data source's concurrency limit.
+jest.mock("back-end/src/models/DataSourceModel", () => ({
+  getDataSourceById: async () => null,
+}));
 
 // The automocked heartbeat resolves nowhere by default, and the runner calls
 // `.catch` on it inside a timer callback.
@@ -41,104 +52,6 @@ function deferred<T = void>() {
   });
   return { promise, resolve };
 }
-
-class TestQueryRunner extends QueryRunner<
-  InterfaceWithQueries,
-  object,
-  { success: boolean }
-> {
-  checkPermissions() {
-    return true;
-  }
-
-  async startQueries() {
-    return [];
-  }
-
-  async runAnalysis() {
-    return { success: true };
-  }
-
-  async getLatestModel() {
-    return this.model;
-  }
-
-  async updateModel(_params: unknown) {
-    return this.model;
-  }
-
-  public setQueuedQueryTimer(queryId: string, timer: NodeJS.Timeout) {
-    // @ts-expect-error Setting private prop for testing
-    this.pendingTimers[queryId] = timer;
-  }
-
-  public executeQuerySpy = jest.fn();
-
-  async executeQuery(
-    query: QueryInterface,
-    {
-      run,
-      process,
-      onFailure,
-      onSuccess,
-    }: {
-      run: unknown;
-      process?: unknown;
-      onFailure: unknown;
-      onSuccess?: unknown;
-    },
-  ) {
-    this.executeQuerySpy(query, { run, process, onFailure, onSuccess });
-    // Don't actually execute for tests
-    return Promise.resolve();
-  }
-}
-
-const createMockQuery = (
-  id: string,
-  status: QueryStatus,
-  dependencies: string[] = [],
-): QueryInterface => ({
-  id,
-  organization: "test-org",
-  datasource: "test-ds",
-  language: "sql",
-  query: "SELECT 1",
-  status,
-  dependencies,
-  createdAt: new Date(),
-  heartbeat: new Date(),
-  queryType: "",
-  // Succeeded docs need a stored result for assertQueryMapComplete
-  result: [],
-});
-
-const createMockIntegration = (): SourceIntegrationInterface => {
-  return {
-    datasource: {
-      id: "test-ds",
-      type: "postgres",
-      settings: {
-        maxConcurrentQueries: "5",
-      },
-    },
-    context: {
-      org: { id: "test-org" },
-    },
-  } as unknown as SourceIntegrationInterface;
-};
-
-const createMockContext = (): ReqContext => {
-  return {
-    org: { id: "test-org" },
-    permissions: {
-      canRunExperimentQueries: () => true,
-      throwPermissionError: () => {
-        throw new Error("Permission denied");
-      },
-    },
-  } as unknown as ReqContext;
-};
 
 const makeFailedQueryMap = (
   ...entries: [string, { id: string; error?: string }][]
@@ -214,378 +127,6 @@ describe("getQueryFailureError", () => {
 });
 
 describe("QueryRunner", () => {
-  describe("startReadyQueries", () => {
-    let mockContext: ReqContext;
-    let mockIntegration: SourceIntegrationInterface;
-
-    beforeEach(() => {
-      mockContext = createMockContext();
-      mockIntegration = createMockIntegration();
-    });
-
-    afterEach(() => {
-      jest.clearAllMocks();
-    });
-
-    it("should process all queued queries even when some have existing timers", async () => {
-      const queryA = createMockQuery("qry_A", "queued", []);
-      const queryB = createMockQuery("qry_B", "queued", []);
-      const queryC = createMockQuery("qry_C", "queued", []);
-
-      const model: InterfaceWithQueries = {
-        id: "test-model",
-        organization: "test-org",
-        queries: [
-          { name: "A", query: "qry_A", status: "queued" },
-          { name: "B", query: "qry_B", status: "queued" },
-          { name: "C", query: "qry_C", status: "queued" },
-        ],
-        runStarted: new Date(),
-      };
-
-      const runner = new TestQueryRunner(mockContext, model, mockIntegration);
-
-      const timerA = setTimeout(() => {}, 10000);
-      runner.setQueuedQueryTimer("qry_A", timerA);
-
-      const mockRun = jest.fn().mockResolvedValue({ rows: [], statistics: {} });
-      const mockProcess = jest.fn((rows) => rows);
-      const mockFailure = jest.fn();
-
-      runner.runCallbacks["qry_A"] = {
-        run: mockRun,
-        process: mockProcess,
-        onFailure: mockFailure,
-      };
-      runner.runCallbacks["qry_B"] = {
-        run: mockRun,
-        process: mockProcess,
-        onFailure: mockFailure,
-      };
-      runner.runCallbacks["qry_C"] = {
-        run: mockRun,
-        process: mockProcess,
-        onFailure: mockFailure,
-      };
-
-      const queryMap: QueryMap = new Map([
-        ["A", queryA],
-        ["B", queryB],
-        ["C", queryC],
-      ]);
-
-      await runner.startReadyQueries(queryMap);
-
-      // Query A should NOT execute (has timer)
-      expect(runner.executeQuerySpy).not.toHaveBeenCalledWith(
-        expect.objectContaining({ id: "qry_A" }),
-        expect.objectContaining({
-          run: expect.any(Function),
-          process: expect.any(Function),
-          onFailure: expect.any(Function),
-        }),
-      );
-
-      // Query B SHOULD execute (no timer, no dependencies)
-      expect(runner.executeQuerySpy).toHaveBeenCalledWith(
-        expect.objectContaining({ id: "qry_B" }),
-        expect.objectContaining({
-          run: expect.any(Function),
-          process: expect.any(Function),
-          onFailure: expect.any(Function),
-        }),
-      );
-
-      // Query C SHOULD execute (no timer, no dependencies)
-      expect(runner.executeQuerySpy).toHaveBeenCalledWith(
-        expect.objectContaining({ id: "qry_C" }),
-        expect.objectContaining({
-          run: expect.any(Function),
-          process: expect.any(Function),
-          onFailure: expect.any(Function),
-        }),
-      );
-
-      // Clean up timer
-      clearTimeout(timerA);
-    });
-
-    it("processes ready non-runAtEnd queries even when a runAtEnd query is iterated first", async () => {
-      const queryEnd = createMockQuery("qry_end", "queued", []);
-      queryEnd.runAtEnd = true;
-      const queryB = createMockQuery("qry_B", "queued", []);
-
-      const model: InterfaceWithQueries = {
-        id: "test-model",
-        organization: "test-org",
-        queries: [
-          { name: "end", query: "qry_end", status: "queued" },
-          { name: "B", query: "qry_B", status: "queued" },
-        ],
-        runStarted: new Date(),
-      };
-
-      const runner = new TestQueryRunner(mockContext, model, mockIntegration);
-
-      const cb = {
-        run: jest.fn().mockResolvedValue({ rows: [], statistics: {} }),
-        process: jest.fn((rows) => rows),
-        onFailure: jest.fn(),
-      };
-      runner.runCallbacks["qry_end"] = cb;
-      runner.runCallbacks["qry_B"] = cb;
-
-      const queryMap: QueryMap = new Map([
-        ["end", queryEnd],
-        ["B", queryB],
-      ]);
-
-      await runner.startReadyQueries(queryMap);
-
-      expect(runner.executeQuerySpy).not.toHaveBeenCalledWith(
-        expect.objectContaining({ id: "qry_end" }),
-        expect.anything(),
-      );
-      expect(runner.executeQuerySpy).toHaveBeenCalledWith(
-        expect.objectContaining({ id: "qry_B" }),
-        expect.anything(),
-      );
-    });
-
-    it("should not execute queries with pending dependencies", async () => {
-      const depPending = createMockQuery("qry_dep_pending", "running", []);
-      const queryA = createMockQuery("qry_A", "queued", ["qry_dep_pending"]);
-
-      const model: InterfaceWithQueries = {
-        id: "test-model",
-        organization: "test-org",
-        queries: [
-          { name: "dep_pending", query: "qry_dep_pending", status: "running" },
-          { name: "A", query: "qry_A", status: "queued" },
-        ],
-        runStarted: new Date(),
-      };
-
-      const runner = new TestQueryRunner(mockContext, model, mockIntegration);
-
-      runner.runCallbacks["qry_A"] = {
-        run: jest.fn().mockResolvedValue({ rows: [], statistics: {} }),
-        process: jest.fn((rows) => rows),
-        onFailure: jest.fn(),
-      };
-
-      const queryMap: QueryMap = new Map([
-        ["dep_pending", depPending],
-        ["A", queryA],
-      ]);
-
-      await runner.startReadyQueries(queryMap);
-
-      // Query A should NOT execute (dependency is still running)
-      expect(runner.executeQuerySpy).not.toHaveBeenCalledWith(
-        expect.objectContaining({ id: "qry_A" }),
-        expect.objectContaining({
-          run: expect.any(Function),
-          process: expect.any(Function),
-          onFailure: expect.any(Function),
-        }),
-      );
-    });
-
-    it("should mark queries as failed when dependencies fail", async () => {
-      const depFailed = createMockQuery("qry_dep_failed", "failed", []);
-      const queryA = createMockQuery("qry_A", "queued", ["qry_dep_failed"]);
-
-      const model: InterfaceWithQueries = {
-        id: "test-model",
-        organization: "test-org",
-        queries: [
-          { name: "dep_failed", query: "qry_dep_failed", status: "failed" },
-          { name: "A", query: "qry_A", status: "queued" },
-        ],
-        runStarted: new Date(),
-      };
-
-      const runner = new TestQueryRunner(mockContext, model, mockIntegration);
-
-      runner.runCallbacks["qry_A"] = {
-        run: jest.fn().mockResolvedValue({ rows: [], statistics: {} }),
-        process: jest.fn((rows) => rows),
-        onFailure: jest.fn(),
-      };
-
-      const queryMap: QueryMap = new Map([
-        ["dep_failed", depFailed],
-        ["A", queryA],
-      ]);
-
-      await runner.startReadyQueries(queryMap);
-
-      // Query A should be marked as failed
-      expect(updateQuery).toHaveBeenCalledWith(
-        mockContext,
-        expect.objectContaining({ id: "qry_A" }),
-        expect.objectContaining({
-          status: "failed",
-          error: expect.stringContaining("Dependencies failed"),
-        }),
-      );
-
-      // Query A should NOT execute
-      expect(runner.executeQuerySpy).not.toHaveBeenCalledWith(
-        expect.objectContaining({ id: "qry_A" }),
-        expect.objectContaining({
-          run: expect.any(Function),
-          process: expect.any(Function),
-          onFailure: expect.any(Function),
-          onSuccess: expect.any(Function),
-        }),
-      );
-    });
-
-    it("should execute queries when all dependencies succeed", async () => {
-      const depSucceeded = createMockQuery("qry_dep_ok", "succeeded", []);
-      const queryA = createMockQuery("qry_A", "queued", ["qry_dep_ok"]);
-
-      const model: InterfaceWithQueries = {
-        id: "test-model",
-        organization: "test-org",
-        queries: [
-          { name: "dep_ok", query: "qry_dep_ok", status: "succeeded" },
-          { name: "A", query: "qry_A", status: "queued" },
-        ],
-        runStarted: new Date(),
-      };
-
-      const runner = new TestQueryRunner(mockContext, model, mockIntegration);
-
-      runner.runCallbacks["qry_A"] = {
-        run: jest.fn().mockResolvedValue({ rows: [], statistics: {} }),
-        process: jest.fn((rows) => rows),
-        onFailure: jest.fn(),
-      };
-
-      const queryMap: QueryMap = new Map([
-        ["dep_ok", depSucceeded],
-        ["A", queryA],
-      ]);
-
-      await runner.startReadyQueries(queryMap);
-
-      // Query A SHOULD execute (dependency succeeded)
-      expect(runner.executeQuerySpy).toHaveBeenCalledWith(
-        expect.objectContaining({ id: "qry_A" }),
-        expect.objectContaining({
-          run: expect.any(Function),
-          process: expect.any(Function),
-          onFailure: expect.any(Function),
-        }),
-      );
-    });
-
-    it("should handle multiple queries with mixed dependency states", async () => {
-      const depOk = createMockQuery("qry_dep_ok", "succeeded", []);
-      const depPending = createMockQuery("qry_dep_pending", "running", []);
-      const depFailed = createMockQuery("qry_dep_failed", "failed", []);
-
-      const queryA = createMockQuery("qry_A", "queued", ["qry_dep_ok"]);
-      const queryB = createMockQuery("qry_B", "queued", ["qry_dep_pending"]);
-      const queryC = createMockQuery("qry_C", "queued", ["qry_dep_failed"]);
-      const queryD = createMockQuery("qry_D", "queued", []); // No dependencies
-
-      const model: InterfaceWithQueries = {
-        id: "test-model",
-        organization: "test-org",
-        queries: [
-          { name: "dep_ok", query: "qry_dep_ok", status: "succeeded" },
-          { name: "dep_pending", query: "qry_dep_pending", status: "running" },
-          { name: "dep_failed", query: "qry_dep_failed", status: "failed" },
-          { name: "A", query: "qry_A", status: "queued" },
-          { name: "B", query: "qry_B", status: "queued" },
-          { name: "C", query: "qry_C", status: "queued" },
-          { name: "D", query: "qry_D", status: "queued" },
-        ],
-        runStarted: new Date(),
-      };
-
-      const runner = new TestQueryRunner(mockContext, model, mockIntegration);
-
-      const mockRun = jest.fn().mockResolvedValue({ rows: [], statistics: {} });
-      const mockProcess = jest.fn((rows) => rows);
-      const mockFailure = jest.fn();
-
-      runner.runCallbacks["qry_A"] = {
-        run: mockRun,
-        process: mockProcess,
-        onFailure: mockFailure,
-      };
-      runner.runCallbacks["qry_B"] = {
-        run: mockRun,
-        process: mockProcess,
-        onFailure: mockFailure,
-      };
-      runner.runCallbacks["qry_C"] = {
-        run: mockRun,
-        process: mockProcess,
-        onFailure: mockFailure,
-      };
-      runner.runCallbacks["qry_D"] = {
-        run: mockRun,
-        process: mockProcess,
-        onFailure: mockFailure,
-      };
-
-      const queryMap: QueryMap = new Map([
-        ["dep_ok", depOk],
-        ["dep_pending", depPending],
-        ["dep_failed", depFailed],
-        ["A", queryA],
-        ["B", queryB],
-        ["C", queryC],
-        ["D", queryD],
-      ]);
-
-      await runner.startReadyQueries(queryMap);
-
-      // Query A should execute (dependency succeeded)
-      expect(runner.executeQuerySpy).toHaveBeenCalledWith(
-        expect.objectContaining({ id: "qry_A" }),
-        expect.objectContaining({
-          run: expect.any(Function),
-          process: expect.any(Function),
-          onFailure: expect.any(Function),
-        }),
-      );
-
-      // Query B should NOT execute (dependency pending)
-      expect(runner.executeQuerySpy).not.toHaveBeenCalledWith(
-        expect.objectContaining({ id: "qry_B" }),
-        expect.objectContaining({
-          run: expect.any(Function),
-          process: expect.any(Function),
-          onFailure: expect.any(Function),
-        }),
-      );
-
-      // Query C should be marked failed (dependency failed)
-      expect(updateQuery).toHaveBeenCalledWith(
-        mockContext,
-        expect.objectContaining({ id: "qry_C" }),
-        expect.objectContaining({ status: "failed" }),
-      );
-
-      // Query D should execute (no dependencies)
-      expect(runner.executeQuerySpy).toHaveBeenCalledWith(
-        expect.objectContaining({ id: "qry_D" }),
-        expect.objectContaining({
-          run: expect.any(Function),
-          process: expect.any(Function),
-          onFailure: expect.any(Function),
-        }),
-      );
-    });
-  });
-
   describe("startAnalysis", () => {
     let mockContext: ReqContext;
     let mockIntegration: SourceIntegrationInterface;
@@ -608,6 +149,11 @@ describe("QueryRunner", () => {
       { pointers: Queries },
       { success: boolean }
     > {
+      /** Report a finished query, as the executor does. */
+      finishQuery(): void {
+        this.onQueryFinish();
+      }
+
       public persistedQueries: Queries = [];
       public updateModelSpy = jest.fn();
       public getLatestModelSpy = jest.fn();
@@ -659,7 +205,7 @@ describe("QueryRunner", () => {
           mockIntegration,
         );
 
-        await runner.onQueryFinish();
+        runner.finishQuery();
         await jest.advanceTimersByTimeAsync(
           QUERY_RUNNER_PARAMS.refresh.watchdogIntervalMs,
         );
@@ -727,7 +273,7 @@ describe("QueryRunner", () => {
         throw new Error("stats engine blew up");
       }
 
-      async onQueryFinish() {}
+      protected onQueryFinish(): void {}
     }
 
     it("identifies a run with no generated queries", async () => {
@@ -881,138 +427,8 @@ describe("QueryRunner", () => {
     });
 
     class CascadeFailureQueryRunner extends RaceTestQueryRunner {
-      async onQueryFinish() {}
+      protected onQueryFinish(): void {}
     }
-
-    it.each([true, false])(
-      "cancels the warehouse job when cancellation precedes external ID persistence: %s",
-      async (cancelBeforeExternalId) => {
-        jest.useFakeTimers();
-        const query = createMockQuery("qry_late_id", "running");
-        let storedQuery = { ...query };
-        const model: InterfaceWithQueries = {
-          id: "test-model",
-          organization: "test-org",
-          queries: [{ name: "a", query: query.id, status: "running" }],
-          runStarted: new Date(),
-        };
-        const runner = new CascadeFailureQueryRunner(
-          mockContext,
-          model,
-          mockIntegration,
-        );
-        const cancellingRunner = new CascadeFailureQueryRunner(
-          mockContext,
-          model,
-          mockIntegration,
-        );
-        const cancelQuery = jest.fn().mockResolvedValue(undefined);
-        mockIntegration.cancelQuery = cancelQuery;
-        jest.mocked(updateQueryIfPending).mockResolvedValue(true);
-        jest
-          .mocked(setQueryExternalId)
-          .mockImplementation(async (context, doc, externalId, metadata) => {
-            expect(context).toBe(mockContext);
-            expect(doc.id).toBe(query.id);
-            storedQuery = {
-              ...storedQuery,
-              externalId,
-              externalIdMetadata: metadata,
-            };
-            return storedQuery.status;
-          });
-        jest
-          .mocked(getQueriesByIds)
-          .mockImplementation(async () => [storedQuery]);
-        jest
-          .mocked(getQueryStatusesByIds)
-          .mockRejectedValue(
-            new Error("Status lookup temporarily unavailable"),
-          );
-        jest.mocked(markPendingQueriesAsFailed).mockImplementation(async () => {
-          storedQuery = { ...storedQuery, status: "failed" };
-          return 1;
-        });
-        const run = jest.fn(
-          (sql: string, setExternalId: ExternalIdCallback) => {
-            expect(sql).toBe(query.query);
-            expect(setExternalId).toEqual(expect.any(Function));
-            return new Promise<{ rows: [] }>(() => {});
-          },
-        );
-
-        try {
-          await runner.executeQuery(query, { run, onFailure: jest.fn() });
-          const setExternalId = run.mock.calls[0][1];
-          const metadata = { location: "europe-west2" };
-          if (cancelBeforeExternalId) {
-            await cancellingRunner.cancelQueries();
-            expect(cancelQuery).not.toHaveBeenCalled();
-            await setExternalId("job_late_id", metadata);
-          } else {
-            await setExternalId("job_late_id", metadata);
-            expect(cancelQuery).not.toHaveBeenCalled();
-            await cancellingRunner.cancelQueries();
-          }
-          expect(cancelQuery).toHaveBeenCalledTimes(1);
-          expect(cancelQuery).toHaveBeenCalledWith("job_late_id", metadata);
-          expect(storedQuery).toMatchObject({
-            status: "failed",
-            externalId: "job_late_id",
-            externalIdMetadata: metadata,
-          });
-        } finally {
-          jest.clearAllTimers();
-          jest.useRealTimers();
-          jest.mocked(setQueryExternalId).mockReset();
-          jest.mocked(markPendingQueriesAsFailed).mockReset();
-          jest.mocked(getQueryStatusesByIds).mockReset();
-        }
-      },
-    );
-
-    it("collects results while the query remains running", async () => {
-      jest.useFakeTimers();
-      const query = createMockQuery("qry_status_lookup", "running");
-      const runner = new CascadeFailureQueryRunner(
-        mockContext,
-        {
-          id: "test-model",
-          organization: "test-org",
-          queries: [{ name: "a", query: query.id, status: "running" }],
-          runStarted: new Date(),
-        },
-        mockIntegration,
-      );
-      const onSuccess = jest.fn();
-      const onFailure = jest.fn();
-      mockIntegration.cancelQuery = jest.fn().mockResolvedValue(undefined);
-      jest.mocked(updateQueryIfPending).mockResolvedValue(true);
-      jest.mocked(updateQuery).mockResolvedValue(query);
-      jest.mocked(setQueryExternalId).mockResolvedValue("running");
-
-      try {
-        await runner.executeQuery(query, {
-          run: async (sql, setExternalId) => {
-            expect(sql).toBe(query.query);
-            await setExternalId("job_status_lookup", { location: "EU" });
-            return { rows: [] };
-          },
-          onSuccess,
-          onFailure,
-        });
-        await jest.advanceTimersByTimeAsync(0);
-
-        expect(onSuccess).toHaveBeenCalledWith([]);
-        expect(onFailure).not.toHaveBeenCalled();
-        expect(mockIntegration.cancelQuery).not.toHaveBeenCalled();
-      } finally {
-        jest.clearAllTimers();
-        jest.useRealTimers();
-        jest.mocked(updateQuery).mockReset();
-        jest.mocked(setQueryExternalId).mockReset();
-      }
-    });
 
     // Reproduces the swallowed-error bug in the aggregated fact table pipeline.
     // A multi-query DAG (insert + a dependent coverage query) fails when the
@@ -1155,7 +571,7 @@ describe("QueryRunner", () => {
         // Not yet — interval hasn't elapsed.
         expect(runner.onHeartbeatSpy).toHaveBeenCalledTimes(0);
 
-        jest.advanceTimersByTime(QUERY_RUNNER_PARAMS.heartbeatIntervalMs);
+        jest.advanceTimersByTime(QUERY_EXECUTOR_PARAMS.heartbeatIntervalMs);
         expect(runner.onHeartbeatSpy).toHaveBeenCalledTimes(1);
 
         // Spans the inter-query gap: still firing with zero query activity.
@@ -1182,7 +598,7 @@ describe("QueryRunner", () => {
         );
 
         await runner.startAnalysis({ pointers: runningPointers });
-        jest.advanceTimersByTime(QUERY_RUNNER_PARAMS.heartbeatIntervalMs);
+        jest.advanceTimersByTime(QUERY_EXECUTOR_PARAMS.heartbeatIntervalMs);
         expect(runner.onHeartbeatSpy).toHaveBeenCalledTimes(1);
 
         await runner.cancelQueries();
@@ -1213,10 +629,9 @@ describe("QueryRunner", () => {
 
         await runner.startAnalysis({ pointers: runningPointers });
 
-        jest.advanceTimersByTime(QUERY_RUNNER_PARAMS.heartbeatIntervalMs);
+        jest.advanceTimersByTime(QUERY_EXECUTOR_PARAMS.heartbeatIntervalMs);
         expect(touchQueuedQueriesHeartbeat).toHaveBeenCalledTimes(1);
         expect(touchQueuedQueriesHeartbeat).toHaveBeenCalledWith(mockContext, [
-          "qry_drop",
           "qry_create",
         ]);
 
@@ -1283,6 +698,11 @@ describe("QueryRunner", () => {
       { pointers: Queries },
       { success: boolean }
     > {
+      /** Report a finished query, as the executor does. */
+      finishQuery(): void {
+        this.onQueryFinish();
+      }
+
       public runAnalysisSpy = jest.fn();
       public updateModelSpy = jest.fn();
       public getLatestModelSpy = jest.fn(() => Promise.resolve(this.model));
@@ -1364,6 +784,39 @@ describe("QueryRunner", () => {
         jest.useRealTimers();
       });
     };
+
+    it("writes nothing more when cancelQueries concludes the run during a refresh read", async () => {
+      jest.useFakeTimers();
+      try {
+        const runner = await startRunner({ a: "running", b: "running" });
+        const read = deferred();
+        const cancelledDocs = ["qry_a", "qry_b"].map((id) => ({
+          ...createMockQuery(id, "failed"),
+          error: "Query cancelled by user",
+        }));
+        // Only the refresh read is held; the cancel reads the docs as well.
+        jest
+          .mocked(getQueriesByIds)
+          .mockImplementationOnce(async () => {
+            await read.promise;
+            return cancelledDocs;
+          })
+          .mockResolvedValue(cancelledDocs);
+        jest.mocked(markPendingQueriesAsFailed).mockResolvedValue(2);
+
+        const refresh = runner.refreshQueryStatuses();
+        await runner.cancelQueries();
+        runner.updateModelSpy.mockClear();
+        read.resolve();
+        await refresh;
+
+        expect(runner.updateModelSpy).not.toHaveBeenCalled();
+        expect(runner.model.queries).toEqual([]);
+      } finally {
+        jest.clearAllTimers();
+        jest.useRealTimers();
+      }
+    });
 
     it("finalizes from persisted results when the persisted pointers are already terminal", async () => {
       // All-terminal pointers with hasChanges=false must still finalize.
@@ -1773,8 +1226,23 @@ describe("QueryRunner", () => {
       const write = deferred();
       const randomSpy = jest.spyOn(Math, "random").mockReturnValue(0);
       try {
+        const query = createMockQuery("qry_late", "queued");
+        const run = jest.fn().mockResolvedValue({ rows: [] });
+
         class DeferredShutdownRunner extends StallTestQueryRunner {
           public writeErrorSpy = jest.fn();
+
+          override async startQueries() {
+            return [
+              await this.startQuery({
+                name: "late",
+                query: query.query,
+                dependencies: [],
+                queryType: "pastExperiment",
+                run,
+              }),
+            ];
+          }
 
           protected override async writeErrorIfStillActive(
             error: string,
@@ -1784,25 +1252,26 @@ describe("QueryRunner", () => {
           }
         }
 
-        const query = createMockQuery("qry_late", "queued");
-        const run = jest.fn().mockResolvedValue({ rows: [] });
         const runner = new DeferredShutdownRunner(
           mockContext,
           makeModel([]),
           mockIntegration,
         );
-        await runner.startAnalysis({
-          pointers: [{ name: "late", query: query.id, status: query.status }],
-        });
-        runner.runCallbacks[query.id] = { run, onFailure: jest.fn() };
-        jest.mocked(countRunningQueries).mockReturnValue(count.promise);
+        // The datasource is full when the query is created, so it waits on
+        // a concurrency retry; that retry's check is still in flight when
+        // the runner shuts down.
+        jest
+          .mocked(countRunningQueries)
+          .mockResolvedValueOnce(MAX_CONCURRENT_QUERIES)
+          .mockReturnValue(count.promise);
+        jest.mocked(createNewQuery).mockResolvedValue(query);
         jest.mocked(updateQueryIfPending).mockResolvedValue(true);
         jest.mocked(updateQueryIfRunning).mockResolvedValue(true);
+        await runner.startAnalysis({ pointers: [] });
         jest.mocked(getQueriesByIds).mockRejectedValue(new Error("mongo down"));
 
-        runner.queueQueryExecution(query);
         await jest.advanceTimersByTimeAsync(
-          QUERY_RUNNER_PARAMS.concurrencyRetry.initialDelayMs,
+          QUERY_EXECUTOR_PARAMS.concurrencyRetry.initialDelayMs,
         );
         for (let i = 0; i < 5; i++) {
           await jest.advanceTimersByTimeAsync(302000);
@@ -1824,6 +1293,8 @@ describe("QueryRunner", () => {
         count.resolve(0);
         write.resolve();
         randomSpy.mockRestore();
+        jest.mocked(countRunningQueries).mockReset();
+        jest.mocked(createNewQuery).mockReset();
         await Promise.resolve();
         jest.clearAllTimers();
         jest.useRealTimers();
@@ -1882,7 +1353,7 @@ describe("QueryRunner", () => {
           10 * QUERY_RUNNER_PARAMS.refresh.minIntervalMs,
         );
         db.a = "succeeded";
-        await runner.onQueryFinish();
+        runner.finishQuery();
         await jest.advanceTimersByTimeAsync(0);
 
         expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(2);
@@ -1899,7 +1370,7 @@ describe("QueryRunner", () => {
         for (const name of ["a", "b", "c"]) {
           await jest.advanceTimersByTimeAsync(10);
           db[name] = "succeeded";
-          await runner.onQueryFinish();
+          runner.finishQuery();
         }
         await jest.advanceTimersByTimeAsync(
           QUERY_RUNNER_PARAMS.refresh.minIntervalMs,
@@ -1924,7 +1395,7 @@ describe("QueryRunner", () => {
         await jest.advanceTimersByTimeAsync(0);
         expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
         db.a = "succeeded";
-        await runner.onQueryFinish();
+        runner.finishQuery();
         read.resolve();
         await jest.advanceTimersByTimeAsync(0);
         expect(runner.status).toBe("running");
@@ -1956,7 +1427,7 @@ describe("QueryRunner", () => {
         await jest.advanceTimersByTimeAsync(0);
         expect(runner.status).toBe("finished");
 
-        await runner.onQueryFinish();
+        runner.finishQuery();
         // A concluded runner arms nothing.
         expect(jest.getTimerCount()).toBe(0);
         await jest.advanceTimersByTimeAsync(
@@ -1969,7 +1440,7 @@ describe("QueryRunner", () => {
       it("cancelQueries clears a pending refresh", async () => {
         const runner = await startRunner({ a: "running" });
         await jest.advanceTimersByTimeAsync(0);
-        await runner.onQueryFinish();
+        runner.finishQuery();
         jest.mocked(markPendingQueriesAsFailed).mockResolvedValue(1);
 
         await runner.cancelQueries();
@@ -2018,7 +1489,7 @@ describe("QueryRunner", () => {
           10 * QUERY_RUNNER_PARAMS.refresh.minIntervalMs,
         );
         db.a = "succeeded";
-        await runner.onQueryFinish();
+        runner.finishQuery();
         await jest.advanceTimersByTimeAsync(0);
 
         expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(2);
@@ -2038,7 +1509,7 @@ describe("QueryRunner", () => {
         const started = runner.startAnalysis({ pointers: runningPointers(db) });
         await jest.advanceTimersByTimeAsync(0);
         db.a = "succeeded";
-        await runner.onQueryFinish();
+        runner.finishQuery();
         // Spans a watchdog tick, which must not start a pass either.
         await jest.advanceTimersByTimeAsync(
           QUERY_RUNNER_PARAMS.refresh.watchdogIntervalMs,
@@ -2062,7 +1533,7 @@ describe("QueryRunner", () => {
         for (const name of ["a", "b", "c"]) {
           await jest.advanceTimersByTimeAsync(step);
           db[name] = "succeeded";
-          await runner.onQueryFinish();
+          runner.finishQuery();
         }
 
         // Due the minimum interval after the previous pass started.
@@ -2088,7 +1559,7 @@ describe("QueryRunner", () => {
         // Each finish lands after the interval, so only the queued pass
         // that has not started yet can absorb it.
         for (let i = 0; i < 5; i++) {
-          await runner.onQueryFinish();
+          runner.finishQuery();
           await jest.advanceTimersByTimeAsync(
             2 * QUERY_RUNNER_PARAMS.refresh.minIntervalMs,
           );
@@ -2123,12 +1594,12 @@ describe("QueryRunner", () => {
         await jest.advanceTimersByTimeAsync(
           QUERY_RUNNER_PARAMS.refresh.watchdogIntervalMs - gap,
         );
-        await runner.onQueryFinish();
+        runner.finishQuery();
         await jest.advanceTimersByTimeAsync(0);
         expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(2);
 
         // Due after the watchdog tick, which therefore adds no pass.
-        await runner.onQueryFinish();
+        runner.finishQuery();
         await jest.advanceTimersByTimeAsync(
           2 * QUERY_RUNNER_PARAMS.refresh.minIntervalMs,
         );
@@ -2143,35 +1614,6 @@ describe("QueryRunner", () => {
         expect(runner.runAnalysisSpy).toHaveBeenCalledTimes(1);
         expect(runner.status).toBe("finished");
       });
-    });
-
-    it("re-queues a queued query when the concurrency retry throws", async () => {
-      jest.useFakeTimers();
-      try {
-        const query = createMockQuery("qry_stuck", "queued");
-        const runner = new TestQueryRunner(
-          mockContext,
-          makeModel([{ name: "stuck", query: "qry_stuck", status: "queued" }]),
-          mockIntegration,
-        );
-        // First concurrency check throws; later ones pass
-        (countRunningQueries as jest.Mock)
-          .mockRejectedValueOnce(new Error("mongo down"))
-          .mockResolvedValue(0);
-
-        runner.runCallbacks[query.id] = {
-          run: jest.fn(),
-          onFailure: jest.fn(),
-        };
-
-        runner.queueQueryExecution(query);
-        await jest.advanceTimersByTimeAsync(600);
-        await jest.advanceTimersByTimeAsync(2000);
-        expect(runner.executeQuerySpy).toHaveBeenCalled();
-      } finally {
-        jest.clearAllTimers();
-        jest.useRealTimers();
-      }
     });
   });
 

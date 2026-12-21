@@ -1,6 +1,6 @@
 import type { SnapshotUpdateScope } from "shared/validators";
 import { findLatestSuccessfulSnapshotEndDate } from "back-end/src/models/ExperimentSnapshotModel";
-import { createExperimentSnapshot } from "back-end/src/services/experiments";
+import { startExperimentResultsUpdate } from "back-end/src/services/experiments";
 import {
   createScopedExperimentSnapshot,
   resolveApiUpdateScope,
@@ -17,7 +17,7 @@ jest.mock("back-end/src/models/ExperimentSnapshotModel", () => ({
 }));
 
 jest.mock("back-end/src/services/experiments", () => ({
-  createExperimentSnapshot: jest.fn(),
+  startExperimentResultsUpdate: jest.fn(),
 }));
 
 const HOUR_MS = 3_600_000;
@@ -131,15 +131,15 @@ describe("updateScope", () => {
       resultsEndDate = recentEnd,
       ...request
     }) => {
-      jest.mocked(createExperimentSnapshot).mockReset();
+      jest.mocked(startExperimentResultsUpdate).mockReset();
       jest
         .mocked(findLatestSuccessfulSnapshotEndDate)
         .mockResolvedValue(resultsEndDate);
       if (newMetrics) {
-        jest.mocked(createExperimentSnapshot).mockRejectedValue(newMetrics);
+        jest.mocked(startExperimentResultsUpdate).mockRejectedValue(newMetrics);
       } else {
         jest
-          .mocked(createExperimentSnapshot)
+          .mocked(startExperimentResultsUpdate)
           .mockResolvedValue(newMetricsResult as never);
       }
       const updateAllMetrics = jest
@@ -174,9 +174,9 @@ describe("updateScope", () => {
         expect(updateAllMetrics).not.toHaveBeenCalled();
       }
       if (window === undefined) {
-        expect(createExperimentSnapshot).not.toHaveBeenCalled();
+        expect(startExperimentResultsUpdate).not.toHaveBeenCalled();
       } else {
-        expect(createExperimentSnapshot).toHaveBeenCalledWith(
+        expect(startExperimentResultsUpdate).toHaveBeenCalledWith(
           expect.objectContaining({
             dimension: undefined,
             useCache: true,

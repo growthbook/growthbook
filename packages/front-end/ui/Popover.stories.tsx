@@ -61,6 +61,27 @@ export default function PopoverStories() {
 
       <Box>
         <Box mb="2">
+          <Text weight="medium">
+            Kept 24px clear of the viewport&apos;s edges (collisionPadding)
+          </Text>
+        </Box>
+        <Popover
+          trigger={<Button variant="outline">Open near an edge</Button>}
+          collisionPadding={24}
+          side="left"
+          content={
+            <Box style={{ width: 280 }}>
+              <Text>
+                Flipped or shifted to stay inside the viewport, with room to
+                spare.
+              </Text>
+            </Box>
+          }
+        />
+      </Box>
+
+      <Box>
+        <Box mb="2">
           <Text weight="medium">Open on hover, in wrapped rows</Text>
         </Box>
         <Flex wrap="wrap" gap="1" style={{ maxWidth: 280 }}>
@@ -115,6 +136,31 @@ export default function PopoverStories() {
             />
           ))}
         </Flex>
+      </Box>
+
+      <Box>
+        <Box mb="1">
+          <Text weight="medium">With an accessible name</Text>
+        </Box>
+        <Box mb="2">
+          <Text size="1" color="gray">
+            aria-label names the popover&apos;s dialog for screen readers when
+            its content has no heading of its own.
+          </Text>
+        </Box>
+        <Popover
+          aria-label="Choose a color"
+          trigger={<Button variant="outline">Choose a color</Button>}
+          content={
+            <Flex gap="2">
+              {["Red", "Green", "Blue"].map((color) => (
+                <Button key={color} size="sm" variant="soft">
+                  {color}
+                </Button>
+              ))}
+            </Flex>
+          }
+        />
       </Box>
     </Flex>
   );

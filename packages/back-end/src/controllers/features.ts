@@ -37,6 +37,7 @@ import {
   featureRuleMergeConfig,
   resolveDraftEdit,
   getRulesForEnvironment,
+  ruleFootprint,
   isFeatureStale,
   liveRevisionFromFeature,
   mergeResultHasChanges,
@@ -183,6 +184,7 @@ import {
 import { assessRevisionApproval } from "back-end/src/services/featurePublishGates";
 import { linkFeatureToContextualBandit } from "back-end/src/enterprise/services/contextualBandits";
 import { resolveHoldoutExperimentToLink } from "back-end/src/services/holdouts";
+import { resolveOwnerToUserId } from "back-end/src/services/owner";
 import { assertFeatureArchiveDependentsGuard } from "back-end/src/services/archiveDependentsGuard";
 import { assertFeatureMoveDependentsGuard } from "back-end/src/services/moveDependentsGuard";
 import { assertPendingScheduleAcknowledged } from "back-end/src/revisions/pendingScheduleGuard";
@@ -236,6 +238,7 @@ import {
   recallReview,
   undoReview,
   getActiveDraft,
+  getActiveDraftDates,
   getActiveDraftStates,
   DraftStatusCounts,
   getMinimalRevisions,
@@ -3537,7 +3540,9 @@ export async function postFeatureSync(
     metadata.description = data.description;
   }
   if ((data.owner ?? null) !== null && data.owner !== feature.owner) {
-    metadata.owner = data.owner;
+    metadata.owner = data.owner
+      ? await resolveOwnerToUserId(data.owner, context)
+      : data.owner;
   }
   if ((data.tags ?? null) !== null && !isEqual(data.tags, feature.tags ?? [])) {
     metadata.tags = data.tags;
@@ -4068,8 +4073,6 @@ export async function putSafeRolloutStatus(
 ) {
   const context = getContextFromReq(req);
   const { id } = req.params;
-  // `environment` names the one environment this status flip reaches — it scopes
-  // the publish gate below as well as the audit context.
   const { status, environment, ruleId } = req.body;
   const { org } = context;
   const feature = await getFeature(context, id);
@@ -4077,13 +4080,25 @@ export async function putSafeRolloutStatus(
     throw new NotFoundError("Could not find feature");
   }
 
-  // A status flip is a live write in one environment; the revision below is
-  // just the mechanism. safe-rollout rules are deprecated, so no bespoke policy.
-  if (!context.permissions.canPublishFeature(feature, [environment])) {
+  // A status flip is a live write; the revision below is just the mechanism.
+  // Check every environment the rule reaches before creating the draft, so a
+  // refusal leaves none behind. safe-rollout rules are deprecated, so no bespoke policy.
+  const allEnvironments = getEnvironments(org);
+  const environments = filterEnvironmentsByFeature(allEnvironments, feature);
+  const environmentIds = environments.map((e) => e.id);
+  const rule = (feature.rules ?? []).find((r) => r.id === ruleId);
+  if (!rule) {
+    throw new NotFoundError("Could not find rule");
+  }
+  if (
+    !context.permissions.canPublishFeature(feature, [
+      ...new Set([environment, ...ruleFootprint(rule, environmentIds)]),
+    ])
+  ) {
     context.permissions.throwPermissionError();
   }
 
-  const revision = await createRevision({
+  const draft = await createRevision({
     context,
     feature,
     user: context.auditUser,
@@ -4092,10 +4107,11 @@ export async function putSafeRolloutStatus(
     org,
   });
 
-  await editFeatureRule(
+  // Merge and publish the edited draft: the publish claim is guarded on its dateUpdated.
+  const revision = await editFeatureRule(
     context,
     feature,
-    revision,
+    draft,
     ruleId,
     { status },
     res.locals.eventAudit,
@@ -4107,9 +4123,6 @@ export async function putSafeRolloutStatus(
     feature,
     revision,
   });
-  const allEnvironments = getEnvironments(org);
-  const environments = filterEnvironmentsByFeature(allEnvironments, feature);
-  const environmentIds = environments.map((e) => e.id);
 
   const requiresReview = checkIfRevisionNeedsReview({
     feature,
@@ -5367,6 +5380,12 @@ export async function putFeature(
         !isEqual(v, effective(k)),
     ),
   ) as Partial<FeatureInterface>;
+  if (metadataUpdates.owner) {
+    metadataUpdates.owner = await resolveOwnerToUserId(
+      metadataUpdates.owner,
+      context,
+    );
+  }
   const stagedTargeting = withStagedTargeting(feature, targetDraft?.metadata);
   normalizeTargetingInUpdates(metadataUpdates, stagedTargeting);
   assertTargetingDestination({
@@ -6142,8 +6161,7 @@ export async function getFeatureById(
     );
   }
 
-  // If feature doesn't have any revisions, add revision 1 automatically
-  // We haven't always created revisions when creating a feature, so this lets us backfill
+  // We haven't always created revisions when creating a feature
   if (!fullRevisions.length) {
     try {
       fullRevisions.push(
@@ -7324,9 +7342,8 @@ export async function getFeaturesHealth(
   const featureIds = parseIdsQuery(req.query.ids);
 
   const [
-    { features: allFeatures, experiments: allExperiments },
+    { features: allFeatures, experiments: allExperiments, draftDates },
     requestedFeatures,
-    draftRevisions,
     allRampSchedules,
     safeRollouts,
     jsonSchemas,
@@ -7338,17 +7355,18 @@ export async function getFeaturesHealth(
       : Promise.all([
           getAllFeaturesWithoutEditorFields(context),
           getAllExperimentsForStaleGraph(context),
-        ]).then(([features, experiments]) => ({ features, experiments })),
+          getActiveDraftDates(context.org.id),
+        ]).then(([features, experiments, draftDates]) => ({
+          features,
+          experiments,
+          draftDates,
+        })),
     featureIds
       ? getAllFeaturesWithoutEditorFields(context, {
           ids: featureIds,
           includeArchived: true,
         })
       : null,
-    getRevisionsByStatus(context as ReqContext, [...ACTIVE_DRAFT_STATUSES], {
-      sparse: true,
-      featureIds,
-    }),
     featureIds
       ? context.models.rampSchedules.getAllByFeatureIds(featureIds)
       : context.models.rampSchedules.getAll(),
@@ -7368,15 +7386,6 @@ export async function getFeaturesHealth(
     context.org.settings,
     context.hasPremiumFeature("decision-framework"),
   );
-
-  const mostRecentDraftDateByFeatureId = new Map<string, Date>();
-  for (const rev of draftRevisions) {
-    const existing = mostRecentDraftDateByFeatureId.get(rev.featureId);
-    const revDate = new Date(rev.dateUpdated ?? 0);
-    if (!existing || revDate > existing) {
-      mostRecentDraftDateByFeatureId.set(rev.featureId, revDate);
-    }
-  }
 
   const targetFeatures = requestedFeatures ?? allFeatures;
   // Whether a referenced group exists is checked org-wide: a group the viewer
@@ -7430,8 +7439,8 @@ export async function getFeaturesHealth(
       features: allFeatures,
       environments: applicableEnvIds,
       ...lookups,
-      mostRecentDraftDate:
-        mostRecentDraftDateByFeatureId.get(feature.id) ?? null,
+      mostRecentDraftDate: draftDates.get(feature.id) ?? null,
+      draftDates,
     });
 
     result[feature.id] = {

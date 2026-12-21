@@ -1284,6 +1284,17 @@ describe("attribution across callers", () => {
       if (status === 400) expect(res.body.message).toMatch(/Requested-By/);
     });
 
+    it("rejects a personal token once its user is suspended", async () => {
+      expect((await createProject("token", null, "Web")).status).toBe(200);
+      await collection("users").updateOne(
+        { id: dana.id },
+        { $set: { suspended: true } },
+      );
+      const res = await createProject("token", null, "App");
+      expect(res.status).toBe(403);
+      expect(res.body.message).toMatch(/suspended/);
+    });
+
     it("records the named member, who owns what the key creates only for a User key", async () => {
       expect((await createProject("user", dana.email, "Web")).status).toBe(200);
       expect((await createProject("system", bob.email, "App")).status).toBe(
@@ -1527,6 +1538,38 @@ describe("attribution across callers", () => {
         ORG_ID,
       );
       expect(recent.map((a) => a.entity.id)).toContain("checkout-flow");
+    });
+
+    it("lists each item once in recent activity, at its latest action", async () => {
+      const start = Date.now();
+      await insertAudit({
+        organization: ORG_ID,
+        user: dana,
+        event: "feature.update",
+        entity: { object: "feature", id: "older-flag" },
+        dateCreated: new Date(start - 60_000),
+      });
+      for (let i = 0; i < 12; i++) {
+        await insertAudit({
+          organization: ORG_ID,
+          user: dana,
+          event: "feature.update",
+          entity: { object: "feature", id: "busy-flag" },
+          dateCreated: new Date(start + i),
+        });
+      }
+      const recent = await findRecentAuditByUserIdAndOrganization(
+        dana.id,
+        ORG_ID,
+      );
+      expect(
+        recent
+          .filter((a) => ["busy-flag", "older-flag"].includes(a.entity.id))
+          .map((a) => [a.entity.id, new Date(a.dateCreated).getTime()]),
+      ).toEqual([
+        ["busy-flag", start + 11],
+        ["older-flag", start - 60_000],
+      ]);
     });
   });
 });

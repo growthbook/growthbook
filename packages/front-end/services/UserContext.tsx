@@ -153,6 +153,7 @@ export interface UserContextValue {
   error?: string;
   // The Enterprise SSO connection the user's orgs require when the current login doesn't use it
   requiredSSOConnectionId?: string;
+  userSuspended: boolean;
   orgSuspended: boolean;
   hasCommercialFeature: (feature: CommercialFeature) => boolean;
   commercialFeatureLowestPlan?: Partial<Record<CommercialFeature, AccountPlan>>;
@@ -225,6 +226,7 @@ export const UserContext = createContext<UserContextValue>({
   sdkPayloadSizeAlerts: [],
   expiringPersonalAccessTokens: [],
   expiringApiKeys: [],
+  userSuspended: false,
   orgSuspended: false,
 });
 
@@ -253,6 +255,10 @@ function getRequiredSSOConnectionId(error: unknown) {
   return parsed.success ? parsed.data.ssoConnectionId : undefined;
 }
 
+function isUserSuspendedError(error: unknown) {
+  return error instanceof ApiCallError && error.code === "user_suspended";
+}
+
 export function UserContextProvider({ children }: { children: ReactNode }) {
   const { apiCall, isAuthenticated, orgId, setOrganizations } = useAuth();
 
@@ -263,6 +269,7 @@ export function UserContextProvider({ children }: { children: ReactNode }) {
   } = useApi<UserResponse>(`/user`, {
     shouldRun: () => isAuthenticated,
     orgScoped: false,
+    shouldRetryOnError: (e) => !isUserSuspendedError(e),
   });
 
   const updateUser = useCallback(async () => {
@@ -656,6 +663,7 @@ export function UserContextProvider({ children }: { children: ReactNode }) {
         teams,
         error: error?.message || orgLoadingError?.message,
         requiredSSOConnectionId: getRequiredSSOConnectionId(error),
+        userSuspended: isUserSuspendedError(error),
         orgSuspended:
           organization?.suspended === true &&
           !hasSuperAdminPermission(data?.superAdmin, "impersonate"),

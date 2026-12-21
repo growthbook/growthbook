@@ -29,14 +29,16 @@ import {
   getInitialFactTableQuery,
 } from "@/services/datasources";
 import SourceStep from "@/components/SchemaBrowser/SourceStep";
-import { useSourceTable } from "@/components/SchemaBrowser/useSourceTable";
+import {
+  SQL_BODY_HEIGHT,
+  useSourceTable,
+} from "@/components/SchemaBrowser/useSourceTable";
 import ColumnMappingRow, {
   ColumnKindIcon,
   validColumn,
 } from "@/components/SchemaBrowser/ColumnMappingRow";
 import SelectField from "@/components/Forms/SelectField";
-import PagedModal from "@/components/Modal/PagedModal";
-import Page from "@/components/Modal/Page";
+import ModalPaged from "@/ui/Modal/Patterns/ModalPaged";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -290,8 +292,6 @@ function AdditionalColumnsRow({
   );
 }
 
-const BODY_HEIGHT = "calc(93vh - 200px)";
-
 // Only event streams have an event column here; other types can still prompt
 // on a column from the column editor.
 function getSavedMapping(factTable: FactTableInterface | undefined): {
@@ -382,7 +382,9 @@ export default function NewFactTableModal({
     return columns.length ? columns : null;
   });
 
-  const [step, setStep] = useState(savedColumns && !editSql ? 1 : 0);
+  const [page, setPage] = useState(
+    savedColumns && !editSql ? "configure" : "sql",
+  );
   const [datasourceId, setDatasourceId] = useState(
     () =>
       existing?.datasource ||
@@ -732,7 +734,8 @@ export default function NewFactTableModal({
   const isGA4 = source.template === GA4_EVENTS_TEMPLATE;
 
   return (
-    <PagedModal
+    <ModalPaged
+      open={true}
       trackingEventModalType={isEdit ? "edit-fact-table" : "new-fact-table"}
       header={
         isEdit
@@ -741,276 +744,263 @@ export default function NewFactTableModal({
             ? "Duplicate Fact Table"
             : "New Fact Table"
       }
-      step={step}
-      setStep={setStep}
+      page={page}
+      setPage={setPage}
       submit={submit}
       close={close}
       cta={isEdit ? "Save" : "Create Fact Table"}
-      size={step === 0 && mode === "sql" ? "max" : "md"}
-      disabledMessage={
-        (step > 0
-          ? missingMapping
-          : source.loadingColumns
-            ? "Loading columns..."
-            : null) ?? undefined
-      }
-      ctaEnabled={step > 0 ? !missingMapping : source.canContinue}
-      overflowAuto={false}
-      autoFocusSelector=""
-      hideNav
-      bodyClassName="p-0"
-      backButton
-      onBackFirstStep={source.backToTableMode}
-    >
-      <Page
-        display="Write SQL"
-        validate={async () => {
-          await validateSql.current?.();
-        }}
-      >
-        <Box
-          p="2"
-          style={
-            mode === "sql"
-              ? { height: BODY_HEIGHT }
-              : { maxHeight: BODY_HEIGHT, overflowY: "auto" }
-          }
-        >
-          <SourceStep
-            key={mode}
-            source={source}
-            validateRef={validateSql}
-            placeholder={"SELECT\n  user_id,\n  timestamp\nFROM\n  events"}
-            templateVariables={{ eventName: eventName || name }}
-            datasourceHeader={
-              // The server doesn't take a new Data Source on update
-              <Tooltip
-                body="A saved Fact Table's Data Source can't be changed. Duplicate it to use another one."
-                shouldDisplay={isEdit}
-              >
-                <Select
-                  aria-label="Data Source"
-                  value={datasourceId}
-                  setValue={setDatasourceId}
-                  disabled={lockDatasource || isEdit}
-                  placeholder="Select..."
-                  mb="0"
-                >
-                  {validDatasources.map((d) => (
-                    <SelectItem key={d.id} value={d.id}>
-                      {d.name}
-                    </SelectItem>
-                  ))}
-                </Select>
-              </Tooltip>
-            }
-          />
-        </Box>
-      </Page>
-
-      <Page display="Configure">
-        <Box
-          px="4"
-          py="2"
-          style={{ maxHeight: BODY_HEIGHT, overflowY: "auto" }}
-        >
-          <Flex direction="column" gap="2">
-            {mode === "table" && selectedTable ? (
-              <>
-                <Box pb="2">
-                  <TextField
-                    label="Source table"
-                    value={selectedTable.path.replace(/`/g, "")}
-                    readOnly
-                    append={<Link onClick={() => setStep(0)}>Change</Link>}
-                  />
-                </Box>
-                {nameField}
-
-                <Box pt="2">
-                  <SelectField
-                    label="Type"
-                    legacyLabelFormatting={false}
-                    value={tableType}
-                    onChange={(v) => setTableType(v as FactTableType)}
-                    options={TABLE_TYPES}
-                    formatOptionLabel={({ value, label }, { context }) => {
-                      const description = TABLE_TYPES.find(
-                        (t) => t.value === value,
-                      )?.description;
-                      return (
-                        <Box py={context === "value" ? "1" : undefined}>
-                          <Text as="div">{label}</Text>
-                          {description ? (
-                            <Text as="div" size="sm" color="text-low">
-                              {description}
-                            </Text>
-                          ) : null}
-                        </Box>
-                      );
-                    }}
-                    size="md"
-                    sort={false}
-                    isSearchable={false}
-                  />
-                </Box>
-                {tableType === "rollup" ? rollupWarning : null}
-
-                <Box pt="2">
-                  <Text as="div" weight="semibold" mb="2">
-                    Column mapping
-                  </Text>
-                  {mappingTable(
-                    isGA4 ? null : (
-                      <>
-                        {partition.available ? (
-                          <ColumnMappingRow
-                            kind="partition"
-                            label="Date partition"
-                            tooltip="Only reads partitions from each query's start date on, to limit data scanned"
-                            value={partition.column}
-                            options={partition.options}
-                            setValue={partition.setColumn}
-                            onRemove={() => partition.setColumn("")}
-                            append={
-                              partition.formats.length ? (
-                                <Select
-                                  size="sm"
-                                  mb="0"
-                                  aria-label="Partition format"
-                                  value={partition.format}
-                                  setValue={partition.setFormat}
-                                >
-                                  {partition.formats.map((f) => (
-                                    <SelectItem key={f} value={f}>
-                                      {f.toUpperCase()}
-                                    </SelectItem>
-                                  ))}
-                                </Select>
-                              ) : null
-                            }
-                          />
-                        ) : null}
-                        <AdditionalColumnsRow
-                          value={additionalColumns}
-                          setValue={(kept) =>
-                            setRemovedColumns(
-                              otherColumns.filter((c) => !kept.includes(c)),
-                            )
-                          }
-                          options={otherColumns}
-                          columnTypes={source.columnTypes}
-                        />
-                      </>
-                    ),
-                  )}
-                  {isGA4 ? (
-                    <Callout status="info" size="sm">
-                      GA4 events table detected. Common columns were selected
-                      automatically.
-                    </Callout>
-                  ) : !sqlColumns.length &&
-                    otherColumns.length > MANY_COLUMNS ? (
-                    <Callout status="info" size="sm">
-                      For the best experience, only select the specific columns
-                      that you need.
-                    </Callout>
-                  ) : null}
-                </Box>
-              </>
-            ) : (
-              <>
-                <Code
-                  language="sql"
-                  code={factTableSql}
-                  expandable
-                  collapsedLines={3}
-                  filename={
-                    <Link
-                      onClick={() => {
-                        // Matches the old create modal's SQL button; editing
-                        // never sent it
-                        if (!isEdit) {
-                          track("Edit Fact Table SQL", {
-                            type: datasource?.settings?.schemaFormat,
-                          });
-                        }
-                        setStep(0);
-                      }}
+      size="md"
+      showSteps={false}
+      onBack={source.backToTableMode}
+      pages={[
+        {
+          id: "sql",
+          label: "Write SQL",
+          size: mode === "sql" ? "max" : undefined,
+          blocked: source.continueBlocked,
+          onNext: () => validateSql.current?.(),
+          content: (
+            <Box
+              style={mode === "sql" ? { height: SQL_BODY_HEIGHT } : undefined}
+            >
+              <SourceStep
+                key={mode}
+                source={source}
+                validateRef={validateSql}
+                placeholder={"SELECT\n  user_id,\n  timestamp\nFROM\n  events"}
+                templateVariables={{ eventName: eventName || name }}
+                datasourceHeader={
+                  // The server doesn't take a new Data Source on update
+                  <Tooltip
+                    body="A saved Fact Table's Data Source can't be changed. Duplicate it to use another one."
+                    shouldDisplay={isEdit}
+                  >
+                    <Select
+                      aria-label="Data Source"
+                      value={datasourceId}
+                      setValue={setDatasourceId}
+                      disabled={lockDatasource || isEdit}
+                      placeholder="Select..."
+                      mb="0"
                     >
-                      <Flex align="center" gap="1">
-                        <PiArrowLeft /> Edit SQL
-                      </Flex>
-                    </Link>
-                  }
-                />
-                {nameField}
-                {usesEventName(factTableSql) ? (
-                  <TextField
-                    label="Event name in database"
-                    helpText="Fills {{eventName}} in your SQL. Leave blank to use the Fact Table name."
-                    value={eventName}
-                    placeholder={name}
-                    onChange={(e) => setEventName(e.target.value)}
-                  />
-                ) : null}
+                      {validDatasources.map((d) => (
+                        <SelectItem key={d.id} value={d.id}>
+                          {d.name}
+                        </SelectItem>
+                      ))}
+                    </Select>
+                  </Tooltip>
+                }
+              />
+            </Box>
+          ),
+        },
+        {
+          id: "configure",
+          label: "Configure",
+          blocked: missingMapping ?? false,
+          content: (
+            <Flex direction="column" gap="2">
+              {mode === "table" && selectedTable ? (
+                <>
+                  <Box pb="2">
+                    <TextField
+                      label="Source table"
+                      value={selectedTable.path.replace(/`/g, "")}
+                      readOnly
+                      append={
+                        <Link onClick={() => setPage("sql")}>Change</Link>
+                      }
+                    />
+                  </Box>
+                  {nameField}
 
-                <Box pt="2">
-                  <Text as="div" weight="semibold" mb="2">
-                    Table type
-                  </Text>
-                  <RadioGroup
-                    value={tableType}
-                    setValue={(v) => setTableType(v as FactTableType)}
-                    gap="1"
-                    mb="2"
-                    options={[
-                      {
-                        value: "model",
-                        label: "Model",
-                        description:
-                          "Table for one specific object type: orders, signups, sessions, etc.",
-                      },
-                      {
-                        value: "event",
-                        label: "Event stream",
-                        description: (
-                          <>
-                            Many event types differentiated by a column like{" "}
-                            <strong>event_name</strong>
-                          </>
-                        ),
-                      },
-                      {
-                        value: "rollup",
-                        label: "Daily rollup",
-                        description: "Pre-aggregated, one row per user per day",
-                        renderOutsideItem: true,
-                        renderOnSelect: (
-                          <Box ml="5" mb="1">
-                            {rollupWarning}
+                  <Box pt="2">
+                    <SelectField
+                      label="Type"
+                      legacyLabelFormatting={false}
+                      value={tableType}
+                      onChange={(v) => setTableType(v as FactTableType)}
+                      options={TABLE_TYPES}
+                      formatOptionLabel={({ value, label }, { context }) => {
+                        const description = TABLE_TYPES.find(
+                          (t) => t.value === value,
+                        )?.description;
+                        return (
+                          <Box py={context === "value" ? "1" : undefined}>
+                            <Text as="div">{label}</Text>
+                            {description ? (
+                              <Text as="div" size="sm" color="text-low">
+                                {description}
+                              </Text>
+                            ) : null}
                           </Box>
-                        ),
-                      },
-                      {
-                        value: "other",
-                        label: "Other / unknown",
-                      },
-                    ]}
-                  />
-                </Box>
+                        );
+                      }}
+                      size="md"
+                      sort={false}
+                      isSearchable={false}
+                    />
+                  </Box>
+                  {tableType === "rollup" ? rollupWarning : null}
 
-                <Box>
-                  <Text as="div" weight="semibold" mb="2">
-                    Column mapping
-                  </Text>
-                  {mappingTable()}
-                </Box>
-              </>
-            )}
-          </Flex>
-        </Box>
-      </Page>
-    </PagedModal>
+                  <Box pt="2">
+                    <Text as="div" weight="semibold" mb="2">
+                      Column mapping
+                    </Text>
+                    {mappingTable(
+                      isGA4 ? null : (
+                        <>
+                          {partition.available ? (
+                            <ColumnMappingRow
+                              kind="partition"
+                              label="Date partition"
+                              tooltip="Only reads partitions from each query's start date on, to limit data scanned"
+                              value={partition.column}
+                              options={partition.options}
+                              setValue={partition.setColumn}
+                              onRemove={() => partition.setColumn("")}
+                              append={
+                                partition.formats.length ? (
+                                  <Select
+                                    size="sm"
+                                    mb="0"
+                                    aria-label="Partition format"
+                                    value={partition.format}
+                                    setValue={partition.setFormat}
+                                  >
+                                    {partition.formats.map((f) => (
+                                      <SelectItem key={f} value={f}>
+                                        {f.toUpperCase()}
+                                      </SelectItem>
+                                    ))}
+                                  </Select>
+                                ) : null
+                              }
+                            />
+                          ) : null}
+                          <AdditionalColumnsRow
+                            value={additionalColumns}
+                            setValue={(kept) =>
+                              setRemovedColumns(
+                                otherColumns.filter((c) => !kept.includes(c)),
+                              )
+                            }
+                            options={otherColumns}
+                            columnTypes={source.columnTypes}
+                          />
+                        </>
+                      ),
+                    )}
+                    {isGA4 ? (
+                      <Callout status="info" size="sm">
+                        GA4 events table detected. Common columns were selected
+                        automatically.
+                      </Callout>
+                    ) : !sqlColumns.length &&
+                      otherColumns.length > MANY_COLUMNS ? (
+                      <Callout status="info" size="sm">
+                        For the best experience, only select the specific
+                        columns that you need.
+                      </Callout>
+                    ) : null}
+                  </Box>
+                </>
+              ) : (
+                <>
+                  <Code
+                    language="sql"
+                    code={factTableSql}
+                    expandable
+                    collapsedLines={3}
+                    filename={
+                      <Link
+                        onClick={() => {
+                          // Matches the old create modal's SQL button; editing
+                          // never sent it
+                          if (!isEdit) {
+                            track("Edit Fact Table SQL", {
+                              type: datasource?.settings?.schemaFormat,
+                            });
+                          }
+                          setPage("sql");
+                        }}
+                      >
+                        <Flex align="center" gap="1">
+                          <PiArrowLeft /> Edit SQL
+                        </Flex>
+                      </Link>
+                    }
+                  />
+                  {nameField}
+                  {usesEventName(factTableSql) ? (
+                    <TextField
+                      label="Event name in database"
+                      helpText="Fills {{eventName}} in your SQL. Leave blank to use the Fact Table name."
+                      value={eventName}
+                      placeholder={name}
+                      onChange={(e) => setEventName(e.target.value)}
+                    />
+                  ) : null}
+
+                  <Box pt="2">
+                    <Text as="div" weight="semibold" mb="2">
+                      Table type
+                    </Text>
+                    <RadioGroup
+                      value={tableType}
+                      setValue={(v) => setTableType(v as FactTableType)}
+                      gap="1"
+                      mb="2"
+                      options={[
+                        {
+                          value: "model",
+                          label: "Model",
+                          description:
+                            "Table for one specific object type: orders, signups, sessions, etc.",
+                        },
+                        {
+                          value: "event",
+                          label: "Event stream",
+                          description: (
+                            <>
+                              Many event types differentiated by a column like{" "}
+                              <strong>event_name</strong>
+                            </>
+                          ),
+                        },
+                        {
+                          value: "rollup",
+                          label: "Daily rollup",
+                          description:
+                            "Pre-aggregated, one row per user per day",
+                          renderOutsideItem: true,
+                          renderOnSelect: (
+                            <Box ml="5" mb="1">
+                              {rollupWarning}
+                            </Box>
+                          ),
+                        },
+                        {
+                          value: "other",
+                          label: "Other / unknown",
+                        },
+                      ]}
+                    />
+                  </Box>
+
+                  <Box>
+                    <Text as="div" weight="semibold" mb="2">
+                      Column mapping
+                    </Text>
+                    {mappingTable()}
+                  </Box>
+                </>
+              )}
+            </Flex>
+          ),
+        },
+      ]}
+    />
   );
 }

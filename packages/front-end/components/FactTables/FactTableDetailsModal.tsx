@@ -87,12 +87,7 @@ export default function FactTableDetailsModal({
         onChange={setProjects}
         customClassName="label-overflow-ellipsis"
       />
-      <TagsInput
-        label="Tags"
-        value={tags}
-        onChange={setTags}
-        autoFocus={false}
-      />
+      <TagsInput label="Tags" value={tags} onChange={setTags} />
     </ModalStandard>
   );
 }

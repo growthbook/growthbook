@@ -4,6 +4,7 @@ import {
   DatasetType,
   FactTableValue,
   ExplorationConfig,
+  datasetHasValues,
 } from "shared/validators";
 import { PiArrowsClockwise } from "react-icons/pi";
 import {
@@ -32,7 +33,6 @@ import {
   isTimelessSqlExploration,
 } from "@/enterprise/components/ProductAnalytics/util";
 import { useOptionalSqlEditorContext } from "@/enterprise/components/ProductAnalytics/SqlEditorContext";
-import ExplorerPageActions from "@/enterprise/components/ProductAnalytics/ExplorerPageActions";
 import MetricTabContent from "./MetricTabContent";
 import FactTableTabContent from "./FactTableTabContent";
 import DatasourceTabContent from "./DatasourceTabContent";
@@ -55,12 +55,11 @@ interface Props {
   // config and would discard the value just picked.
   onClaimDashboardDateRange?: (value: DateRangeCompareValue) => void;
   onSubmit?: () => void;
-  hideHeaderActions?: boolean;
-  headerActions?: ReactNode;
   hideDataSourceSelector?: boolean;
   /** When true, only show explore chart controls (no SQL schema browser). */
   sqlExploreConfigOnly?: boolean;
   dashboardHeaderLeadingContent?: ReactNode;
+  chartSettingsLeadingContent?: ReactNode;
 }
 
 export default function ExplorerSideBar({
@@ -70,11 +69,10 @@ export default function ExplorerSideBar({
   onGlobalControlSettingsChange,
   onClaimDashboardDateRange,
   onSubmit,
-  hideHeaderActions = false,
-  headerActions,
   hideDataSourceSelector = false,
   sqlExploreConfigOnly = false,
   dashboardHeaderLeadingContent,
+  chartSettingsLeadingContent,
 }: Props) {
   const {
     draftExploreState,
@@ -118,7 +116,7 @@ export default function ExplorerSideBar({
         ? hasJourneyInputs
         : isRawTable && dataset?.type === "sql"
           ? Object.keys(dataset.columnTypes).length > 0
-          : (dataset?.values?.length ?? 0) > 0;
+          : datasetHasValues(dataset) && dataset.values.length > 0;
   const dateRangeValue: DateRangeCompareValue = {
     dateRange: draftExploreState.dateRange,
     comparison: compareEnabled
@@ -203,11 +201,7 @@ export default function ExplorerSideBar({
       {error && renderingInDashboardSidebar ? (
         <Callout status="error">{error}</Callout>
       ) : null}
-      {hideHeaderActions ? null : headerActions ? (
-        <Flex justify="end" align="center" wrap="wrap" py="2" gap="2">
-          {headerActions}
-        </Flex>
-      ) : renderingInDashboardSidebar ? (
+      {renderingInDashboardSidebar ? (
         <Flex justify="end" align="center" height="32px" py="2" gap="2">
           <Flex
             direction="row"
@@ -256,11 +250,7 @@ export default function ExplorerSideBar({
             </Tooltip>
           </Flex>
         </Flex>
-      ) : (
-        <Flex justify="end" align="center" height="32px" py="2" gap="2">
-          <ExplorerPageActions />
-        </Flex>
-      )}
+      ) : null}
       {renderingInDashboardSidebar &&
       showSqlSchemaBrowser &&
       isSqlSetupState ? (
@@ -359,6 +349,7 @@ export default function ExplorerSideBar({
           </Text>
           <SelectField
             size="legacy"
+            aria-label="Fact table"
             value={factTableDataset.factTableId ?? ""}
             disabled={
               !permissionsUtil.canRunFactQueries({ projects: [project] }) &&
@@ -439,7 +430,9 @@ export default function ExplorerSideBar({
       )}
       {showChartControls &&
         activeType !== "funnel" &&
-        activeType !== "journey" && <ChartSettingsSection />}
+        activeType !== "journey" && (
+          <ChartSettingsSection leadingContent={chartSettingsLeadingContent} />
+        )}
     </Flex>
   );
 }

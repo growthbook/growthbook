@@ -33,6 +33,7 @@ from gbstats.models.statistics import (
 )
 from gbstats.models.results import (
     BaselineResponse,
+    BayesianVariationResponse,
     BayesianVariationResponseIndividual,
     DimensionResponse,
     FrequentistVariationResponseIndividual,
@@ -833,6 +834,21 @@ class TestDetectVariations(TestCase):
 
 
 class TestReduceDimensionality(TestCase):
+    def test_single_row_matches_dataframe_for_other_with_missing_denominators(self):
+        rows = MULTI_DIMENSION_STATISTICS_DF.assign(denominator_sum=np.nan)
+
+        def analyze(use_single_row):
+            dimensions = get_metric_dfs(
+                rows,
+                {"zero": 0, "one": 1},
+                ["zero", "one"],
+                use_single_row=use_single_row,
+            )
+            reduced = reduce_dimensionality(dimensions, num_variations=2, max=1)
+            return analyze_metric_df(reduced, 2, COUNT_METRIC, DEFAULT_ANALYSIS)
+
+        self.assertEqual(analyze(use_single_row=True), analyze(use_single_row=False))
+
     def test_reduce_dimensionality(self):
         rows = pd.concat([MULTI_DIMENSION_STATISTICS_DF, THIRD_DIMENSION_STATISTICS_DF])
         df = get_metric_dfs(
@@ -1052,6 +1068,32 @@ class TestAnalyzeMetricDfFrequentist(TestCase):
         else:
             raise TypeError(
                 f"Unexpected variation response type: {type(result[0].variations[1])}"
+            )
+
+    def test_effect_moments_on_each_dimension(self):
+        df = get_metric_dfs(
+            MULTI_DIMENSION_STATISTICS_DF,
+            {"zero": 0, "one": 1},
+            ["zero", "one"],
+        )
+        result = analyze_metric_df(
+            df,
+            num_variations=2,
+            metric=COUNT_METRIC,
+            analysis=dataclasses.replace(DEFAULT_ANALYSIS, stats_engine="frequentist"),
+        )
+
+        self.assertEqual(len(result), 2)
+        for dimension in result:
+            baseline, variation = dimension.variations
+            self.assertFalse(hasattr(baseline, "effectMoments"))
+            assert isinstance(variation, FrequentistVariationResponseIndividual)
+            assert variation.effectMoments is not None
+            self.assertEqual(
+                variation.effectMoments.pointEstimate, variation.uplift.mean
+            )
+            self.assertEqual(
+                variation.effectMoments.standardError, variation.uplift.stddev
             )
 
     def test_get_metric_dfs_frequentist_ratio(self):
@@ -1600,6 +1642,21 @@ class TestProcessAnalysis(TestCase):
         for res in result:
             for i, v in enumerate(res.variations):
                 self.assertEqual(v.denominator, 510 if i == 0 else 500)
+
+    def test_supplemental_results_have_no_effect_moments(self):
+        result = process_analysis(
+            RA_STATISTICS_DF,
+            var_id_map={"zero": 0, "one": 1},
+            metric=RA_METRIC,
+            analysis=DEFAULT_ANALYSIS,
+        )
+        variation = result[0].variations[1]
+        assert isinstance(variation, BayesianVariationResponse)
+        assert variation.supplementalResults is not None
+        unadjusted = variation.supplementalResults.cupedUnadjusted
+        assert isinstance(unadjusted, BayesianVariationResponseIndividual)
+        self.assertIsNotNone(variation.effectMoments)
+        self.assertIsNone(unadjusted.effectMoments)
 
 
 # Test data for 3-armed test with CUPED
