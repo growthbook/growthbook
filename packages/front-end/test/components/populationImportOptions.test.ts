@@ -35,6 +35,20 @@ const datasource = {
     },
   },
 };
+const experiment: PopulationRuleExperiment = {
+  id: "exp_1",
+  type: "standard",
+  datasource: "ds_1",
+  phases: [
+    { dateStarted: "2026-01-05T10:00:00.000Z" },
+    {
+      dateStarted: "2026-02-01T10:00:00.000Z",
+      dateEnded: "2026-03-01T10:00:00.000Z",
+    },
+  ],
+  variations: [],
+  exposureQueryId: "user_id",
+};
 const sources =
   (
     factTables: PopulationRuleFactTable[],
@@ -77,6 +91,7 @@ describe("a Population's import identifier types", () => {
       ],
       attributeKey: "id",
       attachSources: sources(factTables),
+      now: new Date(),
     }).flatMap((option) => option.units);
 
   it("offers only the identifier types linked to the attribute", () => {
@@ -145,11 +160,45 @@ describe("getPopulationImportOptions", () => {
     const options = getPopulationImportOptions({
       candidates,
       attributeKey: "id",
-      attachSources: sources([factTable]),
+      attachSources: sources([factTable], [experiment]),
+      now: new Date("2026-04-01T00:00:00.000Z"),
     });
 
     expect(options.map((o) => [o.population.id, o.units])).toEqual([
       ["pop_ok", ["user_id"]],
+      ["pop_experiment", ["user_id"]],
+    ]);
+  });
+
+  it("starts an experiment Population on its phase's dates", () => {
+    const options = getPopulationImportOptions({
+      candidates: [
+        {
+          datasource: importable,
+          population: {
+            ...named("pop_experiment", "ds_1"),
+            steps: [
+              {
+                source: { type: "experimentExposure", experimentId: "exp_1" },
+                phase: 1,
+              },
+            ],
+          },
+        },
+        { datasource: importable, population: named("pop_ok", "ds_1") },
+      ],
+      attributeKey: "id",
+      attachSources: sources([factTable], [experiment]),
+      now: new Date("2026-04-01T00:00:00.000Z"),
+    });
+
+    expect(options.map((o) => o.defaultDateRange)).toEqual([
+      {
+        predefined: "customDateRange",
+        startDate: "2026-02-01T10:00:00.000Z",
+        endDate: "2026-03-01T10:00:00.000Z",
+      },
+      { predefined: "last30Days" },
     ]);
   });
 

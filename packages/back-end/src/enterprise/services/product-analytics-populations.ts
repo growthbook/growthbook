@@ -124,23 +124,31 @@ export function buildPopulationStepQueryInput(
   unit: string,
   datasource: DataSourceInterface,
 ): PopulationQueryInput {
-  switch (resolved.type) {
-    case "factTable":
-      return buildFactTableStepQueryInput(resolved.step, unit);
-    case "experimentExposure":
-      return buildExperimentExposureStepQueryInput(resolved, unit, datasource);
-  }
+  return buildPopulationMembersQuery(resolved, unit, datasource).population;
 }
 
 export function buildPopulationMembersQuery(
-  resolved: Extract<ResolvedPopulationQueryStep, { type: "factTable" }>,
+  resolved: ResolvedPopulationQueryStep,
   unit: string,
+  datasource: DataSourceInterface,
 ): PopulationMembersQuery {
-  return {
-    membership: "perBucket",
-    population: buildFactTableStepQueryInput(resolved.step, unit),
-    factTable: resolved.factTable,
-  };
+  switch (resolved.type) {
+    case "factTable":
+      return {
+        membership: "perBucket",
+        population: buildFactTableStepQueryInput(resolved.step, unit),
+        factTable: resolved.factTable,
+      };
+    case "experimentExposure":
+      return {
+        membership: "sinceQualified",
+        population: buildExperimentExposureStepQueryInput(
+          resolved,
+          unit,
+          datasource,
+        ),
+      };
+  }
 }
 
 type PopulationStepForUnit = { step: PopulationStep; unit: string };

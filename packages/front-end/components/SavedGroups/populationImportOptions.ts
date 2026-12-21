@@ -2,13 +2,19 @@ import {
   getWarehouseImportMemberLimit,
   isWarehouseImportSupported,
   checkWarehouseImportPopulation,
+  getDefaultImportDateRange,
 } from "shared/saved-group-warehouse-imports";
+import type { ResolvedPopulationStep } from "shared/populations";
 import {
   getDataSourceUserIdTypesForAttribute,
   isResourceAvailableTo,
 } from "shared/util";
 import type { DataSourceInterfaceWithParams } from "shared/types/datasource";
-import type { PopulationInterface, PopulationStep } from "shared/validators";
+import type {
+  ExplorationDateRange,
+  PopulationInterface,
+  PopulationStep,
+} from "shared/validators";
 import type { AttachPopulationStepSources } from "@/hooks/usePopulationStepSources";
 
 type ImportPopulation = Pick<
@@ -30,6 +36,7 @@ export type PopulationImportOption = {
   population: ImportPopulation;
   /** The identifier types it can be imported by, in its own order. */
   units: string[];
+  defaultDateRange: ExplorationDateRange;
   memberLimit: number;
 };
 
@@ -95,6 +102,8 @@ export function getRejectedCandidateSteps({
     .flatMap(({ population }) => population.steps);
 }
 
+type ImportableUnit = { unit: string; population: ResolvedPopulationStep };
+
 /** The identifier types a Population can be imported by, as the server decides. */
 function getImportableUnits({
   candidate: { population, datasource },
@@ -104,17 +113,17 @@ function getImportableUnits({
   candidate: PopulationImportCandidate;
   attributeKey: string;
   attachSources: AttachPopulationStepSources;
-}): string[] {
+}): ImportableUnit[] {
   const steps = attachSources(population.steps);
-  return population.userIdTypes.filter(
-    (unit) =>
-      checkWarehouseImportPopulation({
-        population: { ...population, steps },
-        unit,
-        datasource,
-        attributeKey,
-      }).ok,
-  );
+  return population.userIdTypes.flatMap((unit) => {
+    const checked = checkWarehouseImportPopulation({
+      population: { ...population, steps },
+      unit,
+      datasource,
+      attributeKey,
+    });
+    return checked.ok ? [{ unit, population: checked.resolved }] : [];
+  });
 }
 
 /** The candidates the server would import into the group. */
@@ -122,22 +131,30 @@ export function getPopulationImportOptions({
   candidates,
   attributeKey,
   attachSources,
+  now,
 }: {
   candidates: PopulationImportCandidate[];
   attributeKey: string;
   attachSources: AttachPopulationStepSources;
+  /** Where a Population whose members are still entering ends its default date range. */
+  now: Date;
 }): PopulationImportOption[] {
   const options: PopulationImportOption[] = [];
   for (const candidate of candidates) {
-    const units = getImportableUnits({
+    const importable = getImportableUnits({
       candidate,
       attributeKey,
       attachSources,
     });
-    if (!units.length) continue;
+    if (!importable.length) continue;
     options.push({
       population: candidate.population,
-      units,
+      units: importable.map(({ unit }) => unit),
+      // The same for every unit: it follows from what the step reads.
+      defaultDateRange: getDefaultImportDateRange(
+        importable[0].population,
+        now,
+      ),
       memberLimit: getWarehouseImportMemberLimit(
         candidate.datasource.properties,
       ),

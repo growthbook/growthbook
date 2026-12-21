@@ -32,7 +32,9 @@ export function usePopulationImportOptions(
         "population",
       ),
   });
-  const fromDefinitions = usePopulationStepSources();
+  const fromDefinitions = usePopulationStepSources(
+    candidates.flatMap((c) => c.population.steps),
+  );
   // Only candidates the definitions reject can gain from sources read in full.
   const inFull = usePopulationStepSourcesInFull(
     fromDefinitions.attachSources,
@@ -46,12 +48,15 @@ export function usePopulationImportOptions(
     candidates,
     attributeKey,
     attachSources: inFull.attachSources,
+    now: new Date(),
   });
 
   return {
     options,
     populationCount: populations.length,
-    loading: loading || inFull.loading,
+    loading: loading || fromDefinitions.loading || inFull.loading,
     error,
+    /** Set when the Populations that read what failed to load are left out of `options`. */
+    dependenciesLoadError: fromDefinitions.loadError,
   };
 }

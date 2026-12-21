@@ -25,6 +25,7 @@ import {
 import {
   generateProductAnalyticsSQL,
   generateFactTableMembersSQL,
+  generateSinceQualifiedMembersSQL,
   calculateProductAnalyticsDateRange,
   type PopulationMembersQuery,
   PIPELINE_MODE_SUPPORTED_DATA_SOURCE_TYPES,
@@ -4167,20 +4168,32 @@ export default abstract class SqlIntegration
     dateRange: DateRange,
     limit: number,
   ): string {
-    return compileSqlTemplate(
-      generateFactTableMembersSQL(
-        members.population,
-        this.compileFactTableTemplates(
-          new Map([[members.factTable.id, members.factTable]]),
+    switch (members.membership) {
+      case "sinceQualified":
+        // Its SQL is compiled already, with experiment fields substituted in;
+        // compiling it again would run any template syntax in those values.
+        return generateSinceQualifiedMembersSQL(
+          members.population,
+          this.getSqlDialect(),
           dateRange,
-        ),
-        this.getSqlDialect(),
-        dateRange,
-        limit,
-      ),
-      { startDate: dateRange.startDate, endDate: dateRange.endDate },
-      this.getSqlDialect(),
-    );
+          limit,
+        );
+      case "perBucket":
+        return compileSqlTemplate(
+          generateFactTableMembersSQL(
+            members.population,
+            this.compileFactTableTemplates(
+              new Map([[members.factTable.id, members.factTable]]),
+              dateRange,
+            ),
+            this.getSqlDialect(),
+            dateRange,
+            limit,
+          ),
+          { startDate: dateRange.startDate, endDate: dateRange.endDate },
+          this.getSqlDialect(),
+        );
+    }
   }
 
   private compileFactTableTemplates(

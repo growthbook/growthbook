@@ -1,10 +1,14 @@
-import type { PopulationInterface } from "shared/validators";
+import type {
+  ExplorationDateRange,
+  PopulationInterface,
+} from "shared/validators";
 import type {
   DataSourceInterface,
   DataSourceProperties,
   DataSourceType,
 } from "shared/types/datasource";
 import {
+  getPopulationEntry,
   resolvePopulationStep,
   type PopulationRuleExperiment,
   type PopulationRuleFactTable,
@@ -53,10 +57,7 @@ export type WarehouseImportCheck<
   FT extends PopulationRuleFactTable = PopulationRuleFactTable,
   E extends PopulationRuleExperiment = PopulationRuleExperiment,
 > =
-  | {
-      ok: true;
-      resolved: Extract<ResolvedPopulationStep<FT, E>, { type: "factTable" }>;
-    }
+  | { ok: true; resolved: ResolvedPopulationStep<FT, E> }
   | { ok: false; message: string };
 
 /**
@@ -110,11 +111,6 @@ export function checkWarehouseImportPopulation<
   if (!checked.ok) {
     return { ok: false, message: checked.violations.join(" ") };
   }
-  const notYet = {
-    ok: false as const,
-    message: "Saved Groups can't be imported from experiment Populations yet.",
-  };
-  if (checked.step.type !== "factTable") return notYet;
   // A Population can break after it's saved, e.g. when a Saved Filter it uses
   // is deleted, and the SQL would then drop that filter and widen the group.
   const resolved = resolvePopulationStep(checked.step, {
@@ -124,7 +120,19 @@ export function checkWarehouseImportPopulation<
   if (!resolved.ok) {
     return { ok: false, message: resolved.violations.join(" ") };
   }
-  // A Fact Table step resolves to one; this tells TypeScript so
-  if (resolved.resolved.type !== "factTable") return notYet;
-  return { ok: true, resolved: resolved.resolved };
+  return resolved;
+}
+
+// A fixed entry period holds every member, however long ago it ended.
+export function getDefaultImportDateRange(
+  population: ResolvedPopulationStep,
+  now: Date,
+): ExplorationDateRange {
+  const entry = getPopulationEntry(population);
+  if (entry.type === "anyDate") return { predefined: "last30Days" };
+  return {
+    predefined: "customDateRange",
+    startDate: entry.period.startDate.toISOString(),
+    endDate: (entry.period.endDate ?? now).toISOString(),
+  };
 }

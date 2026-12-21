@@ -68,6 +68,18 @@ export const populationStepValidator = z.union([
   savedExperimentExposurePopulationStepValidator,
 ]);
 
+// A copy of a step that still names the same members later. An experiment
+// step pins its phase by position, which moves when phases change.
+const experimentExposurePopulationStepSnapshotValidator =
+  savedExperimentExposurePopulationStepValidator.extend({
+    phaseStartDate: z.string(),
+  });
+
+export const populationStepSnapshotValidator = z.union([
+  factTablePopulationStepValidator,
+  experimentExposurePopulationStepSnapshotValidator,
+]);
+
 export const populationValidator = baseSchema
   .extend({
     projects: z.array(z.string()).optional(),
@@ -91,6 +103,9 @@ export type SavedExperimentExposurePopulationStep = z.infer<
   typeof savedExperimentExposurePopulationStepValidator
 >;
 export type PopulationStep = z.infer<typeof populationStepValidator>;
+export type PopulationStepSnapshot = z.infer<
+  typeof populationStepSnapshotValidator
+>;
 /** Where a step's members come from. */
 export type PopulationSource = PopulationStep["source"];
 

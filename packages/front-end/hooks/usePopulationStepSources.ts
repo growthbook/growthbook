@@ -1,6 +1,7 @@
 import { MAX_FACT_TABLE_IDS } from "shared/constants";
 import {
   attachPopulationStepSources,
+  getPopulationExperimentIds,
   getPopulationFactTableIds,
   type PopulationStepWithSource,
 } from "shared/populations";
@@ -8,11 +9,18 @@ import { isDefined } from "shared/util";
 import type { PopulationStep } from "shared/validators";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import useFullFactTables from "@/hooks/useFullFactTables";
+import { useExperiments } from "@/hooks/useExperiments";
 
 /** Pairs steps with what they read, as far as the user can read it. */
 export type AttachPopulationStepSources = (
   steps: PopulationStep[],
 ) => PopulationStepWithSource[];
+
+/** A kind of dependency that failed to load, named as a plural noun. */
+export type PopulationDependencyLoadError = {
+  dependencies: string;
+  retry: () => void;
+};
 
 // Tables missing from the definitions were deleted or can't be read, so
 // fetching them can't help.
@@ -26,16 +34,35 @@ export function getFactTableIdsToLoadInFull(
 }
 
 /** Pairs steps with what they read, as the definitions have it. */
-export function usePopulationStepSources() {
+export function usePopulationStepSources(steps: PopulationStep[]) {
   const { getFactTableById } = useDefinitions();
-  const attachSources: AttachPopulationStepSources = (steps) =>
-    attachPopulationStepSources(steps, {
-      factTables: getPopulationFactTableIds(steps)
+  // Archived ones too: a Population keeps working after its experiment is
+  // archived.
+  const {
+    experiments,
+    loading,
+    error: experimentsError,
+    mutateExperiments,
+  } = useExperiments(undefined, true, "standard", {
+    enabled: getPopulationExperimentIds(steps).length > 0,
+  });
+  const attachSources: AttachPopulationStepSources = (stepsToAttach) =>
+    attachPopulationStepSources(stepsToAttach, {
+      factTables: getPopulationFactTableIds(stepsToAttach)
         .map(getFactTableById)
         .filter(isDefined),
-      experiments: [],
+      experiments,
     });
-  return { attachSources };
+  const loadError: PopulationDependencyLoadError | null = experimentsError
+    ? { dependencies: "experiments", retry: () => void mutateExperiments() }
+    : null;
+
+  return {
+    attachSources,
+    loading,
+    /** Set when steps that read these dependencies can't be checked. */
+    loadError,
+  };
 }
 
 /**

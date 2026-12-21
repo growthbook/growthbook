@@ -4,6 +4,7 @@ import type {
   FactTablePopulationStep,
   PopulationSource,
   PopulationStep,
+  PopulationStepSnapshot,
   SavedExperimentExposurePopulationStep,
 } from "shared/validators";
 import type { FactTableInterface } from "shared/types/fact-table";
@@ -318,16 +319,16 @@ export function getPopulationSourceExperimentIds(
   ];
 }
 
+// Dates are strings once an experiment has been sent to the browser.
+type PopulationRulePhase = {
+  dateStarted?: Date | string;
+  dateEnded?: Date | string;
+};
+
 export type PopulationRuleExperiment = Pick<
   ExperimentInterface,
-  | "id"
-  | "type"
-  | "datasource"
-  | "phases"
-  | "variations"
-  | "exposureQueryId"
-  | "userIdType"
->;
+  "id" | "type" | "datasource" | "variations" | "exposureQueryId" | "userIdType"
+> & { phases: PopulationRulePhase[] };
 
 export type ResolvedExperimentExposureStep<
   E extends PopulationRuleExperiment = PopulationRuleExperiment,
@@ -337,6 +338,7 @@ export type ResolvedExperimentExposureStep<
       experiment: E;
       phaseIndex: number;
       phase: E["phases"][number];
+      period: PopulationEntryPeriod;
       exposureQuery: ExposureQuery;
       variationKeys: string[];
     }
@@ -389,6 +391,11 @@ export function resolveExperimentExposureStep<
         : `Experiment ${experimentId} has no phase ${step.phase}.`,
     );
   }
+  if (phase && !phase.dateStarted) {
+    violations.push(
+      `The phase this Population uses in experiment ${experimentId} has no start date.`,
+    );
+  }
   const variationKeys: string[] = [];
   for (const id of step.variationIds ?? []) {
     const variation = experiment.variations.find((v) => v.id === id);
@@ -409,7 +416,7 @@ export function resolveExperimentExposureStep<
       );
     }
   }
-  if (violations.length || !phase || !exposureQuery) {
+  if (violations.length || !phase || !phase.dateStarted || !exposureQuery) {
     return { ok: false, violations };
   }
   return {
@@ -417,6 +424,10 @@ export function resolveExperimentExposureStep<
     experiment,
     phaseIndex,
     phase,
+    period: {
+      startDate: new Date(phase.dateStarted),
+      endDate: phase.dateEnded ? new Date(phase.dateEnded) : null,
+    },
     exposureQuery,
     variationKeys,
   };
@@ -453,6 +464,13 @@ export function getPopulationRuleViolations(
     }),
   ];
 }
+
+export type PopulationEntryPeriod = { startDate: Date; endDate: Date | null };
+
+// `anyDate` when members depend on the dates queried; a null `endDate` is open.
+export type PopulationEntry =
+  | { type: "anyDate" }
+  | { type: "period"; period: PopulationEntryPeriod };
 
 /** A step that passed its rules, with what its query reads. */
 export type ResolvedPopulationStep<
@@ -501,6 +519,62 @@ export function resolvePopulationStep<
       };
     }
   }
+}
+
+export function getPopulationEntry(
+  resolved: ResolvedPopulationStep,
+): PopulationEntry {
+  switch (resolved.type) {
+    case "factTable":
+      return { type: "anyDate" };
+    case "experimentExposure":
+      return { type: "period", period: resolved.period };
+  }
+}
+
+export function snapshotPopulationStep(
+  resolved: ResolvedPopulationStep,
+): PopulationStepSnapshot {
+  switch (resolved.type) {
+    case "factTable":
+      return resolved.step;
+    case "experimentExposure":
+      return {
+        ...resolved.step,
+        phaseStartDate: resolved.period.startDate.toISOString(),
+      };
+  }
+}
+
+export function getPopulationStepInSnapshot(
+  snapshot: PopulationStepSnapshot,
+): PopulationStep {
+  return matchPopulationSource<PopulationStepSnapshot, PopulationStep>(
+    snapshot,
+    {
+      factTable: (step) => step,
+      experimentExposure: (step) => omit(step, "phaseStartDate"),
+    },
+  );
+}
+
+// Why a snapshot's step, resolved again, would name other members than it
+// did. Null when it wouldn't.
+export function getPopulationSnapshotChange(
+  snapshot: PopulationStepSnapshot,
+  resolved: ResolvedPopulationStep,
+): string | null {
+  return matchPopulationSource<PopulationStepSnapshot, string | null>(
+    snapshot,
+    {
+      factTable: () => null,
+      experimentExposure: ({ phaseStartDate, source }) =>
+        resolved.type === "experimentExposure" &&
+        resolved.period.startDate.toISOString() === phaseStartDate
+          ? null
+          : `The phases of experiment ${source.experimentId} changed since this Population was copied, so it would now use another phase's members.`,
+    },
+  );
 }
 
 export function getFactTablePopulationRuleViolations(

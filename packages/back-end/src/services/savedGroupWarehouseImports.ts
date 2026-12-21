@@ -1,7 +1,14 @@
 import { calculateProductAnalyticsDateRange } from "shared/enterprise";
 import { checkWarehouseImportPopulation } from "shared/saved-group-warehouse-imports";
 import { isResourceAvailableTo } from "shared/util";
+import {
+  getPopulationSnapshotChange,
+  getPopulationStepInSnapshot,
+  getSinglePopulationStep,
+  snapshotPopulationStep,
+} from "shared/populations";
 import type {
+  PopulationStepSnapshot,
   SavedGroupWarehouseImportInterface,
   SavedGroupWarehouseImportSource,
 } from "shared/validators";
@@ -90,7 +97,7 @@ export async function startWarehouseImport(
       ...source,
       dateStart: dateRange.startDate.toISOString(),
       dateEnd: dateRange.endDate.toISOString(),
-      populationSnapshot: [population.step],
+      populationSnapshot: [snapshotPopulationStep(population)],
     },
     stagingKey: newStagingKey(context, group.id),
     fileName: `${savedPopulation.name}.csv`,
@@ -156,13 +163,14 @@ export async function runWarehouseImport(
   }
 
   try {
-    const { group, population, integration } = await loadImportInputs(
-      context,
-      record.savedGroupId,
-      record.source.populationId,
-      record.source.unit,
-      record.source.populationSnapshot,
-    );
+    const { group, population, datasource, integration } =
+      await loadImportInputs(
+        context,
+        record.savedGroupId,
+        record.source.populationId,
+        record.source.unit,
+        record.source.populationSnapshot,
+      );
     // No cache: a cached query's staged file was already handed off and deleted.
     const runner = new SavedGroupWarehouseImportQueryRunner(
       context,
@@ -171,7 +179,11 @@ export async function runWarehouseImport(
       false,
     );
     await runner.startAnalysis({
-      members: buildPopulationMembersQuery(population, record.source.unit),
+      members: buildPopulationMembersQuery(
+        population,
+        record.source.unit,
+        datasource,
+      ),
       dateRange: {
         startDate: new Date(record.source.dateStart),
         endDate: new Date(record.source.dateEnd),
@@ -195,7 +207,7 @@ async function loadImportInputs(
   savedGroupId: string,
   populationId: string,
   unit: string,
-  snapshot?: SavedGroupWarehouseImportInterface["source"]["populationSnapshot"],
+  snapshot?: PopulationStepSnapshot[],
 ) {
   const group = await getRemoteSavedGroupForUpload(context, savedGroupId);
   // The CSV header; an empty one would import ids under no attribute
@@ -222,7 +234,7 @@ async function loadImportInputs(
     context.permissions.throwPermissionError();
   }
   const integration = getSourceIntegrationObject(context, datasource, true);
-  const steps = snapshot ?? loaded.steps;
+  const steps = snapshot?.map(getPopulationStepInSnapshot) ?? loaded.steps;
   // Checked after query permission, so its message can't reveal the Data
   // Source's links to someone who can't query it.
   const checked = checkWarehouseImportPopulation({
@@ -238,6 +250,13 @@ async function loadImportInputs(
     attributeKey,
   });
   if (!checked.ok) throw new BadRequestError(checked.message);
+  const stepSnapshot = snapshot
+    ? getSinglePopulationStep({ steps: snapshot })
+    : null;
+  const change = stepSnapshot
+    ? getPopulationSnapshotChange(stepSnapshot, checked.resolved)
+    : null;
+  if (change) throw new BadRequestError(`${change} Start a new import.`);
   // Only SQL Data Sources pass the check above; this tells TypeScript so
   if (!(integration instanceof SqlIntegration)) {
     throw new Error("Warehouse imports need a SQL Data Source.");

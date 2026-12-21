@@ -63,16 +63,28 @@ export default function PopulationImportModal({
 }) {
   const { apiCall } = useAuth();
   const attributeKey = savedGroup.attributeKey ?? "";
-  const { options, populationCount, loading, error } =
+  const { options, populationCount, loading, error, dependenciesLoadError } =
     usePopulationImportOptions(attributeKey, savedGroup.projects ?? []);
+  // An error when it leaves nothing to import, a warning beside what's listed.
+  const dependenciesFailed = (status: "error" | "warning") =>
+    dependenciesLoadError && (
+      <Callout status={status}>
+        Could not load {dependenciesLoadError.dependencies}, so Populations that
+        use them aren&apos;t listed.{" "}
+        <Link onClick={dependenciesLoadError.retry}>Try again</Link>
+      </Callout>
+    );
 
   const [populationId, setPopulationId] = useState<string | null>(null);
   const [unit, setUnit] = useState<string | null>(null);
-  const [dateRange, setDateRange] = useState<ExplorationDateRange>({
-    predefined: "last30Days",
-  });
+  // Null until chosen, so each Population starts on its own default. A chosen
+  // range is kept when the Population changes.
+  const [chosenDateRange, setChosenDateRange] =
+    useState<ExplorationDateRange | null>(null);
   const selected =
     options.find((o) => o.population.id === populationId) ?? options[0];
+  const dateRange: ExplorationDateRange = chosenDateRange ??
+    selected?.defaultDateRange ?? { predefined: "last30Days" };
   const selectedUnit =
     unit !== null && selected?.units.includes(unit) ? unit : selected?.units[0];
   const resolvedDates = calculateProductAnalyticsDateRange(dateRange);
@@ -163,6 +175,8 @@ export default function PopulationImportModal({
             </Callout>
           ) : loading ? (
             <Text color="text-low">Loading Populations...</Text>
+          ) : !selected && dependenciesLoadError ? (
+            dependenciesFailed("error")
           ) : !selected ? (
             <Callout status="info">
               No Population can fill this group.{" "}
@@ -172,6 +186,7 @@ export default function PopulationImportModal({
             </Callout>
           ) : (
             <Flex direction="column" gap="4">
+              {dependenciesFailed("warning")}
               <Flex direction="column" gap="1">
                 <Select
                   label="Population"
@@ -228,7 +243,7 @@ export default function PopulationImportModal({
                   fullWidth
                   fieldLabel="Date range"
                   value={{ dateRange, comparison: null }}
-                  onChange={(next) => setDateRange(next.dateRange)}
+                  onChange={(next) => setChosenDateRange(next.dateRange)}
                   disabled={disabled}
                 />
                 <Text size="sm" color="text-low">

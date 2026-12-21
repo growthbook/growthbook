@@ -200,11 +200,16 @@ export function checkSavedPopulation<Step>({
 
 // A Fact Table Population is counted over its own Fact Table; a members query
 // that doesn't read one can't be handed one.
-export type PopulationMembersQuery = {
-  membership: "perBucket";
-  population: PerBucketPopulationQueryInput;
-  factTable: FactTableInterface;
-};
+export type PopulationMembersQuery =
+  | {
+      membership: "perBucket";
+      population: PerBucketPopulationQueryInput;
+      factTable: FactTableInterface;
+    }
+  | {
+      membership: "sinceQualified";
+      population: SinceQualifiedPopulationQueryInput;
+    };
 
 export function buildFactTableStepQueryInput(
   step: FactTablePopulationStep,
