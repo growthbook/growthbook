@@ -274,6 +274,10 @@ const NewExperimentForm: FC<NewExperimentFormProps> = ({
         initialValue?.attributionModel ??
         settings?.attributionModel ??
         "firstExposure",
+      // Left unset, the experiment gets the org default; a copy never should.
+      skipPartialData: duplicate
+        ? !!initialValue?.skipPartialData
+        : initialValue?.skipPartialData,
       goalMetrics: initialValue?.goalMetrics || [],
       secondaryMetrics: initialValue?.secondaryMetrics || [],
       tags: initialValue?.tags || [],

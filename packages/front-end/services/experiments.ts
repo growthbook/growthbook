@@ -1167,6 +1167,7 @@ export function convertExperimentToTemplate(
     guardrailMetrics: experiment.guardrailMetrics,
     activationMetric: experiment.activationMetric,
     statsEngine: experiment.statsEngine,
+    skipPartialData: !!experiment.skipPartialData,
     targeting: {
       coverage: latestPhase.coverage,
       savedGroups: latestPhase.savedGroups,
