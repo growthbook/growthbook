@@ -53,6 +53,7 @@ import StagedEditsBar from "@/components/StagedEdits/StagedEditsBar";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import FunnelStepDragHandle from "@/components/FactTables/FunnelStepDragHandle";
 import { EVENT_FORWARDER_MANAGED_TOOLTIP } from "@/components/Settings/EditDataSource/EventForwarderManaged";
+import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Checkbox from "@/ui/Checkbox";
 import ConfirmDialog from "@/ui/ConfirmDialog";
@@ -88,6 +89,7 @@ import {
   SeparateQueriesWarning,
 } from "./EditPrecomputeModal";
 import IdentifierTypeBadges from "./IdentifierTypeBadges";
+import PostStratificationValuesModal from "./PostStratificationValuesModal";
 
 const MAX_PREVIEW_VARIATIONS = 20;
 // Below this, the percentage columns get too narrow for their headers.
@@ -242,12 +244,17 @@ function PostStratificationContent({
     [dimensions, datasource.id],
   );
 
-  const sectionReason = (q: ExposureQuery): string | null => {
+  const valuesReason = (q: ExposureQuery): string | null => {
     if (hasFileConfig()) return "Data Sources are managed by config.yml.";
     if (isEventForwarderManaged(q)) return EVENT_FORWARDER_MANAGED_TOOLTIP;
     if (!permissionsUtil.canUpdateExposureQuery(q, datasource)) {
       return "You don't have permission to edit this assignment query.";
     }
+    return null;
+  };
+  const sectionReason = (q: ExposureQuery): string | null => {
+    const reason = valuesReason(q);
+    if (reason) return reason;
     if (
       !settings.exposureDimensionSettingsConfirmed &&
       !permissionsUtil.canUpdateDataSourceSettings(datasource)
@@ -454,6 +461,7 @@ function PostStratificationContent({
               nVariations={nVariations}
               flagged={flagged}
               editReason={sectionReason(q)}
+              valuesReason={valuesReason(q)}
               turnOnReason={turnOnReason}
               sqlDimensions={sqlDimensions}
             />
@@ -472,6 +480,7 @@ function QuerySection({
   nVariations,
   flagged,
   editReason,
+  valuesReason,
   turnOnReason,
   sqlDimensions,
 }: {
@@ -482,6 +491,7 @@ function QuerySection({
   nVariations: number;
   flagged: Set<string>;
   editReason: string | null;
+  valuesReason: string | null;
   turnOnReason: string | null;
   sqlDimensions: DimensionInterface[];
 }) {
@@ -491,6 +501,7 @@ function QuerySection({
       coordinateGetter: sortableKeyboardCoordinates,
     }),
   );
+  const [editingValues, setEditingValues] = useState(false);
   const { rows, cells } = getPostStratificationBudget(query, list, nVariations);
   const overBudget = rows.filter((r) => !r.fits);
   const withValues = getColumnsWithValues(query);
@@ -511,12 +522,38 @@ function QuerySection({
   return (
     <Flex direction="column" gap="2" asChild>
       <section>
+        {editingValues && (
+          <PostStratificationValuesModal
+            datasource={datasource}
+            query={query}
+            list={list}
+            nVariations={nVariations}
+            close={() => setEditingValues(false)}
+          />
+        )}
         <Flex align="center" justify="between" gap="3" wrap="wrap">
           <Flex align="center" gap="2" minWidth="0">
             <Heading as="h2" size="md" mb="0">
               <TruncatedText text={query.name} maxWidth={360} />
             </Heading>
             <IdentifierTypeBadges types={identifierTypes} />
+            {rows.length > 0 && (
+              <Tooltip content={valuesReason} enabled={!!valuesReason}>
+                <Flex
+                  display="inline-flex"
+                  tabIndex={valuesReason ? 0 : undefined}
+                >
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={!!valuesReason}
+                    onClick={() => setEditingValues(true)}
+                  >
+                    Edit Values
+                  </Button>
+                </Flex>
+              </Tooltip>
+            )}
           </Flex>
           {list.length > 0 && (
             <Flex align="center" gap="2">
