@@ -202,20 +202,22 @@ export default function SqlDimensionDetail({
           </DetailsPanel>
         }
       >
-        <Box className="details-column" pt="2">
-          <Flex direction="column" gap="4">
-            <SqlPrecomputeSetting
-              datasource={datasource}
-              dimension={dimension}
-            />
-            <Flex direction="column" gap="2">
-              <Heading as="h2" size="md" mb="0">
-                SQL
-              </Heading>
-              <Code language="sql" code={dimension.sql} expandable={true} />
+        <div className="details-column">
+          <Box className="contents container-fluid pagecontents">
+            <Flex direction="column" gap="4">
+              <SqlPrecomputeSetting
+                datasource={datasource}
+                dimension={dimension}
+              />
+              <Flex direction="column" gap="2">
+                <Heading as="h2" size="md" mb="0">
+                  SQL
+                </Heading>
+                <Code language="sql" code={dimension.sql} expandable={true} />
+              </Flex>
             </Flex>
-          </Flex>
-        </Box>
+          </Box>
+        </div>
       </DetailsPanelLayout>
     </>
   );
