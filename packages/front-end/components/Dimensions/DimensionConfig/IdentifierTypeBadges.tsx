@@ -1,6 +1,5 @@
 import { Flex } from "@radix-ui/themes";
 import Badge from "@/ui/Badge";
-import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 
 function Badges({ types }: { types: string[] }) {
@@ -26,11 +25,13 @@ export default function IdentifierTypeBadges({
     <Flex as="span" gap="1" align="center">
       <Badges types={types.slice(0, max)} />
       <Tooltip content={hidden.join(", ")}>
-        <Flex as="span" display="inline-flex" tabIndex={0} flexShrink="0">
-          <Text size="sm" color="text-mid">
-            +{hidden.length}
-          </Text>
-        </Flex>
+        <Badge
+          label={`+${hidden.length}`}
+          color="gray"
+          variant="outline"
+          radius="small"
+          tabIndex={0}
+        />
       </Tooltip>
     </Flex>
   );
