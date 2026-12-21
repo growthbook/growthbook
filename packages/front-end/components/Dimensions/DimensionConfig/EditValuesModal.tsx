@@ -14,6 +14,9 @@ import Callout from "@/ui/Callout";
 import ConfirmDialog from "@/ui/ConfirmDialog";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
+import IdentifierTypeBadges, {
+  MAX_SUBHEADER_IDENTIFIER_TYPES,
+} from "./IdentifierTypeBadges";
 import styles from "./EditValuesModal.module.scss";
 import ValuesEditor, {
   getValuesState,
@@ -89,7 +92,15 @@ export default function EditValuesModal({
       open
       size="lg"
       header="Edit Values"
-      subheader={`${query.name} (${query.identifierTypes.join(", ")})`}
+      subheader={
+        <Flex as="span" align="center" gap="2" wrap="wrap">
+          <span>{query.name}</span>
+          <IdentifierTypeBadges
+            types={query.identifierTypes}
+            max={MAX_SUBHEADER_IDENTIFIER_TYPES}
+          />
+        </Flex>
+      }
       trackingEventModalType="edit-dimension-values"
       cta="Save"
       ctaEnabled={!refreshing && (dirty ? !invalid : !!pendingRun)}

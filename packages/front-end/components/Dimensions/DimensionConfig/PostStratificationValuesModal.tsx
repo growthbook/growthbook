@@ -36,6 +36,9 @@ import ValuesEditor, {
   ValuesDraft,
 } from "./ValuesEditor";
 import { useValuesRefresh } from "./useValuesRefresh";
+import IdentifierTypeBadges, {
+  MAX_SUBHEADER_IDENTIFIER_TYPES,
+} from "./IdentifierTypeBadges";
 import styles from "./PostStratificationValuesModal.module.scss";
 
 const MODE_LABELS = { topValues: "Top Values", custom: "Custom List" };
@@ -210,7 +213,15 @@ function ValuesModalContent({
       open
       size="lg"
       header="Edit Values"
-      subheader={`${query.name} (${valuesQuery.identifierTypes.join(", ")})`}
+      subheader={
+        <Flex as="span" align="center" gap="2" wrap="wrap">
+          <span>{query.name}</span>
+          <IdentifierTypeBadges
+            types={valuesQuery.identifierTypes}
+            max={MAX_SUBHEADER_IDENTIFIER_TYPES}
+          />
+        </Flex>
+      }
       trackingEventModalType="edit-post-stratification-values"
       cta="Save"
       ctaEnabled={
