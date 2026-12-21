@@ -96,6 +96,7 @@ const TYPE_LABELS: Record<DimensionConfigRow["type"], string> = {
 };
 
 const MAX_LISTED_QUERIES = 3;
+const MAX_CALLOUT_NAMES = 2;
 const SQL_PRECOMPUTE_PAUSED =
   "No longer pre-computed because Pipeline Mode is off. Turn it back on to pre-compute this dimension.";
 
@@ -426,17 +427,18 @@ export default function DimensionsList() {
             )}
             {!precomputeOffForOrg && overBudget.length > 0 && (
               <Callout status="warning">
-                <NameList names={overBudget.map((r) => r.name)} />
+                <NameList
+                  names={overBudget.map((r) => r.name)}
+                  max={MAX_CALLOUT_NAMES}
+                />
                 {overBudget.length === 1 ? " has" : " have"} too many values to
                 post-stratify alongside your other dimensions in some assignment
-                queries, so experiments using those queries don&apos;t
-                post-stratify by {overBudget.length === 1 ? "it" : "them"}.{" "}
+                queries.{" "}
                 <Link href={getPostStratificationPath(datasource.id)}>
-                  Change the post-stratification order
-                </Link>
-                , or reduce {overBudget.length === 1 ? "its" : "their"} values.{" "}
+                  Reorder dimensions
+                </Link>{" "}
                 <Tooltip
-                  content={`Post-stratification is limited to ${MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()} cells: the number of values of each dimension (plus one for other values) multiplied together, times the number of variations. This assumes 2 variations, so experiments with more fit fewer dimensions. When dimensions don't all fit, the ones last in the post-stratification order are dropped first.`}
+                  content={`${overBudget.length > MAX_CALLOUT_NAMES ? `Too many values: ${overBudget.map((r) => r.name).join(", ")}. ` : ""}Post-stratification is limited to ${MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()} cells: the number of values of each dimension (plus one for other values) multiplied together, times the number of variations. This assumes 2 variations, so experiments with more fit fewer dimensions. When dimensions don't all fit, the ones last in the post-stratification order are dropped first.`}
                 >
                   <span
                     tabIndex={0}
@@ -666,15 +668,24 @@ function RowActions({
   );
 }
 
-function NameList({ names }: { names: string[] }) {
+function NameList({
+  names,
+  max = Infinity,
+}: {
+  names: string[];
+  max?: number;
+}) {
+  const shown = names.length > max ? names.slice(0, max) : names;
+  const more = names.length - shown.length;
   return (
     <>
-      {names.map((name, i) => (
+      {shown.map((name, i) => (
         <Fragment key={name}>
-          {i > 0 && (i === names.length - 1 ? " and " : ", ")}
+          {i > 0 && (i === shown.length - 1 && !more ? " and " : ", ")}
           <Text weight="semibold">{name}</Text>
         </Fragment>
       ))}
+      {more > 0 && ` and ${more} more`}
     </>
   );
 }
