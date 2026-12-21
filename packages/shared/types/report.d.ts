@@ -1,4 +1,4 @@
-import { ExperimentMetricInterface, SliceLevelsData } from "shared/experiments";
+import { ExperimentMetricInterface } from "shared/experiments";
 import {
   ExperimentDecisionFrameworkSettings,
   ProjectInterface,
@@ -74,6 +74,7 @@ export type ExperimentReportPhase = Pick<
   | "variations"
   | "banditEvents"
   | "coverage"
+  | "customFields"
 >;
 
 /** @deprecated */
@@ -182,17 +183,6 @@ export type ExperimentReportSSRData = {
   metrics: Record<string, ExperimentMetricInterface>;
   metricGroups: MetricGroupInterface[];
   factTables: Record<string, FactTableInterface>;
-  factMetricSlices: Record<
-    string,
-    Array<{
-      id: string;
-      name: string;
-      description: string;
-      baseMetricId: string;
-      sliceLevels: SliceLevelsData[];
-      allSliceLevels: string[];
-    }>
-  >;
   settings: OrganizationSettings;
   projects: Record<string, ProjectInterface>;
   dimensions: DimensionInterface[];

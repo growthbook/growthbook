@@ -15,7 +15,8 @@ import {
   UnauthenticatedResponse,
 } from "shared/types/sso-connection";
 import { setUser as sentrySetUser } from "@sentry/nextjs";
-import Modal from "@/components/Modal";
+import { Box, Flex } from "@radix-ui/themes";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import ApiWarningModal from "@/components/ApiWarningModal";
 import { DocLink } from "@/components/DocLink";
 import Welcome from "@/components/Auth/Welcome";
@@ -73,6 +74,7 @@ export interface AuthContextValue {
   setSpecialOrg?: (org: null | Partial<OrganizationInterface>) => void;
   initialPlanSelection?: InitialPlanOptions;
   setInitialPlanSelection?: (value: InitialPlanOptions) => void;
+  initialPlanFromUrl?: InitialPlanOptions;
 }
 
 export const AuthContext = React.createContext<AuthContextValue>({
@@ -179,6 +181,9 @@ const addCloudRegisterParam = (uri: string) => {
 };
 
 export const INITIAL_PLAN_SELECTION_SESSION_KEY = "gb-initial-plan-selection";
+// The ?plan= value from the URL. Kept apart from the selection, which changes
+// when the user picks a different plan, so events can be grouped by it.
+export const INITIAL_PLAN_FROM_URL_SESSION_KEY = "gb-initial-plan-from-url";
 
 function getDetailedError(error: string): string | ReactElement {
   const curUrl = window.location.origin;
@@ -290,6 +295,11 @@ export const AuthProvider: React.FC<{
       INITIAL_PLAN_SELECTION_SESSION_KEY,
       "",
     );
+  const [initialPlanFromUrl, setInitialPlanFromUrl] =
+    useSessionStorage<InitialPlanOptions>(
+      INITIAL_PLAN_FROM_URL_SESSION_KEY,
+      "",
+    );
   const router = useRouter();
   const initialOrgId = router.query.org ? router.query.org + "" : null;
 
@@ -306,6 +316,7 @@ export const AuthProvider: React.FC<{
       const plan = new URLSearchParams(window.location.search).get("plan");
       if ((plan === "pro" || plan === "starter") && isCloud()) {
         setInitialPlanSelection(plan);
+        setInitialPlanFromUrl(plan);
       }
     }
     const resp = await refreshToken();
@@ -324,9 +335,10 @@ export const AuthProvider: React.FC<{
     } else if ("redirectURI" in resp) {
       if (resp.confirm) {
         setAuthComponent(
-          <Modal
+          <ModalStandard
             trackingEventModalType=""
             open={true}
+            header="Sign In Required"
             submit={async () => {
               savePostAuthRedirectPath();
               await redirectWithTimeout(resp.redirectURI);
@@ -334,14 +346,10 @@ export const AuthProvider: React.FC<{
             close={async () => {
               await safeLogout();
             }}
-            closeCta="Cancel"
             cta="Sign In"
           >
-            <h3>Sign In Required</h3>
-            <p>
-              You must sign in with your Enterprise SSO provider to continue.
-            </p>
-          </Modal>,
+            You must sign in with your Enterprise SSO provider to continue.
+          </ModalStandard>,
         );
       } else {
         savePostAuthRedirectPath();
@@ -542,9 +550,9 @@ export const AuthProvider: React.FC<{
               setSsoConnectionId(resp.ssoConnectionId);
             }
             responseData = await _makeApiCall(url, resp.token, options);
-            // Still failing
+            // Still failing; keep the status so callers can tell a 404
             if (responseData.status && responseData.status >= 400) {
-              throw new Error(responseData.message || "There was an error");
+              throw new ApiCallError(responseData);
             }
             return responseData;
           } else if ("redirectURI" in resp) {
@@ -631,10 +639,19 @@ export const AuthProvider: React.FC<{
 
   if (initError) {
     return (
-      <Modal
+      <ModalStandard
         trackingEventModalType=""
-        header="logo"
         open={true}
+        // No way out but retrying.
+        close={() => {}}
+        closeCta={null}
+        header={
+          <img
+            alt="GrowthBook"
+            src="/logo/growthbook-logo.png"
+            style={{ height: 40 }}
+          />
+        }
         cta="Try Again"
         submit={async () => {
           try {
@@ -646,29 +663,36 @@ export const AuthProvider: React.FC<{
           }
         }}
       >
-        <p>
-          Error connecting to the GrowthBook API at <code>{getApiHost()}</code>.
-        </p>
-        <p>Received the following error message:</p>
-        <Callout status="error">{getDetailedError(initError)}</Callout>
-      </Modal>
+        <Flex direction="column" gap="4">
+          <Box>
+            <Box>
+              Error connecting to the GrowthBook API at{" "}
+              <code>{getApiHost()}</code>.
+            </Box>
+            <Box>Received the following error message:</Box>
+          </Box>
+          <Callout status="error">{getDetailedError(initError)}</Callout>
+        </Flex>
+      </ModalStandard>
     );
   }
 
   if (sessionError) {
     return (
-      <Modal
+      <ModalStandard
         trackingEventModalType=""
         open={true}
+        // No way out but signing back in.
+        close={() => {}}
+        closeCta={null}
+        header="You've Been Logged Out"
         cta="OK"
         submit={async () => {
           await redirectWithTimeout(window.location.href);
         }}
-        autoCloseOnSubmit={false}
       >
-        <h3>You&apos;ve been logged out</h3>
-        <p>Sign back in to keep using GrowthBook</p>
-      </Modal>
+        Sign back in to keep using GrowthBook
+      </ModalStandard>
     );
   }
 
@@ -688,6 +712,7 @@ export const AuthProvider: React.FC<{
           setToken("");
           setSsoConnectionId("");
           setInitialPlanSelection("");
+          setInitialPlanFromUrl("");
           if (isSentryEnabled()) {
             sentrySetUser(null);
           }
@@ -717,6 +742,7 @@ export const AuthProvider: React.FC<{
         setSpecialOrg,
         initialPlanSelection,
         setInitialPlanSelection,
+        initialPlanFromUrl,
       }}
     >
       <>

@@ -1,7 +1,10 @@
 import { useContext, useMemo, useState } from "react";
 import { Flex, Separator } from "@radix-ui/themes";
 import { ago, getValidDate } from "shared/dates";
-import { EXPERIMENT_RESULTS_UPDATE_DISABLED_MESSAGE } from "shared/experiments";
+import {
+  EXPERIMENT_RESULTS_UPDATE_DISABLED_MESSAGE,
+  getSnapshotDataAsOfDate,
+} from "shared/experiments";
 import { PiArrowClockwise, PiInfo, PiLightning } from "react-icons/pi";
 import clsx from "clsx";
 import LoadingSpinner from "@/components/LoadingSpinner";
@@ -60,8 +63,7 @@ function DashboardStatusSummary({
   const lastUpdateTime =
     metricAnalysis?.runStarted ??
     dashboardLastUpdated ??
-    snapshot?.runStarted ??
-    undefined;
+    (snapshot ? getSnapshotDataAsOfDate(snapshot) : undefined);
   const content = refreshError
     ? "Update Failed"
     : numFailed > 0
@@ -91,7 +93,9 @@ function DashboardStatusSummary({
           </Tooltip>
         )}
       </Text>
-      <Text size="sm">
+      {/* One line, so it stays within the header row (a long title
+        truncates instead). */}
+      <Text size="sm" whiteSpace="nowrap">
         <span style={{ color: textColor }}>{content}</span>
       </Text>
       {tooltipBody && (
@@ -124,6 +128,25 @@ interface Props {
   onUpdated?: () => void;
 }
 
+// Whether this viewer gets the dashboard's Update button. SQL blocks use it
+// so their prompts only point at a button the viewer can see.
+export function useCanRefreshDashboard(): boolean {
+  const { datasources } = useDefinitions();
+  const { projects, savedQueriesMap } = useContext(DashboardSnapshotContext);
+  const { canRunSqlExplorerQueries, canCreateAnalyses } = usePermissionsUtil();
+  const datasourceIds = useMemo(
+    () => [...(savedQueriesMap?.values().map((sq) => sq.datasourceId) ?? [])],
+    [savedQueriesMap],
+  );
+  const datasourcesInUse = datasourceIds.map((id) =>
+    datasources.find((ds) => ds.id === id),
+  );
+  return (
+    canCreateAnalyses(projects) &&
+    !datasourcesInUse.some((ds) => ds && !canRunSqlExplorerQueries(ds))
+  );
+}
+
 export default function DashboardUpdateDisplay({
   dashboardId,
   enableAutoUpdates,
@@ -137,15 +160,14 @@ export default function DashboardUpdateDisplay({
 }: Props) {
   const [updatingTemporaryDashboard, setUpdatingTemporaryDashboard] =
     useState(false);
-  const { datasources } = useDefinitions();
   const {
-    projects,
     loading,
     refreshStatus,
     allQueries,
     savedQueriesMap,
     updateAllSnapshots,
     resultsUpdateDisabled,
+    hasMissingExplorations,
   } = useContext(DashboardSnapshotContext);
   const refreshing =
     updatingTemporaryDashboard || ["running", "queued"].includes(refreshStatus);
@@ -156,18 +178,7 @@ export default function DashboardUpdateDisplay({
     ).length;
     return { numQueries, numFinished };
   }, [allQueries]);
-  const datasourceIds = useMemo(
-    () => [...(savedQueriesMap?.values().map((sq) => sq.datasourceId) ?? [])],
-    [savedQueriesMap],
-  );
-  const datasourcesInUse = datasourceIds.map((id) =>
-    datasources.find((ds) => ds.id === id),
-  );
-  const { canRunSqlExplorerQueries, canCreateAnalyses } = usePermissionsUtil();
-
-  const canRefresh =
-    canCreateAnalyses(projects) &&
-    !datasourcesInUse.some((ds) => ds && !canRunSqlExplorerQueries(ds));
+  const canRefresh = useCanRefreshDashboard();
   if (loading)
     return (
       <Flex gap="1" align="center">
@@ -205,7 +216,8 @@ export default function DashboardUpdateDisplay({
                 (dashboardId === "new" && !updateTemporaryDashboardResults) ||
                 (!needsUpdate &&
                   !allQueries.length &&
-                  savedQueriesMap.size === 0)
+                  savedQueriesMap.size === 0 &&
+                  !hasMissingExplorations)
               }
               icon={refreshing ? <LoadingSpinner /> : <PiArrowClockwise />}
               iconPosition="left"

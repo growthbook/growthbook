@@ -47,7 +47,7 @@ async function buildResponse(
 }
 
 async function setArchivedState(
-  req: Pick<ApiRequestLocals, "context" | "isJwtAuth">,
+  req: Pick<ApiRequestLocals, "context" | "isJwtAuth" | "apiKey">,
   key: string,
   archived: boolean,
 ) {

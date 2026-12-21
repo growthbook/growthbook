@@ -7,6 +7,7 @@ import {
   ContextualBanditSnapshotInterface,
   InterleavingInterface,
   InterleavingSnapshotInterface,
+  ProductAnalyticsExploration,
   SafeRolloutInterface,
   SafeRolloutSnapshotInterface,
 } from "shared/validators";
@@ -75,46 +76,60 @@ const STALLED_SNAPSHOT_REAP_MAX_PER_TICK = 500;
 const MANUAL_RETRY_HINT = "Please try updating results again.";
 const SCHEDULED_RETRY_HINT = "A retry has been scheduled.";
 const INTERRUPTED_QUERIES_ERROR = `Queries were interrupted. ${MANUAL_RETRY_HINT}`;
-const ORPHANED_SNAPSHOT_ERROR =
-  "Snapshot stalled: queries were never started. This can happen when the server restarts mid-refresh.";
-const NO_QUERIES_RECORDED_ERROR =
-  "Snapshot stalled: its queries were never recorded. This can happen when the server restarts mid-refresh.";
-const NOT_FINALIZED_SNAPSHOT_ERROR =
-  "Snapshot stalled: queries finished but results were never finalized. This usually means the analysis step failed (check server logs) or the process was restarted.";
+type StallReason = "orphaned" | "no-queries" | "not-finalized";
+const STALL_DETAIL: Record<StallReason, string> = {
+  orphaned:
+    "queries were never started. This can happen when the server restarts mid-refresh.",
+  "no-queries":
+    "its queries were never recorded. This can happen when the server restarts mid-refresh.",
+  "not-finalized":
+    "queries finished but results were never finalized. This usually means the analysis step failed (check server logs) or the process was restarted.",
+};
 const ORPHANED_QUERY_ERROR =
-  "Query was never started: the snapshot driving it was reaped as stalled.";
+  "Query was never started: the run driving it was reaped as stalled.";
 
 // Accessed via raw collections (not context-scoped BaseModel) so this cross-org reaper needs no per-run org context.
 const AGGREGATED_FACT_TABLE_RUN_COLLECTION = "aggregatedfacttableruns";
 const AGGREGATED_FACT_TABLE_COLLECTION = "aggregatedfacttables";
 
-type RawSnapshot = Pick<
+type RawRun = Pick<
   | SafeRolloutSnapshotInterface
   | ContextualBanditSnapshotInterface
-  | InterleavingSnapshotInterface,
+  | InterleavingSnapshotInterface
+  | ProductAnalyticsExploration,
   "id" | "organization" | "dateCreated" | "queries"
 > &
-  // Only one exists, named by RawSnapshotFamily.parentIdField.
+  // Only one exists, named by RawRunFamily.parentIdField.
   Partial<
     Pick<SafeRolloutSnapshotInterface, "safeRolloutId"> &
       Pick<ContextualBanditSnapshotInterface, "contextualBandit"> &
       Pick<InterleavingSnapshotInterface, "interleavingId">
   >;
 
-// Snapshot collections that are BaseModels. Those need an org-bound context,
-// which a cross-org job does not have, so it reaches them through getCollection.
-type RawSnapshotFamily = {
+// Collections of query-driven runs that are BaseModels. Those need an org-bound
+// context, which a cross-org job does not have, so it reaches them through
+// getCollection.
+type RawRunFamily = {
   collection: string;
   label: string;
-  parentIdField: "safeRolloutId" | "contextualBandit" | "interleavingId";
-  // Called after a snapshot is errored, for families whose scheduler defers
-  // while the latest snapshot is running and so needs a nudge to try again.
-  scheduleRetry?: (snapshot: RawSnapshot) => Promise<void>;
+  // The noun that opens the error written onto a reaped doc.
+  errorSubject: string;
+  // The field naming the doc's parent, for log lines. Null when it has none.
+  parentIdField: "safeRolloutId" | "contextualBandit" | "interleavingId" | null;
+  // The stalled sweep only scans the last 24 hours for the other families,
+  // because their scheduler starts a fresh run. Set when nothing does, so a
+  // doc stays stuck until it is reaped. The collection needs an index on its
+  // running docs.
+  reapStalledAnyAge?: boolean;
+  // Called after a run is errored, for families whose scheduler defers
+  // while the latest one is running and so needs a nudge to try again.
+  scheduleRetry?: (run: RawRun) => Promise<void>;
 };
 
-const SAFE_ROLLOUT_SNAPSHOTS: RawSnapshotFamily = {
+const SAFE_ROLLOUT_SNAPSHOTS: RawRunFamily = {
   collection: "saferolloutsnapshots",
   label: "safe rollout snapshot",
+  errorSubject: "Snapshot",
   parentIdField: "safeRolloutId",
   // Mirrors the experiment reaper's retry: addSafeRolloutSnapshotJob picks
   // this up on its next minute tick, sees the errored snapshot, and starts a
@@ -127,14 +142,16 @@ const SAFE_ROLLOUT_SNAPSHOTS: RawSnapshotFamily = {
     );
   },
 };
-const CONTEXTUAL_BANDIT_SNAPSHOTS: RawSnapshotFamily = {
+const CONTEXTUAL_BANDIT_SNAPSHOTS: RawRunFamily = {
   collection: "contextualbanditsnapshots",
   label: "contextual bandit snapshot",
+  errorSubject: "Snapshot",
   parentIdField: "contextualBandit",
 };
-const INTERLEAVING_SNAPSHOTS: RawSnapshotFamily = {
+const INTERLEAVING_SNAPSHOTS: RawRunFamily = {
   collection: "interleavingsnapshots",
   label: "interleaving snapshot",
+  errorSubject: "Snapshot",
   parentIdField: "interleavingId",
   // updateInterleavingResults defers while a snapshot is running, and its next
   // window can be up to a week out, so a reap without this waits that out.
@@ -146,10 +163,22 @@ const INTERLEAVING_SNAPSHOTS: RawSnapshotFamily = {
   },
 };
 
-const RAW_SNAPSHOT_FAMILIES = [
+// Not a snapshot, but the same shape: a BaseModel doc that stays "running"
+// with query pointers until an in-memory runner concludes it. Nothing retries
+// one, so a reaped exploration errors and the user runs it again.
+const PRODUCT_ANALYTICS_EXPLORATIONS: RawRunFamily = {
+  collection: "analyticsexploration",
+  label: "product analytics exploration",
+  errorSubject: "Exploration",
+  parentIdField: null,
+  reapStalledAnyAge: true,
+};
+
+const RAW_RUN_FAMILIES = [
   SAFE_ROLLOUT_SNAPSHOTS,
   CONTEXTUAL_BANDIT_SNAPSHOTS,
   INTERLEAVING_SNAPSHOTS,
+  PRODUCT_ANALYTICS_EXPLORATIONS,
 ];
 
 // Only look back 24 hours to keep scans bounded; older docs should not still be running anyway.
@@ -266,17 +295,17 @@ const expireOldQueries = async () => {
     });
   }
 
-  for (const family of RAW_SNAPSHOT_FAMILIES) {
-    const rawSnapshots =
-      await dangerousFindRunningRawSnapshotsByQueryIdFromAllOrgs(family, [
-        ...queryIds,
-      ]);
-    for (const snapshot of rawSnapshots) {
-      logger.info(`Updating status of ${family.label} ${snapshot.id}`);
-      updateQueryStatus(snapshot.queries, queryIds);
-      await errorRawSnapshotIfStillRunning(family, snapshot.id, {
+  for (const family of RAW_RUN_FAMILIES) {
+    const rawRuns = await dangerousFindRunningRawRunsByQueryIdFromAllOrgs(
+      family,
+      [...queryIds],
+    );
+    for (const run of rawRuns) {
+      logger.info(`Updating status of ${family.label} ${run.id}`);
+      updateQueryStatus(run.queries, queryIds);
+      await errorRawRunIfStillRunning(family, run.id, {
         error: INTERRUPTED_QUERIES_ERROR,
-        queries: snapshot.queries,
+        queries: run.queries,
       });
     }
   }
@@ -303,9 +332,9 @@ const expireOldQueries = async () => {
     logger.error(e, "Failed to reap stalled experiment snapshots");
   }
 
-  for (const family of RAW_SNAPSHOT_FAMILIES) {
+  for (const family of RAW_RUN_FAMILIES) {
     try {
-      await errorStalledSnapshots(family);
+      await errorStalledRawRuns(family);
     } catch (e) {
       logger.error(e, `Failed to reap stalled ${family.label}s`);
     }
@@ -391,7 +420,7 @@ type StalledCandidate = {
 
 // Null means leave the snapshot alone this tick.
 async function evaluateStalledCandidate(
-  snapshot: Pick<RawSnapshot, "organization" | "dateCreated" | "queries">,
+  snapshot: Pick<RawRun, "organization" | "dateCreated" | "queries">,
   now: number,
 ): Promise<StalledCandidate | null> {
   const queryIds = [...new Set(snapshot.queries.map((q) => q.query))];
@@ -434,15 +463,16 @@ async function evaluateStalledCandidate(
   };
 }
 
-function stalledSnapshotError(
-  orphaned: boolean,
-  retryScheduled = false,
+// The error written onto a reaped doc. `subject` is the noun the user reads:
+// "Snapshot stalled: ...", "Exploration stalled: ...".
+function stalledRunError(
+  subject: string,
+  reason: StallReason,
+  retryScheduled: boolean,
 ): string {
-  const base = orphaned
-    ? ORPHANED_SNAPSHOT_ERROR
-    : NOT_FINALIZED_SNAPSHOT_ERROR;
+  const base = `${subject} stalled: ${STALL_DETAIL[reason]}`;
   if (retryScheduled) return `${base} ${SCHEDULED_RETRY_HINT}`;
-  return orphaned ? `${base} ${MANUAL_RETRY_HINT}` : base;
+  return reason === "not-finalized" ? base : `${base} ${MANUAL_RETRY_HINT}`;
 }
 
 // Oldest-first pages of running snapshots older than the heartbeat window,
@@ -472,7 +502,7 @@ async function* stalledSnapshotCandidates<T extends { id: string }>(
   );
 }
 
-// Unlike errorStalledSnapshots, an experiment snapshot may be recoverable:
+// Unlike errorStalledRawRuns, an experiment snapshot may be recoverable:
 // when every query succeeded, the analysis is replayed from persisted results.
 // It also owns the incremental refresh lock, retry scheduling and alerts.
 async function recoverOrErrorStalledExperimentSnapshots() {
@@ -597,8 +627,8 @@ async function recoverOrErrorStalledExperimentSnapshots() {
       snapshot.triggeredBy === "schedule";
 
     const error = isOrphanedDag
-      ? stalledSnapshotError(true, shouldScheduleSnapshotRetry)
-      : stalledSnapshotError(false) +
+      ? stalledRunError("Snapshot", "orphaned", shouldScheduleSnapshotRetry)
+      : stalledRunError("Snapshot", "not-finalized", false) +
         (recoverError ? ` Automatic recovery failed: ${recoverError}` : "");
 
     const reaped = await errorSnapshotIfStillRunning(
@@ -687,13 +717,13 @@ export default async function (agenda: Agenda) {
   await job.save();
 }
 
-async function dangerousFindRunningRawSnapshotsByQueryIdFromAllOrgs(
-  family: RawSnapshotFamily,
+async function dangerousFindRunningRawRunsByQueryIdFromAllOrgs(
+  family: RawRunFamily,
   ids: string[],
-): Promise<RawSnapshot[]> {
+): Promise<RawRun[]> {
   if (!ids.length) return [];
 
-  return getCollection<RawSnapshot>(family.collection)
+  return getCollection<RawRun>(family.collection)
     .find({
       status: "running",
       dateCreated: { $gt: oneDayAgo() },
@@ -702,16 +732,19 @@ async function dangerousFindRunningRawSnapshotsByQueryIdFromAllOrgs(
     .toArray();
 }
 
-function dangerousFindStalledRunningRawSnapshotsFromAllOrgs(
-  family: RawSnapshotFamily,
+function dangerousFindStalledRunningRawRunsFromAllOrgs(
+  family: RawRunFamily,
   stalledBefore: Date,
   limit: number,
   excludeIds: string[],
-): Promise<RawSnapshot[]> {
-  return getCollection<RawSnapshot>(family.collection)
+): Promise<RawRun[]> {
+  return getCollection<RawRun>(family.collection)
     .find({
       status: "running",
-      dateCreated: { $gt: oneDayAgo(), $lt: stalledBefore },
+      dateCreated: {
+        ...(family.reapStalledAnyAge ? {} : { $gt: oneDayAgo() }),
+        $lt: stalledBefore,
+      },
       ...(excludeIds.length ? { id: { $nin: excludeIds } } : {}),
     })
     .sort({ dateCreated: 1 })
@@ -722,43 +755,40 @@ function dangerousFindStalledRunningRawSnapshotsFromAllOrgs(
 // Guarded: the runner may have finalized it between the find and here.
 // dateUpdated advances the CAS token the interleaving runner's finalizeIfRunning
 // guards on, or its in-flight write would still match and undo this.
-async function errorRawSnapshotIfStillRunning(
-  family: RawSnapshotFamily,
+async function errorRawRunIfStillRunning(
+  family: RawRunFamily,
   id: string,
   updates: { error: string; queries?: Queries },
 ): Promise<boolean> {
-  const res = await getCollection<RawSnapshot>(family.collection).updateOne(
+  const res = await getCollection<RawRun>(family.collection).updateOne(
     { id, status: "running" },
     { $set: { ...updates, status: "error", dateUpdated: new Date() } },
   );
   return res.modifiedCount > 0;
 }
 
-function rawSnapshotName(family: RawSnapshotFamily, snapshot: RawSnapshot) {
-  return `${family.label} ${snapshot.id} (${family.parentIdField} ${snapshot[family.parentIdField]})`;
+function rawRunName(family: RawRunFamily, run: RawRun) {
+  if (family.parentIdField === null) return `${family.label} ${run.id}`;
+  return `${family.label} ${run.id} (${family.parentIdField} ${run[family.parentIdField]})`;
 }
 
 // Guarded error write, then log and nudge the family's scheduler if it has
 // one. Returns false when the runner finalized first, in which case nothing
 // is logged or scheduled.
-async function reapRawSnapshot(
-  family: RawSnapshotFamily,
-  snapshot: RawSnapshot,
+async function reapRawRun(
+  family: RawRunFamily,
+  run: RawRun,
   updates: { error: string; queries?: Queries },
   logLine: string,
 ): Promise<boolean> {
-  const reaped = await errorRawSnapshotIfStillRunning(
-    family,
-    snapshot.id,
-    updates,
-  );
+  const reaped = await errorRawRunIfStillRunning(family, run.id, updates);
   if (!reaped) return false;
   logger.warn(logLine);
   if (family.scheduleRetry) {
     await family
-      .scheduleRetry(snapshot)
+      .scheduleRetry(run)
       .catch((e) =>
-        logger.warn(e, `Failed to schedule retry after reaping ${snapshot.id}`),
+        logger.warn(e, `Failed to schedule retry after reaping ${run.id}`),
       );
   }
   return true;
@@ -766,14 +796,14 @@ async function reapRawSnapshot(
 
 // These families have no recovery path, so the only outcome is status "error".
 // Compare recoverOrErrorStalledExperimentSnapshots.
-async function errorStalledSnapshots(family: RawSnapshotFamily) {
+async function errorStalledRawRuns(family: RawRunFamily) {
   const now = Date.now();
   // Same window as the experiment reaper: classifyStalledSnapshot does its own
   // age reasoning, and the short window is what lets a dead runner's stale
-  // heartbeats be caught before the snapshot is a full hour old.
+  // heartbeats be caught before the run is a full hour old.
   const stalledBefore = new Date(now - QUEUED_HEARTBEAT_STALE_MS);
   const candidates = stalledSnapshotCandidates(family.label, (limit, seen) =>
-    dangerousFindStalledRunningRawSnapshotsFromAllOrgs(
+    dangerousFindStalledRunningRawRunsFromAllOrgs(
       family,
       stalledBefore,
       limit,
@@ -781,37 +811,42 @@ async function errorStalledSnapshots(family: RawSnapshotFamily) {
     ),
   );
 
-  for await (const snapshot of candidates) {
-    const name = rawSnapshotName(family, snapshot);
+  for await (const run of candidates) {
+    const name = rawRunName(family, run);
 
-    if (!snapshot.queries.length) {
-      if (
-        now - snapshot.dateCreated.getTime() <
-        STALLED_SNAPSHOT_THRESHOLD_MS
-      ) {
+    if (!run.queries.length) {
+      if (now - run.dateCreated.getTime() < STALLED_SNAPSHOT_THRESHOLD_MS) {
         continue;
       }
-      await reapRawSnapshot(
+      await reapRawRun(
         family,
-        snapshot,
+        run,
         {
-          error: `${NO_QUERIES_RECORDED_ERROR} ${family.scheduleRetry ? SCHEDULED_RETRY_HINT : MANUAL_RETRY_HINT}`,
+          error: stalledRunError(
+            family.errorSubject,
+            "no-queries",
+            !!family.scheduleRetry,
+          ),
         },
         `Reaped ${name}: running with no queries recorded`,
       );
       continue;
     }
 
-    const evaluated = await evaluateStalledCandidate(snapshot, now);
+    const evaluated = await evaluateStalledCandidate(run, now);
     if (!evaluated) continue;
     const { verdict, queryIds, queued, queries } = evaluated;
     const orphanedDag = verdict !== "stalled-terminal";
 
-    const reaped = await reapRawSnapshot(
+    const reaped = await reapRawRun(
       family,
-      snapshot,
+      run,
       {
-        error: stalledSnapshotError(orphanedDag, !!family.scheduleRetry),
+        error: stalledRunError(
+          family.errorSubject,
+          orphanedDag ? "orphaned" : "not-finalized",
+          !!family.scheduleRetry,
+        ),
         queries,
       },
       orphanedDag
@@ -824,9 +859,7 @@ async function errorStalledSnapshots(family: RawSnapshotFamily) {
     // stale sweep only looks at "running" ones, so without this they stay
     // non-terminal forever.
     if (orphanedDag && queued.length) {
-      const context = await getContextForAgendaJobByOrgId(
-        snapshot.organization,
-      );
+      const context = await getContextForAgendaJobByOrgId(run.organization);
       await markPendingQueriesAsFailed(
         context,
         queued.map((q) => q.id),
@@ -855,7 +888,7 @@ async function dangerousFindRunningAggregatedFactTableRunsByQueryIdFromAllOrgs(
     .toArray();
 }
 
-// In-flight runs old enough to be considered stalled. Mirrors dangerousFindStalledRunningRawSnapshotsFromAllOrgs.
+// In-flight runs old enough to be considered stalled. Mirrors dangerousFindStalledRunningRawRunsFromAllOrgs.
 async function dangerousFindStalledAggregatedFactTableRunsFromAllOrgs(
   stalledBefore: Date,
   limit: number,

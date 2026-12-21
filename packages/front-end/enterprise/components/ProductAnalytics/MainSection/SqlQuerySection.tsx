@@ -21,6 +21,8 @@ import {
   PanelGroup,
   PanelResizeHandle,
 } from "@/components/ResizablePanels";
+import useMediaQuery from "@/hooks/useMediaQuery";
+import { PHONE_QUERY } from "@/components/Layout/constants";
 import AiSqlGenerator from "@/components/SchemaBrowser/AiSqlGenerator";
 import AreaWithHeader from "@/components/SchemaBrowser/AreaWithHeader";
 import Tooltip from "@/components/Tooltip/Tooltip";
@@ -39,6 +41,7 @@ import { useSqlEditorContext } from "@/enterprise/components/ProductAnalytics/Sq
 import styles from "@/components/SchemaBrowser/EditSqlModal.module.scss";
 import { useAISettings } from "@/hooks/useOrgSettings";
 import useSqlQueryPreview, { PREVIEW_ROW_LIMIT } from "./useSqlQueryPreview";
+import sectionStyles from "./SqlQuerySection.module.scss";
 const SQL_PLACEHOLDER = `SELECT
     orderId,
     orderDate,
@@ -71,6 +74,7 @@ function SqlQueryActions({
   onToggleAutocomplete: () => void;
   queryHelp?: ReactNode;
 }) {
+  const isPhone = useMediaQuery(PHONE_QUERY);
   return (
     <>
       {formatError ? (
@@ -85,8 +89,9 @@ function SqlQueryActions({
         loading={loading}
         onClick={onRun}
         icon={<PiPlay />}
+        style={{ whiteSpace: "nowrap" }}
       >
-        Run Query
+        {isPhone ? "Run" : "Run Query"}
       </Button>
       {queryHelp}
       <DropdownMenu
@@ -157,7 +162,7 @@ export default function SqlQuerySection({
     registerPreviewRunner,
   } = useSqlEditorContext();
 
-  const [open, setOpen] = useState(true);
+  const [collapsed, setCollapsed] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
   const [formatError, setFormatError] = useState<string | null>(null);
   const editorPanelRef = useRef<ImperativePanelHandle>(null);
@@ -187,13 +192,16 @@ export default function SqlQuerySection({
     return () => registerPreviewRunner(null);
   }, [previewQuery, registerPreviewRunner]);
 
+  // Collapsing only makes room for results, so it needs some.
+  const hasResults = status !== "idle";
+  const open = !collapsed || !hasResults;
   useEffect(() => {
     onOpenChange?.(open);
   }, [onOpenChange, open]);
 
   useEffect(() => {
-    onPreviewPresenceChange?.(status !== "idle");
-  }, [onPreviewPresenceChange, status]);
+    onPreviewPresenceChange?.(hasResults);
+  }, [onPreviewPresenceChange, hasResults]);
 
   if (!dataset) return null;
 
@@ -314,7 +322,7 @@ export default function SqlQuerySection({
         setLocalSql(sql);
       }}
     >
-      {({ prompt, trigger }) => {
+      {({ trigger }) => {
         const queryActions = (
           <SqlQueryActions
             aiTrigger={trigger}
@@ -333,7 +341,6 @@ export default function SqlQuerySection({
         );
         const editor = (
           <>
-            {prompt}
             <CodeTextArea
               wrapperClassName={styles["sql-editor-wrapper"]}
               language="sql"
@@ -359,12 +366,9 @@ export default function SqlQuerySection({
         );
         return (
           <Box
+            className={showHeader ? sectionStyles.queryPanel : undefined}
+            data-sql-query-panel
             style={{
-              border: showHeader ? "1px solid var(--gray-a3)" : undefined,
-              borderRadius: showHeader ? "var(--radius-4)" : undefined,
-              backgroundColor: showHeader
-                ? "var(--color-panel-translucent)"
-                : undefined,
               overflow: "hidden",
               flex: fullHeight && showContent ? 1 : undefined,
               minHeight: fullHeight && showContent ? 0 : undefined,
@@ -376,20 +380,30 @@ export default function SqlQuerySection({
               <Flex
                 align="center"
                 justify="between"
+                gap="3"
                 p="3"
                 style={{
                   borderBottom: open ? "1px solid var(--gray-a3)" : undefined,
                 }}
               >
-                <Flex align="center" gap="2">
-                  <Button variant="ghost" onClick={() => setOpen(!open)}>
-                    <Flex align="center" gap="2">
-                      {open ? <PiCaretDown /> : <PiCaretRight />}
-                      <Text weight="medium">Query</Text>
-                    </Flex>
+                {hasResults ? (
+                  <Button
+                    variant="ghost"
+                    color="gray"
+                    onClick={() => setCollapsed(open)}
+                    aria-expanded={open}
+                    icon={open ? <PiCaretDown /> : <PiCaretRight />}
+                  >
+                    <Text weight="medium" color="text-high">
+                      Query
+                    </Text>
                   </Button>
-                </Flex>
-                <Flex align="center" gap="2" mr="1">
+                ) : (
+                  <Text weight="medium" color="text-high">
+                    Query
+                  </Text>
+                )}
+                <Flex align="center" gap="2" mr="1" minWidth="0">
                   {open ? queryActions : null}
                 </Flex>
               </Flex>

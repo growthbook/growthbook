@@ -14,13 +14,14 @@ import {
 import { ExperimentInterface } from "shared/types/experiment";
 import type { DataForStatsEngine } from "shared/types/stats";
 import { APP_ORIGIN } from "back-end/src/util/secrets";
+import { NotFoundError } from "back-end/src/util/errors";
 import { findSnapshotById } from "back-end/src/models/ExperimentSnapshotModel";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import { getMetricMap } from "back-end/src/models/MetricModel";
 import { getFactTableMap } from "back-end/src/models/FactTableModel";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getReportById } from "back-end/src/models/ReportModel";
-import { QueryMap } from "back-end/src/queryRunners/QueryRunner";
+import { QueryMap } from "back-end/src/queryRunners/QueryExecutor";
 import { getQueriesByIds } from "back-end/src/models/QueryModel";
 import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
@@ -56,9 +57,9 @@ export async function generateReportNotebook(
   context: ReqContext | ApiReqContext,
   reportId: string,
 ): Promise<string> {
-  const report = await getReportById(context.org.id, reportId);
+  const report = await getReportById(context, reportId);
   if (!report) {
-    throw new Error("Could not find report");
+    throw new NotFoundError("Could not find report");
   }
 
   if (report.type === "experiment") {

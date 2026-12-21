@@ -1,8 +1,11 @@
 import { BigQueryTimestamp } from "@google-cloud/bigquery";
 import { ExperimentMetricInterface } from "shared/experiments";
+import type { z } from "zod";
 import type {
+  autoMetricToCreateValidator,
   InterleavingAnalysis,
   InterleavingVariationRole,
+  PopulationQueryInput,
 } from "shared/validators";
 import { MetricAnalysisSettings } from "shared/types/metric-analysis";
 import { DimensionInterface } from "shared/types/dimension";
@@ -355,6 +358,8 @@ export type ColumnTopValuesParams = {
 export type ColumnTopValuesResponseRow = {
   column: string;
   value: string;
+  // Missing when the warehouse can only rank values
+  count?: number;
 };
 
 export interface ExperimentUnitsQuerySettings {
@@ -690,6 +695,8 @@ export type MetricAnalysisParams = {
 export type ProductAnalyticsExplorationParams = {
   factTableMap: FactTableMap;
   factMetricMap: Map<string, FactMetricInterface>;
+  /** Null when the config has no population. */
+  population: PopulationQueryInput | null;
 };
 
 export type DimensionColumnData = {
@@ -752,14 +759,7 @@ export interface TrackedEventData {
   lastTrackedAt: Date;
 }
 
-export type AutoMetricToCreate = {
-  name: string;
-  sql: string;
-  type: MetricType;
-  shouldCreate: boolean;
-  alreadyExists: boolean;
-  userIdTypes: string[];
-};
+export type AutoMetricToCreate = z.infer<typeof autoMetricToCreateValidator>;
 
 export interface AutoMetricTrackedEvent extends TrackedEventData {
   metricsToCreate: AutoMetricToCreate[];
@@ -952,6 +952,12 @@ export type QueryResponse<Rows = Record<string, any>[]> = {
   statistics?: QueryStatistics;
 };
 
+// Chunks of rows, then the query's statistics if the warehouse reports them.
+export type QueryRowStream = AsyncGenerator<
+  Record<string, unknown>[],
+  QueryStatistics | undefined
+>;
+
 export type MetricValueQueryResponse =
   QueryResponse<MetricValueQueryResponseRows>;
 export type MetricAnalysisQueryResponse =
@@ -1002,6 +1008,11 @@ export type ExperimentExposuresQueryParams = {
   customFields?: Record<string, unknown>;
   /** Same filter model Product Analytics uses; compiled by getRowFilterSQL. */
   rowFilters?: RowFilter[];
+  /**
+   * Where the multiple exposures filter counts a unit's variations, so it stays
+   * within one phase. Defaults to the requested window.
+   */
+  multipleExposuresWindow?: { startDate: Date; endDate: Date };
   limit: number;
 };
 

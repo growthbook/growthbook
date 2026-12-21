@@ -632,12 +632,26 @@ export function findSiblingSchemaConflicts(
     }
     for (const b of getConfigBaseKeys(c)) stack.push(b);
   }
+  const ancestorsByKey = new Map<string, Set<string>>();
+  const ancestorsOf = (key: string) => {
+    let ancestors = ancestorsByKey.get(key);
+    if (!ancestors) {
+      const node = byKey.get(key);
+      ancestors = node ? getConfigAncestorKeys(node, byKey) : new Set<string>();
+      ancestorsByKey.set(key, ancestors);
+    }
+    return ancestors;
+  };
   const conflicts: { key: string; owners: string[] }[] = [];
   for (const [field, owners] of ownersByField) {
-    // A single owner reached via multiple paths (diamond) is fine; 2+ distinct
-    // owners means divergent sibling branches both declare the field.
-    if (owners.size >= 2) {
-      conflicts.push({ key: field, owners: [...owners].sort() });
+    // An owner below another owner loses its declaration to it (base wins), and
+    // a single owner reached via multiple paths (diamond) is fine. 2+ owners
+    // left means divergent sibling branches both declare the field.
+    const top = [...owners].filter(
+      (o) => ![...owners].some((other) => ancestorsOf(o).has(other)),
+    );
+    if (top.length >= 2) {
+      conflicts.push({ key: field, owners: top.sort() });
     }
   }
   return conflicts;
@@ -823,7 +837,11 @@ export type ResolvedConfigField = {
 //   somehow does, the first (closest-to-base) definition wins.
 // - Values = each node's own keys merged base → leaf (deepest wins), so a child
 //   override beats its ancestors. `source` is the deepest node that set it.
-export function resolveConfigChain(chain: ConfigChainNode[]): {
+// - `layerOf` gives a node's `$extends` Constant layers, set beneath its own keys.
+export function resolveConfigChain(
+  chain: ConfigChainNode[],
+  layerOf?: (node: ConfigChainNode) => Record<string, unknown> | null,
+): {
   effectiveSchema: SchemaField[];
   fields: ResolvedConfigField[];
 } {
@@ -850,6 +868,9 @@ export function resolveConfigChain(chain: ConfigChainNode[]): {
     }
   };
   for (const node of chain) {
+    for (const [k, value] of Object.entries(layerOf?.(node) ?? {})) {
+      valueByKey.set(k, { value, source: node.key });
+    }
     applyOwnKeys(parsePlainJSONObject(node.value ?? "") ?? {}, node.key);
     // The scope-selected flavor patch is this node's own top layer, applied after
     // its base value so a descendant node still wins over an ancestor's variant.
@@ -872,6 +893,31 @@ export function resolveConfigChain(chain: ConfigChainNode[]): {
   });
 
   return { effectiveSchema: [...schemaByKey.values()], fields };
+}
+
+// What a Config's own keys merge onto when served: its chain resolved without
+// those keys, its own Constant layers kept. Pass the chain as it's served.
+export function resolveConfigMergeBase(
+  chain: ConfigChainNode[],
+  configKey: string,
+  layerOf?: (node: ConfigChainNode) => Record<string, unknown> | null,
+): ResolvedConfigField[] {
+  return resolveConfigChain(
+    chain.map((node) => {
+      if (node.key !== configKey) return node;
+      const layers = parsePlainJSONObject(node.value ?? "")?.[
+        CONSTANT_EXTENDS_KEY
+      ];
+      return {
+        ...node,
+        variantPatch: undefined,
+        value: JSON.stringify(
+          layers === undefined ? {} : { [CONSTANT_EXTENDS_KEY]: layers },
+        ),
+      };
+    }),
+    layerOf,
+  ).fields.filter((f) => f.value !== undefined);
 }
 
 // Whether any node in a chain declares a `@const:`/`@config:` `$extends`
@@ -1024,6 +1070,7 @@ export type ConfigFamilyMember = {
   extends?: string[];
   value?: string;
   schema?: SimpleSchema | null;
+  extensible?: boolean;
   archived?: boolean;
 };
 
@@ -1040,7 +1087,32 @@ export type ConfigSchemaChangeImpact = {
   conflictingStripKeys: string[];
   // Own rules referencing fields the change removes (they'd read null).
   invariantRefs: { name: string; keys: string[] }[];
+  // Own value keys no schema declares, which stop being allowed when the
+  // family stops allowing extra fields.
+  disallowedKeys: string[];
 };
+
+// A Config change to its own schema or its bases, which descendants must be
+// re-reconciled against.
+export function configChangeReshapesFamily(
+  changes: Record<string, unknown>,
+): boolean {
+  return (
+    changes.schema !== undefined ||
+    changes.parent !== undefined ||
+    "extends" in changes
+  );
+}
+
+// A Config change that can break its descendants: it reshapes the family, or
+// changes whether they may set keys no schema declares.
+export function configChangeReachesDescendants(
+  changes: Record<string, unknown>,
+): boolean {
+  return (
+    configChangeReshapesFamily(changes) || changes.extensible !== undefined
+  );
+}
 
 // What a proposed root schema/lineage change does to the rest of the family
 // (`after` = `before` with the proposed root substituted). Per member, in BFS
@@ -1051,13 +1123,21 @@ export function computeConfigSchemaChangeImpact({
   rootKey,
   before,
   after,
+  extensibleDefault,
 }: {
   rootKey: string;
   before: ConfigFamilyMember[];
   after: ConfigFamilyMember[];
+  // The org's `configsExtensibleByDefault`.
+  extensibleDefault?: boolean;
 }): ConfigSchemaChangeImpact[] {
   const beforeByKey = new Map(before.map((c) => [c.key, c]));
   const afterByKey = new Map(after.map((c) => [c.key, c]));
+  const allowsExtra = (key: string, byKey: Map<string, ConfigFamilyMember>) =>
+    configIsExtensible(
+      byKey.get(getConfigSpineRootKey(key, byKey)),
+      extensibleDefault,
+    );
 
   // Union of both subtrees, defensively: the proposed change only rewrites the
   // root's own node, but membership math is cheap and this stays correct if a
@@ -1131,6 +1211,19 @@ export function computeConfigSchemaChangeImpact({
       .conflicting.map((c) => c.key)
       .filter((k) => !conflictingBefore.has(k));
 
+    // Keys allowed before and not after, not repeated from orphanedKeys.
+    // References stay exempt, as in validation.
+    const extraBefore = allowsExtra(key, beforeByKey);
+    const extraAfter = allowsExtra(key, afterByKey);
+    const disallowedKeys = ownKeys.filter(
+      (k) =>
+        (extraBefore || declaredBefore.has(k)) &&
+        !extraAfter &&
+        !declaredAfter.has(k) &&
+        !orphanedKeys.includes(k) &&
+        !valueHasReferenceToken(ownValue[k]),
+    );
+
     const removed = new Set(removedKeys);
     const invariantRefs = (member.schema?.invariants ?? [])
       .map((inv) => ({
@@ -1143,7 +1236,8 @@ export function computeConfigSchemaChangeImpact({
       orphanedKeys.length ||
       newlyIncompatibleKeys.length ||
       conflictingStripKeys.length ||
-      invariantRefs.length
+      invariantRefs.length ||
+      disallowedKeys.length
     ) {
       impacts.push({
         configKey: key,
@@ -1152,6 +1246,7 @@ export function computeConfigSchemaChangeImpact({
         newlyIncompatibleKeys,
         conflictingStripKeys,
         invariantRefs,
+        disallowedKeys,
       });
     }
   }

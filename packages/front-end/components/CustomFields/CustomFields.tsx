@@ -1,6 +1,6 @@
 import { FC, useEffect, useMemo, useState } from "react";
 import { CustomField, CustomFieldSection } from "shared/types/custom-fields";
-import { ALL_SECTIONS } from "shared/validators";
+import { DEFAULT_SECTIONS } from "shared/validators";
 import {
   closestCenter,
   DndContext,
@@ -40,12 +40,16 @@ import Text from "@/ui/Text";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/ui/Tabs";
 import useURLHash from "@/hooks/useURLHash";
 import { SettingsPageHeader } from "@/components/Layout/SettingsPage";
+import { usePhaseCustomFieldsEnabled } from "@/hooks/usePhaseCustomFieldsEnabled";
 
 export type AppliesToFilter = "all" | CustomFieldSection;
 export { CUSTOM_FIELD_SECTION_LABELS } from "@/components/CustomFields/constants";
 
 /** FE-only: array index for delete disambiguation (legacy duplicate ids) */
 export type CustomFieldWithArrayIndex = CustomField & { arrayIndex: number };
+
+// Narrower, the Field Name header is cut off, so the table scrolls sideways.
+const CUSTOM_FIELDS_TABLE_MIN_WIDTH = 820;
 
 function CustomFieldsTable({
   filter,
@@ -86,9 +90,11 @@ function CustomFieldsTable({
     <Table
       variant="list"
       stickyHeader={false}
+      stickyLastColumn
       roundedCorners
       layout="fixed"
-      className="appbox"
+      minTableWidth={CUSTOM_FIELDS_TABLE_MIN_WIDTH}
+      mb="4"
     >
       <CustomFieldColGroup showRequired={showRequired} />
       <TableHeader>
@@ -150,10 +156,19 @@ function CustomFieldsTable({
   );
 }
 
-const TAB_VALUES = ["all", "feature", "experiment", "attribute"] as const;
+const TAB_VALUES = [
+  "all",
+  "feature",
+  "experiment",
+  "phase",
+  "attribute",
+] as const;
 
 const CustomFields: FC = () => {
-  const [activeFilter, setActiveFilter] = useURLHash(TAB_VALUES);
+  const [urlTab, setActiveFilter] = useURLHash(TAB_VALUES);
+  const phaseFieldsEnabled = usePhaseCustomFieldsEnabled();
+  const activeFilter =
+    urlTab === "phase" && !phaseFieldsEnabled ? "all" : (urlTab ?? "all");
   const [modalOpen, setModalOpen] = useState<Partial<CustomField> | null>(null);
   const { customFields, mutateDefinitions } = useDefinitions();
   const { apiCall } = useAuth();
@@ -263,10 +278,10 @@ const CustomFields: FC = () => {
 
   return (
     <>
-      <Box mb="5">
+      <Box>
         <SettingsPageHeader
           title="Custom Fields"
-          description="Add custom metadata to feature flags, experiments, and targeting attributes. Choose which of those each field applies to."
+          description={`Add custom metadata to feature flags, experiments, ${phaseFieldsEnabled ? "experiment phases, " : ""}and targeting attributes. Choose which of those each field applies to.`}
           actions={
             canManage && (
               <Button
@@ -287,7 +302,7 @@ const CustomFields: FC = () => {
           collisionDetection={closestCenter}
         >
           <Tabs
-            value={activeFilter ?? "all"}
+            value={activeFilter}
             onValueChange={(v) => setActiveFilter(v as AppliesToFilter)}
           >
             <Box mb="4">
@@ -295,6 +310,9 @@ const CustomFields: FC = () => {
                 <TabsTrigger value="all">All</TabsTrigger>
                 <TabsTrigger value="feature">Feature</TabsTrigger>
                 <TabsTrigger value="experiment">Experiment</TabsTrigger>
+                {phaseFieldsEnabled && (
+                  <TabsTrigger value="phase">Experiment phase</TabsTrigger>
+                )}
                 <TabsTrigger value="attribute">Attribute</TabsTrigger>
               </TabsList>
             </Box>
@@ -340,6 +358,22 @@ const CustomFields: FC = () => {
                 canManage={canManage}
               />
             </TabsContent>
+            {phaseFieldsEnabled && (
+              <TabsContent value="phase">
+                <CustomFieldsTable
+                  filter="phase"
+                  items={items}
+                  duplicateIds={duplicateIds}
+                  showRequired={false}
+                  deleteCustomField={deleteCustomField}
+                  toggleCustomField={toggleCustomField}
+                  setModalOpen={setModalOpen}
+                  handleMoveUp={handleMoveUp}
+                  handleMoveDown={handleMoveDown}
+                  canManage={canManage}
+                />
+              </TabsContent>
+            )}
             <TabsContent value="attribute">
               <CustomFieldsTable
                 filter="attribute"
@@ -363,11 +397,11 @@ const CustomFields: FC = () => {
                 layout="fixed"
                 style={{ width: "100%" }}
               >
-                <CustomFieldColGroup showRequired={true} />
+                <CustomFieldColGroup showRequired={activeFilter !== "phase"} />
                 <TableBody>
                   <StaticCustomFieldRow
                     customField={selectedRow}
-                    showRequired={true}
+                    showRequired={activeFilter !== "phase"}
                   />
                 </TableBody>
               </Table>
@@ -381,7 +415,7 @@ const CustomFields: FC = () => {
           defaultSections={
             modalOpen.sections ??
             (activeFilter === "all"
-              ? [...ALL_SECTIONS]
+              ? [...DEFAULT_SECTIONS]
               : [activeFilter as CustomFieldSection])
           }
           close={() => setModalOpen(null)}

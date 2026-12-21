@@ -2,6 +2,8 @@ import { getValidDate } from "shared/dates";
 import {
   getClusterSubUnit,
   getExperimentOutdatedReasonLabel,
+  getPhaseCustomFieldsKey,
+  getSnapshotDataAsOfDate,
   isFactMetric,
   isExperimentOutdatedReasonField,
   quantileMetricType,
@@ -45,6 +47,7 @@ export type IncrementalFullRefreshComparable = Pick<
   | "exposureQueryIdentifierType"
   | "isClusterExperiment"
   | "clusterSubUnitIdentifier"
+  | "phase"
 >;
 
 // Keep this aligned with snapshotSettings so UI labels match backend hash checks.
@@ -94,6 +97,12 @@ export function getIncrementalFullRefreshReasons(
   }
   if (getClusterSubUnit(current) !== getClusterSubUnit(baseline)) {
     reasons.push(getExperimentOutdatedReasonLabel("clusterSubUnitIdentifier"));
+  }
+  if (
+    getPhaseCustomFieldsKey(current.phase?.customFields) !==
+    getPhaseCustomFieldsKey(baseline.phase?.customFields)
+  ) {
+    reasons.push(getExperimentOutdatedReasonLabel("phaseCustomFields"));
   }
   return reasons;
 }
@@ -412,7 +421,7 @@ export function overallResultsBuiltWithoutIncrementalPipeline({
 export function isNewerOverallResultsDataAvailable(
   sourceSnapshot: SourceSnapshotRef | undefined,
   latestSuccessfulOverallResultsSnapshot:
-    | Pick<ExperimentSnapshotInterface, "dateCreated">
+    | Pick<ExperimentSnapshotInterface, "type" | "dateCreated" | "updateScope">
     | undefined,
 ): boolean {
   if (!sourceSnapshot || !latestSuccessfulOverallResultsSnapshot) {
@@ -420,7 +429,8 @@ export function isNewerOverallResultsDataAvailable(
   }
 
   return (
-    getValidDate(latestSuccessfulOverallResultsSnapshot.dateCreated).getTime() >
-    getValidDate(sourceSnapshot.dateCreated).getTime()
+    getValidDate(
+      getSnapshotDataAsOfDate(latestSuccessfulOverallResultsSnapshot),
+    ).getTime() > getValidDate(sourceSnapshot.dateCreated).getTime()
   );
 }

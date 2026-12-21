@@ -3,8 +3,12 @@ import uniqid from "uniqid";
 import { z } from "zod";
 import format from "date-fns/format";
 import cloneDeep from "lodash/cloneDeep";
+import omit from "lodash/omit";
 import { getValidDate } from "shared/dates";
+import { DEFAULT_NEW_METRICS_UPDATE_WINDOW_HOURS } from "shared/constants";
 import {
+  getHoldoutSizes,
+  getHoldoutSizesError,
   getSnapshotAnalysis,
   isDefined,
   parseAssignmentQuerySelection,
@@ -21,13 +25,13 @@ import {
   CLUSTER_BANDIT_NOT_SUPPORTED_MESSAGE,
   experimentChangesBody,
   isUnsupportedClusterBanditCombination,
+  postExperimentSnapshotBody,
 } from "shared/validators";
 import { getScopedSettings } from "shared/settings";
 import { isExperimentIncrementalEnabled } from "shared/enterprise";
 import { IdeaInterface } from "shared/types/idea";
 import { VisualChangesetInterface } from "shared/types/visual-changeset";
 import { DataSourceInterface } from "shared/types/datasource";
-import { MetricStats } from "shared/types/metric";
 import {
   Changeset,
   ExperimentInterface,
@@ -44,6 +48,10 @@ import {
 } from "shared/types/experiment-snapshot";
 import { EventUserForResponseLocals } from "shared/types/events/event-types";
 import { CreateURLRedirectProps } from "shared/types/url-redirect";
+import {
+  toPublicExperiment,
+  toPublicSnapshot,
+} from "back-end/src/util/publicShare";
 import {
   ContextualBanditChangesetOwner,
   ExperimentChangesetOwner,
@@ -73,11 +81,15 @@ import {
   getLinkedFeatureInfo,
   resetExperimentBanditSettings,
   SnapshotAnalysisParams,
-  createExperimentSnapshot,
+  startExperimentResultsUpdate,
   updateExperimentBanditSettings,
   validateVariationIds,
   validateExperimentData,
 } from "back-end/src/services/experiments";
+import {
+  assertUrlRedirectAllowed,
+  assertVisualChangesAllowed,
+} from "back-end/src/services/autoExperiments";
 import {
   assertRegisteredAttributesScoped,
   lazyAttributeScope,
@@ -142,8 +154,12 @@ import {
 } from "back-end/src/models/DataSourceModel";
 import { assertExperimentPrecomputedUnitDimensionIdsAreValid } from "back-end/src/services/dimensions";
 import { validateSnapshotDimension } from "back-end/src/services/snapshotDimension";
+import { createScopedExperimentSnapshot } from "back-end/src/services/experimentResults/plan/updateScope";
 import { generateExperimentNotebook } from "back-end/src/services/notebook";
-import { cancelExperimentSnapshot } from "back-end/src/services/snapshotCancellation";
+import {
+  cancelExperimentSnapshot,
+  interruptIncrementalReaders,
+} from "back-end/src/services/snapshotCancellation";
 import { IMPORT_LIMIT_DAYS } from "back-end/src/util/secrets";
 import {
   auditDetailsCreate,
@@ -171,7 +187,10 @@ import {
 } from "back-end/src/util/errors";
 import { legacyDocDescribesPhase } from "back-end/src/enterprise/services/data-pipeline";
 import { getFeaturesByIds } from "back-end/src/models/FeatureModel";
-import { generateExperimentReportSSRData } from "back-end/src/services/reports";
+import {
+  canReadSnapshot,
+  generateExperimentReportSSRData,
+} from "back-end/src/services/reports";
 import {
   cosineSimilarity,
   generateEmbeddings,
@@ -179,7 +198,10 @@ import {
   secondsUntilAICanBeUsedAgainForPrompt,
   simpleCompletion,
 } from "back-end/src/enterprise/services/ai";
-import { validateCustomFieldsForSection } from "back-end/src/util/custom-fields";
+import {
+  validateCustomFieldsForSection,
+  validatePhaseCustomFields,
+} from "back-end/src/util/custom-fields";
 import {
   assertValidExperimentPrerequisites,
   phasePrerequisites,
@@ -676,6 +698,14 @@ export async function getExperimentsFrequencyMonth(
   req: AuthRequest<null, { num: string }, { project?: string }>,
   res: Response,
 ) {
+  // Sizes every loop and the response below, so it has to be bounded first
+  const months = /^\d+$/.test(req.params.num) ? Number(req.params.num) : 0;
+  if (months < 1 || months > 120) {
+    throw new BadRequestError(
+      "Number of months must be a whole number between 1 and 120",
+    );
+  }
+
   const context = getContextFromReq(req);
   let project = "";
   if (typeof req.query?.project === "string") {
@@ -683,7 +713,6 @@ export async function getExperimentsFrequencyMonth(
   }
 
   const allProjects = await context.models.projects.getAll();
-  const { num } = req.params;
   const experiments = await getAllExperiments(context, {
     project,
     includeArchived: true,
@@ -692,7 +721,7 @@ export async function getExperimentsFrequencyMonth(
   const allData: { date: string; numExp: number }[] = [];
 
   // make the data array with all the months needed and 0 experiments.
-  for (let i = parseInt(num) - 1; i >= 0; i--) {
+  for (let i = months - 1; i >= 0; i--) {
     const d = new Date();
     d.setDate(1); // necessary because altering the month may result in an invalid date (ex: Feb 31)
     d.setMonth(d.getMonth() - i);
@@ -819,6 +848,8 @@ export async function getExperiment(
         organization: experiment.organization,
         id: experiment.ideaSource,
       })) || undefined;
+    if (idea && !context.permissions.canReadSingleProjectResource(idea.project))
+      idea = undefined;
   }
 
   const visualChangesets = await findVisualChangesetsByExperiment(
@@ -976,13 +1007,18 @@ export async function getExperimentPublic(
     organization: experiment.organization,
     project: experiment.project,
     snapshot,
+    listedMetricIds: [
+      ...experiment.goalMetrics,
+      ...experiment.secondaryMetrics,
+      ...experiment.guardrailMetrics,
+    ],
   });
 
   // Counts only: the changes themselves can hold drafts and URLs.
   res.status(200).json({
     status: 200,
-    experiment,
-    snapshot,
+    experiment: toPublicExperiment(experiment),
+    snapshot: snapshot ? toPublicSnapshot(snapshot) : undefined,
     linkedFeatureCount: linkedFeatures.length,
     visualChangesetCount: visualChangesets.length,
     urlRedirectCount: urlRedirects.length,
@@ -1006,7 +1042,7 @@ async function _getSuccessfulSnapshot({
   const experimentObj = await getExperimentById(context, experiment);
 
   if (!experimentObj) {
-    throw new Error("Experiment not found");
+    throw new NotFoundError("Experiment not found");
   }
 
   if (experimentObj.organization !== context.org.id) {
@@ -1018,13 +1054,17 @@ async function _getSuccessfulSnapshot({
     phase = String(experimentObj.phases.length - 1);
   }
 
-  return await getLatestSuccessfulSnapshot({
+  const snapshot = await getLatestSuccessfulSnapshot({
     context,
     experiment: experimentObj.id,
     phase: parseInt(phase),
     dimension,
     type,
   });
+  // The experiment is readable, so only a report snapshot needs checking.
+  return snapshot?.report && !(await canReadSnapshot(context, snapshot))
+    ? null
+    : snapshot;
 }
 
 export async function getSnapshotWithDimension(
@@ -1106,7 +1146,7 @@ export async function getSnapshotSummary(
 
   const experimentObj = await getExperimentById(context, id);
   if (!experimentObj) {
-    throw new Error("Experiment not found");
+    throw new NotFoundError("Experiment not found");
   }
   if (experimentObj.organization !== context.org.id) {
     throw new Error("You do not have access to view this experiment");
@@ -1137,7 +1177,7 @@ export async function getSnapshotById(
   const { id } = req.params;
 
   const snapshot = await findSnapshotById(context, id);
-  if (!snapshot) {
+  if (!snapshot || !(await canReadSnapshot(context, snapshot))) {
     return res.status(400).json({
       status: 400,
       message: "No snapshot found with that id",
@@ -1270,6 +1310,15 @@ export async function postExperiments(
     attributeScope,
   );
   await validateChangedPhaseReferences(data.phases ?? [], [], context);
+  // A duplicate's phase values are dropped below, so there's nothing to check.
+  if (!req.query.originalId) {
+    await validatePhaseCustomFields({
+      phases: data.phases ?? [],
+      existingPhases: [],
+      project: data.project,
+      customFieldsModel: context.models.customFields,
+    });
+  }
   for (const phase of data.phases ?? []) {
     await assertRegisteredAttributesScoped(
       context,
@@ -1278,6 +1327,18 @@ export async function postExperiments(
       undefined,
       attributeScope,
     );
+  }
+
+  if (data.ideaSource) {
+    const idea = await IdeaModel.findOne({
+      organization: org.id,
+      id: data.ideaSource,
+    });
+    if (
+      !idea ||
+      !context.permissions.canReadSingleProjectResource(idea.project)
+    )
+      throw new NotFoundError("Idea not found");
   }
 
   const experimentType = data.type ?? "standard";
@@ -1379,6 +1440,7 @@ export async function postExperiments(
     holdoutId: holdoutId || undefined,
     customMetricSlices: data.customMetricSlices,
     precomputedUnitDimensionIds: data.precomputedUnitDimensionIds,
+    overridePrecomputedUnitDimensions: data.overridePrecomputedUnitDimensions,
   };
 
   // When duplicating an experiment, always remove seed from phases so
@@ -1394,6 +1456,10 @@ export async function postExperiments(
       };
     });
   }
+  // Phase custom fields identify the original's phases, such as a release.
+  if (req.query.originalId) {
+    obj.phases = obj.phases.map((phase) => omit(phase, "customFields"));
+  }
   const { settings } = getScopedSettings({
     organization: org,
   });
@@ -1405,6 +1471,14 @@ export async function postExperiments(
       message:
         "lookbackOverride is required when attributionModel is 'lookbackOverride'",
     });
+  }
+
+  // Copies only from a source the caller can read; the lookups below aren't read-checked
+  const original = req.query.originalId
+    ? await getExperimentById(context, req.query.originalId)
+    : null;
+  if (req.query.originalId && !original) {
+    throw new NotFoundError("Experiment not found");
   }
 
   try {
@@ -1512,11 +1586,11 @@ export async function postExperiments(
       phasePrerequisites(obj.phases),
     );
 
-    const originalVisualChangesets = req.query.originalId
-      ? await findVisualChangesetsByExperiment(req.query.originalId, org.id)
+    const originalVisualChangesets = original
+      ? await findVisualChangesetsByExperiment(original.id, org.id)
       : [];
-    const originalUrlRedirects = req.query.originalId
-      ? await context.models.urlRedirects.findByExperiment(req.query.originalId)
+    const originalUrlRedirects = original
+      ? await context.models.urlRedirects.findByExperiment(original.id)
       : [];
     // Copied redirects and changesets serve everywhere; checked before any write.
     if (originalVisualChangesets.length || originalUrlRedirects.length) {
@@ -1536,6 +1610,16 @@ export async function postExperiments(
         }
       }
     }
+
+    // Also checked on each write; here so a refused copy creates nothing.
+    if (originalVisualChangesets.length) {
+      assertVisualChangesAllowed(
+        context,
+        originalVisualChangesets.flatMap((c) => c.visualChanges),
+        { always: true },
+      );
+    }
+    originalUrlRedirects.forEach((r) => assertUrlRedirectAllowed(context, r));
 
     const experiment = await createExperiment({
       data: obj,
@@ -1581,7 +1665,7 @@ export async function postExperiments(
 
     if (datasource && req.query.autoRefreshResults && metricIds.length > 0) {
       try {
-        await createExperimentSnapshot({
+        await startExperimentResultsUpdate({
           context,
           experiment,
           datasource,
@@ -1809,7 +1893,7 @@ export async function postExperimentStatus(
 
   const experiment = await getExperimentById(context, id);
   if (!experiment) {
-    throw new Error("Experiment not found");
+    throw new NotFoundError("Experiment not found");
   }
   if (experiment.organization !== org.id) {
     throw new Error("You do not have access to this experiment");
@@ -2160,6 +2244,8 @@ export async function deleteExperimentPhase(
   }
 
   try {
+    await interruptIncrementalReaders(context, id, mutationToken);
+
     const updated = await updateExperiment({
       context,
       experiment,
@@ -2167,6 +2253,7 @@ export async function deleteExperimentPhase(
     });
 
     await updateSnapshotsOnPhaseDelete(context, id, phaseIndex);
+    await context.models.dimensionFindings.updateOnPhaseDelete(id, phaseIndex);
 
     await context.models.incrementalRefresh.deleteByExperimentIdAndPhase(
       id,
@@ -2218,7 +2305,7 @@ export async function putExperimentPhase(
   const experiment = await getExperimentById(context, id);
 
   if (!experiment) {
-    throw new Error("Experiment not found");
+    throw new NotFoundError("Experiment not found");
   }
 
   if (experiment.organization !== org.id) {
@@ -2232,6 +2319,13 @@ export async function putExperimentPhase(
 
   if (!experiment.phases?.[i]) {
     throw new Error("Invalid phase");
+  }
+
+  // Holdout phases are special and should not be managed via this endpoint.
+  if (experiment.type === "holdout") {
+    throw new BadRequestError(
+      "Cannot edit the phases of a holdout through this endpoint.",
+    );
   }
 
   if (!context.permissions.canUpdateExperiment(experiment, changes)) {
@@ -2270,6 +2364,12 @@ export async function putExperimentPhase(
     ...phases[i],
     ...phase,
   };
+  await validatePhaseCustomFields({
+    phases: [phases[i]],
+    existingPhases: [experiment.phases[i]],
+    project: experiment.project,
+    customFieldsModel: context.models.customFields,
+  });
   await assertValidExperimentPrerequisites(
     context,
     phases[i].prerequisites,
@@ -2347,6 +2447,17 @@ export async function postExperimentPhase(
     });
     return;
   }
+  if (experiment.type === "holdout") {
+    // Holdout phases are special and managed elsewhere, we only allow
+    // this endpoint to add the first phase as part of starting the holdout.
+    if (experiment.phases.length) {
+      throw new BadRequestError(
+        "Cannot add a phase to a holdout through this endpoint.",
+      );
+    }
+    const sizesError = getHoldoutSizesError(getHoldoutSizes(data));
+    if (sizesError) throw new BadRequestError(sizesError.message);
+  }
   if (!context.permissions.canUpdateExperiment(experiment, changes)) {
     context.permissions.throwPermissionError();
   }
@@ -2375,14 +2486,17 @@ export async function postExperimentPhase(
     experiment.phases.slice(-1),
     context,
   );
+  await validatePhaseCustomFields({
+    phases: [data],
+    existingPhases: [],
+    project: experiment.project,
+    customFieldsModel: context.models.customFields,
+  });
   const date = dateStarted ? getValidDate(assumeUtc(dateStarted)) : new Date();
 
   const phases = [...experiment.phases];
   // Already has phases
   if (phases.length) {
-    if (experiment.type === "holdout") {
-      phases[0].dateEnded = date;
-    }
     phases[phases.length - 1] = {
       ...phases[phases.length - 1],
       dateEnded: date,
@@ -2451,6 +2565,9 @@ export async function getWatchingUsers(
 ) {
   const context = getContextFromReq(req);
   const { id } = req.params;
+  if (!(await getExperimentById(context, id))) {
+    throw new NotFoundError("Experiment not found");
+  }
   const watchers = await context.models.watch.getExperimentWatchers(id);
   res.status(200).json({
     status: 200,
@@ -2547,21 +2664,16 @@ export async function cancelSnapshot(
 }
 
 export async function postSnapshot(
-  req: AuthRequest<
-    {
-      phase: number;
-      dimension?: string;
-      users?: number[];
-      metrics?: { [key: string]: MetricStats[] };
-    },
-    { id: string },
-    { force?: string }
-  >,
+  req: AuthRequest<unknown, { id: string }, { force?: string }>,
   res: Response,
 ) {
   const context = getContextFromReq(req);
   const { id } = req.params;
-  const { phase, dimension } = req.body;
+  const parsed = postExperimentSnapshotBody.safeParse(req.body);
+  if (!parsed.success) {
+    throw new BadRequestError(errorStringFromZodResult(parsed));
+  }
+  const { phase, dimension, updateScope: requestedScope } = parsed.data;
 
   const experiment = await getExperimentById(context, id);
   if (!experiment) {
@@ -2595,7 +2707,7 @@ export async function postSnapshot(
       experiment,
       datasource,
       dimension,
-      organization: context.org.id,
+      context,
       phase: phaseIndex,
     });
   }
@@ -2616,15 +2728,42 @@ export async function postSnapshot(
   }
 
   const useCache = !force;
+  if (requestedScope === "new_metrics" && (dimension || force)) {
+    throw new BadRequestError(
+      "Updating newly added metrics can't be combined with a dimension or a forced rerun.",
+    );
+  }
 
-  const { snapshot } = await createExperimentSnapshot({
+  // A refused new-metrics update falls back to a normal one.
+  const { snapshot, updateScope } = await createScopedExperimentSnapshot({
+    scope:
+      requestedScope === "new_metrics"
+        ? {
+            kind: "new_metrics",
+            window: {
+              windowHours:
+                context.org.settings?.newMetricsUpdateWindowHours ??
+                DEFAULT_NEW_METRICS_UPDATE_WINDOW_HOURS,
+              now: new Date(),
+            },
+            onRefusal: "fallback",
+          }
+        : { kind: "all_metrics" },
     context,
     experiment,
     datasource,
-    dimension,
     phase: phaseIndex,
-    useCache,
-    type: experiment.type === "multi-armed-bandit" ? "exploratory" : undefined,
+    updateAllMetrics: () =>
+      startExperimentResultsUpdate({
+        context,
+        experiment,
+        datasource,
+        dimension,
+        phase: phaseIndex,
+        useCache,
+        type:
+          experiment.type === "multi-armed-bandit" ? "exploratory" : undefined,
+      }),
   });
 
   await req.audit({
@@ -2638,11 +2777,13 @@ export async function postSnapshot(
       dimension,
       useCache,
       manual: false,
+      updateScope,
     }),
   });
   res.status(200).json({
     status: 200,
     snapshot,
+    updateScope,
   });
 }
 export async function postSnapshotAnalysis(
@@ -2773,7 +2914,7 @@ export async function postBanditSnapshot(
   let snapshot: ExperimentSnapshotInterface | undefined = undefined;
 
   try {
-    const { queryRunner } = await createExperimentSnapshot({
+    const { queryRunner } = await startExperimentResultsUpdate({
       context,
       experiment,
       datasource,
@@ -3182,7 +3323,7 @@ export async function postVisualChangeset(
   const experiment = await getExperimentById(context, req.params.id);
 
   if (!experiment) {
-    throw new Error("Could not find experiment");
+    throw new NotFoundError("Could not find experiment");
   }
 
   assertVisualChangesEditable(context, experiment);
@@ -3209,7 +3350,7 @@ export async function putVisualChangeset(
 
   const visualChangeset = await findVisualChangesetById(req.params.id, org.id);
   if (!visualChangeset) {
-    throw new Error("Visual Changeset not found");
+    throw new NotFoundError("Visual Changeset not found");
   }
 
   const owner = await resolveChangesetOwner(context, visualChangeset);
@@ -3265,10 +3406,15 @@ export async function deleteVisualChangeset(
 
   const visualChangeset = await findVisualChangesetById(req.params.id, org.id);
   if (!visualChangeset) {
-    throw new Error("Visual Changeset not found");
+    throw new NotFoundError("Visual Changeset not found");
   }
 
   const owner = await resolveChangesetOwner(context, visualChangeset);
+  // An unreadable owner has no project to check, and a check without one
+  // falls back to the global role, overriding a per-project denial.
+  if (!owner) {
+    throw new NotFoundError(ownerNotFoundMessage(visualChangeset));
+  }
 
   if (owner instanceof ContextualBanditChangesetOwner) {
     const envs = getEnvironments(context.org).map((e) => e.id);
@@ -3280,8 +3426,6 @@ export async function deleteVisualChangeset(
     }
   } else if (owner instanceof ExperimentChangesetOwner) {
     assertVisualChangesEditable(context, owner.experiment);
-  } else {
-    assertCanRunLinkedChanges(context, {});
   }
 
   await deleteVisualChangesetById({
@@ -3353,7 +3497,7 @@ export async function getExperimentTimeSeries(
 
   const experiment = await getExperimentById(context, id);
   if (!experiment) {
-    throw new Error("Experiment not found");
+    throw new NotFoundError("Experiment not found");
   }
 
   if (isNaN(phaseIndex)) {

@@ -1,11 +1,42 @@
-import type { PopulationStep } from "shared/validators";
+import { isEqual, upperFirst } from "lodash";
+import type {
+  FactTablePopulationStep,
+  PopulationStep,
+} from "shared/validators";
 import type { FactTableInterface } from "shared/types/fact-table";
 import { columnOnlyRowFilterOperators } from "./validators/fact-table";
 import { getSelectedColumnDatatype } from "./experiments/experiments";
 import { parseAggregateFilter } from "./aggregate-filters";
+import { isResourceAvailableTo } from "./util/projects";
 
 // Multi-step populations aren't supported yet.
 export const MAX_POPULATION_STEPS = 1;
+
+/**
+ * A Population's only step. Null for any other number of steps, so callers
+ * reject or skip a multi-step Population instead of reading just its first
+ * step. Every single-step assumption goes through here; revisit each caller
+ * when multi-step Populations are supported.
+ */
+export function getSinglePopulationStep<Step>(population: {
+  steps: Step[];
+}): Step | null {
+  if (population.steps.length !== 1) return null;
+  return population.steps[0];
+}
+type PopulationSourceType = PopulationStep["source"]["type"];
+
+// TypeScript doesn't narrow an object by its nested `source.type` on its own.
+export function hasPopulationSourceType<
+  Sourced extends { source: { type: PopulationSourceType } },
+  T extends PopulationSourceType,
+>(
+  sourced: Sourced,
+  type: T,
+): sourced is Extract<Sourced, { source: { type: T } }> {
+  return sourced.source.type === type;
+}
+
 /** Distinct fact tables a population's steps may read from. */
 export const MAX_POPULATION_FACT_TABLES = 5;
 
@@ -30,11 +61,119 @@ function stepLabel(stepNumbers: number[], stepCount: number): string {
 export type PopulationRuleInput = {
   datasource: string;
   userIdTypes: string[];
-  steps: PopulationStep[];
+  steps: FactTablePopulationStep[];
   factTables: PopulationRuleFactTable[];
 };
 
-export function getPopulationFactTableIds(steps: PopulationStep[]): string[] {
+type ProjectScoped = { projects?: string[] };
+type PopulationScope = ProjectScoped & { steps: FactTablePopulationStep[] };
+
+export type PopulationDependencyType = "datasource" | "factTable";
+export const POPULATION_DEPENDENCY_LABELS: Record<
+  PopulationDependencyType,
+  string
+> = {
+  datasource: "Data Source",
+  factTable: "fact table",
+};
+
+// Like a Feature Flag's Saved Group references, a Population whose Projects
+// and fact tables are unchanged keeps them, even if a dependency's Projects
+// changed since. Only a new Population or a new scope is checked.
+function hasPopulationScopeChanged(
+  previous: PopulationScope | null,
+  next: PopulationScope,
+): boolean {
+  return (
+    !previous ||
+    !isEqual(
+      [...(previous.projects ?? [])].sort(),
+      [...(next.projects ?? [])].sort(),
+    ) ||
+    !isEqual(
+      getPopulationFactTableIds(previous.steps),
+      getPopulationFactTableIds(next.steps),
+    )
+  );
+}
+
+type NamedDependency = ProjectScoped & { name: string };
+
+// The dependencies a Population can't use, as messages. Empty when its scope is
+// unchanged since `previous`, the saved version (null for a new Population).
+export function getPopulationProjectViolations({
+  population,
+  previous,
+  datasource,
+  factTables,
+}: {
+  population: PopulationScope;
+  previous: PopulationScope | null;
+  datasource: NamedDependency | null;
+  factTables: NamedDependency[];
+}): string[] {
+  if (!hasPopulationScopeChanged(previous, population)) return [];
+  const dependencies = [
+    ...(datasource
+      ? [{ type: "datasource" as const, dependency: datasource }]
+      : []),
+    ...factTables.map((dependency) => ({
+      type: "factTable" as const,
+      dependency,
+    })),
+  ];
+  return dependencies
+    .filter(({ dependency }) => !isResourceAvailableTo(dependency, population))
+    .map(
+      ({ type, dependency }) =>
+        `${upperFirst(POPULATION_DEPENDENCY_LABELS[type])} "${dependency.name}" must be in every Project this Population is in.`,
+    );
+}
+
+// Whether moving a dependency from one Projects list to another leaves this
+// Population unable to use it. As when narrowing a Saved Group, a Population
+// that already couldn't use it doesn't count.
+export function wouldPopulationLoseDependency(
+  population: ProjectScoped,
+  previousProjects: string[],
+  projects: string[],
+): boolean {
+  return (
+    isResourceAvailableTo({ projects: previousProjects }, population) &&
+    !isResourceAvailableTo({ projects }, population)
+  );
+}
+
+type DependencyOption = ProjectScoped & { id: string };
+
+// The Data Sources and fact tables a Population in these Projects can use. A
+// Data Source is only offered when it has a fact table to use.
+export function getPopulationDependencyOptions<
+  D extends DependencyOption,
+  F extends DependencyOption & { datasource: string },
+>({
+  datasources,
+  factTables,
+  projects,
+}: {
+  datasources: D[];
+  factTables: F[];
+  projects: string[];
+}): { datasources: D[]; factTables: F[] } {
+  const usable = (dependency: DependencyOption) =>
+    isResourceAvailableTo(dependency, { projects });
+  const usableFactTables = factTables.filter(usable);
+  return {
+    datasources: datasources.filter(
+      (d) => usable(d) && usableFactTables.some((ft) => ft.datasource === d.id),
+    ),
+    factTables: usableFactTables,
+  };
+}
+
+export function getPopulationFactTableIds(
+  steps: FactTablePopulationStep[],
+): string[] {
   return [...new Set(steps.map((step) => step.source.factTableId))];
 }
 
@@ -56,7 +195,7 @@ export function getPopulationRuleViolations({
 type FactTableMap = Map<string, PopulationRuleFactTable>;
 
 function getFactTableViolations(
-  steps: PopulationStep[],
+  steps: FactTablePopulationStep[],
   factTableMap: FactTableMap,
   datasource: string,
   userIdTypes: string[],
@@ -96,7 +235,7 @@ function getFactTableViolations(
 }
 
 function getRowFilterViolations(
-  steps: PopulationStep[],
+  steps: FactTablePopulationStep[],
   factTableMap: FactTableMap,
 ): string[] {
   const violations: string[] = [];
@@ -123,7 +262,7 @@ function getRowFilterViolations(
  * server rejects.
  */
 export function getRowFilterViolation(
-  filter: PopulationStep["rowFilters"][number],
+  filter: FactTablePopulationStep["rowFilters"][number],
   factTable: PopulationRuleFactTable | undefined,
 ): string | null {
   const values = filter.values ?? [];
@@ -168,7 +307,7 @@ export function getRowFilterViolation(
 }
 
 function getAggregateFilterViolations(
-  steps: PopulationStep[],
+  steps: FactTablePopulationStep[],
   factTableMap: FactTableMap,
 ): string[] {
   const violations: string[] = [];

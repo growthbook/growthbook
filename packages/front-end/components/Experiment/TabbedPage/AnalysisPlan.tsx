@@ -20,6 +20,7 @@ import {
   hasPendingScheduledStart,
   isProjectListValidForProject,
   resolveAnalysisIdentifierType,
+  getHashAttributeIdentifierTypeMap,
 } from "shared/util";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
@@ -38,7 +39,6 @@ import {
 import {
   followAssignmentAttribute,
   getExposureQueriesInScope,
-  getHashAttributeIdentifierTypeMap,
   resolveAssignmentIdentifier,
 } from "@/services/datasources";
 import { useTargetingDefaults } from "@/components/Experiment/useExperimentTargetingForm";
@@ -56,7 +56,7 @@ import { getOverridesBlockedReason } from "@/services/metricOverrides";
 import AssignmentQueryFields, {
   CLUSTER_OFF_FOR_DATASOURCE_MESSAGE,
   ClusterExperimentFields,
-  getClusterSubUnitOptions,
+  useClusterSubUnitOptions,
   getClusterChangeAfterLaunch,
   useAssignmentQuerySelection,
 } from "@/components/Experiment/AssignmentQueryFields";
@@ -863,6 +863,7 @@ export default function AnalysisPlan({
             goalMetrics.length > 0,
           )}
           canEdit={canEdit}
+          savedUnitDimensionIds={experiment.precomputedUnitDimensionIds ?? []}
         />
       </Box>
     </>
@@ -937,6 +938,11 @@ function DataSourceModal({
   const clusterIdentifier = exposureQuery
     ? resolveAnalysisIdentifierType(exposureQuery, identifierType)
     : undefined;
+  const clusterSubUnitOptions = useClusterSubUnitOptions(
+    selected,
+    exposureQuery,
+    clusterIdentifier,
+  );
   const supportsClusterExperiments = !!selected?.properties?.exposureQueries;
   const isClusterExperiment = supportsClusterExperiments && clusterChecked;
   const clusterChangedAfterLaunch = getClusterChangeAfterLaunch(experiment, {
@@ -960,9 +966,7 @@ function DataSourceModal({
       ctaEnabled={
         changed &&
         (!isClusterExperiment ||
-          getClusterSubUnitOptions(exposureQuery, clusterIdentifier).includes(
-            clusterSubUnitIdentifier,
-          ))
+          clusterSubUnitOptions.includes(clusterSubUnitIdentifier))
       }
       trackingEventModalType="experiment-data-source"
       submit={() => {
@@ -997,6 +1001,7 @@ function DataSourceModal({
       ) : null}
       {supportsClusterExperiments ? (
         <ClusterExperimentFields
+          datasource={selected}
           exposureQuery={exposureQuery}
           identifierType={clusterIdentifier}
           isClusterExperiment={isClusterExperiment}
