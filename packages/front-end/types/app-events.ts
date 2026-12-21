@@ -1,6 +1,10 @@
 import type { AIUsageData } from "shared/ai";
 import type { StatsEngine } from "shared/types/stats";
 import type { InitialPlanOptions } from "@/components/Auth/SelectInitialPlan";
+import type {
+  ExplorationErrorKind,
+  ExplorationPopulationScope,
+} from "@/enterprise/components/ProductAnalytics/explorationTracking";
 
 // An event that has no properties
 type NoProps = Record<string, never>;
@@ -671,7 +675,8 @@ export type AppEvents = {
   "Product Analytics Explorer: Refresh Failure": {
     num_dimensions: number;
     chart_type: string;
-    error_message: string;
+    error_kind: ExplorationErrorKind;
+    population_scope: ExplorationPopulationScope;
     type: string;
     num_values: number;
     datasource_type: string | null;
@@ -685,6 +690,7 @@ export type AppEvents = {
     type: string;
     num_values: number;
     row_count: number;
+    population_scope: ExplorationPopulationScope;
     datasource_type: string | null;
     source: string;
     duration_ms: number;

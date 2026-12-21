@@ -22,6 +22,8 @@ import {
 import { cleanupProjectReferences } from "back-end/src/services/projects";
 import { deleteProject } from "back-end/src/routers/project/project.controller";
 import { factTableFactory } from "back-end/test/factories/FactTable.factory";
+import { logger } from "back-end/src/util/logger";
+import { resetRejectionReports } from "back-end/src/util/rejectionReports";
 import { setupApp } from "./api.setup";
 
 const org = {
@@ -428,6 +430,63 @@ describe("Deleting a Project's Populations", () => {
 
     expect(await projectsOf(onlyInA.id)).toEqual(["prj_a"]);
     expect(await projectsOf(inBoth.id)).toEqual(["prj_b"]);
+  });
+});
+
+describe("Population save rejections", () => {
+  afterEach(() => resetRejectionReports());
+
+  const reportsOf = (logError: jest.SpyInstance) =>
+    logError.mock.calls.filter(
+      ([, message]) => message === "Rejected createPopulation",
+    );
+
+  it("sends each refused save to Sentry, without the names in its message", async () => {
+    adminContext();
+    const logError = jest.spyOn(logger, "error");
+    const refusedSave = (projects: string[], factTableId: string) =>
+      request(app)
+        .post("/api/v1/populations")
+        .set("Authorization", "Bearer foo")
+        .send(population(projects, factTableId));
+
+    const res = await refusedSave(["prj_a"], "ft_b");
+    expect(res.status).toBe(400);
+    expect(res.body.message).toContain("B events");
+    expect((await refusedSave(["prj_b"], "ft_a")).status).toBe(400);
+
+    const report = [
+      { status: 400, reason: "BadRequestError", route: "/populations" },
+      "Rejected createPopulation",
+    ];
+    expect(reportsOf(logError)).toEqual([report, report]);
+  });
+
+  it("sends an invalid request's fields to Sentry, not its values", async () => {
+    adminContext();
+    const logError = jest.spyOn(logger, "error");
+
+    const res = await request(app)
+      .post("/api/v1/populations")
+      .set("Authorization", "Bearer foo")
+      .send({
+        ...population(["prj_a"], "ft_a"),
+        name: 42,
+        steps: [{ source: "alice@example.com", rowFilters: [] }],
+      });
+
+    expect(res.status).toBe(400);
+    expect(reportsOf(logError)).toEqual([
+      [
+        {
+          status: 400,
+          reason:
+            "body [name] invalid_type, body [steps.#.source] invalid_type",
+          route: "/populations",
+        },
+        "Rejected createPopulation",
+      ],
+    ]);
   });
 });
 
