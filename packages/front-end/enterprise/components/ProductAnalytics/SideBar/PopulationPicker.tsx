@@ -418,6 +418,7 @@ export default function PopulationPicker({
           datasource={draftExploreState.datasource}
           units={experimentChartUnits}
           experiments={experiments}
+          noExperimentsMessage="No experiments on this Data Source can be used with this chart."
           loading={experimentsLoading}
           error={experimentsFailed}
           onRetry={retryExperiments}
