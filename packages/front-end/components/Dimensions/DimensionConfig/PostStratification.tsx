@@ -95,6 +95,8 @@ const MAX_PREVIEW_VARIATIONS = 20;
 // Below this, the percentage columns get too narrow for their headers.
 const MIN_TABLE_WIDTH = 720;
 
+const MAX_SECTION_IDENTIFIER_TYPES = 4;
+
 function columnOf(key: string): string {
   return key.slice(getExperimentDimensionKey("").length);
 }
@@ -555,7 +557,10 @@ function QuerySection({
             )}
           </Flex>
           <Flex align="center" justify="between" gap="4" wrap="wrap">
-            <IdentifierTypeBadges types={identifierTypes} />
+            <IdentifierTypeBadges
+              types={identifierTypes}
+              max={MAX_SECTION_IDENTIFIER_TYPES}
+            />
             {list.length > 0 && (
               <Flex align="center" gap="2">
                 {overBudget.length > 0 && (
