@@ -136,17 +136,8 @@ export function getPopulationCacheKey(
   return omit(population, "membership");
 }
 
-/** As much of a population as checking a request's metrics against it needs. */
-type PopulationForMetrics =
-  | PerBucketPopulationQueryInput
-  | Pick<SinceQualifiedPopulationQueryInput, "membership" | "unit">;
-
 export type ParsedMetricExplorationPopulation =
-  | {
-      ok: true;
-      /** The saved Population's step, as its metrics were checked against it. */
-      population: PopulationForMetrics;
-    }
+  | { ok: true }
   | {
       ok: false;
       /** Every problem at once, so an editor can show them together. */
@@ -214,7 +205,7 @@ export function buildFactTableStepQueryInput(
 
 /**
  * Validates a metric exploration's Population against its saved definition
- * and the request, and returns what its metrics were checked against.
+ * and the request.
  */
 export function parseMetricExplorationPopulation({
   population,
@@ -266,12 +257,7 @@ export function parseMetricExplorationPopulation({
     : [];
   return ruleViolations.length
     ? { ok: false, violations: ruleViolations }
-    : {
-        ok: true,
-        population: factTableStep
-          ? buildFactTableStepQueryInput(factTableStep, population.unit)
-          : { membership: "sinceQualified", unit: population.unit },
-      };
+    : { ok: true };
 }
 
 // The population applies to every metric in the request, so one incompatible

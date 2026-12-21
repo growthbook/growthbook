@@ -349,8 +349,8 @@ describe("metric explorations with a population", () => {
           factTableMap: new Map([[table.id, table]]),
         });
 
-      it("returns the definition to run when it fits the request", () => {
-        expect(check(saved)).toEqual({ ok: true, population: mobileUsers() });
+      it("accepts it when it fits the request", () => {
+        expect(check(saved)).toEqual({ ok: true });
       });
 
       describe("of experiment exposures", () => {
@@ -377,10 +377,7 @@ describe("metric explorations with a population", () => {
           });
 
         it("fits a metric on any Fact Table with the identifier type", () => {
-          expect(checkOn(table)).toEqual({
-            ok: true,
-            population: { membership: "sinceQualified", unit: "user_id" },
-          });
+          expect(checkOn(table)).toEqual({ ok: true });
         });
 
         it("rejects a metric on a Fact Table without the identifier type", () => {
