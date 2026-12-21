@@ -6,7 +6,10 @@ import {
   internalExplorationConfigValidator,
 } from "shared/validators";
 import { attachPopulationStepSources } from "shared/populations";
-import { FactTableInterface } from "shared/types/fact-table";
+import {
+  FactMetricInterface,
+  FactTableInterface,
+} from "shared/types/fact-table";
 import { DataSourceInterface } from "shared/types/datasource";
 import { ReqContext } from "back-end/types/request";
 import { getSourceIntegrationObject } from "back-end/src/services/datasource";
@@ -219,6 +222,84 @@ describe("runProductAnalyticsExploration funnel validation", () => {
         population: null,
       }),
     ).toThrow("INTO");
+  });
+
+  it("keeps template syntax in an experiment Population's SQL as text in the query", () => {
+    const integration = getSourceIntegrationObject(context, {
+      id: "ds_1",
+      type: "postgres",
+    } as DataSourceInterface);
+
+    const factTable = {
+      id: "ft_1",
+      name: "Events",
+      datasource: "ds_1",
+      userIdTypes: ["user_id"],
+      sql: "SELECT * FROM events",
+      filters: [],
+      columns: [
+        { column: "timestamp", datatype: "date" },
+        { column: "user_id", datatype: "string" },
+      ],
+    } as unknown as FactTableInterface;
+    const metric = {
+      id: "fact__purchasers",
+      datasource: "ds_1",
+      name: "Purchasers",
+      metricType: "proportion",
+      numerator: {
+        factTableId: factTable.id,
+        column: "$$distinctUsers",
+        rowFilters: [],
+      },
+      denominator: null,
+      cappingSettings: { type: "", value: 0 },
+      quantileSettings: null,
+    } as unknown as FactMetricInterface;
+    const config: ExplorationConfig = {
+      ...makeConfig(),
+      type: "metric",
+      chartType: "bigNumber",
+      showAs: "total",
+      dataset: {
+        type: "metric",
+        values: [
+          {
+            type: "metric",
+            metricId: metric.id,
+            name: metric.name,
+            unit: "user_id",
+            denominatorUnit: null,
+            rowFilters: [],
+          },
+        ],
+      },
+    };
+
+    const { sql } = (integration as SqlIntegration).getProductAnalyticsQuery(
+      config,
+      {
+        factTableMap: new Map([[factTable.id, factTable]]),
+        metricMap: new Map([[metric.id, metric]]),
+        population: {
+          membership: "sinceQualified",
+          source: { type: "experimentExposure", experimentId: "exp_1" },
+          unit: "user_id",
+          exposuresSql: "SELECT * FROM exposures",
+          membersSql:
+            "SELECT e.user_id AS gb_member_unit_id FROM _population_exposures e WHERE e.experiment_id = 'checkout-{{startDate}}'",
+          cacheKey: {},
+          phase: {
+            index: 0,
+            name: "Main",
+            startDate: "2026-08-30T00:00:00.000Z",
+            endDate: null,
+          },
+        },
+      },
+    );
+
+    expect(sql).toContain("e.experiment_id = 'checkout-{{startDate}}'");
   });
 
   it("records an error on the exploration when its queries fail to start", async () => {

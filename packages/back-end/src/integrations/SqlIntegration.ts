@@ -154,6 +154,7 @@ import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import {
   assertReadOnlySqlTemplate,
   compileSqlTemplate,
+  holdCompiledSqlOut,
 } from "back-end/src/util/sql";
 import { formatInformationSchema } from "back-end/src/util/informationSchemas";
 import { FactTableMap } from "back-end/src/models/FactTableModel";
@@ -369,6 +370,29 @@ function parseFloatField(
 type QueryLogOutcome =
   | { rowsReturned: number; statistics?: QueryStatistics }
   | { error: string; errorCode?: string };
+
+// A `sinceQualified` population's SQL is compiled already, with experiment
+// fields substituted in.
+function holdCompiledPopulationSqlOut(
+  population: PopulationQueryInput | null,
+  dialect: SqlDialect,
+): {
+  population: PopulationQueryInput | null;
+  restore: (sql: string) => string;
+} {
+  if (population?.membership !== "sinceQualified") {
+    return { population, restore: (sql) => sql };
+  }
+  const { placeholders, restore } = holdCompiledSqlOut({
+    exposuresSql: population.exposuresSql,
+    membersSql: population.membersSql,
+  });
+  return {
+    population: { ...population, ...placeholders },
+    // The query was formatted around the placeholders, not the SQL.
+    restore: (sql) => format(restore(sql), dialect.formatDialect),
+  };
+}
 
 export default abstract class SqlIntegration
   implements SourceIntegrationInterface, PipelineIntegration
@@ -4130,23 +4154,26 @@ export default abstract class SqlIntegration
       dateRange,
     );
 
+    const heldOut = holdCompiledPopulationSqlOut(population, dialect);
     const { sql, orderedMetricIds } = generateProductAnalyticsSQL(
       config,
       resolvedFactTableMap,
       metricMap,
       dialect,
       this.datasource,
-      population,
+      heldOut.population,
     );
 
     return {
-      sql: compileSqlTemplate(
-        sql,
-        {
-          startDate: dateRange.startDate,
-          endDate: dateRange.endDate,
-        },
-        this.getSqlDialect(),
+      sql: heldOut.restore(
+        compileSqlTemplate(
+          sql,
+          {
+            startDate: dateRange.startDate,
+            endDate: dateRange.endDate,
+          },
+          this.getSqlDialect(),
+        ),
       ),
       orderedMetricIds,
       startDate: dateRange.startDate,

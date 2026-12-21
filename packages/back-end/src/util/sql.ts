@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import Handlebars from "handlebars";
 import { SQLVars, SqlDialect } from "shared/types/sql";
 import { FactTableColumnType, JSONColumnFields } from "shared/types/fact-table";
@@ -69,6 +70,33 @@ function usesTemplateVariable(sql: string, variableName: string) {
 // Pass `dialect` so dialect-aware helpers like `{{sqlstring}}` produce output
 // that's safe for the current database. When omitted, helpers fall back to a
 // conservative dialect-agnostic escape.
+/**
+ * Placeholders for SQL that is compiled already, so a template around it can
+ * be compiled without compiling it again: that would run any template syntax
+ * in the values substituted into it. `restore` puts the SQL back.
+ */
+export function holdCompiledSqlOut<Part extends string>(
+  compiled: Record<Part, string>,
+): { placeholders: Record<Part, string>; restore: (sql: string) => string } {
+  // Random, so no text in the template around it can name a placeholder.
+  const prefix = `gb_compiled_sql_${randomUUID().replace(/-/g, "")}`;
+  const sqlByPlaceholder = new Map<string, string>();
+  const placeholders = {} as Record<Part, string>;
+  for (const part of Object.keys(compiled) as Part[]) {
+    placeholders[part] = `${prefix}_${sqlByPlaceholder.size}`;
+    sqlByPlaceholder.set(placeholders[part], compiled[part]);
+  }
+  return {
+    placeholders,
+    // One pass, so restored SQL is never searched for placeholders itself.
+    restore: (sql) =>
+      sql.replace(
+        new RegExp(`${prefix}_\\d+`, "g"),
+        (placeholder) => sqlByPlaceholder.get(placeholder) ?? placeholder,
+      ),
+  };
+}
+
 export function compileSqlTemplate(
   sql: string,
   {
