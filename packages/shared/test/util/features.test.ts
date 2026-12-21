@@ -400,17 +400,17 @@ describe("autoMerge", () => {
       });
     });
 
-    it.each([
-      ["same base", 1],
-      ["diverged", 2],
-    ])("reports enabling one as a toggle (%s)", (_, version) => {
+    it("merges enabling one that live has since recorded as disabled", () => {
+      const live = {
+        ...base,
+        environmentsEnabled: { dev: true, prod: false },
+        version: 2,
+      };
       const enabling = {
         ...draft,
         environmentsEnabled: { dev: true, prod: true },
       };
-      expect(
-        autoMerge({ ...base, version }, base, enabling, ["dev", "prod"], {}),
-      ).toEqual({
+      expect(autoMerge(live, base, enabling, ["dev", "prod"], {})).toEqual({
         success: true,
         conflicts: [],
         result: { rules: draft.rules, environmentsEnabled: { prod: true } },
