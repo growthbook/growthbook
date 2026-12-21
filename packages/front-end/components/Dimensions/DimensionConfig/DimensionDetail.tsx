@@ -98,10 +98,11 @@ export default function DimensionDetail({
   if (!ready && !error) return <LoadingOverlay />;
   if (!error && datasource && sqlDimension) {
     return (
-      <Box className="container-fluid pagecontents" p="3">
-        <PageHead breadcrumb={breadcrumb} />
-        <SqlDimensionDetail datasource={datasource} dimension={sqlDimension} />
-      </Box>
+      <SqlDimensionDetail
+        datasource={datasource}
+        dimension={sqlDimension}
+        breadcrumb={breadcrumb}
+      />
     );
   }
   if (error || !datasource || !found || column === null) {

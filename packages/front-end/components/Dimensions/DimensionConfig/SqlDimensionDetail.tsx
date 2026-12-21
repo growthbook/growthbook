@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { ComponentProps, useState } from "react";
 import { useRouter } from "next/router";
-import { Flex } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import {
   countPrecomputedSqlDimensions,
   getDimensionTiming,
@@ -16,20 +16,34 @@ import { datasourceHasWritablePipeline } from "@/services/experiments";
 import DimensionForm, {
   TIMING_OPTIONS,
 } from "@/components/Dimensions/DimensionForm";
-import Markdown from "@/components/Markdown/Markdown";
+import PageHead from "@/components/Layout/PageHead";
+import {
+  DetailsPageMenu,
+  DetailsPageTabs,
+  DetailsPageTitleBar,
+} from "@/components/Layout/DetailsPageHeader";
+import DetailsPanel, {
+  DetailsPanelLayout,
+  PanelSection,
+  useDetailsPanel,
+} from "@/components/DetailsPanel";
+import {
+  MarkdownValue,
+  OwnerField,
+  PanelEditButton,
+  PanelText,
+  ProjectsField,
+} from "@/components/DetailsPanelFields";
 import Code from "@/components/SyntaxHighlighting/Code";
 import Callout from "@/ui/Callout";
 import ConfirmDialog from "@/ui/ConfirmDialog";
-import {
-  DropdownMenu,
-  DropdownMenuItem,
-  MoreMenuTrigger,
-} from "@/ui/DropdownMenu";
+import { DropdownMenuItem } from "@/ui/DropdownMenu";
 import Frame from "@/ui/Frame";
 import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
 import Metadata from "@/ui/Metadata";
 import Switch from "@/ui/Switch";
+import { TabsTrigger } from "@/ui/Tabs";
 import { getDimensionConfigRows } from "./dimensionConfigRows";
 import {
   getSqlDimensionPrecomputeDisabledReason,
@@ -44,16 +58,24 @@ import {
 export default function SqlDimensionDetail({
   datasource,
   dimension,
+  breadcrumb,
 }: {
   datasource: DataSourceInterfaceWithParams;
   dimension: DimensionInterface;
+  breadcrumb: ComponentProps<typeof PageHead>["breadcrumb"];
 }) {
   const router = useRouter();
   const { apiCall } = useAuth();
-  const { mutateDefinitions, projects, getProjectById } = useDefinitions();
-  const { getOwnerDisplay } = useUser();
+  const { mutateDefinitions } = useDefinitions();
   const permissionsUtil = usePermissionsUtil();
   const [editing, setEditing] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const details = useDetailsPanel({
+    openKey: "sql-dimension-details-panel-open",
+    widthKey: "sql-dimension-details-panel-width",
+    tab: "overview",
+    homeTab: "overview",
+  });
 
   const canEdit =
     !dimension.managedBy && permissionsUtil.canUpdateDimension(dimension, {});
@@ -62,7 +84,8 @@ export default function SqlDimensionDetail({
   const timing = getDimensionTiming(dimension);
 
   return (
-    <Flex direction="column" gap="4">
+    <>
+      <PageHead breadcrumb={breadcrumb} />
       {editing && (
         <DimensionForm
           close={() => setEditing(false)}
@@ -71,16 +94,11 @@ export default function SqlDimensionDetail({
         />
       )}
 
-      <Flex direction="column" gap="3">
-        <Flex align="start" justify="between" gap="4">
-          <Heading as="h1" size="xl" overflowWrap="anywhere" mb="0">
-            {dimension.name}
-          </Heading>
-          {(canEdit || canDelete) && (
-            <DropdownMenu
-              trigger={<MoreMenuTrigger label="More options" size="lg" />}
-              menuPlacement="end"
-            >
+      <DetailsPageTitleBar
+        title={dimension.name}
+        menu={
+          canEdit || canDelete ? (
+            <DetailsPageMenu open={menuOpen} onOpenChange={setMenuOpen}>
               {canEdit && (
                 <DropdownMenuItem onClick={() => setEditing(true)}>
                   Edit
@@ -109,60 +127,97 @@ export default function SqlDimensionDetail({
                   Delete
                 </DropdownMenuItem>
               )}
-            </DropdownMenu>
-          )}
-        </Flex>
+            </DetailsPageMenu>
+          ) : null
+        }
+      />
+      <DetailsPageTabs
+        value="overview"
+        onValueChange={() => {}}
+        triggers={<TabsTrigger value="overview">Overview</TabsTrigger>}
+        detailsOpen={details.open}
+        setDetailsOpen={details.toggle}
+      />
 
-        {dimension.description && <Markdown>{dimension.description}</Markdown>}
-
-        <Flex gap="4" align="center" wrap="wrap">
-          <Metadata
-            label="Data Source"
-            value={
-              <Link href={`/datasources/${datasource.id}`}>
-                {datasource.name}
-              </Link>
-            }
-          />
-          <Metadata label="Identifier type" value={dimension.userIdType} />
-          <Metadata
-            label="Query returns"
-            value={TIMING_OPTIONS.find((o) => o.value === timing)?.label}
-          />
-          {dimension.nullLabel && (
-            <Metadata
-              label="Missing/NULL value label"
-              value={dimension.nullLabel}
-            />
-          )}
-          {projects.length > 0 && (
-            <Metadata
-              label="Projects"
-              value={
-                dimension.projects?.length
-                  ? dimension.projects
-                      .map((p) => getProjectById(p)?.name || p)
-                      .join(", ")
-                  : "All Projects"
+      <DetailsPanelLayout
+        details={details}
+        panel={
+          <DetailsPanel>
+            <PanelSection
+              title="General"
+              action={
+                canEdit ? (
+                  <PanelEditButton
+                    label="Edit SQL Dimension"
+                    onClick={() => setEditing(true)}
+                  />
+                ) : null
               }
+            >
+              <Metadata
+                size="sm"
+                stacked
+                label="Description"
+                value={<MarkdownValue markdown={dimension.description} />}
+              />
+              <Metadata
+                size="sm"
+                stacked
+                label="Data Source"
+                value={
+                  <PanelText>
+                    <Link href={`/datasources/${datasource.id}`}>
+                      {datasource.name}
+                    </Link>
+                  </PanelText>
+                }
+              />
+              <Metadata
+                size="sm"
+                stacked
+                label="Identifier type"
+                value={<PanelText>{dimension.userIdType}</PanelText>}
+              />
+              <Metadata
+                size="sm"
+                stacked
+                label="Query returns"
+                value={
+                  <PanelText>
+                    {TIMING_OPTIONS.find((o) => o.value === timing)?.label}
+                  </PanelText>
+                }
+              />
+              {dimension.nullLabel && (
+                <Metadata
+                  size="sm"
+                  stacked
+                  label="Missing/NULL value label"
+                  value={<PanelText>{dimension.nullLabel}</PanelText>}
+                />
+              )}
+              <OwnerField owner={dimension.owner} />
+              <ProjectsField projects={dimension.projects ?? []} />
+            </PanelSection>
+          </DetailsPanel>
+        }
+      >
+        <Box className="details-column" pt="2">
+          <Flex direction="column" gap="4">
+            <SqlPrecomputeSetting
+              datasource={datasource}
+              dimension={dimension}
             />
-          )}
-          <Metadata
-            label="Owner"
-            value={getOwnerDisplay(dimension.owner) || "None"}
-          />
-        </Flex>
-      </Flex>
-
-      <SqlPrecomputeSetting datasource={datasource} dimension={dimension} />
-
-      <Flex direction="column" gap="2">
-        <Heading as="h2" size="md" mb="0">
-          SQL
-        </Heading>
-        <Code language="sql" code={dimension.sql} expandable={true} />
-      </Flex>
-    </Flex>
+            <Flex direction="column" gap="2">
+              <Heading as="h2" size="md" mb="0">
+                SQL
+              </Heading>
+              <Code language="sql" code={dimension.sql} expandable={true} />
+            </Flex>
+          </Flex>
+        </Box>
+      </DetailsPanelLayout>
+    </>
   );
 }
 
