@@ -146,10 +146,12 @@ function bestBranch(
 }
 
 /** A union issue's own message is just "Invalid input"; the real ones are per-branch in `errors`. */
+type SpecificIssue = { path: PropertyKey[]; issue: core.$ZodIssue };
+
 function specificIssues(
   issue: core.$ZodIssue,
   prefix: PropertyKey[] = [],
-): { path: PropertyKey[]; issue: core.$ZodIssue }[] {
+): SpecificIssue[] {
   const path = [...prefix, ...issue.path];
   if (issue.code === "invalid_union" && issue.errors.length) {
     return bestBranch(issue.errors).flatMap((inner) =>
@@ -160,13 +162,7 @@ function specificIssues(
 }
 
 // Issue messages can quote the values sent, so a report gets codes only.
-function issueReason({
-  path,
-  issue,
-}: {
-  path: PropertyKey[];
-  issue: core.$ZodIssue;
-}): string {
+function issueReason({ path, issue }: SpecificIssue): string {
   const fields = path.map((p) => (typeof p === "number" ? "#" : String(p)));
   return `[${fields.join(".")}] ${issue.code}`;
 }

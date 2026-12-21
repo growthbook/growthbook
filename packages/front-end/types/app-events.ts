@@ -4,7 +4,7 @@ import type { InitialPlanOptions } from "@/components/Auth/SelectInitialPlan";
 import type {
   ExplorationErrorKind,
   ExplorationPopulationScope,
-} from "@/enterprise/components/ProductAnalytics/util";
+} from "@/enterprise/components/ProductAnalytics/explorationTracking";
 
 // An event that has no properties
 type NoProps = Record<string, never>;

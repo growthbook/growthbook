@@ -26,18 +26,13 @@ import {
 import type { QueryMap } from "back-end/src/queryRunners/QueryExecutor";
 import type { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import { logger } from "back-end/src/util/logger";
+import { trackEventForContext } from "back-end/src/services/growthbook";
 
-const mockLogEvent = jest.fn();
-jest.mock("@growthbook/growthbook", () => ({
-  ...jest.requireActual("@growthbook/growthbook"),
-  GrowthBookClient: jest.fn().mockImplementation(() => ({
-    logEvent: mockLogEvent,
-    init: jest.fn().mockResolvedValue({ success: true }),
-  })),
+jest.mock("back-end/src/services/growthbook", () => ({
+  ...jest.requireActual("back-end/src/services/growthbook"),
+  trackEventForContext: jest.fn(),
 }));
-jest.mock("@growthbook/growthbook/plugins", () => ({
-  growthbookTrackingPlugin: jest.fn(),
-}));
+const trackedEvents = jest.mocked(trackEventForContext);
 
 jest.mock("back-end/src/services/files", () => ({
   deleteFile: jest.fn(async () => undefined),
@@ -244,9 +239,41 @@ describe("failDeadImportsAndCount", () => {
     );
     // Still running
     await insertImport("sgwimp_3", "grp_3", now, 0);
+    await getCollection("datasources").insertOne({
+      id: "ds_1",
+      organization: "org_1",
+      name: "Warehouse",
+      type: "postgres",
+      params: encryptParams({}),
+      projects: [],
+      settings: {},
+      dateCreated: now,
+      dateUpdated: now,
+    });
     const context = makeContext();
+    trackedEvents.mockClear();
 
     expect(await failDeadImportsAndCount(context)).toBe(1);
+
+    // Killed imports can still be split by warehouse
+    expect(
+      trackedEvents.mock.calls.map(([, name, props]) => [name, props]),
+    ).toEqual([
+      [
+        "Saved Group Import Ended",
+        expect.objectContaining({
+          outcome: "expired",
+          datasourceType: "postgres",
+        }),
+      ],
+      [
+        "Saved Group Import Ended",
+        expect.objectContaining({
+          outcome: "expired",
+          datasourceType: "postgres",
+        }),
+      ],
+    ]);
 
     const statuses = await getCollection("savedgroupwarehouseimports")
       .find({}, { sort: { id: 1 } })
@@ -381,11 +408,12 @@ describe("SavedGroupWarehouseImportQueryRunner", () => {
     await insertImport("sgwimp_1", "grp_1", overTimeLimit(), 0);
     const runner = await makeRunner();
     const logInfo = jest.spyOn(logger, "info");
-    mockLogEvent.mockClear();
+    trackedEvents.mockClear();
 
     await expect(runner.runAnalysis(writtenMembers)).rejects.toThrow();
 
-    expect(mockLogEvent).toHaveBeenCalledWith(
+    expect(trackedEvents).toHaveBeenCalledWith(
+      expect.anything(),
       "Saved Group Import Ended",
       {
         outcome: "timeLimit",
@@ -394,7 +422,6 @@ describe("SavedGroupWarehouseImportQueryRunner", () => {
         members: null,
         bytes: null,
       },
-      expect.anything(),
     );
 
     expect(logInfo).toHaveBeenCalledWith(

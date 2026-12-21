@@ -44,8 +44,6 @@ import {
   getInitialInlineFilters,
   getRelevantFactTableIds,
   hasUnsatisfiedInlineFilters,
-  getExplorationErrorKind,
-  getExplorationPopulationScope,
   getQueryTimeoutErrorMessage,
   isTimelessSqlExploration,
   isTimeSeriesChart,
@@ -64,6 +62,10 @@ import useFullFactTables from "@/hooks/useFullFactTables";
 import track from "@/services/track";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { SqlEditorProvider } from "@/enterprise/components/ProductAnalytics/SqlEditorContext";
+import {
+  getExplorationErrorKind,
+  getExplorationPopulationScope,
+} from "@/enterprise/components/ProductAnalytics/explorationTracking";
 import { useExploreData, CacheOption } from "./useExploreData";
 import useExplorationRunner from "./useExplorationRunner";
 

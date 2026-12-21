@@ -151,15 +151,20 @@ export async function runWarehouseImport(
     record.createdBy,
   );
   if (!context) {
-    await endImport(systemContext, record, {
-      status: "error",
-      error:
-        "The user who started this import is no longer in the organization.",
-    });
+    await endImport(
+      systemContext,
+      record,
+      {
+        status: "error",
+        error:
+          "The user who started this import is no longer in the organization.",
+      },
+      { datasourceType: await getImportDatasourceType(systemContext, record) },
+    );
     return;
   }
 
-  let datasourceType: string | undefined;
+  let datasourceType: string | null = null;
   try {
     const { group, population, integration, factTables } =
       await loadImportInputs(
@@ -193,8 +198,29 @@ export async function runWarehouseImport(
       context,
       record,
       { status: "error", error: e.message },
-      { datasourceType },
+      {
+        datasourceType:
+          datasourceType ?? (await getImportDatasourceType(context, record)),
+      },
     );
+  }
+}
+
+// Best effort: a lookup that fails mustn't keep the import from ending.
+async function getImportDatasourceType(
+  context: ReqContext,
+  warehouseImport: SavedGroupWarehouseImportInterface,
+): Promise<string | null> {
+  try {
+    const population = await context.models.populations.getById(
+      warehouseImport.source.populationId,
+    );
+    if (!population) return null;
+    return (
+      (await getDataSourceById(context, population.datasource))?.type ?? null
+    );
+  } catch {
+    return null;
   }
 }
 
@@ -328,7 +354,9 @@ async function failImportIfDead(
   const failed =
     await context.models.savedGroupWarehouseImports.failIfDead(importId);
   if (!failed) return null;
-  logImportEnded(context, failed, "expired");
+  logImportEnded(context, failed, "expired", {
+    datasourceType: await getImportDatasourceType(context, failed),
+  });
   await deleteStagedFile(failed.stagingKey);
   await logIfVersionPublishedUnrecorded(context, failed);
   return failed;

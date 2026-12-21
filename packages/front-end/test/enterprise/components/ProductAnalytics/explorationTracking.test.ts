@@ -2,7 +2,7 @@ import type { ExplorationConfig } from "shared/validators";
 import {
   getExplorationErrorKind,
   getExplorationPopulationScope,
-} from "@/enterprise/components/ProductAnalytics/util";
+} from "@/enterprise/components/ProductAnalytics/explorationTracking";
 
 describe("getExplorationErrorKind", () => {
   it("groups warehouse messages without keeping their text", () => {
