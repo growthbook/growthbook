@@ -387,8 +387,10 @@ describe("toStep", () => {
 });
 
 describe("toFormValues", () => {
-  it("starts a new Population empty, in the default Data Source", () => {
-    expect(toFormValues(null, "ds_1")).toEqual({
+  it("starts a new Population empty, in the default Data Source and source", () => {
+    expect(
+      toFormValues(null, { datasource: "ds_1", sourceType: "factTable" }),
+    ).toEqual({
       name: "",
       description: "",
       datasource: "ds_1",
@@ -431,7 +433,14 @@ describe("toFormValues", () => {
         userIdTypes: ["user_id"],
         steps: [savedStep],
       };
-      expect(toStep(toFormValues(existing, "ds_other"))).toEqual(savedStep);
+      expect(
+        toStep(
+          toFormValues(existing, {
+            datasource: "ds_other",
+            sourceType: "factTable",
+          }),
+        ),
+      ).toEqual(savedStep);
     },
   );
 });

@@ -45,7 +45,6 @@ const MESSAGES: Record<
   UsedBy,
   {
     experimentHelp: string;
-    noExperiments: string;
     experimentMissing: string;
     identifierTypeFix: string;
     noPhasesLeft: string;
@@ -53,8 +52,6 @@ const MESSAGES: Record<
 > = {
   chart: {
     experimentHelp: `${EXPERIMENT_MEMBERS_HELP} On a chart by date, % of Population and per-member values are running totals up to each day, not that day alone.`,
-    noExperiments:
-      "No experiments on this Data Source can be used with this chart.",
     experimentMissing:
       "This experiment was deleted or you don't have access to it. Choose another experiment or All users.",
     identifierTypeFix: "Choose another experiment or change Counted by.",
@@ -63,8 +60,6 @@ const MESSAGES: Record<
   },
   population: {
     experimentHelp: EXPERIMENT_MEMBERS_HELP,
-    noExperiments:
-      "No experiments on this Data Source can be used in this Population.",
     experimentMissing:
       "This experiment was deleted or you don't have access to it. Choose another experiment.",
     identifierTypeFix:
@@ -81,6 +76,7 @@ export default function ExperimentPopulationFields({
   datasource,
   units,
   experiments,
+  noExperimentsMessage,
   loading,
   error,
   onRetry,
@@ -95,7 +91,11 @@ export default function ExperimentPopulationFields({
    * when the experiment supplies it.
    */
   unit: string | null;
-  datasource: string;
+  /**
+   * The Data Source experiments must read from. Null for a new Population,
+   * which takes the Data Source of the experiment chosen.
+   */
+  datasource: string | null;
   /**
    * The identifier types the chart's metrics can be counted by; an experiment
    * with any of them is offered, and choosing it switches to one it has. Null
@@ -103,6 +103,8 @@ export default function ExperimentPopulationFields({
    */
   units: string[] | null;
   experiments: ExperimentInterfaceStringDates[];
+  /** Shown when no experiment can be offered. */
+  noExperimentsMessage: string;
   loading: boolean;
   error: boolean;
   onRetry: () => void;
@@ -118,24 +120,23 @@ export default function ExperimentPopulationFields({
   // Opened from the link; a filter with variations chosen shows without it.
   const [addingVariationFilter, setAddingVariationFilter] = useState(false);
   const { getDatasourceById } = useDefinitions();
-  const datasourceObj = getDatasourceById(datasource);
 
   const selected = experiments.find((e) => e.id === step.source.experimentId);
   const { options, selectedFits } = useMemo(() => {
-    const listed = experiments.filter((e) =>
-      experimentFitsPopulationChart(e, {
-        datasourceId: datasource,
-        datasource: datasourceObj,
+    const fits = (
+      experiment: ExperimentInterfaceStringDates,
+      units: string[] | null,
+    ) => {
+      const datasourceId = datasource ?? experiment.datasource;
+      return experimentFitsPopulationChart(experiment, {
+        datasourceId,
+        datasource: getDatasourceById(datasourceId),
         units,
-      }),
-    );
-    const selectedFits =
-      !selected ||
-      experimentFitsPopulationChart(selected, {
-        datasourceId: datasource,
-        datasource: datasourceObj,
-        units: unit === null ? null : [unit],
       });
+    };
+    const listed = experiments.filter((e) => fits(e, units));
+    const selectedFits =
+      !selected || fits(selected, unit === null ? null : [unit]);
     // Keep the applied experiment listed once it no longer fits, so the
     // select still names it.
     if (selected && !listed.includes(selected)) listed.push(selected);
@@ -143,7 +144,7 @@ export default function ExperimentPopulationFields({
       options: listed.map((e) => ({ label: e.name, value: e.id })),
       selectedFits,
     };
-  }, [experiments, datasource, datasourceObj, units, unit, selected]);
+  }, [experiments, datasource, getDatasourceById, units, unit, selected]);
 
   if (error) {
     return (
@@ -186,7 +187,10 @@ export default function ExperimentPopulationFields({
             setAddingVariationFilter(false);
             const experiment = experiments.find((e) => e.id === experimentId);
             const types = experiment
-              ? getExperimentIdentifierTypes(experiment, datasourceObj)
+              ? getExperimentIdentifierTypes(
+                  experiment,
+                  getDatasourceById(datasource ?? experiment.datasource),
+                )
               : [];
             onChange(
               { source: { type: "experimentExposure", experimentId } },
@@ -200,7 +204,7 @@ export default function ExperimentPopulationFields({
         />
       </Flex>
       {!loading && !options.length && (
-        <HelperText status="warning">{messages.noExperiments}</HelperText>
+        <HelperText status="warning">{noExperimentsMessage}</HelperText>
       )}
       {missing && (
         <Callout status="warning">{messages.experimentMissing}</Callout>

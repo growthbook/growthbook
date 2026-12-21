@@ -211,7 +211,8 @@ export type PopulationFormValues = {
 // type, so switching between them loses nothing.
 export function toFormValues(
   existing: ApiPopulation | null,
-  defaultDatasource: string,
+  /** What a new Population starts with. */
+  defaults: { datasource: string; sourceType: PopulationSourceType },
 ): PopulationFormValues {
   const firstStep = existing?.steps[0];
   const step =
@@ -225,13 +226,13 @@ export function toFormValues(
   return {
     name: existing?.name ?? "",
     description: existing?.description ?? "",
-    datasource: existing?.datasource ?? defaultDatasource,
+    datasource: existing?.datasource ?? defaults.datasource,
     userIdTypes: existing?.userIdTypes ?? [],
     factTableId: step?.source.factTableId ?? "",
     rowFilters: step?.rowFilters ?? [],
     aggregateFilterColumn: step?.aggregateFilterColumn ?? "",
     aggregateFilter: step?.aggregateFilter ?? "",
-    sourceType: firstStep?.source.type ?? "factTable",
+    sourceType: firstStep?.source.type ?? defaults.sourceType,
     experimentStep: experimentStep ?? {
       source: { type: "experimentExposure", experimentId: "" },
     },

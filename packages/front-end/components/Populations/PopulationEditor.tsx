@@ -74,6 +74,27 @@ function isPopulationSourceType(value: string): value is PopulationSourceType {
   return SOURCE_TYPES.some((type) => type === value);
 }
 
+function getNoExperimentsMessage({
+  isNew,
+  hasProjects,
+  someAreOutsideProjects,
+}: {
+  isNew: boolean;
+  hasProjects: boolean;
+  someAreOutsideProjects: boolean;
+}): string {
+  // A saved Population keeps its Data Source and changes Projects on its own page.
+  const experiments = isNew ? "experiments" : "experiments on this Data Source";
+  const requirement = `No ${experiments} can be used in this Population. An experiment needs at least one phase and an assignment query.`;
+  if (!someAreOutsideProjects) return requirement;
+  if (hasProjects) {
+    return `${requirement} Experiments outside this Population's Projects aren't listed.`;
+  }
+  return `${requirement} Experiments limited to one Project aren't listed.${
+    isNew ? " Choose a Project to see its experiments." : ""
+  }`;
+}
+
 export default function PopulationEditor({
   existing,
   onSaved,
@@ -109,26 +130,31 @@ export default function PopulationEditor({
     (id) => permissionsUtil.canCreatePopulation({ projects: [id] }),
     projects,
   );
-  const hasFactTables = factTables.length > 0;
+  // Without a fact table or an assignment query, nothing can define one.
+  const hasSources =
+    factTables.length > 0 ||
+    datasources.some((d) => !!d.settings?.queries?.exposure?.length);
   const dependencyOptions = getPopulationDependencyOptions({
     datasources,
     factTables,
     projects,
   });
 
+  // Same default as a new metric, falling back to any Data Source with a
+  // usable fact table.
+  const defaultDatasource =
+    getNewExperimentDatasourceDefaults({
+      datasources: dependencyOptions.datasources,
+      settings,
+      project,
+    }).datasource ||
+    dependencyOptions.datasources[0]?.id ||
+    "";
   const form = useForm<PopulationFormValues>({
-    defaultValues: toFormValues(
-      existing,
-      // Same default as a new metric, falling back to any Data Source with a
-      // usable fact table.
-      getNewExperimentDatasourceDefaults({
-        datasources: dependencyOptions.datasources,
-        settings,
-        project,
-      }).datasource ||
-        dependencyOptions.datasources[0]?.id ||
-        "",
-    ),
+    defaultValues: toFormValues(existing, {
+      datasource: defaultDatasource,
+      sourceType: defaultDatasource ? "factTable" : "experimentExposure",
+    }),
   });
   const values = form.watch();
   const [showDescription, setShowDescription] = useState(!!values.description);
@@ -150,14 +176,36 @@ export default function PopulationEditor({
   });
   const selectedExperiment =
     experiments.find((e) => e.id === selectedExperimentId) ?? null;
+  const isInPopulationProjects = (dependency: { projects?: string[] }) =>
+    isResourceAvailableTo(dependency, { projects });
+  // A new Population takes its experiment's Data Source, so that must be in
+  // its Projects too.
+  const isExperimentInPopulationProjects = (
+    experiment: (typeof experiments)[number],
+  ) => {
+    if (
+      !isInPopulationProjects({
+        projects: experiment.project ? [experiment.project] : [],
+      })
+    ) {
+      return false;
+    }
+    if (!isNew) return true;
+    const experimentDatasource = getDatasourceById(experiment.datasource);
+    return (
+      !!experimentDatasource && isInPopulationProjects(experimentDatasource)
+    );
+  };
   const usableExperiments = experiments.filter(
-    (e) =>
-      e === selectedExperiment ||
-      isResourceAvailableTo(
-        { projects: e.project ? [e.project] : [] },
-        { projects },
-      ),
+    (e) => e === selectedExperiment || isExperimentInPopulationProjects(e),
   );
+  // A new experiment Population reads from its experiment's Data Source. A
+  // saved Population keeps its own.
+  const getDatasourceId = (sourceType: PopulationSourceType) =>
+    isNew && sourceType === "experimentExposure"
+      ? (selectedExperiment?.datasource ?? "")
+      : values.datasource;
+  const datasourceId = getDatasourceId(values.sourceType);
 
   const { factTable } = useFullFactTable(values.factTableId || null);
   const factTablesInDatasource = dependencyOptions.factTables.filter(
@@ -165,10 +213,10 @@ export default function PopulationEditor({
   );
   // The definitions list leaves out archived fact tables, and changing
   // Projects can leave the selected sources out.
-  const selectedDatasource = getDatasourceById(values.datasource);
+  const selectedDatasource = getDatasourceById(datasourceId);
   const datasourceOptions = withSelected(
     dependencyOptions.datasources,
-    selectedDatasource,
+    getDatasourceById(values.datasource),
   );
   const selectedFactTable = getFactTableById(values.factTableId);
   const factTableOptions = withSelected(
@@ -192,7 +240,10 @@ export default function PopulationEditor({
   ): string[] | null =>
     sourceType === "experimentExposure"
       ? selectedExperiment
-        ? getExperimentIdentifierTypes(selectedExperiment, selectedDatasource)
+        ? getExperimentIdentifierTypes(
+            selectedExperiment,
+            getDatasourceById(getDatasourceId(sourceType)),
+          )
         : null
       : (factTable?.userIdTypes ?? null);
   const sourceIdTypes = getSourceIdTypes(values.sourceType);
@@ -279,9 +330,10 @@ export default function PopulationEditor({
   const missingFields: string[] = [];
   if (missing.name) missingFields.push("enter a name");
   if (missing.projects) missingFields.push("choose at least one Project");
-  if (!values.datasource) missingFields.push("select a Data Source");
+  if (isExperimentSource) {
+    if (missing.experiment) missingFields.push("select an experiment");
+  } else if (!values.datasource) missingFields.push("select a Data Source");
   else if (missing.factTable) missingFields.push("select a fact table");
-  else if (missing.experiment) missingFields.push("select an experiment");
   if (missing.identifierType) missingFields.push("select an identifier type");
   if (missing.rowFilters) {
     missingFields.push("finish or remove unfinished row filters");
@@ -310,7 +362,7 @@ export default function PopulationEditor({
   ];
 
   const liveDraft = {
-    datasource: values.datasource,
+    datasource: datasourceId,
     userIdTypes: values.userIdTypes,
     steps: canPreview ? [toStep(values)] : [],
   };
@@ -324,10 +376,10 @@ export default function PopulationEditor({
 
   function changeDatasource(datasource: string) {
     form.reset({
-      ...toFormValues(null, datasource),
+      ...toFormValues(null, { datasource, sourceType: "factTable" }),
       name: values.name,
       description: values.description,
-      sourceType: values.sourceType,
+      experimentStep: values.experimentStep,
     });
     setShowThreshold(false);
   }
@@ -363,7 +415,10 @@ export default function PopulationEditor({
     );
     keepUserIdTypesSupportedBy(
       experiment
-        ? getExperimentIdentifierTypes(experiment, selectedDatasource)
+        ? getExperimentIdentifierTypes(
+            experiment,
+            getDatasourceById(experiment.datasource),
+          )
         : [],
     );
   }
@@ -404,7 +459,7 @@ export default function PopulationEditor({
         {
           body: {
             ...body,
-            datasource: values.datasource,
+            datasource: datasourceId,
             projects,
           },
         },
@@ -441,10 +496,10 @@ export default function PopulationEditor({
 
       {error && <Callout status="error">{error}</Callout>}
 
-      {isNew && !hasFactTables ? (
+      {isNew && !hasSources ? (
         <Callout status="info">
-          There are no fact tables you can create a Population from.{" "}
-          <Link href="/fact-tables">Go to fact tables</Link>
+          There are no fact tables or experiments you can create a Population
+          from. <Link href="/fact-tables">Go to fact tables</Link>
         </Callout>
       ) : (
         <Grid columns={{ initial: "1", md: "minmax(0, 1fr) 420px" }} gap="4">
@@ -509,7 +564,19 @@ export default function PopulationEditor({
                 Definition
               </Heading>
               <Flex direction="column" gap="3">
-                {isNew && (
+                <Flex direction="column" gap="1">
+                  <Text weight="semibold">Source</Text>
+                  <RadioGroup
+                    value={values.sourceType}
+                    setValue={(value) => {
+                      if (isPopulationSourceType(value)) {
+                        changeSourceType(value);
+                      }
+                    }}
+                    options={SOURCE_OPTIONS}
+                  />
+                </Flex>
+                {isNew && !isExperimentSource && (
                   <Flex direction="column" align="start" gap="1">
                     <Text weight="semibold">Data Source</Text>
                     <DataSourcePicker
@@ -517,7 +584,7 @@ export default function PopulationEditor({
                       options={datasourceOptions}
                       onChange={changeDatasource}
                       confirmMessage={
-                        values.factTableId || selectedExperimentId
+                        values.factTableId
                           ? (name) =>
                               `Changing the Data Source clears the definition. Switch to "${name}"?`
                           : null
@@ -532,31 +599,32 @@ export default function PopulationEditor({
                     )}
                   </Flex>
                 )}
-                <Flex direction="column" gap="1">
-                  <Text weight="semibold">Source</Text>
-                  <RadioGroup
-                    value={values.sourceType}
-                    setValue={(value) => {
-                      if (isPopulationSourceType(value)) {
-                        changeSourceType(value);
-                      }
-                    }}
-                    options={SOURCE_OPTIONS}
-                  />
-                </Flex>
                 {isExperimentSource ? (
-                  <ExperimentPopulationFields
-                    usedBy="population"
-                    step={values.experimentStep}
-                    unit={values.userIdTypes[0] ?? null}
-                    datasource={values.datasource}
-                    units={null}
-                    experiments={usableExperiments}
-                    loading={experimentsLoading}
-                    error={experimentsFailed}
-                    onRetry={retryExperiments}
-                    onChange={changeExperimentStep}
-                  />
+                  <>
+                    <ExperimentPopulationFields
+                      usedBy="population"
+                      step={values.experimentStep}
+                      unit={values.userIdTypes[0] ?? null}
+                      datasource={isNew ? null : values.datasource}
+                      units={null}
+                      experiments={usableExperiments}
+                      noExperimentsMessage={getNoExperimentsMessage({
+                        isNew,
+                        hasProjects: projects.length > 0,
+                        someAreOutsideProjects:
+                          usableExperiments.length < experiments.length,
+                      })}
+                      loading={experimentsLoading}
+                      error={experimentsFailed}
+                      onRetry={retryExperiments}
+                      onChange={changeExperimentStep}
+                    />
+                    {isNew && selectedDatasource && (
+                      <Text color="text-mid">
+                        Data Source: {selectedDatasource.name}
+                      </Text>
+                    )}
+                  </>
                 ) : (
                   <>
                     <Select
