@@ -8,7 +8,6 @@ import type {
   FactTableValue,
   DataSourceValue,
   SqlValue,
-  PopulationValue,
   ProductAnalyticsValue,
   DatasetType,
   ExplorationDataset,
@@ -521,13 +520,7 @@ export function createEmptyValue(type: DatasetType): ProductAnalyticsValue {
         unit: null,
       } as SqlValue;
     case "population":
-      return {
-        ...base,
-        name: generateUniqueValueName("Population", []),
-        type: "population",
-        unit: null,
-        source: { type: "factTable", factTableId: "" },
-      } as PopulationValue;
+      throw new Error("Populations do not use values");
     case "funnel":
       // The funnel sidebar manages steps directly; nothing in the codebase
       // should ask for a "value" on a funnel dataset.
@@ -1271,6 +1264,13 @@ export function toFetchKey(
       dataset: omit(base.dataset, "heightScale"),
     };
   }
+  if (base.dataset.type === "population") {
+    return {
+      ...rest,
+      chartType: getChartCategory(base.chartType),
+      dataset: base.dataset,
+    };
+  }
   return {
     ...rest,
     chartType: getChartCategory(base.chartType),
@@ -1379,6 +1379,7 @@ export function hasUnsatisfiedInlineFilters(
  *  - data_source: also needs a table + timestamp column
  *  - funnel: needs ≥2 steps with fact tables, a `unit`, and the unit must
  *    exist as a userIdType on every step's fact table.
+ *  - population: needs a step
  */
 export function isSubmittableConfig(
   cleanedConfig: ExplorationConfig,
@@ -1411,6 +1412,8 @@ export function isSubmittableConfig(
       if (!ft) return false;
       if (!ft.userIdTypes?.includes(dataset.unit)) return false;
     }
+  } else if (cleanedConfig.dataset.type === "population") {
+    if (!cleanedConfig.dataset.steps.length) return false;
   } else if (
     cleanedConfig.dataset.type !== "sql" ||
     cleanedConfig.chartType !== "rawTable"
@@ -1762,6 +1765,9 @@ export function hasSubmittablePayload(
   }
   if (config.dataset.type === "journey") {
     return isJourneyDatasetRunnable(config.dataset, config.dimensions[0]);
+  }
+  if (config.dataset.type === "population") {
+    return config.dataset.steps.length > 0;
   }
   if (config.dataset.type === "sql" && config.chartType === "rawTable") {
     return (

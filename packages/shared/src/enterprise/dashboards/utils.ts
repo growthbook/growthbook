@@ -1,3 +1,4 @@
+import isEqual from "lodash/isEqual";
 import {
   DashboardBlockInterface,
   DashboardBlockData,
@@ -37,6 +38,7 @@ import {
 import { MetricGroupInterface } from "shared/types/metric-groups";
 import { DataSourceInterface } from "shared/types/datasource";
 import { isNumber, isString } from "../../util/types";
+import { canonicalizeDimensionId } from "../../experiments/dimension-ids";
 import { getSnapshotAnalysis, isManagedWarehouse } from "../../util";
 import {
   parseSliceQueryString,
@@ -808,7 +810,12 @@ export function snapshotSatisfiesBlock(
   const blockSettings = getBlockSnapshotSettings(block);
   // If snapshot does have a dimension, must match block dimension
   if (snapshot.dimension) {
-    return snapshot.dimension === blockSettings.dimensionId;
+    // A block saved before combo ids were sorted keeps its unsorted id
+    return (
+      !!blockSettings.dimensionId &&
+      canonicalizeDimensionId(snapshot.dimension) ===
+        canonicalizeDimensionId(blockSettings.dimensionId)
+    );
   }
   if (!blockSettings.dimensionId) return true;
   // If snapshot doesn't have a dimension, check whether the requested dimension is precomputed
@@ -831,7 +838,20 @@ export function getBlockSnapshotAnalysis<
     block,
     defaultAnalysis.settings,
   );
-  return getSnapshotAnalysis(snapshot, blockAnalysisSettings);
+  // Compared with combo ids sorted: a block saved before they were sorted
+  // names its dimensions in the other order than the analysis does
+  const withSortedDimensions = (
+    settings: ExperimentSnapshotAnalysisSettings,
+  ) => ({
+    ...settings,
+    dimensions: settings.dimensions.map(canonicalizeDimensionId),
+  });
+  const blockSettings = withSortedDimensions(blockAnalysisSettings);
+  return (
+    snapshot.analyses.find((a) =>
+      isEqual(withSortedDimensions(a.settings), blockSettings),
+    ) ?? null
+  );
 }
 
 type CreateBlock<T extends DashboardBlockInterface> = (args: {

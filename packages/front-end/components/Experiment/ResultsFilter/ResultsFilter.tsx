@@ -353,6 +353,8 @@ export default function ResultsFilter({
   setShowMetricFilter,
   dimension,
   trigger,
+  side = "top",
+  activeViewOptionCount = 0,
   viewOptions,
   variations = [],
   baselineRow = 0,
@@ -382,7 +384,10 @@ export default function ResultsFilter({
   setShowMetricFilter: (show: boolean) => void;
   dimension?: string;
   // Replaces the "Filters" button; it then stands alone, without "Clear".
-  trigger?: (activeFilterCount: number) => ReactNode;
+  trigger?: (activeSettingCount: number) => ReactNode;
+  // A toolbar above the results opens downward; the legacy one sits low.
+  side?: "top" | "bottom";
+  activeViewOptionCount?: number;
   viewOptions?: ReactNode;
   variations?: ExperimentReportVariation[];
   baselineRow?: number;
@@ -421,6 +426,8 @@ export default function ResultsFilter({
     (sliceTagsFilter?.length || 0) +
     hiddenVariationCount +
     shownDimensionValueCount;
+
+  const activeSettingCount = activeFilterCount + activeViewOptionCount;
 
   const sliceOptions = useMemo(
     () =>
@@ -467,17 +474,17 @@ export default function ResultsFilter({
 
   const narrow = useMediaQuery(PHONE_QUERY);
   const triggerEl = trigger ? (
-    trigger(activeFilterCount)
+    trigger(activeSettingCount)
   ) : (
     <Button color="violet" variant="ghost" size="md" icon={<PiPlus />}>
       <Flex align="center" gap="1">
         <span>Filters</span>
-        {activeFilterCount > 0 && (
+        {activeSettingCount > 0 && (
           <Badge
             color="indigo"
             variant="solid"
             radius="full"
-            label={String(activeFilterCount)}
+            label={String(activeSettingCount)}
             style={{ minWidth: 18, height: 18, marginTop: 1 }}
           />
         )}
@@ -705,7 +712,7 @@ export default function ResultsFilter({
     </BottomSheet>
   ) : (
     <Popover
-      side="top"
+      side={side}
       align="start"
       open={showMetricFilter}
       onOpenChange={setShowMetricFilter}

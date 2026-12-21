@@ -1,14 +1,12 @@
 import { calculateProductAnalyticsDateRange } from "shared/enterprise";
-import { resolveWarehouseImportPopulation } from "shared/saved-group-warehouse-imports";
+import { checkWarehouseImportPopulation } from "shared/saved-group-warehouse-imports";
 import { isResourceAvailableTo } from "shared/util";
 import type {
   SavedGroupWarehouseImportInterface,
   SavedGroupWarehouseImportSource,
 } from "shared/validators";
-import { getPopulationFactTableIds } from "shared/populations";
 import { ReqContext } from "back-end/types/request";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
-import { getFactTablesByIds } from "back-end/src/models/FactTableModel";
 import { getSourceIntegrationObject } from "back-end/src/services/datasource";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
 import { SavedGroupWarehouseImportQueryRunner } from "back-end/src/queryRunners/SavedGroupWarehouseImportQueryRunner";
@@ -57,7 +55,7 @@ export async function startWarehouseImport(
       "Only members of this organization can start a warehouse import.",
     );
   }
-  const { group, savedPopulation, datasource } = await loadImportInputs(
+  const { group, savedPopulation, step, datasource } = await loadImportInputs(
     context,
     savedGroupId,
     source.populationId,
@@ -89,7 +87,7 @@ export async function startWarehouseImport(
       ...source,
       dateStart: dateRange.startDate.toISOString(),
       dateEnd: dateRange.endDate.toISOString(),
-      populationSnapshot: savedPopulation.steps,
+      populationSnapshot: [step],
     },
     stagingKey: newStagingKey(context, group.id),
     fileName: `${savedPopulation.name}.csv`,
@@ -264,13 +262,12 @@ async function loadImportInputs(
     context.permissions.throwPermissionError();
   }
   const integration = getSourceIntegrationObject(context, datasource, true);
-  const factTables = await getFactTablesByIds(
-    context,
-    getPopulationFactTableIds(savedPopulation.steps),
+  const { factTables } = await context.models.populations.loadDependencies(
+    savedPopulation.steps,
   );
   // Checked after query permission, so its message can't reveal the Data
   // Source's links to someone who can't query it.
-  const resolved = resolveWarehouseImportPopulation({
+  const checked = checkWarehouseImportPopulation({
     population: savedPopulation,
     unit,
     datasource: {
@@ -280,7 +277,7 @@ async function loadImportInputs(
     attributeKey,
     factTables,
   });
-  if (!resolved.ok) throw new BadRequestError(resolved.message);
+  if (!checked.ok) throw new BadRequestError(checked.message);
   // Only SQL Data Sources pass the check above; this tells TypeScript so
   if (!(integration instanceof SqlIntegration)) {
     throw new Error("Warehouse imports need a SQL Data Source.");
@@ -289,7 +286,8 @@ async function loadImportInputs(
   return {
     group: { ...group, attributeKey },
     savedPopulation,
-    population: resolved.population,
+    step: checked.step,
+    population: { ...checked.step, unit },
     datasource,
     integration,
     factTables,

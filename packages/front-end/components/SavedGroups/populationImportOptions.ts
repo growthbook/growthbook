@@ -6,7 +6,7 @@ import {
 import {
   getWarehouseImportMemberLimit,
   isWarehouseImportSupported,
-  resolveWarehouseImportPopulation,
+  checkWarehouseImportPopulation,
 } from "shared/saved-group-warehouse-imports";
 import {
   getDataSourceUserIdTypesForAttribute,
@@ -133,7 +133,7 @@ export function getPopulationImportUnits({
     .filter(isDefined);
   return population.userIdTypes.filter(
     (unit) =>
-      resolveWarehouseImportPopulation({
+      checkWarehouseImportPopulation({
         population,
         unit,
         datasource,

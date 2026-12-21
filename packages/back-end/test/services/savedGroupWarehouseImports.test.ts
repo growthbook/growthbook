@@ -634,4 +634,44 @@ describe("startWarehouseImport", () => {
       await getCollection("savedgroupwarehouseimports").countDocuments(),
     ).toBe(0);
   });
+  it("refuses an experiment Population", async () => {
+    const now = new Date();
+    await getCollection("datasources").insertOne({
+      id: "ds_1",
+      organization: "org_1",
+      name: "Warehouse",
+      type: "postgres",
+      params: encryptParams({}),
+      projects: [],
+      settings: {
+        userIdTypes: [{ userIdType: "user_id", attributes: ["user_id"] }],
+      },
+      dateCreated: now,
+      dateUpdated: now,
+    });
+    await getCollection("populations").updateOne(
+      { id: "pop_1" },
+      {
+        $set: {
+          steps: [
+            { source: { type: "experimentExposure", experimentId: "exp_1" } },
+          ],
+        },
+      },
+    );
+
+    await expect(
+      startWarehouseImport(makeContext(), "grp_1", {
+        type: "population",
+        populationId: "pop_1",
+        unit: "user_id",
+        dateRange: { predefined: "last30Days" },
+      }),
+    ).rejects.toThrow(
+      "Saved Groups can't be imported from experiment Populations yet.",
+    );
+    expect(
+      await getCollection("savedgroupwarehouseimports").countDocuments(),
+    ).toBe(0);
+  });
 });

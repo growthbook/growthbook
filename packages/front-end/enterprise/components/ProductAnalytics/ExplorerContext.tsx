@@ -659,7 +659,8 @@ export function ExplorerProvider({
             duration_ms: Date.now() - startTime,
             cache,
             num_values:
-              configToSubmit.dataset?.type === "funnel"
+              configToSubmit.dataset?.type === "funnel" ||
+              configToSubmit.dataset?.type === "population"
                 ? (configToSubmit.dataset.steps?.length ?? 0)
                 : configToSubmit.dataset?.type === "journey"
                   ? configToSubmit.dataset.path.length
