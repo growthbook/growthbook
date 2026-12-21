@@ -1,6 +1,11 @@
 import { Revision } from "shared/enterprise";
 import { RevisionLog } from "shared/types/feature-revision";
-import { EventUser, eventUser } from "shared/validators";
+import {
+  EventUser,
+  eventUser,
+  ReviewAnchor,
+  reviewAnchorSchema,
+} from "shared/validators";
 
 type ResolveUser = (id: string) => { name?: string; email?: string };
 
@@ -37,6 +42,7 @@ type RetractedVerdictPayload = {
   decision?: "approve" | "request-changes" | "comment";
   verdictDate?: string;
   comment?: string;
+  anchor?: ReviewAnchor;
   user?: EventUser;
   // Its author deleted the card; the retraction stays in the history.
   commentDeleted?: boolean;
@@ -53,8 +59,15 @@ function parseRetractedVerdict(
   try {
     const parsed: unknown = JSON.parse(description);
     if (typeof parsed !== "object" || parsed === null) return null;
-    const { reviewId, decision, verdictDate, comment, user, commentDeleted } =
-      parsed as Record<string, unknown>;
+    const {
+      reviewId,
+      decision,
+      verdictDate,
+      comment,
+      anchor,
+      user,
+      commentDeleted,
+    } = parsed as Record<string, unknown>;
     return {
       reviewId: typeof reviewId === "string" ? reviewId : undefined,
       commentDeleted: commentDeleted === true,
@@ -66,6 +79,7 @@ function parseRetractedVerdict(
           : undefined,
       verdictDate: typeof verdictDate === "string" ? verdictDate : undefined,
       comment: typeof comment === "string" ? comment : undefined,
+      anchor: reviewAnchorSchema.safeParse(anchor).data,
       user: eventUser.safeParse(user).data,
     };
   } catch {
@@ -133,10 +147,10 @@ export function revisionTimelineLogs(
             ? "Requested Changes"
             : null;
       if (verdictAction && payload?.verdictDate) {
-        // Rendered inline (no comment body) so it never offers an Edit/Delete
-        // affordance pointing at a now-deleted reviews[] entry. The shared
-        // retraction scan still pairs it with the "Undo Review" row below to
-        // mark it "Retracted".
+        // Its text isn't under `comment`, so the timeline renders it inline
+        // and never offers Edit/Delete on a now-deleted reviews[] entry. The
+        // shared retraction scan still pairs it with the "Undo Review" row
+        // below to mark it "Retracted".
         logs.push({
           // The verdict's own id, so replies to it keep their thread.
           id: payload.reviewId ?? `${a.id}-verdict`,
@@ -144,7 +158,14 @@ export function revisionTimelineLogs(
           timestamp: iso(payload.verdictDate),
           action: verdictAction,
           subject: "",
-          value: payload.commentDeleted ? DELETED_CARD_VALUE : "",
+          value: payload.commentDeleted
+            ? DELETED_CARD_VALUE
+            : payload.comment || payload.anchor
+              ? JSON.stringify({
+                  withdrawnComment: payload.comment,
+                  anchor: payload.anchor,
+                })
+              : "",
         });
       }
       logs.push({

@@ -173,25 +173,29 @@ export class FeatureRevisionLogModel extends BaseClass {
     anchor?: ReviewAnchor | null,
   ) {
     assertAnchorFor(anchor, "feature");
-    const existing = await this.getById(id);
-    if (!existing) {
-      throw new NotFoundError("Could not find revision log entry");
-    }
-    this.assertEntryInScope(existing, scope);
-    if (isCommentDeletedLogEntry(existing)) {
-      throw new NotFoundError("Could not find revision log entry");
-    }
-    assertReaction(
-      anchor === undefined ? existing.anchor : anchor,
-      !isVerdictLogEntry(existing),
-      newComment,
-    );
-    const payload = logPayload(existing.value);
-    payload.comment = newComment;
-    return await this.updateById(id, {
-      value: JSON.stringify(payload),
-      ...(anchor !== undefined ? { anchor: anchor ?? undefined } : {}),
+    // Guarded on `value`, so a resolve landing between the read and the write
+    // isn't overwritten.
+    const updated = await this.updateWithCas(id, ["value"], (existing) => {
+      this.assertEntryInScope(existing, scope);
+      if (isCommentDeletedLogEntry(existing)) {
+        throw new NotFoundError("Could not find revision log entry");
+      }
+      assertReaction(
+        anchor === undefined ? existing.anchor : anchor,
+        !isVerdictLogEntry(existing),
+        newComment,
+      );
+      const payload = logPayload(existing.value);
+      payload.comment = newComment;
+      return {
+        value: JSON.stringify(payload),
+        ...(anchor !== undefined ? { anchor: anchor ?? undefined } : {}),
+      };
     });
+    if (!updated) {
+      throw new NotFoundError("Could not find revision log entry");
+    }
+    return updated;
   }
 
   // Mark the caller's own change request resolved. Only `value.resolved`
@@ -200,23 +204,32 @@ export class FeatureRevisionLogModel extends BaseClass {
     id: string,
     scope: { featureId: string; version: number },
   ) {
-    const existing = await this.getById(id);
-    if (!existing) {
-      throw new NotFoundError("Could not find revision log entry");
-    }
-    this.assertEntryInScope(existing, scope);
-    if (existing.action !== "Requested Changes") {
-      throw new Error("Only a change request can be resolved");
-    }
-    if (!this.isOwnedEntry(existing)) {
-      this.context.permissions.throwPermissionError();
-    }
-    const payload = logPayload(existing.value);
     // Already resolved: nothing to write, but the caller may still owe the
     // retraction a failed attempt left undone.
-    if (payload.resolved === true) return existing;
-    payload.resolved = true;
-    return await this.updateById(id, { value: JSON.stringify(payload) });
+    let resolved: FeatureRevisionLogInterface | null = null;
+    // Guarded on `value`, so an edit landing between the read and the write
+    // isn't overwritten.
+    const updated = await this.updateWithCas(id, ["value"], (existing) => {
+      this.assertEntryInScope(existing, scope);
+      if (existing.action !== "Requested Changes") {
+        throw new Error("Only a change request can be resolved");
+      }
+      if (!this.isOwnedEntry(existing)) {
+        this.context.permissions.throwPermissionError();
+      }
+      const payload = logPayload(existing.value);
+      if (payload.resolved === true) {
+        resolved = existing;
+        return null;
+      }
+      payload.resolved = true;
+      return { value: JSON.stringify(payload) };
+    });
+    const result = updated ?? resolved;
+    if (!result) {
+      throw new NotFoundError("Could not find revision log entry");
+    }
+    return result;
   }
 
   // A verdict entry is the review's history, so it is marked, not removed.

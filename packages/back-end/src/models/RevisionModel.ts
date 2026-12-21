@@ -1646,6 +1646,9 @@ export class RevisionModel extends BaseClass {
             ...(retractedVerdict.comment
               ? { comment: retractedVerdict.comment }
               : {}),
+            ...(retractedVerdict.anchor
+              ? { anchor: retractedVerdict.anchor }
+              : {}),
             ...(retractedVerdict.user ? { user: retractedVerdict.user } : {}),
           }),
           dateCreated: new Date(),

@@ -79,6 +79,8 @@ export type ExperimentStartPlan = {
   startNow: ExperimentInterface[];
   scheduled: ExperimentInterface[];
   skipped: Skip[];
+  // How the plan judged their gates, to judge them again at the start.
+  gates: { skipChecklist: string[]; bypassApproval: boolean };
 };
 
 export type ExperimentStartResult = {
@@ -91,6 +93,7 @@ export const NO_EXPERIMENT_STARTS: ExperimentStartPlan = {
   startNow: [],
   scheduled: [],
   skipped: [],
+  gates: { skipChecklist: [], bypassApproval: false },
 };
 
 export function experimentStartIds(
@@ -199,19 +202,19 @@ export async function planExperimentStarts(
       (exp) => [exp.id, exp],
     ),
   );
+  const checklistSkipped = new Set(
+    (revision.experimentActions ?? [])
+      .filter((a) => skipChecklist || a.skipChecklist)
+      .map((a) => a.experimentId),
+  );
   const plan: ExperimentStartPlan = {
     startNow: [],
     scheduled: [],
     skipped: [],
+    gates: { skipChecklist: [...checklistSkipped], bypassApproval },
   };
   const environmentIds = draftEnvironments(context, feature, revision).map(
     (e) => e.id,
-  );
-
-  const checklistSkipped = new Set(
-    (revision.experimentActions ?? [])
-      .filter((a) => a.skipChecklist)
-      .map((a) => a.experimentId),
   );
 
   for (const experimentId of ids) {
@@ -232,7 +235,7 @@ export async function planExperimentStarts(
       const startAt = futureStart(experiment);
       const { blocking } = await planStartGates(context, experiment, {
         when: startAt ? "arm" : "now",
-        skipChecklist: skipChecklist || checklistSkipped.has(experimentId),
+        skipChecklist: checklistSkipped.has(experimentId),
         bypassApproval,
         publishingFeatureId: feature.id,
       });
@@ -401,6 +404,15 @@ export async function applyExperimentStarts({
       ) {
         throw new Error("It changed while this draft was publishing");
       }
+      // A checklist item unchecked while the draft was publishing counts.
+      const { blocking } = await planStartGates(context, current, {
+        when: "now",
+        skipChecklist: plan.gates.skipChecklist.includes(current.id),
+        bypassApproval: plan.gates.bypassApproval,
+        publishingFeatureId: feature.id,
+      });
+      const gate = blocking.find((g) => g.featureId !== feature.id);
+      if (gate) throw new Error(checklistReason(gate));
       const updated = await updateExperiment({
         context,
         experiment: current,

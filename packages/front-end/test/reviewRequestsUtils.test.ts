@@ -888,6 +888,16 @@ describe("a retracted generic verdict's card", () => {
   it("keeps the old id for retractions recorded without the verdict's", () => {
     expect(threads({}, [])).toEqual([["act_1-verdict", false]]);
   });
+
+  it("keeps its note and the line it was on", () => {
+    const anchor = { type: "path", path: "/defaultValue" };
+    const [withdrawn] = history({
+      reviewId: "v1",
+      comment: "Needs a lower rollout",
+      anchor,
+    }).withdrawn;
+    expect(withdrawn).toMatchObject({ text: "Needs a lower rollout", anchor });
+  });
 });
 
 describe("expandJsonStrings", () => {

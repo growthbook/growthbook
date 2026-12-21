@@ -676,6 +676,28 @@ describe("a flag draft set to start its experiment when it publishes", () => {
     expect(plan.startNow.map((e) => e.id)).toEqual([EXP_ID]);
   });
 
+  it("judges the checklist again when it starts the experiment", async () => {
+    await seedStart();
+    const { context, feature, revision } = await load();
+    const plan = await planExperimentStarts(context, feature, revision, {
+      bypassApproval: true,
+    });
+    expect(plan.startNow.map((e) => e.id)).toEqual([EXP_ID]);
+    // As if the skip were dropped and an item unchecked mid-publish.
+    plan.gates.skipChecklist = [];
+    const { skipped, started } = await applyExperimentStarts({
+      context,
+      feature,
+      revision,
+      plan,
+      adminBypass: true,
+      audit: async () => undefined,
+    });
+    expect(started).toEqual([]);
+    expect(skipped[0].reason).toMatch(/launch checklist isn't finished/);
+    expect(await status()).toBe("draft");
+  });
+
   it("starts the experiment as it is once the draft is live", async () => {
     await seedStart({ schedule: false });
     const { context, feature, revision } = await load();

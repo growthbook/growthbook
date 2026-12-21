@@ -771,6 +771,19 @@ describe("news the draft has moved past", () => {
       })
     ).length;
 
+  test("the bell doesn't count news the draft has moved past without an event", async () => {
+    mockLive({ status: "approved", verdicts: [gave("u_guy")] });
+    await emit(review("approved", "u_guy"));
+    expect(await open("reviews.verdict")).toBe(1);
+
+    // An edit knocked the approval stale, and no review event said so.
+    mockLive({
+      status: "pending-review",
+      verdicts: [gave("u_guy", { stale: true })],
+    });
+    expect(await badgeOf("u_priya")).toBe(0);
+  });
+
   test("a withdrawal replaces the verdict, and counts while the draft needs it", async () => {
     mockLive({ status: "approved", verdicts: [gave("u_guy")] });
     await emit(review("approved", "u_guy"));

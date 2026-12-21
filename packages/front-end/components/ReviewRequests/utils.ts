@@ -9,6 +9,7 @@ import {
 import { formatShortAgo } from "shared/dates";
 import {
   eventUserIdentity,
+  reviewAnchorSchema,
   type EventUser,
   type ReviewerRef,
 } from "shared/validators";
@@ -485,13 +486,18 @@ export function reviewHistory(
         if (logPayload(l.value).commentDeleted === true) {
           return [placeholder(l.id, String(l.timestamp))];
         }
+        const said = logPayload(l.value);
         return [
           {
             id: l.id,
             author: { id: uid, name: nameOf(l.user ?? null) },
-            text: "",
+            // The other engine deletes the verdict and keeps its text apart.
+            text:
+              [said.comment, said.withdrawnComment].find(
+                (t): t is string => typeof t === "string",
+              ) ?? "",
             dateCreated: String(l.timestamp),
-            anchor: null,
+            anchor: reviewAnchorSchema.safeParse(said.anchor).data ?? null,
             decision,
             resolved: false,
             anchorMissing: false,

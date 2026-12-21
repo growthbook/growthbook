@@ -11,7 +11,12 @@ import { recipientKey } from "shared/validators";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { getContextFromReq } from "back-end/src/services/organizations";
 import { NotFoundError } from "back-end/src/util/errors";
-import { loadRowEvents } from "back-end/src/notifications/hydrate";
+import {
+  hydrateRefs,
+  loadRowEvents,
+  rowRefs,
+} from "back-end/src/notifications/hydrate";
+import { settleLazily } from "back-end/src/notifications/readSettle";
 import {
   listNotifications,
   NOTIFICATION_PAGE,
@@ -79,8 +84,18 @@ async function countShown(
     model.myRowsLike(unpairedTeamRows(rows)),
     model.myMentionedCommentIds(teamCommentIds(rows)),
   ]);
+  const withEvents = withActors(rows, events);
+  // As the list does, so the bell doesn't count what opening it clears.
+  const settled = settleLazily(
+    context,
+    withEvents.map((i) => ({ ...i.row, actorId: i.actorId })),
+    await hydrateRefs(
+      context,
+      withEvents.flatMap((i) => rowRefs(i.row, i.event)),
+    ),
+  );
   return badgeCount(
-    withActors(rows, events),
+    withEvents.filter((i) => !settled.has(i.row.id)),
     context.userId,
     pairTokens(paired),
     mentioned,

@@ -3711,8 +3711,8 @@ function MonitoringValue({
           <span className={styles.stackKey}>{label}</span>
           <span>
             {value(
-              settingValue(before, label) ?? (after ? "None" : undefined),
-              settingValue(after, label) ?? (before ? "None" : undefined),
+              settingValue(before, label) ?? (toggled ? undefined : "None"),
+              settingValue(after, label) ?? (toggled ? undefined : "None"),
             )}
           </span>
         </Fragment>
