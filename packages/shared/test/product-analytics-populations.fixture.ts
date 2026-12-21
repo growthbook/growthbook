@@ -273,7 +273,7 @@ export function violations(
     savedPopulation: savedPopulationFor(resolved),
     values,
     dimensions: config.dimensions,
-    datasource: config.datasource,
+    datasource: { id: config.datasource, settings: {} },
     metricMap: new Map(metrics.map((m) => [m.id, m])),
     factTableMap: new Map([[table.id, table]]),
   });

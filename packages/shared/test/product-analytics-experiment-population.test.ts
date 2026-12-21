@@ -1,4 +1,5 @@
 import {
+  generateProductAnalyticsSQL,
   getExplorationPopulationViolations,
   POPULATION_EXPOSURES_CTE,
   POPULATION_MEMBER_COLUMNS,
@@ -6,6 +7,7 @@ import {
 } from "shared/enterprise";
 import {
   MetricExplorationConfig,
+  PopulationExplorationConfig,
   SinceQualifiedPopulationQueryInput,
 } from "shared/validators";
 import { FactMetricInterface } from "shared/types/fact-table";
@@ -240,7 +242,6 @@ describe("metric explorations with an experiment exposure population", () => {
         unit: "user_id",
         factTableStep: null,
         isSaved: false,
-        datasource: "ds",
         values: explore({ metrics }).dataset.values,
         dimensions: DAILY,
         metricMap: new Map(ALL_METRICS.map((m) => [m.id, m])),
@@ -283,5 +284,65 @@ describe("metric explorations with an experiment exposure population", () => {
         "Metrics with populations can only be grouped by one date dimension.",
       ]);
     });
+  });
+});
+
+describe("previewing an experiment exposure population", () => {
+  function previewNewMembers(startDate: string, endDate: string) {
+    const config: PopulationExplorationConfig = {
+      type: "population",
+      datasource: table.datasource,
+      chartType: "bar",
+      dateRange: { predefined: "customDateRange", startDate, endDate },
+      dimensions: DAILY,
+      dataset: {
+        type: "population",
+        unit: "user_id",
+        steps: [
+          { source: { type: "experimentExposure", experimentId: "exp_1" } },
+        ],
+      },
+    };
+    const db = openEventsDb();
+    try {
+      const { sql, orderedMetricIds } = generateProductAnalyticsSQL(
+        config,
+        new Map(),
+        new Map(),
+        dialect,
+        {},
+        experimentUsers,
+      );
+      const { rows } = transformProductAnalyticsRowsToResult(
+        config,
+        db.prepare(sql).all(),
+        orderedMetricIds,
+      );
+      return Object.fromEntries(
+        rows.map((row) => [row.dimensions[0], row.values?.[0]?.numerator]),
+      );
+    } finally {
+      db.close();
+    }
+  }
+
+  const dailyNewMembers = {
+    "2026-08-30": 1,
+    "2026-08-31": 1,
+    // Exposed again on 9/2
+    "2026-09-01": 1,
+    "2026-09-03": 2,
+  };
+
+  it("counts each member once, on the day of its first exposure", () => {
+    expect(previewNewMembers("2026-08-30", "2026-09-03")).toEqual(
+      dailyNewMembers,
+    );
+  });
+
+  it("stays daily for a phase longer than other charts allow daily", () => {
+    expect(previewNewMembers("2026-05-01", "2026-09-03")).toEqual(
+      dailyNewMembers,
+    );
   });
 });
