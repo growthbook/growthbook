@@ -12,6 +12,7 @@ import ExperimentMetricsSelector from "@/components/Experiment/ExperimentMetrics
 import Text from "@/ui/Text";
 import Callout from "@/ui/Callout";
 import useFactMetricFlow from "@/hooks/useFactMetricFlow";
+import { useContextualBanditQueries } from "@/hooks/useContextualBanditQueries";
 
 export function conversionWindowFromScheduleHours(scheduleHours: number): {
   value: number;
@@ -74,6 +75,9 @@ export default function ContextualBanditDecisionMetricSettings({
   );
   const datasourceId = form.watch("datasource") ?? "";
   const exposureQueryId = form.watch("exposureQueryId");
+  const { contextualBanditQueriesMap } = useContextualBanditQueries(
+    datasourceId || undefined,
+  );
 
   const hasFactMetricForDatasource = useMemo(() => {
     if (!datasourceId) return true;
@@ -231,6 +235,9 @@ export default function ContextualBanditDecisionMetricSettings({
       <ExperimentMetricsSelector
         datasource={datasourceId || undefined}
         exposureQueryId={exposureQueryId}
+        unitIdentifierType={
+          contextualBanditQueriesMap.get(exposureQueryId)?.userIdType
+        }
         project={project}
         forceSingleGoalMetric={true}
         noQuantileGoalMetrics={true}

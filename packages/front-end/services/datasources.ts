@@ -1267,6 +1267,21 @@ export function getExposureQuery(
 }
 
 /**
+ * The identifier metrics must join to. A contextual bandit query isn't one of
+ * the data source's assignment queries, so its identifier comes in as
+ * `unitIdentifierType`.
+ */
+export function getMetricJoinIdentifierType(
+  exposureQuery: ExposureQuery | null | undefined,
+  exposureQueryIdentifierType: string | undefined,
+  unitIdentifierType: string | undefined,
+): string | undefined {
+  return exposureQuery
+    ? resolveAnalysisIdentifierType(exposureQuery, exposureQueryIdentifierType)
+    : unitIdentifierType;
+}
+
+/**
  * For defaulting a new selection: `preferredIdentifierType` when the query
  * declares it, else the query's first. Saved records use
  * resolveAnalysisIdentifierType.
