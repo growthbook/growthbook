@@ -8,6 +8,7 @@ import {
   dividesByPopulationCount,
   getShowAsChoice,
   getShowAsOptions,
+  isQuantileValue,
   isRatioValue,
   normalizeShowAs,
   withRequestedDisplayConfig,
@@ -498,6 +499,80 @@ describe("getEffectiveMetricValue", () => {
       ),
     ).toEqual([100, 25, 100]);
   });
+
+  it("has no value for an average or percentile without a numerator, but 0 for a total", () => {
+    const opts = getExplorationRenderOpts(
+      metricConfig([
+        metricValue("revenue", "total"),
+        metricValue("revenue", "per_unit"),
+        metricValue("aov", "total"),
+        metricValue("p90"),
+      ]),
+      getFactMetricById,
+    );
+    const empty = { numerator: null, denominator: null };
+    expect(
+      [0, 1, 2, 3].map((i) =>
+        getEffectiveMetricValue(empty, opts.values[i], undefined),
+      ),
+    ).toEqual([0, null, null, null]);
+    // A real 0 / 0 from the warehouse still reads 0.
+    expect(
+      getEffectiveMetricValue(
+        { numerator: 0, denominator: 0 },
+        opts.values[2],
+        undefined,
+      ),
+    ).toBe(0);
+  });
+
+  it("reads an average with a denominator but no numerator as 0", () => {
+    // Sessions but no purchases: the warehouse sums no rows to null.
+    const opts = getExplorationRenderOpts(
+      metricConfig([
+        metricValue("revenue", "per_unit"),
+        metricValue("aov", "total"),
+        metricValue("p90"),
+      ]),
+      getFactMetricById,
+    );
+    const noNumerator = { numerator: null, denominator: 120 };
+    expect(
+      [0, 1, 2].map((i) =>
+        getEffectiveMetricValue(noNumerator, opts.values[i], undefined),
+      ),
+    ).toEqual([0, 0, null]);
+  });
+
+  it("keeps a real per-unit value that has no denominator", () => {
+    // With no unit selected, the query returns no denominator at all.
+    const [opts] = getExplorationRenderOpts(
+      metricConfig([metricValue("revenue", "per_unit")]),
+      getFactMetricById,
+    ).values;
+    expect(
+      getEffectiveMetricValue(
+        { numerator: 42, denominator: null },
+        opts,
+        undefined,
+      ),
+    ).toBe(42);
+    expect(
+      getEffectiveMetricValue(
+        { numerator: 0, denominator: null },
+        opts,
+        undefined,
+      ),
+    ).toBe(0);
+  });
+});
+
+describe("isQuantileValue", () => {
+  it("is true only for values whose metric is a quantile", () => {
+    expect(isQuantileValue(metricValue("p90"), getFactMetricById)).toBe(true);
+    expect(isQuantileValue(metricValue("aov"), getFactMetricById)).toBe(false);
+    expect(isQuantileValue(metricValue(""), getFactMetricById)).toBe(false);
+  });
 });
 
 describe("isRatioValue", () => {
@@ -960,14 +1035,14 @@ describe("means with a population", () => {
       config.dataset.population = population;
     return config;
   }
-  const options = ["total", "per_unit", "per_population_member"];
+  const options = ["total", "per_population_member"];
 
-  it("offers per Population member only with a population", () => {
+  it("offers per Population member in place of per unit with a population", () => {
     expect(getShowAsOptions("mean", true)).toEqual(options);
     expect(getShowAsOptions("mean", false)).toEqual(MEAN_OPTIONS);
   });
 
-  it("defaults every aggregation to per Population member, keeping an explicit choice", () => {
+  it("defaults every aggregation to per Population member, and reads per unit as it", () => {
     for (const metricId of ["revenue", "maxOrder"]) {
       expect(
         getShowAsChoice(
@@ -985,7 +1060,23 @@ describe("means with a population", () => {
         getFactMetricById,
         true,
       ),
-    ).toEqual({ options, showAs: "per_unit" });
+    ).toEqual({ options, showAs: "per_population_member" });
+    expect(
+      getShowAsChoice(
+        metricValue("revenue", "total"),
+        undefined,
+        getFactMetricById,
+        true,
+      ),
+    ).toEqual({ options, showAs: "total" });
+    expect(
+      getShowAsChoice(
+        metricValue("revenue", "per_population_member"),
+        undefined,
+        getFactMetricById,
+        false,
+      ),
+    ).toEqual({ options: MEAN_OPTIONS, showAs: "per_unit" });
   });
 
   it("divides by every member, counting members without events as 0", () => {
@@ -1017,13 +1108,34 @@ describe("means with a population", () => {
     }
   });
 
-  it("strips per Population member once the population is removed", () => {
+  it("swaps the average when the population is added or removed", () => {
     const withoutPopulation = metricConfig([
       metricValue("revenue", "per_population_member"),
     ]);
     expect(
       normalizeShowAs(withoutPopulation, getFactMetricById).dataset,
-    ).toEqual({ type: "metric", values: [metricValue("revenue")] });
+    ).toEqual({
+      type: "metric",
+      values: [metricValue("revenue", "per_unit")],
+    });
+
+    const withPopulation = populationConfig([
+      metricValue("revenue", "per_unit"),
+      metricValue("revenue", "total"),
+    ]);
+    expect(normalizeShowAs(withPopulation, getFactMetricById).dataset).toEqual({
+      type: "metric",
+      population,
+      values: [
+        metricValue("revenue", "per_population_member"),
+        metricValue("revenue", "total"),
+      ],
+    });
+
+    const kept = populationConfig([
+      metricValue("revenue", "per_population_member"),
+    ]);
+    expect(normalizeShowAs(kept, getFactMetricById)).toBe(kept);
   });
 
   it("names the axis, and shares it with other modes except % of Population", () => {
@@ -1040,7 +1152,7 @@ describe("means with a population", () => {
     const mixed = getExplorationRenderOpts(
       populationConfig([
         metricValue("revenue"),
-        metricValue("revenue", "per_unit"),
+        metricValue("revenue", "total"),
         metricValue("converted"),
       ]),
       getFactMetricById,

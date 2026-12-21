@@ -43,6 +43,8 @@ type PopoverProps = (ControlledPopoverProps | UncontrolledPopoverProps) & {
   anchorOnly?: boolean;
   contentStyle?: React.CSSProperties;
   contentClassName?: string;
+  /** Accessible name for the popover's dialog. */
+  "aria-label"?: string;
   /** Past this height, or the room on screen, the content scrolls. */
   maxHeight?: number | string;
   /** Called when focus moves outside — call e.preventDefault() to keep the popover open. */
@@ -68,6 +70,8 @@ type PopoverProps = (ControlledPopoverProps | UncontrolledPopoverProps) & {
   >["onEscapeKeyDown"];
   // False pins the popover to `side` instead of flipping it when space runs out.
   avoidCollisions?: boolean;
+  /** Room in px it keeps from the window's edges. */
+  collisionPadding?: number;
   // Open on hover of the trigger (and stay open while hovering the content)
   // instead of on click. The content does not steal focus — suitable for
   // read-only previews, including inside menus.
@@ -75,6 +79,10 @@ type PopoverProps = (ControlledPopoverProps | UncontrolledPopoverProps) & {
   // With openOnHover: ms the pointer rests on the trigger before it opens.
   hoverDelay?: number;
 } & MarginProps;
+
+// Hover cards and tooltips on select options and values wait this long, so
+// moving through a list doesn't flash one per row.
+export const OPTION_HOVER_DELAY_MS = 500;
 
 export function Popover({
   trigger,
@@ -91,6 +99,7 @@ export function Popover({
   anchorOnly = false,
   contentStyle,
   contentClassName,
+  "aria-label": ariaLabel,
   maxHeight,
   onFocusOutside,
   onInteractOutside,
@@ -100,6 +109,7 @@ export function Popover({
   openOnHover = false,
   hoverDelay = 0,
   avoidCollisions,
+  collisionPadding,
   ...props
 }: PopoverProps) {
   const {
@@ -238,6 +248,7 @@ export function Popover({
               side={side}
               align={align}
               sideOffset={sideOffset}
+              collisionPadding={collisionPadding}
               alignOffset={alignOffset}
               avoidCollisions={avoidCollisions}
               className={clsx(
@@ -246,6 +257,7 @@ export function Popover({
                 contentClassName,
               )}
               style={appliedContentStyle}
+              aria-label={ariaLabel}
               {...hoverHandlers}
               onAnimationStart={openOnHover ? fitBridge : undefined}
               onOpenAutoFocus={
@@ -277,6 +289,7 @@ export function Popover({
                     color="gray"
                     size="1"
                     radius="full"
+                    aria-label="Close"
                   >
                     <PiX />
                   </IconButton>

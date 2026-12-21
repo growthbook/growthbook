@@ -7,6 +7,7 @@ import {
   canLandRevertToTarget,
   canPublishRevisionEntity,
   canReviewRevisionEntity,
+  holdsFlagFamilyBypass,
   holdsRevisionDestination,
   serveFootprint,
 } from "shared/permissions";
@@ -44,6 +45,7 @@ import Badge from "@/ui/Badge";
 import ArchiveStateCallout from "@/components/Revision/ArchiveStateCallout";
 import Button from "@/ui/Button";
 import Tooltip from "@/ui/Tooltip";
+import { EDITS_BLOCKED_REASON } from "@/components/StagedEdits/StagedEditsBar";
 import { SCHEDULE_EDIT_LOCK_REASON } from "@/components/Features/ScheduleLock";
 import Callout from "@/ui/Callout";
 import ConfirmDialog from "@/ui/ConfirmDialog";
@@ -57,7 +59,11 @@ import ReviewAndPublishTab from "@/components/Revision/ReviewAndPublishTab";
 import RevisionStatusBar, {
   hasRevisionStatus,
 } from "@/components/Revision/RevisionStatusBar";
-import { getStatusBadge } from "@/components/Revision/revisionUtils";
+import {
+  getStatusBadge,
+  pastRevisionEditReason,
+  putInDraft,
+} from "@/components/Revision/revisionUtils";
 import RevisionLabel from "@/components/Reviews/RevisionLabel";
 import NewDraftButton from "@/components/Reviews/NewDraftButton";
 import { useRevisionStatusBarHeight } from "@/components/Reviews/RevisionStatusBarView";
@@ -65,11 +71,9 @@ import { TabsTrigger } from "@/ui/Tabs";
 import SectionFrame from "@/components/SectionFrame";
 import { DetailsPanelLayout, useDetailsPanel } from "@/components/DetailsPanel";
 import {
-  DetailsPageActions,
   DetailsPageMenu,
   DetailsPageTabs,
   DetailsPageTitleBar,
-  REVISION_SELECTOR_WIDTH_PX,
   ReviewTabCount,
 } from "@/components/Layout/DetailsPageHeader";
 import { useTabsBottom } from "@/components/Layout/pageTopOffset";
@@ -138,6 +142,7 @@ export default function ConstantDetailPage(): React.ReactElement {
   const permissionsUtil = usePermissionsUtil();
   const environments = useEnvironments();
 
+  const [renaming, setRenaming] = useState(false);
   const [editInfoOpen, setEditInfoOpen] = useState<
     false | "info" | "description"
   >(false);
@@ -551,18 +556,32 @@ export default function ConstantDetailPage(): React.ReactElement {
 
       <DetailsPageTitleBar
         title={displayedConstant.name}
-        onRename={canEditNow ? () => setEditInfoOpen("info") : null}
-        renameBlockedReason={editLockReason}
+        name={displayedConstant.name}
+        renameTarget={`${constant.id}:${selectedRevision?.id ?? "live"}`}
+        onRenamingChange={setRenaming}
+        onRename={
+          canDraft
+            ? async (name) => {
+                const revision = await putInDraft(
+                  apiCall,
+                  `/constants/${constant.id}`,
+                  selectedRevision,
+                  { name },
+                );
+                await mutate();
+                if (revision) await onRevisionCreated(revision);
+              }
+            : null
+        }
+        renameBlockedReason={
+          pastRevisionEditReason(selectedRevision) ?? editLockReason
+        }
         badges={
           constant.archived ? <Badge label="Archived" color="gray" /> : null
         }
-        actions={
-          <DetailsPageActions
-            // A draft's way to review is on the status bar under the tabs.
-            newDraft={isDraft ? null : newDraft}
-            menu={menu}
-          />
-        }
+        // A draft's way to review is on the status bar under the tabs.
+        actions={isDraft ? null : newDraft}
+        menu={menu}
       >
         <ArchiveStateCallout
           noun="Constant"
@@ -584,15 +603,19 @@ export default function ConstantDetailPage(): React.ReactElement {
           </>
         }
         revisionPicker={
-          <RevisionDropdown
-            entityId={constant.id}
-            allRevisions={allRevisions}
-            selectedRevisionId={selectedRevisionId}
-            onSelectRevision={selectRevision}
-            requiresApproval={approvalRequired}
-            context="header"
-            width={REVISION_SELECTOR_WIDTH_PX}
-          />
+          <Tooltip content={EDITS_BLOCKED_REASON} enabled={renaming}>
+            <div>
+              <RevisionDropdown
+                entityId={constant.id}
+                allRevisions={allRevisions}
+                selectedRevisionId={selectedRevisionId}
+                onSelectRevision={selectRevision}
+                requiresApproval={approvalRequired}
+                context="header"
+                disabled={renaming}
+              />
+            </div>
+          </Tooltip>
         }
         detailsOpen={details.open}
         setDetailsOpen={details.toggle}
@@ -796,6 +819,10 @@ export default function ConstantDetailPage(): React.ReactElement {
                   constantPublishEnvironments(),
                 )}
                 canBypassApproval={canBypassApproval}
+                canSkipSchemaValidation={holdsFlagFamilyBypass(
+                  permissionsUtil,
+                  "constant",
+                )}
                 selectRevision={selectRevision}
                 onPublish={handlePublish}
                 onDiscard={handleDiscard}

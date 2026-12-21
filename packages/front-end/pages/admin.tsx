@@ -13,6 +13,8 @@ import LoadingOverlay from "@/components/LoadingOverlay";
 import PageHead from "@/components/Layout/PageHead";
 import CreateOrganization from "@/components/Admin/CreateOrganization";
 import ManagedWarehouseRecreates from "@/components/Admin/ManagedWarehouseRecreate";
+import ManagedWarehouseMigrations from "@/components/Admin/ManagedWarehouseMigrations";
+import SuperAdminTokens from "@/components/Admin/SuperAdminTokens";
 import AutoExperimentsBackfill from "@/components/Admin/AutoExperimentsBackfill";
 import { AdminMember, formatSuperAdmin } from "@/components/Admin/EditMember";
 import { PlanBadge, StatusBadge } from "@/components/Admin/OrgBadges";
@@ -74,7 +76,7 @@ function getOrgFilterOptions() {
     status: [
       ...(cloud ? cloudStatuses : []),
       ["suspended", "Suspended"],
-      ["disabled", "Disabled"],
+      ["disabled", "Archived"],
       ["has_banner", "Has banner"],
     ],
     members: Object.entries(MEMBER_RANGES).map(([value, r]) => [
@@ -491,7 +493,7 @@ function MemberList({
               <TableColumnHeader>Name</TableColumnHeader>
               <TableColumnHeader>Email</TableColumnHeader>
               <TableColumnHeader>Created</TableColumnHeader>
-              <TableColumnHeader>Verified</TableColumnHeader>
+              <TableColumnHeader>Status</TableColumnHeader>
               <TableColumnHeader>Super admin</TableColumnHeader>
               <TableColumnHeader />
             </TableRow>
@@ -517,10 +519,14 @@ function MemberList({
                   {m.dateCreated ? date(m.dateCreated) : "-"}
                 </TableCell>
                 <TableCell>
-                  <Badge
-                    label={m.verified ? "Verified" : "Unverified"}
-                    color={m.verified ? "green" : "amber"}
-                  />
+                  {m.suspended ? (
+                    <Badge label="Suspended" color="red" />
+                  ) : (
+                    <Badge
+                      label={m.verified ? "Verified" : "Unverified"}
+                      color={m.verified ? "green" : "amber"}
+                    />
+                  )}
                 </TableCell>
                 <TableCell maxWidth="200px" style={WRAP}>
                   {formatSuperAdmin(m.superAdmin)}
@@ -604,6 +610,11 @@ export default function Admin() {
             {!isCloud() && <TabsTrigger value="license">License</TabsTrigger>}
             <TabsTrigger value="organizations">Organizations</TabsTrigger>
             <TabsTrigger value="members">Members</TabsTrigger>
+            {!isCloud() && (
+              <TabsTrigger value="super-admin-tokens">
+                Super Admin Tokens
+              </TabsTrigger>
+            )}
             {isCloud() && (
               <TabsTrigger value="managed-warehouses">
                 Managed Warehouses
@@ -625,11 +636,21 @@ export default function Admin() {
         <TabsContent value="members">
           <MemberList filters={memberFilters} setFilters={setMemberFilters} />
         </TabsContent>
+        {!isCloud() && (
+          <TabsContent value="super-admin-tokens">
+            <SuperAdminTokens />
+          </TabsContent>
+        )}
         {isCloud() && (
           <TabsContent value="managed-warehouses">
-            <ManagedWarehouseRecreates
-              canRequest={hasSuperAdminPermission(superAdmin, "provision")}
-            />
+            <Flex direction="column" gap="4">
+              <ManagedWarehouseMigrations
+                canRequest={hasSuperAdminPermission(superAdmin, "provision")}
+              />
+              <ManagedWarehouseRecreates
+                canRequest={hasSuperAdminPermission(superAdmin, "provision")}
+              />
+            </Flex>
           </TabsContent>
         )}
         <TabsContent value="maintenance">

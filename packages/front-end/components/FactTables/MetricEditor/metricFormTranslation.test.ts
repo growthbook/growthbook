@@ -317,6 +317,17 @@ describe("onQuantileScopeChange", () => {
     expect(result.column).toBe("revenue");
     expect(result.aggregation).toBe("sum");
   });
+
+  it("falls back to a supported shape for unit scope", () => {
+    const noNumeric = {
+      ...factTable,
+      columns: factTable.columns.filter((c) => c.datatype !== "number"),
+    };
+    const current = { factTableId: "ft1", column: "", rowFilters: [] };
+    const result = onQuantileScopeChange(current, "unit", noNumeric, dialect);
+    expect(result.column).toBe("$$count");
+    expect(result.aggregation).toBeUndefined();
+  });
 });
 
 describe("retention window reset rules", () => {

@@ -2,6 +2,7 @@ import { apiRampMonitoringConfigInput } from "shared/validators";
 import {
   apiMonitoringConfigToInternal,
   monitoringConfigToApi,
+  resolveTemplateMonitoringConfig,
 } from "shared/util";
 
 describe("monitoring config round trip", () => {
@@ -36,5 +37,100 @@ describe("monitoring config round trip", () => {
         exposureQueryIdentifierType: "anonymous_id",
       }).exposureQueryIdentifierType,
     ).toBe("anonymous_id");
+  });
+});
+
+describe("resolveTemplateMonitoringConfig", () => {
+  const datasource = {
+    id: "ds_1",
+    type: "postgres" as const,
+    projects: [],
+    settings: {
+      userIdTypes: [
+        { userIdType: "anonymous_id", attributes: ["id", "deviceId"] },
+        { userIdType: "user_id", attributes: ["user_id", "deviceId"] },
+      ],
+      queries: {
+        exposure: [
+          {
+            id: "eq_users",
+            name: "Users",
+            query: "SELECT 1",
+            dimensions: [],
+            userIdType: "user_id",
+            userIdTypes: ["user_id"],
+          },
+          {
+            id: "eq_visitors",
+            name: "Visitors",
+            query: "SELECT 1",
+            dimensions: [],
+            userIdType: "anonymous_id",
+            userIdTypes: ["anonymous_id"],
+          },
+          {
+            id: "eq_more_visitors",
+            name: "More visitors",
+            query: "SELECT 1",
+            dimensions: [],
+            userIdType: "anonymous_id",
+            userIdTypes: ["anonymous_id"],
+          },
+        ],
+      },
+    },
+  };
+  const template = {
+    datasourceId: "ds_1",
+    exposureQueryId: "eq_users",
+    exposureQueryIdentifierType: "user_id",
+    guardrailMetricIds: ["met_1"],
+    identifierFromHashAttribute: true,
+  };
+
+  it("analyzes a rule by the identifier its hash attribute links to", () => {
+    expect(
+      resolveTemplateMonitoringConfig(template, {
+        datasource,
+        project: undefined,
+        hashAttribute: "id",
+      }),
+    ).toEqual({
+      datasourceId: "ds_1",
+      exposureQueryId: "eq_visitors",
+      exposureQueryIdentifierType: "anonymous_id",
+      guardrailMetricIds: ["met_1"],
+    });
+  });
+
+  it.each(["company", "deviceId"])(
+    "keeps the stored pair when %s's link is missing or unclear",
+    (hashAttribute) => {
+      expect(
+        resolveTemplateMonitoringConfig(template, {
+          datasource,
+          project: undefined,
+          hashAttribute,
+        }),
+      ).toEqual({
+        datasourceId: "ds_1",
+        exposureQueryId: "eq_users",
+        exposureQueryIdentifierType: "user_id",
+        guardrailMetricIds: ["met_1"],
+      });
+    },
+  );
+
+  it("keeps the stored query when it declares the linked identifier", () => {
+    expect(
+      resolveTemplateMonitoringConfig(
+        {
+          ...template,
+          exposureQueryId: "eq_more_visitors",
+          exposureQueryIdentifierType: "anonymous_id",
+        },
+        { datasource, project: undefined, hashAttribute: "id" },
+      ).exposureQueryId,
+    ).toBe("eq_more_visitors");
   });
 });

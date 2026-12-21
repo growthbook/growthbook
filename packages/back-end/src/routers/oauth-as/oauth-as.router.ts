@@ -1,7 +1,9 @@
 import express from "express";
 import cors from "cors";
+import rateLimit from "express-rate-limit";
 import bodyParser from "body-parser";
 import { wrapController } from "back-end/src/routers/wrapController";
+import { EXPRESS_TRUST_PROXY_OPTS } from "back-end/src/util/secrets";
 import * as rawController from "./oauth-as.controller";
 
 const controller = wrapController(rawController);
@@ -15,6 +17,26 @@ const openCors = cors({
 });
 
 const urlencoded = bodyParser.urlencoded({ extended: false });
+// Matches the 64kb JSON cap app.ts applies to this route.
+const registerUrlencoded = bodyParser.urlencoded({
+  extended: false,
+  limit: "64kb",
+});
+
+// Registration needs no credentials, so cap it per IP. A client registers once
+// per install, so this is far above real use. Per replica: MemoryStore isn't shared.
+const registerRateLimit = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 100,
+  standardHeaders: true,
+  legacyHeaders: false,
+  // Unset: req.ip may be a shared load balancer. `true`: req.ip is caller-chosen.
+  skip: () => !EXPRESS_TRUST_PROXY_OPTS || EXPRESS_TRUST_PROXY_OPTS === true,
+  message: {
+    error: "too_many_requests",
+    error_description: "Too many client registrations. Try again later.",
+  },
+});
 
 /**
  * Public OAuth AS routes — mount BEFORE auth.middleware.
@@ -32,7 +54,8 @@ oauthAsPublicRouter.options("/oauth/register", openCors);
 oauthAsPublicRouter.post(
   "/oauth/register",
   openCors,
-  urlencoded,
+  registerRateLimit,
+  registerUrlencoded,
   controller.postRegister,
 );
 oauthAsPublicRouter.options("/oauth/token", openCors);

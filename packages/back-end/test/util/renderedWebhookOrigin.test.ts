@@ -45,6 +45,24 @@ describe("secretsReplacer", () => {
     expect(apply(header)).toBe(header);
     expect(performance.now() - start).toBeLessThan(1000);
   });
+
+  it("redacts a value as sent in a URL or as is", () => {
+    const url = apply("https://x.example/?t={{TOKEN}}", {
+      encode: encodeURIComponent,
+    });
+    expect(apply.redact(`request to ${url} failed`)).toBe(
+      "request to https://x.example/?t={{TOKEN}} failed",
+    );
+    expect(apply.redact("invalid token t&1")).toBe("invalid token {{TOKEN}}");
+  });
+
+  it("redacts only the secrets it filled in, as node-fetch quotes them", () => {
+    const fresh = secretsReplacer({ TOKEN: "ab'cd", REGION: "us" });
+    fresh("?t={{TOKEN}}", { encode: encodeURIComponent });
+    expect(
+      fresh.redact('request to https://x.example/?t=ab%27cd failed: "status"'),
+    ).toBe('request to https://x.example/?t={{TOKEN}} failed: "status"');
+  });
 });
 
 describe("renderedWebhookOrigin", () => {

@@ -16,9 +16,11 @@ import Avatar from "@/ui/Avatar";
 import Badge from "@/ui/Badge";
 import Callout from "@/ui/Callout";
 import Button from "@/ui/Button";
+import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import { Tabs, TabsList, TabsTrigger } from "@/ui/Tabs";
 import useApi from "@/hooks/useApi";
+import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import FilterQueryPopover, {
@@ -238,6 +240,7 @@ const FILTER_LABELS: Record<string, string> = {
 export default function SessionReplayPage() {
   const gb = useGrowthBook();
   const sessionReplayEnabled = !!gb?.isOn("session-replays");
+  const permissionsUtil = usePermissionsUtil();
 
   const router = useRouter();
   const { apiCall } = useAuth();
@@ -535,8 +538,20 @@ export default function SessionReplayPage() {
     if (sessionId) void navigator.clipboard.writeText(sessionId);
   };
 
+  // Two different states: the feature genuinely isn't here, versus it is and
+  // you can't see it. A 404 for the second hides that access is the problem.
   if (!sessionReplayEnabled) {
     return <Custom404 />;
+  }
+  if (!permissionsUtil.canViewSomeSessionReplays()) {
+    return (
+      <Box p="5">
+        <Callout status="error">
+          You do not have access to view Session Replay. Ask an admin to grant
+          your role access.
+        </Callout>
+      </Box>
+    );
   }
 
   return (
@@ -591,9 +606,9 @@ export default function SessionReplayPage() {
           {/* Header */}
           <Flex justify="between" align="start">
             <Box>
-              <Text size="lg" weight="semibold" color="text-high">
+              <Heading as="h1" size="sm" color="text-high">
                 Recorded Sessions
-              </Text>
+              </Heading>
               <Text color="text-mid" size="sm" as="div">
                 Select a session to begin playback
               </Text>
@@ -680,7 +695,13 @@ export default function SessionReplayPage() {
             )}
             {sessionsData && sessions.length === 0 && (
               <Text color="text-mid">
-                No matching sessions for the current filters.
+                {activeFilters.length > 0
+                  ? "No matching sessions for the current filters."
+                  : page > 1
+                    ? "No more sessions."
+                    : permissionsUtil.canViewSessionReplay()
+                      ? "No sessions recorded yet."
+                      : "No sessions you can view. Sessions from SDK Connections that include Projects outside your access are hidden."}
               </Text>
             )}
             {sessionsData &&

@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useEffect, useId } from "react";
 import { Box } from "@radix-ui/themes";
 import Text from "@/ui/Text";
 import AIRichTextField from "@/components/Markdown/AIRichTextField";
@@ -25,6 +25,9 @@ export default function AIHypothesisField({
 }) {
   const labelId = useId();
   const suggestHypothesis = useSuggestHypothesis(value, trackingSource);
+
+  // Leaving mid-upload drops the image, so it must not keep blocking the save.
+  useEffect(() => () => onUploadingChange(false), [onUploadingChange]);
 
   return (
     <Box
