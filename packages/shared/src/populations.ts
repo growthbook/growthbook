@@ -263,16 +263,16 @@ export function getPopulationSourceExperimentIds(
   ];
 }
 
+// Dates are strings once an experiment has been sent to the browser.
+type PopulationRulePhase = {
+  dateStarted?: Date | string;
+  dateEnded?: Date | string;
+};
+
 export type PopulationRuleExperiment = Pick<
   ExperimentInterface,
-  | "id"
-  | "type"
-  | "datasource"
-  | "phases"
-  | "variations"
-  | "exposureQueryId"
-  | "userIdType"
->;
+  "id" | "type" | "datasource" | "variations" | "exposureQueryId" | "userIdType"
+> & { phases: PopulationRulePhase[] };
 
 export type ResolvedExperimentExposureStep<
   E extends PopulationRuleExperiment = PopulationRuleExperiment,
@@ -281,7 +281,7 @@ export type ResolvedExperimentExposureStep<
       ok: true;
       experiment: E;
       phaseIndex: number;
-      phase: PopulationRuleExperiment["phases"][number];
+      phase: E["phases"][number];
       exposureQuery: ExposureQuery;
       variationKeys: string[];
     }
