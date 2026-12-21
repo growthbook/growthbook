@@ -383,6 +383,7 @@ function ValuesModalContent({
                 style={{ color: overLimit ? "var(--amber-11)" : undefined }}
               >
                 <Text
+                  size="sm"
                   weight="medium"
                   color={overLimit ? undefined : "text-high"}
                 >
