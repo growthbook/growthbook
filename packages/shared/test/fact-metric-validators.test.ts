@@ -3,6 +3,7 @@ import {
   postFactMetricValidator,
   updateFactMetricValidator,
 } from "../src/validators";
+import { normalizeLegacyFactMetricInput } from "../src/validators/fact-metric-legacy-input";
 
 const numerator = {
   factTableId: "ft_orders",
@@ -86,5 +87,343 @@ describe("Fact Metric REST validators", () => {
         },
       }),
     ).toThrow();
+  });
+});
+
+describe("Legacy names on Fact Metric input", () => {
+  const mean = { factTableId: "ft_orders", column: "amount" };
+  const bare = { factTableId: "ft_orders" };
+
+  it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
+    [
+      "binomial type",
+      { type: "binomial", numerator },
+      { metricType: "proportion", numerator },
+    ],
+    [
+      "binomial metricType",
+      { metricType: "binomial", numerator },
+      { metricType: "proportion", numerator },
+    ],
+    [
+      "count without a column",
+      { type: "count", numerator: bare },
+      {
+        metricType: "mean",
+        numerator: { ...bare, column: "$$count", aggregation: "sum" },
+      },
+    ],
+    [
+      "count with a column and aggregation",
+      { type: "count", numerator: { ...mean, aggregation: "max" } },
+      { metricType: "mean", numerator: { ...mean, aggregation: "max" } },
+    ],
+    ["count without a numerator", { type: "count" }, { metricType: "mean" }],
+    [
+      "duration with a column",
+      { metricType: "duration", numerator: mean },
+      { metricType: "mean", numerator: { ...mean, aggregation: "sum" } },
+    ],
+    [
+      "revenue with a column",
+      { type: "revenue", numerator: mean },
+      { metricType: "mean", numerator: { ...mean, aggregation: "sum" } },
+    ],
+    [
+      "a current type value",
+      { type: "ratio", numerator },
+      { metricType: "ratio", numerator },
+    ],
+    [
+      "type agreeing with metricType",
+      { type: "binomial", metricType: "proportion" },
+      { metricType: "proportion" },
+    ],
+    ["goal decrease", { goal: "decrease" }, { inverse: true }],
+    [
+      "behavior goal increase",
+      { behavior: { goal: "increase" } },
+      { inverse: false },
+    ],
+    [
+      "conversion window and delay hours",
+      { conversionWindowHours: 72, conversionDelayHours: 24 },
+      {
+        windowSettings: {
+          type: "conversion",
+          windowValue: 72,
+          windowUnit: "hours",
+          delayValue: 24,
+          delayUnit: "hours",
+        },
+      },
+    ],
+    [
+      "conversion delay hours alone",
+      { conversionDelayHours: 2 },
+      {
+        windowSettings: {
+          type: "conversion",
+          delayValue: 2,
+          delayUnit: "hours",
+        },
+      },
+    ],
+    [
+      "behavior conversion window start and end",
+      { behavior: { conversionWindowStart: 24, conversionWindowEnd: 72 } },
+      {
+        windowSettings: {
+          type: "conversion",
+          delayValue: 24,
+          delayUnit: "hours",
+          windowValue: 48,
+          windowUnit: "hours",
+        },
+      },
+    ],
+    [
+      "behavior windowSettings",
+      { behavior: { windowSettings: { type: "lookback", delayHours: 2 } } },
+      { windowSettings: { type: "lookback", delayHours: 2 } },
+    ],
+    [
+      "cap",
+      { cap: 100 },
+      { cappingSettings: { type: "absolute", value: 100 } },
+    ],
+    [
+      "cap of zero",
+      { behavior: { cap: 0 } },
+      { cappingSettings: { type: "none" } },
+    ],
+    [
+      "percentile capping",
+      { behavior: { capping: "percentile", capValue: 0.99 } },
+      { cappingSettings: { type: "percentile", value: 0.99 } },
+    ],
+    [
+      "absolute capping of zero",
+      { capping: "absolute", capValue: 0 },
+      { cappingSettings: { type: "none" } },
+    ],
+    ["null capping", { capping: null }, { cappingSettings: { type: "none" } }],
+    [
+      "behavior cappingSettings with a null type",
+      { behavior: { cappingSettings: { type: null } } },
+      { cappingSettings: { type: "none" } },
+    ],
+    [
+      "behavior settings moved to the top level",
+      {
+        behavior: {
+          priorSettings: {
+            override: false,
+            proper: false,
+            mean: 0,
+            stddev: 0.3,
+          },
+          minPercentChange: 0.01,
+          maxPercentChange: 0.5,
+          minSampleSize: 100,
+          targetMDE: 0.1,
+          riskThresholdSuccess: 0.001,
+          riskThresholdDanger: 0.01,
+        },
+      },
+      {
+        priorSettings: { override: false, proper: false, mean: 0, stddev: 0.3 },
+        minPercentChange: 0.01,
+        maxPercentChange: 0.5,
+        minSampleSize: 100,
+        targetMDE: 0.1,
+        riskThresholdSuccess: 0.001,
+        riskThresholdDanger: 0.01,
+      },
+    ],
+    [
+      "unlisted behavior keys left nested",
+      { behavior: { goal: "decrease", unknown: 1 } },
+      { inverse: true, behavior: { unknown: 1 } },
+    ],
+    [
+      "null legacy keys",
+      { metricType: "mean", cap: null, type: undefined, behavior: null },
+      { metricType: "mean" },
+    ],
+  ])("translates %s", (_, input, expected) => {
+    expect(normalizeLegacyFactMetricInput(input)).toEqual({
+      ok: true,
+      body: expected,
+    });
+  });
+
+  it.each<[string, Record<string, unknown>, string[], string]>([
+    [
+      "duration without a column",
+      { type: "duration", numerator: bare },
+      ["type"],
+      'type "duration" is a legacy metric type. Use metricType "mean" and set numerator.column to the column that holds the duration.',
+    ],
+    [
+      "revenue without a column",
+      { metricType: "revenue" },
+      ["metricType"],
+      'type "revenue" is a legacy metric type. Use metricType "mean" and set numerator.column to the column that holds the revenue amount.',
+    ],
+    [
+      "type disagreeing with metricType",
+      { type: "binomial", metricType: "mean" },
+      ["type"],
+      "Send either type or metricType, not both. type is the legacy name for metricType.",
+    ],
+    [
+      "behavior ignoreNulls",
+      { behavior: { ignoreNulls: true } },
+      ["behavior", "ignoreNulls"],
+      "ignoreNulls is not supported on Fact Metrics. To exclude null values, add a row filter in numerator.rowFilters.",
+    ],
+    [
+      "a metric ID denominator",
+      { denominator: "met_abc" },
+      ["denominator"],
+      'denominator must be an object, not a metric ID. To divide by another value, use metricType "ratio" with denominator { factTableId, column, aggregation }.',
+    ],
+    [
+      "sql",
+      { sql: "SELECT 1" },
+      ["sql"],
+      "sql is not supported on Fact Metrics. Create a Fact Table with your SQL (POST /api/v1/fact-tables) and set numerator.factTableId to its ID.",
+    ],
+    [
+      "sqlBuilder",
+      { sqlBuilder: {} },
+      ["sqlBuilder"],
+      "sqlBuilder is not supported on Fact Metrics. Create a Fact Table for the table (POST /api/v1/fact-tables) and set numerator.factTableId to its ID.",
+    ],
+    [
+      "queryFormat",
+      { queryFormat: "sql" },
+      ["queryFormat"],
+      "queryFormat is not supported on Fact Metrics. Create a Fact Table with your SQL (POST /api/v1/fact-tables) and set numerator.factTableId to its ID.",
+    ],
+    [
+      "mixpanel",
+      { mixpanel: {} },
+      ["mixpanel"],
+      "mixpanel is not supported on Fact Metrics. To create a metric on a Mixpanel Data Source, use POST /api/v1/metrics.",
+    ],
+    [
+      "datasourceId",
+      { datasourceId: "ds_1" },
+      ["datasourceId"],
+      "datasourceId is not set on Fact Metrics. The Data Source comes from the Fact Table in numerator.factTableId.",
+    ],
+    [
+      "userIdTypes",
+      { userIdTypes: ["user_id"] },
+      ["userIdTypes"],
+      "userIdTypes is not set on Fact Metrics. Identifier types come from the Fact Table in numerator.factTableId.",
+    ],
+    [
+      "windowSettings with a legacy window key",
+      { windowSettings: { type: "conversion" }, conversionWindowHours: 72 },
+      ["conversionWindowHours"],
+      "Send either windowSettings or conversionWindowHours, not both. conversionWindowHours is a legacy name; use windowSettings.",
+    ],
+    [
+      "behavior windowSettings with a legacy window key",
+      {
+        behavior: { windowSettings: { type: "conversion" } },
+        conversionDelayHours: 1,
+      },
+      ["conversionDelayHours"],
+      "Send either windowSettings or conversionDelayHours, not both. conversionDelayHours is a legacy name; use windowSettings.",
+    ],
+    [
+      "cappingSettings with a legacy cap key",
+      { cappingSettings: { type: "none" }, behavior: { cap: 5 } },
+      ["behavior", "cap"],
+      "Send either cappingSettings or behavior.cap, not both. behavior.cap is a legacy name; use cappingSettings.",
+    ],
+    [
+      "cap with capping",
+      { cap: 5, capping: "absolute", capValue: 5 },
+      ["cap"],
+      "Send either cap or capping with capValue, not both. Use cappingSettings { type, value }.",
+    ],
+    [
+      "a key at the top level and in behavior",
+      { goal: "increase", behavior: { goal: "decrease" } },
+      ["behavior", "goal"],
+      "Send goal either at the top level or in behavior, not both.",
+    ],
+    [
+      "capping without capValue",
+      { behavior: { capping: "percentile" } },
+      ["behavior", "capValue"],
+      "behavior.capValue is required when capping is set. Or use cappingSettings { type, value }.",
+    ],
+    [
+      "capValue without capping",
+      { capValue: 0.9 },
+      ["capValue"],
+      "capping is required when capValue is set. Or use cappingSettings { type, value }.",
+    ],
+    [
+      "only conversionWindowStart",
+      { conversionWindowStart: 1 },
+      ["conversionWindowStart"],
+      "Send both conversionWindowStart and conversionWindowEnd, or neither. Or use windowSettings.",
+    ],
+    [
+      "conversionWindowEnd not after conversionWindowStart",
+      { conversionWindowStart: 5, conversionWindowEnd: 5 },
+      ["conversionWindowEnd"],
+      "conversionWindowEnd must be greater than conversionWindowStart.",
+    ],
+    [
+      "hours keys with start and end",
+      {
+        conversionWindowHours: 5,
+        conversionWindowStart: 1,
+        conversionWindowEnd: 2,
+      },
+      ["conversionWindowStart"],
+      "Send either conversionWindowStart and conversionWindowEnd, or conversionWindowHours and conversionDelayHours, not both. Or use windowSettings.",
+    ],
+    [
+      "a behavior that is not an object",
+      { behavior: "binomial" },
+      ["behavior"],
+      "behavior must be an object.",
+    ],
+  ])("rejects %s", (_, input, path, message) => {
+    expect(normalizeLegacyFactMetricInput(input)).toEqual({
+      ok: false,
+      issues: [{ path, message }],
+    });
+  });
+
+  it("returns a body without legacy names unchanged", () => {
+    const body = { name: "Purchases", metricType: "proportion", numerator };
+    expect(normalizeLegacyFactMetricInput(body)).toEqual({ ok: true, body });
+    expect(
+      (normalizeLegacyFactMetricInput(body) as { body: unknown }).body,
+    ).toBe(body);
+  });
+
+  it("reports every legacy problem in one response", () => {
+    const result = normalizeLegacyFactMetricInput({
+      sql: "SELECT 1",
+      type: "duration",
+      capValue: 1,
+    });
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.issues.map((i) => i.path)).toEqual([
+      ["sql"],
+      ["type"],
+      ["capValue"],
+    ]);
   });
 });
