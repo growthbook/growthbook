@@ -74,6 +74,8 @@ export const jsonColumnFieldsValidator = z.record(
   z.string(),
   z.object({
     datatype: factTableColumnTypeValidator,
+    // Written only by updateColumnsTopValues
+    topValues: z.array(z.string()).optional(),
   }),
 );
 
@@ -110,6 +112,7 @@ export const createColumnPropsValidator = z
     deleted: z.boolean().optional(),
     alwaysInlineFilter: z.boolean().optional(),
     conditionalInlineFilters: conditionalInlineFiltersValidator.optional(),
+    disableTopValues: z.boolean().optional(),
     isAutoSliceColumn: z.boolean().optional(),
     autoSlices: z.array(z.string()).optional(),
     lockedAutoSlices: z.array(z.string()).optional(),
@@ -146,6 +149,7 @@ export const updateColumnPropsValidator = z
     jsonFields: jsonColumnFieldsInputValidator.optional(),
     alwaysInlineFilter: z.boolean().optional(),
     conditionalInlineFilters: conditionalInlineFiltersValidator.optional(),
+    disableTopValues: z.boolean().optional(),
     deleted: z.boolean().optional(),
     isAutoSliceColumn: z.boolean().optional(),
     autoSlices: z.array(z.string()).optional(),
@@ -193,7 +197,7 @@ export const isExternallyManaged = (managedBy?: string | null): boolean =>
 
 export const externallyManagedError = (
   action: "create" | "update" | "delete",
-  resource: "fact table" | "fact metric",
+  resource: "fact table" | "fact metric" | "fact filter",
   managedBy?: string | null,
 ): string =>
   managedBy === "dbt"
@@ -263,6 +267,13 @@ export const updateFactTablePropsValidator = z
     columnRefreshPending: z.boolean().optional(),
   })
   .strict();
+
+// The internal PUT /fact-tables/:id. A whole column list would replace stored
+// columns without the official and virtual column checks; column edits go
+// through columnUpdates or the column endpoints.
+export const putFactTableBodyValidator = updateFactTablePropsValidator.omit({
+  columns: true,
+});
 
 export const columnAggregationValidator = z.enum([
   "sum",
@@ -1097,6 +1108,13 @@ export const apiFactTableColumnValidator = namedSchema(
           'Value -> additional column to prompt for when a metric filters this column to that value, e.g. {"Page View": "path", "Modal Open": "properties.modalType"}. Requires alwaysInlineFilter.',
         )
         .optional(),
+      disableTopValues: z
+        .boolean()
+        .describe(
+          "Never query or store top values for this column, for example for a primary key or personal data. Turning it on deletes the stored top values. When unset, the default applies: off for the event id and IP columns of a managed warehouse, on otherwise. Set to false to keep them on.",
+        )
+        .optional()
+        .meta({ default: false }),
       deleted: z.boolean().optional().meta({ default: false }),
       isAutoSliceColumn: z
         .boolean()

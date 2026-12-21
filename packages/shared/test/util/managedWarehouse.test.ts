@@ -7,23 +7,60 @@ import {
   buildManagedWarehouseAttributeAliasClause,
   buildManagedWarehouseEventsFactTableSql,
   buildManagedWarehouseExposureQueries,
+  getDataSourceUserIdTypesForAttribute,
   getManagedWarehouseAttributesJsonFields,
   getManagedWarehouseCustomIdentifiers,
   getManagedWarehouseEventsFactTableColumns,
   getManagedWarehouseExposureQueryIdForAttribute,
   getManagedWarehouseIdentifierForAttribute,
   getManagedWarehouseTypedAttributeColumns,
+  getManagedWarehouseBuiltinIdentifiers,
+  getManagedWarehouseUnmappedBuiltinIdentifiers,
   getManagedWarehouseUserIdTypes,
   getManagedWarehouseUserIdTypeSettings,
   isManagedWarehouse,
-  isManagedWarehouseMigrating,
-  isManagedWarehouseUnavailable,
+  withManagedWarehouseColumnPresets,
   isManagedWarehouseNoEventsGuidanceMessage,
   isManagedWarehousePendingQueryError,
   MANAGED_WAREHOUSE_NO_EVENTS_MESSAGE,
   MANAGED_WAREHOUSE_PENDING_ERROR_CODE,
   MANAGED_WAREHOUSE_SENDING_EVENTS_DOC_URL,
 } from "../../src/util/managedWarehouse";
+
+describe("withManagedWarehouseColumnPresets", () => {
+  const columns = [
+    { column: "ip" },
+    { column: "event_uuid", disableTopValues: false },
+    { column: "url_path" },
+  ];
+
+  it("turns top values off on preset columns of the managed events fact table that never saved the setting", () => {
+    expect(
+      withManagedWarehouseColumnPresets(
+        "growthbook_clickhouse",
+        "ch_events",
+        columns,
+      ),
+    ).toEqual([
+      { column: "ip", disableTopValues: true },
+      { column: "event_uuid", disableTopValues: false },
+      { column: "url_path" },
+    ]);
+  });
+
+  it("leaves other fact tables' columns alone", () => {
+    expect(
+      withManagedWarehouseColumnPresets("clickhouse", "ch_events", columns),
+    ).toEqual(columns);
+    expect(
+      withManagedWarehouseColumnPresets(
+        "growthbook_clickhouse",
+        "ftb_other",
+        columns,
+      ),
+    ).toEqual(columns);
+  });
+});
 
 describe("isManagedWarehouse", () => {
   it("is true only for the growthbook_clickhouse datasource type", () => {
@@ -34,35 +71,6 @@ describe("isManagedWarehouse", () => {
     expect(isManagedWarehouse({ type: "clickhouse" })).toBe(false);
     expect(isManagedWarehouse({ type: "bigquery" })).toBe(false);
     expect(isManagedWarehouse({ type: "snowflake" })).toBe(false);
-  });
-});
-
-describe("isManagedWarehouseMigrating / isManagedWarehouseUnavailable", () => {
-  const ds = (settings: Record<string, unknown>) =>
-    ({ type: "growthbook_clickhouse", settings }) as Parameters<
-      typeof isManagedWarehouseMigrating
-    >[0];
-
-  it("isManagedWarehouseMigrating is true only when migrating === true", () => {
-    expect(isManagedWarehouseMigrating(ds({ migrating: true }))).toBe(true);
-    expect(isManagedWarehouseMigrating(ds({ migrating: false }))).toBe(false);
-    expect(isManagedWarehouseMigrating(ds({}))).toBe(false);
-    expect(
-      isManagedWarehouseMigrating({
-        type: "clickhouse",
-        settings: { migrating: true },
-      }),
-    ).toBe(false);
-  });
-
-  it("isManagedWarehouseUnavailable covers both never-provisioned and migrating", () => {
-    expect(
-      isManagedWarehouseUnavailable(ds({ hasBeenProvisioned: false })),
-    ).toBe(true);
-    expect(isManagedWarehouseUnavailable(ds({ migrating: true }))).toBe(true);
-    expect(
-      isManagedWarehouseUnavailable(ds({ hasBeenProvisioned: true })),
-    ).toBe(false);
   });
 });
 
@@ -254,6 +262,128 @@ describe("getManagedWarehouseUserIdTypes", () => {
     ]);
   });
 
+  describe("schema-derived identifiers (identifiersFromAttributes)", () => {
+    const hash = (property: string): SDKAttributeSchema[number] => ({
+      property,
+      datatype: "string",
+      hashAttribute: true,
+    });
+    const derive = (
+      schema: SDKAttributeSchema,
+      migratedIdentifiers?: string[],
+    ) =>
+      getManagedWarehouseUserIdTypes(
+        schema,
+        [],
+        getManagedWarehouseBuiltinIdentifiers(
+          { identifiersFromAttributes: true, migratedIdentifiers },
+          schema,
+        ),
+      );
+
+    it("lists built-ins only when a hash attribute folds into them", () => {
+      expect(derive([hash("device_id")])).toEqual(["device_id"]);
+      expect(derive([hash("anonymous_id"), hash("user_id")])).toEqual([
+        "user_id",
+        "device_id",
+      ]);
+      expect(derive([hash("company_id")])).toEqual(["company_id"]);
+      expect(derive([{ ...hash("user_id"), archived: true }])).toEqual([
+        "device_id",
+      ]);
+    });
+
+    it("makes id its own identifier", () => {
+      expect(derive([hash("id")])).toEqual(["id"]);
+      expect(derive([hash("id"), hash("device_id")])).toEqual([
+        "device_id",
+        "id",
+      ]);
+      expect(
+        getManagedWarehouseIdentifierForAttribute({
+          settings: { userIdTypes: [{ userIdType: "id", description: "" }] },
+          attribute: "id",
+        }),
+      ).toBe("id");
+      // A warehouse that doesn't list `id` (no such attribute) folds it instead
+      expect(
+        getManagedWarehouseIdentifierForAttribute({
+          settings: {
+            identifiersFromAttributes: true,
+            userIdTypes: [{ userIdType: "device_id", description: "" }],
+          },
+          attribute: "id",
+        }),
+      ).toBe("device_id");
+    });
+
+    it("keeps preserved built-ins after the derived identifiers", () => {
+      expect(derive([hash("id")], ["user_id", "device_id", "old"])).toEqual([
+        "id",
+        "user_id",
+        "device_id",
+      ]);
+    });
+
+    it("aliases id from the attribute, falling back to the device_id column", () => {
+      const schema = [hash("id")];
+      const builtins = getManagedWarehouseBuiltinIdentifiers(
+        { identifiersFromAttributes: true },
+        schema,
+      );
+      const idAlias =
+        "coalesce(nullIf(attributes.id::Nullable(String), ''), nullIf(device_id, '')) AS id";
+      expect(
+        buildManagedWarehouseEventsFactTableSql(schema, [], [], builtins),
+      ).toContain(idAlias);
+      const queries = buildManagedWarehouseExposureQueries(
+        schema,
+        [],
+        [],
+        builtins,
+      );
+      expect(queries.map((q) => q.id)).toEqual(["id"]);
+      expect(queries[0].query).toContain(idAlias);
+      expect(
+        getManagedWarehouseEventsFactTableColumns(schema, [], [], builtins).map(
+          (c) => c.column,
+        ),
+      ).toContain("id");
+      // Settings-only path (Product Analytics) emits the same alias
+      expect(
+        buildManagedWarehouseAttributeAliasClause({
+          useJsonColumns: true,
+          identifiersFromAttributes: true,
+          userIdTypes: [{ userIdType: "id", description: "" }],
+        }),
+      ).toContain(idAlias);
+    });
+
+    it("leaves older warehouses on both built-ins", () => {
+      expect(
+        getManagedWarehouseBuiltinIdentifiers({}, [hash("device_id")]),
+      ).toEqual(["user_id", "device_id"]);
+      expect(
+        buildManagedWarehouseEventsFactTableSql([hash("id")]),
+      ).not.toContain("AS id");
+      expect(
+        getManagedWarehouseUnmappedBuiltinIdentifiers({}, [hash("id")]),
+      ).toEqual(["user_id", "device_id"]);
+      expect(
+        getManagedWarehouseUnmappedBuiltinIdentifiers({}, [
+          hash("id"),
+          hash("user_id"),
+        ]),
+      ).toEqual(["device_id"]);
+      expect(
+        getManagedWarehouseUnmappedBuiltinIdentifiers(
+          { identifiersFromAttributes: true },
+          [hash("id")],
+        ),
+      ).toEqual([]);
+    });
+  });
+
   it("shapes userIdTypes for settings", () => {
     expect(getManagedWarehouseUserIdTypeSettings(defaultSchema)).toEqual([
       { userIdType: "user_id", description: "" },
@@ -302,6 +432,14 @@ describe("buildManagedWarehouseEventsFactTableSql", () => {
     expect(sql).toContain(
       "attributes.`company id`::Nullable(String) AS `company id`",
     );
+  });
+
+  it("escapes backslashes so a name can't close its own quoted identifier", () => {
+    const schema: SDKAttributeSchema = [
+      { property: "a\\` x", datatype: "string", hashAttribute: true },
+    ];
+    const sql = buildManagedWarehouseEventsFactTableSql(schema);
+    expect(sql).toContain("AS `a\\\\`` x`");
   });
 
   it("aliases preserved dimensions out of the attributes JSON column", () => {
@@ -381,123 +519,6 @@ describe("buildManagedWarehouseExposureQueries", () => {
   });
 });
 
-describe("idAttributeIdentifier (per-org `id` attribute mapping)", () => {
-  const USER_ID_CHAIN_WITH_ID =
-    "coalesce(nullIf(user_id, ''), nullIf(attributes.user_id::Nullable(String), ''), nullIf(attributes.id::Nullable(String), '')) AS user_id";
-  const DEVICE_ID_CHAIN_WITHOUT_ID =
-    "coalesce(nullIf(device_id, ''), nullIf(attributes.device_id::Nullable(String), ''), nullIf(attributes.anonymous_id::Nullable(String), '')) AS device_id";
-
-  it("moves the attributes.id fallback to the user_id chain in fact-table SQL", () => {
-    const sql = buildManagedWarehouseEventsFactTableSql(
-      defaultSchema,
-      [],
-      [],
-      "user_id",
-    );
-    expect(sql).toContain(USER_ID_CHAIN_WITH_ID);
-    expect(sql).toContain(DEVICE_ID_CHAIN_WITHOUT_ID);
-    // The key feeds exactly one identifier — never both chains.
-    expect(sql.match(/attributes\.id::Nullable\(String\)/g)?.length).toBe(1);
-  });
-
-  it("moves the attributes.id fallback in every generated exposure query", () => {
-    const queries = buildManagedWarehouseExposureQueries(
-      defaultSchema,
-      [],
-      [],
-      "user_id",
-    );
-    queries.forEach((q) => {
-      expect(q.query).toContain(USER_ID_CHAIN_WITH_ID);
-      expect(q.query).toContain(DEVICE_ID_CHAIN_WITHOUT_ID);
-    });
-  });
-
-  it("passing device_id explicitly matches the default output", () => {
-    expect(
-      buildManagedWarehouseEventsFactTableSql(
-        defaultSchema,
-        [],
-        [],
-        "device_id",
-      ),
-    ).toBe(buildManagedWarehouseEventsFactTableSql(defaultSchema));
-  });
-
-  it("buildManagedWarehouseAttributeAliasClause reads the flag from settings", () => {
-    const clause = buildManagedWarehouseAttributeAliasClause({
-      useJsonColumns: true,
-      idAttributeIdentifier: "user_id",
-    });
-    expect(clause).toContain(USER_ID_CHAIN_WITH_ID);
-    expect(clause).toContain(DEVICE_ID_CHAIN_WITHOUT_ID);
-  });
-
-  it("remaps only `id` in the attribute -> identifier fold", () => {
-    const settings: GrowthbookClickhouseSettings = {
-      useJsonColumns: true,
-      idAttributeIdentifier: "user_id",
-    };
-    const cases: Array<[string, string]> = [
-      ["id", "user_id"],
-      ["user_id", "user_id"],
-      ["device_id", "device_id"],
-      ["anonymous_id", "device_id"],
-      ["company_id", "company_id"],
-    ];
-    cases.forEach(([attribute, identifier]) => {
-      expect(
-        getManagedWarehouseIdentifierForAttribute({ settings, attribute }),
-      ).toBe(identifier);
-    });
-  });
-
-  it("resolves the user_id exposure query for the id attribute when flagged", () => {
-    const settings: GrowthbookClickhouseSettings = {
-      useJsonColumns: true,
-      idAttributeIdentifier: "user_id",
-      queries: {
-        exposure: buildManagedWarehouseExposureQueries(
-          defaultSchema,
-          [],
-          [],
-          "user_id",
-        ),
-      },
-    };
-    expect(
-      getManagedWarehouseExposureQueryIdForAttribute({
-        settings,
-        attribute: "id",
-      }),
-    ).toBe("user_id");
-  });
-
-  it("does not affect the legacy materialized-column mapping", () => {
-    const settings: GrowthbookClickhouseSettings = {
-      idAttributeIdentifier: "user_id",
-      materializedColumns: [
-        {
-          sourceField: "id",
-          columnName: "user_id",
-          datatype: "string",
-          type: "identifier",
-        },
-      ],
-    };
-    // The stored legacy mapping wins; the flag is only read on JSON warehouses.
-    expect(
-      getManagedWarehouseIdentifierForAttribute({ settings, attribute: "id" }),
-    ).toBe("user_id");
-    expect(
-      getManagedWarehouseIdentifierForAttribute({
-        settings,
-        attribute: "unknown",
-      }),
-    ).toBeNull();
-  });
-});
-
 describe("getManagedWarehouseEventsFactTableColumns", () => {
   it("always includes the attributes/properties JSON columns and standard fields", () => {
     const columns = getManagedWarehouseEventsFactTableColumns(defaultSchema);
@@ -508,6 +529,13 @@ describe("getManagedWarehouseEventsFactTableColumns", () => {
     expect(byName["device_id"].datatype).toBe("string");
     expect(byName["event_name"].alwaysInlineFilter).toBe(true);
     expect(byName["company_id"]).toBeUndefined();
+  });
+
+  it("turns top values off for the event id and the IP address", () => {
+    const columns = getManagedWarehouseEventsFactTableColumns(defaultSchema);
+    expect(
+      columns.filter((c) => c.disableTopValues).map((c) => c.column),
+    ).toEqual(["event_uuid", "ip"]);
   });
 
   it("appends a string column per custom identifier", () => {
@@ -704,45 +732,42 @@ describe("getManagedWarehouseIdentifierForAttribute", () => {
       }),
     ).toBe("company_id");
   });
+});
 
-  it("reads the stored attribute -> column mapping for legacy warehouses", () => {
-    const settings: GrowthbookClickhouseSettings = {
-      materializedColumns: [
-        {
-          sourceField: "customerId",
-          columnName: "customer_id",
-          datatype: "string",
-          type: "identifier",
-        },
-        {
-          sourceField: "plan",
-          columnName: "plan",
-          datatype: "string",
-          type: "dimension",
-        },
-      ],
+describe("getDataSourceUserIdTypesForAttribute", () => {
+  it("links a managed warehouse's attributes by its fixed mapping", () => {
+    const schema: SDKAttributeSchema = [
+      { property: "company_id", datatype: "string", hashAttribute: true },
+    ];
+    // Managed warehouses never store userIdType.attributes
+    const datasource = {
+      type: "growthbook_clickhouse" as const,
+      settings: { userIdTypes: getManagedWarehouseUserIdTypeSettings(schema) },
     };
-    // The attribute name differs from the SQL column, so the stored mapping matters.
+    expect(getDataSourceUserIdTypesForAttribute(datasource, "user_id")).toEqual(
+      ["user_id"],
+    );
     expect(
-      getManagedWarehouseIdentifierForAttribute({
-        settings,
-        attribute: "customerId",
-      }),
-    ).toBe("customer_id");
-    // A dimension column is not an identifier.
+      getDataSourceUserIdTypesForAttribute(datasource, "company_id"),
+    ).toEqual(["company_id"]);
+  });
+
+  it("uses the stored links on other Data Sources", () => {
+    const datasource = {
+      type: "postgres" as const,
+      settings: {
+        userIdTypes: [
+          { userIdType: "user_id", attributes: [] },
+          { userIdType: "account", attributes: ["company_id"] },
+        ],
+      },
+    };
+    expect(getDataSourceUserIdTypesForAttribute(datasource, "user_id")).toEqual(
+      [],
+    );
     expect(
-      getManagedWarehouseIdentifierForAttribute({
-        settings,
-        attribute: "plan",
-      }),
-    ).toBeNull();
-    // An unmapped attribute resolves to no identifier.
-    expect(
-      getManagedWarehouseIdentifierForAttribute({
-        settings,
-        attribute: "unknown",
-      }),
-    ).toBeNull();
+      getDataSourceUserIdTypesForAttribute(datasource, "company_id"),
+    ).toEqual(["account"]);
   });
 });
 
@@ -783,36 +808,6 @@ describe("getManagedWarehouseExposureQueryIdForAttribute", () => {
         attribute: "company_id",
       }),
     ).toBe("company_id");
-  });
-
-  it("resolves the exposure query via the legacy stored column mapping", () => {
-    const settings: GrowthbookClickhouseSettings = {
-      materializedColumns: [
-        {
-          sourceField: "customerId",
-          columnName: "customer_id",
-          datatype: "string",
-          type: "identifier",
-        },
-      ],
-      queries: {
-        exposure: [
-          {
-            id: "customer_id",
-            name: "customer_id",
-            userIdType: "customer_id",
-            dimensions: [],
-            query: "",
-          },
-        ],
-      },
-    };
-    expect(
-      getManagedWarehouseExposureQueryIdForAttribute({
-        settings,
-        attribute: "customerId",
-      }),
-    ).toBe("customer_id");
   });
 
   it("returns an empty string when the attribute maps to no exposure query", () => {
@@ -876,15 +871,6 @@ describe("buildManagedWarehouseAttributeAliasClause", () => {
     expect(clause).toContain(
       "toFloat64OrNull(attributes.revenue::Nullable(String)) AS revenue",
     );
-  });
-
-  it("returns empty for a pre-migration warehouse (columns still physical)", () => {
-    expect(
-      buildManagedWarehouseAttributeAliasClause({
-        ...migratedSettings,
-        useJsonColumns: false,
-      }),
-    ).toBe("");
   });
 
   it("emits only the built-in fallback when there are no custom identifiers or dimensions", () => {

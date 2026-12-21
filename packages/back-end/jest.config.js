@@ -13,6 +13,7 @@ const STUBBED_DRIVERS = [
   "@ai-sdk/openai",
   "@ai-sdk/xai",
   "@dqbd/tiktoken",
+  // Presto.test.ts imports the real one via "proxy-agent/dist/index".
   "proxy-agent",
   "kerberos",
   "@google-cloud/bigquery",
@@ -26,7 +27,6 @@ const STUBBED_DRIVERS = [
   "@aws-sdk/s3-presigned-post",
   "@databricks/sql",
   "@clickhouse/client",
-  "presto-client",
   "mysql2",
   "mysql2/promise",
   "mssql",
@@ -52,8 +52,6 @@ module.exports = {
   moduleNameMapper: {
     ...driverStubs,
     "^axios$": "axios/dist/axios.js",
-    "^@typespec/ts-http-runtime/internal/(.*)$":
-      "<rootDir>/../../node_modules/.pnpm/@typespec+ts-http-runtime@0.3.1/node_modules/@typespec/ts-http-runtime/dist/commonjs/$1/internal.js",
   },
   setupFilesAfterEnv: ["<rootDir>/test/jest.setup.ts"],
   globalSetup: "<rootDir>/test/globalSetup.ts",

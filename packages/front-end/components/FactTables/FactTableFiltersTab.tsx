@@ -3,7 +3,12 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/router";
 import { Flex } from "@radix-ui/themes";
 import InlineCode from "@/components/SyntaxHighlighting/InlineCode";
-import { OfficialBadge } from "@/components/Metrics/MetricName";
+import {
+  OfficialCell,
+  OfficialColumnHeader,
+  hasOfficialItem,
+  officialNameCellStyle,
+} from "@/components/OfficialBadgeColumn";
 import useFactFilterEditor from "@/hooks/useFactFilterEditor";
 import { useSearch } from "@/services/search";
 import Button from "@/ui/Button";
@@ -35,6 +40,8 @@ export default function FactTableFiltersTab({
     typeof router.query.filter === "string" ? router.query.filter : "";
   const [highlightId, setHighlightId] = useState(linkedId);
   const linkedRow = useRef<HTMLTableRowElement>(null);
+  const showOfficial = hasOfficialItem(factTable.filters);
+  const nameCellStyle = showOfficial ? officialNameCellStyle : undefined;
 
   const {
     items,
@@ -110,7 +117,8 @@ export default function FactTableFiltersTab({
         >
           <TableHeader>
             <TableRow>
-              <SortableTableColumnHeader field="name">
+              {showOfficial ? <OfficialColumnHeader /> : null}
+              <SortableTableColumnHeader field="name" style={nameCellStyle}>
                 Name
               </SortableTableColumnHeader>
               <TableColumnHeader>Filter SQL</TableColumnHeader>
@@ -127,7 +135,10 @@ export default function FactTableFiltersTab({
                   filter.id === highlightId ? styles.highlightRow : undefined
                 }
               >
-                <TableCell>
+                {showOfficial ? (
+                  <OfficialCell type="filter" managedBy={filter.managedBy} />
+                ) : null}
+                <TableCell style={nameCellStyle}>
                   {editor.canEdit(filter) ? (
                     <Link weight="bold" onClick={() => editor.openEdit(filter)}>
                       {filter.name}
@@ -135,7 +146,6 @@ export default function FactTableFiltersTab({
                   ) : (
                     filter.name
                   )}
-                  <OfficialBadge type="filter" managedBy={filter.managedBy} />
                 </TableCell>
                 <TableCell>
                   <InlineCode language="sql" code={filter.value} />

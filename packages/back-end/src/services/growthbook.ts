@@ -484,7 +484,7 @@ export function runAsRequestSource<T>(source: RequestSource, fn: () => T): T {
 }
 
 // Unknown when nothing marked the work: a request path or job that never set it.
-function currentRequestSource(): RequestSource {
+export function currentRequestSource(): RequestSource {
   return requestSources.getStore() ?? "unknown";
 }
 
@@ -520,6 +520,16 @@ export function trackEventForContext<K extends AppEventName>(
   logAppEvent(eventName, properties, {
     ...userContext,
     attributes: { ...userContext.attributes, ...extraAttributes },
+  });
+}
+
+// For background jobs, which have no org or user
+export function trackSystemEvent<K extends AppEventName>(
+  eventName: K,
+  properties: AppEvents[K],
+): void {
+  logAppEvent(eventName, properties, {
+    attributes: { requestSource: "system" },
   });
 }
 

@@ -1,14 +1,16 @@
 import { UserIdType } from "shared/types/datasource";
 import React, { ReactElement, useState } from "react";
 import { UseFormReturn } from "react-hook-form";
-import { FaPlay } from "react-icons/fa";
+import { PiPlay } from "react-icons/pi";
+import { Box, Flex } from "@radix-ui/themes";
 import type { TestQueryRow } from "shared/types/integrations";
 import type { TestQueryType } from "shared/types/query";
 import { parseIntWithDefault } from "shared/util";
 import CodeTextArea from "@/components/Forms/CodeTextArea";
 import DisplayTestQueryResults from "@/components/Settings/DisplayTestQueryResults";
 import Code from "@/components/SyntaxHighlighting/Code";
-import Tooltip from "@/components/Tooltip/Tooltip";
+import Button from "@/ui/Button";
+import Text from "@/ui/Text";
 import { useAuth } from "@/services/auth";
 import { validateSQL } from "@/services/datasources";
 import { CursorData } from "./Segments/SegmentForm";
@@ -69,10 +71,6 @@ export default function SQLInputField({
     useState<TestQueryResults | null>(null);
   const { apiCall } = useAuth();
 
-  // These will only be defined in Experiment Assignment Queries
-  const userEnteredHasNameCol = form.watch("hasNameCol");
-  const userEnteredDimensions = form.watch("dimensions");
-
   const handleTestQuery = async () => {
     setTestQueryResults(null);
     try {
@@ -97,118 +95,44 @@ export default function SQLInputField({
   };
 
   return (
-    <div className={className}>
-      {showHeadline && (
-        <label className="font-weight-bold mb-1">SQL Query</label>
-      )}
-      <div className="row flex-column-reverse flex-md-row">
-        <div
-          className={
-            queryType === "experiment-assignment" ? "col-md-8" : "col-12"
-          }
-        >
+    <Box className={className}>
+      {(showHeadline || showTestButton) && (
+        <Flex align="center" justify="between" gap="3" mb="2">
+          {showHeadline ? <Text weight="semibold">SQL query</Text> : <span />}
           {showTestButton && (
-            <div className="d-flex justify-content-between align-items-center p-1 border rounded">
-              <button
-                className="btn btn-sm btn-primary m-1"
-                onClick={(e) => {
-                  e.preventDefault();
-                  handleTestQuery();
-                }}
-              >
-                <span className="pr-2">
-                  <FaPlay />
-                </span>
-                Test Query
-              </button>
-              {queryType === "experiment-assignment" ? (
-                <div className="d-flex m-1">
-                  <label className="mr-2 mb-0" htmlFor="exposure-query-toggle">
-                    Use Name Columns
-                  </label>
-                  <input
-                    type="checkbox"
-                    id="exposure-query-toggle"
-                    className="form-check-input "
-                    {...form.register("hasNameCol")}
-                  />
-                  <Tooltip body="Enable this if you store experiment/variation names as well as ids in your table" />
-                </div>
-              ) : null}
-            </div>
+            <Button
+              size="sm"
+              variant="soft"
+              icon={<PiPlay />}
+              onClick={handleTestQuery}
+            >
+              Test query
+            </Button>
           )}
-          {showPreview ? (
-            <Code language="sql" code={userEnteredQuery} />
-          ) : (
-            <CodeTextArea
-              required
-              language="sql"
-              value={userEnteredQuery}
-              setValue={(sql) =>
-                form.setValue(
-                  queryType === "experiment-assignment" ? "query" : "sql",
-                  sql,
-                )
-              }
-              placeholder={placeholder}
-              helpText={helpText}
-              setCursorData={setCursorData}
-            />
-          )}
-          {testQueryResults && (
-            <DisplayTestQueryResults
-              duration={parseIntWithDefault(testQueryResults.duration, 0)}
-              results={testQueryResults.results || []}
-              sql={testQueryResults.sql || ""}
-              error={testQueryResults.error || ""}
-              close={() => setTestQueryResults(null)}
-            />
-          )}
-        </div>
-        {queryType === "experiment-assignment" && (
-          <div className="col-sm-12 col-md-4">
-            <div>
-              Any additional columns you select can be listed as dimensions to
-              drill down into experiment results.
-            </div>
-            <div className="pt-3">
-              <strong>Required columns</strong>
-            </div>
-            <ul>
-              <li>
-                <code>{form.watch("userIdType")}</code>
-              </li>
-              <li>
-                <code>timestamp</code>
-              </li>
-              <li>
-                <code>experiment_id</code>
-              </li>
-              <li>
-                <code>variation_id</code>
-              </li>
-              {userEnteredHasNameCol && (
-                <>
-                  <li>
-                    <code>experiment_name</code>
-                  </li>
-                  <li>
-                    <code>variation_name</code>
-                  </li>
-                </>
-              )}
-              {userEnteredDimensions &&
-                userEnteredDimensions.map((dimension) => {
-                  return (
-                    <li key={dimension}>
-                      <code>{dimension}</code>
-                    </li>
-                  );
-                })}
-            </ul>
-          </div>
-        )}
-      </div>
-    </div>
+        </Flex>
+      )}
+      {showPreview ? (
+        <Code language="sql" code={userEnteredQuery} />
+      ) : (
+        <CodeTextArea
+          required
+          language="sql"
+          value={userEnteredQuery}
+          setValue={(sql) => form.setValue("sql", sql)}
+          placeholder={placeholder}
+          helpText={helpText}
+          setCursorData={setCursorData}
+        />
+      )}
+      {testQueryResults && (
+        <DisplayTestQueryResults
+          duration={parseIntWithDefault(testQueryResults.duration, 0)}
+          results={testQueryResults.results || []}
+          sql={testQueryResults.sql || ""}
+          error={testQueryResults.error || ""}
+          close={() => setTestQueryResults(null)}
+        />
+      )}
+    </Box>
   );
 }

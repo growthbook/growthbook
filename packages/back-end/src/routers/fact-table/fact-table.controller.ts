@@ -5,6 +5,7 @@ import {
   getFactTableTimestampColumn,
 } from "shared/experiments";
 import { cloneDeep, omit } from "lodash";
+import { withManagedWarehouseColumnPresets } from "shared/util";
 import {
   CreateVirtualColumnProps,
   CreateFactFilterProps,
@@ -13,7 +14,7 @@ import {
   FactTableInterface,
   UpdateFactFilterProps,
   UpdateColumnProps,
-  UpdateFactTableProps,
+  PutFactTableBody,
   RowFilterTestResults,
   TestFactFilterProps,
   TestRowFiltersProps,
@@ -22,6 +23,7 @@ import {
   ColumnInterface,
   FactTableColumnType,
   FullFactTableColumns,
+  ColumnCachedExplorations,
 } from "shared/types/fact-table";
 import { DataSourceInterface } from "shared/types/datasource";
 import { QueryStatus } from "shared/types/query";
@@ -32,7 +34,6 @@ import { getContextFromReq } from "back-end/src/services/organizations";
 import { parseIdsQuery } from "back-end/src/util/validation";
 import {
   createFactTable,
-  buildColumnInterface,
   mergeUpsertColumns,
   getAllFactTablesForOrganization,
   getFactTable,
@@ -51,17 +52,20 @@ import {
 import { addTags, addTagsDiff } from "back-end/src/models/TagModel";
 import {
   getSourceIntegrationObject,
-  getIntegrationIdentifierQuote,
+  getDatasourceIdentifierQuote,
 } from "back-end/src/services/datasource";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
+import { getColumnCachedExplorations } from "back-end/src/enterprise/services/product-analytics";
 import { queueFactTableColumnsRefresh } from "back-end/src/jobs/refreshFactTableColumns";
 import {
   runColumnDetectionQuery,
   refreshColumnTopValues,
   runColumnsTopValueCountsQuery,
+  selectColumnsForTopValues,
 } from "back-end/src/services/factTableColumns";
 import {
   getTopValueFields,
+  loadsTopValuesOnSave,
   type TopValuesUpdate,
 } from "back-end/src/util/topValues";
 import {
@@ -94,7 +98,7 @@ import {
   testRowFiltersQuery,
   testVirtualColumnQuery,
 } from "back-end/src/services/factTableTestQueries";
-import { NotFoundError } from "back-end/src/util/errors";
+import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 
 // Optional `ids` narrows the list to a specific set (e.g. the Explorer's
 // dimension picker, which needs full jsonFields that definitions strip) and
@@ -362,7 +366,7 @@ export const postFactTable = async (
 
 export const putFactTable = async (
   req: AuthRequest<
-    UpdateFactTableProps,
+    PutFactTableBody,
     { id: string },
     { forceColumnRefresh?: string }
   >,
@@ -401,12 +405,7 @@ export const putFactTable = async (
     needsColumnRefresh(factTable, data) ||
     updatesUnstoredColumn
   ) {
-    const updatedFactTable = {
-      ...factTable,
-      ...data,
-      // Request columns are input-shaped; normalize them like createFactTable does
-      columns: data.columns?.map(buildColumnInterface) ?? factTable.columns,
-    };
+    const updatedFactTable = { ...factTable, ...data };
     const { columns, needsBackgroundRefresh, topValuesUpdates } =
       await refreshColumns(
         context,
@@ -925,6 +924,11 @@ export const postColumnTopValues = async (
   if (!databaseColumn) {
     throw new NotFoundError("Could not find column");
   }
+  if (databaseColumn.disableTopValues) {
+    throw new BadRequestError(
+      "Top values are turned off for this column. Turn them on in the column settings to load them.",
+    );
+  }
 
   // forceAutoSlice allows fetching when the front end demands top values
   // even if the column is not yet set as a auto slice column in the database.
@@ -1049,35 +1053,57 @@ export const putColumn = async (
     }
   }
 
-  const updatedCol = { ...col, ...data };
+  await updateColumn({
+    context,
+    factTable,
+    column: req.params.column,
+    changes: data,
+  });
+  // updateColumn put the saved column on factTable
+  const savedCol = factTable.columns.find(
+    (c) => c.column === req.params.column,
+  );
 
-  // If we're just toggling prompting on, populate values
-  if (
-    !col.alwaysInlineFilter &&
-    data.alwaysInlineFilter &&
-    canInlineFilterColumn(factTable, updatedCol.column) &&
-    updatedCol.datatype === "string"
-  ) {
+  if (savedCol) {
+    // The column is saved by now, so a missing datasource only skips the query
     const datasource = await getDataSourceById(context, factTable.datasource);
-    if (!datasource) {
-      throw new Error("Could not find datasource");
-    }
-
-    if (context.permissions.canRunFactQueries(datasource)) {
-      runColumnsTopValueCountsQuery(context, datasource, factTable, [col])
+    // A preset column that never saved the setting has top values off
+    const [before, updatedCol] = withManagedWarehouseColumnPresets(
+      datasource?.type,
+      factTable.id,
+      [col, savedCol],
+    );
+    if (
+      datasource &&
+      loadsTopValuesOnSave(factTable, before, updatedCol) &&
+      context.permissions.canRunFactQueries(datasource)
+    ) {
+      // A JSON column's top values live on its string fields
+      const columnsToLoad =
+        updatedCol.datatype === "json"
+          ? selectColumnsForTopValues({
+              columns: [updatedCol],
+              userIdTypes: factTable.userIdTypes,
+              userIdColumns: factTable.userIdColumns,
+            })
+          : [updatedCol];
+      runColumnsTopValueCountsQuery(
+        context,
+        datasource,
+        factTable,
+        columnsToLoad,
+      )
         .then(async (countsByColumn) => {
           await updateColumnsTopValues({
             context,
             factTable,
-            updates: [
-              {
-                column: col.column,
-                snapshot: {
-                  values: countsByColumn[col.column] || [],
-                  refreshedAt: new Date(),
-                },
+            updates: columnsToLoad.map((c) => ({
+              column: c.column,
+              snapshot: {
+                values: countsByColumn[c.column] || [],
+                refreshedAt: new Date(),
               },
-            ],
+            })),
           });
         })
         .catch((e) => {
@@ -1088,13 +1114,6 @@ export const putColumn = async (
         });
     }
   }
-
-  await updateColumn({
-    context,
-    factTable,
-    column: req.params.column,
-    changes: data,
-  });
 
   res.status(200).json({
     status: 200,
@@ -1313,20 +1332,41 @@ export const deleteColumn = async (
     context.permissions.throwPermissionError();
   }
 
-  const datasource = await getDataSourceById(context, factTable.datasource);
   await deleteColumnInDb(
     context,
     factTable,
     req.params.column,
-    datasource
-      ? getIntegrationIdentifierQuote(
-          getSourceIntegrationObject(context, datasource),
-        )
-      : '"',
+    await getDatasourceIdentifierQuote(context, factTable.datasource),
   );
 
   res.status(200).json({
     status: 200,
+  });
+};
+
+// Shown in the delete modal so the user can check the cached explorations that
+// use a virtual column before deleting it.
+export const getColumnCachedExplorationsForDelete = async (
+  req: AuthRequest<null, { id: string; column: string }>,
+  res: Response<{ status: 200 } & ColumnCachedExplorations>,
+) => {
+  const context = getContextFromReq(req);
+
+  const factTable = await getFactTable(context, req.params.id);
+  if (!factTable) {
+    throw new NotFoundError("Could not find fact table with that id");
+  }
+  if (!factTable.columns.some((c) => c.column === req.params.column)) {
+    throw new NotFoundError("Could not find that column");
+  }
+
+  res.status(200).json({
+    status: 200,
+    ...(await getColumnCachedExplorations(
+      context,
+      factTable,
+      req.params.column,
+    )),
   });
 };
 

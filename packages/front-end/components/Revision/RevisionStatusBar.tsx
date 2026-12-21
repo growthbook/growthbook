@@ -154,12 +154,14 @@ export default function RevisionStatusBar<T>({
       <>
         {canDiscard ? (
           <Tooltip content={blockedReason} enabled={!!blockedReason}>
-            <Link
+            <Button
+              variant="outline"
+              color="red"
               disabled={!!blockedReason}
               onClick={() => setConfirmDiscard(true)}
             >
-              Discard
-            </Link>
+              Discard draft
+            </Button>
           </Tooltip>
         ) : null}
         {/* Once publishing fails, the review tab is where to see why. */}

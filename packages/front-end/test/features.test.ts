@@ -4,6 +4,7 @@ import {
   condToJson,
   getDefaultOperator,
   getHoldoutRuleId,
+  hasAtMostOneRow,
   jsonToConds,
 } from "@/services/features";
 
@@ -338,10 +339,15 @@ describe("json <-> conds", () => {
     ];
     expect(condToJson(conds, attributeMap)).toEqual(json);
   });
-  it("$savedGroups merging", () => {
+  it("combines required groups but keeps each exclusion separate", () => {
     const json = stringify({
-      $savedGroups: ["sg_1", "sg_2"],
-      $not: { $savedGroups: ["sg_3", "sg_4"] },
+      $and: [
+        {
+          $savedGroups: ["sg_1", "sg_2"],
+          $not: { $savedGroups: ["sg_3"] },
+        },
+        { $not: { $savedGroups: ["sg_4"] } },
+      ],
     });
     const conds = [
       [
@@ -352,10 +358,17 @@ describe("json <-> conds", () => {
       ],
     ];
     expect(condToJson(conds, attributeMap)).toEqual(json);
+    expect(jsonToConds(json, attributeMap)).toEqual([
+      [conds[0][2], { ...conds[0][0], value: "sg_1, sg_2" }, conds[0][3]],
+    ]);
   });
-  it("multiple $notSavedGroups conditions merge correctly", () => {
-    // Test that multiple $notSavedGroups with $nin operator merge into one $not: { $savedGroups: [...] }
-    const json = stringify({ $not: { $savedGroups: ["sg_1", "sg_2"] } });
+  it("excludes users in either saved group when the rows are joined by AND", () => {
+    const json = stringify({
+      $and: [
+        { $not: { $savedGroups: ["sg_1"] } },
+        { $not: { $savedGroups: ["sg_2"] } },
+      ],
+    });
     const conds = [
       [
         { field: "$notSavedGroups", operator: "$nin", value: "sg_1" },
@@ -363,6 +376,31 @@ describe("json <-> conds", () => {
       ],
     ];
     expect(condToJson(conds, attributeMap)).toEqual(json);
+    expect(jsonToConds(json, attributeMap)).toEqual(conds);
+  });
+  it("preserves multi-group exclusions alongside repeated attributes in an OR branch", () => {
+    const conds = [
+      [
+        { field: "$notSavedGroups", operator: "$nin", value: "sg_1, sg_2" },
+        { field: "str", operator: "$ne", value: "a" },
+        { field: "$notSavedGroups", operator: "$nin", value: "sg_3" },
+        { field: "str", operator: "$ne", value: "b" },
+      ],
+      [{ field: "str", operator: "$eq", value: "c" }],
+    ];
+    const json = condToJson(conds, attributeMap);
+    expect(JSON.parse(json)).toEqual({
+      $or: [
+        {
+          $and: [
+            { str: { $ne: "a" }, $not: { $savedGroups: ["sg_1", "sg_2"] } },
+            { str: { $ne: "b" }, $not: { $savedGroups: ["sg_3"] } },
+          ],
+        },
+        { str: "c" },
+      ],
+    });
+    expect(jsonToConds(json, attributeMap)).toEqual(conds);
   });
 
   it("$or operator", () => {
@@ -375,7 +413,106 @@ describe("json <-> conds", () => {
     expect(condToJson(conds, attributeMap)).toEqual(json);
   });
 
+  it("keeps every includes row in the same AND group", () => {
+    const values = ["electricity", "gas", "heat", "solar"];
+    const rows = values.map((value) => ({
+      field: "str_arr",
+      operator: "$includes",
+      value,
+    }));
+    const json = stringify({
+      $and: values.map((value) => ({
+        str_arr: { $elemMatch: { $eq: value } },
+      })),
+    });
+    expect(condToJson([rows], attributeMap)).toEqual(json);
+    expect(jsonToConds(json, attributeMap)).toEqual([rows]);
+  });
+
+  it("preserves repeated exclusions inside one OR branch and keeps ranges compact", () => {
+    const groups = [
+      [
+        { field: "str", operator: "$ne", value: "a" },
+        { field: "str", operator: "$ne", value: "b" },
+      ],
+      [
+        { field: "num", operator: "$gte", value: "18" },
+        { field: "num", operator: "$lt", value: "25" },
+      ],
+    ];
+    const json = stringify({
+      $or: [
+        { $and: [{ str: { $ne: "a" } }, { str: { $ne: "b" } }] },
+        { num: { $gte: 18, $lt: 25 } },
+      ],
+    });
+    expect(condToJson(groups, attributeMap)).toEqual(json);
+    expect(jsonToConds(json, attributeMap)).toEqual(groups);
+  });
+
+  it("preserves distinct operators that both serialize as $not", () => {
+    const rows = [
+      { field: "str", operator: "$notRegex", value: "^a" },
+      { field: "str", operator: "$notRegexi", value: "z$" },
+    ];
+    const json = stringify({
+      $and: [
+        { str: { $not: { $regex: "^a" } } },
+        { str: { $not: { $regexi: "z$" } } },
+      ],
+    });
+    expect(condToJson([rows], attributeMap)).toEqual(json);
+    expect(jsonToConds(json, attributeMap)).toEqual([rows]);
+  });
+
+  it("keeps contradictory scalar equalities as AND", () => {
+    const json = stringify({ $and: [{ num: 0 }, { num: 1 }] });
+    const rows = [
+      { field: "num", operator: "$eq", value: "0" },
+      { field: "num", operator: "$eq", value: "1" },
+    ];
+    expect(jsonToConds(json, attributeMap)).toEqual([rows]);
+    expect(condToJson([rows], attributeMap)).toEqual(json);
+  });
+
+  it("keeps repeated numeric array exclusions with saved groups", () => {
+    const rows = [
+      { field: "num_arr", operator: "$notIncludes", value: "0" },
+      { field: "$savedGroups", operator: "$in", value: "sg_1" },
+      { field: "num_arr", operator: "$notIncludes", value: "2" },
+      { field: "$savedGroups", operator: "$in", value: "sg_2" },
+    ];
+    const json = condToJson([rows], attributeMap);
+    expect(JSON.parse(json)).toEqual({
+      $and: [
+        {
+          num_arr: { $not: { $elemMatch: { $eq: 0 } } },
+          $savedGroups: ["sg_1", "sg_2"],
+        },
+        { num_arr: { $not: { $elemMatch: { $eq: 2 } } } },
+      ],
+    });
+    expect(jsonToConds(json, attributeMap)).toEqual([
+      [rows[0], { ...rows[1], value: "sg_1, sg_2" }, rows[2]],
+    ]);
+  });
+
   // Advanced mode
+  it.each([
+    { $and: [] },
+    { $and: [{ num: "1" }, { num: "2" }] },
+    {
+      $and: [
+        { $not: { $savedGroups: ["a"] } },
+        { $not: { $savedGroups: ["b"], str: "c" } },
+      ],
+    },
+    { $and: [{ str: "a" }], num: 2 },
+    { $and: [{ str: "a" }, { $or: [{ num: 2 }, { num: 3 }] }] },
+    { $and: [{ str: "a" }, { unknown: 2 }] },
+  ])("keeps unsupported AND conditions in advanced mode: %j", (condition) => {
+    expect(jsonToConds(stringify(condition), attributeMap)).toBeNull();
+  });
   it("unknown attribute", () => {
     const json = stringify({ unknown: "foo" });
     expect(jsonToConds(json, attributeMap)).toEqual(null);
@@ -442,6 +579,35 @@ describe("json <-> conds", () => {
     expect(jsonToConds(json, attributeMap)).toEqual(null);
   });
   */
+});
+
+describe("hasAtMostOneRow", () => {
+  const value = new Map<string, AttributeData>([
+    [
+      "value",
+      {
+        attribute: "value",
+        datatype: "string",
+        array: false,
+        identifier: false,
+        enum: [],
+        archived: false,
+      },
+    ],
+  ]);
+
+  it.each([
+    ["{}", true],
+    ['{"value": "pro"}', true],
+    [
+      '{"$and": [{"value": {"$ne": "free"}}, {"value": {"$ne": "trial"}}]}',
+      false,
+    ],
+    ['{"value": {"$gt": "a", "$lt": "c"}}', false],
+    ['{"value": {"$type": "string"}}', false],
+  ])("%s -> %s", (json, expected) => {
+    expect(hasAtMostOneRow(json, value)).toBe(expected);
+  });
 });
 
 describe("getDefaultOperator", () => {

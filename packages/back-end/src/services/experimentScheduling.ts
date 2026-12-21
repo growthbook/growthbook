@@ -2,7 +2,7 @@ import { ExperimentInterface } from "shared/types/experiment";
 import { MetricGroupInterface } from "shared/types/metric-groups";
 import {
   expandMetricGroups,
-  snapshotColumnVariationIds,
+  getVariationIdsInSnapshotOrder,
   withScheduledBy,
 } from "shared/experiments";
 import { DEFAULT_DECISION_FRAMEWORK_ENABLED } from "shared/constants";
@@ -66,7 +66,7 @@ async function getTiebreakerLiftMap(
 
   return buildTiebreakerLiftMap({
     variations: dimension.variations,
-    variationIds: snapshotColumnVariationIds(
+    variationIds: getVariationIdsInSnapshotOrder(
       experiment,
       snapshot.settings.variations,
     ),

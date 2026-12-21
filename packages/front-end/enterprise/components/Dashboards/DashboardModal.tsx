@@ -7,7 +7,7 @@ import {
   DashboardShareLevel,
   DashboardUpdateSchedule,
 } from "shared/enterprise";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Field from "@/components/Forms/Field";
 import Checkbox from "@/ui/Checkbox";
 import { getExperimentRefreshFrequency } from "@/services/env";
@@ -46,16 +46,22 @@ export default function DashboardModal({
   mode,
   initial,
   dashboardFirstSave,
+  publish = false,
   close,
   submit,
   type = "experiment",
+  children,
 }: {
   mode: "create" | "edit" | "duplicate";
   initial?: CreateDashboardArgs["data"];
   dashboardFirstSave?: boolean;
+  // The first save also publishes, so the dialog says so.
+  publish?: boolean;
   close: () => void;
-  submit: (data: CreateDashboardArgs["data"]) => void;
+  submit: (data: CreateDashboardArgs["data"]) => void | Promise<void>;
   type?: "general" | "experiment";
+  /** Rendered after the fields, spaced like them. */
+  children?: React.ReactNode;
 }) {
   const defaultRefreshInterval = getExperimentRefreshFrequency();
   const {
@@ -66,7 +72,7 @@ export default function DashboardModal({
   } = useUser();
 
   const { projects } = useDefinitions();
-  const isAdmin = permissionsUtil.canManageOrgSettings();
+  const isAdmin = permissionsUtil.canSuperDeleteReport();
   const isOwner = userId === initial?.userId;
   const canManageSharingAndEditLevels = isOwner || isAdmin;
 
@@ -132,6 +138,8 @@ export default function DashboardModal({
     "product-analytics-dashboards",
   );
 
+  const flush = { marginBottom: 0 };
+
   const renderViewAccessSelector = ({
     disabled,
     helpText,
@@ -140,8 +148,8 @@ export default function DashboardModal({
     helpText?: string;
   }) => (
     <SelectField
-      size="legacy"
       label="View access"
+      containerStyle={flush}
       disabled={disabled}
       helpText={helpText}
       options={[
@@ -168,8 +176,8 @@ export default function DashboardModal({
     helpText?: string;
   }) => (
     <SelectField
-      size="legacy"
       label="Edit access"
+      containerStyle={flush}
       disabled={disabled || form.watch("shareLevel") === "private"}
       helpText={helpText}
       options={[
@@ -190,37 +198,50 @@ export default function DashboardModal({
   );
 
   return (
-    <Modal
+    <ModalStandard
       open={true}
       size="md"
       trackingEventModalType={`${mode}-dashboard`}
       header={
-        dashboardFirstSave
-          ? "Save Dashboard"
-          : mode === "edit"
-            ? "Edit Dashboard Settings"
-            : mode === "create"
-              ? "Create New Dashboard"
-              : "Duplicate Dashboard"
+        publish
+          ? "Publish Dashboard"
+          : dashboardFirstSave
+            ? "Save Dashboard"
+            : mode === "edit"
+              ? "Edit Dashboard Settings"
+              : mode === "create"
+                ? "Create New Dashboard"
+                : "Duplicate Dashboard"
       }
-      cta={dashboardFirstSave ? "Save" : initial ? "Done" : "Create"}
+      cta={
+        publish
+          ? "Publish"
+          : dashboardFirstSave
+            ? "Save"
+            : mode === "duplicate"
+              ? "Duplicate"
+              : initial
+                ? "Done"
+                : "Create"
+      }
       submit={() => submit(form.getValues())}
       ctaEnabled={!!form.watch("title") && !cronError}
       close={close}
       closeCta="Cancel"
     >
-      <Flex direction="column" gap="3">
+      <Flex direction="column" gap="4">
         <Field
-          size="legacy"
           label="Name"
           placeholder="Dashboard name"
           {...form.register("title")}
+          containerStyle={flush}
         />
         {mode === "edit" ? (
           <SelectOwner
             disabled={!canManageSharingAndEditLevels}
             value={form.watch("userId")}
             onChange={(v) => form.setValue("userId", v)}
+            containerStyle={flush}
           />
         ) : null}
         {isGeneralDashboard ? (
@@ -232,6 +253,7 @@ export default function DashboardModal({
               options={projectsOptions}
               value={form.watch("projects")}
               onChange={(value) => form.setValue("projects", value)}
+              containerStyle={flush}
             />
             {/* Refresh with its own interval for product analytics dashboards */}
             <Checkbox
@@ -307,7 +329,8 @@ export default function DashboardModal({
             )}
           </>
         ) : null}
+        {children}
       </Flex>
-    </Modal>
+    </ModalStandard>
   );
 }

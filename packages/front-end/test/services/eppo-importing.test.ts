@@ -1318,6 +1318,18 @@ describe("updatedByLaterRuns", () => {
     ]);
     expect(updated.map((a) => a.id)).toEqual(["flag-a", "grp_1"]);
   });
+
+  it("counts a later import from another tool", () => {
+    const target = run("2024-02-01", [{ id: "flag-a", action: "created" }]);
+    const updated = updatedByLaterRuns(target, [
+      target,
+      {
+        ...run("2024-03-01", [{ id: "flag-a", action: "updated" }]),
+        source: "optimizely-import",
+      },
+    ]);
+    expect(updated.map((a) => a.id)).toEqual(["flag-a"]);
+  });
 });
 
 describe("toPhaseDate", () => {

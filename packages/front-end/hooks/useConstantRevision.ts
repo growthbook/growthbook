@@ -197,8 +197,16 @@ export function useConstantRevision(
   );
 
   const handlePublish = useCallback(
-    async (revisionId: string) => {
-      await apiCall(`/revision/${revisionId}/merge`, { method: "POST" });
+    async (
+      revisionId: string,
+      options?: { skipSchemaValidation?: boolean },
+    ) => {
+      await apiCall(`/revision/${revisionId}/merge`, {
+        method: "POST",
+        ...(options?.skipSchemaValidation
+          ? { body: JSON.stringify({ skipSchemaValidation: true }) }
+          : {}),
+      });
       const updated = await mutateRevisions();
       constantMutate(); // refresh live constant data after merge
       const merged = (updated?.revisions ?? data?.revisions ?? []).find(
