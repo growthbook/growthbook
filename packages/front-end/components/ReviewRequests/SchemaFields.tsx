@@ -1,5 +1,5 @@
 import type { SchemaField } from "shared/types/feature";
-import { fieldTypeLabel } from "@/components/Configs/fieldSchema";
+import FieldTypeLabel from "@/components/Configs/FieldTypeLabel";
 import { SCHEMA_FIELD_PROP_LABELS } from "@/components/Constants/ConstantDiffRenders";
 import { capitalizeFirstLetter } from "@/services/utils";
 import Text from "@/ui/Text";
@@ -69,9 +69,7 @@ export function SchemaFieldValue({
           : JSON.stringify(v);
   return (
     <>
-      <code style={{ color: "var(--slate-9)", fontSize: "0.8em" }}>
-        {fieldTypeLabel(field)}
-      </code>
+      <FieldTypeLabel field={field} inline />
       {set.length > 0 && (
         <Text as="div" size="sm" color="text-low" overflowWrap="anywhere">
           {set

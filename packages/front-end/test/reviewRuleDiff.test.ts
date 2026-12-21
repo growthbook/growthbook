@@ -151,11 +151,24 @@ describe("reviewRows", () => {
     }) as FeatureRule;
 
   it("counts a rule that only changed environments as changed", () => {
-    const rows = reviewRows({
-      before: side([rule(["staging"])]),
-      after: side([rule(["staging", "production"])]),
-    });
+    const rows = reviewRows(
+      {
+        before: side([rule(["staging"])]),
+        after: side([rule(["staging", "production"])]),
+      },
+      false,
+    );
     expect(rows[0].status).toBe("changed");
+  });
+
+  it("keeps a string flag's reformatted text as a change, not a JSON flag's", () => {
+    const valued = (value: string) => ({ ...rule(["production"]), value });
+    const sidesOf = {
+      before: side([valued('{"x":1}')]),
+      after: side([valued('{"x": 1}')]),
+    };
+    expect(reviewRows(sidesOf, false)[0].status).toBe("changed");
+    expect(reviewRows(sidesOf, true)[0].status).toBe("same");
   });
 });
 

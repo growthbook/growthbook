@@ -776,7 +776,7 @@ const inSentence = (label: string) =>
     : label.toLowerCase().replace("saved groups", "Saved Groups");
 
 // A change's title for a rule with no name: what happened to what kind of rule.
-function untitledChange(row: RuleRow<FeatureRule>): string {
+function untitledChange(row: RuleRow<FeatureRule>, jsonValue: boolean): string {
   const rule = row.after ?? row.before;
   if (!rule) return "";
   const kind = RULE_KIND[rule.type];
@@ -784,7 +784,7 @@ function untitledChange(row: RuleRow<FeatureRule>): string {
   if (row.status === "removed") return `Removed ${inSentence(kind)} rule`;
   const { before, after } = row;
   if (!before || !after) return `${kind} rule`;
-  const keys = changedKeys(before, after);
+  const keys = changedKeys(before, after, jsonValue);
   const changed = [
     ...(sameScope(before, after) ? [] : ["environments"]),
     ...RULE_FIELDS.filter((f) => f.keys.some((k) => keys.includes(k))).map(
@@ -1102,11 +1102,18 @@ const UNSET_MEANS: Record<string, unknown> = {
   description: "",
 };
 
-function changedKeys(a: FeatureRule, b: FeatureRule): string[] {
+// A string flag's value is compared as the exact text SDKs receive.
+function changedKeys(
+  a: FeatureRule,
+  b: FeatureRule,
+  jsonValue: boolean,
+): string[] {
   const ra = a as Record<string, unknown>;
   const rb = b as Record<string, unknown>;
-  const at = (r: Record<string, unknown>, k: string) =>
-    comparable(r[k] ?? UNSET_MEANS[k]);
+  const at = (r: Record<string, unknown>, k: string) => {
+    const v = r[k] ?? UNSET_MEANS[k];
+    return k === "value" && !jsonValue ? v : comparable(v);
+  };
   return [...new Set([...Object.keys(ra), ...Object.keys(rb)])].filter(
     (k) => !SCOPE_KEYS.includes(k) && !isEqual(at(ra, k), at(rb, k)),
   );
@@ -1322,7 +1329,7 @@ function RuleCard({ row, ctx }: { row: RuleRow<FeatureRule>; ctx: RuleCtx }) {
   const before = row.before;
   const after = row.after;
   if (!before || !after) return null;
-  const keys = changedKeys(before, after);
+  const keys = changedKeys(before, after, ctx.feature.valueType === "json");
   const fields = RULE_FIELDS.filter((f) =>
     f.keys.some((k) => keys.includes(k)),
   );
@@ -1430,7 +1437,7 @@ export function RuleConflictSide({
       </div>
     );
   }
-  const keys = changedKeys(base, rule);
+  const keys = changedKeys(base, rule, feature.valueType === "json");
   const envs = (r: FeatureRule) =>
     r.allEnvironments ? "All" : (r.environments ?? []).join(", ") || "None";
   return (
@@ -3183,19 +3190,23 @@ export function KeyedChanges({
 
 // A rule whose only difference is a key spelled out at its default hasn't
 // changed; one that only moved between environments has.
-export function reviewRows({
-  before,
-  after,
-}: {
-  before: FeatureReviewSide;
-  after: FeatureReviewSide;
-}): RuleRow<FeatureRule>[] {
+export function reviewRows(
+  {
+    before,
+    after,
+  }: {
+    before: FeatureReviewSide;
+    after: FeatureReviewSide;
+  },
+  jsonValue: boolean,
+): RuleRow<FeatureRule>[] {
   return alignRules(before.rules, after.rules).map((row) =>
     !row.before || !row.after
       ? row
       : !sameScope(row.before, row.after)
         ? { ...row, status: "changed" as const }
-        : row.status === "changed" && !changedKeys(row.before, row.after).length
+        : row.status === "changed" &&
+            !changedKeys(row.before, row.after, jsonValue).length
           ? { ...row, status: "same" as const }
           : row,
   );
@@ -3302,11 +3313,12 @@ function ruleSectionLabel(
   row: RuleRow<FeatureRule>,
   experiments: Experiments,
   holdoutOffset: number,
+  jsonValue: boolean,
 ): string {
   const rule = row.after ?? row.before;
   const n = (row.afterNo ?? row.beforeNo ?? 0) + holdoutOffset;
   const name = rule && ruleName(rule, experiments);
-  return `Rule ${n} · ${name ?? untitledChange(row)}`;
+  return `Rule ${n} · ${name ?? untitledChange(row, jsonValue)}`;
 }
 
 // Each rule's section name, by rule id.
@@ -3317,11 +3329,17 @@ export function useRuleSectionLabels(
   return useMemo(() => {
     if ("loading" in loaded || "error" in loaded) return new Map();
     const { sides, experiments, holdoutOffset } = loaded;
+    const jsonValue = loaded.feature.valueType === "json";
     return new Map(
-      reviewRows(sides).flatMap((row) => {
+      reviewRows(sides, jsonValue).flatMap((row) => {
         const rule = row.after ?? row.before;
         return rule
-          ? [[rule.id, ruleSectionLabel(row, experiments, holdoutOffset)]]
+          ? [
+              [
+                rule.id,
+                ruleSectionLabel(row, experiments, holdoutOffset, jsonValue),
+              ],
+            ]
           : [];
       }),
     );
@@ -3349,7 +3367,7 @@ export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
   const { sides, envIds, experiments, holdoutOffset } = loaded;
   const feature = { ...loaded.feature, defaultValue: sides.after.defaultValue };
   const liveDefaultValue = sides.before.defaultValue;
-  const rows = reviewRows(sides);
+  const rows = reviewRows(sides, loaded.feature.valueType === "json");
   const plan = planRules(rows);
   const order = orderChange(rows);
   const rctx: RuleCtx = {
@@ -3470,7 +3488,12 @@ export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
       <ChangeSection
         key={`rule:${rule.id}`}
         id={`rule:${rule.id}`}
-        label={ruleSectionLabel(item.row, experiments, holdoutOffset)}
+        label={ruleSectionLabel(
+          item.row,
+          experiments,
+          holdoutOffset,
+          loaded.feature.valueType === "json",
+        )}
         anchor={ruleAnchor(rule, envIds)}
       >
         <Gap
@@ -4140,6 +4163,7 @@ function ruleChangeGroup(
   row: RuleRow<FeatureRule>,
   n: number,
   experiments: Experiments,
+  jsonValue: boolean,
 ): SummaryGroup {
   const rule = row.after ?? row.before;
   if (row.status === "new" && rule)
@@ -4150,7 +4174,7 @@ function ruleChangeGroup(
   if (!before || !after) return { title: `Rule ${n}`, rows: [] };
   const b = before as Record<string, unknown>;
   const a = after as Record<string, unknown>;
-  const keys = changedKeys(before, after);
+  const keys = changedKeys(before, after, jsonValue);
   const scoped = sameScope(before, after);
   if (scoped && keys.length === 1 && keys[0] === "enabled")
     return {
@@ -4249,7 +4273,7 @@ export function FeatureChangeSummary({ view }: { view: ReviewRequestView }) {
   const ramps = useReviewRampDiffs(view);
   if ("loading" in loaded || "error" in loaded) return null;
   const { sides, envIds, experiments, holdoutOffset } = loaded;
-  const rows = reviewRows(sides);
+  const rows = reviewRows(sides, loaded.feature.valueType === "json");
   const field = (name: string) =>
     view.changes.fields.find((f) => f.field === name);
   const defaultValue = field("defaultValue");
@@ -4313,6 +4337,7 @@ export function FeatureChangeSummary({ view }: { view: ReviewRequestView }) {
           row,
           (row.afterNo ?? row.beforeNo ?? 0) + holdoutOffset,
           experiments,
+          loaded.feature.valueType === "json",
         ),
       ),
     ...(orderChange(rows) ? [{ title: "Rule order changed", rows: [] }] : []),

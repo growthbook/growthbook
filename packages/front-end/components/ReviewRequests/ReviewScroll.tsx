@@ -575,29 +575,32 @@ const ActivityButton = forwardRef<
     count?: number;
     // Smaller around the same icon, for a phone's bar.
     compact?: boolean;
+    tooltip?: string;
   } & Omit<ComponentPropsWithoutRef<"button">, "children">
 >(function ActivityButton(
-  { label, icon, count = 0, compact = false, ...rest },
+  { label, icon, count = 0, compact = false, tooltip, ...rest },
   ref,
 ) {
   return (
-    <IconButton
-      {...rest}
-      ref={ref}
-      type="button"
-      variant="ghost"
-      color="gray"
-      size={compact ? "1" : "2"}
-      aria-label={label}
-      className={styles.activityButton}
-    >
-      {icon}
-      {count > 0 && (
-        <span className={styles.activityCount} aria-hidden>
-          {count > 99 ? "99+" : count}
-        </span>
-      )}
-    </IconButton>
+    <Tooltip content={tooltip} enabled={!!tooltip}>
+      <IconButton
+        {...rest}
+        ref={ref}
+        type="button"
+        variant="ghost"
+        color="gray"
+        size={compact ? "1" : "2"}
+        aria-label={label}
+        className={styles.activityButton}
+      >
+        {icon}
+        {count > 0 && (
+          <span className={styles.activityCount} aria-hidden>
+            {count > 99 ? "99+" : count}
+          </span>
+        )}
+      </IconButton>
+    </Tooltip>
   );
 });
 
@@ -607,7 +610,6 @@ function ActivityMenu({
   open,
   setOpen,
   title,
-  tooltip,
   trigger,
   tools,
   children,
@@ -616,7 +618,6 @@ function ActivityMenu({
   open: boolean;
   setOpen: (open: boolean) => void;
   title: string;
-  tooltip: string;
   trigger: ReactElement;
   tools?: ReactNode;
   children: ReactNode;
@@ -655,11 +656,7 @@ function ActivityMenu({
       showArrow={false}
       contentClassName={styles.allComments}
       contentStyle={{ padding: 0 }}
-      trigger={
-        <Flex>
-          <Tooltip content={tooltip}>{trigger}</Tooltip>
-        </Flex>
-      }
+      trigger={trigger}
       content={
         <>
           <Flex
@@ -2444,7 +2441,6 @@ export default function ReviewScroll({
                 open={historyOpen}
                 setOpen={setHistoryOpen}
                 title="History"
-                tooltip="History"
                 tools={
                   <Switch
                     id="review-history-comments"
@@ -2459,6 +2455,7 @@ export default function ReviewScroll({
                     label="History"
                     icon={<HistoryIcon />}
                     compact={inline}
+                    tooltip={inline ? undefined : "History"}
                   />
                 }
               >
@@ -2469,13 +2466,13 @@ export default function ReviewScroll({
                 open={allOpen}
                 setOpen={setAllOpen}
                 title="Comments"
-                tooltip="All comments"
                 trigger={
                   <ActivityButton
                     label={`Comments: ${commentCount}`}
                     icon={<PiChatsCircle size={20} />}
                     count={commentCount}
                     compact={inline}
+                    tooltip={inline ? undefined : "Comments"}
                   />
                 }
                 tools={
