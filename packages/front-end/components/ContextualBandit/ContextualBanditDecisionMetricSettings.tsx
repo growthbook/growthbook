@@ -1,6 +1,10 @@
 import { useFormContext } from "react-hook-form";
 import { useEffect, useMemo, useRef } from "react";
-import { getMetricWindowHours } from "shared/experiments";
+import {
+  getMetricWindowHours,
+  isFactMetricJoinable,
+  isMetricJoinable,
+} from "shared/experiments";
 import { isProjectListValidForProject } from "shared/util";
 import { MetricWindowSettings } from "shared/types/fact-table";
 import { Box, Flex, Grid } from "@radix-ui/themes";
@@ -11,6 +15,7 @@ import { useDefinitions } from "@/services/DefinitionsContext";
 import ExperimentMetricsSelector from "@/components/Experiment/ExperimentMetricsSelector";
 import Text from "@/ui/Text";
 import Callout from "@/ui/Callout";
+import Link from "@/ui/Link";
 import useFactMetricFlow from "@/hooks/useFactMetricFlow";
 import { useContextualBanditQueries } from "@/hooks/useContextualBanditQueries";
 
@@ -68,28 +73,53 @@ export default function ContextualBanditDecisionMetricSettings({
   autoApplyDefaults = true,
 }: ContextualBanditDecisionMetricSettingsProps) {
   const form = useFormContext();
-  const { getExperimentMetricById, factMetrics, factTables } = useDefinitions();
+  const {
+    getExperimentMetricById,
+    getDatasourceById,
+    getFactTableById,
+    factMetrics,
+    factTables,
+  } = useDefinitions();
   const factMetricFlow = useFactMetricFlow(
     "contextual-bandit-decision-metric",
     { embedded: true },
   );
   const datasourceId = form.watch("datasource") ?? "";
   const exposureQueryId = form.watch("exposureQueryId");
-  const { contextualBanditQueriesMap } = useContextualBanditQueries(
-    datasourceId || undefined,
-  );
+  const {
+    contextualBanditQueriesMap,
+    loading: queriesLoading,
+    error: queriesError,
+  } = useContextualBanditQueries(datasourceId || undefined);
+  const unitIdentifierType =
+    contextualBanditQueriesMap.get(exposureQueryId)?.userIdType;
+  const queriesFailed = !!queriesError && !unitIdentifierType;
+  const datasourceSettings = getDatasourceById(datasourceId)?.settings;
 
-  const hasFactMetricForDatasource = useMemo(() => {
+  const hasUsableFactMetric = useMemo(() => {
     if (!datasourceId) return true;
     return factMetrics.some(
       (m) =>
         m.datasource === datasourceId &&
         (m.metricType === "mean" || m.metricType === "proportion") &&
-        isProjectListValidForProject(m.projects, project),
+        isProjectListValidForProject(m.projects, project) &&
+        (!unitIdentifierType ||
+          isFactMetricJoinable(
+            m,
+            unitIdentifierType,
+            getFactTableById,
+            datasourceSettings,
+          )),
     );
-  }, [factMetrics, datasourceId, project]);
-  const showNoFactMetricsMessage =
-    !!datasourceId && !hasFactMetricForDatasource;
+  }, [
+    factMetrics,
+    datasourceId,
+    project,
+    unitIdentifierType,
+    getFactTableById,
+    datasourceSettings,
+  ]);
+  const showNoFactMetricsMessage = !!datasourceId && !hasUsableFactMetric;
 
   const factTablesForDatasource = useMemo(() => {
     if (!datasourceId) return [];
@@ -99,7 +129,12 @@ export default function ContextualBanditDecisionMetricSettings({
         isProjectListValidForProject(t.projects, project),
     );
   }, [factTables, datasourceId, project]);
-  const factTableForMetric = factTablesForDatasource[0] ?? null;
+  const factTableForMetric =
+    factTablesForDatasource.find(
+      (t) =>
+        !unitIdentifierType ||
+        isMetricJoinable(t.userIdTypes, unitIdentifierType, datasourceSettings),
+    ) ?? null;
   const decisionMetricId = form.watch("decisionMetric") || undefined;
   const decisionMetric = decisionMetricId
     ? getExperimentMetricById(decisionMetricId)
@@ -203,6 +238,24 @@ export default function ContextualBanditDecisionMetricSettings({
     </Callout>
   );
 
+  if (
+    showNoFactMetricsMessage &&
+    !factTableForMetric &&
+    factTablesForDatasource.length > 0
+  ) {
+    return (
+      <Callout status="info" my="2">
+        None of this Data Source&apos;s Fact Tables can join to{" "}
+        <code>{unitIdentifierType}</code>, the selected query&apos;s identifier
+        type. Add that identifier type to a Fact Table, then add a mean or
+        proportion Fact Metric to it.{" "}
+        <Link href="/fact-tables" external>
+          View Fact Tables
+        </Link>
+      </Callout>
+    );
+  }
+
   if (showNoFactMetricsMessage) {
     const creationTarget = {
       factTable: factTableForMetric?.id,
@@ -216,7 +269,9 @@ export default function ContextualBanditDecisionMetricSettings({
             <Text>
               {factMetricFlow.creation(creationTarget).disabledReason ??
                 (factTableForMetric
-                  ? "Add a mean or proportion Fact Metric to use as the decision metric, then continue."
+                  ? unitIdentifierType
+                    ? `Add a mean or proportion Fact Metric that can join to the selected query's identifier type (${unitIdentifierType}) to use as the decision metric, then continue.`
+                    : "Add a mean or proportion Fact Metric to use as the decision metric, then continue."
                   : "This Data Source has no Fact Tables. Contextual Bandits can only use a mean or proportion Fact Metric as the decision metric. Create a Fact Table for this Data Source, then add a Fact Metric to it.")}
             </Text>
             {factMetricFlow.createButton(creationTarget, {
@@ -232,12 +287,16 @@ export default function ContextualBanditDecisionMetricSettings({
 
   return (
     <>
+      {queriesFailed && (
+        <Callout status="error" my="2">
+          Couldn&apos;t load this Data Source&apos;s Contextual Bandit queries (
+          {queriesError.message}). Reload the page and try again.
+        </Callout>
+      )}
       <ExperimentMetricsSelector
         datasource={datasourceId || undefined}
         exposureQueryId={exposureQueryId}
-        unitIdentifierType={
-          contextualBanditQueriesMap.get(exposureQueryId)?.userIdType
-        }
+        unitIdentifierType={unitIdentifierType}
         project={project}
         forceSingleGoalMetric={true}
         noQuantileGoalMetrics={true}
@@ -266,7 +325,7 @@ export default function ContextualBanditDecisionMetricSettings({
             applyConversionWindowDefault(next);
           }
         }}
-        disabled={disabled}
+        disabled={disabled || queriesLoading || queriesFailed}
       />
 
       {decisionMetricId ? (

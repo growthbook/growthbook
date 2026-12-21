@@ -1266,11 +1266,7 @@ export function getExposureQuery(
   return queries.find((q) => q.id === exposureQueryId) ?? null;
 }
 
-/**
- * The identifier metrics must join to. A contextual bandit query isn't one of
- * the data source's assignment queries, so its identifier comes in as
- * `unitIdentifierType`.
- */
+// Contextual bandit queries aren't in the data source's assignment queries.
 export function getMetricJoinIdentifierType(
   exposureQuery: ExposureQuery | null | undefined,
   exposureQueryIdentifierType: string | undefined,
