@@ -730,12 +730,14 @@ export default function ExperimentRefNewFields({
                   labelClassName="font-weight-bold"
                   // Left unset, the experiment gets the org default.
                   value={
-                    form.watch("skipPartialData") ??
-                    (settings.excludeInProgressConversionsByDefault
+                    (form.watch("skipPartialData") ??
+                    settings.excludeInProgressConversionsByDefault)
                       ? "strict"
-                      : "loose")
+                      : "loose"
                   }
-                  onChange={(value) => form.setValue("skipPartialData", value)}
+                  onChange={(value) =>
+                    form.setValue("skipPartialData", value === "strict")
+                  }
                   options={[
                     {
                       label: "Include In-Progress Conversions",

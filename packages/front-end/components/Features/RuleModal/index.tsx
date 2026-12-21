@@ -1389,15 +1389,6 @@ export default function RuleModal({
           }
         }
 
-        // @ts-expect-error Mangled types when coming from a feature rule
-        if (values.skipPartialData === "strict") {
-          values.skipPartialData = true;
-        }
-        // @ts-expect-error Mangled types when coming from a feature rule
-        else if (values.skipPartialData === "loose") {
-          values.skipPartialData = false;
-        }
-
         const variations = values.values.map((v, i) => ({
           id: uniqId("var_"),
           key: i + "",
