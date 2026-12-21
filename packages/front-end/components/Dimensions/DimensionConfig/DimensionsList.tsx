@@ -79,6 +79,28 @@ export function usePrecomputeAccess(
   };
 }
 
+export function PrecomputeUnavailableCallout({
+  hasPrecomputeFeature,
+}: {
+  hasPrecomputeFeature: boolean;
+}) {
+  return hasPrecomputeFeature ? (
+    <Callout status="info">
+      Pre-computed dimensions are turned off for your organization.{" "}
+      <Link href="/settings">Change it in General Settings</Link>
+    </Callout>
+  ) : (
+    <PremiumCallout
+      commercialFeature="precomputed-dimensions"
+      id="dimension-detail-precompute"
+      docSection="dimensions"
+    >
+      Pre-compute dimensions so their results are ready on every experiment
+      update.
+    </PremiumCallout>
+  );
+}
+
 export function getPostStratificationPath(datasourceId: string): string {
   return `/dimensions/${encodeURIComponent(datasourceId)}/post-stratification`;
 }
@@ -97,7 +119,7 @@ const TYPE_LABELS: Record<DimensionConfigRow["type"], string> = {
 
 const MAX_LISTED_QUERIES = 3;
 const MAX_CALLOUT_NAMES = 2;
-const SQL_PRECOMPUTE_PAUSED =
+export const SQL_PRECOMPUTE_PAUSED =
   "No longer pre-computed because Pipeline Mode is off. Turn it back on to pre-compute this dimension.";
 
 type ListRow = PrecomputeRow & { id: string };
@@ -495,18 +517,14 @@ export default function DimensionsList() {
                 {items.map((row) => (
                   <TableRow key={row.id}>
                     <TableCell>
-                      {row.type === "exposure" ? (
-                        <Link
-                          href={getDimensionDetailPath(
-                            datasource.id,
-                            row.dimension,
-                          )}
-                        >
-                          <TruncatedText text={row.name} maxWidth={320} />
-                        </Link>
-                      ) : (
+                      <Link
+                        href={getDimensionDetailPath(
+                          datasource.id,
+                          row.dimension,
+                        )}
+                      >
                         <TruncatedText text={row.name} maxWidth={320} />
-                      )}
+                      </Link>
                     </TableCell>
                     <TableCell>{row.typeLabel}</TableCell>
                     <TableCell>

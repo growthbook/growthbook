@@ -29,7 +29,7 @@ import SelectOwner from "@/components/Owner/SelectOwner";
 import MarkdownInput from "@/components/Markdown/MarkdownInput";
 import EditSqlButton from "@/components/SchemaBrowser/EditSqlButton";
 
-const TIMING_OPTIONS: { value: DimensionTiming; label: string }[] = [
+export const TIMING_OPTIONS: { value: DimensionTiming; label: string }[] = [
   { value: "none", label: "One value per unit" },
   { value: "rowTimestamp", label: "Timestamped rows" },
   {

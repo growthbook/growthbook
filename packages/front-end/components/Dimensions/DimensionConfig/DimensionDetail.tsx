@@ -37,7 +37,6 @@ import Switch from "@/ui/Switch";
 import Heading from "@/ui/Heading";
 import LabelWithHelp from "@/ui/LabelWithHelp";
 import Link from "@/ui/Link";
-import PremiumCallout from "@/ui/PremiumCallout";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 import TruncatedText from "@/ui/TruncatedText";
@@ -54,9 +53,13 @@ import {
   getSeparateQueries,
   SeparateQueriesWarning,
 } from "./EditPrecomputeModal";
-import { usePrecomputeAccess } from "./DimensionsList";
+import {
+  PrecomputeUnavailableCallout,
+  usePrecomputeAccess,
+} from "./DimensionsList";
 import EditValuesModal from "./EditValuesModal";
 import IdentifierTypeBadges from "./IdentifierTypeBadges";
+import SqlDimensionDetail from "./SqlDimensionDetail";
 
 // Values shown per row before the rest collapse into "+N"
 const VISIBLE_VALUES = 7;
@@ -68,8 +71,12 @@ export default function DimensionDetail({
   datasourceId: string;
   dimension: string;
 }) {
-  const { getDatasourceById, datasources, ready, error } = useDefinitions();
+  const { getDatasourceById, datasources, dimensions, ready, error } =
+    useDefinitions();
   const datasource = getDatasourceById(datasourceId);
+  const sqlDimension = dimensions.find(
+    (d) => d.id === dimension && d.datasource === datasourceId,
+  );
   const parsed = parseDimensionId(dimension);
   const column =
     parsed.kind === "experiment" && !parsed.precomputed ? parsed.column : null;
@@ -83,10 +90,24 @@ export default function DimensionDetail({
       display: "Dimensions",
       href: `/dimensions?datasource=${encodeURIComponent(datasourceId)}`,
     },
-    { display: column ?? dimension },
+    { display: sqlDimension?.name ?? column ?? dimension },
   ];
+  const showDatasource =
+    datasources.filter((d) => d.properties?.dimensions).length > 1;
 
   if (!ready && !error) return <LoadingOverlay />;
+  if (!error && datasource && sqlDimension) {
+    return (
+      <Box className="container-fluid pagecontents" p="3">
+        <PageHead breadcrumb={breadcrumb} />
+        <SqlDimensionDetail
+          datasource={datasource}
+          dimension={sqlDimension}
+          showDatasource={showDatasource}
+        />
+      </Box>
+    );
+  }
   if (error || !datasource || !found || column === null) {
     return (
       <Box className="container-fluid pagecontents" p="3">
@@ -108,9 +129,7 @@ export default function DimensionDetail({
         datasource={datasource}
         dimension={dimension}
         column={column}
-        showDatasource={
-          datasources.filter((d) => d.properties?.dimensions).length > 1
-        }
+        showDatasource={showDatasource}
       />
     </Box>
   );
@@ -465,24 +484,11 @@ function PrecomputeSetting({
     }
   };
 
-  if (!hasPrecomputeFeature) {
-    return (
-      <PremiumCallout
-        commercialFeature="precomputed-dimensions"
-        id="dimension-detail-precompute"
-        docSection="dimensions"
-      >
-        Pre-compute dimensions so their results are ready on every experiment
-        update.
-      </PremiumCallout>
-    );
-  }
   if (precomputeOffForOrg) {
     return (
-      <Callout status="info">
-        Pre-computed dimensions are turned off for your organization.{" "}
-        <Link href="/settings">Change it in General Settings</Link>
-      </Callout>
+      <PrecomputeUnavailableCallout
+        hasPrecomputeFeature={hasPrecomputeFeature}
+      />
     );
   }
 
