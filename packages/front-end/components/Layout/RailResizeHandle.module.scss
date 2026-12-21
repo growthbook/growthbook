@@ -1,0 +1,48 @@
+// A rail's draggable edge: 12px wide, centred on the rail's 1px border. A line
+// shows on hover, and turns violet while dragging and on keyboard focus.
+.handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -6px;
+  z-index: 2;
+  width: 12px;
+  cursor: col-resize;
+  touch-action: none;
+
+  &::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 5px;
+    width: 2px;
+    background: transparent;
+    transition: background-color 120ms ease;
+  }
+
+  &:hover::after {
+    background: var(--slate-a8);
+  }
+
+  &:focus {
+    outline: none;
+  }
+
+  &:focus-visible::after,
+  &.dragging::after {
+    background: var(--violet-9);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &::after {
+      transition: none;
+    }
+  }
+}
+
+// On a rail's right edge, for one that sits left of the content.
+.onRight {
+  left: auto;
+  right: -6px;
+}

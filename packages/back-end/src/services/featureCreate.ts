@@ -23,6 +23,7 @@ import {
   addIdsToRules,
   assertFeatureValuesValid,
 } from "back-end/src/services/features";
+import { resolveOwnerToUserId } from "back-end/src/services/owner";
 import { assertValidPrerequisiteParents } from "back-end/src/services/prerequisiteParents";
 import { validateCustomFieldsForSection } from "back-end/src/util/custom-fields";
 import { getInitialFeatureJsonSchema } from "back-end/src/util/feature-json-schema";
@@ -110,6 +111,10 @@ export async function prepareNewFeature(
     section: "feature",
     project: otherProps.project || undefined,
   });
+
+  if (otherProps.owner) {
+    otherProps.owner = await resolveOwnerToUserId(otherProps.owner, context);
+  }
 
   const existing = await getFeature(context, id);
   if (existing) {

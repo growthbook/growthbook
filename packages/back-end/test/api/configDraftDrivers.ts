@@ -38,7 +38,12 @@ export type Outcome = { ok: boolean; text: string };
 export type Driver = {
   open: (key: string) => Promise<string>;
   schema: (key: string, draft: string, schema: JsonSchema) => Promise<Outcome>;
-  value: (key: string, draft: string, value: unknown) => Promise<Outcome>;
+  value: (
+    key: string,
+    draft: string,
+    value: unknown,
+    opts?: { ignoreWarnings?: boolean },
+  ) => Promise<Outcome>;
   // One write carrying both, as the app's JSON editor sends them.
   schemaAndValue: (
     key: string,
@@ -132,12 +137,15 @@ export const appDriver: Driver = {
       },
       { revisionId: draft },
     ),
-  value: (key, draft, value) =>
+  value: (key, draft, value, opts) =>
     callApp(
       putConfig,
       { id: `cfg_${key}` },
       { value: JSON.stringify(value) },
-      { revisionId: draft },
+      {
+        revisionId: draft,
+        ...(opts?.ignoreWarnings ? { ignoreWarnings: "true" } : {}),
+      },
     ),
   schemaAndValue: (key, draft, schema, value) =>
     callApp(
@@ -206,6 +214,20 @@ export const rest = async (
   };
 };
 
+// Sends a REST write that acknowledges its warnings.
+const acknowledged = async (
+  method: "post" | "put",
+  path: string,
+  body: Record<string, unknown> = {},
+) => {
+  setReqContext(restContext({ ignoreWarnings: true }));
+  try {
+    return await rest(method, path, { ...body, ignoreWarnings: true });
+  } finally {
+    setReqContext(restContext());
+  }
+};
+
 export const restDriver: Driver = {
   open: async (key) =>
     String((await rest("post", key)).body.revision?.version ?? ""),
@@ -213,7 +235,12 @@ export const restDriver: Driver = {
     rest("put", `${key}/${draft}/schema`, {
       schema: { type: "json-schema", value: schema },
     }),
-  value: (key, draft, value) => rest("put", `${key}/${draft}/value`, { value }),
+  value: (key, draft, value, opts) =>
+    (opts?.ignoreWarnings ? acknowledged : rest)(
+      "put",
+      `${key}/${draft}/value`,
+      { value },
+    ),
   schemaAndValue: (key, draft, schema, value) =>
     rest("put", `${key}/${draft}/schema`, {
       schema: { type: "json-schema", value: schema },
@@ -227,17 +254,11 @@ export const restDriver: Driver = {
       `${key}/${draft}/property?property=${encodeURIComponent(property)}`,
     ),
   meta: (key, draft, meta) => rest("put", `${key}/${draft}/metadata`, meta),
-  publish: async (key, draft, opts) => {
-    if (!opts?.ignoreWarnings) return rest("post", `${key}/${draft}/publish`);
-    setReqContext(restContext({ ignoreWarnings: true }));
-    try {
-      return await rest("post", `${key}/${draft}/publish`, {
-        ignoreWarnings: true,
-      });
-    } finally {
-      setReqContext(restContext());
-    }
-  },
+  publish: (key, draft, opts) =>
+    (opts?.ignoreWarnings ? acknowledged : rest)(
+      "post",
+      `${key}/${draft}/publish`,
+    ),
 };
 
 export const insertConfig = (doc: Record<string, unknown>) =>

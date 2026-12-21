@@ -6,8 +6,6 @@ import { ConstantWithoutValue } from "shared/types/constant";
 import { validateResolvableValue } from "shared/validators";
 import { Revision } from "shared/enterprise";
 import { generateTrackingKey } from "shared/experiments";
-import { Box, Flex } from "@radix-ui/themes";
-import { PiPlus } from "react-icons/pi";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
@@ -15,9 +13,8 @@ import Field from "@/components/Forms/Field";
 import SelectField from "@/components/Forms/SelectField";
 import FeatureValueField from "@/components/Features/FeatureValueField";
 import SelectOwner from "@/components/Owner/SelectOwner";
-import MarkdownInput from "@/components/Markdown/MarkdownInput";
-import Link from "@/ui/Link";
-import Text from "@/ui/Text";
+import TagsDescriptionFields from "@/components/Features/FeatureModal/TagsDescriptionFields";
+import AnimatedHeight from "@/components/AnimatedHeight";
 import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import ConstantDraftSelectorForChanges from "@/components/Constants/ConstantDraftSelectorForChanges";
@@ -71,11 +68,7 @@ export default function ConstantModal({
 
   const editing = !!existing;
 
-  // Description is opt-in behind a "+ Add a description" link, expanded by
-  // default when one already exists.
-  const [showDescription, setShowDescription] = useState(
-    !!existing?.description || focusDescription,
-  );
+  const [uploading, setUploading] = useState(false);
 
   // Called unconditionally (rules of hooks); unused on the create path.
 
@@ -224,119 +217,98 @@ export default function ConstantModal({
           }
         }
       })}
+      ctaEnabled={!uploading}
     >
-      {editing && existing && revisionCtx && (
-        <ConstantDraftSelectorForChanges
-          constantId={existing.id}
-          openRevisions={revisionCtx.openRevisions}
-          allRevisions={revisionCtx.allRevisions}
-          mode={draft.draftMode}
-          setMode={draft.setDraftMode}
-          selectedDraftId={draft.draftSelectedId}
-          setSelectedDraftId={draft.setDraftSelectedId}
-          canAutoPublish={draft.canAutoPublish}
-          approvalRequired={draft.selectorApprovalRequired}
-          metadataOnly={draft.metadataOnly}
-        />
-      )}
-      <Field label="Name" required {...form.register("name")} />
-      <Field
-        label="Key"
-        required
-        helpText={
-          <>
-            Referenced as{" "}
-            <code>
-              {type === "json"
-                ? `"$extends": ["@const:${form.watch("key") || "key"}"]`
-                : `{{ @const:${form.watch("key") || "key"} }}`}
-            </code>
-          </>
-        }
-        disabled={editing}
-        {...form.register("key", {
-          onChange: () => {
-            keyTouched.current = true;
-          },
-        })}
-      />
-
-      {showDescription ? (
-        <Box mb="3">
-          <Box mb="1">
-            <Text as="label" weight="semibold">
-              Description
-            </Text>
-          </Box>
-          <MarkdownInput
-            value={form.watch("description")}
-            setValue={(v) => form.setValue("description", v)}
-            placeholder="Add notes about this Constant (markdown supported)"
-            autofocus={focusDescription}
-            autofocusAtEnd
-            showButtons={false}
-            hidePreview={false}
+      <AnimatedHeight>
+        {editing && existing && revisionCtx && (
+          <ConstantDraftSelectorForChanges
+            constantId={existing.id}
+            openRevisions={revisionCtx.openRevisions}
+            allRevisions={revisionCtx.allRevisions}
+            mode={draft.draftMode}
+            setMode={draft.setDraftMode}
+            selectedDraftId={draft.draftSelectedId}
+            setSelectedDraftId={draft.setDraftSelectedId}
+            canAutoPublish={draft.canAutoPublish}
+            approvalRequired={draft.selectorApprovalRequired}
+            metadataOnly={draft.metadataOnly}
           />
-        </Box>
-      ) : (
-        <Link
-          mb="3"
-          onClick={(e) => {
-            e.preventDefault();
-            setShowDescription(true);
-          }}
-        >
-          <Flex align="center" gap="1">
-            <PiPlus />
-            <Text weight="medium">Add a description</Text>
-          </Flex>
-        </Link>
-      )}
-
-      {!editing && (
-        <SelectField
-          label="Type"
-          value={type}
-          options={[
-            { label: "String", value: "string" },
-            { label: "JSON", value: "json" },
-          ]}
-          onChange={(v) => form.setValue("type", v as "string" | "json")}
+        )}
+        <Field label="Name" required {...form.register("name")} />
+        <Field
+          label="Key"
+          required
+          helpText={
+            <>
+              Referenced as{" "}
+              <code>
+                {type === "json"
+                  ? `"$extends": ["@const:${form.watch("key") || "key"}"]`
+                  : `{{ @const:${form.watch("key") || "key"} }}`}
+              </code>
+            </>
+          }
+          disabled={editing}
+          {...form.register("key", {
+            onChange: () => {
+              keyTouched.current = true;
+            },
+          })}
         />
-      )}
 
-      {projectOptions.length > 0 && (
-        <SelectField
-          label="Project"
-          value={form.watch("project")}
-          options={projectOptions}
-          initialOption={canGlobalScope ? "All Projects" : undefined}
-          onChange={(v) => form.setValue("project", v)}
-        />
-      )}
+        {!editing && (
+          <SelectField
+            label="Type"
+            value={type}
+            options={[
+              { label: "String", value: "string" },
+              { label: "JSON", value: "json" },
+            ]}
+            onChange={(v) => form.setValue("type", v as "string" | "json")}
+          />
+        )}
 
-      {!editing && (
-        <FeatureValueField
-          label="Value"
-          id="constant-value"
-          value={form.watch("value")}
-          setValue={(v) => form.setValue("value", v)}
-          valueType={type}
-          // No cycles possible yet; just scrub a self-reference.
-          constantContext={{
-            project: form.watch("project") || undefined,
-            excludeKeys: [form.watch("key")],
-          }}
-        />
-      )}
+        {projectOptions.length > 0 && (
+          <SelectField
+            label="Project"
+            value={form.watch("project")}
+            options={projectOptions}
+            initialOption={canGlobalScope ? "All Projects" : undefined}
+            onChange={(v) => form.setValue("project", v)}
+          />
+        )}
 
-      {editing && (
-        <SelectOwner
-          placeholder="Optional"
-          value={form.watch("owner")}
-          onChange={(v) => form.setValue("owner", v)}
+        {!editing && (
+          <FeatureValueField
+            label="Value"
+            id="constant-value"
+            value={form.watch("value")}
+            setValue={(v) => form.setValue("value", v)}
+            valueType={type}
+            // No cycles possible yet; just scrub a self-reference.
+            constantContext={{
+              project: form.watch("project") || undefined,
+              excludeKeys: [form.watch("key")],
+            }}
+          />
+        )}
+
+        {editing && (
+          <SelectOwner
+            placeholder="Optional"
+            value={form.watch("owner")}
+            onChange={(v) => form.setValue("owner", v)}
+          />
+        )}
+        <TagsDescriptionFields
+          mt="4"
+          description={form.watch("description")}
+          setDescription={(v) => form.setValue("description", v)}
+          entityLabel="Constant"
+          focusDescription={focusDescription}
+          onUploadingChange={setUploading}
         />
-      )}
+      </AnimatedHeight>
     </ModalStandard>
   );
 }
