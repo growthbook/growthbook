@@ -18,11 +18,17 @@ const node = (id: string, overrides: Partial<DagNode> = {}): DagNode => ({
 const actions = (
   states: Record<string, DagNodeState>,
   nodes: DagNode[] = [node("main"), node("a"), node("b")],
-) => getDagActions({ nodes }, new Map(Object.entries(states)));
+) =>
+  getDagActions({ nodes }, (n) => {
+    const state = states[n.id];
+    if (!state) throw new Error(`The test gave no state for node ${n.id}`);
+    return state;
+  });
 
 const running: DagNodeState = { status: "running", stalled: false };
 const queued: DagNodeState = { status: "queued" };
 const success: DagNodeState = { status: "success" };
+const missing: DagNodeState = { status: "missing" };
 const error = (retryable = true): DagNodeState => ({
   status: "error",
   retryable,
@@ -60,7 +66,47 @@ describe("getDagActions", () => {
     ];
     // The main node has a single attempt, so its failure is final
     expect(actions({ main: error(), a: queued, b: queued })).toEqual(drops);
-    expect(actions({ a: queued, b: queued })).toEqual(drops);
+    expect(actions({ main: missing, a: queued, b: queued })).toEqual(drops);
+  });
+
+  it("drops a queued node whose dependency is not a node of the DAG", () => {
+    expect(
+      actions({ a: queued }, [node("a", { dependsOn: ["ghost"] })]),
+    ).toEqual([{ type: "drop", nodeId: "a" }]);
+  });
+
+  describe("a node that starts when its dependencies are finished", () => {
+    const nodes = [
+      node("main"),
+      node("a"),
+      node("cleanup", {
+        dependsOn: ["main", "a"],
+        startsWhenDependencies: "finished",
+      }),
+    ];
+    const start = { type: "start", nodeId: "cleanup" };
+
+    it("starts however its dependencies ended", () => {
+      expect(
+        actions({ main: success, a: error(false), cleanup: queued }, nodes),
+      ).toEqual([start]);
+      // The main node has a single attempt, so its failure is final
+      expect(
+        actions({ main: error(), a: missing, cleanup: queued }, nodes),
+      ).toEqual([start]);
+    });
+
+    it("waits for a dependency that is not finished, and is never dropped", () => {
+      expect(
+        actions({ main: success, a: running, cleanup: queued }, nodes),
+      ).toEqual([]);
+      expect(
+        actions({ main: success, a: error(), cleanup: queued }, nodes),
+      ).toEqual([{ type: "retry", nodeId: "a" }]);
+      expect(
+        actions({ main: error(), a: queued, cleanup: queued }, nodes),
+      ).toEqual([{ type: "drop", nodeId: "a" }]);
+    });
   });
 
   it("does not drop a node whose failed dependency will be retried", () => {
@@ -86,7 +132,19 @@ describe("getDagActions", () => {
     expect(actions({ main: success, a: error(false), b: success })).toEqual([
       { type: "done" },
     ]);
-    expect(actions({ main: success, b: success })).toEqual([{ type: "done" }]);
+    expect(actions({ main: success, a: missing, b: success })).toEqual([
+      { type: "done" },
+    ]);
+  });
+
+  it("keeps the DAG open for the siblings of a missing node", () => {
+    expect(actions({ main: success, a: missing, b: queued })).toEqual([
+      { type: "start", nodeId: "b" },
+    ]);
+    expect(actions({ main: success, a: missing, b: running })).toEqual([]);
+    expect(actions({ main: success, a: missing, b: error() })).toEqual([
+      { type: "retry", nodeId: "b" },
+    ]);
   });
 
   it("fails a stalled run, whether its creator or the DAG started it", () => {

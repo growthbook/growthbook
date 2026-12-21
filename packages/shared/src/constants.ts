@@ -1,5 +1,6 @@
 import { FactMetricType } from "shared/types/fact-table";
-import { EntityEvents } from "shared/types/audit";
+import { EntityEvents, EventTypes } from "shared/types/audit";
+import type { QueryType } from "shared/types/query";
 import {
   ApprovalFlowConfigurations,
   LearningStatus,
@@ -13,12 +14,22 @@ export const CONSTANT_EXTENDS_KEY = "$extends";
 // The single NAT gateway address all GrowthBook Cloud egress leaves from; keep in sync with docs/ip-addresses.mdx.
 export const CLOUD_EGRESS_IP = "52.70.79.40";
 
+// Product analytics and SQL Explorer result rows can contain PII, so they are
+// removed this many days after they were produced.
+export const PRODUCT_ANALYTICS_RESULT_RETENTION_DAYS = 30;
+export const PRODUCT_ANALYTICS_RETENTION_QUERY_TYPES = [
+  "productAnalyticsExploration",
+  "askDataAgentQuery",
+] as const satisfies readonly QueryType[];
+
 export const GB_SDK_ID_DEV = "sdk-UmQ03OkUDAu7Aox";
 export const GB_SDK_ID_PROD = "sdk-ueFMOgZ2daLa0M";
 
 export const DEFAULT_STATS_ENGINE = "bayesian" as const;
 export const DEFAULT_METRIC_HISTOGRAM_BINS = 25;
 export const DEFAULT_CONFIDENCE_LEVEL = 0.95;
+// Applied only to newly created organizations; existing orgs keep DEFAULT_CONFIDENCE_LEVEL.
+export const NEW_ORG_DEFAULT_CONFIDENCE_LEVEL = 0.975;
 export const DEFAULT_P_VALUE_THRESHOLD = 0.05;
 export const BAYESIAN_CREDIBLE_INTERVAL_ALPHA = 0.05;
 export const DEFAULT_P_VALUE_CORRECTION = null;
@@ -385,6 +396,21 @@ export const entityEvents = {
 
 export const entityTypes = Object.keys(entityEvents) as [keyof EntityEvents];
 
+// Audit events GET /activity returns for the experiments and features a user watches.
+export const watchedExperimentEvents = [
+  "experiment.start",
+  "experiment.stop",
+  "experiment.phase",
+  "experiment.results",
+] as const satisfies readonly EventTypes<"experiment">[];
+export const watchedFeatureEvents = [
+  "feature.publish",
+  "feature.update",
+  "feature.toggle",
+  "feature.create",
+  "feature.delete",
+] as const satisfies readonly EventTypes<"feature">[];
+
 export const WEBHOOK_CONSECUTIVE_FAILURES_THRESHOLD = 10;
 // Default for MAX_WEBHOOK_TIMEOUT_SECONDS; Cloud uses it as is
 export const DEFAULT_MAX_WEBHOOK_TIMEOUT_SECONDS = 120;
@@ -403,3 +429,6 @@ export const SDK_OPTIONAL_PAYLOAD_SETTINGS = [
 // ID lists longer than this are treated as opaque by the flag page's rule
 // conflict analysis, so their values are never fetched.
 export const SAVED_GROUP_CONFLICT_ANALYSIS_MAX_VALUES = 1000;
+
+// The most Fact Table ids GET /fact-tables?ids= takes at once
+export const MAX_FACT_TABLE_IDS = 50;

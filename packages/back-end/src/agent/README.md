@@ -1,12 +1,13 @@
 # Agent skills
 
-The in-app assistant's flag, experiment, and analytics skills come from
+The in-app assistant's flag, experiment, analytics, and docs skills come from
 [growthbook/skills](https://github.com/growthbook/skills). They are copied at
 build time, not checked in.
 
 `pnpm assemble-skills` (also run by `dev` and `build`) writes
 `generated/agent-skills/`. An allowlist in `scripts/assemble-agent-skills.mjs`
-copies only `feature-flags`, `experiments`, and `analytics` — not `gb-setup`.
+copies only `feature-flags`, `experiments`, `analytics`, and `growthbook-docs` —
+not `gb-setup`.
 Skills that exist only for this assistant live in `skills-local/` and are
 merged in after. A local skill whose name matches an allowlisted one is skipped.
 

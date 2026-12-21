@@ -161,12 +161,14 @@ export default function ExperimentRefSummary({
         )
       : null;
 
-  if (experiment.status === "stopped" && !releasedValue) {
-    // The ribbon covers a stop without a rollout; this rule just predates the
-    // variation that was released.
-    if (experiment.excludeFromPayload || !experiment.releasedVariationId) {
-      return null;
-    }
+  // The rule predates the released variation. A stop without a rollout falls
+  // through and shows the experiment as it ran, faded by the card.
+  if (
+    experiment.status === "stopped" &&
+    !releasedValue &&
+    !experiment.excludeFromPayload &&
+    experiment.releasedVariationId
+  ) {
     return (
       <Callout status="warning">
         This rule has no value for the released variation.{" "}
@@ -374,7 +376,7 @@ function ExperimentRefVariationValue({
         defaultValue={feature.defaultValue}
         actionsOverlay={{ inline: true }}
       />
-      <ValidateValue value={value} feature={feature} />
+      <ValidateValue value={value} feature={feature} sparse={sparse} />
     </>
   );
 }

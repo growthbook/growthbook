@@ -270,6 +270,8 @@ export const savedQueryValidator = z
     sql: z.string(),
     dataVizConfig: z.array(dataVizConfigValidator).optional(),
     results: queryExecutionResultValidator,
+    // Set when the retention job cleared results.results
+    resultsExpiredAt: z.date().nullable().optional(),
     linkedDashboardIds: z.array(z.string()).optional(),
   })
   .strict();

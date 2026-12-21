@@ -21,7 +21,7 @@ import { getMetricMap } from "back-end/src/models/MetricModel";
 import { getFactTableMap } from "back-end/src/models/FactTableModel";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getReportById } from "back-end/src/models/ReportModel";
-import { QueryMap } from "back-end/src/queryRunners/QueryRunner";
+import { QueryMap } from "back-end/src/queryRunners/QueryExecutor";
 import { getQueriesByIds } from "back-end/src/models/QueryModel";
 import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
@@ -57,7 +57,7 @@ export async function generateReportNotebook(
   context: ReqContext | ApiReqContext,
   reportId: string,
 ): Promise<string> {
-  const report = await getReportById(context.org.id, reportId);
+  const report = await getReportById(context, reportId);
   if (!report) {
     throw new NotFoundError("Could not find report");
   }

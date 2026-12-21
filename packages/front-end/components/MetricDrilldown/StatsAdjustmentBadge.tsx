@@ -2,6 +2,8 @@ import { FC, ReactNode, useMemo } from "react";
 import { PiWarningFill } from "react-icons/pi";
 import {
   AdjustmentImpact,
+  formatAdjustmentChange,
+  formatAdjustmentQualifiers,
   getAdjustmentImpactSummaries,
 } from "shared/experiments";
 import {
@@ -15,7 +17,6 @@ import { useOrganizationMetricDefaults } from "@/hooks/useOrganizationMetricDefa
 import Badge from "@/ui/Badge";
 import Link from "@/ui/Link";
 import Tooltip from "@/ui/Tooltip";
-import { formatAdjustmentChange, formatAdjustmentQualifiers } from "./helpers";
 import styles from "./StatsAdjustmentBadge.module.scss";
 
 /**

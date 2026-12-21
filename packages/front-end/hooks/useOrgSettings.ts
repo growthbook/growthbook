@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { AGREEMENT_TYPE_AI } from "shared/validators";
 import { CLOUD_MANAGED_AI_MODEL } from "shared/ai";
 import { DEFAULT_REVISION_CONFIGURATION } from "shared/constants";
@@ -31,17 +32,22 @@ export function applyApprovalFlowEntitlements(
 
 export default function useOrgSettings() {
   const { settings, hasCommercialFeature } = useUser();
-  if (!hasCommercialFeature("require-approvals") && settings) {
-    return {
-      ...settings,
-      requireReviews: [],
-      approvalFlows: applyApprovalFlowEntitlements(
-        settings.approvalFlows,
-        false,
-      ),
-    };
-  }
-  return settings;
+  const hasRequireApprovals = hasCommercialFeature("require-approvals");
+  // Memoized so callers can list it as a hook dependency.
+  return useMemo(
+    () =>
+      !hasRequireApprovals && settings
+        ? {
+            ...settings,
+            requireReviews: [],
+            approvalFlows: applyApprovalFlowEntitlements(
+              settings.approvalFlows,
+              false,
+            ),
+          }
+        : settings,
+    [settings, hasRequireApprovals],
+  );
 }
 
 export const useAISettings = (): {

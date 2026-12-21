@@ -127,6 +127,19 @@ export default function RadioCardsStories() {
         ]}
       />
       <Text weight="medium">
+        Responsive columns (one on phones, three from sm up)
+      </Text>
+      <RadioCards
+        columns={{ initial: "1", sm: "3" }}
+        value={radioCardSelected}
+        setValue={setRadioCardSelected}
+        options={[
+          { value: "r1", label: "Radio Card 1", description: "Stacks narrow" },
+          { value: "r2", label: "Radio Card 2", description: "Stacks narrow" },
+          { value: "r3", label: "Radio Card 3", description: "Stacks narrow" },
+        ]}
+      />
+      <Text weight="medium">
         Follow-up choice in the selected card (selectedContent)
       </Text>
       <RadioCards

@@ -1,6 +1,7 @@
 import fs from "fs";
 import { UPLOAD_METHOD } from "back-end/src/util/secrets";
 import { NotFoundError } from "back-end/src/util/errors";
+import { getOrgScopedPath } from "back-end/src/routers/upload/upload.util";
 import { getDestinationConfig, UploadDestination } from "./config";
 import { gcsFileStorage } from "./gcs";
 import { localFileStorage, resolveUploadPath } from "./local";
@@ -108,6 +109,25 @@ export function readFileStream(
   );
 }
 
+/**
+ * Stores a file from chunks as they arrive, without holding it all in memory.
+ * If `chunks` throws, no file is stored.
+ */
+export async function writeFileStream(
+  filePath: string,
+  contentType: string,
+  chunks: AsyncIterable<Uint8Array>,
+  destination: UploadDestination = "private",
+): Promise<void> {
+  assertSafeKey(filePath);
+  await getFileStorage().writeStream(
+    filePath,
+    contentType,
+    chunks,
+    getDestinationConfig(destination),
+  );
+}
+
 /** Reads bytes `start` to `end` (inclusive) of a stored file. */
 export async function readFileRange(
   filePath: string,
@@ -145,6 +165,7 @@ export function getImageData(filePath: string) {
 
 export async function getSignedImageUrl(
   filePath: string,
+  organization: string,
   expiresInMinutes: number = 15,
   destination: UploadDestination = "private",
 ): Promise<string> {
@@ -167,8 +188,11 @@ export async function getSignedImageUrl(
     // Not a full URL, use as-is
   }
 
+  const orgKey = getOrgScopedPath(objectKey, organization);
+  if (!orgKey) throw new NotFoundError("File not found");
+
   return getFileStorage().getSignedReadUrl(
-    objectKey,
+    orgKey,
     expiresInMinutes,
     getDestinationConfig(destination),
   );

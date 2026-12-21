@@ -4,6 +4,7 @@ import {
   Column,
   Connection,
   QueryStatus,
+  RowStatement,
   createConnection,
 } from "snowflake-sdk";
 import { version as SNOWFLAKE_SDK_VERSION } from "snowflake-sdk/package.json";
@@ -11,12 +12,14 @@ import {
   ExternalIdCallback,
   QueryResponse,
   QueryResponseColumnData,
+  QueryRowStream,
 } from "shared/types/integrations";
 import { SnowflakeConnectionParams } from "shared/types/integrations/snowflake";
 import { FactTableColumnType } from "shared/types/fact-table";
 import { QueryMetadata, QueryStatistics } from "shared/types/query";
 import { TEST_QUERY_SQL } from "back-end/src/integrations/SqlIntegration";
-import { IS_CLOUD } from "back-end/src/util/secrets";
+import { IS_CLOUD, SNOWFLAKE_PROXY } from "back-end/src/util/secrets";
+import { getEgressProxy, parseProxyUrl } from "back-end/src/util/egressGuard";
 import { ExternalQueryStatus } from "back-end/src/types/Integration";
 import { getQueryTagString } from "back-end/src/util/integration";
 import { getErrorMessage } from "back-end/src/util/errors";
@@ -43,17 +46,21 @@ function getColumnDataType(col: Column): FactTableColumnType {
   return "other";
 }
 
-function getProxySettings(): ProxyOptions {
-  const uri = process.env.SNOWFLAKE_PROXY;
-  if (!uri) return {};
+// The SDK only lets `account` name a Snowflake-owned host, so a custom access
+// URL is the one way to aim it elsewhere. On Cloud those connections go through
+// WEBHOOK_PROXY, the egress proxy that blocks internal addresses.
+function getProxySettings(customAccessUrl: boolean): ProxyOptions {
+  if (!SNOWFLAKE_PROXY && !(IS_CLOUD && customAccessUrl)) return {};
 
-  const parsed = new URL(uri);
+  const proxy = SNOWFLAKE_PROXY
+    ? parseProxyUrl(SNOWFLAKE_PROXY)
+    : getEgressProxy();
   return {
-    proxyProtocol: parsed.protocol.replace(":", ""),
-    proxyHost: parsed.hostname,
-    proxyPort: (parsed.port ? parseInt(parsed.port) : 0) || undefined,
-    proxyUser: parsed.username || undefined,
-    proxyPassword: parsed.password || undefined,
+    proxyProtocol: proxy.protocol,
+    proxyHost: proxy.host,
+    proxyPort: proxy.port,
+    proxyUser: proxy.username,
+    proxyPassword: proxy.password,
   };
 }
 
@@ -123,7 +130,7 @@ export function buildSnowflakeConnection(
     schema: conn.schema,
     warehouse: conn.warehouse,
     role: conn.role,
-    ...getProxySettings(),
+    ...getProxySettings(!!conn.accessUrl),
     application: "GrowthBook_GrowthBook",
     accessUrl: conn.accessUrl ? conn.accessUrl : undefined,
     queryTag: getQueryTagString(
@@ -218,6 +225,100 @@ function destroySnowflakeConnection(connection: Connection): Promise<void> {
   });
 }
 
+async function submitSnowflakeQuery(
+  connection: Connection,
+  sql: string,
+  setExternalId?: ExternalIdCallback,
+): Promise<string> {
+  // promise with timeout to prevent hanging, esp. for test query
+  const connectionTimeout = sql === TEST_QUERY_SQL ? 30000 : 600000;
+  await connectSnowflake(connection, connectionTimeout);
+
+  // Submit with asyncExec: true so Snowflake responds immediately with the
+  // queryId before the query finishes executing to manage this query (e.g.
+  // cancel it in flight)
+  const queryId = await new Promise<string>((resolve, reject) => {
+    connection.execute({
+      sqlText: sql,
+      asyncExec: true,
+      complete: (err, stmt) => {
+        if (err) {
+          reject(err);
+        } else {
+          const id = stmt.getQueryId();
+          if (!id) {
+            // We submitted with `asyncExec: true`, in which case the SDK is
+            // contractually required to populate a queryId on the statement
+            // before invoking `complete`. Hitting this branch points at an
+            // SDK regression or a Snowflake control-plane response shape
+            // change — not anything the user did to their SQL.
+            reject(
+              new Error(
+                `Snowflake did not return a query ID for an asynchronous ` +
+                  `execution. This is almost certainly a bug in ` +
+                  `snowflake-sdk@${SNOWFLAKE_SDK_VERSION} or a Snowflake ` +
+                  `REST API change rather than a problem with your query; ` +
+                  `please report it with the SDK version and any driver ` +
+                  `logs.`,
+              ),
+            );
+          } else {
+            resolve(id);
+          }
+        }
+      },
+    });
+  });
+
+  // Persist the query ID immediately — this is what lets cancelQuery work
+  // while the query is still running.
+  if (setExternalId) {
+    try {
+      await setExternalId(queryId);
+    } catch (e) {
+      logger.debug(
+        `Snowflake: failed to persist external id ${queryId}: ${getErrorMessage(e)}`,
+      );
+    }
+  }
+  return queryId;
+}
+
+// With streamResult, `rows` is empty and the caller reads the statement.
+function getSnowflakeResult(
+  connection: Connection,
+  queryId: string,
+  streamResult: boolean,
+): Promise<{
+  stmt: RowStatement;
+  rows: Record<string, unknown>[];
+  monitoringData: unknown;
+}> {
+  return new Promise((resolve, reject) => {
+    connection
+      .getResultsFromQueryId({
+        queryId,
+        streamResult,
+        complete: (err, stmt, rows, monitoringData) => {
+          if (err) {
+            reject(err);
+          } else {
+            resolve({ stmt, rows: rows || [], monitoringData });
+          }
+        },
+      })
+      .catch(reject);
+  });
+}
+
+// Annoyingly, Snowflake turns all column names into all caps
+// Need to lowercase them here so they match other data sources
+function lowercaseKeys(row: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(row).map(([k, v]) => [k.toLowerCase(), v]),
+  );
+}
+
 // eslint-disable-next-line
 export async function runSnowflakeQuery<T extends Record<string, any>>(
   conn: SnowflakeConnectionParams,
@@ -232,97 +333,51 @@ export async function runSnowflakeQuery<T extends Record<string, any>>(
   // exit path. Wrap everything from here on (including connect, so any OS
   // resources allocated mid-handshake are released) in try/finally.
   try {
-    // promise with timeout to prevent hanging, esp. for test query
-    const connectionTimeout = sql === TEST_QUERY_SQL ? 30000 : 600000;
-    await connectSnowflake(connection, connectionTimeout);
+    const queryId = await submitSnowflakeQuery(connection, sql, setExternalId);
+    const res = await getSnowflakeResult(connection, queryId, false);
 
-    // Submit with asyncExec: true so Snowflake responds immediately with the
-    // queryId before the query finishes executing to manage this query (e.g.
-    // cancel it in flight)
-    const queryId = await new Promise<string>((resolve, reject) => {
-      connection.execute({
-        sqlText: sql,
-        asyncExec: true,
-        complete: (err, stmt) => {
-          if (err) {
-            reject(err);
-          } else {
-            const id = stmt.getQueryId();
-            if (!id) {
-              // We submitted with `asyncExec: true`, in which case the SDK is
-              // contractually required to populate a queryId on the statement
-              // before invoking `complete`. Hitting this branch points at an
-              // SDK regression or a Snowflake control-plane response shape
-              // change — not anything the user did to their SQL.
-              reject(
-                new Error(
-                  `Snowflake did not return a query ID for an asynchronous ` +
-                    `execution. This is almost certainly a bug in ` +
-                    `snowflake-sdk@${SNOWFLAKE_SDK_VERSION} or a Snowflake ` +
-                    `REST API change rather than a problem with your query; ` +
-                    `please report it with the SDK version and any driver ` +
-                    `logs.`,
-                ),
-              );
-            } else {
-              resolve(id);
-            }
-          }
-        },
-      });
-    });
-
-    // Persist the query ID immediately — this is what lets cancelQuery work
-    // while the query is still running.
-    if (setExternalId) {
-      try {
-        await setExternalId(queryId);
-      } catch (e) {
-        logger.debug(
-          `Snowflake: failed to persist external id ${queryId}: ${getErrorMessage(e)}`,
-        );
-      }
-    }
-
-    // Wait for the query to finish and fetch the results.
-    const res = await new Promise<{
-      rows: T[];
-      columns: QueryResponseColumnData[];
-      monitoringData: unknown;
-    }>((resolve, reject) => {
-      connection
-        .getResultsFromQueryId({
-          queryId,
-          complete: (err, stmt, rows, monitoringData) => {
-            if (err) {
-              reject(err);
-            } else {
-              // Extract column metadata from the statement
-              const stmtColumns = stmt.getColumns();
-              const columns = stmtColumns
-                ? stmtColumns.map((col) => ({
-                    name: col.getName().toLowerCase(),
-                    dataType: getColumnDataType(col),
-                  }))
-                : [];
-              resolve({ rows: (rows as T[]) || [], columns, monitoringData });
-            }
-          },
-        })
-        .catch(reject);
-    });
-
-    // Annoyingly, Snowflake turns all column names into all caps
-    // Need to lowercase them here so they match other data sources
-    const lowercase = res.rows.map((row) => {
-      return Object.fromEntries(
-        Object.entries(row).map(([k, v]) => [k.toLowerCase(), v]),
-      ) as T;
-    });
-
+    const columns: QueryResponseColumnData[] = (
+      res.stmt.getColumns() ?? []
+    ).map((col) => ({
+      name: col.getName().toLowerCase(),
+      dataType: getColumnDataType(col),
+    }));
     const statistics = getSnowflakeQueryStatistics(queryId, res.monitoringData);
 
-    return { rows: lowercase, columns: res.columns, statistics };
+    return { rows: res.rows.map(lowercaseKeys) as T[], columns, statistics };
+  } finally {
+    await destroySnowflakeConnection(connection);
+  }
+}
+
+// The SDK streams single rows; callers handle each chunk as one write.
+const STREAM_CHUNK_ROWS = 1000;
+
+export async function* streamSnowflakeQuery(
+  conn: SnowflakeConnectionParams,
+  sql: string,
+  setExternalId: ExternalIdCallback | undefined,
+  queryMetadata: QueryMetadata,
+): QueryRowStream {
+  const connection = buildSnowflakeConnection(conn, queryMetadata);
+  try {
+    const queryId = await submitSnowflakeQuery(connection, sql, setExternalId);
+    // A caller stopping early only stops the download: the query is done.
+    const { stmt, monitoringData } = await getSnowflakeResult(
+      connection,
+      queryId,
+      true,
+    );
+    let rows: Record<string, unknown>[] = [];
+    for await (const row of stmt.streamRows()) {
+      rows.push(lowercaseKeys(row));
+      if (rows.length === STREAM_CHUNK_ROWS) {
+        yield rows;
+        rows = [];
+      }
+    }
+    if (rows.length) yield rows;
+    return getSnowflakeQueryStatistics(queryId, monitoringData);
   } finally {
     await destroySnowflakeConnection(connection);
   }

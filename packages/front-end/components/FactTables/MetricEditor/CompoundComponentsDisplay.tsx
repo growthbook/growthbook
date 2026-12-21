@@ -1,12 +1,11 @@
 import { Fragment } from "react";
-import { Flex } from "@radix-ui/themes";
 import { CompoundSettings } from "shared/types/fact-table";
 import { useDefinitions } from "@/services/DefinitionsContext";
-import Frame from "@/ui/Frame";
-import DataList from "@/ui/DataList";
-import { CompoundAndConnector } from "@/components/FactTables/CompoundComponentsInput";
+import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
+import { CompoundAndGap } from "@/components/FactTables/CompoundComponentsInput";
 import FactTableLink from "@/components/FactTables/MetricEditor/FactTableLink";
-import FilterSummary from "@/components/FactTables/MetricEditor/FilterSummary";
+import RowFilterRow from "@/components/FactTables/MetricEditor/RowFilterRow";
+import { PartCard } from "@/components/FactTables/MetricEditor/cardLayout";
 
 export default function CompoundComponentsDisplay({
   compoundSettings,
@@ -16,28 +15,23 @@ export default function CompoundComponentsDisplay({
   const { getFactTableById } = useDefinitions();
 
   return (
-    <Flex direction="column" gap="2">
+    <>
       {compoundSettings.components.map((component, i) => (
         <Fragment key={i}>
-          {i > 0 && <CompoundAndConnector />}
-          <Frame p="3" mb="0">
-            <DataList
-              data={[
-                {
-                  label: "Fact table",
-                  value: <FactTableLink id={component.factTableId} />,
-                },
-              ]}
-              maxColumns={1}
-              mb="4"
+          {i > 0 && <CompoundAndGap />}
+          <PartCard label={i === 0 ? "Components" : null}>
+            <SetupFieldRow label="Fact table" content="text">
+              <FactTableLink id={component.factTableId} />
+            </SetupFieldRow>
+            <RowFilterRow
+              value={component.rowFilters}
+              onChange={() => {}}
+              factTable={getFactTableById(component.factTableId) ?? null}
+              canEdit={false}
             />
-            <FilterSummary
-              rowFilters={component.rowFilters}
-              factTable={getFactTableById(component.factTableId)}
-            />
-          </Frame>
+          </PartCard>
         </Fragment>
       ))}
-    </Flex>
+    </>
   );
 }
