@@ -5,6 +5,7 @@ import {
   putSavedGroupBodyValidator,
   savedGroupValidator,
   savedGroupTypeValidator,
+  savedGroupEnvironmentOverridesValidator,
 } from "shared/validators";
 
 /** Which kind of saved group this is. */
@@ -15,6 +16,11 @@ export type SavedGroupType = z.infer<typeof savedGroupTypeValidator>;
  * send to SDKs.
  */
 export type SavedGroupInterface = z.infer<typeof savedGroupValidator>;
+
+/** Environment ID → what that environment uses instead of the group's defaults. */
+export type SavedGroupEnvironmentOverrides = z.infer<
+  typeof savedGroupEnvironmentOverridesValidator
+>;
 
 /** A stored saved group without its ID list values. */
 export type SavedGroupWithoutValues = Omit<SavedGroupInterface, "values">;

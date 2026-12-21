@@ -4,6 +4,7 @@ import {
   columnRefValidator,
   metricTypeValidator,
   quantileSettingsValidator,
+  rowFilterValidator,
   windowSettingsValidator,
 } from "shared/validators";
 import {
@@ -83,6 +84,18 @@ export function parseMetricTemplate(raw: string): TemplateMetric {
       : json.denominator,
   };
   return templateMetricValidator.parse(normalized);
+}
+
+// ?rowFilters=<json> seeds a new metric's row filters. Anything that isn't a
+// valid list of row filters is ignored (null) so the form starts blank.
+export function parseRowFiltersParam(raw: unknown): RowFilter[] | null {
+  if (typeof raw !== "string") return null;
+  try {
+    const parsed = z.array(rowFilterValidator).safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
 }
 
 // A template's numerator/denominator carry placeholder column names, not

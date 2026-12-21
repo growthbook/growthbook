@@ -1,8 +1,10 @@
 import { SchemaField } from "../types/feature";
 import {
   canonicalSchemaString,
+  collectConfigValueIssues,
   collectConfigValueIssuesByKey,
   collectInvalidConfigValueKeys,
+  formatConfigValuePath,
   diffSchemaFields,
   fieldsCanonicallyEqual,
   fieldsToProto,
@@ -129,6 +131,41 @@ describe("jsonSchemaStringToFields", () => {
     expect(jsonSchemaStringToFields('{"properties":[]}').error).toBe(
       '"properties" must be an object',
     );
+  });
+
+  it("warns when a required name has no property", () => {
+    const { fields, warnings } = jsonSchemaStringToFields(
+      JSON.stringify({
+        type: "object",
+        required: ["a", "missing"],
+        properties: { a: { type: "string" } },
+      }),
+    );
+    expect(fields.map((f) => f.key)).toEqual(["a"]);
+    expect(warnings).toEqual([
+      expect.objectContaining({ code: "unsupported-member", path: "missing" }),
+    ]);
+    expect(
+      jsonSchemaStringToFields('{"type":"object","required":["a"]}').warnings,
+    ).toEqual([
+      expect.objectContaining({ code: "unsupported-member", path: "a" }),
+    ]);
+  });
+
+  it("rejects a property that isn't defined by a schema", () => {
+    const parse = (foo: unknown) =>
+      jsonSchemaStringToFields(
+        JSON.stringify({ properties: { a: { type: "string" }, foo } }),
+      );
+    for (const foo of [null, "string", []]) {
+      expect(parse(foo)).toMatchObject({
+        fields: [],
+        errorPath: "foo",
+        error: expect.stringContaining('"foo"'),
+      });
+    }
+    expect(parse(true).error).toBeNull();
+    expect(parse({}).error).toBeNull();
   });
 
   it("omits optional keys when not meaningful (no spurious nullable:false)", () => {
@@ -888,7 +925,7 @@ describe("validateConfigValue", () => {
         additionalProperties: false,
         requireAll: true,
       }),
-    ).toEqual({ valid: false, errors: ['"timeout" is required'] });
+    ).toEqual({ valid: false, errors: ["timeout is required"] });
   });
 
   it("counts a reference-backed key as present when requireAll is set", () => {
@@ -921,8 +958,8 @@ describe("validateConfigValue", () => {
       timeout: [{ path: "timeout", message: "is required" }],
       name: [{ path: "name", message: "must be string" }],
       conn: expect.arrayContaining([
-        { path: "conn/host", message: "must be string" },
-        { path: "conn/port", message: "is required" },
+        { path: "conn.host", message: "must be string" },
+        { path: "conn.port", message: "is required" },
       ]),
     });
   });
@@ -941,8 +978,8 @@ describe("validateConfigValue", () => {
       value: { a: 1, b: 2 },
       fields: [],
       errors: [
-        '"a" isn\'t in the schema',
-        '"b" isn\'t in the schema',
+        "a isn't in the schema",
+        "b isn't in the schema",
         UNDECLARED_FIELDS_FIX,
       ],
     },
@@ -950,7 +987,7 @@ describe("validateConfigValue", () => {
       name: "an undeclared top-level key",
       value: { timeout: 1, other: 1 },
       fields,
-      errors: ['"other" isn\'t in the schema', UNDECLARED_FIELDS_FIX],
+      errors: ["other isn't in the schema", UNDECLARED_FIELDS_FIX],
     },
     {
       name: "an undeclared nested key",
@@ -965,19 +1002,19 @@ describe("validateConfigValue", () => {
           }),
         }),
       ],
-      errors: ['"conn/extra" isn\'t in the schema'],
+      errors: ["conn.extra isn't in the schema"],
     },
     {
       name: "a value outside an enum",
       value: { mode: "x" },
       fields: [field({ key: "mode", type: "string", enum: ["a", "b"] })],
-      errors: ['"mode" must be one of "a", "b"'],
+      errors: ['mode must be one of "a", "b"'],
     },
     {
       name: "a fractional integer",
       value: { timeout: 1.5 },
       fields,
-      errors: ['"timeout" must be an integer'],
+      errors: ["timeout must be an integer"],
     },
   ])("names what to fix for $name", ({ value, fields, errors }) => {
     expect(
@@ -1015,7 +1052,7 @@ describe("validateConfigValue", () => {
         additionalProperties: false,
         requireAll: true,
       }),
-    ).toEqual({ valid: false, errors: ['"conn/port" is required'] });
+    ).toEqual({ valid: false, errors: ["conn.port is required"] });
     // A present nested value with a wrong type is still rejected when sparse.
     expect(
       validateConfigValue({
@@ -2392,5 +2429,76 @@ type Cfg struct {
     ]);
     expect(out).toContain("/** evil *\\/ let x = 1; /* */");
     expect(out.indexOf("*/")).toBe(out.lastIndexOf("*/"));
+  });
+});
+
+describe("collectConfigValueIssues", () => {
+  const thresholds = field({
+    key: "flatPrior",
+    jsonSchema: JSON.stringify({
+      type: "object",
+      additionalProperties: false,
+      required: ["moderate", "large"],
+      properties: {
+        moderate: {
+          type: "array",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            properties: { standardErrors: { type: "number", minimum: 0 } },
+          },
+        },
+        large: { type: "array" },
+      },
+    }),
+  });
+  const issues = (value: Record<string, unknown>) =>
+    collectConfigValueIssues({
+      value,
+      fields: [thresholds],
+      additionalProperties: true,
+    });
+
+  it("gives each nested issue its path and what's wrong", () => {
+    expect(
+      issues({
+        flatPrior: { moderate: [{ standardErrors: "foo", strandard: 1 }] },
+      }),
+    ).toEqual([
+      {
+        path: ["flatPrior", "moderate", "0", "strandard"],
+        message: "isn't in the schema",
+      },
+      {
+        path: ["flatPrior", "moderate", "0", "standardErrors"],
+        message: "must be number",
+      },
+    ]);
+  });
+
+  it("leaves a sparse value's missing keys alone", () => {
+    expect(issues({ flatPrior: { moderate: [] } })).toEqual([]);
+    expect(issues({})).toEqual([]);
+  });
+
+  it("skips a value held by a reference", () => {
+    expect(issues({ flatPrior: "@const:thresholds" })).toEqual([]);
+  });
+
+  it("keeps a key with a slash in one piece", () => {
+    expect(issues({ flatPrior: { "odd/key": 1 } })).toEqual([
+      { path: ["flatPrior", "odd/key"], message: "isn't in the schema" },
+    ]);
+  });
+});
+
+describe("formatConfigValuePath", () => {
+  it.each([
+    [["conn", "hosts", "0", "port"], "conn.hosts[0].port"],
+    [["0", "a"], "[0].a"],
+    [["odd/key", "b"], '["odd/key"].b'],
+    [[], ""],
+  ])("writes %j as %s", (path, expected) => {
+    expect(formatConfigValuePath(path)).toBe(expected);
   });
 });

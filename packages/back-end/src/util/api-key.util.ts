@@ -106,7 +106,7 @@ export function migrateApiKey(legacyDoc: unknown) {
 // Cross-organization DB operation, lives outside of ApiKeyModel due to a circular dependency with auth middleware
 export async function dangerousLookupOrganizationByApiKey(
   key: string,
-): Promise<ApiKeyInterface> {
+): Promise<ApiKeyInterface & { isVisualEditorKey?: boolean }> {
   // If self-hosting on a single org and using a hardcoded secret key
   if (!IS_MULTI_ORG && SECRET_API_KEY && key === SECRET_API_KEY) {
     const { organizations: orgs } = await findAllOrganizations(1, "");
@@ -136,7 +136,13 @@ export async function dangerousLookupOrganizationByApiKey(
     throw new Error("Invalid API key");
   }
 
-  const migrated = migrateApiKey(removeMongooseFields(doc));
+  const migrated = {
+    ...migrateApiKey(removeMongooseFields(doc)),
+    // Migrating drops an unscoped personal token's role, which is the only
+    // thing that marks the visual editor's key.
+    isVisualEditorKey:
+      !!doc.userId && !doc.scoped && doc.role === "visualEditor",
+  };
 
   // A rotated key's replaced secret only works until its grace period ends.
   if (
@@ -179,13 +185,15 @@ export async function dangerousLookupOrganizationByApiKey(
 
 export const REQUESTED_BY_HEADER = "x-growthbook-requested-by";
 
+type LookedUpMember = {
+  id: string;
+  name?: string;
+  email: string;
+  suspended?: boolean;
+};
 type MemberLookup = {
-  byId: (
-    id: string,
-  ) => Promise<{ id: string; name?: string; email: string } | null>;
-  byEmail: (
-    email: string,
-  ) => Promise<{ id: string; name?: string; email: string } | null>;
+  byId: (id: string) => Promise<LookedUpMember | null>;
+  byEmail: (email: string) => Promise<LookedUpMember | null>;
 };
 
 function headerValue(value: string | string[] | undefined): string | null {
@@ -211,6 +219,11 @@ export async function resolveRequestedBy(
   if (!user || !memberIds.has(user.id)) {
     throw new BadRequestError(
       `X-GrowthBook-Requested-By does not match a member of this organization: ${named}`,
+    );
+  }
+  if (user.suspended) {
+    throw new BadRequestError(
+      `X-GrowthBook-Requested-By names a suspended user: ${named}`,
     );
   }
   return { id: user.id, name: user.name || "", email: user.email };

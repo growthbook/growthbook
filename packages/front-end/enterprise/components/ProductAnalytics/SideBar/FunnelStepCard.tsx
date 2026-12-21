@@ -9,7 +9,6 @@ import {
   PiPlus,
   PiUserFill,
 } from "react-icons/pi";
-import Collapsible from "react-collapsible";
 import {
   ConversionWindow,
   ExplorationConfig,
@@ -20,6 +19,7 @@ import { RowFilter } from "shared/types/fact-table";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import SelectField from "@/components/Forms/SelectField";
 import Button from "@/ui/Button";
+import Collapse from "@/ui/Collapse";
 import Text from "@/ui/Text";
 import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
 import FunnelStepDragHandle from "@/components/FactTables/FunnelStepDragHandle";
@@ -81,7 +81,7 @@ interface Props {
   /** Intersection of user id types across all steps; step 1 shows the unit
    *  picker beside Add Filter when non-empty. */
   funnelUnitOptions: string[];
-  /** `react-collapsible` duration (ms). Use `0` for programmatic batch collapses. */
+  /** Collapse duration (ms). Use `0` for programmatic batch collapses. */
   collapsibleTransitionMs?: number;
 }
 
@@ -336,12 +336,7 @@ export default function FunnelStepCard({
           </Text>
         </Box>
       )}
-      <Collapsible
-        open={!isCollapsed}
-        trigger=""
-        triggerDisabled
-        transitionTime={collapsibleTransitionMs}
-      >
+      <Collapse open={!isCollapsed} duration={collapsibleTransitionMs}>
         <Box mt="2">
           {/* Fact-table picker / inheritance row */}
           {index === 0 || overrideOpen ? (
@@ -350,6 +345,7 @@ export default function FunnelStepCard({
                 Fact Table
               </Text>
               <SelectField
+                aria-label="Fact table"
                 value={step.factTableId}
                 onChange={handleFactTableChange}
                 options={availableFactTables.map((ft) => ({
@@ -465,12 +461,7 @@ export default function FunnelStepCard({
                   </Flex>
                 </Button>
               </Flex>
-              <Collapsible
-                transitionTime={100}
-                open={advancedOpen}
-                trigger=""
-                triggerDisabled
-              >
+              <Collapse open={advancedOpen} duration={100}>
                 <Flex direction="column" gap="2" mt="1">
                   <Checkbox
                     label="Optional step"
@@ -542,11 +533,11 @@ export default function FunnelStepCard({
                     </Button>
                   )}
                 </Flex>
-              </Collapsible>
+              </Collapse>
             </Flex>
           )}
         </Box>
-      </Collapsible>
+      </Collapse>
     </Box>
   );
 }

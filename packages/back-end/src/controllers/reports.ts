@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { DEFAULT_STATS_ENGINE } from "shared/constants";
 import { getValidDate } from "shared/dates";
-import { getSnapshotAnalysis } from "shared/util";
+import { getExperimentExposureQueryId, getSnapshotAnalysis } from "shared/util";
 import { pick, omit } from "lodash";
 import { experimentAnalysisSettings } from "shared/validators";
 import {
@@ -17,6 +17,10 @@ import {
   setCorrectedPValues,
 } from "shared/experiments";
 import { ExperimentInterface } from "shared/types/experiment";
+import {
+  toPublicReport,
+  toPublicSnapshot,
+} from "back-end/src/util/publicShare";
 import { ReqContext } from "back-end/types/request";
 import { assumeUtc } from "back-end/src/util/dates";
 import {
@@ -65,6 +69,7 @@ import {
   getExperimentQueryMetadata,
 } from "back-end/src/services/experiments";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
+import { validateReportDimension } from "back-end/src/services/snapshotDimension";
 
 export async function postReportFromSnapshot(
   req: AuthRequest<ExperimentSnapshotReportArgs, { snapshot: string }>,
@@ -102,6 +107,12 @@ export async function postReportFromSnapshot(
     throw new Error("Unknown experiment phase");
   }
 
+  await validateReportDimension(
+    context,
+    { dimension: reportArgs.dimension, datasource: experiment.datasource },
+    { dimension: snapshot.dimension, datasource: experiment.datasource },
+  );
+
   const analysis = getSnapshotAnalysis(
     snapshot,
     snapshot.analyses.find(
@@ -133,8 +144,10 @@ export async function postReportFromSnapshot(
   // Legacy experiments store no identifier; keep the one the snapshot ran on.
   if (
     !_experimentAnalysisSettings.exposureQueryIdentifierType &&
-    snapshot.settings.exposureQueryId ===
-      _experimentAnalysisSettings.exposureQueryId
+    getExperimentExposureQueryId({
+      exposureQueryId: snapshot.settings.exposureQueryId,
+      userIdType: experiment.userIdType,
+    }) === getExperimentExposureQueryId(experiment)
   ) {
     _experimentAnalysisSettings.exposureQueryIdentifierType =
       snapshot.settings.exposureQueryIdentifierType;
@@ -170,6 +183,7 @@ export async function postReportFromSnapshot(
           "variations",
           "banditEvents",
           "coverage",
+          "customFields",
         ]),
       ),
       variations: getAllVariations(experiment).map((variation) =>
@@ -341,25 +355,24 @@ export async function getReportPublic(
   const _experiment = report.experimentId
     ? (await getExperimentById(context, report.experimentId || "")) || undefined
     : undefined;
-  const experiment = pick(_experiment, [
-    "id",
-    "name",
-    "type",
-    "uid",
-    "project",
-  ]);
+  const experiment = pick(_experiment, ["id", "name", "type", "project"]);
 
   const ssrData = await generateExperimentReportSSRData({
     context,
     organization: report.organization,
     project: _experiment?.project,
     snapshot,
+    listedMetricIds: [
+      ...report.experimentAnalysisSettings.goalMetrics,
+      ...report.experimentAnalysisSettings.secondaryMetrics,
+      ...report.experimentAnalysisSettings.guardrailMetrics,
+    ],
   });
 
   res.status(200).json({
     status: 200,
-    report,
-    snapshot,
+    report: toPublicReport(report),
+    snapshot: snapshot ? toPublicSnapshot(snapshot) : undefined,
     experiment,
     ssrData,
   });
@@ -687,6 +700,14 @@ export async function putReport(
     }
 
     if (updates.experimentAnalysisSettings) {
+      await validateReportDimension(
+        context,
+        updates.experimentAnalysisSettings,
+        report.experimentAnalysisSettings,
+      );
+    }
+
+    if (updates.experimentAnalysisSettings) {
       await applyReportAssignmentQuery(context, {
         previous: report.experimentAnalysisSettings,
         next: updates.experimentAnalysisSettings,
@@ -742,6 +763,7 @@ export async function putReport(
         experiment,
         requestedIdentifierType: req.body.args?.exposureQueryIdentifierType,
       });
+      await validateReportDimension(context, updates.args, report.args);
 
       needsRun = true;
     }

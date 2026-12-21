@@ -5,8 +5,6 @@
 # Usage: backport.sh <line> <branch> <source-ref> <sha-or-PR#>...
 #        backport.sh --continue  after resolving and `git add`-ing the conflict it stopped on
 #        backport.sh --abort      to drop the run and go back to where it started
-# In GitHub Actions a conflict it can't resolve fails the run. Run it locally instead, resolve the
-# conflict, push release/<line> and the branch, and pass the branch to the Backport workflow.
 set -euo pipefail
 # Every commit here is mechanical, so the repo's lint hooks (often absent) shouldn't gate them.
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null
@@ -54,16 +52,10 @@ resolve() {
   git add "$f"
 }
 
-# Stops on a conflict that needs a person: fails the run in CI, pauses it locally.
+# Pauses on a conflict that needs a person.
 stop() {
   local ref=$1
   shift
-  if [ "${GITHUB_ACTIONS:-}" = true ]; then
-    git cherry-pick --abort
-    rm -rf "$state"
-    echo "::error::$ref conflicts in $* on $release. Run backport.sh locally, resolve it, push $release and the branch, then run Backport with that branch."
-    exit 1
-  fi
   echo
   echo "$ref ($(git log -1 --format=%s "$ref")) conflicts in:"
   printf '  %s\n' "$@"
@@ -213,7 +205,6 @@ case ${1:-} in
       .github/scripts/build-changes.sh .github/scripts/build-impact-section.sh .github/build-change-paths.txt)
     if git ls-remote --exit-code --heads origin "$release" >/dev/null; then
       git checkout -B "$release" "origin/$release"
-      # Re-copying them would be a workflow change, which GITHUB_TOKEN can't push.
       git diff --quiet "$source_ref" -- "${synced[@]}" ||
         echo "::warning::$release's release workflows differ from main's; copy ${synced[*]} over by hand before tagging"
     else

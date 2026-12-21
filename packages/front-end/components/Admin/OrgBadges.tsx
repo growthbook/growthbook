@@ -14,14 +14,14 @@ const PLANS: Record<
 
 const STATUSES: Record<
   AdminOrgStatus,
-  { label: string; color: "green" | "blue" | "red" | "gray" | "amber" }
+  { label: string; color: "green" | "blue" | "red" | "gray" }
 > = {
   active: { label: "Active", color: "green" },
   trialing: { label: "Trial", color: "blue" },
   past_due: { label: "Past due", color: "red" },
   canceled: { label: "Canceled", color: "gray" },
-  suspended: { label: "Suspended", color: "amber" },
-  disabled: { label: "Disabled", color: "red" },
+  suspended: { label: "Suspended", color: "red" },
+  disabled: { label: "Archived", color: "gray" },
 };
 
 export function PlanBadge({
