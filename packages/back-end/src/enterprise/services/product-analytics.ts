@@ -595,9 +595,6 @@ export async function runProductAnalyticsExploration(
     runStarted: null,
     status: "running",
     error: null,
-    ...(population && hasPopulationSourceType(population, "experimentExposure")
-      ? { populationExperimentId: population.source.experimentId }
-      : {}),
   });
 
   // Start queries

@@ -140,10 +140,9 @@ export default function PopulationsPage() {
           </Heading>
           <Box style={{ maxWidth: 640 }}>
             <Text color="text-mid">
-              Groups of users defined by the rows they have in your fact tables,
-              or by their exposure to an experiment. Use them to filter and
-              compare charts in Product Analytics. Membership is recalculated
-              each time a Population refreshes.
+              Groups of users defined by the rows they have in your fact tables.
+              Use them to filter and compare charts in Product Analytics.
+              Membership is recalculated each time a Population refreshes.
             </Text>
           </Box>
         </Box>
@@ -169,7 +168,7 @@ export default function PopulationsPage() {
       ) : !populations.length ? (
         <EmptyState
           title="No Populations yet"
-          description="Define a group of users by the rows they have in your fact tables, or by their exposure to an experiment."
+          description="Define a group of users by the rows they have in your fact tables."
           leftButton={
             <LinkButton
               href={CREATE_POPULATION_DOCS}

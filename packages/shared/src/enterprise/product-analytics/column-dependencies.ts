@@ -12,7 +12,6 @@ import {
   populationExplorationConfigValidator,
 } from "../../validators/product-analytics";
 import type { PopulationInterface } from "../../validators/population";
-import { isFactTablePopulationStep } from "../../populations";
 import { sqlReferencesColumn } from "../../sql";
 
 // The exploration config shape persisted by dashboard "exploration" blocks and
@@ -108,7 +107,6 @@ export function populationReferencesColumn(
   );
   return population.steps.some(
     (step) =>
-      isFactTablePopulationStep(step) &&
       step.source.factTableId === factTable.id &&
       (identifierColumns.includes(columnName) ||
         step.aggregateFilterColumn === columnName ||

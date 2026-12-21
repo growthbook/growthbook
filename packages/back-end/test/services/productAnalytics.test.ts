@@ -12,14 +12,9 @@ import SqlIntegration from "back-end/src/integrations/SqlIntegration";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getFactTablesByIds } from "back-end/src/models/FactTableModel";
 import { FactMetricModel } from "back-end/src/models/FactMetricModel";
-import { ExperimentModel } from "back-end/src/models/ExperimentModel";
 import { runProductAnalyticsExploration } from "back-end/src/enterprise/services/product-analytics";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import { ProductAnalyticsExplorationQueryRunner } from "back-end/src/queryRunners/ProductAnalyticsExplorationQueryRunner";
-import {
-  connectTestMongo,
-  disconnectTestMongo,
-} from "back-end/test/test-helpers";
 
 jest.mock("back-end/src/models/DataSourceModel", () => ({
   getDataSourceById: jest.fn(),
@@ -591,104 +586,5 @@ describe("metric dataset population validation", () => {
     permissions.canRunProductAnalyticsExplorationQueries.mockReturnValue(false);
     await expect(run()).rejects.toThrow("permission denied");
     expect(findLatestByConfig).not.toHaveBeenCalled();
-  });
-
-  describe("with a saved Population defined by an experiment", () => {
-    const steps = [
-      {
-        source: { type: "experimentExposure" as const, experimentId: "exp_1" },
-        variationIds: ["var_treatment"],
-      },
-    ];
-    const experimentContext = {
-      org: { id: "org_1" },
-      permissions: { ...permissions, canReadSingleProjectResource: () => true },
-      models: {
-        factMetrics: { getByIds: jest.fn(async () => [metric]) },
-        populations: { getById: getPopulationById },
-        analyticsExplorations: {
-          findLatestByConfig,
-          create,
-          getConfigHashes: () => ({
-            generalSettingsHash: "hash",
-            valueHashes: [],
-          }),
-        },
-      },
-    } as unknown as ReqContext;
-
-    beforeAll(async () => {
-      await connectTestMongo();
-      await ExperimentModel.collection.insertOne({
-        id: "exp_1",
-        organization: "org_1",
-        project: "",
-        name: "Checkout layout",
-        trackingKey: "checkout-layout",
-        datasource: "ds_1",
-        exposureQueryId: "user_id",
-        phases: [{ name: "Main", dateStarted: new Date("2026-01-01") }],
-        variations: [
-          { id: "var_control", key: "0", name: "Control" },
-          { id: "var_treatment", key: "1", name: "Treatment" },
-        ],
-      });
-    });
-    afterAll(disconnectTestMongo);
-    beforeEach(() => {
-      getPopulationById.mockResolvedValue({ ...savedPopulation, steps });
-      getDataSourceByIdMock.mockResolvedValue({
-        id: "ds_1",
-        type: "postgres",
-        settings: {
-          queries: {
-            exposure: [
-              {
-                id: "user_id",
-                name: "Logged-in users",
-                userIdType: "user_id",
-                query: "SELECT * FROM viewed_experiment",
-                dimensions: [],
-              },
-            ],
-          },
-        },
-      });
-    });
-
-    it("keys the cache lookup as the same experiment chosen in the exploration would", async () => {
-      await runProductAnalyticsExploration(experimentContext, config, {
-        cache: "required",
-      });
-      const adHoc = structuredClone(config);
-      if (adHoc.dataset.type !== "metric")
-        throw new Error("Expected metric dataset");
-      adHoc.dataset.population = { unit: "user_id", steps };
-      await runProductAnalyticsExploration(experimentContext, adHoc, {
-        cache: "required",
-      });
-
-      const [saved, chosenInExploration] = findLatestByConfig.mock.calls.map(
-        (call) => call[1].population,
-      );
-      expect(saved).toMatchObject({
-        unit: "user_id",
-        phase: { index: 0, name: "Main" },
-        cacheKey: { trackingKey: "checkout-layout", variationKeys: ["1"] },
-      });
-      expect(saved).toEqual(chosenInExploration);
-    });
-
-    it("records the experiment on the exploration it creates", async () => {
-      create.mockRejectedValueOnce(new Error("query boundary"));
-      await expect(
-        runProductAnalyticsExploration(experimentContext, config, {
-          cache: "never",
-        }),
-      ).rejects.toThrow("query boundary");
-      expect(create).toHaveBeenCalledWith(
-        expect.objectContaining({ populationExperimentId: "exp_1" }),
-      );
-    });
   });
 });

@@ -1,21 +1,12 @@
 import { Box, Flex, Grid, Separator } from "@radix-ui/themes";
 import { date, datetime } from "shared/dates";
 import type { ApiPopulation } from "shared/validators";
-import {
-  getSinglePopulationStep,
-  isExperimentExposurePopulationStep,
-  isFactTablePopulationStep,
-} from "shared/populations";
+import { getSinglePopulationStep } from "shared/populations";
 import Heading from "@/ui/Heading";
-import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import { useDefinitions } from "@/services/DefinitionsContext";
-import { usePopulationExperiment } from "@/hooks/usePopulationExperiments";
-import {
-  describeExperimentExposureStep,
-  describePopulationStep,
-} from "@/components/Populations/populationUtils";
+import { describePopulationStep } from "@/components/Populations/populationUtils";
 
 export default function PopulationDefinition({
   population,
@@ -25,33 +16,14 @@ export default function PopulationDefinition({
   const { getFactTableById } = useDefinitions();
   // TODO: Support multiple steps.
   const step = getSinglePopulationStep(population);
-  const factTableStep = step && isFactTablePopulationStep(step) ? step : null;
-  const experimentStep =
-    step && isExperimentExposurePopulationStep(step) ? step : null;
-  const {
-    experiment,
-    loading: experimentLoading,
-    missing: experimentIsMissing,
-  } = usePopulationExperiment(experimentStep?.source.experimentId ?? "");
-
-  const getDescriptionSegments = () => {
-    if (factTableStep) {
-      return describePopulationStep({
-        step: factTableStep,
+  const factTable = step ? getFactTableById(step.source.factTableId) : null;
+  const descriptionSegments = step
+    ? describePopulationStep({
+        step,
         identifierTypes: population.userIdTypes,
-        factTable: getFactTableById(factTableStep.source.factTableId),
-      });
-    }
-    // Wait for the experiment, so its id doesn't show in place of its name.
-    if (experimentStep && !experimentLoading) {
-      return describeExperimentExposureStep({
-        step: experimentStep,
-        experiment,
-      });
-    }
-    return null;
-  };
-  const descriptionSegments = getDescriptionSegments();
+        factTable,
+      })
+    : null;
 
   return (
     <Box>
@@ -74,11 +46,6 @@ export default function PopulationDefinition({
               ),
             )}
           </Text>
-          {experimentIsMissing && (
-            <HelperText status="warning" mt="2">
-              This experiment was deleted or you don&apos;t have access to it.
-            </HelperText>
-          )}
         </Box>
       )}
 

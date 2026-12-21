@@ -352,7 +352,7 @@ export const getExplorationById = async (
   const exploration = await context.models.analyticsExplorations.getById(id);
   if (
     !exploration ||
-    !(await canReadExplorationPopulation(context, exploration))
+    !(await canReadExplorationPopulation(context, exploration.config))
   ) {
     throw new NotFoundError("Exploration not found");
   }

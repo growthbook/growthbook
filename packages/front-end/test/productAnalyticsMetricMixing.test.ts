@@ -426,12 +426,7 @@ describe("populationFitsMetricChart", () => {
     project: "",
     datasource: "ds",
     factTableId: "users_only",
-    canTakeExperimentPopulation: false,
     unit: "user_id",
-  };
-  const exposedToExperiment: Candidate = {
-    ...candidate,
-    steps: [{ source: { type: "experimentExposure", experimentId: "exp_1" } }],
   };
 
   it("offers a Population that matches the chart", () => {
@@ -452,29 +447,7 @@ describe("populationFitsMetricChart", () => {
       populationFitsMetricChart(candidate, {
         ...chart,
         factTableId: null,
-        noMetrics: true,
-        unit: null,
-      }),
-    ).toBe(true);
-  });
-
-  it("offers a Population defined by an experiment to metrics that share no Fact Table, when they can take one", () => {
-    const fits = (canTakeExperimentPopulation: boolean) =>
-      populationFitsMetricChart(exposedToExperiment, {
-        ...chart,
-        factTableId: null,
-        canTakeExperimentPopulation,
-      });
-    expect(fits(true)).toBe(true);
-    expect(fits(false)).toBe(false);
-  });
-
-  it("offers a Population defined by an experiment before a metric is chosen", () => {
-    expect(
-      populationFitsMetricChart(exposedToExperiment, {
-        ...chart,
-        factTableId: null,
-        noMetrics: true,
+        anyFactTable: true,
         unit: null,
       }),
     ).toBe(true);

@@ -8,12 +8,7 @@ import type {
 } from "shared/validators";
 import { isSavedExplorationPopulation } from "shared/validators";
 import { configHasPopulation } from "shared/enterprise";
-import {
-  getSinglePopulationStep,
-  isExperimentExposurePopulationStep,
-} from "shared/populations";
-import { usePopulations } from "@/hooks/usePopulations";
-import { usePopulationExperiment } from "@/hooks/usePopulationExperiments";
+import { usePopulationExperiment } from "@/hooks/usePopulationExperiment";
 import VariationLabel from "@/ui/VariationLabel";
 import Button from "@/ui/Button";
 import Collapse from "@/ui/Collapse";
@@ -84,28 +79,10 @@ export default function GroupBySection() {
     draftExploreState.type === "metric"
       ? draftExploreState.dataset.population
       : undefined;
-  const savedPopulationId =
-    population && isSavedExplorationPopulation(population)
-      ? population.populationId
-      : null;
-  const {
-    populations,
-    loading: populationsLoading,
-    error: populationsError,
-  } = usePopulations(undefined, {
-    enabled: savedPopulationId !== null,
-  });
-  const savedPopulation = populations.find((p) => p.id === savedPopulationId);
-  const savedStep = savedPopulation
-    ? getSinglePopulationStep(savedPopulation)
-    : null;
-  const experimentStep = !population
-    ? null
-    : !isSavedExplorationPopulation(population)
+  const experimentStep =
+    population && !isSavedExplorationPopulation(population)
       ? (population.steps[0] ?? null)
-      : savedStep && isExperimentExposurePopulationStep(savedStep)
-        ? savedStep
-        : null;
+      : null;
   // Members of an experiment population each have one variation, so the
   // chart can be split by it.
   const canGroupByVariation = experimentStep !== null;
@@ -122,14 +99,13 @@ export default function GroupBySection() {
     experimentStep?.source.experimentId ?? "",
     hasVariationDimension,
   );
-  const variationsUnavailableReason =
-    populationsLoading || experimentLoading
-      ? "Loading..."
-      : savedPopulationId === null && !experimentStep?.source.experimentId
-        ? "Select an experiment first"
-        : experimentMissing || !experimentStep
-          ? "The experiment's variations aren't available"
-          : null;
+  const variationsUnavailableReason = experimentLoading
+    ? "Loading..."
+    : !experimentStep?.source.experimentId
+      ? "Select an experiment first"
+      : experimentMissing
+        ? "The experiment's variations aren't available"
+        : null;
   const populationVariationIds = experimentStep?.variationIds ?? null;
   const variationOptions = (populationExperiment?.variations ?? []).filter(
     (v) =>
@@ -382,10 +358,6 @@ export default function GroupBySection() {
       return "Charts with an experiment population can only be grouped by date and variation.";
     }
     if (canGroupByVariation) return atMaxDimensionsReason;
-    if (populationsLoading) return "Loading the Population...";
-    if (populationsError && !savedPopulation) {
-      return "The Population couldn't be loaded, so its group by options are unknown. Reload the page to try again.";
-    }
     return "Charts with a Population can only be grouped by date.";
   };
   const getAddDisabledReason = (): string | null => {

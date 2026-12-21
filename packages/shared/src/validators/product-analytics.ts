@@ -153,7 +153,7 @@ const metricDatasetValidator = z
     population: explorationPopulationValidator
       .optional()
       .describe(
-        "**Beta** — this field is new and may change in backwards-incompatible ways. A saved Population, or an ad-hoc population definition, applied to every metric in the request. Only proportion and mean metrics are supported, the metrics of a saved Population that reads a Fact Table must be on that Fact Table, and mean metrics can't use percentile capping; the request is rejected if any metric is incompatible.",
+        "**Beta** — this field is new and may change in backwards-incompatible ways. A saved Population, or an ad-hoc population definition, applied to every metric in the request. Only proportion and mean metrics are supported, a saved Population's metrics must be on its Fact Table, and mean metrics can't use percentile capping; the request is rejected if any metric is incompatible.",
       ),
   })
   .strict();
@@ -716,9 +716,6 @@ export const productAnalyticsExplorationValidator = z.object({
   status: z.enum(["running", "success", "error"]),
   error: z.string().nullable().optional(),
   queries: z.array(queryPointerValidator),
-  // The experiment whose exposures the population resolved to when this ran.
-  // A saved Population can be edited or deleted afterwards.
-  populationExperimentId: z.string().optional(),
 });
 
 export const explorationCacheQuerySchema = z.object({

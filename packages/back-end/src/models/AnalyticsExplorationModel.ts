@@ -173,7 +173,10 @@ const BaseClass = MakeModelClass({
           if (
             !exploration ||
             exploration.config.type === "population" ||
-            !(await canReadExplorationPopulation(req.context, exploration))
+            !(await canReadExplorationPopulation(
+              req.context,
+              exploration.config,
+            ))
           ) {
             return req.context.throwNotFoundError();
           }

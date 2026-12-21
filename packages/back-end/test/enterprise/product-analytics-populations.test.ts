@@ -61,11 +61,6 @@ const experimentPopulation = metricConfig({
   ],
 });
 
-const savedPopulationConfig = metricConfig({
-  populationId: "pop_1",
-  unit: "user_id",
-});
-
 describe("canReadExplorationPopulation", () => {
   beforeAll(async () => {
     await connectTestMongo();
@@ -83,49 +78,33 @@ describe("canReadExplorationPopulation", () => {
 
   it("allows a reader of the experiment's Project", async () => {
     expect(
-      await canReadExplorationPopulation(contextReading(["proj_experiment"]), {
-        config: experimentPopulation,
-      }),
+      await canReadExplorationPopulation(
+        contextReading(["proj_experiment"]),
+        experimentPopulation,
+      ),
     ).toBe(true);
   });
 
   it("refuses a caller who can't read the experiment's Project", async () => {
     expect(
-      await canReadExplorationPopulation(contextReading(["proj_other"]), {
-        config: experimentPopulation,
-      }),
+      await canReadExplorationPopulation(
+        contextReading(["proj_other"]),
+        experimentPopulation,
+      ),
     ).toBe(false);
   });
 
   it("doesn't look for an experiment when there is no experiment population", async () => {
     const context = contextReading([]);
-    expect(
-      await canReadExplorationPopulation(context, { config: metricConfig() }),
-    ).toBe(true);
-    expect(
-      await canReadExplorationPopulation(context, {
-        config: savedPopulationConfig,
-      }),
-    ).toBe(true);
-  });
-
-  it("checks the experiment a saved Population resolved to when the exploration ran", async () => {
-    const ranOnExperiment = {
-      config: savedPopulationConfig,
-      populationExperimentId: "exp_pop",
-    };
+    expect(await canReadExplorationPopulation(context, metricConfig())).toBe(
+      true,
+    );
     expect(
       await canReadExplorationPopulation(
-        contextReading(["proj_experiment"]),
-        ranOnExperiment,
+        context,
+        metricConfig({ populationId: "pop_1", unit: "user_id" }),
       ),
     ).toBe(true);
-    expect(
-      await canReadExplorationPopulation(
-        contextReading(["proj_other"]),
-        ranOnExperiment,
-      ),
-    ).toBe(false);
   });
 });
 

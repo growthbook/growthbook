@@ -9,7 +9,6 @@ import type {
 } from "shared/types/datasource";
 import {
   getPopulationRuleViolations,
-  hasPopulationSourceType,
   type PopulationRuleFactTable,
 } from "./populations";
 import { checkSavedPopulation } from "./enterprise/product-analytics/populations";
@@ -102,26 +101,18 @@ export function checkWarehouseImportPopulation({
     unit,
     datasource: datasource.id,
   });
-  if (!checked.ok) {
-    return { ok: false, message: checked.violations.join(" ") };
-  }
-  const { step } = checked;
-  if (!hasPopulationSourceType(step, "factTable")) {
-    return {
-      ok: false,
-      message: "Warehouse imports don't support experiment Populations yet.",
-    };
-  }
   // A Population can break after it's saved, e.g. when a Saved Filter it uses
   // is deleted, and the SQL would then drop that filter and widen the group.
-  const violations = getPopulationRuleViolations({
-    datasource: datasource.id,
-    userIdTypes: [unit],
-    steps: [step],
-    factTables,
-  });
-  if (violations.length) {
+  const violations = checked.ok
+    ? getPopulationRuleViolations({
+        datasource: datasource.id,
+        userIdTypes: [unit],
+        steps: [checked.step],
+        factTables,
+      })
+    : checked.violations;
+  if (!checked.ok || violations.length) {
     return { ok: false, message: violations.join(" ") };
   }
-  return { ok: true, step: { ...step, unit } };
+  return { ok: true, step: { ...checked.step, unit } };
 }

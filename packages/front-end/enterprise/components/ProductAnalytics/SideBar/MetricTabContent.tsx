@@ -8,11 +8,7 @@ import {
   type MetricValue,
 } from "shared/validators";
 import { getMetricLink } from "shared/experiments";
-import {
-  getSinglePopulationStep,
-  isExperimentExposurePopulationStep,
-  isFactTablePopulationStep,
-} from "shared/populations";
+import { getSinglePopulationStep } from "shared/populations";
 import {
   configHasPopulation,
   getMetricIdentifierTypes,
@@ -76,6 +72,7 @@ export default function MetricTabContent() {
       ? draftExploreState.dataset.values
       : [];
   const hasPopulation = configHasPopulation(draftExploreState);
+  // The applied Population's Fact Table, which every metric must read from.
   // Shares PopulationPicker's request; null until the Population loads.
   const population =
     draftExploreState.dataset?.type === "metric"
@@ -93,16 +90,9 @@ export default function MetricTabContent() {
   const appliedStep = appliedPopulation
     ? getSinglePopulationStep(appliedPopulation)
     : null;
-  // The applied Population's Fact Table, which every metric must read from.
-  const populationFactTableId =
-    appliedStep && isFactTablePopulationStep(appliedStep)
-      ? appliedStep.source.factTableId
-      : null;
+  const populationFactTableId = appliedStep?.source.factTableId ?? null;
   const hasAdHocPopulation =
     !!population && !isSavedExplorationPopulation(population);
-  const hasExperimentPopulation =
-    hasAdHocPopulation ||
-    (appliedStep !== null && isExperimentExposurePopulationStep(appliedStep));
   const populationFactTable = useMemo(
     () =>
       populationFactTableId !== null
@@ -188,7 +178,7 @@ export default function MetricTabContent() {
   /** Why `metric` can't go in a slot with these locks, or null if it can. */
   const getDisabledReason = useCallback(
     (metric: FactMetricInterface, lockedUnit: string | null): string | null => {
-      if (populationFactTable !== null || hasExperimentPopulation) {
+      if (populationFactTable !== null || hasAdHocPopulation) {
         const conflict = getPopulationConflict(
           metric,
           populationFactTable,
@@ -198,7 +188,7 @@ export default function MetricTabContent() {
       }
       return getUnitConflict(metric, lockedUnit, getFactTableById);
     },
-    [getFactTableById, populationFactTable, hasExperimentPopulation],
+    [getFactTableById, populationFactTable, hasAdHocPopulation],
   );
 
   // Each slot lists its enabled metrics first. Slots with the same locks share

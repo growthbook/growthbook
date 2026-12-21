@@ -36,20 +36,6 @@ const org = {
       limitAccessByEnvironment: false,
       environments: [],
     },
-    {
-      id: "u_only_a",
-      role: "noaccess",
-      limitAccessByEnvironment: false,
-      environments: [],
-      projectRoles: [
-        {
-          project: "prj_a",
-          role: "experimenter",
-          limitAccessByEnvironment: false,
-          environments: [],
-        },
-      ],
-    },
   ],
   customRoles: [
     {
@@ -145,8 +131,8 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await Promise.all(
-    ["projects", "datasources", "facttables", "populations", "experiments"].map(
-      (name) => collection(name).deleteMany({}),
+    ["projects", "datasources", "facttables", "populations"].map((name) =>
+      collection(name).deleteMany({}),
     ),
   );
 });
@@ -222,154 +208,6 @@ describe("Population Projects", () => {
       name: "Renamed",
     });
     expect(updated.name).toBe("Renamed");
-  });
-});
-
-describe("Populations defined by an experiment", () => {
-  const experiment = (
-    id: string,
-    name: string,
-    project: string,
-    datasource = "ds_all",
-  ) => ({
-    id,
-    organization: org.id,
-    project,
-    name,
-    trackingKey: id,
-    type: "standard",
-    datasource,
-    exposureQueryId: "logged_in",
-    phases: [{ name: "Main", dateStarted: new Date("2026-01-01") }],
-    variations: [
-      { id: "var_control", key: "0", name: "Control" },
-      { id: "var_treatment", key: "1", name: "Treatment" },
-    ],
-  });
-  const exposedTo = (projects: string[], experimentId: string) => ({
-    ...population(projects, ""),
-    steps: [{ source: { type: "experimentExposure" as const, experimentId } }],
-  });
-
-  beforeEach(async () => {
-    await collection("datasources").updateMany(
-      {},
-      {
-        $set: {
-          settings: {
-            queries: {
-              exposure: [
-                {
-                  id: "logged_in",
-                  name: "Logged-in users",
-                  userIdType: "user_id",
-                  query: "SELECT * FROM viewed_experiment",
-                  dimensions: [],
-                },
-              ],
-            },
-          },
-        },
-      },
-    );
-    await collection("experiments").insertMany([
-      experiment("exp_a", "A checkout", "prj_a"),
-      experiment("exp_b", "B checkout", "prj_b"),
-      experiment("exp_on_b", "Checkout on B", "prj_b", "ds_b"),
-    ]);
-  });
-
-  it("saves an experiment step through the API as it was sent", async () => {
-    adminContext();
-    const step = {
-      source: { type: "experimentExposure", experimentId: "exp_a" },
-      phase: 0,
-      variationIds: ["var_treatment"],
-    };
-
-    const res = await request(app)
-      .post("/api/v1/populations")
-      .set("Authorization", "Bearer foo")
-      .send({ ...exposedTo(["prj_a"], "exp_a"), steps: [step] });
-
-    expect(res.body.message).toBeUndefined();
-    expect(res.status).toBe(200);
-    expect(res.body.population.steps).toEqual([step]);
-  });
-
-  it("refuses an experiment outside the Population's Projects", async () => {
-    await expect(
-      adminContext().models.populations.create(exposedTo(["prj_a"], "exp_b")),
-    ).rejects.toThrow(
-      'Experiment "B checkout" must be in every Project this Population is in.',
-    );
-  });
-
-  it("refuses an experiment on another Data Source", async () => {
-    await expect(
-      adminContext().models.populations.create(
-        exposedTo(["prj_b"], "exp_on_b"),
-      ),
-    ).rejects.toThrow(
-      "The experiment must use the same Data Source as the Population.",
-    );
-  });
-
-  it("refuses an identifier type the experiment's assignment query doesn't support", async () => {
-    await expect(
-      adminContext().models.populations.create({
-        ...exposedTo(["prj_a"], "exp_a"),
-        userIdTypes: ["user_id", "device_id"],
-      }),
-    ).rejects.toThrow(
-      "The experiment's assignment query doesn't support the identifier type \"device_id\".",
-    );
-  });
-
-  it("refuses a phase or variation the experiment doesn't have", async () => {
-    await expect(
-      adminContext().models.populations.create({
-        ...exposedTo(["prj_a"], "exp_a"),
-        steps: [
-          {
-            source: { type: "experimentExposure", experimentId: "exp_a" },
-            phase: 3,
-            variationIds: ["var_gone"],
-          },
-        ],
-      }),
-    ).rejects.toThrow(
-      "The experiment has no phase 3. The experiment has no variation var_gone.",
-    );
-  });
-
-  it("tells a caller who can't read the experiment only that it wasn't found", async () => {
-    const context = new ReqContextClass({
-      org,
-      auditUser: { type: "dashboard", id: "u_only_a", email: "", name: "" },
-      user: { id: "u_only_a", email: "u_only_a@example.com" },
-    });
-    await context.models.populations.create(exposedTo(["prj_a"], "exp_a"));
-
-    const refused = context.models.populations.create(
-      exposedTo(["prj_a"], "exp_b"),
-    );
-    await expect(refused).rejects.toThrow("Experiment exp_b not found.");
-    await expect(refused).rejects.not.toThrow("B checkout");
-  });
-
-  it("checks the experiment again when a saved Population changes to another one", async () => {
-    const context = adminContext();
-    const created = await context.models.populations.create(
-      exposedTo(["prj_a"], "exp_a"),
-    );
-    await expect(
-      context.models.populations.update(created, {
-        steps: exposedTo(["prj_a"], "exp_b").steps,
-      }),
-    ).rejects.toThrow(
-      'Experiment "B checkout" must be in every Project this Population is in.',
-    );
   });
 });
 
