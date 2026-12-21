@@ -25,7 +25,7 @@ export default function IdentifierTypeBadges({
   return (
     <Flex as="span" gap="1" align="center">
       <Badges types={types.slice(0, max)} />
-      <Tooltip content={<Badges types={hidden} />}>
+      <Tooltip content={hidden.join(", ")}>
         <Flex as="span" display="inline-flex" tabIndex={0} flexShrink="0">
           <Text size="sm" color="text-mid">
             +{hidden.length}
