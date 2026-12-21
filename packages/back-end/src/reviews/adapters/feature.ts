@@ -69,31 +69,27 @@ export function featureLogComment(entry: {
   };
 }
 
-export async function featureEngineReview(
+const isOpen = (revision: FeatureRevisionInterface) =>
+  revision.status !== "published" && revision.status !== "discarded";
+
+async function featureReviewBases(
   context: Context,
   feature: FeatureInterface,
   revision: FeatureRevisionInterface,
-): Promise<EngineReview> {
-  const open =
-    revision.status !== "published" && revision.status !== "discarded";
-  const [{ live, base }, logs] = await Promise.all([
-    // The first revision has nothing before it: it is its own base.
+) {
+  // The first revision has nothing before it: it is its own base.
+  const { live, base } =
     revision.baseVersion > 0
-      ? getLiveAndBaseRevisionsForFeature({
+      ? await getLiveAndBaseRevisionsForFeature({
           context,
           feature,
           revision,
-          missingBaseIsSelf: !open,
+          missingBaseIsSelf: !isOpen(revision),
         })
-      : getLiveRevisionForFeature(context, feature).then((live) => ({
-          live,
+      : {
+          live: await getLiveRevisionForFeature(context, feature),
           base: revision,
-        })),
-    context.models.featureRevisionLogs.getAllByFeatureIdAndVersion({
-      featureId: feature.id,
-      version: revision.version,
-    }),
-  ]);
+        };
   const filledLive = { ...live, ...liveRevisionFromFeature(live, feature) };
   const approval = await assessRevisionApproval({
     context,
@@ -103,6 +99,31 @@ export async function featureEngineReview(
     filledLive,
     base,
   });
+  return { live, base, filledLive, approval };
+}
+
+export async function featureApprovalSatisfied(
+  context: Context,
+  feature: FeatureInterface,
+  revision: FeatureRevisionInterface,
+): Promise<boolean> {
+  return (await featureReviewBases(context, feature, revision)).approval
+    .satisfied;
+}
+
+export async function featureEngineReview(
+  context: Context,
+  feature: FeatureInterface,
+  revision: FeatureRevisionInterface,
+): Promise<EngineReview> {
+  const open = isOpen(revision);
+  const [{ live, base, filledLive, approval }, logs] = await Promise.all([
+    featureReviewBases(context, feature, revision),
+    context.models.featureRevisionLogs.getAllByFeatureIdAndVersion({
+      featureId: feature.id,
+      version: revision.version,
+    }),
+  ]);
   const verdictDates = new Map(
     (revision.reviews ?? []).map((r) => [r.userId, r.timestamp]),
   );

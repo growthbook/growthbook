@@ -6,6 +6,7 @@ import {
 } from "shared/enterprise";
 import type { Context } from "back-end/src/models/BaseModel";
 import { getAdapter } from "back-end/src/revisions";
+import { scrubTargetForViewer } from "back-end/src/revisions/scrub";
 import type { EntityRevisionAdapter } from "back-end/src/revisions/EntityRevisionAdapter";
 import { isRevisionDiverged, landedTarget } from "back-end/src/revisions/util";
 import {
@@ -64,18 +65,40 @@ function openOnLive(
     : live;
 }
 
-export function genericReviewChangeSet(
+export async function genericReviewChangeSet(
+  context: Context,
   adapter: EntityRevisionAdapter,
   revision: Revision,
   live: Record<string, unknown> | null,
-): ChangeSet {
+): Promise<ChangeSet> {
   const onLive = openOnLive(revision, live);
-  const shown =
-    (onLive && landedTarget(adapter, revision, onLive)) || revision.target;
+  const shown = await scrubTargetForViewer(context, {
+    ...revision.target,
+    ...(onLive && landedTarget(adapter, revision, onLive)),
+  } as Revision["target"]);
   return patchChangeSet(
     shown.snapshot as Record<string, unknown>,
     normalizeProposedChanges(shown.proposedChanges),
   );
+}
+
+export async function genericPublishApproval(
+  context: Context,
+  revision: Revision,
+): Promise<{ requiresReview: boolean; satisfied: boolean }> {
+  const adapter = getAdapter(revision.target.type);
+  const requiresReview = adapter.isApprovalRequiredForRevision
+    ? adapter.isApprovalRequiredForRevision(context, revision)
+    : adapter.isApprovalRequired(context);
+  if (!requiresReview) return { requiresReview, satisfied: true };
+  const coverage = await revisionApprovalsCoverChange(context, revision);
+  return {
+    requiresReview,
+    satisfied:
+      revision.status === "approved" &&
+      coverage.hasCoveringApproval &&
+      revisionRequiredApproverTeams(context, revision, coverage).satisfied,
+  };
 }
 
 export async function genericEngineReview(
@@ -89,8 +112,8 @@ export async function genericEngineReview(
       | Record<string, unknown>
       | null
       | undefined) ?? null;
-  const [coverage, merged, baseVersion, rights] = await Promise.all([
-    revisionApprovalsCoverChange(context, revision),
+  const [publish, merged, baseVersion, rights] = await Promise.all([
+    genericPublishApproval(context, revision),
     context.models.revisions.getLatestMergedByTarget(
       revision.target.type,
       revision.target.id,
@@ -101,10 +124,6 @@ export async function genericEngineReview(
   const canPublish = live
     ? await canPublishRevisionChange(context, revision, live)
     : false;
-  const required = revisionRequiredApproverTeams(context, revision, coverage);
-  const requiresReview = adapter.isApprovalRequiredForRevision
-    ? adapter.isApprovalRequiredForRevision(context, revision)
-    : adapter.isApprovalRequired(context);
 
   return {
     versions: {
@@ -118,19 +137,12 @@ export async function genericEngineReview(
       dateCreated: v.dateCreated ?? null,
     })),
     comments: revisionComments(revision),
-    publish: {
-      requiresReview,
-      satisfied:
-        !requiresReview ||
-        (revision.status === "approved" &&
-          coverage.hasCoveringApproval &&
-          required.satisfied),
-    },
+    publish,
     divergence:
       revision.status !== "merged" && live
         ? isRevisionDiverged(adapter, snapshot, live)
         : false,
-    changes: genericReviewChangeSet(adapter, revision, live),
+    changes: await genericReviewChangeSet(context, adapter, revision, live),
     ruleIds: [],
     description: revision.comment ?? "",
     dateCreated: revision.dateCreated,

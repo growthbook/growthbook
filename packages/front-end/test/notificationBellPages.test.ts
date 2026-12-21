@@ -164,10 +164,20 @@ describe("bell paging", () => {
     );
   });
 
-  it("resolves loaded rows about one subject, or all of them", () => {
+  it("resolves loaded rows: one, about one subject, or all of them", () => {
+    const keep = { drop: false };
     const unread = (pages: BellPages) =>
       (pages.older?.rows ?? []).filter((n) => n.unread).length;
-    expect(unread(resolveOlder(loaded, row(40)))).toBe(29);
-    expect(unread(resolveOlder(loaded))).toBe(0);
+    expect(unread(resolveOlder(loaded, { id: row(40).id }, keep))).toBe(29);
+    expect(unread(resolveOlder(loaded, { news: row(40) }, keep))).toBe(29);
+    expect(unread(resolveOlder(loaded, null, keep))).toBe(0);
+  });
+
+  it("drops resolved rows from a list of unresolved ones", () => {
+    const drop = { drop: true };
+    const count = (pages: BellPages) => pages.older?.rows.length ?? 0;
+    expect(count(resolveOlder(loaded, { id: row(40).id }, drop))).toBe(29);
+    expect(count(resolveOlder(loaded, { news: row(40) }, drop))).toBe(29);
+    expect(count(resolveOlder(loaded, null, drop))).toBe(0);
   });
 });

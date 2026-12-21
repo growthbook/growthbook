@@ -2202,6 +2202,7 @@ test("a draft of mine back from review is a to-do, until it changes or I dismiss
   });
   const drafts = getCollection("featurerevisions");
   await drafts.insertMany([
+    revision(1, "published", { reviews: [] }),
     revision(2, "changes-requested"),
     revision(3, "approved"),
     revision(4, "pending-review"),
@@ -2300,4 +2301,84 @@ test("a draft of mine back from review is a to-do, until it changes or I dismiss
 
   await getCollection("features").deleteMany({ id: "feat_back" });
   await drafts.deleteMany({ featureId: "feat_back" });
+});
+
+test("an approval a required team still owes isn't ready to publish", async () => {
+  jest.restoreAllMocks();
+  const now = new Date();
+  await getCollection("features").insertOne({
+    id: "feat_teams",
+    organization: ORG,
+    project: "",
+    valueType: "boolean",
+    defaultValue: "false",
+    dateCreated: now,
+    dateUpdated: now,
+    environmentSettings: {},
+    version: 1,
+  });
+  const draft = (version: number, status: string, approver?: string) => ({
+    organization: ORG,
+    featureId: "feat_teams",
+    version,
+    baseVersion: 1,
+    status,
+    createdBy: reviewer("u_priya"),
+    contributors: [],
+    dateCreated: now,
+    dateUpdated: now,
+    comment: "",
+    defaultValue: version > 1 ? "true" : "false",
+    rules: {},
+    reviews: approver
+      ? [
+          {
+            userId: approver,
+            user: reviewer(approver),
+            status: "approved",
+            timestamp: now,
+          },
+        ]
+      : [],
+  });
+  const drafts = getCollection("featurerevisions");
+  await drafts.insertMany([
+    draft(1, "published"),
+    draft(2, "approved", "u_ana"),
+  ]);
+  const asPriya = new ReqContextClass({
+    org: {
+      ...context.org,
+      settings: {
+        requireReviews: [
+          {
+            requireReviewOn: true,
+            resetReviewOnChange: false,
+            environments: [],
+            projects: [],
+            requiredApproverTeams: ["team_platform"],
+          },
+        ],
+      },
+    },
+    user: { id: "u_priya", email: "u_priya@example.com" },
+    auditUser: { id: "u_priya", email: "u_priya@example.com", name: "u_priya" },
+    teams,
+  });
+  // As on a plan with required approvals.
+  jest.spyOn(asPriya, "hasPremiumFeature").mockReturnValue(true);
+  const ready = async () =>
+    (await listWork(asPriya)).filter(
+      (w) => w.subject.type === "feature" && w.subject.id === "feat_teams",
+    ).length;
+
+  expect(await ready()).toBe(0);
+  await drafts.updateOne(
+    { featureId: "feat_teams", version: 2 },
+    { $set: { reviews: draft(2, "approved", "u_guy").reviews } },
+  );
+  expect(await ready()).toBe(1);
+
+  await getCollection("features").deleteMany({ id: "feat_teams" });
+  await drafts.deleteMany({ featureId: "feat_teams" });
 });

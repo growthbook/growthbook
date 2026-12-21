@@ -1267,22 +1267,16 @@ export default function ReviewAndPublish({
     (e) => !selectedExperiments.has(e.id),
   );
 
+  // Never cleared: a mounted checklist reports only when its result changes,
+  // so a cleared status would read as loading for good. Only ticked
+  // experiments' statuses count.
   const [checklistStatuses, setChecklistStatuses] = useState<
     Record<string, ChecklistReadyStatus>
   >({});
-  const resetChecklists = useCallback(() => {
-    setChecklistStatuses({});
+  const toggleChecklistStep = useCallback((open: boolean) => {
     setChecklistAcknowledged(false);
+    setExperimentsStep(open);
   }, []);
-  const toggleChecklistStep = useCallback(
-    (open: boolean) => {
-      resetChecklists();
-      setExperimentsStep(open);
-    },
-    [resetChecklists],
-  );
-  // Statuses stay: a mounted checklist reports only when its result changes,
-  // and its first report lands before this effect would clear it.
   useEffect(() => {
     setChecklistAcknowledged(false);
   }, [version]);

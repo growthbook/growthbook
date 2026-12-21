@@ -7,6 +7,8 @@ import {
 import { hydrateRefs, rowContext } from "back-end/src/notifications/hydrate";
 import { getFactory } from "back-end/src/notifications/registry";
 import { workKey, type WorkSource } from "back-end/src/work/types";
+import { logger } from "back-end/src/util/logger";
+import { reviewApprovalSatisfied } from "back-end/src/reviews/approvalSatisfied";
 
 const TYPE = "drafts.reviewed";
 
@@ -25,15 +27,27 @@ export const reviewedDraftsSource: WorkSource = {
       ctx.models.revisions.dangerousGetReviewedDraftsOf(userId, most),
     ]);
     const drafts = [
-      ...features.map((r) => ({ ...r, subject: featureDraftEntity(r) })),
-      ...generic.map((r) => ({ ...r, subject: revisionEntity(r) })),
+      ...features.map((r) => ({
+        ...r,
+        subject: featureDraftEntity(r),
+        ref: {
+          engine: "feature" as const,
+          featureId: r.featureId,
+          version: r.version,
+        },
+      })),
+      ...generic.map((r) => ({
+        ...r,
+        subject: revisionEntity(r),
+        ref: { engine: "generic" as const, id: r.id },
+      })),
     ];
     const live = await hydrateRefs(
       ctx,
       drafts.map((d) => d.subject),
     );
 
-    const found = drafts.flatMap(({ subject, dateUpdated }) => {
+    const listed = drafts.flatMap(({ subject, ref, dateUpdated }) => {
       const entity = live.get(refKey(subject));
       if (!entity?.exists || !entity.canView || entity.archived) return [];
       const approved = entity.status === "approved";
@@ -57,8 +71,21 @@ export const reviewedDraftsSource: WorkSource = {
       const since = new Date(verdict?.dateCreated ?? dateUpdated);
       const setAside = dismissed.get(workKey(TYPE, subject));
       if (setAside && setAside >= since) return [];
-      return [{ subject, entity, approved, verdict, since }];
+      return [{ subject, ref, entity, approved, verdict, since }];
     });
+    // One approval marks a draft approved, though required teams may still owe
+    // theirs: only one that can publish is ready.
+    const ready = await Promise.all(
+      listed.map(({ ref, approved }) =>
+        approved
+          ? reviewApprovalSatisfied(ctx, ref).catch((e) => {
+              logger.error(e, "Could not check a reviewed draft's approvals");
+              return false;
+            })
+          : true,
+      ),
+    );
+    const found = listed.filter((_, i) => ready[i]);
 
     const people = await hydrateRefs(
       ctx,

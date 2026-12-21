@@ -1,3 +1,4 @@
+import { omit } from "lodash";
 import type { RevisionFields } from "shared/util";
 import type { Revision } from "shared/enterprise";
 import {
@@ -16,6 +17,8 @@ import {
   revisionComments,
 } from "back-end/src/reviews/adapters/generic";
 import { savedGroupAdapter } from "back-end/src/revisions/adapters/saved-group.adapter";
+import { getAdapter } from "back-end/src/revisions";
+import type { Context } from "back-end/src/models/BaseModel";
 
 const ENVS = ["dev", "production"];
 
@@ -299,6 +302,7 @@ describe("patchChangeSet", () => {
 });
 
 describe("genericReviewChangeSet", () => {
+  const context = {} as Context;
   const group = {
     id: "sg_1",
     organization: "org",
@@ -325,8 +329,9 @@ describe("genericReviewChangeSet", () => {
       },
     }) as unknown as Revision;
 
-  it("compares an open revision with live, as publishing lands it", () => {
-    const changes = genericReviewChangeSet(
+  it("compares an open revision with live, as publishing lands it", async () => {
+    const changes = await genericReviewChangeSet(
+      context,
       savedGroupAdapter,
       revision("pending-review"),
       live,
@@ -339,9 +344,10 @@ describe("genericReviewChangeSet", () => {
     ]);
   });
 
-  it("keeps a closed revision on the snapshot it recorded", () => {
+  it("keeps a closed revision on the snapshot it recorded", async () => {
     for (const status of ["merged", "discarded"] as const) {
-      const changes = genericReviewChangeSet(
+      const changes = await genericReviewChangeSet(
+        context,
         savedGroupAdapter,
         revision(status),
         live,
@@ -355,8 +361,9 @@ describe("genericReviewChangeSet", () => {
     }
   });
 
-  it("uses the snapshot when the entity is gone", () => {
-    const changes = genericReviewChangeSet(
+  it("uses the snapshot when the entity is gone", async () => {
+    const changes = await genericReviewChangeSet(
+      context,
       savedGroupAdapter,
       revision("draft"),
       null,
@@ -364,6 +371,52 @@ describe("genericReviewChangeSet", () => {
     expect(changes.fields).toEqual([
       { field: "description", before: "First", after: "Third" },
     ]);
+  });
+});
+
+describe("genericReviewChangeSet for a viewer", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it("shows each side only as this viewer may see it", async () => {
+    const adapter = getAdapter("sdk-connection");
+    jest
+      .spyOn(adapter, "scrubForViewer")
+      .mockImplementation(async (_context, _target, fragment) => ({
+        ...fragment,
+        ...(Array.isArray(fragment.sdkWebhooks) && {
+          sdkWebhooks: fragment.sdkWebhooks.map((row: object) =>
+            omit(row, "headers"),
+          ),
+        }),
+      }));
+    const hook = (endpoint: string) => ({
+      id: "wh_1",
+      endpoint,
+      headers: '{"X-Token":"secret"}',
+    });
+    const changes = await genericReviewChangeSet(
+      {} as Context,
+      adapter,
+      {
+        id: "rev_1",
+        status: "draft",
+        target: {
+          type: "sdk-connection",
+          id: "sdk_1",
+          snapshot: { id: "sdk_1", sdkWebhooks: [hook("https://a.test")] },
+          proposedChanges: [
+            {
+              op: "replace",
+              path: "/sdkWebhooks",
+              value: [hook("https://b.test")],
+            },
+          ],
+        },
+      } as unknown as Revision,
+      null,
+    );
+    expect(JSON.stringify(changes)).toContain("https://b.test");
+    expect(JSON.stringify(changes)).not.toContain("secret");
   });
 });
 

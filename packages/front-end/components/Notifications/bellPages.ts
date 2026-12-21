@@ -69,20 +69,30 @@ export function bellRows(
   });
 }
 
-// A refresh reads only the first page again, so rows below it are marked here:
-// one kind of news about one subject, or all of them.
+// A refresh reads only the first page again, so rows below it are settled
+// here: one row, one kind of news about one subject, or all of them. A list of
+// unresolved rows drops them; any other shows them read.
 export function resolveOlder(
   pages: BellPages,
-  about: Pick<NotificationRow, "type" | "target"> | null = null,
+  resolved:
+    | { id: string }
+    | { news: Pick<NotificationRow, "type" | "target"> }
+    | null,
+  { drop }: { drop: boolean },
 ): BellPages {
-  const key = about && newsKey(about);
+  if (!pages.older) return pages;
+  const key = resolved && "news" in resolved ? newsKey(resolved.news) : null;
+  const matches = (n: NotificationRow) =>
+    resolved === null ||
+    ("id" in resolved ? n.id === resolved.id : newsKey(n) === key);
+  const { rows } = pages.older;
   return {
     ...pages,
-    older: pages.older && {
+    older: {
       ...pages.older,
-      rows: pages.older.rows.map((n) =>
-        key === null || newsKey(n) === key ? { ...n, unread: false } : n,
-      ),
+      rows: drop
+        ? rows.filter((n) => !matches(n))
+        : rows.map((n) => (matches(n) ? { ...n, unread: false } : n)),
     },
   };
 }

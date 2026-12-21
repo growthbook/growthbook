@@ -46,6 +46,10 @@ export function useNotificationList({
   const setPages = (fn: (p: BellPages) => BellPages) =>
     setHeld((h) => (h.query === query ? { ...h, pages: fn(h.pages) } : h));
 
+  // As the server reads it: no state lists the unresolved.
+  const state = new URLSearchParams(query ?? "").get("state");
+  const settle = { drop: state !== "all" && state !== "resolved" };
+
   const nextCursor = nextPageCursor(pages);
   const loadMore = async () => {
     if (!nextCursor) return;
@@ -66,6 +70,7 @@ export function useNotificationList({
     markRead: async (n: NotificationRow) => {
       if (!n.unread) return;
       await apiCall(`/notifications/${n.id}/read`, { method: "POST" });
+      setPages((p) => resolveOlder(p, { id: n.id }, settle));
       await refresh();
     },
     // Every notification of this kind about the same draft, as they count as
@@ -78,7 +83,7 @@ export function useNotificationList({
           type: n.type as NotificationType,
         }),
       });
-      setPages((p) => resolveOlder(p, n));
+      setPages((p) => resolveOlder(p, { news: n }, settle));
       await refresh();
     },
     resolveAll: async ({ inboxOnly }: { inboxOnly: boolean }) => {
@@ -86,7 +91,7 @@ export function useNotificationList({
         method: "POST",
         body: JSON.stringify({ inboxOnly }),
       });
-      setPages((p) => resolveOlder(p));
+      setPages((p) => resolveOlder(p, null, settle));
       await refresh();
     },
   };
