@@ -426,4 +426,22 @@ describe("Legacy names on Fact Metric input", () => {
       ["capValue"],
     ]);
   });
+
+  it("surfaces legacy problems through the create validator", () => {
+    const result = postFactMetricValidator.bodySchema.safeParse({
+      name: "Duration",
+      type: "duration",
+      numerator: bare,
+    });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues).toMatchObject([
+      { path: ["type"], message: expect.stringMatching(/legacy metric type/) },
+    ]);
+  });
+
+  it("translates legacy names through the update validator", () => {
+    expect(
+      updateFactMetricValidator.bodySchema.parse({ behavior: { cap: 10 } }),
+    ).toEqual({ cappingSettings: { type: "absolute", value: 10 } });
+  });
 });

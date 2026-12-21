@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { MAX_DESCRIPTION_LENGTH } from "shared/constants";
 import { MAX_FUNNEL_STEPS } from "shared/funnels";
+import { withLegacyFactMetricInput } from "./fact-metric-legacy-input";
 import { ownerEmailField, ownerField, ownerInputField } from "./owner-field";
 import { apiPaginationFieldsValidator, paginationQueryFields } from "./shared";
 import {
@@ -947,7 +948,7 @@ export const listFactMetricsValidator = {
 };
 
 export const postFactMetricValidator = {
-  bodySchema: postFactMetricBody,
+  bodySchema: withLegacyFactMetricInput(postFactMetricBody),
   querySchema: z.never(),
   paramsSchema: z.never(),
   responseSchema: z
@@ -998,7 +999,7 @@ export const getFactMetricValidator = {
 };
 
 export const updateFactMetricValidator = {
-  bodySchema: updateFactMetricBody,
+  bodySchema: withLegacyFactMetricInput(updateFactMetricBody),
   querySchema: z.never(),
   paramsSchema: idParams,
   responseSchema: z
