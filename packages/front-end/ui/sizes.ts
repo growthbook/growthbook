@@ -22,6 +22,12 @@ export type TshirtSize = "xs" | "sm" | "md" | "lg" | "xl" | "2xl";
 export type Size<S extends TshirtSize> = S;
 
 /**
+ * Not a step on the scale: the component takes over the window, edge to edge.
+ * Every component that can do this names it "fill", alongside its Size<...>.
+ */
+export type Fill = "fill";
+
+/**
  * The shared control scale: Radix's own 1-4 steps.
  *
  * xs and 2xl are deliberately absent, because neither has a shared meaning.

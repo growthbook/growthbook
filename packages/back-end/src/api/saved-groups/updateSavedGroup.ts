@@ -1,6 +1,6 @@
 import { isEqual } from "lodash";
 import { Revision } from "shared/enterprise";
-import { validateCondition } from "shared/util";
+import { validateCondition, withEnvironmentOverride } from "shared/util";
 import { updateSavedGroupValidator } from "shared/validators";
 import { UpdateSavedGroupProps } from "shared/types/saved-group";
 import { canUseRestApiBypassSetting } from "back-end/src/api/features/reviewBypass";
@@ -9,7 +9,10 @@ import { landDirectChange } from "back-end/src/revisions/revertActions";
 import { runGuardedWrite } from "back-end/src/revisions/landingSequence";
 import { holdsMoveDestination } from "back-end/src/revisions/moveAuthority";
 import { resolveOwnerEmail } from "back-end/src/services/owner";
-import { assertUsableUploadVersion } from "back-end/src/services/remoteSavedGroups";
+import {
+  assertUsableUploadVersion,
+  assertValidEnvironmentOverride,
+} from "back-end/src/services/remoteSavedGroups";
 import { createApiRequestHandler } from "back-end/src/util/handler";
 import { validateListSize } from "back-end/src/routers/saved-group/saved-group.controller";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
@@ -32,6 +35,7 @@ export const updateSavedGroup = createApiRequestHandler(
     owner,
     projects,
     currentUploadVersion,
+    environmentOverrides,
   } = req.body;
   const bypassApproval = req.body.bypassApproval === true;
 
@@ -145,6 +149,31 @@ export const updateSavedGroup = createApiRequestHandler(
       currentUploadVersion,
     );
     fieldsToUpdate.currentUploadVersion = currentUploadVersion;
+  }
+  if (environmentOverrides && Object.keys(environmentOverrides).length) {
+    if (savedGroup.type !== "remote") {
+      throw new BadRequestError(
+        "Only remote Saved Groups can have environmentOverrides",
+      );
+    }
+    // Merged into the current overrides, so unlisted environments keep theirs
+    let next = savedGroup.environmentOverrides ?? {};
+    for (const [environment, override] of Object.entries(
+      environmentOverrides,
+    )) {
+      if (override && !isEqual(override, next[environment])) {
+        await assertValidEnvironmentOverride(
+          req.context,
+          savedGroup.id,
+          environment,
+          override,
+        );
+      }
+      next = withEnvironmentOverride(next, environment, override);
+    }
+    if (!isEqual(next, savedGroup.environmentOverrides ?? {})) {
+      fieldsToUpdate.environmentOverrides = next;
+    }
   }
   // Only update project scoping when explicitly provided in the request.
   // Requests that only update values/condition should preserve existing scope.

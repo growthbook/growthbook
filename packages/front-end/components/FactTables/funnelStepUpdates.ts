@@ -11,6 +11,24 @@ export function renumberStepNames<T extends { name: string }>(steps: T[]): T[] {
   );
 }
 
+/**
+ * Steps on their own table: the explicit ones, plus any on a different table
+ * from the step before it, e.g. after a form reset or a restored draft.
+ */
+export function withTableOverrides(
+  steps: FunnelStep[],
+  overriddenTables: ReadonlySet<number>,
+) {
+  return new Set([
+    ...overriddenTables,
+    ...steps.flatMap((step, i) =>
+      i > 0 && step.factTableId && step.factTableId !== steps[i - 1].factTableId
+        ? [i]
+        : [],
+    ),
+  ]);
+}
+
 export function updateFunnelSteps(
   steps: FunnelStep[],
   index: number,

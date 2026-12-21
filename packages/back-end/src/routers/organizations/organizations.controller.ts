@@ -83,6 +83,10 @@ import {
   assertProjectRulesReferenceProjects,
   getContextForAgendaJobByOrgObject,
 } from "back-end/src/services/organizations";
+import {
+  isDataRetentionOptInBlocked,
+  trackDataRetentionPolicyChanges,
+} from "back-end/src/services/dataRetentionTracking";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import { updatePassword } from "back-end/src/services/users";
 import {
@@ -141,6 +145,10 @@ import {
 } from "back-end/src/util/signup-attribution";
 import { usingOpenId } from "back-end/src/services/auth";
 import { getSdkPayloadSizeAlerts } from "back-end/src/services/sdkPayloadSize";
+import {
+  getBackendFeatureValue,
+  getTrustedOrgAttributes,
+} from "back-end/src/services/growthbook";
 import { getSSOConnectionSummary } from "back-end/src/models/SSOConnectionModel";
 import { getUserPermissions } from "back-end/src/util/organization.util";
 import {
@@ -215,32 +223,29 @@ export async function getDefinitions(req: AuthRequest, res: Response) {
   // (both bumped by relevant writes via touchDefinitionsVersion) with the
   // user's permission fingerprint (the response is permission-filtered) and,
   // under config.yml, the parsed file's hash (file-managed resources bypass the
-  // Mongo writes that bump the version). Gated behind a feature flag.
-  if (req.gb?.getFeatureValue("definitions-etag-304", true) === true) {
-    const { version, projectVersions } =
-      await getDefinitionsVersionState(orgId);
-    const etag = buildDefinitionsEtag({
-      version,
-      projectVersions,
-      organization: orgId,
-      permissionsFingerprint: context.getPermissionsFingerprint(),
-      buildFingerprint: definitionsBuildFingerprint(),
-      // null = the user can read all projects, so every project's version counts.
-      readableProjects: context.permissions.getProjectsWithPermission(
-        "readData",
-        await context.models.projects.getAllIdsForOrg(),
-      ),
-      configFileHash: getConfigFileHash(),
-    });
-    // Make the browser behavior we rely on explicit: store, but always
-    // revalidate (private keeps shared caches out). Vary on the org header so
-    // the cache doesn't reuse one org's entry for another.
-    res.set("Cache-Control", "private, no-cache");
-    res.vary("X-Organization");
-    res.set("ETag", etag);
-    if (ifNoneMatchMatches(req.headers["if-none-match"], etag)) {
-      return res.status(304).end();
-    }
+  // Mongo writes that bump the version).
+  const { version, projectVersions } = await getDefinitionsVersionState(orgId);
+  const etag = buildDefinitionsEtag({
+    version,
+    projectVersions,
+    organization: orgId,
+    permissionsFingerprint: context.getPermissionsFingerprint(),
+    buildFingerprint: definitionsBuildFingerprint(),
+    // null = the user can read all projects, so every project's version counts.
+    readableProjects: context.permissions.getProjectsWithPermission(
+      "readData",
+      await context.models.projects.getAllIdsForOrg(),
+    ),
+    configFileHash: getConfigFileHash(),
+  });
+  // Make the browser behavior we rely on explicit: store, but always
+  // revalidate (private keeps shared caches out). Vary on the org header so
+  // the cache doesn't reuse one org's entry for another.
+  res.set("Cache-Control", "private, no-cache");
+  res.vary("X-Organization");
+  res.set("ETag", etag);
+  if (ifNoneMatchMatches(req.headers["if-none-match"], etag)) {
+    return res.status(304).end();
   }
 
   const definitions = await getDefinitionsData(context);
@@ -992,6 +997,11 @@ export async function getOrganization(
     agreements: agreementsAgreed || [],
     aiKeyProviders,
     sttModel,
+    newAppShell: getBackendFeatureValue(
+      "new-app-shell",
+      false,
+      getTrustedOrgAttributes(org),
+    ),
     watching: {
       experiments: watch?.experiments || [],
       features: watch?.features || [],
@@ -1766,10 +1776,10 @@ export async function putOrganization(
     if (ownerEmail && ownerEmail !== org.ownerEmail) {
       // the owner email is being changed
       const newOwnerUser = await getUserByEmail(ownerEmail);
-      if (!newOwnerUser) {
-        throw Error("New owner does not have an account");
+      if (!newOwnerUser || !org.members.some((m) => m.id === newOwnerUser.id)) {
+        throw Error("The new owner must be a member of this organization");
       }
-      updates.ownerEmail = ownerEmail;
+      updates.ownerEmail = newOwnerUser.email;
       orig.ownerEmail = org.ownerEmail;
       // send email to original owner and new owner alerting them of the change:
       try {
@@ -1777,7 +1787,7 @@ export async function putOrganization(
           req.email,
           org.name,
           org.ownerEmail,
-          ownerEmail,
+          newOwnerUser.email,
         );
       } catch (e) {
         req.log.error(e, "Failed to send owner email change email");
@@ -1803,6 +1813,11 @@ export async function putOrganization(
         assertTargetingRulesDisjoint(pruned.targetingReviewMode);
       }
       updates.settings = { ...org.settings, ...pruned };
+      if (isDataRetentionOptInBlocked(org, updates.settings)) {
+        context.throwBadRequestError(
+          "Data retention isn't available for your organization yet.",
+        );
+      }
       orig.settings = org.settings;
     }
 
@@ -1894,6 +1909,10 @@ export async function putOrganization(
         : [];
 
     await updateOrganization(org.id, updates);
+
+    if (updates.settings) {
+      trackDataRetentionPolicyChanges(context, org.settings, updates.settings);
+    }
 
     if (autoExperimentConnections.length) {
       // The rebuild reads the opt-ins off the context's organization.

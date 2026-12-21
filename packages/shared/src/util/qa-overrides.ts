@@ -189,7 +189,10 @@ export function getQaOverrideStatus(
     linkedFeatures,
     connections,
   }: {
-    experiment: Pick<ExperimentInterface, "variations" | "phases">;
+    experiment: Pick<ExperimentInterface, "variations" | "phases"> &
+      Partial<
+        Pick<ExperimentInterface, "hasVisualChangesets" | "hasURLRedirects">
+      >;
     linkedFeatures: LinkedFeatureForStatus[];
     connections: SdkConnectionForStatus[];
   },
@@ -211,13 +214,22 @@ export function getQaOverrideStatus(
   }
 
   const waitingOn = getQaOverrideWaitingFeatures(override, linkedFeatures);
+  // Each linked flag serves its own rule, so one that's ready serves the
+  // override while another waits. Visual changes and redirects need no flag.
+  const servedByFlag = waitingOn.length < linkedFeatures.length;
+  const served =
+    servedByFlag ||
+    !!experiment.hasVisualChangesets ||
+    !!experiment.hasURLRedirects;
 
   return {
     status: invalidReasons.length
       ? "invalid"
-      : waitingOn.length
-        ? "waiting"
-        : "active",
+      : !waitingOn.length
+        ? "active"
+        : served
+          ? "partial"
+          : "waiting",
     waitingOn,
     invalidReasons,
     staleSdkConnections,

@@ -10,6 +10,15 @@
   overflow: hidden;
   z-index: 999;
   font-size: 13px;
+  // Follows the new sidebar as it collapses. The old shell renders this nav
+  // too, and its left edge moves with the window, not a sidebar.
+  &.followsSidebar {
+    transition: left 200ms ease;
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+  }
 }
 
 // The title starts where page titles do, --page-top-padding under the

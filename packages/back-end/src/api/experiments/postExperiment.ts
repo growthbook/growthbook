@@ -46,6 +46,7 @@ import {
   phasePrerequisites,
 } from "back-end/src/services/prerequisiteParents";
 import { validateChangedPhaseReferences } from "back-end/src/api/features/validations";
+import { validatePhaseCustomFields } from "back-end/src/util/custom-fields";
 import {
   assertExperimentPayloadCommercialFeatures,
   validateCustomFields,
@@ -433,6 +434,12 @@ export const postExperiment = createApiRequestHandler(postExperimentValidator)(
     }
 
     await validateChangedPhaseReferences(newExperiment.phases, [], req.context);
+    await validatePhaseCustomFields({
+      phases: newExperiment.phases,
+      existingPhases: [],
+      project: payload.project,
+      customFieldsModel: req.context.models.customFields,
+    });
     await assertValidExperimentPrerequisites(
       req.context,
       phasePrerequisites(newExperiment.phases),

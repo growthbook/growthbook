@@ -22,11 +22,6 @@ const ONE_LINE_ACTIONS: ActionsOverlay = {
     transform: "translateY(-50%)",
   },
 };
-// Centred on the box, which sits its one line of code 1px high.
-const ONE_LINE_CODE_ACTIONS: ActionsOverlay = {
-  ...ONE_LINE_ACTIONS,
-  style: { ...ONE_LINE_ACTIONS.style, top: "calc(50% + 2px)" },
-};
 
 // Put on an input that replaces a flush-framed value while it's edited.
 export const inPlaceEditor = styles.inPlace;
@@ -95,11 +90,7 @@ export default function EditableValueFrame({
       )}
     >
       {children({
-        actionsOverlay: tall
-          ? TALL_ACTIONS
-          : code
-            ? ONE_LINE_CODE_ACTIONS
-            : ONE_LINE_ACTIONS,
+        actionsOverlay: tall ? TALL_ACTIONS : ONE_LINE_ACTIONS,
         extraActions: ownButton ? null : editButton,
       })}
       {editButton && ownButton ? (

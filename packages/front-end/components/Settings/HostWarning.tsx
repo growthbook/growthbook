@@ -1,6 +1,7 @@
 import { CLOUD_EGRESS_IP } from "shared/constants";
 import { isCloud } from "@/services/env";
 import Callout from "@/ui/Callout";
+import Link from "@/ui/Link";
 
 export default function HostWarning({
   host,
@@ -27,28 +28,14 @@ export default function HostWarning({
     }
 
     return (
-      <Callout status="error" mb="3">
+      <Callout status="info" mb="3">
         GrowthBook runs inside Docker. To connect to localhost, you should use{" "}
-        <a
-          href="#"
-          onClick={(e) => {
-            e.preventDefault();
-            setHost("host.docker.internal");
-          }}
-        >
+        <Link onClick={() => setHost("host.docker.internal")}>
           host.docker.internal
-        </a>{" "}
+        </Link>{" "}
         (on Mac) or{" "}
-        <a
-          href="#"
-          onClick={(e) => {
-            e.preventDefault();
-            setHost("172.17.0.1");
-          }}
-        >
-          172.17.0.1
-        </a>{" "}
-        (on Linux).
+        <Link onClick={() => setHost("172.17.0.1")}>172.17.0.1</Link> (on
+        Linux).
       </Callout>
     );
   }

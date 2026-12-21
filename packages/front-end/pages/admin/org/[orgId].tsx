@@ -42,6 +42,7 @@ import EditSSOModal from "@/components/Admin/EditSSOModal";
 import BannerModal from "@/components/Admin/BannerModal";
 import KeyValues from "@/components/Admin/KeyValues";
 import { RecreateTablesCheckboxes } from "@/components/Admin/ManagedWarehouseRecreate";
+import { MigrationVersionSelect } from "@/components/Admin/ManagedWarehouseMigrations";
 import CardHeading, { EditLink } from "@/components/Admin/CardHeading";
 import EventForwarders from "@/components/Admin/EventForwarders";
 import { PlanBadge, StatusBadge } from "@/components/Admin/OrgBadges";
@@ -74,6 +75,11 @@ type OrgDetailResponse = {
   summary: AdminOrgSummary;
   ssoConnection: SSOConnectionInterface | null;
   datasources: Pick<DataSourceInterface, "id" | "name" | "type">[];
+  managedWarehouseMigration: {
+    applied: number;
+    desired: number;
+    latest: number;
+  } | null;
   counts: {
     projects: number;
     features: number;
@@ -139,6 +145,7 @@ function OrganizationDetail({
   summary: cachedSummary,
   ssoConnection,
   datasources,
+  managedWarehouseMigration: migration,
   counts,
   mutate,
 }: OrgDetailResponse & { mutate: () => Promise<unknown> }) {
@@ -187,6 +194,7 @@ function OrganizationDetail({
     null,
   );
   const [recreateOpen, setRecreateOpen] = useState(false);
+  const [desiredVersion, setDesiredVersion] = useState<number | null>(null);
   const [recreateTables, setRecreateTables] = useState<
     ManagedWarehouseRecreatableTable[]
   >([...MANAGED_WAREHOUSE_RECREATABLE_TABLES]);
@@ -308,15 +316,15 @@ function OrganizationDetail({
             {
               suspend: "Suspend Organization",
               unsuspend: "Unsuspend Organization",
-              disable: "Disable Organization",
-              enable: "Enable Organization",
+              disable: "Archive Organization",
+              enable: "Unarchive Organization",
             }[dangerAction]
           }
           content={
             {
-              suspend: `Members of ${org.name} won't be able to use the app or API until it's unsuspended.`,
+              suspend: `Members of ${org.name} won't be able to use the app or API, and scheduled experiment updates will stop. SDK endpoints keep serving Feature Flags.`,
               unsuspend: `Members of ${org.name} will regain access.`,
-              disable: `Members of ${org.name} will lose access, and its SSO connections will be disabled.`,
+              disable: `${org.name} will be hidden from its members, who will lose access, and its SSO connections will be disabled. Use this for duplicate or abandoned organizations.`,
               enable: `Members of ${org.name} will regain access, and its SSO connections will be re-enabled.`,
             }[dangerAction]
           }
@@ -324,8 +332,8 @@ function OrganizationDetail({
             {
               suspend: "Suspend",
               unsuspend: "Unsuspend",
-              disable: "Disable",
-              enable: "Enable",
+              disable: "Archive",
+              enable: "Unarchive",
             }[dangerAction]
           }
           color={
@@ -390,6 +398,38 @@ function OrganizationDetail({
           <Text as="p" color="text-mid" mt="2">
             This can&apos;t be changed later.
           </Text>
+        </ModalStandard>
+      )}
+      {migration && desiredVersion !== null && (
+        <ModalStandard
+          open
+          trackingEventModalType=""
+          header="Managed Warehouse Migration"
+          cta="Set version"
+          close={() => setDesiredVersion(null)}
+          submit={async () => {
+            await apiCall("/admin/managed-warehouse/migrations", {
+              method: "POST",
+              body: JSON.stringify({
+                version: desiredVersion,
+                organizations: [org.id],
+              }),
+            });
+            await mutate();
+          }}
+        >
+          <Text as="p" mb="3">
+            Migrations run in the background and can&apos;t be undone. Track
+            progress on the{" "}
+            <Link href="/admin#managed-warehouses">Managed Warehouses</Link>{" "}
+            admin tab.
+          </Text>
+          <MigrationVersionSelect
+            latest={migration.latest}
+            min={migration.applied}
+            value={desiredVersion}
+            setValue={setDesiredVersion}
+          />
         </ModalStandard>
       )}
       {recreateOpen && managedWarehouse && (
@@ -878,6 +918,40 @@ function OrganizationDetail({
                       },
                     ]
                   : []),
+                ...(isCloud() && migration
+                  ? [
+                      {
+                        label: "Warehouse migration version",
+                        value: (
+                          <Flex align="center" gap="3">
+                            {migration.desired > migration.applied
+                              ? `${migration.applied} (pending ${migration.desired})`
+                              : migration.applied}
+                            {can("provision") &&
+                              (migration.applied < migration.latest ||
+                                migration.desired > migration.applied) && (
+                                <Link
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    setDesiredVersion(
+                                      Math.max(
+                                        migration.applied,
+                                        Math.min(
+                                          migration.desired,
+                                          migration.latest,
+                                        ),
+                                      ),
+                                    );
+                                  }}
+                                >
+                                  Change
+                                </Link>
+                              )}
+                          </Flex>
+                        ),
+                      },
+                    ]
+                  : []),
                 ...(isCloud() && canProvision
                   ? [
                       {
@@ -915,7 +989,7 @@ function OrganizationDetail({
                       </Text>
                     ) : org.disabled ? (
                       <Text size="sm" color="text-mid">
-                        Enable this organization first.
+                        Unarchive this organization first.
                       </Text>
                     ) : null}
                   </Flex>
@@ -931,10 +1005,11 @@ function OrganizationDetail({
                     {org.suspended ? "Unsuspend" : "Suspend"}
                   </Button>
                 </Flex>
+                {/* Stored as `disabled`. For duplicate or abandoned orgs, not abuse */}
                 <Flex align="center" justify="between" gap="3">
                   <Flex direction="column">
                     <Text>
-                      {org.disabled ? "Enable" : "Disable"} organization
+                      {org.disabled ? "Unarchive" : "Archive"} organization
                     </Text>
                     {isCurrent && (
                       <Text size="sm" color="text-mid">
@@ -951,7 +1026,7 @@ function OrganizationDetail({
                       setDangerAction(org.disabled ? "enable" : "disable")
                     }
                   >
-                    {org.disabled ? "Enable" : "Disable"}
+                    {org.disabled ? "Unarchive" : "Archive"}
                   </Button>
                 </Flex>
               </Flex>

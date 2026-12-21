@@ -367,6 +367,7 @@ const experimentSchema = new mongoose.Schema({
         },
       ],
       lookbackStartDate: Date,
+      customFields: {},
     },
   ],
   data: String,
@@ -483,6 +484,7 @@ const experimentSchema = new mongoose.Schema({
     },
   ],
   precomputedUnitDimensionIds: [String],
+  overridePrecomputedUnitDimensions: Boolean,
 });
 
 // Compound indexes for API list filtering
@@ -496,6 +498,8 @@ experimentSchema.index(
 );
 // The lifecycle reminders scan runs across organizations by status.
 experimentSchema.index({ status: 1 });
+// Public share links look an experiment up by uid, across organizations.
+experimentSchema.index({ uid: 1 });
 
 type ExperimentDocument = mongoose.Document & ExperimentInterface;
 
@@ -578,7 +582,8 @@ export async function getExperimentById(
 export async function getExperimentByUid(
   uid: string,
 ): Promise<ExperimentInterface | null> {
-  if (uid && typeof uid !== "string") return null;
+  // An empty uid must never match experiments that have none stored.
+  if (!uid || typeof uid !== "string") return null;
   const doc = await getCollection(COLLECTION).findOne({
     uid,
   });
@@ -703,6 +708,53 @@ export async function getAllExperimentListKeys(
         dateUpdated: 1,
       },
     })
+    .toArray();
+
+  return docs.filter((exp) =>
+    context.permissions.canReadSingleProjectResource(exp.project),
+  );
+}
+
+// The stored metric fields, read without `upgradeExperimentDoc`, so the legacy
+// `metrics`/`guardrails` fields may still be set.
+export type ExperimentMetricRefs = Pick<
+  LegacyExperimentInterface,
+  | "id"
+  | "goalMetrics"
+  | "secondaryMetrics"
+  | "guardrailMetrics"
+  | "metrics"
+  | "guardrails"
+  | "activationMetric"
+  | "lastSnapshotAttempt"
+>;
+
+// Metric references of every readable, non-archived experiment, for counting
+// metric usage. Skips `upgradeExperimentDoc`, so legacy `metrics`/`guardrails`
+// can still be set.
+export async function getExperimentMetricRefs(
+  context: ReqContext | ApiReqContext,
+): Promise<ExperimentMetricRefs[]> {
+  const docs = await getCollection<ExperimentMetricRefs & { project?: string }>(
+    COLLECTION,
+  )
+    .find(
+      { organization: context.org.id, archived: { $ne: true } },
+      {
+        projection: {
+          _id: 0,
+          id: 1,
+          project: 1,
+          goalMetrics: 1,
+          secondaryMetrics: 1,
+          guardrailMetrics: 1,
+          metrics: 1,
+          guardrails: 1,
+          activationMetric: 1,
+          lastSnapshotAttempt: 1,
+        },
+      },
+    )
     .toArray();
 
   return docs.filter((exp) =>
@@ -1012,9 +1064,9 @@ export async function createExperiment({
 
   const experimentToCreate = {
     id: uniqid("exp_"),
-    uid: uuidv4().replace(/-/g, ""),
     // If this is a sample experiment, we'll override the id with data.id
     ...data,
+    uid: uuidv4().replace(/-/g, ""),
     // A new experiment starts from the org's CUPED setting.
     regressionAdjustmentEnabled:
       data.regressionAdjustmentEnabled ??
@@ -1151,7 +1203,12 @@ export async function updateExperiment({
   }
 
   const allChanges = {
-    ...changes,
+    // The public share uid belongs to the server: a caller can never set it.
+    ...omit(changes, "uid"),
+    // Experiments from before uids existed get one the first time they go public.
+    ...(changes.shareLevel === "public" && !experiment.uid
+      ? { uid: uuidv4().replace(/-/g, "") }
+      : {}),
     // Staging a scheduled change, clearing one, or a status change made some
     // other way retires the last failure.
     ...(experiment.scheduledStatusUpdateFailure &&
@@ -1159,6 +1216,21 @@ export async function updateExperiment({
       (!!changes.status && changes.status !== experiment.status)) &&
     !("scheduledStatusUpdateFailure" in changes)
       ? { scheduledStatusUpdateFailure: null }
+      : {}),
+    // An experiment saved before the override flag existed has it derived on
+    // read from a non-empty list. Store it when the list changes, so emptying
+    // the list doesn't turn the override off.
+    ...("precomputedUnitDimensionIds" in changes &&
+    !("overridePrecomputedUnitDimensions" in changes)
+      ? {
+          overridePrecomputedUnitDimensions:
+            !!experiment.overridePrecomputedUnitDimensions,
+        }
+      : {}),
+    // The list only applies while the override is on, so turning it off
+    // clears it rather than keeping one that would come back unchecked
+    ...(changes.overridePrecomputedUnitDimensions === false
+      ? { precomputedUnitDimensionIds: [] }
       : {}),
     dateUpdated: new Date(),
   };
