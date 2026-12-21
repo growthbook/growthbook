@@ -2,10 +2,15 @@ import { VisualChangesetInterface } from "shared/types/visual-changeset";
 import { ReqContext } from "shared/types/organization";
 import {
   VisualChangesetModel,
+  findVisualChangesetsByExperiment,
   updateVisualChange,
   updateVisualChangeset,
 } from "back-end/src/models/VisualChangesetModel";
 import { getCollection } from "back-end/src/util/mongo.util";
+import {
+  connectTestMongo,
+  disconnectTestMongo,
+} from "back-end/test/test-helpers";
 
 jest.mock("back-end/src/util/mongo.util");
 
@@ -469,6 +474,7 @@ describe("updateVisualChange", () => {
       { id: visualChangeset.id, organization: "org_123" },
       {
         $set: {
+          dateUpdated: expect.any(Date),
           visualChanges: [
             {
               id: "vch_123",
@@ -482,5 +488,61 @@ describe("updateVisualChange", () => {
         },
       },
     );
+  });
+});
+
+describe("findVisualChangesetsByExperiment", () => {
+  beforeAll(async () => {
+    await connectTestMongo();
+    const changeset = (
+      id: string,
+      experiment: string,
+      organization: string,
+    ) => ({
+      id,
+      experiment,
+      organization,
+      editorUrl: "https://example.com",
+      urlPatterns: [],
+      visualChanges: [],
+    });
+    await VisualChangesetModel.collection.insertMany([
+      changeset("vc_1", "exp_1", "org_1"),
+      changeset("vc_2", "exp_2", "org_1"),
+      changeset("vc_3", "exp_1", "org_2"),
+    ]);
+  });
+
+  afterAll(async () => {
+    await disconnectTestMongo();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it("returns the experiment's changesets in the organization", async () => {
+    const changesets = await findVisualChangesetsByExperiment("exp_1", "org_1");
+
+    expect(changesets.map((c) => c.id)).toEqual(["vc_1"]);
+  });
+
+  it.each([
+    ["undefined", undefined],
+    ["null", null],
+    ["false", false],
+    ["0", 0],
+    ["an operator object", { $ne: "" }],
+  ])("returns [] without querying for %s", async (_, experiment) => {
+    const find = jest.spyOn(VisualChangesetModel, "find");
+
+    const changesets = await findVisualChangesetsByExperiment(
+      // @ts-expect-error non-string input from an untyped caller
+      experiment,
+      "org_1",
+    );
+
+    expect(changesets).toEqual([]);
+    expect(find).not.toHaveBeenCalled();
   });
 });

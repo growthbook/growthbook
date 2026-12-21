@@ -24,8 +24,10 @@ import {
 } from "shared/constants";
 import {
   generateProductAnalyticsSQL,
+  generateFactTableMembersSQL,
   calculateProductAnalyticsDateRange,
   PIPELINE_MODE_SUPPORTED_DATA_SOURCE_TYPES,
+  type DateRange,
 } from "shared/enterprise";
 import {
   ensureLimit,
@@ -112,6 +114,7 @@ import {
   PipelineIntegration,
   ResolvedExposureQuery,
   FactMetricData,
+  QueryRowStream,
 } from "shared/types/integrations";
 import { MetricInterface, MetricType } from "shared/types/metric";
 import {
@@ -132,10 +135,12 @@ import {
 } from "shared/types/fact-table";
 import {
   ExplorationConfig,
-  ResolvedExplorationPopulation,
+  FactTableStepForUnit,
+  PopulationQueryInput,
 } from "shared/validators";
 import {
   AdditionalQueryMetadata,
+  QueryStatistics,
   QueryType,
   RunQueryMetadata,
 } from "shared/types/query";
@@ -148,7 +153,10 @@ import { logger } from "back-end/src/util/logger";
 import { getWarehouseErrorCode } from "back-end/src/util/integration";
 import { ReqContext } from "back-end/types/request";
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
-import { compileSqlTemplate } from "back-end/src/util/sql";
+import {
+  assertReadOnlySqlTemplate,
+  compileSqlTemplate,
+} from "back-end/src/util/sql";
 import { formatInformationSchema } from "back-end/src/util/informationSchemas";
 import { FactTableMap } from "back-end/src/models/FactTableModel";
 import { ReqContextClass } from "back-end/src/services/context";
@@ -360,6 +368,10 @@ function parseFloatField(
     : {};
 }
 
+type QueryLogOutcome =
+  | { rowsReturned: number; statistics?: QueryStatistics }
+  | { error: string; errorCode?: string };
+
 export default abstract class SqlIntegration
   implements SourceIntegrationInterface, PipelineIntegration
 {
@@ -376,6 +388,16 @@ export default abstract class SqlIntegration
     setExternalId: ExternalIdCallback | undefined,
     metadata: RunQueryMetadata,
   ): Promise<QueryResponse>;
+  // Stopping this iterator early ends the download; on warehouses that finish
+  // the query first (BigQuery, Snowflake) only a cancel of the id they register
+  // through setExternalId stops warehouse work.
+  // Rows are raw: unlike runQuery, nothing normalizes their values (such as
+  // Managed Warehouse datetimes).
+  streamQuery?(
+    sql: string,
+    setExternalId: ExternalIdCallback | undefined,
+    metadata: RunQueryMetadata,
+  ): QueryRowStream;
   getSqlDialect(): SqlDialect {
     const dialect = getDataSourceSqlDialect(this.datasource.type);
     if (!dialect) {
@@ -386,6 +408,7 @@ export default abstract class SqlIntegration
 
   constructor(context: ReqContextClass, datasource: DataSourceInterface) {
     this.wrapRunQuery();
+    this.wrapStreamQuery();
     this.datasource = datasource;
     this.context = context;
     this.decryptionError = false;
@@ -397,6 +420,19 @@ export default abstract class SqlIntegration
     }
   }
 
+  // Same checks and query-log row for runQuery and streamQuery.
+  private gateQuery(sql: string, metadata: RunQueryMetadata): RunQueryMetadata {
+    if (isMultiStatementSQL(sql, getSqlStringRules(this.getSqlDialect()))) {
+      throw new Error("Multi-statement queries are not supported");
+    }
+    return {
+      ...metadata,
+      userId: this.context.actingUserId,
+      userName: this.context.actingUserName,
+      ...this.additionalMetadata,
+    };
+  }
+
   private wrapRunQuery() {
     const originalRunQuery = this.runQuery;
     this.runQuery = async (
@@ -404,15 +440,7 @@ export default abstract class SqlIntegration
       setExternalId: ExternalIdCallback | undefined,
       metadata: RunQueryMetadata,
     ) => {
-      if (isMultiStatementSQL(sql, getSqlStringRules(this.getSqlDialect()))) {
-        throw new Error("Multi-statement queries are not supported");
-      }
-      metadata = {
-        ...metadata,
-        userId: this.context.actingUserId,
-        userName: this.context.actingUserName,
-        ...this.additionalMetadata,
-      };
+      metadata = this.gateQuery(sql, metadata);
       const startedAt = new Date();
       let externalId: string | undefined;
       try {
@@ -426,7 +454,8 @@ export default abstract class SqlIntegration
           metadata,
         );
         void this.recordQueryLog(metadata, startedAt, externalId, {
-          response,
+          rowsReturned: response.rows.length,
+          statistics: response.statistics,
         });
         return response;
       } catch (e) {
@@ -439,23 +468,76 @@ export default abstract class SqlIntegration
     };
   }
 
+  private wrapStreamQuery() {
+    const original = this.streamQuery;
+    if (!original) return;
+    this.streamQuery = (sql, setExternalId, metadata) =>
+      this.streamRows(original, sql, setExternalId, metadata);
+  }
+
+  private async *streamRows(
+    original: NonNullable<SqlIntegration["streamQuery"]>,
+    sql: string,
+    setExternalId: ExternalIdCallback | undefined,
+    metadata: RunQueryMetadata,
+  ): QueryRowStream {
+    const stamped = this.gateQuery(sql, metadata);
+    const startedAt = new Date();
+    // Stays as is when the caller stops reading early, which ends the query.
+    let outcome: QueryLogOutcome = {
+      error: "The query was stopped before it finished.",
+    };
+    let externalId: string | undefined;
+    const rows = original.call(
+      this,
+      sql,
+      async (id, idMetadata) => {
+        externalId = id;
+        await setExternalId?.(id, idMetadata);
+      },
+      stamped,
+    );
+    let rowsReturned = 0;
+    try {
+      // Counted as they pass, so the log has the same fields as runQuery's.
+      for (;;) {
+        const next = await rows.next();
+        if (next.done) {
+          outcome = { rowsReturned, statistics: next.value };
+          return next.value;
+        }
+        rowsReturned += next.value.length;
+        yield next.value;
+      }
+    } catch (e) {
+      outcome = {
+        error: getErrorMessage(e),
+        errorCode: getWarehouseErrorCode(e),
+      };
+      throw e;
+    } finally {
+      // Ends the stream when the caller stopped reading early; does nothing
+      // once it finished or failed.
+      await rows.return(undefined);
+      void this.recordQueryLog(stamped, startedAt, externalId, outcome);
+    }
+  }
+
   // One row per warehouse query; not awaited, so it never delays or fails the query
   private async recordQueryLog(
     metadata: RunQueryMetadata,
     startedAt: Date,
     externalId: string | undefined,
-    outcome:
-      | { response: QueryResponse }
-      | { error: string; errorCode?: string },
+    outcome: QueryLogOutcome,
   ) {
-    const response = "response" in outcome ? outcome.response : undefined;
+    const succeeded = "error" in outcome ? undefined : outcome;
     try {
       await this.context.models.queryLogs.create({
         datasource: this.datasource.id,
         datasourceType: this.datasource.type,
         // A few integration-internal callers still omit metadata
         queryType: metadata.queryType || "unknown",
-        status: response ? "succeeded" : "failed",
+        status: "error" in outcome ? "failed" : "succeeded",
         startedAt,
         durationMs: Date.now() - startedAt.getTime(),
         externalId,
@@ -465,8 +547,8 @@ export default abstract class SqlIntegration
         snapshotTriggeredBy: metadata.snapshotTriggeredBy,
         snapshotType: metadata.snapshotType,
         userId: metadata.userId || undefined,
-        rowsReturned: response?.rows.length,
-        statistics: response?.statistics,
+        rowsReturned: succeeded?.rowsReturned,
+        statistics: succeeded?.statistics,
         // Just enough for a short preview in the UI
         error:
           "error" in outcome
@@ -507,6 +589,7 @@ export default abstract class SqlIntegration
       hasQuantileSketch: this.hasQuantileSketch(),
       hasIncrementalRefresh: this.canRunIncrementalRefreshQueries(),
       hasArrayQuantileGrid: this.getSqlDialect().hasArrayQuantileGrid(),
+      streamsQueryResults: !!this.streamQuery,
       maxColumns: 1000,
     };
   }
@@ -564,6 +647,12 @@ export default abstract class SqlIntegration
   requiresDatabase = true;
   requiresSchema = true;
   escapePathCharacter: string | null = null;
+  // Characters, besides letters, digits and underscores, that this warehouse
+  // reads as part of a name written without quotes.
+  protected unquotedNameCharacters = "";
+  // True when this warehouse reads a backslash inside a string as a backslash,
+  // whatever its settings.
+  protected backslashIsLiteralInStrings = false;
   columnNamesAreCaseSensitive = false;
 
   ensureMaxLimit(sql: string, limit: number): string {
@@ -1391,9 +1480,33 @@ export default abstract class SqlIntegration
       : path;
   }
 
+  protected informationSchemaTablePath = "information_schema.columns";
+
+  // generateTablePath puts the database and schema into the path as given, so
+  // a name that could end the path is rejected here.
   getInformationSchemaTable(schema?: string, database?: string): string {
+    const quote = this.escapePathCharacter;
+    const unquotedName = new RegExp(
+      `^[\\p{L}\\p{N}_][\\p{L}\\p{M}\\p{N}_${this.unquotedNameCharacters}]*$`,
+      "u",
+    );
+    const isSafe = (name: string) =>
+      quote
+        ? !name.includes(quote) && !name.includes("\\")
+        : unquotedName.test(name);
+    const inPath = [
+      this.requiresDatabase && database,
+      this.requiresSchema && schema,
+    ];
+    if (inPath.some((name) => name && !isSafe(name))) {
+      throw new Error(
+        quote
+          ? `Database and schema names cannot contain ${quote} or a backslash`
+          : "Database and schema names cannot contain spaces, quotes, or other special characters",
+      );
+    }
     return this.generateTablePath(
-      "information_schema.columns",
+      this.informationSchemaTablePath,
       schema,
       database,
     );
@@ -1442,6 +1555,19 @@ export default abstract class SqlIntegration
     tableSchema: string,
     tableName: string,
   ): Promise<{ tableData: null | unknown[] }> {
+    // Each name is written into a string, and a quote would end that string.
+    // On most warehouses a backslash can escape the next character, and
+    // whether it does can depend on settings.
+    const unsafe = this.backslashIsLiteralInStrings ? /'/ : /['\\]/;
+    if (
+      [databaseName, tableSchema, tableName].some((name) => unsafe.test(name))
+    ) {
+      throw new Error(
+        this.backslashIsLiteralInStrings
+          ? "Table, schema, and database names cannot contain a single quote"
+          : "Table, schema, and database names cannot contain a single quote or a backslash",
+      );
+    }
     const partitionCondition = this.getPartitionColumnCondition();
     const sql = `
   SELECT
@@ -3124,9 +3250,21 @@ export default abstract class SqlIntegration
       return { value: alias, alias };
     });
 
-    const experimentDimensionCols = experimentDimensions.map((d) =>
-      getDimensionCol(this.getSqlDialect(), d),
-    );
+    // Bucket a dimension by its saved values when it has any, as the units
+    // query does
+    const experimentDimensionCols = experimentDimensions.map((d) => {
+      const col = getDimensionCol(this.getSqlDialect(), d);
+      return d.specifiedSlices?.length
+        ? {
+            value: getDimensionInStatement(
+              this.getSqlDialect(),
+              col.alias,
+              d.specifiedSlices,
+            ),
+            alias: col.alias,
+          }
+        : col;
+    });
     const precomputedDimensionCols: DimensionColumnData[] =
       params.dimensionsForPrecomputation.map((d) => {
         const col = getDimensionCol(this.getSqlDialect(), d);
@@ -3972,7 +4110,7 @@ export default abstract class SqlIntegration
     }: {
       factTableMap: FactTableMap;
       metricMap: Map<string, FactMetricInterface>;
-      population: ResolvedExplorationPopulation | null;
+      population: PopulationQueryInput | null;
     },
   ): {
     sql: string;
@@ -3984,27 +4122,13 @@ export default abstract class SqlIntegration
 
     const dateRange = calculateProductAnalyticsDateRange(config.dateRange);
 
-    const resolvedFactTableMap: FactTableMap = new Map(
-      Array.from(factTableMap.entries()).map(([id, ft]) => {
-        const templateVariables = getFactTableTemplateVariables(ft);
-        const hasTemplateVars = Object.values(templateVariables).some(Boolean);
-        if (!hasTemplateVars) return [id, ft];
-        return [
-          id,
-          {
-            ...ft,
-            sql: compileSqlTemplate(
-              ft.sql,
-              {
-                startDate: dateRange.startDate,
-                endDate: dateRange.endDate,
-                templateVariables,
-              },
-              this.getSqlDialect(),
-            ),
-          },
-        ];
-      }),
+    if (config.dataset.type === "sql") {
+      assertReadOnlySqlTemplate(config.dataset.sql, dateRange, dialect);
+    }
+
+    const resolvedFactTableMap = this.compileFactTableTemplates(
+      factTableMap,
+      dateRange,
     );
 
     const { sql, orderedMetricIds } = generateProductAnalyticsSQL(
@@ -4037,5 +4161,54 @@ export default abstract class SqlIntegration
     queryMetadata: RunQueryMetadata,
   ) {
     return this.runQuery(query, setExternalId, queryMetadata);
+  }
+
+  /** A Population's member ids over `dateRange`, in a `unit_id` column. */
+  getPopulationMembersQuery(
+    population: FactTableStepForUnit,
+    factTableMap: FactTableMap,
+    dateRange: DateRange,
+    limit: number,
+  ): string {
+    const sql = generateFactTableMembersSQL(
+      population,
+      this.compileFactTableTemplates(factTableMap, dateRange),
+      this.getSqlDialect(),
+      dateRange,
+      limit,
+    );
+    return compileSqlTemplate(
+      sql,
+      { startDate: dateRange.startDate, endDate: dateRange.endDate },
+      this.getSqlDialect(),
+    );
+  }
+
+  private compileFactTableTemplates(
+    factTableMap: FactTableMap,
+    dateRange: DateRange,
+  ): FactTableMap {
+    return new Map(
+      Array.from(factTableMap.entries()).map(([id, ft]) => {
+        const templateVariables = getFactTableTemplateVariables(ft);
+        const hasTemplateVars = Object.values(templateVariables).some(Boolean);
+        if (!hasTemplateVars) return [id, ft];
+        return [
+          id,
+          {
+            ...ft,
+            sql: compileSqlTemplate(
+              ft.sql,
+              {
+                startDate: dateRange.startDate,
+                endDate: dateRange.endDate,
+                templateVariables,
+              },
+              this.getSqlDialect(),
+            ),
+          },
+        ];
+      }),
+    );
   }
 }

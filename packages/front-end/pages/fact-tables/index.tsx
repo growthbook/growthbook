@@ -21,7 +21,12 @@ import FactTableSearchFilters from "@/components/Search/FactTableSearchFilters";
 import SortedTags from "@/components/Tags/SortedTags";
 import ProjectBadges from "@/components/ProjectBadges";
 import InlineCode from "@/components/SyntaxHighlighting/InlineCode";
-import { OfficialBadge } from "@/components/Metrics/MetricName";
+import {
+  OfficialCell,
+  OfficialColumnHeader,
+  hasOfficialItem,
+  officialNameCellStyle,
+} from "@/components/OfficialBadgeColumn";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
@@ -116,6 +121,8 @@ export default function FactTablesPage() {
     projects,
   );
 
+  const showOfficial = hasOfficialItem(filteredFactTables);
+  const nameCellStyle = showOfficial ? officialNameCellStyle : undefined;
   const factTablesWithLabels = useAddComputedFields(
     filteredFactTables,
     (table) => {
@@ -459,7 +466,8 @@ export default function FactTablesPage() {
           <Table variant="list" stickyHeader roundedCorners className="appbox">
             <TableHeader>
               <TableRow>
-                <SortableTableColumnHeader field="name">
+                {showOfficial ? <OfficialColumnHeader /> : null}
+                <SortableTableColumnHeader field="name" style={nameCellStyle}>
                   Name
                 </SortableTableColumnHeader>
                 <SortableTableColumnHeader field="datasourceName">
@@ -519,13 +527,11 @@ export default function FactTablesPage() {
                   }}
                   className="cursor-pointer"
                 >
-                  <TableCell>
+                  {showOfficial ? (
+                    <OfficialCell type="fact table" managedBy={f.managedBy} />
+                  ) : null}
+                  <TableCell style={nameCellStyle}>
                     <Link href={`/fact-tables/${f.id}`}>{f.name}</Link>
-                    <OfficialBadge
-                      type="fact table"
-                      managedBy={f.managedBy}
-                      leftGap={true}
-                    />
                   </TableCell>
                   <TableCell>{f.datasourceName}</TableCell>
                   <TableCell>
@@ -560,7 +566,10 @@ export default function FactTablesPage() {
 
               {!items.length && isFiltered && (
                 <TableRow>
-                  <TableCell colSpan={10} style={{ textAlign: "center" }}>
+                  <TableCell
+                    colSpan={showOfficial ? 11 : 10}
+                    style={{ textAlign: "center" }}
+                  >
                     No matching fact tables.{" "}
                     <a
                       href="#"

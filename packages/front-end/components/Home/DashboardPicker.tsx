@@ -1,0 +1,327 @@
+import { KeyboardEvent, ReactElement, useId, useMemo, useState } from "react";
+import { Box, Flex } from "@radix-ui/themes";
+import {
+  PiCaretDown,
+  PiCheck,
+  PiMagnifyingGlass,
+  PiSquaresFour,
+} from "react-icons/pi";
+import clsx from "clsx";
+import { isDashboardEligibleAsProjectDefault } from "shared/enterprise";
+import Badge from "@/ui/Badge";
+import Button from "@/ui/Button";
+import Link from "@/ui/Link";
+import { Popover } from "@/ui/Popover";
+import Text from "@/ui/Text";
+import { TextField } from "@/ui/TextField";
+import Tooltip from "@/ui/Tooltip";
+import TruncatedText from "@/ui/TruncatedText";
+import usePermissionsUtil from "@/hooks/usePermissionsUtils";
+import { useUser } from "@/services/UserContext";
+import {
+  HomeDashboardItem,
+  HomeDashboardSource,
+  DashboardRow,
+  NamedProject,
+  filterDashboards,
+  moveActive,
+} from "./dashboard";
+import styles from "./Home.module.scss";
+
+const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
+
+export default function DashboardPicker({
+  dashboards,
+  project,
+  projects,
+  selected,
+  source,
+  onPick,
+  onClearPick,
+  onSetDefault,
+}: {
+  dashboards: readonly HomeDashboardItem[];
+  project: NamedProject | null;
+  projects: readonly NamedProject[];
+  selected: HomeDashboardItem | null;
+  source: HomeDashboardSource | null;
+  onPick: (dashboardId: string) => void;
+  onClearPick: () => void;
+  // Opens the Set Project default dialog, with a dashboard chosen or not.
+  onSetDefault: ((dashboardId: string | null) => void) | null;
+}): ReactElement {
+  const id = useId();
+  const { getOwnerDisplay } = useUser();
+  const permissionsUtil = usePermissionsUtil();
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(-1);
+
+  const { defaults, all } = useMemo(
+    () =>
+      filterDashboards({
+        dashboards,
+        project,
+        projects,
+        selectedId: selected?.id ?? null,
+        query,
+        ownerName: (userId) => getOwnerDisplay(userId) || "",
+      }),
+    [dashboards, project, projects, selected?.id, query, getOwnerDisplay],
+  );
+  // Keyboard movement runs across both groups as one list.
+  const options = [...defaults, ...all].map((r) => r.dashboard);
+  const optionId = (i: number) => `${id}-option-${i}`;
+
+  const setOpenAndReset = (next: boolean) => {
+    setOpen(next);
+    setQuery("");
+    setActive(-1);
+  };
+  const pick = (dashboardId: string) => {
+    onPick(dashboardId);
+    setOpenAndReset(false);
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const next = moveActive(
+        active,
+        options.length,
+        e.key === "ArrowDown" ? 1 : -1,
+      );
+      setActive(next);
+      document
+        .getElementById(optionId(next))
+        ?.scrollIntoView({ block: "nearest" });
+    } else if (e.key === "Enter" && options[active]) {
+      e.preventDefault();
+      pick(options[active].id);
+    }
+  };
+
+  const renderOption = (
+    { dashboard: d, defaultFor }: DashboardRow<HomeDashboardItem>,
+    index: number,
+  ) => {
+    const isSelected = d.id === selected?.id;
+    const isDefault = defaultFor.length > 0;
+    const detail = isDefault
+      ? `Everyone in ${listFormat.format(defaultFor)}`
+      : getOwnerDisplay(d.userId) || "";
+    const canSetAsDefault =
+      !isDefault &&
+      index === active &&
+      !!onSetDefault &&
+      !!project &&
+      permissionsUtil.canUpdateProject(project.id) &&
+      isDashboardEligibleAsProjectDefault(d, project.id);
+    return (
+      <Flex
+        key={d.id}
+        id={optionId(index)}
+        role="option"
+        aria-selected={isSelected}
+        align="center"
+        gap="2"
+        className={clsx(styles.pickerOption, {
+          [styles.active]: index === active,
+        })}
+        onPointerMove={() => setActive(index)}
+        onPointerDown={(e) => e.preventDefault()}
+        onClick={() => pick(d.id)}
+      >
+        <PiSquaresFour aria-hidden className={styles.pickerIcon} />
+        <Flex direction="column" minWidth="0" flexGrow="1">
+          <TruncatedText
+            text={d.title}
+            weight={isSelected ? "semibold" : "regular"}
+            color="text-high"
+            focusable={false}
+          />
+          {detail ? (
+            <TruncatedText
+              text={detail}
+              size="sm"
+              color="text-mid"
+              focusable={false}
+            />
+          ) : null}
+        </Flex>
+        {isDefault ? (
+          <Badge label="Default" color="violet" variant="soft" />
+        ) : null}
+        {canSetAsDefault ? (
+          // Not reachable by Tab, since options use aria-activedescendant.
+          // Keyboard users have Set Project default… in the footer.
+          <Button
+            variant="outline"
+            size="xs"
+            tabIndex={-1}
+            stopPropagation
+            onClick={() => {
+              setOpenAndReset(false);
+              onSetDefault(d.id);
+            }}
+          >
+            Set as default…
+          </Button>
+        ) : null}
+        {isSelected ? (
+          <PiCheck aria-hidden className={styles.pickerCheck} />
+        ) : null}
+      </Flex>
+    );
+  };
+
+  const renderGroup = (
+    slug: string,
+    label: string,
+    rows: DashboardRow<HomeDashboardItem>[],
+    offset: number,
+  ) =>
+    rows.length ? (
+      <Box role="group" aria-labelledby={`${id}-group-${slug}`}>
+        <Box id={`${id}-group-${slug}`} className={styles.pickerGroupLabel}>
+          <Text
+            size="inherit"
+            weight="semibold"
+            color="text-low"
+            textTransform="uppercase"
+          >
+            {label}
+          </Text>
+        </Box>
+        {rows.map((r, i) => renderOption(r, offset + i))}
+      </Box>
+    ) : null;
+
+  const status =
+    source === "project-default" ? "Showing: Project default" : null;
+
+  return (
+    <Box maxWidth="320px" minWidth="0">
+      <Popover
+        open={open}
+        onOpenChange={setOpenAndReset}
+        align="start"
+        sideOffset={4}
+        showArrow={false}
+        aria-label="Choose a dashboard"
+        contentStyle={{ padding: 0, width: "min(380px, calc(100vw - 32px))" }}
+        trigger={
+          <Button
+            variant="outline"
+            color="gray"
+            aria-label={
+              selected ? `Dashboard: ${selected.title}` : "Choose a dashboard"
+            }
+            icon={<PiSquaresFour />}
+            truncate
+          >
+            <Flex align="center" gap="2" minWidth="0">
+              <Text weight={selected ? "semibold" : "regular"} truncate>
+                {selected?.title ?? "Choose a dashboard"}
+              </Text>
+              <PiCaretDown aria-hidden />
+            </Flex>
+          </Button>
+        }
+        content={
+          <Flex direction="column">
+            <Box p="2">
+              <TextField
+                role="combobox"
+                aria-label="Search dashboards"
+                aria-expanded
+                aria-controls={options.length ? `${id}-listbox` : undefined}
+                aria-autocomplete="list"
+                aria-activedescendant={
+                  options[active] ? optionId(active) : undefined
+                }
+                placeholder="Search dashboards"
+                prepend={<PiMagnifyingGlass aria-hidden />}
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setActive(-1);
+                }}
+                onKeyDown={onKeyDown}
+              />
+            </Box>
+            {options.length ? (
+              <Box
+                id={`${id}-listbox`}
+                role="listbox"
+                aria-label="Dashboards"
+                className={styles.pickerList}
+              >
+                {renderGroup("defaults", "Defaults", defaults, 0)}
+                {renderGroup("all", "All dashboards", all, defaults.length)}
+              </Box>
+            ) : (
+              <Box px="3" py="4" role="status">
+                {query.trim() ? (
+                  <>
+                    <Text as="p" color="text-high">
+                      No dashboards match &quot;{query.trim()}&quot;
+                    </Text>
+                    <Text as="p" size="sm" color="text-mid">
+                      Try a different name or owner.
+                    </Text>
+                  </>
+                ) : (
+                  <Text as="p" color="text-high">
+                    No dashboards yet
+                  </Text>
+                )}
+              </Box>
+            )}
+            <Flex
+              align="center"
+              justify="between"
+              gap="3"
+              px="3"
+              py="2"
+              className={styles.pickerFooter}
+            >
+              <Text size="sm" color="text-mid">
+                {status}
+              </Text>
+              <Flex align="center" gap="3">
+                {source === "pick" ? (
+                  <Link
+                    size="sm"
+                    onClick={() => {
+                      onClearPick();
+                      setOpenAndReset(false);
+                    }}
+                  >
+                    Clear my pick
+                  </Link>
+                ) : null}
+                <Tooltip
+                  content="You need permission to edit a Project to set its default dashboard."
+                  enabled={!onSetDefault}
+                >
+                  <span tabIndex={onSetDefault ? undefined : 0}>
+                    <Link
+                      size="sm"
+                      disabled={!onSetDefault}
+                      onClick={() => {
+                        setOpenAndReset(false);
+                        onSetDefault?.(null);
+                      }}
+                    >
+                      Set Project default…
+                    </Link>
+                  </span>
+                </Tooltip>
+              </Flex>
+            </Flex>
+          </Flex>
+        }
+      />
+    </Box>
+  );
+}

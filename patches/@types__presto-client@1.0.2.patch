@@ -1,13 +1,22 @@
 diff --git a/index.d.ts b/index.d.ts
-index b0f2f87f9edaddbaa1db3d29734c67452f22cb60..827d572223d22a3d354869748a5310c93ae34f28 100644
+index b0f2f87f9edaddbaa1db3d29734c67452f22cb60..0bc249d7a949f0af3c71afe6a085b22510bff14a 100644
 --- a/index.d.ts
 +++ b/index.d.ts
-@@ -78,7 +78,7 @@ export interface ClientOptions {
+@@ -78,7 +78,16 @@ export interface ClientOptions {
      /**
       * Sets HTTP `Authorization` header with the provided string.
       */
 -    custom_auth?: string;
 +    custom_auth?: string | (() => Promise<string> | string);
++    /**
++     * Agent for every request, such as an egress proxy's.
++     */
++    agent?: import("http").Agent;
++    /**
++     * Follow nextUri to the host it names instead of the configured coordinator.
++     * Set it only when `agent` routes through a proxy that blocks internal addresses.
++     */
++    followNextUriHost?: boolean;
      /**
       * Default catalog name
       */

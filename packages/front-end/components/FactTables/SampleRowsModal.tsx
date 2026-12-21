@@ -1,13 +1,15 @@
 import { Box, Flex } from "@radix-ui/themes";
 import { RowFilter, RowFilterTestResults } from "shared/types/fact-table";
-import { PiArrowsClockwise } from "react-icons/pi";
+import { PiArrowClockwise, PiTable } from "react-icons/pi";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isEqual } from "lodash";
 import { useAuth } from "@/services/auth";
 import useFullFactTable from "@/hooks/useFullFactTable";
 import Button from "@/ui/Button";
 import Modal from "@/ui/Modal";
-import Frame from "@/ui/Frame";
+import Text from "@/ui/Text";
+import HelperText from "@/ui/HelperText";
+import EmptyStateMessage from "@/components/EmptyStateMessage";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { TestQueryResultsTable } from "@/components/Settings/DisplayTestQueryResults";
 import Tooltip from "@/components/Tooltip/Tooltip";
@@ -53,22 +55,24 @@ export function SampleRowsModal({
   return (
     <RowFilterSampleRowsModal
       {...props}
-      title={factTable?.name ?? factTableId}
+      tableName={factTable?.name ?? factTableId}
       columnSource={columnSource}
       testRowFilters={testRowFilters}
     />
   );
 }
 
+const RESULTS_HEIGHT = "360px";
+
 export function RowFilterSampleRowsModal({
-  title,
+  tableName,
   columnSource,
   testRowFilters,
   rowFilters,
   setRowFilters,
   close,
 }: {
-  title: string;
+  tableName: string;
   columnSource: FilterColumnSource | null;
   testRowFilters: (rowFilters: RowFilter[]) => Promise<RowFilterTestResults>;
   rowFilters: RowFilter[];
@@ -124,59 +128,77 @@ export function RowFilterSampleRowsModal({
       dismissible={!hasUnsavedChanges}
     >
       <Modal.Header>
-        <Modal.Title>{title}</Modal.Title>
+        <Modal.Title>
+          {tableName}{" "}
+          <Text size="inherit" weight="regular" color="text-mid">
+            – sample rows
+          </Text>
+        </Modal.Title>
       </Modal.Header>
       <Modal.Body>
-        <Frame mb="3" py="4" px="4" height="100%">
-          {columnSource && (
-            <Flex direction="column" gap="2">
-              <RowFilterEditorRows
-                value={draft}
-                setValue={setDraft}
-                columnSource={columnSource}
-                dateInputWidth={260}
-              />
-              <RowFilterActions
-                onAdd={(filter) => setDraft([...draft, filter])}
-              />
-            </Flex>
-          )}
-        </Frame>
+        {columnSource ? (
+          <Flex direction="column" gap="2" mb="5">
+            <Text weight="medium">Filters</Text>
+            <RowFilterEditorRows
+              value={draft}
+              setValue={setDraft}
+              columnSource={columnSource}
+              dateInputWidth={260}
+            />
+            <RowFilterActions
+              onAdd={(filter) => setDraft([...draft, filter])}
+            />
+          </Flex>
+        ) : null}
 
         <Tabs defaultValue="results">
-          <Flex align="center" justify="between" gap="2">
-            <TabsList>
+          <Flex
+            align="center"
+            justify="between"
+            gap="3"
+            style={{ boxShadow: "inset 0 -1px 0 0 var(--slate-a3)" }}
+          >
+            <TabsList style={{ boxShadow: "none" }}>
               <TabsTrigger value="results">Sample rows</TabsTrigger>
               <TabsTrigger value="where">Generated SQL</TabsTrigger>
             </TabsList>
-            <Tooltip
-              shouldDisplay={!canRunQuery && !loading}
-              body="Fill out all filters first"
-            >
-              <Button
-                variant={resultsAreStale ? "solid" : "soft"}
-                disabled={!canRunQuery}
-                loading={loading}
-                icon={<PiArrowsClockwise />}
-                onClick={() => runQuery(draft)}
+            <Flex align="center" gap="3" pl="2" flexShrink="0">
+              {resultsAreStale ? (
+                <HelperText status="warning" size="sm">
+                  Filters changed
+                </HelperText>
+              ) : null}
+              <Tooltip
+                shouldDisplay={!canRunQuery && !loading}
+                body="Fill out all filters first"
               >
-                Refresh
-              </Button>
-            </Tooltip>
+                <Button
+                  variant="ghost"
+                  disabled={!canRunQuery}
+                  loading={loading}
+                  icon={<PiArrowClockwise />}
+                  onClick={() => runQuery(draft)}
+                >
+                  Refresh
+                </Button>
+              </Tooltip>
+            </Flex>
           </Flex>
 
           <TabsContent value="results">
-            <Box
-              style={{
-                height: 300,
-                overflowY: "auto",
-                width: "100%",
-                maxWidth: "calc(100vw - 7rem)",
-                overflowX: "auto",
-              }}
+            <Flex
+              direction="column"
+              mt="3"
+              height={RESULTS_HEIGHT}
+              style={{ contain: "inline-size" }}
             >
               {result ? (
-                <Box style={{ opacity: loading ? 0.5 : 1 }}>
+                <Flex
+                  direction="column"
+                  flexGrow="1"
+                  minHeight="0"
+                  style={{ opacity: loading ? 0.5 : 1 }}
+                >
                   <TestQueryResultsTable
                     duration={result.duration || 0}
                     results={result.results || []}
@@ -184,20 +206,34 @@ export function RowFilterSampleRowsModal({
                     error={result.error || ""}
                     expandable={false}
                     allowDownload={true}
+                    compact
+                    emptyResultsContent={
+                      result.results?.length ? undefined : (
+                        <Flex align="center" justify="center" height="100%">
+                          <EmptyStateMessage
+                            icon={<PiTable size={20} />}
+                            title="No rows"
+                            description="Nothing matched these filters"
+                          />
+                        </Flex>
+                      )
+                    }
                   />
-                </Box>
+                </Flex>
               ) : (
-                <Flex align="center" gap="2" py="4">
-                  <LoadingSpinner /> Running query...
+                <Flex align="center" justify="center" gap="2" height="100%">
+                  <LoadingSpinner />
+                  <Text color="text-mid">Running query...</Text>
                 </Flex>
               )}
-            </Box>
+            </Flex>
           </TabsContent>
           <TabsContent value="where">
-            <Box style={{ height: 300, overflowY: "auto" }}>
+            <Box mt="3" height={RESULTS_HEIGHT}>
               <Code
                 code={result?.generatedSql ?? `WHERE ${result?.where || ""}`}
                 language="sql"
+                maxHeight={RESULTS_HEIGHT}
               />
             </Box>
           </TabsContent>

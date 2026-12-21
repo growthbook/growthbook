@@ -16,7 +16,7 @@ export default function LabelWithHelp({
   adornment,
 }: {
   label: ReactNode;
-  help?: string;
+  help?: ReactNode;
   adornment?: ReactNode;
 }) {
   if (!help && !adornment) return <>{label}</>;
@@ -29,6 +29,7 @@ export default function LabelWithHelp({
             <Flex display="inline-flex" asChild>
               <span
                 tabIndex={0}
+                role="img"
                 onClick={guardClick}
                 aria-label={
                   typeof label === "string"

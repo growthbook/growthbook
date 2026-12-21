@@ -39,9 +39,43 @@ export default function SegmentedControlStories() {
         </Flex>
       </Flex>
       <Flex direction="column" gap="2" align="start">
+        &rarr; Borderless: no track or border, for inside a frame
+        <SegmentedControl
+          borderless
+          size="sm"
+          aria-label="View (borderless)"
+          value={view}
+          setValue={setView}
+          options={viewOptions}
+        />
+      </Flex>
+      <Flex direction="column" gap="2" align="start">
         &rarr; Icons
         <SegmentedControl
           aria-label="Chart type"
+          value={chart}
+          setValue={setChart}
+          options={[
+            {
+              value: "area",
+              ariaLabel: "Area",
+              label: <TbChartAreaLineFilled size={18} />,
+            },
+            {
+              value: "line",
+              ariaLabel: "Line",
+              label: <LiaChartLineSolid size={18} />,
+            },
+          ]}
+        />
+      </Flex>
+      <Flex direction="column" gap="2" align="start">
+        &rarr; Narrow, cycling: tighter segments for icons, and a click anywhere
+        moves to the next
+        <SegmentedControl
+          narrow
+          cycle
+          aria-label="Chart type (narrow)"
           value={chart}
           setValue={setChart}
           options={[

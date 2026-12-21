@@ -46,11 +46,11 @@ describe("parseDimensionId", () => {
   it("parses combo dimensions into constituent ids", () => {
     expect(parseDimensionId("combo:exp:country::dim_abc123")).toEqual({
       kind: "combo",
-      constituentIds: ["exp:country", "dim_abc123"],
+      constituentIds: ["dim_abc123", "exp:country"],
     });
     expect(parseDimensionId("combo:exp:country::exp:browser")).toEqual({
       kind: "combo",
-      constituentIds: ["exp:country", "exp:browser"],
+      constituentIds: ["exp:browser", "exp:country"],
     });
     expect(parseDimensionId("combo:dim_a::dim_b")).toEqual({
       kind: "combo",
@@ -98,10 +98,11 @@ describe("formatDateCutoffLabel", () => {
 describe("buildComboDimensionId", () => {
   it("round-trips through parseDimensionId", () => {
     const id = buildComboDimensionId(["exp:country", "dim_abc123"]);
-    expect(id).toBe("combo:exp:country::dim_abc123");
+    expect(id).toBe("combo:dim_abc123::exp:country");
+    expect(buildComboDimensionId(["dim_abc123", "exp:country"])).toBe(id);
     expect(parseDimensionId(id)).toEqual({
       kind: "combo",
-      constituentIds: ["exp:country", "dim_abc123"],
+      constituentIds: ["dim_abc123", "exp:country"],
     });
   });
 
