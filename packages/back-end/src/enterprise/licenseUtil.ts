@@ -302,6 +302,12 @@ function getAgentOptions() {
   return use_proxy ? { agent: new ProxyAgent() } : {};
 }
 
+// node-fetch prefixes the reason with the request URL, which contains the license key
+function getConnectionFailureReason(e: unknown): string {
+  const message = e instanceof Error ? e.message : String(e);
+  return message.split(", reason: ").pop() || "unknown error";
+}
+
 export async function callLicenseServer({
   url,
   body,
@@ -326,12 +332,9 @@ export async function callLicenseServer({
   try {
     serverResult = await fetch(url, options);
   } catch (e) {
-    logger.error(
-      e,
-      "Could not connect to license server. Make sure to whitelist 75.2.109.47.",
-    );
+    logger.error(e, "Could not connect to license server");
     throw new LicenseServerError(
-      "Could not connect to license server. Make sure to whitelist 75.2.109.47.",
+      `Could not connect to license server: ${getConnectionFailureReason(e)}.`,
       500,
     );
   }
