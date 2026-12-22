@@ -228,7 +228,12 @@ export default function EditColumnModal({
           <SelectField
             label="Data type"
             value={datatype}
-            onChange={(v) => setDatatype(v as FactTableColumnType)}
+            onChange={(v) => {
+              const keepLevels = v === column.datatype;
+              setDatatype(v as FactTableColumnType);
+              setLevels(keepLevels ? column.autoSlices || [] : []);
+              setLockedLevels(keepLevels ? column.lockedAutoSlices || [] : []);
+            }}
             initialOption={column.datatype ? undefined : "Unknown"}
             sort={false}
             options={COLUMN_DATATYPE_OPTIONS}

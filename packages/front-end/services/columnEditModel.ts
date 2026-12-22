@@ -76,7 +76,10 @@ export function getColumnEligibility(
     ],
   };
   return {
-    canFilter: canInlineFilterColumn(withColumn, column.column),
+    // The server only saves inline filtering on string columns
+    canFilter:
+      column.datatype === "string" &&
+      canInlineFilterColumn(withColumn, column.column),
     canAutoSlice: column.datatype === "string" || column.datatype === "boolean",
     canHaveTopValues:
       column.datatype === "string" || column.datatype === "json",
@@ -98,10 +101,12 @@ export function prepareColumnUpdate(
     datatype,
   });
 
-  // A new type keeps only the settings it supports
-  if (datatype !== column.datatype) {
-    data.alwaysInlineFilter ??= column.alwaysInlineFilter;
-    data.isAutoSliceColumn ??= column.isAutoSliceColumn;
+  const retyped = datatype !== column.datatype;
+  if (retyped && column.alwaysInlineFilter && !canFilter) {
+    data.alwaysInlineFilter = false;
+  }
+  if (retyped && column.isAutoSliceColumn && !canAutoSlice) {
+    data.isAutoSliceColumn = false;
   }
   if (data.alwaysInlineFilter && !canFilter) data.alwaysInlineFilter = false;
   // Value mappings only apply while filtering
@@ -114,7 +119,7 @@ export function prepareColumnUpdate(
   }
   const loadTopValues =
     !!data.isAutoSliceColumn &&
-    !column.isAutoSliceColumn &&
+    (!column.isAutoSliceColumn || retyped) &&
     datatype === "string" &&
     !data.autoSlices?.length &&
     !(data.disableTopValues ?? column.disableTopValues);

@@ -118,6 +118,42 @@ describe("prepareColumnUpdate", () => {
     });
   });
 
+  it("drops filtering on a retype to boolean, which the server rejects", () => {
+    const country = column({ alwaysInlineFilter: true });
+    expect(
+      prepareColumnUpdate(factTable([country]), country, {
+        datatype: "boolean",
+        alwaysInlineFilter: true,
+      }).data.alwaysInlineFilter,
+    ).toBe(false);
+  });
+
+  it("never turns Auto Slice on for a retype the modal didn't ask for", () => {
+    // Without the metric-slices feature the modal leaves it out, and the server would reject it
+    const country = column({ isAutoSliceColumn: true });
+    expect(
+      prepareColumnUpdate(factTable([country]), country, {
+        datatype: "boolean",
+      }).data,
+    ).toEqual({ datatype: "boolean" });
+  });
+
+  it("reloads top values for a boolean Auto Slice retyped to string", () => {
+    const flag = column({
+      column: "flag",
+      datatype: "boolean",
+      isAutoSliceColumn: true,
+      autoSlices: ["true", "false"],
+    });
+    expect(
+      prepareColumnUpdate(factTable([flag]), flag, {
+        datatype: "string",
+        isAutoSliceColumn: true,
+        autoSlices: [],
+      }).loadTopValues,
+    ).toBe(true);
+  });
+
   it("loads top values only for a new string Auto Slice without levels", () => {
     const country = column({});
     const flag = column({ column: "flag", datatype: "boolean" });
