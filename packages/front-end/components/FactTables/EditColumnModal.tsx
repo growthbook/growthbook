@@ -110,6 +110,14 @@ export default function EditColumnModal({
   const showLevels = canAutoSlice && autoSlice && datatype === "string";
   const showMappings = canFilter && filter;
   const canHaveTopValues = eligibility.canHaveTopValues;
+  const retypeWarning =
+    datatype === column.datatype
+      ? null
+      : column.datatype === "json"
+        ? "Changing the type breaks Fact Metrics and filters that use this column's JSON fields."
+        : column.isAutoSliceColumn
+          ? "Changing the type removes this column's Auto Slices from Fact Metrics."
+          : null;
   // A new string Auto Slice fills its levels from top values
   const topValuesOff = canHaveTopValues && !topValuesOn;
   const levelsRequired = showLevels && topValuesOff && !levels.length;
@@ -215,10 +223,9 @@ export default function EditColumnModal({
             options={COLUMN_DATATYPE_OPTIONS}
             containerClassName="mb-0"
           />
-          {column.isAutoSliceColumn && datatype !== column.datatype && (
+          {retypeWarning && (
             <HelperText status="warning" mt="1">
-              Changing the type removes this column&apos;s Auto Slices from Fact
-              Metrics.
+              {retypeWarning}
             </HelperText>
           )}
         </Box>
