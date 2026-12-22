@@ -21,7 +21,9 @@ import {
   applyDimensionConfigChanges,
   DIMENSION_SETTINGS_BUDGET_VARIATIONS,
   getColumnsWithValues,
+  getPrecomputedExposureDimensionKeys,
   getUsablePostStratificationDimensions,
+  needsPrecompute,
   getExperimentDimensionColumn,
   getExperimentDimensionKey,
   MAX_PRECOMPUTED_DIMENSION_CELLS,
@@ -85,7 +87,6 @@ import {
   getDimensionConfigRows,
   getPostStratificationBudget,
   getPrecomputeCoverage,
-  needsPrecompute,
 } from "./dimensionConfigRows";
 import {
   getDimensionDetailPath,
@@ -183,8 +184,6 @@ function PostStratificationContent({
   const details = useDetailsPanel({
     openKey: "post-stratification-panel-open",
     widthKey: "post-stratification-panel-width",
-    tab: "",
-    homeTab: "",
   });
 
   const settings = datasource.settings;
@@ -200,11 +199,7 @@ function PostStratificationContent({
   const discard = () => setDraft(new Map());
   const navigationGuard = useUnsavedChangesGuard(hasChanges, discard);
 
-  const flagged = new Set(
-    (settings.exposureDimensionSettings ?? [])
-      .filter((s) => s.precompute)
-      .map((s) => s.dimension),
-  );
+  const flagged = new Set(getPrecomputedExposureDimensionKeys(settings));
   const turnedOn = [
     ...new Set(
       changedQueries.flatMap((q) =>

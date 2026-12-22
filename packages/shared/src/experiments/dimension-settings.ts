@@ -262,6 +262,26 @@ export function getUsablePostStratificationDimensions(
   );
 }
 
+export function getPrecomputedExposureDimensionKeys(
+  settings: Pick<DataSourceSettings, "exposureDimensionSettings">,
+): string[] {
+  return (settings.exposureDimensionSettings ?? [])
+    .filter((s) => s.precompute)
+    .map((s) => s.dimension);
+}
+
+// Being listed pre-computes a dimension, so one already listed needs no flag
+export function needsPrecompute(
+  exposureQuery: ExposureQuery,
+  dimension: string,
+  flagged: Set<string>,
+): boolean {
+  return (
+    !flagged.has(dimension) &&
+    !exposureQuery.postStratificationDimensions?.includes(dimension)
+  );
+}
+
 // One with no setting yet becomes pre-computed, as before settings existed
 export function syncExposureDimensionSettingsWithSavedValues({
   settings,
@@ -278,9 +298,8 @@ export function syncExposureDimensionSettingsWithSavedValues({
   const exposureDimensionSettings = [
     ...(settings.exposureDimensionSettings ?? []),
   ];
-  const postStratificationDimensions = [
-    ...(updated.postStratificationDimensions ?? []),
-  ];
+  const listed = updated.postStratificationDimensions ?? [];
+  const added: string[] = [];
   const hadValues = getColumnsWithValues(previous);
   [...getColumnsWithValues(updated)]
     .filter((column) => !hadValues.has(column))
@@ -293,17 +312,12 @@ export function syncExposureDimensionSettingsWithSavedValues({
       if (!setting) {
         exposureDimensionSettings.push({ dimension, precompute: true });
       }
-      if (!postStratificationDimensions.includes(dimension)) {
-        postStratificationDimensions.push(dimension);
-      }
+      if (!listed.includes(dimension)) added.push(dimension);
     });
-  const added = postStratificationDimensions.filter(
-    (d) => !updated.postStratificationDimensions?.includes(d),
-  );
   return {
     exposureDimensionSettings,
     postStratificationDimensions: [
-      ...(updated.postStratificationDimensions ?? []),
+      ...listed,
       ...orderByExposureQueryColumns(updated, added),
     ],
   };
@@ -432,11 +446,7 @@ export function applyDimensionConfigChanges(
       (q.dimensions ?? []).map(getExperimentDimensionKey),
     ),
   );
-  const flags = new Set(
-    (settings.exposureDimensionSettings ?? [])
-      .filter((s) => s.precompute)
-      .map((s) => s.dimension),
-  );
+  const flags = new Set(getPrecomputedExposureDimensionKeys(settings));
   // Nobody chose the derived "off" flags, so confirming keeps only "on" ones
   const stored = (settings.exposureDimensionSettings ?? []).filter(
     (s) => settings.exposureDimensionSettingsConfirmed || s.precompute,

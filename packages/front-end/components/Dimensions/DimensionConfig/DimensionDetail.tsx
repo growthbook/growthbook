@@ -527,8 +527,7 @@ function PrecomputeSetting({
           disabled={!!disabledReason || saving}
           disabledMessage={disabledReason ?? undefined}
           onChange={(on) => {
-            // Saving can confirm the settings, which may add queries for
-            // other dimensions too
+            // The first save can add queries for other dimensions too
             if (!on || addedSeparateQueries(on).length > 0) {
               setPending(on);
               return;

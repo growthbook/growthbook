@@ -75,8 +75,6 @@ export default function SqlDimensionDetail({
   const details = useDetailsPanel({
     openKey: "sql-dimension-details-panel-open",
     widthKey: "sql-dimension-details-panel-width",
-    tab: "overview",
-    homeTab: "overview",
   });
 
   const stickyTop = usePageTopOffset();

@@ -6,6 +6,7 @@ import {
   DIMENSION_SETTINGS_BUDGET_VARIATIONS,
   getColumnsWithValues,
   getExperimentDimensionKey,
+  getPrecomputedExposureDimensionKeys,
   trimPrecomputedDimensionsToMaxCells,
 } from "shared/experiments";
 import { getExposureQueryIdentifierTypes } from "shared/util";
@@ -65,18 +66,6 @@ function getOverBudgetColumns(exposureQuery: ExposureQuery): Set<string> {
   return new Set(listed.map((d) => d.id).filter((id) => !fits.has(id)));
 }
 
-// Being listed pre-computes a dimension, so one already listed needs no flag
-export function needsPrecompute(
-  exposureQuery: ExposureQuery,
-  dimension: string,
-  flagged: Set<string>,
-): boolean {
-  return (
-    !flagged.has(dimension) &&
-    !exposureQuery.postStratificationDimensions?.includes(dimension)
-  );
-}
-
 export type PostStratificationBudgetRow = {
   dimension: string;
   column: string;
@@ -117,11 +106,7 @@ export function getDimensionConfigRows({
   >[];
 }): DimensionConfigRow[] {
   const exposureQueries = settings.queries?.exposure ?? [];
-  const flags = new Set(
-    (settings.exposureDimensionSettings ?? [])
-      .filter((s) => s.precompute)
-      .map((s) => s.dimension),
-  );
+  const flags = new Set(getPrecomputedExposureDimensionKeys(settings));
   const overBudget = new Map(
     exposureQueries.map((q) => [q.id, getOverBudgetColumns(q)]),
   );
@@ -179,8 +164,7 @@ export function getDimensionConfigRows({
   return [...columnRows, ...sqlRows];
 }
 
-// On incremental refresh, a query pre-computes a dimension it doesn't
-// post-stratify by running a warehouse query of its own.
+// On incremental refresh, these dimensions each run a warehouse query of their own
 export function getSeparateExposureQueryIds(
   row: DimensionConfigRow,
   settings: DataSourceSettings,

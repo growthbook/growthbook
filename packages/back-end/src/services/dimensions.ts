@@ -26,7 +26,9 @@ import {
   countDimensionLevels,
   countPrecomputedSqlDimensions,
   getColumnsWithValues,
+  getPrecomputedExposureDimensionKeys,
   getUsablePostStratificationDimensions,
+  needsPrecompute,
   DEFAULT_DIMENSION_TIMING,
   DimensionConfigChange,
   getDimensionsWithSpecifiedSlices,
@@ -630,14 +632,6 @@ export function splitPrecomputedDimensions({
     (d) => !expanded.some((e) => e.id === d.id),
   );
   return { expanded, queued };
-}
-
-function getPrecomputedExposureDimensionKeys(
-  settings: Pick<DataSourceSettings, "exposureDimensionSettings">,
-): string[] {
-  return (settings.exposureDimensionSettings ?? [])
-    .filter((s) => s.precompute)
-    .map((s) => s.dimension);
 }
 
 // Until a Data Source's dimension settings are confirmed, every Exposure
@@ -1278,20 +1272,13 @@ export async function planDimensionConfig(
     ) {
       forbidden = true;
     }
-    const flagged = new Set(
-      (settings.exposureDimensionSettings ?? [])
-        .filter((s) => s.precompute)
-        .map((s) => s.dimension),
+    const flagged = new Set(getPrecomputedExposureDimensionKeys(settings));
+    const turnedOff = new Set(
+      changes.filter((c) => !c.precompute).map((c) => c.dimension),
     );
-    // Being listed pre-computes a dimension, so one already listed can stay
-    const keepsUnflagged = (queryId: string, d: string) =>
-      !changes.some((c) => c.dimension === d && !c.precompute) &&
-      !!saved
-        .find((q) => q.id === queryId)
-        ?.postStratificationDimensions?.includes(d);
-    lists.forEach(({ exposureQueryId, dimensions, index }) =>
+    lists.forEach(({ query, dimensions, index }) =>
       dimensions.forEach((d, entry) => {
-        if (flagged.has(d) || keepsUnflagged(exposureQueryId, d)) return;
+        if (!turnedOff.has(d) && !needsPrecompute(query, d, flagged)) return;
         problems.push({
           key: d,
           message: `${getExperimentDimensionColumn(d)} must be pre-computed to be used for post-stratification. Turn its pre-compute on in the same request.`,
@@ -1320,7 +1307,7 @@ function getValidPostStratificationLists(
   saved: ExposureQuery[],
   postStratification: PostStratificationListUpdate[],
   problems: DimensionChangeProblem[],
-): (PostStratificationList & { index: number })[] {
+): (PostStratificationList & { query: ExposureQuery; index: number })[] {
   const seen = new Set<string>();
   return postStratification.flatMap(({ source, dimensions }, index) => {
     const query = saved.find((q) => q.id === source.id);
@@ -1373,7 +1360,7 @@ function getValidPostStratificationLists(
       seenKeys.add(key);
     });
     return problems.length === before
-      ? [{ exposureQueryId: query.id, dimensions, index }]
+      ? [{ exposureQueryId: query.id, query, dimensions, index }]
       : [];
   });
 }
@@ -1966,11 +1953,7 @@ function getDimensionSettingsWarnings(
 ): DimensionSettingsWarning[] {
   const incremental = hasIncrementalRefresh(context, datasource);
   const withoutValues = (settings: DataSourceSettings) => {
-    const precomputed = new Set(
-      (settings.exposureDimensionSettings ?? [])
-        .filter((s) => s.precompute)
-        .map((s) => s.dimension),
-    );
+    const precomputed = new Set(getPrecomputedExposureDimensionKeys(settings));
     return new Set(
       (settings.queries?.exposure ?? []).flatMap((q) => {
         const withValues = getColumnsWithValues(q);
