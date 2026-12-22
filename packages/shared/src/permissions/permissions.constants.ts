@@ -595,7 +595,7 @@ export const POLICY_METADATA_MAP: Record<
   ExperimentsCustomHooks: {
     displayName: "Custom Hooks",
     description:
-      "Create, edit, and delete Custom Hooks scoped to a single experiment. Changes take effect immediately.",
+      "Create, edit, and delete Custom Hooks scoped to a single experiment, over the REST API. Changes take effect immediately.",
   },
   VisualEditorFullAccess: {
     displayName: "Visual Editor Full Access",
