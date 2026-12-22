@@ -80,7 +80,6 @@ export default function EditColumnModal({
   const [lockedLevels, setLockedLevels] = useState(
     column.lockedAutoSlices || [],
   );
-  // Level edits made under the saved type, restored when the user switches back
   const originalLevels = useRef({ levels, locked: lockedLevels });
   const [mappings, setMappings] = useState(() =>
     Object.entries(column.conditionalInlineFilters ?? {}).map(
@@ -113,13 +112,9 @@ export default function EditColumnModal({
   const showMappings = canFilter && filter;
   const canHaveTopValues = eligibility.canHaveTopValues;
   const retyped = !!column.datatype && datatype !== column.datatype;
-  const retypeWarning = !retyped
-    ? null
-    : column.datatype === "json"
-      ? "Changing the type breaks Fact Metrics and filters that use this column's JSON fields."
-      : column.isAutoSliceColumn
-        ? "Changing the type removes this column's Auto Slices from Fact Metrics."
-        : null;
+  const retypeWarning = column.isAutoSliceColumn
+    ? "Changing the type removes this column's Auto Slices from Fact Metrics."
+    : "Fact Metrics, filters and identifier mappings that use this column may stop working.";
   // A new string Auto Slice fills its levels from top values
   const topValuesOff = canHaveTopValues && !topValuesOn;
   const levelsRequired = showLevels && topValuesOff && !levels.length;
@@ -238,7 +233,7 @@ export default function EditColumnModal({
               options={COLUMN_DATATYPE_OPTIONS}
               containerClassName="mb-0"
             />
-            {retypeWarning && (
+            {retyped && (
               <HelperText status="warning" mt="1">
                 {retypeWarning}
               </HelperText>
