@@ -44,6 +44,13 @@ Creating or changing a global, Project-scoped, Config-scoped, or SDK
 Connection-scoped hook requires the **Custom Hooks** permission. A hook for one
 Feature Flag requires **Edit** access to that flag instead.
 
+<Note>
+Letting someone write hooks also lets them read more than their role allows. On
+a save, a Feature Flag hook can read [targeting details](#feature-flag-hook-context)
+from every Project, including Projects its author and the person saving can't
+see. This is intentional, so a check gives the same result for everyone.
+</Note>
+
 The REST API can change a hook's scope after creation. The caller must have
 permission to manage both the old and new scopes. To remove an entity scope,
 send `entityType: null` and `entityId: null`.
@@ -386,7 +393,7 @@ A `validateFeature` or `validateFeatureRevision` hook can read five more values.
 
 GrowthBook loads a value only when a hook's code contains its name, in a comment or message too, and passes it only to the hooks that name it. `dependents` and `dependentExperiments` search every Feature Flag and experiment in your organization on each save, so name them only in hooks that need them. In a `validateFeatureRevision` hook, `prerequisites` and `savedGroups` follow what the revision proposes.
 
-These values cover every Project, including ones the person saving the flag cannot see, so keep what a message reveals in mind. A rule that points at an experiment carries only its `experimentId`: the experiment's own targeting is not included.
+On a save, these values cover every Project, including ones the hook's author or the person saving the flag cannot see, so keep what a message reveals in mind. A rule that points at an experiment carries only its `experimentId`: the experiment's own targeting is not included.
 
 The hook tester fills these values from the Feature Flag you are testing against. It reads with your own access, so it can list fewer items than a real save does.
 
