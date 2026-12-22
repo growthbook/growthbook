@@ -14,9 +14,9 @@ import {
   describePopulationStep,
   getPopulationMemberCounts,
   getPopulationPreviewConfig,
-  type PopulationFormValues,
+  type FactTableSourceDraft,
+  toFactTableStep,
   toFormValues,
-  toStep,
 } from "@/components/Populations/populationUtils";
 
 function column(
@@ -345,31 +345,26 @@ describe("getPopulationMemberCounts", () => {
   });
 });
 
-describe("toStep", () => {
-  const values: PopulationFormValues = {
-    name: "Buyers",
-    description: "",
+describe("toFactTableStep", () => {
+  const draft: FactTableSourceDraft = {
     datasource: "ds_1",
-    userIdTypes: ["user_id"],
     factTableId: "ftb_events",
     rowFilters: [{ operator: "=", column: "country", values: ["US"] }],
     aggregateFilterColumn: "",
     aggregateFilter: "",
-    sourceType: "factTable",
-    experimentStep: {
-      source: { type: "experimentExposure", experimentId: "" },
-    },
   };
 
   it("leaves out the threshold when there is no comparison", () => {
-    expect(toStep({ ...values, aggregateFilter: "   " })).toEqual({
+    expect(toFactTableStep({ ...draft, aggregateFilter: "   " })).toEqual({
       source: { type: "factTable", factTableId: "ftb_events" },
-      rowFilters: values.rowFilters,
+      rowFilters: draft.rowFilters,
     });
   });
 
   it("trims the comparison and counts rows when no column is chosen", () => {
-    expect(toStep({ ...values, aggregateFilter: " >=3 " })).toMatchObject({
+    expect(
+      toFactTableStep({ ...draft, aggregateFilter: " >=3 " }),
+    ).toMatchObject({
       aggregateFilter: ">=3",
       aggregateFilterColumn: "$$count",
     });
@@ -377,8 +372,8 @@ describe("toStep", () => {
 
   it("keeps a chosen column", () => {
     expect(
-      toStep({
-        ...values,
+      toFactTableStep({
+        ...draft,
         aggregateFilter: ">=100",
         aggregateFilterColumn: "amount",
       }),
@@ -387,60 +382,73 @@ describe("toStep", () => {
 });
 
 describe("toFormValues", () => {
+  const savedPopulation = (savedStep: PopulationStep) => ({
+    id: "pop_1",
+    dateCreated: "",
+    dateUpdated: "",
+    projects: [],
+    owner: "u_1",
+    name: "Buyers",
+    description: "",
+    datasource: "ds_1",
+    userIdTypes: ["user_id"],
+    steps: [savedStep],
+  });
+  const defaults = { datasource: "ds_other", sourceType: "factTable" } as const;
+
   it("starts a new Population empty, in the default Data Source and source", () => {
     expect(
       toFormValues(null, { datasource: "ds_1", sourceType: "factTable" }),
     ).toEqual({
       name: "",
       description: "",
-      datasource: "ds_1",
       userIdTypes: [],
-      factTableId: "",
-      rowFilters: [],
-      aggregateFilterColumn: "",
-      aggregateFilter: "",
       sourceType: "factTable",
-      experimentStep: {
-        source: { type: "experimentExposure", experimentId: "" },
+      sources: {
+        factTable: {
+          datasource: "ds_1",
+          factTableId: "",
+          rowFilters: [],
+          aggregateFilterColumn: "",
+          aggregateFilter: "",
+        },
+        experimentExposure: {
+          source: { type: "experimentExposure", experimentId: "" },
+        },
       },
     });
   });
 
-  it.each<PopulationStep>([
-    {
+  it("gives back the saved fact table step when an existing Population is saved unchanged", () => {
+    const savedStep: PopulationStep = {
       source: { type: "factTable", factTableId: "ftb_events" },
       rowFilters: [{ operator: "=", column: "country", values: ["US"] }],
       aggregateFilter: ">=3",
       aggregateFilterColumn: "amount",
-    },
-    {
+    };
+    const values = toFormValues(savedPopulation(savedStep), defaults);
+    expect(values.sourceType).toBe("factTable");
+    expect(toFactTableStep(values.sources.factTable)).toEqual(savedStep);
+  });
+
+  it("gives back the saved experiment step when an existing Population is saved unchanged", () => {
+    const savedStep: PopulationStep = {
       source: { type: "experimentExposure", experimentId: "exp_1" },
       phase: 1,
       variationIds: ["var_treatment"],
-    },
-  ])(
-    "gives back the saved $source.type step when an existing Population is saved unchanged",
-    (savedStep) => {
-      const existing = {
-        id: "pop_1",
-        dateCreated: "",
-        dateUpdated: "",
-        projects: [],
-        owner: "u_1",
-        name: "Buyers",
-        description: "",
-        datasource: "ds_1",
-        userIdTypes: ["user_id"],
-        steps: [savedStep],
-      };
-      expect(
-        toStep(
-          toFormValues(existing, {
-            datasource: "ds_other",
-            sourceType: "factTable",
-          }),
-        ),
-      ).toEqual(savedStep);
-    },
-  );
+    };
+    const values = toFormValues(savedPopulation(savedStep), defaults);
+    expect(values.sourceType).toBe("experimentExposure");
+    expect(values.sources.experimentExposure).toEqual(savedStep);
+  });
+
+  it("keeps a saved Population on its own Data Source", () => {
+    const values = toFormValues(
+      savedPopulation({
+        source: { type: "experimentExposure", experimentId: "exp_1" },
+      }),
+      defaults,
+    );
+    expect(values.sources.factTable.datasource).toBe("ds_1");
+  });
 });

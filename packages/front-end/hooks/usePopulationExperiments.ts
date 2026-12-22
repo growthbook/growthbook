@@ -1,8 +1,6 @@
 import { useMemo } from "react";
-import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
-import useApi from "@/hooks/useApi";
 import { useExperiments } from "@/hooks/useExperiments";
-import { isNotFoundError } from "@/services/apiCallError";
+import { useExperimentById } from "@/hooks/useExperimentById";
 
 export function usePopulationExperiments({
   project,
@@ -27,35 +25,22 @@ export function usePopulationExperiments({
     !listLoading &&
     !listError &&
     !listedExperiments.some((e) => e.id === selectedExperimentId);
-  const {
-    data: selectedData,
-    error: selectedError,
-    mutate: retrySelected,
-  } = useApi<{ experiment: ExperimentInterfaceStringDates }>(
-    `/experiment/${selectedExperimentId}`,
-    { shouldRun: () => selectedIsUnlisted },
+  const selected = useExperimentById(
+    selectedIsUnlisted ? selectedExperimentId : null,
   );
-  // A 404 means the experiment was deleted or can't be read, which is not a
-  // failure to retry.
-  const selectedFailed =
-    selectedIsUnlisted && !!selectedError && !isNotFoundError(selectedError);
-  const selectedExperiment = selectedIsUnlisted
-    ? (selectedData?.experiment ?? null)
-    : null;
   const experiments = useMemo(
     () =>
-      selectedExperiment
-        ? [...listedExperiments, selectedExperiment]
+      selected.experiment
+        ? [...listedExperiments, selected.experiment]
         : listedExperiments,
-    [listedExperiments, selectedExperiment],
+    [listedExperiments, selected.experiment],
   );
 
   return {
     experiments,
-    loading:
-      listLoading || (selectedIsUnlisted && !selectedData && !selectedError),
+    loading: listLoading || selected.loading,
     listFailed: !!listError,
-    failed: !!listError || selectedFailed,
-    retry: () => (listError ? mutateExperiments() : retrySelected()),
+    failed: !!listError || selected.failed,
+    retry: () => (listError ? mutateExperiments() : selected.retry()),
   };
 }

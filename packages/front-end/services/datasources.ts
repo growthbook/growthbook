@@ -1135,6 +1135,12 @@ export function applyGoogleAnalytics4Settings(
 
 // Splits assignment queries by whether one of their identifier types is linked
 // to `hashAttribute`. With no attribute links at all, every query is `other`.
+export function hasAssignmentQueries(
+  datasource: Pick<DataSourceInterfaceWithParams, "settings">,
+): boolean {
+  return !!datasource.settings?.queries?.exposure?.length;
+}
+
 export function getExposureQueriesForAttribute(
   settings: DataSourceSettings | undefined,
   hashAttribute: string,

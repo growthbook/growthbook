@@ -2,12 +2,11 @@ import React, { useState } from "react";
 import { omit } from "lodash";
 import { Box } from "@radix-ui/themes";
 import { useGrowthBook } from "@growthbook/growthbook-react";
-import { DELETED_PHASE } from "shared/experiments";
 import type { AppFeatures } from "shared/types/app-features";
+import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import {
   isSavedExplorationPopulation,
   type ExperimentExposurePopulationStep,
-  type SavedExperimentExposurePopulationStep,
   type ExplorationPopulation,
   type MetricValue,
 } from "shared/validators";
@@ -29,7 +28,7 @@ import {
   getExperimentPopulationIdentifierTypes,
   getMetricChartPopulationViolations,
   getPopulationFactTableId,
-  experimentFitsPopulationChart,
+  getExperimentPopulationUnits,
   hasLoadedMetric,
   metricsCanTakeExperimentPopulation,
   populationFitsMetricChart,
@@ -38,7 +37,21 @@ import {
 import { useExplorerContext } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
 import { usePopulations } from "@/hooks/usePopulations";
 import { usePopulationExperiments } from "@/hooks/usePopulationExperiments";
-import ExperimentPopulationFields from "./ExperimentPopulationFields";
+import ExperimentPopulationFields, {
+  EXPERIMENT_MEMBERS_HELP,
+  type ExperimentPopulationMessages,
+} from "./ExperimentPopulationFields";
+
+const CHART_EXPERIMENT_MESSAGES: ExperimentPopulationMessages = {
+  experimentHelp: `${EXPERIMENT_MEMBERS_HELP} On a chart by date, % of Population and per-member values are running totals up to each day, not that day alone.`,
+  experimentMissing:
+    "This experiment was deleted or you don't have access to it. Choose another experiment or All users.",
+  identifierTypeFix: "Choose another experiment or change Counted by.",
+  noPhasesLeft:
+    "The phase this chart used was deleted and the experiment has no phases left. Choose another experiment or All users.",
+  noExperiments:
+    "No experiments on this Data Source can be used with this chart.",
+};
 
 // Radix Select items can't use an empty string, so "no Population" needs a key.
 const NO_POPULATION = "__none__";
@@ -153,16 +166,16 @@ export default function PopulationPicker({
   const experimentChartUnits = noMetrics
     ? null
     : [...new Set([...(unit ? [unit] : []), ...unitOptions])];
+  const getExperimentUnits = (experiment: ExperimentInterfaceStringDates) =>
+    getExperimentPopulationUnits(experiment, {
+      datasourceId: draftExploreState.datasource,
+      datasource,
+      units: experimentChartUnits,
+    });
   const noExperimentsFit =
     !experimentsLoading &&
     !experimentsListFailed &&
-    !experiments.some((e) =>
-      experimentFitsPopulationChart(e, {
-        datasourceId: draftExploreState.datasource,
-        datasource,
-        units: experimentChartUnits,
-      }),
-    );
+    !experiments.some((e) => getExperimentUnits(e).length > 0);
   const populationOptions = populations.filter((candidate) =>
     populationFitsMetricChart(candidate, {
       project,
@@ -258,15 +271,22 @@ export default function PopulationPicker({
     });
   };
 
+  // The identifier type to switch to when the experiment chosen can't be
+  // counted by the chart's current one. Undefined keeps the current one.
+  const getUnitForExperiment = (
+    experimentId: string,
+    currentUnit: string,
+  ): string | undefined => {
+    const experiment = experiments.find((e) => e.id === experimentId);
+    const units = experiment ? getExperimentUnits(experiment) : [];
+    return units.includes(currentUnit) ? undefined : units[0];
+  };
+
   const handleExperimentStepChange = (
-    changed: SavedExperimentExposurePopulationStep,
-    nextUnit?: string,
+    step: ExperimentExposurePopulationStep,
   ) => {
-    const { phase } = changed;
-    if (phase === DELETED_PHASE) {
-      throw new Error("A chart's experiment phase is never marked as deleted.");
-    }
-    const step: ExperimentExposurePopulationStep = { ...changed, phase };
+    const experimentChanged =
+      step.source.experimentId !== experimentStep?.source.experimentId;
     setDraftExploreState((prev) => {
       const prevPopulation =
         prev.type === "metric" ? prev.dataset.population : undefined;
@@ -277,6 +297,9 @@ export default function PopulationPicker({
       ) {
         return prev;
       }
+      const nextUnit = experimentChanged
+        ? getUnitForExperiment(step.source.experimentId, prevPopulation.unit)
+        : undefined;
       return {
         ...prev,
         dataset: {
@@ -412,13 +435,11 @@ export default function PopulationPicker({
       </Tooltip>
       {experimentStep && population && (
         <ExperimentPopulationFields
-          usedBy="chart"
+          messages={CHART_EXPERIMENT_MESSAGES}
           step={experimentStep}
           unit={population.unit}
-          datasource={draftExploreState.datasource}
-          units={experimentChartUnits}
+          getUnits={getExperimentUnits}
           experiments={experiments}
-          noExperimentsMessage="No experiments on this Data Source can be used with this chart."
           loading={experimentsLoading}
           error={experimentsFailed}
           onRetry={retryExperiments}

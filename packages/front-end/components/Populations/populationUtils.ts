@@ -193,29 +193,49 @@ export function getPopulationMemberCounts(
   };
 }
 
-export type PopulationFormValues = {
-  name: string;
-  description: string;
+export type FactTableSourceDraft = {
   datasource: string;
-  userIdTypes: string[];
   factTableId: string;
   rowFilters: RowFilter[];
   aggregateFilterColumn: string;
   aggregateFilter: string;
-  /** Which of the two definitions below is the Population's step. */
-  sourceType: PopulationSourceType;
-  experimentStep: SavedExperimentExposurePopulationStep;
 };
 
-// The MVP edits a single step. The form keeps a definition for each source
-// type, so switching between them loses nothing.
+export function getEmptyFactTableSourceDraft(
+  datasource: string,
+): FactTableSourceDraft {
+  return {
+    datasource,
+    factTableId: "",
+    rowFilters: [],
+    aggregateFilterColumn: "",
+    aggregateFilter: "",
+  };
+}
+
+/** A definition for each source type, so switching between them loses nothing. */
+export type PopulationSourceDrafts = {
+  factTable: FactTableSourceDraft;
+  experimentExposure: SavedExperimentExposurePopulationStep;
+};
+
+export type PopulationFormValues = {
+  name: string;
+  description: string;
+  userIdTypes: string[];
+  /** Which of `sources` is the Population's step. */
+  sourceType: PopulationSourceType;
+  sources: PopulationSourceDrafts;
+};
+
+// The MVP edits a single step.
 export function toFormValues(
   existing: ApiPopulation | null,
   /** What a new Population starts with. */
   defaults: { datasource: string; sourceType: PopulationSourceType },
 ): PopulationFormValues {
   const firstStep = existing?.steps[0];
-  const step =
+  const factTableStep =
     firstStep && hasPopulationSourceType(firstStep, "factTable")
       ? firstStep
       : undefined;
@@ -226,35 +246,33 @@ export function toFormValues(
   return {
     name: existing?.name ?? "",
     description: existing?.description ?? "",
-    datasource: existing?.datasource ?? defaults.datasource,
     userIdTypes: existing?.userIdTypes ?? [],
-    factTableId: step?.source.factTableId ?? "",
-    rowFilters: step?.rowFilters ?? [],
-    aggregateFilterColumn: step?.aggregateFilterColumn ?? "",
-    aggregateFilter: step?.aggregateFilter ?? "",
     sourceType: firstStep?.source.type ?? defaults.sourceType,
-    experimentStep: experimentStep ?? {
-      source: { type: "experimentExposure", experimentId: "" },
+    sources: {
+      factTable: {
+        datasource: existing?.datasource ?? defaults.datasource,
+        factTableId: factTableStep?.source.factTableId ?? "",
+        rowFilters: factTableStep?.rowFilters ?? [],
+        aggregateFilterColumn: factTableStep?.aggregateFilterColumn ?? "",
+        aggregateFilter: factTableStep?.aggregateFilter ?? "",
+      },
+      experimentExposure: experimentStep ?? {
+        source: { type: "experimentExposure", experimentId: "" },
+      },
     },
   };
 }
 
-export function toStep(values: PopulationFormValues): PopulationStep {
-  return values.sourceType === "experimentExposure"
-    ? values.experimentStep
-    : toFactTableStep(values);
-}
-
-function toFactTableStep(
-  values: PopulationFormValues,
+export function toFactTableStep(
+  draft: FactTableSourceDraft,
 ): FactTablePopulationStep {
-  const hasThreshold = values.aggregateFilter.trim() !== "";
+  const hasThreshold = draft.aggregateFilter.trim() !== "";
   return {
-    source: { type: "factTable", factTableId: values.factTableId },
-    rowFilters: values.rowFilters,
+    source: { type: "factTable", factTableId: draft.factTableId },
+    rowFilters: draft.rowFilters,
     ...(hasThreshold && {
-      aggregateFilter: values.aggregateFilter.trim(),
-      aggregateFilterColumn: values.aggregateFilterColumn || "$$count",
+      aggregateFilter: draft.aggregateFilter.trim(),
+      aggregateFilterColumn: draft.aggregateFilterColumn || "$$count",
     }),
   };
 }

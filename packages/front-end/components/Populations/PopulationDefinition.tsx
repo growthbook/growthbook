@@ -1,7 +1,6 @@
 import { Box, Flex, Grid, Separator } from "@radix-ui/themes";
 import { date, datetime } from "shared/dates";
 import type { ApiPopulation } from "shared/validators";
-import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import {
   getSinglePopulationStep,
   hasPopulationSourceType,
@@ -10,8 +9,7 @@ import Callout from "@/ui/Callout";
 import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
-import useApi from "@/hooks/useApi";
-import { isNotFoundError } from "@/services/apiCallError";
+import { useExperimentById } from "@/hooks/useExperimentById";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { describePopulationStep } from "@/components/Populations/populationUtils";
 
@@ -32,24 +30,17 @@ export default function PopulationDefinition({
       ? step.source.experimentId
       : null;
   const {
-    data: experimentData,
-    error: experimentError,
-    mutate: retryExperiment,
-  } = useApi<{
-    experiment: ExperimentInterfaceStringDates;
-  }>(`/experiment/${experimentId}`, { shouldRun: () => experimentId !== null });
-  const experimentLoading =
-    experimentId !== null && !experimentData && !experimentError;
-  // A 404 means the experiment was deleted or can't be read; the description
-  // then names it by id.
-  const experimentFailed =
-    !!experimentError && !isNotFoundError(experimentError);
+    experiment,
+    loading: experimentLoading,
+    failed: experimentFailed,
+    retry: retryExperiment,
+  } = useExperimentById(experimentId);
   const descriptionSegments = step
     ? describePopulationStep({
         step,
         identifierTypes: population.userIdTypes,
         factTable,
-        experiment: experimentData?.experiment ?? null,
+        experiment,
       })
     : null;
 
@@ -71,7 +62,7 @@ export default function PopulationDefinition({
       {experimentFailed && (
         <Callout status="error" mb="4">
           Unable to load the experiment.{" "}
-          <Link onClick={() => retryExperiment()}>Try again</Link>
+          <Link onClick={retryExperiment}>Try again</Link>
         </Callout>
       )}
       {descriptionSegments && !experimentLoading && !experimentFailed && (
