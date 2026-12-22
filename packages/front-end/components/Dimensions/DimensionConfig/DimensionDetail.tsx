@@ -4,7 +4,6 @@ import { Box, Flex } from "@radix-ui/themes";
 import { ago, datetime } from "shared/dates";
 import {
   applyDimensionConfigChanges,
-  getColumnsWithValues,
   parseDimensionId,
 } from "shared/experiments";
 import {
@@ -60,7 +59,11 @@ import {
 import EditValuesModal from "./EditValuesModal";
 import IdentifierTypeBadges from "./IdentifierTypeBadges";
 import SqlDimensionDetail from "./SqlDimensionDetail";
-import { refreshTurnsOnPrecompute } from "./useValuesRefresh";
+import {
+  firstValuesTurnOnPrecompute,
+  getFirstValuesPermissionReason,
+  refreshTurnsOnPrecompute,
+} from "./useValuesRefresh";
 
 // Values shown per row before the rest collapse into "+N"
 const VISIBLE_VALUES = 7;
@@ -162,11 +165,7 @@ function DimensionDetailContent({
           : 0,
     },
   );
-  const router = useRouter();
-  // Other pages link to a query's Edit Values with ?query=
-  const [editingQueryId, setEditingQueryId] = useState<string | null>(() =>
-    typeof router.query.query === "string" ? router.query.query : null,
-  );
+  const [editingQueryId, setEditingQueryId] = useState<string | null>(null);
 
   const exposureQueries = datasource.settings.queries?.exposure ?? [];
   const queriesWithColumn = exposureQueries.filter((q) =>
@@ -175,12 +174,6 @@ function DimensionDetailContent({
   const queriesWithoutColumn = exposureQueries.filter(
     (q) => !(q.dimensions ?? []).includes(column),
   );
-  const turnsOnPrecompute = (query: ExposureQuery) =>
-    !!datasource.settings.exposureDimensionSettingsConfirmed &&
-    !getColumnsWithValues(query).has(column) &&
-    !datasource.settings.exposureDimensionSettings?.some(
-      (s) => s.dimension === dimension,
-    );
   const getEditReason = (q: ExposureQuery): string | null =>
     hasFileConfig()
       ? "Data Sources are managed by config.yml."
@@ -188,9 +181,9 @@ function DimensionDetailContent({
         ? EVENT_FORWARDER_MANAGED_TOOLTIP
         : !permissionsUtil.canUpdateExposureQuery(q, datasource)
           ? "You don't have permission to edit this assignment query."
-          : turnsOnPrecompute(q) &&
+          : firstValuesTurnOnPrecompute(datasource.settings, q, column) &&
               !permissionsUtil.canUpdateDataSourceSettings(datasource)
-            ? `Adding ${column}'s first values in ${q.name} turns pre-compute on, which needs permission to edit this Data Source's settings.`
+            ? getFirstValuesPermissionReason(column, q.name)
             : null;
   const editing = data?.queries.find((q) => q.source.id === editingQueryId);
   const editingEntry = editing?.dimensions.find(

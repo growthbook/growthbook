@@ -10,22 +10,39 @@ import { useAuth } from "@/services/auth";
 export const NO_REFRESH_PERMISSION =
   "You don't have permission to run queries on this Data Source.";
 
+export function firstValuesTurnOnPrecompute(
+  settings: DataSourceSettings,
+  query: ExposureQuery,
+  column: string,
+): boolean {
+  return (
+    !!settings.exposureDimensionSettingsConfirmed &&
+    !getColumnsWithValues(query).has(column) &&
+    !settings.exposureDimensionSettings?.some(
+      (s) => s.dimension === getExperimentDimensionKey(column),
+    )
+  );
+}
+
+export function getFirstValuesPermissionReason(
+  column: string,
+  queryName: string,
+): string {
+  return `Adding ${column}'s first values in ${queryName} turns pre-compute on, which needs permission to edit this Data Source's settings.`;
+}
+
 // Saving a refresh fills every Top Values column it covers, not just edited ones
 export function refreshTurnsOnPrecompute(
   settings: DataSourceSettings,
   query: ExposureQuery,
   latestRun: DimensionValuesQuery["latestRun"] | undefined,
 ): boolean {
-  if (!settings.exposureDimensionSettingsConfirmed) return false;
-  const withValues = getColumnsWithValues(query);
-  return (query.dimensions ?? []).some((column) => {
-    const key = getExperimentDimensionKey(column);
-    return (
-      !!latestRun?.changedDimensions.includes(key) &&
-      !withValues.has(column) &&
-      !settings.exposureDimensionSettings?.some((s) => s.dimension === key)
-    );
-  });
+  return (query.dimensions ?? []).some(
+    (column) =>
+      !!latestRun?.changedDimensions.includes(
+        getExperimentDimensionKey(column),
+      ) && firstValuesTurnOnPrecompute(settings, query, column),
+  );
 }
 
 export function getRefreshResultText(

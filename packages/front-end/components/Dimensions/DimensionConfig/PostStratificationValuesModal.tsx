@@ -3,7 +3,12 @@ import clsx from "clsx";
 import { Flex } from "@radix-ui/themes";
 import { PiWarningFill } from "react-icons/pi";
 import { ago, datetime } from "shared/dates";
-import { MAX_PRECOMPUTED_DIMENSION_CELLS } from "shared/experiments";
+import {
+  getColumnsWithValues,
+  getExperimentDimensionColumn,
+  getExperimentDimensionKey,
+  MAX_PRECOMPUTED_DIMENSION_CELLS,
+} from "shared/experiments";
 import {
   DimensionValuesQuery,
   GetDimensionValuesResponse,
@@ -24,7 +29,10 @@ import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 import { CellUsageBar, CellUsageText } from "./CellUsage";
-import { getPostStratificationBudget } from "./dimensionConfigRows";
+import {
+  getListWithFirstValues,
+  getPostStratificationBudget,
+} from "./dimensionConfigRows";
 import ValuesEditor, {
   getValuesState,
   getValuesUpdate,
@@ -49,6 +57,12 @@ type Props = {
   datasource: DataSourceInterfaceWithParams;
   query: ExposureQuery;
   list: string[];
+  // Whether the list has unsaved changes on the page
+  listEdited: boolean;
+  // A dimension without values to open on
+  adding: string | null;
+  // The list to show once added dimensions have values
+  onListChange: (list: string[]) => void;
   nVariations: number;
   close: () => void;
 };
@@ -100,6 +114,9 @@ function ValuesModalContent({
   datasource,
   query,
   list,
+  listEdited,
+  adding,
+  onListChange,
   nVariations,
   close,
   valuesQuery,
@@ -117,7 +134,7 @@ function ValuesModalContent({
     mutate,
   });
   const [drafts, setDrafts] = useState<Record<string, ValuesDraft>>({});
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [selectedKey, setSelectedKey] = useState<string | null>(adding);
 
   const canSaveRun =
     !refreshTurnsOnPrecompute(
@@ -131,20 +148,37 @@ function ValuesModalContent({
   // Without permission to save the refresh, edits save without it
   const pendingRun = canSaveRun ? unsavedRun : null;
 
-  const items = getPostStratificationBudget(
-    query,
-    list,
-    nVariations,
-  ).rows.flatMap((row) => {
-    const entry = valuesQuery.dimensions.find(
-      (d) => d.dimension === row.dimension,
+  const listed = getPostStratificationBudget(query, list, nVariations).rows.map(
+    (row) => row.dimension,
+  );
+  const withValues = getColumnsWithValues(query);
+  // Saving a refresh also gives other dimensions their first values
+  const added = (query.dimensions ?? [])
+    .filter((column) => !withValues.has(column))
+    .map(getExperimentDimensionKey)
+    .filter(
+      (key) => key === adding || pendingRun?.changedDimensions.includes(key),
     );
+  const getListWith = (dimensions: string[]) =>
+    getListWithFirstValues({
+      settings: datasource.settings,
+      exposureQuery: query,
+      list: listed,
+      listEdited,
+      added: dimensions,
+    });
+  const nextList = getListWith(added);
+
+  const items = [...new Set([...nextList, ...added])].flatMap((dimension) => {
+    const entry = valuesQuery.dimensions.find((d) => d.dimension === dimension);
     if (!entry) return [];
     const traffic = pendingRun ? entry.pendingTraffic : entry.traffic;
-    const draft = drafts[row.dimension] ?? null;
+    const draft = drafts[dimension] ?? null;
     return [
       {
-        ...row,
+        dimension,
+        column: entry.column,
+        used: nextList.includes(dimension),
         entry,
         traffic,
         draft,
@@ -172,13 +206,17 @@ function ValuesModalContent({
   );
   const afterQuery: ExposureQuery = {
     ...query,
-    dimensionMetadata: (query.dimensionMetadata ?? []).map((m) =>
-      savedValues.has(m.dimension)
-        ? { ...m, specifiedSlices: savedValues.get(m.dimension) ?? [] }
-        : m,
-    ),
+    dimensionMetadata: [
+      ...(query.dimensionMetadata ?? []).filter(
+        (m) => !savedValues.has(m.dimension),
+      ),
+      ...[...savedValues].map(([dimension, specifiedSlices]) => ({
+        dimension,
+        specifiedSlices,
+      })),
+    ],
   };
-  const after = getPostStratificationBudget(afterQuery, list, nVariations);
+  const after = getPostStratificationBudget(afterQuery, nextList, nVariations);
   const fits = new Map(after.rows.map((r) => [r.dimension, r.fits]));
   const overLimit = after.cells > MAX_PRECOMPUTED_DIMENSION_CELLS;
 
@@ -246,6 +284,16 @@ function ValuesModalContent({
           }),
         });
         await Promise.all([mutate(), mutateDefinitions()]);
+        if (listEdited) {
+          onListChange(
+            getListWith(
+              added.filter(
+                (key) =>
+                  savedValues.get(getExperimentDimensionColumn(key))?.length,
+              ),
+            ),
+          );
+        }
         markSaved();
       }}
     >
@@ -293,7 +341,7 @@ function ValuesModalContent({
                 onClick={() => setSelectedKey(item.dimension)}
               >
                 <Text size="sm" color="text-low">
-                  {i + 1}
+                  {item.used ? i + 1 : "—"}
                 </Text>
                 <Flex align="center" gap="2" minWidth="0">
                   <Text weight="medium" truncate>
@@ -382,6 +430,12 @@ function ValuesModalContent({
                   </Link>
                 )}
               </Flex>
+              {!selected.used && (
+                <Text color="text-low">
+                  Not used for post-stratification, because its pre-compute is
+                  off. You can select it on the page once it has values.
+                </Text>
+              )}
               {fits.get(selected.dimension) === false && (
                 <Callout status="warning" size="sm">
                   {getOverLimitText(selected.column, nVariations)}
@@ -399,6 +453,15 @@ function ValuesModalContent({
                   }))
                 }
                 disabled={refreshing}
+                headingActions={
+                  selected.noTopValues && !refreshing ? (
+                    <ValuesRefreshButton
+                      refresh={refresh}
+                      canRefresh={canRefresh}
+                      cta="Get Top Values"
+                    />
+                  ) : null
+                }
               />
             </>
           ) : (

@@ -81,6 +81,10 @@ import Table, {
   TableRow,
 } from "@/ui/Table";
 import { CellUsageBar, CellUsageText } from "./CellUsage";
+import {
+  firstValuesTurnOnPrecompute,
+  getFirstValuesPermissionReason,
+} from "./useValuesRefresh";
 import { LAST_DATASOURCE_KEY } from "./useSelectedDatasource";
 import {
   addsSeparateQueries,
@@ -462,6 +466,7 @@ function PostStratificationContent({
               datasource={datasource}
               query={q}
               list={listOf(q)}
+              listEdited={draft.has(q.id)}
               setList={(list) =>
                 setDraft((current) => new Map(current).set(q.id, list))
               }
@@ -470,6 +475,9 @@ function PostStratificationContent({
               editReason={sectionReason(q)}
               valuesReason={valuesReason(q)}
               turnOnReason={turnOnReason}
+              canTurnOnPrecompute={permissionsUtil.canUpdateDataSourceSettings(
+                datasource,
+              )}
               sqlDimensions={sqlDimensions}
             />
           ))
@@ -483,23 +491,27 @@ function QuerySection({
   datasource,
   query,
   list,
+  listEdited,
   setList,
   nVariations,
   flagged,
   editReason,
   valuesReason,
   turnOnReason,
+  canTurnOnPrecompute,
   sqlDimensions,
 }: {
   datasource: DataSourceInterfaceWithParams;
   query: ExposureQuery;
   list: string[];
+  listEdited: boolean;
   setList: (list: string[]) => void;
   nVariations: number;
   flagged: Set<string>;
   editReason: string | null;
   valuesReason: string | null;
   turnOnReason: string | null;
+  canTurnOnPrecompute: boolean;
   sqlDimensions: DimensionInterface[];
 }) {
   const sensors = useSensors(
@@ -508,7 +520,9 @@ function QuerySection({
       coordinateGetter: sortableKeyboardCoordinates,
     }),
   );
-  const [editingValues, setEditingValues] = useState(false);
+  const [editingValues, setEditingValues] = useState<{
+    adding: string | null;
+  } | null>(null);
   const { rows, cells } = getPostStratificationBudget(query, list, nVariations);
   const overBudget = rows.filter((r) => !r.fits);
   const withValues = getColumnsWithValues(query);
@@ -528,8 +542,11 @@ function QuerySection({
             datasource={datasource}
             query={query}
             list={list}
+            listEdited={listEdited}
+            adding={editingValues.adding}
+            onListChange={setList}
             nVariations={nVariations}
-            close={() => setEditingValues(false)}
+            close={() => setEditingValues(null)}
           />
         )}
         <Flex direction="column" gap="2">
@@ -553,7 +570,7 @@ function QuerySection({
                     variant="outline"
                     size="sm"
                     disabled={!!valuesReason}
-                    onClick={() => setEditingValues(true)}
+                    onClick={() => setEditingValues({ adding: null })}
                   >
                     Edit Values
                   </Button>
@@ -747,6 +764,12 @@ function QuerySection({
                   : needsPrecompute(query, key, flagged)
                     ? turnOnReason
                     : null);
+              const addValuesReason =
+                valuesReason ??
+                (!canTurnOnPrecompute &&
+                firstValuesTurnOnPrecompute(datasource.settings, query, column)
+                  ? getFirstValuesPermissionReason(column, query.name)
+                  : null);
               return (
                 <TableRow key={key}>
                   <TableCell>
@@ -770,12 +793,22 @@ function QuerySection({
                         {metadata?.specifiedSlices?.length ?? 0}
                       </Text>
                     ) : (
-                      <Link
-                        href={`${getDimensionDetailPath(datasource.id, key)}?query=${encodeURIComponent(query.id)}`}
-                        external
+                      <Tooltip
+                        content={addValuesReason}
+                        enabled={!!addValuesReason}
                       >
-                        Add values
-                      </Link>
+                        <Flex
+                          display="inline-flex"
+                          tabIndex={addValuesReason ? 0 : undefined}
+                        >
+                          <Link
+                            disabled={!!addValuesReason}
+                            onClick={() => setEditingValues({ adding: key })}
+                          >
+                            Add values
+                          </Link>
+                        </Flex>
+                      </Tooltip>
                     )}
                   </TableCell>
                   <TableCell justify="end">

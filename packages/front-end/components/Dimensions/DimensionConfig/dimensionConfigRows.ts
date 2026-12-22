@@ -7,6 +7,7 @@ import {
   getListedDimensionsWithValues,
   getOverBudgetColumns,
   getPrecomputedExposureDimensionKeys,
+  orderByExposureQueryColumns,
   trimPrecomputedDimensionsToMaxCells,
 } from "shared/experiments";
 import { getExposureQueryIdentifierTypes } from "shared/util";
@@ -53,6 +54,33 @@ export function getPostStratificationBudget(
     fits: fits.has(d.id),
   }));
   return { rows, cells: rows.at(-1)?.cumulativeCells ?? nVariations };
+}
+
+// The list a save makes once `added` dimensions get their first values
+export function getListWithFirstValues({
+  settings,
+  exposureQuery,
+  list,
+  listEdited,
+  added,
+}: {
+  settings: DataSourceSettings;
+  exposureQuery: ExposureQuery;
+  list: string[];
+  listEdited: boolean;
+  added: string[];
+}): string[] {
+  const confirmed = !!settings.exposureDimensionSettingsConfirmed;
+  const joining = added.filter(
+    (key) =>
+      !confirmed ||
+      settings.exposureDimensionSettings?.find((s) => s.dimension === key)
+        ?.precompute !== false,
+  );
+  const next = [...list, ...joining];
+  return confirmed || listEdited
+    ? next
+    : orderByExposureQueryColumns(exposureQuery, next);
 }
 
 // Expects settings as returned by the API, where unconfirmed settings are

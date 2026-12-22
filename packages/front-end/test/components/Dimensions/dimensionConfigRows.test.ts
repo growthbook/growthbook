@@ -2,6 +2,7 @@ import { DataSourceSettings, ExposureQuery } from "shared/types/datasource";
 import {
   addsSeparateQueries,
   getDimensionConfigRows,
+  getListWithFirstValues,
   getPostStratificationBudget,
   getPrecomputeCoverage,
 } from "@/components/Dimensions/DimensionConfig/dimensionConfigRows";
@@ -26,6 +27,37 @@ function makeQuery(
     ...extra,
   };
 }
+
+describe("getListWithFirstValues", () => {
+  const exposureQuery = makeQuery("q1", [
+    ["new", 0],
+    ["off", 0],
+    ["listed", 1],
+  ]);
+  const add = (confirmed: boolean, listEdited: boolean) =>
+    getListWithFirstValues({
+      settings: {
+        exposureDimensionSettingsConfirmed: confirmed,
+        exposureDimensionSettings: [
+          { dimension: "exp:listed", precompute: true },
+          { dimension: "exp:off", precompute: false },
+        ],
+      },
+      exposureQuery,
+      list: ["exp:listed"],
+      listEdited,
+      added: ["exp:new", "exp:off"],
+    });
+
+  it("adds dimensions to the end, except ones with pre-compute turned off", () => {
+    expect(add(true, false)).toEqual(["exp:listed", "exp:new"]);
+  });
+
+  it("follows column order until settings are saved, unless the list was edited", () => {
+    expect(add(false, false)).toEqual(["exp:new", "exp:off", "exp:listed"]);
+    expect(add(false, true)).toEqual(["exp:listed", "exp:new", "exp:off"]);
+  });
+});
 
 describe("getDimensionConfigRows", () => {
   it("reports flagged post-stratified columns that fall off the end of the list", () => {
