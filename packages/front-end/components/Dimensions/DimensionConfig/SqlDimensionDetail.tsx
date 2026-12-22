@@ -46,6 +46,7 @@ import Link from "@/ui/Link";
 import Metadata from "@/ui/Metadata";
 import Switch from "@/ui/Switch";
 import { getDimensionConfigRows } from "./dimensionConfigRows";
+import styles from "./SqlDimensionDetail.module.scss";
 import {
   getManagedDimensionReason,
   getSqlDimensionPrecomputeDisabledReason,
@@ -149,7 +150,7 @@ export default function SqlDimensionDetail({
           </Flex>
         }
       />
-      <PageBleed style={{ borderBottom: "1px solid var(--gray-a5)" }} />
+      <PageBleed className={styles.divider} />
       <DetailsPanelLayout
         details={details}
         stickyTop={stickyTop}

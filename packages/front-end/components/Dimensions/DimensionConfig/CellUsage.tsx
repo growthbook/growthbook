@@ -1,6 +1,7 @@
 import { Progress } from "@radix-ui/themes";
 import { MAX_PRECOMPUTED_DIMENSION_CELLS } from "shared/experiments";
 import Text from "@/ui/Text";
+import styles from "./CellUsage.module.scss";
 
 const LIMIT = MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString();
 
@@ -35,7 +36,7 @@ export function CellUsageText({
 }) {
   return (
     <Text size={size} color="text-low">
-      <span style={{ color: overLimit ? "var(--amber-11)" : undefined }}>
+      <span className={overLimit ? styles.overLimit : undefined}>
         <Text
           size={size}
           weight="medium"

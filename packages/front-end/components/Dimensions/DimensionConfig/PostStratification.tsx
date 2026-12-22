@@ -103,6 +103,7 @@ import {
 } from "./EditPrecomputeModal";
 import DimensionNames from "./DimensionNames";
 import IdentifierTypeBadges from "./IdentifierTypeBadges";
+import styles from "./PostStratification.module.scss";
 import PostStratificationValuesModal, {
   getOverLimitText,
 } from "./PostStratificationValuesModal";
@@ -536,7 +537,7 @@ function QuerySection({
 
   return (
     <Flex direction="column" gap="2" asChild>
-      <section style={{ fontVariantNumeric: "tabular-nums" }}>
+      <section className={styles.section}>
         {editingValues && (
           <PostStratificationValuesModal
             datasource={datasource}
@@ -601,7 +602,7 @@ function QuerySection({
                     label={`Cells used in ${query.name}`}
                   />
                 </Box>
-                <Box flexShrink="0" style={{ whiteSpace: "nowrap" }}>
+                <Box flexShrink="0" className={styles.cellUsage}>
                   <CellUsageText
                     cells={cells}
                     overLimit={overBudget.length > 0}
@@ -714,14 +715,7 @@ function QuerySection({
                             align="center"
                             justify="end"
                             gap="1"
-                            style={
-                              row.fits
-                                ? undefined
-                                : {
-                                    color: "var(--amber-11)",
-                                    fontWeight: 500,
-                                  }
-                            }
+                            className={row.fits ? undefined : styles.overLimit}
                           >
                             {!row.fits && (
                               <OverLimitIcon
@@ -899,7 +893,7 @@ function OverLimitIcon({ text }: { text: string }) {
 
 function UnavailableDragHandle() {
   return (
-    <Flex aria-hidden flexShrink="0" style={{ cursor: "not-allowed" }}>
+    <Flex aria-hidden flexShrink="0" className={styles.unavailableHandle}>
       <PiDotsSixVertical size={14} color="var(--gray-a6)" />
     </Flex>
   );
