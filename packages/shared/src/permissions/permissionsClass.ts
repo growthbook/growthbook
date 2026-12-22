@@ -2041,21 +2041,33 @@ export class Permissions {
     return this.checkProjectFilterPermission(customHook, "manageCustomHooks");
   };
 
-  // A hook constrains which future writes are allowed and serves no value to any
-  // user, so it is not publish-class — and draft-class keeps whoever writes the
-  // rules distinct from whoever lands changes. Org/config hooks take
-  // `manageCustomHooks`.
+  // Apart from edit access: a hook change is live at once, with no draft or
+  // review, and it decides which later changes are allowed.
   public canManageFeatureCustomHooks = (
     feature: Pick<FeatureInterface, "project">,
   ): boolean => {
-    return this.canEditFeatureDrafts(feature);
+    return this.canManageEntityCustomHooks(feature, "manageFeatureCustomHooks");
   };
 
   public canManageExperimentCustomHooks = (
     experiment: Pick<ExperimentInterface, "project">,
   ): boolean => {
-    return this.canUpdateExperiment(experiment, {});
+    return this.canManageEntityCustomHooks(
+      experiment,
+      "manageExperimentCustomHooks",
+    );
   };
+
+  private canManageEntityCustomHooks(
+    entity: { project?: string },
+    permission: "manageFeatureCustomHooks" | "manageExperimentCustomHooks",
+  ): boolean {
+    const projects = { projects: entity.project ? [entity.project] : [] };
+    return (
+      this.checkProjectFilterPermission(projects, permission) ||
+      this.checkProjectFilterPermission(projects, "manageCustomHooks")
+    );
+  }
 
   public canCreateEventForwarderConfig = (
     config: Pick<EventForwarderConfigInterface, "projects">,

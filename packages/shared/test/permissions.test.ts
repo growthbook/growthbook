@@ -1,4 +1,4 @@
-import { NO_ENVIRONMENT_BINDING } from "shared/permissions";
+import { NO_ENVIRONMENT_BINDING, Policy } from "shared/permissions";
 import {
   OrganizationInterface,
   UserPermission,
@@ -1276,7 +1276,26 @@ describe("SDK webhook permissions", () => {
   });
 });
 
-describe("canManageFeatureCustomHooks", () => {
+describe("entity-scoped custom hooks", () => {
+  const rolePolicies: Record<string, Policy[]> = {
+    flagDrafter: ["ReadData", "FlagsEditDrafts"],
+    flagEveryPartButHooks: [
+      "FlagsCreate",
+      "FlagsEditDrafts",
+      "FlagsReview",
+      "FlagsPublish",
+      "FlagsRevert",
+      "FlagsDelete",
+      "FlagsTarget",
+    ],
+    flagHooks: ["FlagsCustomHooks"],
+    legacyFeatures: ["FeaturesFullAccess"],
+    legacyFeaturesBypass: ["FeaturesBypassApprovals"],
+    experimentEditor: ["ExperimentsEdit"],
+    experimentHooks: ["ExperimentsCustomHooks"],
+    holdouts: ["HoldoutsFullAccess"],
+    allHooks: ["CustomHooksFullAccess"],
+  };
   const testOrg: OrganizationInterface = {
     id: "org_sktwi1id9l7z9xkjb",
     name: "Test Org",
@@ -1285,103 +1304,93 @@ describe("canManageFeatureCustomHooks", () => {
     dateCreated: new Date(),
     invites: [],
     members: [],
+    customRoles: Object.entries(rolePolicies).map(([id, policies]) => ({
+      id,
+      description: "",
+      policies,
+    })),
     settings: {
       environments: [{ id: "production", description: "" }],
     },
   };
 
-  function getPermissions(role: string) {
-    return new Permissions({
-      global: {
-        permissions: roleToPermissionMap(role, testOrg),
-        limitAccessByEnvironment: false,
-        environments: [],
-      },
-      projects: {},
+  const grant = (role: string) => ({
+    permissions: roleToPermissionMap(role, testOrg),
+    limitAccessByEnvironment: false,
+    environments: [],
+  });
+  const globally = (role: string) =>
+    new Permissions({ global: grant(role), projects: {} });
+  const inProject = (role: string, project: string) =>
+    new Permissions({
+      global: grant("readonly"),
+      projects: { [project]: grant(role) },
     });
-  }
 
-  const featureResource = { project: "" };
-
-  it("lets admins manage feature hooks (they have manageFeatures)", () => {
-    expect(
-      getPermissions("admin").canManageFeatureCustomHooks(
-        featureResource,
-        NO_ENVIRONMENT_BINDING,
-      ),
-    ).toBe(true);
+  it.each([
+    ["admin", true],
+    ["gbDefault_projectAdmin", true],
+    ["engineer", true],
+    ["experimenter", true],
+    ["analyst", false],
+    ["readonly", false],
+    ["flagDrafter", false],
+    ["flagEveryPartButHooks", false],
+    ["flagHooks", true],
+    ["legacyFeatures", true],
+    ["legacyFeaturesBypass", true],
+    ["experimentHooks", false],
+    ["allHooks", true],
+  ])("%s managing a Feature Flag's hooks: %s", (role, allowed) => {
+    expect(globally(role).canManageFeatureCustomHooks({ project: "" })).toBe(
+      allowed,
+    );
   });
 
-  it("lets feature editors manage feature hooks", () => {
-    // engineer has manageFeatures
-    expect(
-      getPermissions("engineer").canManageFeatureCustomHooks(
-        featureResource,
-        NO_ENVIRONMENT_BINDING,
-      ),
-    ).toBe(true);
+  it.each([
+    ["admin", true],
+    ["gbDefault_projectAdmin", true],
+    ["analyst", true],
+    ["experimenter", true],
+    ["engineer", false],
+    ["readonly", false],
+    ["experimentEditor", false],
+    ["holdouts", false],
+    ["experimentHooks", true],
+    ["flagHooks", false],
+    ["allHooks", true],
+  ])("%s managing an experiment's hooks: %s", (role, allowed) => {
+    expect(globally(role).canManageExperimentCustomHooks({ project: "" })).toBe(
+      allowed,
+    );
   });
 
-  it("does not let users without feature edit access manage hooks", () => {
-    expect(
-      getPermissions("readonly").canManageFeatureCustomHooks(
-        featureResource,
-        NO_ENVIRONMENT_BINDING,
-      ),
-    ).toBe(false);
-  });
-});
-
-describe("canManageExperimentCustomHooks", () => {
-  const testOrg: OrganizationInterface = {
-    id: "org_sktwi1id9l7z9xkjb",
-    name: "Test Org",
-    ownerEmail: "test@test.com",
-    url: "https://test.com",
-    dateCreated: new Date(),
-    invites: [],
-    members: [],
-    settings: {
-      environments: [{ id: "production", description: "" }],
+  it.each(["flagHooks", "allHooks"])(
+    "%s in one Project reaches only that Project's Feature Flags",
+    (role) => {
+      const permissions = inProject(role, "prj_a");
+      expect(
+        permissions.canManageFeatureCustomHooks({ project: "prj_a" }),
+      ).toBe(true);
+      expect(
+        permissions.canManageFeatureCustomHooks({ project: "prj_b" }),
+      ).toBe(false);
+      expect(permissions.canManageFeatureCustomHooks({ project: "" })).toBe(
+        false,
+      );
     },
-  };
+  );
 
-  function getPermissions(role: string) {
-    return new Permissions({
-      global: {
-        permissions: roleToPermissionMap(role, testOrg),
-        limitAccessByEnvironment: false,
-        environments: [],
-      },
-      projects: {},
-    });
-  }
-
-  const experimentResource = { project: "" };
-
-  it("lets admins manage experiment hooks", () => {
-    expect(
-      getPermissions("admin").canManageExperimentCustomHooks(
-        experimentResource,
-      ),
-    ).toBe(true);
-  });
-
-  it("lets experiment editors manage experiment hooks", () => {
-    expect(
-      getPermissions("experimenter").canManageExperimentCustomHooks(
-        experimentResource,
-      ),
-    ).toBe(true);
-  });
-
-  it("does not let users without experiment edit access manage hooks", () => {
-    expect(
-      getPermissions("readonly").canManageExperimentCustomHooks(
-        experimentResource,
-      ),
-    ).toBe(false);
-  });
+  it.each(["flagHooks", "experimentHooks"])(
+    "%s does not reach Global or Project hooks",
+    (role) => {
+      const permissions = globally(role);
+      expect(permissions.canCreateCustomHook({ projects: [] })).toBe(false);
+      expect(permissions.canCreateCustomHook({ projects: ["prj_a"] })).toBe(
+        false,
+      );
+    },
+  );
 });
 
 describe("getEffectiveRolesForProject", () => {

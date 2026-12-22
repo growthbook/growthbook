@@ -324,13 +324,13 @@ export class CustomHookModel extends BaseClass {
   }
 
   public logSuccess(hook: CustomHookInterface) {
-    this.update(hook, {
+    this.dangerousUpdateBypassPermission(hook, {
       lastSuccess: new Date(),
     }).catch(() => {});
   }
 
   public logFailure(hook: CustomHookInterface) {
-    this.update(hook, {
+    this.dangerousUpdateBypassPermission(hook, {
       lastFailure: new Date(),
     }).catch(() => {});
   }

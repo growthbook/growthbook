@@ -41,8 +41,13 @@ into that family, the hook runs during the same publish. A descendant Config's
 page lists both its own hooks and the hooks it inherits.
 
 Creating or changing a global, Project-scoped, Config-scoped, or SDK
-Connection-scoped hook requires the **Custom Hooks** permission. A hook for one
-Feature Flag requires **Edit** access to that flag instead.
+Connection-scoped hook requires the **Custom Hooks Full Access** permission. A
+hook for one Feature Flag or one experiment can also be managed with the
+narrower **Custom Hooks** permission under Feature Flags or Experiments, in that
+Feature Flag's or experiment's Project. Edit access alone is not enough, because
+a hook change takes effect immediately, without a draft or review. The Engineer,
+Experimenter, and Project Admin roles include the permission for Feature Flags;
+the Analyst, Experimenter, and Project Admin roles include it for experiments.
 
 The REST API can change a hook's scope after creation. The caller must have
 permission to manage both the old and new scopes. To remove an entity scope,
