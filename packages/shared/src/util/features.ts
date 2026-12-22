@@ -3038,10 +3038,13 @@ export function getUnregisteredAttributesError({
     const outside = (projectIds: string[]) =>
       categorizeUnregisteredAttributes(kept, attributeSchema, projectIds, match)
         .outOfProject;
-    const gainsProject =
-      previousScope !== null && scope.some((p) => !previousScope.includes(p));
-    const alreadyOutside = gainsProject ? [] : outside(previousScope ?? []);
-    outOfProject.push(...difference(outside(scope), alreadyOutside));
+    // Under "any", a gained Project can only bring attributes into scope.
+    const gained =
+      match === "all" && previousScope ? difference(scope, previousScope) : [];
+    outOfProject.push(
+      ...difference(outside(scope), outside(previousScope ?? [])),
+      ...outside(gained),
+    );
   }
 
   if (!unknown.length && !outOfProject.length) return null;

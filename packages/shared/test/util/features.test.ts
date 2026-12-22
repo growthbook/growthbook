@@ -5105,6 +5105,15 @@ describe("getUnregisteredAttributesError with an existing rule", () => {
     ).toBeNull();
   });
 
+  it("allows a gained project under any-project matching", () => {
+    expect(save({ from: ["b"], to: ["b", "c"], match: "any" })).toBeNull();
+    expect(save({ from: ["a"], to: ["b"], match: "any" })).toMatch(/only_a/);
+  });
+
+  it("allows a gained project that has the attribute an old one lacks", () => {
+    expect(save({ from: ["b"], to: ["a", "b"] })).toBeNull();
+  });
+
   it("refuses a kept attribute that narrowing puts out of scope", () => {
     expect(save({ from: null, to: ["b"] })).toMatch(/only_a/);
     expect(save({ from: ["a", "b"], to: ["b"], match: "any" })).toMatch(
