@@ -247,6 +247,21 @@ export function getColumnsWithValues(
   );
 }
 
+// Stored lists keep columns the query has since lost, or that lost their values
+export function getUsablePostStratificationDimensions(
+  exposureQuery: ExposureQuery,
+): string[] {
+  const withValues = getColumnsWithValues(exposureQuery);
+  const usable = new Set(
+    (exposureQuery.dimensions ?? [])
+      .filter((column) => withValues.has(column))
+      .map(getExperimentDimensionKey),
+  );
+  return (exposureQuery.postStratificationDimensions ?? []).filter((d) =>
+    usable.has(d),
+  );
+}
+
 // One with no setting yet becomes pre-computed, as before settings existed
 export function syncExposureDimensionSettingsWithSavedValues({
   settings,

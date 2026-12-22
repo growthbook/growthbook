@@ -21,6 +21,7 @@ import {
   applyDimensionConfigChanges,
   DIMENSION_SETTINGS_BUDGET_VARIATIONS,
   getColumnsWithValues,
+  getUsablePostStratificationDimensions,
   getExperimentDimensionColumn,
   getExperimentDimensionKey,
   MAX_PRECOMPUTED_DIMENSION_CELLS,
@@ -106,14 +107,6 @@ const MIN_TABLE_WIDTH = 720;
 
 const MAX_SECTION_IDENTIFIER_TYPES = 4;
 
-// The server won't save entries without values, and experiments ignore them
-function getStoredList(query: ExposureQuery): string[] {
-  const withValues = getColumnsWithValues(query);
-  return (query.postStratificationDimensions ?? []).filter((key) =>
-    withValues.has(getExperimentDimensionColumn(key)),
-  );
-}
-
 function clampPreviewVariations(input: string): number {
   const n = parseInt(input);
   if (Number.isNaN(n)) return DIMENSION_SETTINGS_BUDGET_VARIATIONS;
@@ -197,9 +190,10 @@ function PostStratificationContent({
   const queries = (settings.queries?.exposure ?? []).filter(
     (q) => (q.dimensions ?? []).length > 0,
   );
-  const listOf = (q: ExposureQuery) => draft.get(q.id) ?? getStoredList(q);
+  const listOf = (q: ExposureQuery) =>
+    draft.get(q.id) ?? getUsablePostStratificationDimensions(q);
   const changedQueries = queries.filter(
-    (q) => !isEqual(listOf(q), getStoredList(q)),
+    (q) => !isEqual(listOf(q), getUsablePostStratificationDimensions(q)),
   );
   const hasChanges = changedQueries.length > 0;
   const discard = () => setDraft(new Map());

@@ -300,6 +300,37 @@ describe("saveDimensionConfig", () => {
     ).toEqual(["exp:country"]);
   });
 
+  it("keeps a listed dimension that isn't flagged, unless the save turns it off", async () => {
+    await seed({ sqlPrecomputed: [] });
+    await giveBrowserValues();
+    await save("admin", [], undefined, q1List(["exp:country", "exp:browser"]));
+    await datasources().updateOne(
+      { id: DS_ID },
+      {
+        $set: {
+          "settings.exposureDimensionSettings": [
+            { dimension: "exp:country", precompute: true },
+          ],
+        },
+      },
+    );
+
+    await save("admin", [], undefined, q1List(["exp:browser", "exp:country"]));
+
+    expect(
+      (await stored()).read?.queries?.exposure?.[0]
+        .postStratificationDimensions,
+    ).toEqual(["exp:browser", "exp:country"]);
+    await expect(
+      save(
+        "admin",
+        [{ dimension: "exp:browser", precompute: false }],
+        undefined,
+        q1List(["exp:browser", "exp:country"]),
+      ),
+    ).rejects.toThrow("browser must be pre-computed");
+  });
+
   it("needs permission on the assignment query whose post-stratification list is replaced", async () => {
     await seed({ sqlPrecomputed: [], projects: ["p1"] });
     await giveBrowserValues();

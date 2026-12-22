@@ -26,6 +26,7 @@ import {
   countDimensionLevels,
   countPrecomputedSqlDimensions,
   getColumnsWithValues,
+  getUsablePostStratificationDimensions,
   DEFAULT_DIMENSION_TIMING,
   DimensionConfigChange,
   getDimensionsWithSpecifiedSlices,
@@ -1282,9 +1283,15 @@ export async function planDimensionConfig(
         .filter((s) => s.precompute)
         .map((s) => s.dimension),
     );
-    lists.forEach(({ dimensions, index }) =>
+    // Being listed pre-computes a dimension, so one already listed can stay
+    const keepsUnflagged = (queryId: string, d: string) =>
+      !changes.some((c) => c.dimension === d && !c.precompute) &&
+      !!saved
+        .find((q) => q.id === queryId)
+        ?.postStratificationDimensions?.includes(d);
+    lists.forEach(({ exposureQueryId, dimensions, index }) =>
       dimensions.forEach((d, entry) => {
-        if (flagged.has(d)) return;
+        if (flagged.has(d) || keepsUnflagged(exposureQueryId, d)) return;
         problems.push({
           key: d,
           message: `${getExperimentDimensionColumn(d)} must be pre-computed to be used for post-stratification. Turn its pre-compute on in the same request.`,
@@ -2151,9 +2158,8 @@ export function toDimensionSettingsApiInterface(
                 ?.dimensions.find((d) => d.column === column);
               return {
                 id: q.id,
-                postStratified: (q.postStratificationDimensions ?? []).includes(
-                  key,
-                ),
+                postStratified:
+                  getUsablePostStratificationDimensions(q).includes(key),
                 valuesSource: entry?.mode ?? "topValues",
                 values: entry?.values ?? [],
                 traffic: entry?.traffic?.topValues ?? null,
@@ -2171,7 +2177,7 @@ export function toDimensionSettingsApiInterface(
     ],
     postStratification: queries.map((q) => ({
       assignmentQueryId: q.id,
-      columns: (q.postStratificationDimensions ?? []).map(
+      columns: getUsablePostStratificationDimensions(q).map(
         getExperimentDimensionColumn,
       ),
     })),

@@ -478,6 +478,37 @@ describe("Data Source dimension settings REST endpoints", () => {
     ]);
   });
 
+  it("returns post-stratification lists that can be sent back", async () => {
+    contextFor("u_admin");
+    await api.post(settingsPath, {
+      postStratification: [
+        { assignmentQueryId: "eq_users", columns: ["device", "country"] },
+      ],
+    });
+    await mongoose.connection.db!.collection("datasources").updateOne(
+      { "settings.queries.exposure.id": "eq_users" },
+      {
+        $set: {
+          "settings.queries.exposure.0.postStratificationDimensions": [
+            "exp:removed",
+            "exp:browser",
+            "exp:device",
+            "exp:country",
+          ],
+        },
+      },
+    );
+
+    const { postStratification } = (await api.get(settingsPath)).body
+      .dimensionSettings;
+
+    expect(postStratification).toEqual([
+      { assignmentQueryId: "eq_users", columns: ["device", "country"] },
+    ]);
+    const res = await api.post(settingsPath, { postStratification });
+    expect(res.status).toBe(200);
+  });
+
   it("stores settings, and exposure dimensions not listed keep their derived flags", async () => {
     contextFor("u_admin");
     expect(await precomputeByName()).toEqual({
