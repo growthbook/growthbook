@@ -2,7 +2,7 @@ import { ReactNode, useState } from "react";
 import { Flex } from "@radix-ui/themes";
 import { ApiKeyInterface } from "shared/types/apikey";
 import {
-  isExpired,
+  hasActivePreviousKey,
   MaxLifetimeDays,
   previousKeyExpiration,
   ROTATION_GRACE_PRESET_HOURS,
@@ -28,9 +28,6 @@ const GRACE_LABELS: Record<number, string> = {
   24: "After 24 hours",
   168: "After 7 days",
 };
-
-export const hasActivePreviousKey = (key: ApiKeyInterface) =>
-  !!key.previousKeyExpiresAt && !isExpired(key.previousKeyExpiresAt);
 
 export function RotateApiKeyModal({
   apiKey,

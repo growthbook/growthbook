@@ -321,7 +321,7 @@ export const POLICY_PERMISSION_MAP: Record<Policy, Permission[]> = {
   GeneralSettingsFullAccess: ["readData", "organizationSettings"],
   NorthStarMetricFullAccess: ["readData", "manageNorthStarMetric"],
   TeamManagementFullAccess: ["readData", "manageTeam"],
-  SCIMFullAccess: ["manageTeam"],
+  SCIMFullAccess: ["manageScim"],
   ProjectsFullAccess: [
     "readData",
     "manageProjects",
@@ -1053,7 +1053,7 @@ export const API_KEY_ROLES: Role[] = [
   {
     id: "gbDefault_codeRefs",
     displayName: "Code References",
-    description: "Submit code references from CI, and nothing else",
+    description: "Submit code references from CI",
     policies: ["CodeRefsFullAccess"],
   },
   {
@@ -1168,6 +1168,7 @@ export const GLOBAL_PERMISSIONS = [
   "organizationSettings",
   "superDeleteReport",
   "manageTeam",
+  "manageScim",
   "manageTags",
   "viewApiKeys",
   "createApiKeys",

@@ -104,7 +104,7 @@ export async function patchGroup(
             });
           }
         }
-        await req.context.models.teams.update(team, {
+        await req.context.models.teams.dangerousUpdateBypassPermission(team, {
           name: (value as BasicScimGroup).displayName,
           managedByIdp: true,
           role: role || team.role,

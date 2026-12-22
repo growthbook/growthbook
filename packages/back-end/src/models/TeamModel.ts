@@ -8,6 +8,7 @@ import {
 } from "shared/permissions";
 import { stringToBoolean } from "shared/util";
 import escapeRegExp from "lodash/escapeRegExp";
+import isEqual from "lodash/isEqual";
 import { IS_CLOUD } from "back-end/src/util/secrets";
 import {
   getCollection,
@@ -145,7 +146,9 @@ export class TeamModel extends BaseClass {
   ) {
     if (
       !isRoleValid(doc.role, this.context.org) ||
-      !areAdditionalRolesValid(doc.additionalRoles, this.context.org) ||
+      // A stored rule may name an unknown role; it must not block other edits.
+      (!isEqual(doc.additionalRoles, previousDoc?.additionalRoles) &&
+        !areAdditionalRolesValid(doc.additionalRoles, this.context.org)) ||
       !areProjectRolesValid(doc.projectRoles, this.context.org)
     ) {
       return this.context.throwBadRequestError("Invalid role");

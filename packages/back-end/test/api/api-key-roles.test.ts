@@ -24,6 +24,9 @@ const org = {
   dateCreated: new Date("2026-01-01"),
   invites: [],
   members: [],
+  customRoles: [
+    { id: "flag_creator", description: "", policies: ["FlagsCreate"] },
+  ],
   settings: { environments: [{ id: "production", description: "" }] },
 } as unknown as OrganizationInterface;
 
@@ -45,7 +48,6 @@ function adminContext() {
   return context;
 }
 
-// Mints a real key, then makes requests as it.
 async function actAsKey(
   roleId: string,
   projectRoles?: ApiKeyInterface["projectRoles"],
@@ -176,6 +178,23 @@ describe("the Code References role", () => {
     expect((await submitRefs(["flag_a", "flag_b"])).status).toBe(403);
     expect((await submitRefs(["not_a_flag"])).status).toBe(403);
   });
+
+  it("can't submit unknown flags when a Project is off limits", async () => {
+    await actAsKey("gbDefault_codeRefs");
+    expect((await submitRefs(["not_a_flag"])).status).toBe(200);
+
+    await actAsKey("gbDefault_codeRefs", [
+      { project: "prj_b", ...rule("noaccess") },
+    ]);
+    expect((await submitRefs(["flag_a"])).status).toBe(200);
+    expect((await submitRefs(["not_a_flag"])).status).toBe(403);
+  });
+});
+
+it("a key that can only create Feature Flags can submit unknown ones", async () => {
+  await actAsKey("flag_creator");
+  expect((await submitRefs(["not_a_flag"])).status).toBe(200);
+  expect((await submitRefs(["flag_a"])).status).toBe(403);
 });
 
 it("a read-only key can't submit code references", async () => {
@@ -211,7 +230,6 @@ it("the Metric Sync role can run a bulk import but not create Feature Flags", as
       },
     },
   ];
-  // The second import updates the official resources the first one created.
   for (const expected of [{ factMetricsAdded: 1 }, { factMetricsUpdated: 1 }]) {
     const res = await post("/api/v1/bulk-import/facts", {
       factTables,
@@ -306,6 +324,37 @@ describe("the SCIM Provisioning role", () => {
     expect(created.status).toBe(403);
   });
 
+  it("can't manage members or teams through the REST API", async () => {
+    const id = "u_local";
+    const members = [{ id, ...rule("engineer"), projectRoles: [], teams: [] }];
+    await collection("organizations").updateOne(
+      { id: org.id },
+      { $set: { members } },
+    );
+    await actAsKey("gbDefault_scim", undefined, await storedOrg());
+
+    expect((await get("/api/v1/members")).status).toBe(403);
+    const promoted = await post(`/api/v1/members/${id}/role`, {
+      member: { role: "admin" },
+    });
+    expect(promoted.status).toBe(403);
+    const removed = await request(app)
+      .delete(`/api/v1/members/${id}`)
+      .set("Authorization", "Bearer x");
+    expect(removed.status).toBe(403);
+    const team = await post("/api/v1/teams", {
+      name: "Team",
+      description: "",
+      role: "admin",
+      limitAccessByEnvironment: false,
+      environments: [],
+    });
+    expect(team.status).toBe(403);
+    expect((await storedOrg()).members).toMatchObject([
+      { id, role: "engineer" },
+    ]);
+  });
+
   it("can't create an API key with more access", async () => {
     const context = new ReqContextClass({
       org,
@@ -352,4 +401,49 @@ it.each([
       ...roles,
     }),
   ).rejects.toThrow("Invalid role");
+});
+
+it("a team holding a role that no longer exists can still be renamed", async () => {
+  const { teams } = adminContext().models;
+  const team = await teams.create({
+    name: "Team",
+    description: "",
+    createdBy: "",
+    managedByIdp: false,
+    ...rule("readonly"),
+  });
+  const additionalRoles = [rule("deleted_role")];
+  await collection("teams").updateOne(
+    { id: team.id },
+    { $set: { additionalRoles } },
+  );
+  const stored = (await teams.getById(team.id))!;
+
+  const renamed = await teams.update(stored, { name: "Renamed" });
+  expect(renamed).toMatchObject({ name: "Renamed", additionalRoles });
+  await expect(
+    teams.update(renamed, { additionalRoles: [rule("other_deleted_role")] }),
+  ).rejects.toThrow("Invalid role");
+});
+
+it("rotating a key again needs consent to stop its previous secret", async () => {
+  const { apiKeys } = adminContext().models;
+  const { id, key: first } = await apiKeys.createOrganizationApiKey({
+    description: "CI",
+    roleId: "readonly",
+  });
+  const { after } = await apiKeys.rotateSecret(id as string, 24);
+  expect(after.previousKey).toBe(first);
+
+  await expect(apiKeys.rotateSecret(id as string, 24)).rejects.toThrow(
+    "its previous secret still works",
+  );
+  expect(await collection("apikeys").findOne({ id })).toMatchObject({
+    key: after.key,
+    previousKey: first,
+  });
+
+  const again = await apiKeys.rotateSecret(id as string, 0, true);
+  expect(again.after.previousKey).toBe(after.key);
+  await expect(apiKeys.rotateSecret(id as string, 24)).resolves.toBeTruthy();
 });

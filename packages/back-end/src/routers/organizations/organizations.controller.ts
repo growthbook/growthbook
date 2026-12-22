@@ -2330,7 +2330,10 @@ export async function putApiKeyDisabled(
 }
 
 export async function postApiKeyRotate(
-  req: AuthRequest<{ gracePeriodHours: number }, { id: string }>,
+  req: AuthRequest<
+    { gracePeriodHours: number; stopPrevious?: boolean },
+    { id: string }
+  >,
   res: Response,
 ) {
   const context = getContextFromReq(req);
@@ -2339,6 +2342,7 @@ export async function postApiKeyRotate(
   const { before, after } = await context.models.apiKeys.rotateSecret(
     id,
     req.body.gracePeriodHours,
+    req.body.stopPrevious,
   );
 
   await req.audit({

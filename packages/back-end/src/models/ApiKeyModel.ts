@@ -19,6 +19,7 @@ import {
   EXPIRING_SOON_DAYS,
   ExpiresAt,
   getExpirationProblem,
+  hasActivePreviousKey,
   isExpired,
   latestEditedExpiration,
   maxExpirationDate,
@@ -877,11 +878,19 @@ export class ApiKeyModel extends BaseClass {
   public async rotateSecret(
     id: string,
     gracePeriodHours: number,
+    stopPrevious = false,
   ): Promise<{ before: ApiKeyInterface; after: ApiKeyInterface }> {
     const doc = await this.getRotatableKey(id);
     if (isExpired(doc.expiresAt)) {
       this.context.throwBadRequestError(
         "An expired key can't be rotated. Create a new key instead.",
+      );
+    }
+    // Only one previous secret is kept, and a retry after a lost response would
+    // otherwise cut off the one clients still use.
+    if (hasActivePreviousKey(doc) && !stopPrevious) {
+      this.context.throwBadRequestError(
+        "This key was already rotated and its previous secret still works. Rotate it again to stop that secret immediately.",
       );
     }
 

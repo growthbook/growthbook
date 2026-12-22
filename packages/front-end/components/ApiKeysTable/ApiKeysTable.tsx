@@ -8,10 +8,13 @@ import {
   canSetApiKeyDisabled,
 } from "shared/permissions";
 import { ago, datetime, datetimeWithZone } from "shared/dates";
-import { getExpirationStatus, isExpired } from "shared/api-key-expiration";
+import {
+  getExpirationStatus,
+  hasActivePreviousKey,
+  isExpired,
+} from "shared/api-key-expiration";
 import ClickToReveal from "@/components/Settings/ClickToReveal";
 import {
-  hasActivePreviousKey,
   RotateApiKeyModal,
   RotatedApiKey,
   RotatedApiKeyModal,
@@ -61,6 +64,7 @@ type ApiKeysTableProps = {
   onRotate?: (
     keyId: string,
     gracePeriodHours: number,
+    stopPrevious: boolean,
   ) => Promise<RotatedApiKey>;
   onRevokePrevious?: (keyId: string) => Promise<void>;
 };
@@ -385,7 +389,13 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
           apiKey={rotating}
           maxLifetimeDays={maxLifetimeDays(rotating)}
           onRotate={async (gracePeriodHours) =>
-            setRotated(await onRotate(rotating.id as string, gracePeriodHours))
+            setRotated(
+              await onRotate(
+                rotating.id as string,
+                gracePeriodHours,
+                hasActivePreviousKey(rotating),
+              ),
+            )
           }
           close={() => setRotatingId(null)}
         />

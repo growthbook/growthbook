@@ -33,7 +33,7 @@ For other platforms, use the CLI tool or Docker image:
 
 ### Create an API Key
 
-Go to **Settings** → **API Keys** and create a Secret Key. Under **Permissions**, choose **Customize** and select the **Code References** role. A key with this role can list Feature Flag keys and submit code references, and nothing else.
+Go to **Settings** → **API Keys** and create a Secret Key. Under **Permissions**, choose **Customize** and select the **Code References** role. A key with this role can list Feature Flag keys and submit code references. It can't read or change your Feature Flags, experiments or metrics. On a plan with only the admin role, choose **Full access** instead.
 
 If your CI already uses a key with more access, edit that key to change its role, or give CI its own key when other tools share it. To replace a key's secret without downtime, [rotate it](/integrations/ai-agents/api-keys#rotate-a-key).
 

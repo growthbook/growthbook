@@ -84,11 +84,11 @@ const SecretApiKeys: FC<{
   );
 
   const onRotate = useCallback(
-    async (keyId: string, gracePeriodHours: number) => {
+    async (keyId: string, gracePeriodHours: number, stopPrevious: boolean) => {
       try {
         return await apiCall<RotatedApiKey>(`/keys/${keyId}/rotate`, {
           method: "POST",
-          body: JSON.stringify({ gracePeriodHours }),
+          body: JSON.stringify({ gracePeriodHours, stopPrevious }),
         });
       } finally {
         // A failed request may still have rotated the key.

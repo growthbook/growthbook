@@ -33,7 +33,8 @@ export default function useRoleOptions({
   if (!includeProjectAdminRole || !hasCommercialFeature("project-admin-role")) {
     roleOptions = roleOptions.filter((r) => r.id !== "gbDefault_projectAdmin");
   }
-  if (!hasCommercialFeature("scim")) {
+  // Like admin, SCIM is organization-wide, so it does nothing on a Project.
+  if (!includeAdminRole || !hasCommercialFeature("scim")) {
     roleOptions = roleOptions.filter((r) => r.id !== "gbDefault_scim");
   }
   if (!includeApiKeyRoles) {

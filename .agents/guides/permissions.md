@@ -11,6 +11,7 @@ GrowthBook uses a three-tier permission system with Global, Project-scoped, and 
 Apply organization-wide, not restricted to projects or environments:
 
 - `manageTeam`, `manageBilling`
+- `manageScim` — use the `/scim/v2` routes only; `manageTeam` includes it
 - org API keys: `viewApiKeys`, `createApiKeys` (includes revealing key
   values, and changing a key's authority — see `changesApiKeyAuthority`),
   `editApiKeys` (description, expiry, re-enable), `deleteApiKeys` (also disables);
@@ -379,7 +380,7 @@ keys can hold them; `isRoleValid` refuses them, so members and teams can't.
 
 | Role                   | Description                               |
 | ---------------------- | ----------------------------------------- |
-| `gbDefault_codeRefs`   | Submit code references, and nothing else  |
+| `gbDefault_codeRefs`   | Submit code references                    |
 | `gbDefault_metricSync` | Sync Fact Tables and Metrics from dbt/Git |
 | `gbDefault_scim`       | Sync members and teams through SCIM       |
 

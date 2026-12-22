@@ -54,9 +54,11 @@ const apiKey = (previous: Partial<ApiKeyInterface> = {}) =>
 function Table({
   initial,
   afterRotate = initial,
+  onRotate,
 }: {
   initial: ApiKeyInterface;
   afterRotate?: ApiKeyInterface;
+  onRotate?: (stopPrevious: boolean) => void;
 }) {
   const [key, setKey] = useState(initial);
   return (
@@ -66,7 +68,8 @@ function Table({
         canDeleteKeys
         onDelete={() => async () => {}}
         onReveal={() => async () => ""}
-        onRotate={async () => {
+        onRotate={async (...[, , stopPrevious]) => {
+          onRotate?.(stopPrevious);
           setKey(afterRotate);
           throw new Error("Network error");
         }}
@@ -106,9 +109,11 @@ describe("the Rotate dialog", () => {
     expect(screen.queryByText(WARNING)).toBeNull();
   });
 
-  it("warns before a retry when the first rotation went through", async () => {
+  it("only stops the previous secret after warning about it", async () => {
+    const onRotate = vi.fn();
     render(
       <Table
+        onRotate={onRotate}
         initial={apiKey()}
         afterRotate={apiKey({ previousKeyExpiresAt: fromNow(24) })}
       />,
@@ -117,5 +122,13 @@ describe("the Rotate dialog", () => {
     expect(screen.queryByText(WARNING)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Rotate" }));
     await waitFor(() => expect(screen.getByText(WARNING)).toBeTruthy());
+    expect(onRotate).toHaveBeenLastCalledWith(false);
+
+    const rotate = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Rotate",
+    });
+    await waitFor(() => expect(rotate.disabled).toBe(false));
+    fireEvent.click(rotate);
+    await waitFor(() => expect(onRotate).toHaveBeenLastCalledWith(true));
   });
 });

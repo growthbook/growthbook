@@ -1,3 +1,4 @@
+import { NO_ENVIRONMENT_BINDING } from "shared/permissions";
 import { groupBy, values } from "lodash";
 import { postCodeRefsValidator } from "shared/validators";
 import { stringToBoolean } from "shared/util";
@@ -44,24 +45,30 @@ export const postCodeRefs = createApiRequestHandler(postCodeRefsValidator)(
       req.context,
       affectedFeatureIds,
     );
+    const { permissions } = req.context;
+    // The flag could later be created in any project, so code refs access alone
+    // has to cover all of them.
+    const canWriteUnknownFlags =
+      permissions.canCreateFeature({}, NO_ENVIRONMENT_BINDING) ||
+      permissions.getProjectsWithPermission("manageCodeRefs", []) === null;
     const cannotWriteAll = affectedFeatureIds.some((featureId) => {
       if (featureProjects.has(featureId)) {
         // Existing feature: require write access to its project.
-        return !req.context.permissions.canManageCodeRefs({
+        return !permissions.canManageCodeRefs({
           project: featureProjects.get(featureId),
         });
       }
       // No matching feature in the org. When upserting, this is a flag key with
-      // no GrowthBook feature, gated on global code refs access. When only
-      // clearing (deleteMissing), the feature was deleted and we're just removing
-      // its dangling refs — there's no project to gate on, so allow it.
+      // no GrowthBook feature. When only clearing (deleteMissing), the feature
+      // was deleted and we're just removing its dangling refs — there's no
+      // project to gate on, so allow it.
       if (requestedFeatures.has(featureId)) {
-        return !req.context.permissions.canManageCodeRefs({});
+        return !canWriteUnknownFlags;
       }
       return false;
     });
     if (cannotWriteAll) {
-      req.context.permissions.throwPermissionError();
+      permissions.throwPermissionError();
     }
 
     if (deleteMissing) {
