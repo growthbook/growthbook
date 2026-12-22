@@ -19868,6 +19868,10 @@ paths:
                                   - multipleExposures
                                 additionalProperties: false
                               - type: 'null'
+                          unknownVariations:
+                            type: array
+                            items:
+                              type: string
                         required:
                           - attributes
                           - sseTrajectory
@@ -19876,6 +19880,7 @@ paths:
                           - snapshotId
                           - dateCreated
                           - health
+                          - unknownVariations
                         additionalProperties: false
                       - type: 'null'
                   latest:
@@ -34442,7 +34447,9 @@ paths:
                   description: >-
                     Arguments exposed to the function as named globals (e.g.
                     `feature`, `config`, `revision`, `sdkConnection`,
-                    `sdkWebhooks`)
+                    `sdkWebhooks`). A Feature Flag hook that reads `attributes`,
+                    `savedGroups`, `prerequisites`, `dependents` or
+                    `dependentExperiments` needs them here too.
                 originalFunctionArgs:
                   type: object
                   propertyNames:
