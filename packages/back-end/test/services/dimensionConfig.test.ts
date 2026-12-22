@@ -284,6 +284,9 @@ describe("saveDimensionConfig", () => {
     await expect(
       save("admin", [], undefined, q1List(["exp:browser"])),
     ).rejects.toThrow("browser has no values in the Users assignment query");
+    await expect(
+      save("admin", [], undefined, q1List(["exp:country", "exp:country"])),
+    ).rejects.toThrow("country is listed more than once");
 
     await save(
       "admin",

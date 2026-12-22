@@ -1335,19 +1335,22 @@ function getValidPostStratificationLists(
       return [];
     }
     seen.add(query.id);
-    const keys = (query.dimensions ?? []).map(getExperimentDimensionKey);
+    const keys = new Set(
+      (query.dimensions ?? []).map(getExperimentDimensionKey),
+    );
     const withValues = getColumnsWithValues(query);
     const before = problems.length;
+    const seenKeys = new Set<string>();
     dimensions.forEach((key, entry) => {
       const name = getExperimentDimensionColumn(key);
       const list = { index, entry };
-      if (!keys.includes(key)) {
+      if (!keys.has(key)) {
         problems.push({
           key,
           message: `${name} isn't a dimension of the ${query.name} assignment query`,
           list,
         });
-      } else if (dimensions.indexOf(key) !== entry) {
+      } else if (seenKeys.has(key)) {
         problems.push({
           key,
           message: `${name} is listed more than once for the ${query.name} assignment query`,
@@ -1360,6 +1363,7 @@ function getValidPostStratificationLists(
           list,
         });
       }
+      seenKeys.add(key);
     });
     return problems.length === before
       ? [{ exposureQueryId: query.id, dimensions, index }]
