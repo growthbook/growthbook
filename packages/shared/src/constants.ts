@@ -396,6 +396,16 @@ export const entityEvents = {
 
 export const entityTypes = Object.keys(entityEvents) as [keyof EntityEvents];
 
+// The only entity types /user/history returns, so Home can't list one it never gets.
+export const historyEntityTypes = [
+  "experiment",
+  "feature",
+  "metric",
+  "savedGroup",
+  "datasource",
+] as const satisfies readonly (keyof EntityEvents)[];
+export type HistoryEntityType = (typeof historyEntityTypes)[number];
+
 // Audit events GET /activity returns for the experiments and features a user watches.
 export const watchedExperimentEvents = [
   "experiment.start",

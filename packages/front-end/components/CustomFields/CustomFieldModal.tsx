@@ -6,7 +6,6 @@ import {
 } from "shared/types/custom-fields";
 import { DEFAULT_SECTIONS } from "shared/validators";
 import React, { useMemo, useState } from "react";
-import { useFeatureIsOn } from "@growthbook/growthbook-react";
 import { Box, Flex } from "@radix-ui/themes";
 import { getCustomFieldProjectChangeWarning } from "shared/util";
 import { generateTrackingKey } from "shared/experiments";
@@ -30,6 +29,7 @@ import Text from "@/ui/Text";
 import DatePicker from "@/components/DatePicker";
 import MarkdownInput from "@/components/Markdown/MarkdownInput";
 import { CUSTOM_FIELD_SECTION_LABELS } from "@/components/CustomFields/constants";
+import { usePhaseCustomFieldsEnabled } from "@/hooks/usePhaseCustomFieldsEnabled";
 
 const APPLIES_TO_OPTIONS = Object.entries(CUSTOM_FIELD_SECTION_LABELS).map(
   ([value, label]) => ({ value: value as CustomFieldSection, label }),
@@ -48,7 +48,7 @@ export default function CustomFieldModal({
 }) {
   const { project, projects } = useDefinitions();
   const { apiCall } = useAuth();
-  const phaseFieldsEnabled = useFeatureIsOn("phase-custom-fields");
+  const phaseFieldsEnabled = usePhaseCustomFieldsEnabled();
   const appliesToOptions = APPLIES_TO_OPTIONS.filter(
     (o) =>
       o.value !== "phase" ||

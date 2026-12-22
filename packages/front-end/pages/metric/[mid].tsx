@@ -113,12 +113,13 @@ import RevisionStatusBarView, {
 } from "@/components/Reviews/RevisionStatusBarView";
 import { useTabsBottom } from "@/components/Layout/pageTopOffset";
 import { docSections, docsOrigin } from "@/components/docSections";
-import { PREVIEW_RAIL_WIDTH } from "@/components/FactTables/MetricEditor/PreviewPanel";
 import { PreviewFooter } from "@/enterprise/components/ProductAnalytics/PreviewExplorer";
 import { useSuggestMetricDescription } from "@/components/FactTables/MetricEditor/useSuggestMetricDescription";
 import { goToField } from "@/components/FactTables/MetricEditor/goToField";
 
 type RailEdit = "tags" | "projects" | "owner" | "segment";
+
+const DETAILS_RAIL_WIDTH_PX = 420;
 
 // As tall as the preview's placeholder bars.
 const GRAPH_HEIGHT = 160;
@@ -213,7 +214,7 @@ function MetricPageContent() {
   const details = useDetailsPanel({
     openKey: "metricDetailsOpen",
     widthKey: "metricDetailsWidth",
-    defaultWidth: PREVIEW_RAIL_WIDTH,
+    defaultWidth: DETAILS_RAIL_WIDTH_PX,
     tab: activeTab,
     homeTab: "overview",
   });
