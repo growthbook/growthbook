@@ -136,6 +136,8 @@ export type DimensionValuesQuery = {
     runStarted: Date;
     // Whether the query's values came from this run
     saved: boolean;
+    // Succeeded, but no dimension had traffic, so there is nothing to save
+    noTraffic: boolean;
     // Dimension keys whose Top Values saving the run would change
     changedDimensions: string[];
   } | null;

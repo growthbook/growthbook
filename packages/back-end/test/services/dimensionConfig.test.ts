@@ -585,6 +585,33 @@ describe("dimension values runs", () => {
     expect(query.latestRun).toMatchObject({ id: "run2", status: "failed" });
   });
 
+  it("reports a finished refresh that found no traffic", async () => {
+    await seedValues();
+    await dimensionSlices().insertOne({
+      id: "run2",
+      organization: ORG_ID,
+      datasource: DS_ID,
+      exposureQueryId: "q1",
+      runStarted: new Date("2026-12-02"),
+      error: "",
+      queries: [
+        { query: "qry_2", status: "succeeded", name: "dimensionSlices" },
+      ],
+      results: [],
+    });
+    const context = makeContext("admin");
+    const datasource = await getDataSourceById(context, DS_ID);
+    if (!datasource) throw new Error("seed missing");
+
+    const [query] = await getDimensionValues(context, datasource, {});
+
+    expect(query.latestRun).toMatchObject({
+      id: "run2",
+      status: "succeeded",
+      noTraffic: true,
+    });
+  });
+
   it("reads values with their traffic and the latest run", async () => {
     await seedValues();
     await dimensionSlices().insertOne({

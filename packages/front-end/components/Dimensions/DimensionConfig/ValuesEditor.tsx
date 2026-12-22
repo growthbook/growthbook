@@ -92,21 +92,35 @@ export function getValuesUpdate({
 }
 
 export function ValuesRefreshCallouts({
-  refresh: { run, refreshing, refreshFinished, unsavedRun, error },
+  refresh: {
+    run,
+    refreshing,
+    refreshFinished,
+    foundNoTraffic,
+    unsavedRun,
+    error,
+  },
   queryName,
   canSaveRun,
-  hidePaused = false,
+  inEmptyState = false,
 }: {
   refresh: ReturnType<typeof useValuesRefresh>;
   queryName: string;
   canSaveRun: boolean;
-  hidePaused?: boolean;
+  // The empty state says itself that values are loading or had no traffic
+  inEmptyState?: boolean;
 }) {
   return (
     <>
-      {refreshing && !hidePaused && (
+      {refreshing && !inEmptyState && (
         <Callout status="info" size="sm">
           Editing is paused while {queryName} refreshes.
+        </Callout>
+      )}
+      {foundNoTraffic && !inEmptyState && (
+        <Callout status="info" size="sm">
+          No traffic in {queryName} over the last{" "}
+          {DIMENSION_VALUES_LOOKBACK_DAYS} days, so nothing was updated.
         </Callout>
       )}
       {refreshFinished && run?.status === "failed" && (

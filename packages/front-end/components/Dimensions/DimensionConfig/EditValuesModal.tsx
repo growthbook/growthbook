@@ -135,7 +135,7 @@ export default function EditValuesModal({
           refresh={refresh}
           queryName={query.name}
           canSaveRun={canSaveRun}
-          hidePaused={empty}
+          inEmptyState={empty}
         />
         {empty ? (
           <Flex
@@ -149,7 +149,7 @@ export default function EditValuesModal({
               icon={<PiListBullets size={20} />}
               title="No values yet"
               description={
-                pendingRun
+                pendingRun || refresh.foundNoTraffic
                   ? `No traffic in ${query.name} over the last ${DIMENSION_VALUES_LOOKBACK_DAYS} days. Add your own values instead.`
                   : `Get the most common values from the last ${DIMENSION_VALUES_LOOKBACK_DAYS} days of traffic, or add your own.`
               }

@@ -55,10 +55,12 @@ export function useValuesRefresh({
   const refreshing =
     run?.status === "running" && (runId === null || run.id === runId);
   const refreshFinished = runId !== null && run?.id === runId && !refreshing;
+  const foundNoTraffic = refreshFinished && !!run?.noTraffic;
   // A refresh that found nothing new only matters to the modal that started it
   const unsavedRun =
     run?.status === "succeeded" &&
     !run.saved &&
+    !run.noTraffic &&
     (run.changedDimensions.length > 0 || run.id === runId)
       ? run
       : null;
@@ -94,5 +96,14 @@ export function useValuesRefresh({
     }
   };
 
-  return { run, refreshing, refreshFinished, unsavedRun, error, start, cancel };
+  return {
+    run,
+    refreshing,
+    refreshFinished,
+    foundNoTraffic,
+    unsavedRun,
+    error,
+    start,
+    cancel,
+  };
 }

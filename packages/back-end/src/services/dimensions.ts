@@ -1620,6 +1620,7 @@ export async function getDimensionValues(
               error: latest.error ?? "",
               runStarted: latest.runStarted,
               saved: latest.id === applied?.id,
+              noTraffic: status === "succeeded" && !latest.results.length,
               changedDimensions: pending
                 ? applyRunToQuery(cloneDeep(q), pending)
                 : [],
