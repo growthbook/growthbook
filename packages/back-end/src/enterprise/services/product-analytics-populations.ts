@@ -32,7 +32,7 @@ import { ExperimentInterface } from "shared/types/experiment";
 import { FactTableInterface } from "shared/types/fact-table";
 import { getExperimentsByIds } from "back-end/src/models/ExperimentModel";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
-import { compileSqlTemplate } from "back-end/src/util/sql";
+import { compileSqlTemplateEscapingValues } from "back-end/src/util/sql";
 import { ApiReqContext } from "back-end/types/api";
 import { ReqContext } from "back-end/types/request";
 
@@ -222,7 +222,9 @@ export function buildExperimentExposureStepQueryInput(
   // The experiment's Custom SQL filter, which its results apply to exposures.
   const queryFilter = experiment.queryFilter || null;
 
-  const exposuresSql = compileSqlTemplate(
+  // Its values are another user's text, and this query runs for whoever reads
+  // the Population.
+  const exposuresSql = compileSqlTemplateEscapingValues(
     exposureQuery.query,
     {
       startDate,
@@ -281,7 +283,7 @@ export function buildExperimentExposureStepQueryInput(
     cacheKey: {
       // Bump when the query's result changes shape, so older cached results
       // aren't served.
-      version: 5,
+      version: 6,
       step,
       trackingKey,
       customFields: customFields ?? null,

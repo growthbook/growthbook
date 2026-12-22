@@ -304,10 +304,17 @@ helpers.sqlstring = strictHelper(function (...args: unknown[]) {
     return new Handlebars.SafeString("''");
   }
 
-  const dialect = options?.data?.dialect as SqlDialect | undefined;
-  const escape =
-    dialect?.escapeStringLiteral ??
-    ((s: string) => s.replace(/\\/g, "\\\\").replace(/'/g, "''"));
-
-  return new Handlebars.SafeString("'" + escape(String(val)) + "'");
+  return new Handlebars.SafeString(
+    "'" + escapeSqlStringLiteral(String(val), options?.data?.dialect) + "'",
+  );
 });
+
+/** `text` as it must be written inside a single-quoted SQL string literal. */
+export function escapeSqlStringLiteral(
+  text: string,
+  dialect: SqlDialect | undefined,
+): string {
+  return dialect
+    ? dialect.escapeStringLiteral(text)
+    : text.replace(/\\/g, "\\\\").replace(/'/g, "''");
+}
