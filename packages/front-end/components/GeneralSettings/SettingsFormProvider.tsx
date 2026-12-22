@@ -32,6 +32,8 @@ import {
   DEFAULT_REQUIRE_PROJECT_FOR_SDK_CONNECTIONS,
   DEFAULT_POST_STRATIFICATION_ENABLED,
   DEFAULT_LEARNING_STATUSES,
+  DEFAULT_CLUSTER_ISSUE_THRESHOLD,
+  DEFAULT_NEW_METRICS_UPDATE_WINDOW_HOURS,
   FEATURE_KEY_PATTERN,
 } from "shared/constants";
 import {
@@ -59,6 +61,7 @@ import {
   METRIC_DEFAULTS,
 } from "@/hooks/useOrganizationMetricDefaults";
 import { isSettingsRoute } from "@/components/Layout/sidebarNav";
+import { useSettingsNav } from "@/components/Layout/SettingsNavContext";
 import {
   interceptRouteChanges,
   runConfirmedNavigation,
@@ -133,7 +136,7 @@ export function useSettingsForm() {
   return ctx;
 }
 
-// Mounted on Settings routes only, so the draft survives moving between Settings pages and ends on leaving.
+// Wraps the page on Settings routes only, so the draft survives moving between Settings pages and ends on leaving.
 export function SettingsFormProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const {
@@ -193,9 +196,15 @@ export function SettingsFormProvider({ children }: { children: ReactNode }) {
   // Product defaults only; the reload effect lays the saved values over them.
   const form = useForm<OrganizationSettingsWithMetricDefaults>({
     defaultValues: {
-      visualEditorEnabled: false,
       pastExperimentsMinLength: 6,
       metricAnalysisDays: 90,
+      // An organization with none saved predates the opt-in and has them all.
+      autoExperiments: {
+        visualEditor: true,
+        urlRedirects: true,
+        customJs: true,
+        crossOriginRedirects: true,
+      },
       northStar: {
         //enabled: false,
         title: "",
@@ -220,6 +229,7 @@ export function SettingsFormProvider({ children }: { children: ReactNode }) {
       runHealthTrafficQuery: false,
       srmThreshold: DEFAULT_SRM_THRESHOLD,
       multipleExposureMinPercent: 1,
+      clusterIssueMinPercent: toPercent(DEFAULT_CLUSTER_ISSUE_THRESHOLD),
       confidenceLevel: 95,
       pValueThreshold: DEFAULT_P_VALUE_THRESHOLD,
       pValueCorrection: null,
@@ -253,7 +263,8 @@ export function SettingsFormProvider({ children }: { children: ReactNode }) {
       maxConcurrentDrafts: 0,
       defaultDataSource: "",
       testQueryDays: DEFAULT_TEST_QUERY_DAYS,
-      disablePrecomputedDimensions: true,
+      disablePrecomputedDimensions: false,
+      showExperimentResultsValues: true,
       useStickyBucketing: false,
       stickyBucketingOnByDefault: false,
       useFallbackAttributes: false,
@@ -273,7 +284,11 @@ export function SettingsFormProvider({ children }: { children: ReactNode }) {
       banditScheduleUnit: "days",
       banditBurnInValue: 1,
       banditBurnInUnit: "days",
+      banditPeriodWeighting: false,
       requireExperimentTemplates: false,
+      disableResultsUpdateForStoppedExperiments: false,
+      disableResultsUpdateForStoppedExperimentGraceHours: 0,
+      newMetricsUpdateWindowHours: DEFAULT_NEW_METRICS_UPDATE_WINDOW_HOURS,
       requireUniqueExperimentTrackingKeys: false,
       experimentKeyExample: "",
       experimentKeyRegexValidator: "",
@@ -282,11 +297,14 @@ export function SettingsFormProvider({ children }: { children: ReactNode }) {
       decisionFrameworkEnabled: DEFAULT_DECISION_FRAMEWORK_ENABLED,
       defaultDecisionCriteriaId: PRESET_DECISION_CRITERIA.id,
       blockFileUploads: false,
+      disablePublicSharing: false,
       requireProjectForFeatures: DEFAULT_REQUIRE_PROJECT_FOR_FEATURES,
       requireProjectForSdkConnections:
         DEFAULT_REQUIRE_PROJECT_FOR_SDK_CONNECTIONS,
       requireRegisteredAttributes:
         getRequireRegisteredAttributesSettings(undefined),
+      matchAttributesToAllProjects: false,
+      productAnalyticsResultRetentionEnabled: false,
       aiEnabled: false,
       aiAskDataEnabled: false,
       aiAutocompleteEnabled: true,
@@ -339,6 +357,11 @@ export function SettingsFormProvider({ children }: { children: ReactNode }) {
       ...(dirtyPromptFields.length ? ["ai"] : []),
     ]),
   ].filter((id): id is string => !!id);
+  const { setDirtySectionIds } = useSettingsNav();
+  useEffect(() => {
+    setDirtySectionIds(dirtySectionIds);
+  }, [dirtySectionIds, setDirtySectionIds]);
+  useEffect(() => () => setDirtySectionIds([]), [setDirtySectionIds]);
   const isFieldDirty = (path: string) => {
     if (path.startsWith("org.")) {
       const k = path.slice(4) as keyof OrgDetailsForm;
@@ -394,6 +417,11 @@ export function SettingsFormProvider({ children }: { children: ReactNode }) {
           newVal.approvalFlows = applyApprovalFlowEntitlements(
             settings?.approvalFlows,
             hasRequireApprovals,
+          );
+        } else if (k === "clusterIssueMinPercent") {
+          // Saved as a fraction; the default is already a percent.
+          newVal.clusterIssueMinPercent = toPercent(
+            settings.clusterIssueMinPercent ?? DEFAULT_CLUSTER_ISSUE_THRESHOLD,
           );
         } else {
           // A saved false, 0 or empty string wins over the default.
@@ -508,6 +536,17 @@ export function SettingsFormProvider({ children }: { children: ReactNode }) {
         confidenceLevel: (value.confidenceLevel ?? 0.95) / 100,
         multipleExposureMinPercent:
           (value.multipleExposureMinPercent ?? 0.01) / 100,
+        clusterIssueMinPercent:
+          (value.clusterIssueMinPercent ??
+            toPercent(DEFAULT_CLUSTER_ISSUE_THRESHOLD)) / 100,
+        // Only sent when changed, so saving something else never writes the
+        // defaults above onto an organization that has none saved yet.
+        autoExperiments: sameSetting(
+          value.autoExperiments,
+          originalValue.autoExperiments,
+        )
+          ? undefined
+          : value.autoExperiments,
         preferredEnvironment: value.preferredEnvironment || null,
         // A cleared number input yields NaN — normalize to 0 (cap disabled)
         maxConcurrentDrafts: value.maxConcurrentDrafts || 0,

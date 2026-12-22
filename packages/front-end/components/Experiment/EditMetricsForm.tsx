@@ -5,12 +5,12 @@ import {
   MetricOverride,
 } from "shared/types/experiment";
 import cloneDeep from "lodash/cloneDeep";
-import {
-  DEFAULT_PROPER_PRIOR_STDDEV,
-  DEFAULT_REGRESSION_ADJUSTMENT_DAYS,
-} from "shared/constants";
+import { DEFAULT_PROPER_PRIOR_STDDEV } from "shared/constants";
 import { OrganizationSettings } from "shared/types/organization";
-import { ExperimentMetricDefinition } from "shared/experiments";
+import {
+  ExperimentMetricDefinition,
+  getDefaultRegressionAdjustmentDays,
+} from "shared/experiments";
 import { CustomMetricSlice } from "shared/validators";
 import { Box, Separator } from "@radix-ui/themes";
 import { getScopedSettings } from "shared/settings";
@@ -25,14 +25,12 @@ import PremiumCallout from "@/ui/PremiumCallout";
 import { getIsExperimentIncludedInIncrementalRefresh } from "@/services/experiments";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
+import AdvancedSection from "@/components/AdvancedSection";
 import MetricsOverridesSelector from "./MetricsOverridesSelector";
 import ActivationMetricRow from "./ActivationMetricRow";
 import ExperimentMetricsSelector from "./ExperimentMetricsSelector";
 import CustomMetricSlicesSelector from "./CustomMetricSlicesSelector";
-import {
-  AdvancedSection,
-  SettingsCard,
-} from "./TabbedPage/AnalysisPlanAdvanced";
+import { SettingsCard } from "./TabbedPage/AnalysisPlanAdvanced";
 import SetupFieldRow from "./TabbedPage/SetupFieldRow";
 
 export interface EditMetricsFormInterface {
@@ -58,17 +56,11 @@ export function getDefaultMetricOverridesFormValue(
       }
     }
     if (defaultMetricOverrides[i].regressionAdjustmentDays === undefined) {
-      const metricDefinition = getExperimentMetricById(
-        defaultMetricOverrides[i].id,
-      );
-      if (metricDefinition?.regressionAdjustmentOverride) {
-        defaultMetricOverrides[i].regressionAdjustmentDays =
-          metricDefinition.regressionAdjustmentDays;
-      } else {
-        defaultMetricOverrides[i].regressionAdjustmentDays =
-          settings.regressionAdjustmentDays ??
-          DEFAULT_REGRESSION_ADJUSTMENT_DAYS;
-      }
+      defaultMetricOverrides[i].regressionAdjustmentDays =
+        getDefaultRegressionAdjustmentDays(
+          getExperimentMetricById(defaultMetricOverrides[i].id),
+          settings,
+        );
     }
     if (
       isNaN(defaultMetricOverrides[i].properPriorMean ?? NaN) ||
@@ -225,6 +217,8 @@ const EditMetricsForm: FC<{
         filterConversionWindowMetrics={isHoldout}
         experimentId={experiment.id}
         experimentType={experiment.type}
+        isClusterExperiment={experiment.isClusterExperiment}
+        clusterSubUnitIdentifier={experiment.clusterSubUnitIdentifier}
       />
       {/* If the org has the feature, we render a callout within MetricsSelector */}
       {!hasCommercialFeature("metric-groups") ? (

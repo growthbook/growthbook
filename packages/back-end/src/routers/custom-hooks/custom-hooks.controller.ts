@@ -4,8 +4,14 @@ import { CustomHookEntityType, CustomHookInterface } from "shared/validators";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { getContextFromReq } from "back-end/src/services/organizations";
 import { IS_CLOUD } from "back-end/src/util/secrets";
-import { runCustomHookTest } from "back-end/src/enterprise/sandbox/sandbox-eval";
+import {
+  featureHookTestContext,
+  runCustomHookTest,
+} from "back-end/src/enterprise/sandbox/sandbox-eval";
+import type { FeatureHookContext } from "back-end/src/enterprise/sandbox/featureHookContext";
 import { getFeature } from "back-end/src/models/FeatureModel";
+import { getRevision } from "back-end/src/models/FeatureRevisionModel";
+import { NotFoundError } from "back-end/src/util/errors";
 import { revertCustomHookToVersion } from "back-end/src/services/customHookHistory";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
 
@@ -200,5 +206,45 @@ export const testCustomHook = async (
   res.status(200).json({
     status: 200,
     ...result,
+  });
+};
+
+export const getFeatureHookContext = async (
+  req: AuthRequest<null, { featureId: string }, { version?: string }>,
+  res: Response<{ status: 200; context: FeatureHookContext }>,
+) => {
+  const context = getContextFromReq(req);
+
+  if (IS_CLOUD || !context.hasPremiumFeature("custom-hooks")) {
+    throw new Error("Not allowed");
+  }
+
+  const feature = await getFeature(context, req.params.featureId);
+  if (!feature) throw new NotFoundError("Feature Flag not found");
+  if (
+    !context.permissions.canManageFeatureCustomHooks(feature) &&
+    !context.permissions.canCreateCustomHook({ projects: [] })
+  ) {
+    context.permissions.throwPermissionError();
+  }
+
+  const version = req.query.version ? parseInt(req.query.version) : null;
+  const revision =
+    version === null
+      ? null
+      : await getRevision({
+          context,
+          organization: context.org.id,
+          featureId: feature.id,
+          feature,
+          version,
+        });
+  if (version !== null && !revision) {
+    throw new NotFoundError("Revision not found");
+  }
+
+  res.status(200).json({
+    status: 200,
+    context: await featureHookTestContext(context, feature, revision),
   });
 };

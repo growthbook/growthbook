@@ -13,17 +13,18 @@ import {
 } from "react-icons/bs";
 import { PiFolderDuotone, PiFlask, PiUsersThree } from "react-icons/pi";
 import { getMetricLink } from "shared/experiments";
-import { AppFeatures } from "shared/types/app-features";
 import Portal from "@/components/Modal/Portal";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
-import { isCloud } from "@/services/env";
 import { useFeatureMetaInfo } from "@/hooks/useFeatureMetaInfo";
 import { useExperiments } from "@/hooks/useExperiments";
 import { useDashboards } from "@/hooks/useDashboards";
-import { buildSidebarLinkFilterProps } from "@/components/Layout/SidebarLink";
-import { flattenNavItems, navlinks } from "@/components/Layout/sidebarNav";
+import {
+  buildSidebarLinkFilterProps,
+  flattenNavItems,
+  navlinks,
+} from "@/components/Layout/sidebarNav";
 import {
   ORG_PAGE_KEYWORDS,
   SETTINGS_SECTIONS,
@@ -189,24 +190,14 @@ const CommandPalette: FC<{ onClose: () => void }> = ({ onClose }) => {
   const { permissions, superAdmin } = useUser();
   const { project, segments, metrics, factMetrics, metricGroups, savedGroups } =
     useDefinitions();
-  const growthbook = useGrowthBook<AppFeatures>();
+  const growthbook = useGrowthBook();
   const permissionsUtils = usePermissionsUtil();
 
   const { features } = useFeatureMetaInfo();
   const { experiments } = useExperiments();
   const { dashboards } = useDashboards(false);
 
-  // The flag only applies on Cloud
-  const remoteGroupsOn =
-    !isCloud() || (growthbook?.isOn("remote-saved-groups") ?? false);
-  const docPaletteRows = useMemo(
-    () =>
-      getDocSectionsForCommandPalette().filter(
-        // Its docs page is unlisted while the feature is behind a flag on Cloud
-        (row) => row.section !== "remoteSavedGroups" || remoteGroupsOn,
-      ),
-    [remoteGroupsOn],
-  );
+  const docPaletteRows = useMemo(() => getDocSectionsForCommandPalette(), []);
   const apiReferenceRows = useMemo(() => getApiReferencePaletteRows(), []);
 
   // Build unified item list

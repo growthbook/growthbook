@@ -8,7 +8,7 @@ import {
 } from "react";
 import { Box, Flex, Separator } from "@radix-ui/themes";
 import isEqual from "lodash/isEqual";
-import { datasourceChangeDrops } from "shared/experiments";
+import { datasourceChangeDrops, getClusterSubUnit } from "shared/experiments";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import {
@@ -20,6 +20,7 @@ import {
   hasPendingScheduledStart,
   isProjectListValidForProject,
   resolveAnalysisIdentifierType,
+  getHashAttributeIdentifierTypeMap,
 } from "shared/util";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
@@ -38,13 +39,25 @@ import {
 import {
   followAssignmentAttribute,
   getExposureQueriesInScope,
-  getHashAttributeIdentifierTypeMap,
   resolveAssignmentIdentifier,
 } from "@/services/datasources";
 import { useTargetingDefaults } from "@/components/Experiment/useExperimentTargetingForm";
-import type { AnalysisFormFocus } from "@/components/Experiment/AnalysisForm";
+import {
+  DATASOURCE_CHANGE_NOTE,
+  IneligibleClusterMetricsCallouts,
+  type AnalysisFormFocus,
+} from "@/components/Experiment/AnalysisForm";
+import {
+  getIneligibleClusterMetrics,
+  getIsExperimentIncludedInIncrementalRefresh,
+} from "@/services/experiments";
 import MetricOverridesModal from "@/components/Experiment/MetricOverridesModal";
+import { getOverridesBlockedReason } from "@/services/metricOverrides";
 import AssignmentQueryFields, {
+  CLUSTER_OFF_FOR_DATASOURCE_MESSAGE,
+  ClusterExperimentFields,
+  useClusterSubUnitOptions,
+  getClusterChangeAfterLaunch,
   useAssignmentQuerySelection,
 } from "@/components/Experiment/AssignmentQueryFields";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
@@ -70,17 +83,27 @@ type PlanField =
   | "datasource"
   | "exposureQueryId"
   | "exposureQueryIdentifierType"
+  | "isClusterExperiment"
+  | "clusterSubUnitIdentifier"
   | MetricField;
 
-type AssignmentSelection = {
+const METRIC_FIELDS: MetricField[] = [
+  "goalMetrics",
+  "secondaryMetrics",
+  "guardrailMetrics",
+];
+
+export type AssignmentSelection = {
   datasource: string;
   exposureQueryId: string;
   // "" leaves it to the query's first declared identifier.
   identifierType: string;
 };
 
-export const DATASOURCE_CHANGE_NOTE =
-  "Metrics and segments that aren't from the new Data Source are removed.";
+type ClusterSelection = {
+  isClusterExperiment: boolean;
+  clusterSubUnitIdentifier: string;
+};
 
 export interface Props {
   experiment: ExperimentInterfaceStringDates;
@@ -119,8 +142,10 @@ export default function AnalysisPlan({
     getMetricGroupById,
     getSegmentById,
     getProjectById,
+    getFactTableById,
+    metricGroups,
   } = useDefinitions();
-  const { organization } = useUser();
+  const { organization, hasCommercialFeature } = useUser();
   const { defaultDataSource } = useOrgSettings();
   const { demoDataSourceId } = useDemoDataSourceProject();
   const targetingDefaults = useTargetingDefaults(experiment);
@@ -209,6 +234,15 @@ export default function AnalysisPlan({
     "analysis-plan:exposureQueryIdentifierType",
     experiment.exposureQueryIdentifierType || "",
   );
+  const [isClusterExperiment, setIsClusterExperiment] = useStagedState(
+    "analysis-plan:isClusterExperiment",
+    !!experiment.isClusterExperiment,
+  );
+  const [clusterSubUnitIdentifier, setClusterSubUnitIdentifier] =
+    useStagedState(
+      "analysis-plan:clusterSubUnitIdentifier",
+      experiment.clusterSubUnitIdentifier || "",
+    );
   const [goalMetrics, setGoalMetrics] = useStagedState(
     "analysis-plan:goalMetrics",
     experiment.goalMetrics || [],
@@ -287,22 +321,36 @@ export default function AnalysisPlan({
     );
     if (attribute) stageHashAttribute?.(attribute);
   };
+  const changeCluster = (next: ClusterSelection) => {
+    if (
+      next.isClusterExperiment === isClusterExperiment &&
+      next.clusterSubUnitIdentifier === clusterSubUnitIdentifier
+    ) {
+      return;
+    }
+    touch("isClusterExperiment", "clusterSubUnitIdentifier");
+    setIsClusterExperiment(next.isClusterExperiment);
+    setClusterSubUnitIdentifier(next.clusterSubUnitIdentifier);
+  };
   const current = {
     datasource,
     exposureQueryId,
     exposureQueryIdentifierType: identifierType,
+    isClusterExperiment,
+    clusterSubUnitIdentifier,
     goalMetrics,
     secondaryMetrics,
     guardrailMetrics,
   };
   const stored = (field: PlanField) =>
-    experiment[field] ?? (field.endsWith("Metrics") ? [] : "");
+    field === "isClusterExperiment"
+      ? !!experiment.isClusterExperiment
+      : (experiment[field] ?? (field.endsWith("Metrics") ? [] : ""));
   const edited = [...touched].filter(
     (field) => !isEqual(current[field], stored(field)),
   );
   const dirty = advanced !== null || edited.length > 0;
-  // Values the page filled in where the experiment has none show as chosen, so
-  // they go with any edit.
+  // Metrics are picked against the page's defaults, so those go with any edit.
   const sent = dirty
     ? [
         ...new Set([
@@ -317,6 +365,20 @@ export default function AnalysisPlan({
         ]),
       ]
     : [];
+  const [, setQueuedSelection] = useStagedState<AssignmentSelection | null>(
+    "analysis-plan:queuedSelection",
+    null,
+  );
+  useEffect(() => {
+    setQueuedSelection(
+      dirty ? { datasource, exposureQueryId, identifierType } : null,
+    );
+  }, [dirty, datasource, exposureQueryId, identifierType, setQueuedSelection]);
+
+  const exposureQuerySuggested =
+    !!exposureQueryId &&
+    !experiment.exposureQueryId &&
+    !touched.has("exposureQueryId");
 
   // Fields left alone follow the experiment as other surfaces write it.
   const touchedRef = useRef(touched);
@@ -339,6 +401,12 @@ export default function AnalysisPlan({
             experiment.exposureQueryIdentifierType || (keep ? prev : ""),
         );
       }
+      if (!except.has("isClusterExperiment")) {
+        setIsClusterExperiment(!!experiment.isClusterExperiment);
+      }
+      if (!except.has("clusterSubUnitIdentifier")) {
+        setClusterSubUnitIdentifier(experiment.clusterSubUnitIdentifier || "");
+      }
       if (!except.has("goalMetrics")) {
         setGoalMetrics(experiment.goalMetrics || []);
       }
@@ -353,6 +421,8 @@ export default function AnalysisPlan({
       experiment.datasource,
       experiment.exposureQueryId,
       experiment.exposureQueryIdentifierType,
+      experiment.isClusterExperiment,
+      experiment.clusterSubUnitIdentifier,
       experiment.goalMetrics,
       experiment.secondaryMetrics,
       experiment.guardrailMetrics,
@@ -360,6 +430,8 @@ export default function AnalysisPlan({
       setDatasource,
       setExposureQueryId,
       setIdentifierType,
+      setIsClusterExperiment,
+      setClusterSubUnitIdentifier,
       setGoalMetrics,
       setSecondaryMetrics,
       setGuardrailMetrics,
@@ -367,20 +439,83 @@ export default function AnalysisPlan({
   );
   useEffect(() => resync(touchedRef.current), [resync]);
 
+  // Same rule as the back-end: cluster checks need a subunit and the selected
+  // assignment query.
+  const clusterSubUnit = getClusterSubUnit({
+    isClusterExperiment,
+    clusterSubUnitIdentifier,
+  });
+  const clusterDatasourceSettings = getDatasourceById(datasource)?.settings;
+  const clusterQuery = clusterDatasourceSettings?.queries?.exposure?.find(
+    (q) => q.id === exposureQueryId,
+  );
+  const ineligibleClusterMetrics = useMemo(
+    () =>
+      getIneligibleClusterMetrics(
+        clusterSubUnit && clusterQuery
+          ? [...goalMetrics, ...secondaryMetrics, ...guardrailMetrics]
+          : [],
+        {
+          clusterIdentifier: clusterQuery
+            ? resolveAnalysisIdentifierType(
+                clusterQuery,
+                identifierType || undefined,
+              )
+            : undefined,
+          clusterSubUnitIdentifier: clusterSubUnit,
+          getFactTable: getFactTableById,
+          datasourceSettings: clusterDatasourceSettings,
+          metricGroups,
+          getExperimentMetricById,
+        },
+      ),
+    [
+      clusterSubUnit,
+      clusterQuery,
+      identifierType,
+      goalMetrics,
+      secondaryMetrics,
+      guardrailMetrics,
+      getFactTableById,
+      clusterDatasourceSettings,
+      metricGroups,
+      getExperimentMetricById,
+    ],
+  );
+
   useExperimentFieldEdit("analysis-plan", dirty, experiment, {
     label: "Analysis plan",
-    fields: () => ({
-      ...advanced,
-      ...Object.fromEntries(
-        sent.map((field) => [
-          field,
-          // Unset, the server takes the query's first identifier.
-          field === "exposureQueryIdentifierType"
-            ? current[field] || undefined
-            : current[field],
+    fields: () => {
+      const { droppedIds } = ineligibleClusterMetrics;
+      // Lists holding a metric cluster experiments can't analyze go too, so
+      // the save drops it.
+      const fields = [
+        ...new Set([
+          ...sent,
+          ...METRIC_FIELDS.filter((field) =>
+            current[field].some((id) => droppedIds.has(id)),
+          ),
         ]),
-      ),
-    }),
+      ].filter(
+        (field) => field !== "clusterSubUnitIdentifier" || isClusterExperiment,
+      );
+      return {
+        ...advanced,
+        ...Object.fromEntries(
+          fields.map((field) => [
+            field,
+            // Unset, the server takes the query's first identifier.
+            field === "exposureQueryIdentifierType"
+              ? current[field] || undefined
+              : field === "goalMetrics" ||
+                  field === "secondaryMetrics" ||
+                  field === "guardrailMetrics"
+                ? current[field].filter((id) => !droppedIds.has(id))
+                : current[field],
+          ]),
+        ),
+      };
+    },
     onSaved: () => {
       setTouchedFields([]);
       setAdvanced(null);
@@ -399,11 +534,8 @@ export default function AnalysisPlan({
   const hiddenDatasource =
     !!datasource && !selectedDatasource && !deletedDatasource;
   const hashAttributeIdentifierTypeMap = useMemo(
-    () =>
-      getHashAttributeIdentifierTypeMap(
-        selectedDatasource?.settings?.userIdTypes,
-      ),
-    [selectedDatasource?.settings?.userIdTypes],
+    () => getHashAttributeIdentifierTypeMap(selectedDatasource),
+    [selectedDatasource],
   );
   const resolution = resolveSelection(
     selectedDatasource,
@@ -524,11 +656,31 @@ export default function AnalysisPlan({
   }, [settingsOpen, settingsFocus, setSettingsOpen, canEdit]);
 
   // Metrics an experiment can't use show disabled, with the reason.
+  const clusterSettings = {
+    isClusterExperiment,
+    clusterSubUnitIdentifier: clusterSubUnitIdentifier || undefined,
+  };
   const getMetricDisabledInfo = useMetricDisabledInfo(
     datasource,
     experiment.id,
     experiment.type,
+    {
+      ...clusterSettings,
+      exposureQueryId,
+      exposureQueryIdentifierType: identifierType || undefined,
+    },
   );
+  const overridesBlockedReason = (goal: boolean) =>
+    getOverridesBlockedReason({
+      hasFeature: hasCommercialFeature("override-metrics"),
+      incremental: getIsExperimentIncludedInIncrementalRefresh(
+        getDatasourceById(datasource) ?? undefined,
+        experiment.id,
+        experiment.type,
+      ),
+      targetMDEsEditable: !!targetMDEOverrides,
+      goal,
+    });
   const metricRow = (
     field: MetricField,
     selected: string[],
@@ -549,6 +701,7 @@ export default function AnalysisPlan({
         requireDatasource
         exposureQueryId={exposureQueryId}
         exposureQueryIdentifierType={identifierType || undefined}
+        {...clusterSettings}
         project={experiment.project}
         includeFacts
         includeGroups
@@ -558,6 +711,9 @@ export default function AnalysisPlan({
           field === "goalMetrics" ? targetMDEOverrides : undefined
         }
         onManageOverrides={canEdit ? setOverridesFor : undefined}
+        manageOverridesBlockedReason={overridesBlockedReason(
+          field === "goalMetrics",
+        )}
         settingsScope={settingsScope}
         disabled={!canEdit}
       />
@@ -577,20 +733,17 @@ export default function AnalysisPlan({
             guardrailMetrics,
             activationMetric: activationMetric || "",
           }}
-          // A single metric without an override yet opens ready to add one.
-          overrides={
-            overridesFor.length === 1 &&
-            !metricOverrides.some((o) => o.id === overridesFor[0])
-              ? [...metricOverrides, { id: overridesFor[0] }]
-              : metricOverrides
-          }
+          overrides={metricOverrides}
           focusMetricIds={overridesFor}
           targetMDEOverrides={targetMDEOverrides}
           close={() => setOverridesFor(null)}
-          stageChanges={(next, nextTargetMDEs) => {
+          stageChanges={({
+            targetMDEOverrides: nextTargetMDEs,
+            ...changes
+          }) => {
             // The same bounds the full settings modal stages through.
             const parsed = experimentAnalysisSettingsDraft.parse({
-              metricOverrides: next,
+              ...changes,
               ...(nextTargetMDEs
                 ? {
                     decisionFrameworkSettings: {
@@ -611,10 +764,15 @@ export default function AnalysisPlan({
           hashAttribute={hashAttribute}
           stagesAttribute={!!stageHashAttribute}
           value={{ datasource, exposureQueryId, identifierType }}
-          suggested={!experiment.datasource}
+          cluster={{ isClusterExperiment, clusterSubUnitIdentifier }}
+          suggested={!experiment.datasource || exposureQuerySuggested}
+          exposureQuerySuggested={exposureQuerySuggested}
           options={datasourceOptions}
           close={() => setEditingDatasource(false)}
-          change={changeSelection}
+          change={(selection, cluster) => {
+            changeSelection(selection);
+            changeCluster(cluster);
+          }}
         />
       ) : null}
       <Separator size="4" my="2" />
@@ -680,6 +838,9 @@ export default function AnalysisPlan({
           ) : null}
         </SetupFieldRow>
 
+        <IneligibleClusterMetricsCallouts
+          ineligible={ineligibleClusterMetrics}
+        />
         {metricRow("goalMetrics", goalMetrics, setGoalMetrics)}
         {metricRow("secondaryMetrics", secondaryMetrics, setSecondaryMetrics)}
         {metricRow("guardrailMetrics", guardrailMetrics, setGuardrailMetrics)}
@@ -696,7 +857,7 @@ export default function AnalysisPlan({
         <AnalysisPlanAdvanced
           open={advancedOpen}
           setOpen={setAdvancedOpen}
-          experiment={effective}
+          experiment={{ ...effective, isClusterExperiment }}
           datasourceId={datasource}
           exposureQueryId={exposureQueryId}
           identifierType={resolution.identifierType}
@@ -712,7 +873,11 @@ export default function AnalysisPlan({
                   ])
               : undefined
           }
+          manageOverridesBlockedReason={overridesBlockedReason(
+            goalMetrics.length > 0,
+          )}
           canEdit={canEdit}
+          savedUnitDimensionIds={experiment.precomputedUnitDimensionIds ?? []}
         />
       </Box>
     </>
@@ -724,7 +889,9 @@ function DataSourceModal({
   hashAttribute,
   stagesAttribute,
   value,
+  cluster,
   suggested,
+  exposureQuerySuggested,
   options,
   close,
   change,
@@ -734,11 +901,13 @@ function DataSourceModal({
   // Confirming also stages the attribute the chosen identifier leads to.
   stagesAttribute: boolean;
   value: AssignmentSelection;
+  cluster: ClusterSelection;
   // Filled in by the page rather than saved, so confirming it is a change.
   suggested: boolean;
+  exposureQuerySuggested: boolean;
   options: { value: string; label: string }[];
   close: () => void;
-  change: (next: AssignmentSelection) => void;
+  change: (next: AssignmentSelection, cluster: ClusterSelection) => void;
 }) {
   const { getDatasourceById } = useDefinitions();
   // An experiment saved before identifiers were stored shows the one it uses.
@@ -752,6 +921,12 @@ function DataSourceModal({
   const [exposureQueryId, setExposureQueryId] = useState(value.exposureQueryId);
   const [identifierType, setIdentifierType] = useState<string | undefined>(
     initialIdentifier || undefined,
+  );
+  const [clusterChecked, setClusterChecked] = useState(
+    cluster.isClusterExperiment,
+  );
+  const [clusterSubUnitIdentifier, setClusterSubUnitIdentifier] = useState(
+    cluster.clusterSubUnitIdentifier,
   );
   const selected = getDatasourceById(datasource);
   const sameSource = datasource === value.datasource;
@@ -773,25 +948,52 @@ function DataSourceModal({
     identifierType,
     hashAttribute,
   );
+  const exposureQuery = selected?.settings?.queries?.exposure?.find(
+    (q) => q.id === exposureQueryId,
+  );
+  const clusterIdentifier = exposureQuery
+    ? resolveAnalysisIdentifierType(exposureQuery, identifierType)
+    : undefined;
+  const clusterSubUnitOptions = useClusterSubUnitOptions(
+    selected,
+    exposureQuery,
+    clusterIdentifier,
+  );
+  const supportsClusterExperiments = !!selected?.properties?.exposureQueries;
+  const isClusterExperiment = supportsClusterExperiments && clusterChecked;
+  const clusterChangedAfterLaunch = getClusterChangeAfterLaunch(experiment, {
+    isClusterExperiment,
+    clusterSubUnitIdentifier,
+  });
   const changed =
     suggested ||
     !sameSource ||
     exposureQueryId !== value.exposureQueryId ||
-    (identifierType ?? "") !== initialIdentifier;
+    (identifierType ?? "") !== initialIdentifier ||
+    isClusterExperiment !== cluster.isClusterExperiment ||
+    (isClusterExperiment &&
+      clusterSubUnitIdentifier !== cluster.clusterSubUnitIdentifier);
   return (
     <ModalStandard
       open
       header="Data Source"
       close={close}
       cta="Confirm"
-      ctaEnabled={changed}
+      ctaEnabled={
+        changed &&
+        (!isClusterExperiment ||
+          clusterSubUnitOptions.includes(clusterSubUnitIdentifier))
+      }
       trackingEventModalType="experiment-data-source"
       submit={() => {
-        change({
-          datasource,
-          exposureQueryId,
-          identifierType: identifierType ?? "",
-        });
+        change(
+          {
+            datasource,
+            exposureQueryId,
+            identifierType: identifierType ?? "",
+          },
+          { isClusterExperiment, clusterSubUnitIdentifier },
+        );
         close();
       }}
     >
@@ -807,11 +1009,36 @@ function DataSourceModal({
         }
       />
       {selected?.properties?.exposureQueries ? (
-        <AssignmentQueryFields
-          selection={selection}
-          placeholder="Choose..."
-          progressive
+        <>
+          <AssignmentQueryFields
+            selection={selection}
+            placeholder="Choose..."
+            progressive
+          />
+          {exposureQuerySuggested &&
+          sameSource &&
+          exposureQueryId === value.exposureQueryId ? (
+            <HelperText status="info" size="sm">
+              Confirm to use this suggested assignment table.
+            </HelperText>
+          ) : null}
+        </>
+      ) : null}
+      {supportsClusterExperiments ? (
+        <ClusterExperimentFields
+          datasource={selected}
+          exposureQuery={exposureQuery}
+          identifierType={clusterIdentifier}
+          isClusterExperiment={isClusterExperiment}
+          subUnitIdentifier={clusterSubUnitIdentifier}
+          setIsClusterExperiment={setClusterChecked}
+          setSubUnitIdentifier={setClusterSubUnitIdentifier}
+          changedAfterLaunch={clusterChangedAfterLaunch}
         />
+      ) : selected && cluster.isClusterExperiment ? (
+        <HelperText status="warning" size="sm">
+          {CLUSTER_OFF_FOR_DATASOURCE_MESSAGE}
+        </HelperText>
       ) : null}
       {stagesAttribute && resolution.attribute ? (
         <HelperText status="info" size="sm">
@@ -839,9 +1066,8 @@ function resolveSelection(
     query: settings?.queries?.exposure?.find((q) => q.id === exposureQueryId),
     identifierType,
     hashAttribute,
-    hashAttributeIdentifierTypeMap: getHashAttributeIdentifierTypeMap(
-      settings?.userIdTypes,
-    ),
+    hashAttributeIdentifierTypeMap:
+      getHashAttributeIdentifierTypeMap(datasource),
   });
 }
 

@@ -5,13 +5,14 @@ import {
   eventUserPersonId,
   revisionActor,
   RampScheduleInterface,
-  ACTIVE_DRAFT_STATUSES,
+  isActiveDraftStatus,
 } from "shared/validators";
 import {
-  NO_ENVIRONMENT_BINDING,
   canCommentOnRevisionEntity,
+  canDiscardFeatureDraftControl,
   holdsFeatureMoveDestination,
   holdsTargetingDestination,
+  NO_ENVIRONMENT_BINDING,
   targetingRefusal,
   withStagedTargeting,
 } from "shared/permissions";
@@ -83,13 +84,12 @@ import {
 } from "@/services/features";
 import { getFutureScheduledStartDate } from "@/services/experiments";
 import Frame from "@/ui/Frame";
+import QaOverridesStartNote from "@/components/Experiment/QaOverrides/QaOverridesStartNote";
 import {
   SummaryGrid,
   SummaryRow,
 } from "@/components/Experiment/TabbedPage/StartSections";
 import { scheduledTime } from "@/components/Experiment/TabbedPage/statusSchedule";
-import PagedModal from "@/components/Modal/PagedModal";
-import Page from "@/components/Modal/Page";
 import LinkButton from "@/components/Button";
 import Revisionlog, {
   MutateLog,
@@ -108,6 +108,8 @@ import {
   FeatureRevisionDiff,
 } from "@/hooks/useFeatureRevisionDiff";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import ModalPaged from "@/ui/Modal/Patterns/ModalPaged";
+import DiscardDraftModal from "@/components/Reviews/DiscardDraftModal";
 import Button from "@/ui/Button";
 import Text from "@/ui/Text";
 import DatePicker from "@/components/DatePicker";
@@ -177,6 +179,7 @@ import {
 import ReviewHeader, {
   ReviewHeaderOtherDraft,
 } from "@/components/Reviews/ReviewHeader";
+import phoneScale from "@/components/Layout/PhoneScale.module.scss";
 
 const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
 
@@ -252,9 +255,7 @@ export default function ReviewAndPublish({
   // header's RevisionDropdown determines which revision we're reviewing; this
   // component never silently substitutes a different draft.
   const revision = revisions.find((r) => r.version === version) ?? null;
-  const isActiveDraft =
-    !!revision &&
-    (ACTIVE_DRAFT_STATUSES as readonly string[]).includes(revision.status);
+  const isActiveDraft = !!revision && isActiveDraftStatus(revision.status);
   const isLive = !!revision && revision.version === feature.version;
   const baseRevision = revisions.find(
     (r) => r.version === revision?.baseVersion,
@@ -264,9 +265,7 @@ export default function ReviewAndPublish({
   // Other active drafts, offered as quick navigation in the revision header.
   const otherAttentionDrafts = revisionList
     .filter(
-      (r) =>
-        (ACTIVE_DRAFT_STATUSES as readonly string[]).includes(r.status) &&
-        r.version !== revision?.version,
+      (r) => isActiveDraftStatus(r.status) && r.version !== revision?.version,
     )
     .sort((a, b) => b.version - a.version);
   // Other active drafts, mapped into the shared ReviewHeader's quick-nav shape.
@@ -518,7 +517,6 @@ export default function ReviewAndPublish({
   const [strategies, setStrategies] = useState<Record<string, MergeStrategy>>(
     {},
   );
-  const [conflictStep, setConflictStep] = useState(0);
   const [resolveConflicts, setResolveConflicts] = useState(false);
   // Revision notes, sent along with request-review/publish submissions.
   // Derived (not state): notes are edited via the inline Notes composer which
@@ -643,7 +641,6 @@ export default function ReviewAndPublish({
   useEffect(() => {
     setAdminPublish(false);
     setStrategies({});
-    setConflictStep(0);
     setResolveConflicts(false);
     setExperimentsStep(false);
     setAfterApproval(null);
@@ -1335,7 +1332,35 @@ export default function ReviewAndPublish({
   };
 
   const pageWrapper = (children: React.ReactNode) => (
-    <Box className="contents container-fluid pagecontents pt-4">{children}</Box>
+    <Box
+      className={`contents container-fluid pagecontents ${phoneScale.phoneScale}`}
+    >
+      {children}
+    </Box>
+  );
+
+  // Narrow, the actions column goes above the changes.
+  const columns = (main: React.ReactNode, actions: React.ReactNode) => (
+    <Flex
+      gap="5"
+      align="start"
+      direction={{ initial: "column-reverse", md: "row" }}
+    >
+      <Box
+        width={{ initial: "100%", md: "auto" }}
+        flexGrow={{ initial: "0", md: "1" }}
+        style={{ minWidth: 0 }}
+      >
+        {main}
+      </Box>
+      <Box
+        width={{ initial: "100%", md: "360px" }}
+        minWidth={{ initial: "0", md: "360px" }}
+        flexShrink="0"
+      >
+        {actions}
+      </Box>
+    </Flex>
   );
 
   // After a reviewer chooses "Submit and Publish", go on to the pre-launch
@@ -1611,10 +1636,7 @@ export default function ReviewAndPublish({
     );
 
     const readonlyActionsColumn = (
-      <Box
-        className="appbox"
-        style={{ position: "sticky", top: 90, overflow: "hidden" }}
-      >
+      <Box className="appbox" style={{ overflow: "hidden" }}>
         {/* Status header – lifecycle status (Published / Discarded), not the
             deployment state (Live / Locked). */}
         <Flex
@@ -1779,17 +1801,13 @@ export default function ReviewAndPublish({
           </ModalStandard>
         )}
         {readonlyHeader}
-        <Flex gap="5" align="start">
-          <Box style={{ flex: 1, minWidth: 0 }}>
-            {renderLeftColumn(readonlyDiffs, {
-              before: readonlyBeforeInput,
-              after: readonlyAfterInput,
-            })}
-          </Box>
-          <Box style={{ width: 360, minWidth: 360, flexShrink: 0 }}>
-            {readonlyActionsColumn}
-          </Box>
-        </Flex>
+        {columns(
+          renderLeftColumn(readonlyDiffs, {
+            before: readonlyBeforeInput,
+            after: readonlyAfterInput,
+          }),
+          readonlyActionsColumn,
+        )}
       </>,
     );
   }
@@ -2342,11 +2360,10 @@ export default function ReviewAndPublish({
   // ── Focused sub-flow modals (launched from the page) ──
   const conflictModal =
     resolveConflicts && !mergeResult.success ? (
-      <PagedModal
+      <ModalPaged
+        open={true}
         trackingEventModalType="resolve-conflicts"
-        header={"Resolve Conflicts"}
-        step={conflictStep}
-        setStep={setConflictStep}
+        header="Resolve Conflicts"
         submit={async () => {
           try {
             await apiCall(`/feature/${feature.id}/${revision.version}/rebase`, {
@@ -2367,86 +2384,88 @@ export default function ReviewAndPublish({
           // on the same key.
           setStrategies({});
         }}
-        cta={conflictStep === 1 ? "Update Draft" : "Next"}
-        ctaEnabled={!!resolvedMergeResult?.success}
-        close={() => {
-          setResolveConflicts(false);
-          setConflictStep(0);
-        }}
-        closeCta="Cancel"
+        cta="Update Draft"
+        close={() => setResolveConflicts(false)}
         size="max"
-      >
-        <Page
-          display="Fix Conflicts"
-          enabled
-          validate={async () => {
-            if (!resolvedMergeResult?.success) {
-              throw new Error("Please resolve all conflicts first");
-            }
-          }}
-        >
-          <Box
-            mb="4"
-            style={{ maxWidth: 800, margin: "0 auto var(--space-4)" }}
-          >
-            <Callout status="info" icon={<PiGitMergeBold size={18} />}>
-              Your draft is based on an older version, and the live version has
-              since been published with conflicting changes. Resolve each
-              conflict below, then click{" "}
-              <Text as="span" weight="medium">
-                Update Draft
-              </Text>{" "}
-              to rebase your draft onto the current live version.
-            </Callout>
-          </Box>
-          {mergeResult.conflicts.map((conflict) => (
-            <ExpandableConflict
-              conflict={conflict}
-              key={conflict.name}
-              strategy={strategies[conflict.key] || ""}
-              setStrategy={(strategy) => {
-                setStrategies({ ...strategies, [conflict.key]: strategy });
-              }}
-              liveRevision={liveRevision}
-              draftRevision={revision}
-            />
-          ))}
-        </Page>
-        <Page display="Review Changes">
-          {hasChanges ? (
-            <Flex direction="column" gap="4">
-              {resolvedResultDiffs
-                .filter((d) => d.a !== d.b)
-                .map((diff) => (
-                  <ExpandableDiff
-                    key={diff.title}
-                    {...diff}
-                    defaultOpen
-                    styles={COMPACT_DIFF_STYLES}
-                    leftTitle={
-                      <RevisionLabel
-                        version={liveRevision?.version ?? 0}
-                        title={liveRevision?.title}
-                        minWidth={0}
-                      />
-                    }
-                    rightTitle={
-                      <RevisionLabel
-                        version={revision.version}
-                        title={revision.title}
-                        minWidth={0}
-                      />
-                    }
+        pages={[
+          {
+            id: "fix-conflicts",
+            label: "Fix Conflicts",
+            blocked: resolvedMergeResult?.success
+              ? false
+              : "Resolve all conflicts first",
+            content: (
+              <>
+                <Box
+                  mb="4"
+                  style={{ maxWidth: 800, margin: "0 auto var(--space-4)" }}
+                >
+                  <Callout status="info" icon={<PiGitMergeBold size={18} />}>
+                    Your draft is based on an older version, and the live
+                    version has since been published with conflicting changes.
+                    Resolve each conflict below, then click{" "}
+                    <Text as="span" weight="medium">
+                      Update Draft
+                    </Text>{" "}
+                    to rebase your draft onto the current live version.
+                  </Callout>
+                </Box>
+                {mergeResult.conflicts.map((conflict) => (
+                  <ExpandableConflict
+                    conflict={conflict}
+                    key={conflict.name}
+                    strategy={strategies[conflict.key] || ""}
+                    setStrategy={(strategy) => {
+                      setStrategies({
+                        ...strategies,
+                        [conflict.key]: strategy,
+                      });
+                    }}
+                    liveRevision={liveRevision}
+                    draftRevision={revision}
                   />
                 ))}
-            </Flex>
-          ) : (
-            <Text as="p" color="text-low">
-              Your draft and the live version are identical.
-            </Text>
-          )}
-        </Page>
-      </PagedModal>
+              </>
+            ),
+          },
+          {
+            id: "review-changes",
+            label: "Review Changes",
+            content: hasChanges ? (
+              <Flex direction="column" gap="4">
+                {resolvedResultDiffs
+                  .filter((d) => d.a !== d.b)
+                  .map((diff) => (
+                    <ExpandableDiff
+                      key={diff.title}
+                      {...diff}
+                      defaultOpen
+                      styles={COMPACT_DIFF_STYLES}
+                      leftTitle={
+                        <RevisionLabel
+                          version={liveRevision?.version ?? 0}
+                          title={liveRevision?.title}
+                          minWidth={0}
+                        />
+                      }
+                      rightTitle={
+                        <RevisionLabel
+                          version={revision.version}
+                          title={revision.title}
+                          minWidth={0}
+                        />
+                      }
+                    />
+                  ))}
+              </Flex>
+            ) : (
+              <Text as="p" color="text-low">
+                Your draft and the live version are identical.
+              </Text>
+            ),
+          },
+        ]}
+      />
     ) : null;
 
   const canDoPrimary =
@@ -2466,27 +2485,28 @@ export default function ReviewAndPublish({
   // authorship. A narrow atom may land this draft or leave it, but not throw away
   // work that isn't its own — the same rule the generic tab applies.
   const canDiscardDraft =
-    permissionsUtil.canEditFeatureDrafts(feature) || authoredDraft;
+    !!revision &&
+    canDiscardFeatureDraftControl({
+      permissions: permissionsUtil,
+      feature,
+      draft: revision,
+      userId,
+    });
   const discardConfirmModal = confirmDiscard ? (
-    <ModalStandard
+    <DiscardDraftModal
       trackingEventModalType="discard-feature-revision"
-      open={true}
-      header="Discard Draft"
-      cta="Discard"
-      ctaColor="red"
       close={() => setConfirmDiscard(false)}
-      submit={async () => {
+      discard={async () => {
         try {
           await apiCall(`/feature/${feature.id}/${revision.version}/discard`, {
             method: "POST",
           });
+          setVersion(feature.version);
         } finally {
           await mutate();
         }
       }}
-    >
-      Are you sure you want to discard this draft? This action cannot be undone.
-    </ModalStandard>
+    />
   ) : null;
 
   // Only while the draft still sits approved.
@@ -2669,6 +2689,7 @@ export default function ReviewAndPublish({
                 </SummaryGrid>
               }
             />
+            <QaOverridesStartNote experiment={experiment} mt="3" />
           </Frame>
         );
       })}
@@ -2686,10 +2707,7 @@ export default function ReviewAndPublish({
   // ── Right column: reviewer / approval-flow actions and state ──
   const statusColor = revisionStatusColor(revision.status);
   const actionsColumn = (
-    <Box
-      className="appbox"
-      style={{ position: "sticky", top: 90, overflow: "hidden" }}
-    >
+    <Box className="appbox" style={{ overflow: "hidden" }}>
       {/* Status header – colored tint matching the revision badge */}
       <Flex
         align="center"
@@ -3064,6 +3082,8 @@ export default function ReviewAndPublish({
                     />
                     {canArmWhenApproved ? (
                       <SelectField
+                        // Outside the phone zoom, which would offset a fixed menu.
+                        portalMenu
                         containerClassName="select-dropdown-underline mb-0"
                         value={effectivePublishMode}
                         disabled={savingSchedule}
@@ -3119,6 +3139,8 @@ export default function ReviewAndPublish({
                               setValue={(v) => onScheduleLockToggle(!!v)}
                             />
                             <SelectField
+                              // Outside the phone zoom, which would offset a fixed menu.
+                              portalMenu
                               containerClassName="select-dropdown-underline mb-0"
                               value={scheduleLockScope}
                               disabled={savingSchedule}
@@ -3485,12 +3507,7 @@ export default function ReviewAndPublish({
           ReviewHeader hides the sub-tabs (hideSubTabs) so the step reads as a
           focused flow. */}
       {mergeHeader}
-      <Flex gap="5" align="start">
-        <Box style={{ flex: 1, minWidth: 0 }}>{changesColumn}</Box>
-        <Box style={{ width: 360, minWidth: 360, flexShrink: 0 }}>
-          {actionsColumn}
-        </Box>
-      </Flex>
+      {columns(changesColumn, actionsColumn)}
     </>,
   );
 }

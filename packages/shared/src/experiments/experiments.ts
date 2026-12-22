@@ -26,6 +26,7 @@ import {
   FactTableMap,
   FunnelFactMetricInterface,
   FunnelStep,
+  CompoundFactMetricInterface,
   MetricQuantileSettings,
   MetricWindowSettings,
   RowFilter,
@@ -51,7 +52,10 @@ import {
   DataSourceInterfaceWithParams,
   DataSourceSettings,
 } from "shared/types/datasource";
-import { SnapshotMetric } from "shared/types/experiment-snapshot";
+import {
+  ExperimentSnapshotSettings,
+  SnapshotMetric,
+} from "shared/types/experiment-snapshot";
 import {
   DifferenceType,
   IndexedPValue,
@@ -66,11 +70,13 @@ import {
   TemplateVariables,
 } from "shared/types/sql";
 import { stringToBoolean } from "../util";
+import { DEFAULT_IDENTIFIER_QUOTE, replaceSqlIdentifiers } from "../sql";
 import {
   getCappingTailState,
   isCappableFactMetric,
 } from "../validators/fact-table";
 import { parseAggregateFilter } from "../aggregate-filters";
+import { parseDimensionId } from "./dimension-ids";
 
 export type ExperimentMetricInterface = MetricInterface | FactMetricInterface;
 
@@ -211,196 +217,6 @@ export function reconcileInlineFilterPrompts(
     }
   }
   return result;
-}
-
-// Standard SQL quotes identifiers with double quotes; only MySQL, BigQuery,
-// and Databricks (Spark) use backticks. When the active data source's dialect
-// is unknown we assume the standard, which is correct for every dialect except
-// those three.
-export const DEFAULT_IDENTIFIER_QUOTE: SqlIdentifierQuote = '"';
-
-function isBareIdentifierChar(c: string): boolean {
-  return (
-    (c >= "a" && c <= "z") ||
-    (c >= "A" && c <= "Z") ||
-    (c >= "0" && c <= "9") ||
-    c === "_"
-  );
-}
-
-// Walk a SQL string and rewrite bare or quoted references to any of `names`,
-// correctly skipping spans where a matching token must NOT be treated as a
-// column reference:
-//   - single-quoted string literals ('' escapes a quote),
-//   - `--` line comments and `/* */` block comments,
-//   - dollar-quoted string bodies ($tag$...$tag$, Postgres),
-//   - and, depending on the dialect, the "other" quote character: whichever of
-//     " or ` is NOT the dialect's identifier quote delimits string literals.
-//
-// `identifierQuote` says which quote character delimits identifiers for the
-// active data source. A span in that quote is a *quoted identifier* (so
-// `"margin_vc"` / `` `margin_vc` `` can reference a column); a span in the
-// opposite quote is a string literal and is left alone. This matters because
-// e.g. `"margin_vc"` is a quoted identifier in Postgres but a string literal
-// in MySQL.
-//
-// `replacer(name, quoted)` returns the replacement for a matched identifier;
-// `quoted` tells it whether the match came from a quoted-identifier span so it
-// can re-quote when qualifying. Identifiers preceded by `.` (ignoring
-// whitespace, so `m.price` and `m . price` both count) are skipped so
-// already-qualified names are not re-qualified. Single
-// pass — inserted replacement text is never re-scanned, so an inserted
-// `m.price` is never re-qualified into `m.m.price`.
-function replaceSqlIdentifiers(
-  sql: string,
-  names: string[],
-  replacer: (name: string, quoted: boolean) => string,
-  identifierQuote: SqlIdentifierQuote = DEFAULT_IDENTIFIER_QUOTE,
-  // When `matchQualified` is true, identifiers preceded by `.` (e.g. `e.price`)
-  // are matched too.
-  { matchQualified = false }: { matchQualified?: boolean } = {},
-): string {
-  if (!names.length) return sql;
-  const nameSet = new Set(names);
-  // Whichever quote is not the identifier quote delimits string literals.
-  const stringQuote = identifierQuote === '"' ? "`" : '"';
-
-  let out = "";
-  let i = 0;
-  const n = sql.length;
-
-  // Consume a quote-delimited span starting at `i` (which is the opening
-  // quote), honoring doubled-quote escapes. Returns the end index (exclusive)
-  // and the unescaped inner text, plus whether a closing quote was found.
-  const readQuoted = (quote: string) => {
-    let j = i + 1;
-    let inner = "";
-    let closed = false;
-    while (j < n) {
-      if (sql[j] === quote) {
-        if (sql[j + 1] === quote) {
-          inner += quote;
-          j += 2;
-          continue;
-        }
-        j++;
-        closed = true;
-        break;
-      }
-      inner += sql[j];
-      j++;
-    }
-    return { end: j, inner, closed };
-  };
-
-  // Whether the identifier about to be emitted is already qualified by a
-  // preceding `.`. SQL allows whitespace around the dot (`m . price`), so skip
-  // any trailing whitespace before looking for the qualifier.
-  const isAlreadyQualified = () => {
-    let k = out.length - 1;
-    while (k >= 0 && /\s/.test(out[k])) k--;
-    return k >= 0 && out[k] === ".";
-  };
-
-  while (i < n) {
-    const c = sql[i];
-
-    // Single-quoted string literal.
-    if (c === "'") {
-      const { end } = readQuoted("'");
-      out += sql.slice(i, end);
-      i = end;
-      continue;
-    }
-
-    // Line comment: -- ... to end of line.
-    if (c === "-" && sql[i + 1] === "-") {
-      let j = i + 2;
-      while (j < n && sql[j] !== "\n") j++;
-      out += sql.slice(i, j);
-      i = j;
-      continue;
-    }
-
-    // Block comment: /* ... */.
-    if (c === "/" && sql[i + 1] === "*") {
-      let j = i + 2;
-      while (j < n && !(sql[j] === "*" && sql[j + 1] === "/")) j++;
-      j = Math.min(n, j + 2);
-      out += sql.slice(i, j);
-      i = j;
-      continue;
-    }
-
-    // Dollar-quoted string ($tag$...$tag$). Only treated as a string when a
-    // valid closing delimiter exists; otherwise `$` is an ordinary character
-    // (e.g. a positional parameter or `col$1`).
-    if (c === "$") {
-      const open = sql.slice(i).match(/^\$([A-Za-z_][A-Za-z0-9_]*)?\$/);
-      if (open) {
-        const delim = open[0];
-        const close = sql.indexOf(delim, i + delim.length);
-        if (close !== -1) {
-          const end = close + delim.length;
-          out += sql.slice(i, end);
-          i = end;
-          continue;
-        }
-      }
-      out += c;
-      i++;
-      continue;
-    }
-
-    // Quoted identifier in the dialect's identifier quote.
-    if (c === identifierQuote) {
-      const { end, inner, closed } = readQuoted(identifierQuote);
-      if (
-        closed &&
-        (matchQualified || !isAlreadyQualified()) &&
-        nameSet.has(inner)
-      ) {
-        out += replacer(inner, true);
-      } else {
-        out += sql.slice(i, end);
-      }
-      i = end;
-      continue;
-    }
-
-    // A span in the opposite quote is a string literal for this dialect; skip.
-    if (c === stringQuote) {
-      const { end } = readQuoted(stringQuote);
-      out += sql.slice(i, end);
-      i = end;
-      continue;
-    }
-
-    // Bare identifier run.
-    if (isBareIdentifierChar(c)) {
-      let j = i;
-      while (j < n && isBareIdentifierChar(sql[j])) j++;
-      const token = sql.slice(i, j);
-      // A run starting with a digit is a numeric literal, not an identifier.
-      const startsWithDigit = c >= "0" && c <= "9";
-      if (
-        !startsWithDigit &&
-        (matchQualified || !isAlreadyQualified()) &&
-        nameSet.has(token)
-      ) {
-        out += replacer(token, false);
-      } else {
-        out += token;
-      }
-      i = j;
-      continue;
-    }
-
-    out += c;
-    i++;
-  }
-
-  return out;
 }
 
 // A virtual column's expression is inlined into generated SQL as `(<sql>)`, so
@@ -589,50 +405,6 @@ export function expandVirtualColumnsInSql(
 }
 
 // Whether a SQL expression references a given column identifier. String
-// literals and comments are skipped, so a name inside a string literal (e.g.
-// `status = 'margin_vc'`) does not count as a reference, while a quoted
-// identifier (per `identifierQuote`) does. Computed on demand — no dependency
-// state is persisted.
-export function sqlReferencesColumn(
-  sql: string,
-  column: string,
-  identifierQuote: SqlIdentifierQuote = DEFAULT_IDENTIFIER_QUOTE,
-): boolean {
-  let found = false;
-  replaceSqlIdentifiers(
-    sql,
-    [column],
-    (name) => {
-      found = true;
-      return name;
-    },
-    identifierQuote,
-  );
-  return found;
-}
-
-// Like `sqlReferencesColumn`, but also matches qualified references such as
-// `e.bandit_version`. Use this when detecting whether a SELECT exposes an
-// output column (which is typically table-aliased), rather than when deciding
-// whether a bare column from the current table is depended upon.
-export function sqlReferencesColumnAllowingQualified(
-  sql: string,
-  column: string,
-  identifierQuote: SqlIdentifierQuote = DEFAULT_IDENTIFIER_QUOTE,
-): boolean {
-  let found = false;
-  replaceSqlIdentifiers(
-    sql,
-    [column],
-    (name) => {
-      found = true;
-      return name;
-    },
-    identifierQuote,
-    { matchQualified: true },
-  );
-  return found;
-}
 
 export function getColumnExpression(
   column: string,
@@ -1329,20 +1101,27 @@ export function isCappableMetricType(m: ExperimentMetricDefinition) {
 
 export function isBinomialMetric(m: ExperimentMetricDefinition) {
   if (isFactMetric(m))
-    return ["proportion", "retention", "funnel"].includes(m.metricType);
+    return ["proportion", "retention", "funnel", "compound"].includes(
+      m.metricType,
+    );
   return m.type === "binomial";
 }
 
 /**
  * Fact table the metric's primary events come from: the numerator's for most
- * metric types, the first step's for funnels (which have no numerator).
+ * metric types, the first step's / component's for funnels and compound
+ * metrics (which have no numerator).
  */
 export function getFactMetricPrimaryFactTableId(
   m: FactMetricInterface,
 ): string {
-  return isFactFunnelMetric(m)
-    ? (m.funnelSettings.steps[0]?.factTableId ?? "")
-    : m.numerator.factTableId;
+  if (isFactFunnelMetric(m)) {
+    return m.funnelSettings.steps[0]?.factTableId ?? "";
+  }
+  if (isFactCompoundMetric(m)) {
+    return m.compoundSettings.components[0]?.factTableId ?? "";
+  }
+  return m.numerator.factTableId;
 }
 
 /**
@@ -1354,12 +1133,14 @@ export function getFactMetricPrimaryFactTableId(
 export function getFactMetricFactTableIds(m: FactMetricInterface): string[] {
   const ids = isFactFunnelMetric(m)
     ? m.funnelSettings.steps.map((step) => step.factTableId)
-    : [
-        m.numerator.factTableId,
-        ...(isRatioMetric(m) && m.denominator?.factTableId
-          ? [m.denominator.factTableId]
-          : []),
-      ];
+    : isFactCompoundMetric(m)
+      ? m.compoundSettings.components.map((c) => c.factTableId)
+      : [
+          m.numerator.factTableId,
+          ...(isRatioMetric(m) && m.denominator?.factTableId
+            ? [m.denominator.factTableId]
+            : []),
+        ];
   return Array.from(new Set(ids.filter((id) => !!id)));
 }
 
@@ -1381,7 +1162,7 @@ export function getFactTableIdsForMetrics(
 export function getMetricAutoSliceFactTableIds(
   m: FactMetricInterface,
 ): string[] {
-  return isFactFunnelMetric(m)
+  return isFactFunnelMetric(m) || isFactCompoundMetric(m)
     ? getFactMetricFactTableIds(m)
     : [getFactMetricPrimaryFactTableId(m)].filter((id) => !!id);
 }
@@ -1399,6 +1180,13 @@ export function getFactMetricColumnRefs(m: FactMetricInterface): ColumnRef[] {
       rowFilters: step.rowFilters,
     }));
   }
+  if (isFactCompoundMetric(m)) {
+    return m.compoundSettings.components.map((c) => ({
+      factTableId: c.factTableId,
+      column: "",
+      rowFilters: c.rowFilters,
+    }));
+  }
   return m.denominator ? [m.numerator, m.denominator] : [m.numerator];
 }
 
@@ -1414,6 +1202,121 @@ export function isRatioMetric(
   return !!denominatorMetric && !isBinomialMetric(denominatorMetric);
 }
 
+export function getClusterSubUnit(
+  settings: Pick<
+    ExperimentSnapshotSettings,
+    "isClusterExperiment" | "clusterSubUnitIdentifier"
+  >,
+): string | null {
+  return settings.isClusterExperiment && settings.clusterSubUnitIdentifier
+    ? settings.clusterSubUnitIdentifier
+    : null;
+}
+
+/**
+ * Whether a metric in a cluster experiment is analyzed per sub-unit and rolled
+ * up to the cluster. Metrics in `clusterLevelMetricIds` instead join on the
+ * cluster id directly and are analyzed with the cluster as the unit.
+ */
+export function isSubUnitClusterMetric(
+  m: ExperimentMetricDefinition,
+  settings: Pick<
+    ExperimentSnapshotSettings,
+    "isClusterExperiment" | "clusterSubUnitIdentifier" | "clusterLevelMetricIds"
+  >,
+): boolean {
+  return (
+    getClusterSubUnit(settings) !== null &&
+    isFactMetric(m) &&
+    !settings.clusterLevelMetricIds?.includes(m.id)
+  );
+}
+
+const CLUSTER_EXPERIMENT_ALLOWED_METRIC_TYPES = [
+  "proportion",
+  "compound",
+  "retention",
+  "mean",
+  "ratio",
+] as const;
+
+const SCALABLE_CLUSTER_SUBUNIT_METRIC_TYPES =
+  CLUSTER_EXPERIMENT_ALLOWED_METRIC_TYPES.filter((type) => type !== "ratio");
+
+export function isScalableClusterSubUnitMetric(
+  m: ExperimentMetricDefinition,
+  settings: Pick<
+    ExperimentSnapshotSettings,
+    "isClusterExperiment" | "clusterSubUnitIdentifier" | "clusterLevelMetricIds"
+  >,
+): boolean {
+  return (
+    isSubUnitClusterMetric(m, settings) &&
+    isFactMetric(m) &&
+    (SCALABLE_CLUSTER_SUBUNIT_METRIC_TYPES as readonly string[]).includes(
+      m.metricType,
+    )
+  );
+}
+
+export type ClusterMetricAnalysisLevel = "subunit" | "cluster";
+
+// Aggregations that collapse to a single scalar per sub-unit, so the rollup can
+// sum them into a cluster total.
+const CLUSTER_SUBUNIT_ROLLUP_AGGREGATIONS = [
+  "sum",
+  "count distinct",
+  "max",
+  "hll merge",
+] as const;
+
+export function getNonRollupAggregation(
+  metric: FactMetricInterface,
+): string | null {
+  for (const ref of getFactMetricColumnRefs(metric)) {
+    if (
+      ref.aggregation &&
+      !(CLUSTER_SUBUNIT_ROLLUP_AGGREGATIONS as readonly string[]).includes(
+        ref.aggregation,
+      )
+    ) {
+      return ref.aggregation;
+    }
+  }
+  return null;
+}
+
+export function getClusterMetricAnalysisLevel(
+  metric: FactMetricInterface,
+  {
+    clusterIdentifier,
+    clusterSubUnitIdentifier,
+    getFactTable,
+    datasourceSettings,
+  }: {
+    clusterIdentifier?: string | null;
+    clusterSubUnitIdentifier: string;
+    getFactTable: (
+      id: string,
+    ) => Pick<FactTableInterface, "userIdTypes"> | null | undefined;
+    datasourceSettings?: DataSourceSettings;
+  },
+): ClusterMetricAnalysisLevel | null {
+  const canRollUp = !getNonRollupAggregation(metric);
+  // Without datasource settings, joinability means the fact table declares the
+  // id type directly.
+  const direct = (idType: string) =>
+    isFactMetricJoinable(metric, idType, getFactTable);
+  const viaJoins = (idType: string) =>
+    isFactMetricJoinable(metric, idType, getFactTable, datasourceSettings);
+
+  if (canRollUp && direct(clusterSubUnitIdentifier)) return "subunit";
+  if (clusterIdentifier && direct(clusterIdentifier)) return "cluster";
+  if (canRollUp && viaJoins(clusterSubUnitIdentifier)) return "subunit";
+  if (clusterIdentifier && viaJoins(clusterIdentifier)) return "cluster";
+  return null;
+}
+
 export function quantileMetricType(
   m: ExperimentMetricDefinition,
 ): "" | MetricQuantileSettings["type"] {
@@ -1421,6 +1324,77 @@ export function quantileMetricType(
     return m.quantileSettings?.type || "";
   }
   return "";
+}
+
+// Picker labels for the types that reach the unsupported-type message.
+const UNSUPPORTED_CLUSTER_METRIC_TYPE_NAMES: Record<string, string> = {
+  dailyParticipation: "Daily Participation",
+  funnel: "Funnel",
+};
+
+type ClusterMetricEligibility =
+  // `level` is null when no sub-unit identifier was given to resolve it against.
+  | { allowed: true; level: ClusterMetricAnalysisLevel | null }
+  | { allowed: false; reason: string };
+
+export function getClusterExperimentMetricEligibility(
+  metric: ExperimentMetricDefinition,
+  options: {
+    clusterIdentifier?: string | null;
+    clusterSubUnitIdentifier?: string | null;
+    getFactTable: (
+      id: string,
+    ) => Pick<FactTableInterface, "userIdTypes"> | null | undefined;
+    datasourceSettings?: DataSourceSettings;
+  },
+): ClusterMetricEligibility {
+  if (!isFactMetric(metric)) {
+    return {
+      allowed: false,
+      reason: "Cluster experiments support only Fact Metrics.",
+    };
+  }
+  if (quantileMetricType(metric)) {
+    return {
+      allowed: false,
+      reason: "Quantile metrics are not supported in cluster experiments.",
+    };
+  }
+  if (
+    !(CLUSTER_EXPERIMENT_ALLOWED_METRIC_TYPES as readonly string[]).includes(
+      metric.metricType,
+    )
+  ) {
+    return {
+      allowed: false,
+      reason: `Cluster experiments don't support ${
+        UNSUPPORTED_CLUSTER_METRIC_TYPE_NAMES[metric.metricType] ??
+        metric.metricType
+      } metrics. Use proportion, retention, mean, or ratio metrics.`,
+    };
+  }
+  if (!options.clusterSubUnitIdentifier) {
+    return { allowed: true, level: null };
+  }
+  const level = getClusterMetricAnalysisLevel(metric, {
+    clusterIdentifier: options.clusterIdentifier,
+    clusterSubUnitIdentifier: options.clusterSubUnitIdentifier,
+    getFactTable: options.getFactTable,
+    datasourceSettings: options.datasourceSettings,
+  });
+  if (!level) {
+    if (options.clusterIdentifier) {
+      return {
+        allowed: false,
+        reason: `This metric's fact table exposes neither the subunit identifier "${options.clusterSubUnitIdentifier}" nor the cluster identifier "${options.clusterIdentifier}".`,
+      };
+    }
+    return {
+      allowed: false,
+      reason: `This metric's fact table does not expose the subunit identifier "${options.clusterSubUnitIdentifier}".`,
+    };
+  }
+  return { allowed: true, level };
 }
 
 /**
@@ -1443,6 +1417,16 @@ export function isFactFunnelMetric(
   m: ExperimentMetricDefinition,
 ): m is FunnelFactMetricInterface {
   return isFactMetric(m) && m.metricType === "funnel";
+}
+
+/**
+ * Compound fact metric: a unit passes when it matched every component, in any
+ * order. Statistically a proportion.
+ */
+export function isFactCompoundMetric(
+  m: ExperimentMetricDefinition,
+): m is CompoundFactMetricInterface {
+  return isFactMetric(m) && m.metricType === "compound";
 }
 
 export function isRegressionAdjusted(
@@ -1780,6 +1764,20 @@ export function parseFunnelStepMetricId(
 }
 
 /**
+ * The id whose stored definition governs a metric. Funnel steps and slices are
+ * derived from a parent and have no document of their own.
+ */
+export function getDefinitionMetricId(metricId: string): string {
+  const stepInfo = parseFunnelStepMetricId(metricId);
+  // Strip step info first (if present), then strip slice info.
+  // A sliced funnel step like funnelId?step=0&dim:col=val has both.
+  const afterStep = stepInfo.isFunnelStepMetric
+    ? stepInfo.baseMetricId
+    : metricId;
+  return parseSliceMetricId(afterStep).baseMetricId;
+}
+
+/**
  * One proportion metric per funnel step, cloned from the parent funnel. Each
  * counts the units that reached that step, so the step's own fact table and row
  * filters become an ordinary `$$distinctUsers` numerator.
@@ -1874,6 +1872,28 @@ export function getMetricLink(id: string): string {
   return `/metric/${id}`;
 }
 
+/** The CUPED lookback a metric gets when an experiment doesn't override it. */
+export function getDefaultRegressionAdjustmentDays(
+  metric: Pick<
+    ExperimentMetricDefinition,
+    "regressionAdjustmentOverride" | "regressionAdjustmentDays"
+  > | null,
+  organizationSettings?: Partial<OrganizationSettings>,
+): number {
+  if (metric?.regressionAdjustmentOverride) {
+    return (
+      metric.regressionAdjustmentDays ?? DEFAULT_REGRESSION_ADJUSTMENT_DAYS
+    );
+  }
+  if (organizationSettings?.regressionAdjustmentEnabled) {
+    return (
+      organizationSettings.regressionAdjustmentDays ??
+      DEFAULT_REGRESSION_ADJUSTMENT_DAYS
+    );
+  }
+  return DEFAULT_REGRESSION_ADJUSTMENT_DAYS;
+}
+
 export function getMetricSnapshotSettings<
   T extends ExperimentMetricDefinition,
 >({
@@ -1898,15 +1918,15 @@ export function getMetricSnapshotSettings<
   // start with default RA settings
   let regressionAdjustmentAvailable = true;
   let regressionAdjustmentEnabled = false;
-  let regressionAdjustmentDays = DEFAULT_REGRESSION_ADJUSTMENT_DAYS;
+  let regressionAdjustmentDays = getDefaultRegressionAdjustmentDays(
+    metric,
+    organizationSettings,
+  );
   let regressionAdjustmentReason = "";
 
   // get RA settings from organization
   if (organizationSettings?.regressionAdjustmentEnabled) {
     regressionAdjustmentEnabled = true;
-    regressionAdjustmentDays =
-      organizationSettings?.regressionAdjustmentDays ??
-      regressionAdjustmentDays;
   }
   if (experimentRegressionAdjustmentEnabled) {
     regressionAdjustmentEnabled = true;
@@ -1915,8 +1935,6 @@ export function getMetricSnapshotSettings<
   // get RA settings from metric
   if (metric?.regressionAdjustmentOverride) {
     regressionAdjustmentEnabled = !!metric?.regressionAdjustmentEnabled;
-    regressionAdjustmentDays =
-      metric?.regressionAdjustmentDays ?? DEFAULT_REGRESSION_ADJUSTMENT_DAYS;
     if (!regressionAdjustmentEnabled) {
       regressionAdjustmentAvailable = false;
       regressionAdjustmentReason = "disabled in metric settings";
@@ -2136,27 +2154,39 @@ export function shouldHighlight({
   stats,
   hasEnoughData,
   belowMinChange,
+  hasData,
 }: {
   metric: { id: string };
   baseline: SnapshotMetric;
   stats: SnapshotMetric;
   hasEnoughData: boolean;
   belowMinChange: boolean;
+  // Defaults to non-zero metric values. Denominator-sized rows pass their own,
+  // since a value of 0 is a real result there.
+  hasData?: boolean;
 }): boolean {
   return !!(
     metric &&
-    baseline?.value &&
-    stats?.value &&
+    (hasData ?? !!(baseline?.value && stats?.value)) &&
     hasEnoughData &&
     !belowMinChange
   );
 }
 
+export type SampleSizeSource = "denominator";
+
 export function getMetricSampleSize(
   baseline: SnapshotMetric,
   stats: SnapshotMetric,
   metric: ExperimentMetricDefinition,
+  sampleSizeFrom?: SampleSizeSource,
 ): { baselineValue?: number; variationValue?: number } {
+  if (sampleSizeFrom === "denominator") {
+    return {
+      baselineValue: baseline?.denominator,
+      variationValue: stats?.denominator,
+    };
+  }
   return quantileMetricType(metric)
     ? {
         baselineValue: baseline?.stats?.count,
@@ -2170,11 +2200,13 @@ export function hasEnoughData(
   stats: SnapshotMetric,
   metric: ExperimentMetricDefinition,
   metricDefaults: MetricDefaults,
+  sampleSizeFrom?: SampleSizeSource,
 ): boolean {
   const { baselineValue, variationValue } = getMetricSampleSize(
     baseline,
     stats,
     metric,
+    sampleSizeFrom,
   );
   if (!baselineValue || !variationValue) return false;
 
@@ -2250,6 +2282,7 @@ export function getMetricResultStatus({
   pValueThreshold,
   statsEngine,
   differenceType,
+  sampleSizeFrom,
 }: {
   metric: ExperimentMetricDefinition;
   metricDefaults: MetricDefaults;
@@ -2260,13 +2293,20 @@ export function getMetricResultStatus({
   pValueThreshold: number;
   statsEngine: StatsEngine;
   differenceType: DifferenceType;
+  sampleSizeFrom?: SampleSizeSource;
 }) {
   const directionalStatus: "winning" | "losing" =
     (stats.expected ?? 0) * (metric.inverse ? -1 : 1) > 0
       ? "winning"
       : "losing";
 
-  const enoughData = hasEnoughData(baseline, stats, metric, metricDefaults);
+  const enoughData = hasEnoughData(
+    baseline,
+    stats,
+    metric,
+    metricDefaults,
+    sampleSizeFrom,
+  );
   const belowMinChange = isBelowMinChange(
     baseline,
     stats,
@@ -2274,12 +2314,21 @@ export function getMetricResultStatus({
     metricDefaults,
     differenceType,
   );
+  const sampleSize = getMetricSampleSize(
+    baseline,
+    stats,
+    metric,
+    sampleSizeFrom,
+  );
   const _shouldHighlight = shouldHighlight({
     metric,
     baseline,
     stats,
     hasEnoughData: enoughData,
     belowMinChange,
+    hasData: sampleSizeFrom
+      ? !!sampleSize.baselineValue && !!sampleSize.variationValue
+      : undefined,
   });
 
   let significant: boolean;
@@ -2617,13 +2666,13 @@ export function getMetricAutoSliceColumns({
   });
 }
 
-// Same rule, for callers holding draft funnel settings rather than a saved
-// metric (the metric modal, create/update validation).
+// Same rule, for callers holding draft funnel steps or compound components
+// rather than a saved metric (the metric modal, create/update validation).
 export function getCompatibleFunnelAutoSliceColumns({
   steps,
   getFactTable,
 }: {
-  steps: FunnelStep[];
+  steps: Pick<FunnelStep, "factTableId">[];
   getFactTable: GetSliceFactTable;
 }): MetricAutoSliceColumn[] {
   return getAutoSliceColumnsForFactTables({
@@ -2767,7 +2816,7 @@ export function getAutoSliceMetrics({
   metric: FactMetricInterface;
   factTable: FactTableDefinition;
 }): FactMetricInterface[] {
-  if (isFactFunnelMetric(metric)) return [];
+  if (isFactFunnelMetric(metric) || isFactCompoundMetric(metric)) return [];
 
   return createAutoSliceDataForMetric({
     parentMetric: metric,
@@ -3085,6 +3134,51 @@ export function isFactMetricJoinable(
   );
 }
 
+/**
+ * Names of the metrics (group members included) that can't join
+ * `identifierType`. A ramp skips those at analysis time without an error, so
+ * they would never trigger a rollback or pause.
+ */
+export function getUnjoinableMetricNames({
+  metricIds,
+  identifierType,
+  datasourceSettings,
+  metricGroups,
+  getMetricById,
+  getFactTableById,
+}: {
+  metricIds: string[];
+  identifierType: string | null | undefined;
+  datasourceSettings: DataSourceSettings | undefined;
+  metricGroups: MetricGroupInterface[];
+  getMetricById: (id: string) => ExperimentMetricDefinition | null | undefined;
+  getFactTableById: (
+    id: string,
+  ) => Pick<FactTableInterface, "userIdTypes"> | null | undefined;
+}): string[] {
+  if (!identifierType || !datasourceSettings) return [];
+  const names: string[] = [];
+  for (const id of new Set(expandMetricGroups(metricIds, metricGroups))) {
+    const metric = getMetricById(id);
+    if (!metric) continue;
+    const joinable = isFactMetric(metric)
+      ? isFactMetricJoinable(
+          metric,
+          identifierType,
+          getFactTableById,
+          datasourceSettings,
+        )
+      : !metric.userIdTypes?.length ||
+        isMetricJoinable(
+          metric.userIdTypes,
+          identifierType,
+          datasourceSettings,
+        );
+    if (!joinable) names.push(metric.name);
+  }
+  return names;
+}
+
 export function adjustPValuesBenjaminiHochberg(
   indexedPValues: IndexedPValue[],
 ): IndexedPValue[] {
@@ -3132,6 +3226,21 @@ export function adjustPValuesHolmBonferroni(
   return newIndexedPValues;
 }
 
+export function adjustPValues(
+  indexedPValues: IndexedPValue[],
+  correction: NonNullable<PValueCorrection>,
+): IndexedPValue[] {
+  switch (correction) {
+    case "benjamini-hochberg":
+      return adjustPValuesBenjaminiHochberg(indexedPValues);
+    case "holm-bonferroni":
+      return adjustPValuesHolmBonferroni(indexedPValues);
+    default:
+      correction satisfies never;
+      return indexedPValues;
+  }
+}
+
 export function setAdjustedPValuesOnResults(
   results: ExperimentReportResultDimension[],
   nonGuardrailMetrics: string[],
@@ -3160,11 +3269,7 @@ export function setAdjustedPValuesOnResults(
     return;
   }
 
-  if (adjustment === "benjamini-hochberg") {
-    indexedPValues = adjustPValuesBenjaminiHochberg(indexedPValues);
-  } else if (adjustment === "holm-bonferroni") {
-    indexedPValues = adjustPValuesHolmBonferroni(indexedPValues);
-  }
+  indexedPValues = adjustPValues(indexedPValues, adjustment);
 
   // modify results in place
   indexedPValues.forEach((ip) => {
@@ -3189,6 +3294,26 @@ export function adjustedCI(
   return [lift - width, lift + width];
 }
 
+// Modifies the metric in place.
+export function setAdjustedCI(
+  metric: Pick<
+    SnapshotMetric,
+    "pValueAdjusted" | "uplift" | "ci" | "ciAdjusted"
+  >,
+  pValueThreshold: number,
+): void {
+  const { pValueAdjusted, uplift, ci } = metric;
+  if (
+    pValueAdjusted === undefined ||
+    uplift === undefined ||
+    ci === undefined
+  ) {
+    return;
+  }
+  metric.ciAdjusted =
+    getAdjustedCI(pValueAdjusted, uplift.mean, pValueThreshold, ci) ?? ci;
+}
+
 export function setAdjustedCIs(
   results: ExperimentReportResultDimension[],
   pValueThreshold: number,
@@ -3196,28 +3321,7 @@ export function setAdjustedCIs(
   results.forEach((r) => {
     r.variations.forEach((v) => {
       for (const key in v.metrics) {
-        const pValueAdjusted = v.metrics[key].pValueAdjusted;
-        const uplift = v.metrics[key].uplift;
-        const ci = v.metrics[key].ci;
-        if (
-          pValueAdjusted === undefined ||
-          uplift === undefined ||
-          ci === undefined
-        ) {
-          continue;
-        }
-
-        const adjCI = getAdjustedCI(
-          pValueAdjusted,
-          uplift.mean,
-          pValueThreshold,
-          ci,
-        );
-        if (adjCI) {
-          v.metrics[key].ciAdjusted = adjCI;
-        } else {
-          v.metrics[key].ciAdjusted = ci;
-        }
+        setAdjustedCI(v.metrics[key], pValueThreshold);
       }
     });
   });
@@ -3332,6 +3436,44 @@ export function isDimensionPrecomputed(
   }
 
   return !!dimension && snapshotUnitDimensionIds.includes(dimension);
+}
+
+type IsolatedDimensionSettings = Pick<
+  ExperimentSnapshotSettings,
+  | "dimensions"
+  | "precomputedUnitDimensionIds"
+  | "isClusterExperiment"
+  | "clusterSubUnitIdentifier"
+>;
+
+/**
+ * Single source of truth for the dimensions that must be computed in their own
+ * isolated query and analyzed per-dimension, instead of being folded into the
+ * parent snapshot query and re-aggregated by gbstats.
+ */
+export function getIsolatedDimensionIds(
+  settings: IsolatedDimensionSettings,
+): string[] {
+  const ids = new Set<string>(settings.precomputedUnitDimensionIds ?? []);
+
+  if (getClusterSubUnit(settings) !== null) {
+    for (const dimension of settings.dimensions) {
+      if (parseDimensionId(dimension.id).kind === "experiment") {
+        ids.add(dimension.id);
+      }
+    }
+  }
+
+  return Array.from(ids);
+}
+
+/** True when `dimensionId` must be isolated for this snapshot. */
+export function isIsolatedDimension(
+  settings: IsolatedDimensionSettings,
+  dimensionId: string | undefined,
+): boolean {
+  if (!dimensionId) return false;
+  return getIsolatedDimensionIds(settings).includes(dimensionId);
 }
 
 /**

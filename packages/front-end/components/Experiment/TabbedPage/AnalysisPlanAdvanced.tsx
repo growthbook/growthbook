@@ -1,6 +1,12 @@
 import { ReactNode, useEffect, useMemo, useState } from "react";
 import { Box, Flex, Separator } from "@radix-ui/themes";
 import { getExposureQueryIdentifierTypes } from "shared/util";
+import {
+  expandMetricGroups,
+  getDatasourcePrecomputedSqlDimensions,
+  isDimensionOfferedForProject,
+  precomputedDimensionsEnabled,
+} from "shared/experiments";
 import { getValidDate } from "shared/dates";
 import {
   getUnsetAnalysisSettings,
@@ -16,6 +22,7 @@ import { ExposureQuery } from "shared/types/datasource";
 import { ExperimentAnalysisSettingsDraft } from "shared/validators";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { getOverriddenMetricIds } from "@/services/metricOverrides";
+import { useDecisionFrameworkApplies } from "@/components/Experiment/TabbedPage/DecisionMakingSettings";
 import { useUser } from "@/services/UserContext";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import {
@@ -29,8 +36,8 @@ import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
 import ActivationMetricRow from "@/components/Experiment/ActivationMetricRow";
 import MetricAnalysisWindowSelector from "@/components/Experiment/MetricAnalysisWindowSelector";
 import CustomMetricSlicesSelector from "@/components/Experiment/CustomMetricSlicesSelector";
-import MultiSelectField from "@/ui/MultiSelectField";
-import Collapse, { CollapseTrigger } from "@/ui/Collapse";
+import PrecomputedSqlDimensionsField from "@/components/Experiment/PrecomputedSqlDimensionsField";
+import AdvancedSection from "@/components/AdvancedSection";
 import Frame from "@/ui/Frame";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
@@ -38,6 +45,7 @@ import Checkbox from "@/ui/Checkbox";
 import Link from "@/ui/Link";
 import HelperText from "@/ui/HelperText";
 import Tooltip from "@/ui/Tooltip";
+import { POST_STRATIFICATION_CLUSTER_MESSAGE } from "@/components/Experiment/AssignmentQueryFields";
 import SetupFieldRow from "./SetupFieldRow";
 import { QuickEditRow } from "./QuickEditButton";
 import { useExperimentEdits } from "./ExperimentEdits";
@@ -108,30 +116,6 @@ export function ConversionWindowsRow({
   );
 }
 
-/** The collapsed "Advanced" section under a form's main fields. */
-export function AdvancedSection({
-  open,
-  setOpen,
-  children,
-}: {
-  open: boolean;
-  setOpen: (open: boolean) => void;
-  children: ReactNode;
-}) {
-  return (
-    <>
-      <CollapseTrigger open={open} onOpenChange={setOpen} caret="start">
-        <Text weight="medium" color="text-high">
-          Advanced
-        </Text>
-      </CollapseTrigger>
-      <Collapse open={open}>
-        <Box pt="3">{children}</Box>
-      </Collapse>
-    </>
-  );
-}
-
 /** One boxed group of advanced analysis settings. */
 export function SettingsCard({
   title,
@@ -171,7 +155,9 @@ export default function AnalysisPlanAdvanced({
   metrics,
   stage,
   manageOverrides,
+  manageOverridesBlockedReason = null,
   canEdit,
+  savedUnitDimensionIds,
 }: {
   open: boolean;
   setOpen: (open: boolean) => void;
@@ -188,12 +174,17 @@ export default function AnalysisPlanAdvanced({
   stage: (changes: ExperimentAnalysisSettingsDraft) => void;
   /** Opens the overrides editor on every metric; omitted where it can't open. */
   manageOverrides?: () => void;
+  /** Why the override editor couldn't change anything here. */
+  manageOverridesBlockedReason?: string | null;
   canEdit: boolean;
+  /** The saved experiment's ids, kept offered so an unsaved removal can be undone. */
+  savedUnitDimensionIds: string[];
 }) {
   const {
     getDatasourceById,
     getProjectById,
     getExperimentMetricById,
+    metricGroups,
     segments,
     dimensions,
   } = useDefinitions();
@@ -239,13 +230,18 @@ export default function AnalysisPlanAdvanced({
     !!experiment.skipPartialData ||
       (experiment.attributionModel || defaultAttributionModel) !==
         defaultAttributionModel ||
-      !!experiment.precomputedUnitDimensionIds?.length ||
       !!experiment.customMetricSlices?.length,
     {
       skipPartialData: false,
       attributionModel: defaultAttributionModel,
-      precomputedUnitDimensionIds: [],
       customMetricSlices: [],
+    },
+  );
+  const resetDimensions = resetIf(
+    !!experiment.overridePrecomputedUnitDimensions,
+    {
+      precomputedUnitDimensionIds: [],
+      overridePrecomputedUnitDimensions: false,
     },
   );
 
@@ -283,15 +279,20 @@ export default function AnalysisPlanAdvanced({
 
   const unitDimensionOptions = useMemo(
     () =>
+      // Under the Incremental Pipeline each one runs as its own breakdown
       datasourceHasWritableEphemeralPipeline(
         datasource,
         hasCommercialFeature("pipeline-mode"),
-      )
+      ) || incrementalRefresh
         ? dimensions
             .filter(
               (d) =>
                 d.datasource === datasourceId &&
-                (!identifierType || d.userIdType === identifierType),
+                (!identifierType || d.userIdType === identifierType) &&
+                isDimensionOfferedForProject(d, experiment.project, [
+                  ...savedUnitDimensionIds,
+                  ...(experiment.precomputedUnitDimensionIds ?? []),
+                ]),
             )
             .map((d) => ({ label: d.name, value: d.id }))
         : [],
@@ -301,9 +302,20 @@ export default function AnalysisPlanAdvanced({
       dimensions,
       identifierType,
       hasCommercialFeature,
+      experiment.project,
+      experiment.precomputedUnitDimensionIds,
+      savedUnitDimensionIds,
+      incrementalRefresh,
     ],
   );
-  const unitDimensionIds = experiment.precomputedUnitDimensionIds || [];
+  const datasourceSqlDimensions =
+    precomputedDimensionsEnabled(orgSettings) && identifierType
+      ? getDatasourcePrecomputedSqlDimensions(dimensions, {
+          datasourceId,
+          userIdType: identifierType,
+          project: experiment.project,
+        })
+      : [];
   const datasourceSegments = segments.filter(
     (s) => s.datasource === datasourceId,
   );
@@ -313,10 +325,16 @@ export default function AnalysisPlanAdvanced({
       metrics.guardrailMetrics.length >
     0;
   const disabled = !canEdit;
+  // Only current goals' target MDEs count, since only goals can edit them.
+  const goalIds = useDecisionFrameworkApplies(experiment)
+    ? expandMetricGroups(metrics.goalMetrics, metricGroups)
+    : [];
   const overriddenNames = [
     ...getOverriddenMetricIds(
       experiment.metricOverrides,
-      experiment.decisionFrameworkSettings?.decisionFrameworkMetricOverrides,
+      experiment.decisionFrameworkSettings?.decisionFrameworkMetricOverrides?.filter(
+        (o) => goalIds.includes(o.id),
+      ),
     ),
   ].map((id) => getExperimentMetricById(id)?.name ?? id);
 
@@ -340,7 +358,7 @@ export default function AnalysisPlanAdvanced({
             </Box>
           </SetupFieldRow>
           <SetupFieldRow label="Variance reduction" content="text">
-            <Flex direction="column" gap="2">
+            <Flex direction="column" gap="2" align="start">
               <Checkbox
                 label={
                   <PremiumTooltip commercialFeature="regression-adjustment">
@@ -354,28 +372,44 @@ export default function AnalysisPlanAdvanced({
                 }
                 disabled={disabled || !hasCuped}
               />
-              {!orgSettings.disablePrecomputedDimensions ? (
+              {precomputedDimensionsEnabled(orgSettings) ? (
                 <Checkbox
                   label={
-                    <PremiumTooltip commercialFeature="post-stratification">
-                      Post-stratification
-                    </PremiumTooltip>
+                    // Upgrading wouldn't enable it, so only the cluster reason shows.
+                    experiment.isClusterExperiment ? (
+                      "Post-stratification"
+                    ) : (
+                      <PremiumTooltip commercialFeature="post-stratification">
+                        Post-stratification
+                      </PremiumTooltip>
+                    )
                   }
                   weight="regular"
                   value={
-                    hasPostStratification && !!settled.postStratificationEnabled
+                    hasPostStratification &&
+                    !experiment.isClusterExperiment &&
+                    !!settled.postStratificationEnabled
                   }
                   setValue={(value) =>
                     stage({ postStratificationEnabled: value })
                   }
-                  disabled={disabled || !hasPostStratification}
+                  disabled={
+                    disabled ||
+                    !hasPostStratification ||
+                    !!experiment.isClusterExperiment
+                  }
+                  disabledMessage={
+                    experiment.isClusterExperiment
+                      ? POST_STRATIFICATION_CLUSTER_MESSAGE
+                      : undefined
+                  }
                 />
               ) : null}
             </Flex>
           </SetupFieldRow>
           {settled.statsEngine === "frequentist" ? (
             <SetupFieldRow label="Corrections" content="text">
-              <Flex direction="column" gap="2">
+              <Flex direction="column" gap="2" align="start">
                 <Checkbox
                   label={
                     <PremiumTooltip commercialFeature="sequential-testing">
@@ -449,6 +483,7 @@ export default function AnalysisPlanAdvanced({
               onChange={(metric) => stage({ activationMetric: metric })}
               disabled={disabled}
               incrementalRefresh={incrementalRefresh}
+              isClusterExperiment={!!experiment.isClusterExperiment}
             />
             {properties?.experimentSegments && datasourceSegments.length > 0 ? (
               <SetupFieldRow
@@ -521,32 +556,6 @@ export default function AnalysisPlanAdvanced({
                 </SetupFieldRow>
               </>
             ) : null}
-            {unitDimensionOptions.length > 0 ? (
-              <SetupFieldRow
-                label="Unit dimensions"
-                tooltip={`Always computed on every refresh, like precomputed dimensions. Up to ${MAX_PRECOMPUTED_UNIT_DIMENSIONS}.`}
-              >
-                <MultiSelectField
-                  value={unitDimensionIds}
-                  options={unitDimensionOptions}
-                  isOptionDisabled={(option) =>
-                    "value" in option &&
-                    unitDimensionIds.length >=
-                      MAX_PRECOMPUTED_UNIT_DIMENSIONS &&
-                    !unitDimensionIds.includes(option.value)
-                  }
-                  onChange={(value) =>
-                    stage({
-                      precomputedUnitDimensionIds: value.slice(
-                        0,
-                        MAX_PRECOMPUTED_UNIT_DIMENSIONS,
-                      ),
-                    })
-                  }
-                  disabled={disabled}
-                />
-              </SetupFieldRow>
-            ) : null}
             <CustomMetricSlicesSelector
               asRow
               disabled={disabled}
@@ -567,6 +576,7 @@ export default function AnalysisPlanAdvanced({
                 <QuickEditRow
                   label="Edit metric overrides"
                   onEdit={manageOverrides}
+                  blockedReason={manageOverridesBlockedReason}
                 >
                   <Text
                     color={overriddenNames.length ? "text-high" : "text-mid"}
@@ -578,6 +588,26 @@ export default function AnalysisPlanAdvanced({
                 </QuickEditRow>
               </SetupFieldRow>
             ) : null}
+          </SettingsCard>
+        ) : null}
+
+        {datasource && unitDimensionOptions.length > 0 ? (
+          <SettingsCard title="Dimensions" reset={resetDimensions}>
+            <SetupFieldRow
+              label="Pre-computed SQL Dimensions"
+              tooltip={`Computed on every update, so their breakdowns are ready without a refresh. Up to ${MAX_PRECOMPUTED_UNIT_DIMENSIONS}.`}
+              content="text"
+            >
+              <PrecomputedSqlDimensionsField
+                override={!!experiment.overridePrecomputedUnitDimensions}
+                dimensionIds={experiment.precomputedUnitDimensionIds ?? []}
+                options={unitDimensionOptions}
+                datasourceDimensions={datasourceSqlDimensions}
+                orgPrecomputeOff={!precomputedDimensionsEnabled(orgSettings)}
+                onChange={stage}
+                disabled={disabled}
+              />
+            </SetupFieldRow>
           </SettingsCard>
         ) : null}
       </AdvancedSection>

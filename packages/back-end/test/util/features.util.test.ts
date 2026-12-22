@@ -1,6 +1,8 @@
 import type { LegacyFeatureInterface } from "shared/types/feature";
 import {
   applyEnvironmentInheritance,
+  filterRefreshableSDKConnections,
+  indexRevisions,
   toFeatureMetaInfo,
 } from "../../src/util/features";
 
@@ -282,6 +284,20 @@ describe("feature utils", () => {
       });
     });
   });
+
+  describe("filterRefreshableSDKConnections", () => {
+    it("drops archived connections and keeps the rest in order", () => {
+      const connections = [
+        { key: "a", archived: false },
+        { key: "b", archived: true },
+        { key: "c" },
+        { key: "d", archived: undefined },
+      ];
+      expect(
+        filterRefreshableSDKConnections(connections).map((c) => c.key),
+      ).toEqual(["a", "c", "d"]);
+    });
+  });
 });
 
 describe("toFeatureMetaInfo", () => {
@@ -350,5 +366,29 @@ describe("toFeatureMetaInfo", () => {
       configBackingKey: "cfg_1",
       defaultValue: "true",
     });
+  });
+});
+
+describe("indexRevisions", () => {
+  it("returns an empty map for null or empty input", () => {
+    expect(indexRevisions(null).size).toBe(0);
+    expect(indexRevisions([]).size).toBe(0);
+  });
+
+  it("keys revisions by featureId and version", () => {
+    const a1 = { featureId: "a", version: 1 };
+    const a2 = { featureId: "a", version: 2 };
+    const b1 = { featureId: "b", version: 1 };
+    const map = indexRevisions([a1, a2, b1]);
+    expect(map.get("a:1")).toBe(a1);
+    expect(map.get("a:2")).toBe(a2);
+    expect(map.get("b:1")).toBe(b1);
+    expect(map.get("b:2")).toBeUndefined();
+  });
+
+  it("keeps the first revision when two share a key", () => {
+    const first = { featureId: "a", version: 1, id: "first" };
+    const second = { featureId: "a", version: 1, id: "second" };
+    expect(indexRevisions([first, second]).get("a:1")).toBe(first);
   });
 });

@@ -362,6 +362,7 @@ describe("getFactTablesNeedingRebuild", () => {
 
   it("returns an empty set on a first run (no existing sources)", () => {
     const rebuild = getFactTablesNeedingRebuild({
+      restateOnAddedMetric: true,
       existingMetricSources: [],
       desiredFanOut: planMetricFanOut([sameFtMetric]),
       currentMetricSettingsHashes: new Map([["m_same_ft", "h1"]]),
@@ -371,6 +372,7 @@ describe("getFactTablesNeedingRebuild", () => {
 
   it("does not flag a metric whose settings hash is unchanged", () => {
     const rebuild = getFactTablesNeedingRebuild({
+      restateOnAddedMetric: true,
       existingMetricSources: [
         makeMetricSource("grp_a", "ft_a", [
           { id: "m_same_ft", settingsHash: "h1" },
@@ -384,6 +386,7 @@ describe("getFactTablesNeedingRebuild", () => {
 
   it("flags rebuild when a desired metric is missing from currentMetricSettingsHashes", () => {
     const rebuild = getFactTablesNeedingRebuild({
+      restateOnAddedMetric: true,
       existingMetricSources: [
         makeMetricSource("grp_a", "ft_a", [
           { id: "m_same_ft", settingsHash: "h1" },
@@ -397,6 +400,7 @@ describe("getFactTablesNeedingRebuild", () => {
 
   it("flags the fact table of a metric whose settings hash changed", () => {
     const rebuild = getFactTablesNeedingRebuild({
+      restateOnAddedMetric: true,
       existingMetricSources: [
         makeMetricSource("grp_a", "ft_a", [
           { id: "m_same_ft", settingsHash: "old" },
@@ -410,6 +414,7 @@ describe("getFactTablesNeedingRebuild", () => {
 
   it("only flags the changed metric's fact table, leaving others incremental", () => {
     const rebuild = getFactTablesNeedingRebuild({
+      restateOnAddedMetric: true,
       existingMetricSources: [
         makeMetricSource("grp_a", "ft_a", [
           { id: "m_same_ft", settingsHash: "h1" },
@@ -429,6 +434,7 @@ describe("getFactTablesNeedingRebuild", () => {
 
   it("flags a fact table that gained a new metric", () => {
     const rebuild = getFactTablesNeedingRebuild({
+      restateOnAddedMetric: true,
       existingMetricSources: [
         makeMetricSource("grp_a", "ft_a", [
           { id: "m_same_ft", settingsHash: "h1" },
@@ -452,6 +458,7 @@ describe("getFactTablesNeedingRebuild", () => {
 
   it("flags a fact table that lost a metric", () => {
     const rebuild = getFactTablesNeedingRebuild({
+      restateOnAddedMetric: true,
       existingMetricSources: [
         makeMetricSource("grp_a", "ft_a", [
           { id: "m_same_ft", settingsHash: "h1" },
@@ -466,6 +473,7 @@ describe("getFactTablesNeedingRebuild", () => {
 
   it("flags both sides when a cross-FT ratio metric's settings changed", () => {
     const rebuild = getFactTablesNeedingRebuild({
+      restateOnAddedMetric: true,
       existingMetricSources: [
         makeMetricSource("grp_num", "ft_num", [
           { id: "m_cross_ft", settingsHash: "old" },
@@ -482,6 +490,7 @@ describe("getFactTablesNeedingRebuild", () => {
 
   it("flags only the missing denominator side when cross-FT numerator cache already exists", () => {
     const rebuild = getFactTablesNeedingRebuild({
+      restateOnAddedMetric: true,
       existingMetricSources: [
         makeMetricSource("grp_num", "ft_num", [
           { id: "m_cross_ft", settingsHash: "h1" },
@@ -507,6 +516,7 @@ describe("getFactTablesNeedingRebuild", () => {
     });
 
     const rebuild = getFactTablesNeedingRebuild({
+      restateOnAddedMetric: true,
       existingMetricSources: [
         makeMetricSource("grp_num", "ft_num", [
           { id: "m_same_on_num", settingsHash: "h_same" },
@@ -549,6 +559,24 @@ describe("getExperimentSettingsHashForIncrementalRefresh — output hash", () =>
     expect(
       getExperimentSettingsHashForIncrementalRefresh(GOLDEN_INPUT, []),
     ).toBe("1c14c7b3c695413e66101563d2b606ab");
+  });
+
+  it("changes the hash only when a phase custom field is set", () => {
+    const withPhase = (customFields: Record<string, unknown>) =>
+      getExperimentSettingsHashForIncrementalRefresh(
+        { ...GOLDEN_INPUT, phase: { index: "0", customFields } },
+        [],
+      );
+    expect(withPhase({})).toBe("1c14c7b3c695413e66101563d2b606ab");
+    expect(withPhase({ release_id: "" })).toBe(
+      "1c14c7b3c695413e66101563d2b606ab",
+    );
+    expect(withPhase({ release_id: "r-482" })).not.toBe(
+      "1c14c7b3c695413e66101563d2b606ab",
+    );
+    expect(withPhase({ release_id: "r-482" })).not.toBe(
+      withPhase({ release_id: "r-483" }),
+    );
   });
 
   const EXPOSURE_QUERIES = [
@@ -667,6 +695,63 @@ describe("getExperimentSettingsHashForIncrementalRefresh — output hash", () =>
         [],
       ),
     ).toBe("96e51c90778ee575dc6cae62b2e99df2");
+  });
+
+  it("keeps the pinned md5 for a non-cluster experiment (isClusterExperiment false)", () => {
+    expect(
+      getExperimentSettingsHashForIncrementalRefresh(
+        { ...GOLDEN_INPUT, isClusterExperiment: false },
+        [],
+      ),
+    ).toBe("1c14c7b3c695413e66101563d2b606ab");
+  });
+
+  it("changes the hash for a cluster experiment", () => {
+    expect(
+      getExperimentSettingsHashForIncrementalRefresh(
+        {
+          ...GOLDEN_INPUT,
+          isClusterExperiment: true,
+          clusterSubUnitIdentifier: "user_id",
+        },
+        [],
+      ),
+    ).not.toBe("1c14c7b3c695413e66101563d2b606ab");
+  });
+
+  it("changes the hash when the cluster sub-unit identifier changes", () => {
+    const base = getExperimentSettingsHashForIncrementalRefresh(
+      {
+        ...GOLDEN_INPUT,
+        isClusterExperiment: true,
+        clusterSubUnitIdentifier: "user_id",
+      },
+      [],
+    );
+    const changed = getExperimentSettingsHashForIncrementalRefresh(
+      {
+        ...GOLDEN_INPUT,
+        isClusterExperiment: true,
+        clusterSubUnitIdentifier: "device_id",
+      },
+      [],
+    );
+    expect(changed).not.toBe(base);
+  });
+
+  it("changes a cluster experiment's hash when its sub-unit column is remapped", () => {
+    const hash = (columnMapping?: ExposureQueryColumnMapping) =>
+      getExperimentSettingsHashForIncrementalRefresh(
+        {
+          ...GOLDEN_INPUT,
+          exposureQueryIdentifierType: "anonymous_id",
+          isClusterExperiment: true,
+          clusterSubUnitIdentifier: "user_id",
+        },
+        [{ ...EXPOSURE_QUERIES[0], columnMapping }],
+      );
+    expect(hash({ userIdColumns: { user_id: "user_id" } })).toBe(hash());
+    expect(hash({ userIdColumns: { user_id: "uid" } })).not.toBe(hash());
   });
 });
 

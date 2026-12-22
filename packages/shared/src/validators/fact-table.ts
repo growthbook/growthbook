@@ -1,5 +1,6 @@
 import { z } from "zod";
 import isEqual from "lodash/isEqual";
+import omit from "lodash/omit";
 import { MAX_DESCRIPTION_LENGTH } from "shared/constants";
 import { MAX_FUNNEL_STEPS } from "shared/funnels";
 import type { FactMetricInterface } from "shared/types/fact-table";
@@ -73,6 +74,8 @@ export const jsonColumnFieldsValidator = z.record(
   z.string(),
   z.object({
     datatype: factTableColumnTypeValidator,
+    // Written only by updateColumnsTopValues
+    topValues: z.array(z.string()).optional(),
   }),
 );
 
@@ -109,7 +112,7 @@ export const createColumnPropsValidator = z
     deleted: z.boolean().optional(),
     alwaysInlineFilter: z.boolean().optional(),
     conditionalInlineFilters: conditionalInlineFiltersValidator.optional(),
-    topValues: z.array(z.string()).optional(),
+    disableTopValues: z.boolean().optional(),
     isAutoSliceColumn: z.boolean().optional(),
     autoSlices: z.array(z.string()).optional(),
     lockedAutoSlices: z.array(z.string()).optional(),
@@ -146,7 +149,7 @@ export const updateColumnPropsValidator = z
     jsonFields: jsonColumnFieldsInputValidator.optional(),
     alwaysInlineFilter: z.boolean().optional(),
     conditionalInlineFilters: conditionalInlineFiltersValidator.optional(),
-    topValues: z.array(z.string()).optional(),
+    disableTopValues: z.boolean().optional(),
     deleted: z.boolean().optional(),
     isAutoSliceColumn: z.boolean().optional(),
     autoSlices: z.array(z.string()).optional(),
@@ -194,7 +197,7 @@ export const isExternallyManaged = (managedBy?: string | null): boolean =>
 
 export const externallyManagedError = (
   action: "create" | "update" | "delete",
-  resource: "fact table" | "fact metric",
+  resource: "fact table" | "fact metric" | "fact filter",
   managedBy?: string | null,
 ): string =>
   managedBy === "dbt"
@@ -242,6 +245,19 @@ export const updateFactTablePropsValidator = z
     eventName: z.string().optional(),
     tableType: factTableTypeValidator.optional(),
     columns: z.array(createColumnPropsValidator).optional(),
+    // Changes only these fields of each named column, in the same write.
+    // Fields that need more checks go through the column endpoint.
+    columnUpdates: z
+      .record(
+        z.string(),
+        updateColumnPropsValidator.pick({
+          name: true,
+          description: true,
+          numberFormat: true,
+          alwaysInlineFilter: true,
+        }),
+      )
+      .optional(),
     managedBy: factManagedByValidator.optional(),
     archived: z.boolean().optional(),
     autoSliceUpdatesEnabled: z.boolean().optional(),
@@ -251,6 +267,13 @@ export const updateFactTablePropsValidator = z
     columnRefreshPending: z.boolean().optional(),
   })
   .strict();
+
+// The internal PUT /fact-tables/:id. A whole column list would replace stored
+// columns without the official and virtual column checks; column edits go
+// through columnUpdates or the column endpoints.
+export const putFactTableBodyValidator = updateFactTablePropsValidator.omit({
+  columns: true,
+});
 
 export const columnAggregationValidator = z.enum([
   "sum",
@@ -289,6 +312,14 @@ export const rowFilterOperators = [
   "is_false",
   "sql_expr",
   "saved_filter",
+] as const;
+
+/** Operators that check the column itself and take no values. */
+export const columnOnlyRowFilterOperators = [
+  "is_true",
+  "is_false",
+  "is_null",
+  "not_null",
 ] as const;
 
 /**
@@ -818,6 +849,26 @@ export const funnelSettingsValidator = z.object({
 });
 export type FunnelSettings = z.infer<typeof funnelSettingsValidator>;
 
+export const MAX_COMPOUND_COMPONENTS = 20;
+// Incremental refresh joins at most five per-fact-table caches per query.
+export const MAX_COMPOUND_FACT_TABLES = 5;
+
+// A unit passes a compound metric when every component has at least one
+// matching event in the metric window, in any order.
+export const compoundComponentValidator = z.object({
+  factTableId: z.string(),
+  rowFilters: z.array(rowFilterValidator),
+});
+export type CompoundComponent = z.infer<typeof compoundComponentValidator>;
+
+export const compoundSettingsValidator = z.object({
+  components: z
+    .array(compoundComponentValidator)
+    .min(2)
+    .max(MAX_COMPOUND_COMPONENTS),
+});
+export type CompoundSettings = z.infer<typeof compoundSettingsValidator>;
+
 export const metricTypeValidator = z.enum([
   "ratio",
   "mean",
@@ -826,6 +877,7 @@ export const metricTypeValidator = z.enum([
   "quantile",
   "dailyParticipation",
   "funnel",
+  "compound",
 ]);
 
 export function isCappableFactMetric(
@@ -838,6 +890,7 @@ export function isCappableFactMetric(
     case "proportion":
     case "retention":
     case "funnel":
+    case "compound":
     case "dailyParticipation":
     case "quantile":
       return false;
@@ -866,9 +919,9 @@ const factMetricObjectValidator = z
     replaces: z.array(z.string()).optional(),
 
     metricType: metricTypeValidator,
-    // Null only for funnel metrics, which describe their events through
-    // funnelSettings.steps instead. Cross-field rules live in
-    // FactMetricModel.customValidation.
+    // Null only for funnel and compound metrics, which describe their events
+    // through funnelSettings.steps / compoundSettings.components instead.
+    // Cross-field rules live in FactMetricModel.customValidation.
     numerator: columnRefValidator.nullable(),
     denominator: columnRefValidator.nullable(),
 
@@ -895,23 +948,29 @@ const factMetricObjectValidator = z
     quantileSettings: quantileSettingsValidator.nullable(),
 
     funnelSettings: funnelSettingsValidator.nullable(),
+
+    compoundSettings: compoundSettingsValidator.nullable(),
   })
   .strict();
 
 type FactMetricFields = z.infer<typeof factMetricObjectValidator>;
 type FactMetricSharedFields = Omit<
   FactMetricFields,
-  "metricType" | "numerator" | "funnelSettings"
+  "metricType" | "numerator" | "funnelSettings" | "compoundSettings"
 >;
 
-/** Every metric type except "funnel": describes its events with a ColumnRef. */
+/**
+ * Every metric type except "funnel" and "compound": describes its events with
+ * a ColumnRef.
+ */
 export type StandardFactMetric = FactMetricSharedFields & {
-  metricType: Exclude<FactMetricFields["metricType"], "funnel">;
+  metricType: Exclude<FactMetricFields["metricType"], "funnel" | "compound">;
   numerator: z.infer<typeof columnRefValidator>;
   // Required-null (like quantileSettings) rather than optional: this keeps the
   // member a subtype of the flat schema output, which MakeModelClass's
   // BaseSchemaWithPrimaryKey constraint intersects with the union.
   funnelSettings: null;
+  compoundSettings: null;
 };
 
 /** Describes its events with an ordered list of funnel steps instead. */
@@ -919,6 +978,15 @@ export type FunnelFactMetric = FactMetricSharedFields & {
   metricType: "funnel";
   numerator: null;
   funnelSettings: z.infer<typeof funnelSettingsValidator>;
+  compoundSettings: null;
+};
+
+/** Describes its events with an unordered set of components instead. */
+export type CompoundFactMetric = FactMetricSharedFields & {
+  metricType: "compound";
+  numerator: null;
+  funnelSettings: null;
+  compoundSettings: z.infer<typeof compoundSettingsValidator>;
 };
 
 /**
@@ -937,7 +1005,7 @@ export type FunnelFactMetric = FactMetricSharedFields & {
  */
 export const factMetricValidator =
   factMetricObjectValidator as typeof factMetricObjectValidator &
-    z.ZodType<StandardFactMetric | FunnelFactMetric>;
+    z.ZodType<StandardFactMetric | FunnelFactMetric | CompoundFactMetric>;
 
 export const createFactFilterPropsValidator = z
   .object({
@@ -1040,6 +1108,13 @@ export const apiFactTableColumnValidator = namedSchema(
           'Value -> additional column to prompt for when a metric filters this column to that value, e.g. {"Page View": "path", "Modal Open": "properties.modalType"}. Requires alwaysInlineFilter.',
         )
         .optional(),
+      disableTopValues: z
+        .boolean()
+        .describe(
+          "Never query or store top values for this column, for example for a primary key or personal data. Turning it on deletes the stored top values. When unset, the default applies: off for the event id and IP columns of a managed warehouse, on otherwise. Set to false to keep them on.",
+        )
+        .optional()
+        .meta({ default: false }),
       deleted: z.boolean().optional().meta({ default: false }),
       isAutoSliceColumn: z
         .boolean()
@@ -1098,24 +1173,33 @@ export const apiFactTableColumnValidator = namedSchema(
     .strict(),
 );
 
+const readOnlyColumnKeys = {
+  dataTypeFromWarehouse: true,
+  dateCreated: true,
+  dateUpdated: true,
+  topValues: true,
+  topValuesDate: true,
+} as const;
+
 export const apiFactTableColumnInputValidator = componentSchema(
   "FactTableColumnInput",
-  apiFactTableColumnValidator
-    .omit({
-      dataTypeFromWarehouse: true,
-      dateCreated: true,
-      dateUpdated: true,
-      topValues: true,
-      topValuesDate: true,
-    })
-    .extend({
-      datatype: apiFactTableColumnValidator.shape.datatype
-        .describe(
-          'The column\'s data type. Omit (or send "") to have it auto-detected from the SQL.',
-        )
-        .optional(),
-    })
-    .strict(),
+  // Drop the read-only keys a GET returns, so a column can be sent back as-is.
+  z.preprocess(
+    (raw) =>
+      raw && typeof raw === "object" && !Array.isArray(raw)
+        ? omit(raw, Object.keys(readOnlyColumnKeys))
+        : raw,
+    apiFactTableColumnValidator
+      .omit(readOnlyColumnKeys)
+      .extend({
+        datatype: apiFactTableColumnValidator.shape.datatype
+          .describe(
+            'The column\'s data type. Omit (or send "") to have it auto-detected from the SQL.',
+          )
+          .optional(),
+      })
+      .strict(),
+  ),
 );
 
 // Corresponds to schemas/FactTable.yaml

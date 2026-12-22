@@ -14,9 +14,17 @@ import {
 import {
   resolveAnalysisIdentifierType,
   isProjectListValidForProject,
+  getHashAttributeIdentifierTypeMap,
+  getSelectableIdentifierTypes,
 } from "shared/util";
 import { getScopedSettings, getUnsetAnalysisSettings } from "shared/settings";
-import { getLatestPhaseVariations } from "shared/experiments";
+import {
+  getClusterSubUnit,
+  getDatasourcePrecomputedSqlDimensions,
+  getLatestPhaseVariations,
+  isDimensionOfferedForProject,
+  precomputedDimensionsEnabled,
+} from "shared/experiments";
 import { Box, Flex, Separator } from "@radix-ui/themes";
 import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -24,12 +32,14 @@ import {
   getDefaultIdentifierType,
   getExposureQueriesInScope,
   getExposureQuery,
-  getHashAttributeIdentifierTypeMap,
-  getSelectableIdentifierTypes,
 } from "@/services/datasources";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import AssignmentQueryFields, {
   AssignmentQueryDriftWarning,
+  ClusterExperimentFields,
+  CLUSTER_OFF_FOR_DATASOURCE_MESSAGE,
+  getClusterChangeAfterLaunch,
+  POST_STRATIFICATION_CLUSTER_MESSAGE,
   useAssignmentQuerySelection,
 } from "@/components/Experiment/AssignmentQueryFields";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
@@ -39,32 +49,33 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import StatsEngineSelect from "@/components/Settings/forms/StatsEngineSelect";
 import Field from "@/components/Forms/Field";
 import SelectField from "@/components/Forms/SelectField";
-import MultiSelectField from "@/ui/MultiSelectField";
 import UpgradeMessage from "@/components/Marketing/UpgradeMessage";
 import UpgradeModal from "@/components/Settings/UpgradeModal";
 import BanditSettings from "@/components/GeneralSettings/BanditSettings";
 import HelperText from "@/ui/HelperText";
+import Callout from "@/ui/Callout";
 import DatePicker from "@/components/DatePicker";
 import {
   datasourceHasWritableEphemeralPipeline,
+  getIneligibleClusterMetrics,
   getIsExperimentIncludedInIncrementalRefresh,
 } from "@/services/experiments";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import Text from "@/ui/Text";
 import Checkbox from "@/ui/Checkbox";
+import AdvancedSection from "@/components/AdvancedSection";
 import MetricAnalysisWindowSelector from "./MetricAnalysisWindowSelector";
 import MetricsOverridesSelector from "./MetricsOverridesSelector";
 import CustomMetricSlicesSelector from "./CustomMetricSlicesSelector";
+import PrecomputedSqlDimensionsField from "./PrecomputedSqlDimensionsField";
 import {
   EditMetricsFormInterface,
   fixMetricOverridesBeforeSaving,
   getDefaultMetricOverridesFormValue,
 } from "./EditMetricsForm";
 import ActivationMetricRow from "./ActivationMetricRow";
-import { DATASOURCE_CHANGE_NOTE } from "./TabbedPage/AnalysisPlan";
 import {
-  AdvancedSection,
   ConversionWindowsRow,
   QueryFilterHelp,
   SettingsCard,
@@ -75,6 +86,33 @@ import BanditDecisionMetricSettings from "./BanditDecisionMetricSettings";
 import ExperimentMetricsSelector from "./ExperimentMetricsSelector";
 
 export type AnalysisFormFocus = "datasource" | "exposureQuery" | "goalMetrics";
+
+export const DATASOURCE_CHANGE_NOTE =
+  "Metrics and segments that aren't from the new Data Source are removed.";
+
+export const getIneligibleGroupsMessage = (groupNames: string[]) =>
+  `Remove these metric groups before saving. They include metrics that cluster experiments can't analyze: ${groupNames.join(", ")}.`;
+
+export function IneligibleClusterMetricsCallouts({
+  ineligible,
+}: {
+  ineligible: ReturnType<typeof getIneligibleClusterMetrics>;
+}) {
+  return (
+    <>
+      {ineligible.droppedNames.length > 0 && (
+        <Callout status="warning" mb="3">
+          {`Saving will remove metrics that cluster experiments can't analyze: ${ineligible.droppedNames.join(", ")}.`}
+        </Callout>
+      )}
+      {ineligible.groupNames.length > 0 && (
+        <Callout status="warning" mb="3">
+          {getIneligibleGroupsMessage(ineligible.groupNames)}
+        </Callout>
+      )}
+    </>
+  );
+}
 
 const AnalysisForm: FC<{
   experiment: ExperimentInterfaceStringDates;
@@ -113,6 +151,8 @@ const AnalysisForm: FC<{
     getSegmentById,
     datasources,
     dimensions,
+    getFactTableById,
+    metricGroups,
   } = useDefinitions();
 
   const { organization, hasCommercialFeature } = useUser();
@@ -190,9 +230,8 @@ const AnalysisForm: FC<{
               )
             : [],
         ),
-        hashAttributeIdentifierTypeMap: getHashAttributeIdentifierTypeMap(
-          initialDatasourceSettings?.userIdTypes,
-        ),
+        hashAttributeIdentifierTypeMap:
+          getHashAttributeIdentifierTypeMap(initialDatasource),
         hashAttribute: experiment.hashAttribute,
       });
 
@@ -202,6 +241,8 @@ const AnalysisForm: FC<{
       datasource: experiment.datasource || "",
       exposureQueryId: initialExposureQuery?.id || "",
       exposureQueryIdentifierType: initialIdentifierType,
+      isClusterExperiment: !!experiment.isClusterExperiment,
+      clusterSubUnitIdentifier: experiment.clusterSubUnitIdentifier ?? "",
       activationMetric: experiment.activationMetric || "",
       segment: experiment.segment || "",
       queryFilter: experiment.queryFilter || "",
@@ -223,6 +264,8 @@ const AnalysisForm: FC<{
       secondaryMetrics: experiment.secondaryMetrics || [],
       customMetricSlices: experiment.customMetricSlices || [],
       precomputedUnitDimensionIds: experiment.precomputedUnitDimensionIds || [],
+      overridePrecomputedUnitDimensions:
+        !!experiment.overridePrecomputedUnitDimensions,
       metricOverrides: getDefaultMetricOverridesFormValue(
         experiment.metricOverrides || [],
         getExperimentMetricById,
@@ -306,16 +349,17 @@ const AnalysisForm: FC<{
         form.getValues("precomputedUnitDimensionIds") || [];
       if (!selectedUnitDimensionIds.length) return;
       const datasourceId = form.getValues("datasource");
-      form.setValue(
-        "precomputedUnitDimensionIds",
-        selectedUnitDimensionIds.filter((id) => {
-          const dimension = dimensions.find((d) => d.id === id);
-          return (
-            dimension?.datasource === datasourceId &&
-            dimension.userIdType === identifierType
-          );
-        }),
-      );
+      const kept = selectedUnitDimensionIds.filter((id) => {
+        const dimension = dimensions.find((d) => d.id === id);
+        return (
+          dimension?.datasource === datasourceId &&
+          dimension.userIdType === identifierType
+        );
+      });
+      form.setValue("precomputedUnitDimensionIds", kept);
+      // With no dimensions left to override with, go back to the Data Source's
+      if (!kept.length)
+        form.setValue("overridePrecomputedUnitDimensions", false);
     },
     [form, dimensions],
   );
@@ -335,6 +379,46 @@ const AnalysisForm: FC<{
   const type = form.watch("type");
   const isBandit = type === "multi-armed-bandit";
   const isHoldout = type === "holdout";
+
+  const supportsClusterExperiments = !!datasource?.properties?.exposureQueries;
+  const isClusterExperiment =
+    supportsClusterExperiments && form.watch("isClusterExperiment");
+  const clusterSubUnitIdentifier = form.watch("clusterSubUnitIdentifier");
+  const goalMetrics = form.watch("goalMetrics");
+  const secondaryMetrics = form.watch("secondaryMetrics");
+  const guardrailMetrics = form.watch("guardrailMetrics");
+  // Same inputs as the metric pickers, so both agree on what's eligible.
+  const ineligibleClusterMetrics = useMemo(() => {
+    const clusterSubUnit = getClusterSubUnit({
+      isClusterExperiment,
+      clusterSubUnitIdentifier,
+    });
+    return getIneligibleClusterMetrics(
+      clusterSubUnit && exposureQuery
+        ? [...goalMetrics, ...secondaryMetrics, ...guardrailMetrics]
+        : [],
+      {
+        clusterIdentifier: exposureQueryIdentifierType,
+        clusterSubUnitIdentifier: clusterSubUnit,
+        getFactTable: getFactTableById,
+        datasourceSettings: datasource?.settings,
+        metricGroups,
+        getExperimentMetricById,
+      },
+    );
+  }, [
+    isClusterExperiment,
+    exposureQueryIdentifierType,
+    clusterSubUnitIdentifier,
+    goalMetrics,
+    secondaryMetrics,
+    guardrailMetrics,
+    metricGroups,
+    getFactTableById,
+    exposureQuery,
+    datasource,
+    getExperimentMetricById,
+  ]);
 
   const isExperimentIncludedInIncrementalRefresh =
     getIsExperimentIncludedInIncrementalRefresh(
@@ -356,10 +440,22 @@ const AnalysisForm: FC<{
                 resolveAnalysisIdentifierType(
                   exposureQuery,
                   exposureQueryIdentifierType,
-                )),
+                )) &&
+            isDimensionOfferedForProject(
+              d,
+              experiment.project,
+              experiment.precomputedUnitDimensionIds ?? [],
+            ),
         )
         .map((d) => ({ label: d.name, value: d.id })),
-    [dimensions, datasourceField, exposureQuery, exposureQueryIdentifierType],
+    [
+      dimensions,
+      datasourceField,
+      exposureQuery,
+      exposureQueryIdentifierType,
+      experiment.project,
+      experiment.precomputedUnitDimensionIds,
+    ],
   );
   const datasourceHasWritableEphemeralPipelineEnabled = useMemo(
     () =>
@@ -384,32 +480,31 @@ const AnalysisForm: FC<{
     form.watch("goalMetrics").length > 0 ||
     form.watch("guardrailMetrics").length > 0 ||
     form.watch("secondaryMetrics").length > 0;
-  const hasEligiblePrecomputedUnitDimensions =
+  // Under the Incremental Pipeline each one runs as its own breakdown
+  const hasEligiblePrecomputedSqlDimensions =
     precomputedUnitDimensionOptions.length > 0 &&
-    datasourceHasWritableEphemeralPipelineEnabled;
+    (datasourceHasWritableEphemeralPipelineEnabled ||
+      isExperimentIncludedInIncrementalRefresh);
   const hasAdvancedSettings = !isBandit && !isHoldout;
   const showSegments =
     !!datasourceProperties?.experimentSegments && filteredSegments.length > 0;
   const hasExposureSettings =
     showSegments || datasourceProperties?.queryLanguage === "sql";
   const hasMetricSettings =
-    !!datasourceProperties?.separateExperimentResultQueries ||
-    hasEligiblePrecomputedUnitDimensions ||
-    hasMetrics;
+    !!datasourceProperties?.separateExperimentResultQueries || hasMetrics;
   const selectedPrecomputedUnitDimensionIds =
     form.watch("precomputedUnitDimensionIds") || [];
-  const precomputedUnitDimensionLimitReached =
-    selectedPrecomputedUnitDimensionIds.length >=
-    MAX_PRECOMPUTED_UNIT_DIMENSIONS;
-  const precomputedUnitDimensionOptionsWithTooltips =
-    precomputedUnitDimensionOptions.map((option) => ({
-      ...option,
-      tooltip:
-        precomputedUnitDimensionLimitReached &&
-        !selectedPrecomputedUnitDimensionIds.includes(option.value)
-          ? `You can select up to ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} always-computed unit dimensions.`
-          : undefined,
-    }));
+  const datasourcePrecomputedSqlDimensions =
+    precomputedDimensionsEnabled(orgSettings) && exposureQuery
+      ? getDatasourcePrecomputedSqlDimensions(dimensions, {
+          datasourceId: datasourceField,
+          userIdType: resolveAnalysisIdentifierType(
+            exposureQuery,
+            exposureQueryIdentifierType,
+          ),
+          project: experiment.project,
+        })
+      : [];
 
   const removeInvalidPrecomputedUnitDimensionIds = ({
     datasourceId,
@@ -457,6 +552,25 @@ const AnalysisForm: FC<{
         };
 
         fixMetricOverridesBeforeSaving(body.metricOverrides || []);
+
+        const { droppedIds, groupNames } = ineligibleClusterMetrics;
+        if (groupNames.length) {
+          throw new Error(getIneligibleGroupsMessage(groupNames));
+        }
+        if (droppedIds.size) {
+          const keep = (ids?: string[]) =>
+            ids?.filter((id) => !droppedIds.has(id));
+          body.goalMetrics = keep(body.goalMetrics);
+          body.secondaryMetrics = keep(body.secondaryMetrics);
+          body.guardrailMetrics = keep(body.guardrailMetrics);
+        }
+
+        if (!supportsClusterExperiments) {
+          body.isClusterExperiment = false;
+        }
+        if (!body.isClusterExperiment) {
+          delete body.clusterSubUnitIdentifier;
+        }
 
         if (experiment.status === "stopped") {
           body.phaseEndDate = dateEnded;
@@ -554,6 +668,16 @@ const AnalysisForm: FC<{
                         {exposureQueryIdentifierType || <em>Choose...</em>}
                       </Text>
                     </SetupFieldRow>
+                    {isClusterExperiment && (
+                      <SetupFieldRow
+                        label="Subunit identifier type"
+                        content="text"
+                      >
+                        <Text color="text-high">
+                          {clusterSubUnitIdentifier || <em>Choose...</em>}
+                        </Text>
+                      </SetupFieldRow>
+                    )}
                     <SetupFieldRow label="Assignment query" content="text">
                       <Text color="text-high">
                         {exposureQuery?.name || <em>Choose...</em>}
@@ -613,9 +737,7 @@ const AnalysisForm: FC<{
                             : [],
                         ),
                         hashAttributeIdentifierTypeMap:
-                          getHashAttributeIdentifierTypeMap(
-                            ds?.settings?.userIdTypes,
-                          ),
+                          getHashAttributeIdentifierTypeMap(ds),
                         hashAttribute: experiment.hashAttribute,
                       }),
                     );
@@ -658,6 +780,9 @@ const AnalysisForm: FC<{
                   removeInvalidPrecomputedUnitDimensionIds({
                     datasourceId: newDatasource,
                   });
+                  // Its SQL dimensions don't apply to the new Data Source,
+                  // so go back to that Data Source's own
+                  form.setValue("overridePrecomputedUnitDimensions", false);
                 }}
                 options={datasources
                   .filter(
@@ -677,6 +802,13 @@ const AnalysisForm: FC<{
                   experiment.datasource ? DATASOURCE_CHANGE_NOTE : undefined
                 }
               />
+              {experiment.isClusterExperiment &&
+              datasource &&
+              !supportsClusterExperiments ? (
+                <HelperText status="warning" size="sm" mt="2">
+                  {CLUSTER_OFF_FOR_DATASOURCE_MESSAGE}
+                </HelperText>
+              ) : null}
             </SetupFieldRow>
             {datasource?.properties?.exposureQueries && (
               <AssignmentQueryFields
@@ -685,6 +817,33 @@ const AnalysisForm: FC<{
                 placeholder="Choose..."
                 autoFocus={focus === "exposureQuery"}
                 disabled={isBandit && experiment.status !== "draft"}
+              />
+            )}
+            {supportsClusterExperiments && !isBandit && !isHoldout && (
+              <ClusterExperimentFields
+                asRows
+                datasource={datasource}
+                exposureQuery={exposureQuery}
+                identifierType={
+                  exposureQuery
+                    ? resolveAnalysisIdentifierType(
+                        exposureQuery,
+                        exposureQueryIdentifierType,
+                      )
+                    : undefined
+                }
+                isClusterExperiment={isClusterExperiment}
+                subUnitIdentifier={clusterSubUnitIdentifier}
+                setIsClusterExperiment={(value) =>
+                  form.setValue("isClusterExperiment", value)
+                }
+                setSubUnitIdentifier={(value) =>
+                  form.setValue("clusterSubUnitIdentifier", value)
+                }
+                changedAfterLaunch={getClusterChangeAfterLaunch(experiment, {
+                  isClusterExperiment,
+                  clusterSubUnitIdentifier,
+                })}
               />
             )}
             {datasource && !isHoldout && (
@@ -783,7 +942,7 @@ const AnalysisForm: FC<{
         </SetupFieldRow>
         {!isHoldout && (
           <SetupFieldRow label="Variance reduction" content="text">
-            <Flex direction="column" gap="2">
+            <Flex direction="column" gap="2" align="start">
               <Checkbox
                 label={
                   <PremiumTooltip commercialFeature="regression-adjustment">
@@ -803,16 +962,22 @@ const AnalysisForm: FC<{
                   (isBandit && experiment.status !== "draft")
                 }
               />
-              {!orgSettings.disablePrecomputedDimensions ? (
+              {precomputedDimensionsEnabled(orgSettings) ? (
                 <Checkbox
                   label={
-                    <PremiumTooltip commercialFeature="post-stratification">
-                      Post-stratification
-                    </PremiumTooltip>
+                    // Upgrading wouldn't enable it, so only the cluster reason shows.
+                    isClusterExperiment ? (
+                      "Post-stratification"
+                    ) : (
+                      <PremiumTooltip commercialFeature="post-stratification">
+                        Post-stratification
+                      </PremiumTooltip>
+                    )
                   }
                   weight="regular"
                   value={
                     hasPostStratificationFeature &&
+                    !isClusterExperiment &&
                     !!form.watch("postStratificationEnabled")
                   }
                   setValue={(v) =>
@@ -820,7 +985,13 @@ const AnalysisForm: FC<{
                   }
                   disabled={
                     !hasPostStratificationFeature ||
+                    isClusterExperiment ||
                     (isBandit && experiment.status !== "draft")
+                  }
+                  disabledMessage={
+                    isClusterExperiment
+                      ? POST_STRATIFICATION_CLUSTER_MESSAGE
+                      : undefined
                   }
                 />
               ) : null}
@@ -832,7 +1003,7 @@ const AnalysisForm: FC<{
           !isBandit &&
           !isHoldout && (
             <SetupFieldRow label="Corrections" content="text">
-              <Flex direction="column" gap="2">
+              <Flex direction="column" gap="2" align="start">
                 <Checkbox
                   label={
                     <PremiumTooltip commercialFeature="sequential-testing">
@@ -889,6 +1060,9 @@ const AnalysisForm: FC<{
                 {experiment.status !== "draft" && <Separator my="5" size="4" />}
               </>
             )}
+            <IneligibleClusterMetricsCallouts
+              ineligible={ineligibleClusterMetrics}
+            />
             <ExperimentMetricsSelector
               asRows
               autoFocus={focus === "goalMetrics"}
@@ -919,6 +1093,8 @@ const AnalysisForm: FC<{
               goalDisabled={isBandit && experiment.status !== "draft"}
               experimentId={experiment.id}
               experimentType={experiment.type}
+              isClusterExperiment={isClusterExperiment}
+              clusterSubUnitIdentifier={clusterSubUnitIdentifier}
             />
 
             {!!datasource && !isBandit && !isHoldout && (
@@ -930,6 +1106,7 @@ const AnalysisForm: FC<{
                 value={form.watch("activationMetric")}
                 onChange={(metric) => form.setValue("activationMetric", metric)}
                 incrementalRefresh={isExperimentIncludedInIncrementalRefresh}
+                isClusterExperiment={isClusterExperiment}
               />
             )}
 
@@ -1027,32 +1204,6 @@ const AnalysisForm: FC<{
                           </SetupFieldRow>
                         </>
                       )}
-                      {hasEligiblePrecomputedUnitDimensions && (
-                        <SetupFieldRow
-                          label="Unit dimensions"
-                          tooltip={`Always computed on every refresh, like precomputed dimensions. Up to ${MAX_PRECOMPUTED_UNIT_DIMENSIONS}.`}
-                        >
-                          <MultiSelectField
-                            value={selectedPrecomputedUnitDimensionIds}
-                            options={
-                              precomputedUnitDimensionOptionsWithTooltips
-                            }
-                            isOptionDisabled={(option) =>
-                              "value" in option &&
-                              precomputedUnitDimensionLimitReached &&
-                              !selectedPrecomputedUnitDimensionIds.includes(
-                                option.value,
-                              )
-                            }
-                            onChange={(v) =>
-                              form.setValue(
-                                "precomputedUnitDimensionIds",
-                                v.slice(0, MAX_PRECOMPUTED_UNIT_DIMENSIONS),
-                              )
-                            }
-                          />
-                        </SetupFieldRow>
-                      )}
                       {hasMetrics && (
                         <SetupFieldRow
                           label="Metric overrides"
@@ -1084,6 +1235,46 @@ const AnalysisForm: FC<{
                           )}
                         </SetupFieldRow>
                       )}
+                    </SettingsCard>
+                  )}
+                  {hasEligiblePrecomputedSqlDimensions && (
+                    <SettingsCard title="Dimensions">
+                      <SetupFieldRow
+                        label="Pre-computed SQL Dimensions"
+                        tooltip={`Computed on every update, so their breakdowns are ready without a refresh. Up to ${MAX_PRECOMPUTED_UNIT_DIMENSIONS}.`}
+                        content="text"
+                      >
+                        <PrecomputedSqlDimensionsField
+                          override={
+                            !!form.watch("overridePrecomputedUnitDimensions")
+                          }
+                          dimensionIds={selectedPrecomputedUnitDimensionIds}
+                          options={precomputedUnitDimensionOptions}
+                          datasourceDimensions={
+                            datasourcePrecomputedSqlDimensions
+                          }
+                          orgPrecomputeOff={
+                            !precomputedDimensionsEnabled(orgSettings)
+                          }
+                          onChange={(changes) => {
+                            if (
+                              changes.overridePrecomputedUnitDimensions !==
+                              undefined
+                            ) {
+                              form.setValue(
+                                "overridePrecomputedUnitDimensions",
+                                changes.overridePrecomputedUnitDimensions,
+                              );
+                            }
+                            if (changes.precomputedUnitDimensionIds) {
+                              form.setValue(
+                                "precomputedUnitDimensionIds",
+                                changes.precomputedUnitDimensionIds,
+                              );
+                            }
+                          }}
+                        />
+                      </SetupFieldRow>
                     </SettingsCard>
                   )}
                 </AdvancedSection>

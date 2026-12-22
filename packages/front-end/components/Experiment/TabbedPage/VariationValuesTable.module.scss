@@ -50,6 +50,28 @@
   align-items: flex-start;
 }
 
+// A variation's cells in a row of their own, so one can span it.
+.row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+
+  .grid > &:last-child > * {
+    border-bottom: none;
+  }
+}
+
+// An editor that takes the row's width, under its other cells.
+.belowCell {
+  order: 1;
+  grid-column: 1 / -1;
+  padding-top: 0;
+}
+
+.row:has(> .belowCell) > :not(.belowCell) {
+  border-bottom: none;
+}
+
 .fieldLine {
   display: flex;
   align-items: center;
@@ -119,6 +141,11 @@
   &:focus-within,
   &[data-state="open"],
   &:has([data-state="open"]) {
+    opacity: 1;
+  }
+
+  // Touch screens have no hover, so it would never show.
+  @media (hover: none) {
     opacity: 1;
   }
 }

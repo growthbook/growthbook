@@ -151,6 +151,11 @@ export default defineConfig([
 
       "react-hooks/rules-of-hooks": "error",
       "react-hooks/exhaustive-deps": "warn",
+      // Only matters once the React Compiler is enabled in the build.
+      "react-hooks/preserve-manual-memoization": "off",
+      // The preset has this as a warning, and warnings cannot be baselined
+      // in eslint-suppressions.json. Fix: react-hook-form's useWatch().
+      "react-hooks/incompatible-library": "error",
 
       "import/order": [
         "error",
@@ -169,6 +174,14 @@ export default defineConfig([
       // These rules are noisy and commonly flag valid patterns
       "import/no-named-as-default": "off",
       "import/no-named-as-default-member": "off",
+
+      // The Docker image prunes dev and optional dependencies, so a value import
+      // of one passes type-check, tests, and the build, then crashes in
+      // production. `import type` is exempt. Dev-only files are allowed below.
+      "import/no-extraneous-dependencies": [
+        "error",
+        { devDependencies: false, optionalDependencies: false },
+      ],
 
       "@typescript-eslint/prefer-ts-expect-error": "error",
     },
@@ -199,6 +212,28 @@ export default defineConfig([
     },
   },
   {
+    // Files that never run in the production image or a published package.
+    // Stories stay strict: the /design-system page ships them.
+    files: [
+      "./eslint.config.mjs",
+      "./eslint-rules/**/*",
+      "./scripts/**/*",
+      "./packages/*/test/**/*",
+      "./packages/**/*.test.{ts,tsx,js,jsx}",
+      "./packages/**/*.d.ts",
+      "./packages/*/scripts/**/*",
+      "./packages/*/{jest,vitest,rollup}.config.{js,mjs}",
+      "./packages/back-end/src/scripts/{generate-openapi,generate-openapi-docs,test-rest-api,diff-features}.ts",
+      // Only reachable through the rollup bundle, which inlines its imports.
+      "./packages/sdk-js/src/auto-wrapper.ts",
+    ],
+    ignores: ["./scripts/run-apps.js"],
+
+    rules: {
+      "import/no-extraneous-dependencies": ["error", { devDependencies: true }],
+    },
+  },
+  {
     files: ["./packages/front-end/**/*.ts*"],
     ignores: ["./packages/front-end/ui/**/*.ts*"],
 
@@ -222,6 +257,7 @@ export default defineConfig([
                 "Dialog",
                 "DropdownMenu",
                 "Heading",
+                "HoverCard",
                 "Link",
                 "RadioCards",
                 "RadioGroup",
@@ -232,16 +268,16 @@ export default defineConfig([
                 "Text",
               ],
             },
-            {
-              name: "@/components/Modal",
-              message:
-                "Use the new Modal from @/ui/Modal instead of the legacy Modal component.",
-            },
           ],
 
           patterns: [
             {
               group: ["..*"],
+            },
+            {
+              group: ["@/ui/**/internal/*"],
+              message:
+                "Internal to the design system. Use the component in @/ui/ that wraps it, such as ModalStandard or ModalPaged.",
             },
             {
               group: ["*back-end*", "**/sdk-{js,react}*"],
@@ -330,7 +366,7 @@ export default defineConfig([
   {
     files: [
       "./packages/docs/pages/_app.tsx",
-      "./packages/front-end/components/Auth/InAppHelp.tsx",
+      "./packages/front-end/components/Auth/legacy/InAppHelp.tsx",
       "./packages/front-end/components/Dimensions/DimensionChooser.tsx",
       "./packages/front-end/components/Experiment/ImportExperimentModal.tsx",
       "./packages/front-end/components/Experiment/NewExperimentForm.tsx",

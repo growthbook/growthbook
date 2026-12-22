@@ -18,6 +18,8 @@ export interface MetricStats {
   count: number;
   stddev: number;
   mean: number;
+  //used in cluster experiments.
+  sub_count?: number;
 }
 
 export interface LegacyMetricAnalysis {
@@ -142,3 +144,10 @@ export type InsertMetricProps = Pick<
   | "managedBy"
   | "projects"
 >;
+
+export type MetricUsageSummary = {
+  metricId: string;
+  usageCount: number;
+  // ISO date of the latest snapshot attempt among the experiments
+  lastUsed: string | null;
+};

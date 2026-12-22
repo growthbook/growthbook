@@ -1,10 +1,17 @@
-import type { PopulationStep } from "shared/validators";
+import type { FactTablePopulationStep } from "shared/validators";
 import type {
   ColumnInterface,
   FactTableDefinition,
   RowFilter,
 } from "shared/types/fact-table";
-import { describePopulationStep } from "@/components/Populations/populationUtils";
+import {
+  describePopulationStep,
+  getPopulationMemberCounts,
+  getPopulationPreviewConfig,
+  type PopulationFormValues,
+  toFormValues,
+  toStep,
+} from "@/components/Populations/populationUtils";
 
 function column(
   name: string,
@@ -24,7 +31,7 @@ function column(
   };
 }
 
-function step(factTableId: string): PopulationStep {
+function step(factTableId: string): FactTablePopulationStep {
   return {
     source: { type: "factTable", factTableId },
     rowFilters: [],
@@ -69,7 +76,7 @@ describe("describePopulationStep", () => {
   };
 
   const getStepDescription = (
-    overrides: Partial<PopulationStep>,
+    overrides: Partial<FactTablePopulationStep>,
     factTable: FactTableDefinition | null = eventsTable,
   ) => {
     return describePopulationStep({
@@ -193,5 +200,157 @@ describe("describePopulationStep", () => {
     ).toBe(
       "Has ftb_events matching country = US and total amount >100 per user_id",
     );
+  });
+});
+
+describe("getPopulationPreviewConfig", () => {
+  it("carries each step's filters and the chosen unit into the query", () => {
+    const region: RowFilter = {
+      column: "region",
+      operator: "=",
+      values: ["EU"],
+    };
+    const dateRange = {
+      predefined: "customDateRange" as const,
+      startDate: "2026-10-23",
+      endDate: "2026-10-29",
+    };
+    const config = getPopulationPreviewConfig(
+      {
+        datasource: "ds_main",
+        steps: [
+          {
+            ...step("ftb_events"),
+            rowFilters: [region],
+            aggregateFilter: ">=3",
+            aggregateFilterColumn: "$$count",
+          },
+        ],
+      },
+      "anonymous_id",
+      dateRange,
+    );
+
+    expect(config.datasource).toBe("ds_main");
+    expect(config.dateRange).toBe(dateRange);
+    expect(config.dimensions).toEqual([
+      { dimensionType: "date", column: "date", dateGranularity: "day" },
+    ]);
+    expect(config.dataset).toEqual({
+      type: "population",
+      unit: "anonymous_id",
+      steps: [
+        {
+          source: { type: "factTable", factTableId: "ftb_events" },
+          rowFilters: [region],
+          aggregateFilter: ">=3",
+          aggregateFilterColumn: "$$count",
+        },
+      ],
+    });
+  });
+});
+
+describe("getPopulationMemberCounts", () => {
+  it("orders daily counts, fills empty days, and totals the full range", () => {
+    expect(
+      getPopulationMemberCounts({
+        dateStart: "2026-09-01T00:00:00Z",
+        dateEnd: "2026-09-03T12:00:00Z",
+        result: {
+          rows: [
+            {
+              dimensions: ["2026-09-03"],
+              values: [{ metricId: "count", numerator: 12, denominator: null }],
+            },
+            {
+              dimensions: ["2026-09-01"],
+              values: [{ metricId: "count", numerator: 8, denominator: null }],
+            },
+          ],
+        },
+      }),
+    ).toEqual({
+      dailyValues: [
+        { day: "2026-09-01", value: 8 },
+        { day: "2026-09-02", value: 0 },
+        { day: "2026-09-03", value: 12 },
+      ],
+      total: 20,
+    });
+  });
+});
+
+describe("toStep", () => {
+  const values: PopulationFormValues = {
+    name: "Buyers",
+    description: "",
+    datasource: "ds_1",
+    userIdTypes: ["user_id"],
+    factTableId: "ftb_events",
+    rowFilters: [{ operator: "=", column: "country", values: ["US"] }],
+    aggregateFilterColumn: "",
+    aggregateFilter: "",
+  };
+
+  it("leaves out the threshold when there is no comparison", () => {
+    expect(toStep({ ...values, aggregateFilter: "   " })).toEqual({
+      source: { type: "factTable", factTableId: "ftb_events" },
+      rowFilters: values.rowFilters,
+    });
+  });
+
+  it("trims the comparison and counts rows when no column is chosen", () => {
+    expect(toStep({ ...values, aggregateFilter: " >=3 " })).toMatchObject({
+      aggregateFilter: ">=3",
+      aggregateFilterColumn: "$$count",
+    });
+  });
+
+  it("keeps a chosen column", () => {
+    expect(
+      toStep({
+        ...values,
+        aggregateFilter: ">=100",
+        aggregateFilterColumn: "amount",
+      }),
+    ).toMatchObject({ aggregateFilterColumn: "amount" });
+  });
+});
+
+describe("toFormValues", () => {
+  it("starts a new Population empty, in the default Data Source", () => {
+    expect(toFormValues(null, "ds_1")).toEqual({
+      name: "",
+      description: "",
+      datasource: "ds_1",
+      userIdTypes: [],
+      factTableId: "",
+      rowFilters: [],
+      aggregateFilterColumn: "",
+      aggregateFilter: "",
+    });
+  });
+
+  it("gives back the saved step when an existing Population is saved unchanged", () => {
+    const savedStep: FactTablePopulationStep = {
+      source: { type: "factTable", factTableId: "ftb_events" },
+      rowFilters: [{ operator: "=", column: "country", values: ["US"] }],
+      aggregateFilter: ">=3",
+      aggregateFilterColumn: "amount",
+    };
+    const existing = {
+      id: "pop_1",
+      dateCreated: "",
+      dateUpdated: "",
+      projects: [],
+      owner: "u_1",
+      name: "Buyers",
+      description: "",
+      datasource: "ds_1",
+      userIdTypes: ["user_id"],
+      steps: [savedStep],
+    };
+    expect(toStep(toFormValues(existing, "ds_other"))).toEqual(savedStep);
   });
 });

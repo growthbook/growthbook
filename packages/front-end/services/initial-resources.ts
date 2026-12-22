@@ -10,6 +10,7 @@ import {
   DataSourceInterfaceWithParams,
   DataSourceSettings,
   SchemaFormat,
+  GrowthbookClickhouseSettings,
 } from "shared/types/datasource";
 import {
   MetricDefaults,
@@ -19,6 +20,7 @@ import {
 import {
   buildManagedWarehouseEventsFactTableSql,
   getManagedWarehouseEventsFactTableColumns,
+  getManagedWarehouseBuiltinIdentifiers,
   getManagedWarehouseUserIdTypes,
 } from "shared/util";
 import {
@@ -27,6 +29,10 @@ import {
 } from "@/services/metrics";
 import { ApiCallType } from "@/services/auth";
 import { eventSchemas } from "@/services/eventSchema";
+import {
+  isLlmTracingFormat,
+  resolveLlmTracingSchemaOptions,
+} from "@/services/llmTracing";
 import {
   getInitialSettings,
   getTablePrefix,
@@ -80,16 +86,27 @@ export interface InitialDatasourceResources {
 
 function getBuiltInWarehouseResources(
   attributeSchema: SDKAttributeSchema | undefined,
+  settings: GrowthbookClickhouseSettings,
 ): InitialDatasourceResources {
+  const builtinIdentifiers = getManagedWarehouseBuiltinIdentifiers(
+    settings,
+    attributeSchema,
+  );
   // JSON-columns model: standard fields + `attributes`/`properties` JSON columns,
   // with identifiers exposed as top-level aliases in the fact-table SELECT.
   const columns = generateColumns(
     Object.fromEntries(
-      getManagedWarehouseEventsFactTableColumns(attributeSchema).map((c) => [
+      getManagedWarehouseEventsFactTableColumns(
+        attributeSchema,
+        [],
+        [],
+        builtinIdentifiers,
+      ).map((c) => [
         c.column,
         {
           datatype: c.datatype,
           ...(c.alwaysInlineFilter ? { alwaysInlineFilter: true } : {}),
+          ...(c.disableTopValues ? { disableTopValues: true } : {}),
           ...(c.jsonFields ? { jsonFields: c.jsonFields } : {}),
         },
       ]),
@@ -105,11 +122,20 @@ function getBuiltInWarehouseResources(
           id: MANAGED_WAREHOUSE_EVENTS_FACT_TABLE_ID,
           name: "Events",
           description: "",
-          sql: buildManagedWarehouseEventsFactTableSql(attributeSchema),
+          sql: buildManagedWarehouseEventsFactTableSql(
+            attributeSchema,
+            [],
+            [],
+            builtinIdentifiers,
+          ),
           // Mark the fact table as Official and block editing/deleting in the UI
           managedBy: "api",
           columns,
-          userIdTypes: getManagedWarehouseUserIdTypes(attributeSchema),
+          userIdTypes: getManagedWarehouseUserIdTypes(
+            attributeSchema,
+            [],
+            builtinIdentifiers,
+          ),
           eventName: "",
         },
         filters: [],
@@ -1094,7 +1120,7 @@ export function getInitialDatasourceResources({
   attributeSchema?: SDKAttributeSchema;
 }): InitialDatasourceResources {
   if (datasource.type === "growthbook_clickhouse") {
-    return getBuiltInWarehouseResources(attributeSchema);
+    return getBuiltInWarehouseResources(attributeSchema, datasource.settings);
   }
 
   switch (datasource.settings?.schemaFormat) {
@@ -1140,15 +1166,25 @@ export function getDatasourceTemplateSettings({
   datasource,
   template,
   schemaOptions,
+  factTables = [],
 }: {
   datasource: DataSourceInterfaceWithParams;
   template: SchemaFormat;
   schemaOptions: Record<string, string>;
+  factTables?: Pick<FactTableInterface, "name" | "datasource" | "archived">[];
 }): DataSourceSettings {
+  const resolvedOptions = isLlmTracingFormat(template)
+    ? resolveLlmTracingSchemaOptions({
+        datasource,
+        tool: template,
+        schemaOptions,
+        factTables,
+      })
+    : schemaOptions;
   const initial = getInitialSettings(
     template,
     datasource.params,
-    schemaOptions,
+    resolvedOptions,
   );
   const settings = datasource.settings;
   const existingTypes = new Set(
@@ -1180,6 +1216,12 @@ export function getDatasourceTemplateSettings({
 
   return {
     ...settings,
+    // The project id or name is baked into the SQL above, and also kept here
+    // so Settings can show which projects the tool includes.
+    schemaOptions: {
+      ...settings.schemaOptions,
+      ...resolvedOptions,
+    },
     userIdTypes: [
       ...(settings.userIdTypes || []),
       ...initial.userIdTypes.filter((t) => !existingTypes.has(t.userIdType)),
@@ -1212,13 +1254,21 @@ export function getDatasourceTemplateResources({
       .filter((f) => f.datasource === datasource.id && !f.archived)
       .map((f) => f.name),
   );
+  const resolvedOptions = isLlmTracingFormat(template)
+    ? resolveLlmTracingSchemaOptions({
+        datasource,
+        tool: template,
+        schemaOptions,
+        factTables: existingFactTables,
+      })
+    : schemaOptions;
   const resources = getInitialDatasourceResources({
     datasource: {
       ...datasource,
       settings: {
         ...datasource.settings,
         schemaFormat: template,
-        schemaOptions,
+        schemaOptions: resolvedOptions,
       },
     },
   });

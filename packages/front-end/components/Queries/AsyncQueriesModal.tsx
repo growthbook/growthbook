@@ -7,7 +7,7 @@ import {
   isManagedWarehousePendingQueryError,
 } from "shared/util";
 import useApi from "@/hooks/useApi";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import Code from "@/components/SyntaxHighlighting/Code";
@@ -24,12 +24,11 @@ const AsyncQueriesModal: FC<{
   error?: string;
   inline?: boolean;
 }> = ({ queries, savedQueries, close, error: _error, inline }) => {
-  const { data, error: apiError } = useApi<{ queries: QueryInterface[] }>(
-    `/queries/${queries.join(",")}`,
-    {
-      shouldRun: () => queries.length > 0,
-    },
-  );
+  const { data, error: apiError } = useApi<{
+    queries: (QueryInterface | null)[];
+  }>(`/queries/${queries.join(",")}`, {
+    shouldRun: () => queries.length > 0,
+  });
   const shouldFetchSavedQueries = () => savedQueries.length > 0;
   const { data: savedQueryData, error: savedQueryError } = useApi<{
     savedQueries: SavedQuery[];
@@ -38,8 +37,10 @@ const AsyncQueriesModal: FC<{
   });
 
   const [showStats, setShowStats] = useState(false);
-  const hasStats = data?.queries?.some((q) => q.statistics !== undefined);
-  const datasourceId = data?.queries?.find((q) => q.datasource)?.datasource;
+  const hasStats = data?.queries?.some(
+    (q) => q !== null && q.statistics !== undefined,
+  );
+  const datasourceId = data?.queries?.find((q) => q?.datasource)?.datasource;
 
   const { error, traceback } = useMemo(() => {
     if (!_error) {
@@ -198,24 +199,31 @@ const AsyncQueriesModal: FC<{
   }
 
   return (
-    <Modal
+    <ModalStandard
       trackingEventModalType="async-queries"
       close={close}
       header="Queries"
       open={true}
       size="max"
+      fillOnPhone
       closeCta="Close"
     >
       {((!data && !apiError && queries.length > 0) ||
         (shouldFetchSavedQueries() && !savedQueryData && !savedQueryError)) && (
         <LoadingOverlay />
       )}
-      {apiError && <Callout status="error">{apiError.message}</Callout>}
+      {apiError && (
+        <Callout status="error" mb="4">
+          {apiError.message}
+        </Callout>
+      )}
       {savedQueryError && (
-        <Callout status="error">{savedQueryError.message}</Callout>
+        <Callout status="error" mb="4">
+          {savedQueryError.message}
+        </Callout>
       )}
       {contents}
-    </Modal>
+    </ModalStandard>
   );
 };
 

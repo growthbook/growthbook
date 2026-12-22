@@ -131,6 +131,7 @@ const PHASE_SUB_KEYS: Record<
   name: "phase-info",
   reason: "phase-info",
   lookbackStartDate: "phase-info",
+  customFields: "phase-info",
   // false = excluded from rendered sections; shown only in the companion raw diff
   banditEvents: false,
 };
@@ -183,6 +184,8 @@ const EXPERIMENT_SECTION_KEYS: Record<
   skipPartialData: "analysis",
   exposureQueryId: "analysis",
   exposureQueryIdentifierType: "analysis",
+  isClusterExperiment: "analysis",
+  clusterSubUnitIdentifier: "analysis",
   datasource: "analysis",
   trackingKey: "analysis",
   statsEngine: "analysis",
@@ -193,6 +196,7 @@ const EXPERIMENT_SECTION_KEYS: Record<
   attributionModel: "analysis",
   customMetricSlices: "analysis",
   precomputedUnitDimensionIds: "analysis",
+  overridePrecomputedUnitDimensions: "analysis",
   banditBurnInUnit: "analysis",
   banditBurnInValue: "analysis",
   banditScheduleUnit: "analysis",

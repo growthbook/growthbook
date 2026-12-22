@@ -1,5 +1,7 @@
+import { omit, pick } from "lodash";
 import { z } from "zod";
 import { MAX_FUNNEL_STEPS } from "shared/funnels";
+import { MAX_POPULATION_STEPS } from "shared/populations";
 import { apiBaseSchema } from "./base-model";
 import { queryPointerValidator } from "./queries";
 import {
@@ -7,9 +9,14 @@ import {
   funnelStepValidator,
   factMetricValidator,
 } from "./fact-table";
-import { populationStepValidator } from "./population";
+import {
+  experimentExposurePopulationStepValidator,
+  populationStepValidator,
+  type ExperimentExposurePopulationStep,
+  type FactTablePopulationStep,
+} from "./population";
 
-import { namedSchema } from "./openapi-helpers";
+import { componentSchema, namedSchema } from "./openapi-helpers";
 
 const baseValueValidator = z.object({
   name: z.string(),
@@ -17,18 +24,107 @@ const baseValueValidator = z.object({
 });
 
 // Metrics
+// Product Analytics can't explore compound metrics, so drafts never carry them.
 export const draftExplorationMetricValidator = factMetricValidator.omit({
   id: true,
   organization: true,
   dateCreated: true,
   dateUpdated: true,
+  compoundSettings: true,
 });
+
+const explorationPopulationUnit = z
+  .string()
+  .describe(
+    "Identifier type that defines population membership. Every metric's unit must match it, and the population must support it.",
+  );
+export const savedExplorationPopulationValidator = z.strictObject({
+  populationId: z.string().describe("ID of the saved Population"),
+  unit: explorationPopulationUnit,
+});
+// Defined on the exploration itself rather than saved as a Population.
+export const adHocExplorationPopulationValidator = z.strictObject({
+  steps: z
+    .array(experimentExposurePopulationStepValidator)
+    .min(1)
+    .max(MAX_POPULATION_STEPS)
+    .describe(
+      "An ad-hoc population definition. Currently limited to one experiment exposure step.",
+    ),
+  unit: explorationPopulationUnit,
+});
+export const explorationPopulationValidator = componentSchema(
+  "ExplorationPopulation",
+  z.union([
+    savedExplorationPopulationValidator,
+    adHocExplorationPopulationValidator,
+  ]),
+);
+export type ExplorationPopulation = z.infer<
+  typeof explorationPopulationValidator
+>;
+export type SavedExplorationPopulation = z.infer<
+  typeof savedExplorationPopulationValidator
+>;
+export type AdHocExplorationPopulation = z.infer<
+  typeof adHocExplorationPopulationValidator
+>;
+export function isSavedExplorationPopulation(
+  population: ExplorationPopulation,
+): population is SavedExplorationPopulation {
+  return "populationId" in population;
+}
+
+export type FactTableStepForUnit = FactTablePopulationStep & { unit: string };
+
+// A population as one query runs it, counted by the exploration's identifier
+// type. Built on the server for each run; never stored on a config.
+// `membership` says when a unit is a member on a given date and drives the SQL
+// that counts members over time; checks of the source branch on `source.type`.
+export type PerBucketPopulationQueryInput = FactTableStepForUnit & {
+  /** A member in each date bucket where it qualifies. */
+  membership: "perBucket";
+};
+export type SinceQualifiedPopulationQueryInput = {
+  /** A member from the date it first qualifies. */
+  membership: "sinceQualified";
+  source: ExperimentExposurePopulationStep["source"];
+  unit: string;
+  /** The experiment assignment query, compiled for the phase's dates. */
+  exposuresSql: string;
+  /**
+   * One row per member, read from the exposures. Its columns are
+   * `POPULATION_MEMBER_COLUMNS`.
+   */
+  membersSql: string;
+  /** Everything `membersSql` was built from, for the results cache key. */
+  cacheKey: object;
+  /** The phase members were exposed in. Events after it ends aren't counted. */
+  phase: ExplorationPopulationPhase;
+};
+export type PopulationQueryInput =
+  | PerBucketPopulationQueryInput
+  | SinceQualifiedPopulationQueryInput;
+
+export const showAsValidator = z.enum([
+  "total",
+  "per_unit",
+  "percent_of_population",
+  "per_population_member",
+]);
+export type ShowAs = z.infer<typeof showAsValidator>;
 
 const metricValueValidator = baseValueValidator.extend({
   type: z.literal("metric"),
   metricId: z.string(),
   unit: z.string().nullable(),
   denominatorUnit: z.string().nullable(),
+  // Render-only, so it is excluded from query cache keys.
+  showAs: showAsValidator
+    .optional()
+    .describe(
+      "How a metric renders: `total` sums the numerator, `per_unit` divides it by the unit count (mean metrics without a population only), `percent_of_population` divides it by the population's member count as a percentage (proportion metrics with a population only), and `per_population_member` divides it by the population's member count (mean metrics with a population only). On a mean metric, `per_unit` and `per_population_member` are read as each other when a population is or isn't set. Ignored for other metric types. Omit to use the default (`percent_of_population` for proportion metrics and `per_population_member` for mean metrics with a population, otherwise `per_unit` for mean metrics with `max` and `count distinct` aggregations, otherwise `total`).",
+    ),
 });
 // Internal only (metric editor live preview): an unsaved metric definition to
 // run in place of a saved one. Kept out of the public validators so the REST
@@ -52,6 +148,11 @@ const metricDatasetValidator = z
   .object({
     type: z.literal("metric"),
     values: z.array(metricValueValidator),
+    population: explorationPopulationValidator
+      .optional()
+      .describe(
+        "**Beta** — this field is new and may change in backwards-incompatible ways. A saved Population, or an ad-hoc population definition, applied to every metric in the request. Only proportion and mean metrics are supported, a saved Population's metrics must be on its Fact Table, and mean metrics can't use percentile capping; the request is rejected if any metric is incompatible.",
+      ),
   })
   .strict();
 const internalMetricDatasetValidator = metricDatasetValidator.extend({
@@ -221,23 +322,12 @@ const journeyDatasetValidator = z
   .strict();
 export type JourneyDataset = z.infer<typeof journeyDatasetValidator>;
 
-// Populations: one single-step population definition per value.
-const populationValueValidator = baseValueValidator.extend({
-  type: z.literal("population"),
-  unit: z.string().nullable(),
-  ...populationStepValidator.pick({
-    source: true,
-    aggregateFilter: true,
-    aggregateFilterColumn: true,
-  }).shape,
-});
-export type PopulationValue = z.infer<typeof populationValueValidator>;
-
-// Internal only until the Explorer supports populations.
+// One population, previewed as its members.
 const populationDatasetValidator = z
   .object({
     type: z.literal("population"),
-    values: z.array(populationValueValidator),
+    unit: z.string(),
+    steps: z.array(populationStepValidator).min(1).max(MAX_POPULATION_STEPS),
   })
   .strict();
 export type PopulationDataset = z.infer<typeof populationDatasetValidator>;
@@ -275,7 +365,6 @@ const _valueValidator = z.discriminatedUnion("type", [
   factTableValueValidator,
   dataSourceValueValidator,
   sqlValueValidator,
-  populationValueValidator,
 ]);
 export type ProductAnalyticsValue = z.infer<typeof _valueValidator>;
 
@@ -369,9 +458,6 @@ export const comparisonMode = [
 export const comparisonModeValidator = z.enum(comparisonMode);
 export type ComparisonMode = z.infer<typeof comparisonModeValidator>;
 
-export const showAsValidator = z.enum(["total", "per_unit"]);
-export type ShowAs = z.infer<typeof showAsValidator>;
-
 export const explorationDateRangeValidator = z.object({
   predefined: z.enum(dateRangePredefined),
   lookbackValue: z.number().nullish(),
@@ -383,9 +469,30 @@ export type ExplorationDateRange = z.infer<
   typeof explorationDateRangeValidator
 >;
 
+export const bigNumberStyleValidator = z.enum(["cards", "tiles"]);
+
 const chartSettingsValidator = z.object({
   categoryAxisLabel: z.string().optional(),
   valueAxisLabel: z.string().optional(),
+  // Line charts only. Absent means anchored (the value axis starts at 0).
+  anchorYAxisToZero: z
+    .boolean()
+    .optional()
+    .describe(
+      "Line charts only: whether the y-axis starts at 0. Defaults to true.",
+    ),
+  separateValueCharts: z
+    .boolean()
+    .optional()
+    .describe(
+      "Charts with axes and more than one value only: draw one chart per value, each with its own y-axis.",
+    ),
+  // Big Numbers only. Absent means "cards".
+  bigNumberStyle: bigNumberStyleValidator
+    .optional()
+    .describe(
+      "Big Numbers only: `cards` (default) shows separate cards; `tiles` shows joined tiles, up to 4 per row, each with its change from the comparison period.",
+    ),
 });
 export type ProductAnalyticsChartSettings = z.infer<
   typeof chartSettingsValidator
@@ -397,13 +504,13 @@ export const baseExplorationConfigValidator = z.strictObject({
   dimensions: z.array(dimensionValidator),
   chartType: z.enum(chartTypes),
   dateRange: explorationDateRangeValidator,
-  // Controls how values with a denominator are rendered at the chart level.
-  // "total"    -> render the raw numerator (e.g. total events)
-  // "per_unit" -> divide numerator by denominator (e.g. events per unit)
-  // Ratio metrics are self-contained and always render as numerator/denominator
-  // regardless of this setting.
-  // Optional for backward compatibility; read sites default to "total".
-  showAs: showAsValidator.optional(),
+  // Superseded by the per-value `showAs` on metric values. Still accepted so
+  // configs saved before that change parse; read sites treat it as the
+  // fallback for values without their own.
+  showAs: showAsValidator
+    .optional()
+    .describe("Deprecated: use `showAs` on each metric value.")
+    .meta({ deprecated: true }),
   // Render-only chart display options. Optional so existing saved explorations,
   // dashboard blocks, URLs, and API clients continue to parse unchanged.
   chartSettings: chartSettingsValidator.optional(),
@@ -527,16 +634,48 @@ export const productAnalyticsResultRowValidator = z.object({
         metricId: z.string(),
         numerator: z.number().nullable(),
         denominator: z.number().nullable(),
+        populationNumerator: z
+          .number()
+          .nullable()
+          .optional()
+          .describe(
+            "**Beta** — this field is new and may change in backwards-incompatible ways. The value to divide by the row's `populationCount`, when that isn't `numerator`. Present for an experiment exposure population grouped by date, where `populationCount` grows with each date: the value's running total since each member's first exposure, up to this row's date.",
+          ),
       }),
     )
     .optional(),
+  populationCount: z
+    .number()
+    .optional()
+    .describe(
+      "**Beta** — this field is new and may change in backwards-incompatible ways. Number of units in the dataset's population for this row. Only present when the request has a population; each value's numerator and denominator keep their usual meaning, limited to population members.",
+    ),
   steps: z.array(productAnalyticsFunnelStepResultValidator).optional(),
   journey: productAnalyticsJourneyRowValidator.optional(),
 });
+export const explorationPopulationPhaseValidator = z.object({
+  index: z.number().int(),
+  name: z.string(),
+  startDate: z.string().meta({ format: "date-time" }),
+  endDate: z
+    .string()
+    .meta({ format: "date-time" })
+    .nullable()
+    .describe("Null while the phase is still running"),
+});
+export type ExplorationPopulationPhase = z.infer<
+  typeof explorationPopulationPhaseValidator
+>;
+
 export const productAnalyticsResultValidator = z.object({
   rows: z.array(productAnalyticsResultRowValidator),
   rawRows: z.array(z.record(z.string(), z.unknown())).optional(),
   truncated: z.boolean().optional(),
+  populationPhase: explorationPopulationPhaseValidator
+    .optional()
+    .describe(
+      "**Beta** — this field is new and may change in backwards-incompatible ways. The experiment phase the population's members were exposed in. Only present for an experiment exposure population. Events after the phase's end date aren't counted.",
+    ),
 });
 
 export const productAnalyticsExplorationValidator = z.object({
@@ -557,6 +696,9 @@ export const productAnalyticsExplorationValidator = z.object({
   status: z.enum(["running", "success", "error"]),
   error: z.string().nullable().optional(),
   queries: z.array(queryPointerValidator),
+  // The experiments the population used when it ran. A saved Population can
+  // change later, so reads check these. Absent on runs before it was recorded.
+  populationExperimentIds: z.array(z.string()).optional(),
 });
 
 export const explorationCacheQuerySchema = z.object({
@@ -640,8 +782,7 @@ export type ValuesDataset =
   | MetricDataset
   | FactTableDataset
   | DataSourceDataset
-  | SqlDataset
-  | PopulationDataset;
+  | SqlDataset;
 
 export function datasetHasValues(
   dataset: ExplorationDataset,
@@ -656,12 +797,12 @@ export function datasetHasValues(
   switch (dataset.type) {
     case "funnel":
     case "journey":
+    case "population":
       return false;
     case "metric":
     case "fact_table":
     case "data_source":
     case "sql":
-    case "population":
       return true;
     default: {
       const exhaustive: never = dataset;
@@ -673,7 +814,42 @@ export function datasetHasValues(
 export function datasetTypeHasValues(
   type: DatasetType,
 ): type is ValuesDataset["type"] {
-  return type !== "funnel" && type !== "journey";
+  return type !== "funnel" && type !== "journey" && type !== "population";
+}
+
+/** Big Numbers drawn as joined tiles. A Tiles style on any other chart type is kept but ignored. */
+export function isBigNumberTiles(
+  config:
+    | Pick<Partial<BaseExplorationConfig>, "chartType" | "chartSettings">
+    | undefined,
+): boolean {
+  return (
+    config?.chartType === "bigNumber" &&
+    config.chartSettings?.bigNumberStyle === "tiles"
+  );
+}
+
+/** Value fields that change only how results render, never the query. */
+const RENDER_ONLY_VALUE_FIELDS = ["name", "showAs"] as const;
+
+/** Values that differ only in render-only fields run the same query. */
+export function omitRenderOnlyFields(value: ProductAnalyticsValue) {
+  return omit(value, RENDER_ONLY_VALUE_FIELDS);
+}
+
+/**
+ * A cached value with the requested value's render-only fields. Copied even
+ * when absent: no `showAs` means the default.
+ */
+export function withRequestedRenderFields<T extends ProductAnalyticsValue>(
+  cached: T,
+  requested: ProductAnalyticsValue,
+): T {
+  // lodash's omit/pick types lose T; only render-only fields change.
+  return {
+    ...omit(cached, RENDER_ONLY_VALUE_FIELDS),
+    ...pick(requested, RENDER_ONLY_VALUE_FIELDS),
+  } as T;
 }
 export type ProductAnalyticsFunnelStepResult = z.infer<
   typeof productAnalyticsFunnelStepResultValidator

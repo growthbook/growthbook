@@ -12,8 +12,11 @@ import {
   formatQueryExecutionErrorForApi,
   getExposureQueryExperimentIdColumn,
   getExposureQueryIdentifierColumn,
+  getClusterSubUnitIdentifierTypes,
+  getClusterSubUnitMissingError,
   getExposureQueryTimestampColumn,
   getExposureQueryVariationIdColumn,
+  getQaTrackingKey,
   parseOptionalInt,
   resolveExposureQueryForAnalysis,
 } from "shared/util";
@@ -27,6 +30,7 @@ import {
   getRecentQuery,
 } from "back-end/src/models/QueryModel";
 import { getExposureQuery } from "back-end/src/integrations/sql/queries/exposure-query";
+import { isMultipleExposuresRowFilter } from "back-end/src/integrations/sql/queries/experiment-exposures-query";
 import {
   getSourceIntegrationObject,
   runExperimentExposuresQuery,
@@ -69,6 +73,7 @@ export async function postExposures(
       /** Phase to compile `{{phase.index}}` for; defaults to the active one. */
       phase?: number;
       cache?: "preferred" | "required" | "never";
+      exposureSource?: "live" | "qa";
     },
     { id: string }
   >,
@@ -128,12 +133,38 @@ export async function postExposures(
     return;
   }
 
+  const subUnitIdentifierType =
+    (experiment.isClusterExperiment && experiment.clusterSubUnitIdentifier) ||
+    null;
+  if (
+    subUnitIdentifierType &&
+    !getClusterSubUnitIdentifierTypes(
+      exposureQuery,
+      datasource,
+      resolvedExposureQuery.identifierType,
+    ).includes(subUnitIdentifierType)
+  ) {
+    context.throwBadRequestError(
+      getClusterSubUnitMissingError(
+        exposureQuery,
+        datasource,
+        subUnitIdentifierType,
+      ),
+    );
+    return;
+  }
+
   const windowMs =
     new Date(req.body.endDate).getTime() -
     new Date(req.body.startDate).getTime();
   if (windowMs <= 0) {
     context.throwBadRequestError("End date must be after start date.");
   }
+
+  const experimentTrackingKey =
+    req.body.exposureSource === "qa"
+      ? getQaTrackingKey(experiment.trackingKey)
+      : experiment.trackingKey;
 
   const phaseIndex = req.body.phase ?? getActivePhaseIndex(experiment);
   if (phaseIndex >= experiment.phases.length) {
@@ -168,16 +199,41 @@ export async function postExposures(
     return;
   }
 
+  // The picker only offers whole days, so the requested window can reach into
+  // a neighbouring phase; clamp where units qualify to the selected phase.
+  const phase = experiment.phases[phaseIndex];
+  const multipleExposuresWindow = rowFilters.some(isMultipleExposuresRowFilter)
+    ? {
+        startDate: new Date(
+          Math.max(
+            startDate.getTime(),
+            getValidDate(phase.dateStarted, startDate).getTime(),
+          ),
+        ),
+        endDate: new Date(
+          Math.min(
+            endDate.getTime(),
+            getValidDate(phase.dateEnded, endDate).getTime(),
+          ),
+        ),
+      }
+    : undefined;
+
   const queryParams: ExperimentExposuresQueryParams = {
     experimentId: experiment.id,
-    experimentTrackingKey: experiment.trackingKey,
+    experimentTrackingKey,
     exposureQuery: resolvedExposureQuery,
     startDate,
     endDate,
     dimensions,
-    phase: { index: String(phaseIndex) },
+    subUnitIdentifierType,
+    phase: {
+      index: String(phaseIndex),
+      customFields: phase.customFields ?? {},
+    },
     customFields: experiment.customFields,
     rowFilters,
+    multipleExposuresWindow,
     limit: BUFFER_SIZE,
   };
 
@@ -200,14 +256,22 @@ export async function postExposures(
     timestampColumn: getExposureQueryTimestampColumn(resolvedExposureQuery),
     variationIdColumn: getExposureQueryVariationIdColumn(resolvedExposureQuery),
   };
+  const subUnitIdColumn = subUnitIdentifierType
+    ? getExposureQueryIdentifierColumn(
+        resolvedExposureQuery,
+        subUnitIdentifierType,
+      )
+    : null;
   const cacheKey = getExposuresCacheKey({
     experimentId: experiment.id,
-    experimentTrackingKey: experiment.trackingKey,
+    experimentTrackingKey,
     exposureQueryId: exposureQuery.id,
     exposureQuerySql: resolvedExposureQuery.query,
     identifierType: resolvedExposureQuery.identifierType,
     columnMapping: {
       ...columnMapping,
+      // Only when set, so non-cluster cache keys stay unchanged
+      ...(subUnitIdColumn ? { subUnitIdColumn } : {}),
       experimentIdColumn: getExposureQueryExperimentIdColumn(
         resolvedExposureQuery,
       ),
@@ -215,6 +279,7 @@ export async function postExposures(
     dimensions,
     window,
     rowFilters,
+    multipleExposuresWindow,
     limit: BUFFER_SIZE,
     phase: queryParams.phase,
     customFields: queryParams.customFields,
@@ -304,6 +369,7 @@ export async function postExposures(
   const { records, extraColumns, valuesTruncated } = shapeExposureRows({
     rows: bufferRows,
     ...columnMapping,
+    subUnitIdColumn,
     dimensions,
     caseSensitive: integration.columnNamesAreCaseSensitive,
   });

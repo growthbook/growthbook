@@ -249,10 +249,13 @@ export type ApprovalFlowConfiguration = {
   blockSelfApproval?: boolean;
   autopublishOnApproval?: boolean;
   resetReviewOnChange?: boolean;
+  // SDK connections only. Empty or omitted means all.
+  environments?: string[];
 };
 
 export type ApprovalFlowConfigurations = {
   savedGroups: ApprovalFlowConfiguration[];
+  sdkConnections?: ApprovalFlowConfiguration[];
 };
 
 // Team requirements are deliberately absent here: a multi-project entity has
@@ -262,8 +265,16 @@ export type ApprovalFlowPolicy = Omit<
   "projects" | "requiredApproverTeams"
 >;
 
+export type AutoExperimentFeature =
+  | "visualEditor"
+  | "urlRedirects"
+  | "customJs"
+  | "crossOriginRedirects";
+
 export interface OrganizationSettings {
-  visualEditorEnabled?: boolean;
+  // Opt-ins for experiments that SDKs apply to pages on their own. A feature
+  // left unset is on: the organization predates the opt-in.
+  autoExperiments?: Partial<Record<AutoExperimentFeature, boolean>>;
   confidenceLevel?: number;
   northStar?: NorthStarMetric;
   namespaces?: Namespaces[];
@@ -278,6 +289,9 @@ export interface OrganizationSettings {
   sdkInstructionsViewed?: boolean;
   videoInstructionsViewed?: boolean;
   multipleExposureMinPercent?: number;
+  // Cluster experiments: share of clusters with mixed assignment, or of
+  // subunits in more than one cluster, that triggers a health warning.
+  clusterIssueMinPercent?: number;
   defaultRole?: MemberRoleWithProjects;
   statsEngine?: StatsEngine;
   pValueThreshold?: number;
@@ -287,6 +301,8 @@ export interface OrganizationSettings {
   runHealthTrafficQuery?: boolean;
   srmThreshold?: number;
   aiEnabled?: boolean;
+  // Opt-in: removes Product Analytics query results 30 days after they run.
+  productAnalyticsResultRetentionEnabled?: boolean;
   aiAskDataEnabled?: boolean;
   /** Inline suggestions in the AI Assistant composer. Unset means on. */
   aiAutocompleteEnabled?: boolean;
@@ -338,14 +354,14 @@ export interface OrganizationSettings {
   // flag). true (default) blocks the publish; false surfaces a bypassable soft
   // warning instead. Absent = true.
   blockPublishOnSchemaError?: boolean;
-  // When enabled, a feature draft whose base version is behind the current
+  // When enabled, a draft whose base version is behind the current
   // live version (or whose approval has gone stale) must be rebased
   // ("Rebase with live") before it can be published.
   requireRebaseBeforePublish?: boolean;
   // When enabled, anyone with publish permission can revert to a previously
   // published revision and publish it immediately, even when approvals are
   // otherwise required. Reverts restore an already-reviewed state, so the
-  // revert UI defaults to "Publish now". Applies to features and saved groups.
+  // revert UI defaults to "Publish now". Applies to every revisioned entity.
   revertsBypassApproval?: boolean;
   // Soft cap on active (unpublished, non-discarded) drafts per feature.
   // Advisory only: the UI warns and asks for confirmation, REST returns an
@@ -357,6 +373,9 @@ export interface OrganizationSettings {
   defaultDataSource?: string;
   testQueryDays?: number;
   disablePrecomputedDimensions?: boolean;
+  // Whether experiment results show each variation's value by default. Unset
+  // (orgs from before the setting) means shown.
+  showExperimentResultsValues?: boolean;
   useStickyBucketing?: boolean;
   stickyBucketingOnByDefault?: boolean;
   useFallbackAttributes?: boolean;
@@ -387,6 +406,8 @@ export interface OrganizationSettings {
   requireRegisteredAttributes?:
     | boolean
     | { isOn: boolean; requireProjectScoping: boolean };
+  // A scoped attribute must be in every Project a rule reaches, not just one.
+  matchAttributesToAllProjects?: boolean;
   featureListMarkdown?: string;
   featurePageMarkdown?: string;
   experimentListMarkdown?: string;
@@ -401,7 +422,12 @@ export interface OrganizationSettings {
   banditScheduleUnit?: "hours" | "days";
   banditBurnInValue?: number;
   banditBurnInUnit?: "hours" | "days";
+  banditPeriodWeighting?: boolean;
   requireExperimentTemplates?: boolean;
+  disableResultsUpdateForStoppedExperiments?: boolean;
+  disableResultsUpdateForStoppedExperimentGraceHours?: number;
+  // 0 turns the default new-metrics update off.
+  newMetricsUpdateWindowHours?: number;
   requireUniqueExperimentTrackingKeys?: boolean;
   experimentKeyExample?: string;
   experimentKeyRegexValidator?: string; // Enforced on user-entered keys only; system-generated keys are exempt
@@ -411,6 +437,8 @@ export interface OrganizationSettings {
   defaultDecisionCriteriaId?: string;
   disableLegacyMetricCreation?: boolean;
   blockFileUploads?: boolean;
+  // Kill switch: public links stop resolving; shareLevel is left as-is.
+  disablePublicSharing?: boolean;
   savedGroupSizeLimit?: number;
   // Opt-in validation of Saved Group scope at consuming Feature Flags.
   enforceSavedGroupProjectScope?: boolean;
@@ -588,6 +616,9 @@ export type GetOrganizationResponse = {
   // Providers with a usable key, stored or inherited from the environment.
   // Non-secret, and rides along here so AI gating needs no separate request.
   aiKeyProviders: AIProvider[];
+  // The new-app-shell flag for this org, evaluated here so the app knows
+  // which shell to render as soon as the org loads.
+  newAppShell: boolean;
   // Resolved dictation model, null when unavailable. Hides the mic button.
   sttModel: STTModel | null;
 };
@@ -617,6 +648,7 @@ export type OrganizationUsage = {
     requests: UsageLimit;
     bandwidth: UsageLimit;
     managedClickhouseEvents?: UsageLimit;
+    tracesBytes?: UsageLimit;
     eventForwarderEvents?: UsageLimit;
   };
   cdn: {
@@ -624,6 +656,10 @@ export type OrganizationUsage = {
     status: "under" | "approaching" | "over";
   };
   managedClickhouse?: {
+    lastUpdated: Date;
+    status: "under" | "approaching" | "over";
+  };
+  traces?: {
     lastUpdated: Date;
     status: "under" | "approaching" | "over";
   };

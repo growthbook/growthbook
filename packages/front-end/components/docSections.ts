@@ -27,6 +27,7 @@ export const docSections = {
   clusterExperiments: "/experimentation-analysis/cluster-experiments",
   preLaunchChecklist: "/app/pre-launch-checklist",
   banditsConfig: "/bandits/config",
+  interleaving: "/experimentation-analysis/interleaving",
   banditsResults: "/bandits/results",
   stickyBucketing: "/app/sticky-bucketing",
   metrics: "/app/metrics",
@@ -42,8 +43,16 @@ export const docSections = {
   productAnalytics: "/app/product-analytics",
   "sdkWebhooks#payload-format": "/app/webhooks/sdk-webhooks#payload-format",
   webhookSecrets: "/app/webhooks#webhook-secrets",
+  datadogChangeEvents: "/integrations/datadog#send-changes-to-datadog",
+  datadogRollbacks: "/integrations/datadog#roll-back-ramp-ups",
+  slackTroubleshooting: "/integrations/slack#troubleshooting",
+  slackLegacyWebhooks:
+    "/integrations/slack/legacy-webhooks#move-to-the-slack-app",
+  discord: "/integrations/discord",
   bandits: "/bandits/overview",
   contextualBandits: "/bandits/contextual",
+  contextualBanditsAssignmentQuery:
+    "/bandits/contextual-config#4-create-a-contextual-bandit-assignment-query",
   targeting: "/features/targeting",
   namespaces: "/features/feature-flag-experiments#namespaces",
   environments: "/features/environments",
@@ -64,6 +73,10 @@ export const docSections = {
   "customHooks#validateconfigrevision":
     "/features/custom-hooks#validateconfigrevision",
   "customHooks#validateexperiment": "/features/custom-hooks#validateexperiment",
+  "customHooks#validatesdkconnection":
+    "/features/custom-hooks#validatesdkconnection",
+  "customHooks#validatesdkconnectionrevision":
+    "/features/custom-hooks#validatesdkconnectionrevision",
   customRoles: "/account/user-permissions#custom-roles",
   //DataSourceType
   warehouses: "/warehouses",

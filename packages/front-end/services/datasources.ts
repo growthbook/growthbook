@@ -5,6 +5,7 @@ import {
   ExposureQuery,
   SchemaFormat,
   SchemaInterface,
+  UserIdType,
 } from "shared/types/datasource";
 import { MetricType } from "shared/types/metric";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
@@ -12,8 +13,10 @@ import { OrganizationSettings } from "shared/types/organization";
 import {
   capitalizeFirstCharacter,
   resolveAnalysisIdentifierType,
+  getExposureQueriesForProject,
   getExposureQueryIdentifierTypes,
   getExposureQueryProjects,
+  getLinkedIdentifierTypes,
   isExposureQueryAvailableForProjects,
   isProjectListValidForProject,
 } from "shared/util";
@@ -748,6 +751,10 @@ function sqlStringLiteral(value: string | number): string {
   return `'${String(value).replace(/'/g, "''")}'`;
 }
 
+// Feature flag and rollout experiment for the Dimensions page revamp, hashed on
+// the org.
+export const DIMENSION_CONFIG_FLAG = "dimension-config-revamp";
+
 // GrowthBook assignments are stamped on LLM traces as tags shaped
 // `gb.exp:<experimentKey>=<variationKey>` (emitted by the SDK `tracing` plugin).
 // Experiment keys may contain ":", so the queries split on the first "=".
@@ -776,22 +783,26 @@ export const PHOENIX_TABLES = {
 // Langfuse tables hold every project in the instance. Scope by project id when
 // one is configured; otherwise include everything, which is what a
 // single-project self-host wants.
+// Blank and whitespace-only both mean every project. The settings label uses
+// the same rule, so the SQL must not filter on a project made of spaces.
+function normalizedProjectScope(value?: string | number): string {
+  return String(value ?? "").trim();
+}
+
 export function langfuseProjectClause(
   alias: string,
   projectId?: string | number,
 ): string {
-  return projectId
-    ? `\n  AND ${alias}project_id = ${sqlStringLiteral(projectId)}`
-    : "";
+  const id = normalizedProjectScope(projectId);
+  return id ? `\n  AND ${alias}project_id = ${sqlStringLiteral(id)}` : "";
 }
 
 export function phoenixProjectClause(
   alias: string,
   projectName?: string | number,
 ): string {
-  return projectName
-    ? `\n  AND ${alias}name = ${sqlStringLiteral(projectName)}`
-    : "";
+  const name = normalizedProjectScope(projectName);
+  return name ? `\n  AND ${alias}name = ${sqlStringLiteral(name)}` : "";
 }
 
 const LANGFUSE_ID_COLUMNS: Record<string, string> = {
@@ -1052,6 +1063,76 @@ export function getInitialSettings(
   };
 }
 
+export const GA4_EXPOSURE_QUERY_ID = "ga4";
+
+// The dataset a GA4 export lives in, for display:
+// `project.analytics_123.events_*` -> analytics_123
+export function getGA4DatasetName(eventsTablePath: string): string {
+  return eventsTablePath.replace(/`/g, "").split(".").at(-2) ?? eventsTablePath;
+}
+
+export function hasGoogleAnalytics4ExposureQuery(
+  settings: DataSourceSettings | undefined,
+): boolean {
+  return (settings?.queries?.exposure ?? []).some(
+    (query) => query.id === GA4_EXPOSURE_QUERY_ID,
+  );
+}
+
+export function getGoogleAnalytics4UserIdTypes(
+  existingTypes: UserIdType[],
+): UserIdType[] {
+  const ga4Types = getSchemaObject("ga4").userIdTypes;
+  const existingNames = new Set(existingTypes.map((type) => type.userIdType));
+  return [
+    ...existingTypes,
+    ...ga4Types
+      .filter((id) => !existingNames.has(id))
+      .map((id) => ({
+        userIdType: id,
+        description: USER_ID_TYPE_META[id]?.description ?? "",
+      })),
+  ];
+}
+
+export function getGoogleAnalytics4ExposureQuery(
+  eventsTablePath: string,
+): ExposureQuery {
+  const schema = getSchemaObject("ga4");
+  const ga4Types = schema.userIdTypes;
+  return {
+    id: GA4_EXPOSURE_QUERY_ID,
+    name: "Google Analytics 4",
+    description: "",
+    userIdType: ga4Types[0] ?? "anonymous_id",
+    userIdTypes: [...ga4Types],
+    query: getGA4ExposureSql(eventsTablePath, ga4Types),
+    dimensions: [...schema.experimentDimensions],
+  };
+}
+
+// Existing identifier types and queries stay; this only fills in what GA4
+// needs, so applying it twice changes nothing.
+export function applyGoogleAnalytics4Settings(
+  settings: DataSourceSettings | undefined,
+  eventsTablePath: string,
+): DataSourceSettings {
+  const exposure = [...(settings?.queries?.exposure ?? [])];
+  if (!hasGoogleAnalytics4ExposureQuery(settings)) {
+    exposure.push(getGoogleAnalytics4ExposureQuery(eventsTablePath));
+  }
+
+  return {
+    ...settings,
+    schemaFormat: "ga4",
+    userIdTypes: getGoogleAnalytics4UserIdTypes(settings?.userIdTypes ?? []),
+    queries: {
+      ...settings?.queries,
+      exposure,
+    },
+  };
+}
+
 // Splits assignment queries by whether one of their identifier types is linked
 // to `hashAttribute`. With no attribute links at all, every query is `other`.
 export function getExposureQueriesForAttribute(
@@ -1185,6 +1266,17 @@ export function getExposureQuery(
   return queries.find((q) => q.id === exposureQueryId) ?? null;
 }
 
+// Contextual bandit queries aren't in the data source's assignment queries.
+export function getMetricJoinIdentifierType(
+  exposureQuery: ExposureQuery | null | undefined,
+  exposureQueryIdentifierType: string | undefined,
+  unitIdentifierType: string | undefined,
+): string | undefined {
+  return exposureQuery
+    ? resolveAnalysisIdentifierType(exposureQuery, exposureQueryIdentifierType)
+    : unitIdentifierType;
+}
+
 /**
  * For defaulting a new selection: `preferredIdentifierType` when the query
  * declares it, else the query's first. Saved records use
@@ -1240,20 +1332,6 @@ export function getImportIdentifierTypes(
     }
   });
   return { identifierTypes, initialIdentifierType };
-}
-
-/** Of `exposureQueries`, those usable by a record in `project`. */
-export function getExposureQueriesForProject(
-  exposureQueries: ExposureQuery[],
-  project: string | undefined,
-  datasourceProjects: string[] | undefined,
-): ExposureQuery[] {
-  return exposureQueries.filter((q) =>
-    isProjectListValidForProject(
-      getExposureQueryProjects(q, datasourceProjects),
-      project,
-    ),
-  );
 }
 
 /**
@@ -1370,42 +1448,6 @@ export function getCopiedAssignmentQueryNotice(
 }
 
 /**
- * Hash attribute -> identifier types linked to it in the data source's
- * identifier settings. An empty map means the org has configured no linkages,
- * which callers use to suppress hash-attribute grouping entirely.
- */
-export function getHashAttributeIdentifierTypeMap(
-  userIdTypes: DataSourceSettings["userIdTypes"],
-): Map<string, string[]> {
-  const map = new Map<string, string[]>();
-  for (const userIdType of userIdTypes ?? []) {
-    for (const attribute of userIdType.attributes ?? []) {
-      map.set(attribute, [
-        ...(map.get(attribute) ?? []),
-        userIdType.userIdType,
-      ]);
-    }
-  }
-  return map;
-}
-
-/**
- * Derived from the queries rather than the data source's identifier list so
- * every option has a query behind it.
- */
-export function getSelectableIdentifierTypes(
-  exposureQueries: ExposureQuery[],
-): string[] {
-  const identifierTypes = new Set<string>();
-  for (const query of exposureQueries) {
-    for (const identifierType of getExposureQueryIdentifierTypes(query)) {
-      identifierTypes.add(identifierType);
-    }
-  }
-  return [...identifierTypes];
-}
-
-/**
  * Identifier options, split into those linked to `hashAttribute` and those not.
  * Grouping is suppressed until the data source has at least one linkage, since
  * before that every identifier would land in "Does not match".
@@ -1453,11 +1495,37 @@ export function getDefaultIdentifierType({
   if (storedIdentifierType && identifierTypes.includes(storedIdentifierType)) {
     return storedIdentifierType;
   }
-  const linked = (
-    hashAttributeIdentifierTypeMap.get(hashAttribute ?? "") ?? []
-  ).filter((identifierType) => identifierTypes.includes(identifierType));
-  if (linked.length === 1) return linked[0];
-  return identifierTypes[0];
+  const linked = getLinkedIdentifierTypes({
+    identifierTypes,
+    hashAttributeIdentifierTypeMap,
+    hashAttribute,
+  });
+  return linked[0] ?? identifierTypes[0];
+}
+
+export type HashAttributeLink = {
+  attribute: string;
+  identifierTypes: string[];
+};
+
+/** Each attribute's links to identifiers some assignment query declares. */
+export function getHashAttributeLinks({
+  identifierTypes,
+  hashAttributeIdentifierTypeMap,
+}: {
+  identifierTypes: string[];
+  hashAttributeIdentifierTypeMap: Map<string, string[]>;
+}): HashAttributeLink[] {
+  return [...hashAttributeIdentifierTypeMap.keys()]
+    .map((attribute) => ({
+      attribute,
+      identifierTypes: getLinkedIdentifierTypes({
+        identifierTypes,
+        hashAttributeIdentifierTypeMap,
+        hashAttribute: attribute,
+      }),
+    }))
+    .filter((link) => link.identifierTypes.length > 0);
 }
 
 /**
@@ -1548,7 +1616,8 @@ export function validateSQL(sql: string, requiredColumns: string[]): void {
     throw new Error("Invalid SQL. Expecting `SELECT ... FROM ...`");
   }
 
-  if (sql.match(/;(\s|\n)*$/)) {
+  // `\s` already matches newlines; `(\s|\n)*` backtracked exponentially.
+  if (/;\s*$/.test(sql)) {
     throw new Error(
       "Don't end your SQL statements with semicolons since it will break our generated queries",
     );

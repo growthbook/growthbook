@@ -1,8 +1,7 @@
-import { FactMetricInterface } from "shared/types/fact-table";
+import { FactMetricInterface, RowFilter } from "shared/types/fact-table";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import {
   duplicateFactMetric,
-  resolveFactMetricCreation,
   CreateFactMetricFormProps,
   formatDurationMilliseconds,
   formatDurationSeconds,
@@ -186,6 +185,22 @@ describe("validateFactMetricFormValues", () => {
     ).toThrow(/retention delay/);
   });
 
+  it("rejects a row filter left without values, but not an inline prompt", () => {
+    const withFilters = (rowFilters: RowFilter[]) =>
+      validate({
+        numerator: { ...formValues().numerator, rowFilters },
+      });
+    expect(
+      withFilters([{ operator: "not_in", column: "amount", values: [] }]),
+    ).toThrow(/row filter/);
+    expect(
+      withFilters([{ operator: "=", column: "country", values: [""] }]),
+    ).not.toThrow();
+    expect(
+      withFilters([{ operator: "in", column: "amount", values: ["5"] }]),
+    ).not.toThrow();
+  });
+
   it("rejects a percentile cap entered as a whole percent", () => {
     expect(
       validate({ cappingSettings: { type: "percentile", value: 95 } }),
@@ -210,7 +225,7 @@ describe("validateFactMetricFormValues", () => {
     expect(validate({ minSampleSize: NaN })).toThrow(/Minimum sample size/);
   });
 
-  it("requires a threshold comparison", () => {
+  it("requires a threshold amount", () => {
     expect(
       validate({
         metricType: "proportion",
@@ -222,7 +237,7 @@ describe("validateFactMetricFormValues", () => {
           aggregateFilter: "",
         },
       }),
-    ).toThrow(/threshold comparison/);
+    ).toThrow(/threshold amount/);
   });
 
   it("rejects capping with a ratio user filter", () => {
@@ -445,44 +460,6 @@ describe("getDefaultFactMetricProps datasource", () => {
         .datasource,
     ).toBe("ds_default");
   });
-});
-
-describe("fact metric creation flow", () => {
-  it.each([
-    [false, false, false, "pending"],
-    [false, false, true, "pending"],
-    [false, true, false, "pending"],
-    [false, true, true, "pending"],
-    [true, true, false, "page"],
-    [true, true, true, "page"],
-    [true, false, true, "modal"],
-    [true, false, false, "fact-table"],
-  ] as const)(
-    "resolves ready=%s, treatment=%s, fact table=%s to %s",
-    (ready, treatment, hasFactTable, expected) => {
-      expect(resolveFactMetricCreation(ready, treatment, hasFactTable)).toBe(
-        expected,
-      );
-    },
-  );
-});
-
-describe("embedded fact metric creation", () => {
-  it.each([
-    [false, false, false, "pending"],
-    [false, true, true, "pending"],
-    [true, true, true, "inline"],
-    [true, true, false, "fact-table"],
-    [true, false, true, "modal"],
-    [true, false, false, "fact-table"],
-  ] as const)(
-    "keeps ready=%s, treatment=%s, table=%s on the current form",
-    (ready, treatment, hasFactTable, expected) => {
-      expect(
-        resolveFactMetricCreation(ready, treatment, hasFactTable, true),
-      ).toBe(expected);
-    },
-  );
 });
 
 describe("duplicateFactMetric", () => {

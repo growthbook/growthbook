@@ -91,6 +91,14 @@ export type ExperimentUnhealthyData = {
   };
   lowPowered?: boolean;
   covariateImbalance?: boolean;
+  clusterAssignment?: {
+    rawDecimal: number;
+    mixedClusters: number;
+  };
+  clusterMapping?: {
+    rawDecimal: number;
+    multiClusterUnits: number;
+  };
 };
 
 export type ExperimentResultStatus =
@@ -322,6 +330,8 @@ export type LinkedFeaturePendingDraft = {
   pendingApproval: boolean;
   /** The default value as of the draft, for expanding a sparse patch. */
   defaultValue: string;
+  /** The schema as of the draft, where it isn't the live one. */
+  jsonSchema?: FeatureInterface["jsonSchema"];
   /** The publish gate's answer when review is required; "approved" can still be blocked. */
   approval?: { satisfied: boolean };
   hasMergeConflict: boolean;
@@ -432,8 +442,15 @@ export type ExperimentHealthSettings = {
   decisionFrameworkEnabled: boolean;
   srmThreshold: number;
   multipleExposureMinPercent: number;
+  clusterIssueMinPercent: number;
   experimentMinLengthDays: number;
 };
+
+// Other experiment models reuse the standard status indicator.
+type ExperimentStatusAdapterType =
+  | ExperimentType
+  | "contextual-bandit"
+  | "interleaving";
 
 export type ExperimentDataForStatusStringDates = Omit<
   Pick<
@@ -453,13 +470,11 @@ export type ExperimentDataForStatusStringDates = Omit<
     | "decisionFrameworkSettings"
     | "nextScheduledStatusUpdate"
     | "statusUpdateSchedule"
+    | "isClusterExperiment"
   >,
   "type"
 > & {
-  // Contextual bandits are a separate model but reuse the experiment status
-  // badge via an adapter, so allow their type here. Kept optional to match
-  // the source `type` field.
-  type?: ExperimentType | "contextual-bandit";
+  type?: ExperimentStatusAdapterType;
 };
 
 export type ExperimentDataForStatus = Omit<
@@ -480,11 +495,9 @@ export type ExperimentDataForStatus = Omit<
     | "decisionFrameworkSettings"
     | "nextScheduledStatusUpdate"
     | "statusUpdateSchedule"
+    | "isClusterExperiment"
   >,
   "type"
 > & {
-  // Contextual bandits are a separate model but reuse the experiment status
-  // badge via an adapter, so allow their type here. Kept optional to match
-  // the source `type` field.
-  type?: ExperimentType | "contextual-bandit";
+  type?: ExperimentStatusAdapterType;
 };

@@ -1,5 +1,12 @@
 import { BigQueryTimestamp } from "@google-cloud/bigquery";
 import { ExperimentMetricInterface } from "shared/experiments";
+import type { z } from "zod";
+import type {
+  autoMetricToCreateValidator,
+  InterleavingAnalysis,
+  InterleavingVariationRole,
+  PopulationQueryInput,
+} from "shared/validators";
 import { MetricAnalysisSettings } from "shared/types/metric-analysis";
 import { DimensionInterface } from "shared/types/dimension";
 import { AttributionModel } from "shared/types/experiment";
@@ -137,6 +144,7 @@ export type FactMetricData = {
   metric: FactMetricInterface;
   metricIndex: number;
   ratioMetric: boolean;
+  isClusterRatioConversion: boolean;
   funnelMetric: boolean;
   quantileMetric: "" | MetricQuantileSettings["type"];
   metricQuantileSettings: MetricQuantileSettings;
@@ -150,8 +158,9 @@ export type FactMetricData = {
   computeUncappedMetric: boolean;
   numeratorSourceIndex: number;
   denominatorSourceIndex: number;
-  // Empty for non-funnel metrics.
   funnelStepSourceIndices: number[];
+  compoundComponentSourceIndices: number[];
+  compoundComponentRefs: string[];
   capCoalesceMetric: string;
   capCoalesceDenominator: string;
   capCoalesceCovariate: string;
@@ -349,11 +358,15 @@ export type ColumnTopValuesParams = {
 export type ColumnTopValuesResponseRow = {
   column: string;
   value: string;
+  // Missing when the warehouse can only rank values
+  count?: number;
 };
 
 export interface ExperimentUnitsQuerySettings {
   experimentId: string;
   exposureQuery: ResolvedExposureQuery;
+  isClusterExperiment?: boolean;
+  clusterSubUnitIdentifier?: string;
   startDate: Date;
   endDate: Date;
   endDateIsCutoff?: boolean;
@@ -631,6 +644,7 @@ export interface ExperimentAggregateUnitsQueryParams
   extends Omit<ExperimentBaseQueryParams, "dimensions"> {
   dimensions: ExperimentDimensionWithSpecifiedSlices[];
   useUnitsTable: boolean;
+  clusterGrain?: boolean;
 }
 
 export type DimensionSlicesQueryParams = {
@@ -681,6 +695,8 @@ export type MetricAnalysisParams = {
 export type ProductAnalyticsExplorationParams = {
   factTableMap: FactTableMap;
   factMetricMap: Map<string, FactMetricInterface>;
+  /** Null when the config has no population. */
+  population: PopulationQueryInput | null;
 };
 
 export type DimensionColumnData = {
@@ -743,14 +759,7 @@ export interface TrackedEventData {
   lastTrackedAt: Date;
 }
 
-export type AutoMetricToCreate = {
-  name: string;
-  sql: string;
-  type: MetricType;
-  shouldCreate: boolean;
-  alreadyExists: boolean;
-  userIdTypes: string[];
-};
+export type AutoMetricToCreate = z.infer<typeof autoMetricToCreateValidator>;
 
 export interface AutoMetricTrackedEvent extends TrackedEventData {
   metricsToCreate: AutoMetricToCreate[];
@@ -860,6 +869,8 @@ export type ExperimentFactMetricsQueryResponseRows = {
   variation: string;
   users: number;
   count: number;
+  // Cluster experiments also emit a shared `sub_count` (distinct sub-units
+  // behind the clusters), covered by the index signature below.
   [key: string]: number | string;
 }[];
 
@@ -870,11 +881,28 @@ export type ExperimentAggregateUnitsQueryResponseRows = {
   units: number;
 }[];
 
+export type ExperimentClusterHealthQueryResponseRows = {
+  // Row discriminator: "reliability" | "assignment" | "mapping" | "exposures".
+  kind: string;
+  // Only meaningful for reliability rows ("" for summary rows).
+  cluster_id: string;
+  variation: string;
+  // Payload columns; meaning depends on `kind`:
+  //  - reliability: metric_a = sub-unit count, metric_b = share (0..1)
+  //  - assignment:  metric_a = total clusters, metric_b = mixed clusters
+  //  - mapping:     metric_a = total sub-units, metric_b = multi-cluster sub-units
+  //  - exposures:   metric_a = total sub-units, metric_b = multi-variation sub-units
+  metric_a: number;
+  metric_b: number;
+}[];
+
 export type DimensionSlicesQueryResponseRows = {
   dimension_value: string;
   dimension_name: string;
   units: number;
   total_units: number;
+  // How many values the dimension has, top 20 or not
+  total_values?: number;
 }[];
 
 export type ContextualBanditSrmQueryResponseRows = {
@@ -926,6 +954,12 @@ export type QueryResponse<Rows = Record<string, any>[]> = {
   statistics?: QueryStatistics;
 };
 
+// Chunks of rows, then the query's statistics if the warehouse reports them.
+export type QueryRowStream = AsyncGenerator<
+  Record<string, unknown>[],
+  QueryStatistics | undefined
+>;
+
 export type MetricValueQueryResponse =
   QueryResponse<MetricValueQueryResponseRows>;
 export type MetricAnalysisQueryResponse =
@@ -939,6 +973,8 @@ export type ExperimentFactMetricsQueryResponse =
 export type ExperimentUnitsQueryResponse = QueryResponse;
 export type ExperimentAggregateUnitsQueryResponse =
   QueryResponse<ExperimentAggregateUnitsQueryResponseRows>;
+export type ExperimentClusterHealthQueryResponse =
+  QueryResponse<ExperimentClusterHealthQueryResponseRows>;
 export type DimensionSlicesQueryResponse =
   QueryResponse<DimensionSlicesQueryResponseRows>;
 export type ContextualBanditSrmQueryResponse =
@@ -968,10 +1004,17 @@ export type ExperimentExposuresQueryParams = {
   startDate: Date;
   endDate: Date;
   dimensions: string[];
+  /** Cluster experiments only. */
+  subUnitIdentifierType?: string | null;
   phase?: PhaseSQLVar;
   customFields?: Record<string, unknown>;
   /** Same filter model Product Analytics uses; compiled by getRowFilterSQL. */
   rowFilters?: RowFilter[];
+  /**
+   * Where the multiple exposures filter counts a unit's variations, so it stays
+   * within one phase. Defaults to the requested window.
+   */
+  multipleExposuresWindow?: { startDate: Date; endDate: Date };
   limit: number;
 };
 
@@ -1110,3 +1153,41 @@ export interface FeatureUsageAggregateRow {
   evaluations: number;
 }
 export type FeatureUsageLookback = "15minute" | "hour" | "day" | "week";
+
+// One metric and every analysis requested on it. The metric's numerator
+// (column, aggregation, row filters) is resolved with the same helpers as
+// experiment fact metrics.
+export interface InterleavingMetricQueryMetric {
+  metric: FactMetricInterface;
+  // Position in the snapshot's frozen metric list, which names this metric's
+  // output columns. Not the position within this query: metrics are split
+  // across one query per fact table and the results merge into one row.
+  index: number;
+  // "paired" needs ranking_id on the metric's fact table; preference only
+  // needs item_id.
+  analyses: InterleavingAnalysis[];
+}
+
+export interface InterleavingMetricQueryParams {
+  // The interleaving exposure query SQL (one row per impression, nested
+  // items JSON column)
+  interleavingExposureQuerySql: string;
+  userIdType: string;
+  trackingKey: string;
+  // Matched against the exposure items' `variation` values
+  variationKeys: Record<InterleavingVariationRole, string>;
+  startDate: Date;
+  endDate: Date;
+  // One query analyzes all metrics whose numerator reads this fact table;
+  // output columns are prefixed m{index}_ using each metric's `index`, with
+  // every analysis's columns under the same prefix. Paired/preference CTEs
+  // are only included when at least one metric requests them.
+  factTable: FactTableInterface;
+  metrics: InterleavingMetricQueryMetric[];
+}
+
+// One row of numeric aggregates; the column set depends on the attribution type
+// (paired sufficient statistics vs preference counts)
+export type InterleavingMetricQueryResponseRows = Record<string, number>[];
+export type InterleavingMetricQueryResponse =
+  QueryResponse<InterleavingMetricQueryResponseRows>;

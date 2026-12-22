@@ -1,5 +1,6 @@
 import { Request, RequestHandler } from "express";
-import { z, ZodType, ZodNever, output, core } from "zod";
+import rateLimit, { MemoryStore } from "express-rate-limit";
+import { z, ZodType, ZodNever, core } from "zod";
 import {
   ApiPaginationFields,
   ApiErrorCode,
@@ -30,6 +31,7 @@ import {
   recordRefusal,
 } from "back-end/src/services/confirmations";
 import { logger } from "back-end/src/util/logger";
+import { reportRejection } from "back-end/src/util/rejectionReports";
 import {
   ApiError,
   BulkImportPartialFailureError,
@@ -41,6 +43,7 @@ import {
   MergeConflictError,
   SoftWarningError,
   UnscopedRuleError,
+  ForbiddenError,
 } from "./errors";
 import { IS_MULTI_ORG } from "./secrets";
 
@@ -59,15 +62,50 @@ export type ApiRequest<
     z.infer<QuerySchema>
   >;
 
-// Back-end-only extension of ApiEndpointSpec that adds express middleware.
-// The shared type is intentionally framework-agnostic.
+type RateLimitCaller = Pick<ApiRequestLocals, "apiKey" | "organization"> & {
+  ip?: string;
+};
+
+export type RouteRateLimit = {
+  middleware: RequestHandler;
+  /** Counts one call; returns the 429 body once the caller is over the cap. */
+  check: (req: RateLimitCaller) => Promise<{ message: string } | null>;
+};
+
+export function createRouteRateLimit(max: number): RouteRateLimit {
+  // One store behind both paths, so HTTP and in-process calls share a count.
+  const store = new MemoryStore();
+  const message = { message: `Too many requests, limit to ${max} per minute` };
+  const key = (req: RateLimitCaller) =>
+    req.apiKey || req.organization?.id || req.ip || "";
+  return {
+    middleware: rateLimit({
+      windowMs: 60 * 1000,
+      max,
+      store,
+      standardHeaders: true,
+      legacyHeaders: false,
+      keyGenerator: (req) => key(req as Request & RateLimitCaller),
+      message,
+    }),
+    check: async (req) =>
+      (await store.increment(key(req))).totalHits > max ? message : null,
+  };
+}
+
+// Back-end-only extension of ApiEndpointSpec. Guards are declared here instead
+// of as Express middleware, so the HTTP router and the in-process dispatcher
+// apply the same ones. The shared type is intentionally framework-agnostic.
 export type BackEndApiEndpointSpec<
   ParamsSchema,
   BodySchema,
   QuerySchema,
   ResponseSchema,
 > = ApiEndpointSpec<ParamsSchema, BodySchema, QuerySchema, ResponseSchema> & {
-  middleware?: RequestHandler[];
+  /** `false` makes the route answer like an endpoint that doesn't exist. */
+  enabled?: boolean;
+  /** Per-caller cap for this route, on top of the router-wide one. */
+  rateLimitPerMinute?: number;
   exampleRequest?: ExampleRequest<
     z.infer<ParamsSchema>,
     z.infer<BodySchema>,
@@ -107,47 +145,39 @@ function bestBranch(
   });
 }
 
+type SpecificIssue = { path: PropertyKey[]; issue: core.$ZodIssue };
+
 /** A union issue's own message is just "Invalid input"; the real ones are per-branch in `errors`. */
-function describeIssue(
+function specificIssues(
   issue: core.$ZodIssue,
   prefix: PropertyKey[] = [],
-): string[] {
+): SpecificIssue[] {
   const path = [...prefix, ...issue.path];
   if (issue.code === "invalid_union" && issue.errors.length) {
     return bestBranch(issue.errors).flatMap((inner) =>
-      describeIssue(inner, path),
+      specificIssues(inner, path),
     );
   }
-  return ["[" + path.join(".") + "] " + issue.message];
+  return [{ path, issue }];
 }
 
-function validate<T extends ZodType>(
-  schema: T,
-  value: unknown,
-):
-  | {
-      success: true;
-      data: output<T>;
-    }
-  | {
-      success: false;
-      errors: string[];
-    } {
-  const result = schema.safeParse(value);
-  if (!result.success) {
-    return {
-      success: false,
-      errors: [
-        ...new Set(result.error.issues.flatMap((i) => describeIssue(i))),
-      ],
-    };
-  }
-
-  return {
-    success: true,
-    data: result.data,
-  };
+// Issue messages can quote the values sent, so a report gets codes only.
+function issueReason({ path, issue }: SpecificIssue): string {
+  const fields = path.map((p) => (typeof p === "number" ? "#" : String(p)));
+  return `[${fields.join(".")}] ${issue.code}`;
 }
+
+function issueMessage({ path, issue }: SpecificIssue): string {
+  return `[${path.join(".")}] ${issue.message}`;
+}
+
+const unique = (values: string[]) => [...new Set(values)];
+
+const REQUEST_PARTS = [
+  ["params", "Request params"],
+  ["query", "Querystring"],
+  ["body", "Request body"],
+] as const;
 
 export type WrappedRequestHandler<
   ParamsSchema extends ZodType = ZodType<never>,
@@ -211,34 +241,29 @@ export async function runApiHandler(
   headers?: Record<string, string>;
   // What a handler's refusal said, for a held retry that skips past it.
   refusal?: ConfirmationNotice[];
+  // Names the failed check without any value from the request.
+  rejectionReason?: string;
 }> {
   const allErrors: string[] = [];
-  if (schemas.params && !(schemas.params instanceof ZodNever)) {
-    const validated = validate(schemas.params, req.params);
-    if (!validated.success) {
-      allErrors.push(`Request params: ` + validated.errors.join(", "));
-    } else {
-      req.params = validated.data;
+  const reasons: string[] = [];
+  for (const [part, label] of REQUEST_PARTS) {
+    const schema = schemas[part];
+    if (!schema || schema instanceof ZodNever) continue;
+    const result = schema.safeParse(req[part]);
+    if (result.success) {
+      req[part] = result.data;
+      continue;
     }
-  }
-  if (schemas.query && !(schemas.query instanceof ZodNever)) {
-    const validated = validate(schemas.query, req.query);
-    if (!validated.success) {
-      allErrors.push(`Querystring: ` + validated.errors.join(", "));
-    } else {
-      req.query = validated.data;
-    }
-  }
-  if (schemas.body && !(schemas.body instanceof ZodNever)) {
-    const validated = validate(schemas.body, req.body);
-    if (!validated.success) {
-      allErrors.push(`Request body: ` + validated.errors.join(", "));
-    } else {
-      req.body = validated.data;
-    }
+    const issues = result.error.issues.flatMap((i) => specificIssues(i));
+    allErrors.push(`${label}: ` + unique(issues.map(issueMessage)).join(", "));
+    reasons.push(...unique(issues.map(issueReason)).map((r) => `${part} ${r}`));
   }
   if (allErrors.length > 0) {
-    return { status: 400, body: { message: allErrors.join("\n") } };
+    return {
+      status: 400,
+      body: { message: allErrors.join("\n") },
+      rejectionReason: reasons.join(", "),
+    };
   }
 
   try {
@@ -308,7 +333,9 @@ export async function runApiHandler(
     return {
       status,
       body,
-      ...(status < 500 && { refusal: refusalNotices(e) }),
+      rejectionReason: e instanceof ApiError ? e.code : e.constructor.name,
+      // Something missing isn't a check a later try could skip.
+      ...(status < 500 && status !== 404 && { refusal: refusalNotices(e) }),
     };
   }
 }
@@ -363,7 +390,8 @@ export type OpenApiRoute<
     QuerySchema,
     ResponseSchema
   >;
-  middleware?: RequestHandler[];
+  enabled?: boolean;
+  rateLimit?: RouteRateLimit;
   /** API version prefix for the OpenAPI spec path (default: "v1"). */
   version?: "v1" | "v2";
   deprecated?: boolean;
@@ -418,7 +446,8 @@ export function createApiRequestHandler<
     operationId,
     method,
     path,
-    middleware,
+    enabled,
+    rateLimitPerMinute,
     excludeFromSpec,
     version,
     deprecated,
@@ -426,6 +455,8 @@ export function createApiRequestHandler<
     possibleErrors,
     confirmation,
     confirmationInHandler,
+    secretBodyFields,
+    reportRejections,
   } = data;
 
   return (
@@ -445,15 +476,20 @@ export function createApiRequestHandler<
     if (method !== "get" && !confirmationInHandler) {
       const inner = handler;
       handler = async (req) => {
-        await holdAtRoute(
-          req.context,
-          actions,
-          tags,
-          method,
-          path,
-          req,
-          summary,
-        );
+        // A super admin token acting on the whole instance has no org
+        // context, and no confirmation rules to hold on.
+        if (req.context) {
+          await holdAtRoute(
+            req.context,
+            actions,
+            tags,
+            method,
+            path,
+            req,
+            summary,
+            secretBodyFields,
+          );
+        }
         return inner(req);
       };
     }
@@ -465,23 +501,33 @@ export function createApiRequestHandler<
       ResponseSchema
     > = async (req, res, next) => {
       try {
-        const { status, body, headers, refusal } = await runApiHandler(
-          req,
-          {
-            params: paramsSchema,
-            body: bodySchema,
-            query: querySchema,
-          },
-          handler,
-        );
-        if (refusal) {
-          const { context } = req as unknown as ApiRequestLocals;
+        const { status, body, headers, refusal, rejectionReason } =
+          await runApiHandler(
+            req,
+            {
+              params: paramsSchema,
+              body: bodySchema,
+              query: querySchema,
+            },
+            handler,
+          );
+        const { context } = req as unknown as ApiRequestLocals;
+        // No context for a super admin token acting on the whole instance
+        if (refusal && context) {
           await recordRefusal(context, req, refusal).catch((e) =>
             logger.error(
               e,
               "Failed to keep a refused request for confirmation",
             ),
           );
+        }
+        if (reportRejections && rejectionReason && status < 500) {
+          reportRejection({
+            operationId,
+            status,
+            reason: rejectionReason,
+            route: path,
+          });
         }
         if (headers) res.set(headers);
         return res
@@ -505,7 +551,11 @@ export function createApiRequestHandler<
       description,
       tags,
       exampleRequest,
-      middleware,
+      enabled,
+      rateLimit:
+        rateLimitPerMinute !== undefined
+          ? createRouteRateLimit(rateLimitPerMinute)
+          : undefined,
       version,
       deprecated,
       deprecationDate,
@@ -532,6 +582,7 @@ export async function validateIsSuperUserRequest(
   req: {
     user?: UserInterface;
     organization: OrganizationInterface;
+    isSuperAdminToken?: boolean;
   },
   permission: SuperAdminPermission,
 ) {
@@ -546,14 +597,18 @@ export async function validateIsSuperUserRequest(
   }
 
   if (!req.user) {
-    throw new Error(
-      "This endpoint requires the use of a Personal Access Token rather than an API_KEY.",
-    );
+    throw new Error("This endpoint requires a super admin token.");
   }
 
-  if (!hasSuperAdminPermission(req.user.superAdmin, permission)) {
-    throw new Error(
-      `This endpoint requires the Personal Access Token of a super admin with the ${permission} permission.`,
+  // A signed-in super admin's permissions imply `view`, since each one needs
+  // the admin page. A token holds exactly what it was given.
+  const { superAdmin } = req.user;
+  const allowed = req.isSuperAdminToken
+    ? Array.isArray(superAdmin) && superAdmin.includes(permission)
+    : hasSuperAdminPermission(superAdmin, permission);
+  if (!allowed) {
+    throw new ForbiddenError(
+      `This endpoint requires a super admin token with the ${permission} permission.`,
     );
   }
 
@@ -646,6 +701,34 @@ export function applyPagination<T>(
       hasMore,
       nextOffset: hasMore ? nextOffset : null,
     },
+  };
+}
+
+/**
+ * Like applyPagination, but pages lightweight keys and only loads the full
+ * items for the requested page. Items are returned in key order; keys whose
+ * item no longer loads are dropped, so `count` can be lower than `limit`.
+ */
+export async function applyPaginationAndLoad<T extends { id: string }>(
+  keys: { id: string }[],
+  query: PaginationQuery,
+  load: (ids: string[]) => Promise<T[]>,
+): Promise<{
+  filtered: T[];
+  returnFields: ApiPaginationFields;
+}> {
+  const { filtered: pageKeys, returnFields } = applyPagination(keys, query);
+  const ids = pageKeys.map((k) => k.id);
+  const byId = new Map(
+    (ids.length ? await load(ids) : []).map((item) => [item.id, item]),
+  );
+  const filtered = ids
+    .map((id) => byId.get(id))
+    .filter((item): item is T => item !== undefined);
+
+  return {
+    filtered,
+    returnFields: { ...returnFields, count: filtered.length },
   };
 }
 

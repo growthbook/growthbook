@@ -21,8 +21,9 @@ import {
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import { ago } from "shared/dates";
 import { DetectedColumn } from "shared/types/fact-table";
+import { TemplateVariables } from "shared/types/sql";
 import {
-  isManagedWarehouseUnavailable,
+  isManagedWarehouseAwaitingProvisioning,
   parseIntWithDefault,
 } from "shared/util";
 import { useAuth } from "@/services/auth";
@@ -84,7 +85,8 @@ function TablePicker({
   const permissionsUtil = usePermissionsUtil();
   const canRunQueries = permissionsUtil.canRunSchemaQueries(datasource);
   const canListTables = !!datasource.properties?.supportsInformationSchema;
-  const managedWarehousePending = isManagedWarehouseUnavailable(datasource);
+  const managedWarehousePending =
+    isManagedWarehouseAwaitingProvisioning(datasource);
 
   // A refresh is marked PENDING before the request returns, but a new schema
   // has no record to watch until its background job creates one
@@ -294,6 +296,7 @@ export default function SourceStep({
   placeholder,
   datasourceHeader,
   tableHint,
+  templateVariables,
 }: {
   source: SourceTable;
   validateRef: MutableRefObject<(() => Promise<void>) | null>;
@@ -302,6 +305,8 @@ export default function SourceStep({
   datasourceHeader?: ReactNode;
   // Shown under the picked table's filters
   tableHint?: ReactNode;
+  // Fills variables like {{eventName}} when testing SQL
+  templateVariables?: TemplateVariables;
 }) {
   const { apiCall } = useAuth();
   const { getDatasourceById } = useDefinitions();
@@ -367,6 +372,7 @@ export default function SourceStep({
             limit,
             detectColumns: true,
             queryType,
+            templateVariables,
           }),
         });
         const results = { ...res, error: res.error || "" };
@@ -385,7 +391,14 @@ export default function SourceStep({
         setTestingQuery(false);
       }
     },
-    [apiCall, datasourceId, sql, onColumnsDetected, queryType],
+    [
+      apiCall,
+      datasourceId,
+      sql,
+      onColumnsDetected,
+      queryType,
+      templateVariables,
+    ],
   );
 
   useEffect(() => {
@@ -614,7 +627,7 @@ export default function SourceStep({
         </Flex>
         {sampleRowsOpen && selectedTable ? (
           <RowFilterSampleRowsModal
-            title={[selectedTable.schemaName, selectedTable.tableName]
+            tableName={[selectedTable.schemaName, selectedTable.tableName]
               .filter(Boolean)
               .join(".")}
             columnSource={columnSource}

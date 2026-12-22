@@ -1,12 +1,13 @@
 import express from "express";
 import { z } from "zod";
+import { MAX_FACT_TABLE_IDS } from "shared/constants";
 import {
   createVirtualColumnPropsValidator,
   createFactFilterPropsValidator,
   createFactTablePropsValidator,
   updateFactFilterPropsValidator,
   updateColumnPropsValidator,
-  updateFactTablePropsValidator,
+  putFactTableBodyValidator,
   testFactFilterPropsValidator,
   testRowFiltersPropsValidator,
   testVirtualColumnPropsValidator,
@@ -16,8 +17,6 @@ import { validateRequestMiddleware } from "back-end/src/routers/utils/validateRe
 import * as rawFactTableController from "./fact-table.controller";
 
 const router = express.Router();
-
-const MAX_FACT_TABLE_IDS = 50;
 
 const factTableController = wrapController(rawFactTableController);
 
@@ -67,7 +66,7 @@ router.put(
   "/fact-tables/:id",
   validateRequestMiddleware({
     params: factTableParams,
-    body: updateFactTablePropsValidator,
+    body: putFactTableBodyValidator,
   }),
   factTableController.putFactTable,
 );
@@ -149,6 +148,14 @@ router.put(
     body: updateColumnPropsValidator,
   }),
   factTableController.putColumn,
+);
+
+router.get(
+  "/fact-tables/:id/column/:column/cached-explorations",
+  validateRequestMiddleware({
+    params: columnParams,
+  }),
+  factTableController.getColumnCachedExplorationsForDelete,
 );
 
 router.delete(

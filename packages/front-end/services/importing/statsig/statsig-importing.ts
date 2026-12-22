@@ -2033,7 +2033,10 @@ export async function runImport(options: RunImportOptions) {
               );
             }
 
-            const updatePayload = omit(factTablePayload, "datasource");
+            const updatePayload = omit(factTablePayload, [
+              "datasource",
+              "columns",
+            ]);
 
             // Update existing fact table
             await apiCall(`/fact-tables/${existingMetricSource.id}`, {

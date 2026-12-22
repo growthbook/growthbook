@@ -1,10 +1,17 @@
 import mongoose, { FilterQuery, QueryOptions } from "mongoose";
+import { omit, pick } from "lodash";
+import { historyEntityTypes } from "shared/constants";
 import { AuditInterface, EntityType } from "shared/types/audit";
 import {
   removeMongooseFields,
   ToInterface,
 } from "back-end/src/util/mongo.util";
 import { generateId } from "back-end/src/util/uuid";
+import {
+  DateCursor,
+  dateCursorFilter,
+  getNextDateCursor,
+} from "back-end/src/util/dateCursor";
 
 const auditSchema = new mongoose.Schema({
   id: {
@@ -72,19 +79,170 @@ type AuditDocument = mongoose.Document & AuditInterface;
 
 const AuditModel = mongoose.model<AuditInterface>("Audit", auditSchema);
 
+// Revision audits keep who, what and when, never contents: a revision's
+// snapshot and changes are read-gated by its entity, and audit history isn't.
+const REVISION_AUDIT_FIELDS = [
+  "id",
+  "organization",
+  "authorId",
+  "version",
+  "status",
+  "revertedFrom",
+  "reviewCycle",
+  "resolution",
+  "dateCreated",
+  "dateUpdated",
+];
+
+export function revisionAuditDetails(doc: object): object {
+  const source = doc as Record<string, unknown>;
+  const details: Record<string, unknown> = pick(source, REVISION_AUDIT_FIELDS);
+  const target = source.target as { type?: string; id?: string } | undefined;
+  if (target) details.target = { type: target.type, id: target.id };
+  return details;
+}
+
+// An SDK connection's audit entry, without the keys that decrypt its payload
+// and sign its proxy requests.
+export function sdkConnectionAuditDetails(doc: object): object {
+  const { proxy, ...rest } = omit(doc as { proxy?: object }, "encryptionKey");
+  return proxy ? { ...rest, proxy: omit(proxy, "signingKey") } : rest;
+}
+
+// Saved query result rows can hold personal data and expire after 30 days;
+// audit entries don't.
+export function savedQueryAuditDetails(doc: object): object {
+  return omit(doc, "results");
+}
+
+// What each entity's audit entries may hold. Applied as entries are written
+// and again as they're read, which covers the ones stored before it existed.
+const AUDIT_DETAILS: Record<string, (doc: object) => object> = {
+  revision: revisionAuditDetails,
+  "sdk-connection": sdkConnectionAuditDetails,
+  savedQuery: savedQueryAuditDetails,
+};
+
+export function scrubAuditDetails(entity: string, details: string): string {
+  const project = AUDIT_DETAILS[entity];
+  if (!project || !details) return details;
+  try {
+    const parsed = JSON.parse(details) as Record<string, unknown>;
+    for (const side of ["pre", "post"]) {
+      const doc = parsed[side];
+      if (doc && typeof doc === "object") parsed[side] = project(doc);
+    }
+    return JSON.stringify(parsed);
+  } catch {
+    return "";
+  }
+}
+
 const toInterface: ToInterface<AuditInterface> = (doc) => {
   const audit = removeMongooseFields(doc);
   // Legacy audit docs may be missing the user field entirely
   if (!audit.user) {
     audit.user = { id: "", email: "", name: "Unknown" };
   }
+  if (audit.entity?.object && audit.details) {
+    audit.details = scrubAuditDetails(audit.entity.object, audit.details);
+  }
   return audit;
 };
+
+// Saved query entries from before this change can hold 1-2 MB of rows each,
+// so their details are read a few at a time
+const SCRUB_DETAILS_GROUP_SIZE = 10;
+
+// Where a sweep resumes: entries at `date` whose ids are in `ids` are done
+export type AuditSweepCursor = { date: string; ids: string[] };
+
+// Rewrites the given orgs' saved query entries stored before their results
+// were left out. Pages by dateCreated on the org + type index, so a sweep
+// reads only those orgs' saved query entries; `ids` breaks ties at the page
+// edge. Each batch holds at most SCRUB_DETAILS_GROUP_SIZE details in memory.
+// The caller keeps the cursor.
+export async function dangerousScrubStoredSavedQueryAuditResults(
+  organizations: string[],
+  limit: number,
+  after: AuditSweepCursor | null,
+): Promise<{
+  scanned: number;
+  scrubbed: number;
+  next: AuditSweepCursor | null;
+}> {
+  const page = await AuditModel.collection
+    .find(
+      {
+        organization: { $in: organizations },
+        "entity.object": "savedQuery",
+        dateCreated: { $gte: after ? new Date(after.date) : new Date(0) },
+        ...(after?.ids.length
+          ? {
+              _id: {
+                $nin: after.ids.map((id) => new mongoose.Types.ObjectId(id)),
+              },
+            }
+          : {}),
+      },
+      {
+        projection: { _id: 1, dateCreated: 1 },
+        sort: { dateCreated: 1 },
+        limit,
+      },
+    )
+    .toArray();
+  const savedQueryIds = page.map((doc) => doc._id);
+
+  let scrubbed = 0;
+  for (let i = 0; i < savedQueryIds.length; i += SCRUB_DETAILS_GROUP_SIZE) {
+    const group = await AuditModel.collection
+      .find(
+        {
+          _id: { $in: savedQueryIds.slice(i, i + SCRUB_DETAILS_GROUP_SIZE) },
+          // A top-level key, not an escaped string inside a name or SQL
+          details: { $regex: '[{,]"results":' },
+        },
+        { projection: { _id: 1, details: 1 } },
+      )
+      .toArray();
+    const updates = group.flatMap((doc) => {
+      const details = scrubAuditDetails("savedQuery", doc.details);
+      return details === doc.details
+        ? []
+        : [
+            {
+              updateOne: {
+                filter: { _id: doc._id },
+                update: { $set: { details } },
+              },
+            },
+          ];
+    });
+    if (updates.length) await AuditModel.collection.bulkWrite(updates);
+    scrubbed += updates.length;
+  }
+
+  if (!page.length) return { scanned: 0, scrubbed, next: after };
+  const date: Date = page[page.length - 1].dateCreated;
+  const ids = page
+    .filter((doc) => doc.dateCreated.getTime() === date.getTime())
+    .map((doc) => doc._id.toHexString());
+  const sameDate = after && new Date(after.date).getTime() === date.getTime();
+  return {
+    scanned: page.length,
+    scrubbed,
+    next: {
+      date: date.toISOString(),
+      ids: sameDate ? [...after.ids, ...ids] : ids,
+    },
+  };
+}
 
 export type AuditHistoryFilters = {
   auditId?: string;
   event?: string;
-  before?: Date;
+  before?: DateCursor | null;
   excludeIds?: string[];
 };
 
@@ -104,9 +262,9 @@ function historyQuery(
     organization,
     [`${side}.object`]: type,
     ...(Object.keys(idMatch).length ? { [`${side}.id`]: idMatch } : {}),
-    ...(auditId ? { id: auditId } : {}),
+    ...(auditId ? { id: { $eq: auditId } } : {}),
     ...(event ? { event } : {}),
-    ...(before ? { dateCreated: { $lt: before } } : {}),
+    ...dateCursorFilter(before),
   };
 }
 
@@ -122,23 +280,49 @@ export async function insertAudit(
   return toInterface(auditDoc);
 }
 
-// A member's recent actions, made directly or by a key that named them.
+// Filter in memory: the user indexes lack entity.object, so a query filter reads past the scan cap.
+const HISTORY_TYPES = new Set<string>(historyEntityTypes);
+const HISTORY_ITEMS_MAX = 50;
+const HISTORY_SCAN_MAX = 1000;
+
+// The items a member acted on most recently, directly or through a key that
+// named them: each item once, at its latest action, so repeated edits to one
+// item don't crowd out the rest. Reads stop once enough items are found.
 export async function findRecentAuditByUserIdAndOrganization(
   userId: string,
   organization: string,
 ): Promise<Omit<AuditInterface, "details">[]> {
-  // `organization` in each branch, so each can use its own index.
-  const userAudits = await AuditModel.find({
+  const cursor = AuditModel.find({
+    // `organization` in each branch, so each can use its own index.
     $or: [
       { organization, "user.id": userId },
-      { organization, "user.requestedBy.id": userId, "user.assumedRole": true },
+      {
+        organization,
+        "user.requestedBy.id": userId,
+        "user.assumedRole": true,
+      },
     ],
   })
     .select("-details")
-    .limit(10)
-    .sort({ dateCreated: -1 });
-  const transformed = userAudits.map((doc) => toInterface(doc));
-  return transformed;
+    .sort({ dateCreated: -1 })
+    // shortcut: an item last touched before the newest 1,000 actions
+    // is left out; page by date if a caller needs older items.
+    .limit(HISTORY_SCAN_MAX)
+    .batchSize(HISTORY_ITEMS_MAX)
+    .cursor();
+
+  const latest = new Map<string, Omit<AuditInterface, "details">>();
+  try {
+    for await (const doc of cursor) {
+      if (!HISTORY_TYPES.has(doc.entity.object)) continue;
+      const key = `${doc.entity.object}:${doc.entity.id}`;
+      if (!latest.has(key)) latest.set(key, toInterface(doc));
+      if (latest.size >= HISTORY_ITEMS_MAX) break;
+    }
+  } finally {
+    await cursor.close();
+  }
+  return [...latest.values()];
 }
 
 export async function findAuditByOrganization(
@@ -248,6 +432,6 @@ export async function getAuditHistory(
   return {
     events,
     total: entityCount + parentCount,
-    nextCursor: events.length ? events[events.length - 1].dateCreated : null,
+    nextCursor: getNextDateCursor(events, limit, filters.before),
   };
 }

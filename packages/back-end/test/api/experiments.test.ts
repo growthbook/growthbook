@@ -38,6 +38,12 @@ jest.mock("../../src/models/ExperimentModel", () => ({
   createExperiment: jest.fn(),
   updateExperiment: jest.fn(),
   getAllExperiments: jest.fn(),
+  // Derive list keys from whatever the test feeds getAllExperiments
+  getAllExperimentListKeys: jest.fn((...args) =>
+    jest
+      .requireMock("../../src/models/ExperimentModel")
+      .getAllExperiments(...args),
+  ),
 }));
 
 jest.mock("../../src/models/ExperimentSnapshotModel", () => ({
@@ -96,7 +102,7 @@ describe("experiments API", () => {
           getCustomFieldsBySectionAndProject: jest.fn().mockResolvedValue([]),
         },
         decisionCriteria: {
-          getById: jest.fn().mockResolvedValue(null),
+          getAll: jest.fn().mockResolvedValue([]),
         },
         projects: {
           getById: jest.fn().mockResolvedValue(null),
@@ -602,6 +608,38 @@ describe("experiments API", () => {
         "exp_zebra",
         "exp_apple",
       ]);
+    });
+
+    it("only loads full experiments for the requested page", async () => {
+      const older = {
+        ...experiment,
+        id: "exp_older",
+        dateCreated: new Date("2020-01-01"),
+      };
+      const newer = {
+        ...experiment,
+        id: "exp_newer",
+        dateCreated: new Date("2024-01-01"),
+      };
+      (getAllExperiments as jest.Mock).mockResolvedValue([newer, older]);
+      const res = await request(app)
+        .get("/api/v1/experiments?limit=1&offset=1")
+        .set("Authorization", "Bearer foo");
+
+      expect(res.status).toBe(200);
+      expect(res.body.experiments.map((e: { id: string }) => e.id)).toEqual([
+        "exp_newer",
+      ]);
+      expect(res.body).toMatchObject({
+        count: 1,
+        total: 2,
+        hasMore: false,
+        nextOffset: null,
+      });
+      expect(getAllExperiments).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({ ids: ["exp_newer"] }),
+      );
     });
 
     it("rejects an unsupported sortBy field", async () => {
@@ -1369,7 +1407,7 @@ describe("experiments API", () => {
         organization: orgWithSetting,
         models: {
           decisionCriteria: {
-            getById: jest.fn().mockResolvedValue(null),
+            getAll: jest.fn().mockResolvedValue([]),
           },
           projects: {
             getById: jest.fn().mockResolvedValue(null),
@@ -1464,7 +1502,7 @@ describe("experiments API", () => {
         organization: org,
         models: {
           decisionCriteria: {
-            getById: jest.fn().mockResolvedValue(null),
+            getAll: jest.fn().mockResolvedValue([]),
           },
           projects: {
             getById: jest.fn().mockResolvedValue(null),
@@ -2139,7 +2177,7 @@ describe("experiments API", () => {
           status: "draft",
         });
         (getDataSourceById as jest.Mock).mockImplementation(
-          async (_context, id: string) => ({
+          async (ctx, id: string) => ({
             id,
             type: "postgres",
             settings: {
@@ -2189,6 +2227,7 @@ describe("experiments API", () => {
           ...withSelection,
           segment: "seg_old",
           precomputedUnitDimensionIds: ["dim_old"],
+          overridePrecomputedUnitDimensions: true,
         });
         const running = await move({
           datasourceId: "ds_other",
@@ -2197,7 +2236,43 @@ describe("experiments API", () => {
         expect(running.status).toBe(200);
         expect(
           (updateExperiment as jest.Mock).mock.calls.at(-1)[0].changes,
-        ).toMatchObject({ segment: "", precomputedUnitDimensionIds: [] });
+        ).toMatchObject({
+          segment: "",
+          precomputedUnitDimensionIds: [],
+          // Back to the new source's pre-computed dimensions
+          overridePrecomputedUnitDimensions: false,
+        });
+      });
+
+      it("doesn't check a SQL dimension list kept while the override is off", async () => {
+        (getExperimentById as jest.Mock).mockResolvedValue({
+          ...withSelection,
+          precomputedUnitDimensionIds: ["dim_old"],
+          overridePrecomputedUnitDimensions: false,
+        });
+        const res = await request(app)
+          .post("/api/v1/experiments/exp_123")
+          .send({
+            assignmentQuery: { id: "eq_multi", identifierType: "user_id" },
+          })
+          .set("Authorization", "Bearer foo");
+
+        expect(res.status).toBe(200);
+      });
+
+      it("doesn't re-check an older experiment's list when the override it derives is sent", async () => {
+        (getExperimentById as jest.Mock).mockResolvedValue({
+          ...withSelection,
+          precomputedUnitDimensionIds: ["dim_old"],
+          // As read: the upgrade derives the override from the list
+          overridePrecomputedUnitDimensions: true,
+        });
+        const res = await request(app)
+          .post("/api/v1/experiments/exp_123")
+          .send({ overridePrecomputedUnitDimensions: true })
+          .set("Authorization", "Bearer foo");
+
+        expect(res.status).toBe(200);
       });
 
       it("accepts re-sending a selection whose query no longer declares it", async () => {
@@ -3433,6 +3508,7 @@ describe("experiments API", () => {
           pValueThreshold: 0.05,
           pValueCorrection: null,
           differenceType: "relative",
+          variations: [],
         },
       });
 
@@ -3533,6 +3609,7 @@ describe("experiments API", () => {
           pValueThreshold: 0.05,
           pValueCorrection: null,
           differenceType: "relative",
+          variations: [],
         },
       });
 
@@ -3635,6 +3712,7 @@ describe("experiments API", () => {
         pValueThreshold: 0.05,
         pValueCorrection: null,
         differenceType: "relative",
+        variations: [],
       },
     });
 

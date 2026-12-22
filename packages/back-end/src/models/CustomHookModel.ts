@@ -3,6 +3,7 @@ import {
   CustomHookInterface,
   CustomHookType,
   customHookValidator,
+  featureHookContextArgsUsed,
   hookEntityType,
 } from "shared/validators";
 import { getConfigAncestorKeys } from "shared/util";
@@ -19,13 +20,21 @@ import { MakeModelClass } from "./BaseModel";
 // can only ever be the correct entity type. Pure + exported for unit testing.
 export function customHookMatchesScope(
   hook: Pick<CustomHookInterface, "entityType" | "entityId" | "projects">,
-  target: { entityId?: string; project?: string; ancestorIds?: string[] },
+  target: {
+    entityId?: string;
+    // A list for an entity in several projects; any one of them matches.
+    project?: string | string[];
+    ancestorIds?: string[];
+  },
 ): boolean {
   if (hook.entityType && hook.entityId) {
     if (hook.entityId === target.entityId) return true;
     return (target.ancestorIds ?? []).includes(hook.entityId);
   }
-  return !hook.projects.length || hook.projects.includes(target.project ?? "");
+  return (
+    !hook.projects.length ||
+    [target.project ?? ""].flat().some((p) => hook.projects.includes(p))
+  );
 }
 
 const BaseClass = MakeModelClass({
@@ -46,6 +55,62 @@ const BaseClass = MakeModelClass({
 });
 
 export class CustomHookModel extends BaseClass {
+  // Whether the caller can read each scoped entity, by `${entityType}:${entityId}`,
+  // looked up without the caller's filter so an unreadable entity's hook is hidden
+  private entityReadable = new Map<string, boolean>();
+
+  protected async populateForeignRefs(docs: CustomHookInterface[]) {
+    await super.populateForeignRefs(docs);
+    const ids = (type: string) => [
+      ...new Set(
+        docs.flatMap((d) =>
+          d.entityType === type && d.entityId ? [d.entityId] : [],
+        ),
+      ),
+    ];
+    const { permissions } = this.context;
+    const set = (type: string, id: string, readable: boolean) =>
+      this.entityReadable.set(`${type}:${id}`, readable);
+
+    // Models loaded here: their imports cycle back to this one
+    const [features, experiments, configs, connections] = await Promise.all([
+      ids("feature").length
+        ? import("back-end/src/models/FeatureModel").then((m) =>
+            m.getFeatureProjectsByIds(this.context, ids("feature")),
+          )
+        : new Map<string, string | undefined>(),
+      ids("experiment").length
+        ? import("back-end/src/models/ExperimentModel").then((m) =>
+            m.dangerouslyGetExperimentsByIdsBypassPermission(
+              this.context.org.id,
+              ids("experiment"),
+            ),
+          )
+        : // Cast needed: tsc can lose the type of this import in the model import cycle
+          ([] as ExperimentInterface[]),
+      ids("config").length
+        ? this.context.models.configs.getProjectsByKeys(ids("config"))
+        : new Map<string, string | undefined>(),
+      ids("sdkConnection").length
+        ? import("back-end/src/models/SdkConnectionModel").then((m) =>
+            m.findSDKConnectionsByIds(this.context, ids("sdkConnection")),
+          )
+        : [],
+    ]);
+    const single = (project?: string) =>
+      permissions.canReadSingleProjectResource(project);
+    features.forEach((project, id) => set("feature", id, single(project)));
+    experiments.forEach((e) => set("experiment", e.id, single(e.project)));
+    configs.forEach((project, key) => set("config", key, single(project)));
+    connections.forEach((c) =>
+      set(
+        "sdkConnection",
+        c.id,
+        permissions.canReadMultiProjectResource(c.projects),
+      ),
+    );
+  }
+
   private featureRef(doc: CustomHookInterface): FeatureInterface | null {
     if (doc.entityType !== "feature" || !doc.entityId) return null;
     return this.getForeignRefs(doc, false).feature ?? null;
@@ -56,10 +121,11 @@ export class CustomHookModel extends BaseClass {
     return this.getForeignRefs(doc, false).experiment ?? null;
   }
 
-  // Config-scoped hooks fall through to the generic `canCreate/Update/Delete
-  // CustomHook` gates below (org-level `manageCustomHooks`) rather than a
-  // per-config permission: configs aren't a `getForeignRefs` type, so a
-  // per-config check can't run in these synchronous permission methods. Managing
+  // Config- and SDK Connection-scoped hooks fall through to the generic
+  // `canCreate/Update/Delete CustomHook` gates below (org-level
+  // `manageCustomHooks`) rather than a per-entity permission: neither is a
+  // `getForeignRefs` type, so a per-entity check can't run in these
+  // synchronous permission methods. Managing
   // sandboxed hooks is an org-level operation, so this is a deliberate (safe)
   // simplification vs the feature-scoped `canManageFeatureCustomHooks` path.
 
@@ -76,20 +142,13 @@ export class CustomHookModel extends BaseClass {
     }
     return this.context.permissions.canCreateCustomHook(doc);
   }
+  // An entity-scoped hook reads like its entity; one whose entity is gone keeps
+  // its own projects, so it stays manageable
   protected canRead(doc: CustomHookInterface): boolean {
-    const feature = this.featureRef(doc);
-    if (feature) {
-      return this.context.permissions.canReadSingleProjectResource(
-        feature.project,
-      );
-    }
-    const experiment = this.experimentRef(doc);
-    if (experiment) {
-      return this.context.permissions.canReadSingleProjectResource(
-        experiment.project,
-      );
-    }
-    return this.context.permissions.canReadMultiProjectResource(doc.projects);
+    return (
+      this.entityReadable.get(`${doc.entityType}:${doc.entityId}`) ??
+      this.context.permissions.canReadMultiProjectResource(doc.projects)
+    );
   }
   protected canUpdate(
     existing: CustomHookInterface,
@@ -128,6 +187,29 @@ export class CustomHookModel extends BaseClass {
     return this.context.permissions.canDeleteCustomHook(doc);
   }
 
+  private assertCanWriteFlagContextRead(
+    doc: CustomHookInterface,
+    previousDoc?: CustomHookInterface,
+  ) {
+    if (hookEntityType[doc.hook] !== "feature") return;
+    const unchanged =
+      previousDoc &&
+      previousDoc.code === doc.code &&
+      previousDoc.hook === doc.hook &&
+      previousDoc.entityType === doc.entityType &&
+      previousDoc.entityId === doc.entityId;
+    if (unchanged) return;
+
+    const names = featureHookContextArgsUsed(doc.code);
+    if (!names.length) return;
+
+    const { permissions } = this.context;
+    if (permissions.canWriteHookReadingFlagContext()) return;
+    permissions.throwPermissionError(
+      `This hook uses ${names.join(", ")}, which can include details from Projects you cannot see. Writing it requires the Custom Hooks permission for all Projects.`,
+    );
+  }
+
   // Ensure scoped hooks are well-formed and point at a real resource.
   protected async customValidation(
     doc: CustomHookInterface,
@@ -158,6 +240,8 @@ export class CustomHookModel extends BaseClass {
       throw new Error("Entity-scoped custom hooks cannot set projects");
     }
 
+    this.assertCanWriteFlagContextRead(doc, previousDoc);
+
     // Only verify entity existence when the scope is being set or retargeted —
     // otherwise a hook pinned to a since-deleted entity could never be
     // disabled, renamed, or cleaned up.
@@ -181,6 +265,18 @@ export class CustomHookModel extends BaseClass {
 
     if (entityType === "experiment" && this.experimentRef(doc) === null) {
       throw new Error(`Could not find experiment for custom hook: ${entityId}`);
+    }
+
+    if (entityType === "sdkConnection" && entityId) {
+      // Loaded here: the connection model's imports cycle back to this one.
+      const { findSDKConnectionById } = await import(
+        "back-end/src/models/SdkConnectionModel"
+      );
+      if (!(await findSDKConnectionById(this.context, entityId))) {
+        throw new Error(
+          `Could not find SDK Connection for custom hook: ${entityId}`,
+        );
+      }
     }
   }
 
@@ -206,7 +302,7 @@ export class CustomHookModel extends BaseClass {
 
   public async getByHook(
     hook: CustomHookType,
-    project: string = "",
+    project: string | string[] = "",
     entityId: string = "",
     // The target config's staged immediate bases, when the hook type targets
     // configs. A config-scoped hook matches the lineage the write is about to
@@ -214,7 +310,11 @@ export class CustomHookModel extends BaseClass {
     // Falls back to the stored config's bases.
     configBases?: { parent?: string; extends?: string[] },
   ) {
-    const hooks = await this._find({ hook, enabled: true });
+    // Which hooks run must never depend on who is asking, so no read filter
+    const hooks = await this._find(
+      { hook, enabled: true },
+      { bypassReadPermissionChecks: true },
+    );
 
     // The ancestor walk reads the whole config collection — only pay for it
     // when a config-scoped hook could match this target as a descendant.

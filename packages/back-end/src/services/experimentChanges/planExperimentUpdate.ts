@@ -2,7 +2,10 @@ import { v4 as uuidv4 } from "uuid";
 import { getValidDate } from "shared/dates";
 import {
   experimentHasLinkedChanges,
+  getHoldoutSizes,
+  holdoutSizesToPhase,
   includeExperimentInPayload,
+  isSameHoldoutSizes,
 } from "shared/util";
 import {
   experimentFieldValue,
@@ -10,11 +13,16 @@ import {
   getTargetingDefaults,
   isPhaseField,
   onlyTrafficFields,
+  overridesPrecomputedSqlDimensions,
   sameFieldValue,
 } from "shared/experiments";
 import type {
   ExperimentChangesBody,
   ExperimentChangesFields,
+} from "shared/validators";
+import {
+  CLUSTER_BANDIT_NOT_SUPPORTED_MESSAGE,
+  isUnsupportedClusterBanditCombination,
 } from "shared/validators";
 import { getScopedSettings } from "shared/settings";
 import {
@@ -26,8 +34,10 @@ import {
 import type { AuditInterfaceInput } from "shared/types/audit";
 import { getMetricMap } from "back-end/src/models/MetricModel";
 import {
+  assertCanEnableClusterExperiment,
   assertCanRunExperimentChanges,
   assertExperimentKeyFormat,
+  assertValidClusterExperimentConfig,
   assertValidExperimentPhases,
   determineNextBanditSchedule,
   getExperimentAttributeScopeProjects,
@@ -67,6 +77,7 @@ import {
 import { getLivePayloadChanges } from "back-end/src/services/experimentLivePayload";
 import { validateChangedPhaseReferences } from "back-end/src/api/features/validations";
 import { getHoldoutAvailableForProject } from "back-end/src/services/holdout-availability";
+import { getHoldoutSizesChangeError } from "back-end/src/services/holdouts";
 import { assertValidExperimentPrerequisites } from "back-end/src/services/prerequisiteParents";
 
 export type ExperimentUpdateInput = Partial<ExperimentInterfaceStringDates> &
@@ -75,6 +86,8 @@ export type ExperimentUpdateInput = Partial<ExperimentInterfaceStringDates> &
     ExperimentChangesFields,
     | "coverage"
     | "variationWeights"
+    | "holdoutSize"
+    | "measurementSize"
     | "condition"
     | "savedGroups"
     | "prerequisites"
@@ -109,6 +122,8 @@ const UPDATABLE_KEYS: (keyof ExperimentInterface)[] = [
   "datasource",
   "exposureQueryId",
   "exposureQueryIdentifierType",
+  "isClusterExperiment",
+  "clusterSubUnitIdentifier",
   "userIdType",
   "hashAttribute",
   "fallbackAttribute",
@@ -164,13 +179,13 @@ const UPDATABLE_KEYS: (keyof ExperimentInterface)[] = [
   "banditConversionWindowUnit",
   "customFields",
   "shareLevel",
-  "uid",
   "analysisSummary",
   "dismissedWarnings",
   "holdoutId",
   "defaultDashboardId",
   "customMetricSlices",
   "precomputedUnitDimensionIds",
+  "overridePrecomputedUnitDimensions",
 ];
 
 const DEEP_COMPARED_KEYS = new Set<keyof ExperimentInterface>([
@@ -567,16 +582,79 @@ export async function planExperimentUpdate(
     changes.exposureQueryIdentifierType = resolvedSelection.identifierType;
   }
 
+  // Only turning it on is gated, so a downgraded org can still edit or turn
+  // off an existing cluster experiment.
+  if (changes.isClusterExperiment && !experiment.isClusterExperiment) {
+    assertCanEnableClusterExperiment(context);
+  }
+  const effectiveIsClusterExperiment =
+    changes.isClusterExperiment ?? experiment.isClusterExperiment;
+  const effectiveExperimentType = changes.type ?? experiment.type ?? "standard";
+  if (
+    isUnsupportedClusterBanditCombination({
+      type: effectiveExperimentType,
+      isClusterExperiment: effectiveIsClusterExperiment,
+    })
+  ) {
+    throw new Error(CLUSTER_BANDIT_NOT_SUPPORTED_MESSAGE);
+  }
+  const clusterDatasourceId = changes.datasource ?? experiment.datasource ?? "";
+  const clusterDatasource = clusterDatasourceId
+    ? await getDataSourceById(context, clusterDatasourceId)
+    : null;
+  await assertValidClusterExperimentConfig({
+    context,
+    datasource: clusterDatasource,
+    current: {
+      isClusterExperiment: effectiveIsClusterExperiment,
+      datasource: clusterDatasourceId,
+      exposureQueryId: changes.exposureQueryId ?? experiment.exposureQueryId,
+      exposureQueryIdentifierType:
+        changes.exposureQueryIdentifierType ??
+        experiment.exposureQueryIdentifierType,
+      clusterSubUnitIdentifier:
+        changes.clusterSubUnitIdentifier ?? experiment.clusterSubUnitIdentifier,
+      goalMetrics: changes.goalMetrics ?? experiment.goalMetrics,
+      secondaryMetrics: changes.secondaryMetrics ?? experiment.secondaryMetrics,
+      guardrailMetrics: changes.guardrailMetrics ?? experiment.guardrailMetrics,
+      activationMetric: changes.activationMetric ?? experiment.activationMetric,
+    },
+    previous: {
+      isClusterExperiment: experiment.isClusterExperiment,
+      datasource: experiment.datasource,
+      exposureQueryId: experiment.exposureQueryId,
+      exposureQueryIdentifierType: experiment.exposureQueryIdentifierType,
+      clusterSubUnitIdentifier: experiment.clusterSubUnitIdentifier,
+      goalMetrics: experiment.goalMetrics,
+      secondaryMetrics: experiment.secondaryMetrics,
+      guardrailMetrics: experiment.guardrailMetrics,
+      activationMetric: experiment.activationMetric,
+    },
+    metricMap,
+    metricGroups: allMetricGroups,
+  });
+
+  const effectivePrecomputedUnitDimensionIds =
+    changes.precomputedUnitDimensionIds ??
+    experiment.precomputedUnitDimensionIds ??
+    [];
+  // While the override is off the saved list isn't used, so it isn't validated
+  const overrides = overridesPrecomputedSqlDimensions({
+    overridePrecomputedUnitDimensions:
+      "overridePrecomputedUnitDimensions" in changes
+        ? changes.overridePrecomputedUnitDimensions
+        : experiment.overridePrecomputedUnitDimensions,
+    precomputedUnitDimensionIds: effectivePrecomputedUnitDimensionIds,
+  });
+  // The form sends the override on every save, so only a change in its value
+  // re-validates the list
   const shouldValidatePrecomputedUnitDimensionIds =
     changes.precomputedUnitDimensionIds !== undefined ||
+    overrides !== !!experiment.overridePrecomputedUnitDimensions ||
     changes.datasource !== undefined ||
     changes.exposureQueryId !== undefined ||
     changes.exposureQueryIdentifierType !== undefined;
   if (shouldValidatePrecomputedUnitDimensionIds) {
-    const effectivePrecomputedUnitDimensionIds =
-      changes.precomputedUnitDimensionIds ??
-      experiment.precomputedUnitDimensionIds ??
-      [];
     const effectiveDatasourceId =
       changes.datasource ?? experiment.datasource ?? "";
     const effectiveExposureQueryId =
@@ -585,16 +663,23 @@ export async function planExperimentUpdate(
       "exposureQueryIdentifierType" in changes
         ? changes.exposureQueryIdentifierType
         : experiment.exposureQueryIdentifierType;
-    if (effectivePrecomputedUnitDimensionIds.length > 0) {
+    if (overrides && effectivePrecomputedUnitDimensionIds.length > 0) {
       const effectiveDatasource = effectiveDatasourceId
         ? await getDataSourceById(context, effectiveDatasourceId)
         : null;
       await assertExperimentPrecomputedUnitDimensionIdsAreValid({
         context,
         datasource: effectiveDatasource,
+        experimentId: experiment.id,
         exposureQueryId: effectiveExposureQueryId,
         exposureQueryIdentifierType: effectiveExposureQueryIdentifierType,
+        userIdType: experiment.userIdType,
         dimensionIds: effectivePrecomputedUnitDimensionIds,
+        // Dimensions already on the experiment skip validation, but a list
+        // saved while the override was off was never validated
+        previousDimensionIds: experiment.overridePrecomputedUnitDimensions
+          ? experiment.precomputedUnitDimensionIds
+          : [],
       });
     }
   }
@@ -675,17 +760,31 @@ export async function planExperimentUpdate(
   ) as Partial<ExperimentPhase>;
   if (experiment.type === "holdout") {
     // Kept the same in every phase, which a holdout's analysis reads.
-    const { coverage, condition, savedGroups, ...other } = phaseChanges;
-    delete other.variationWeights;
+    const { condition, savedGroups, ...other } = phaseChanges;
     if (release?.newPhase || Object.keys(other).length) {
       throw new BadRequestError(
         "A holdout's targeting is its condition, saved groups and size, the same in every phase.",
       );
     }
+    let sizeChanges: Partial<ReturnType<typeof holdoutSizesToPhase>> = {};
+    if (data.holdoutSize !== undefined || data.measurementSize !== undefined) {
+      const stored = getHoldoutSizes(experiment.phases[0]);
+      const sizes = {
+        holdoutSize: data.holdoutSize ?? stored.holdoutSize,
+        measurementSize: data.measurementSize ?? stored.measurementSize,
+      };
+      const sizesError = getHoldoutSizesChangeError(experiment, sizes);
+      if (sizesError) throw new BadRequestError(sizesError);
+      if (!isSameHoldoutSizes(stored, sizes)) {
+        sizeChanges = holdoutSizesToPhase(sizes);
+      }
+    }
     const holdoutTargeting = Object.fromEntries(
-      Object.entries({ coverage, condition, savedGroups }).filter(
-        ([, value]) => value !== undefined,
-      ),
+      Object.entries({
+        ...sizeChanges,
+        condition,
+        savedGroups,
+      }).filter(([, value]) => value !== undefined),
     );
     if (Object.keys(holdoutTargeting).length) {
       changes.phases = (changes.phases || [...experiment.phases]).map(
@@ -693,6 +792,11 @@ export async function planExperimentUpdate(
       );
     }
   } else {
+    if (data.holdoutSize !== undefined || data.measurementSize !== undefined) {
+      throw new BadRequestError(
+        "Only a holdout has a holdout size and measurement group size.",
+      );
+    }
     const phases = [...(changes.phases || experiment.phases)];
     const last = phases.length - 1;
     // The phase's variations follow the experiment's, in their order; a new

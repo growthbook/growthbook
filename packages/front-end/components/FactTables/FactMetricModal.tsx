@@ -1,8 +1,7 @@
 import { useForm, UseFormReturn } from "react-hook-form";
-import omit from "lodash/omit";
 import { ReactElement, useEffect, useMemo, useState } from "react";
 import { FaTimes } from "react-icons/fa";
-import { Box, Flex, Text } from "@radix-ui/themes";
+import { Box, Flex, Separator, Text } from "@radix-ui/themes";
 import {
   DEFAULT_PROPER_PRIOR_STDDEV,
   DEFAULT_REGRESSION_ADJUSTMENT_DAYS,
@@ -12,7 +11,6 @@ import {
   FactMetricInterface,
   ColumnRef,
   CreateFactMetricProps,
-  UpdateFactMetricProps,
   MetricQuantileSettings,
   FactTableDefinition,
   FactTableInterface,
@@ -23,6 +21,7 @@ import {
   ColumnAggregation,
   FactTableColumnType,
   StandardFactMetricInterface,
+  RowFilter,
 } from "shared/types/fact-table";
 import {
   getAggregateFilters,
@@ -31,7 +30,7 @@ import {
   getSelectedColumnDatatype,
   reconcileInlineFilterPrompts,
 } from "shared/experiments";
-import { isCappableFactMetric, isExternallyManaged } from "shared/validators";
+import { isCappableFactMetric } from "shared/validators";
 import { createLikeStringMatchFn } from "shared/sql";
 import { getFunnelAnchorStepIndex } from "shared/funnels";
 import { PiArrowSquareOut, PiPlus } from "react-icons/pi";
@@ -51,7 +50,8 @@ import { useUser } from "@/services/UserContext";
 import { useAuth } from "@/services/auth";
 import track from "@/services/track";
 import { capitalizeFirstLetter } from "@/services/utils";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import Heading from "@/ui/Heading";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import SelectField, {
   GroupedValue,
@@ -60,11 +60,11 @@ import SelectField, {
 import MultiSelectField from "@/ui/MultiSelectField";
 import Field from "@/components/Forms/Field";
 import Button from "@/ui/Button";
+import Link from "@/ui/Link";
 import Switch from "@/ui/Switch";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/ui/Tabs";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
 import { GBCuped } from "@/components/Icons";
-import ButtonSelectField from "@/components/Forms/ButtonSelectField";
 import { MetricWindowSettingsForm } from "@/components/Metrics/MetricForm/MetricWindowSettingsForm";
 import { MetricCappingSettingsForm } from "@/components/Metrics/MetricForm/MetricCappingSettingsForm";
 import { OfficialBadge } from "@/components/Metrics/MetricName";
@@ -76,18 +76,17 @@ import Code from "@/components/SyntaxHighlighting/Code";
 import HelperText from "@/ui/HelperText";
 import PaidFeatureBadge from "@/components/GetStarted/PaidFeatureBadge";
 import { RowFilterInput } from "@/components/FactTables/RowFilterInput";
+import { StoredMetricTypeSelect } from "@/components/FactTables/MetricEditor/MetricTypeSelect";
+import { PageSection } from "@/components/FactTables/MetricEditor/cardLayout";
+import Frame from "@/ui/Frame";
 import FunnelStepsInput from "@/components/FactTables/FunnelStepsInput";
 import { getAttributeFieldsExposedAsColumns } from "@/components/FactTables/rowFilterUtils";
-import { MANAGED_BY_ADMIN } from "@/components/Metrics/MetricForm";
 import { DocLink } from "@/components/DocLink";
 
 export interface Props {
   close?: () => void;
   initialFactTable?: string;
-  existing?: Partial<FactMetricInterface>;
-  duplicate?: boolean;
-  showAdvancedSettings?: boolean;
-  onSave?: () => void;
+  initialRowFilters?: RowFilter[];
   source: string;
   datasource?: string;
 }
@@ -112,10 +111,9 @@ function QuantileSelector({
   const [showCustom, setShowCustom] = useState(isCustom);
 
   return (
-    <div className="row align-items-center">
-      <div className="col-auto">
+    <Flex align="center" gapX="4" wrap="wrap">
+      <Box>
         <SelectField
-          size="legacy"
           label="Quantile"
           value={showCustom ? "custom" : value.quantile + ""}
           onChange={(v) => {
@@ -129,11 +127,10 @@ function QuantileSelector({
           options={options}
           sort={false}
         />
-      </div>
+      </Box>
       {showCustom && (
-        <div className="col-auto">
+        <Box>
           <Field
-            size="legacy"
             label="&nbsp;"
             autoFocus
             type="number"
@@ -158,9 +155,9 @@ function QuantileSelector({
               });
             }}
           />
-        </div>
+        </Box>
       )}
-    </div>
+    </Flex>
   );
 }
 
@@ -179,7 +176,6 @@ function getNumericColumns(
 
 function getColumnOptions({
   factTable,
-  datasource,
   includeCount = true,
   includeCountDistinct = false,
   includeDistinctDates = false,
@@ -192,7 +188,6 @@ function getColumnOptions({
   groupPrefix = "",
 }: {
   factTable: Omit<FactTableInterface, "sql"> | null;
-  datasource: DataSourceInterfaceWithParams | null;
   includeCount?: boolean;
   includeCountDistinct?: boolean;
   includeDistinctDates?: boolean;
@@ -261,16 +256,11 @@ function getColumnOptions({
 
   // Add JSON fields
   if (includeJSONFields && factTable?.columns) {
-    // When an attribute is surfaced as a top-level column — legacy materialized
-    // columns, or JSON-warehouse identifiers aliased out of `attributes` —
-    // point people at that column, not the JSON field.
+    // When an attribute is surfaced as a top-level column (managed warehouse
+    // identifiers aliased out of `attributes`), point people at that column,
+    // not the JSON field.
     const excludedAttributeFields =
       getAttributeFieldsExposedAsColumns(factTable);
-    if (datasource && datasource.type === "growthbook_clickhouse") {
-      datasource.settings.materializedColumns?.forEach((col) => {
-        excludedAttributeFields.add(col.sourceField);
-      });
-    }
 
     const jsonColumns = factTable.columns.filter(
       (col) => col.datatype === "json" && !col.deleted,
@@ -359,60 +349,62 @@ function RetentionWindowSelector({
   form: UseFormReturn<CreateFactMetricFormProps>;
 }) {
   return (
-    <div>
-      <div className="appbox px-3 pt-3 bg-light">
-        <div className="row align-items-center mb-3">
-          <div className="col-auto">Event must be at least</div>
-          <div className="col-auto">
-            <Field
-              size="legacy"
-              {...form?.register("windowSettings.delayValue", {
-                valueAsNumber: true,
-              })}
-              type="number"
-              min={1}
-              max={999}
-              step={1}
-              style={{ width: 70 }}
-              required
-              autoFocus
-            />
-          </div>
-          <div className="col-auto ">
-            <SelectField
-              size="legacy"
-              value={form?.watch("windowSettings.delayUnit") ?? "days"}
-              onChange={(value) => {
-                form.setValue(
-                  "windowSettings.delayUnit",
-                  value as "days" | "hours" | "weeks",
-                );
-              }}
-              sort={false}
-              options={[
-                {
-                  label: "Minutes",
-                  value: "minutes",
-                },
-                {
-                  label: "Hours",
-                  value: "hours",
-                },
-                {
-                  label: "Days",
-                  value: "days",
-                },
-                {
-                  label: "Weeks",
-                  value: "weeks",
-                },
-              ]}
-            />
-          </div>
-          <div className="col-auto">after experiment exposure</div>
-        </div>
-      </div>
-    </div>
+    <Frame
+      mb="3"
+      px="4"
+      pt="3"
+      pb="0"
+      style={{ backgroundColor: "var(--gray-2)" }}
+    >
+      <Flex align="center" gapX="4" wrap="wrap" mb="3">
+        <Box>Event must be at least</Box>
+        <Box>
+          <Field
+            {...form?.register("windowSettings.delayValue", {
+              valueAsNumber: true,
+            })}
+            type="number"
+            min={1}
+            max={999}
+            step={1}
+            style={{ width: 70 }}
+            required
+            autoFocus
+          />
+        </Box>
+        <Box>
+          <SelectField
+            value={form?.watch("windowSettings.delayUnit") ?? "days"}
+            onChange={(value) => {
+              form.setValue(
+                "windowSettings.delayUnit",
+                value as "days" | "hours" | "weeks",
+              );
+            }}
+            sort={false}
+            options={[
+              {
+                label: "Minutes",
+                value: "minutes",
+              },
+              {
+                label: "Hours",
+                value: "hours",
+              },
+              {
+                label: "Days",
+                value: "days",
+              },
+              {
+                label: "Weeks",
+                value: "weeks",
+              },
+            ]}
+          />
+        </Box>
+        <Box>after experiment exposure</Box>
+      </Flex>
+    </Frame>
   );
 }
 
@@ -453,7 +445,6 @@ function ColumnRefSelector({
 
   const columnOptions = getColumnOptions({
     factTable,
-    datasource,
     includeCountDistinct: includeCountDistinct && aggregationType === "unit",
     includeDistinctDates: includeDistinctDates && aggregationType === "unit",
     includeCount: aggregationType === "unit",
@@ -472,11 +463,16 @@ function ColumnRefSelector({
   const [addUserFilter, setAddUserFilter] = useState(false);
 
   return (
-    <div className="appbox px-3 pt-3 bg-light">
-      <div className="row align-items-top">
-        <div className="col-auto">
+    <Frame
+      mb="3"
+      px="4"
+      pt="3"
+      pb="0"
+      style={{ backgroundColor: "var(--gray-2)" }}
+    >
+      <Flex align="start" gapX="4" wrap="wrap">
+        <Box flexGrow="1" minWidth="200px">
           <SelectField
-            size="legacy"
             label={"Fact Table"}
             disabled={disableFactTableSelector}
             value={value.factTableId}
@@ -544,11 +540,10 @@ function ColumnRefSelector({
             placeholder="Select..."
             required
           />
-        </div>
+        </Box>
         {includeColumn && (
-          <div className="col-auto">
+          <Box flexGrow="1" minWidth="160px">
             <SelectField
-              size="legacy"
               label="Value"
               value={value.column}
               onChange={(column) => {
@@ -572,14 +567,13 @@ function ColumnRefSelector({
               placeholder="Value..."
               required
             />
-          </div>
+          </Box>
         )}
         {includeColumn &&
           !value.column.startsWith("$$") &&
           aggregationType === "unit" && (
-            <div className="col-auto">
+            <Box flexGrow="1" minWidth="160px">
               <SelectField
-                size="legacy"
                 label={"Aggregation"}
                 value={value.aggregation || "sum"}
                 onChange={(v) =>
@@ -591,13 +585,13 @@ function ColumnRefSelector({
                 sort={false}
                 options={aggregationOptions}
               />
-            </div>
+            </Box>
           )}
         {extraField && <>{extraField}</>}
-      </div>
+      </Flex>
 
       {factTable && (
-        <div className="mb-3">
+        <Box mb="3">
           <RowFilterInput
             factTable={factTable}
             value={value.rowFilters || []}
@@ -612,84 +606,75 @@ function ColumnRefSelector({
               })
             }
           />
-        </div>
+        </Box>
       )}
 
       {supportsAggregatedFilter && factTable && (
-        <div className="row">
-          <div className="col-auto d-flex align-items-top">
-            <div className="form-group">
-              <label>
-                User Filter{" "}
-                <Tooltip
-                  body={
-                    <>
-                      Filter after grouping by user id. Simple comparison
-                      operators only. For example, <code>&gt;= 3</code> or{" "}
-                      <code>&lt; 10</code>
-                    </>
+        <Box mb="3">
+          <label>
+            User Filter{" "}
+            <Tooltip
+              body={
+                <>
+                  Filter after grouping by user id. Simple comparison operators
+                  only. For example, <code>&gt;= 3</code> or{" "}
+                  <code>&lt; 10</code>
+                </>
+              }
+            />
+          </label>
+          {value.aggregateFilterColumn || addUserFilter ? (
+            <Flex align="center" gap="1">
+              <SelectField
+                value={value.aggregateFilterColumn || ""}
+                onChange={(v) =>
+                  setValue({
+                    ...value,
+                    aggregateFilterColumn: v,
+                  })
+                }
+                options={getColumnOptions({
+                  factTable: factTable,
+                  includeCount: true,
+                  includeCountDistinct: false,
+                  includeStringColumns: false,
+                  showColumnsAsSums: true,
+                  groupPrefix: "Filter by ",
+                })}
+                initialOption="Any User"
+                autoFocus
+                onBlur={() => setAddUserFilter(false)}
+              />
+              {value.aggregateFilterColumn ? (
+                <Field
+                  value={value.aggregateFilter || ""}
+                  onChange={(v) =>
+                    setValue({
+                      ...value,
+                      aggregateFilter: v.target.value,
+                    })
                   }
+                  placeholder=">= 10"
+                  style={{ maxWidth: 100 }}
+                  required
                 />
-              </label>
-              {value.aggregateFilterColumn || addUserFilter ? (
-                <div className="d-flex align-items-center">
-                  <SelectField
-                    size="legacy"
-                    value={value.aggregateFilterColumn || ""}
-                    onChange={(v) =>
-                      setValue({
-                        ...value,
-                        aggregateFilterColumn: v,
-                      })
-                    }
-                    options={getColumnOptions({
-                      factTable: factTable,
-                      datasource,
-                      includeCount: true,
-                      includeCountDistinct: false,
-                      includeStringColumns: false,
-                      showColumnsAsSums: true,
-                      groupPrefix: "Filter by ",
-                    })}
-                    initialOption="Any User"
-                    autoFocus
-                    onBlur={() => setAddUserFilter(false)}
-                  />
-                  {value.aggregateFilterColumn ? (
-                    <div className="ml-1">
-                      <Field
-                        size="legacy"
-                        value={value.aggregateFilter || ""}
-                        onChange={(v) =>
-                          setValue({
-                            ...value,
-                            aggregateFilter: v.target.value,
-                          })
-                        }
-                        placeholder=">= 10"
-                        style={{ maxWidth: 100 }}
-                        required
-                      />
-                    </div>
-                  ) : null}
-                </div>
-              ) : (
-                <div className="py-1">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    icon={<PiPlus size={14} />}
-                    onClick={() => setAddUserFilter(true)}
-                  >
-                    Add filter
-                  </Button>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
+              ) : null}
+            </Flex>
+          ) : (
+            <Box py="1">
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={<PiPlus size={14} />}
+                onClick={() => setAddUserFilter(true)}
+              >
+                Add filter
+              </Button>
+            </Box>
+          )}
+        </Box>
       )}
-    </div>
+    </Frame>
   );
 }
 
@@ -1186,10 +1171,7 @@ export default function FactMetricModal(props: Props) {
 function StandardFactMetricModal({
   close,
   initialFactTable,
-  existing,
-  duplicate = false,
-  showAdvancedSettings,
-  onSave,
+  initialRowFilters,
   source,
   datasource,
 }: Props) {
@@ -1197,7 +1179,7 @@ function StandardFactMetricModal({
 
   const settings = useOrgSettings();
 
-  const { hasCommercialFeature, permissionsUtil } = useUser();
+  const { hasCommercialFeature } = useUser();
 
   const hasMetricSlicesFeature = hasCommercialFeature("metric-slices");
 
@@ -1225,14 +1207,13 @@ function StandardFactMetricModal({
   const defaultValues = getDefaultFactMetricProps({
     datasources,
     metricDefaults,
-    existing,
     settings,
     project,
     initialFactTable: initialFactTable
       ? getFactTableById(initialFactTable) || undefined
       : undefined,
+    initialRowFilters,
     initialDatasource: datasource,
-    managedBy: existing?.managedBy,
   });
 
   // Multiple percent values by 100 for the UI
@@ -1247,9 +1228,7 @@ function StandardFactMetricModal({
 
   const selectedDataSource = getDatasourceById(form.watch("datasource"));
 
-  const [advancedOpen, setAdvancedOpen] = useState(
-    showAdvancedSettings || false,
-  );
+  const [advancedOpen, setAdvancedOpen] = useState(false);
 
   const type = form.watch("metricType");
 
@@ -1281,18 +1260,10 @@ function StandardFactMetricModal({
         ? "Lookback periods under 7 days tend not to capture enough metric data to reduce variance and may be subject to weekly seasonality"
         : "";
 
-  const isNew = !existing || duplicate;
-  const initialType = existing?.metricType;
+  const canChangeDatasource = !datasource;
   useEffect(() => {
-    if (isNew) {
-      track("Viewed Create Fact Metric Modal", { source, flow: "modal" });
-    } else {
-      track("Viewed Edit Fact Metric Modal", {
-        type: initialType,
-        source,
-      });
-    }
-  }, [isNew, initialType, source]);
+    track("Viewed Create Fact Metric Modal", { source, flow: "modal" });
+  }, [source]);
 
   const quantileSettings = form.watch("quantileSettings") || {
     type: "event",
@@ -1316,7 +1287,7 @@ function StandardFactMetricModal({
   // Funnel steps live outside react-hook-form: their nested step/filter shape
   // breaks its typed field-path resolution.
   const [funnelSettings, setFunnelSettings] = useState<FunnelSettings | null>(
-    existing?.funnelSettings || null,
+    null,
   );
   const availableAutoSliceColumns = useMemo(() => {
     if (type !== "funnel") {
@@ -1371,537 +1342,374 @@ function StandardFactMetricModal({
             windowSettings,
           })
         : null
-      : getPreviewSQL({
-          type,
-          quantileSettings,
-          windowSettings,
-          numerator,
-          denominator,
-          numeratorFactTable,
-          denominatorFactTable: getFactTableById(
-            denominator?.factTableId || "",
-          ),
-        });
+      : type === "compound"
+        ? null
+        : getPreviewSQL({
+            type,
+            quantileSettings,
+            windowSettings,
+            numerator,
+            denominator,
+            numeratorFactTable,
+            denominatorFactTable: getFactTableById(
+              denominator?.factTableId || "",
+            ),
+          });
 
   const setDatasource = (datasource: string) => {
     form.setValue("datasource", datasource);
   };
 
+  // The invalid handler throws, so a field that fails its rules shows an
+  // error and keeps the modal open.
+  const submit = form.handleSubmit(
+    async (values) => {
+      // Normalize capping values
+      if (!isCappableFactMetric(values.metricType)) {
+        values.cappingSettings = {
+          type: "",
+          value: 0,
+          ignoreZeros: false,
+        };
+        values.lowerCappingSettings = null;
+      }
+
+      if (values.metricType === "funnel") {
+        const fs = funnelSettings;
+        if (!fs || fs.steps.length < 2) {
+          throw new Error("Funnel metrics require at least 2 steps");
+        }
+        for (const step of fs.steps) {
+          if (!step.name.trim()) {
+            throw new Error("Every funnel step needs a name");
+          }
+          if (!step.factTableId) {
+            throw new Error("Every funnel step needs a Fact Table");
+          }
+        }
+        if (!selectedDataSource) {
+          throw new Error("Must select a Data Source");
+        }
+
+        if (values.priorSettings === undefined) {
+          values.priorSettings = {
+            override: false,
+            proper: false,
+            mean: 0,
+            stddev: DEFAULT_PROPER_PRIOR_STDDEV,
+          };
+        }
+
+        // Correct percent values shown as whole numbers in the UI
+        values.minPercentChange = values.minPercentChange / 100;
+        values.maxPercentChange = values.maxPercentChange / 100;
+        if (values.targetMDE) {
+          values.targetMDE = values.targetMDE / 100;
+        }
+
+        // Funnel events are described by funnelSettings.steps, so numerator /
+        // denominator are null; capping has already been validated.
+        const funnelBody = {
+          ...values,
+          numerator: null,
+          denominator: null,
+          funnelSettings: fs,
+          quantileSettings: null,
+        };
+
+        const trackProps = getFactMetricTrackProps(funnelBody, source, "modal");
+
+        const createPayload: CreateFactMetricProps = {
+          ...funnelBody,
+          projects:
+            getFactTableById(fs.steps[0].factTableId)?.projects ||
+            selectedDataSource.projects ||
+            [],
+        };
+        await apiCall<{ factMetric: FactMetricInterface }>(`/fact-metrics`, {
+          method: "POST",
+          body: JSON.stringify(createPayload),
+        });
+        track("Create Fact Metric", trackProps);
+        await mutateDefinitions();
+        return;
+      }
+
+      if (values.denominator && !values.denominator.factTableId) {
+        values.denominator = null;
+      }
+
+      if (values.priorSettings === undefined) {
+        values.priorSettings = {
+          override: false,
+          proper: false,
+          mean: 0,
+          stddev: DEFAULT_PROPER_PRIOR_STDDEV,
+        };
+      }
+
+      if (values.metricType === "ratio" && !values.denominator)
+        throw new Error("Must select a denominator for ratio metrics");
+
+      // reset denominator for non-ratio metrics
+      if (values.metricType !== "ratio" && values.denominator) {
+        values.denominator = null;
+      }
+
+      // if denominator is undefined, set to null instead
+      if (values.denominator === undefined) {
+        values.denominator = null;
+      }
+
+      // reset displayAsPercentage for non-ratio metrics
+      if (
+        values.metricType !== "ratio" &&
+        values.metricType !== "dailyParticipation" &&
+        values.displayAsPercentage
+      ) {
+        values.displayAsPercentage = undefined;
+      }
+
+      // If unset, set displayAsPercentage to true for daily participation metrics
+      if (
+        values.metricType === "dailyParticipation" &&
+        values.displayAsPercentage === undefined
+      ) {
+        values.displayAsPercentage = true;
+      }
+
+      // reset numerator for proportion/retention metrics
+      if (
+        (values.metricType === "proportion" ||
+          values.metricType === "retention") &&
+        values.numerator.column !== "$$distinctUsers"
+      ) {
+        values.numerator.column = "$$distinctUsers";
+        values.numerator.aggregation = undefined;
+      }
+
+      // reset numerator for daily participation metrics
+      if (values.metricType === "dailyParticipation") {
+        values.numerator.column = "$$distinctDates";
+        values.numerator.aggregation = undefined;
+      }
+
+      // reset aggregate filter for certain metrics
+      if (
+        values.metricType !== "proportion" &&
+        values.metricType !== "retention" &&
+        values.metricType !== "ratio"
+      ) {
+        values.numerator.aggregateFilterColumn = undefined;
+        values.numerator.aggregateFilter = undefined;
+      }
+
+      if (!values.numerator.aggregateFilterColumn) {
+        values.numerator.aggregateFilter = undefined;
+      }
+
+      if (!selectedDataSource) throw new Error("Must select a data source");
+
+      // Correct percent values
+      values.minPercentChange = values.minPercentChange / 100;
+      values.maxPercentChange = values.maxPercentChange / 100;
+      if (values.targetMDE) {
+        values.targetMDE = values.targetMDE / 100;
+      }
+
+      const trackProps = getFactMetricTrackProps(values, source, "modal");
+
+      // Track auto slices for new metrics
+      const newSlices = values.metricAutoSlices || [];
+      if (newSlices.length > 0) {
+        track("metric-auto-slices-updated", {
+          newSlices: newSlices,
+          sliceCount: newSlices.length,
+        });
+      }
+
+      const createPayload: CreateFactMetricProps = {
+        ...values,
+        funnelSettings: null,
+        projects:
+          numeratorFactTable?.projects || selectedDataSource.projects || [],
+      };
+
+      await apiCall<{
+        factMetric: FactMetricInterface;
+      }>(`/fact-metrics`, {
+        method: "POST",
+        body: JSON.stringify(createPayload),
+      });
+      track("Create Fact Metric", trackProps);
+      await mutateDefinitions();
+    },
+    (errors) => {
+      throw new Error(
+        `The following fields are invalid: ${Object.keys(errors).join(", ")}`,
+      );
+    },
+  );
+
   return (
-    <Modal
+    <ModalStandard
       trackingEventModalType=""
       open={true}
-      header={!isNew ? "Edit Metric" : "Create Fact Metric"}
-      bodyClassName="p-0"
-      close={close}
-      submit={form.handleSubmit(
-        async (values) => {
-          // Normalize capping values
-          if (!isCappableFactMetric(values.metricType)) {
-            values.cappingSettings = {
-              type: "",
-              value: 0,
-              ignoreZeros: false,
-            };
-            values.lowerCappingSettings = null;
-          }
-
-          if (values.metricType === "funnel") {
-            const fs = funnelSettings;
-            if (!fs || fs.steps.length < 2) {
-              throw new Error("Funnel metrics require at least 2 steps");
-            }
-            for (const step of fs.steps) {
-              if (!step.name.trim()) {
-                throw new Error("Every funnel step needs a name");
-              }
-              if (!step.factTableId) {
-                throw new Error("Every funnel step needs a Fact Table");
-              }
-            }
-            if (!selectedDataSource) {
-              throw new Error("Must select a Data Source");
-            }
-
-            if (values.priorSettings === undefined) {
-              values.priorSettings = {
-                override: false,
-                proper: false,
-                mean: 0,
-                stddev: DEFAULT_PROPER_PRIOR_STDDEV,
-              };
-            }
-
-            // Correct percent values shown as whole numbers in the UI
-            values.minPercentChange = values.minPercentChange / 100;
-            values.maxPercentChange = values.maxPercentChange / 100;
-            if (values.targetMDE) {
-              values.targetMDE = values.targetMDE / 100;
-            }
-
-            // Funnel events are described by funnelSettings.steps, so numerator /
-            // denominator are null; capping has already been validated.
-            const funnelBody = {
-              ...values,
-              numerator: null,
-              denominator: null,
-              funnelSettings: fs,
-              quantileSettings: null,
-            };
-
-            const trackProps = getFactMetricTrackProps(
-              funnelBody,
-              source,
-              "modal",
-            );
-
-            if (!isNew) {
-              const updatePayload = omit(funnelBody, [
-                "datasource",
-              ]) as UpdateFactMetricProps;
-              await apiCall(`/fact-metrics/${existing.id}`, {
-                method: "PUT",
-                body: JSON.stringify(updatePayload),
-              });
-              track("Edit Fact Metric", trackProps);
-              await mutateDefinitions();
-            } else {
-              const createPayload: CreateFactMetricProps = {
-                ...funnelBody,
-                projects:
-                  getFactTableById(fs.steps[0].factTableId)?.projects ||
-                  selectedDataSource.projects ||
-                  [],
-              };
-              await apiCall<{ factMetric: FactMetricInterface }>(
-                `/fact-metrics`,
-                {
-                  method: "POST",
-                  body: JSON.stringify(createPayload),
-                },
-              );
-              track("Create Fact Metric", trackProps);
-              await mutateDefinitions();
-              onSave && onSave();
-            }
-            return;
-          }
-
-          if (values.denominator && !values.denominator.factTableId) {
-            values.denominator = null;
-          }
-
-          if (values.priorSettings === undefined) {
-            values.priorSettings = {
-              override: false,
-              proper: false,
-              mean: 0,
-              stddev: DEFAULT_PROPER_PRIOR_STDDEV,
-            };
-          }
-
-          if (values.metricType === "ratio" && !values.denominator)
-            throw new Error("Must select a denominator for ratio metrics");
-
-          // reset denominator for non-ratio metrics
-          if (values.metricType !== "ratio" && values.denominator) {
-            values.denominator = null;
-          }
-
-          // if denominator is undefined, set to null instead
-          if (values.denominator === undefined) {
-            values.denominator = null;
-          }
-
-          // reset displayAsPercentage for non-ratio metrics
-          if (
-            values.metricType !== "ratio" &&
-            values.metricType !== "dailyParticipation" &&
-            values.displayAsPercentage
-          ) {
-            values.displayAsPercentage = undefined;
-          }
-
-          // If unset, set displayAsPercentage to true for daily participation metrics
-          if (
-            values.metricType === "dailyParticipation" &&
-            values.displayAsPercentage === undefined
-          ) {
-            values.displayAsPercentage = true;
-          }
-
-          // reset numerator for proportion/retention metrics
-          if (
-            (values.metricType === "proportion" ||
-              values.metricType === "retention") &&
-            values.numerator.column !== "$$distinctUsers"
-          ) {
-            values.numerator.column = "$$distinctUsers";
-            values.numerator.aggregation = undefined;
-          }
-
-          // reset numerator for daily participation metrics
-          if (values.metricType === "dailyParticipation") {
-            values.numerator.column = "$$distinctDates";
-            values.numerator.aggregation = undefined;
-          }
-
-          // reset aggregate filter for certain metrics
-          if (
-            values.metricType !== "proportion" &&
-            values.metricType !== "retention" &&
-            values.metricType !== "ratio"
-          ) {
-            values.numerator.aggregateFilterColumn = undefined;
-            values.numerator.aggregateFilter = undefined;
-          }
-
-          if (!values.numerator.aggregateFilterColumn) {
-            values.numerator.aggregateFilter = undefined;
-          }
-
-          if (!selectedDataSource) throw new Error("Must select a data source");
-
-          // Correct percent values
-          values.minPercentChange = values.minPercentChange / 100;
-          values.maxPercentChange = values.maxPercentChange / 100;
-          if (values.targetMDE) {
-            values.targetMDE = values.targetMDE / 100;
-          }
-
-          const trackProps = getFactMetricTrackProps(values, source, "modal");
-
-          if (!isNew) {
-            // Track auto slices changes
-            const previousSlices = existing.metricAutoSlices || [];
-            const newSlices = values.metricAutoSlices || [];
-            if (JSON.stringify(previousSlices) !== JSON.stringify(newSlices)) {
-              track("metric-auto-slices-updated", {
-                metricId: existing.id,
-                previousSlices: previousSlices,
-                newSlices: newSlices,
-                sliceCount: newSlices.length,
-              });
-            }
-
-            const updatePayload = omit(values, [
-              "datasource",
-            ]) as UpdateFactMetricProps;
-            await apiCall(`/fact-metrics/${existing.id}`, {
-              method: "PUT",
-              body: JSON.stringify(updatePayload),
-            });
-            track("Edit Fact Metric", trackProps);
-            await mutateDefinitions();
-          } else {
-            // Track auto slices for new metrics
-            const newSlices = values.metricAutoSlices || [];
-            if (newSlices.length > 0) {
-              track("metric-auto-slices-updated", {
-                newSlices: newSlices,
-                sliceCount: newSlices.length,
-              });
-            }
-
-            const createPayload: CreateFactMetricProps = {
-              ...values,
-              funnelSettings: null,
-              projects:
-                numeratorFactTable?.projects ||
-                selectedDataSource.projects ||
-                [],
-            };
-
-            await apiCall<{
-              factMetric: FactMetricInterface;
-            }>(`/fact-metrics`, {
-              method: "POST",
-              body: JSON.stringify(createPayload),
-            });
-            track("Create Fact Metric", trackProps);
-            await mutateDefinitions();
-
-            onSave && onSave();
-          }
-        },
-        (errors) => {
-          throw new Error(
-            `The following fields are invalid: ${Object.keys(errors).join(", ")}`,
-          );
-        },
-      )}
+      header="Create Fact Metric"
+      close={() => close?.()}
+      submit={submit}
       size={showSQLPreview ? "max" : "lg"}
     >
-      <div className="d-flex">
-        <div className="px-3 py-4 flex-1">
-          {showSQLPreview ? <h3>Enter Details</h3> : null}
-          <Field
-            size="legacy"
-            label="Metric Name"
-            {...form.register("name")}
-            autoFocus
-            required
-          />
-          {!existing && !initialFactTable && (
-            <SelectField
-              size="legacy"
-              label="Data Source"
-              value={form.watch("datasource")}
-              onChange={(v) => {
-                form.setValue("datasource", v);
-                form.setValue("numerator", {
-                  factTableId: "",
-                  column: "",
-                });
-                form.setValue("denominator", {
-                  factTableId: "",
-                  column: "",
-                });
-              }}
-              options={validDatasources.map((d) => {
-                const defaultDatasource = d.id === settings.defaultDataSource;
-                return {
-                  value: d.id,
-                  label: `${d.name}${
-                    d.description ? ` — ${d.description}` : ""
-                  } ${defaultDatasource ? " (default)" : ""}`,
-                };
-              })}
-              className="portal-overflow-ellipsis"
-              name="datasource"
-              placeholder="Select..."
-            />
-          )}
+      <Flex gap="6" align="start">
+        <Box flexGrow="1" flexBasis="0" minWidth="0">
+          <PageSection name="details" title="Details" first>
+            <Field label="Name" {...form.register("name")} required />
+            {!initialFactTable && (
+              <SelectField
+                label="Data Source"
+                value={form.watch("datasource")}
+                onChange={(v) => {
+                  form.setValue("datasource", v);
+                  form.setValue("numerator", {
+                    factTableId: "",
+                    column: "",
+                  });
+                  form.setValue("denominator", {
+                    factTableId: "",
+                    column: "",
+                  });
+                }}
+                options={validDatasources.map((d) => {
+                  const defaultDatasource = d.id === settings.defaultDataSource;
+                  return {
+                    value: d.id,
+                    label: `${d.name}${
+                      d.description ? ` — ${d.description}` : ""
+                    } ${defaultDatasource ? " (default)" : ""}`,
+                  };
+                })}
+                className="portal-overflow-ellipsis"
+                name="datasource"
+                placeholder="Select..."
+                containerStyle={{ marginBottom: 0 }}
+              />
+            )}
+          </PageSection>
           {selectedDataSource && (
             <>
-              <ButtonSelectField
-                label={
-                  <>
-                    Type of Metric{" "}
-                    <Tooltip
-                      body={
-                        <div>
-                          <div className="mb-2">
-                            <strong>Proportion</strong> metrics calculate a
-                            simple conversion rate - the proportion of users in
-                            your experiment who are in a specific fact table.
-                          </div>
-                          <div className="mb-2">
-                            <strong>Retention</strong> metrics calculate a
-                            proportion of users who are in a table at least X
-                            days or hours after experiment exposure or some
-                            other event timestamp.
-                          </div>
-                          <div className="mb-2">
-                            <strong>Mean</strong> metrics calculate the average
-                            value of a numeric column in a fact table.
-                          </div>
-                          <div className="mb-2">
-                            <strong>Ratio</strong> metrics allow you to
-                            calculate a complex value by dividing two different
-                            numeric columns in your fact tables.
-                          </div>
-                          <div className="mb-2">
-                            <strong>Daily Participation</strong> metrics
-                            calculate the average percentage of days since
-                            exposure that a unit matches a specific condition,
-                            and then averages that across users.
-                          </div>
-                          <div className="mb-2">
-                            <strong>Quantile</strong> metrics calculate the
-                            value at a specific percentile of a numeric column
-                            in a fact table.
-                            {!quantileMetricsAvailableForDatasource
-                              ? " Quantile metrics are not available for MySQL data sources."
-                              : ""}
-                          </div>
-                          <div>
-                            <strong>Funnel</strong> metrics calculate the share
-                            of exposed users who complete a series of steps in
-                            order. Each step is measured against all exposed
-                            users, not just those who entered the previous step
-                            of the funnel.
-                          </div>
-                        </div>
-                      }
-                    />
-                  </>
-                }
-                value={type}
-                setValue={(type) => {
-                  if (
-                    type === "quantile" &&
-                    (!quantileMetricsAvailableForDatasource ||
-                      !hasQuantileMetricCommercialFeature)
-                  ) {
-                    return;
+              <PageSection name="type" title="Metric Type">
+                <StoredMetricTypeSelect
+                  id="fact-metric-type"
+                  hasRetentionMetrics={!!hasRetentionMetricCommercialFeature}
+                  hasFunnelMetrics={!!hasFunnelMetricCommercialFeature}
+                  hasQuantileMetrics={!!hasQuantileMetricCommercialFeature}
+                  quantileAvailableForDatasource={
+                    !!quantileMetricsAvailableForDatasource
                   }
-                  if (
-                    type === "retention" &&
-                    !hasRetentionMetricCommercialFeature
-                  ) {
-                    return;
-                  }
-                  if (type === "funnel" && !hasFunnelMetricCommercialFeature) {
-                    return;
-                  }
-
-                  // always reset delay value when switching away from retention
-                  if (
-                    form.getValues("metricType") === "retention" &&
-                    type !== "retention"
-                  ) {
-                    form.setValue("windowSettings.delayValue", 0);
-                    form.setValue("windowSettings.delayUnit", "hours");
-                  }
-
-                  if (type === "funnel") {
-                    if (!funnelSettings) {
-                      const factTableId =
-                        form.getValues("numerator")?.factTableId || "";
-                      setFunnelSettings({
-                        steps: [
-                          {
-                            name: "Step 1",
-                            factTableId,
-                            rowFilters: numeratorFactTable
-                              ? getInitialInlineFilters(numeratorFactTable)
-                              : [],
-                            optional: false,
-                          },
-                        ],
-                      });
-                    }
-                    form.setValue("metricType", "funnel");
-                    return;
-                  }
-
-                  form.setValue("metricType", type);
-
-                  // Set better defaults for retention metrics
-                  if (type === "retention") {
-                    if (form.getValues("windowSettings.delayValue") === 0) {
-                      form.setValue("windowSettings.delayValue", 7);
-                      form.setValue("windowSettings.delayUnit", "days");
-                    }
-                  }
-
-                  if (type === "quantile") {
-                    if (!canUseEventQuantile) {
-                      quantileSettings.type = "unit";
-                    }
-
-                    form.setValue("quantileSettings", quantileSettings);
-
+                  value={type}
+                  onChange={(type) => {
                     if (
-                      quantileSettings.type === "event" &&
-                      numerator.column.startsWith("$$")
+                      type === "quantile" &&
+                      (!quantileMetricsAvailableForDatasource ||
+                        !hasQuantileMetricCommercialFeature)
                     ) {
-                      const column = getNumericColumns(numeratorFactTable)[0];
-                      form.setValue("numerator", {
-                        ...numerator,
-                        column: column?.column || "",
+                      return;
+                    }
+                    if (
+                      type === "retention" &&
+                      !hasRetentionMetricCommercialFeature
+                    ) {
+                      return;
+                    }
+                    if (
+                      type === "funnel" &&
+                      !hasFunnelMetricCommercialFeature
+                    ) {
+                      return;
+                    }
+
+                    // always reset delay value when switching away from retention
+                    if (
+                      form.getValues("metricType") === "retention" &&
+                      type !== "retention"
+                    ) {
+                      form.setValue("windowSettings.delayValue", 0);
+                      form.setValue("windowSettings.delayUnit", "hours");
+                    }
+
+                    if (type === "funnel") {
+                      if (!funnelSettings) {
+                        const factTableId =
+                          form.getValues("numerator")?.factTableId || "";
+                        setFunnelSettings({
+                          steps: [
+                            {
+                              name: "Step 1",
+                              factTableId,
+                              rowFilters: numeratorFactTable
+                                ? getInitialInlineFilters(numeratorFactTable)
+                                : [],
+                              optional: false,
+                            },
+                          ],
+                        });
+                      }
+                      form.setValue("metricType", "funnel");
+                      return;
+                    }
+
+                    form.setValue("metricType", type);
+
+                    // Set better defaults for retention metrics
+                    if (type === "retention") {
+                      if (form.getValues("windowSettings.delayValue") === 0) {
+                        form.setValue("windowSettings.delayValue", 7);
+                        form.setValue("windowSettings.delayUnit", "days");
+                      }
+                    }
+
+                    if (type === "quantile") {
+                      if (!canUseEventQuantile) {
+                        quantileSettings.type = "unit";
+                      }
+
+                      form.setValue("quantileSettings", quantileSettings);
+
+                      if (
+                        quantileSettings.type === "event" &&
+                        numerator.column.startsWith("$$")
+                      ) {
+                        const column = getNumericColumns(numeratorFactTable)[0];
+                        form.setValue("numerator", {
+                          ...numerator,
+                          column: column?.column || "",
+                        });
+                      }
+                    }
+
+                    // When switching to ratio, reset the denominator value
+                    if (type === "ratio" && !form.watch("denominator")) {
+                      form.setValue("denominator", {
+                        factTableId:
+                          numerator.factTableId || initialFactTable || "",
+                        column: "$$count",
                       });
                     }
-                  }
-
-                  // When switching to ratio, reset the denominator value
-                  if (type === "ratio" && !form.watch("denominator")) {
-                    form.setValue("denominator", {
-                      factTableId:
-                        numerator.factTableId || initialFactTable || "",
-                      column: "$$count",
-                    });
-                  }
-                }}
-                options={[
-                  {
-                    value: "proportion",
-                    label: "Proportion",
-                  },
-                  {
-                    value: "retention",
-                    label: (
-                      <>
-                        <PremiumTooltip commercialFeature="retention-metrics">
-                          Retention
-                        </PremiumTooltip>
-                      </>
-                    ),
-                  },
-                  {
-                    value: "mean",
-                    label: "Mean",
-                  },
-                  {
-                    value: "dailyParticipation",
-                    label: "Daily Participation",
-                  },
-                  {
-                    value: "ratio",
-                    label: "Ratio",
-                  },
-                  {
-                    value: "quantile",
-                    label: (
-                      <>
-                        <PremiumTooltip
-                          commercialFeature="quantile-metrics"
-                          body={
-                            !quantileMetricsAvailableForDatasource
-                              ? "Quantile metrics are not available for MySQL data sources"
-                              : ""
-                          }
-                        >
-                          Quantile
-                        </PremiumTooltip>
-                      </>
-                    ),
-                  },
-                  {
-                    value: "funnel",
-                    label: (
-                      <>
-                        <PremiumTooltip commercialFeature="funnel-metrics">
-                          Funnel
-                        </PremiumTooltip>
-                      </>
-                    ),
-                  },
-                ]}
-              />
-              {type === "funnel" ? (
-                <FunnelStepsInput
-                  value={funnelSettings ?? { steps: [] }}
-                  setValue={setFunnelSettings}
-                  datasource={form.watch("datasource")}
-                  project={project}
-                  initialFactTable={initialFactTable}
+                  }}
                 />
-              ) : type === "proportion" ? (
-                <div>
-                  <label>Metric Event</label>
-                  <ColumnRefSelector
-                    value={numerator}
-                    setValue={(numerator) =>
-                      form.setValue("numerator", numerator)
-                    }
-                    setDatasource={setDatasource}
-                    datasource={selectedDataSource}
-                    disableFactTableSelector={!!initialFactTable}
-                    supportsAggregatedFilter={true}
-                    allowChangingDatasource={!datasource}
-                    key={selectedDataSource.id}
+              </PageSection>
+              <PageSection name="definition" title="Definition">
+                {type === "funnel" ? (
+                  <FunnelStepsInput
+                    value={funnelSettings ?? { steps: [] }}
+                    setValue={setFunnelSettings}
+                    datasource={form.watch("datasource")}
+                    project={project}
+                    initialFactTable={initialFactTable}
                   />
-                  <HelperText status="info">
-                    The final metric value will be the percent of users in the
-                    experiment that match the above criteria.
-                  </HelperText>
-                </div>
-              ) : type === "retention" ? (
-                <div>
-                  <div className="form-group">
-                    <label>Retention Event</label>
+                ) : type === "proportion" ? (
+                  <div>
+                    <label>Metric Event</label>
                     <ColumnRefSelector
                       value={numerator}
                       setValue={(numerator) =>
@@ -1911,122 +1719,142 @@ function StandardFactMetricModal({
                       datasource={selectedDataSource}
                       disableFactTableSelector={!!initialFactTable}
                       supportsAggregatedFilter={true}
-                      allowChangingDatasource={!datasource}
+                      allowChangingDatasource={canChangeDatasource}
                       key={selectedDataSource.id}
                     />
+                    <HelperText status="info">
+                      The final metric value will be the percent of users in the
+                      experiment that match the above criteria.
+                    </HelperText>
                   </div>
-                  <div className="form-group">
-                    <RetentionWindowSelector form={form} />
-                  </div>
-                  <HelperText status="info">
-                    The final metric value will be the percent of users in the
-                    experiment that match the retention event at least
-                    {` ${windowSettings?.windowValue || "X"} ${
-                      windowSettings?.windowUnit || "days"
-                    } `}
-                    after experiment exposure.
-                  </HelperText>
-                </div>
-              ) : type === "mean" ? (
-                <div>
-                  <label>Per-User Value</label>
-                  <ColumnRefSelector
-                    value={numerator}
-                    setValue={(numerator) =>
-                      form.setValue("numerator", numerator)
-                    }
-                    includeColumn={true}
-                    setDatasource={setDatasource}
-                    includeDistinctDates={true}
-                    datasource={selectedDataSource}
-                    disableFactTableSelector={!!initialFactTable}
-                    allowChangingDatasource={!datasource}
-                    key={selectedDataSource.id}
-                  />
-                  <HelperText status="info">
-                    The final metric value will be the average per-user value
-                    for all users in the experiment. Any user without a matching
-                    row will have a value of 0 and will still contribute to this
-                    average.
-                  </HelperText>
-                </div>
-              ) : type === "dailyParticipation" ? (
-                <div>
-                  <label>Participation Event</label>
-                  <ColumnRefSelector
-                    value={numerator}
-                    setValue={(numerator) =>
-                      form.setValue("numerator", numerator)
-                    }
-                    setDatasource={setDatasource}
-                    datasource={selectedDataSource}
-                    disableFactTableSelector={!!initialFactTable}
-                    supportsAggregatedFilter={false}
-                    allowChangingDatasource={!datasource}
-                    key={selectedDataSource.id}
-                  />
-                  <HelperText status="info">
-                    The final metric value will be the average days a unit
-                    matches the above condition divided by the number of days
-                    that unit was in the experiment.
-                  </HelperText>
-                </div>
-              ) : type === "quantile" ? (
-                <div>
-                  <div className="form-group">
-                    <Switch
-                      id="quantileTypeSelector"
-                      label="Aggregate by User First"
-                      description="Aggregate by Experiment User before taking quantile?"
-                      value={
-                        !canUseEventQuantile ||
-                        quantileSettings.type !== "event"
-                      }
-                      onChange={(unit) => {
-                        // Event-level quantiles must select a numeric column
-                        if (!unit && numerator?.column?.startsWith("$$")) {
-                          const column =
-                            getNumericColumns(numeratorFactTable)[0];
-                          form.setValue("numerator", {
-                            ...numerator,
-                            column: column?.column || "",
-                          });
+                ) : type === "retention" ? (
+                  <div>
+                    <Box mb="3">
+                      <label>Retention Event</label>
+                      <ColumnRefSelector
+                        value={numerator}
+                        setValue={(numerator) =>
+                          form.setValue("numerator", numerator)
                         }
-                        form.setValue("quantileSettings", {
-                          ...quantileSettings,
-                          type: unit ? "unit" : "event",
-                        });
-                      }}
-                      disabled={!canUseEventQuantile}
-                    />
+                        setDatasource={setDatasource}
+                        datasource={selectedDataSource}
+                        disableFactTableSelector={!!initialFactTable}
+                        supportsAggregatedFilter={true}
+                        allowChangingDatasource={canChangeDatasource}
+                        key={selectedDataSource.id}
+                      />
+                    </Box>
+                    <Box mb="3">
+                      <RetentionWindowSelector form={form} />
+                    </Box>
+                    <HelperText status="info">
+                      The final metric value will be the percent of users in the
+                      experiment that match the retention event at least
+                      {` ${windowSettings?.windowValue || "X"} ${
+                        windowSettings?.windowUnit || "days"
+                      } `}
+                      after experiment exposure.
+                    </HelperText>
                   </div>
-                  <label>
-                    {quantileSettings.type === "unit"
-                      ? "Per-User Value"
-                      : "Event Value"}
-                  </label>
-                  <ColumnRefSelector
-                    value={numerator}
-                    setValue={(numerator) =>
-                      form.setValue("numerator", numerator)
-                    }
-                    includeColumn={true}
-                    aggregationType={quantileSettings.type}
-                    includeDistinctDates={true}
-                    setDatasource={setDatasource}
-                    datasource={selectedDataSource}
-                    disableFactTableSelector={!!initialFactTable}
-                    allowChangingDatasource={!datasource}
-                    key={selectedDataSource.id}
-                    extraField={
-                      <>
-                        {form
-                          .watch("numerator")
-                          ?.column?.startsWith(
-                            "$$distinctUsers",
-                          ) ? undefined : (
-                          <div className="col-auto">
-                            <div className="form-group">
+                ) : type === "mean" ? (
+                  <div>
+                    <label>Per-User Value</label>
+                    <ColumnRefSelector
+                      value={numerator}
+                      setValue={(numerator) =>
+                        form.setValue("numerator", numerator)
+                      }
+                      includeColumn={true}
+                      setDatasource={setDatasource}
+                      includeDistinctDates={true}
+                      datasource={selectedDataSource}
+                      disableFactTableSelector={!!initialFactTable}
+                      allowChangingDatasource={canChangeDatasource}
+                      key={selectedDataSource.id}
+                    />
+                    <HelperText status="info">
+                      The final metric value will be the average per-user value
+                      for all users in the experiment. Any user without a
+                      matching row will have a value of 0 and will still
+                      contribute to this average.
+                    </HelperText>
+                  </div>
+                ) : type === "dailyParticipation" ? (
+                  <div>
+                    <label>Participation Event</label>
+                    <ColumnRefSelector
+                      value={numerator}
+                      setValue={(numerator) =>
+                        form.setValue("numerator", numerator)
+                      }
+                      setDatasource={setDatasource}
+                      datasource={selectedDataSource}
+                      disableFactTableSelector={!!initialFactTable}
+                      supportsAggregatedFilter={false}
+                      allowChangingDatasource={canChangeDatasource}
+                      key={selectedDataSource.id}
+                    />
+                    <HelperText status="info">
+                      The final metric value will be the average days a unit
+                      matches the above condition divided by the number of days
+                      that unit was in the experiment.
+                    </HelperText>
+                  </div>
+                ) : type === "quantile" ? (
+                  <div>
+                    <Box mb="3">
+                      <Switch
+                        id="quantileTypeSelector"
+                        label="Aggregate by User First"
+                        description="Aggregate by Experiment User before taking quantile?"
+                        value={
+                          !canUseEventQuantile ||
+                          quantileSettings.type !== "event"
+                        }
+                        onChange={(unit) => {
+                          // Event-level quantiles must select a numeric column
+                          if (!unit && numerator?.column?.startsWith("$$")) {
+                            const column =
+                              getNumericColumns(numeratorFactTable)[0];
+                            form.setValue("numerator", {
+                              ...numerator,
+                              column: column?.column || "",
+                            });
+                          }
+                          form.setValue("quantileSettings", {
+                            ...quantileSettings,
+                            type: unit ? "unit" : "event",
+                          });
+                        }}
+                        disabled={!canUseEventQuantile}
+                      />
+                    </Box>
+                    <label>
+                      {quantileSettings.type === "unit"
+                        ? "Per-User Value"
+                        : "Event Value"}
+                    </label>
+                    <ColumnRefSelector
+                      value={numerator}
+                      setValue={(numerator) =>
+                        form.setValue("numerator", numerator)
+                      }
+                      includeColumn={true}
+                      aggregationType={quantileSettings.type}
+                      includeDistinctDates={true}
+                      setDatasource={setDatasource}
+                      datasource={selectedDataSource}
+                      disableFactTableSelector={!!initialFactTable}
+                      allowChangingDatasource={canChangeDatasource}
+                      key={selectedDataSource.id}
+                      extraField={
+                        <>
+                          {form
+                            .watch("numerator")
+                            ?.column?.startsWith(
+                              "$$distinctUsers",
+                            ) ? undefined : (
+                            <Box mb="3">
                               <label htmlFor="quantileIgnoreZeros">
                                 Ignore Zeros{" "}
                                 <Tooltip
@@ -2049,90 +1877,87 @@ function StandardFactMetricModal({
                                   }
                                 />
                               </div>
-                            </div>
-                          </div>
-                        )}
-                        <div className="col-auto">
-                          <QuantileSelector
-                            value={quantileSettings}
-                            setValue={(quantileSettings) =>
-                              form.setValue(
-                                "quantileSettings",
-                                quantileSettings,
-                              )
-                            }
-                          />
-                        </div>
-                      </>
-                    }
-                  />
-                  <HelperText status="info">
-                    The final metric value will be the selected quantile
-                    {quantileSettings.type === "unit"
-                      ? " of all aggregated experiment user values"
-                      : " of all rows that are matched to experiment users"}
-                    {quantileSettings.ignoreZeros ? ", ignoring zeros" : ""}.
-                  </HelperText>
-                </div>
-              ) : type === "ratio" ? (
-                <>
-                  <div className="form-group">
-                    <label>Numerator</label>
-                    <ColumnRefSelector
-                      value={numerator}
-                      setValue={(numerator) =>
-                        form.setValue("numerator", numerator)
+                            </Box>
+                          )}
+                          <Box>
+                            <QuantileSelector
+                              value={quantileSettings}
+                              setValue={(quantileSettings) =>
+                                form.setValue(
+                                  "quantileSettings",
+                                  quantileSettings,
+                                )
+                              }
+                            />
+                          </Box>
+                        </>
                       }
-                      includeColumn={true}
-                      includeCountDistinct={true}
-                      includeDistinctDates={true}
-                      setDatasource={setDatasource}
-                      datasource={selectedDataSource}
-                      disableFactTableSelector={!!initialFactTable}
-                      supportsAggregatedFilter={
-                        numerator.column === "$$distinctUsers"
-                      }
-                      allowChangingDatasource={!datasource}
-                      key={selectedDataSource.id}
                     />
+                    <HelperText status="info">
+                      The final metric value will be the selected quantile
+                      {quantileSettings.type === "unit"
+                        ? " of all aggregated experiment user values"
+                        : " of all rows that are matched to experiment users"}
+                      {quantileSettings.ignoreZeros ? ", ignoring zeros" : ""}.
+                    </HelperText>
                   </div>
-                  <div className="form-group">
-                    <label>Denominator</label>
-                    <ColumnRefSelector
-                      value={
-                        denominator || {
-                          column: "$$count",
-                          factTableId: "",
+                ) : type === "ratio" ? (
+                  <>
+                    <Box mb="3">
+                      <label>Numerator</label>
+                      <ColumnRefSelector
+                        value={numerator}
+                        setValue={(numerator) =>
+                          form.setValue("numerator", numerator)
                         }
-                      }
-                      setValue={(denominator) =>
-                        form.setValue("denominator", denominator)
-                      }
-                      includeColumn={true}
-                      includeCountDistinct={true}
-                      includeDistinctDates={true}
-                      setDatasource={setDatasource}
-                      allowChangingDatasource={false}
-                      datasource={selectedDataSource}
-                      key={selectedDataSource.id}
-                    />
-                  </div>
+                        includeColumn={true}
+                        includeCountDistinct={true}
+                        includeDistinctDates={true}
+                        setDatasource={setDatasource}
+                        datasource={selectedDataSource}
+                        disableFactTableSelector={!!initialFactTable}
+                        supportsAggregatedFilter={
+                          numerator.column === "$$distinctUsers"
+                        }
+                        allowChangingDatasource={canChangeDatasource}
+                        key={selectedDataSource.id}
+                      />
+                    </Box>
+                    <Box mb="3">
+                      <label>Denominator</label>
+                      <ColumnRefSelector
+                        value={
+                          denominator || {
+                            column: "$$count",
+                            factTableId: "",
+                          }
+                        }
+                        setValue={(denominator) =>
+                          form.setValue("denominator", denominator)
+                        }
+                        includeColumn={true}
+                        includeCountDistinct={true}
+                        includeDistinctDates={true}
+                        setDatasource={setDatasource}
+                        allowChangingDatasource={false}
+                        datasource={selectedDataSource}
+                        key={selectedDataSource.id}
+                      />
+                    </Box>
 
-                  <HelperText status="info">
-                    The final metric value will be the Numerator divided by the
-                    Denominator. We use the Delta Method to provide an accurate
-                    estimation of variance.
-                  </HelperText>
-                </>
-              ) : (
-                <p>Select a metric type above</p>
-              )}
+                    <HelperText status="info">
+                      The final metric value will be the Numerator divided by
+                      the Denominator. We use the Delta Method to provide an
+                      accurate estimation of variance.
+                    </HelperText>
+                  </>
+                ) : (
+                  <p>Select a metric type above</p>
+                )}
 
-              <MetricWindowSettingsForm form={form} type={type} />
+                <MetricWindowSettingsForm form={form} type={type} />
 
-              {type !== "funnel" && (
                 <SelectField
-                  size="legacy"
                   label="Metric Goal"
                   value={form.watch("inverse") ? "1" : "0"}
                   onChange={(v) => {
@@ -2149,85 +1974,83 @@ function StandardFactMetricModal({
                     },
                   ]}
                 />
-              )}
 
-              {hasMetricSlicesFeature &&
-                (() => {
-                  const availableSlices = availableAutoSliceColumns;
+                {hasMetricSlicesFeature &&
+                  (() => {
+                    const availableSlices = availableAutoSliceColumns;
 
-                  return (
-                    <div className="mt-3 mb-4">
-                      <label className="font-weight-bold mb-1">
-                        Auto Slices
-                        <PaidFeatureBadge
-                          commercialFeature="metric-slices"
-                          premiumText="This is an Enterprise feature"
-                          variant="outline"
-                          ml="2"
-                        />
-                      </label>
-                      <Text
-                        as="p"
-                        className="mb-2"
-                        style={{ color: "var(--color-text-mid)" }}
-                      >
-                        Choose metric breakdowns to automatically analyze in
-                        your experiments.{" "}
-                        {type === "funnel"
-                          ? "A funnel slices every step at once, so only columns enabled as Auto Slices on every step's Fact Table can be used. "
-                          : ""}
-                        <DocLink useRadix={false} docSection="autoSlices">
-                          Learn More <PiArrowSquareOut />
-                        </DocLink>
-                      </Text>
-                      {droppedAutoSliceColumns.length > 0 && (
-                        <Callout status="warning" mb="2">
-                          {`Removed ${droppedAutoSliceColumns.join(", ")} from this funnel's Auto Slices — the column is no longer enabled as an Auto Slice on every step's Fact Table.`}
-                        </Callout>
-                      )}
-                      {hasMetricSlicesFeature && (
-                        <div className="mt-2">
-                          {availableSlices.length > 0 ? (
-                            <MultiSelectField
-                              legacyHeight
-                              value={form.watch("metricAutoSlices") || []}
-                              onChange={(metricAutoSlices) => {
-                                form.setValue(
-                                  "metricAutoSlices",
-                                  metricAutoSlices,
-                                );
-                              }}
-                              options={availableSlices.map((col) => ({
-                                label: col.name || col.column,
-                                value: col.column,
-                              }))}
-                              placeholder="Select auto slice columns..."
-                            />
-                          ) : (
-                            <Text
-                              as="span"
-                              style={{
-                                color: "var(--color-text-low)",
-                                fontStyle: "italic",
-                              }}
-                              size="1"
-                            >
-                              {type === "funnel"
-                                ? "No slices available. Enable the same Auto Slice column on every step's Fact Table."
-                                : "No slices available. Configure your fact table to enable auto slices."}
-                            </Text>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()}
+                    return (
+                      <Box mt="3" mb="4">
+                        <label>
+                          Auto Slices
+                          <PaidFeatureBadge
+                            commercialFeature="metric-slices"
+                            premiumText="This is an Enterprise feature"
+                            variant="outline"
+                            ml="2"
+                          />
+                        </label>
+                        <Text
+                          as="p"
+                          mb="2"
+                          style={{ color: "var(--color-text-mid)" }}
+                        >
+                          Choose metric breakdowns to automatically analyze in
+                          your experiments.{" "}
+                          {type === "funnel"
+                            ? "A funnel slices every step at once, so only columns enabled as Auto Slices on every step's Fact Table can be used. "
+                            : ""}
+                          <DocLink useRadix={false} docSection="autoSlices">
+                            Learn More <PiArrowSquareOut />
+                          </DocLink>
+                        </Text>
+                        {droppedAutoSliceColumns.length > 0 && (
+                          <Callout status="warning" mb="2">
+                            {`Removed ${droppedAutoSliceColumns.join(", ")} from this funnel's Auto Slices — the column is no longer enabled as an Auto Slice on every step's Fact Table.`}
+                          </Callout>
+                        )}
+                        {hasMetricSlicesFeature && (
+                          <Box mt="2">
+                            {availableSlices.length > 0 ? (
+                              <MultiSelectField
+                                legacyHeight
+                                value={form.watch("metricAutoSlices") || []}
+                                onChange={(metricAutoSlices) => {
+                                  form.setValue(
+                                    "metricAutoSlices",
+                                    metricAutoSlices,
+                                  );
+                                }}
+                                options={availableSlices.map((col) => ({
+                                  label: col.name || col.column,
+                                  value: col.column,
+                                }))}
+                                placeholder="Select auto slice columns..."
+                              />
+                            ) : (
+                              <Text
+                                as="span"
+                                style={{
+                                  color: "var(--color-text-low)",
+                                  fontStyle: "italic",
+                                }}
+                                size="1"
+                              >
+                                {type === "funnel"
+                                  ? "No slices available. Enable the same Auto Slice column on every step's Fact Table."
+                                  : "No slices available. Configure your fact table to enable auto slices."}
+                              </Text>
+                            )}
+                          </Box>
+                        )}
+                      </Box>
+                    );
+                  })()}
+              </PageSection>
 
               {!advancedOpen && (
-                <a
-                  href="#"
-                  onClick={(e) => {
-                    e.preventDefault();
+                <Link
+                  onClick={() => {
                     setAdvancedOpen(true);
                     track("View Advanced Fact Metric Settings", {
                       source,
@@ -2235,7 +2058,7 @@ function StandardFactMetricModal({
                   }}
                 >
                   Show Advanced Settings
-                </a>
+                </Link>
               )}
               {advancedOpen && (
                 <>
@@ -2245,19 +2068,11 @@ function StandardFactMetricModal({
                       <TabsTrigger value="display">
                         Display Settings
                       </TabsTrigger>
-                      <div className="ml-auto">
-                        <a
-                          href="#"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            setAdvancedOpen(false);
-                          }}
-                          style={{ verticalAlign: "middle" }}
-                          title="Hide advanced settings"
-                        >
+                      <Flex ml="auto" align="center">
+                        <Link onClick={() => setAdvancedOpen(false)}>
                           <FaTimes /> Hide
-                        </a>
-                      </div>
+                        </Link>
+                      </Flex>
                     </TabsList>
 
                     <Box py="3">
@@ -2275,7 +2090,6 @@ function StandardFactMetricModal({
                         ) : null}
 
                         <Field
-                          size="legacy"
                           label="Target MDE"
                           type="number"
                           step="any"
@@ -2297,11 +2111,11 @@ function StandardFactMetricModal({
                         />
 
                         <PremiumTooltip commercialFeature="regression-adjustment">
-                          <label className="mb-1">
+                          <label>
                             <GBCuped /> Regression Adjustment (CUPED)
                           </label>
                         </PremiumTooltip>
-                        <div className="px-3 py-2 pb-0 mb-2 border rounded">
+                        <Box px="3" pt="2" mb="2" className="border rounded">
                           {regressionAdjustmentAvailableForMetric ? (
                             <>
                               <Box mt="1">
@@ -2328,11 +2142,8 @@ function StandardFactMetricModal({
                                     : "none",
                                 }}
                               >
-                                <div className="d-flex my-2 border-bottom"></div>
-                                <Flex
-                                  direction="column"
-                                  className="form-group mt-3 mb-0 mr-2"
-                                >
+                                <Separator size="4" my="2" />
+                                <Flex direction="column" mt="3" mr="2">
                                   <Switch
                                     id={"toggle-regressionAdjustmentEnabled"}
                                     label="Apply regression adjustment for this metric"
@@ -2357,8 +2168,10 @@ function StandardFactMetricModal({
                                     )
                                   </small>
                                 </Flex>
-                                <div
-                                  className="form-group mt-3 mb-1 mr-2"
+                                <Box
+                                  mt="3"
+                                  mb="3"
+                                  mr="2"
                                   style={{
                                     opacity: form.watch(
                                       "regressionAdjustmentEnabled",
@@ -2368,7 +2181,6 @@ function StandardFactMetricModal({
                                   }}
                                 >
                                   <Field
-                                    size="legacy"
                                     label="Pre-exposure lookback period (days)"
                                     type="number"
                                     style={{
@@ -2380,7 +2192,6 @@ function StandardFactMetricModal({
                                             "15"
                                           : "",
                                     }}
-                                    className="ml-2"
                                     containerClassName="mb-0 form-inline"
                                     inputGroupClassName="d-inline-flex w-150px"
                                     append="days"
@@ -2388,12 +2199,10 @@ function StandardFactMetricModal({
                                     disabled={!hasRegressionAdjustmentFeature}
                                     helpText={
                                       <>
-                                        <span className="ml-2">
-                                          (organization default:{" "}
-                                          {settings.regressionAdjustmentDays ??
-                                            DEFAULT_REGRESSION_ADJUSTMENT_DAYS}
-                                          )
-                                        </span>
+                                        (organization default:{" "}
+                                        {settings.regressionAdjustmentDays ??
+                                          DEFAULT_REGRESSION_ADJUSTMENT_DAYS}
+                                        )
                                       </>
                                     }
                                     {...form.register(
@@ -2423,7 +2232,7 @@ function StandardFactMetricModal({
                                       {regressionAdjustmentDaysWarningMsg}
                                     </small>
                                   )}
-                                </div>
+                                </Box>
                               </div>
                             </>
                           ) : (
@@ -2432,12 +2241,12 @@ function StandardFactMetricModal({
                               {regressionAdjustmentAvailableForMetricReason}
                             </div>
                           )}
-                        </div>
+                        </Box>
                       </TabsContent>
 
                       <TabsContent value="display">
-                        <div className="form-group">
-                          <label>{`Minimum ${
+                        <Field
+                          label={`Minimum ${
                             quantileMetricType
                               ? `${capitalizeFirstLetter(
                                   quantileMetricType,
@@ -2445,33 +2254,33 @@ function StandardFactMetricModal({
                               : `${
                                   type === "ratio" ? "Numerator" : "Metric"
                                 } Total`
-                          }`}</label>
-                          <input
-                            type="number"
-                            className="form-control"
-                            {...form.register("minSampleSize", {
-                              valueAsNumber: true,
-                            })}
-                          />
-                          <small className="text-muted">
-                            The{" "}
-                            {type === "proportion"
-                              ? "number of conversions"
-                              : type === "ratio"
-                                ? "total numerator sum"
-                                : quantileMetricType
-                                  ? `number of ${quantileMetricType}s`
-                                  : "total metric sum"}{" "}
-                            required in an experiment variation before showing
-                            results (default{" "}
-                            {type === "proportion"
-                              ? metricDefaults.minimumSampleSize
-                              : formatNumber(metricDefaults.minimumSampleSize)}
-                            )
-                          </small>
-                        </div>
+                          }`}
+                          type="number"
+                          {...form.register("minSampleSize", {
+                            valueAsNumber: true,
+                          })}
+                          helpText={
+                            <>
+                              The{" "}
+                              {type === "proportion"
+                                ? "number of conversions"
+                                : type === "ratio"
+                                  ? "total numerator sum"
+                                  : quantileMetricType
+                                    ? `number of ${quantileMetricType}s`
+                                    : "total metric sum"}{" "}
+                              required in an experiment variation before showing
+                              results (default{" "}
+                              {type === "proportion"
+                                ? metricDefaults.minimumSampleSize
+                                : formatNumber(
+                                    metricDefaults.minimumSampleSize,
+                                  )}
+                              )
+                            </>
+                          }
+                        />
                         <Field
-                          size="legacy"
                           label="Max Percent Change"
                           type="number"
                           step="any"
@@ -2485,7 +2294,6 @@ function StandardFactMetricModal({
             }%)`}
                         />
                         <Field
-                          size="legacy"
                           label="Min Percent Change"
                           type="number"
                           step="any"
@@ -2513,43 +2321,30 @@ function StandardFactMetricModal({
                       </TabsContent>
                     </Box>
                   </Tabs>
-                  {permissionsUtil.canUpdateOfficialResources(
-                    { projects: form.watch("projects") },
-                    {},
-                  ) && hasCommercialFeature("manage-official-resources") ? (
-                    <Checkbox
-                      label="Mark as Official Metric"
-                      disabled={isExternallyManaged(form.watch("managedBy"))}
-                      disabledMessage="This Metric is managed by the API, so it can not be edited in the UI."
-                      description="Official Metrics can only be modified by Admins or users
-                      with the ManageOfficialResources policy."
-                      value={form.watch("managedBy") === MANAGED_BY_ADMIN}
-                      setValue={(value) => {
-                        form.setValue("managedBy", value ? "admin" : "");
-                      }}
-                    />
-                  ) : null}
                 </>
               )}
             </>
           )}
-        </div>
+        </Box>
         {showSQLPreview && previewSQL && (
-          <div
-            className="bg-light px-3 py-4 flex-1 border-left d-none d-md-block"
-            style={{
-              width: "50%",
-              maxWidth: "600px",
-            }}
+          <Box
+            display={{ initial: "none", md: "block" }}
+            flexGrow="1"
+            flexBasis="0"
+            maxWidth="600px"
+            p="4"
+            className="bg-light rounded"
           >
-            <h3>Live SQL Preview</h3>
+            <Heading as="h3" size="md" mb="3">
+              Live SQL Preview
+            </Heading>
             <p>
               <em>
                 This has been highly simplified for readability. Advanced
                 settings are not reflected.
               </em>
             </p>
-            <div className="mb-3">
+            <Box mb="3">
               <strong>
                 Metric Value{" "}
                 {type !== "quantile" || quantileSettings.type === "unit"
@@ -2570,21 +2365,17 @@ function StandardFactMetricModal({
                   filename={"Denominator"}
                 />
               ) : null}
-            </div>
+            </Box>
             <div>
-              <div className="d-flex align-items-center">
+              <Flex align="center" gap="2">
                 <strong>Experiment Results</strong>
-                <a
-                  href="#"
-                  className="ml-2 small"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    setShowExperimentSQL(!showExperimentSQL);
-                  }}
+                <Link
+                  size="sm"
+                  onClick={() => setShowExperimentSQL(!showExperimentSQL)}
                 >
                   {showExperimentSQL ? "hide" : "show"}
-                </a>
-              </div>
+                </Link>
+              </Flex>
               <div
                 style={{
                   maxHeight: showExperimentSQL ? "500px" : "0",
@@ -2628,9 +2419,9 @@ function StandardFactMetricModal({
                 estimation of variance.
               </Callout>
             ) : null}
-          </div>
+          </Box>
         )}
-      </div>
-    </Modal>
+      </Flex>
+    </ModalStandard>
   );
 }
