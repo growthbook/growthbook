@@ -205,20 +205,23 @@ export default function EditColumnModal({
           onChange={(e) => setDescription(e.target.value)}
         />
 
-        <SelectField
-          label="Data type"
-          value={datatype}
-          onChange={(v) => setDatatype(v as FactTableColumnType)}
-          initialOption={column.datatype ? undefined : "Unknown"}
-          sort={false}
-          options={COLUMN_DATATYPE_OPTIONS}
-          helpText={
-            column.isAutoSliceColumn && datatype !== column.datatype
-              ? "Changing the type removes this column's Auto Slices from Fact Metrics."
-              : undefined
-          }
-          containerClassName="mb-0"
-        />
+        <Box>
+          <SelectField
+            label="Data type"
+            value={datatype}
+            onChange={(v) => setDatatype(v as FactTableColumnType)}
+            initialOption={column.datatype ? undefined : "Unknown"}
+            sort={false}
+            options={COLUMN_DATATYPE_OPTIONS}
+            containerClassName="mb-0"
+          />
+          {column.isAutoSliceColumn && datatype !== column.datatype && (
+            <HelperText status="warning" mt="1">
+              Changing the type removes this column&apos;s Auto Slices from Fact
+              Metrics.
+            </HelperText>
+          )}
+        </Box>
 
         {role ? (
           <Text as="p" color="text-mid">
