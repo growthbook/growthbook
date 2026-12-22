@@ -21,7 +21,6 @@ import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import ConfirmDialog from "@/ui/ConfirmDialog";
 import Heading from "@/ui/Heading";
-import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Text from "@/ui/Text";
@@ -430,9 +429,9 @@ function ValuesModalContent({
                 )}
               </Flex>
               {fits.get(selected.dimension) === false && (
-                <HelperText status="warning">
+                <Callout status="warning" size="sm">
                   {getOverLimitText(selected.column, nVariations)}
-                </HelperText>
+                </Callout>
               )}
               <ValuesEditor
                 key={selected.dimension}
