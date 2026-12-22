@@ -140,7 +140,10 @@ export function normalizeLegacyFactMetricInput(
       if (isSet(body[key])) {
         issues.push({
           path: ["behavior", key],
-          message: `Send ${key} either at the top level or in behavior, not both.`,
+          message:
+            key === "windowSettings" || key === "cappingSettings"
+              ? `Send either ${key} or behavior.${key}, not both. behavior.${key} is a legacy name; use ${key}.`
+              : `Send ${key} either at the top level or in behavior, not both.`,
         });
       } else {
         body[key] = rest[key];
@@ -235,7 +238,10 @@ function translateGoal(body: Body, fail: Fail, nameOf: NameOf) {
       `Send either inverse or ${name}, not both. ${name} is a legacy name; use inverse.`,
     );
   } else if (goal !== "decrease" && goal !== "increase") {
-    fail("goal", `${name} must be "increase" or "decrease". Or use inverse.`);
+    fail(
+      "goal",
+      `${name} must be "increase" or "decrease". ${name} is a legacy name; use inverse.`,
+    );
   } else {
     body.inverse = goal === "decrease";
   }
