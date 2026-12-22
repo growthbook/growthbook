@@ -169,6 +169,7 @@ function transformLDClause(
   op: LDOperator,
   values: unknown[],
   negate: boolean,
+  savedGroupMap?: Map<string, string>,
 ): null | ConditionInterface {
   if (!values.length) {
     throw new Error("No values in rule clause");
@@ -274,11 +275,15 @@ function transformLDClause(
         },
       });
     } else if (op === "segmentMatch") {
+      const groupId =
+        typeof value === "string"
+          ? (savedGroupMap?.get(value) ?? value)
+          : value;
       ors.push({
         // Attribute is also set to `segmentMatch`, which isn't very useful
         // Default to `id` instead
         id: {
-          $inGroup: value,
+          $inGroup: groupId,
         },
       });
     } else {
@@ -339,6 +344,7 @@ export const transformLDFeatureFlag = (
   data: LDListFeatureFlagsResponse["items"][0],
   project: string,
   featureVarMap: FeatureVariationsMap = new Map(),
+  savedGroupMap?: Map<string, string>,
 ): Omit<
   FeatureInterface,
   "dateCreated" | "dateUpdated" | "version" | "organization"
@@ -470,6 +476,7 @@ export const transformLDFeatureFlag = (
             clause.op,
             clause.values,
             clause.negate,
+            savedGroupMap,
           );
           if (cond) {
             ands.push(cond);
@@ -589,6 +596,7 @@ export type FeatureVariationsMap = Map<
 export const transformLDFeatureFlagToGBFeature = (
   data: LDListFeatureFlagsResponse,
   project: string,
+  savedGroupMap?: Map<string, string>,
 ): Omit<
   FeatureInterface,
   "organization" | "dateUpdated" | "dateCreated" | "version"
@@ -616,7 +624,12 @@ export const transformLDFeatureFlagToGBFeature = (
     }
     alreadyImported.add(item.key);
 
-    const feature = transformLDFeatureFlag(item, project, featureVarMap);
+    const feature = transformLDFeatureFlag(
+      item,
+      project,
+      featureVarMap,
+      savedGroupMap,
+    );
     features.push(feature);
   });
   return features;

@@ -143,6 +143,7 @@ async function buildImportedData(
   useBackendProxy: boolean = false,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   apiCall?: ApiCallType<any>,
+  savedGroupMap?: Map<string, string>,
 ): Promise<void> {
   const featuresMap = new Map(features.map((f) => [f.id, f]));
 
@@ -278,6 +279,7 @@ async function buildImportedData(
                   def,
                   p.key,
                   featureVarMap,
+                  savedGroupMap,
                 );
 
                 // Check if anything substantial has changed
@@ -681,7 +683,7 @@ export default function ImportFromLaunchDarkly() {
   const { features, mutate: mutateFeatures } = useFeaturesList({
     useCurrentProject: false,
   });
-  const { projects, mutateDefinitions } = useDefinitions();
+  const { projects, savedGroups, mutateDefinitions } = useDefinitions();
   const environments = useEnvironments();
   const { refreshOrganization } = useUser();
 
@@ -692,6 +694,10 @@ export default function ImportFromLaunchDarkly() {
   const existingProjects = useMemo(
     () => new Map(projects.map((p) => [p.name, p])),
     [projects],
+  );
+  const savedGroupMap = useMemo(
+    () => new Map(savedGroups.map((sg) => [sg.groupName, sg.id])),
+    [savedGroups],
   );
   const { apiCall } = useAuth();
 
@@ -767,6 +773,7 @@ export default function ImportFromLaunchDarkly() {
                     (d) => setData(d),
                     isCloud() ? false : useBackendProxy,
                     apiCall,
+                    savedGroupMap,
                   );
                 } catch (e) {
                   setData({

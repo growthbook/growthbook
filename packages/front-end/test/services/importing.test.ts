@@ -1135,6 +1135,79 @@ describe("importing utils", () => {
       expect(result).toEqual(expected);
     });
 
+    it("resolves LaunchDarkly segment keys to GrowthBook saved group IDs when provided", () => {
+      const ldInput: LDListFeatureFlagsResponse = {
+        items: [
+          {
+            key: "ff-segment-map",
+            name: "ff-segment-map",
+            kind: "boolean",
+            variations: [{ value: true }, { value: false }],
+            tags: [],
+            environments: {
+              production: {
+                on: true,
+                targets: [],
+                rules: [
+                  {
+                    _id: "rule-seg-1",
+                    variation: 0,
+                    clauses: [
+                      {
+                        _id: "c-1",
+                        attribute: "segmentMatch",
+                        op: "segmentMatch",
+                        values: ["internal-users"],
+                        contextKind: "user",
+                        negate: false,
+                      },
+                    ],
+                    trackEvents: false,
+                  },
+                  {
+                    _id: "rule-seg-2",
+                    variation: 1,
+                    clauses: [
+                      {
+                        _id: "c-2",
+                        attribute: "segmentMatch",
+                        op: "segmentMatch",
+                        values: ["unmapped-segment"],
+                        contextKind: "user",
+                        negate: true,
+                      },
+                    ],
+                    trackEvents: false,
+                  },
+                ],
+                fallthrough: { variation: 1 },
+                offVariation: 1,
+                prerequisites: [],
+                _site: { href: "", type: "text/html" },
+                _environmentName: "Production",
+                trackEvents: false,
+                trackEventsFallthrough: false,
+              },
+            },
+          },
+        ],
+      };
+
+      const savedGroupMap = new Map([["internal-users", "grp_2abc123"]]);
+      const [feature] = transformLDFeatureFlagToGBFeature(
+        ldInput,
+        "prj_xyz987",
+        savedGroupMap,
+      );
+
+      expect(feature.rules?.[0].condition).toEqual(
+        JSON.stringify({ id: { $inGroup: "grp_2abc123" } }),
+      );
+      expect(feature.rules?.[1].condition).toEqual(
+        JSON.stringify({ $not: { id: { $inGroup: "unmapped-segment" } } }),
+      );
+    });
+
     // -----------------------------------------------------------------
     // v2 unified-rules invariants
     //
