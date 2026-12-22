@@ -3,6 +3,8 @@ import {
   getConfigBackingPatch,
   parsePlainJSONObject,
 } from "shared/util";
+import { CONSTANT_EXTENDS_KEY } from "shared/constants";
+import type { FeatureValueType } from "shared/types/feature";
 import { escapePointer } from "./diffAnchors";
 
 // One setting of a JSON value: its JSON Pointer, its name, and its value.
@@ -28,10 +30,34 @@ export function valueKeys(
     ? (parsePlainJSONObject(getConfigBackingPatch(value)) ?? {})
     : parsePlainJSONObject(value);
   if (!own) return null;
+  // The backing Config is shown apart; the Constants layered on it are settings.
   const keys = Object.entries(own)
-    .filter(([k]) => !configKey || !k.startsWith("$"))
+    .filter(
+      ([k]) => !configKey || !k.startsWith("$") || k === CONSTANT_EXTENDS_KEY,
+    )
     .map(([k, v]) => ({ path: `/${escapePointer(k)}`, label: k, value: v }));
   return { configKey, keys };
+}
+
+// A value and its earlier version as settings to compare key by key. Null
+// unless both sides can be read that way: a value that was a list, or a string
+// flag's text, is compared whole.
+export function comparableKeys({
+  value,
+  prev,
+  baseConfigKey,
+  valueType,
+}: {
+  value: string;
+  prev: string | undefined;
+  baseConfigKey: string | null;
+  valueType: FeatureValueType;
+}): { keys: ValueKeys; prevKeys: ValueKeys | null } | null {
+  if (valueType !== "json") return null;
+  const keys = valueKeys(value, baseConfigKey);
+  const prevKeys = prev === undefined ? null : valueKeys(prev, baseConfigKey);
+  if (!keys || (prev !== undefined && !prevKeys)) return null;
+  return { keys, prevKeys };
 }
 
 export type KeyChange = {

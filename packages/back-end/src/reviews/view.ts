@@ -18,8 +18,11 @@ import {
 } from "shared/validators";
 import type { Context } from "back-end/src/models/BaseModel";
 import { hydrateRefs } from "back-end/src/notifications/hydrate";
-import { refKey, reviewerEntity } from "back-end/src/notifications/entities";
-import type { EntityRef } from "back-end/src/notifications/types";
+import {
+  identityRef,
+  refKey,
+  reviewerEntity,
+} from "back-end/src/notifications/entities";
 import { reviewerChecks } from "back-end/src/reviews/requestedReviewers";
 import type { ChangeSet } from "back-end/src/reviews/changeSet";
 import { reviewRefKey, type ReviewTarget } from "back-end/src/reviews/targets";
@@ -191,14 +194,14 @@ export async function buildReviewView(
   ];
   const hydrated = await hydrateRefs(context, [
     target.target,
-    ...personIds.map((id): EntityRef => ({ type: "user", id })),
+    ...personIds.map(identityRef),
     ...live.map(reviewerEntity),
   ]);
   const policyTeams = new Set(engine.policyTeamIds);
-  const nameOf = (type: "user" | "team", id: string) =>
-    hydrated.get(refKey({ type, id }))?.name ?? "";
+  const nameOf = (id: string) =>
+    hydrated.get(refKey(identityRef(id)))?.name ?? "";
   const person = (id: string | null): Person | null =>
-    id ? { id, name: nameOf("user", id) } : null;
+    id ? { id, name: nameOf(id) } : null;
   const hydratedTarget = hydrated.get(refKey(target.target));
   const membersOf = teamMembersLookup(context.org);
   const { canReview } = reviewerChecks(context, target.reviewerScope);
@@ -225,7 +228,7 @@ export async function buildReviewView(
     author: person(target.authorId),
     contributors: [...new Set(engine.contributors)]
       .filter((id) => id !== target.authorId)
-      .map((id) => ({ id, name: nameOf("user", id) })),
+      .map((id) => ({ id, name: nameOf(id) })),
     reviewers: reviewerEntries({
       asks: target.requestedReviewers,
       verdicts: engine.verdicts,
@@ -249,7 +252,10 @@ export async function buildReviewView(
       return {
         ...ref,
         kind: e.kind,
-        name: hydrated.get(refKey(reviewerEntity(ref)))?.name ?? "",
+        name:
+          ref.type === "user"
+            ? nameOf(ref.userId)
+            : (hydrated.get(refKey(reviewerEntity(ref)))?.name ?? ""),
         state: e.state,
         previousState: e.kind === "ask" ? e.previousState : null,
         viaTeamId: e.kind === "user" ? e.viaTeamId : null,
@@ -264,7 +270,7 @@ export async function buildReviewView(
     }),
     verdicts: engine.verdicts.map((v) => ({
       ...v,
-      name: nameOf("user", v.userId),
+      name: nameOf(v.userId),
     })),
     comments: placeComments(comments, engine.ruleIds).map(
       ({ authorId, ...c }) => ({

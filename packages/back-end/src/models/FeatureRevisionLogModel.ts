@@ -23,10 +23,10 @@ import {
   deletedCommentPayload,
   featureVerdictStands,
   isCommentDeletedLogEntry,
-  isVerdictLogEntry,
   planCommentRemoval,
   STANDING_VERDICT_MESSAGE,
 } from "back-end/src/reviews/commentRemoval";
+import { isVerdictLogEntry } from "back-end/src/reviews/verdictLog";
 import { MakeModelClass } from "./BaseModel";
 
 export const COLLECTION_NAME = "featurerevisionlog";

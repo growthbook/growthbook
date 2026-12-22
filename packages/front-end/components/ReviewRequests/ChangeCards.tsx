@@ -15,7 +15,9 @@ import {
 import { Box, Flex } from "@radix-ui/themes";
 import clsx from "clsx";
 import isEqual from "lodash/isEqual";
+import mapValues from "lodash/mapValues";
 import startCase from "lodash/startCase";
+import xor from "lodash/xor";
 import {
   PiArrowRight,
   PiArrowsDownUp,
@@ -50,6 +52,8 @@ import { sdkValueText } from "@/services/environmentStatus";
 import Badge from "@/ui/Badge";
 import useApi from "@/hooks/useApi";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import { coveragePercentFormatter } from "@/services/utils";
+import { DifferingValues } from "@/components/Features/DifferingValues";
 import type { FeatureRevisionDiff } from "@/hooks/useFeatureRevisionDiff";
 import ConditionDisplay from "@/components/Features/ConditionDisplay";
 import LoadingSpinner from "@/components/LoadingSpinner";
@@ -130,7 +134,7 @@ import {
   useReviewFeature,
   useReviewRampDiffs,
 } from "./useReviewFeature";
-import { keyChanges, valueKeys, type KeyChange } from "./valueKeys";
+import { comparableKeys, keyChanges, type KeyChange } from "./valueKeys";
 import styles from "./ChangeCards.module.scss";
 
 // What the page around the cards knows about each change: where it falls and
@@ -664,11 +668,15 @@ export function BeforeAfter({
   view,
   aside,
   target,
+  conditions,
 }: {
   label?: string;
   mono?: boolean;
   before: ReactNode;
   after: ReactNode;
+  // What each side's targeting is drawn from: a list too long to show whole
+  // leads with the items that differ.
+  conditions?: [unknown, unknown];
   // Outside a review, its sides are just before and after.
   view?: ReviewRequestView;
   aside?: ReactNode;
@@ -684,26 +692,31 @@ export function BeforeAfter({
       {/* Marked as a diff is, so it doesn't rest on red and green alone. Values
           in it are tinted where they differ. */}
       <ValueDiffProvider>
-        <div className={styles.ba}>
-          <div className={clsx(styles.box, styles.boxBefore)}>
-            <span className={clsx(styles.mark, styles.markRemoved)} aria-hidden>
-              −
-            </span>
-            <div className={styles.markBody}>
-              <span className="sr-only">{sides.before}: </span>
-              {before}
+        <DifferingValues sides={conditions}>
+          <div className={styles.ba}>
+            <div className={clsx(styles.box, styles.boxBefore)}>
+              <span
+                className={clsx(styles.mark, styles.markRemoved)}
+                aria-hidden
+              >
+                −
+              </span>
+              <div className={styles.markBody}>
+                <span className="sr-only">{sides.before}: </span>
+                {before}
+              </div>
+            </div>
+            <div className={clsx(styles.box, styles.boxAfter)}>
+              <span className={clsx(styles.mark, styles.markAdded)} aria-hidden>
+                +
+              </span>
+              <div className={styles.markBody}>
+                <span className="sr-only">{sides.after}: </span>
+                {after}
+              </div>
             </div>
           </div>
-          <div className={clsx(styles.box, styles.boxAfter)}>
-            <span className={clsx(styles.mark, styles.markAdded)} aria-hidden>
-              +
-            </span>
-            <div className={styles.markBody}>
-              <span className="sr-only">{sides.after}: </span>
-              {after}
-            </div>
-          </div>
-        </div>
+        </DifferingValues>
       </ValueDiffProvider>
       {aside && <span className={styles.aside}>{aside}</span>}
     </div>
@@ -730,9 +743,8 @@ function Words({ before, after }: { before: string; after: string }) {
   );
 }
 
-function pct(n: number | undefined): string {
-  return `${Math.round((n ?? 1) * 1000) / 10}%`;
-}
+const pct = (n: number | undefined): string =>
+  coveragePercentFormatter.format(n ?? 1);
 
 const RULE_KIND: Record<FeatureRule["type"], string> = {
   force: "Force",
@@ -1017,6 +1029,7 @@ const RULE_FIELDS: RuleField[] = [
       "sparse" in r && r.sparse
         ? "Sparse, merged onto the default value"
         : "Full",
+    always: (r) => "sparse" in r && !!r.sparse,
   },
   {
     label: "Tracking key",
@@ -1051,13 +1064,36 @@ export function ruleFieldLabel(field: string): string {
 const SCOPE_KEYS = ["id", "environments", "allEnvironments"];
 const HASHING_KEYS = ["seed", "hashVersion"];
 
+const valueOf = (rule: FeatureRule) => (k: string) =>
+  (rule as Record<string, unknown>)[k];
+
 function settingText(v: unknown): string {
   if ((v ?? null) === null) return "None";
   return typeof v === "string" ? v : JSON.stringify(v);
 }
 
+// What a new or removed rule sets that no field of its card covers. How it
+// hashes is left to the raw diff, and a linked experiment names itself.
+function otherSetKeys(rule: FeatureRule, experiments: Experiments): string[] {
+  const known = new Set([
+    "type",
+    ...SCOPE_KEYS,
+    ...HASHING_KEYS,
+    ...RULE_FIELDS.flatMap((f) => f.keys),
+    ...(experimentOf(rule, experiments) ? ["experimentId"] : []),
+  ]);
+  return Object.entries(rule).flatMap(([k, v]) =>
+    known.has(k) ||
+    isBlank(v) ||
+    isEqual(v, UNSET_MEANS[k]) ||
+    (isRecord(v) && v.enabled === false)
+      ? []
+      : [k],
+  );
+}
+
 // Changed keys no field of the rule's card covers. A rule that changes kind
-// takes on its new kind's hashing settings.
+// may only gain or lose the settings its kind hashes with.
 function otherRuleKeys(
   before: FeatureRule,
   after: FeatureRule,
@@ -1067,7 +1103,11 @@ function otherRuleKeys(
   return keys.filter(
     (k) =>
       !known.has(k) &&
-      !(before.type !== after.type && HASHING_KEYS.includes(k)),
+      !(
+        before.type !== after.type &&
+        HASHING_KEYS.includes(k) &&
+        [before, after].some((r) => isBlank((r as Record<string, unknown>)[k]))
+      ),
   );
 }
 
@@ -1086,8 +1126,13 @@ function comparable(v: unknown): unknown {
       return v;
     }
   }
-  return Array.isArray(v) ? v.map(comparable) : v;
+  if (Array.isArray(v)) return v.map(comparable);
+  return isRecord(v) ? mapValues(v, comparable) : v;
 }
+
+// A string flag's value is compared as the exact text SDKs receive.
+const sameValue = (a: unknown, b: unknown, jsonValue: boolean): boolean =>
+  jsonValue ? isEqual(comparable(a), comparable(b)) : isEqual(a, b);
 
 // What a rule without the key does.
 const UNSET_MEANS: Record<string, unknown> = {
@@ -1102,7 +1147,6 @@ const UNSET_MEANS: Record<string, unknown> = {
   description: "",
 };
 
-// A string flag's value is compared as the exact text SDKs receive.
 function changedKeys(
   a: FeatureRule,
   b: FeatureRule,
@@ -1112,7 +1156,7 @@ function changedKeys(
   const rb = b as Record<string, unknown>;
   const at = (r: Record<string, unknown>, k: string) => {
     const v = r[k] ?? UNSET_MEANS[k];
-    return k === "value" && !jsonValue ? v : comparable(v);
+    return SERVE_KEYS.includes(k) && !jsonValue ? v : comparable(v);
   };
   return [...new Set([...Object.keys(ra), ...Object.keys(rb)])].filter(
     (k) => !SCOPE_KEYS.includes(k) && !isEqual(at(ra, k), at(rb, k)),
@@ -1135,24 +1179,35 @@ function EnvChips({
   before: FeatureRule | null;
   after: FeatureRule | null;
 }) {
+  // One only this change lists counts, wherever the flag itself reaches.
+  const listed = (r: FeatureRule | null) =>
+    r && !r.allEnvironments ? (r.environments ?? []) : [];
+  const shown = new Set([...envIds, ...xor(listed(before), listed(after))]);
+  const scope = (r: FeatureRule) =>
+    r.allEnvironments ? "All Environments" : "Only those listed";
   return (
-    <span className={styles.env}>
-      {envIds.map((env) => {
-        const was = !!before && inEnv(before, env);
-        const is = !!after && inEnv(after, env);
-        return (
-          <span
-            key={env}
-            className={clsx(
-              is && (before && !was ? styles.envAdded : styles.envOn),
-              was && !is && styles.envRemoved,
-            )}
-          >
-            {env}
-          </span>
-        );
-      })}
-    </span>
+    <Flex align="center" gap="2" wrap="wrap">
+      {before && after && scope(before) !== scope(after) && (
+        <InlineChange before={scope(before)} after={scope(after)} />
+      )}
+      <span className={styles.env}>
+        {[...shown].map((env) => {
+          const was = !!before && inEnv(before, env);
+          const is = !!after && inEnv(after, env);
+          return (
+            <span
+              key={env}
+              className={clsx(
+                is && (before && !was ? styles.envAdded : styles.envOn),
+                was && !is && styles.envRemoved,
+              )}
+            >
+              {env}
+            </span>
+          );
+        })}
+      </span>
+    </Flex>
   );
 }
 
@@ -1165,7 +1220,7 @@ type RuleCtx = CardContext & {
   envIds: string[];
   holdoutOffset: number;
   // Draft experiments that publishing this starts.
-  startsOnPublish: Set<string>;
+  startsOnPublish: Map<string, { skipChecklist: boolean }>;
 };
 
 function ruleAnchor(
@@ -1252,27 +1307,29 @@ function RuleCard({ row, ctx }: { row: RuleRow<FeatureRule>; ctx: RuleCtx }) {
     </>
   );
 
-  const starting =
-    row.after?.type === "experiment-ref" &&
-    ctx.startsOnPublish.has(row.after.experimentId)
-      ? ctx.experiments.get(row.after.experimentId)
-      : undefined;
-  const starts = starting ? (
-    <Row label="On publish">
-      {getFutureScheduledStartDate(starting)
-        ? "Schedules the experiment's start"
-        : "Starts the experiment"}
-    </Row>
-  ) : null;
+  const startId =
+    row.after?.type === "experiment-ref" ? row.after.experimentId : "";
+  const start = ctx.startsOnPublish.get(startId);
+  const starting = ctx.experiments.get(startId);
+  const starts =
+    start && starting ? (
+      <Row label="On publish">
+        {getFutureScheduledStartDate(starting)
+          ? "Schedules the experiment's start"
+          : "Starts the experiment"}
+        {start.skipChecklist && ", even with to-dos left"}
+      </Row>
+    ) : null;
 
   if (row.status === "new" || row.status === "removed") {
     const removed = row.status === "removed";
     const listed = RULE_FIELDS.filter((f) => f.always?.(rule));
+    const other = otherSetKeys(rule, ctx.experiments);
     return (
       <Card
         tone={removed ? "removed" : "new"}
         head={head(
-          ["environments", ...listed.flatMap((f) => f.keys)],
+          ["environments", ...listed.flatMap((f) => f.keys), ...other],
           removed ? "removed" : "new",
         )}
         rule={rule.id}
@@ -1321,6 +1378,18 @@ function RuleCard({ row, ctx }: { row: RuleRow<FeatureRule>; ctx: RuleCtx }) {
             </Row>
           ),
         )}
+        {other.map((k) => (
+          <Row
+            key={k}
+            label={startCase(k)}
+            muted={removed}
+            {...at(k, startCase(k))}
+          >
+            <span className={clsx(removed && styles.struck)}>
+              <Val v={otherRuleSetting(rule, k)} />
+            </span>
+          </Row>
+        ))}
         {starts}
       </Card>
     );
@@ -1370,6 +1439,10 @@ function RuleCard({ row, ctx }: { row: RuleRow<FeatureRule>; ctx: RuleCtx }) {
             label={f.label}
             view={ctx.view}
             {...at(f.keys[0], f.label, f.keys)}
+            conditions={[
+              f.keys.map(valueOf(before)),
+              f.keys.map(valueOf(after)),
+            ]}
             before={f.render(before, ctx.experiments)}
             after={f.render(after, ctx.experiments)}
           />
@@ -1434,6 +1507,11 @@ export function RuleConflictSide({
             </Row>
           ),
         )}
+        {otherSetKeys(rule, experiments).map((k) => (
+          <Row key={k} label={startCase(k)}>
+            <Val v={otherRuleSetting(rule, k)} />
+          </Row>
+        ))}
       </div>
     );
   }
@@ -1461,6 +1539,10 @@ export function RuleConflictSide({
             <BeforeAfter
               key={f.label}
               label={f.label}
+              conditions={[
+                f.keys.map(valueOf(base)),
+                f.keys.map(valueOf(rule)),
+              ]}
               before={f.render(base, experiments)}
               after={f.render(rule, experiments)}
             />
@@ -1476,6 +1558,30 @@ export function RuleConflictSide({
       ))}
     </div>
   );
+}
+
+// What one side of a conflict did to the order both started from.
+export function RuleOrderSide({
+  base,
+  order,
+  feature,
+  experiments,
+}: {
+  base: unknown;
+  order: unknown;
+  feature: FeatureInterface;
+  experiments: Experiments;
+}) {
+  const rules = new Map((feature.rules ?? []).map((r) => [r.id, r]));
+  const list = (ids: unknown) => (
+    <ol className={styles.orderList}>
+      {(Array.isArray(ids) ? ids.map(String) : []).map((id) => {
+        const rule = rules.get(id);
+        return <li key={id}>{rule ? ruleTitle(rule, experiments) : id}</li>;
+      })}
+    </ol>
+  );
+  return <BeforeAfter before={list(base)} after={list(order)} />;
 }
 
 // Enough to show what a rule serves; outside a review, nothing takes comments.
@@ -1514,10 +1620,13 @@ function ServeRows({
   // Which variations it serves, and how it splits them.
   const split = (list: Served[] | null) =>
     list?.map((v) => [v.id, v.name, v.weight]);
+  // A kind of rule with neither variations nor one value: read as a whole.
+  const wasOther = !!before && !prevServed && singleValue(before) === null;
   const splitChanged =
-    !!before &&
-    (!!served || !!prevServed) &&
-    !isEqual(split(served), split(prevServed));
+    wasOther ||
+    (!!before &&
+      (!!served || !!prevServed) &&
+      !isEqual(split(served), split(prevServed)));
   // Variations replaced by one value: no single value to set against.
   const variationsDropped = !!prevServed && !served;
   const single = singleValue(rule);
@@ -1542,7 +1651,11 @@ function ServeRows({
         ]
       : [];
   const shown = before
-    ? items.filter((it) => it.prev === undefined || it.prev !== it.value)
+    ? items.filter(
+        (it) =>
+          it.prev === undefined ||
+          !sameValue(it.prev, it.value, ctx.feature.valueType === "json"),
+      )
     : items;
   const ownRows = onRuleKeys(rule, served ? shown.map((it) => it.field) : []);
   const bubble = (
@@ -1566,7 +1679,7 @@ function ServeRows({
       after={<Serve rule={rule} experiments={ctx.experiments} />}
     />
   );
-  if (!shown.length || variationsDropped) {
+  if (!shown.length || variationsDropped || (wasOther && !served)) {
     if (bothSides) return bothSides;
     return (
       <Row label="Serve" muted={removed} {...bubble(key, "serve", whole)}>
@@ -1777,9 +1890,14 @@ function ServeItemRows({
     [sparse, feature.defaultValue],
   );
   const baseConfigKey = getFeatureBaseConfigKey(feature);
-  const keys = valueKeys(item.value, baseConfigKey);
-  const prevKeys =
-    item.prev !== undefined ? valueKeys(item.prev, baseConfigKey) : null;
+  const comparison = comparableKeys({
+    value: item.value,
+    prev: item.prev,
+    baseConfigKey,
+    valueType: feature.valueType,
+  });
+  const keys = comparison?.keys ?? null;
+  const prevKeys = comparison?.prevKeys ?? null;
   const rows: KeyChange[] = keys
     ? keyChanges(prevKeys ?? { configKey: null, keys: [] }, keys)
     : [];
@@ -1850,7 +1968,7 @@ function ServeItemRows({
     <>
       {configLink(configKey)}
       <Text size="sm" color="text-low">
-        {configKey === baseConfigKey ? "Flag's base config" : "Config"}
+        {configKey === baseConfigKey ? "Feature Flag's base Config" : "Config"}
         {parentKey && <>, child of {configLink(parentKey)}</>}
       </Text>
       <ConfigEnvironmentsBadge
@@ -1861,7 +1979,7 @@ function ServeItemRows({
     </>
   ) : overrides ? (
     <>
-      Flag&apos;s default value
+      Feature Flag&apos;s default value
       {!!keys?.keys.length && (
         <Badge
           size="xs"
@@ -2952,6 +3070,9 @@ function generalRows(
         const custom = isRecord(m.customFields) ? m.customFields : {};
         return custom[row.slice(CUSTOM_FIELD_ROW.length)];
       }
+      if (row === "targetingProjects" && m.targetingAllProjects) {
+        return ["All Projects"];
+      }
       return m[row];
     };
     return metadataRows(f.before, f.after).map((row) => ({
@@ -3036,8 +3157,18 @@ function PrerequisitesCard({
         {rows}
       </Card>
     );
+  const reordered = !removed.length && !added.length && !changed.length;
   return (
     <>
+      {reordered && (
+        <Card head={<b>Order changed</b>}>
+          <BeforeAfter
+            view={ctx.view}
+            before={<ConditionDisplay prerequisites={was} />}
+            after={<ConditionDisplay prerequisites={now} />}
+          />
+        </Card>
+      )}
       {card(
         "Removed",
         removed.map((p) => single(p, false)),
@@ -3055,6 +3186,7 @@ function PrerequisitesCard({
             key={next.id}
             {...spot(next.id)}
             view={ctx.view}
+            conditions={[prev.condition, next.condition]}
             before={<ConditionDisplay prerequisites={[prev]} />}
             after={<ConditionDisplay prerequisites={[next]} />}
           />
@@ -3638,6 +3770,9 @@ export function ListChange({
   label,
   ...parts
 }: ListParts & { field: string; label?: string }) {
+  if (!parts.added.length && !parts.removed.length) {
+    return <Text color="text-low">Only the order changed</Text>;
+  }
   return field === "values" ? (
     <ListItems label={label} {...parts} />
   ) : (
@@ -3795,9 +3930,12 @@ function RampCard({
   }
   const summary =
     after && ruleId && !detach
-      ? scheduleSummary(after, ruleId, names).filter(
-          (l) => !changed.has(l.label),
-        )
+      ? scheduleSummary(
+          after,
+          ruleId,
+          names,
+          change?.kind === "create" ? (row?.after ?? undefined) : undefined,
+        ).filter((l) => !changed.has(l.label))
       : [];
   const shown = detach ? before : after;
   const stepCount = shown && ruleId ? shown.steps.length : 0;
@@ -3810,6 +3948,7 @@ function RampCard({
           change?.kind === "update" && before ? before : shown,
           shown,
           ruleId,
+          names,
           true,
         )
       : null;

@@ -261,6 +261,7 @@ describe("featureVerdictStands", () => {
     action,
     user: bob,
     dateCreated: at(h),
+    value: "{}",
   });
   const approved = entry("l1", "Approved", 1);
   const changes = entry("l2", "Requested Changes", 2);
@@ -270,6 +271,19 @@ describe("featureVerdictStands", () => {
     const active = [{ userId: "u_bob", status: "changes-requested" }];
     expect(featureVerdictStands(changes, thread, active)).toBe(true);
     expect(featureVerdictStands(approved, thread, active)).toBe(false);
+  });
+
+  it("holds the change request still open, not a later one they resolved", () => {
+    const open = entry("l1", "Requested Changes", 1);
+    const resolved = {
+      ...entry("l2", "Requested Changes", 2),
+      value: JSON.stringify({ resolved: true }),
+    };
+    const active = [{ userId: "u_bob", status: "changes-requested" }];
+    expect(featureVerdictStands(open, [open, resolved], active)).toBe(true);
+    expect(featureVerdictStands(resolved, [open, resolved], active)).toBe(
+      false,
+    );
   });
 
   it("frees it once retracted or gone stale", () => {

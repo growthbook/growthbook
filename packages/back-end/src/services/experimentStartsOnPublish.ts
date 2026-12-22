@@ -239,8 +239,7 @@ export async function planExperimentStarts(
         bypassApproval,
         publishingFeatureId: feature.id,
       });
-      // This draft is publishing, so its own gates are already settled.
-      const gate = blocking.find((g) => g.featureId !== feature.id);
+      const gate = blocking.at(0);
       if (startAt) {
         if (!(await canStartExperiment(context, experiment))) {
           skip("The publisher can't approve its scheduled start");
@@ -389,12 +388,14 @@ export async function applyExperimentStarts({
         bypassApproval: plan.gates.bypassApproval,
         publishingFeatureId: feature.id,
       });
-      const gate = blocking.find((g) => g.featureId !== feature.id);
+      const gate = blocking.at(0);
       if (gate) throw new Error(checklistReason(gate));
       const drafts = await publishPendingFeatureDraftsForExperiment(
         context,
         reloaded,
         adminBypass,
+        false,
+        feature.id,
       );
       if (drafts.failed.length > 0) {
         throw new Error(formatPendingDraftFailureMessage(drafts.failed));

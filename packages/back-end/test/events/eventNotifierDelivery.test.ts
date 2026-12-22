@@ -3,6 +3,7 @@ import path from "node:path";
 import type { Job } from "agenda";
 import { EventNotifier } from "back-end/src/events/notifiers/EventNotifier";
 import {
+  createEvent,
   createEventWithPayload,
   EventModel,
 } from "back-end/src/models/EventModel";
@@ -245,6 +246,36 @@ describe("createEventWithPayload with notify: false", () => {
     await create("experiment.info.significance");
     expect(saved).toHaveLength(0);
   });
+});
+
+it("keeps a reaction in the app, though listeners hear it", async () => {
+  jest.spyOn(EventModel, "create").mockImplementation((async (
+    doc: Record<string, unknown>,
+  ) => ({
+    toJSON: () => doc,
+  })) as never);
+  const delivered: unknown[] = [];
+  jest
+    .spyOn(EventNotifier.prototype, "perform")
+    .mockImplementation(async function (this: EventNotifier) {
+      delivered.push((this as unknown as { deliver: boolean }).deliver);
+    });
+  for (const anchor of [
+    { type: "comment", id: "c1" },
+    { type: "comment", id: "c1", reaction: true },
+  ]) {
+    await createEvent({
+      context: { org: { id: "org_1" } },
+      object: "feature",
+      event: "revision.reviewersChanged",
+      data: { object: { anchor } },
+      projects: [],
+      tags: [],
+      environments: [],
+      containsSecrets: false,
+    } as never);
+  }
+  expect(delivered).toEqual([true, false]);
 });
 
 it("keeps notification code out of the event model", () => {

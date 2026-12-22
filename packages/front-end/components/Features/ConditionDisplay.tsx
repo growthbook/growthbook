@@ -21,6 +21,7 @@ import { AttributeBadge } from "@/components/Features/AttributeBadge";
 import SavedGroupTargetingDisplay from "@/components/Features/SavedGroupTargetingDisplay";
 import InvalidPrereqConditionBadge from "@/components/Features/InvalidPrereqConditionBadge";
 import ValueGroup from "@/components/Features/ValueGroup";
+import { useLeadingValues } from "@/components/Features/DifferingValues";
 import styles from "./ConditionDisplay.module.scss";
 
 type ConditionWithParentId = Condition & { parentId?: string };
@@ -143,10 +144,11 @@ export function MultiValuesDisplay({
   savedGroupIds?: Set<string>;
 }) {
   const { getSavedGroupById } = useDefinitions();
+  const { ordered, count } = useLeadingValues(values, MULTI_VALUE_LIMIT);
 
   return (
     <>
-      {values.slice(0, MULTI_VALUE_LIMIT).map((v, i) => {
+      {ordered.slice(0, count).map((v, i) => {
         const isSavedGroup = savedGroupIds?.has(v);
         const group = isSavedGroup ? getSavedGroupById(v) : null;
 
@@ -164,7 +166,7 @@ export function MultiValuesDisplay({
           <PlainEntityBadge key={i} label={displayValue} maxWidth={300} />
         );
       })}
-      {values.length > MULTI_VALUE_LIMIT && (
+      {ordered.length > count && (
         // A list can run to thousands of ids: one wrapped, scrollable block
         <Popover
           openOnHover
@@ -173,13 +175,13 @@ export function MultiValuesDisplay({
           contentStyle={{ maxWidth: 480 }}
           trigger={
             <span className="mr-1">
-              <em>+ {values.length - MULTI_VALUE_LIMIT} more</em>
+              <em>+ {ordered.length - count} more</em>
             </span>
           }
           content={
             <ScrollArea gutter edgeCue="fade" style={{ maxHeight: 210 }}>
               <RemainingValues
-                values={values}
+                values={ordered.slice(count)}
                 displayMap={displayMap}
                 savedGroupIds={savedGroupIds}
               />
@@ -205,7 +207,6 @@ function RemainingValues({
   return (
     <Text size="sm" color="text-mid">
       {values
-        .slice(MULTI_VALUE_LIMIT)
         .map((v) => {
           const group = savedGroupIds?.has(v) ? getSavedGroupById(v) : null;
           return group ? group.groupName : displayMap?.[v] || v;

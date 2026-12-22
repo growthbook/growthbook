@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { filterEnvironmentsByFeature } from "shared/util";
+import { environmentsReachedByDraft } from "shared/util";
 import type { FeatureInterface } from "shared/types/feature";
 import type { FeatureRevisionInterface } from "shared/types/feature-revision";
 import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
@@ -77,33 +77,47 @@ export function useFeatureSides(view: ReviewRequestView) {
         error: `Could not load revision ${baseVersion}, which this one changes.`,
       } as const;
     const experiments = new Map((data.experiments ?? []).map((e) => [e.id, e]));
-    const envIds = filterEnvironmentsByFeature(allEnvironments, feature).map(
-      (e) => e.id,
+    const reached = new Set(
+      environmentsReachedByDraft(allEnvironments, feature, draft).map(
+        (e) => e.id,
+      ),
     );
+    const sides = featureReviewSides({
+      closed,
+      feature,
+      draft,
+      base,
+      live: closed
+        ? null
+        : (data.revisions.find((r) => r.version === feature.version) ??
+          (baseVersion === feature.version ? base : null)),
+      environmentIds: [...reached],
+    });
+    // One the draft turns on or off shows, reached or not: publishing writes it.
+    const envIds = allEnvironments
+      .map((e) => e.id)
+      .filter(
+        (env) =>
+          reached.has(env) ||
+          sides.before.enabled(env) !== sides.after.enabled(env),
+      );
     return {
       feature,
-      sides: featureReviewSides({
-        closed,
-        feature,
-        draft,
-        base,
-        live: closed
-          ? null
-          : (data.revisions.find((r) => r.version === feature.version) ??
-            (baseVersion === feature.version ? base : null)),
-        environmentIds: envIds,
-      }),
+      sides,
       envIds,
       experiments,
       holdoutOffset: isHoldoutEnabledAnyEnv(data.holdout, envIds) ? 1 : 0,
-      startsOnPublish: new Set(
+      startsOnPublish: new Map(
         closed
           ? []
           : (draft.experimentActions ?? [])
               .filter(
                 (a) => experiments.get(a.experimentId)?.status === "draft",
               )
-              .map((a) => a.experimentId),
+              .map((a) => [
+                a.experimentId,
+                { skipChecklist: !!a.skipChecklist },
+              ]),
       ),
     } as const;
   }, [

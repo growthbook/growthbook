@@ -79,8 +79,9 @@ export class NotificationBadgeStateModel extends BaseClass {
     await this.upsertAll(ops);
   }
 
-  // For a draft change no review event reports. Only a stored badge can be out
-  // of date, so nobody gets a doc from this, and it never fails the change.
+  // For a draft change no review event reports; it never fails the change. A
+  // person without a doc has no stored badge to go out of date. A team gets
+  // one: its members' stored badges read a missing doc as unchanged.
   public async dangerousRecountFor(
     userIds: (string | null | undefined)[],
     reviewers: ReviewerRef[] = [],
@@ -93,10 +94,11 @@ export class NotificationBadgeStateModel extends BaseClass {
     ].map(toRecipient);
     if (!recipients.length) return;
     try {
+      await this.dangerousBump(recipients.filter((r) => r.type === "team"));
       await this._dangerousGetCollection().updateMany(
         {
           organization: this.context.org.id,
-          recipient: { $in: recipients },
+          recipient: { $in: recipients.filter((r) => r.type === "user") },
         },
         { $inc: { version: 1 }, $set: { dateUpdated: new Date() } },
       );

@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import type { Request } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
+import { recipientKey } from "shared/validators";
 import { ReqContextClass } from "back-end/src/services/context";
 import { setupApp } from "../api/api.setup";
 
@@ -199,5 +200,58 @@ describe("editing an approved Constant revision", () => {
       authority,
     );
     expect((await stored())?.status).toBe("pending-review");
+  });
+
+  it("a retraction records every verdict it withdraws", async () => {
+    const request = (id: string, day: number) => ({
+      id,
+      userId: "u_reviewer",
+      decision: "request-changes",
+      comment: `Fix ${id}`,
+      dateCreated: new Date(`2024-01-0${day}`),
+    });
+    await mongoose.connection.collection("revisions").updateOne(
+      { organization: ORG_ID, id: REV_ID },
+      {
+        $set: {
+          status: "changes-requested",
+          reviews: [request("rc_1", 2), request("rc_2", 3)],
+        },
+      },
+    );
+
+    await context.models.revisions.undoReview(REV_ID, "u_reviewer", authority);
+
+    const doc = await stored();
+    expect(doc?.reviews).toEqual([]);
+    expect(
+      (doc?.activityLog as { action: string; description: string }[])
+        .filter((e) => e.action === "review-retracted")
+        .map((e) => JSON.parse(e.description).comment),
+    ).toEqual(["Fix rc_1", "Fix rc_2"]);
+  });
+
+  it("asking a team, or dropping the ask, counts its badge again", async () => {
+    const team = { type: "team" as const, teamId: "team_1" };
+    const badges = context.models.notificationBadgeStates;
+    const version = async () =>
+      (await badges.getFor([team])).get(recipientKey(team))?.version ?? 0;
+    const ask = {
+      ...team,
+      requestedByUserId: "u_admin",
+      dateRequested: new Date(),
+    };
+    const set = (asks: (typeof ask)[]) =>
+      context.models.revisions.setRequestedReviewers(
+        REV_ID,
+        () => asks,
+        authority,
+      );
+
+    await set([ask]);
+    const asked = await version();
+    expect(asked).toBeGreaterThan(0);
+    await set([]);
+    expect(await version()).toBeGreaterThan(asked);
   });
 });

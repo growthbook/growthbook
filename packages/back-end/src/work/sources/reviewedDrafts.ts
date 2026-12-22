@@ -1,6 +1,7 @@
 import { getReviewedFeatureDraftsOf } from "back-end/src/models/FeatureRevisionModel";
 import {
   featureDraftEntity,
+  identityRef,
   refKey,
   revisionEntity,
 } from "back-end/src/notifications/entities";
@@ -90,13 +91,13 @@ export const reviewedDraftsSource: WorkSource = {
     const people = await hydrateRefs(
       ctx,
       found.flatMap(({ verdict }) =>
-        verdict ? [{ type: "user" as const, id: verdict.userId }] : [],
+        verdict ? [identityRef(verdict.userId)] : [],
       ),
     );
 
     return found.map(({ subject, entity, approved, verdict, since }) => {
       const reviewer = verdict
-        ? people.get(refKey({ type: "user", id: verdict.userId }))?.name || null
+        ? people.get(refKey(identityRef(verdict.userId)))?.name || null
         : null;
       return {
         subject,

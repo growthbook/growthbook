@@ -42,7 +42,7 @@ import {
   FALLBACK_ATTRIBUTE_DESCRIPTION,
 } from "./api-field-descriptions";
 import { PUBLISH_OVERRIDE_ACTIONS } from "./confirmations";
-import { reviewerInputListSchema } from "./review-requests";
+import { reviewAnchorSchema, reviewerInputListSchema } from "./review-requests";
 
 // ---- Shared param schemas ----
 
@@ -892,6 +892,11 @@ const apiRevisionLogEntry = z
       ),
     subject: z.string(),
     value: z.string().describe("JSON-encoded payload for the entry"),
+    anchor: reviewAnchorSchema
+      .optional()
+      .describe(
+        "For a comment, what it is about: a rule, a field, or the comment it replies or reacts to. Absent for one on the whole revision.",
+      ),
     timestamp: z.string().meta({ format: "date-time" }),
     user: apiEventUser.nullable(),
     deleted: z

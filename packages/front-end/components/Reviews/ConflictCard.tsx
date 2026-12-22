@@ -17,6 +17,7 @@ import {
   GENERAL_LABEL,
   GeneralValue,
   RuleConflictSide,
+  RuleOrderSide,
   ruleTitle,
   Tag,
 } from "@/components/ReviewRequests/ChangeCards";
@@ -97,6 +98,16 @@ function SideChange({
       <RuleConflictSide
         base={asRule(base)}
         rule={asRule(value)}
+        feature={rules.feature}
+        experiments={rules.experiments}
+      />
+    );
+  }
+  if (!raw && rules && field === "rules.order") {
+    return (
+      <RuleOrderSide
+        base={base}
+        order={value}
         feature={rules.feature}
         experiments={rules.experiments}
       />

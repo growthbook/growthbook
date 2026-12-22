@@ -1,4 +1,4 @@
-import { Revision } from "shared/enterprise";
+import { isShownComment, Revision } from "shared/enterprise";
 import { RevisionLog } from "shared/types/feature-revision";
 import {
   EventUser,
@@ -110,7 +110,7 @@ export function revisionTimelineLogs(
   // This timeline doesn't thread replies, so a deleted comment's placeholder
   // has nothing to hold together. A deleted verdict is still history.
   for (const r of revision.reviews.filter(
-    (r) => !r.deleted || r.decision !== "comment",
+    (r) => isShownComment(r) || r.decision !== "comment",
   )) {
     const action =
       r.decision === "approve"

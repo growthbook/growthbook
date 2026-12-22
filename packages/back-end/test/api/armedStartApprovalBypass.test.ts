@@ -698,6 +698,58 @@ describe("a flag draft set to start its experiment when it publishes", () => {
     expect(await status()).toBe("draft");
   });
 
+  it("needs every variation's value from the draft it publishes", async () => {
+    await seedStart({ skipChecklist: false });
+    await experiments().updateOne(
+      { id: EXP_ID },
+      {
+        $set: {
+          datasource: "ds_1",
+          exposureQueryId: "q",
+          goalMetrics: ["met_1"],
+        },
+      },
+    );
+    const reasonWith = async (variations: object[]) => {
+      await updateDraft({ rules: [{ ...expRule, variations }] });
+      const { context, feature, revision } = await load();
+      const plan = await planExperimentStarts(context, feature, revision, {
+        bypassApproval: true,
+      });
+      return plan.skipped[0]?.reason ?? null;
+    };
+    expect(await reasonWith(arms.slice(0, 1))).toMatch(
+      /missing variation values/,
+    );
+    expect(await reasonWith(arms)).not.toMatch(/missing variation values/);
+  });
+
+  it("leaves the flag's other draft unpublished", async () => {
+    await seedStart();
+    const second = await draft();
+    await revisions().insertOne({
+      ...second,
+      _id: undefined,
+      id: "frev_other",
+      version: 3,
+      experimentActions: [],
+      rules: [
+        { ...expRule, variations: arms.map((a) => ({ ...a, value: "true" })) },
+      ],
+    } as object);
+    await experiments().updateOne({ id: EXP_ID }, {
+      $push: { pendingFeatureDrafts: { featureId: FLAG, revisionVersion: 3 } },
+    } as object);
+    setReqContext(asKey(adminKey, reviewOrg));
+
+    const res = await publish();
+
+    expect(res.body.experimentStarts.started).toEqual([EXP_ID]);
+    expect(await status()).toBe("running");
+    const other = await revisions().findOne({ ...draftQuery, version: 3 });
+    expect(other?.status).toBe("approved");
+  });
+
   it("starts the experiment as it is once the draft is live", async () => {
     await seedStart({ schedule: false });
     const { context, feature, revision } = await load();

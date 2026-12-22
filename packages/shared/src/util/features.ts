@@ -41,6 +41,10 @@ import { GroupMap } from "shared/types/saved-group";
 import { assertValidExtendsEntries } from "../validators/constant";
 import { RampScheduleInterface, RampTarget } from "../validators/ramp-schedule";
 import { hasTargetingConfigured } from "../experiments/targeting";
+import {
+  withStagedTargeting,
+  type TargetingScoped,
+} from "../permissions/targetingAuthority";
 import { getValidDate } from "../dates";
 import {
   createV1SavedGroupsOperatorHandler,
@@ -4636,6 +4640,21 @@ export function filterEnvironmentsByFeature(
   feature: FeatureInterface,
 ): Environment[] {
   return environments.filter((env) => featureHasEnvironment(feature, env));
+}
+
+// Every environment the live flag or a draft of it reaches: a draft that moves
+// or retargets the flag can bring in some and drop others.
+export function environmentsReachedByDraft(
+  environments: Environment[],
+  feature: TargetingScoped,
+  draft: Pick<FeatureRevisionInterface, "metadata"> | null | undefined,
+): Environment[] {
+  const staged = withStagedTargeting(feature, draft?.metadata);
+  return environments.filter(
+    (env) =>
+      environmentAppliesToScope(env, feature) ||
+      environmentAppliesToScope(env, staged),
+  );
 }
 
 export function getDisallowedProjectIds(

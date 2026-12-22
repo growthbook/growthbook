@@ -75,3 +75,13 @@ describe("keyChanges", () => {
     ]);
   });
 });
+
+it("keeps the Constants layered on a value's Config", () => {
+  const value = (key: string) =>
+    JSON.stringify({ $extends: ["@config:a", `@const:${key}`], own: 1 });
+  const [was, now] = ["x", "y"].map((k) => valueKeys(value(k), "a"));
+  if (!was || !now) throw new Error("not JSON");
+  expect(keyChanges(was, now)).toMatchObject([
+    { label: "$extends", before: ["@const:x"], after: ["@const:y"] },
+  ]);
+});

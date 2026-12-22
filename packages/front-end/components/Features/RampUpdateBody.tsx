@@ -8,6 +8,7 @@ import type {
   RampStep,
   ExperimentHealthAction,
   RampMonitoringConfig,
+  RampStartPatch,
   RampStepAction,
   RevisionRampAction,
 } from "shared/validators";
@@ -17,11 +18,14 @@ import {
   rampDetachResult,
   type RampUpdateField,
 } from "shared/util";
-import type { FeatureRule } from "shared/types/feature";
+import type {
+  FeaturePrerequisite,
+  FeatureRule,
+  SavedGroupTargeting,
+} from "shared/types/feature";
 import HelperText from "@/ui/HelperText";
 import Text from "@/ui/Text";
 import { useDefinitions } from "@/services/DefinitionsContext";
-import { formatStepGateInline } from "@/components/RampSchedule/RampTimeline";
 import { coveragePercentFormatter } from "@/services/utils";
 
 // Where a setting sits in the schedule's raw diff, as a JSON Pointer.
@@ -32,7 +36,7 @@ export type Change = At & {
   before: string;
   after: string;
   // Set on changes to the rule state the ramp builds on.
-  ruleField?: keyof FeatureRulePatch;
+  ruleField?: StartField;
   // Marked within its words, as items added and removed, or part by part;
   // otherwise it reads as old → new.
   marks?:
@@ -70,34 +74,58 @@ type StepInfo = {
   other: Map<string, string>;
 };
 
-const OTHER_LABELS: Partial<Record<keyof FeatureRulePatch, string>> = {
+type PatchField = Exclude<
+  keyof RampStartPatch,
+  "ruleId" | "coverage" | "allEnvironments"
+>;
+
+// Everything a ramp can set on its rule besides traffic. A new kind of
+// setting won't compile until it's named here.
+const PATCH_NAMES: Record<PatchField, string> = {
+  environments: "environments",
   condition: "targeting",
   savedGroups: "Saved Groups",
   prerequisites: "prerequisites",
-  environments: "environments",
-  allEnvironments: "environments",
   force: "value",
   enabled: "enabled",
+  hashAttribute: "assignment attribute",
+  seed: "hash seed",
+  hashVersion: "hash version",
 };
+const PATCH_FIELDS = Object.keys(PATCH_NAMES) as PatchField[];
 
-// What a patch sets besides traffic, by label, each with its value.
-function othersOf(patch: FeatureRulePatch | undefined): Map<string, string> {
+// What a patch sets besides traffic, by name, each with its value.
+function othersOf(
+  patch: RampStartPatch | undefined,
+  names: RampNames,
+): Map<string, string> {
   const other = new Map<string, string>();
-  for (const [k, v] of Object.entries(patch ?? {})) {
-    if (k === "ruleId" || k === "coverage") continue;
-    const label = OTHER_LABELS[k as keyof FeatureRulePatch] ?? k;
-    other.set(label, (other.get(label) ?? "") + JSON.stringify(v));
+  if (!patch) return other;
+  for (const k of PATCH_FIELDS) {
+    const v =
+      k === "environments"
+        ? (patch.environments ?? patch.allEnvironments)
+        : patch[k];
+    if ((v ?? null) === null) continue;
+    other.set(
+      PATCH_NAMES[k],
+      k === "environments" ? environmentsText(patch) : patchText(k, v, names),
+    );
   }
   return other;
 }
 
 // Steps only carry what they change; traffic carries over from earlier ones.
-function stepInfos(steps: RampStep[], ruleId: string): StepInfo[] {
+function stepInfos(
+  steps: RampStep[],
+  ruleId: string,
+  names: RampNames,
+): StepInfo[] {
   let traffic: number | null = null;
   return steps.map((s) => {
     const patch = s.actions.find((a) => a.patch.ruleId === ruleId)?.patch;
     traffic = patch?.coverage ?? traffic;
-    const other = othersOf(patch);
+    const other = othersOf(patch, names);
     return {
       traffic,
       interval: s.interval,
@@ -113,13 +141,31 @@ function stepInfos(steps: RampStep[], ruleId: string): StepInfo[] {
 const pct = (v: number | null) =>
   v === null ? "?" : coveragePercentFormatter.format(v);
 
+// Exact, so two holds that differ never read alike.
+export function holdText(seconds: number): string {
+  let left = seconds;
+  const parts = (
+    [
+      [86400, "d"],
+      [3600, "h"],
+      [60, "m"],
+    ] as const
+  ).flatMap(([size, unit]) => {
+    const n = Math.floor(left / size);
+    left -= n * size;
+    return n ? [`${n}${unit}`] : [];
+  });
+  if (left || !parts.length) parts.push(`${left}s`);
+  return parts.join(" ");
+}
+
 function stepText(s: StepInfo): string {
   return [
     pct(s.traffic),
-    s.interval === null ? null : `hold ${formatStepGateInline(s.interval)}`,
+    s.interval === null ? null : `hold ${holdText(s.interval)}`,
     s.approval ? "needs approval" : null,
     s.monitored ? "monitored" : null,
-    s.other.size ? `also changes ${[...s.other.keys()].join(", ")}` : null,
+    s.other.size ? `also changes ${othersText(s.other)}` : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -131,35 +177,69 @@ const yesNo = (v: boolean) => (v ? "Yes" : "No");
 const locked = (s: Pick<RampShape, "lockdownConfig">) =>
   s.lockdownConfig?.mode === "locked";
 
-// `edited` names the settings in "Also changes" whose values differ from the
-// other side's.
-function stepSettings(
-  s: StepInfo,
-  edited: Set<string> = new Set(),
-): [string, string][] {
-  return [
-    ["Traffic", pct(s.traffic)],
-    ["Hold", s.interval === null ? "None" : formatStepGateInline(s.interval)],
-    ["Needs approval", yesNo(s.approval)],
-    ["Approval notes", s.approvalNotes ?? "None"],
-    ["Monitored", yesNo(s.monitored)],
+const NOT_SET = "Not changed";
+const titled = (name: string) => name[0].toUpperCase() + name.slice(1);
+
+// Each setting's text, and whether it's more than the default.
+type Settings = Map<string, { text: string; set: boolean }>;
+
+const otherSettings = (other: Map<string, string>): Settings =>
+  new Map([...other].map(([k, text]) => [titled(k), { text, set: true }]));
+
+function stepSettings(s: StepInfo): Settings {
+  return new Map([
+    ["Traffic", { text: pct(s.traffic), set: true }],
+    [
+      "Hold",
+      {
+        text: s.interval === null ? "None" : holdText(s.interval),
+        set: s.interval !== null,
+      },
+    ],
+    ["Needs approval", { text: yesNo(s.approval), set: s.approval }],
+    [
+      "Approval notes",
+      { text: s.approvalNotes ?? "None", set: s.approvalNotes !== null },
+    ],
+    ["Monitored", { text: yesNo(s.monitored), set: s.monitored }],
     [
       "Min sample size",
-      s.minSampleSize === null ? "None" : s.minSampleSize.toLocaleString(),
+      {
+        text:
+          s.minSampleSize === null ? "None" : s.minSampleSize.toLocaleString(),
+        set: s.minSampleSize !== null,
+      },
     ],
-    ["Also changes", othersText(s.other, edited)],
-  ];
+    ...otherSettings(s.other),
+  ]);
 }
 
-const othersText = (m: Map<string, string>, edited = new Set<string>()) =>
-  [...m.keys()].map((l) => (edited.has(l) ? `${l} (edited)` : l)).join(", ") ||
-  "Nothing";
+// A setting per part. A step on one side only lists what it sets; otherwise
+// what differs, and with `keep` also what doesn't.
+function settingParts(
+  before: Settings | null,
+  after: Settings | null,
+  keep: (label: string) => boolean,
+): StepPart[] {
+  const labels = new Set([...(after?.keys() ?? []), ...(before?.keys() ?? [])]);
+  return [...labels].flatMap((label) => {
+    const b = before?.get(label);
+    const a = after?.get(label);
+    if (!before || !after) {
+      const only = a ?? b;
+      return only?.set ? [{ label, before: only.text, after: only.text }] : [];
+    }
+    const part = {
+      label,
+      before: b?.text ?? NOT_SET,
+      after: a?.text ?? NOT_SET,
+    };
+    return part.before !== part.after || keep(label) ? [part] : [];
+  });
+}
 
-// What both sides set, to different values.
-const editedOthers = (a: Map<string, string>, b: Map<string, string>) =>
-  new Set([...b].flatMap(([l, v]) => (a.has(l) && a.get(l) !== v ? [l] : [])));
-
-const UNSET = ["No", "None", "Nothing"];
+const othersText = (m: Map<string, string>) =>
+  [...m].map(([name, text]) => `${name}: ${text}`).join(", ");
 
 // Each step, then the end, a row of its settings; `all` keeps the steps and
 // settings that don't change, otherwise only what does.
@@ -167,77 +247,56 @@ export function stepChanges(
   before: RampShape,
   after: RampShape,
   ruleId: string,
+  names: RampNames,
   all: boolean,
 ): Change[] {
-  const was = stepInfos(before.steps, ruleId);
-  const now = stepInfos(after.steps, ruleId);
+  const was = stepInfos(before.steps, ruleId, names);
+  const now = stepInfos(after.steps, ruleId, names);
   // Settings no step sets, on either side, would only repeat their default.
   const used = new Set(
     [...was, ...now].flatMap((st) =>
-      stepSettings(st)
-        .filter(([, v]) => !UNSET.includes(v))
-        .map(([label]) => label),
+      [...stepSettings(st)].filter(([, v]) => v.set).map(([label]) => label),
     ),
   );
   const out: Change[] = [];
   for (let i = 0; i < Math.max(was.length, now.length); i++) {
-    const b = was[i] ? stepText(was[i]) : "";
-    const a = now[i] ? stepText(now[i]) : "";
-    const edited =
-      was[i] && now[i]
-        ? editedOthers(was[i].other, now[i].other)
-        : new Set<string>();
-    const pb = was[i] ? stepSettings(was[i]) : null;
-    const pa = now[i] ? stepSettings(now[i], edited) : null;
-    if (isEqual(pb, pa) && !all) continue;
-    const parts = (pb ?? pa)!
-      .map(([label, v], k) => ({
-        label,
-        before: pb ? v : (pa?.[k][1] ?? v),
-        after: pa ? pa[k][1] : v,
-      }))
-      .filter((p) =>
-        pb && pa
-          ? p.before !== p.after || (all && used.has(p.label))
-          : !UNSET.includes(p.after),
-      );
+    const parts = settingParts(
+      was[i] ? stepSettings(was[i]) : null,
+      now[i] ? stepSettings(now[i]) : null,
+      (label) => all && used.has(label),
+    );
+    if (!parts.length) continue;
     out.push({
       label: `Step ${i + 1}`,
       at: `/steps/${i}`,
-      before: b,
-      after: a,
+      before: was[i] ? stepText(was[i]) : "",
+      after: now[i] ? stepText(now[i]) : "",
       marks: { parts },
     });
   }
-  const endPatch = (s: RampShape) =>
-    s.endActions?.find((a) => a.patch.ruleId === ruleId)?.patch;
-  const endBefore = patchText("coverage", endPatch(before)?.coverage);
-  const endAfter = patchText("coverage", endPatch(after)?.coverage);
-  const othersBefore = othersOf(endPatch(before));
-  const othersAfter = othersOf(endPatch(after));
-  const alsoBefore = othersText(othersBefore);
-  const alsoAfter = othersText(
-    othersAfter,
-    editedOthers(othersBefore, othersAfter),
-  );
-  if (endBefore !== endAfter || alsoBefore !== alsoAfter || all) {
+  const end = (s: RampShape) => {
+    const patch = s.endActions?.find((a) => a.patch.ruleId === ruleId)?.patch;
+    const traffic = patchText("coverage", patch?.coverage, names);
+    const other = othersOf(patch, names);
+    return {
+      text: [traffic, other.size ? `also changes ${othersText(other)}` : null]
+        .filter(Boolean)
+        .join(" · "),
+      settings: new Map([
+        ["Traffic", { text: traffic, set: true }],
+        ...otherSettings(other),
+      ]),
+    };
+  };
+  const [endWas, endNow] = [end(before), end(after)];
+  const endParts = settingParts(endWas.settings, endNow.settings, () => all);
+  if (endParts.length) {
     out.push({
       label: "End",
       at: "/endActions",
-      before: [endBefore, othersBefore.size ? `also ${alsoBefore}` : null]
-        .filter(Boolean)
-        .join(" · "),
-      after: [endAfter, othersAfter.size ? `also ${alsoAfter}` : null]
-        .filter(Boolean)
-        .join(" · "),
-      marks: {
-        parts: [
-          { label: "Traffic", before: endBefore, after: endAfter },
-          ...(othersBefore.size || othersAfter.size
-            ? [{ label: "Also changes", before: alsoBefore, after: alsoAfter }]
-            : []),
-        ],
-      },
+      before: endWas.text,
+      after: endNow.text,
+      marks: { parts: endParts },
     });
   }
   return out;
@@ -320,8 +379,11 @@ export function scheduleSummary(
   after: RampShape,
   ruleId: string,
   names: RampNames,
+  // For a new schedule: its rule, to show where the ramp starts from
+  // something else.
+  startsFrom?: FeatureRule,
 ): SummaryRow[] {
-  const steps = stepInfos(after.steps, ruleId);
+  const steps = stepInfos(after.steps, ruleId, names);
   const end = ruleCoverage(after.endActions, ruleId);
   const count = (n: number, what: string) => (n ? `${n} ${what}` : null);
   const other = steps.filter((s) => s.other.size).length;
@@ -338,6 +400,19 @@ export function scheduleSummary(
         .join(", "),
     },
   ];
+  const start = startsFrom && startPatch(after, ruleId);
+  if (start) {
+    START_FIELDS.forEach((k) => {
+      const v = startFieldValue(start, k);
+      const from = ruleFieldValue(startsFrom, k);
+      if ((start[k] ?? null) === null || isEqual(blank(v), blank(from))) return;
+      rows.push({
+        label: START_LABELS[k],
+        at: `${startPatchAt(after, after, ruleId)}/${k}`,
+        text: k === "environments" ? String(v) : patchText(k, v, names),
+      });
+    });
+  }
   if (steps.length) {
     rows.push(
       {
@@ -382,14 +457,21 @@ export function scheduleSummary(
   return rows;
 }
 
-const START_LABELS: Partial<Record<keyof FeatureRulePatch, string>> = {
+type StartField = PatchField | "coverage";
+
+const START_LABELS: Record<StartField, string> = {
+  environments: "Ramp runs in",
   coverage: "Traffic before step 1",
   condition: "Ramp targeting",
   savedGroups: "Ramp Saved Groups",
   prerequisites: "Ramp prerequisites",
   force: "Ramp serves",
   enabled: "Enabled if rolled back",
+  hashAttribute: "Ramp assignment attribute",
+  seed: "Ramp hash seed",
+  hashVersion: "Ramp hash version",
 };
+const START_FIELDS = Object.keys(START_LABELS) as StartField[];
 
 function environmentsText(p: FeatureRulePatch | undefined): string {
   if (p?.allEnvironments) return "All Environments";
@@ -398,53 +480,71 @@ function environmentsText(p: FeatureRulePatch | undefined): string {
     : "No environments";
 }
 
-function patchText(key: keyof FeatureRulePatch, v: unknown): string {
+function patchText(
+  key: Exclude<StartField, "environments">,
+  v: unknown,
+  names: RampNames,
+): string {
   if ((v ?? null) === null) return "None";
   if (key === "coverage" && typeof v === "number") {
     return coveragePercentFormatter.format(v);
   }
-  if (typeof v === "boolean") return v ? "Yes" : "No";
-  if (Array.isArray(v)) return v.length ? `${v.length} set` : "None";
-  if (typeof v === "string") return v === "{}" ? "Everyone" : v;
-  return JSON.stringify(v);
+  if (typeof v === "boolean") return yesNo(v);
+  if (key === "condition" && (v === "" || v === "{}")) return "Everyone";
+  if (Array.isArray(v) && !v.length) return "None";
+  if (key === "savedGroups") {
+    return (v as SavedGroupTargeting[])
+      .map((g) => `${g.match} of ${g.ids.map(names.savedGroup).join(", ")}`)
+      .join("; ");
+  }
+  if (key === "prerequisites") {
+    return (v as FeaturePrerequisite[])
+      .map((p) => `${p.id} ${p.condition}`)
+      .join("; ");
+  }
+  return typeof v === "string" ? v : JSON.stringify(v);
 }
 
 // The rule state every step builds on, and that a full rollback restores.
 function startStateChanges(
-  before: FeatureRulePatch | undefined,
-  after: FeatureRulePatch | undefined,
+  before: RampStartPatch | undefined,
+  after: RampStartPatch | undefined,
   at: string,
+  names: RampNames,
 ): Change[] {
-  const out: Change[] = [];
-  if (environmentsText(before) !== environmentsText(after)) {
-    out.push({
-      label: "Ramp runs in",
-      at: `${at}/environments`,
-      before: environmentsText(before),
-      after: environmentsText(after),
-      ruleField: "environments",
-      ...(!before?.allEnvironments && !after?.allEnvironments
-        ? {
-            marks: {
-              before: before?.environments ?? [],
-              after: after?.environments ?? [],
-            },
-          }
-        : {}),
-    });
-  }
-  (Object.keys(START_LABELS) as (keyof FeatureRulePatch)[]).forEach((k) => {
-    if (isEqual(before?.[k] ?? null, after?.[k] ?? null)) return;
-    out.push({
-      label: START_LABELS[k]!,
-      at: `${at}/${k}`,
-      before: patchText(k, before?.[k]),
-      after: patchText(k, after?.[k]),
-      ruleField: k,
-      ...(k === "condition" ? { marks: "words" as const } : {}),
-    });
+  return START_FIELDS.flatMap((k): Change[] => {
+    const row = { label: START_LABELS[k], at: `${at}/${k}`, ruleField: k };
+    if (k === "environments") {
+      const texts = {
+        before: environmentsText(before),
+        after: environmentsText(after),
+      };
+      if (texts.before === texts.after) return [];
+      return [
+        {
+          ...row,
+          ...texts,
+          ...(!before?.allEnvironments && !after?.allEnvironments
+            ? {
+                marks: {
+                  before: before?.environments ?? [],
+                  after: after?.environments ?? [],
+                },
+              }
+            : {}),
+        },
+      ];
+    }
+    if (isEqual(blank(before?.[k]), blank(after?.[k]))) return [];
+    return [
+      {
+        ...row,
+        before: patchText(k, before?.[k], names),
+        after: patchText(k, after?.[k], names),
+        ...(k === "condition" ? { marks: "words" as const } : {}),
+      },
+    ];
   });
-  return out;
 }
 
 const blank = (v: unknown) =>
@@ -455,8 +555,8 @@ const blank = (v: unknown) =>
     ? null
     : v;
 
-function ruleFieldValue(rule: FeatureRule, k: keyof FeatureRulePatch): unknown {
-  if (k === "environments" || k === "allEnvironments") {
+function ruleFieldValue(rule: FeatureRule, k: StartField): unknown {
+  if (k === "environments") {
     // A rule with no list serves every environment.
     return environmentsText({
       ruleId: rule.id,
@@ -466,16 +566,15 @@ function ruleFieldValue(rule: FeatureRule, k: keyof FeatureRulePatch): unknown {
     });
   }
   if (k === "force") return "value" in rule ? rule.value : undefined;
+  if (k === "coverage") return "coverage" in rule ? (rule.coverage ?? 1) : 1;
+  if (k === "enabled") return rule.enabled ?? true;
   return (rule as Record<string, unknown>)[k];
 }
 
-function startFieldValue(p: FeatureRulePatch, k: keyof FeatureRulePatch) {
-  return k === "environments" || k === "allEnvironments"
-    ? environmentsText(p)
-    : p[k];
-}
+const startFieldValue = (p: RampStartPatch, k: StartField): unknown =>
+  k === "environments" ? environmentsText(p) : p[k];
 
-const startPatch = (s: RampShape, ruleId: string) =>
+const startPatch = (s: RampShape, ruleId: string): RampStartPatch | undefined =>
   s.startActions?.find((a) => a.patch.ruleId === ruleId)?.patch;
 
 function startPatchAt(before: RampShape, after: RampShape, ruleId: string) {
@@ -558,12 +657,13 @@ export function scheduleChanges(
       after: yesNo(locked(after)),
     });
   }
-  out.push(...stepChanges(before, after, ruleId, false));
+  out.push(...stepChanges(before, after, ruleId, names, false));
   out.push(
     ...startStateChanges(
       startPatch(before, ruleId),
       startPatch(after, ruleId),
       startPatchAt(before, after, ruleId),
+      names,
     ),
   );
   if (
@@ -583,15 +683,21 @@ export function scheduleChanges(
 }
 
 export type RampNames = {
+  savedGroup: (id: string) => string;
   metric: (id: string) => string;
   datasource: (id: string) => string;
   exposureQuery: (datasourceId: string, id: string) => string;
 };
 
 export function useRampNames(): RampNames {
-  const { getExperimentMetricById, getMetricGroupById, getDatasourceById } =
-    useDefinitions();
+  const {
+    getExperimentMetricById,
+    getMetricGroupById,
+    getDatasourceById,
+    getSavedGroupById,
+  } = useDefinitions();
   return {
+    savedGroup: (id) => getSavedGroupById(id)?.groupName ?? id,
     metric: (id) =>
       getExperimentMetricById(id)?.name ?? getMetricGroupById(id)?.name ?? id,
     datasource: (id) => getDatasourceById(id)?.name ?? id,
@@ -659,13 +765,9 @@ export function runsInNoEnvironments(after: RampShape, ruleId: string) {
   return !!start && environmentsText(start) === "No environments";
 }
 
-const FOLLOWED_NAMES: Partial<Record<keyof FeatureRulePatch, string>> = {
-  environments: "environments",
+const FOLLOWED_NAMES: Record<StartField, string> = {
+  ...PATCH_NAMES,
   coverage: "starting traffic",
-  condition: "targeting",
-  savedGroups: "Saved Groups",
-  prerequisites: "prerequisites",
-  force: "value",
   enabled: "enabled state",
 };
 

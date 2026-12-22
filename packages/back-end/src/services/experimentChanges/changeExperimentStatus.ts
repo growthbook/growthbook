@@ -38,6 +38,7 @@ import { flagBypass } from "back-end/src/services/featurePublishGates";
 import {
   evaluateStartGates,
   rampLockedGate,
+  settledByPublishing,
   startChecklistGates,
   type StartGate,
 } from "back-end/src/services/experimentChanges/startGates";
@@ -616,7 +617,10 @@ export async function planStartGates(
       gates.push(rampLockedGate(featureId, e.message));
     }
   }
-  const flagIds = [...new Set(gates.flatMap((g) => g.featureId ?? []))];
+  const facing = gates.filter(
+    (g) => !settledByPublishing(g, publishingFeatureId),
+  );
+  const flagIds = [...new Set(facing.flatMap((g) => g.featureId ?? []))];
   const features = new Map(
     bypassApproval && flagIds.length
       ? (await getFeaturesByIds(context, flagIds)).map((f) => [f.id, f])
@@ -624,8 +628,8 @@ export async function planStartGates(
   );
   return {
     checklistItems,
-    gates,
-    ...evaluateStartGates(gates, {
+    gates: facing,
+    ...evaluateStartGates(facing, {
       skipChecklist,
       canBypassFlag: (featureId) => {
         const feature = features.get(featureId);

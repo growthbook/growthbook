@@ -474,6 +474,7 @@ export default function ReviewChanges({
           <BeforeAfter
             label="Targeting"
             view={view}
+            conditions={[condition.before, condition.after]}
             before={<SavedGroupCondition condition={text(condition.before)} />}
             after={<SavedGroupCondition condition={text(condition.after)} />}
           />

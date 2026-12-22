@@ -871,6 +871,28 @@ describe("a retracted generic verdict's card", () => {
       i.kind === "comment" ? [[i.comment.id, i.comment.deleted]] : [],
     );
 
+  it("leaves reactions out of the history", () => {
+    const review = (id: string, anchor?: object) => ({
+      id,
+      userId: "u_bob",
+      decision: "comment",
+      comment: id,
+      dateCreated: new Date("2026-11-05T01:00:00Z"),
+      anchor,
+    });
+    const logs = revisionTimelineLogs(
+      {
+        reviews: [
+          review("c1"),
+          review("r1", { type: "comment", id: "c1", reaction: true }),
+        ],
+        activityLog: [],
+      } as unknown as Parameters<typeof revisionTimelineLogs>[0],
+      () => ({ name: "Bob" }),
+    );
+    expect(logs.map((l) => l.id)).toEqual(["c1"]);
+  });
+
   it("goes by the verdict's id, so replies to it stay in its thread", () => {
     expect(threads({ reviewId: "v1" })).toEqual([["v1", false]]);
   });

@@ -1,17 +1,19 @@
-import { fillRevisionFromFeature, liveRevisionFromFeature } from "shared/util";
+import {
+  environmentsReachedByDraft,
+  fillRevisionFromFeature,
+  liveRevisionFromFeature,
+} from "shared/util";
 import { verdictsFromFeatureReviews } from "shared/enterprise";
-import { eventUserPersonId, reviewAnchorSchema } from "shared/validators";
+import { eventUserIdentity, reviewAnchorSchema } from "shared/validators";
 import type { FeatureInterface } from "shared/types/feature";
 import type { FeatureRevisionInterface } from "shared/types/feature-revision";
 import type { Context } from "back-end/src/models/BaseModel";
+import { getEnvironments } from "back-end/src/util/organization.util";
 import {
   getLiveAndBaseRevisionsForFeature,
   getLiveRevisionForFeature,
 } from "back-end/src/services/features";
-import {
-  assessRevisionApproval,
-  featurePublishEnvironmentIds,
-} from "back-end/src/services/featurePublishGates";
+import { assessRevisionApproval } from "back-end/src/services/featurePublishGates";
 import { holdsFeaturePublishAuthority } from "back-end/src/revisions/featureDraftAuthority";
 import {
   featureChangeSet,
@@ -59,7 +61,7 @@ export function featureLogComment(entry: {
   const anchor = reviewAnchorSchema.safeParse(entry.anchor);
   return {
     id: entry.id,
-    authorId: eventUserPersonId(entry.user),
+    authorId: eventUserIdentity(entry.user),
     text,
     dateCreated: entry.dateCreated,
     anchor: anchor.success ? anchor.data : null,
@@ -127,7 +129,11 @@ export async function featureEngineReview(
   const verdictDates = new Map(
     (revision.reviews ?? []).map((r) => [r.userId, r.timestamp]),
   );
-  const environmentIds = featurePublishEnvironmentIds(context.org, feature);
+  const environmentIds = environmentsReachedByDraft(
+    getEnvironments(context.org),
+    feature,
+    revision,
+  ).map((e) => e.id);
   const sides = featureReviewSides(
     revision.status,
     filledLive,

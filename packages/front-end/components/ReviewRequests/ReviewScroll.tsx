@@ -34,7 +34,7 @@ import {
   PiTrash,
 } from "react-icons/pi";
 import { formatShortAgo } from "shared/dates";
-import { isInReviewCycle, isReaction } from "shared/enterprise";
+import { isInReviewCycle } from "shared/enterprise";
 import {
   isActiveDraftStatus,
   reviewAnchorSchema,
@@ -1744,13 +1744,6 @@ export default function ReviewScroll({
     "review-comments-sort",
     "page",
   );
-  // Reactions are comments too, but not events.
-  const historyLogs = useMemo(() => {
-    const reactions = new Set(
-      view.comments.filter((c) => isReaction(c.anchor)).map((c) => c.id),
-    );
-    return history.logs.filter((l) => !l.id || !reactions.has(l.id));
-  }, [view.comments, history.logs]);
   const historyComments = useMemo(
     () =>
       new Map([...view.comments, ...history.withdrawn].map((c) => [c.id, c])),
@@ -1758,7 +1751,7 @@ export default function ReviewScroll({
   );
   const historyFeed = (
     <HistoryFeed
-      logs={historyLogs}
+      logs={history.logs}
       comments={historyComments}
       showComments={showHistoryComments}
       openComment={(id) => {

@@ -47,14 +47,15 @@ function ruleEnvs(rule: RuleLike | undefined): string[] {
   return rule.allEnvironments ? ["*"] : (rule.environments ?? []);
 }
 
-const FEATURE_FIELDS = [
-  "defaultValue",
-  "environmentsEnabled",
-  "prerequisites",
-  "archived",
-  "holdout",
-  "metadata",
-] as const;
+// Everything a publish can write besides rules, which are diffed one by one.
+const FEATURE_FIELDS = Object.keys({
+  defaultValue: true,
+  environmentsEnabled: true,
+  prerequisites: true,
+  archived: true,
+  holdout: true,
+  metadata: true,
+} satisfies Record<Exclude<keyof MergeResultChanges, "rules">, true>);
 
 // Stored and filled snapshots differ in shape but not meaning: undefined keys,
 // Dates vs ISO strings, an absent environment vs one that is off, and an

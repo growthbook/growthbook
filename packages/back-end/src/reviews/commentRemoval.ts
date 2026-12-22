@@ -3,6 +3,7 @@ import { isReaction, standingReviews, type Revision } from "shared/enterprise";
 import { eventUserIdentity, type ReviewAnchor } from "shared/validators";
 import type { FeatureRevisionLogInterface } from "back-end/src/validators/feature-revision-log";
 import { logPayload } from "back-end/src/models/featureRevisionLogValue";
+import { standingVerdictEntries } from "back-end/src/reviews/verdictLog";
 
 export const STANDING_VERDICT_MESSAGE =
   "This verdict still counts. Retract it before deleting it.";
@@ -159,40 +160,31 @@ export function deleteRevisionThreadEntry(
   };
 }
 
-const VERDICT_ACTIONS = new Set(["Approved", "Requested Changes"]);
-
-export const isVerdictLogEntry = (entry: { action: string }) =>
-  VERDICT_ACTIONS.has(entry.action);
-
 // A verdict entry's card was deleted; the entry stays as the review's history.
 export const isCommentDeletedLogEntry = (entry: { value: string }) =>
   logPayload(entry.value).commentDeleted === true;
 
 // Whether a Feature Flag verdict entry is the one its reviewer's verdict rests
 // on. `active` is the revision's verdicts as stored (or replayed from the log
-// for revisions predating that), which a retraction updates before its log
-// entry lands. A verdict that still counts rests on its reviewer's latest one.
+// for revisions predating that), which a retraction or an edit's reset updates
+// without the log saying so.
 export function featureVerdictStands(
-  entry: Pick<FeatureRevisionLogInterface, "id" | "user" | "action">,
+  entry: Pick<FeatureRevisionLogInterface, "id" | "user">,
   thread: Pick<
     FeatureRevisionLogInterface,
-    "id" | "user" | "action" | "dateCreated"
+    "id" | "user" | "action" | "dateCreated" | "value"
   >[],
   active: readonly { userId: string; status: string }[],
 ): boolean {
   const key = eventUserIdentity(entry.user ?? null);
-  if (!key || !isVerdictLogEntry(entry)) return false;
   const counts = active.some(
     (r) =>
       r.userId === key &&
       (r.status === "approved" || r.status === "changes-requested"),
   );
-  if (!counts) return false;
-  const latest = thread
-    .filter(
-      (e) => isVerdictLogEntry(e) && eventUserIdentity(e.user ?? null) === key,
-    )
-    .sort((a, b) => a.dateCreated.getTime() - b.dateCreated.getTime())
-    .at(-1);
-  return latest?.id === entry.id;
+  if (!key || !counts) return false;
+  return (
+    standingVerdictEntries(thread, (e) => e.dateCreated).get(key)?.id ===
+    entry.id
+  );
 }

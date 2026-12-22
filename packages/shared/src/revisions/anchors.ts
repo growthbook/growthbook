@@ -19,6 +19,12 @@ export function isAnchorAllowedFor(
 export const isReaction = (anchor: ReviewAnchor | null | undefined) =>
   anchor?.type === "comment" && !!anchor.reaction;
 
+// What a list or a count of comments takes in: no reactions, nothing deleted.
+export const isShownComment = (entry: {
+  anchor?: ReviewAnchor | null;
+  deleted?: unknown;
+}) => !entry.deleted && !isReaction(entry.anchor);
+
 // One emoji: pictographs with their joiners, skin tones and flag letters.
 const ONE_EMOJI =
   /^(?=.*(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3))(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|\u200d|\ufe0f|\u20e3|[#*0-9])+$/u;

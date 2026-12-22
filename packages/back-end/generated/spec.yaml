@@ -105666,6 +105666,68 @@ components:
         value:
           type: string
           description: JSON-encoded payload for the entry
+        anchor:
+          description: >-
+            For a comment, what it is about: a rule, a field, or the comment it
+            replies or reacts to. Absent for one on the whole revision.
+          oneOf:
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: comment
+                id:
+                  type: string
+                  minLength: 1
+                reaction:
+                  type: boolean
+                  const: true
+              required:
+                - type
+                - id
+              additionalProperties: false
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: rule
+                env:
+                  type: string
+                  minLength: 1
+                ruleId:
+                  type: string
+                  minLength: 1
+                field:
+                  type: string
+                  minLength: 1
+              required:
+                - type
+                - env
+                - ruleId
+              additionalProperties: false
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: field
+                field:
+                  type: string
+                  minLength: 1
+              required:
+                - type
+                - field
+              additionalProperties: false
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: path
+                path:
+                  type: string
+              required:
+                - type
+                - path
+              additionalProperties: false
         timestamp:
           type: string
           format: date-time

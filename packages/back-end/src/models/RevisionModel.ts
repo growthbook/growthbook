@@ -539,9 +539,16 @@ export class RevisionModel extends BaseClass {
     if (
       existing.status !== newDoc.status ||
       !existing.scheduledPublishAt !== !newDoc.scheduledPublishAt ||
-      standing(existing) !== standing(newDoc)
+      standing(existing) !== standing(newDoc) ||
+      !isEqual(existing.requestedReviewers, newDoc.requestedReviewers)
     ) {
-      await this.recountReviewBadges(newDoc);
+      await this.recountReviewBadges({
+        ...newDoc,
+        requestedReviewers: [
+          ...(existing.requestedReviewers ?? []),
+          ...(newDoc.requestedReviewers ?? []),
+        ],
+      });
     }
   }
 
@@ -1617,15 +1624,16 @@ export class RevisionModel extends BaseClass {
         // the activity entry below (the timeline reconstructs a muted
         // "Retracted" verdict card from it, mirroring how features soft-retain
         // the verdict log entry).
-        const retractedVerdict = standingReviews(existing.reviews).find(
-          (r) => r.userId === userId,
-        );
-        if (!retractedVerdict) {
+        if (
+          !standingReviews(existing.reviews).some((r) => r.userId === userId)
+        ) {
           throw new Error("You have no active review verdict to retract");
         }
 
         // Drop the caller's active verdict(s); keep comments and other
-        // reviewers' verdicts.
+        // reviewers' verdicts. Each is a card with its own replies, so each
+        // is recorded.
+        const retracted = existing.reviews.filter(isCallerVerdict);
         const newReviews = existing.reviews.filter((r) => !isCallerVerdict(r));
 
         // Build inside the closure so a CAS retry re-derives the decision from
@@ -1633,26 +1641,25 @@ export class RevisionModel extends BaseClass {
         // decision + original timestamp are encoded so the timeline can render
         // the original verdict card with a "Retracted" badge even though the
         // verdict is no longer in reviews[].
-        const activityEntry: ActivityLogEntry = {
-          id: uniqid("act_"),
-          user: this.context.auditUser,
-          userId,
-          action: "review-retracted",
-          description: JSON.stringify({
-            // The card's id, so its replies keep their thread.
-            reviewId: retractedVerdict.id,
-            decision: retractedVerdict.decision,
-            verdictDate: retractedVerdict.dateCreated.toISOString(),
-            ...(retractedVerdict.comment
-              ? { comment: retractedVerdict.comment }
-              : {}),
-            ...(retractedVerdict.anchor
-              ? { anchor: retractedVerdict.anchor }
-              : {}),
-            ...(retractedVerdict.user ? { user: retractedVerdict.user } : {}),
+        const now = new Date();
+        const activityEntries = retracted.map(
+          (verdict): ActivityLogEntry => ({
+            id: uniqid("act_"),
+            user: this.context.auditUser,
+            userId,
+            action: "review-retracted",
+            description: JSON.stringify({
+              // The card's id, so its replies keep their thread.
+              reviewId: verdict.id,
+              decision: verdict.decision,
+              verdictDate: verdict.dateCreated.toISOString(),
+              ...(verdict.comment ? { comment: verdict.comment } : {}),
+              ...(verdict.anchor ? { anchor: verdict.anchor } : {}),
+              ...(verdict.user ? { user: verdict.user } : {}),
+            }),
+            dateCreated: now,
           }),
-          dateCreated: new Date(),
-        };
+        );
 
         const newStatus = statusFromStandingVerdicts(
           standingVerdicts(newReviews),
@@ -1664,7 +1671,7 @@ export class RevisionModel extends BaseClass {
           status: newStatus,
           activityLog: [
             ...this.cleanActivityLog(existing.activityLog),
-            activityEntry,
+            ...activityEntries,
           ],
         } as UpdateProps<Revision>;
       },

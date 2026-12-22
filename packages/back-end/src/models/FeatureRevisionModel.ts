@@ -3,11 +3,11 @@ import { z } from "zod";
 import uniqid from "uniqid";
 import omit from "lodash/omit";
 import isEqual from "lodash/isEqual";
-import { withStagedTargeting } from "shared/permissions";
 import {
   checkIfRevisionNeedsReview,
   featureMetadataEnvelope,
   fillRevisionFromFeature,
+  environmentsReachedByDraft,
   getApplicableEnvIds,
   getExperimentIdsFromRules,
   getRevisionReviewRequirement,
@@ -51,7 +51,7 @@ import {
   eventUserIdentity,
   eventUserPersonId,
 } from "shared/validators";
-import { isResolvedChangeRequest } from "back-end/src/models/featureRevisionLogValue";
+import { standingVerdictEntries } from "back-end/src/reviews/verdictLog";
 import {
   assertAnchorFor,
   assertReaction,
@@ -381,17 +381,9 @@ export function buildFeatureRevisionInterface(
   // What the live flag or this revision's staged targeting reaches, so a rule
   // in an environment only one of them brings in isn't scrubbed: narrowing it
   // here would publish as an edit nobody made.
-  const applicableEnvs = [
-    ...new Set([
-      ...getApplicableEnvIds(orgEnvs, feature),
-      ...(feature
-        ? getApplicableEnvIds(
-            orgEnvs,
-            withStagedTargeting(feature, revision.metadata),
-          )
-        : []),
-    ]),
-  ];
+  const applicableEnvs = feature
+    ? environmentsReachedByDraft(orgEnvs, feature, revision).map((e) => e.id)
+    : getApplicableEnvIds(orgEnvs);
   const applicableSet = new Set(applicableEnvs);
   // Mirrors `migrateRawFeatureToV2`'s v2 inheritance gating: a child env with
   // an explicit `environmentSettings` entry is treated as customized and does
@@ -3407,12 +3399,8 @@ export async function recallReview(
   }
 }
 
-// Replay the review lifecycle from the merged log to find each reviewer's
-// active verdict. `Review Requested` / `Recall Review` / `reopen` start a new
-// cycle (clearing all verdicts); `Undo Review` removes that reviewer's verdict;
-// a resolved change request folds as in foldVerdict.
-// Returns entries in the baked `reviews` shape so callers can use it as a
-// drop-in fallback for revisions that predate the denormalized field.
+// Each reviewer's active verdict in the baked `reviews` shape, a drop-in
+// fallback for revisions that predate the denormalized field.
 export function activeReviewsFromLog(
   entries: {
     action: string;
@@ -3421,39 +3409,14 @@ export function activeReviewsFromLog(
     value?: string;
   }[],
 ): RevisionReview[] {
-  const sorted = [...entries].sort(
-    (a, b) => a.timestamp.getTime() - b.timestamp.getTime(),
+  return [...standingVerdictEntries(entries, (e) => e.timestamp)].map(
+    ([userId, entry]) => ({
+      userId,
+      user: entry.user,
+      status: entry.action === "Approved" ? "approved" : "changes-requested",
+      timestamp: entry.timestamp,
+    }),
   );
-  const byReviewer = new Map<string, RevisionReview>();
-  for (const entry of sorted) {
-    if (
-      entry.action === "Review Requested" ||
-      entry.action === "Recall Review" ||
-      entry.action === "reopen"
-    ) {
-      byReviewer.clear();
-      continue;
-    }
-    const key = eventUserIdentity(entry.user);
-    if (key === null) continue;
-    if (isResolvedChangeRequest(entry)) {
-      if (byReviewer.get(key)?.status !== "changes-requested") {
-        byReviewer.delete(key);
-      }
-      continue;
-    }
-    if (entry.action === "Approved" || entry.action === "Requested Changes") {
-      byReviewer.set(key, {
-        userId: key,
-        user: entry.user,
-        status: entry.action === "Approved" ? "approved" : "changes-requested",
-        timestamp: entry.timestamp,
-      });
-    } else if (entry.action === "Undo Review") {
-      byReviewer.delete(key);
-    }
-  }
-  return Array.from(byReviewer.values());
 }
 
 // Reconstruct active reviewer verdicts by merging the legacy inline log with

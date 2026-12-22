@@ -4,6 +4,7 @@ import {
   Review,
   Revision,
   applyTopLevelPatchOps,
+  isShownComment,
 } from "shared/enterprise";
 import React, {
   useCallback,
@@ -225,17 +226,15 @@ type ActivityTimelineItem =
 
 function buildActivityTimeline(revision: Revision): ActivityTimelineItem[] {
   const items: ActivityTimelineItem[] = [
-    ...revision.reviews
-      .filter((r) => !r.deleted)
-      .map((r) => ({
-        type: "review" as const,
-        id: r.id,
-        userId: r.userId,
-        user: r.user,
-        createdAt: new Date(r.dateCreated),
-        decision: r.decision,
-        comment: r.comment ?? null,
-      })),
+    ...revision.reviews.filter(isShownComment).map((r) => ({
+      type: "review" as const,
+      id: r.id,
+      userId: r.userId,
+      user: r.user,
+      createdAt: new Date(r.dateCreated),
+      decision: r.decision,
+      comment: r.comment ?? null,
+    })),
     ...revision.activityLog
       .filter(
         (a) =>

@@ -13,6 +13,12 @@ export function entityRevision(ref: EntityRef): number | string | null {
   return null;
 }
 
+// Whoever a stored identity names: a member, or an API key acting as itself.
+export const identityRef = (id: string): EntityRef => ({
+  type: id.startsWith("key_") ? "api_key" : "user",
+  id,
+});
+
 export function refKey(ref: EntityRef): string {
   const revision = entityRevision(ref);
   return revision === null

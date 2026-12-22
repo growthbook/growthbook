@@ -55,6 +55,7 @@ import {
   getHealthSettings,
   isInReviewCycle,
   isReaction,
+  isShownComment,
   reviewCycleOf,
 } from "shared/enterprise";
 import { SAFE_ROLLOUT_TRACKING_KEY_PREFIX } from "shared/constants";
@@ -242,7 +243,7 @@ import {
   getPublishedRevisionForEvents,
   recordRevisionUpdate,
 } from "back-end/src/services/featureRevisionEvents";
-import { logPayload } from "back-end/src/models/featureRevisionLogValue";
+import { standingVerdictEntries } from "back-end/src/reviews/verdictLog";
 import {
   deleteRevisionForFailedLanding,
   cleanUpPreviousRevisions,
@@ -252,7 +253,7 @@ import {
   reopenRevision,
   recallReview,
   undoReview,
-  activeReviewsFromLog,
+  getActiveReviewsFromLog,
   getActiveDraft,
   getActiveDraftDates,
   getActiveDraftStates,
@@ -1979,33 +1980,29 @@ export async function postFeatureResolveChangeRequest(
     );
   }
   const scope = { featureId: feature.id, version: revision.version };
+  // Read first: a revision without stored reviews replays the log, where the
+  // request about to be resolved no longer stands.
+  const activeBefore =
+    revision.reviews ?? (await getActiveReviewsFromLog(context, revision));
   await context.models.featureRevisionLogs.markChangeRequestResolved(
     logId,
     scope,
   );
 
   const reviewer = eventUserIdentity(res.locals.eventAudit);
-  const standing = (revision.reviews ?? []).find((r) => r.userId === reviewer);
+  const standing = activeBefore.find((r) => r.userId === reviewer);
   if (standing?.status !== "changes-requested") {
     return res.status(200).json({ status: 200 });
   }
-  // Only this cycle's verdicts: an edit can reset the reviews without a log
-  // entry of its own, so each verdict records the cycle it was given in.
-  const cycle = reviewCycleOf(revision);
-  const logs = (
-    await context.models.featureRevisionLogs.getAllByFeatureIdAndVersion(scope)
-  ).filter((l) => {
-    const given = logPayload(l.value).reviewCycle;
-    return typeof given !== "number" || given === cycle;
-  });
-  const stillOpen = activeReviewsFromLog(
-    logs.map((l) => ({
-      action: l.action,
-      user: l.user,
-      timestamp: new Date(l.dateCreated),
-      value: l.value,
-    })),
-  ).some((r) => r.userId === reviewer && r.status === "changes-requested");
+  const logs =
+    await context.models.featureRevisionLogs.getAllByFeatureIdAndVersion(scope);
+  const stillOpen =
+    !!reviewer &&
+    standingVerdictEntries(
+      logs,
+      (l) => l.dateCreated,
+      reviewCycleOf(revision),
+    ).get(reviewer)?.action === "Requested Changes";
   if (!stillOpen) {
     await retractFeatureVerdict(
       context,
@@ -6007,7 +6004,7 @@ export async function getRevisionLog(
   // This timeline doesn't thread replies, so a deleted comment's placeholder
   // has nothing to hold together.
   const revisionLogsFormatted: RevisionLog[] = revisionLogs
-    .filter((log) => !log.deleted)
+    .filter(isShownComment)
     .map((log) => ({
       id: log.id,
       timestamp: log.dateCreated,
