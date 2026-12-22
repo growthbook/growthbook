@@ -180,18 +180,23 @@ function ValuesModalContent({
   const fits = new Map(after.rows.map((r) => [r.dimension, r.fits]));
   const overLimit = after.cells > MAX_PRECOMPUTED_DIMENSION_CELLS;
 
-  const refreshReason = !canRefresh
-    ? NO_REFRESH_PERMISSION
-    : edited.length
-      ? "Save or cancel your changes before refreshing"
-      : null;
-  const withReason = (reason: string | null, control: ReactNode) => (
-    <Tooltip content={reason} enabled={!!reason}>
-      <Flex display="inline-flex" tabIndex={reason ? 0 : undefined}>
+  const refreshReason = canRefresh ? null : NO_REFRESH_PERMISSION;
+  const withRefreshReason = (control: ReactNode) => (
+    <Tooltip content={refreshReason} enabled={!!refreshReason}>
+      <Flex display="inline-flex" tabIndex={refreshReason ? 0 : undefined}>
         {control}
       </Flex>
     </Tooltip>
   );
+  const editedText = edited.length
+    ? `${edited.length} ${edited.length === 1 ? "dimension" : "dimensions"} edited`
+    : null;
+  const hasRefreshedValues = !!pendingRun?.changedDimensions.length;
+  const unsavedText = !hasRefreshedValues
+    ? editedText
+    : editedText
+      ? `${editedText}, values refreshed`
+      : "Values refreshed";
   const updated = pendingRun?.runStarted ?? valuesQuery.lastUpdated;
 
   const updates = edited.length
@@ -228,12 +233,7 @@ function ValuesModalContent({
       }
       flushBody
       secondaryAction={
-        edited.length > 0 ? (
-          <Text color="text-low">
-            {edited.length} {edited.length === 1 ? "dimension" : "dimensions"}{" "}
-            edited
-          </Text>
-        ) : undefined
+        unsavedText ? <Text color="text-low">{unsavedText}</Text> : undefined
       }
       close={() => {
         // An empty custom list can't be saved, so it isn't worth keeping
@@ -289,8 +289,7 @@ function ValuesModalContent({
                 <span />
               )}
               {refreshing ? (
-                withReason(
-                  canRefresh ? null : refreshReason,
+                withRefreshReason(
                   <Button
                     variant="ghost"
                     size="sm"
@@ -301,8 +300,7 @@ function ValuesModalContent({
                   </Button>,
                 )
               ) : refreshReason ? (
-                withReason(
-                  refreshReason,
+                withRefreshReason(
                   <Button
                     variant="ghost"
                     size="sm"
