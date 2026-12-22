@@ -177,7 +177,10 @@ import {
   loadSavedGroupsWithNested,
 } from "back-end/src/util/featureDefinitionReferences.util";
 import { ApiReqContext } from "back-end/types/api";
-import { assertRegisteredAttributes } from "back-end/src/services/attributes";
+import {
+  assertRegisteredAttributes,
+  ruleAttributeProjectMatch,
+} from "back-end/src/services/attributes";
 import {
   buildCbVisualAutoExperiment,
   CB_PAYLOAD_WARN_BYTES,
@@ -4429,9 +4432,15 @@ export const fromApiEnvSettingsRulesToFeatureEnvSettingsRules = (
             fallbackAttribute: (existingRule as { fallbackAttribute?: string })
               .fallbackAttribute,
             condition: existingRule.condition,
+            scopeProjects: getRuleAttributeScopeProjectIds(
+              feature,
+              undefined,
+              existingRule,
+            ),
           }
         : undefined,
       attributeScope,
+      ruleAttributeProjectMatch(context),
     );
 
     // Preserve rule-level project scope on the round-trip (mirrors
