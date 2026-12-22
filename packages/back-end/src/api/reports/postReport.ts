@@ -133,10 +133,7 @@ export const postReport = createApiRequestHandler(postReportValidator)(async (
   }
   if (dateEnded) {
     analysisSettings.dateEnded = getValidDate(dateEnded);
-  } else if (
-    experiment?.status === "stopped" &&
-    experiment.phases?.[phaseIndex]?.dateEnded
-  ) {
+  } else if (experiment.phases?.[phaseIndex]?.dateEnded) {
     analysisSettings.dateEnded = experiment.phases?.[phaseIndex]?.dateEnded;
   }
   if (regressionAdjustmentEnabled !== undefined) {

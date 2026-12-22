@@ -204,10 +204,9 @@ describe("reports API phase selection", () => {
         phaseIndex: 0,
       });
 
-      // Phase 0's start/end, not the running latest phase's.
-      expect(
-        createReport.mock.calls[0][1].experimentAnalysisSettings.dateStarted,
-      ).toEqual(phases[0].dateStarted);
+      const saved = createReport.mock.calls[0][1].experimentAnalysisSettings;
+      expect(saved.dateStarted).toEqual(phases[0].dateStarted);
+      expect(saved.dateEnded).toEqual(phases[0].dateEnded);
 
       expect(response.body.report.experimentMetadata.phaseIndex).toBe(0);
       expect(
@@ -237,6 +236,12 @@ describe("reports API phase selection", () => {
       expect(
         response.body.report.experimentMetadata.variations.map((v) => v.weight),
       ).toEqual(PHASE_1_WEIGHTS);
+
+      // The running latest phase is open-ended, so the analysis must stay
+      // open-ended too — dropping the stopped-status guard must not bound it.
+      expect(
+        createReport.mock.calls[0][1].experimentAnalysisSettings.dateEnded,
+      ).toBeUndefined();
     });
 
     it("looks the latest phase up the same way whether or not it was named", async () => {

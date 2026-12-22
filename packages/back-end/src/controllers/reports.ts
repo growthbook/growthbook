@@ -168,7 +168,6 @@ export async function postReportFromSnapshot(
   }
   if (
     !_experimentAnalysisSettings.dateEnded &&
-    experiment?.status === "stopped" &&
     experiment.phases?.[phaseIndex]?.dateEnded
   ) {
     _experimentAnalysisSettings.dateEnded =
