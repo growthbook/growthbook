@@ -113,6 +113,7 @@ const MAX_PREVIEW_VARIATIONS = 20;
 const MIN_TABLE_WIDTH = 720;
 
 const MAX_SECTION_IDENTIFIER_TYPES = 4;
+const MAX_NOT_AVAILABLE_NAMES = 3;
 
 function clampPreviewVariations(input: string): number {
   const n = parseInt(input);
@@ -534,6 +535,7 @@ function QuerySection({
   const notAvailable = sqlDimensions.filter((d) =>
     identifierTypes.includes(d.userIdType),
   );
+  const hiddenNotAvailable = notAvailable.slice(MAX_NOT_AVAILABLE_NAMES);
 
   return (
     <Flex direction="column" gap="2" asChild>
@@ -836,14 +838,30 @@ function QuerySection({
               label={
                 <span>
                   Not available:{" "}
-                  {notAvailable.map((d, i) => (
-                    <Fragment key={d.id}>
-                      {i > 0 && ", "}
-                      <Text weight="medium" color="text-mid">
-                        {d.name}
-                      </Text>
-                    </Fragment>
-                  ))}
+                  {notAvailable
+                    .slice(0, MAX_NOT_AVAILABLE_NAMES)
+                    .map((d, i) => (
+                      <Fragment key={d.id}>
+                        {i > 0 && ", "}
+                        <Text weight="medium" color="text-mid">
+                          {d.name}
+                        </Text>
+                      </Fragment>
+                    ))}
+                  {hiddenNotAvailable.length > 0 && (
+                    <>
+                      , and{" "}
+                      <Tooltip
+                        content={hiddenNotAvailable
+                          .map((d) => d.name)
+                          .join(", ")}
+                      >
+                        <span tabIndex={0} className={styles.more}>
+                          {hiddenNotAvailable.length} more
+                        </span>
+                      </Tooltip>
+                    </>
+                  )}
                 </span>
               }
               help="Only Exposure Dimensions can be used for post-stratification."
