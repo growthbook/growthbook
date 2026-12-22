@@ -133,7 +133,10 @@ describe("headerDates", () => {
   const now = new Date("2026-10-27T12:00:00Z");
   const draft = { ...base, status: "draft" as const, phases: [] };
   const futureEnd = { stopAt: "2026-11-30T12:00:00Z" };
-  const started = { label: "Started", value: "Jan 14, 2026" };
+  const started = {
+    label: "Started",
+    value: "Jan 14, 2026 (running 286 days)",
+  };
   it.each([
     ["a draft", draft, [created]],
     [
@@ -162,6 +165,25 @@ describe("headerDates", () => {
       [started],
     ],
     [
+      "a running experiment's latest phase",
+      {
+        ...running,
+        phases: [
+          {
+            dateStarted: "2025-12-01T12:00:00Z",
+            dateEnded: "2026-01-14T12:00:00Z",
+          },
+          { dateStarted: "2026-01-14T12:00:00Z" },
+        ],
+      },
+      [
+        {
+          label: "Latest phase started",
+          value: "Jan 14, 2026 (running 286 days)",
+        },
+      ],
+    ],
+    [
       "a stopped experiment's latest phase",
       {
         ...base,
@@ -177,7 +199,7 @@ describe("headerDates", () => {
       },
       [
         { label: "Latest phase started", value: "Jan 14, 2026" },
-        { label: "Ended", value: "Feb 3, 2026" },
+        { label: "Ended", value: "Feb 3, 2026 (ran 20 days)" },
       ],
     ],
     [

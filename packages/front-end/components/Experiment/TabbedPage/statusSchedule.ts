@@ -89,7 +89,8 @@ export const upcomingEnd = (
 
 /**
  * The dates the header reads: created until it starts, then started; and when
- * it ended, or will. A passed end that kept it running is its banner's to say.
+ * it ended, or will; with how long it ran. A passed end that kept it running is
+ * its banner's to say.
  */
 export const headerDates = (
   experiment: DatedExperiment,
@@ -105,6 +106,7 @@ export const headerDates = (
       : undefined;
   const ended = status === "stopped" ? latest?.dateEnded : undefined;
   const ends = upcomingEnd(experiment, now);
+  const run = latestRun(experiment, now);
   return [
     started
       ? {
@@ -112,10 +114,10 @@ export const headerDates = (
             phases.length > 1 && !isHoldout
               ? "Latest phase started"
               : "Started",
-          value: day(started),
+          value: startedOn(started, run),
         }
       : { label: "Created", value: day(experiment.dateCreated) },
-    ...(ended ? [{ label: "Ended", value: day(ended) }] : []),
+    ...(ended ? [{ label: "Ended", value: endedOn(ended, run) }] : []),
     ...(ends ? [{ label: "Ends", value: ends }] : []),
   ];
 };
@@ -184,8 +186,8 @@ export const allDates = (
 };
 
 /**
- * What the header's tooltip adds to its line, and nothing the line already
- * shows: how long it has run, then the rest of its dates.
+ * The dates the header's line leaves out, for its tooltip; and how long its one
+ * phase ran, for a phase's label, which has only dates.
  */
 export const headerDetails = (experiment: DatedExperiment, now: Date) => {
   const shown = headerDates(experiment, now);
