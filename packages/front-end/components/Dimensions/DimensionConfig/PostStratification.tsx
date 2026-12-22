@@ -1,4 +1,4 @@
-import { Fragment, ReactNode, useMemo, useState } from "react";
+import { Fragment, ReactNode, useId, useMemo, useState } from "react";
 import { Box, Flex, Progress } from "@radix-ui/themes";
 import {
   DndContext,
@@ -40,6 +40,7 @@ import { useUser } from "@/services/UserContext";
 import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
+import { EAQ_ANCHOR_ID } from "@/pages/datasources/[did]";
 import DataSourcePicker from "@/components/DataSourcePicker";
 import { hasFileConfig } from "@/services/env";
 import { datasourceHasWritablePipeline } from "@/services/experiments";
@@ -191,6 +192,7 @@ function PostStratificationContent({
     String(DIMENSION_SETTINGS_BUDGET_VARIATIONS),
   );
   const nVariations = clampPreviewVariations(nVariationsInput);
+  const nVariationsId = useId();
   const [confirming, setConfirming] = useState(false);
   // No panel: the layout is only used for its edge-to-edge save bar
   const details = useDetailsPanel({
@@ -404,53 +406,68 @@ function PostStratificationContent({
             </Callout>
           ) : null}
 
-          <Frame px="4" py="3" mb="0">
-            <Flex
-              align={{ initial: "start", sm: "center" }}
-              direction={{ initial: "column", sm: "row" }}
-              justify="between"
-              gap="4"
-            >
-              <Flex direction="column" gap="1">
-                <Text weight="semibold">
-                  <LabelWithHelp
-                    label="Cell limit"
-                    help="A cell is one combination of a variation and a value of each dimension, like Control · US · Chrome. Each dimension also gets one extra value for everything else."
-                  />
-                </Text>
-                <Text color="text-mid">
-                  Experiments post-stratify by the dimensions below in order,
-                  and leave out any that would go over{" "}
-                  {MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()} cells.
-                </Text>
+          {queries.length > 0 && (
+            <Frame px="4" py="3" mb="0">
+              <Flex
+                align={{ initial: "start", sm: "center" }}
+                direction={{ initial: "column", sm: "row" }}
+                justify="between"
+                gap="4"
+              >
+                <Flex direction="column" gap="1">
+                  <Heading as="h2" size="sm" mb="0">
+                    <LabelWithHelp
+                      label="Cell Limit"
+                      help="A cell is one combination of a variation and a value of each dimension, like Control · US · Chrome. Each dimension also gets one extra value for everything else."
+                    />
+                  </Heading>
+                  <Text color="text-mid">
+                    Experiments post-stratify by the dimensions below in order,
+                    and leave out any that would go over{" "}
+                    {MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()} cells.
+                  </Text>
+                </Flex>
+                <Flex align="center" gap="2" flexShrink="0">
+                  <Text as="label" htmlFor={nVariationsId} color="text-mid">
+                    Preview for
+                  </Text>
+                  <Box width="72px">
+                    <TextField
+                      id={nVariationsId}
+                      aria-label="Preview for number of variations"
+                      type="number"
+                      min={2}
+                      max={MAX_PREVIEW_VARIATIONS}
+                      value={nVariationsInput}
+                      onChange={(e) => setNVariationsInput(e.target.value)}
+                      onBlur={() => setNVariationsInput(String(nVariations))}
+                    />
+                  </Box>
+                  <Text color="text-mid">
+                    <LabelWithHelp
+                      label="variations"
+                      help="Experiments with more variations have more cells, so fewer dimensions fit. Change this to see which ones they'd use."
+                    />
+                  </Text>
+                </Flex>
               </Flex>
-              <Flex align="center" gap="2" flexShrink="0">
-                <Text color="text-mid">Preview for</Text>
-                <Box width="72px">
-                  <TextField
-                    aria-label="Number of variations to preview"
-                    type="number"
-                    min={2}
-                    max={MAX_PREVIEW_VARIATIONS}
-                    value={nVariationsInput}
-                    onChange={(e) => setNVariationsInput(e.target.value)}
-                    onBlur={() => setNVariationsInput(String(nVariations))}
-                  />
-                </Box>
-                <Text color="text-mid">
-                  <LabelWithHelp
-                    label="variations"
-                    help="Experiments with more variations have more cells, so fewer dimensions fit. Change this to see which ones they'd use."
-                  />
-                </Text>
-              </Flex>
-            </Flex>
-          </Frame>
+            </Frame>
+          )}
         </Flex>
 
         {queries.length === 0 ? (
           <Text color="text-low">
             None of {datasource.name}&apos;s assignment queries have dimensions.
+            {datasource.type !== "growthbook_clickhouse" &&
+              permissionsUtil.canUpdateDataSourceSettings(datasource) && (
+                <>
+                  {" "}
+                  Add columns to one to use them here.{" "}
+                  <Link href={`/datasources/${datasource.id}#${EAQ_ANCHOR_ID}`}>
+                    Edit assignment queries
+                  </Link>
+                </>
+              )}
           </Text>
         ) : (
           queries.map((q) => (
@@ -525,7 +542,7 @@ function QuerySection({
 
   return (
     <Flex direction="column" gap="2" asChild>
-      <section>
+      <section style={{ fontVariantNumeric: "tabular-nums" }}>
         {editingValues && (
           <PostStratificationValuesModal
             datasource={datasource}
@@ -537,9 +554,15 @@ function QuerySection({
         )}
         <Flex direction="column" gap="2">
           <Flex align="center" justify="between" gap="4">
-            <Heading as="h2" size="md" mb="0">
-              <TruncatedText text={query.name} maxWidth={360} />
-            </Heading>
+            <Box minWidth="0">
+              <Heading as="h2" size="md" mb="0">
+                <TruncatedText
+                  text={query.name}
+                  weight="semibold"
+                  maxWidth="min(360px, 100%)"
+                />
+              </Heading>
+            </Box>
             {rows.length > 0 && (
               <Tooltip content={valuesReason} enabled={!!valuesReason}>
                 <Flex
@@ -629,6 +652,7 @@ function QuerySection({
           // Fixed widths line the columns up across every query's table.
           layout="fixed"
           minTableWidth={MIN_TABLE_WIDTH}
+          stickyLastColumn
         >
           <TableHeader>
             <TableRow>

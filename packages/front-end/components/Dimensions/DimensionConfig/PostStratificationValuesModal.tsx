@@ -25,6 +25,7 @@ import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import ConfirmDialog from "@/ui/ConfirmDialog";
 import Heading from "@/ui/Heading";
+import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Text from "@/ui/Text";
@@ -168,6 +169,7 @@ function ValuesModalContent({
     ];
   });
   const edited = items.filter((i) => i.dirty);
+  const invalid = edited.filter((i) => i.invalid);
   const selected =
     items.find((i) => i.dimension === selectedKey) ?? items[0] ?? null;
 
@@ -229,8 +231,13 @@ function ValuesModalContent({
       }
       trackingEventModalType="edit-post-stratification-values"
       cta="Save"
-      ctaEnabled={
-        !refreshing && updates.length > 0 && !edited.some((i) => i.invalid)
+      ctaEnabled={!refreshing && updates.length > 0 && !invalid.length}
+      ctaDisabledReason={
+        refreshing
+          ? "Wait for the refresh to finish before saving."
+          : invalid.length
+            ? `Select or add at least one value for ${invalid.map((i) => i.column).join(", ")}.`
+            : undefined
       }
       flushBody
       secondaryAction={
@@ -362,10 +369,7 @@ function ValuesModalContent({
                         <PiWarningFill
                           color="var(--amber-11)"
                           role="img"
-                          aria-label={getOverLimitText(
-                            item.column,
-                            nVariations,
-                          )}
+                          aria-label="Over the cell limit"
                         />
                       </Flex>
                     </Tooltip>
@@ -471,6 +475,11 @@ function ValuesModalContent({
                   </Link>
                 )}
               </Flex>
+              {fits.get(selected.dimension) === false && (
+                <HelperText status="warning">
+                  {getOverLimitText(selected.column, nVariations)}
+                </HelperText>
+              )}
               <ValuesEditor
                 key={selected.dimension}
                 entry={selected.entry}

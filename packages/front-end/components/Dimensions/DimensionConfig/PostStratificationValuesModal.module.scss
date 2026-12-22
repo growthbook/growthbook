@@ -67,3 +67,26 @@
   padding: var(--space-5) var(--modal-gutter);
   overflow-y: auto;
 }
+
+@media (max-width: 767px) {
+  .body {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .nav {
+    width: 100%;
+    border-right: 0;
+    border-bottom: 1px solid var(--gray-a5);
+    overflow-y: visible;
+  }
+
+  .total {
+    margin-top: 0;
+  }
+
+  .pane {
+    flex: none;
+    overflow-y: visible;
+  }
+}

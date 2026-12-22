@@ -77,10 +77,19 @@ export default function SqlDimensionDetail({
     homeTab: "overview",
   });
 
-  const canEdit =
-    !dimension.managedBy && permissionsUtil.canUpdateDimension(dimension, {});
-  const canDelete =
-    !dimension.managedBy && permissionsUtil.canDeleteDimension(dimension);
+  const managedReason = dimension.managedBy
+    ? `This dimension is managed by ${dimension.managedBy === "config" ? "config.yml" : "the API"}.`
+    : null;
+  const editReason =
+    managedReason ??
+    (permissionsUtil.canUpdateDimension(dimension, {})
+      ? null
+      : "You don't have permission to edit this dimension.");
+  const deleteReason =
+    managedReason ??
+    (permissionsUtil.canDeleteDimension(dimension)
+      ? null
+      : "You don't have permission to delete this dimension.");
   const timing = getDimensionTiming(dimension);
 
   return (
@@ -97,38 +106,38 @@ export default function SqlDimensionDetail({
       <DetailsPageTitleBar
         title={dimension.name}
         menu={
-          canEdit || canDelete ? (
-            <DetailsPageMenu open={menuOpen} onOpenChange={setMenuOpen}>
-              {canEdit && (
-                <DropdownMenuItem onClick={() => setEditing(true)}>
-                  Edit
-                </DropdownMenuItem>
-              )}
-              {canDelete && (
-                <DropdownMenuItem
-                  color="red"
-                  confirmation={{
-                    confirmationTitle: `Delete ${dimension.name}?`,
-                    cta: "Delete",
-                    ctaColor: "red",
-                    submit: async () => {
-                      await apiCall(`/dimensions/${dimension.id}`, {
-                        method: "DELETE",
-                      });
-                      await router.push(
-                        `/dimensions?datasource=${encodeURIComponent(datasource.id)}`,
-                      );
-                      await mutateDefinitions();
-                    },
-                    getConfirmationContent: async () =>
-                      "Experiments that use this dimension will no longer be able to break down results by it.",
-                  }}
-                >
-                  Delete
-                </DropdownMenuItem>
-              )}
-            </DetailsPageMenu>
-          ) : null
+          <DetailsPageMenu open={menuOpen} onOpenChange={setMenuOpen}>
+            <DropdownMenuItem
+              disabled={!!editReason}
+              tooltip={editReason ?? undefined}
+              onClick={() => setEditing(true)}
+            >
+              Edit
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={!!deleteReason}
+              tooltip={deleteReason ?? undefined}
+              color="red"
+              confirmation={{
+                confirmationTitle: `Delete ${dimension.name}?`,
+                cta: "Delete",
+                ctaColor: "red",
+                submit: async () => {
+                  await apiCall(`/dimensions/${dimension.id}`, {
+                    method: "DELETE",
+                  });
+                  await router.push(
+                    `/dimensions?datasource=${encodeURIComponent(datasource.id)}`,
+                  );
+                  await mutateDefinitions();
+                },
+                getConfirmationContent: async () =>
+                  "Experiments that use this dimension will no longer be able to break down results by it.",
+              }}
+            >
+              Delete
+            </DropdownMenuItem>
+          </DetailsPageMenu>
         }
       />
       <DetailsPageTabs
@@ -146,7 +155,7 @@ export default function SqlDimensionDetail({
             <PanelSection
               title="General"
               action={
-                canEdit ? (
+                !editReason ? (
                   <PanelEditButton
                     label="Edit SQL Dimension"
                     onClick={() => setEditing(true)}
