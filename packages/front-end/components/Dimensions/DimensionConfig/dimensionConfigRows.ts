@@ -167,6 +167,40 @@ export function getDimensionConfigRows({
   return [...columnRows, ...sqlRows];
 }
 
+// On incremental refresh, a query pre-computes a dimension it doesn't
+// post-stratify by running a warehouse query of its own.
+export function getSeparateExposureQueryIds(
+  row: DimensionConfigRow,
+  settings: DataSourceSettings,
+): string[] {
+  if (row.type !== "exposure" || !row.precompute) return [];
+  return getPrecomputeCoverage({
+    row,
+    settings,
+    hasIncrementalRefresh: true,
+  }).precomputed.filter(
+    (id) => !row.postStratifiedExposureQueryIds.includes(id),
+  );
+}
+
+export function addsSeparateQueries(
+  before: DataSourceSettings,
+  after: DataSourceSettings,
+): boolean {
+  const current = new Map(
+    getDimensionConfigRows({ settings: before, dimensions: [] }).map((row) => [
+      row.dimension,
+      getSeparateExposureQueryIds(row, before),
+    ]),
+  );
+  return getDimensionConfigRows({ settings: after, dimensions: [] }).some(
+    (row) =>
+      getSeparateExposureQueryIds(row, after).some(
+        (id) => !current.get(row.dimension)?.includes(id),
+      ),
+  );
+}
+
 export type PrecomputeCoverage = {
   precomputed: string[];
   withoutValues: string[];

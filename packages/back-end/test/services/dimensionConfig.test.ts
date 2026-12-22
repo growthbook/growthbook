@@ -306,6 +306,23 @@ describe("saveDimensionConfig", () => {
     ).rejects.toThrow("You do not have permission");
   });
 
+  it("needs only the assignment query's permission to reorder once the settings are confirmed", async () => {
+    await seed({ sqlPrecomputed: [], projects: ["p1"] });
+    await giveBrowserValues();
+    const reorder = () =>
+      save("engineer", [], "admin", q1List(["exp:browser", "exp:country"]));
+
+    await expect(reorder()).rejects.toThrow("You do not have permission");
+
+    await save("admin", [], undefined, q1List(["exp:country", "exp:browser"]));
+    await reorder();
+
+    expect(
+      (await stored()).read?.queries?.exposure?.[0]
+        .postStratificationDimensions,
+    ).toEqual(["exp:browser", "exp:country"]);
+  });
+
   it("pre-computes exposure dimensions without values only on incremental refresh", async () => {
     await seed({ sqlPrecomputed: [] });
     await expect(

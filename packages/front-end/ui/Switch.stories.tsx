@@ -85,6 +85,11 @@ export default function SwitchStories() {
               disabledMessage="You don't have permission to change this setting."
               label="Label"
             />
+            <Switch
+              disabled
+              disabledMessage="You don't have permission to change this setting."
+              ariaLabel="Enable in production"
+            />
           </Flex>
         </Flex>
         <Flex direction="column" gap="2">

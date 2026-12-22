@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { Flex, VisuallyHidden } from "@radix-ui/themes";
 import {
   applyDimensionConfigChanges,
@@ -19,6 +19,7 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Badge from "@/ui/Badge";
 import Callout from "@/ui/Callout";
+import ConfirmDialog from "@/ui/ConfirmDialog";
 import Frame from "@/ui/Frame";
 import Checkbox from "@/ui/Checkbox";
 import LabelWithHelp from "@/ui/LabelWithHelp";
@@ -35,7 +36,7 @@ import IdentifierTypeBadges from "./IdentifierTypeBadges";
 import {
   DimensionConfigRow,
   getDimensionConfigRows,
-  getPrecomputeCoverage,
+  getSeparateExposureQueryIds,
 } from "./dimensionConfigRows";
 
 export type PrecomputeRow = DimensionConfigRow & {
@@ -188,11 +189,11 @@ export default function EditPrecomputeModal({
   const permissionsUtil = usePermissionsUtil();
   const { hasCommercialFeature } = useUser();
   const [draft, setDraft] = useState<Record<string, boolean>>({});
+  const [confirmingClose, setConfirmingClose] = useState(false);
+  // Lets the modal close after a save without asking to discard
+  const saved = useRef(false);
 
-  // Post-stratified dimensions are always pre-computed. Until
-  // post-stratification is managed on its own, the pre-compute flag also
-  // turns it on and off, so only columns post-stratified without the flag
-  // are locked here.
+  // Post-stratified dimensions are pre-computed even without the flag
   const isLocked = (r: PrecomputeRow) =>
     r.postStratifiedExposureQueryIds.length > 0 && !r.precompute;
   const postStratified = rows.filter(isLocked);
@@ -297,15 +298,28 @@ export default function EditPrecomputeModal({
       subheader="Pre-computed dimensions run with every experiment update, so their results load instantly."
       trackingEventModalType="edit-dimension-precompute"
       ctaEnabled={dimensionSettings.length > 0}
-      close={close}
+      close={() => {
+        if (changes.length > 0 && !saved.current) setConfirmingClose(true);
+        else close();
+      }}
       submit={async () => {
         await apiCall(`/datasource/${datasource.id}/dimension-config`, {
           method: "PUT",
           body: JSON.stringify({ dimensionSettings }),
         });
         await mutateDefinitions();
+        saved.current = true;
       }}
     >
+      {confirmingClose && (
+        <ConfirmDialog
+          title="Discard your changes?"
+          content="Your pre-compute changes haven't been saved."
+          yesText="Discard"
+          onConfirm={close}
+          onCancel={() => setConfirmingClose(false)}
+        />
+      )}
       <Flex direction="column" gap="4">
         {postStratified.length > 0 && (
           <Frame px="3" py="3" mb="0">
@@ -333,7 +347,7 @@ export default function EditPrecomputeModal({
           <Table variant="list" stickyHeader={false} roundedCorners>
             <TableHeader>
               <TableRow>
-                <TableColumnHeader style={{ width: 44 }}>
+                <TableColumnHeader width="44px">
                   <VisuallyHidden>Pre-compute</VisuallyHidden>
                 </TableColumnHeader>
                 <TableColumnHeader>Dimension</TableColumnHeader>
@@ -434,8 +448,6 @@ export default function EditPrecomputeModal({
   );
 }
 
-// On incremental refresh, a pre-computed dimension that isn't post-stratified
-// runs as its own warehouse query on every experiment update.
 export function getSeparateQueries({
   rows,
   after,
@@ -448,13 +460,8 @@ export function getSeparateQueries({
   const afterRows = getDimensionConfigRows({ settings: after, dimensions: [] });
   const exposure = rows.filter((row) => {
     const afterRow = afterRows.find((r) => r.dimension === row.dimension);
-    if (row.type !== "exposure" || !afterRow?.precompute) return false;
-    return getPrecomputeCoverage({
-      row: afterRow,
-      settings: after,
-      hasIncrementalRefresh: true,
-    }).precomputed.some(
-      (id) => !afterRow.postStratifiedExposureQueryIds.includes(id),
+    return (
+      !!afterRow && getSeparateExposureQueryIds(afterRow, after).length > 0
     );
   });
   return [...exposure, ...checkedSql];

@@ -90,6 +90,8 @@ export default function SqlDimensionDetail({
       ? null
       : "You don't have permission to delete this dimension.");
   const timing = getDimensionTiming(dimension);
+  const queryLanguage = datasource.properties?.queryLanguage ?? "sql";
+  const supportsSQL = queryLanguage === "sql";
 
   return (
     <>
@@ -186,16 +188,18 @@ export default function SqlDimensionDetail({
                 label="Identifier type"
                 value={<PanelText>{dimension.userIdType}</PanelText>}
               />
-              <Metadata
-                size="sm"
-                stacked
-                label="Query returns"
-                value={
-                  <PanelText>
-                    {TIMING_OPTIONS.find((o) => o.value === timing)?.label}
-                  </PanelText>
-                }
-              />
+              {supportsSQL && (
+                <Metadata
+                  size="sm"
+                  stacked
+                  label="Query returns"
+                  value={
+                    <PanelText>
+                      {TIMING_OPTIONS.find((o) => o.value === timing)?.label}
+                    </PanelText>
+                  }
+                />
+              )}
               {dimension.nullLabel && (
                 <Metadata
                   size="sm"
@@ -219,9 +223,13 @@ export default function SqlDimensionDetail({
               />
               <Flex direction="column" gap="2">
                 <Heading as="h2" size="md" mb="0">
-                  SQL
+                  {supportsSQL ? "SQL" : "Event Condition"}
                 </Heading>
-                <Code language="sql" code={dimension.sql} expandable={true} />
+                <Code
+                  language={queryLanguage}
+                  code={dimension.sql}
+                  expandable={true}
+                />
               </Flex>
             </Flex>
           </Box>

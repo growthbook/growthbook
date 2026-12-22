@@ -1,5 +1,6 @@
 import { DataSourceSettings, ExposureQuery } from "shared/types/datasource";
 import {
+  addsSeparateQueries,
   getDimensionConfigRows,
   getPostStratificationBudget,
   getPrecomputeCoverage,
@@ -163,6 +164,28 @@ describe("getPrecomputeCoverage", () => {
       notPostStratified: ["q2"],
     });
     expect(coverage(settings, false, "exp:os").withoutValues).toEqual(["q2"]);
+  });
+});
+
+describe("addsSeparateQueries", () => {
+  it("counts a query added for a dimension that already runs separately elsewhere", () => {
+    const makeSettings = (q2List: string[]): DataSourceSettings => ({
+      exposureDimensionSettingsConfirmed: true,
+      exposureDimensionSettings: [{ dimension: "exp:a", precompute: true }],
+      queries: {
+        exposure: [
+          makeQuery("q1", [["a", 2]]),
+          makeQuery("q2", [["a", 2]], {
+            postStratificationDimensions: q2List,
+          }),
+        ],
+      },
+    });
+    const listed = makeSettings(["exp:a"]);
+    const unlisted = makeSettings([]);
+
+    expect(addsSeparateQueries(listed, unlisted)).toBe(true);
+    expect(addsSeparateQueries(unlisted, listed)).toBe(false);
   });
 });
 

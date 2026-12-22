@@ -448,7 +448,7 @@ export function applyDimensionConfigChanges(
         q.postStratificationDimensions = list.filter((d) => d !== dimension);
         return [q.id];
       }
-      // Post-stratification follows pre-compute until they can be chosen apart
+      // Turning pre-compute on also post-stratifies, unless a list is given
       if (list.includes(dimension) || !getColumnsWithValues(q).has(column))
         return [];
       q.postStratificationDimensions = [...list, dimension];

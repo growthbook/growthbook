@@ -147,7 +147,7 @@ export default function ValuesEditor({
   const { mode, selected, typedIn, topValues, valuesToSave, noTopValues } =
     getValuesState(entry, draft, traffic);
   const setMode = (m: DimensionValuesMode) =>
-    setDraft({ mode: m, selected, typedIn });
+    setDraft({ mode: m, selected: draft ? selected : valuesToSave, typedIn });
   const setSelected = (next: string[], nextTypedIn = typedIn) =>
     setDraft({ mode, selected: next, typedIn: nextTypedIn });
 

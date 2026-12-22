@@ -79,6 +79,7 @@ import Table, {
 import { CellUsageBar, CellUsageText } from "./CellUsage";
 import { LAST_DATASOURCE_KEY } from "./useSelectedDatasource";
 import {
+  addsSeparateQueries,
   getDimensionConfigRows,
   getPostStratificationBudget,
   getPrecomputeCoverage,
@@ -184,7 +185,7 @@ function PostStratificationContent({
     precomputeOffForOrg,
     canEditExposureDimensions,
   } = usePrecomputeAccess(datasource);
-  const [draft, setDraft] = useState<Record<string, string[]>>({});
+  const [draft, setDraft] = useState<Map<string, string[]>>(new Map());
   const [nVariationsInput, setNVariationsInput] = useState(
     String(DIMENSION_SETTINGS_BUDGET_VARIATIONS),
   );
@@ -203,12 +204,12 @@ function PostStratificationContent({
   const queries = (settings.queries?.exposure ?? []).filter(
     (q) => (q.dimensions ?? []).length > 0,
   );
-  const listOf = (q: ExposureQuery) => draft[q.id] ?? getStoredList(q);
+  const listOf = (q: ExposureQuery) => draft.get(q.id) ?? getStoredList(q);
   const changedQueries = queries.filter(
     (q) => !isEqual(listOf(q), getStoredList(q)),
   );
   const hasChanges = changedQueries.length > 0;
-  const discard = () => setDraft({});
+  const discard = () => setDraft(new Map());
   const navigationGuard = useUnsavedChangesGuard(hasChanges, discard);
 
   const flagged = new Set(
@@ -472,7 +473,7 @@ function PostStratificationContent({
               query={q}
               list={listOf(q)}
               setList={(list) =>
-                setDraft((current) => ({ ...current, [q.id]: list }))
+                setDraft((current) => new Map(current).set(q.id, list))
               }
               nVariations={nVariations}
               flagged={flagged}
@@ -614,12 +615,12 @@ function QuerySection({
         >
           <TableHeader>
             <TableRow>
-              <TableColumnHeader style={{ width: 76 }}>Order</TableColumnHeader>
+              <TableColumnHeader width="76px">Order</TableColumnHeader>
               <TableColumnHeader>Dimension</TableColumnHeader>
-              <TableColumnHeader justify="end" style={{ width: "18%" }}>
+              <TableColumnHeader justify="end" width="18%">
                 Values
               </TableColumnHeader>
-              <TableColumnHeader justify="end" style={{ width: "22%" }}>
+              <TableColumnHeader justify="end" width="22%">
                 {/* LabelWithHelp is a flex box, which ignores the cell's text-align */}
                 <Flex justify="end">
                   <LabelWithHelp
@@ -628,10 +629,10 @@ function QuerySection({
                   />
                 </Flex>
               </TableColumnHeader>
-              <TableColumnHeader justify="end" style={{ width: "22%" }}>
+              <TableColumnHeader justify="end" width="22%">
                 Total cells
               </TableColumnHeader>
-              <TableColumnHeader justify="center" style={{ width: 70 }}>
+              <TableColumnHeader justify="center" width="70px">
                 <Flex justify="center">
                   <LabelWithHelp
                     label="Use"
@@ -892,17 +893,10 @@ function SaveConfirmation({
     settings.queries?.exposure?.find((q) => q.id === id)?.name ?? id;
   const beforeRows = getDimensionConfigRows({ settings, dimensions: [] });
   const afterRows = getDimensionConfigRows({ settings: after, dimensions: [] });
-  const separateNow = hasIncrementalRefresh
-    ? getSeparateQueries({ rows: beforeRows, after: settings, checkedSql: [] })
-    : [];
-  const separateAfter = hasIncrementalRefresh
-    ? getSeparateQueries({ rows: beforeRows, after, checkedSql: [] })
-    : [];
-  const separateQueries = separateAfter.some(
-    (r) => !separateNow.some((n) => n.dimension === r.dimension),
-  )
-    ? separateAfter
-    : [];
+  const separateQueries =
+    hasIncrementalRefresh && addsSeparateQueries(settings, after)
+      ? getSeparateQueries({ rows: beforeRows, after, checkedSql: [] })
+      : [];
   const noLongerPrecomputed = beforeRows.flatMap((before) => {
     const afterRow = afterRows.find((r) => r.dimension === before.dimension);
     if (!afterRow || !before.precompute) return [];
