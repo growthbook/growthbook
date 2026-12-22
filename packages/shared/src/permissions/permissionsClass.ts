@@ -2041,6 +2041,13 @@ export class Permissions {
     return this.checkProjectFilterPermission(customHook, "manageCustomHooks");
   };
 
+  // The context is read from every Project, so a Project role without the permission rules it out.
+  public canWriteHookReadingFlagContext = (): boolean => {
+    return ["", ...Object.keys(this.userPermissions.projects)].every(
+      (project) => this.hasPermission("manageCustomHooks", project),
+    );
+  };
+
   // A hook constrains which future writes are allowed and serves no value to any
   // user, so it is not publish-class — and draft-class keeps whoever writes the
   // rules distinct from whoever lands changes. Org/config hooks take
