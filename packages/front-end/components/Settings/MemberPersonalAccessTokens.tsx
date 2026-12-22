@@ -132,6 +132,8 @@ const MemberPersonalAccessTokens: FC = () => {
 
   if (!canManage) return null;
 
+  const pendingOwner = users.get(pendingToggle?.userId || "");
+
   // Throws so the confirm dialog stays open and shows the failure; closing on a
   // failed disable would tell the admin a compromised token is off when it isn't.
   const toggleDisabled = async (token: ApiKeyInterface) => {
@@ -318,8 +320,8 @@ const MemberPersonalAccessTokens: FC = () => {
           }
           content={
             pendingToggle.disabled
-              ? "This token will immediately start accepting requests again."
-              : "Any request using this token will be rejected until it is re-enabled. The member keeps their access to GrowthBook and can still delete or replace the token themselves."
+              ? `"${pendingToggle.description || pendingToggle.id}" will immediately start accepting requests again.`
+              : `Any request using "${pendingToggle.description || pendingToggle.id}" will be rejected until it is re-enabled. ${pendingOwner?.name || pendingOwner?.email || "The member"} keeps their access to GrowthBook and can still delete or replace the token themselves.`
           }
           yesText={pendingToggle.disabled ? "Enable" : "Disable"}
           color={pendingToggle.disabled ? "violet" : "red"}

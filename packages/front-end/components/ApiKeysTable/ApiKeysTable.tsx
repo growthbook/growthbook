@@ -367,8 +367,8 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
           }
           content={
             !pendingToggle.disabled
-              ? `Any request using this key will be rejected until it is re-enabled.`
-              : `This key will immediately start accepting requests again.`
+              ? `Any request using "${pendingToggle.description || pendingToggle.id}" will be rejected until it is re-enabled.`
+              : `"${pendingToggle.description || pendingToggle.id}" will immediately start accepting requests again.`
           }
           yesText={!pendingToggle.disabled ? "Disable" : "Enable"}
           color={!pendingToggle.disabled ? "red" : "violet"}
