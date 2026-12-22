@@ -4,6 +4,7 @@ import {
   getDimensionConfigRows,
   getPostStratificationBudget,
   getPrecomputeCoverage,
+  needsPrecompute,
 } from "@/components/Dimensions/DimensionConfig/dimensionConfigRows";
 
 function makeQuery(
@@ -26,6 +27,26 @@ function makeQuery(
     ...extra,
   };
 }
+
+describe("needsPrecompute", () => {
+  it("leaves out dimensions the query already lists without the flag", () => {
+    const query = makeQuery(
+      "q1",
+      [
+        ["flagged", 1],
+        ["listed", 1],
+        ["new", 1],
+      ],
+      { postStratificationDimensions: ["exp:listed"] },
+    );
+
+    expect(
+      ["exp:flagged", "exp:listed", "exp:new"].filter((d) =>
+        needsPrecompute(query, d, new Set(["exp:flagged"])),
+      ),
+    ).toEqual(["exp:new"]);
+  });
+});
 
 describe("getDimensionConfigRows", () => {
   it("reports flagged post-stratified columns that fall off the end of the list", () => {

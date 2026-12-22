@@ -65,6 +65,18 @@ function getOverBudgetColumns(exposureQuery: ExposureQuery): Set<string> {
   return new Set(listed.map((d) => d.id).filter((id) => !fits.has(id)));
 }
 
+// Being listed pre-computes a dimension, so one already listed needs no flag
+export function needsPrecompute(
+  exposureQuery: ExposureQuery,
+  dimension: string,
+  flagged: Set<string>,
+): boolean {
+  return (
+    !flagged.has(dimension) &&
+    !exposureQuery.postStratificationDimensions?.includes(dimension)
+  );
+}
+
 export type PostStratificationBudgetRow = {
   dimension: string;
   column: string;

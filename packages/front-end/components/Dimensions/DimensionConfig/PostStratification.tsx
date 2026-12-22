@@ -85,6 +85,7 @@ import {
   getDimensionConfigRows,
   getPostStratificationBudget,
   getPrecomputeCoverage,
+  needsPrecompute,
 } from "./dimensionConfigRows";
 import {
   getDimensionDetailPath,
@@ -205,7 +206,11 @@ function PostStratificationContent({
       .map((s) => s.dimension),
   );
   const turnedOn = [
-    ...new Set(changedQueries.flatMap(listOf).filter((d) => !flagged.has(d))),
+    ...new Set(
+      changedQueries.flatMap((q) =>
+        listOf(q).filter((d) => needsPrecompute(q, d, flagged)),
+      ),
+    ),
   ];
   // Turning pre-compute on would add the dimension to these lists too
   const queriesToSave = queries.filter(
@@ -744,7 +749,7 @@ function QuerySection({
                 editReason ??
                 (!hasValues
                   ? `${column} has no values in ${query.name}. Add values to use it.`
-                  : !flagged.has(key)
+                  : needsPrecompute(query, key, flagged)
                     ? turnOnReason
                     : null);
               return (
