@@ -86,8 +86,7 @@ export type PlanField =
   | "isClusterExperiment"
   | "clusterSubUnitIdentifier"
   | MetricField;
-// Filled in by the page and saving with the pending edit, so the sidebar
-// shows them; "" where the experiment already has a value.
+// Page defaults that save with the pending edit; "" where there's none.
 export type QueuedPrefill = Record<
   "datasource" | "exposureQueryId" | "exposureQueryIdentifierType",
   string
