@@ -1,6 +1,8 @@
 import { MAX_FUNNEL_STEPS } from "../src/funnels";
 import {
   postFactMetricValidator,
+  postMetricValidator,
+  putMetricValidator,
   updateFactMetricValidator,
 } from "../src/validators";
 import { normalizeLegacyFactMetricInput } from "../src/validators/fact-metric-legacy-input";
@@ -458,6 +460,28 @@ describe("Legacy names on Fact Metric input", () => {
       issues: [{ path, message }],
     });
   });
+
+  const legacyBehaviorKeys = [
+    ...new Set(
+      [postMetricValidator, putMetricValidator].flatMap((v) =>
+        Object.keys(v.bodySchema.shape.behavior.unwrap().shape),
+      ),
+    ),
+  ];
+
+  it.each(legacyBehaviorKeys)(
+    "recognizes behavior.%s from the legacy Metrics API",
+    (key) => {
+      expect(
+        normalizeLegacyFactMetricInput({ [key]: 1, behavior: { [key]: 1 } }),
+      ).toMatchObject({
+        ok: false,
+        issues: expect.arrayContaining([
+          expect.objectContaining({ path: ["behavior", key] }),
+        ]),
+      });
+    },
+  );
 
   it("returns a body without legacy names unchanged", () => {
     const body = { name: "Purchases", metricType: "proportion", numerator };
