@@ -6,6 +6,7 @@ import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import { mergedNewestFirst } from "@/components/ReviewRequests/utils";
+import { INITIAL_REVISION_ID } from "@/hooks/useEntityRevision";
 
 export function useSavedGroupRevision(
   savedGroupId: string | undefined,
@@ -256,7 +257,7 @@ export function useSavedGroupRevision(
   const syntheticInitialRevision = useMemo((): Revision | null => {
     if (!savedGroup || !data || data.revisions.length > 0) return null;
     return {
-      id: "__initial__",
+      id: INITIAL_REVISION_ID,
       authorId: savedGroup.owner,
       version: 1,
       title: "Revision 1",

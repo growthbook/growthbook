@@ -14,6 +14,8 @@ const askFields = {
   requestedByUserId: z.string().nullable(),
   dateRequested: z.date(),
   dateRemoved: z.date().nullable().optional(),
+  // When the one asked answered without a verdict: dismissed it, or commented.
+  dateAnswered: z.date().nullable().optional(),
 };
 
 export const requestedReviewerSchema = z.discriminatedUnion("type", [
@@ -48,14 +50,21 @@ export type ReviewerInput = z.infer<typeof reviewerInputSchema>;
 
 // What a comment or notification points at inside a review.
 export const reviewAnchorSchema = z.discriminatedUnion("type", [
-  // A comment or review-log entry.
-  z.object({ type: z.literal("comment"), id: z.string().min(1) }).strict(),
-  // A Feature Flag rule in one environment.
+  // A comment or review-log entry. A reaction is a reply of one emoji.
+  z
+    .object({
+      type: z.literal("comment"),
+      id: z.string().min(1),
+      reaction: z.literal(true).optional(),
+    })
+    .strict(),
+  // A Feature Flag rule in one environment, or one of its settings.
   z
     .object({
       type: z.literal("rule"),
       env: z.string().min(1),
       ruleId: z.string().min(1),
+      field: z.string().min(1).optional(),
     })
     .strict(),
   // A top-level field, e.g. defaultValue.

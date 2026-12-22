@@ -8,11 +8,9 @@ import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizatio
 import { Context } from "back-end/src/models/BaseModel";
 import { getEventListeners } from "back-end/src/events/listeners";
 import { logger } from "back-end/src/util/logger";
+import { scheduleJobRetry } from "back-end/src/util/jobRetry";
 
 let jobDefined = false;
-
-const MAX_ATTEMPTS = 3;
-const RETRY_DELAYS_MS = [30_000, 300_000];
 
 interface Notifier {
   perform(): void;
@@ -73,7 +71,7 @@ export class EventNotifier implements Notifier {
     } catch (e) {
       // Nothing ran yet, so the same work runs again: the whole job, or the
       // listeners a retry names.
-      await EventNotifier.scheduleRetry(job);
+      await scheduleJobRetry(job);
       throw e;
     }
 
@@ -95,27 +93,10 @@ export class EventNotifier implements Notifier {
       }
     }
     if (failed.length) {
-      await EventNotifier.scheduleRetry(job, failed);
+      job.attrs.data.listeners = failed;
+      await scheduleJobRetry(job);
       throw new Error(`Event listeners failed: ${failed.join(", ")}`);
     }
-  }
-
-  // The caller then throws, so Agenda records the failure. A retry after a
-  // listener failed runs those listeners alone: webhooks and Slack already
-  // ran. After the last attempt the failed job is the record.
-  private static async scheduleRetry(
-    job: Job<EventNotificationData>,
-    failedListeners?: string[],
-  ): Promise<void> {
-    const attempt = job.attrs.data.attempt ?? 0;
-    if (attempt + 1 >= MAX_ATTEMPTS) return;
-    if (failedListeners) job.attrs.data.listeners = failedListeners;
-    job.attrs.data.attempt = attempt + 1;
-    job.attrs.nextRunAt = new Date(
-      Date.now() +
-        RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)],
-    );
-    await job.save();
   }
 
   async perform() {

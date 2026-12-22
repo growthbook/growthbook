@@ -3,11 +3,9 @@ import {
   NOTIFICATION_INDEXES,
   closeWrites,
   holdOpenWrite,
-  isDuplicateKey,
   myMentionsFilter,
   notClosedAfter,
   myRowsLikeFilter,
-  openRowsQuery,
   pageQuery,
   pointAtWrite,
   readWrites,
@@ -21,12 +19,10 @@ import { supersededFilter } from "back-end/src/notifications/pipeline";
 import { ORG, entity, guy, platform } from "./fixtures";
 
 // The queries and writes NotificationModel sends to Mongo, checked as data.
-// What Mongo then does with them is covered by the handler tests and by
-// scripts/notifications-harness.
+// What Mongo then does with them is covered by the handler tests.
 
 const now = new Date("2026-10-22T10:00:00Z");
 const at = new Date("2026-10-22T09:00:00Z");
-const INFO = ["reviews.commented", "reviews.verdict"];
 const mine = [guy, platform];
 
 describe("indexes", () => {
@@ -94,18 +90,6 @@ describe("reads", () => {
     });
   });
 
-  it("walk my open rows of the ask types for the badge, newest first", () => {
-    expect(openRowsQuery(ORG, mine, ["reviews.requested"])).toEqual({
-      filter: {
-        organization: ORG,
-        recipient: { $in: mine },
-        open: true,
-        type: { $in: ["reviews.requested"] },
-      },
-      sort: { dateCreated: -1 },
-    });
-  });
-
   it("find my own rows like a page's team rows, and my mentions", () => {
     expect(
       myRowsLikeFilter(ORG, "u_guy", [
@@ -138,16 +122,15 @@ describe("readWrites", () => {
     organization: ORG,
     userId: "u_guy",
     mine,
-    infoTypes: INFO,
     scope: { id: "ntf_t" },
     now,
   });
   // A row I already read is not matched again, so a second read changes nothing.
   const unread = { id: "ntf_t", organization: ORG, readBy: { $ne: "u_guy" } };
 
-  it("closes my own info rows only; an ask stays open", () => {
+  it("closes my own rows of every kind, asks included", () => {
     expect(one.own).toEqual({
-      filter: { ...unread, recipient: guy, type: { $in: INFO } },
+      filter: { ...unread, recipient: guy },
       update: {
         $addToSet: { readBy: "u_guy" },
         $set: { open: false, dateUpdated: now },
@@ -167,7 +150,6 @@ describe("readWrites", () => {
       organization: ORG,
       userId: "u_guy",
       mine,
-      infoTypes: INFO,
       scope: { dateCreated: { $lte: at } },
       now,
     });
@@ -371,12 +353,5 @@ describe("dated pipeline writes", () => {
         },
       ],
     });
-  });
-
-  it("treat only a duplicate key on the fold index as another open row", () => {
-    expect(isDuplicateKey({ code: 11000 })).toBe(true);
-    expect(isDuplicateKey({ code: 121 })).toBe(false);
-    expect(isDuplicateKey(new Error("x"))).toBe(false);
-    expect(isDuplicateKey(null)).toBe(false);
   });
 });

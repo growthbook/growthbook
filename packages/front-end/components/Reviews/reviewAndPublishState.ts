@@ -213,7 +213,7 @@ export function getReviewAndPublishState(input: RnPStateInput): RnPState {
 
   const canResubmit = !editsResetStatus && status === "changes-requested";
 
-  let ctaLabel = canResubmit ? "Re-request Review" : "Request Review";
+  let ctaLabel = canResubmit ? "Re-request review" : "Ready for review";
   let ctaLocked = false;
   if (approved && !hasNextStep) {
     ctaLabel = publishLabel(

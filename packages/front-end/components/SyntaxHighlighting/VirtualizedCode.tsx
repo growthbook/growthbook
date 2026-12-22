@@ -1,11 +1,4 @@
-import {
-  createContext,
-  RefObject,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { RefObject, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import InlineCode, { Props as InlineCodeProps } from "./InlineCode";
 
@@ -60,10 +53,6 @@ function measureMetrics(box: HTMLElement): Metrics | null {
     charsPerRow: Math.floor(row.clientWidth / charWidth),
   };
 }
-
-// Inside it, long code and large diffs render in full: for offscreen renders
-// that are read back as text, such as Copy as → Formatted changes
-export const RenderInFullContext = createContext(false);
 
 // A parent's ref is attached after its children's layout effects, so a
 // virtualizer mounted together with its scroll box first sees no scroll

@@ -4,6 +4,7 @@ import type { Response } from "express";
 import type { ReviewAnchor, ReviewerInput } from "shared/validators";
 import { z } from "zod";
 import {
+  isReaction,
   Revision,
   RevisionTargetType,
   Conflict,
@@ -32,6 +33,11 @@ import {
   genericVerdictFacts,
   verdictRefusals,
 } from "back-end/src/reviews/rights";
+import { retractedVerdictEntry } from "back-end/src/reviews/commentRemoval";
+import {
+  answerAsksByComment,
+  dismissOwnAsks,
+} from "back-end/src/reviews/answerAsks";
 import { holdsMoveDestination } from "back-end/src/revisions/moveAuthority";
 import { buildRevisionStatusFilter } from "back-end/src/api/revisionValidations";
 import {
@@ -590,6 +596,7 @@ type PostSubmitRequest = AuthRequest<
     scheduledPublishAt?: string | null;
     scheduledPublishLockEdits?: boolean;
     scheduledPublishLockOthers?: boolean;
+    keepAutoPublish?: boolean;
     reviewers?: ReviewerInput[];
     allowNonApprovers?: boolean;
   },
@@ -615,13 +622,15 @@ export const postSubmit = async (
   const { userId } = context;
   const { id } = req.params;
   const {
-    autoPublishOnApproval,
-    scheduledPublishAt,
     scheduledPublishLockEdits,
     scheduledPublishLockOthers,
+    keepAutoPublish = false,
     reviewers = [],
     allowNonApprovers,
   } = req.body;
+  const { autoPublishOnApproval, scheduledPublishAt } = keepAutoPublish
+    ? {}
+    : req.body;
 
   const revisionModel = context.models.revisions;
 
@@ -715,6 +724,7 @@ export const postSubmit = async (
       scheduledPublishAt: parsedSchedule,
       lockEdits: scheduledPublishLockEdits,
       lockOthers: scheduledPublishLockOthers,
+      keepAutoPublish,
       reviewers,
     },
   );
@@ -723,8 +733,9 @@ export const postSubmit = async (
   await webhooks?.dispatch(context, revision, { type: "reviewRequested" });
   // Emit schedule changes for both arming and clearing an existing schedule.
   const wasScheduled =
-    !!existingRevision.autoPublishOnApproval ||
-    (existingRevision.scheduledPublishAt ?? null) !== null;
+    !keepAutoPublish &&
+    (!!existingRevision.autoPublishOnApproval ||
+      (existingRevision.scheduledPublishAt ?? null) !== null);
   if (enableAutoPublish || parsedSchedule !== null || wasScheduled) {
     await webhooks?.dispatch(context, revision, {
       type: "publishScheduleChanged",
@@ -846,6 +857,10 @@ export const postReview = async (
       ...(comment ? { comment } : {}),
     },
   );
+
+  if (decision === "comment" && !isReaction(req.body.anchor)) {
+    await answerAsksByComment(context, { engine: "generic", id });
+  }
 
   if (decision === "approve" && !skipAutoPublish) {
     const entityModel = getEntityModel(context, existingRevision.target.type);
@@ -1795,25 +1810,107 @@ export const postUndoReview = async (
 
   // Retracting a request-changes can flip the revision back to approved; if it's
   // armed, auto-publish like the review path.
-  if (revision.status === "approved" && revision.autoPublishOnApproval) {
-    const entityModel = getEntityModel(context, revision.target.type);
-    const entity = entityModel
-      ? await entityModel.getById(revision.target.id)
-      : null;
-    if (entity) {
-      const afterAutoPublish = await maybeAutoPublishRevision(
-        context,
-        revision,
-        entity as Record<string, unknown>,
-      );
-      return res.status(200).json({ status: 200, revision: afterAutoPublish });
-    }
-  }
-
-  res.status(200).json({ status: 200, revision });
+  res.status(200).json({
+    status: 200,
+    revision: await autoPublishIfArmed(context, revision),
+  });
 };
 
+async function autoPublishIfArmed(
+  context: ReqContext,
+  revision: Revision,
+): Promise<Revision> {
+  if (revision.status !== "approved" || !revision.autoPublishOnApproval) {
+    return revision;
+  }
+  const entityModel = getEntityModel(context, revision.target.type);
+  const entity = entityModel
+    ? await entityModel.getById(revision.target.id)
+    : null;
+  if (!entity) return revision;
+  return maybeAutoPublishRevision(
+    context,
+    revision,
+    entity as Record<string, unknown>,
+  );
+}
+
 // endregion POST /revision/:id/undo-review
+
+// region POST /revision/:id/dismiss-ask
+
+/**
+ * POST /revision/:id/dismiss-ask
+ * The asked reviewer, or a member of the asked team, answers their open asks
+ * without a verdict
+ */
+export const postDismissAsk = async (
+  req: AuthRequest<never, { id: string }>,
+  res: Response<{ status: 200 } | ApiErrorResponse>,
+) => {
+  const context = getContextFromReq(req);
+  await dismissOwnAsks(context, { engine: "generic", id: req.params.id });
+  res.status(200).json({ status: 200 });
+};
+
+// endregion POST /revision/:id/dismiss-ask
+
+// region POST /revision/:id/comment/:reviewId/resolve
+
+type PostResolveChangeRequestRequest = AuthRequest<
+  never,
+  { id: string; reviewId: string }
+>;
+
+/**
+ * POST /revision/:id/comment/:reviewId/resolve
+ * Mark the calling user's own change request resolved
+ */
+export const postResolveChangeRequest = async (
+  req: PostResolveChangeRequestRequest,
+  res: Response<PostUndoReviewResponse | ApiErrorResponse>,
+) => {
+  const context = getContextFromReq(req);
+  const { userId } = context;
+  const { id, reviewId } = req.params;
+
+  const revisionModel = context.models.revisions;
+
+  const existingRevision = await revisionModel.getByIdReadable(id);
+  if (!existingRevision) {
+    return res.status(404).json({ message: "Revision not found" });
+  }
+
+  const authority = retractAuthorityOnRow(context);
+  await assertCasAuthority(authority, existingRevision);
+  const revision = await revisionModel.resolveChangeRequest(
+    id,
+    reviewId,
+    userId,
+    authority,
+    existingRevision.reviewCycle ?? 0,
+  );
+
+  // Resolving your last open change request withdraws it as your verdict.
+  const previousDecision = standingDecision(existingRevision, userId);
+  if (
+    previousDecision === "request-changes" &&
+    standingDecision(revision, userId) === null
+  ) {
+    await getRevisionWebhookAdapter(revision.target.type)?.dispatch(
+      context,
+      revision,
+      { type: "reviewRetracted", previousDecision },
+    );
+  }
+
+  res.status(200).json({
+    status: 200,
+    revision: await autoPublishIfArmed(context, revision),
+  });
+};
+
+// endregion POST /revision/:id/comment/:reviewId/resolve
 
 // region PUT /revision/:id/comment/:reviewId
 
@@ -1944,7 +2041,21 @@ export const deleteComment = async (
       "assertCanWriteCommentOn re-checks the row inside the CAS",
   });
 
-  const deleted = existingRevision.reviews.find((r) => r.id === reviewId);
+  const retracted = retractedVerdictEntry(
+    existingRevision.activityLog,
+    reviewId,
+  );
+  const deleted =
+    existingRevision.reviews.find((r) => r.id === reviewId) ??
+    (retracted
+      ? {
+          comment:
+            typeof retracted.payload.comment === "string"
+              ? retracted.payload.comment
+              : "",
+          anchor: null,
+        }
+      : null);
   if (deleted) {
     await getRevisionWebhookAdapter(revision.target.type)?.dispatch(
       context,

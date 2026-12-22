@@ -70,21 +70,15 @@ export function draftLandedState<T extends Record<string, unknown>>(
 // Render a revision status badge. Delegates color/label/variant to the feature
 // status helpers (`components/Reviews/RevisionStatusBadge`) so features, saved
 // groups, and constants all share one source of truth for draft-state styling.
-export function getStatusBadge(
-  status: RevisionBadgeStatus,
-  requiresApproval: boolean = true,
-) {
-  // If approvals are not required, show pending-review as Draft.
-  const effective: RevisionBadgeStatus =
-    status === "pending-review" && !requiresApproval ? "draft" : status;
+export function getStatusBadge(status: RevisionBadgeStatus) {
   // The feature helpers key off the feature revision status, which uses
   // "published" where the generic revision model uses "merged" (both = Locked).
   const featureStatus = (
-    effective === "merged" ? "published" : effective
+    status === "merged" ? "published" : status
   ) as Parameters<typeof revisionStatusColor>[0];
   return (
     <Badge
-      label={revisionStatusLabel(effective)}
+      label={revisionStatusLabel(status)}
       color={revisionStatusColor(featureStatus)}
       variant={revisionStatusBadgeVariant(featureStatus)}
       radius="full"

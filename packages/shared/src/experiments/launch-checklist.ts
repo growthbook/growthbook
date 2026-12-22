@@ -3,6 +3,7 @@ import type {
   ExperimentInterfaceStringDates,
   LinkedFeatureInfo,
 } from "shared/types/experiment";
+import type { FeatureRule } from "shared/types/feature";
 import type { ChecklistTask } from "shared/types/experimentLaunchChecklist";
 import type { VisualChange } from "shared/types/visual-changeset";
 import {
@@ -38,6 +39,9 @@ export type LaunchChecklistItem = {
 };
 
 type ChecklistExperiment = ExperimentInterface | ExperimentInterfaceStringDates;
+
+// The Feature Flag draft whose publish starts the experiment.
+export type PublishingDraft = { featureId: string; rules: FeatureRule[] };
 
 const complete = (done: boolean): LaunchChecklistItem["status"] =>
   done ? "complete" : "incomplete";
@@ -108,12 +112,18 @@ export function unrelatedDraftChangeItems(
 export function missingVariationValueItems(
   linkedFeatures: LinkedFeatureInfo[],
   variations: { id: string }[],
+  // The values each of the flag's rules serves.
+  valuesOf: (f: LinkedFeatureInfo) => { variationId: string }[][] = (f) => [
+    f.values,
+  ],
 ): LaunchChecklistItem[] {
   return linkedFeatures
     .filter((f) => {
       if (f.state === "discarded" || f.state === "archived") return false;
-      const configured = new Set(f.values.map((v) => v.variationId));
-      return variations.some((v) => !configured.has(v.id));
+      return valuesOf(f).some((values) => {
+        const configured = new Set(values.map((v) => v.variationId));
+        return variations.some((v) => !configured.has(v.id));
+      });
     })
     .map((f) =>
       flagItem(
@@ -167,7 +177,7 @@ export function getLaunchChecklistItems({
   urlRedirects,
   sdkConnections,
   checklist,
-  publishingFeatureId,
+  publishing,
 }: {
   experiment: ChecklistExperiment;
   linkedFeatures: LinkedFeatureInfo[];
@@ -182,9 +192,9 @@ export function getLaunchChecklistItems({
     tasks?: ChecklistTask[];
     hiddenBuiltInItems?: BuiltInChecklistItemKey[];
   } | null;
-  // Publishing this flag's draft is what starts the experiment.
-  publishingFeatureId?: string;
+  publishing?: PublishingDraft;
 }): LaunchChecklistItem[] {
+  const publishingFeatureId = publishing?.featureId;
   const isBandit = experiment.type === "multi-armed-bandit";
   const items: LaunchChecklistItem[] = [];
   const hidden = getHiddenBuiltInChecklistItems(checklist, experiment);
@@ -293,6 +303,17 @@ export function getLaunchChecklistItems({
     ...missingVariationValueItems(
       linkedFeatures,
       getLatestPhaseVariations(experiment),
+      // Linked info describes the newest draft, which may not be this one.
+      (f) =>
+        f.feature.id === publishing?.featureId
+          ? publishing.rules.flatMap((r) =>
+              r.type === "experiment-ref" &&
+              r.experimentId === experiment.id &&
+              r.enabled !== false
+                ? [r.variations]
+                : [],
+            )
+          : [f.values],
     ),
   );
 

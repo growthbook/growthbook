@@ -151,6 +151,7 @@ import { datasourcesRouter } from "./routers/datasources/datasources.router";
 import { slackIntegrationRouter } from "./routers/slack-integration/slack-integration.router";
 import { reviewsRouter } from "./routers/reviews/reviews.router";
 import { notificationsRouter } from "./routers/notifications/notifications.router";
+import { workRouter } from "./routers/work/work.router";
 import { slackActionsRouter } from "./routers/slack-actions/slack-actions.router";
 import { dataExportRouter } from "./routers/data-export/data-export.router";
 import { demoDatasourceProjectRouter } from "./routers/demo-datasource-project/demo-datasource-project.router";
@@ -1033,10 +1034,18 @@ app.post(
   "/feature/:id/:version/undo-review",
   featuresController.postFeatureUndoReview,
 );
+app.post(
+  "/feature/:id/:version/dismiss-ask",
+  featuresController.postFeatureDismissAsk,
+);
 app.get("/feature/:id/:version/log", featuresController.getRevisionLog);
 app.put(
   "/feature/:id/:version/log/:logId",
   featuresController.putFeatureRevisionLogComment,
+);
+app.post(
+  "/feature/:id/:version/log/:logId/resolve",
+  featuresController.postFeatureResolveChangeRequest,
 );
 app.delete(
   "/feature/:id/:version/log/:logId",
@@ -1069,6 +1078,10 @@ app.put(
   featuresController.putSafeRolloutStatus,
 );
 app.delete("/feature/:id/:version/rule", featuresController.deleteFeatureRule);
+app.put(
+  "/feature/:id/:version/experiment-start",
+  featuresController.putFeatureExperimentStart,
+);
 app.post("/feature/:id/prerequisite", featuresController.postPrerequisite);
 app.put("/feature/:id/prerequisite", featuresController.putPrerequisite);
 app.delete("/feature/:id/prerequisite", featuresController.deletePrerequisite);
@@ -1223,6 +1236,7 @@ app.use(eventWebHooksRouter);
 app.use("/integrations/slack", slackIntegrationRouter);
 app.use("/reviews", reviewsRouter);
 app.use("/notifications", notificationsRouter);
+app.use("/work", workRouter);
 
 // Data Export
 app.use("/data-export", dataExportRouter);

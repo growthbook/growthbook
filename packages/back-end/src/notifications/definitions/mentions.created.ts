@@ -13,13 +13,12 @@ import {
   newlyMentioned,
   said,
   teamName,
+  toEveryone,
 } from "./reviews.shared";
 
 const VERDICTS = new Set(["approved", "changesRequested"]);
 
-// Someone was @mentioned in a comment. An ask of that person, whatever kind of
-// comment it sat in. Editing a comment to add a mention tells only the new
-// names.
+// Editing a comment to add a mention tells only the new names.
 export const mentionCreated = defineNotification({
   type: "mentions.created",
   kind: "action",
@@ -38,6 +37,7 @@ export const mentionCreated = defineNotification({
       (r) => r.type !== "user" || !told.has(r.userId),
     );
   },
+  priority: toEveryone,
   closesOn: [closesWithDraft, closesOnVerdict],
   // closesOnVerdict reaches a team only through its review ask. A closed
   // draft does not settle a mention: a comment can follow the publish.

@@ -120,7 +120,6 @@ import {
 import RevisionDropdown from "@/components/Revision/RevisionDropdown";
 import ReviewAndPublishTab from "@/components/Revision/ReviewAndPublishTab";
 import GenericReviewTab from "@/components/ReviewRequests/GenericReviewTab";
-import { useReviewPanel } from "@/components/ReviewRequests/ReviewView";
 import { useNotificationCenter } from "@/components/Notifications/useNotificationCenter";
 import CompareRevisionsModal from "@/components/Revision/CompareRevisionsModal";
 import RevisionStatusBar, {
@@ -144,7 +143,7 @@ import {
   DetailsPageMenu,
   DetailsPageTabs,
   DetailsPageTitleBar,
-  ReviewTabCount,
+  ReviewTabDot,
 } from "@/components/Layout/DetailsPageHeader";
 import { useTabsBottom } from "@/components/Layout/pageTopOffset";
 import ConfigDetailsPanel from "@/components/Configs/ConfigDetailsPanel";
@@ -163,6 +162,8 @@ import {
   getConstantSchemaBadges,
 } from "@/components/Constants/ConstantDiffRenders";
 import { useConstantRevision } from "@/hooks/useConstantRevision";
+import { INITIAL_REVISION_ID } from "@/hooks/useEntityRevision";
+import { useRevisionMetadata } from "@/hooks/useRevisionMetadata";
 import {
   useConfigFamilyReferences,
   useConfigKeyUsage,
@@ -557,7 +558,6 @@ export default function ConfigDetailPage(): React.ReactElement {
 
   // Behind the notification center flag, the tab is the revision's review.
   const reviewsEnabled = useNotificationCenter();
-  const reviewPanel = useReviewPanel();
 
   const details = useDetailsPanel({
     openKey: `config-details-panel-open__${configKey}`,
@@ -608,6 +608,10 @@ export default function ConfigDetailPage(): React.ReactElement {
     mutateRevisions,
     userOpenRevision,
   } = useConstantRevision(config?.id, mutate, config, "config");
+  const revisionMetadata = useRevisionMetadata(
+    selectedRevision?.id,
+    mutateRevisions,
+  );
 
   const liveRevision = useMemo(
     () => getLiveRevision(allRevisions) ?? null,
@@ -619,7 +623,7 @@ export default function ConfigDetailPage(): React.ReactElement {
     reviewsEnabled &&
     tab === "review" &&
     !!panelRevision &&
-    panelRevision.id !== "__initial__";
+    panelRevision.id !== INITIAL_REVISION_ID;
 
   // The page instance is reused across configs (and the selected revision can
   // change under an open editor), so clear in-progress edits when either changes.
@@ -1869,7 +1873,7 @@ export default function ConfigDetailPage(): React.ReactElement {
                 numberSize="inherit"
               />
             </Text>{" "}
-            {getStatusBadge("live", approvalRequired)}
+            {getStatusBadge("live")}
           </>
         ) : (
           <>the live Config</>
@@ -2158,8 +2162,9 @@ export default function ConfigDetailPage(): React.ReactElement {
             )}
           </>
         }
-        // A draft's way to review is on the status bar under the tabs.
-        actions={isDraft ? null : newDraft}
+        // A draft's way to review is on the status bar under the tabs;
+        // other tabs aren't about a revision.
+        actions={tab === "overview" && !isDraft ? newDraft : null}
         menu={menu}
       >
         <ArchiveStateCallout
@@ -2179,10 +2184,13 @@ export default function ConfigDetailPage(): React.ReactElement {
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="review">
               Review &amp; Publish
-              <ReviewTabCount statuses={allRevisions.map((r) => r.status)} />
+              <ReviewTabDot status={selectedRevision?.status ?? null} />
             </TabsTrigger>
             <TabsTrigger value="validation">Validation</TabsTrigger>
           </>
+        }
+        onCompareRevisions={
+          allRevisions.length >= 2 ? () => setCompareOpen(true) : null
         }
         revisionPicker={
           <Tooltip content={editsBlocked} enabled={!!editsBlocked}>
@@ -2192,15 +2200,14 @@ export default function ConfigDetailPage(): React.ReactElement {
                 allRevisions={allRevisions}
                 selectedRevisionId={selectedRevisionId}
                 onSelectRevision={selectRevision}
-                requiresApproval={approvalRequired}
                 context="header"
                 disabled={!!editsBlocked}
               />
             </div>
           </Tooltip>
         }
-        detailsOpen={hostsReview ? reviewPanel.open : details.open}
-        setDetailsOpen={hostsReview ? reviewPanel.setOpen : details.toggle}
+        detailsOpen={hostsReview || details.open}
+        setDetailsOpen={hostsReview ? null : details.toggle}
         leftPanel={{
           name: "lineage",
           open: lineagePanel.open,
@@ -2255,24 +2262,8 @@ export default function ConfigDetailPage(): React.ReactElement {
               revision={panelRevision}
               allRevisions={allRevisions}
               isLive={!selectedRevision}
-              requiresApproval={approvalRequired}
               canEditRevision={canDraft}
-              onRenameRevision={async (title) => {
-                if (!selectedRevision) return;
-                await apiCall(`/revision/${selectedRevision.id}/title`, {
-                  method: "PATCH",
-                  body: JSON.stringify({ title }),
-                });
-                await mutateRevisions();
-              }}
-              onDescribeRevision={async (description) => {
-                if (!selectedRevision) return;
-                await apiCall(`/revision/${selectedRevision.id}/description`, {
-                  method: "PATCH",
-                  body: JSON.stringify({ description }),
-                });
-                await mutateRevisions();
-              }}
+              {...revisionMetadata}
             />
           )
         }
@@ -2294,14 +2285,8 @@ export default function ConfigDetailPage(): React.ReactElement {
                 setRevisionToRevert(rev);
                 setConfirmRevert(true);
               }}
-              onCompareRevisions={
-                allRevisions.length >= 2
-                  ? () => setCompareOpen(true)
-                  : undefined
-              }
               onChange={() => Promise.all([mutateRevisions(), mutate()])}
               stickyTop={stickyTop}
-              panel={reviewPanel}
             />
           )}
           <Box className="contents container-fluid pagecontents">
@@ -2830,7 +2815,6 @@ export default function ConfigDetailPage(): React.ReactElement {
           allRevisions={allRevisions}
           currentRevisionId={selectedRevisionId}
           onClose={() => setCompareOpen(false)}
-          requiresApproval={approvalRequired}
         />
       )}
 

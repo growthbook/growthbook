@@ -14,7 +14,7 @@ The run exits non-zero if any scenario fails, and prints a PASS/FAIL table at th
 
 ## What it needs
 
-- The back-end on `http://localhost:3117` with the `notification-center` flag on.
+- The back-end on `http://localhost:3117` with the `approvals-and-notifications-v3` flag on.
 - The Mongo container `gb-repro-mongo`, db `growthbook_notif_smoke`.
 - The smoke org: alice (author), plus bob, carol and dave (reviewers), password `Password123!`. Bob and Carol are in the "Reviewers" team.
 - The smoke `state.json`, which holds the org, the team and the PAT used for REST publish.

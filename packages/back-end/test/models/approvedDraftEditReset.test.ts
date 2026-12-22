@@ -3,6 +3,7 @@ import type { Request } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
 import type { FeatureInterface } from "shared/types/feature";
 import type { FeatureRevisionInterface } from "shared/types/feature-revision";
+import { recipientKey } from "shared/validators";
 import { ReqContextClass } from "back-end/src/services/context";
 import { updateRevision } from "back-end/src/models/FeatureRevisionModel";
 import { setupApp } from "../api/api.setup";
@@ -60,6 +61,7 @@ const reviewer = {
   email: "r@t.co",
   name: "R",
 };
+const asked = { type: "user" as const, userId: reviewer.id };
 const log = { user, action: "edit", subject: "", value: "{}" };
 
 describe("editing an approved draft", () => {
@@ -89,6 +91,7 @@ describe("editing an approved draft", () => {
           timestamp: new Date("2024-01-02"),
         },
       ],
+      requestedReviewers: [asked],
       reviewCycle: 1,
       dateCreated: new Date(),
       dateUpdated: new Date(),
@@ -126,6 +129,11 @@ describe("editing an approved draft", () => {
   });
 
   it("a gated change sends it back for review and opens a new cycle", async () => {
+    const badges = context.models.notificationBadgeStates;
+    await badges.dangerousBump([asked]);
+    const badge = async () =>
+      (await badges.getFor([asked])).get(recipientKey(asked))?.version;
+
     await updateRevision(
       context,
       feature,
@@ -139,6 +147,8 @@ describe("editing an approved draft", () => {
     expect(doc?.reviews?.[0]?.status).toBe("approved-stale");
     expect(doc?.reviewCycle).toBe(2);
     expect(doc?.environmentsEnabled).toEqual({ dev: true, production: false });
+    // Their review is owed again.
+    expect(await badge()).toBe(2);
   });
 
   it("a change outside the gate keeps the approval and its verdicts", async () => {

@@ -8,9 +8,12 @@ export function useRefreshNotifications(): () => Promise<void> {
   const { mutate } = useSWRConfig();
   const { orgId } = useAuth();
   return useCallback(async () => {
-    await Promise.all([
-      mutate(`${orgId}::/notifications/badge`),
-      mutate(`${orgId}::/notifications`),
-    ]);
+    // The list's keys carry its view and cursor.
+    await mutate(
+      (key) =>
+        typeof key === "string" &&
+        (key.startsWith(`${orgId}::/notifications`) ||
+          key === `${orgId}::/work`),
+    );
   }, [mutate, orgId]);
 }

@@ -41,7 +41,7 @@ describe("requireNotificationCenter", () => {
 
   it("passes the request on while the flag is on", () => {
     const { status, next } = run({
-      gb: gbWith({ "notification-center": true }),
+      gb: gbWith({ "approvals-and-notifications-v3": true }),
     });
     expect(next).toHaveBeenCalledTimes(1);
     expect(status).not.toHaveBeenCalled();
@@ -49,7 +49,7 @@ describe("requireNotificationCenter", () => {
 
   it("answers not found while the flag is off", () => {
     const { status, json, next } = run({
-      gb: gbWith({ "notification-center": false }),
+      gb: gbWith({ "approvals-and-notifications-v3": false }),
       organization: org,
     });
     expect(next).not.toHaveBeenCalled();
@@ -73,12 +73,14 @@ describe("notificationCenterOnFor", () => {
     orgFlag.mockReturnValue(true);
     expect(
       notificationCenterOnFor(
-        contextWith({ gb: gbWith({ "notification-center": false }) }),
+        contextWith({
+          gb: gbWith({ "approvals-and-notifications-v3": false }),
+        }),
       ),
     ).toBe(false);
     expect(
       notificationCenterOnFor(
-        contextWith({ gb: gbWith({ "notification-center": true }) }),
+        contextWith({ gb: gbWith({ "approvals-and-notifications-v3": true }) }),
       ),
     ).toBe(true);
     expect(orgFlag).not.toHaveBeenCalled();
@@ -87,9 +89,13 @@ describe("notificationCenterOnFor", () => {
   it("asks for the organization when the request has no flag client", () => {
     orgFlag.mockReturnValue(true);
     expect(notificationCenterOnFor(contextWith({ headers: {} }))).toBe(true);
-    expect(orgFlag).toHaveBeenCalledWith("notification-center", false, {
-      org: "org_1",
-    });
+    expect(orgFlag).toHaveBeenCalledWith(
+      "approvals-and-notifications-v3",
+      false,
+      {
+        org: "org_1",
+      },
+    );
     orgFlag.mockReturnValue(false);
     expect(notificationCenterOnFor(contextWith(undefined))).toBe(false);
   });

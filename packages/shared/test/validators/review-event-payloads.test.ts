@@ -68,12 +68,12 @@ describe.each(resources)("%s review event payloads", (resource) => {
     ).toEqual({ previousComment: "old", reviewComment: "new" });
   });
 
-  it("commentDeleted carries the id, anchor and text as it was", () => {
+  it("commentDeleted carries the id and anchor but not the deleted text", () => {
     const schema = events["revision.commentDeleted"].schema;
     expect(Object.keys(schema.shape)).toEqual(
-      expect.arrayContaining(["commentId", "anchor", "reviewComment"]),
+      expect.arrayContaining(["commentId", "anchor"]),
     );
-    expect(() => schema.pick({ reviewComment: true }).parse({})).toThrow();
+    expect(schema.shape).not.toHaveProperty("reviewComment");
   });
 
   it("reviewRequested has requestedReviewers but no per-event reviewers", () => {

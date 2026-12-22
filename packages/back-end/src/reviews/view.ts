@@ -1,4 +1,6 @@
 import {
+  askAnswered,
+  isReaction,
   liveReviewers,
   reviewerEntries,
   reviewerRef,
@@ -12,16 +14,18 @@ import {
   type NotificationEntity,
   type ReviewAnchor,
   type ReviewerRef,
+  reviewAnchorSchema,
 } from "shared/validators";
 import type { Context } from "back-end/src/models/BaseModel";
 import { hydrateRefs } from "back-end/src/notifications/hydrate";
-import { refKey, reviewerEntity } from "back-end/src/notifications/entities";
-import type { EntityRef } from "back-end/src/notifications/types";
+import {
+  identityRef,
+  refKey,
+  reviewerEntity,
+} from "back-end/src/notifications/entities";
 import { reviewerChecks } from "back-end/src/reviews/requestedReviewers";
 import type { ChangeSet } from "back-end/src/reviews/changeSet";
-import { withRuleCommentCounts } from "back-end/src/reviews/changeSet";
 import { reviewRefKey, type ReviewTarget } from "back-end/src/reviews/targets";
-import type { LiveEnvironment } from "back-end/src/reviews/footprint";
 import type { ReviewRights } from "back-end/src/reviews/rights";
 
 export type Person = { id: string; name: string };
@@ -33,7 +37,46 @@ export type RawComment = {
   dateCreated: Date;
   anchor: ReviewAnchor | null;
   decision: "comment" | "approve" | "request-changes";
+  // A change request its reviewer marked resolved.
+  resolved: boolean;
+  // Deleted while it had replies: a placeholder with no text or author. It
+  // keeps its anchor, so its thread still says what it's about.
+  deleted: boolean;
 };
+
+export function deletedComment(entry: {
+  id: string;
+  dateCreated: Date;
+  anchor?: unknown;
+}): RawComment {
+  const anchor = reviewAnchorSchema.safeParse(entry.anchor);
+  return {
+    id: entry.id,
+    authorId: null,
+    text: "",
+    dateCreated: entry.dateCreated,
+    anchor: anchor.success ? anchor.data : null,
+    decision: "comment",
+    resolved: false,
+    deleted: true,
+  };
+}
+
+// A deleted comment stays only while a reply still hangs off it: a deleted
+// verdict is kept as history, and has no card once its replies are gone.
+export function withoutEmptyPlaceholders(comments: RawComment[]): RawComment[] {
+  const replies = new Map<string, RawComment[]>();
+  for (const c of comments) {
+    if (c.anchor?.type !== "comment" || isReaction(c.anchor)) continue;
+    replies.set(c.anchor.id, [...(replies.get(c.anchor.id) ?? []), c]);
+  }
+  const kept = (c: RawComment, seen: Set<string>): boolean =>
+    !c.deleted ||
+    (replies.get(c.id) ?? []).some(
+      (r) => !seen.has(r.id) && kept(r, new Set([...seen, c.id])),
+    );
+  return comments.filter((c) => kept(c, new Set()));
+}
 
 export type ReviewComment = Omit<RawComment, "authorId"> & {
   author: Person | null;
@@ -44,76 +87,36 @@ export type ReviewComment = Omit<RawComment, "authorId"> & {
 export type ReviewSchedule = {
   autoPublishOnApproval: boolean;
   scheduledPublishAt: Date | null;
-  scheduledPublishLockEdits: boolean;
-  scheduledPublishLockOthers: boolean;
-  scheduledPublishBypassApproval: boolean;
-  scheduledPublishLastError: string | null;
-  scheduledPublishGaveUpAt: Date | null;
 };
 
 export function reviewSchedule(r: {
   autoPublishOnApproval?: boolean | null;
   scheduledPublishAt?: Date | null;
-  scheduledPublishLockEdits?: boolean | null;
-  scheduledPublishLockOthers?: boolean | null;
-  scheduledPublishBypassApproval?: boolean | null;
-  scheduledPublishLastError?: string | null;
-  scheduledPublishGaveUpAt?: Date | null;
 }): ReviewSchedule {
   return {
     autoPublishOnApproval: !!r.autoPublishOnApproval,
     scheduledPublishAt: r.scheduledPublishAt ?? null,
-    scheduledPublishLockEdits: !!r.scheduledPublishLockEdits,
-    scheduledPublishLockOthers: !!r.scheduledPublishLockOthers,
-    scheduledPublishBypassApproval: !!r.scheduledPublishBypassApproval,
-    scheduledPublishLastError: r.scheduledPublishLastError || null,
-    scheduledPublishGaveUpAt: r.scheduledPublishGaveUpAt ?? null,
   };
 }
-
-// Feature Flags fill the default value and per-environment state; generic
-// targets fill a one-line summary.
-export type EngineLiveNow = {
-  version: number | null;
-  dateUpdated: Date | null;
-  publishedById: string | null;
-  datePublished: Date | null;
-  defaultValue: string | null;
-  environments: LiveEnvironment[];
-  summary: string | null;
-};
 
 export type EngineReview = {
   versions: { draft: number | null; base: number | null; live: number | null };
   contributors: string[];
   verdicts: (ReviewerVerdict & { dateCreated: Date | null })[];
   comments: RawComment[];
-  publish: {
-    requiresReview: boolean;
-    satisfied: boolean;
-    unmet: { id: string; name: string }[][];
-  };
+  publish: { requiresReview: boolean; satisfied: boolean };
   divergence: boolean;
-  liveNow: EngineLiveNow;
   changes: ChangeSet;
-  // Rule ids present on the draft, for anchor fallback.
   ruleIds: string[];
   description: string;
   dateCreated: Date | null;
   schedule: ReviewSchedule;
   projectId: string | null;
-  // As stored: a user id, or free text on older objects.
-  owner: string | null;
-  environments: string[];
   rights: ReviewRights;
   // Teams the approval rules require, judged on the state the engine read.
   policyTeamIds: string[];
   canPublish: boolean;
   canBypassApproval: boolean;
-};
-
-export type ReviewLiveNow = Omit<EngineLiveNow, "publishedById"> & {
-  publishedBy: Person | null;
 };
 
 export type ReviewViewReviewer = ReviewerRef & {
@@ -129,6 +132,11 @@ export type ReviewViewReviewer = ReviewerRef & {
   canApprove: boolean;
   // Judged live from the org's approval rules; such an ask can't be removed.
   requiredByPolicy: boolean;
+  // Who made the open ask, so only they and the one asked see it as such.
+  askedById: string | null;
+  // The one asked dismissed or commented on the ask since it was made. A first
+  // ask stays awaiting a verdict.
+  askAnswered: boolean;
 };
 
 export type ReviewRequestView = {
@@ -148,14 +156,11 @@ export type ReviewRequestView = {
   comments: ReviewComment[];
   publish: EngineReview["publish"];
   divergence: boolean;
-  liveNow: ReviewLiveNow;
   changes: ChangeSet;
   description: string;
   opened: Date | null;
   schedule: ReviewSchedule;
-  project: { id: string; name: string } | null;
-  owner: { id: string | null; name: string } | null;
-  environments: string[];
+  projectId: string | null;
   permissions: ReviewRights & {
     canManageAsks: boolean;
     canPublish: boolean;
@@ -166,20 +171,12 @@ export type ReviewRequestView = {
 export function placeComments(
   comments: RawComment[],
   ruleIds: string[],
-): {
-  comments: (RawComment & { anchorMissing: boolean })[];
-  counts: Map<string, number>;
-} {
+): (RawComment & { anchorMissing: boolean })[] {
   const present = new Set(ruleIds);
-  const counts = new Map<string, number>();
-  const placed = comments.map((c) => {
+  return comments.map((c) => {
     const ruleId = c.anchor?.type === "rule" ? c.anchor.ruleId : undefined;
-    const anchorMissing = !!ruleId && !present.has(ruleId);
-    if (ruleId && !anchorMissing)
-      counts.set(ruleId, (counts.get(ruleId) ?? 0) + 1);
-    return { ...c, anchorMissing };
+    return { ...c, anchorMissing: !!ruleId && !present.has(ruleId) };
   });
-  return { comments: placed, counts };
 }
 
 export async function buildReviewView(
@@ -188,40 +185,29 @@ export async function buildReviewView(
   engine: EngineReview,
 ): Promise<ReviewRequestView> {
   const live = liveReviewers(target.requestedReviewers);
-  const ownerIsMember =
-    !!engine.owner &&
-    (context.org.members ?? []).some((m) => m.id === engine.owner);
+  const comments = withoutEmptyPlaceholders(engine.comments);
   const personIds = [
     ...(target.authorId ? [target.authorId] : []),
     ...engine.contributors,
     ...engine.verdicts.map((v) => v.userId),
-    ...engine.comments.flatMap((c) => (c.authorId ? [c.authorId] : [])),
-    ...(engine.liveNow.publishedById ? [engine.liveNow.publishedById] : []),
-    ...(ownerIsMember && engine.owner ? [engine.owner] : []),
+    ...comments.flatMap((c) => (c.authorId ? [c.authorId] : [])),
   ];
-  const [hydrated, project] = await Promise.all([
-    hydrateRefs(context, [
-      target.target,
-      ...personIds.map((id): EntityRef => ({ type: "user", id })),
-      ...live.map(reviewerEntity),
-    ]),
-    engine.projectId
-      ? context.models.projects.getById(engine.projectId)
-      : Promise.resolve(null),
+  const hydrated = await hydrateRefs(context, [
+    target.target,
+    ...personIds.map(identityRef),
+    ...live.map(reviewerEntity),
   ]);
   const policyTeams = new Set(engine.policyTeamIds);
-  const nameOf = (type: "user" | "team", id: string) =>
-    hydrated.get(refKey({ type, id }))?.name ?? "";
+  const nameOf = (id: string) =>
+    hydrated.get(refKey(identityRef(id)))?.name ?? "";
   const person = (id: string | null): Person | null =>
-    id ? { id, name: nameOf("user", id) } : null;
+    id ? { id, name: nameOf(id) } : null;
   const hydratedTarget = hydrated.get(refKey(target.target));
   const membersOf = teamMembersLookup(context.org);
   const { canReview } = reviewerChecks(context, target.reviewerScope);
-  const placed = placeComments(engine.comments, engine.ruleIds);
   const closed = !(ACTIVE_DRAFT_STATUSES as readonly string[]).includes(
     target.status,
   );
-  const { publishedById, ...liveNow } = engine.liveNow;
 
   return {
     engine: target.engine,
@@ -242,12 +228,22 @@ export async function buildReviewView(
     author: person(target.authorId),
     contributors: [...new Set(engine.contributors)]
       .filter((id) => id !== target.authorId)
-      .map((id) => ({ id, name: nameOf("user", id) })),
+      .map((id) => ({ id, name: nameOf(id) })),
     reviewers: reviewerEntries({
       asks: target.requestedReviewers,
       verdicts: engine.verdicts,
       membersOf,
       closed,
+      participants: [...comments]
+        .sort((a, b) => a.dateCreated.getTime() - b.dateCreated.getTime())
+        .flatMap((c) =>
+          !c.deleted &&
+          c.authorId &&
+          c.authorId !== target.authorId &&
+          !engine.contributors.includes(c.authorId)
+            ? [c.authorId]
+            : [],
+        ),
     }).map((e): ReviewViewReviewer => {
       const ref: ReviewerRef =
         e.kind === "user"
@@ -256,7 +252,10 @@ export async function buildReviewView(
       return {
         ...ref,
         kind: e.kind,
-        name: hydrated.get(refKey(reviewerEntity(ref)))?.name ?? "",
+        name:
+          ref.type === "user"
+            ? nameOf(ref.userId)
+            : (hydrated.get(refKey(reviewerEntity(ref)))?.name ?? ""),
         state: e.state,
         previousState: e.kind === "ask" ? e.previousState : null,
         viaTeamId: e.kind === "user" ? e.viaTeamId : null,
@@ -265,32 +264,27 @@ export async function buildReviewView(
           e.kind === "ask" &&
           ref.type === "team" &&
           policyTeams.has(ref.teamId),
+        askedById: e.kind === "ask" ? e.ask.requestedByUserId : null,
+        askAnswered: !!e.ask && askAnswered(e.ask),
       };
     }),
     verdicts: engine.verdicts.map((v) => ({
       ...v,
-      name: nameOf("user", v.userId),
+      name: nameOf(v.userId),
     })),
-    comments: placed.comments.map(({ authorId, ...c }) => ({
-      ...c,
-      author: person(authorId),
-    })),
+    comments: placeComments(comments, engine.ruleIds).map(
+      ({ authorId, ...c }) => ({
+        ...c,
+        author: person(authorId),
+      }),
+    ),
     publish: engine.publish,
     divergence: engine.divergence,
-    liveNow: { ...liveNow, publishedBy: person(publishedById) },
-    changes: withRuleCommentCounts(engine.changes, placed.counts),
+    changes: engine.changes,
     description: engine.description,
     opened: engine.dateCreated,
     schedule: engine.schedule,
-    project: engine.projectId
-      ? { id: engine.projectId, name: project?.name ?? engine.projectId }
-      : null,
-    owner: engine.owner
-      ? ownerIsMember
-        ? { id: engine.owner, name: nameOf("user", engine.owner) }
-        : { id: null, name: engine.owner }
-      : null,
-    environments: engine.environments,
+    projectId: engine.projectId,
     permissions: {
       ...engine.rights,
       canManageAsks: target.canManageAsks,

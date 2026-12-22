@@ -2,8 +2,6 @@ import {
   applyReviewersPatch,
   reviewerKey,
   teamMembersLookup,
-  verdictsFromFeatureReviews,
-  verdictsFromRevisionReviews,
   type ReviewersChange,
   type ReviewersPatch,
 } from "shared/enterprise";
@@ -13,6 +11,7 @@ import { BadRequestError } from "back-end/src/util/errors";
 import {
   requesterUserId,
   reviewerChecks,
+  targetVerdicts,
   validateReviewers,
 } from "back-end/src/reviews/requestedReviewers";
 import {
@@ -79,10 +78,7 @@ export async function saveReviewers(
   const policyTeams = remove.length
     ? await policyRequiredTeamIds(context, target)
     : new Set<string>();
-  const verdicts =
-    target.engine === "feature"
-      ? verdictsFromFeatureReviews(target.revision.reviews)
-      : verdictsFromRevisionReviews(target.revision.reviews);
+  const verdicts = targetVerdicts(target);
   const opts = {
     verdicts,
     membersOf: teamMembersLookup(context.org),

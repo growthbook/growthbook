@@ -1576,11 +1576,6 @@
       "count": 1
     }
   },
-  "packages/front-end/components/Notifications/NotificationBell.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "packages/front-end/components/OutdatedBadge.tsx": {
     "no-restricted-imports": {
       "count": 1
@@ -1712,11 +1707,6 @@
       "count": 1
     }
   },
-  "packages/front-end/components/ReviewRequests/ReviewView.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
   "packages/front-end/components/Reviews/Feature/CompareRevisionsModal.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -1727,12 +1717,7 @@
       "count": 2
     },
     "react-hooks/set-state-in-effect": {
-      "count": 6
-    }
-  },
-  "packages/front-end/components/Reviews/Feature/RevisionDiffUtils.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
+      "count": 5
     }
   },
   "packages/front-end/components/Reviews/RevisionDropdown.tsx": {
@@ -1764,11 +1749,6 @@
     }
   },
   "packages/front-end/components/Revision/RevertModal.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "packages/front-end/components/Revision/ReviewAndPublishTab.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -2680,11 +2660,6 @@
       "count": 1
     }
   },
-  "packages/front-end/pages/account/notifications.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "packages/front-end/pages/approval-requests.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 2
@@ -2764,11 +2739,6 @@
     }
   },
   "packages/front-end/pages/experiments/template/[tid].tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "packages/front-end/pages/experiments/templates.tsx": {
     "no-restricted-imports": {
       "count": 1
     }
@@ -2909,7 +2879,7 @@
   },
   "packages/front-end/pages/saved-groups/index.tsx": {
     "no-restricted-imports": {
-      "count": 2
+      "count": 1
     }
   },
   "packages/front-end/pages/sdks/[sdkid].tsx": {
@@ -2937,14 +2907,6 @@
   },
   "packages/front-end/pages/sql-explorer/[id].tsx": {
     "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "packages/front-end/pages/timeline.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "no-restricted-syntax": {
       "count": 1
     }
   },

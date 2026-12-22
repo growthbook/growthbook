@@ -2,20 +2,18 @@ import {
   ExperimentInterfaceStringDates,
   LinkedFeatureInfo,
 } from "shared/types/experiment";
-import { FeatureInterface } from "shared/types/feature";
+import { FeatureInterface, FeatureRule } from "shared/types/feature";
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { PiArrowSquareOut, PiCheckBold } from "react-icons/pi";
 import clsx from "clsx";
-import { Flex, Separator } from "@radix-ui/themes";
+import { Flex } from "@radix-ui/themes";
 import NextLink from "next/link";
-import Link from "@/ui/Link";
 import useApi from "@/hooks/useApi";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import useExperimentEditing from "@/components/Experiment/TabbedPage/useExperimentEditing";
 import Callout from "@/ui/Callout";
 import Collapse, { CollapseTrigger } from "@/ui/Collapse";
 import Checkbox from "@/ui/Checkbox";
-import Heading from "@/ui/Heading";
 import HelperText from "@/ui/HelperText";
 import Text from "@/ui/Text";
 import styles from "./PreLaunchChecklist.module.scss";
@@ -362,20 +360,13 @@ export function PreLaunchChecklistPanel() {
   );
 }
 
-export function PreLaunchChecklistForDraftFeature({
-  experiment,
-  feature,
-  mutateExperiment,
-  onReady,
-  details,
-}: {
-  experiment: ExperimentInterfaceStringDates;
-  feature: FeatureInterface;
-  mutateExperiment: () => unknown | Promise<unknown>;
-  onReady?: (status: ChecklistReadyStatus) => void;
-  // Under the name, as the start popover has its schedule.
-  details: ReactNode;
-}) {
+function useDraftFeatureChecklist(
+  experiment: ExperimentInterfaceStringDates,
+  feature: FeatureInterface,
+  // The draft's own.
+  rules: FeatureRule[],
+  onReady?: (status: ChecklistReadyStatus) => void,
+) {
   const {
     checklist: customChecklist,
     connections,
@@ -398,10 +389,17 @@ export function PreLaunchChecklistForDraftFeature({
           visualChangesets: [],
           checklist: customChecklist,
           connections,
-          publishingFeatureId: feature.id,
+          publishing: { featureId: feature.id, rules },
         }),
       ),
-    [experiment, experimentData, customChecklist, connections, feature.id],
+    [
+      experiment,
+      experimentData,
+      customChecklist,
+      connections,
+      feature.id,
+      rules,
+    ],
   );
 
   const hasHardBlockers = summary.blocking > 0;
@@ -416,6 +414,47 @@ export function PreLaunchChecklistForDraftFeature({
       loading: isLoading,
     });
   }, [hasHardBlockers, hasSoftBlockers, isLoading]);
+
+  return { summary, isLoading, loadError };
+}
+
+export function DraftFeatureChecklistStatus({
+  experiment,
+  feature,
+  rules,
+  onReady,
+}: {
+  experiment: ExperimentInterfaceStringDates;
+  feature: FeatureInterface;
+  rules: FeatureRule[];
+  onReady: (status: ChecklistReadyStatus) => void;
+}) {
+  useDraftFeatureChecklist(experiment, feature, rules, onReady);
+  return null;
+}
+
+export function PreLaunchChecklistForDraftFeature({
+  experiment,
+  feature,
+  rules,
+  mutateExperiment,
+  onReady,
+  details,
+}: {
+  experiment: ExperimentInterfaceStringDates;
+  feature: FeatureInterface;
+  rules: FeatureRule[];
+  mutateExperiment: () => unknown | Promise<unknown>;
+  onReady?: (status: ChecklistReadyStatus) => void;
+  // Above the checklist, as the start popover has its schedule.
+  details: ReactNode;
+}) {
+  const { summary, isLoading, loadError } = useDraftFeatureChecklist(
+    experiment,
+    feature,
+    rules,
+    onReady,
+  );
 
   const { canEdit } = useExperimentEditing(experiment);
   const { toggle, error: toggleError } = useManualChecklistToggle(
@@ -433,15 +472,9 @@ export function PreLaunchChecklistForDraftFeature({
 
   return (
     <Flex direction="column" gap="3">
-      <Heading as="h4" size="sm" mb="0">
-        <Link href={`/experiment/${experiment.id}`} external>
-          {experiment.name}
-        </Link>
-      </Heading>
       {details}
       {showTodo ? (
         <>
-          <Separator size="4" />
           <ChecklistTodoHeading remaining={summary.remaining} />
           {loadError ? loadErrorNotice : null}
           <ChecklistItems

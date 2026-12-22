@@ -6,7 +6,7 @@ import type { RevisionEvent } from "back-end/src/notifications/types";
 export const ORG = "org_notif";
 export const entity = { type: "feature" as const, id: "feat_x", version: 5 };
 export const guy = { type: "user" as const, userId: "u_guy" };
-export const sam = { type: "user" as const, userId: "u_sam" };
+export const bryce = { type: "user" as const, userId: "u_bryce" };
 export const ana = { type: "user" as const, userId: "u_ana" };
 export const priya = { type: "user" as const, userId: "u_priya" };
 export const platform = { type: "team" as const, teamId: "team_platform" };
@@ -35,7 +35,7 @@ export function ev(
     actorId: "u_priya",
     entity,
     authorId: "u_priya",
-    contributorIds: ["u_sam"],
+    contributorIds: ["u_bryce"],
     requestedReviewers: [guy, platform],
     added: [],
     removed: [],
@@ -46,6 +46,7 @@ export function ev(
     mentioned: [],
     reviewComment: null,
     previousComment: null,
+    threadParticipantIds: [],
     ...over,
   };
 }
@@ -117,6 +118,7 @@ export function row(
     entity,
     commentId: null,
     eventId: "event-0",
+    priority: "important",
     open: true,
     resolvedAt: null,
     readBy: [],

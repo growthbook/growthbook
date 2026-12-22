@@ -1,4 +1,3 @@
-import { ExperimentRefRule } from "shared/validators";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { FeatureInterface } from "shared/types/feature";
 import {
@@ -9,8 +8,6 @@ import { FeatureRevisionInterface } from "shared/types/feature-revision";
 import {
   filterEnvironmentsByFeature,
   getFeatureAutopublishOnApproval,
-  getMatchingRules,
-  getNewDraftExperimentsToPublish,
   autoMerge,
   liveRevisionFromFeature,
   fillRevisionFromFeature,
@@ -28,10 +25,10 @@ import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
 import { getEnvironments } from "back-end/src/util/organization.util";
 import { getContextForArmedPublisherInOrg } from "back-end/src/services/organizations";
-import { dangerouslyGetExperimentsByIdsBypassPermission } from "back-end/src/models/ExperimentModel";
 import {
   recordScheduledPublishFailure,
   parkScheduledPublish,
+  recountReviewBadges,
   setScheduledPublishNextAttempt,
   setAutoPublishOnApproval,
   getRevision,
@@ -45,6 +42,11 @@ import {
 import { decideScheduledPublishOutcome } from "back-end/src/revisions/publishFailurePolicy";
 import { dispatchFeatureRevisionEvent } from "back-end/src/services/featureRevisionEvents";
 import { logger } from "back-end/src/util/logger";
+import {
+  canStartExperiment,
+  draftExperimentsLaunchedByRevision,
+  experimentStartIds,
+} from "back-end/src/services/experimentStartsOnPublish";
 import { publishFeatureRevision } from "./postFeatureRevisionPublish";
 
 export async function canEnableFeatureAutoPublishOnApproval(
@@ -216,44 +218,17 @@ export async function canScheduleFeaturePublish(
   );
 }
 
-// Includes experiments the caller can't read: a guard that missed them would
-// let the rule land.
+// Draft experiments this revision's rules put live without starting them; an
+// armed publish can't leave one unstarted.
 export async function draftExperimentsLaunchedBy(
   context: ReqContext | ApiReqContext,
   feature: FeatureInterface,
   revision: FeatureRevisionInterface,
 ): Promise<ExperimentInterfaceStringDates[]> {
-  const allEnvironments = getEnvironments(context.org);
-  const environments = filterEnvironmentsByFeature(allEnvironments, feature);
-  const environmentIds = environments.map((e) => e.id);
-  const experimentIds = [
-    ...new Set(
-      getMatchingRules(
-        feature,
-        (rule) => rule.type === "experiment-ref",
-        environmentIds,
-        revision,
-      ).map((result) => (result.rule as ExperimentRefRule).experimentId),
-    ),
-  ];
-  if (experimentIds.length === 0) return [];
-
-  const experiments = await dangerouslyGetExperimentsByIdsBypassPermission(
-    context.org.id,
-    experimentIds,
-  );
-  const experimentsMap = new Map<string, ExperimentInterfaceStringDates>(
-    experiments.map((exp) => [
-      exp.id,
-      exp as unknown as ExperimentInterfaceStringDates,
-    ]),
-  );
-  return getNewDraftExperimentsToPublish({
-    feature,
-    revision,
-    environments,
-    experimentsMap,
-  });
+  const starts = new Set(experimentStartIds(revision));
+  return (await draftExperimentsLaunchedByRevision(context, feature, revision))
+    .filter((exp) => !starts.has(exp.id))
+    .map((exp) => exp as unknown as ExperimentInterfaceStringDates);
 }
 
 // Names the experiments only when the caller can read every one.
@@ -266,11 +241,12 @@ const launchRefusal = (
   )
     ? `draft experiment ${experiments.map((exp) => `"${exp.name}"`).join(", ")}`
     : "a draft experiment";
-  return `This draft's rules belong to ${subject}, which a scheduled or auto publish can't start. Schedule the experiment's start instead, which publishes its launch draft.`;
+  return `This draft's rules belong to ${subject}, which this draft isn't set to start. Set the draft to start it, or schedule the experiment's start instead, which publishes this draft.`;
 };
 
-// An armed publish never starts the experiments its rules belong to; those
-// drafts are armed through the experiment's own scheduled start instead.
+// An armed publish starts only the experiments the draft is set to start, as
+// whoever arms it; they must be able to. One it would leave unstarted is armed
+// through that experiment's own scheduled start instead.
 export async function assertArmDoesNotLaunchExperiments(
   context: ReqContext | ApiReqContext,
   feature: FeatureInterface,
@@ -283,6 +259,19 @@ export async function assertArmDoesNotLaunchExperiments(
   );
   if (experiments.length) {
     throw new BadRequestError(launchRefusal(context, experiments));
+  }
+  const starts = new Set(experimentStartIds(revision));
+  if (!starts.size) return;
+  for (const exp of await draftExperimentsLaunchedByRevision(
+    context,
+    feature,
+    revision,
+  )) {
+    if (starts.has(exp.id) && !(await canStartExperiment(context, exp))) {
+      throw new BadRequestError(
+        "This draft starts an experiment when it publishes, and you don't have permission to start it.",
+      );
+    }
   }
 }
 
@@ -484,6 +473,7 @@ async function handleScheduledPublishFailure(
   // A no-op park means the revision moved on — a concurrent publish succeeded, or the
   // schedule was replaced — so this attempt's failure is not this revision's outcome.
   if (!parked) return;
+  await recountReviewBadges(context, revision);
   logger.error(
     { featureId: feature.id, version: revision.version, attempts, terminal },
     `scheduled-publish gave up (${terminal ? "terminal failure" : "max attempts reached"}): ${message}`,

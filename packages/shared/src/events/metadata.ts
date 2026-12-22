@@ -7,9 +7,6 @@ export interface EventMetadata {
   // Optional line under the checkbox label in notification settings.
   subtitle?: string;
   internal?: boolean;
-  // Never delivered to webhooks or Slack; hidden from pickers, the Events page,
-  // data export and docs. Only in-app notifications consume it.
-  notificationOnly?: boolean;
   preview?: true;
   // A producer may still return text for unsupported event subtypes.
   supportsCard?: true;
@@ -229,17 +226,14 @@ export const eventMetadata = {
   "feature.revision.reviewersChanged": {
     label: "Reviewers changed",
     description: "Reviewers were added, removed or asked to review again",
-    notificationOnly: true,
   },
   "feature.revision.commentEdited": {
     label: "Comment edited",
     description: "A review comment was edited",
-    notificationOnly: true,
   },
   "feature.revision.commentDeleted": {
     label: "Comment deleted",
     description: "A review comment was deleted",
-    notificationOnly: true,
   },
   "experiment.created": {
     label: "New experiment (draft)",
@@ -543,17 +537,14 @@ export const eventMetadata = {
   "savedGroup.revision.reviewersChanged": {
     label: "Reviewers changed",
     description: "Reviewers were added, removed or asked to review again",
-    notificationOnly: true,
   },
   "savedGroup.revision.commentEdited": {
     label: "Comment edited",
     description: "A review comment was edited",
-    notificationOnly: true,
   },
   "savedGroup.revision.commentDeleted": {
     label: "Comment deleted",
     description: "A review comment was deleted",
-    notificationOnly: true,
   },
   "constant.created": {
     label: "Created",
@@ -649,17 +640,14 @@ export const eventMetadata = {
   "constant.revision.reviewersChanged": {
     label: "Reviewers changed",
     description: "Reviewers were added, removed or asked to review again",
-    notificationOnly: true,
   },
   "constant.revision.commentEdited": {
     label: "Comment edited",
     description: "A review comment was edited",
-    notificationOnly: true,
   },
   "constant.revision.commentDeleted": {
     label: "Comment deleted",
     description: "A review comment was deleted",
-    notificationOnly: true,
   },
   "config.created": {
     label: "Created",
@@ -754,17 +742,14 @@ export const eventMetadata = {
   "config.revision.reviewersChanged": {
     label: "Reviewers changed",
     description: "Reviewers were added, removed or asked to review again",
-    notificationOnly: true,
   },
   "config.revision.commentEdited": {
     label: "Comment edited",
     description: "A review comment was edited",
-    notificationOnly: true,
   },
   "config.revision.commentDeleted": {
     label: "Comment deleted",
     description: "A review comment was deleted",
-    notificationOnly: true,
   },
   "user.login": {
     label: "User logged in",
@@ -803,16 +788,9 @@ export type CardEventName = {
 }[EventName];
 
 const eventNames = Object.keys(eventMetadata) as EventName[];
-export function isNotificationOnlyEvent(name: string): boolean {
-  const metadata: EventMetadata | undefined = eventMetadata[name as EventName];
-  return !!metadata?.notificationOnly;
-}
-export const notificationOnlyEventNames = eventNames.filter(
-  isNotificationOnlyEvent,
-);
 export const publicEventNames = eventNames.filter((name) => {
   const metadata: EventMetadata = eventMetadata[name];
-  return !metadata.internal && !metadata.notificationOnly;
+  return !metadata.internal;
 });
 export const previewEventNames = publicEventNames.filter(
   (name): name is PreviewEventName => "preview" in eventMetadata[name],
@@ -978,6 +956,9 @@ export const notificationCategoryGroups: Record<
         "feature.revision.reopened",
         "feature.revision.recalled",
         "feature.revision.reviewRetracted",
+        "feature.revision.reviewersChanged",
+        "feature.revision.commentEdited",
+        "feature.revision.commentDeleted",
         "feature.revision.publishScheduleChanged",
         "feature.revision.rebased",
         "feature.revision.publishFailed",
@@ -1037,6 +1018,9 @@ export const notificationCategoryGroups: Record<
         "savedGroup.revision.reopened",
         "savedGroup.revision.recalled",
         "savedGroup.revision.reviewRetracted",
+        "savedGroup.revision.reviewersChanged",
+        "savedGroup.revision.commentEdited",
+        "savedGroup.revision.commentDeleted",
         "savedGroup.revision.publishScheduleChanged",
         "savedGroup.revision.rebased",
         "savedGroup.revision.publishFailed",
@@ -1067,6 +1051,9 @@ export const notificationCategoryGroups: Record<
         "constant.revision.reopened",
         "constant.revision.recalled",
         "constant.revision.reviewRetracted",
+        "constant.revision.reviewersChanged",
+        "constant.revision.commentEdited",
+        "constant.revision.commentDeleted",
         "constant.revision.publishScheduleChanged",
         "constant.revision.rebased",
         "constant.revision.publishFailed",
@@ -1097,6 +1084,9 @@ export const notificationCategoryGroups: Record<
         "config.revision.reopened",
         "config.revision.recalled",
         "config.revision.reviewRetracted",
+        "config.revision.reviewersChanged",
+        "config.revision.commentEdited",
+        "config.revision.commentDeleted",
         "config.revision.publishScheduleChanged",
         "config.revision.rebased",
         "config.revision.publishFailed",

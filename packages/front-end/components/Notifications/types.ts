@@ -12,6 +12,7 @@ import type {
   TeamAskChannels,
   TypeChannels,
   UserChannelsEnabled,
+  WorkSeverity,
 } from "shared/validators";
 import type { PreviousVerdict, ReviewerState } from "shared/enterprise";
 
@@ -27,8 +28,7 @@ export type NotificationRow = {
   target: NotificationEntity;
   anchor: ReviewAnchor | null;
   detail: string | null;
-  // The draft's title and version, e.g. "Raise rollout to 50%" and "v4".
-  context?: { title: string | null; version: string | null } | null;
+  context?: { version: string | null } | null;
   open: boolean;
   resolvedAt: string | null;
   unread: boolean;
@@ -39,7 +39,6 @@ export type NotificationRow = {
     verb: string;
     objectName: string;
     title: string | null;
-    // Words after the object, e.g. "again".
     suffix?: string;
   } | null;
   body: string | null;
@@ -48,6 +47,24 @@ export type NotificationRow = {
   state: string | null;
   actor: { type: NotificationActor["type"]; id: string; name: string } | null;
 };
+
+export type WorkItem = {
+  key: string;
+  source: string;
+  // Notifications about the subject that say the same thing.
+  standsFor: NotificationType[];
+  inInbox: boolean;
+  subject: NotificationEntity;
+  recipient: NotificationRecipient;
+  since: string;
+  severity: WorkSeverity;
+  sentence: NonNullable<NotificationRow["sentence"]>;
+  icon: string;
+  context: NotificationRow["context"];
+  path: string | null;
+};
+
+export type WorkResponse = { items: WorkItem[] };
 
 export type NotificationsResponse = {
   notifications: NotificationRow[];
@@ -63,10 +80,11 @@ export type NotificationTypeInfo = {
   defaults: Partial<Record<ChannelId, boolean>>;
 };
 
-export type SlackState = {
+type SlackState = {
   slack: "linked" | "unlinked" | "not-installed";
   workspaceName?: string;
   slackHandle?: string;
+  reason?: "no-slack-user" | "unverified-email" | "lookup-failed";
 };
 
 export type NotificationSettingsResponse = {
@@ -74,25 +92,26 @@ export type NotificationSettingsResponse = {
   muted: MutedTarget[];
   teamAsks: TeamAskChannels[];
   channelsEnabled: UserChannelsEnabled;
+  email: "ready" | "not-configured" | "unverified";
   slack: SlackState;
   channels: { id: ChannelId; available: boolean }[];
   types: NotificationTypeInfo[];
 };
 
-export type InboxReviewer = ReviewerRef & {
+export type ReviewViewReviewer = ReviewerRef & {
   name: string;
   state: ReviewerState;
   // The verdict given before a re-request, while the ask is open again.
   previousState: PreviousVerdict | null;
-};
-
-export type ReviewViewReviewer = InboxReviewer & {
   // "user": someone who reviewed; "ask": a live ask nobody has fulfilled yet.
   kind: "user" | "ask";
   // The team ask the verdict fulfilled, when they weren't asked by name.
   viaTeamId: string | null;
   canApprove: boolean;
   requiredByPolicy: boolean;
+  askedById: string | null;
+  // The one asked dismissed or commented on the ask since it was made.
+  askAnswered: boolean;
 };
 
 export type ReviewEngine = "feature" | "generic";
@@ -105,14 +124,17 @@ export type RuleChange = {
   environments: string[];
   before: unknown;
   after: unknown;
-  commentCount: number;
 };
 
 export type ChangeSet = {
   fields: { field: string; before: unknown; after: unknown }[];
   rules: RuleChange[];
   lists: { field: string; added: unknown[]; removed: unknown[] }[];
+  // Rules both sides have, in each side's order, when that changed.
+  ruleOrder: { before: RuleName[]; after: RuleName[] } | null;
 };
+
+type RuleName = { id: string; description: string };
 
 export type ReviewComment = {
   id: string;
@@ -121,7 +143,11 @@ export type ReviewComment = {
   dateCreated: string;
   anchor: ReviewAnchor | null;
   decision: "comment" | "approve" | "request-changes";
+  // A change request its reviewer marked resolved.
+  resolved: boolean;
   anchorMissing: boolean;
+  // Deleted while it had replies: a placeholder with no text or author.
+  deleted: boolean;
 };
 
 export type ReviewRequestView = {
@@ -145,36 +171,16 @@ export type ReviewRequestView = {
     name: string;
   }[];
   comments: ReviewComment[];
-  publish: {
-    requiresReview: boolean;
-    satisfied: boolean;
-    unmet: { id: string; name: string }[][];
-  };
+  publish: { requiresReview: boolean; satisfied: boolean };
   divergence: boolean;
-  liveNow: {
-    version: number | null;
-    dateUpdated: string | null;
-    publishedBy: Person | null;
-    datePublished: string | null;
-    defaultValue: string | null;
-    environments: { id: string; enabled: boolean; rules: string }[];
-    summary: string | null;
-  };
   changes: ChangeSet;
   description: string;
   opened: string | null;
   schedule: {
     autoPublishOnApproval: boolean;
     scheduledPublishAt: string | null;
-    scheduledPublishLockEdits: boolean;
-    scheduledPublishLockOthers: boolean;
-    scheduledPublishBypassApproval: boolean;
-    scheduledPublishLastError: string | null;
-    scheduledPublishGaveUpAt: string | null;
   };
-  project: { id: string; name: string } | null;
-  owner: { id: string | null; name: string } | null;
-  environments: string[];
+  projectId: string | null;
   // Each asked the way the control's endpoint asks it.
   permissions: {
     canManageAsks: boolean;
@@ -183,7 +189,6 @@ export type ReviewRequestView = {
     canComment: boolean;
     canRequestReview: boolean;
     canRecall: boolean;
-    canDiscard: boolean;
     canReopen: boolean;
     canEditTitle: boolean;
     canEditDescription: boolean;

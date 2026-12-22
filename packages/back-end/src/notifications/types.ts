@@ -8,6 +8,8 @@ import type {
   RequestedReviewer,
   ReviewAnchor,
   ReviewerRef,
+  NotificationPriority,
+  NotificationReason,
 } from "shared/validators";
 import type { ReviewerVerdict } from "shared/enterprise";
 import type { EventName } from "shared/types/events/base-types";
@@ -43,6 +45,9 @@ export type RevisionEvent = {
   reviewComment: string | null;
   // The comment's text before an edit.
   previousComment: string | null;
+  // A reply's: who else commented in its thread. Not in the payload; the
+  // handler reads it from the draft's comments.
+  threadParticipantIds: string[];
 };
 
 // Which of a definition's open rows a rule reaches: every row on the event's
@@ -77,12 +82,18 @@ export type Hydrated = {
   // The generic revision's version number, when it has one.
   version?: number;
   status?: string;
+  // When a closed revision closed.
+  endedAt?: Date;
   // Teams whose live review ask on this entity a member has fulfilled.
   fulfilledTeams?: string[];
   // The verdicts given on the revision.
   verdicts?: ReviewerVerdict[];
   // The review asks on the revision that were not withdrawn.
   asks?: RequestedReviewer[];
+  // The revision's author and contributors: their team's asks wait on the others.
+  authors?: string[];
+  // The entity itself is archived, whatever the revision's status.
+  archived?: boolean;
   exists: boolean;
   canView: boolean;
   // The lookup failed: unknown, not missing. Nothing is settled or sent on it.
@@ -92,10 +103,8 @@ export type Hydrated = {
 // Which draft a row is about, as the bell and push channels show it beside
 // the sentence. Null when the recipient cannot see the draft.
 export type RowContext = {
-  // The entity's name, e.g. the Feature Flag key.
   name: string;
   title: string | null;
-  // "v4".
   version: string | null;
 };
 
@@ -106,7 +115,6 @@ export type SentenceParts = {
   verb: string;
   objectName: string;
   title: string | null;
-  // Words after the object, e.g. "again".
   suffix?: string;
 };
 
@@ -123,7 +131,6 @@ export type Rendered = {
 export type RenderView = {
   recipient: NotificationRecipient;
   actor: Hydrated | null;
-  // The recipient team, for team rows.
   team: Hydrated | null;
 };
 
@@ -140,13 +147,20 @@ export type AskCheck = {
 export interface NotificationDefinition {
   type: NotificationType;
   kind: NotificationKind;
-  // Events that write this definition's rows.
   on: EventName[];
   recipients(event: RevisionEvent): NotificationRecipient[];
+  // How much it matters to someone who gets it for this reason.
+  priority(reason: NotificationReason): NotificationPriority;
   // Rows key on the event's comment: one row per comment, not per entity.
   perComment?: boolean;
   // Settle this definition's open rows.
   closesOn?: EventRule[];
+  // In the bell, the open to-do (back-end/src/work) stands for these rows;
+  // they still go out on push channels.
+  shownAsWork?: boolean;
+  // Reports its subject ending (a publish), so that end doesn't settle it.
+  // Every other row settles once its subject is gone or has ended.
+  reportsEnd?: boolean;
   // Reopen the reviewer's latest settled row, when the entity still wants it.
   reopensOn?: EventRule<"reviewer">[];
   // Show this edit on the comment's rows, in place of the text they show.
@@ -156,6 +170,8 @@ export interface NotificationDefinition {
   // For an ask: false once the live entity shows that an event closesOn names
   // happened since. Handled first, that event found no row to close.
   stillOpen?(ask: AskCheck): boolean;
+  // For news: false once the live draft shows it no longer matters.
+  stillNews?(news: { actorId: string | null; live: Hydrated }): boolean;
   // A null event is one that could not be loaded: render without detail.
   render(
     event: RevisionEvent | null,

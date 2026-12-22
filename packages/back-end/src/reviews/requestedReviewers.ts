@@ -12,6 +12,9 @@ import {
   mergeRequestedReviewers,
   type Revision,
   type RevisionTargetType,
+  type ReviewerVerdict,
+  verdictsFromFeatureReviews,
+  verdictsFromRevisionReviews,
 } from "shared/enterprise";
 import {
   eventUserPersonId,
@@ -23,6 +26,7 @@ import type { FeatureInterface } from "shared/types/feature";
 import type { FeatureRevisionInterface } from "shared/types/feature-revision";
 import type { Context } from "back-end/src/models/BaseModel";
 import { notificationCenterOnFor } from "back-end/src/middleware/requireNotificationCenter";
+import type { ReviewTarget } from "back-end/src/reviews/targets";
 import { BadRequestError } from "back-end/src/util/errors";
 import { getEnvironments } from "back-end/src/util/organization.util";
 
@@ -185,4 +189,10 @@ export function buildRequestedReviewers({
     requestedByUserId,
     now,
   });
+}
+
+export function targetVerdicts(target: ReviewTarget): ReviewerVerdict[] {
+  return target.engine === "feature"
+    ? verdictsFromFeatureReviews(target.revision.reviews)
+    : verdictsFromRevisionReviews(target.revision.reviews);
 }

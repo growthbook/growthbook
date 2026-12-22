@@ -92,9 +92,9 @@ const DELETABLE_AUTHOR_ACTIONS = new Set(["Comment"]);
 // covers system audit events with a neutral gray icon and an expandable
 // JSON disclosure for inspection.
 type RowVisual = {
-  color: string;
+  color: "violet" | "green" | "red" | "orange" | "gray" | "indigo" | "amber";
   verb: string;
-  icon: React.ReactNode;
+  icon: React.ReactElement;
   // Render the entry's `value.comment` (when present) as a Markdown body in
   // a full card. Entries without a body always fall back to the inline
   // event presentation.
@@ -145,7 +145,7 @@ function auditVerb(action: string): string {
 
 // Icons and colors mirror RevisionStatusBadge so the timeline and the
 // actions-column header speak the same visual language.
-function rowVisual(action: string): RowVisual {
+export function rowVisual(action: string): RowVisual {
   switch (action) {
     case "Comment":
       return {
@@ -359,7 +359,9 @@ export function RevisionLogRow({
   }
   let comment: string | undefined;
   try {
-    comment = JSON.parse(log.value)?.comment;
+    const parsed = JSON.parse(log.value);
+    // A verdict whose comment its author deleted shows as the verdict alone.
+    comment = parsed?.commentDeleted ? undefined : parsed?.comment;
   } catch (e) {
     // not JSON
   }
@@ -395,6 +397,7 @@ export function RevisionLogRow({
         initialValue={comment ?? ""}
         mentions
         autofocus
+        phoneSheet={{ title: "Edit Comment", draftKey: `edit:${logId}` }}
         onCancel={() => setEditing(false)}
         onSubmit={async (next) => {
           await onEditComment?.(logId, next);

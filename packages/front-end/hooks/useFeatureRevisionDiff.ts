@@ -4,6 +4,7 @@ import { FeatureInterface } from "shared/types/feature";
 import { FeatureRevisionInterface } from "shared/types/feature-revision";
 import { RevisionMetadata, stripUnknownRuleFields } from "shared/validators";
 import type { MergeResultChanges } from "shared/util";
+import type { RampChange } from "@/components/Features/RampUpdateBody";
 import {
   renderFeatureDefaultValue,
   renderFeatureRules,
@@ -169,11 +170,8 @@ export type FeatureRevisionDiff = {
   // In the "Raw JSON" view these render as their own per-entity diffs alongside
   // the single whole-revision blob.
   supplemental?: boolean;
-  // For supplemental diffs: the underlying entity's own name and kind (e.g.
-  // "Spring rollout" / "ramp-schedule"). Used by the JSON copy formats, which
-  // emit a { name, type } pair per entity — `title` is a display label.
-  entityName?: string;
-  entityType?: string;
+  // A ramp change, resolved against the stored schedule.
+  rampChange?: RampChange;
 };
 
 export const ENVIRONMENT_TOGGLES_KEY = "environmentsEnabled";

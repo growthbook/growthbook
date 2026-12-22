@@ -7,6 +7,7 @@ import {
   checkIfRevisionNeedsReview,
   featureMetadataEnvelope,
   fillRevisionFromFeature,
+  environmentsReachedByDraft,
   getApplicableEnvIds,
   getExperimentIdsFromRules,
   getRevisionReviewRequirement,
@@ -48,8 +49,13 @@ import {
   requestedReviewerSchema,
   ReviewAnchor,
   eventUserIdentity,
+  eventUserPersonId,
 } from "shared/validators";
-import { assertAnchorFor } from "back-end/src/notifications/anchors";
+import { standingVerdictEntries } from "back-end/src/reviews/verdictLog";
+import {
+  assertAnchorFor,
+  assertReaction,
+} from "back-end/src/notifications/anchors";
 import { assertFeatureSavedGroupScope } from "back-end/src/services/savedGroupProjectScope";
 import { editDisarmsFeatureDraft } from "back-end/src/services/confirmations";
 import {
@@ -166,6 +172,7 @@ const featureRevisionSchema = new mongoose.Schema({
   metadata: {},
   holdout: {},
   rampActions: [{}],
+  experimentActions: [{}],
   // No default: absent (legacy, unrecorded) must stay distinct from empty.
   rampAttachments: {
     type: [{ _id: false, rampScheduleId: String, ruleId: String }],
@@ -214,6 +221,7 @@ const featureRevisionSchema = new mongoose.Schema({
         requestedByUserId: String,
         dateRequested: Date,
         dateRemoved: Date,
+        dateAnswered: Date,
       },
     ],
     default: undefined,
@@ -370,9 +378,12 @@ export function buildFeatureRevisionInterface(
   }
 
   const orgEnvs = getEnvironments(context.org);
-  // Union of the feature's primary + targeting projects, so a rule authored in
-  // an environment reachable only via a targeting project isn't scrubbed here.
-  const applicableEnvs = getApplicableEnvIds(orgEnvs, feature);
+  // What the live flag or this revision's staged targeting reaches, so a rule
+  // in an environment only one of them brings in isn't scrubbed: narrowing it
+  // here would publish as an edit nobody made.
+  const applicableEnvs = feature
+    ? environmentsReachedByDraft(orgEnvs, feature, revision).map((e) => e.id)
+    : getApplicableEnvIds(orgEnvs);
   const applicableSet = new Set(applicableEnvs);
   // Mirrors `migrateRawFeatureToV2`'s v2 inheritance gating: a child env with
   // an explicit `environmentSettings` entry is treated as customized and does
@@ -1495,8 +1506,9 @@ function changeResetsApproval(
   );
 }
 
-// An armed draft that gains a draft experiment's rule can't land it: its publish
-// would leave the experiment unstarted. The edit disarms it instead.
+// An armed draft that comes to launch a draft experiment it doesn't start can't
+// land it: its publish would leave the experiment unstarted. The edit disarms
+// it instead.
 async function editMakesArmedDraftLaunch(
   context: ReqContext | ApiReqContext,
   feature: FeatureInterface,
@@ -1504,7 +1516,11 @@ async function editMakesArmedDraftLaunch(
   proposed: FeatureRevisionInterface,
   changes: RevisionChanges,
 ): Promise<boolean> {
-  if (!revision.autoPublishOnApproval || !("rules" in changes)) return false;
+  if (
+    !revision.autoPublishOnApproval ||
+    !("rules" in changes || "experimentActions" in changes)
+  )
+    return false;
   // Imported late: the armed-publish module imports this one.
   const { draftExperimentsLaunchedBy } = await import(
     "back-end/src/api/features/autoPublishOnApproval"
@@ -1677,15 +1693,7 @@ export function computeRevisionUpdate(
   const clearReviews =
     status === "pending-review" && revision.status !== "pending-review";
   const staleReviews = clearReviews
-    ? (revision.reviews ?? []).map((r) => ({
-        ...r,
-        status:
-          r.status === "approved"
-            ? ("approved-stale" as const)
-            : r.status === "changes-requested"
-              ? ("changes-requested-stale" as const)
-              : r.status,
-      }))
+    ? staleVerdicts(revision.reviews)
     : undefined;
 
   return {
@@ -1884,6 +1892,15 @@ export async function updateRevision(
     });
 
   const updatedRevision = toInterface(doc, context, feature);
+  const verdicts = (r: FeatureRevisionInterface) =>
+    (r.reviews ?? []).map((review) => review.status);
+  if (
+    disarm ||
+    status !== revision.status ||
+    !isEqual(verdicts(revision), verdicts(updatedRevision))
+  ) {
+    await recountReviewBadges(context, updatedRevision);
+  }
   if (disarm) {
     logScheduledPublishChange(context, revision, {
       action: "cancel scheduled publish",
@@ -2254,6 +2271,7 @@ export async function markRevisionAsReviewRequested(
     scheduledPublishAt = null,
     scheduledPublishLockEdits,
     scheduledPublishLockOthers,
+    keepAutoPublish = false,
     requestedReviewers,
   }: {
     autoPublishOnApproval?: boolean;
@@ -2261,6 +2279,8 @@ export async function markRevisionAsReviewRequested(
     scheduledPublishAt?: Date | null;
     scheduledPublishLockEdits?: boolean;
     scheduledPublishLockOthers?: boolean;
+    // Whatever auto-publish the draft has saved stands, with its armer.
+    keepAutoPublish?: boolean;
     // Built by prepareFeatureReviewRequest: policy + manual, carried forward.
     requestedReviewers?: RequestedReviewer[];
   } = {},
@@ -2285,17 +2305,17 @@ export async function markRevisionAsReviewRequested(
   const enabledBy = armed ? context.armerId : null;
 
   const unset: Record<string, 1> = {};
-  if (enabledBy === null) unset.autoPublishEnabledBy = 1;
+  if (enabledBy === null && !keepAutoPublish) unset.autoPublishEnabledBy = 1;
   // Re-requesting review without a (new) schedule clears any stale one. With a
   // new schedule, keep the schedule but still reset prior poller-failure state.
   // Either way clear scheduledPublishBypassApproval — request-review never arms
   // an admin-bypass schedule, so a stale flag from a prior schedule-publish arm
   // must not carry over.
-  if (!scheduled) Object.assign(unset, SCHEDULED_PUBLISH_UNSET);
-  else
+  if (scheduled)
     Object.assign(unset, SCHEDULED_PUBLISH_FAILURE_UNSET, {
       scheduledPublishBypassApproval: 1,
     });
+  else if (!keepAutoPublish) Object.assign(unset, SCHEDULED_PUBLISH_UNSET);
 
   try {
     // `status` rides the FILTER, like `reopenRevision` and the generic
@@ -2309,6 +2329,9 @@ export async function markRevisionAsReviewRequested(
         featureId: revision.featureId,
         version: revision.version,
         status: "draft",
+        ...(requestedReviewers
+          ? { requestedReviewers: sameReviewers(revision) }
+          : {}),
       },
       {
         $set: {
@@ -2321,7 +2344,7 @@ export async function markRevisionAsReviewRequested(
             ? parsedReviewerFields(requestedReviewers)
             : {}),
           comment: comment,
-          autoPublishOnApproval: armed,
+          ...(keepAutoPublish ? {} : { autoPublishOnApproval: armed }),
           ...(scheduled
             ? {
                 scheduledPublishAt,
@@ -2331,8 +2354,9 @@ export async function markRevisionAsReviewRequested(
             : {}),
           ...(enabledBy !== null ? { autoPublishEnabledBy: enabledBy } : {}),
           // Requesting review starts a new review cycle — prior verdicts no
-          // longer stand (mirrors the revision-log replay semantics).
-          reviews: [],
+          // longer stand (mirrors the revision-log replay semantics). Nothing
+          // can add one while the row is a draft, so the copy read is current.
+          reviews: staleVerdicts(revision.reviews),
         },
         // Starts a new review cycle. `status` cannot identify one (recall then
         // resubmit returns the row to `pending-review`), so a verdict in flight
@@ -2345,8 +2369,8 @@ export async function markRevisionAsReviewRequested(
       },
     );
     if (!matchedCount) {
-      throw new Error(
-        "This revision is no longer a draft — it was published or discarded while the request was in flight.",
+      throw new ConflictError(
+        "This revision is no longer a draft, or its reviewers changed, while the request was in flight. Reload and try again.",
       );
     }
   } catch (e) {
@@ -2381,12 +2405,72 @@ export async function markRevisionAsReviewRequested(
   }
 }
 
+// Revisions in review that ask any of these reviewers ("user:<id>",
+// "team:<id>"), most recently active first. Read access is the caller's to
+// decide from the parent feature.
+export async function getFeatureRevisionsAskingReviewers(
+  organization: string,
+  reviewerKeys: string[],
+  { limit, skip }: { limit: number; skip: number },
+): Promise<{ featureId: string; version: number }[]> {
+  if (!reviewerKeys.length) return [];
+  const docs = await FeatureRevisionModel.find({
+    organization,
+    reviewerKeys: { $in: reviewerKeys },
+    status: { $in: [...REVIEW_CYCLE_STATUSES] },
+  })
+    .select("featureId version")
+    .sort({ dateUpdated: -1 })
+    .skip(skip)
+    .limit(limit)
+    .lean();
+  return docs.map((d) => ({ featureId: d.featureId, version: d.version }));
+}
+
+// Read access is the caller's to decide from the parent feature.
+export async function getReviewedFeatureDraftsOf(
+  organization: string,
+  userId: string,
+  limit: number,
+): Promise<{ featureId: string; version: number; dateUpdated: Date }[]> {
+  const docs = await FeatureRevisionModel.find({
+    organization,
+    status: { $in: ["approved", "changes-requested"] },
+    scheduledPublishAt: null,
+    ...revisionPersonFilter({ involvedUserId: userId }),
+  })
+    .select("featureId version dateUpdated")
+    .sort({ dateUpdated: -1 })
+    .limit(limit)
+    .lean();
+  return docs.map((d) => ({
+    featureId: d.featureId,
+    version: d.version,
+    dateUpdated: d.dateUpdated,
+  }));
+}
+
+// Its author, contributors and reviewers have to-dos by a draft's status,
+// verdicts and schedule. For changes to those that no review event reports.
+export async function recountReviewBadges(
+  context: ReqContext | ApiReqContext,
+  revision: Pick<
+    FeatureRevisionInterface,
+    "createdBy" | "contributors" | "requestedReviewers"
+  >,
+): Promise<void> {
+  await context.models.notificationBadgeStates.dangerousRecountFor(
+    [eventUserPersonId(revision.createdBy), ...(revision.contributors ?? [])],
+    revision.requestedReviewers,
+  );
+}
+
 // Read access is the caller's to decide from the parent feature.
 export async function getRevisionSummariesByPairs(
   organization: string,
   pairs: { featureId: string; version: number }[],
 ): Promise<
-  Pick<
+  (Pick<
     FeatureRevisionInterface,
     | "featureId"
     | "version"
@@ -2395,7 +2479,7 @@ export async function getRevisionSummariesByPairs(
     | "dateUpdated"
     | "requestedReviewers"
     | "reviews"
-  >[]
+  > & { endedAt?: Date; authors: string[] })[]
 > {
   if (!pairs.length) return [];
   const docs = await FeatureRevisionModel.find({
@@ -2403,7 +2487,7 @@ export async function getRevisionSummariesByPairs(
     $or: pairs.map((p) => ({ featureId: p.featureId, version: p.version })),
   })
     .select(
-      "featureId version title status dateUpdated requestedReviewers reviews",
+      "featureId version title status dateUpdated datePublished requestedReviewers reviews createdBy contributors",
     )
     .lean();
   return docs.map((d) => ({
@@ -2412,8 +2496,17 @@ export async function getRevisionSummariesByPairs(
     ...(d.title ? { title: d.title } : {}),
     status: d.status || "published",
     dateUpdated: d.dateUpdated,
+    ...((d.status || "published") === "published"
+      ? { endedAt: d.datePublished ?? d.dateUpdated }
+      : d.status === "discarded"
+        ? { endedAt: d.dateUpdated }
+        : {}),
     requestedReviewers: d.requestedReviewers ?? [],
     reviews: d.reviews ?? [],
+    authors: [
+      eventUserIdentity(d.createdBy),
+      ...(migrateContributors(d.contributors as unknown as unknown[]) ?? []),
+    ].filter((id): id is string => !!id),
   }));
 }
 
@@ -2424,8 +2517,16 @@ function parsedReviewerFields(requestedReviewers: RequestedReviewer[]) {
   );
 }
 
-// Compare-and-set on the list the caller read, so two editors cannot drop each
-// other's changes.
+// Matches the list the caller read, so two editors cannot drop each other's
+// changes.
+function sameReviewers(
+  revision: Pick<FeatureRevisionInterface, "requestedReviewers">,
+) {
+  return revision.requestedReviewers?.length
+    ? revision.requestedReviewers
+    : { $in: [null, []] };
+}
+
 export async function setFeatureRevisionRequestedReviewers(
   revision: FeatureRevisionInterface,
   next: RequestedReviewer[],
@@ -2437,9 +2538,7 @@ export async function setFeatureRevisionRequestedReviewers(
       featureId: revision.featureId,
       version: revision.version,
       status: { $in: [...ACTIVE_DRAFT_STATUSES] },
-      requestedReviewers: revision.requestedReviewers?.length
-        ? revision.requestedReviewers
-        : { $in: [null, []] },
+      requestedReviewers: sameReviewers(revision),
     },
     { $set: { ...parsedReviewerFields(next), lastActivityAt: now } },
   );
@@ -2624,6 +2723,7 @@ export async function setRevisionScheduledPublish(
       },
     );
     if (res.modifiedCount > 0) {
+      await recountReviewBadges(context, revision);
       logScheduledPublishChange(context, revision, {
         action: "cancel scheduled publish",
       });
@@ -2687,6 +2787,7 @@ export async function setRevisionScheduledPublish(
     throw e;
   }
 
+  await recountReviewBadges(context, revision);
   logScheduledPublishChange(context, revision, {
     // Distinguish a first-time arm from an edit to an already-armed schedule.
     action: revision.scheduledPublishAt
@@ -2990,6 +3091,22 @@ export async function casUpdate(
       : "aborted";
 }
 
+// Verdicts given before a new review cycle or a content edit: kept, so they
+// stay attributable, but no longer counted.
+function staleVerdicts(
+  reviews: FeatureRevisionInterface["reviews"],
+): NonNullable<FeatureRevisionInterface["reviews"]> {
+  return (reviews ?? []).map((r) => ({
+    ...r,
+    status:
+      r.status === "approved"
+        ? ("approved-stale" as const)
+        : r.status === "changes-requested"
+          ? ("changes-requested-stale" as const)
+          : r.status,
+  }));
+}
+
 // This engine stores a verdict's STATUS directly, and carries stale ones alongside
 // active ones; the shared precedence rule takes only what still stands.
 function standingVerdicts(
@@ -3021,6 +3138,7 @@ export async function submitReviewAndComments(
   anchor?: ReviewAnchor | null,
 ): Promise<{ applied: boolean; logId?: string }> {
   assertAnchorFor(anchor, "feature");
+  assertReaction(anchor, reviewSubmittedType === "Comment", comment ?? "");
   const action = reviewSubmittedType;
 
   const filter = {
@@ -3192,7 +3310,12 @@ export async function submitReviewAndComments(
       action,
       subject: "",
       user,
-      value: JSON.stringify(comment ? { comment } : {}),
+      // A verdict records its review cycle: an edit can start a new one
+      // without a log entry of its own.
+      value: JSON.stringify({
+        ...(comment ? { comment } : {}),
+        ...(verdict ? { reviewCycle: reviewCycleOf(revision) } : {}),
+      }),
       ...(anchor ? { anchor } : {}),
     })
     .catch((e) => {
@@ -3229,14 +3352,15 @@ export async function recallReview(
       status: { $in: [...allowed] },
     },
     {
-      // Recalling restarts the review lifecycle: clear verdicts and disarm any
-      // auto/deferred publish (re-specified on the next Request Review).
+      // Recalling restarts the review lifecycle: verdicts go stale and any
+      // auto/deferred publish is disarmed (re-specified on the next Request
+      // Review).
       $set: {
         status: "draft",
         dateUpdated: new Date(),
         lastActivityAt: new Date(),
         reviewRequestedAt: null,
-        reviews: [],
+        reviews: staleVerdicts(revision.reviews),
         autoPublishOnApproval: false,
       },
       // Atomic increment — see markRevisionAsReviewRequested.
@@ -3275,41 +3399,24 @@ export async function recallReview(
   }
 }
 
-// Replay the review lifecycle from the merged log to find each reviewer's
-// active verdict. `Review Requested` / `Recall Review` / `reopen` start a new
-// cycle (clearing all verdicts); `Undo Review` removes that reviewer's verdict.
-// Returns entries in the baked `reviews` shape so callers can use it as a
-// drop-in fallback for revisions that predate the denormalized field.
+// Each reviewer's active verdict in the baked `reviews` shape, a drop-in
+// fallback for revisions that predate the denormalized field.
 export function activeReviewsFromLog(
-  entries: { action: string; user: EventUser; timestamp: Date }[],
+  entries: {
+    action: string;
+    user: EventUser;
+    timestamp: Date;
+    value?: string;
+  }[],
 ): RevisionReview[] {
-  const sorted = [...entries].sort(
-    (a, b) => a.timestamp.getTime() - b.timestamp.getTime(),
+  return [...standingVerdictEntries(entries, (e) => e.timestamp)].map(
+    ([userId, entry]) => ({
+      userId,
+      user: entry.user,
+      status: entry.action === "Approved" ? "approved" : "changes-requested",
+      timestamp: entry.timestamp,
+    }),
   );
-  const byReviewer = new Map<string, RevisionReview>();
-  for (const entry of sorted) {
-    if (
-      entry.action === "Review Requested" ||
-      entry.action === "Recall Review" ||
-      entry.action === "reopen"
-    ) {
-      byReviewer.clear();
-      continue;
-    }
-    const key = eventUserIdentity(entry.user);
-    if (key === null) continue;
-    if (entry.action === "Approved" || entry.action === "Requested Changes") {
-      byReviewer.set(key, {
-        userId: key,
-        user: entry.user,
-        status: entry.action === "Approved" ? "approved" : "changes-requested",
-        timestamp: entry.timestamp,
-      });
-    } else if (entry.action === "Undo Review") {
-      byReviewer.delete(key);
-    }
-  }
-  return Array.from(byReviewer.values());
 }
 
 // Reconstruct active reviewer verdicts by merging the legacy inline log with
@@ -3346,6 +3453,7 @@ export async function getActiveReviewsFromLog(
       action: entry.action,
       user: entry.user,
       timestamp: new Date(entry.dateCreated),
+      value: entry.value,
     })),
   ]);
 }
@@ -3359,6 +3467,8 @@ export async function undoReview(
   context: ReqContext | ApiReqContext,
   revision: FeatureRevisionInterface,
   user: EventUser,
+  // Withdraws only the verdict given then, not one given since.
+  { verdictAt }: { verdictAt?: Date } = {},
 ) {
   const allowed = ["approved", "changes-requested"] as const;
   if (!(allowed as readonly string[]).includes(revision.status)) {
@@ -3411,14 +3521,27 @@ export async function undoReview(
         current.reviews ?? (await getActiveReviewsFromLog(context, revision));
       // Only a reviewer with an active verdict can undo one — otherwise we'd
       // write a phantom "Undo Review" entry and bump dateUpdated for nothing.
-      if (!activeReviews.some((r) => r.userId === retractingKey)) {
+      const mine = activeReviews.find(
+        (r) =>
+          r.userId === retractingKey &&
+          (r.status === "approved" || r.status === "changes-requested"),
+      );
+      if (!mine) {
         throw new Error("You have no active review verdict to undo");
       }
-      const remaining = activeReviews.filter((r) => r.userId !== retractingKey);
-      const mine = activeReviews.find((r) => r.userId === retractingKey);
-      withdrawn.verdict = mine
-        ? { status: mine.status, timestamp: new Date(mine.timestamp) }
-        : null;
+      if (
+        verdictAt &&
+        new Date(mine.timestamp).getTime() !== new Date(verdictAt).getTime()
+      ) {
+        throw new Error(
+          "You reviewed this draft again in the meantime, so your latest review still counts",
+        );
+      }
+      const remaining = activeReviews.filter((r) => r !== mine);
+      withdrawn.verdict = {
+        status: mine.status,
+        timestamp: new Date(mine.timestamp),
+      };
       resolved = statusFromStandingVerdicts(
         standingVerdicts(remaining),
         "pending-review",
@@ -3443,6 +3566,9 @@ export async function undoReview(
     );
   }
   const status = resolved;
+  if (status !== revision.status) {
+    await recountReviewBadges(context, revision);
+  }
 
   context.models.featureRevisionLogs
     .dangerousCreateBypassPermission({
@@ -3492,13 +3618,13 @@ export async function reopenRevision(
       status: "discarded",
     },
     {
-      // Reopening starts the review lifecycle over — clear baked verdicts,
-      // the recorded approval point, and the auto-publish opt-in so a stale
-      // approval can't carry over (mirrors recallReview).
+      // Reopening starts the review lifecycle over — verdicts go stale, and
+      // the recorded approval point and auto-publish opt-in are cleared so a
+      // stale approval can't carry over (mirrors recallReview).
       $set: {
         status: "draft",
         dateUpdated: new Date(),
-        reviews: [],
+        reviews: staleVerdicts(revision.reviews),
         autoPublishOnApproval: false,
       },
       // Atomic increment — see markRevisionAsReviewRequested.

@@ -6,6 +6,7 @@ import {
   PiExclamationMarkBold,
   PiSpinnerGap,
   PiUserCheckBold,
+  PiUsersThreeBold,
   PiWarningBold,
 } from "react-icons/pi";
 import Link from "@/ui/Link";
@@ -18,6 +19,9 @@ type UnmetTeams = ApproverTeam[][];
 // `name` is null when the viewer cannot read the project.
 type UnmetProjects = { id: string; name: string | null }[];
 type ReviewFootprint = { scope: string; environments?: readonly string[] };
+// Every required sign-off, met or not, for to-do rows.
+type TeamRule = { teams: ApproverTeam[]; met: boolean };
+type ProjectRule = { id: string; name: string | null; met: boolean };
 
 export type ReviewTodoSummary = {
   tone: "draft" | "waiting" | "changes" | "approved";
@@ -71,13 +75,10 @@ function RequirementLine({
   footprint,
   unmet,
   unmetProjects = [],
-  teamsOnly = false,
 }: {
   footprint?: ReviewFootprint;
   unmet: UnmetTeams;
   unmetProjects?: UnmetProjects;
-  // Leaves out what the draft reaches, where the page already lists it.
-  teamsOnly?: boolean;
 }) {
   const envs =
     footprint?.scope === "environments" ? (footprint.environments ?? []) : null;
@@ -89,7 +90,7 @@ function RequirementLine({
   // Only "everywhere" (a global value change) truly lands in every
   // environment. "unbound" is metadata-only and "any" sanctions nothing, so
   // neither claims reach.
-  const reach = teamsOnly ? null : envs?.length ? (
+  const reach = envs?.length ? (
     <>
       changes <strong>{envs.join(", ")}</strong>
     </>
@@ -123,6 +124,9 @@ export default function ApprovalStatusBand({
   onRecallReview,
   coverageMessage,
   todo = null,
+  teamRules = [],
+  projectRules = [],
+  bypassed = false,
 }: {
   // draft: review will be required; waiting: review requested, viewer can't
   // review; gated: approved but a publish gate (teams/coverage) is unmet;
@@ -141,6 +145,11 @@ export default function ApprovalStatusBand({
   coverageMessage?: string | null;
   // Draws the band as a row of a to-do list, worded from this summary.
   todo?: ReviewTodoSummary | null;
+  // With todo: each required team rule and targeting project as its own row.
+  teamRules?: TeamRule[];
+  projectRules?: ProjectRule[];
+  // With todo: an admin is publishing past whatever is still owed.
+  bypassed?: boolean;
 }) {
   const [recalling, setRecalling] = useState(false);
 
@@ -152,36 +161,62 @@ export default function ApprovalStatusBand({
   const coverageNote = coverageMessage && <div>{coverageMessage}</div>;
 
   if (todo) {
-    const gated = phase === "gated";
-    const { icon, color } = gated
+    // Required teams and projects get rows of their own, so only a coverage
+    // shortfall still blocks from the review row.
+    const blocked = phase === "gated" && !!coverageMessage;
+    const { icon, color } = blocked
       ? { icon: <PiWarningBold />, color: "amber" }
       : TODO_ICON[todo.tone];
+    const bypassNote = bypassed && (
+      <div style={{ color: "var(--red-11)" }}>(admin bypassed)</div>
+    );
+    const owedColor = todo.tone === "approved" ? "amber" : "gray";
     return (
-      <NoticeBanner
-        todo
-        icon={icon}
-        iconColor={color}
-        title={
-          gated
-            ? "Publishing is blocked"
-            : todo.tone === "approved"
-              ? "Approved"
-              : "Review required to publish"
-        }
-        body={
-          <>
-            {!gated && todo.detail && <div>{todo.detail}</div>}
-            <RequirementLine
-              footprint={footprint}
-              unmet={unmet}
-              unmetProjects={unmetProjects}
-              teamsOnly
-            />
-            {coverageNote}
-            {selfApprovalNote}
-          </>
-        }
-      />
+      <>
+        <NoticeBanner
+          todo
+          icon={icon}
+          iconColor={color}
+          title={
+            blocked
+              ? "Publishing is blocked"
+              : todo.tone === "approved"
+                ? "Approved"
+                : "Review required to publish"
+          }
+          body={
+            <>
+              {!blocked && todo.detail && <div>{todo.detail}</div>}
+              {coverageNote}
+              {selfApprovalNote}
+              {(blocked || todo.tone !== "approved") && bypassNote}
+            </>
+          }
+        />
+        {[
+          ...teamRules.map((rule) => ({
+            key: rule.teams.map((t) => t.id).join(","),
+            met: rule.met,
+            title: `Approval from ${describeApproverTeams(rule.teams)}`,
+          })),
+          ...projectRules.map((project) => ({
+            key: project.id,
+            met: project.met,
+            title: project.name
+              ? `Approval from a ${project.name} Project reviewer`
+              : "Approval from a reviewer in a Project you don't have access to",
+          })),
+        ].map(({ key, met, title }) => (
+          <NoticeBanner
+            key={key}
+            todo
+            icon={met ? <PiCheckBold /> : <PiUsersThreeBold />}
+            iconColor={met ? "green" : owedColor}
+            title={title}
+            body={!met && bypassNote}
+          />
+        ))}
+      </>
     );
   }
 
@@ -266,7 +301,7 @@ export default function ApprovalStatusBand({
                   }
             }
           >
-            Return to draft state
+            Revert to draft
           </Link>
         </Flex>
       )}

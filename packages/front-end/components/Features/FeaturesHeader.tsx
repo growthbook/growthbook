@@ -40,7 +40,7 @@ import {
   DetailsPageMenu,
   DetailsPageTabs,
   DetailsPageTitleBar,
-  ReviewTabCount,
+  ReviewTabDot,
 } from "@/components/Layout/DetailsPageHeader";
 import FeatureArchiveModal from "./FeatureArchiveModal";
 import FeatureDeleteModal from "./FeatureDeleteModal";
@@ -77,7 +77,8 @@ export default function FeaturesHeader({
   isReadOnly?: boolean;
   onCompareRevisions?: () => void;
   detailsOpen: boolean;
-  setDetailsOpen: (open: boolean) => void;
+  // None where the page's details can't be shown, e.g. while it hosts a review.
+  setDetailsOpen: ((open: boolean) => void) | null;
   // The viewed revision's state, fixed under the tabs.
   statusBar?: ReactNode;
 }) {
@@ -212,9 +213,10 @@ export default function FeaturesHeader({
             onOpenChange={setStaleStatusOpen}
           />
         }
-        // A draft's way to review is on the status bar under the tabs.
+        // A draft's way to review is on the status bar under the tabs; other
+        // tabs aren't about a revision.
         actions={
-          !viewingDraft && canEditDrafts ? (
+          tab === "overview" && !viewingDraft && canEditDrafts ? (
             <NewDraftButton
               feature={baseFeature}
               revisionList={revisions}
@@ -413,7 +415,13 @@ export default function FeaturesHeader({
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="review">
               Review &amp; Publish
-              <ReviewTabCount statuses={revisions.map((r) => r.status)} />
+              <ReviewTabDot
+                status={
+                  revisions.find(
+                    (r) => r.version === (version ?? feature.version),
+                  )?.status ?? null
+                }
+              />
             </TabsTrigger>
             <TabsTrigger value="test">Simulate</TabsTrigger>
             <TabsTrigger value="stats">Code Refs</TabsTrigger>
@@ -424,6 +432,7 @@ export default function FeaturesHeader({
             )}
           </>
         }
+        onCompareRevisions={onCompareRevisions}
         revisionPicker={
           <RevisionDropdown
             feature={feature}

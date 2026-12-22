@@ -2,11 +2,15 @@
   display: inline-grid;
   place-items: center;
   position: relative;
-  width: 32px;
-  height: 32px;
-  margin-right: 4px;
+  width: 24px;
+  height: 24px;
+  // Clear of the AI Assistant button's label, which reaches into its margin.
+  margin-left: var(--space-3);
+  // Room for the count, which hangs off the top right.
+  margin-right: 8px;
+  padding: 0;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-2);
   background: transparent;
   color: var(--gray-11);
   cursor: pointer;
@@ -21,18 +25,24 @@
     outline: 2px solid var(--violet-9);
     outline-offset: 2px;
   }
+
+  // The icon on the content's edge, as the menu button's is.
+  @media (max-width: 767px) {
+    margin-right: -4px;
+  }
 }
 
+// Clear of the bell, so its outline still reads underneath.
 .count {
   position: absolute;
-  top: 2px;
-  right: 1px;
+  top: -6px;
+  right: -8px;
   min-width: 16px;
   height: 16px;
   padding: 0 4px;
   border-radius: 999px;
   background: var(--red-9);
-  color: #fff;
+  color: var(--red-contrast);
   font-size: 10px;
   font-weight: 600;
   line-height: 16px;
@@ -50,8 +60,8 @@
 .header {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 12px 16px 8px;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
   border-bottom: 1px solid var(--gray-a4);
 }
 
@@ -62,7 +72,7 @@
 
 .row {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) auto 8px;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
   gap: 10px;
   align-items: center;
   width: 100%;
@@ -81,22 +91,6 @@
     outline: 2px solid var(--violet-9);
     outline-offset: -2px;
   }
-}
-
-.avatar {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: var(--violet-3);
-  color: var(--violet-11);
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.team {
-  border-radius: 6px;
 }
 
 .title {
@@ -120,19 +114,37 @@
   white-space: nowrap;
 }
 
-.unread {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--violet-9);
+.section {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4) var(--space-1);
 }
 
-.settled {
-  .title {
-    color: var(--gray-11);
-  }
+// The row's action beside its button, not inside it.
+.item {
+  position: relative;
 
-  .avatar {
-    opacity: 0.7;
+  .row {
+    padding-right: 44px;
   }
+}
+
+.action {
+  position: absolute !important;
+  // Radix's negative margin would lift it off the row's center.
+  margin-block: 0 !important;
+  top: 50%;
+  right: 16px;
+  transform: translateY(-50%);
+}
+
+// Under the rows' own words, past their icons.
+.more {
+  padding: var(--space-1) var(--space-4) var(--space-2) 50px;
+}
+
+.divider {
+  margin: 4px 16px;
+  border-top: 1px solid var(--gray-a4);
 }

@@ -107,7 +107,7 @@ describe("asks while the notification center is off", () => {
   const ask: RequestedReviewer = {
     type: "user",
     userId: "u_target",
-    requestedByUserId: "u_sam",
+    requestedByUserId: "u_bryce",
     dateRequested: new Date("2026-10-01T00:00:00Z"),
     dateRemoved: null,
   };

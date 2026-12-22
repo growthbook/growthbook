@@ -4,7 +4,10 @@ import {
 } from "shared/validators";
 import type { Context } from "back-end/src/models/BaseModel";
 import { getDefinition } from "back-end/src/notifications/registry";
-import { emailChannel } from "back-end/src/notifications/channels/email";
+import {
+  emailChannel,
+  emailStateForUser,
+} from "back-end/src/notifications/channels/email";
 import {
   slackBlocks,
   slackDmChannel,
@@ -360,6 +363,11 @@ describe("channel delivery", () => {
       verified: false,
     } as Awaited<ReturnType<typeof getUserById>>);
     expect(await emailChannel.isAvailable(ctx, "u_guy")).toBe(false);
+    expect((await emailStateForUser("u_guy")).state).toBe("unverified");
+
+    // The server's problem comes first: verifying wouldn't help yet.
+    jest.mocked(isEmailEnabled).mockReturnValue(false);
+    expect((await emailStateForUser("u_guy")).state).toBe("not-configured");
   });
 
   it("DMs the linked user with real Slack mentions", async () => {

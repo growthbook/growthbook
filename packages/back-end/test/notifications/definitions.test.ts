@@ -42,7 +42,7 @@ import {
   platform,
   priya,
   row,
-  sam,
+  bryce,
   storedEvent,
 } from "./fixtures";
 
@@ -106,6 +106,9 @@ function render(
 
 const BODY = "Look [@Ana](mention:user/u_ana)";
 
+const settledIds = (...args: Parameters<typeof rowsToLazySettle>) =>
+  rowsToLazySettle(...args).map((r) => r.id);
+
 describe("event registry", () => {
   it("listens to every resource's review events, and only those", () => {
     for (const r of ["feature", "savedGroup", "constant", "config"]) {
@@ -130,7 +133,7 @@ describe("toRevisionEvent", () => {
     const stored = storedEvent(
       "approved",
       featurePayload({
-        contributors: ["u_sam", "u_priya"],
+        contributors: ["u_bryce", "u_priya"],
         reviewer: { type: "dashboard", id: "u_guy" },
         reviewComment: BODY,
         commentId: "c1",
@@ -150,7 +153,7 @@ describe("toRevisionEvent", () => {
       actorId: "u_guy",
       entity,
       authorId: "u_priya",
-      contributorIds: ["u_sam"],
+      contributorIds: ["u_bryce"],
       requestedReviewers: [guy, platform],
       added: [],
       removed: [],
@@ -161,6 +164,7 @@ describe("toRevisionEvent", () => {
       mentioned: [ana, platform],
       reviewComment: BODY,
       previousComment: null,
+      threadParticipantIds: [],
     });
   });
 
@@ -213,13 +217,13 @@ describe.each<{
   rules: string[];
 }>([
   {
-    name: "reviewRequested asks every requested member and team",
+    name: "reviewRequested asks every requested member and team, and ends the recall news",
     event: () => ev("reviewRequested"),
     rows: [
       "reviews.requested team:team_platform",
       "reviews.requested user:u_guy",
     ],
-    rules: [],
+    rules: ["close reviews.recalled by entity"],
   },
   {
     name: "reviewersChanged asks the added and re-requested, closes the removed",
@@ -240,7 +244,7 @@ describe.each<{
         actorId: "u_guy",
         fulfilledTeamIds: ["team_platform"],
       }),
-    rows: ["reviews.verdict user:u_priya", "reviews.verdict user:u_sam"],
+    rows: ["reviews.verdict user:u_priya", "reviews.verdict user:u_bryce"],
     rules: [
       "close mentions.created by reviewer",
       "close reviews.requested by reviewer",
@@ -259,7 +263,7 @@ describe.each<{
     rows: [
       "mentions.created user:u_ana #c1",
       "reviews.verdict user:u_priya",
-      "reviews.verdict user:u_sam",
+      "reviews.verdict user:u_bryce",
     ],
     rules: [
       "close mentions.created by reviewer",
@@ -273,7 +277,7 @@ describe.each<{
         actor: dashboardUser("u_guy"),
         actorId: "u_guy",
       }),
-    rows: ["reviews.retracted user:u_priya", "reviews.retracted user:u_sam"],
+    rows: ["reviews.retracted user:u_priya", "reviews.retracted user:u_bryce"],
     rules: ["reopen reviews.requested by reviewer"],
   },
   {
@@ -283,12 +287,12 @@ describe.each<{
         actor: dashboardUser("u_guy"),
         actorId: "u_guy",
         commentId: "c1",
-        mentioned: [ana, sam],
+        mentioned: [ana, bryce],
         reviewComment: BODY,
       }),
     rows: [
       "mentions.created user:u_ana #c1",
-      "mentions.created user:u_sam #c1",
+      "mentions.created user:u_bryce #c1",
       "reviews.commented team:team_platform #c1",
       "reviews.commented user:u_priya #c1",
     ],
@@ -314,7 +318,7 @@ describe.each<{
     ],
   },
   {
-    name: "a deleted comment removes its rows",
+    name: "a deleted comment removes its rows, or its text where it was a verdict's note",
     event: () =>
       ev("commentDeleted", {
         actor: dashboardUser("u_guy"),
@@ -325,6 +329,7 @@ describe.each<{
     rules: [
       "remove mentions.created by comment",
       "remove reviews.commented by comment",
+      "update reviews.verdict by note",
     ],
   },
   ...(["published", "discarded", "recalled"] as const).map((verb) => ({
@@ -333,17 +338,56 @@ describe.each<{
     rows: [
       `reviews.${verb} team:team_platform`,
       `reviews.${verb} user:u_guy`,
-      `reviews.${verb} user:u_sam`,
+      `reviews.${verb} user:u_bryce`,
     ],
     rules: [
       "close mentions.created by entity",
+      "close reviews.commented by entity",
+      ...(verb === "recalled" ? [] : ["close reviews.recalled by entity"]),
       "close reviews.requested by entity",
+      "close reviews.retracted by entity",
       "close reviews.verdict by entity",
     ],
   })),
 ])("$name", ({ event, rows, rules }) => {
   it("writes and closes the expected rows", () => {
-    expect(outcome(event())).toEqual({ rows, rules });
+    expect(outcome(event())).toEqual({ rows: [...rows].sort(), rules });
+  });
+});
+
+describe("priority", () => {
+  // Priya wrote the draft, Bryce edited it, Guy and Platform review it.
+  const priorities = (verb: Parameters<typeof ev>[0]) =>
+    getDefinitions()
+      .filter((d) => d.on.some((name) => name === ev(verb).name))
+      .flatMap((d) =>
+        buildRows(ev(verb, { actorId: "u_someone" }), d).map(
+          (r) => `${recipientKey(r.recipient)} ${r.priority}`,
+        ),
+      )
+      .sort();
+
+  it("counts a comment as important only to the people it mentions", () => {
+    const e = ev("commented", { commentId: "c1", mentioned: [ana] });
+    const of = (type: string) =>
+      new Set(buildRows(e, def(type)).map((r) => r.priority));
+    expect(of("reviews.commented")).toEqual(new Set(["normal"]));
+    expect(of("mentions.created")).toEqual(new Set(["important"]));
+  });
+
+  it("counts a publish as important to who drafted it, not its reviewers", () => {
+    expect(priorities("published")).toEqual([
+      "team:team_platform normal",
+      "user:u_bryce important",
+      "user:u_guy normal",
+      "user:u_priya important",
+    ]);
+  });
+
+  it("counts a recall as important to no one", () => {
+    expect(priorities("recalled").every((p) => p.endsWith("normal"))).toBe(
+      true,
+    );
   });
 });
 
@@ -352,7 +396,7 @@ describe("rendering from the event", () => {
     const e = ev("reviewRequested", { reviewComment: "Ready for a look" });
     expect(render("reviews.requested", e)).toEqual({
       title: "Priya asked you to review feat_x (Ramp week two)",
-      icon: "eye",
+      icon: "clipboard",
       sentence: {
         actorName: "Priya",
         verb: "asked you to review",
@@ -380,9 +424,12 @@ describe("rendering from the event", () => {
     expect(render("reviews.verdict", ev("approved"), priya).title).toBe(
       "Priya approved feat_x (Ramp week two)",
     );
-    expect(render("reviews.verdict", ev("changesRequested"), priya).title).toBe(
-      "Priya requested changes on feat_x (Ramp week two)",
-    );
+    expect(
+      render("reviews.verdict", ev("changesRequested"), priya),
+    ).toMatchObject({
+      title: "Priya requested changes on feat_x (Ramp week two)",
+      icon: "plus-minus",
+    });
     // An edited note names the reviewer's verdict on the draft, as it stands.
     const edited = ev("commentEdited", { reviewComment: "Now with tests" });
     const verdicts = [
@@ -398,7 +445,11 @@ describe("rendering from the event", () => {
         stale: true,
         dateCreated: new Date("2026-10-19T10:00:00Z"),
       },
-      { userId: "u_sam", decision: "changes-requested" as const, stale: false },
+      {
+        userId: "u_bryce",
+        decision: "changes-requested" as const,
+        stale: false,
+      },
     ];
     expect(
       render("reviews.verdict", edited, priya, hydrated({ verdicts })),
@@ -452,7 +503,7 @@ describe("rendering from the event", () => {
   it("derives the reason from the event and the definition", () => {
     const e = ev("commented");
     expect(reasonFor("reviews.commented", e, priya)).toBe("author");
-    expect(reasonFor("reviews.commented", e, sam)).toBe("contributor");
+    expect(reasonFor("reviews.commented", e, bryce)).toBe("contributor");
     expect(reasonFor("reviews.commented", e, platform)).toBe("team");
     expect(reasonFor("reviews.requested", e, guy)).toBe("direct");
     expect(reasonFor("mentions.created", e, priya)).toBe("mention");
@@ -550,6 +601,14 @@ describe("asks against the live revision", () => {
     expect(
       open(type, guy, inReview({ asks: [asked(guy, after), asked(platform)] })),
     ).toBe(false);
+    // Dismissed or commented on since the ask, first ask or not.
+    expect(
+      open(
+        type,
+        platform,
+        inReview({ asks: [{ ...asked(platform), dateAnswered: after }] }),
+      ),
+    ).toBe(false);
     expect(open(type, ana, inReview())).toBe(false);
     for (const status of ["draft", "published", "merged", "discarded"]) {
       expect(open(type, guy, inReview({ status }))).toBe(false);
@@ -605,7 +664,7 @@ describe("asks against the live revision", () => {
       }),
     ];
     const settle = (over: Partial<Hydrated>) =>
-      rowsToLazySettle(rows, live(over), membersOf);
+      settledIds(rows, live(over), membersOf);
     expect(settle({})).toEqual([]);
     expect(
       settle({
@@ -694,8 +753,8 @@ describe("center read helpers", () => {
   });
 
   it("reads a row as unread until I am in its readBy", () => {
-    const read = { ...team, readBy: ["u_sam"] };
-    expect(isUnread(read, "u_sam")).toBe(false);
+    const read = { ...team, readBy: ["u_bryce"] };
+    expect(isUnread(read, "u_bryce")).toBe(false);
     expect(isUnread(read, "u_guy")).toBe(true);
   });
 
@@ -752,20 +811,24 @@ describe("center read helpers", () => {
         }),
       ],
     ]);
-    expect(rowsToLazySettle(rows, map, noTeams)).toEqual(["ntf_t"]);
+    expect(settledIds(rows, map, noTeams)).toEqual(["ntf_t"]);
   });
 
-  it("lazily settles open asks whose entity is finished", () => {
-    const rows = [mine, row({ id: "ntf_b", type: "reviews.commented" })];
+  it("lazily settles open rows whose entity is finished, but not the news of its end", () => {
+    const rows = [
+      mine,
+      row({ id: "ntf_b", type: "reviews.commented" }),
+      row({ id: "ntf_p", type: "reviews.published" }),
+    ];
     expect(
-      rowsToLazySettle(
+      settledIds(
         rows,
         new Map([["feature:feat_x@5", hydrated({ status: "published" })]]),
         noTeams,
       ),
-    ).toEqual(["ntf_u"]);
+    ).toEqual(["ntf_u", "ntf_b"]);
     expect(
-      rowsToLazySettle(
+      settledIds(
         rows,
         new Map([["feature:feat_x@5", hydrated({ status: "pending-review" })]]),
         noTeams,
@@ -773,17 +836,39 @@ describe("center read helpers", () => {
     ).toEqual([]);
   });
 
+  it("keeps what was said after the draft closed", () => {
+    const closed = new Date("2026-12-02T00:00:00Z");
+    const said = (id: string, day: string) =>
+      row({
+        id,
+        type: "reviews.commented",
+        eventDate: new Date(`2026-12-0${day}T00:00:00Z`),
+      });
+    expect(
+      settledIds(
+        [said("ntf_before", "1"), said("ntf_after", "3")],
+        new Map([
+          [
+            "feature:feat_x@5",
+            hydrated({ status: "published", endedAt: closed }),
+          ],
+        ]),
+        noTeams,
+      ),
+    ).toEqual(["ntf_before"]);
+  });
+
   it("never settles on a lookup that failed, only on one that found nothing", () => {
     const gone = { exists: false, canView: false };
     expect(
-      rowsToLazySettle(
+      settledIds(
         [mine],
         new Map([["feature:feat_x@5", hydrated({ ...gone, failed: true })]]),
         noTeams,
       ),
     ).toEqual([]);
     expect(
-      rowsToLazySettle(
+      settledIds(
         [mine],
         new Map([["feature:feat_x@5", hydrated(gone)]]),
         noTeams,

@@ -1,0 +1,24 @@
+.chip {
+  display: inline-flex;
+  border: 0;
+  font: inherit;
+  cursor: inherit;
+  user-select: text;
+  // The tint reaches 0.5px past the text; the margin takes it back, so the
+  // chip never makes its line taller.
+  padding: 0.5px 2px;
+  margin: -0.5px 0;
+  border-radius: var(--radius-1);
+  background: var(--violet-3);
+  color: var(--violet-11);
+  font-weight: 500;
+  white-space: nowrap;
+
+  &:hover {
+    background: var(--violet-4);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--violet-9);
+  }
+}

@@ -22,12 +22,17 @@ export default function SlackNotificationsInstallPage() {
   const { apiCall, orgId, organizations } = useAuth();
   const canManage = usePermissionsUtil().canManageIntegrations();
   const started = useRef(false);
-  const [error, setError] = useState<string | null>(null);
+  const [installError, setError] = useState<string | null>(null);
   const [installing, setInstalling] = useState(false);
 
   const code = queryValue(router.query.code);
   const state = queryValue(router.query.state);
   const slackError = queryValue(router.query.error);
+  const error = slackError
+    ? slackError === "access_denied"
+      ? "Slack install was canceled."
+      : "Slack install failed. Try again."
+    : installError;
   const orgName =
     organizations?.find((o) => o.id === orgId)?.name ?? "this organization";
 
@@ -52,16 +57,7 @@ export default function SlackNotificationsInstallPage() {
   );
 
   useEffect(() => {
-    if (!router.isReady || started.current) return;
-    if (slackError) {
-      started.current = true;
-      setError(
-        slackError === "access_denied"
-          ? "Slack install was canceled."
-          : "Slack install failed. Try again.",
-      );
-      return;
-    }
+    if (!router.isReady || started.current || slackError) return;
     if (code && state) {
       started.current = true;
       void complete({ code, state });

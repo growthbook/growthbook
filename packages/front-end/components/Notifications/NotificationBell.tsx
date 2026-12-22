@@ -1,148 +1,117 @@
-import { type RefObject, useEffect, useRef, useState } from "react";
-import clsx from "clsx";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import router from "next/router";
-import { Box, Flex, VisuallyHidden } from "@radix-ui/themes";
-import { PiBell } from "react-icons/pi";
-import useApi from "@/hooks/useApi";
-import { useAuth } from "@/services/auth";
-import Button from "@/ui/Button";
+import { Box, IconButton } from "@radix-ui/themes";
+import { PiArrowsOutSimple, PiBell, PiCheck, PiX } from "react-icons/pi";
+import { useAttempt } from "@/hooks/useAttempt";
+import useIdle, { useRefetchOnReturn } from "@/hooks/useIdle";
 import { Popover } from "@/ui/Popover";
 import Heading from "@/ui/Heading";
+import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
+import Tooltip from "@/ui/Tooltip";
 import { compactAge } from "@/components/ReviewRequests/utils";
-import type {
-  BadgeResponse,
-  NotificationRow,
-  NotificationsResponse,
-} from "./types";
-import { useNotificationCenter } from "./useNotificationCenter";
 import {
-  bellRows,
-  type BellPages,
-  isOpenAsk,
-  nextPageCursor,
-  withFirstPage,
-  withOlderPage,
-} from "./bellPages";
+  dismissLabel,
+  pathOf,
+  Sentence,
+  SubjectIcon,
+} from "./notificationParts";
+import { ResolveAll, type RowAction, RowActionButton } from "./inboxParts";
+import { useInbox } from "./useInbox";
+import { useNotificationBadge } from "./useNotificationBadge";
+import {
+  NOTIFICATIONS_PATH,
+  useNotificationCenter,
+} from "./useNotificationCenter";
 import styles from "./NotificationBell.module.scss";
 
-const TERMINAL = new Set(["published", "merged", "discarded", "closed"]);
+// As many as the badge counts before it says "10+".
+const ROWS = 10;
+const TODOS = 5;
 
-function isSettled(n: NotificationRow) {
-  return TERMINAL.has(n.state ?? "") || (!n.open && !!n.resolvedAt);
-}
-
-function pathOf(url: string | null): string | null {
-  if (!url) return null;
-  try {
-    const u = new URL(url, window.location.origin);
-    return `${u.pathname}${u.search}${u.hash}`;
-  } catch {
-    return null;
-  }
-}
-
-function Sentence({ n }: { n: NotificationRow }) {
-  const parts = n.sentence;
-  if (!parts) return <>{n.title}</>;
-  const actor = parts.actorName ? parts.actorName.split(" ")[0] : null;
+function Row({
+  icon,
+  sentence,
+  date,
+  onOpen,
+  action,
+}: {
+  icon: ReactNode;
+  sentence: ReactNode;
+  date: string;
+  onOpen: () => void;
+  action: RowAction;
+}) {
+  const { attempt, error } = useAttempt();
   return (
-    <>
-      {actor && <b>{actor}</b>}
-      {actor ? " " : ""}
-      {parts.verb} <b>{parts.objectName}</b>
-      {parts.suffix ? ` ${parts.suffix}` : ""}
-    </>
+    <div className={styles.item}>
+      <button type="button" className={styles.row} onClick={onOpen}>
+        {icon}
+        <span className={styles.title}>{sentence}</span>
+        <span className={styles.when}>{compactAge(date)}</span>
+      </button>
+      <RowActionButton
+        action={action}
+        attempt={attempt}
+        size="1"
+        className={styles.action}
+      />
+      {error && (
+        <div className={styles.more}>
+          <HelperText status="error" size="sm">
+            {error}
+          </HelperText>
+        </div>
+      )}
+    </div>
   );
 }
 
-function Row({
-  n,
-  onOpen,
+function SectionHeader({
+  title,
+  children,
 }: {
-  n: NotificationRow;
-  onOpen: (n: NotificationRow) => void;
+  title: string;
+  children?: ReactNode;
 }) {
-  const initial = (n.actor?.name || n.title || "?").charAt(0).toUpperCase();
   return (
-    <button
-      type="button"
-      className={clsx(styles.row, isSettled(n) && styles.settled)}
-      onClick={() => onOpen(n)}
-    >
-      <span
-        className={clsx(
-          styles.avatar,
-          n.recipient.type === "team" && styles.team,
-        )}
-      >
-        {initial}
-      </span>
-      <span className={styles.title}>
-        <Sentence n={n} />
-      </span>
-      <span className={styles.when}>{compactAge(n.dateCreated)}</span>
-      <span
-        className={styles.unread}
-        style={{ visibility: n.unread ? "visible" : "hidden" }}
-      />
-      {n.unread && <VisuallyHidden>Unread</VisuallyHidden>}
-    </button>
+    <div className={styles.section}>
+      <Text size="sm" weight="semibold" color="text-mid">
+        {title}
+      </Text>
+      <Box flexGrow="1" />
+      {children}
+    </div>
   );
 }
 
 function Panel({
   close,
-  mutateBadge,
   panelRef,
 }: {
   close: () => void;
-  mutateBadge: () => Promise<unknown>;
   panelRef: RefObject<HTMLDivElement>;
 }) {
-  const { apiCall } = useAuth();
-  const { data, error, mutate } =
-    useApi<NotificationsResponse>("/notifications");
+  const { todos, updates, error, loaded, dismiss } = useInbox();
+  const [allTodos, setAllTodos] = useState(false);
+  const firstTodos = todos.slice(0, TODOS);
+  const shownTodos = allTodos ? todos : firstTodos;
+  const shownUpdates = updates.rows.slice(0, ROWS - firstTodos.length);
+  // Older updates can wait behind rows the panel has no room for, or behind a
+  // page that all repeats the to-dos.
+  const moreUpdates =
+    shownUpdates.length < updates.rows.length || !!updates.nextCursor;
 
-  // Pages after the first, loaded on request, kept while the first one's end
-  // stays.
-  const [pages, setPages] = useState<BellPages>({ first: null, older: null });
-  const [loadError, setLoadError] = useState<string | null>(null);
-  useEffect(() => {
-    if (data) setPages((p) => withFirstPage(p, data));
-  }, [data]);
-  // The view the effect stores, so no render shows a refresh half applied.
-  const current = data ? withFirstPage(pages, data) : pages;
-  const nextCursor = nextPageCursor(current);
-
-  const loadMore = async () => {
-    if (!nextCursor) return;
-    const page = await apiCall<NotificationsResponse>(
-      `/notifications?cursor=${encodeURIComponent(nextCursor)}`,
-    );
-    setPages((p) => withOlderPage(p, nextCursor, page));
-  };
-
-  const rows = bellRows(current);
-  const ordered = [
-    ...rows.filter(isOpenAsk),
-    ...rows.filter((n) => !isOpenAsk(n)),
-  ];
-
-  const refresh = async () => {
-    await Promise.all([mutate(), mutateBadge()]);
-  };
-
-  const onOpen = async (n: NotificationRow) => {
-    const path = pathOf(n.url);
+  const go = (path: string | null) => {
     close();
-    if (n.unread) {
-      apiCall(`/notifications/${n.id}/read`, { method: "POST" })
-        .then(refresh)
-        .catch(() => undefined);
-    }
-    if (path) await router.push(path);
+    if (path) void router.push(path);
   };
 
   return (
@@ -158,57 +127,106 @@ function Panel({
           Notifications
         </Heading>
         <Box flexGrow="1" />
-        <Link
-          size="sm"
-          onClick={async () => {
-            await apiCall("/notifications/read-all", { method: "POST" });
-            setPages((p) => ({
-              ...p,
-              older: p.older && {
-                ...p.older,
-                rows: p.older.rows.map((n) => ({ ...n, unread: false })),
-              },
-            }));
-            await refresh();
-          }}
-        >
-          Mark all read
-        </Link>
+        <Tooltip content="Open notifications page">
+          <IconButton
+            type="button"
+            variant="ghost"
+            color="gray"
+            size="1"
+            onClick={() => go(NOTIFICATIONS_PATH)}
+            aria-label="Open notifications page"
+          >
+            <PiArrowsOutSimple size={16} />
+          </IconButton>
+        </Tooltip>
       </div>
       <div className={styles.list}>
         {error ? (
           <Box p="4">
-            <Text color="text-mid">{error.message}</Text>
+            <HelperText status="error">{error.message}</HelperText>
           </Box>
-        ) : !data ? (
+        ) : !loaded ? (
           <Box p="4">
             <Text color="text-low">Loading…</Text>
           </Box>
-        ) : ordered.length === 0 ? (
-          <Box py="6" px="4" style={{ textAlign: "center" }}>
-            <Text color="text-mid" size="sm">
+        ) : todos.length === 0 && updates.rows.length === 0 && !moreUpdates ? (
+          <Box py="5" px="4">
+            <Text as="div" align="center" color="text-mid" size="sm">
               You’re all caught up
             </Text>
           </Box>
         ) : (
-          ordered.map((n) => <Row key={n.id} n={n} onOpen={onOpen} />)
-        )}
-        {data && !error && nextCursor && (
-          <Flex direction="column" align="center" gap="1" p="2">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={loadMore}
-              setError={setLoadError}
-            >
-              Load more
-            </Button>
-            {loadError && (
-              <Text size="sm" color="text-mid">
-                {loadError}
-              </Text>
+          <>
+            {todos.length > 0 && (
+              <>
+                <SectionHeader title="To Do" />
+                {shownTodos.map((item) => (
+                  <Row
+                    key={item.key}
+                    icon={
+                      <SubjectIcon type={item.subject.type} event={item.icon} />
+                    }
+                    sentence={<Sentence parts={item.sentence} />}
+                    date={item.since}
+                    onOpen={() => go(item.path)}
+                    action={{
+                      label: dismissLabel(item.recipient),
+                      about: item.sentence.objectName,
+                      icon: <PiX />,
+                      run: () => dismiss(item),
+                    }}
+                  />
+                ))}
+                {shownTodos.length < todos.length && (
+                  <div className={styles.more}>
+                    <Link size="sm" onClick={() => setAllTodos(true)}>
+                      Show {todos.length - shownTodos.length} more
+                    </Link>
+                  </div>
+                )}
+              </>
             )}
-          </Flex>
+            {todos.length > 0 && shownUpdates.length > 0 && (
+              <div className={styles.divider} />
+            )}
+            {shownUpdates.length > 0 && (
+              <>
+                <SectionHeader title="Updates">
+                  <ResolveAll run={updates.resolveAll} />
+                </SectionHeader>
+                {shownUpdates.map((n) => (
+                  <Row
+                    key={n.id}
+                    icon={<SubjectIcon type={n.target.type} event={n.icon} />}
+                    sentence={
+                      <Sentence parts={n.sentence} fallback={n.title} />
+                    }
+                    date={n.dateCreated}
+                    onOpen={() => {
+                      updates.markRead(n).catch(() => undefined);
+                      go(pathOf(n.url));
+                    }}
+                    action={{
+                      label: "Resolve",
+                      about: n.sentence?.objectName ?? n.title,
+                      icon: <PiCheck />,
+                      run: () => updates.resolve(n),
+                    }}
+                  />
+                ))}
+              </>
+            )}
+            {moreUpdates && (
+              <div className={styles.more}>
+                <Link
+                  size="sm"
+                  onClick={() => go(`${NOTIFICATIONS_PATH}?view=updates`)}
+                >
+                  View all updates
+                </Link>
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>
@@ -223,10 +241,17 @@ function Bell() {
     router.events.on("routeChangeStart", close);
     return () => router.events.off("routeChangeStart", close);
   }, []);
-  const { data, mutate } = useApi<BadgeResponse>("/notifications/badge", {
-    refreshInterval: 60_000,
+  // Polls only while someone's here: SWR skips hidden tabs and refetches on
+  // focus, and an idle tab stops until the next input.
+  const idle = useIdle(5 * 60_000);
+  const { count, label, mutate } = useNotificationBadge({
+    refreshInterval: idle ? 0 : 60_000,
   });
-  const count = data?.count ?? 0;
+  useRefetchOnReturn(idle, mutate);
+
+  // Stays while open, so resolving the last one doesn't close the panel.
+  if (!count && !open) return null;
+
   return (
     <Popover
       open={open}
@@ -246,24 +271,16 @@ function Bell() {
         <button
           type="button"
           className={styles.trigger}
-          aria-label={count ? `Notifications, ${count} open` : "Notifications"}
+          aria-label={
+            count ? `Notifications, ${label} unresolved` : "Notifications"
+          }
         >
-          <PiBell size={18} />
-          {count > 0 && (
-            <span className={styles.count}>
-              {data?.capped ? `${count}+` : count}
-            </span>
-          )}
+          <PiBell size={16} />
+          {count > 0 && <span className={styles.count}>{label}</span>}
         </button>
       }
       content={
-        open ? (
-          <Panel
-            close={() => setOpen(false)}
-            mutateBadge={() => mutate()}
-            panelRef={panelRef}
-          />
-        ) : null
+        open ? <Panel close={() => setOpen(false)} panelRef={panelRef} /> : null
       }
     />
   );

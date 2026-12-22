@@ -1,6 +1,7 @@
 import { Environment } from "shared/types/organization";
 import {
   environmentAppliesToScope,
+  environmentsReachedByDraft,
   featureHasEnvironment,
   filterEnvironmentsByFeature,
   getApplicableEnvIds,
@@ -89,4 +90,27 @@ describe("applicability spellings agree", () => {
       expect(viaFeaturePredicate).toEqual(viaIds);
     },
   );
+});
+
+describe("environmentsReachedByDraft", () => {
+  const reached = (metadata?: object) =>
+    environmentsReachedByDraft(ENVS, { project: "prj_a" }, {
+      metadata,
+    } as Parameters<typeof environmentsReachedByDraft>[2]).map((e) => e.id);
+
+  it("adds what the draft brings in and keeps what it drops", () => {
+    expect(reached()).toEqual(["open", "only_a", "a_or_c"]);
+    expect(reached({ targetingProjects: ["prj_b"] })).toEqual([
+      "open",
+      "only_a",
+      "only_b",
+      "a_or_c",
+    ]);
+    expect(reached({ project: "prj_b" })).toEqual([
+      "open",
+      "only_a",
+      "only_b",
+      "a_or_c",
+    ]);
+  });
 });

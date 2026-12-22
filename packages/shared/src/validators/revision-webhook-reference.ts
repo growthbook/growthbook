@@ -104,8 +104,5 @@ export const revisionReviewFields = {
   commentDeleted: {
     ...commentLocation,
     ...mentionFields,
-    reviewComment: z
-      .string()
-      .describe("The comment's text when it was deleted"),
   },
 };

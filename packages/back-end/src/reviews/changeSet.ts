@@ -13,7 +13,6 @@ export type RuleChange = {
   environments: string[];
   before: unknown;
   after: unknown;
-  commentCount: number;
 };
 
 export type FieldChange = { field: string; before: unknown; after: unknown };
@@ -23,14 +22,22 @@ export type ListChange = {
   removed: unknown[];
 };
 
+// Rules both sides have, in each side's order.
+export type RuleOrderChange = {
+  before: { id: string; description: string }[];
+  after: { id: string; description: string }[];
+};
+
 export type ChangeSet = {
   fields: FieldChange[];
   rules: RuleChange[];
   lists: ListChange[];
+  ruleOrder: RuleOrderChange | null;
 };
 
 type RuleLike = {
   id: string;
+  description?: string;
   environments?: string[];
   allEnvironments?: boolean;
 };
@@ -40,14 +47,15 @@ function ruleEnvs(rule: RuleLike | undefined): string[] {
   return rule.allEnvironments ? ["*"] : (rule.environments ?? []);
 }
 
-const FEATURE_FIELDS = [
-  "defaultValue",
-  "environmentsEnabled",
-  "prerequisites",
-  "archived",
-  "holdout",
-  "metadata",
-] as const;
+// Everything a publish can write besides rules, which are diffed one by one.
+const FEATURE_FIELDS = Object.keys({
+  defaultValue: true,
+  environmentsEnabled: true,
+  prerequisites: true,
+  archived: true,
+  holdout: true,
+  metadata: true,
+} satisfies Record<Exclude<keyof MergeResultChanges, "rules">, true>);
 
 // Stored and filled snapshots differ in shape but not meaning: undefined keys,
 // Dates vs ISO strings, an absent environment vs one that is off, and an
@@ -99,7 +107,6 @@ export function featureChangeSet(
         environments: ruleEnvs(rule),
         before: null,
         after: rule,
-        commentCount: 0,
       });
       return;
     }
@@ -114,7 +121,6 @@ export function featureChangeSet(
         ],
         before: prior.rule,
         after: rule,
-        commentCount: 0,
       });
     }
   });
@@ -126,11 +132,22 @@ export function featureChangeSet(
       environments: ruleEnvs(rule),
       before: rule,
       after: null,
-      commentCount: 0,
     });
   });
 
-  return { fields, rules, lists: [] };
+  const named = (ids: string[]) =>
+    ids.map((id) => ({
+      id,
+      description: after.find((r) => r.id === id)?.description ?? "",
+    }));
+  return {
+    fields,
+    rules,
+    lists: [],
+    ruleOrder: isEqual(beforeOrder, afterOrder)
+      ? null
+      : { before: named(beforeOrder), after: named(afterOrder) },
+  };
 }
 
 function mergedOverLive(
@@ -189,6 +206,10 @@ function isPrimitiveList(v: unknown): v is (string | number | boolean)[] {
   );
 }
 
+// Lists where order decides what's served (a Config's bases, first wins), so
+// a reorder shows both whole lists.
+const ORDERED_LISTS = new Set(["extends"]);
+
 // Generic engine: top-level JSON Patch ops over the snapshot.
 export function patchChangeSet(
   snapshot: Record<string, unknown>,
@@ -214,6 +235,15 @@ export function patchChangeSet(
     ) {
       const b = new Set(before ?? []);
       const a = new Set(after ?? []);
+      const kept = (list: unknown[] | undefined, other: Set<unknown>) =>
+        (list ?? []).filter((x) => other.has(x));
+      if (
+        ORDERED_LISTS.has(field) &&
+        !isEqual(kept(before, a), kept(after, b))
+      ) {
+        fields.push({ field, before, after });
+        continue;
+      }
       lists.push({
         field,
         added: [...a].filter((x) => !b.has(x)),
@@ -223,18 +253,5 @@ export function patchChangeSet(
     }
     fields.push({ field, before, after });
   }
-  return { fields, rules: [], lists };
-}
-
-export function withRuleCommentCounts(
-  changes: ChangeSet,
-  counts: Map<string, number>,
-): ChangeSet {
-  return {
-    ...changes,
-    rules: changes.rules.map((r) => ({
-      ...r,
-      commentCount: counts.get(r.ruleId) ?? 0,
-    })),
-  };
+  return { fields, rules: [], lists, ruleOrder: null };
 }

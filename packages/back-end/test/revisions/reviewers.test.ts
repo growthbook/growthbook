@@ -73,7 +73,7 @@ describe("buildRequestedReviewers", () => {
       {
         type: "user",
         userId: "u_guy",
-        requestedByUserId: "u_sam",
+        requestedByUserId: "u_bryce",
         dateRequested: new Date("2026-10-01T00:00:00Z"),
         dateRemoved: null,
       },

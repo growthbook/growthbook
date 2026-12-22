@@ -30,32 +30,3 @@
   margin: 4px 2px;
   background: var(--gray-a4);
 }
-
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 8px 2px 4px;
-  border-radius: var(--radius-1);
-  background: var(--violet-3);
-  box-shadow: inset 0 0 0 1px var(--violet-5);
-  color: var(--violet-11);
-  font-weight: 500;
-  line-height: 20px;
-  vertical-align: baseline;
-  white-space: nowrap;
-  cursor: default;
-  user-select: none;
-}
-
-.chipTeam {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 16px;
-  height: 16px;
-  border-radius: var(--radius-1);
-  background: var(--violet-a4);
-  color: var(--violet-11);
-}

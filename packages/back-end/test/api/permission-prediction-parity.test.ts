@@ -215,7 +215,6 @@ describe("the review view's rights match the endpoint oracle", () => {
       canComment: may("comment on a draft"),
       canRequestReview: may("request review on a draft"),
       canRecall: may("recall a review request"),
-      canDiscard: may("discard a draft"),
       canReopen: may("reopen a discarded revision"),
       canEditTitle: may("edit a draft opened by someone else"),
       canEditDescription: may("edit a draft opened by someone else"),

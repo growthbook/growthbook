@@ -13,7 +13,11 @@ import { resolveTargetingProjectIds } from "shared/util";
 import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
 import { createEvent, CreateEventData } from "back-end/src/models/EventModel";
-import { getRevision } from "back-end/src/models/FeatureRevisionModel";
+import {
+  getActiveReviewsFromLog,
+  getRevision,
+} from "back-end/src/models/FeatureRevisionModel";
+import { NotFoundError } from "back-end/src/util/errors";
 import { toApiRevision } from "back-end/src/services/features";
 import { logger } from "back-end/src/util/logger";
 import {
@@ -24,7 +28,7 @@ import { auditDetailsUpdate } from "back-end/src/services/audit";
 import { deriveRevisionEventEnvironments } from "back-end/src/events/eventEnvironments";
 import { getEnvironments } from "back-end/src/util/organization.util";
 import {
-  commentDeletedFields,
+  commentFields,
   commentEditedFields,
   commentTextChanged,
   defaultSnapshotAction,
@@ -118,6 +122,7 @@ export async function dispatchFeatureRevisionEvent<
       prerequisites,
       metadata,
       rampActions,
+      experimentActions,
     } = toApiRevision(revision, ctx, feature);
     const object: FeatureRevisionWebhookPayload = {
       ...featureRevisionReference(revision),
@@ -130,6 +135,7 @@ export async function dispatchFeatureRevisionEvent<
       prerequisites,
       metadata,
       rampActions,
+      experimentActions,
     };
 
     const verb = event.slice("revision.".length);
@@ -344,11 +350,6 @@ export async function deleteFeatureRevisionComment(
   feature: FeatureInterface,
   { logId, version }: { logId: string; version: number },
 ): Promise<void> {
-  const deleted = await ctx.models.featureRevisionLogs.deleteOwnedEntry(logId, {
-    featureId: feature.id,
-    version,
-  });
-  if (!deleted) return;
   const revision = await getRevision({
     context: ctx,
     organization: ctx.org.id,
@@ -356,13 +357,19 @@ export async function deleteFeatureRevisionComment(
     feature,
     version,
   });
-  if (!revision) return;
+  if (!revision) throw new NotFoundError("Could not find feature revision");
+  const deleted = await ctx.models.featureRevisionLogs.deleteOwnedEntry(
+    logId,
+    { featureId: feature.id, version },
+    revision.reviews ?? (await getActiveReviewsFromLog(ctx, revision)),
+  );
+  if (!deleted) return;
   await dispatchFeatureRevisionEvent(
     ctx,
     feature,
     revision,
     "revision.commentDeleted",
-    commentDeletedFields(ctx, {
+    commentFields(ctx, {
       id: logId,
       body: logEntryComment(deleted.value),
       anchor: deleted.anchor ?? null,

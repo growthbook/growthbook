@@ -8,8 +8,10 @@ import type {
 import uniqid from "uniqid";
 import { teamsForMember } from "shared/permissions";
 import {
+  NotificationEntity,
   NotificationInterface,
   NotificationRecipient,
+  NotificationType,
   toEntity,
   toRecipient,
 } from "shared/validators";
@@ -45,9 +47,7 @@ export const NOTIFICATION_INDEXES: NotificationIndex[] = [
     name: NOTIFICATION_FOLD_INDEX,
     partialFilterExpression: { open: true },
   },
-  // The badge.
   { fields: { organization: 1, recipient: 1, open: 1, dateCreated: 1 } },
-  // The bell list.
   { fields: { organization: 1, recipient: 1, dateCreated: -1, id: -1 } },
   // Closing everything about one draft; the variant field filters on top.
   { fields: { organization: 1, "entity.id": 1, open: 1 } },
@@ -66,7 +66,7 @@ export type NotificationCursor = { dateCreated: Date; id: string };
 
 export type RowDraft = Pick<
   NotificationInterface,
-  "recipient" | "type" | "entity" | "commentId" | "eventId"
+  "recipient" | "type" | "entity" | "commentId" | "eventId" | "priority"
 > & {
   eventDate: Date;
   // Written closed: this verdict answered the ask before its event was handled.
@@ -106,14 +106,7 @@ export const stateNewerThan = (date: Date): Filter<Document> => ({
   ],
 });
 
-// Two ops per draft on its open fold row. The first inserts the row when there
-// is none open; the second folds a different, not newer event into the open
-// row, so a replayed older event never moves a row back. A fold makes the row
-// float (dateCreated) and empties readBy so it is unread again for everyone;
-// the row's state date moves only forward, and the new event shows as written,
-// not under an edit of the one before. Recipient and entity are rebuilt in
-// their fixed field order, since the filter's equality fields become the
-// inserted document. Op 2i inserts draft i.
+// Op 2i inserts draft i, op 2i+1 folds it; a replayed older event never moves a row back.
 export function foldOps(
   organization: string,
   drafts: RowDraft[],
@@ -130,6 +123,7 @@ export function foldOps(
       open: true,
     };
     const written = {
+      priority: d.priority,
       eventId: d.eventId,
       eventDate: d.eventDate,
       readBy: [],
@@ -192,6 +186,7 @@ export function settledInsertOps(
       update: {
         $setOnInsert: {
           id: newId(),
+          priority: d.priority,
           eventDate: d.eventDate,
           stateEventDate: d.answer.at,
           open: false,
@@ -311,14 +306,12 @@ export function readWrites({
   organization,
   userId,
   mine,
-  infoTypes,
   scope,
   now,
 }: {
   organization: string;
   userId: string;
   mine: NotificationRecipient[];
-  infoTypes: string[];
   scope: Filter<Document>;
   now: Date;
 }): { own: RowWrite; rest: RowWrite } {
@@ -329,7 +322,6 @@ export function readWrites({
       filter: {
         ...unread,
         recipient: toRecipient({ type: "user", userId }),
-        type: { $in: infoTypes },
       },
       update: { $addToSet: read, $set: { open: false, dateUpdated: now } },
     },
@@ -340,42 +332,89 @@ export function readWrites({
   };
 }
 
+// What the bell shows by default: open rows I haven't resolved. Opening one,
+// or what it's about, resolves it, whatever it asks.
+const unresolvedBy = (userId: string) => ({
+  open: true as const,
+  readBy: { $ne: userId },
+});
+
+const resolvedBy = (userId: string) => ({
+  $or: [{ open: false }, { readBy: userId }],
+});
+
+export type ResolvedState = "unresolved" | "resolved";
+
+export type PageFilters = {
+  // inboxFilter, to list only what's in the inbox.
+  inbox?: Filter<Document> | null;
+  // Resolved or not as this person sees it.
+  state?: { is: ResolvedState; userId: string } | null;
+  types?: NotificationType[] | null;
+  // Left out unless `types` names them.
+  exceptTypes?: string[];
+  entityTypes?: NotificationEntity["type"][] | null;
+  oldestFirst?: boolean;
+};
+
 export function pageQuery(
   organization: string,
   mine: NotificationRecipient[],
   cursor: NotificationCursor | null,
+  {
+    inbox = null,
+    state = null,
+    types = null,
+    exceptTypes = [],
+    entityTypes = null,
+    oldestFirst = false,
+  }: PageFilters = {},
 ) {
+  const past = oldestFirst ? "$gt" : "$lt";
+  const dir = oldestFirst ? (1 as const) : (-1 as const);
+  const all = [
+    ...(state?.is === "resolved" ? [resolvedBy(state.userId)] : []),
+    ...(inbox ? [inbox] : []),
+  ];
   return {
     filter: {
       organization,
       recipient: { $in: mine },
+      ...(state?.is === "unresolved" ? unresolvedBy(state.userId) : {}),
+      ...(all.length ? { $and: all } : {}),
+      ...(types
+        ? { type: { $in: types } }
+        : exceptTypes.length
+          ? { type: { $nin: exceptTypes } }
+          : {}),
+      ...(entityTypes ? { "entity.type": { $in: entityTypes } } : {}),
       ...(cursor
         ? {
             $or: [
-              { dateCreated: { $lt: cursor.dateCreated } },
-              { dateCreated: cursor.dateCreated, id: { $lt: cursor.id } },
+              { dateCreated: { [past]: cursor.dateCreated } },
+              { dateCreated: cursor.dateCreated, id: { [past]: cursor.id } },
             ],
           }
         : {}),
     },
-    sort: { dateCreated: -1, id: -1 } as const,
+    sort: { dateCreated: dir, id: dir },
   };
 }
 
-export function openRowsQuery(
+export function relevantRowsQuery(
   organization: string,
   mine: NotificationRecipient[],
-  types: string[],
+  userId: string,
+  inbox: Filter<Document>,
+  exceptTypes: string[] = [],
 ) {
-  return {
-    filter: {
-      organization,
-      recipient: { $in: mine },
-      open: true,
-      type: { $in: types },
-    },
-    sort: { dateCreated: -1 } as const,
-  };
+  const { filter } = pageQuery(organization, mine, null, {
+    inbox,
+    state: { is: "unresolved", userId },
+    exceptTypes,
+  });
+  // As the badge's index is ordered, which has no id.
+  return { filter, sort: { dateCreated: -1 } as const };
 }
 
 export function myRowsLikeFilter(
@@ -414,13 +453,4 @@ export function recipientsOf(
       toRecipient({ type: "team", teamId: t.id }),
     ),
   ];
-}
-
-// The fold index refused the write: another open row for the key stands.
-export function isDuplicateKey(err: unknown): boolean {
-  return (
-    !!err &&
-    typeof err === "object" &&
-    (err as { code?: unknown }).code === 11000
-  );
 }

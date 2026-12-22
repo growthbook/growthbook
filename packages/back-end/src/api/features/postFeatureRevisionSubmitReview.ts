@@ -22,6 +22,7 @@ import {
   ReviewSubmittedType,
   submitReviewAndComments,
 } from "back-end/src/models/FeatureRevisionModel";
+import { answerAsksByComment } from "back-end/src/reviews/answerAsks";
 import { maybeAutoPublishFeatureRevision } from "./autoPublishOnApproval";
 
 export const actionToReviewType: Record<string, ReviewSubmittedType> = {
@@ -205,6 +206,14 @@ export async function submitRevisionReview(
     comment,
     { id: logId },
   );
+
+  if (action === "comment") {
+    await answerAsksByComment(req.context, {
+      engine: "feature",
+      featureId: feature.id,
+      version: revision.version,
+    });
+  }
 
   if (action === "approve" && !req.body.skipAutoPublish) {
     const afterAutoPublish = await maybeAutoPublishFeatureRevision(

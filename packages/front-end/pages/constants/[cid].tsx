@@ -59,7 +59,6 @@ import {
 import RevisionDropdown from "@/components/Revision/RevisionDropdown";
 import ReviewAndPublishTab from "@/components/Revision/ReviewAndPublishTab";
 import GenericReviewTab from "@/components/ReviewRequests/GenericReviewTab";
-import { useReviewPanel } from "@/components/ReviewRequests/ReviewView";
 import { useNotificationCenter } from "@/components/Notifications/useNotificationCenter";
 import RevisionStatusBar, {
   hasRevisionStatus,
@@ -79,7 +78,7 @@ import {
   DetailsPageMenu,
   DetailsPageTabs,
   DetailsPageTitleBar,
-  ReviewTabCount,
+  ReviewTabDot,
 } from "@/components/Layout/DetailsPageHeader";
 import { useTabsBottom } from "@/components/Layout/pageTopOffset";
 import AuditHistoryExplorerModal from "@/components/AuditHistoryExplorer/AuditHistoryExplorerModal";
@@ -92,6 +91,8 @@ import {
   getConstantValuesBadges,
 } from "@/components/Constants/ConstantDiffRenders";
 import { useConstantRevision } from "@/hooks/useConstantRevision";
+import { INITIAL_REVISION_ID } from "@/hooks/useEntityRevision";
+import { useRevisionMetadata } from "@/hooks/useRevisionMetadata";
 import ConstantModal from "@/components/Constants/ConstantModal";
 import ConstantValueModal from "@/components/Constants/ConstantValueModal";
 import ConstantArchiveModal from "@/components/Constants/ConstantArchiveModal";
@@ -168,6 +169,10 @@ export default function ConstantDetailPage(): React.ReactElement {
     selectionSettled,
     revisionsError,
   } = useConstantRevision(constant?.id, mutate, constant);
+  const revisionMetadata = useRevisionMetadata(
+    selectedRevision?.id,
+    mutateRevisions,
+  );
 
   // ── Page-level tabs: Overview | Review & Publish, driven by the URL hash.
   // The hash may carry a sub-tab after a comma (`#review,changes`); only the
@@ -192,7 +197,6 @@ export default function ConstantDetailPage(): React.ReactElement {
 
   // Behind the notification center flag, the tab is the revision's review.
   const reviewsEnabled = useNotificationCenter();
-  const reviewPanel = useReviewPanel();
 
   const details = useDetailsPanel({
     openKey: `constant-details-panel-open__${constantKey}`,
@@ -208,12 +212,11 @@ export default function ConstantDetailPage(): React.ReactElement {
     [allRevisions],
   );
   const panelRevision = selectedRevision ?? liveRevision;
-  // The synthetic first revision has no review to show.
   const hostsReview =
     reviewsEnabled &&
     tab === "review" &&
     !!panelRevision &&
-    panelRevision.id !== "__initial__";
+    panelRevision.id !== INITIAL_REVISION_ID;
 
   // The environments the pending change actually touches. A base-value change
   // carries no footprint, but a per-environment override does — calling this
@@ -441,7 +444,7 @@ export default function ConstantDetailPage(): React.ReactElement {
                 numberSize="inherit"
               />
             </Text>{" "}
-            {getStatusBadge("live", approvalRequired)}
+            {getStatusBadge("live")}
           </>
         ) : (
           <>the live Constant</>
@@ -565,8 +568,7 @@ export default function ConstantDetailPage(): React.ReactElement {
         badges={
           constant.archived ? <Badge label="Archived" color="gray" /> : null
         }
-        // A draft's way to review is on the status bar under the tabs.
-        actions={isDraft ? null : newDraft}
+        actions={tab === "overview" && !isDraft ? newDraft : null}
         menu={menu}
       >
         <ArchiveStateCallout
@@ -584,9 +586,12 @@ export default function ConstantDetailPage(): React.ReactElement {
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="review">
               Review &amp; Publish
-              <ReviewTabCount statuses={allRevisions.map((r) => r.status)} />
+              <ReviewTabDot status={selectedRevision?.status ?? null} />
             </TabsTrigger>
           </>
+        }
+        onCompareRevisions={
+          allRevisions.length >= 2 ? () => setCompareOpen(true) : null
         }
         revisionPicker={
           <Tooltip content={EDITS_BLOCKED_REASON} enabled={renaming}>
@@ -596,15 +601,14 @@ export default function ConstantDetailPage(): React.ReactElement {
                 allRevisions={allRevisions}
                 selectedRevisionId={selectedRevisionId}
                 onSelectRevision={selectRevision}
-                requiresApproval={approvalRequired}
                 context="header"
                 disabled={renaming}
               />
             </div>
           </Tooltip>
         }
-        detailsOpen={hostsReview ? reviewPanel.open : details.open}
-        setDetailsOpen={hostsReview ? reviewPanel.setOpen : details.toggle}
+        detailsOpen={hostsReview || details.open}
+        setDetailsOpen={hostsReview ? null : details.toggle}
         statusBar={
           showsStatusBar ? (
             <div ref={setStatusBarEl}>
@@ -646,31 +650,13 @@ export default function ConstantDetailPage(): React.ReactElement {
               revision={panelRevision}
               allRevisions={allRevisions}
               isLive={!selectedRevision}
-              requiresApproval={approvalRequired}
               canEditRevision={canDraft}
-              onRenameRevision={async (title) => {
-                if (!selectedRevision) return;
-                await apiCall(`/revision/${selectedRevision.id}/title`, {
-                  method: "PATCH",
-                  body: JSON.stringify({ title }),
-                });
-                await mutateRevisions();
-              }}
-              onDescribeRevision={async (description) => {
-                if (!selectedRevision) return;
-                await apiCall(`/revision/${selectedRevision.id}/description`, {
-                  method: "PATCH",
-                  body: JSON.stringify({ description }),
-                });
-                await mutateRevisions();
-              }}
+              {...revisionMetadata}
             />
           )
         }
       >
         <div className="details-column">
-          {/* Not in the tab's container, so it sits where the Feature Flag
-              page's does. */}
           {hostsReview && panelRevision && (
             <GenericReviewTab
               revision={panelRevision}
@@ -680,14 +666,8 @@ export default function ConstantDetailPage(): React.ReactElement {
                 setRevisionToRevert(rev);
                 setConfirmRevert(true);
               }}
-              onCompareRevisions={
-                allRevisions.length >= 2
-                  ? () => setCompareOpen(true)
-                  : undefined
-              }
               onChange={() => Promise.all([mutateRevisions(), mutate()])}
               stickyTop={stickyTop}
-              panel={reviewPanel}
             />
           )}
           <Box className="contents container-fluid pagecontents">
@@ -949,7 +929,6 @@ export default function ConstantDetailPage(): React.ReactElement {
           allRevisions={allRevisions}
           currentRevisionId={selectedRevisionId}
           onClose={() => setCompareOpen(false)}
-          requiresApproval={approvalRequired}
         />
       )}
 

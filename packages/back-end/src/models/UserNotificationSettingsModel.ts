@@ -1,6 +1,6 @@
 import {
   MutedTarget,
-  notificationTypes,
+  pushChannelIds,
   TeamAskChannels,
   TypeChannels,
   UserChannelsEnabled,
@@ -32,18 +32,6 @@ export type UserNotificationSettingsView = Pick<
 >;
 
 export class UserNotificationSettingsModel extends BaseClass {
-  // Rows written before the master switches existed have every channel on.
-  // Choices for retired types (e.g. reviews.rerequested) are dropped.
-  protected migrate(legacy: unknown): UserNotificationSettingsInterface {
-    const doc = legacy as UserNotificationSettingsInterface;
-    const known = new Set<string>(notificationTypes);
-    return {
-      ...doc,
-      typeChannels: (doc.typeChannels ?? []).filter((t) => known.has(t.type)),
-      channelsEnabled: { ...DEFAULT_USER_CHANNELS, ...doc.channelsEnabled },
-    };
-  }
-
   protected canRead(doc: UserNotificationSettingsInterface): boolean {
     return !!this.context.userId && doc.userId === this.context.userId;
   }
@@ -113,7 +101,7 @@ export class UserNotificationSettingsModel extends BaseClass {
         teamAsks: {
           $elemMatch: {
             teamId: { $in: teamIds },
-            "channels.0": { $exists: true },
+            channels: { $in: [...pushChannelIds] },
           },
         },
       },

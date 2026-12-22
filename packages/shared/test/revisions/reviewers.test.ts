@@ -1,5 +1,7 @@
 import {
+  answerAsks,
   applyReviewersPatch,
+  askAnswered,
   askFulfilled,
   expandPolicyReviewers,
   liveReviewers,
@@ -125,6 +127,17 @@ describe("reviewerState", () => {
     expect(reviewerState(team("team_a"), verdicts, membersOf)).toBe("changes");
   });
 
+  it("leaves no verdict for a reviewer who resolved their change request", () => {
+    const verdicts = verdictsFromRevisionReviews([
+      { userId: "u_sam", decision: "approve" },
+      { userId: "u_sam", decision: "request-changes", resolved: true },
+      { userId: "u_idris", decision: "request-changes" },
+    ]);
+    expect(verdicts.map((v) => [v.userId, v.decision])).toEqual([
+      ["u_idris", "changes-requested"],
+    ]);
+  });
+
   it("keeps a generic reviewer's latest decision", () => {
     const verdicts = verdictsFromRevisionReviews([
       { userId: "u_sam", decision: "request-changes", stale: true },
@@ -228,6 +241,29 @@ describe("reviewerEntries", () => {
     expect(stranger.kind === "user" && stranger.viaTeamId).toBeNull();
   });
 
+  it("lists unasked commenters last, once, unless something else lists them", () => {
+    const out = reviewerEntries({
+      asks: [user("u_guy"), team("team_rev")],
+      verdicts: verdictsFromRevisionReviews([
+        { userId: "u_carol", decision: "approve" },
+      ]),
+      membersOf,
+      participants: ["u_dee", "u_carol", "u_guy", "u_bob", "u_dee"],
+    });
+    expect(
+      out.map((e) => [
+        e.kind,
+        e.kind === "user" ? `user:${e.userId}` : reviewerKey(e.ask),
+        e.state,
+      ]),
+    ).toEqual([
+      ["user", "user:u_carol", "approved"],
+      ["ask", "user:u_guy", "awaiting"],
+      ["user", "user:u_dee", "commented"],
+      ["user", "user:u_bob", "commented"],
+    ]);
+  });
+
   it("keeps a user with only a stale verdict in one row and reopens their team's ask", () => {
     const out = reviewerEntries({
       asks: [user("u_bob"), team("team_rev")],
@@ -249,11 +285,11 @@ describe("reviewerEntries", () => {
 });
 
 describe("mergeRequestedReviewers", () => {
-  it("carries live asks forward unchanged and adds new ones", () => {
+  it("carries live asks forward, opened again, and adds new ones", () => {
     const previous = [
       user("u_guy"),
       user("u_gone", { dateRemoved: now }),
-      team("team_old"),
+      team("team_old", { dateAnswered: later }),
     ];
     const policy = expandPolicyReviewers(
       [{ requiredApproverTeams: ["team_a"] }],
@@ -269,7 +305,7 @@ describe("mergeRequestedReviewers", () => {
     expect(out).toEqual([
       user("u_guy"),
       user("u_gone", { dateRemoved: now }),
-      team("team_old"),
+      team("team_old", { dateAnswered: null }),
       user("u_sam", { dateRequested: later }),
       team("team_a", { dateRequested: later }),
     ]);
@@ -579,6 +615,87 @@ describe("applyReviewersPatch", () => {
       expect(teamEntry.kind === "ask" && teamEntry.previousState).toBe(
         "changes",
       );
+    });
+
+    describe("answered without a verdict", () => {
+      const answeredAt = at("2026-10-21T09:00:00Z");
+      const before = [verdict("u_guy", at("2026-10-19T10:00:00Z"))];
+
+      it("closes a re-ask and lists their own verdict, until asked again", () => {
+        const answered = user("u_guy", {
+          dateRequested: later,
+          dateAnswered: answeredAt,
+        });
+        expect(askFulfilled(answered, before, membersOf)).toBe(true);
+        expect(
+          reviewerEntries({ asks: [answered], verdicts: before, membersOf }),
+        ).toEqual([
+          {
+            kind: "user",
+            userId: "u_guy",
+            state: "approved",
+            viaTeamId: null,
+            ask: answered,
+          },
+        ]);
+        const out = applyReviewersPatch(
+          [answered],
+          { reRequest: [guy] },
+          { ...patchOpts(before), now: at("2026-10-22T09:00:00Z") },
+        );
+        expect(out.ok && out.change.reRequested).toEqual([guy]);
+        expect(out.ok && askFulfilled(out.list[0], before, membersOf)).toBe(
+          false,
+        );
+      });
+
+      it("keeps a first ask awaiting a verdict", () => {
+        const answered = user("u_guy", { dateAnswered: answeredAt });
+        expect(askAnswered(answered)).toBe(true);
+        expect(askFulfilled(answered, [], membersOf)).toBe(false);
+        expect(
+          reviewerEntries({ asks: [answered], verdicts: [], membersOf }).map(
+            (e) => [e.kind, e.state],
+          ),
+        ).toEqual([["ask", "awaiting"]]);
+      });
+
+      it("answers the member's own and their teams' open asks, once", () => {
+        const asks = [user("u_sam"), team("team_a"), user("u_guy")];
+        const first = answerAsks(asks, {
+          userId: "u_sam",
+          verdicts: [],
+          membersOf,
+          now: answeredAt,
+        });
+        expect(first.answered).toEqual([sam, teamA]);
+        expect(first.list.map((a) => a.dateAnswered ?? null)).toEqual([
+          answeredAt,
+          answeredAt,
+          null,
+        ]);
+        expect(
+          answerAsks(first.list, {
+            userId: "u_sam",
+            verdicts: [],
+            membersOf,
+            now: later,
+          }).answered,
+        ).toEqual([]);
+      });
+
+      it("leaves a team's ask to its other members when asked by name only", () => {
+        const asks = [user("u_sam"), team("team_a")];
+        const out = answerAsks(asks, {
+          userId: "u_sam",
+          verdicts: [],
+          membersOf,
+          now: answeredAt,
+          byNameOnly: true,
+        });
+        expect(out.answered).toEqual([sam]);
+        expect(out.list[1].dateAnswered ?? null).toBeNull();
+      });
     });
   });
 });

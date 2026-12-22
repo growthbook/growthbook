@@ -9,6 +9,11 @@
   font: inherit;
   color: inherit;
   cursor: pointer;
+
+  &:focus-visible {
+    outline-offset: 3px;
+    border-radius: var(--radius-1);
+  }
 }
 
 .subtleIcon {

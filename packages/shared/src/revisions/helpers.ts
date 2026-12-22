@@ -7,6 +7,7 @@ import type {
 } from "shared/types/organization";
 import type { TeamInterface } from "shared/types/team";
 import type { ConstantInterface } from "shared/types/constant";
+import { latestVerdicts } from "../enterprise/reviewCycle";
 import type {
   RevisionTargetType,
   Revision,
@@ -944,14 +945,16 @@ const VERDICT_BASE: Record<string, "approved" | "changes-requested"> = {
   "request-changes": "changes-requested",
 };
 
-// As hooks see them: latest per reviewer, `decision` + `stale` collapsed. A
-// stored actor wins over the enriched one, so a hook can tell a key acted.
+// As hooks see them: latest per reviewer, `decision` + `stale` collapsed, and
+// a resolved change request counted as in foldVerdict. A stored actor wins
+// over the enriched one, so a hook can tell a key acted.
 export function toHookReviewerVerdicts<U, T>(
   reviews: {
     userId: string;
     user?: U | null;
     decision: string;
     stale?: boolean;
+    resolved?: boolean;
     dateCreated: Date;
   }[],
   enrich: (userId: string) => { user: U; teams: T[] },
@@ -962,26 +965,18 @@ export function toHookReviewerVerdicts<U, T>(
   timestamp: Date;
   teams: T[];
 }[] {
-  const latest = new Map<
-    string,
-    { status: ReviewerVerdictStatus; timestamp: Date; user?: U | null }
-  >();
-  for (const r of reviews) {
+  const ordered = reviews
+    .filter((r) => VERDICT_BASE[r.decision])
+    .sort((a, b) => a.dateCreated.getTime() - b.dateCreated.getTime());
+  return latestVerdicts(ordered).map((r) => {
     const base = VERDICT_BASE[r.decision];
-    if (!base) continue;
-    const status = (r.stale ? `${base}-stale` : base) as ReviewerVerdictStatus;
-    const existing = latest.get(r.userId);
-    if (existing && existing.timestamp > r.dateCreated) continue;
-    latest.set(r.userId, { status, timestamp: r.dateCreated, user: r.user });
-  }
-  return Array.from(latest, ([userId, v]) => {
-    const enriched = enrich(userId);
+    const enriched = enrich(r.userId);
     return {
-      userId,
-      user: v.user ?? enriched.user,
+      userId: r.userId,
+      user: r.user ?? enriched.user,
       teams: enriched.teams,
-      status: v.status,
-      timestamp: v.timestamp,
+      status: (r.stale ? `${base}-stale` : base) as ReviewerVerdictStatus,
+      timestamp: r.dateCreated,
     };
   });
 }

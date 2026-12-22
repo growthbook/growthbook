@@ -18,6 +18,7 @@
   --modal-gutter: var(--space-7);
   --modal-top: var(--space-6);
   --modal-bottom: 0px;
+  --modal-footer-start: calc(var(--modal-gutter) - var(--space-3));
 }
 
 // A takeover covers the whole screen, so the page under it gives up its
@@ -51,5 +52,30 @@
   .phoneFill.phoneFill.phoneFill {
     @include sheet.full-screen-sheet;
     --modal-top: calc(var(--space-5) + env(safe-area-inset-top));
+  }
+
+  // A message alone on the screen, over one full-width button.
+  .phoneCenter.phoneCenter.phoneCenter {
+    --modal-gutter: var(--space-5);
+    --modal-footer-start: var(--modal-gutter);
+  }
+
+  .phoneCenter,
+  .phoneCenter > form {
+    justify-content: center;
+  }
+
+  // Themes sets height: 100%, which leaves nothing to center.
+  .phoneCenter .bodyScrollArea {
+    height: auto;
+  }
+
+  .phoneCenter .footerRule {
+    display: none;
+  }
+
+  .phoneCenter .footerRow > *,
+  .phoneCenter .footerRow button {
+    flex: 1;
   }
 }

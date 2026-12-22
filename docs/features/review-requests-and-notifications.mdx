@@ -7,7 +7,7 @@ sidebarTitle: Review Requests & Notifications
 <Note>
 **Beta**
 
-Review requests and notifications are in beta and are turned on per organization. Ask GrowthBook support if you don't see the notification bell or the **Reviews** page.
+Review requests and notifications are in beta and are turned on per organization. Ask GrowthBook support if you don't see **Notifications** in your profile menu or the **Reviews** page.
 
 </Note>
 
@@ -53,7 +53,9 @@ Their earlier approval still counts toward publishing until they review again.
 
 ## The notification bell
 
-The bell in the top navigation shows your notifications. The number on it counts the open requests waiting on you: review requests and mentions.
+The bell appears in the top navigation when you have unresolved notifications. To see your history at any time, open **Notifications** from your profile menu. The number on it counts what's in your inbox: your to-dos and unresolved updates.
+
+Its menu lists the same things: your first five to-dos, then the newest updates in your inbox. Select **Show more** for the rest of your to-dos, or the expand icon for the full page.
 
 A request stops counting when it is answered:
 
@@ -61,6 +63,9 @@ A request stops counting when it is answered:
 - For a team request, any member of the team approves or requests changes.
 - The draft is published, discarded, or taken out of review.
 - The reviewer is removed from the draft.
+- The reviewer comments on the draft or dismisses the request. For a team request, this answers it for the whole team.
+
+Dismissing a request takes it off **To Do**. You can still find it on the Notifications page, under **Resolved**. The draft doesn't change, and you can still review it. The request comes back if someone asks again.
 
 If a reviewer withdraws their review, their request opens again. A team request opens again too, unless another member's review still answers it. The count can take up to 30 seconds to update.
 
@@ -68,22 +73,69 @@ Other notifications, like comments and verdicts on your drafts, are for informat
 
 Notifications follow the comment they came from. If someone edits a comment to mention you, you get a mention. If the comment is deleted, its notifications go away.
 
+## The Notifications page
+
+Open **Notifications** from your profile menu, or click the expand icon at the top of the bell's menu. Use the menu beside the search box to choose what it lists:
+
+- **Inbox**: your to-dos, then updates you haven't resolved. You choose what it holds in [your settings](#notification-settings). Each list starts with 10, and you can expand it to see more.
+- **To Do**: only your to-dos.
+- **Updates**: every unresolved update, including those left out of your inbox.
+- **Resolved**: what you opened, resolved, or dismissed, and what stopped mattering on its own. Anything still on your to-do list stays out.
+- **All**: every notification from the last 90 days, with resolved ones marked.
+
+Select **Settings** to choose [how you're notified](#notification-settings).
+
+### To-dos
+
+- **Review requests** sent to you or one of your teams.
+- **Changes requested** on a draft you wrote or edited. It leaves the list when you edit the draft or the change request is withdrawn. For Saved Groups, Configs, and Constants, request a review again after your edits.
+- **Ready to publish**: a draft you wrote or edited is approved. Drafts scheduled to publish aren't listed.
+
+Dismissing one of your own drafts only clears it for you. It comes back if a reviewer approves it or requests changes again.
+
+### Updates in your inbox
+
+Below your to-dos, the inbox shows, unless you change it:
+
+- Mentions of you or your teams.
+- Approvals, change requests, and withdrawn reviews on drafts you wrote or edited, unless the draft is already one of your to-dos.
+- Drafts you wrote or edited being published or discarded.
+
+An update leaves the inbox when you open or resolve it, or once it stops mattering:
+
+- The draft is published, discarded, or taken out of review.
+- The approval is withdrawn, or an edit to the draft resets it.
+- A withdrawn review is made up for, because the draft has the approvals it needs or someone has requested changes.
+- What the draft belongs to is archived.
+
+Other updates stay out of the inbox and the bell: comments that don't mention you, recalled reviews, and drafts you only reviewed being published or discarded. Choose **Updates** to see them, or change what your inbox holds in [your settings](#notification-settings).
+
+### Search and filter
+
+Searching or filtering from the inbox looks through all your notifications, including resolved ones. To look through resolved ones only, choose **Resolved** first. You can:
+
+- Search by any word in a notification, such as a person, a Feature Flag, a draft's title, or the text of a comment.
+- Filter by **Activity** (comments, mentions, and so on), by **Entity type** (Feature Flag, Config, and so on), and by whether it was sent to you or to one of your teams.
+- Sort **Resolved** and **All** by newest or oldest first, with the **Date** column.
+
+On a phone, the filters and the sort order are behind the **Filters** button in the search box.
+
 ## Webhooks and Slack channels
 
 Review events sent to [event webhooks](/app/webhooks/event-webhooks/events) and Slack channels carry a record of what happened: the draft's title, status and author, the reviewers involved, and the full comment with the people it mentions.
 
-Adding, removing, or asking a reviewer again, and editing or deleting a comment, only notify people. These events are never sent to webhooks or Slack channels, and they don't appear on the **Events** page.
+Changes to reviewers and edits or deletions of comments are sent too. Pick them by name on the webhook or Slack channel, or leave them out. A subscription to all events, or to all of a resource's events, includes them. An event for a deleted comment holds its text.
 
 ## Notification settings
 
-Go to **Account → Notifications** (`/account/notifications`) to choose how you hear about reviews. In-app notifications are always on.
+Select **Settings** on the Notifications page (`/account/notifications/settings`) to choose what goes in your inbox and how else you hear about reviews.
 
-- **Channels**: turn email and Slack on or off for everything. Email is available only when your GrowthBook instance can send email. Slack is available once the GrowthBook Notifications app is installed and GrowthBook finds your Slack account.
-- **Reviews**: choose email and Slack for each type of notification. The types are review requests, approvals or changes requested on your drafts, comments, mentions, and drafts that are published or discarded.
-- **Team review requests**: requests sent to a team show up in the app for every member. Turn on email or Slack for each team you want to hear about outside the app. These are off by default.
+- **Channels**: turn email and Slack on or off for everything. Email is available when your GrowthBook server has its [email settings](/self-host/env#email-smtp-settings) and your own email address is verified. Slack is available once the GrowthBook Notifications app is installed and GrowthBook finds your Slack account.
+- **Reviews**: choose inbox, email, and Slack for each type of notification. **Inbox** also controls what the bell lists and counts. Anything you leave out of your inbox is still listed under **Updates** and **All**, and to-dos stay under **To Do**.
+- **Team review requests**: requests sent to a team go to every member's inbox. Turn that off for a team, or turn on email or Slack for it, which are off by default.
 - **Muted features**: search for a Feature Flag and mute it. You won't get email or Slack messages about it. Its notifications still appear in the app.
 
-By default, Slack messages are on for review requests, verdicts on your drafts, and mentions. Email is off until you turn it on.
+By default, your inbox has everything except comments that don't mention you and news about drafts you only reviewed. Slack messages are on for review requests, verdicts on your drafts, and mentions. Email is off until you turn it on.
 
 ## GrowthBook Notifications for Slack
 
@@ -104,7 +156,7 @@ The app asks for these Slack scopes:
 
 People don't link anything. GrowthBook looks up each person's Slack account by their GrowthBook email. Only verified emails are matched. If you already linked your Slack account through GrowthBot, that link is used first.
 
-**Account → Notifications** shows your Slack status:
+The settings page shows your Slack status:
 
 - **Slack switch**: GrowthBook found your Slack account. Turn it on to get direct messages.
 - **Not linked**: your GrowthBook email doesn't match a Slack account in the workspace. Use the same email in both, or ask your Slack admin. GrowthBook checks again within 15 minutes.

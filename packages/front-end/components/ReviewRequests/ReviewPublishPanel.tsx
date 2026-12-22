@@ -2,16 +2,15 @@ import { useRouter } from "next/router";
 import type { Revision } from "shared/enterprise";
 import { NO_ENVIRONMENT_BINDING, revisionPanelAtoms } from "shared/permissions";
 import { configPublishEnvironments } from "shared/util";
-import type { FeatureInterface } from "shared/types/feature";
-import type { FeatureRevisionInterface } from "shared/types/feature-revision";
-import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import type { SavedGroupInterface } from "shared/types/saved-group";
 import type { ConstantInterface } from "shared/types/constant";
 import type { ConfigInterface } from "shared/types/config";
-import type {
-  MinimalFeatureRevisionInterface,
-  RampScheduleInterface,
-} from "shared/validators";
+import type { WebhookInterface } from "shared/types/webhook";
+import type { SDKConnectionRevisionSnapshot } from "shared/validators";
+import { useMemo } from "react";
+import useSDKConnections from "@/hooks/useSDKConnections";
+import { REVISION_SDK_CONNECTION_DIFF_CONFIG } from "@/components/Features/SDKConnections/SDKConnectionDiffRenders";
+import { sdkConnectionSnapshot } from "@/components/Features/SDKConnections/sdkConnectionSnapshot";
 import useApi from "@/hooks/useApi";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import type { RevisionDiffConfig } from "@/components/Revision/useRevisionDiff";
@@ -27,42 +26,42 @@ import {
 import type { ReviewRequestView } from "@/components/Notifications/types";
 import type { ReviewTodoSummary } from "@/components/Reviews/ApprovalStatusBand";
 import Callout from "@/ui/Callout";
-import { reviewHref, reviewStamp, splitFeatureRef } from "./utils";
+import { reviewHref, reviewStamp } from "./utils";
+import { useReviewFeature } from "./useReviewFeature";
 import { useRefetchOnChange } from "./useRefetchOnChange";
-
-type FeaturePageResponse = {
-  feature: FeatureInterface | null;
-  revisionList: MinimalFeatureRevisionInterface[];
-  revisions: FeatureRevisionInterface[];
-  experiments: ExperimentInterfaceStringDates[];
-  rampSchedules: RampScheduleInterface[];
-};
 
 function FeaturePublish({
   view,
   refreshView,
   reviewTodo,
+  publishPlaceholder,
+  dateOnly,
 }: {
   view: ReviewRequestView;
-  refreshView: () => Promise<void>;
+  refreshView: () => Promise<unknown>;
   reviewTodo: ReviewTodoSummary;
+  publishPlaceholder: boolean;
+  dateOnly?: boolean;
 }) {
   const router = useRouter();
-  const { featureId, version } = splitFeatureRef(view.ref);
-  const { data, error, mutate } = useApi<FeaturePageResponse>(
-    `/feature/${encodeURIComponent(featureId)}?v=${version}`,
-  );
+  const { featureId, version, data, error, mutate } = useReviewFeature(view);
   useRefetchOnChange(reviewStamp(view), mutate);
-  if (error) return <Callout status="error">{error.message}</Callout>;
-  if (!data) return <LoadingSpinner />;
+  if (!data) {
+    return error ? (
+      <Callout status="error">{error.message}</Callout>
+    ) : (
+      <LoadingSpinner />
+    );
+  }
   if (!data.feature) return null;
   const refresh = async () => {
     await Promise.all([mutate(), refreshView()]);
   };
   return (
     <ReviewAndPublish
-      actionsOnly
       reviewTodo={reviewTodo}
+      publishPlaceholder={publishPlaceholder}
+      dateOnly={dateOnly}
       description={view.description}
       feature={data.feature}
       revisions={data.revisions}
@@ -72,22 +71,28 @@ function FeaturePublish({
         const href = reviewHref({ type: "feature", key: featureId }, v);
         if (v !== version && href) void router.push(href);
       }}
-      experiments={data.experiments}
+      experiments={data.experiments ?? []}
       rampSchedules={data.rampSchedules}
       mutate={() => void refresh()}
       onPublish={() => void refresh()}
       serverRights={{
-        ...view.permissions,
-        // A draft that needs approval sends its date with the request for
-        // review; every other arm saves at once.
-        canArmDraft:
-          !view.publish.requiresReview || view.permissions.canRequestReview,
+        canBypassApproval: view.permissions.canBypassApproval,
+        requiresReview: view.publish.requiresReview,
       }}
     />
   );
 }
 
 type ProjectScoped = { project?: string; projects?: string[] };
+
+// Live, from one request or as the entity's own page assembles it.
+type Live<T> = {
+  state: T | undefined;
+  // What its permissions are asked of, where that isn't the state itself.
+  scoped?: ProjectScoped;
+  error?: Error;
+  mutate: () => Promise<unknown>;
+};
 
 type EntitySource<T> = {
   path: string;
@@ -104,20 +109,32 @@ function GenericPublish<T extends ProjectScoped>({
   refreshView,
   reviewTodo,
   publishBlockedReason,
+  publishPlaceholder,
+  live,
 }: {
   view: ReviewRequestView;
   entity: EntitySource<T>;
-  refreshView: () => Promise<void>;
+  live?: Live<T>;
+  refreshView: () => Promise<unknown>;
   reviewTodo: ReviewTodoSummary;
   publishBlockedReason?: string;
+  publishPlaceholder: boolean;
 }) {
   const { apiCall } = useAuth();
   const permissionsUtil = usePermissionsUtil();
-  const { data: rev, mutate: mutateRevision } = useApi<{
+  const {
+    data: rev,
+    error: revisionError,
+    mutate: mutateRevision,
+  } = useApi<{
     revision: Revision;
   }>(`/revision/${encodeURIComponent(view.ref)}`);
   const revision = rev?.revision;
-  const { data: list, mutate: mutateList } = useApi<{
+  const {
+    data: list,
+    error: listError,
+    mutate: mutateList,
+  } = useApi<{
     revisions: Revision[];
   }>(
     revision
@@ -125,16 +142,24 @@ function GenericPublish<T extends ProjectScoped>({
       : "",
     { shouldRun: () => !!revision },
   );
-  const { data: current, mutate: mutateEntity } = useApi<
-    Record<string, unknown>
-  >(entity.path, {
-    shouldRun: () => !!view.parent?.key,
+  const fetched = useApi<Record<string, unknown>>(entity.path, {
+    shouldRun: () => !live,
   });
-  const currentState = current ? entity.pick(current) : undefined;
+  const currentState =
+    live?.state ?? (fetched.data ? entity.pick(fetched.data) : undefined);
+  const entityError = live ? live.error : fetched.error;
+  const mutateEntity = live ? live.mutate : fetched.mutate;
   const refetch = () =>
     Promise.all([mutateRevision(), mutateList(), mutateEntity()]);
   useRefetchOnChange(reviewStamp(view), refetch);
-  if (!revision || !list || !currentState) return <LoadingSpinner />;
+  if (!revision || !list || !currentState) {
+    const error = revisionError ?? listError ?? entityError;
+    return error ? (
+      <Callout status="error">{error.message}</Callout>
+    ) : (
+      <LoadingSpinner />
+    );
+  }
 
   const refresh = async () => {
     await Promise.all([refetch(), refreshView()]);
@@ -143,18 +168,18 @@ function GenericPublish<T extends ProjectScoped>({
   const atoms = revisionPanelAtoms(
     permissionsUtil,
     revision.target.type,
-    currentState,
+    live?.scoped ?? currentState,
     entity.publishScope?.(currentState) ?? NO_ENVIRONMENT_BINDING,
   );
   return (
     <ReviewAndPublishTab<T>
-      actionsOnly
       reviewTodo={reviewTodo}
+      publishPlaceholder={publishPlaceholder}
       revision={revision}
       allRevisions={list.revisions}
       currentState={currentState}
       diffConfig={entity.diffConfig}
-      entityName={view.parent?.name || view.name}
+      entityName={view.parent.name || view.name}
       entityNoun={entity.noun}
       requiresApproval={view.publish.requiresReview}
       canEditEntity={atoms.draft}
@@ -166,12 +191,10 @@ function GenericPublish<T extends ProjectScoped>({
       canLandArchiveEntity={p.canPublish}
       canLandRevertEntity={p.canPublish}
       holdsLandingDestination={p.canPublish}
-      canCommentOnEntity={p.canComment}
       canReviewEntity={p.canRequestChanges}
       canPublishEntity={p.canPublish}
       canPublishEntityCoarse={atoms.cancelSchedule}
       canBypassApproval={p.canBypassApproval}
-      serverRights={p}
       publishBlockedReason={publishBlockedReason}
       selectRevision={() => undefined}
       onPublish={async (id) => {
@@ -191,35 +214,84 @@ function GenericPublish<T extends ProjectScoped>({
   );
 }
 
+// Its permissions are asked of the connection, not of this.
+type SdkConnectionState = SDKConnectionRevisionSnapshot & ProjectScoped;
+
+// Its live state joins the connection with its webhooks, as its own page does.
+function SdkConnectionPublish(
+  props: Omit<
+    Parameters<typeof GenericPublish<SdkConnectionState>>[0],
+    "entity" | "live"
+  >,
+) {
+  const id = props.view.parent.key;
+  const connections = useSDKConnections({ includeArchived: true });
+  const webhooks = useApi<{ webhooks?: WebhookInterface[] }>(
+    `/sdk-connections/${encodeURIComponent(id)}/webhooks`,
+  );
+  const connection = connections.data?.connections.find((c) => c.id === id);
+  const state = useMemo(
+    () =>
+      connection && webhooks.data
+        ? sdkConnectionSnapshot(connection, webhooks.data.webhooks ?? [])
+        : undefined,
+    [connection, webhooks.data],
+  );
+  return (
+    <GenericPublish<SdkConnectionState>
+      {...props}
+      entity={SDK_CONNECTION_SOURCE}
+      live={{
+        state,
+        scoped: connection,
+        error:
+          connections.error ??
+          webhooks.error ??
+          (connections.data && !connection
+            ? new Error("This SDK Connection no longer exists")
+            : undefined),
+        mutate: () => Promise.all([connections.mutate(), webhooks.mutate()]),
+      }}
+    />
+  );
+}
+
+const SDK_CONNECTION_SOURCE: EntitySource<SdkConnectionState> = {
+  path: "",
+  pick: () => undefined,
+  diffConfig: REVISION_SDK_CONNECTION_DIFF_CONFIG,
+  noun: "SDK Connection",
+  publishScope: (s) => [s.sdkConnection.environment],
+};
+
 export default function ReviewPublishPanel({
   view,
   refreshView,
   reviewTodo,
   publishBlockedReason,
+  publishPlaceholder = true,
+  dateOnly,
 }: {
   view: ReviewRequestView;
-  refreshView: () => Promise<void>;
+  refreshView: () => Promise<unknown>;
   reviewTodo: ReviewTodoSummary;
   publishBlockedReason?: string;
+  // Ends the list in a disabled Publish until it can publish; off where the
+  // viewer's own next step is a review instead.
+  publishPlaceholder?: boolean;
+  // Feature Flags only, for now.
+  dateOnly?: boolean;
 }) {
+  const panel = { view, refreshView, reviewTodo, publishPlaceholder };
   if (view.engine === "feature") {
-    return (
-      <FeaturePublish
-        view={view}
-        refreshView={refreshView}
-        reviewTodo={reviewTodo}
-      />
-    );
+    return <FeaturePublish {...panel} dateOnly={dateOnly} />;
   }
-  if (!view.parent) return null;
   const key = encodeURIComponent(view.parent.key);
   switch (view.parent.type) {
     case "saved-group":
       return (
         <GenericPublish<SavedGroupInterface>
-          view={view}
-          refreshView={refreshView}
-          reviewTodo={reviewTodo}
+          {...panel}
           publishBlockedReason={publishBlockedReason}
           entity={{
             path: `/saved-groups/${key}`,
@@ -232,9 +304,7 @@ export default function ReviewPublishPanel({
     case "constant":
       return (
         <GenericPublish<ConstantInterface>
-          view={view}
-          refreshView={refreshView}
-          reviewTodo={reviewTodo}
+          {...panel}
           publishBlockedReason={publishBlockedReason}
           entity={{
             path: `/constants/${key}`,
@@ -247,9 +317,7 @@ export default function ReviewPublishPanel({
     case "config":
       return (
         <GenericPublish<ConfigInterface>
-          view={view}
-          refreshView={refreshView}
-          reviewTodo={reviewTodo}
+          {...panel}
           publishBlockedReason={publishBlockedReason}
           entity={{
             path: `/configs/${key}/resolved`,
@@ -258,6 +326,13 @@ export default function ReviewPublishPanel({
             noun: "Config",
             publishScope: configPublishEnvironments,
           }}
+        />
+      );
+    case "sdk-connection":
+      return (
+        <SdkConnectionPublish
+          {...panel}
+          publishBlockedReason={publishBlockedReason}
         />
       );
     default:

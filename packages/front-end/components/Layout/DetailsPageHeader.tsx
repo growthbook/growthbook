@@ -1,6 +1,7 @@
 import { ComponentProps, ReactNode } from "react";
 import clsx from "clsx";
-import { Box, Flex } from "@radix-ui/themes";
+import { Box, Flex, IconButton } from "@radix-ui/themes";
+import { PiClockCounterClockwise } from "react-icons/pi";
 import { REVIEW_REQUESTED_STATUSES } from "shared/validators";
 import useStackedTitleBar from "@/hooks/useStackedTitleBar";
 import useMediaQuery from "@/hooks/useMediaQuery";
@@ -14,11 +15,12 @@ import {
   DetailsPanelToggle,
   PANEL_WIDTH_PX,
 } from "@/components/CollapsiblePanelLayout";
-import { draftStatusTooltip } from "@/components/Reviews/RevisionStatusBadge";
+import { revisionStatusLabel } from "@/components/Reviews/RevisionStatusBadge";
 import { useTabsRow } from "@/components/Layout/pageTopOffset";
 import { revealsQuickEdit } from "@/components/Experiment/TabbedPage/QuickEditButton";
 import EditableTitle, { TitleBadges } from "@/components/Layout/EditableTitle";
 import { SMALL_PHONE_QUERY } from "@/components/Layout/constants";
+import styles from "./DetailsPageHeader.module.scss";
 
 // The header and tab row of a page built on the details panel.
 
@@ -268,21 +270,14 @@ export function DetailsPageMenu({
   );
 }
 
-// A tab's count, as a circle beside its name: gray for how many there are,
-// red for what needs attention.
-export function TabCount({
-  count,
-  attention = false,
-}: {
-  count: number;
-  attention?: boolean;
-}) {
+// A tab's count, as a gray circle beside its name.
+export function TabCount({ count }: { count: number }) {
   if (!count) return null;
   return (
     <Badge
       label={String(count)}
-      color={attention ? "red" : "gray"}
-      variant={attention ? "solid" : "soft"}
+      color="gray"
+      variant="soft"
       radius="full"
       ml="2"
       style={{ minWidth: 18, height: 18 }}
@@ -290,26 +285,29 @@ export function TabCount({
   );
 }
 
-// The Review tab's count of revisions waiting on reviewers or publishers;
-// drafts still being edited don't need their attention.
-export function ReviewTabCount({ statuses }: { statuses: string[] }) {
-  const counts: Partial<Record<string, number>> = {};
-  statuses.forEach((status) => {
-    if ((REVIEW_REQUESTED_STATUSES as readonly string[]).includes(status)) {
-      counts[status] = (counts[status] ?? 0) + 1;
-    }
-  });
-  const total = Object.values(counts).reduce<number>(
-    (sum, n) => sum + (n ?? 0),
-    0,
-  );
-  if (!total) return null;
+// A dot on the Review tab's name while the selected revision waits on
+// reviewers or publishers; a draft still being edited doesn't need them.
+export function ReviewTabDot({
+  status,
+}: {
+  status: Parameters<typeof revisionStatusLabel>[0] | null;
+}) {
+  if (
+    status === null ||
+    !(REVIEW_REQUESTED_STATUSES as readonly string[]).includes(status)
+  ) {
+    return null;
+  }
   return (
-    <Tooltip content={draftStatusTooltip(counts)}>
-      <span>
-        <TabCount count={total} attention />
-      </span>
-    </Tooltip>
+    <span className={styles.dotAnchor}>
+      <Tooltip content={revisionStatusLabel(status)}>
+        <span
+          className={styles.reviewDot}
+          role="img"
+          aria-label={revisionStatusLabel(status)}
+        />
+      </Tooltip>
+    </span>
   );
 }
 
@@ -318,6 +316,7 @@ export function DetailsPageTabs({
   onValueChange,
   triggers,
   revisionPicker,
+  onCompareRevisions = null,
   detailsOpen = false,
   setDetailsOpen = null,
   panelName,
@@ -328,7 +327,9 @@ export function DetailsPageTabs({
   onValueChange: (value: string) => void;
   triggers: ReactNode;
   revisionPicker?: ReactNode;
-  // The details panel's toggle; none without a panel.
+  onCompareRevisions?: (() => void) | null;
+  // The details panel's toggle; none without a panel, or where it can't be
+  // shown.
   detailsOpen?: boolean;
   setDetailsOpen?: ((open: boolean) => void) | null;
   // What the panel holds, for its toggle's label; details unless given.
@@ -347,7 +348,13 @@ export function DetailsPageTabs({
     <>
       <PageBleed className="details-tabs d-print-none">
         <Box position="relative">
-          <Flex align="center" className="header-tabs" ref={tabsRowRef}>
+          <Flex
+            align="center"
+            className={clsx("header-tabs", {
+              "no-details-toggle": !showsToggle,
+            })}
+            ref={tabsRowRef}
+          >
             {leftPanel ? (
               <DetailsPanelToggle
                 side="left"
@@ -366,10 +373,31 @@ export function DetailsPageTabs({
             </Tabs>
             {/* Beside the tab list, not in it: the list folds tabs that
                 don't fit into its More menu. */}
+            {onCompareRevisions ? (
+              <Tooltip content="Compare revisions">
+                <IconButton
+                  type="button"
+                  size="1"
+                  variant="ghost"
+                  color="gray"
+                  aria-label="Compare revisions"
+                  className="header-tabs-compare"
+                  onClick={onCompareRevisions}
+                  style={{
+                    flexShrink: 0,
+                    margin: "0 0 0 var(--space-4)",
+                    width: "var(--space-5)",
+                    height: "var(--space-5)",
+                  }}
+                >
+                  <PiClockCounterClockwise size={18} />
+                </IconButton>
+              </Tooltip>
+            ) : null}
             {revisionPicker ? (
               <Box
                 flexShrink="0"
-                ml="4"
+                ml={onCompareRevisions ? "2" : "4"}
                 className="header-tabs-picker"
                 style={{ width: revisionPickerWidth(showsToggle) }}
               >

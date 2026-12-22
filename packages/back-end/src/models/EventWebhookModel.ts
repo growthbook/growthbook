@@ -14,7 +14,6 @@ import {
   NotificationFilters,
   NotificationDelivery,
 } from "shared/validators";
-import { isNotificationOnlyEvent } from "shared/events";
 import { EventWebHookInterface } from "shared/types/event-webhook";
 import { datadogWebhookProblem } from "shared/util";
 import { errorStringFromZodResult } from "back-end/src/util/validation";
@@ -514,8 +513,6 @@ export const getAllEventWebHooksForEvent = async ({
   eventName: EventName;
   enabled: boolean;
 }): Promise<EventWebHookInterface[]> => {
-  // Covers wildcards and Slack-app channels, which are event webhooks too.
-  if (isNotificationOnlyEvent(eventName)) return [];
   const docs = await EventWebHookModel.find({
     organizationId,
     events: { $in: [eventName, ...getWildcardPatternsForEvent(eventName)] },

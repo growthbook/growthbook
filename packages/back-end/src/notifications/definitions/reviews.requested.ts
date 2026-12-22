@@ -6,13 +6,14 @@ import {
 import {
   actorName,
   answerSince,
+  askStillOpen,
   closesOnVerdict,
   closesWithDraft,
   commentExcerpt,
   isReRequested,
-  liveAsk,
   said,
   teamName,
+  toEveryone,
 } from "./reviews.shared";
 
 // One ask per requested member or team. A re-request folds into the open ask,
@@ -20,11 +21,13 @@ import {
 export const reviewRequested = defineNotification({
   type: "reviews.requested",
   kind: "action",
+  shownAsWork: true,
   on: revisionEvents(["reviewRequested", "reviewersChanged"]),
   recipients: (e) =>
     e.verb === "reviewersChanged"
       ? [...e.added, ...e.reRequested]
       : e.requestedReviewers,
+  priority: toEveryone,
   closesOn: [
     closesWithDraft,
     closesOnVerdict,
@@ -33,11 +36,12 @@ export const reviewRequested = defineNotification({
   reopensOn: [
     { events: revisionEvents(["reviewRetracted"]), match: "reviewer" },
   ],
-  // A field the factory did not load settles nothing.
+  // A field the factory did not load settles nothing. An ask answered without
+  // a verdict (dismissed, or commented on) is closed by closeAnsweredAsks.
   stillOpen: ({ recipient, since, live, membersOf }) =>
     live.exists &&
     (live.status === undefined || isInReviewCycle(live.status)) &&
-    (live.asks === undefined || !!liveAsk(recipient, live.asks)) &&
+    askStillOpen(recipient, live.asks) &&
     answerSince(recipient, live.verdicts, membersOf, since) === null,
   render: (e, entity, { recipient, actor, team }) =>
     said({
@@ -47,7 +51,7 @@ export const reviewRequested = defineNotification({
           ? `asked ${teamName(team)} to review`
           : "asked you to review",
       entity,
-      icon: "eye",
+      icon: "clipboard",
       suffix: isReRequested(e, recipient) ? "again" : undefined,
       detail: commentExcerpt(e),
     }),

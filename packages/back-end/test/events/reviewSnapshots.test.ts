@@ -1,6 +1,5 @@
 import type { Context } from "back-end/src/models/BaseModel";
 import {
-  commentDeletedFields,
   commentEditedFields,
   commentTextChanged,
   latestReviewComment,
@@ -111,19 +110,21 @@ describe("review event fields", () => {
     });
   });
 
-  it("records a deleted comment's text and mentions as they were", () => {
+  it("records a deleted comment's place and mentions, not its text", () => {
     expect(
-      commentDeletedFields(context, {
-        id: "c1",
-        body: "gone [@Platform](mention:team/team_platform)",
-        anchor: { type: "comment", id: "c0" },
+      reviewEventFields(context, requested, {
+        verb: "commentDeleted",
+        comment: {
+          id: "c1",
+          body: "gone [@Platform](mention:team/team_platform)",
+          anchor: { type: "comment", id: "c0" },
+        },
       }),
     ).toEqual({
       commentId: "c1",
       anchor: { type: "comment", id: "c0" },
       mentionedUserIds: [],
       mentionedTeamIds: ["team_platform"],
-      reviewComment: "gone [@Platform](mention:team/team_platform)",
     });
   });
 

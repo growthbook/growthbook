@@ -4,6 +4,7 @@ import {
   Review,
   Revision,
   applyTopLevelPatchOps,
+  isShownComment,
 } from "shared/enterprise";
 import React, {
   useCallback,
@@ -85,22 +86,18 @@ export interface Props<T> {
   // Opens directly in "preview draft vs live" mode for this revision
   initialPreviewDraft?: string;
   initialMode?: "most-recent-live";
-  requiresApproval?: boolean;
 }
 
 function RevisionStatusBadge({
   revision,
   liveRevisionId,
-  requiresApproval = true,
 }: {
   revision: Revision | null;
   liveRevisionId: string | null;
-  requiresApproval?: boolean;
 }) {
   if (!revision) return null;
   return getStatusBadge(
     revision.id === liveRevisionId ? "live" : revision.status,
-    requiresApproval,
   );
 }
 
@@ -112,7 +109,6 @@ function RevisionCompareLabel({
   revBFailed = false,
   mb,
   mt,
-  requiresApproval = true,
 }: {
   revA: Revision | null;
   revB: Revision | null;
@@ -121,7 +117,6 @@ function RevisionCompareLabel({
   revBFailed?: boolean;
   mb?: "1" | "2" | "3" | "4";
   mt?: "1" | "2" | "3" | "4";
-  requiresApproval?: boolean;
 }) {
   return (
     <Flex align="center" gap="4" wrap="nowrap" mb={mb} mt={mt}>
@@ -152,7 +147,6 @@ function RevisionCompareLabel({
           <RevisionStatusBadge
             revision={revA}
             liveRevisionId={liveRevisionId}
-            requiresApproval={requiresApproval}
           />
         </Flex>
         {revA && (
@@ -189,7 +183,6 @@ function RevisionCompareLabel({
           <RevisionStatusBadge
             revision={revB}
             liveRevisionId={liveRevisionId}
-            requiresApproval={requiresApproval}
           />
         </Flex>
         {revB && (
@@ -233,7 +226,7 @@ type ActivityTimelineItem =
 
 function buildActivityTimeline(revision: Revision): ActivityTimelineItem[] {
   const items: ActivityTimelineItem[] = [
-    ...revision.reviews.map((r) => ({
+    ...revision.reviews.filter(isShownComment).map((r) => ({
       type: "review" as const,
       id: r.id,
       userId: r.userId,
@@ -410,7 +403,6 @@ export default function CompareRevisionsModal<
   onClose,
   initialPreviewDraft,
   initialMode,
-  requiresApproval = true,
 }: Props<T>) {
   const liveRevision = useMemo(
     () => mergedNewestFirst(allRevisions)[0],
@@ -1479,7 +1471,6 @@ export default function CompareRevisionsModal<
                                 <RevisionStatusBadge
                                   revision={minRev}
                                   liveRevisionId={liveRevisionId}
-                                  requiresApproval={requiresApproval}
                                 />
                               </Box>
                             ) : null}
@@ -1694,7 +1685,6 @@ export default function CompareRevisionsModal<
                     revA={previewLiveRev}
                     revB={previewDraftRev}
                     liveRevisionId={liveRevisionId}
-                    requiresApproval={requiresApproval}
                     mt="3"
                   />
                 </Box>
@@ -1757,7 +1747,6 @@ export default function CompareRevisionsModal<
                             revA={singleRevFirst}
                             revB={singleRevLast}
                             liveRevisionId={liveRevisionId}
-                            requiresApproval={requiresApproval}
                           />
                         )}
                     </Flex>
@@ -1781,7 +1770,6 @@ export default function CompareRevisionsModal<
                       revA={stepRevA}
                       revB={stepRevB}
                       liveRevisionId={liveRevisionId}
-                      requiresApproval={requiresApproval}
                       mt="3"
                     />
                   )}

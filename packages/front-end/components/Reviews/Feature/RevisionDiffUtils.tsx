@@ -1,32 +1,15 @@
-import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import { DiffMethod } from "react-diff-viewer-continued";
-import Collapsible from "react-collapsible";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { FaAngleDown, FaAngleRight } from "react-icons/fa";
 import {
   PiCheckBold,
   PiArrowsLeftRightBold,
   PiWarningBold,
   PiCopy,
-  PiCaretDown,
   PiChatCircleTextFill,
-  PiListBullets,
-  PiGitDiff,
-  PiSparkle,
-  PiBracketsCurly,
 } from "react-icons/pi";
 import { Box, Flex, Grid } from "@radix-ui/themes";
 import { datetime, getValidDate } from "shared/dates";
-import {
-  MergeConflict,
-  MergeStrategy,
-  DRAFT_REVISION_STATUSES,
-} from "shared/util";
+import { DRAFT_REVISION_STATUSES } from "shared/util";
 import { FeatureInterface } from "shared/types/feature";
 import {
   FeatureRevisionInterface,
@@ -34,12 +17,16 @@ import {
 } from "shared/types/feature-revision";
 import {
   RampScheduleInterface,
-  HoldoutInterface,
   RevisionRampDetachAction,
 } from "shared/validators";
 import LazyDiffViewer from "@/components/AuditHistoryExplorer/LazyDiffViewer";
+import RampUpdateBody, {
+  rampChange,
+  rampConfigSides,
+} from "@/components/Features/RampUpdateBody";
+import ScrollArea from "@/ui/ScrollArea";
 import { DiffLineRef } from "@/components/AuditHistoryExplorer/VirtualizedDiff";
-import { RenderInFullContext } from "@/components/SyntaxHighlighting/VirtualizedCode";
+import { isLongCode } from "@/components/SyntaxHighlighting/VirtualizedCode";
 import Text from "@/ui/Text";
 import Button from "@/ui/Button";
 import SplitButton from "@/ui/SplitButton";
@@ -56,12 +43,7 @@ import { useAuth } from "@/services/auth";
 import useApi from "@/hooks/useApi";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
-import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
-import {
-  COPY_DIFF_FORMATS,
-  CopyDiffFormat,
-  formatDiffForCopy,
-} from "@/components/Reviews/diffCopyFormats";
+import { diffText } from "@/components/Reviews/diffText";
 import RevisionStatusBadge from "@/components/Reviews/RevisionStatusBadge";
 import RevisionLabel, {
   revisionLabelText,
@@ -83,7 +65,6 @@ import {
   legacyEnvironmentRefs,
   type FeatureRevisionDiff,
 } from "@/hooks/useFeatureRevisionDiff";
-import { holdoutOccupiesRuleSlot } from "@/hooks/useHoldouts";
 import CoAuthors from "@/components/Reviews/Feature/CoAuthors";
 import { Popover } from "@/ui/Popover";
 import {
@@ -252,281 +233,37 @@ export function CollapsedSection({
   );
 }
 
-// Serialize a rendered "Formatted changes" node to readable text. Unlike
-// innerText (which drops every inline fragment — "Δ", "unset", "→" — onto its
-// own line), this is display-aware: inline elements and flex *rows* join on a
-// single line, block elements break, and the top-level section cards are
-// separated by a blank line for breathing room. Reading the rendered DOM (vs.
-// the customRender props) means content produced inside leaf components
-// (ConditionDisplay, saved-group/experiment renders, …) is captured for free.
-function formattedNodeToText(root: HTMLElement): string {
-  // text = rendered content; block = whether this box is block-level (so the
-  // parent should break the line around it).
-  type Result = { text: string; block: boolean };
-
-  const serialize = (node: Node): Result => {
-    if (node.nodeType === Node.TEXT_NODE) {
-      // Source whitespace (incl. newlines) collapses to a single space; the
-      // space is kept so adjacent inline runs stay separated.
-      return {
-        text: (node.textContent ?? "").replace(/\s+/g, " "),
-        block: false,
-      };
-    }
-    if (!(node instanceof HTMLElement)) return { text: "", block: false };
-
-    let display = "block";
-    let flexDirection = "row";
-    try {
-      const style = window.getComputedStyle(node);
-      if (style.display === "none" || style.visibility === "hidden") {
-        return { text: "", block: false };
-      }
-      display = style.display;
-      flexDirection = style.flexDirection;
-    } catch {
-      return {
-        text: (node.innerText ?? node.textContent ?? "").trim(),
-        block: true,
-      };
-    }
-
-    const inlineLevel = display.startsWith("inline") || display === "contents";
-    const rowFlex =
-      (display === "flex" || display === "inline-flex") &&
-      !flexDirection.startsWith("column");
-    const childNodes = Array.from(node.childNodes);
-    const children = childNodes.map(serialize);
-
-    let text: string;
-    if (rowFlex) {
-      // Flex items sit on one line; their gap comes from gap/margins, so join
-      // with a single space.
-      text = children
-        .map((c) => c.text.trim())
-        .filter(Boolean)
-        .join(" ");
-    } else {
-      // Normal flow: accumulate consecutive inline children into one line
-      // (concatenated, so "Rule #" + "9" stays "Rule #9"); block children break
-      // onto their own line(s). A block with non-trivial vertical margin gets a
-      // blank line before it, so visually-spaced groups (sections, fields) keep
-      // that breathing room in the copied text.
-      type Part = { text: string; mt: number; mb: number };
-      const parts: Part[] = [];
-      let run = "";
-      const flushRun = () => {
-        const cleaned = run.replace(/[ \t]+/g, " ").trim();
-        if (cleaned) parts.push({ text: cleaned, mt: 0, mb: 0 });
-        run = "";
-      };
-      childNodes.forEach((child, i) => {
-        const c = children[i];
-        if (!c.block) {
-          run += c.text;
-          return;
-        }
-        flushRun();
-        if (!c.text.trim()) return;
-        let mt = 0;
-        let mb = 0;
-        if (child instanceof HTMLElement) {
-          try {
-            const s = window.getComputedStyle(child);
-            mt = parseFloat(s.marginTop) || 0;
-            mb = parseFloat(s.marginBottom) || 0;
-          } catch {
-            // ignore; treat as no margin
-          }
-        }
-        parts.push({ text: c.text, mt, mb });
-      });
-      flushRun();
-
-      // ≥ 6px ≈ mb-2 (8px) and up → blank line; mb-1 (4px) and tighter → single
-      // line, so a field's label stays glued to its value.
-      const GAP_PX = 6;
-      text = parts
-        .map((p, i) => {
-          if (i === 0) return p.text;
-          const spaced = Math.max(parts[i - 1].mb, p.mt) >= GAP_PX;
-          return (spaced ? "\n\n" : "\n") + p.text;
-        })
-        .join("");
-    }
-
-    return { text, block: !inlineLevel };
-  };
-
-  // The first child is FormattedChanges' flex column; its children are the
-  // per-section cards. Separate sections with a blank line.
-  const container = (root.firstElementChild as HTMLElement | null) ?? root;
-  return Array.from(container.children)
-    .map((el) => serialize(el).text.trim())
-    .filter(Boolean)
-    .join("\n\n");
-}
-
-// "Copy as" widget: copies the change-set to the clipboard in a chosen shape
-// (human summary, minimal/full JSON, or LLM/agent-friendly XML). Sits next to
-// the DiffFormatToggle; the format choices are independent of how the diff is
-// currently being *viewed*.
-export function CopyAsButton({
-  entityName,
-  entityNoun = "feature",
-  diffs,
-  raw,
-  formattedChanges,
-}: {
-  entityName: string;
-  // Noun for the copy wording ("Changes to <noun> …") + the copy formats'
-  // entityType. Defaults to "feature" so the feature flow is unchanged.
-  entityNoun?: string;
-  diffs: FeatureRevisionDiff[];
-  // Whole before/after object of the primary entity, when available. Powers the
-  // "Full JSON" and "LLM" formats.
-  raw?: { before: unknown; after: unknown; title?: string };
-  // The "Formatted changes" render. It is drawn offscreen once the menu has
-  // opened and copied as its `innerText`, so the clipboard matches the
-  // on-screen detail; without it the copy falls back to a badge summary.
-  formattedChanges?: React.ReactNode;
-}) {
+export function CopyDiffButton({
+  variant = "outline",
+  ...diff
+}: Parameters<typeof diffText>[0] & { variant?: "outline" | "ghost" }) {
   const { performCopy, copySuccess, copySupported } = useCopyToClipboard({
     timeout: 2000,
   });
-  const formattedRef = useRef<HTMLDivElement>(null);
-  const textFor = useCallback(
-    (format: CopyDiffFormat): string => {
-      if (format === "formatted") {
-        const root = formattedRef.current;
-        const rendered = root ? formattedNodeToText(root) : "";
-        if (rendered)
-          return `Changes to ${entityNoun} "${entityName}":\n\n${rendered}`;
-      }
-      return formatDiffForCopy(format, {
-        entityName,
-        entityType: entityNoun,
-        diffs,
-        raw,
-      });
-    },
-    [entityName, entityNoun, diffs, raw],
-  );
-  // "Formatted changes" draws its text in full only when picked. The copy
-  // starts inside the click and gets its text once that render commits.
-  const [formattedRequested, setFormattedRequested] = useState(false);
-  const resolveFormatted = useRef<((text: string) => void) | null>(null);
-  const copyFormatted = () => {
-    performCopy(
-      new Promise<string>((resolve) => {
-        resolveFormatted.current = resolve;
-      }),
-    );
-    setFormattedRequested(true);
-  };
-  useEffect(() => {
-    if (!formattedRequested) return;
-    resolveFormatted.current?.(textFor("formatted"));
-    resolveFormatted.current = null;
-    setFormattedRequested(false);
-  }, [formattedRequested, textFor]);
-
   if (!copySupported) return null;
-
-  const formatIcons: Record<CopyDiffFormat, React.ReactNode> = {
-    formatted: <PiListBullets size={22} />,
-    "minimal-json": <PiGitDiff size={22} />,
-    "full-json": <PiBracketsCurly size={22} />,
-    llm: <PiSparkle size={22} />,
-  };
-
   return (
-    <>
-      <DropdownMenu
-        menuPlacement="end"
-        // Wide enough that the label + description sit on single lines.
-        menuWidth={340}
-        // Soft variant keeps a light highlight on hover so the icon + subtext stay
-        // legible (the solid variant paints a dark accent bg that swallows them).
-        variant="soft"
-        color="violet"
-        trigger={
-          <Button variant="outline" size="md">
-            <Flex align="center" gap="1">
-              {copySuccess ? <PiCheckBold /> : <PiCopy />}
-              {/* Fixed width so swapping "Copy as" ↔ "Copied!" doesn't shift the
-                surrounding layout. */}
-              <Box
-                style={{ width: 56, textAlign: "center", whiteSpace: "nowrap" }}
-              >
-                {copySuccess ? "Copied!" : "Copy as"}
-              </Box>
-              <PiCaretDown />
-            </Flex>
-          </Button>
-        }
-      >
-        {COPY_DIFF_FORMATS.map((f) => (
-          <DropdownMenuItem
-            key={f.value}
-            style={{ padding: 0, height: "auto" }}
-            onClick={() =>
-              f.value === "formatted" && formattedChanges
-                ? copyFormatted()
-                : performCopy(textFor(f.value as CopyDiffFormat))
-            }
+    <Button
+      variant={variant}
+      size="md"
+      icon={copySuccess ? <PiCheckBold /> : <PiCopy />}
+      onClick={() => performCopy(diffText(diff))}
+    >
+      {/* Both labels share one cell, so the button keeps the wider one's width. */}
+      <Grid align="center">
+        {["Copy diff", "Copied"].map((label) => (
+          <span
+            key={label}
+            style={{
+              gridArea: "1 / 1",
+              visibility:
+                (label === "Copied") === copySuccess ? "visible" : "hidden",
+            }}
           >
-            {/* `currentColor` everywhere so the icon and subtext track the item's
-              text color, which Radix swaps to the high-contrast accent on hover.
-              The subtext is just a dimmed version of that same color. */}
-            <Flex align="center" gap="3" p="2" pr="4">
-              {/* Fixed-width icon slot so every row's text starts at the same
-                x-position regardless of the individual glyph's box. */}
-              <Flex
-                align="center"
-                justify="center"
-                flexShrink="0"
-                ml="1"
-                style={{ width: 24, color: "currentColor", lineHeight: 1 }}
-              >
-                {formatIcons[f.value as CopyDiffFormat]}
-              </Flex>
-              <Flex direction="column" gap="0">
-                <Text weight="medium">{f.label}</Text>
-                <Box
-                  as="span"
-                  style={{
-                    fontSize: "var(--font-size-1)",
-                    color: "currentColor",
-                    opacity: 0.7,
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {f.description}
-                </Box>
-              </Flex>
-            </Flex>
-          </DropdownMenuItem>
+            {label}
+          </span>
         ))}
-      </DropdownMenu>
-      {formattedChanges && formattedRequested && (
-        <Box
-          ref={formattedRef}
-          aria-hidden
-          style={{
-            position: "absolute",
-            left: -99999,
-            top: 0,
-            width: 800,
-            pointerEvents: "none",
-          }}
-        >
-          <RenderInFullContext.Provider value={true}>
-            {formattedChanges}
-          </RenderInFullContext.Provider>
-        </Box>
-      )}
-    </>
+      </Grid>
+    </Button>
   );
 }
 
@@ -667,6 +404,42 @@ export function CompactInlineDiff({
   );
 }
 
+type GutterLine = {
+  lineNumber?: number;
+  prefix: string;
+  additionalLineNumber?: number;
+  additionalPrefix?: string;
+};
+
+// The line a gutter cell is beside. One column puts an unchanged line's
+// after-side number second, and an added line's there alone.
+function gutterLine(
+  data: GutterLine,
+): { side: "L" | "R"; line: number } | null {
+  if (data.additionalPrefix === "R" && data.additionalLineNumber) {
+    return { side: "R", line: data.additionalLineNumber };
+  }
+  const line = data.lineNumber || data.additionalLineNumber;
+  if (!line) return null;
+  return { side: data.prefix === "L" ? "L" : "R", line };
+}
+
+// A click anywhere on a line, gutter included, acts on the line's own cell
+// (the side clicked, in two columns). Selecting text isn't a click.
+function onLineRowClick(e: React.MouseEvent) {
+  const target = e.target as HTMLElement;
+  if (target.closest("button, a") || window.getSelection()?.toString()) return;
+  const row = target.closest<HTMLElement>("tr, [data-diff-row]");
+  if (!row) return;
+  const cells = Array.from(row.children);
+  const spots = cells.filter((c) =>
+    c.matches(".gb-diff-line-cell, .gb-diff-comment-cell"),
+  );
+  const at = cells.findIndex((c) => c.contains(target));
+  const spot = spots.length > 1 && at >= cells.length / 2 ? spots[1] : spots[0];
+  spot?.querySelector("button")?.click();
+}
+
 export function ExpandableDiff({
   title,
   a,
@@ -678,11 +451,17 @@ export function ExpandableDiff({
   anchorKey,
   comments,
   headerAction,
+  headless = false,
+  splitView = true,
+  lineCell,
+  alwaysShowLines,
 }: {
   title: string;
   a: string;
   b: string;
   defaultOpen?: boolean;
+  // Off: before and after in one column, for a narrow window.
+  splitView?: boolean;
   styles?: object;
   leftTitle?: string | React.ReactElement;
   rightTitle?: string | React.ReactElement;
@@ -692,8 +471,17 @@ export function ExpandableDiff({
   comments?: DiffCommentsProps;
   // Beside the title; clicking it does not fold the section.
   headerAction?: React.ReactNode;
+  // Always open, under its section's heading instead of a header of its own.
+  headless?: boolean;
+  // Content for each line, laid out by the caller over the diff's box (which
+  // is its positioned parent). Not with anchorKey and comments. Must be
+  // stable across renders: the diff re-renders when it changes.
+  lineCell?: (side: "L" | "R", line: number) => React.ReactNode;
+  // Lines kept out of folded runs, as "L-3" / "R-12".
+  alwaysShowLines?: string[];
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [toggled, setOpen] = useState(defaultOpen);
+  const open = headless || toggled;
   // refId of the spot whose comment popover is open. Lifted here so both the
   // overlay icon (Radix trigger) and clicks anywhere on the line-number
   // gutter (onLineNumberClick) drive the same popover.
@@ -814,43 +602,54 @@ export function ExpandableDiff({
   );
   const renderGutter = useMemo(
     () =>
-      commentCell
-        ? (data: { lineNumber: number; prefix: string }) => {
-            const { refId, legacyId, content } = commentCell(
-              data.prefix === "L" ? "L" : "R",
-              data.lineNumber,
-            );
+      lineCell && !commentCell
+        ? (data: GutterLine) => {
+            const at = gutterLine(data);
             return (
-              <td
-                className="gb-diff-comment-cell"
-                data-diff-ref={refId ?? undefined}
-              >
-                {legacyId ? <span data-diff-ref={legacyId} /> : null}
-                {content}
+              <td className="gb-diff-line-cell">
+                {at ? lineCell(at.side, at.line) : null}
               </td>
             );
           }
-        : undefined,
-    [commentCell],
+        : commentCell
+          ? (data: { lineNumber: number; prefix: string }) => {
+              const { refId, legacyId, content } = commentCell(
+                data.prefix === "L" ? "L" : "R",
+                data.lineNumber,
+              );
+              return (
+                <td
+                  className="gb-diff-comment-cell"
+                  data-diff-ref={refId ?? undefined}
+                >
+                  {legacyId ? <span data-diff-ref={legacyId} /> : null}
+                  {content}
+                </td>
+              );
+            }
+          : undefined,
+    [commentCell, lineCell],
   );
   // The same cell for long sections, which render only the rows in view
   const renderLineCell = useMemo(
     () =>
-      commentCell
-        ? (side: "L" | "R", line: number) => {
-            const { refId, legacyId, content } = commentCell(side, line);
-            return (
-              <div
-                data-diff-ref={refId ?? undefined}
-                style={{ position: "absolute", inset: 0 }}
-              >
-                {legacyId ? <span data-diff-ref={legacyId} /> : null}
-                {content}
-              </div>
-            );
-          }
-        : undefined,
-    [commentCell],
+      lineCell && !commentCell
+        ? lineCell
+        : commentCell
+          ? (side: "L" | "R", line: number) => {
+              const { refId, legacyId, content } = commentCell(side, line);
+              return (
+                <div
+                  data-diff-ref={refId ?? undefined}
+                  style={{ position: "absolute", inset: 0 }}
+                >
+                  {legacyId ? <span data-diff-ref={legacyId} /> : null}
+                  {content}
+                </div>
+              );
+            }
+          : undefined,
+    [commentCell, lineCell],
   );
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -887,260 +686,80 @@ export function ExpandableDiff({
 
   if (a === b) return null;
 
+  // Long values render only the rows in view, so they scroll in their box.
+  // Shorter ones show in full.
+  const long = isLongCode(a) || isLongCode(b);
+  const body = (
+    <Box
+      p="3"
+      className={
+        lineCell
+          ? `gb-diff-line-cells${splitView ? " gb-diff-split" : ""}`
+          : undefined
+      }
+      onClick={lineCell && !commentCell ? onLineRowClick : undefined}
+    >
+      <LazyDiffViewer
+        oldValue={a}
+        newValue={b}
+        alwaysShow={expandedFor?.[0] === a && expandedFor?.[1] === b}
+        styles={diffStyles}
+        splitView={splitView}
+        alwaysShowLines={alwaysShowLines}
+        leftTitle={leftTitle}
+        rightTitle={rightTitle}
+        renderGutter={renderGutter}
+        onLineClick={onLineNumberClick}
+        scrollRef={long ? scrollRef : undefined}
+        renderLineCell={renderLineCell}
+        revealLine={revealLine}
+      />
+    </Box>
+  );
+
   return (
     <Box
       className={`diff-wrapper appbox bg-light${
         commentsEnabled ? " gb-diff-commentable" : ""
       }`}
     >
-      <Flex
-        align="center"
-        className=""
-        p="3"
-        style={{
-          cursor: "pointer",
-          borderBottom: open ? "1px solid var(--gray-5)" : undefined,
-        }}
-        onClick={(e) => {
-          e.preventDefault();
-          setOpen(!open);
-        }}
-      >
-        <Text mr="2">Changed:</Text>
-        <Text weight="semibold">{title}</Text>
-        {headerAction && (
-          <Flex
-            align="center"
-            ml="auto"
-            mr="2"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {headerAction}
-          </Flex>
-        )}
-        <Box style={{ marginLeft: headerAction ? undefined : "auto" }}>
-          {open ? <FaAngleDown /> : <FaAngleRight />}
-        </Box>
-      </Flex>
-      {open && (
-        <Box
-          ref={scrollRef}
-          p="3"
-          style={{ maxHeight: "70vh", overflowY: "auto" }}
+      {!headless && (
+        <Flex
+          align="center"
+          px="3"
+          py="3"
+          style={{
+            cursor: "pointer",
+            borderBottom: open ? "1px solid var(--gray-5)" : undefined,
+          }}
+          onClick={(e) => {
+            e.preventDefault();
+            setOpen(!open);
+          }}
         >
-          <LazyDiffViewer
-            oldValue={a}
-            newValue={b}
-            alwaysShow={expandedFor?.[0] === a && expandedFor?.[1] === b}
-            styles={diffStyles}
-            leftTitle={leftTitle}
-            rightTitle={rightTitle}
-            renderGutter={renderGutter}
-            onLineClick={onLineNumberClick}
-            scrollRef={scrollRef}
-            renderLineCell={renderLineCell}
-            revealLine={revealLine}
-          />
-        </Box>
+          {/* On the left, clear of anything placed at the card's right edge,
+            such as comment markers. */}
+          <Flex align="center" mr="2">
+            {open ? <FaAngleDown /> : <FaAngleRight />}
+          </Flex>
+          <Text mr="2">Changed:</Text>
+          <Text weight="semibold">{title}</Text>
+          {headerAction && (
+            <Flex align="center" ml="auto" onClick={(e) => e.stopPropagation()}>
+              {headerAction}
+            </Flex>
+          )}
+        </Flex>
       )}
+      {open &&
+        (long ? (
+          <ScrollArea ref={scrollRef} style={{ maxHeight: "70vh" }}>
+            {body}
+          </ScrollArea>
+        ) : (
+          body
+        ))}
     </Box>
-  );
-}
-
-// Interactive resolver for a single merge conflict: shows the live ("external")
-// change vs the draft change side by side and lets the user pick a strategy.
-// Extracted from FeatureFixConflictsModal so the unified ReviewAndPublish
-// surface can fold conflict resolution into its flow.
-export function ExpandableConflict({
-  conflict,
-  strategy,
-  setStrategy,
-  liveRevision,
-  draftRevision,
-}: {
-  conflict: MergeConflict;
-  strategy: MergeStrategy;
-  setStrategy: (strategy: MergeStrategy) => void;
-  liveRevision?: FeatureRevisionInterface;
-  draftRevision?: FeatureRevisionInterface;
-}) {
-  const [open, setOpen] = useState(true);
-
-  return (
-    <div
-      className="diff-wrapper appbox mb-4"
-      // overflow:hidden so the header respects appbox's rounded corners.
-      style={{ overflow: "hidden" }}
-    >
-      <div
-        className="list-group-item list-group-item-action d-flex align-items-center"
-        style={{
-          cursor: "pointer",
-          gap: "0.5rem",
-          border: "none",
-          borderBottom: "1px solid var(--gray-a6)",
-          borderRadius: 0,
-        }}
-        onClick={() => setOpen((o) => !o)}
-      >
-        {strategy && (
-          <span style={{ color: "var(--green-9)", lineHeight: 1 }}>
-            <PiCheckBold size={20} />
-          </span>
-        )}
-        <span className="text-muted" style={{ whiteSpace: "nowrap" }}>
-          Conflict:
-        </span>
-        <strong>{conflict.name}</strong>
-        <div className="ml-auto">
-          {open ? <FaAngleDown /> : <FaAngleRight />}
-        </div>
-      </div>
-
-      <Collapsible
-        open={open}
-        trigger=""
-        triggerDisabled
-        transitionTime={250}
-        easing="ease-out"
-      >
-        <div className="p-0" style={{ background: "var(--color-surface)" }}>
-          <Grid columns="2">
-            <Box
-              px="3"
-              pt="2"
-              pb="3"
-              style={{ borderRight: "1px solid var(--gray-a5)" }}
-            >
-              <Flex align="center" justify="between" gap="2" mb="2">
-                <Flex align="center" gap="2" wrap="wrap">
-                  <Heading as="h4" size="xs" mb="0">
-                    {liveRevision ? (
-                      <OverflowText
-                        maxWidth={200}
-                        title={revisionLabelText(
-                          liveRevision.version,
-                          liveRevision.title,
-                        )}
-                      >
-                        <RevisionLabel
-                          version={liveRevision.version}
-                          title={liveRevision.title}
-                          minWidth={0}
-                        />
-                      </OverflowText>
-                    ) : (
-                      "External Change"
-                    )}
-                  </Heading>
-                  {liveRevision && (
-                    <RevisionStatusBadge
-                      revision={liveRevision}
-                      liveVersion={liveRevision.version}
-                    />
-                  )}
-                  {liveRevision?.createdBy && (
-                    <Text size="sm" color="text-low">
-                      <EventUser
-                        user={liveRevision.createdBy}
-                        display="name-email"
-                      />
-                    </Text>
-                  )}
-                  {liveRevision && (
-                    <Text size="sm" color="text-low">
-                      {datetime(
-                        liveRevision.datePublished ?? liveRevision.dateUpdated,
-                      )}
-                    </Text>
-                  )}
-                </Flex>
-                <Button
-                  size="md"
-                  variant={strategy === "discard" ? "solid" : "outline"}
-                  style={{ flexShrink: 0 }}
-                  preventDefault
-                  onClick={() => {
-                    setStrategy("discard");
-                    setTimeout(() => setOpen(false), 50);
-                  }}
-                >
-                  Use External Change
-                </Button>
-              </Flex>
-              <LazyDiffViewer
-                oldValue={conflict.base}
-                newValue={conflict.live}
-                compareMethod={DiffMethod.LINES}
-                styles={COMPACT_DIFF_STYLES}
-              />
-            </Box>
-            <Box px="3" pt="2" pb="3">
-              <Flex align="center" justify="between" gap="2" mb="2">
-                <Flex align="center" gap="2" wrap="wrap">
-                  <Heading as="h4" size="xs" mb="0">
-                    {draftRevision ? (
-                      <OverflowText
-                        maxWidth={200}
-                        title={revisionLabelText(
-                          draftRevision.version,
-                          draftRevision.title,
-                        )}
-                      >
-                        <RevisionLabel
-                          version={draftRevision.version}
-                          title={draftRevision.title}
-                          minWidth={0}
-                        />
-                      </OverflowText>
-                    ) : (
-                      "Your Change"
-                    )}
-                  </Heading>
-                  {draftRevision && (
-                    <RevisionStatusBadge
-                      revision={draftRevision}
-                      liveVersion={-1}
-                    />
-                  )}
-                  {draftRevision?.createdBy && (
-                    <Text size="sm" color="text-low">
-                      <EventUser
-                        user={draftRevision.createdBy}
-                        display="name-email"
-                      />
-                    </Text>
-                  )}
-                  {draftRevision && (
-                    <Text size="sm" color="text-low">
-                      {datetime(draftRevision.dateUpdated)}
-                    </Text>
-                  )}
-                </Flex>
-                <Button
-                  size="md"
-                  variant={strategy === "overwrite" ? "solid" : "outline"}
-                  style={{ flexShrink: 0 }}
-                  preventDefault
-                  onClick={() => {
-                    setStrategy("overwrite");
-                    setTimeout(() => setOpen(false), 250);
-                  }}
-                >
-                  Use My Change
-                </Button>
-              </Flex>
-              <LazyDiffViewer
-                oldValue={conflict.base}
-                newValue={conflict.revision}
-                compareMethod={DiffMethod.LINES}
-                styles={COMPACT_DIFF_STYLES}
-              />
-            </Box>
-          </Grid>
-        </div>
-      </Collapsible>
-    </div>
   );
 }
 
@@ -1152,13 +771,14 @@ export function buildRampDiffs({
   feature,
   revision,
   rampSchedules,
-  holdoutsMap,
+  firstRuleNumber,
   revertDetaches = [],
 }: {
   feature: FeatureInterface;
   revision: FeatureRevisionInterface;
   rampSchedules?: RampScheduleInterface[];
-  holdoutsMap: Map<string, HoldoutInterface>;
+  // 2 when a holdout takes the first place in the rules list.
+  firstRuleNumber: number;
   // Ramps a revert draft removes because its target predates them.
   revertDetaches?: RevisionRampDetachAction[];
 }): FeatureRevisionDiff[] {
@@ -1173,17 +793,9 @@ export function buildRampDiffs({
       ),
   );
 
-  // 1-based rule indices for `Rule #N` refs. Holdout occupies #1 only when it
-  // is enabled in some env.
   const draftRules = Array.isArray(revision.rules) ? revision.rules : [];
-  const draftRuleNumberOffset = holdoutOccupiesRuleSlot(
-    revision.holdout,
-    holdoutsMap,
-  )
-    ? 2
-    : 1;
   const draftRuleIndexById = new Map<string, number>(
-    draftRules.map((r, i) => [r.id, i + draftRuleNumberOffset]),
+    draftRules.map((r, i) => [r.id, i + firstRuleNumber]),
   );
   const ruleRef = (ruleId: string): string => {
     const idx = draftRuleIndexById.get(ruleId);
@@ -1210,8 +822,6 @@ export function buildRampDiffs({
       return {
         key: `rampSchedule.${ramp.id}`,
         title: `${kindLabel} – ${ramp.name}`,
-        entityName: ramp.name,
-        entityType: isSimple ? "schedule" : "ramp-schedule",
         titleSuffix: <RampActionLabel action="activate" />,
         a: "",
         b: JSON.stringify(rampConfig, null, 2),
@@ -1233,26 +843,19 @@ export function buildRampDiffs({
         return (revision.rules ?? []).some((r) => r.id === ruleId);
       })
       .map((action) => {
+        const change = rampChange(action, rampSchedules ?? [], feature.id);
         if (action.mode === "create") {
-          const rampConfig = {
-            name: action.name,
-            environment: action.environment,
-            ruleId: action.ruleId,
-            startDate: action.startDate,
-            steps: action.steps,
-            cutoffDate: action.cutoffDate,
-          };
           const targetIdx = draftRuleIndexById.get(action.ruleId);
-          const isSimple = action.steps.length === 0;
+          // A draft from before templates were written out takes its steps
+          // from one at publish.
+          const isSimple = action.steps.length === 0 && !action.templateId;
           const kindLabel = isSimple ? "Schedule" : "Ramp Schedule";
           const displayName = action.name ?? "schedule";
           return {
             key: `rampAction.${action.ruleId}`,
             title: `${kindLabel} – ${displayName}`,
-            entityName: displayName,
-            entityType: isSimple ? "schedule" : "ramp-schedule",
-            a: "",
-            b: JSON.stringify(rampConfig, null, 2),
+            ...rampConfigSides(change),
+            rampChange: change,
             customRender: (
               <CreatedRampScheduleBody
                 action={action}
@@ -1270,29 +873,20 @@ export function buildRampDiffs({
             ],
           } as FeatureRevisionDiff;
         } else if (action.mode === "update") {
-          const rampConfig = {
-            rampScheduleId: action.rampScheduleId,
-            name: action.name,
-            ruleId: action.ruleId,
-            startDate: action.startDate,
-            steps: action.steps,
-            cutoffDate: action.cutoffDate,
-          };
-          const isSimpleUpdate = action.steps.length === 0;
+          const isSimpleUpdate = !(change.after ?? action).steps.length;
           const kindLabelUpdate = isSimpleUpdate ? "Schedule" : "Ramp Schedule";
-          const displayName = action.name ?? "schedule";
+          const displayName = change.after?.name ?? action.name ?? "schedule";
           return {
             key: `rampAction.${action.rampScheduleId}`,
             title: `${kindLabelUpdate} – ${displayName}`,
-            entityName: displayName,
-            entityType: isSimpleUpdate ? "schedule" : "ramp-schedule",
             titleSuffix: <RampActionLabel action="update" />,
-            a: "",
-            b: JSON.stringify(rampConfig, null, 2),
+            ...rampConfigSides(change),
+            rampChange: change,
             customRender: (
-              <p className="mb-0 text-muted">
-                {ruleRef(action.ruleId)} · updates schedule configuration.
-              </p>
+              <RampUpdateBody
+                change={change}
+                ruleLabel={ruleRef(action.ruleId)}
+              />
             ),
             badges: [
               {
@@ -1304,9 +898,7 @@ export function buildRampDiffs({
             ],
           } as FeatureRevisionDiff;
         } else if (action.mode === "detach") {
-          const targetSchedule = (rampSchedules ?? []).find(
-            (r) => r.id === action.rampScheduleId,
-          );
+          const targetSchedule = change.before;
           const isSimple =
             !!targetSchedule && targetSchedule.steps.length === 0;
           const kindLabel = isSimple ? "Schedule" : "Ramp Schedule";
@@ -1315,24 +907,13 @@ export function buildRampDiffs({
           return {
             key: `rampAction.${action.rampScheduleId}`,
             title: scheduleName ? `${kindLabel} – ${scheduleName}` : kindLabel,
-            entityName: scheduleName ?? action.rampScheduleId,
-            entityType: isSimple ? "schedule" : "ramp-schedule",
             titleSuffix: <RampActionLabel action="remove" />,
-            a: "",
-            b: JSON.stringify(
-              {
-                rampScheduleId: action.rampScheduleId,
-                ruleId: action.ruleId,
-              },
-              null,
-              2,
-            ),
+            ...rampConfigSides(change),
+            rampChange: change,
             customRender: (
               <p className="mb-0 text-muted">
                 {ruleRef(action.ruleId)} will be removed from this {kindNoun}
-                {action.deleteScheduleWhenEmpty &&
-                  "; the schedule is deleted if no targets remain"}
-                .
+                {change.before && !change.after && ", which is then deleted"}.
               </p>
             ),
             badges: [
@@ -1699,8 +1280,7 @@ export type FormattedChangeItem = {
 
 // The human-readable "Formatted changes" view: one card per changed section
 // using its rich customRender, falling back to a JSON diff when a section has
-// no human render. Extracted so it can be rendered both visibly and in a hidden
-// node whose innerText powers the "Copy as → Formatted changes" action.
+// no human render.
 // `jsonFallback={false}` (the review Conversation tab) swaps that fallback for a
 // link to the Changes tab, keeping this view strictly human-readable.
 export function FormattedChanges({
@@ -1771,7 +1351,7 @@ export function DiffContent({
   formats,
   collapsedMaxHeight,
   showSummaryHeader = true,
-  showCopyAs = true,
+  showCopyDiff = true,
   jsonFallback = true,
 }: {
   diffs: FeatureRevisionDiff[];
@@ -1815,9 +1395,9 @@ export function DiffContent({
   // the diff body (used by the review Changes tab, where the Conversation tab
   // already provides the summary).
   showSummaryHeader?: boolean;
-  // Hide the "Copy as" export button (used by the review Conversation tab, which
+  // Hide the "Copy diff" button (used by the review Conversation tab, which
   // is a read-along surface; exports live on the Changes tab).
-  showCopyAs?: boolean;
+  showCopyDiff?: boolean;
   // When false, formatted sections without a human render link to the Changes
   // tab instead of falling back to a JSON diff (see FormattedChanges).
   jsonFallback?: boolean;
@@ -1898,9 +1478,9 @@ export function DiffContent({
 
           <Box p={variant === "card" ? "4" : "0"}>
             {/* The toggle hides itself with <2 visible formats; skip the whole
-                row (and its margin) when neither it nor Copy-as will render. */}
+                row (and its margin) when neither it nor Copy diff will render. */}
             {(allowedFormats.filter((f) => f !== "raw" || !!raw).length >= 2 ||
-              showCopyAs) && (
+              showCopyDiff) && (
               <Flex align="center" justify="between" gap="2" wrap="wrap" mb="3">
                 <DiffFormatToggle
                   value={effectiveFormat}
@@ -1908,15 +1488,12 @@ export function DiffContent({
                   showRaw={!!raw}
                   options={allowedFormats}
                 />
-                {showCopyAs && (
+                {showCopyDiff && (
                   <Box ml="auto">
-                    <CopyAsButton
+                    <CopyDiffButton
                       entityName={feature.id}
+                      entityNoun="Feature Flag"
                       diffs={diffsWithChanges}
-                      raw={raw}
-                      formattedChanges={
-                        <FormattedChanges diffs={diffsWithChanges} />
-                      }
                     />
                   </Box>
                 )}

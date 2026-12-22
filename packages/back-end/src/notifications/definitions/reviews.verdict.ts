@@ -1,3 +1,4 @@
+import { isInReviewCycle } from "shared/enterprise";
 import {
   defineNotification,
   revisionEvents,
@@ -9,6 +10,7 @@ import {
   commentExcerpt,
   participants,
   said,
+  toEveryone,
 } from "./reviews.shared";
 
 const VERDICT_VERBS = {
@@ -33,22 +35,39 @@ function verdictVerb(e: RevisionEvent | null, entity: Hydrated): string {
 }
 
 // Tells the author and contributors, one row per draft: a later verdict folds
-// in and shows its own note, and an edit of the note it shows updates it. The
+// in and shows its own note, which follows that note's edits and deletion. The
 // reviewer's ask is closed by reviews.requested.
 export const reviewVerdict = defineNotification({
   type: "reviews.verdict",
   kind: "info",
   on: revisionEvents(["approved", "changesRequested"]),
   recipients: (e) => participants(e, { includeReviewers: false }),
+  priority: toEveryone,
   closesOn: [closesWithDraft],
-  updatesOn: [{ events: revisionEvents(["commentEdited"]), match: "note" }],
-  render: (e, entity, { actor }) =>
-    said({
+  // Until it's withdrawn, or an edit makes the approval count for nothing.
+  stillNews: ({ actorId, live }) =>
+    isInReviewCycle(live.status) &&
+    (actorId === null ||
+      !live.verdicts ||
+      live.verdicts.some(
+        (v) => v.userId === actorId && !(v.stale && v.decision === "approved"),
+      )),
+  updatesOn: [
+    {
+      events: revisionEvents(["commentEdited", "commentDeleted"]),
+      match: "note",
+    },
+  ],
+  render: (e, entity, { actor }) => {
+    const verb = verdictVerb(e, entity);
+    return said({
       actor: actorName(actor),
-      verb: verdictVerb(e, entity),
+      verb,
       entity,
-      icon: "check",
+      icon:
+        verb === VERDICT_VERBS["changes-requested"] ? "plus-minus" : "check",
       detail: commentExcerpt(e),
-    }),
+    });
+  },
   defaults: { "slack-dm": true, email: false },
 });

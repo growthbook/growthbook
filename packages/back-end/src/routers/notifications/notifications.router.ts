@@ -1,9 +1,14 @@
 import express from "express";
 import { z } from "zod";
-import { putUserNotificationSettingsBody } from "shared/validators";
+import {
+  notificationEntitySchema,
+  notificationTypeSchema,
+  putUserNotificationSettingsBody,
+} from "shared/validators";
 import { requireNotificationCenter } from "back-end/src/middleware/requireNotificationCenter";
 import { wrapController } from "back-end/src/routers/wrapController";
 import { validateRequestMiddleware } from "back-end/src/routers/utils/validateRequestMiddleware";
+import { listNotificationsQuery } from "./notifications.validators";
 import * as rawNotificationsController from "./notifications.controller";
 
 const router = express.Router();
@@ -14,20 +19,34 @@ router.use(requireNotificationCenter);
 
 router.get(
   "/",
-  validateRequestMiddleware({
-    query: z
-      .object({
-        cursor: z.string().max(100).optional(),
-        limit: z.string().regex(/^\d+$/).optional(),
-      })
-      .strict(),
-  }),
+  validateRequestMiddleware({ query: listNotificationsQuery }),
   notificationsController.getNotifications,
 );
 
 router.get("/badge", notificationsController.getBadge);
 
-router.post("/read-all", notificationsController.postReadAll);
+router.post(
+  "/read-all",
+  validateRequestMiddleware({
+    body: z.object({ inboxOnly: z.boolean() }).strict(),
+  }),
+  notificationsController.postReadAll,
+);
+
+// Viewing what notifications are about resolves them; with a type, only that
+// kind of news about it.
+router.post(
+  "/resolve",
+  validateRequestMiddleware({
+    body: z
+      .object({
+        entity: notificationEntitySchema,
+        type: notificationTypeSchema.optional(),
+      })
+      .strict(),
+  }),
+  notificationsController.postResolve,
+);
 
 router.post(
   "/:id/read",

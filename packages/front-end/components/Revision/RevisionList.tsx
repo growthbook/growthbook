@@ -1,7 +1,7 @@
 import React, { useMemo } from "react";
 import { Flex, Box } from "@radix-ui/themes";
 import { datetime } from "shared/dates";
-import { Revision } from "shared/enterprise";
+import { isShownComment, Revision } from "shared/enterprise";
 import Heading from "@/ui/Heading";
 import { getStatusBadge } from "@/components/Revision/revisionUtils";
 import Text from "@/ui/Text";
@@ -134,7 +134,7 @@ const RevisionList: React.FC<RevisionListProps> = ({
 
   const revisionStatusItems = [
     {
-      name: "Pending review",
+      name: "Ready for review",
       id: "pending-review",
       searchValue: "pending-review",
     },
@@ -248,7 +248,7 @@ const RevisionList: React.FC<RevisionListProps> = ({
                         </Text>
                       )}
                     </td>
-                    <td>{revision.reviews.length}</td>
+                    <td>{revision.reviews.filter(isShownComment).length}</td>
                     <td>
                       {revision.authorId ? (
                         <Flex align="center" gap="2">
@@ -328,9 +328,7 @@ const RevisionList: React.FC<RevisionListProps> = ({
                         )}
                       </td>
                       <td>
-                        {revision.reviews.length > 0
-                          ? revision.reviews.length
-                          : "--"}
+                        {revision.reviews.filter(isShownComment).length || "--"}
                       </td>
                       <td>
                         {revision.resolution?.userId || revision.authorId ? (

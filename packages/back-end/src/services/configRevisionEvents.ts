@@ -16,7 +16,6 @@ import { createEvent, CreateEventData } from "back-end/src/models/EventModel";
 import { toApiConfigRevision } from "back-end/src/api/configs/toApiConfigRevision";
 import type { RevisionLifecycleAction } from "back-end/src/events/revisionWebhookAdapters";
 import {
-  commentDeletedFields,
   commentEditedFields,
   commentFields,
   latestReviewComment,
@@ -221,7 +220,7 @@ export async function dispatchConfigRevisionEvent(
       case "commentDeleted":
         await emit("revision.commentDeleted", {
           ...payload,
-          ...commentDeletedFields(context, action.comment),
+          ...commentFields(context, action.comment),
         });
         break;
       case "publishScheduleChanged":

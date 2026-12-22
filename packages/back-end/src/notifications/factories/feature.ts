@@ -6,7 +6,7 @@ import {
 import type { NotificationEntity } from "shared/validators";
 import {
   getFeatureProjectsByIds,
-  getFeaturesByIds,
+  getFeatureReadScopesByIds,
 } from "back-end/src/models/FeatureModel";
 import { getRevisionSummariesByPairs } from "back-end/src/models/FeatureRevisionModel";
 import { fulfilledTeamIds } from "back-end/src/notifications/definitions/reviews.shared";
@@ -32,7 +32,7 @@ export const featureFactory: EntityFactory<FeatureEntity> = {
     );
     const [revisions, readable, existing] = await Promise.all([
       getRevisionSummariesByPairs(ctx.org.id, pairs),
-      getFeaturesByIds(ctx, featureIds),
+      getFeatureReadScopesByIds(ctx, featureIds),
       getFeatureProjectsByIds(ctx, featureIds),
     ]);
     const canRead = new Map(readable.map((f) => [f.id, f]));
@@ -66,6 +66,7 @@ export const featureFactory: EntityFactory<FeatureEntity> = {
             ...(revision
               ? {
                   status: revision.status,
+                  endedAt: revision.endedAt,
                   fulfilledTeams: fulfilledTeamIds(
                     revision.requestedReviewers,
                     verdicts,
@@ -73,8 +74,10 @@ export const featureFactory: EntityFactory<FeatureEntity> = {
                   ),
                   verdicts,
                   asks: liveReviewers(revision.requestedReviewers),
+                  authors: revision.authors,
                 }
               : {}),
+            archived: !!feature?.archived,
             exists,
             canView: exists && canView,
           },

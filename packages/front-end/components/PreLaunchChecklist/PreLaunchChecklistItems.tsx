@@ -2,6 +2,7 @@ import { ReactElement } from "react";
 import {
   getLaunchChecklistItems,
   type LaunchChecklistItem,
+  type PublishingDraft,
   mergeConflictItems,
   missingVariationValueItems,
   unrelatedDraftChangeItems,
@@ -130,7 +131,7 @@ export function getChecklistItems({
   checklist,
   /** When publishing from a feature draft page, waive the unrelated-edits gate
    *  for that feature — the user is explicitly reviewing the full draft. */
-  publishingFeatureId,
+  publishing,
   // In-page fixes. Callers leave out the ones this viewer can't make.
   openAnalysisSettings,
   openImplementation,
@@ -144,7 +145,7 @@ export function getChecklistItems({
   urlRedirects?: URLRedirectInterface[];
   connections: SDKConnectionInterface[];
   checklist?: ExperimentLaunchChecklistInterface;
-  publishingFeatureId?: string;
+  publishing?: PublishingDraft;
   openAnalysisSettings?: ((focus: AnalysisFormFocus | null) => void) | null;
   openImplementation?: (() => void) | null;
   editTargeting?: (() => void) | null;
@@ -165,7 +166,7 @@ export function getChecklistItems({
     urlRedirects,
     sdkConnections: connections,
     checklist,
-    publishingFeatureId,
+    publishing,
   }).map((item): CheckListItem => {
     const row = toRow(item, linkedFeatures);
     if (item.customTask) {

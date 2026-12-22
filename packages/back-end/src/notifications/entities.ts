@@ -1,3 +1,4 @@
+import type { RevisionTargetType } from "shared/enterprise";
 import type {
   NotificationEntity,
   NotificationInterface,
@@ -11,6 +12,12 @@ export function entityRevision(ref: EntityRef): number | string | null {
     return ref.revisionId;
   return null;
 }
+
+// Whoever a stored identity names: a member, or an API key acting as itself.
+export const identityRef = (id: string): EntityRef => ({
+  type: id.startsWith("key_") ? "api_key" : "user",
+  id,
+});
 
 export function refKey(ref: EntityRef): string {
   const revision = entityRevision(ref);
@@ -56,6 +63,20 @@ export function foldFilter(rows: FoldFields[]): Record<string, unknown> {
       commentId: r.commentId,
     })),
   };
+}
+
+export function featureDraftEntity(r: {
+  featureId: string;
+  version: number;
+}): NotificationEntity {
+  return { type: "feature", id: r.featureId, version: r.version };
+}
+
+export function revisionEntity(r: {
+  id: string;
+  target: { type: RevisionTargetType; id: string };
+}): NotificationEntity {
+  return { type: r.target.type, id: r.target.id, revisionId: r.id };
 }
 
 export function reviewerEntity(r: ReviewerRef): EntityRef {

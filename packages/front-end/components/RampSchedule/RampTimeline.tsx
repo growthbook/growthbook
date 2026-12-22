@@ -698,8 +698,6 @@ function Connector({
 
 interface Props {
   rs: RampScheduleInterface;
-  // One row with shorter connectors, for a half-width card; a long ramp scrolls.
-  compact?: boolean;
   pendingDetach?: boolean;
   onJump?: (targetStepIndex: number) => Promise<void> | void;
   onComplete?: () => Promise<void> | void;
@@ -766,7 +764,6 @@ export function getRampStepsCompleted(rs: RampScheduleInterface): number {
 
 export default function RampTimeline({
   rs,
-  compact,
   pendingDetach,
   onJump,
   onComplete,
@@ -1001,13 +998,7 @@ export default function RampTimeline({
   const pendingVisual = resolveNodeStatus("active", rs, false);
 
   return (
-    <Box
-      className={
-        compact
-          ? `${styles.timelineRoot} ${styles.compact}`
-          : styles.timelineRoot
-      }
-    >
+    <Box className={styles.timelineRoot}>
       {/* Single-row timeline */}
       <Box className={styles.timelineScroll}>
         <Flex align="start" className={styles.timelineRow}>

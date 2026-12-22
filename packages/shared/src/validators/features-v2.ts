@@ -35,6 +35,7 @@ import {
   apiFeatureHoldout,
   revisionStatusFilterSchema,
   apiRevisionRampAction,
+  revisionExperimentAction,
   deprecatedScheduleRules,
 } from "./features";
 import { namedSchema } from "./openapi-helpers";
@@ -278,6 +279,12 @@ export const apiFeatureRevisionV2Validator = namedSchema(
           "Pending ramp schedule actions that will be applied when this draft is published",
         )
         .optional(),
+      experimentActions: z
+        .array(revisionExperimentAction)
+        .describe(
+          "Draft experiments this revision starts when it is published. A publish skips any that no longer apply.",
+        )
+        .optional(),
       autoPublishOnApproval: z
         .boolean()
         .describe(
@@ -358,7 +365,7 @@ export const apiFeatureRevisionV2Validator = namedSchema(
             .strict(),
         )
         .describe(
-          "Reviewer verdicts for the current review cycle (one entry per reviewer). Verdicts flip to their -stale variants when draft content changes after submission; the list is cleared when a new review cycle starts. Absent on revisions that predate this field.",
+          "Reviewer verdicts for the current review cycle (one entry per reviewer). Verdicts flip to their -stale variants when draft content changes after submission or a new review cycle starts; only the others count. Absent on revisions that predate this field.",
         )
         .optional(),
     })

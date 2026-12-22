@@ -3,15 +3,18 @@ import type {
   ReviewerInput,
   ReviewerRef,
 } from "../validators/review-requests";
+import { latestVerdicts } from "../enterprise/reviewCycle";
 
 // `not-reviewed` = still awaiting when the revision was published, merged or
-// discarded; there is nothing left to review.
+// discarded; there is nothing left to review. `commented` = unasked, joined in
+// with a comment or reaction but no verdict.
 export type ReviewerState =
   | "awaiting"
   | "approved"
   | "changes"
   | "stale"
-  | "not-reviewed";
+  | "not-reviewed"
+  | "commented";
 
 // `stale` = superseded by a later cycle.
 export type ReviewerVerdict = {
@@ -99,21 +102,19 @@ export function verdictsFromRevisionReviews(
         userId: string;
         decision: "approve" | "request-changes" | "comment";
         stale?: boolean;
+        resolved?: boolean;
         dateCreated?: Date | string;
       }[]
     | undefined,
 ): ReviewerVerdict[] {
-  const latest = new Map<string, ReviewerVerdict>();
-  for (const r of reviews ?? []) {
-    if (r.decision === "comment") continue;
-    latest.set(r.userId, {
-      userId: r.userId,
-      decision: r.decision === "approve" ? "approved" : "changes-requested",
-      stale: !!r.stale,
-      dateCreated: r.dateCreated ? new Date(r.dateCreated) : null,
-    });
-  }
-  return [...latest.values()];
+  return latestVerdicts(
+    (reviews ?? []).filter((r) => r.decision !== "comment"),
+  ).map((r) => ({
+    userId: r.userId,
+    decision: r.decision === "approve" ? "approved" : "changes-requested",
+    stale: !!r.stale,
+    dateCreated: r.dateCreated ? new Date(r.dateCreated) : null,
+  }));
 }
 
 function verdictsFor(
@@ -144,19 +145,88 @@ export function reviewerState(
   return closed ? "not-reviewed" : "awaiting";
 }
 
-// Like GitHub: an ask is fulfilled by a current verdict, approve or request
-// changes; a team's by any one current member's. A verdict older than the ask
-// (it was re-requested) no longer answers it.
-export function askFulfilled(
-  ask: ReviewerRef & { dateRequested?: Date | string | null },
+type AskDates = {
+  dateRequested?: Date | string | null;
+  dateAnswered?: Date | string | null;
+};
+
+// Dismissed or commented on by the one asked since it was made. Asking again
+// opens it again.
+export function askAnswered(ask: AskDates): boolean {
+  return (
+    (ask.dateAnswered ?? null) !== null &&
+    time(ask.dateAnswered) > time(ask.dateRequested)
+  );
+}
+
+// Asked after a verdict: the user's own, current or stale, or a current one
+// from a member of the team.
+function askedAfterVerdict(
+  ask: ReviewerRef & AskDates,
   verdicts: ReviewerVerdict[],
   membersOf: TeamLookup,
 ): boolean {
-  const asked = ask.dateRequested ? new Date(ask.dateRequested).getTime() : 0;
+  const asked = time(ask.dateRequested);
   return verdictsFor(ask, verdicts, membersOf).some(
-    (v) =>
-      !v.stale && (!v.dateCreated || new Date(v.dateCreated).getTime() > asked),
+    (v) => time(v.dateCreated) <= asked && (ask.type === "user" || !v.stale),
   );
+}
+
+// Like GitHub: an ask is fulfilled by a current verdict, approve or request
+// changes; a team's by any one current member's. A verdict older than the ask
+// (it was re-requested) no longer answers it, but an answer to that re-ask
+// does. An answered first ask still waits for a verdict.
+export function askFulfilled(
+  ask: ReviewerRef & AskDates,
+  verdicts: ReviewerVerdict[],
+  membersOf: TeamLookup,
+): boolean {
+  const asked = time(ask.dateRequested);
+  return (
+    verdictsFor(ask, verdicts, membersOf).some(
+      (v) => !v.stale && (!v.dateCreated || time(v.dateCreated) > asked),
+    ) ||
+    (askAnswered(ask) && askedAfterVerdict(ask, verdicts, membersOf))
+  );
+}
+
+// Answers every live ask still waiting on this member, by name or, unless
+// `byNameOnly`, through a team they're on. `answered` is empty when nothing
+// was waiting.
+export function answerAsks(
+  list: RequestedReviewer[],
+  {
+    userId,
+    verdicts,
+    membersOf,
+    now,
+    byNameOnly = false,
+  }: {
+    userId: string;
+    verdicts: ReviewerVerdict[];
+    membersOf: TeamLookup;
+    now: Date;
+    byNameOnly?: boolean;
+  },
+): { list: RequestedReviewer[]; answered: ReviewerRef[] } {
+  const answered: ReviewerRef[] = [];
+  const next = list.map((a) => {
+    const mine =
+      a.type === "user"
+        ? a.userId === userId
+        : !byNameOnly && membersOf(a.teamId).includes(userId);
+    if (
+      !mine ||
+      (a.dateRemoved ?? null) !== null ||
+      askAnswered(a) ||
+      askFulfilled(a, verdicts, membersOf)
+    ) {
+      return a;
+    }
+    answered.push(reviewerRef(a));
+    return { ...a, dateAnswered: now };
+  });
+  return { list: next, answered };
 }
 
 export type PreviousVerdict = "approved" | "changes";
@@ -178,10 +248,9 @@ function previousVerdict(
 
 export type ReviewerEntry =
   | {
-      // Someone who reviewed, under their own name, asked or not.
       kind: "user";
       userId: string;
-      state: "approved" | "changes" | "stale";
+      state: "approved" | "changes" | "stale" | "commented";
       // The team ask their verdict fulfilled, when they weren't asked directly.
       viaTeamId: string | null;
       ask: RequestedReviewer | null;
@@ -200,11 +269,14 @@ export function reviewerEntries({
   verdicts,
   membersOf,
   closed = false,
+  participants = [],
 }: {
   asks: RequestedReviewer[] | undefined | null;
   verdicts: ReviewerVerdict[];
   membersOf: TeamLookup;
   closed?: boolean;
+  // Who commented or reacted, in order; listed when nothing else lists them.
+  participants?: string[];
 }): ReviewerEntry[] {
   const live = liveReviewers(asks);
   const open = (a: RequestedReviewer) => !askFulfilled(a, verdicts, membersOf);
@@ -255,7 +327,21 @@ export function reviewerEntries({
         previousState: previousVerdict(a, verdicts, membersOf),
       }),
     );
-  return [...users, ...pending];
+  const asked = new Set(
+    live.flatMap((a) => (a.type === "user" ? [a.userId] : [])),
+  );
+  const commenters = [...new Set(participants)]
+    .filter((userId) => !listed.has(userId) && !asked.has(userId))
+    .map(
+      (userId): ReviewerEntry => ({
+        kind: "user",
+        userId,
+        state: "commented",
+        viaTeamId: null,
+        ask: null,
+      }),
+    );
+  return [...users, ...pending, ...commenters];
 }
 
 type AskOptions = { requestedByUserId: string | null; now: Date };
@@ -304,7 +390,13 @@ export function mergeRequestedReviewers({
   manual: ReviewerInput[];
 }): RequestedReviewer[] {
   const out = new Map<string, RequestedReviewer>();
-  for (const r of previous ?? []) out.set(reviewerKey(r), r);
+  // A new request for review opens every answered ask again.
+  for (const r of previous ?? []) {
+    out.set(
+      reviewerKey(r),
+      (r.dateAnswered ?? null) === null ? r : { ...r, dateAnswered: null },
+    );
+  }
   for (const ask of [...manual.map((m) => newAsk(m, opts)), ...policy]) {
     const prior = out.get(reviewerKey(ask));
     if (prior && (prior.dateRemoved ?? null) === null) continue;
@@ -347,7 +439,9 @@ export type ReviewersPatchResult =
       reviewer: ReviewerRef;
     };
 
-function uniqueRefs(refs: ReviewerRef[] | undefined): ReviewerRef[] {
+export function uniqueReviewerRefs(
+  refs: ReviewerRef[] | undefined,
+): ReviewerRef[] {
   const seen = new Map<string, ReviewerRef>();
   for (const r of refs ?? []) seen.set(reviewerKey(r), reviewerRef(r));
   return [...seen.values()];
@@ -373,9 +467,9 @@ export function applyReviewersPatch(
   },
 ): ReviewersPatchResult {
   const lists = {
-    add: uniqueRefs(patch.add),
-    remove: uniqueRefs(patch.remove),
-    reRequest: uniqueRefs(patch.reRequest),
+    add: uniqueReviewerRefs(patch.add),
+    remove: uniqueReviewerRefs(patch.remove),
+    reRequest: uniqueReviewerRefs(patch.reRequest),
   };
   const seen = new Set<string>();
   for (const ref of [...lists.add, ...lists.remove, ...lists.reRequest]) {

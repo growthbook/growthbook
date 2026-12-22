@@ -6,6 +6,7 @@ import {
 } from "shared/enterprise";
 import type { Context } from "back-end/src/models/BaseModel";
 import { getAdapter } from "back-end/src/revisions";
+import { scrubTargetForViewer } from "back-end/src/revisions/scrub";
 import type { EntityRevisionAdapter } from "back-end/src/revisions/EntityRevisionAdapter";
 import { isRevisionDiverged, landedTarget } from "back-end/src/revisions/util";
 import {
@@ -13,12 +14,7 @@ import {
   revisionApprovalsCoverChange,
   revisionRequiredApproverTeams,
 } from "back-end/src/revisions/revisionActions";
-import { getEnvironmentIdsFromOrg } from "back-end/src/util/organization.util";
 import { patchChangeSet, type ChangeSet } from "back-end/src/reviews/changeSet";
-import {
-  genericDraftEnvironments,
-  liveTargetSummary,
-} from "back-end/src/reviews/footprint";
 import { genericReviewRights } from "back-end/src/reviews/rights";
 import {
   genericPolicyRules,
@@ -28,6 +24,7 @@ import {
   reviewSchedule,
   type EngineReview,
   type RawComment,
+  deletedComment,
 } from "back-end/src/reviews/view";
 
 function stringField(entity: Record<string, unknown> | null, field: string) {
@@ -36,16 +33,25 @@ function stringField(entity: Record<string, unknown> | null, field: string) {
 }
 
 export function revisionComments(revision: Revision): RawComment[] {
-  return (revision.reviews ?? [])
-    .filter((r) => !!r.comment)
-    .map((r) => ({
-      id: r.id,
-      authorId: r.userId || null,
-      text: r.comment ?? "",
-      dateCreated: r.dateCreated,
-      anchor: r.anchor ?? null,
-      decision: r.decision,
-    }));
+  return (
+    (revision.reviews ?? [])
+      // A verdict is a thread of its own, said or not: it takes replies.
+      .filter((r) => !!r.comment || r.deleted || r.decision !== "comment")
+      .map((r) =>
+        r.deleted
+          ? deletedComment(r)
+          : {
+              id: r.id,
+              authorId: r.userId || null,
+              text: r.comment ?? "",
+              dateCreated: r.dateCreated,
+              anchor: r.anchor ?? null,
+              decision: r.decision,
+              resolved: !!r.resolved,
+              deleted: false,
+            },
+      )
+  );
 }
 
 // An open revision reads against live now, as publishing lands it; a merged
@@ -59,18 +65,40 @@ function openOnLive(
     : live;
 }
 
-export function genericReviewChangeSet(
+export async function genericReviewChangeSet(
+  context: Context,
   adapter: EntityRevisionAdapter,
   revision: Revision,
   live: Record<string, unknown> | null,
-): ChangeSet {
+): Promise<ChangeSet> {
   const onLive = openOnLive(revision, live);
-  const shown =
-    (onLive && landedTarget(adapter, revision, onLive)) || revision.target;
+  const shown = await scrubTargetForViewer(context, {
+    ...revision.target,
+    ...(onLive && landedTarget(adapter, revision, onLive)),
+  } as Revision["target"]);
   return patchChangeSet(
     shown.snapshot as Record<string, unknown>,
     normalizeProposedChanges(shown.proposedChanges),
   );
+}
+
+export async function genericPublishApproval(
+  context: Context,
+  revision: Revision,
+): Promise<{ requiresReview: boolean; satisfied: boolean }> {
+  const adapter = getAdapter(revision.target.type);
+  const requiresReview = adapter.isApprovalRequiredForRevision
+    ? adapter.isApprovalRequiredForRevision(context, revision)
+    : adapter.isApprovalRequired(context);
+  if (!requiresReview) return { requiresReview, satisfied: true };
+  const coverage = await revisionApprovalsCoverChange(context, revision);
+  return {
+    requiresReview,
+    satisfied:
+      revision.status === "approved" &&
+      coverage.hasCoveringApproval &&
+      revisionRequiredApproverTeams(context, revision, coverage).satisfied,
+  };
 }
 
 export async function genericEngineReview(
@@ -84,8 +112,8 @@ export async function genericEngineReview(
       | Record<string, unknown>
       | null
       | undefined) ?? null;
-  const [coverage, merged, baseVersion, rights] = await Promise.all([
-    revisionApprovalsCoverChange(context, revision),
+  const [publish, merged, baseVersion, rights] = await Promise.all([
+    genericPublishApproval(context, revision),
     context.models.revisions.getLatestMergedByTarget(
       revision.target.type,
       revision.target.id,
@@ -96,50 +124,25 @@ export async function genericEngineReview(
   const canPublish = live
     ? await canPublishRevisionChange(context, revision, live)
     : false;
-  const required = revisionRequiredApproverTeams(context, revision, coverage);
-  const requiresReview = adapter.isApprovalRequiredForRevision
-    ? adapter.isApprovalRequiredForRevision(context, revision)
-    : adapter.isApprovalRequired(context);
-  const verdictDates = new Map(
-    (revision.reviews ?? []).map((r) => [r.userId, r.dateCreated]),
-  );
 
   return {
     versions: {
       draft: revision.version ?? null,
       base: baseVersion || null,
-      live: null,
+      live: merged?.version ?? null,
     },
     contributors: revision.contributors ?? [],
     verdicts: verdictsFromRevisionReviews(revision.reviews).map((v) => ({
       ...v,
-      dateCreated: verdictDates.get(v.userId) ?? null,
+      dateCreated: v.dateCreated ?? null,
     })),
     comments: revisionComments(revision),
-    publish: {
-      requiresReview,
-      satisfied:
-        !requiresReview ||
-        (revision.status === "approved" &&
-          coverage.hasCoveringApproval &&
-          required.satisfied),
-      unmet: required.unmet,
-    },
+    publish,
     divergence:
       revision.status !== "merged" && live
         ? isRevisionDiverged(adapter, snapshot, live)
         : false,
-    liveNow: {
-      version: merged?.version ?? null,
-      dateUpdated:
-        live && live.dateUpdated instanceof Date ? live.dateUpdated : null,
-      publishedById: merged?.resolution?.userId || null,
-      datePublished: merged?.resolution?.dateCreated ?? null,
-      defaultValue: null,
-      environments: [],
-      summary: liveTargetSummary(live),
-    },
-    changes: genericReviewChangeSet(adapter, revision, live),
+    changes: await genericReviewChangeSet(context, adapter, revision, live),
     ruleIds: [],
     description: revision.comment ?? "",
     dateCreated: revision.dateCreated,
@@ -148,14 +151,6 @@ export async function genericEngineReview(
       stringField(live ?? snapshot, "project") ??
       entityProjects(revision.target.snapshot)[0] ??
       null,
-    owner: stringField(live ?? snapshot, "owner"),
-    // Open, measured on live, as the publish endpoint measures it.
-    environments: genericDraftEnvironments(
-      revision.target.type,
-      openOnLive(revision, live) ?? snapshot,
-      revision.target.proposedChanges,
-      getEnvironmentIdsFromOrg(context.org),
-    ),
     rights,
     policyTeamIds: requiredApproverTeamIds(
       genericPolicyRules(context, revision),

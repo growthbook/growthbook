@@ -154,6 +154,30 @@ describe("submitForReview arming a dated publish", () => {
     expect((await stored())?.autoPublishEnabledBy).toBe("key_ci");
   });
 
+  it("keeps the saved auto-publish and its armer when asked to", async () => {
+    await keyContext().models.revisions.setAutoPublishOnApproval(
+      REV_ID,
+      "",
+      true,
+    );
+    await adminContext().models.revisions.submitForReview(
+      REV_ID,
+      "u_admin",
+      {
+        authorizedByFlow:
+          "test fixture: authority covered by the case under test",
+      },
+      { keepAutoPublish: true },
+    );
+
+    const doc = await stored();
+    expect({
+      status: doc?.status,
+      armed: doc?.autoPublishOnApproval,
+      enabledBy: doc?.autoPublishEnabledBy,
+    }).toEqual({ status: "pending-review", armed: true, enabledBy: "key_ci" });
+  });
+
   it("leaves the schedule alone when no date is sent", async () => {
     const context = adminContext();
     await context.models.revisions.submitForReview(

@@ -1,4 +1,4 @@
-import { Revision } from "shared/enterprise";
+import { isReaction, Revision } from "shared/enterprise";
 import {
   ResourceEvents,
   EventPayloadSchemaType,
@@ -13,6 +13,7 @@ import { ApiReqContext } from "back-end/types/api";
 import { createEvent, CreateEventData } from "back-end/src/models/EventModel";
 import { findSDKConnectionById } from "back-end/src/models/SdkConnectionModel";
 import { toApiSdkConnectionRevision } from "back-end/src/api/sdk-connections/revisionShared";
+import { latestReviewComment } from "back-end/src/events/reviewSnapshots";
 import type { RevisionLifecycleAction } from "back-end/src/events/revisionWebhookAdapters";
 import { bulkPublishFields } from "back-end/src/events/bulkPublishCorrelation";
 import { logger } from "back-end/src/util/logger";
@@ -154,7 +155,8 @@ export async function dispatchSdkConnectionRevisionEvent(
             reviewComment: action.comment ?? null,
           });
         } else {
-          if (!action.comment) break;
+          const written = latestReviewComment(revision, action.comment);
+          if (!action.comment || isReaction(written?.anchor)) break;
           await emit("revision.commented", {
             ...payload,
             reviewer,

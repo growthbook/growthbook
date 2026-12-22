@@ -15,6 +15,7 @@ import {
   RampScheduleInterface,
 } from "shared/validators";
 import useApi from "@/hooks/useApi";
+import { attentionInterval, usePageAttention } from "@/hooks/usePageAttention";
 import { useAuth } from "@/services/auth";
 import { useEnvironments } from "@/services/features";
 
@@ -98,15 +99,36 @@ export function useFeaturePageData(
     { shouldRun: () => !!fid },
   );
 
-  // Poll ramp schedules independently so the timeline stays live without
-  // reloading the full (heavy) feature page payload.
+  // Rules live or in an open draft: what can still be using a ramp.
+  const ruleIds = useMemo(
+    () =>
+      new Set(
+        [
+          ...(baseData?.feature?.rules ?? []),
+          ...[...(baseData?.revisions ?? []), ...Object.values(cachedRevisions)]
+            .filter((r) => isActiveDraftStatus(r.status))
+            .flatMap((r) => r.rules ?? []),
+        ].map((rule) => rule.id),
+      ),
+    [baseData, cachedRevisions],
+  );
+
+  // Polled apart from the heavy page payload, while any rule uses a ramp (a
+  // finished one can be restarted), slower while idle and not while away. Page
+  // edits refetch it, so a new ramp starts the polling.
   const rampPollMs = 15_000;
+  const attention = usePageAttention();
   const { data: rampSchedulesData, mutate: mutateRampSchedules } = useApi<{
     status: 200;
     rampSchedules: RampScheduleInterface[];
   }>(fid ? `/ramp-schedule?featureId=${fid}` : "", {
     shouldRun: () => !!fid,
-    refreshInterval: rampPollMs,
+    refreshInterval: (latest) =>
+      latest?.rampSchedules.some((s) =>
+        s.targets.some((t) => !!t.ruleId && ruleIds.has(t.ruleId)),
+      )
+        ? attentionInterval(attention, rampPollMs)
+        : 0,
   });
 
   const baseVersionOf = useCallback(

@@ -1,7 +1,11 @@
-import type { NotificationInterface } from "shared/validators";
+import { type NotificationInterface, toRecipient } from "shared/validators";
+import { isReaction } from "shared/enterprise";
 import type { EventInterface } from "shared/types/events/event";
 import type { Context } from "back-end/src/models/BaseModel";
 import { getCommentEventsSince } from "back-end/src/models/EventModel";
+import type { RawComment } from "back-end/src/reviews/view";
+import { featureLogComment } from "back-end/src/reviews/adapters/feature";
+import { revisionComments } from "back-end/src/reviews/adapters/generic";
 import { revisionEvents } from "back-end/src/notifications/define";
 import {
   getBackendFeatureValue,
@@ -20,6 +24,7 @@ import {
   persist,
   reopenUnanswered,
   route,
+  settleOldNews,
 } from "back-end/src/notifications/pipeline";
 import { toRevisionEvent } from "back-end/src/notifications/revisionEvent";
 import {
@@ -35,10 +40,55 @@ import "back-end/src/notifications/definitions";
 
 export function notificationsEnabled(ctx: Context): boolean {
   return getBackendFeatureValue(
-    "notification-center",
+    "approvals-and-notifications-v3",
     false,
     getTrustedOrgAttributes(ctx.org),
   );
+}
+
+async function draftComments(
+  ctx: Context,
+  entity: RevisionEvent["entity"],
+): Promise<RawComment[]> {
+  if (entity.type === "feature") {
+    if (entity.version === undefined) return [];
+    const logs =
+      await ctx.models.featureRevisionLogs.getAllByFeatureIdAndVersion({
+        featureId: entity.id,
+        version: entity.version,
+      });
+    return logs.flatMap((l) => featureLogComment(l) ?? []);
+  }
+  if (!entity.revisionId) return [];
+  const [revision] = await ctx.models.revisions.dangerousGetByIdsForHydration([
+    entity.revisionId,
+  ]);
+  return revision ? revisionComments(revision) : [];
+}
+
+// A reply, with who commented earlier in its thread.
+async function withThread(
+  ctx: Context,
+  event: RevisionEvent,
+): Promise<RevisionEvent> {
+  const anchor = event.anchor;
+  if (
+    event.verb !== "commented" ||
+    anchor?.type !== "comment" ||
+    isReaction(anchor)
+  ) {
+    return event;
+  }
+  const ids = (await draftComments(ctx, event.entity)).flatMap((c) =>
+    c.id !== event.commentId &&
+    c.dateCreated < event.date &&
+    (c.id === anchor.id ||
+      (c.anchor?.type === "comment" && c.anchor.id === anchor.id)) &&
+    c.authorId
+      ? [c.authorId]
+      : [],
+  );
+  return { ...event, threadParticipantIds: [...new Set(ids)] };
 }
 
 // Edits and deletes of the event's comment stored after it, oldest first.
@@ -71,6 +121,18 @@ export async function handleRevisionEvent(
   event: RevisionEvent,
   now: Date = new Date(),
 ): Promise<void> {
+  // Any review event can change who owes this review (back-end/src/work).
+  await ctx.models.notificationBadgeStates.dangerousBump(
+    [
+      ...event.requestedReviewers,
+      ...event.added,
+      ...event.removed,
+      ...event.reRequested,
+      ...[event.authorId, ...event.contributorIds].flatMap((userId) =>
+        userId ? [{ type: "user" as const, userId }] : [],
+      ),
+    ].map(toRecipient),
+  );
   const defs = getDefinitions();
   await applyRules(ctx, defs, event, now);
   const writes: Write[] = defs
@@ -101,6 +163,7 @@ export async function handleRevisionEvent(
     );
     for (const w of writes) w.rows = w.rows.filter((r) => standing.has(r.id));
   }
+  await settleOldNews(ctx, event, now);
   for (const w of writes) await route(ctx, w.def, event, w.rows);
 }
 
@@ -123,6 +186,6 @@ export async function notificationsEventHandler(
     );
     return;
   }
-  await handleRevisionEvent(ctx, revisionEvent);
+  await handleRevisionEvent(ctx, await withThread(ctx, revisionEvent));
   countEvent(name, "handled");
 }

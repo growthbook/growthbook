@@ -1,0 +1,261 @@
+.table,
+.list {
+  --date-width: 52px;
+  // The icon's own width, so it ends where the section's links do.
+  --action-width: 16px;
+}
+
+// Its last two columns are the rows' own.
+.head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--date-width) var(--action-width);
+  column-gap: var(--space-3);
+  justify-items: start;
+  padding: 6px var(--space-4);
+  border-top: 1px solid var(--gray-a3);
+  color: var(--color-text-mid);
+  font-size: var(--font-size-1);
+  font-weight: 500;
+}
+
+.list {
+  container-type: inline-size;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.group + .group {
+  border-top: 1px solid var(--gray-a5);
+}
+
+// Under a list: the whole row is its one link.
+.footRow {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 10px var(--space-4);
+  border-top: 1px solid var(--gray-a3);
+
+  &:hover {
+    background: var(--violet-a2);
+  }
+}
+
+.stale {
+  opacity: 0.6;
+}
+
+.row {
+  position: relative;
+  display: grid;
+  grid-template:
+    "icon sentence when action"
+    ".    detail   detail detail"
+    ".    meta     meta   meta"
+    / 24px minmax(0, 1fr) var(--date-width) var(--action-width);
+  column-gap: var(--space-3);
+  align-items: start;
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--gray-a3);
+
+  > :first-child {
+    grid-area: icon;
+  }
+
+  &:has(.open):hover {
+    background: var(--violet-a2);
+  }
+
+  // A phone's whole row opens on tap, so it drops the opening label, and the
+  // age follows the details.
+  @container (max-width: 560px) {
+    grid-template:
+      "icon sentence action"
+      "icon detail   action"
+      "icon meta     action"
+      / 24px minmax(0, 1fr) var(--action-width);
+    padding-block: 6px;
+  }
+
+  @container (min-width: 860px) {
+    grid-template:
+      "icon sentence meta   when   action"
+      ".    detail   detail detail detail"
+      / 24px fit-content(60%) minmax(max-content, 1fr) var(--date-width) var(
+        --action-width
+      );
+  }
+}
+
+.sentence {
+  grid-area: sentence;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-2);
+  line-height: 24px;
+
+  @container (max-width: 560px) {
+    line-height: 20px;
+  }
+
+  b {
+    font-weight: 600;
+  }
+}
+
+// The link covers its row, so all of it opens the notification.
+.open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.open:focus-visible {
+  outline: none;
+
+  &::after {
+    outline: 2px solid var(--violet-9);
+    outline-offset: -2px;
+  }
+}
+
+.detail {
+  grid-area: detail;
+  overflow: hidden;
+  color: var(--color-text-mid);
+  font-size: var(--font-size-2);
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// One line on a phone; two cells of the row otherwise.
+.facts {
+  display: contents;
+
+  @container (max-width: 560px) {
+    grid-area: meta;
+    display: flex;
+    min-width: 0;
+  }
+}
+
+.meta {
+  grid-area: meta;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 20px;
+  color: var(--color-text-low);
+  font-size: var(--font-size-1);
+  line-height: 20px;
+
+  @container (max-width: 560px) {
+    min-height: 18px;
+    line-height: 18px;
+  }
+
+  @container (min-width: 860px) {
+    gap: var(--space-4);
+    min-width: auto;
+    min-height: 24px;
+    // Room between what ends the line and the date.
+    padding-right: var(--space-3);
+  }
+}
+
+.about {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  // Takes only the room the badges leave, so they never run into the date.
+  @container (min-width: 860px) {
+    flex-basis: 0;
+    width: 0;
+  }
+}
+
+.why {
+  @container (max-width: 560px) {
+    display: none;
+  }
+}
+
+// At the line's end, so the badges line up down the list.
+.badge {
+  display: flex;
+  flex-shrink: 0;
+
+  @container (min-width: 561px) {
+    order: 1;
+  }
+}
+
+.opens {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--violet-11);
+  font-weight: 500;
+
+  @container (max-width: 560px) {
+    display: none;
+  }
+
+  @media (hover: hover) {
+    opacity: 0;
+
+    .row:hover &,
+    .row:has(.open:focus-visible) & {
+      opacity: 1;
+    }
+  }
+}
+
+// Above the row's link.
+.when,
+.action {
+  position: relative;
+  line-height: 24px;
+}
+
+.when {
+  grid-area: when;
+  color: var(--color-text-low);
+  font-size: var(--font-size-1);
+  white-space: nowrap;
+
+  @container (max-width: 560px) {
+    line-height: 18px;
+
+    &::before {
+      content: "\00a0·\00a0";
+    }
+  }
+}
+
+.action {
+  grid-area: action;
+  display: grid;
+  place-items: center;
+  justify-content: center;
+  height: 24px;
+
+  @container (max-width: 560px) {
+    align-self: center;
+  }
+}
+
+.past {
+  .sentence,
+  .open {
+    color: var(--color-text-mid);
+  }
+}

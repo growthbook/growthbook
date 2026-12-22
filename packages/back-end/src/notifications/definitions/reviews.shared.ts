@@ -1,4 +1,5 @@
 import {
+  askAnswered,
   liveReviewers,
   askFulfilled,
   sameReviewer,
@@ -6,6 +7,7 @@ import {
 } from "shared/enterprise";
 import {
   recipientKey,
+  type NotificationPriority,
   type NotificationReason,
   type NotificationRecipient,
   type NotificationType,
@@ -112,13 +114,24 @@ const user = (userId: string): NotificationRecipient => ({
 
 export function participants(
   e: RevisionEvent,
-  { includeReviewers }: { includeReviewers: boolean },
+  {
+    includeReviewers,
+    includeThread = false,
+  }: { includeReviewers: boolean; includeThread?: boolean },
 ): NotificationRecipient[] {
-  return [
+  const all = [
     ...(e.authorId ? [user(e.authorId)] : []),
     ...e.contributorIds.map(user),
     ...(includeReviewers ? e.requestedReviewers : []),
+    ...(includeThread ? e.threadParticipantIds.map(user) : []),
   ];
+  const seen = new Set<string>();
+  return all.filter((r) => {
+    const key = recipientKey(r);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 export function newlyMentioned(e: RevisionEvent): ReviewerRef[] {
@@ -128,6 +141,11 @@ export function newlyMentioned(e: RevisionEvent): ReviewerRef[] {
   );
   return e.mentioned.filter((m) => !before.has(recipientKey(m)));
 }
+
+export const toEveryone = (): NotificationPriority => "important";
+export const toNoOne = (): NotificationPriority => "normal";
+export const toDrafters = (reason: NotificationReason): NotificationPriority =>
+  reason === "author" || reason === "contributor" ? "important" : "normal";
 
 export function isReRequested(
   e: RevisionEvent | null,
@@ -189,6 +207,17 @@ export function liveAsk(
   asks: RequestedReviewer[],
 ): RequestedReviewer | null {
   return liveReviewers(asks).find((a) => sameReviewer(a, recipient)) ?? null;
+}
+
+// The recipient's ask still stands and is unanswered. Asks the factory did not
+// load settle nothing.
+export function askStillOpen(
+  recipient: ReviewerRef,
+  asks: RequestedReviewer[] | undefined,
+): boolean {
+  if (asks === undefined) return true;
+  const ask = liveAsk(recipient, asks);
+  return !!ask && !askAnswered(ask);
 }
 
 export type Answer = { at: Date; by: string };

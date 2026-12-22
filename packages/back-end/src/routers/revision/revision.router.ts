@@ -144,6 +144,8 @@ export const submitBodySchema = z
     scheduledPublishAt: z.string().nullable().optional(),
     scheduledPublishLockEdits: z.boolean().optional(),
     scheduledPublishLockOthers: z.boolean().optional(),
+    // Leave the revision's saved auto-publish as it is; the fields above are ignored.
+    keepAutoPublish: z.boolean().optional(),
     reviewers: reviewerInputListSchema.optional(),
     allowNonApprovers: z.boolean().optional(),
   })
@@ -352,6 +354,14 @@ router.post(
   revisionController.postUndoReview,
 );
 
+router.post(
+  "/:id/dismiss-ask",
+  validateRequestMiddleware({
+    params: z.object({ id: z.string() }).strict(),
+  }),
+  revisionController.postDismissAsk,
+);
+
 // Edit a comment you authored
 router.put(
   "/:id/comment/:reviewId",
@@ -365,6 +375,14 @@ router.put(
       .strict(),
   }),
   revisionController.putComment,
+);
+
+router.post(
+  "/:id/comment/:reviewId/resolve",
+  validateRequestMiddleware({
+    params: z.object({ id: z.string(), reviewId: z.string() }).strict(),
+  }),
+  revisionController.postResolveChangeRequest,
 );
 
 // Delete a comment you authored

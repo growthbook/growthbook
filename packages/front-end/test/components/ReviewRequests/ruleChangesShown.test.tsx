@@ -1,0 +1,221 @@
+import { render } from "@testing-library/react";
+import { Theme } from "@radix-ui/themes";
+import type {
+  FeatureInterface,
+  FeatureRule,
+  FeatureValueType,
+} from "shared/types/feature";
+import {
+  RuleConflictSide,
+  RuleOrderSide,
+} from "@/components/ReviewRequests/ChangeCards";
+
+vi.mock("@/services/DefinitionsContext", async (original) => ({
+  ...(await original<object>()),
+  useDefinitions: () => ({
+    configs: [],
+    constants: [],
+    projects: [],
+    savedGroups: [],
+    getProjectById: () => null,
+    getSavedGroupById: () => null,
+  }),
+}));
+vi.mock("@/hooks/useApi", () => ({
+  default: () => ({ data: undefined, error: undefined, mutate: vi.fn() }),
+}));
+
+const force = (value: string, over: object = {}) =>
+  ({
+    type: "force",
+    id: "fr_1",
+    description: "",
+    enabled: true,
+    allEnvironments: true,
+    value,
+    ...over,
+  }) as unknown as FeatureRule;
+const split = (a: string, b: string) =>
+  ({
+    type: "experiment-ref",
+    id: "fr_1",
+    description: "",
+    enabled: true,
+    allEnvironments: true,
+    experimentId: "exp_1",
+    variations: [
+      { variationId: "0", value: a },
+      { variationId: "1", value: b },
+    ],
+  }) as unknown as FeatureRule;
+
+const shown = (
+  valueType: FeatureValueType,
+  before: FeatureRule | null,
+  after: FeatureRule,
+) =>
+  render(
+    <Theme>
+      <RuleConflictSide
+        base={before}
+        rule={after}
+        feature={{ id: "f", valueType, defaultValue: "{}" } as FeatureInterface}
+        experiments={new Map()}
+      />
+    </Theme>,
+  ).container.textContent ?? "";
+
+// Whatever a draft changes in a rule, a reviewer sees what it was and what it
+// becomes.
+describe("a rule's change", () => {
+  it.each<[string, FeatureValueType, FeatureRule, FeatureRule, string[]]>([
+    [
+      "a list to an object",
+      "json",
+      force('["wasList"]'),
+      force('{"nowKey":1}'),
+      ["wasList", "nowKey"],
+    ],
+    [
+      "a list to an empty object",
+      "json",
+      force('["wasList"]'),
+      force("{}"),
+      ["wasList", "{}"],
+    ],
+    [
+      "an object to a list",
+      "json",
+      force('{"wasKey":1}'),
+      force('["nowList"]'),
+      ["wasKey", "nowList"],
+    ],
+    [
+      "an object to an empty object",
+      "json",
+      force('{"wasKey":1}'),
+      force("{}"),
+      ["wasKey"],
+    ],
+    [
+      "one setting of an object",
+      "json",
+      force('{"k":"wasSetting"}'),
+      force('{"k":"nowSetting"}'),
+      ["wasSetting", "nowSetting"],
+    ],
+    [
+      "a string flag's JSON text, reformatted",
+      "string",
+      force('{"a":1}'),
+      force('{"a": 1}'),
+      ['{"a":1}', '{"a": 1}'],
+    ],
+    [
+      "a variation of a string flag, reformatted",
+      "string",
+      split('{"a":1}', "same"),
+      split('{"a": 1}', "same"),
+      ['{"a":1}', '{"a": 1}'],
+    ],
+    [
+      "a variation's list to an object",
+      "json",
+      split('["wasList"]', "{}"),
+      split('{"nowKey":1}', "{}"),
+      ["wasList", "nowKey"],
+    ],
+    [
+      "a setting no row is written for",
+      "boolean",
+      force("true", { someNewSetting: "wasOther" }),
+      force("true", { someNewSetting: "nowOther" }),
+      ["wasOther", "nowOther"],
+    ],
+    [
+      "a list of values that differs past the first few",
+      "boolean",
+      force("true", { condition: '{"id":{"$in":["a1","b1","c1","wasId"]}}' }),
+      force("true", { condition: '{"id":{"$in":["a1","b1","c1","nowId"]}}' }),
+      ["wasId", "nowId"],
+    ],
+    [
+      "traffic finer than a tenth of a percent",
+      "boolean",
+      force("true", { type: "rollout", coverage: 0.0001, hashAttribute: "id" }),
+      force("true", { type: "rollout", coverage: 0.0004, hashAttribute: "id" }),
+      ["0.01%", "0.04%"],
+    ],
+    [
+      "a kind of rule with two values, to one value",
+      "string",
+      {
+        ...force(""),
+        type: "safe-rollout",
+        controlValue: "wasControl",
+        variationValue: "wasVariation",
+      } as unknown as FeatureRule,
+      force("nowValue"),
+      ["wasControl", "wasVariation", "nowValue"],
+    ],
+  ])("shows both sides of %s", (_, valueType, before, after, texts) => {
+    const text = shown(valueType, before, after);
+    for (const t of texts) expect(text).toContain(t);
+  });
+
+  it("shows a new rule's settings that no row is written for", () => {
+    const text = shown("boolean", null, {
+      ...force("true"),
+      type: "contextual-bandit-ref",
+      contextualBanditId: "cb_new",
+      scheduleType: "none",
+      variations: [],
+      namespace: { enabled: false, name: "unused", range: [0, 1] },
+    } as unknown as FeatureRule);
+    expect(text).toContain("Contextual Banditcb_new");
+    expect(text).not.toMatch(/schedule type/i);
+    expect(text).not.toContain("unused");
+  });
+
+  it("says when a new Safe Rollout is already decided", () => {
+    const rollout = (status: string) =>
+      shown("string", null, {
+        ...force(""),
+        type: "safe-rollout",
+        controlValue: "a",
+        variationValue: "b",
+        safeRolloutId: "sr_internal",
+        status,
+      } as unknown as FeatureRule);
+    expect(rollout("rolled-back")).toContain("Rollout statusrolled-back");
+    expect(rollout("running")).not.toContain("Rollout status");
+    expect(rollout("running")).not.toContain("sr_internal");
+  });
+
+  it("tells two orders of rules with one name apart", () => {
+    const text =
+      render(
+        <Theme>
+          <RuleOrderSide
+            base={["a", "b", "gone"]}
+            order={["added", "b", "a", "gone"]}
+            rules={["a", "b"].map((id) => force("true", { id }))}
+            experiments={new Map()}
+          />
+        </Theme>,
+      ).container.textContent ?? "";
+    expect(text).toMatch(/New2Force ruleMoved up, was 23Force ruleMoved down/);
+    expect(text).toContain("no longer on this Feature Flag");
+    expect(text).not.toContain("gone");
+  });
+
+  it("leaves out a JSON variation that was only reformatted", () => {
+    const text = shown(
+      "json",
+      split('{"kept":1}', '{"k":"was"}'),
+      split('{ "kept": 1 }', '{"k":"now"}'),
+    );
+    expect(text).toContain("was");
+    expect(text).not.toContain("kept");
+  });
+});

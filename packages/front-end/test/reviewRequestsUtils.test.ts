@@ -6,14 +6,17 @@ import type {
 } from "@/components/Notifications/types";
 import {
   anchorFieldLabel,
+  rampField,
+  commentsIn,
   commentThreads,
+  expandJsonStrings,
   compactAge,
   entityNoun,
   envToggleField,
   humanizeField,
   joinNames,
-  keyedDiff,
   keyPath,
+  lastSaidAt,
   mergedNewestFirst,
   previousPublishedFeatureVersion,
   reRequestRef,
@@ -24,9 +27,12 @@ import {
   reviewStamp,
   reviewTodoSummary,
   reviewVersions,
+  sideLabels,
+  supersededVerdicts,
   threadHas,
   type ReviewEvent,
 } from "@/components/ReviewRequests/utils";
+import { revisionTimelineLogs } from "@/components/Revision/revisionTimelineLogs";
 
 const reviewer = (
   over: Partial<
@@ -42,6 +48,8 @@ const reviewer = (
   viaTeamId: null,
   canApprove: true,
   requiredByPolicy: false,
+  askedById: null,
+  askAnswered: false,
   ...over,
 });
 
@@ -85,6 +93,8 @@ describe("reRequestRef", () => {
         viaTeamId: null,
         canApprove: false,
         requiredByPolicy: false,
+        askedById: null,
+        askAnswered: false,
       }),
     ).toBeNull();
   });
@@ -166,6 +176,8 @@ const asked = (
   viaTeamId: null,
   canApprove: true,
   requiredByPolicy: false,
+  askedById: null,
+  askAnswered: false,
 });
 
 const verdict = (
@@ -187,21 +199,33 @@ describe("joinNames", () => {
     expect(joinNames(["Bob"])).toBe("Bob");
     expect(joinNames(["Bob", "Carol"])).toBe("Bob and Carol");
     expect(joinNames(["Bob", "Carol", "Dave"])).toBe("Bob, Carol and Dave");
+    expect(joinNames(["Bob", "Carol"], "or")).toBe("Bob or Carol");
   });
 });
 
 describe("reviewTodoSummary", () => {
-  it("says who a pending review waits on and how many approved", () => {
+  it("asks for one approval from any reviewer still waited on", () => {
     expect(
       reviewTodoSummary({
         status: "pending-review",
         reviewers: [
-          asked("Carol", "u_carol", "approved"),
           asked("Bob", "u_bob", "awaiting"),
+          asked("Carol", "u_carol", "awaiting"),
+          asked("Dave", "u_dave", "awaiting"),
         ],
         verdicts: [],
       }),
-    ).toEqual({ tone: "waiting", detail: "Waiting on Bob · 1 of 2 approved" });
+    ).toEqual({
+      tone: "waiting",
+      detail: "One approval needed from Bob, Carol or Dave",
+    });
+    expect(
+      reviewTodoSummary({
+        status: "pending-review",
+        reviewers: [asked("Bob", "u_bob", "awaiting")],
+        verdicts: [],
+      }).detail,
+    ).toBe("Approval needed from Bob");
   });
 
   it("names who requested changes, leaving out stale verdicts", () => {
@@ -250,7 +274,9 @@ const comment = (
   dateCreated,
   anchor: null,
   decision,
+  resolved: false,
   anchorMissing: false,
+  deleted: false,
   ...over,
 });
 
@@ -263,7 +289,7 @@ describe("commentThreads", () => {
     comment: "",
     date: "2026-11-05T06:00:00Z",
   };
-  const withRequest = { events: [request], withdrawn: [] };
+  const withRequest = { events: [request], withdrawn: [], logs: [] };
   const changes = comment(
     "v1",
     "Bob",
@@ -300,6 +326,61 @@ describe("commentThreads", () => {
     ]);
   });
 
+  it("dates a thread by its latest reply", () => {
+    const items = commentThreads({
+      view: {
+        comments: [reply, changes, ruleComment],
+        verdicts: view.verdicts,
+      },
+      history: NO_HISTORY,
+    }).flatMap((i) => (i.kind === "comment" ? [i] : []));
+    expect(lastSaidAt(items.find((i) => i.comment.id === "v1")!)).toBe(
+      reply.dateCreated,
+    );
+  });
+
+  it("keeps reactions off the thread, on the comment they react to", () => {
+    const react = (id: string, on: string, at: string, text = "👍") =>
+      comment(id, "Carol", "comment", at, {
+        text,
+        anchor: { type: "comment", id: on, reaction: true },
+      });
+    const first = react("x1", "r1", "2026-11-05T09:50:00Z");
+    const second = react("x2", "r1", "2026-11-05T09:45:00Z", "🎉");
+    const items = commentThreads({
+      view: { comments: [changes, reply, first, second], verdicts: [] },
+      history: NO_HISTORY,
+    });
+    const thread = items.find(
+      (i) => i.kind === "comment" && i.comment.id === "v1",
+    );
+    expect(thread).toMatchObject({
+      replies: [reply],
+      reactions: { r1: [second, first] },
+    });
+    expect(items).toHaveLength(1);
+    expect(commentsIn(items)).toBe(2);
+  });
+
+  it("keeps replies under a deleted comment's placeholder", () => {
+    const placeholder = comment("d1", "", "comment", "2026-11-05T10:00:00Z", {
+      author: null,
+      text: "",
+      deleted: true,
+    });
+    const orphan = comment("r3", "Alice", "comment", "2026-11-05T10:10:00Z", {
+      anchor: { type: "comment", id: "d1" },
+    });
+    const items = commentThreads({
+      view: { comments: [placeholder, orphan], verdicts: [] },
+      history: NO_HISTORY,
+    });
+    expect(
+      items.map((i) => i.kind === "comment" && [i.comment.id, i.replies]),
+    ).toEqual([["d1", [orphan]]]);
+    expect(commentsIn(items)).toBe(1);
+  });
+
   it("shows a verdict without a comment once, as its own line", () => {
     const items = commentThreads({ view, history: NO_HISTORY });
     const carol = items.filter(
@@ -311,6 +392,18 @@ describe("commentThreads", () => {
     });
     // Bob's verdict is his comment, not a second line.
     expect(items).toHaveLength(3);
+  });
+
+  it("draws no line for a stale verdict", () => {
+    expect(
+      commentThreads({
+        view: {
+          comments: [],
+          verdicts: [verdict("Bob", "approved", "2026-11-05T01:00:00Z", true)],
+        },
+        history: NO_HISTORY,
+      }),
+    ).toEqual([]);
   });
 
   it("narrows to an anchor without the request lines", () => {
@@ -334,7 +427,7 @@ describe("commentThreads", () => {
     );
     const items = commentThreads({
       view,
-      history: { events: [], withdrawn: [changes, dropped] },
+      history: { events: [], withdrawn: [changes, dropped], logs: [] },
     });
     const flags = items.flatMap((i) =>
       i.kind === "comment" ? [[i.comment.id, i.withdrawn]] : [],
@@ -347,10 +440,59 @@ describe("commentThreads", () => {
     ]);
   });
 
+  it("marks a verdict stale once it no longer counts", () => {
+    const earlier = comment("v0", "Bob", "approve", "2026-11-04T09:00:00Z");
+    const stale = (verdicts: typeof view.verdicts) =>
+      commentThreads({
+        view: { comments: [earlier], verdicts },
+        history: NO_HISTORY,
+      }).flatMap((i) =>
+        i.kind === "comment" ? [[i.stale, i.superseded]] : [],
+      );
+    expect(stale([verdict("Bob", "approved", "2026-11-04T09:00:00Z")])).toEqual(
+      [[false, false]],
+    );
+    expect(
+      stale([verdict("Bob", "approved", "2026-11-04T09:00:00Z", true)]),
+    ).toEqual([[true, true]]);
+    expect(stale([])).toEqual([[true, true]]);
+  });
+
   it("finds the thread that shows a reply", () => {
     const [first] = commentThreads({ view, history: NO_HISTORY });
     expect(threadHas(first, "r2")).toBe(true);
     expect(threadHas(first, "p1")).toBe(false);
+  });
+});
+
+describe("supersededVerdicts", () => {
+  const at = (h: number) => `2026-11-05T0${h}:00:00Z`;
+
+  it("replaces an approval with the reviewer's later change request", () => {
+    const ids = supersededVerdicts([
+      comment("a1", "Bob", "approve", at(1)),
+      comment("c1", "Bob", "request-changes", at(2)),
+    ]);
+    expect([...ids]).toEqual(["a1"]);
+  });
+
+  it("keeps each change request until a later approval", () => {
+    const ids = supersededVerdicts([
+      comment("c1", "Bob", "request-changes", at(1)),
+      comment("c2", "Bob", "request-changes", at(2)),
+      comment("a1", "Bob", "approve", at(3)),
+      comment("c3", "Bob", "request-changes", at(4)),
+    ]);
+    expect([...ids].sort()).toEqual(["a1", "c1", "c2"]);
+  });
+
+  it("ignores other reviewers and plain comments", () => {
+    const ids = supersededVerdicts([
+      comment("a1", "Bob", "approve", at(1)),
+      comment("x1", "Bob", "comment", at(2)),
+      comment("c1", "Carol", "request-changes", at(3)),
+    ]);
+    expect(ids.size).toBe(0);
   });
 });
 
@@ -367,11 +509,31 @@ describe("anchor labels", () => {
     );
   });
 
+  it("names the metadata field after the General card", () => {
+    expect(anchorFieldLabel({ type: "field", field: "metadata" })).toBe(
+      "General",
+    );
+    expect(anchorFieldLabel({ type: "path", path: "/metadata" })).toBe(
+      "General",
+    );
+  });
+
   it("names an environment switched on or off", () => {
     expect(envToggleField("production")).toBe("environmentsEnabled.production");
     expect(
       anchorFieldLabel({ type: "field", field: envToggleField("production") }),
     ).toBe("production environment");
+  });
+
+  it("names anything within a ramp change as the ramp schedule", () => {
+    const field = rampField("rs_1");
+    expect(anchorFieldLabel({ type: "field", field })).toBe("Ramp schedule");
+    expect(
+      anchorFieldLabel({
+        type: "path",
+        path: `/${field}/startActions/0/patch/allEnvironments`,
+      }),
+    ).toBe("Ramp schedule");
   });
 
   it("names a path anchor by its last step", () => {
@@ -380,6 +542,9 @@ describe("anchor labels", () => {
       "Max items",
     );
     expect(anchorFieldLabel({ type: "path", path: "" })).toBe("Changes");
+    expect(anchorFieldLabel({ type: "path", path: "/value/large/1" })).toBe(
+      "Large",
+    );
   });
 });
 
@@ -530,6 +695,18 @@ describe("reviewHistory", () => {
   });
   const nameOf = (u: EventUser) => (u?.type === "dashboard" ? u.name : "");
 
+  it("returns every log oldest first, however the engine ordered them", () => {
+    const { logs } = reviewHistory(
+      [
+        log("b", "Alice", "Review Requested", "2026-11-05T02:00:00Z"),
+        log("c", "Bob", "Comment", "2026-11-05T03:00:00Z"),
+        log("a", "Bob", "Comment", "2026-11-05T01:00:00Z"),
+      ],
+      nameOf,
+    );
+    expect(logs.map((l) => l.id)).toEqual(["a", "b", "c"]);
+  });
+
   it("turns lifecycle entries into lines, oldest first, and skips edits", () => {
     const { events } = reviewHistory(
       [
@@ -576,6 +753,31 @@ describe("reviewHistory", () => {
     ]);
   });
 
+  it("keeps a withdrawn verdict whose card was deleted only as a placeholder", () => {
+    const { withdrawn } = reviewHistory(
+      [
+        log(
+          "a1",
+          "Bob",
+          "Approved",
+          "2026-11-05T01:00:00Z",
+          JSON.stringify({ comment: "Ship it", commentDeleted: true }),
+        ),
+        log("u1", "Bob", "Undo Review", "2026-11-05T02:00:00Z"),
+      ],
+      nameOf,
+    );
+    expect(withdrawn).toEqual([
+      expect.objectContaining({
+        id: "a1",
+        author: null,
+        text: "",
+        decision: "comment",
+        deleted: true,
+      }),
+    ]);
+  });
+
   it("does not count an Undo Review after a new request", () => {
     const { withdrawn } = reviewHistory(
       [
@@ -589,37 +791,33 @@ describe("reviewHistory", () => {
   });
 });
 
+describe("sideLabels", () => {
+  const versions = { draft: 4, base: 2, live: 5 };
+
+  it.each([
+    ["draft", { before: "Live · v5", after: "Draft · v4" }],
+    ["merged", { before: "Before · v2", after: "Published · v4" }],
+    ["discarded", { before: "Before · v2", after: "Discarded · v4" }],
+  ])("names both sides of a %s revision", (status, labels) => {
+    expect(sideLabels({ status, versions })).toEqual(labels);
+  });
+});
+
 describe("reviewVersions", () => {
-  const liveNow = {
-    version: 5,
-    dateUpdated: null,
-    publishedBy: null,
-    datePublished: null,
-    defaultValue: null,
-    environments: [],
-    summary: null,
-  };
   const versions = { draft: 4, base: 2, live: 5 };
 
   it("compares an open draft with what is live now", () => {
-    expect(reviewVersions({ status: "draft", versions, liveNow })).toEqual({
+    expect(reviewVersions({ status: "draft", versions })).toEqual({
       before: "v5",
       after: "v4",
-      beforeLabel: "Live now",
-      afterLabel: "After publishing",
     });
   });
 
   it("compares a closed request with its base", () => {
-    expect(reviewVersions({ status: "discarded", versions, liveNow })).toEqual({
+    expect(reviewVersions({ status: "discarded", versions })).toEqual({
       before: "v2",
       after: "v4",
-      beforeLabel: "Before",
-      afterLabel: "Proposed",
     });
-    expect(
-      reviewVersions({ status: "merged", versions, liveNow }).afterLabel,
-    ).toBe("Published");
   });
 
   it("says live where no version is known", () => {
@@ -627,43 +825,8 @@ describe("reviewVersions", () => {
       reviewVersions({
         status: "merged",
         versions: { draft: 2, base: null, live: null },
-        liveNow: { ...liveNow, version: null },
       }).before,
     ).toBe("live");
-  });
-});
-
-describe("keyedDiff", () => {
-  it("marks added and changed keys after, removed keys before", () => {
-    const d = keyedDiff(
-      { timeout: 30, retries: 2, old: "x" },
-      { timeout: 60, retries: 2, mode: "fast" },
-    );
-    const rows = (side: typeof d.before) =>
-      side.map((r) => (r.absent ? [r.key, "absent"] : [r.key, r.status]));
-    // Both sides list every key in one order; a key a side lacks is a gap.
-    expect(rows(d.before)).toEqual([
-      ["timeout", null],
-      ["retries", null],
-      ["old", "removed"],
-      ["mode", "absent"],
-    ]);
-    expect(rows(d.after)).toEqual([
-      ["timeout", "changed"],
-      ["retries", null],
-      ["old", "absent"],
-      ["mode", "new"],
-    ]);
-    // Each row knows its partner's value, so both are drawn as tall.
-    expect(d.before[0].other).toEqual({ value: 60 });
-    expect(d.before[3].other).toEqual({ value: "fast" });
-    expect(d.after[2].other).toEqual({ value: "x" });
-    expect(d.before[2].other).toBeUndefined();
-  });
-
-  it("compares nested values by content", () => {
-    const d = keyedDiff({ a: { x: [1, 2] } }, { a: { x: [1, 2] } });
-    expect(d.after[0].status).toBeNull();
   });
 });
 
@@ -671,5 +834,115 @@ describe("keyPath", () => {
   it("escapes the key as a JSON Pointer segment", () => {
     expect(keyPath("value", "timeout")).toBe("/value/timeout");
     expect(keyPath("value", "a/b~c")).toBe("/value/a~1b~0c");
+  });
+});
+
+describe("a retracted generic verdict's card", () => {
+  const retracted = (payload: Record<string, unknown>) =>
+    ({
+      reviews: [],
+      activityLog: [
+        {
+          id: "act_1",
+          userId: "u_Bob",
+          action: "review-retracted",
+          description: JSON.stringify({
+            decision: "approve",
+            verdictDate: "2026-11-05T01:00:00Z",
+            ...payload,
+          }),
+          dateCreated: new Date("2026-11-05T02:00:00Z"),
+        },
+      ],
+    }) as unknown as Parameters<typeof revisionTimelineLogs>[0];
+  const history = (payload: Record<string, unknown>) =>
+    reviewHistory(
+      revisionTimelineLogs(retracted(payload), () => ({ name: "Bob" })),
+      () => "Bob",
+    );
+  const reply = comment("r1", "Alice", "comment", "2026-11-05T03:00:00Z", {
+    anchor: { type: "comment", id: "v1" },
+  });
+  const threads = (payload: Record<string, unknown>, comments = [reply]) =>
+    commentThreads({
+      view: { comments, verdicts: [] },
+      history: history(payload),
+    }).flatMap((i) =>
+      i.kind === "comment" ? [[i.comment.id, i.comment.deleted]] : [],
+    );
+
+  it("leaves reactions out of the history", () => {
+    const review = (id: string, anchor?: object) => ({
+      id,
+      userId: "u_bob",
+      decision: "comment",
+      comment: id,
+      dateCreated: new Date("2026-11-05T01:00:00Z"),
+      anchor,
+    });
+    const logs = revisionTimelineLogs(
+      {
+        reviews: [
+          review("c1"),
+          review("r1", { type: "comment", id: "c1", reaction: true }),
+        ],
+        activityLog: [],
+      } as unknown as Parameters<typeof revisionTimelineLogs>[0],
+      () => ({ name: "Bob" }),
+    );
+    expect(logs.map((l) => l.id)).toEqual(["c1"]);
+  });
+
+  it("goes by the verdict's id, so replies to it stay in its thread", () => {
+    expect(threads({ reviewId: "v1" })).toEqual([["v1", false]]);
+  });
+
+  it("is a placeholder once deleted, while it has replies", () => {
+    expect(threads({ reviewId: "v1", commentDeleted: true })).toEqual([
+      ["v1", true],
+    ]);
+  });
+
+  it("is gone once deleted, with nothing replying to it", () => {
+    expect(threads({ reviewId: "v1", commentDeleted: true }, [])).toEqual([]);
+  });
+
+  it("keeps the old id for retractions recorded without the verdict's", () => {
+    expect(threads({}, [])).toEqual([["act_1-verdict", false]]);
+  });
+
+  it("keeps its note and the line it was on", () => {
+    const anchor = { type: "path", path: "/defaultValue" };
+    const [withdrawn] = history({
+      reviewId: "v1",
+      comment: "Needs a lower rollout",
+      anchor,
+    }).withdrawn;
+    expect(withdrawn).toMatchObject({ text: "Needs a lower rollout", anchor });
+  });
+
+  it("can't be edited, with no entry left to save to", () => {
+    const item = commentThreads({
+      view: { comments: [], verdicts: [] },
+      history: history({ reviewId: "v1", comment: "Too risky" }),
+    }).find((i) => i.kind === "comment");
+    expect(item).toMatchObject({ readOnly: true });
+  });
+});
+
+describe("expandJsonStrings", () => {
+  it("opens up strings holding JSON objects or lists, at any depth", () => {
+    expect(
+      expandJsonStrings({
+        value: '{"a":[1,"{\\"b\\":2}"]}',
+        variations: [{ value: "[1, 2]" }],
+      }),
+    ).toEqual({ value: { a: [1, { b: 2 }] }, variations: [{ value: [1, 2] }] });
+  });
+
+  it("leaves other strings, and ones that don't parse, as they are", () => {
+    expect(
+      expandJsonStrings({ a: "true", b: "12", c: "{not json", d: "hi" }),
+    ).toEqual({ a: "true", b: "12", c: "{not json", d: "hi" });
   });
 });

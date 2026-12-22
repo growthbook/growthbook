@@ -99,7 +99,7 @@ export type AppFeatures = {
   "new-sample-data": boolean;
   "new-test-values": boolean;
   "no-access-role-type": boolean;
-  "notification-center": boolean;
+  "approvals-and-notifications-v3": boolean;
   "nps-survey": Record<string, unknown>;
   "october16-ff": boolean;
   "oe-general-agent-gate": boolean;

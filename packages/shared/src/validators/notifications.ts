@@ -18,7 +18,6 @@ export function toRecipient(r: NotificationRecipient): NotificationRecipient {
     : { type: "team", teamId: r.teamId };
 }
 
-// An in-memory key for de-duplicating recipients.
 export function recipientKey(r: NotificationRecipient): string {
   return r.type === "user" ? `user:${r.userId}` : `team:${r.teamId}`;
 }
@@ -39,6 +38,17 @@ export type NotificationReason = z.infer<typeof reasonSchema>;
 // Set on each notification definition: an ask stays open until answered.
 export const kindSchema = z.enum(["action", "info"]);
 export type NotificationKind = z.infer<typeof kindSchema>;
+
+// How much a notification matters to the one who gets it, set by its definition
+// and stored on the row. Only important ones are in the inbox by default.
+export const notificationPriorities = ["important", "normal"] as const;
+export const notificationPrioritySchema = z.enum(notificationPriorities);
+export type NotificationPriority = z.infer<typeof notificationPrioritySchema>;
+
+// How much something waiting on a person matters, whatever it's about: an
+// alert is urgent, an action is theirs to do, a notice is to know.
+export const workSeverities = ["alert", "action", "notice"] as const;
+export type WorkSeverity = (typeof workSeverities)[number];
 
 // What a notification is about: the entity, plus the revision under review
 // when there is one. A new entity type is one new variant.
@@ -61,6 +71,10 @@ export const notificationEntitySchema = z.discriminatedUnion("type", [
     .strict(),
 ]);
 export type NotificationEntity = z.infer<typeof notificationEntitySchema>;
+export const notificationEntityTypes = [
+  "feature",
+  ...revisionTargetType,
+] as const;
 
 // Like toRecipient: a fixed field order, so the fold index sees one entity.
 export function toEntity(e: NotificationEntity): NotificationEntity {
@@ -87,7 +101,7 @@ export const channelIds = ["in-app", "email", "slack-dm"] as const;
 export const channelIdSchema = z.enum(channelIds);
 export type ChannelId = z.infer<typeof channelIdSchema>;
 
-// Channels a user can turn on or off; in-app is always on.
+// Channels that can be switched off altogether.
 export const pushChannelIds = ["email", "slack-dm"] as const;
 export const pushChannelSchema = z.enum(pushChannelIds);
 export type PushChannel = z.infer<typeof pushChannelSchema>;
@@ -132,6 +146,7 @@ export const notificationSchema = z
     // on rows written before it was stored: eventDate stands in.
     stateEventDate: z.date().optional(),
     open: z.boolean(),
+    priority: notificationPrioritySchema,
     resolvedAt: z.date().nullable(),
     // Users who have read the row since it last changed; emptied on each fold.
     readBy: z.array(z.string()),
@@ -140,6 +155,36 @@ export const notificationSchema = z
   })
   .strict();
 export type NotificationInterface = z.infer<typeof notificationSchema>;
+
+// One per recipient. `version` moves whenever that recipient's rows change;
+// a user's doc also keeps their badge as last counted, and the versions it
+// was counted from. A poll returns it while those still match.
+export const notificationBadgeStateSchema = z
+  .object({
+    id: z.string(),
+    organization: z.string(),
+    recipient: recipientSchema,
+    version: z.number().int().min(0),
+    badge: z
+      .object({
+        count: z.number().int().min(0),
+        // recipientKey -> that recipient's version when counted.
+        versions: z.record(z.string(), z.number().int().min(0)),
+        computedAt: z.date(),
+      })
+      .strict()
+      .nullable(),
+    // To-dos (by WorkItem key) this user set aside, oldest first.
+    dismissedWork: z
+      .array(z.object({ key: z.string(), at: z.date() }).strict())
+      .optional(),
+    dateCreated: z.date(),
+    dateUpdated: z.date(),
+  })
+  .strict();
+export type NotificationBadgeState = z.infer<
+  typeof notificationBadgeStateSchema
+>;
 
 // settings.notifications on the organization. In-app is always on, so only
 // push channels can be pinned off.
@@ -151,12 +196,6 @@ export const orgNotificationSettingsSchema = z
         "slack-dm": z.boolean().optional(),
       })
       .strict()
-      .optional(),
-    reviewSlaHours: z
-      .number()
-      .int()
-      .min(1)
-      .max(24 * 90)
       .optional(),
   })
   .strict();

@@ -4,8 +4,6 @@ import {
   defaultSlackNotificationEvents,
   eventMetadata,
   publicEventNames,
-  notificationOnlyEventNames,
-  isNotificationOnlyEvent,
   previewEventNames,
   cardEventNames,
   initiallyEnabledNotificationCategories,
@@ -248,7 +246,7 @@ it("keeps the current Default memberships explicit", () => {
   ]);
 });
 
-it("describes every valid event and hides internal and notification-only events from public lists", () => {
+it("describes every valid event and hides internal events from public lists", () => {
   expect(Object.keys(eventMetadata).sort()).toEqual([...eventNames].sort());
   const reviewActivity = [
     "reviewersChanged",
@@ -259,24 +257,16 @@ it("describes every valid event and hides internal and notification-only events 
       (resource) => `${resource}.revision.${verb}`,
     ),
   );
-  expect([...notificationOnlyEventNames].sort()).toEqual(reviewActivity.sort());
   expect(publicEventNames).toEqual(
-    eventNames.filter(
-      (name) =>
-        name !== "webhook.test" && !notificationOnlyEventNames.includes(name),
-    ),
+    eventNames.filter((name) => name !== "webhook.test"),
   );
+  const pickable = notificationEventOptions.flatMap((option) => option.events);
+  expect(pickable).toEqual(expect.arrayContaining(reviewActivity));
   expect(
     eventNames.filter(
       (name) => (eventMetadata[name] as { internal?: boolean }).internal,
     ),
   ).toEqual(["webhook.test"]);
-  expect(isNotificationOnlyEvent("feature.revision.reviewersChanged")).toBe(
-    true,
-  );
-  expect(isNotificationOnlyEvent("feature.revision.approved")).toBe(false);
-  expect(isNotificationOnlyEvent("webhook.test")).toBe(false);
-  expect(isNotificationOnlyEvent("not.an.event")).toBe(false);
   expect(previewEventNames).not.toContain("feature.revision.commentEdited");
   expect(publicEventNames).toContain("user.login");
   expect(eventMetadata["webhook.test"].internal).toBe(true);

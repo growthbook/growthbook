@@ -41,6 +41,10 @@ import { GroupMap } from "shared/types/saved-group";
 import { assertValidExtendsEntries } from "../validators/constant";
 import { RampScheduleInterface, RampTarget } from "../validators/ramp-schedule";
 import { hasTargetingConfigured } from "../experiments/targeting";
+import {
+  withStagedTargeting,
+  type TargetingScoped,
+} from "../permissions/targetingAuthority";
 import { getValidDate } from "../dates";
 import {
   createV1SavedGroupsOperatorHandler,
@@ -2293,6 +2297,15 @@ export function rebasedRevisionChanges({
   };
 }
 
+// A missing entry means disabled; a missing map means the state is unknown.
+function recordedEnvEnabled(
+  revision: RevisionFields,
+  env: string,
+): boolean | undefined {
+  if (!revision.environmentsEnabled) return undefined;
+  return revision.environmentsEnabled[env] ?? false;
+}
+
 export function autoMerge(
   live: RevisionFields,
   base: RevisionFields,
@@ -2334,7 +2347,7 @@ export function autoMerge(
     if (revision.environmentsEnabled) {
       for (const env of Object.keys(revision.environmentsEnabled)) {
         const revVal = revision.environmentsEnabled[env];
-        if (revVal !== live.environmentsEnabled?.[env]) {
+        if (revVal !== recordedEnvEnabled(live, env)) {
           result.environmentsEnabled = result.environmentsEnabled || {};
           result.environmentsEnabled[env] = revVal;
         }
@@ -2454,8 +2467,8 @@ export function autoMerge(
   if (revision.environmentsEnabled) {
     for (const env of Object.keys(revision.environmentsEnabled)) {
       const revVal = revision.environmentsEnabled[env];
-      const baseVal = base.environmentsEnabled?.[env];
-      const liveVal = live.environmentsEnabled?.[env];
+      const baseVal = recordedEnvEnabled(base, env);
+      const liveVal = recordedEnvEnabled(live, env);
       if (revVal === baseVal || revVal === liveVal) continue;
 
       if (liveVal !== baseVal && !isEqual(liveVal, revVal)) {
@@ -4636,6 +4649,21 @@ export function filterEnvironmentsByFeature(
   feature: FeatureInterface,
 ): Environment[] {
   return environments.filter((env) => featureHasEnvironment(feature, env));
+}
+
+// Every environment the live flag or a draft of it reaches: a draft that moves
+// or retargets the flag can bring in some and drop others.
+export function environmentsReachedByDraft(
+  environments: Environment[],
+  feature: TargetingScoped,
+  draft: Pick<FeatureRevisionInterface, "metadata"> | null | undefined,
+): Environment[] {
+  const staged = withStagedTargeting(feature, draft?.metadata);
+  return environments.filter(
+    (env) =>
+      environmentAppliesToScope(env, feature) ||
+      environmentAppliesToScope(env, staged),
+  );
 }
 
 export function getDisallowedProjectIds(

@@ -314,10 +314,9 @@ describe("featureReviewRights", () => {
     });
   });
 
-  it("keeps discard, recall and reopen for an author with no draft authority", async () => {
+  it("keeps recall and reopen for an author with no draft authority", async () => {
     expect(await rightsFor(targetingOrg, "u_author")).toMatchObject({
       canRecall: true,
-      canDiscard: true,
       canReopen: true,
       canEditTitle: false,
       canRequestReview: false,
@@ -356,7 +355,7 @@ describe("genericReviewRights", () => {
     ).toMatchObject({ canApprove: false, canRequestChanges: true });
   });
 
-  it("keeps recall, reopen and discard for the author, and no verdict", async () => {
+  it("keeps recall and reopen for the author, and no verdict", async () => {
     expect(
       await genericReviewRights(contextAs(blocking, "u_author"), revision()),
     ).toMatchObject({
@@ -364,7 +363,6 @@ describe("genericReviewRights", () => {
       canRequestChanges: false,
       canRecall: true,
       canReopen: true,
-      canDiscard: true,
       canEditTitle: false,
       canEditDescription: false,
     });

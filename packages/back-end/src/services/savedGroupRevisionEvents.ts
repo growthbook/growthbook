@@ -14,7 +14,6 @@ import { createEvent, CreateEventData } from "back-end/src/models/EventModel";
 import { toApiSavedGroupRevision } from "back-end/src/api/saved-groups/toApiSavedGroupRevision";
 import type { RevisionLifecycleAction } from "back-end/src/events/revisionWebhookAdapters";
 import {
-  commentDeletedFields,
   commentEditedFields,
   commentFields,
   latestReviewComment,
@@ -219,7 +218,7 @@ export async function dispatchSavedGroupRevisionEvent(
       case "commentDeleted":
         await emit("revision.commentDeleted", {
           ...payload,
-          ...commentDeletedFields(context, action.comment),
+          ...commentFields(context, action.comment),
         });
         break;
       case "publishScheduleChanged":

@@ -12,6 +12,7 @@ import {
   getApprovalFlowSettings,
   entityProjects,
   isRevisionEditLockedBySchedule,
+  isInReviewCycle,
   REVIEW_CYCLE_STATUSES,
   reviewCycleOf,
   reviewCycleSupersededMessage,
@@ -42,7 +43,10 @@ import { isRevisionAuthor } from "back-end/src/revisions/revisionAuthority";
 import type { MergePin } from "back-end/src/revisions/mergePin";
 import { withoutRecoveryLeases } from "back-end/src/revisions/recoveryLease";
 import { migrateRevision } from "back-end/src/revisions/migrateRevision";
-import { assertAnchorFor } from "back-end/src/notifications/anchors";
+import {
+  assertAnchorFor,
+  assertReaction,
+} from "back-end/src/notifications/anchors";
 import { Context, MakeModelClass } from "back-end/src/models/BaseModel";
 import {
   ArmAcknowledgments,
@@ -52,6 +56,7 @@ import { getAdapter } from "back-end/src/revisions/index";
 import { ConflictError } from "back-end/src/util/errors";
 import { logger } from "back-end/src/util/logger";
 import { revisionAuditDetails } from "back-end/src/models/AuditModel";
+import { deleteRevisionThreadEntry } from "back-end/src/reviews/commentRemoval";
 import {
   canCommentOnRevision,
   canTouchRevision,
@@ -520,6 +525,31 @@ export class RevisionModel extends BaseClass {
     newDoc.target.snapshot = getAdapter(newDoc.target.type).buildSnapshot(
       newDoc.target.snapshot as Record<string, unknown>,
     ) as typeof newDoc.target.snapshot;
+  }
+
+  protected async afterUpdate(
+    existing: Revision,
+    updates: UpdateProps<Revision>,
+    newDoc: Revision,
+  ) {
+    const standing = (r: Revision) =>
+      standingReviews(r.reviews)
+        .map((review) => review.id)
+        .join();
+    if (
+      existing.status !== newDoc.status ||
+      !existing.scheduledPublishAt !== !newDoc.scheduledPublishAt ||
+      standing(existing) !== standing(newDoc) ||
+      !isEqual(existing.requestedReviewers, newDoc.requestedReviewers)
+    ) {
+      await this.recountReviewBadges({
+        ...newDoc,
+        requestedReviewers: [
+          ...(existing.requestedReviewers ?? []),
+          ...(newDoc.requestedReviewers ?? []),
+        ],
+      });
+    }
   }
 
   // Query helpers
@@ -996,6 +1026,7 @@ export class RevisionModel extends BaseClass {
       scheduledPublishAt,
       lockEdits,
       lockOthers,
+      keepAutoPublish = false,
       reviewers = [],
     }: {
       autoPublishOnApproval?: boolean;
@@ -1009,6 +1040,8 @@ export class RevisionModel extends BaseClass {
       scheduledPublishAt?: Date | null;
       lockEdits?: boolean;
       lockOthers?: boolean;
+      // Whatever auto-publish the revision has saved stands, with its armer.
+      keepAutoPublish?: boolean;
       // Manual asks; policy teams are expanded from the row on every attempt.
       reviewers?: ReviewerInput[];
     } = {},
@@ -1086,7 +1119,14 @@ export class RevisionModel extends BaseClass {
             // Submitting (or re-submitting from changes-requested) starts a fresh
             // review cycle — demote any prior verdicts.
             reviews: this.staleVerdicts(existing.reviews),
-            autoPublishOnApproval: armed,
+            ...(keepAutoPublish
+              ? {}
+              : {
+                  autoPublishOnApproval: armed,
+                  // The auto-publish runs as the armer, a user or an org API key.
+                  // Replaced, not conditionally set — see setAutoPublishOnApproval.
+                  autoPublishEnabledBy: armed ? this.context.armerId : null,
+                }),
             // A dated arm replaces the WHOLE dated schedule (a fresh arm never
             // inherits a prior admin-bypass marker or park state); an armed
             // no-date submit stands a prior dated schedule down the same way.
@@ -1100,9 +1140,6 @@ export class RevisionModel extends BaseClass {
               : armed
                 ? CLEARED_DATED_SCHEDULE
                 : {}),
-            // The auto-publish runs as the armer, a user or an org API key.
-            // Replaced, not conditionally set — see setAutoPublishOnApproval.
-            autoPublishEnabledBy: armed ? this.context.armerId : null,
             // Arm-time guard fingerprints: set the new acknowledgments, or clear a
             // stale set from a prior arm (to {}) so a re-arm with no current conflicts
             // can't be covered by an outdated fingerprint.
@@ -1126,7 +1163,7 @@ export class RevisionModel extends BaseClass {
             // Submitting UNARMED stands any prior schedule down, in this write.
             // Otherwise a later "publish when approved" re-arm resurrects a dated
             // schedule nobody re-confirmed.
-            ...(armed ? {} : CLEARED_SCHEDULE),
+            ...(armed || keepAutoPublish ? {} : CLEARED_SCHEDULE),
           } as UpdateProps<Revision>;
         },
       ),
@@ -1260,6 +1297,7 @@ export class RevisionModel extends BaseClass {
       ],
       async (existing) => {
         assertAnchorFor(anchor, existing.target.type);
+        assertReaction(anchor, isComment, comment);
         if (isComment) this.assertCanWriteCommentOn(existing);
         else await assertCasAuthority(authority, existing);
         // Pin verdicts to the caller's cycle; comments are cycle-independent.
@@ -1348,12 +1386,92 @@ export class RevisionModel extends BaseClass {
   }
 
   // Hydration only: existence regardless of read access, which the caller
-  // decides from the live entity.
+  // decides from the live entity. Without the content, which can be huge.
   async dangerousGetByIdsForHydration(ids: string[]): Promise<Revision[]> {
     if (!ids.length) return [];
-    return this._find(
-      { id: { $in: ids } },
-      { bypassReadPermissionChecks: true },
+    const docs = await this._dangerousGetCollection()
+      .find({ organization: this.context.org.id, id: { $in: ids } })
+      .project({
+        _id: 0,
+        "target.snapshot": 0,
+        "target.proposedChanges": 0,
+        "activityLog.proposedChangesSnapshot": 0,
+        "activityLog.targetSnapshot": 0,
+      })
+      .toArray();
+    return docs.map(migrateRevision);
+  }
+
+  // Read access is the caller's to decide from each target.
+  async dangerousGetAskingReviewers(
+    reviewerKeys: string[],
+    { limit, skip }: { limit: number; skip: number },
+  ): Promise<
+    { id: string; target: { type: RevisionTargetType; id: string } }[]
+  > {
+    if (!reviewerKeys.length) return [];
+    const docs = await this._dangerousGetCollection()
+      .find({
+        organization: this.context.org.id,
+        reviewerKeys: { $in: reviewerKeys },
+        status: { $in: [...REVIEW_CYCLE_STATUSES] },
+      })
+      .project({ _id: 0, id: 1, "target.type": 1, "target.id": 1 })
+      .sort({ dateUpdated: -1 })
+      .skip(skip)
+      .limit(limit)
+      .toArray();
+    return docs.map((d) => ({
+      id: String(d.id),
+      target: { type: d.target.type, id: String(d.target.id) },
+    }));
+  }
+
+  async dangerousGetReviewedDraftsOf(
+    userId: string,
+    limit: number,
+  ): Promise<
+    {
+      id: string;
+      target: { type: RevisionTargetType; id: string };
+      dateUpdated: Date;
+    }[]
+  > {
+    const docs = await this._dangerousGetCollection()
+      .find({
+        organization: this.context.org.id,
+        status: { $in: ["approved", "changes-requested"] },
+        scheduledPublishAt: null,
+        $or: [{ authorId: userId }, { contributors: userId }],
+      })
+      .project({
+        _id: 0,
+        id: 1,
+        "target.type": 1,
+        "target.id": 1,
+        dateUpdated: 1,
+      })
+      .sort({ dateUpdated: -1 })
+      .limit(limit)
+      .toArray();
+    return docs.map((d) => ({
+      id: String(d.id),
+      target: { type: d.target.type, id: String(d.target.id) },
+      dateUpdated: d.dateUpdated,
+    }));
+  }
+
+  // Its author, contributors and reviewers have to-dos by its status, verdicts
+  // and schedule.
+  private async recountReviewBadges(
+    revision: Pick<
+      Revision,
+      "authorId" | "contributors" | "requestedReviewers"
+    >,
+  ) {
+    await this.context.models.notificationBadgeStates.dangerousRecountFor(
+      [revision.authorId, ...(revision.contributors ?? [])],
+      revision.requestedReviewers,
     );
   }
 
@@ -1390,6 +1508,7 @@ export class RevisionModel extends BaseClass {
           lastActivityAt: new Date(),
         } as UpdateProps<Revision>;
       },
+      { dangerouslyBypassCanUpdate: true },
     );
   }
 
@@ -1427,7 +1546,7 @@ export class RevisionModel extends BaseClass {
         }
         return {
           status: "draft",
-          reviews: [],
+          reviews: this.staleVerdicts(existing.reviews),
           reviewCycle: this.nextReviewCycle(existing),
           reviewRequestedAt: null,
           lastActivityAt: new Date(),
@@ -1494,21 +1613,27 @@ export class RevisionModel extends BaseClass {
           throw new Error("No active review verdict to retract");
         }
 
+        // A resolved change request no longer counts; it stays as a comment.
         const isCallerVerdict = (r: Revision["reviews"][number]) =>
-          r.userId === userId && r.decision !== "comment" && !r.stale;
+          r.userId === userId &&
+          r.decision !== "comment" &&
+          !r.stale &&
+          !r.resolved;
 
-        if (!existing.reviews.some(isCallerVerdict)) {
+        // The verdict being retracted — kept only to record its decision in
+        // the activity entry below (the timeline reconstructs a muted
+        // "Retracted" verdict card from it, mirroring how features soft-retain
+        // the verdict log entry).
+        if (
+          !standingReviews(existing.reviews).some((r) => r.userId === userId)
+        ) {
           throw new Error("You have no active review verdict to retract");
         }
 
-        // The verdict(s) being retracted — kept only to record their decision
-        // in the activity entry below (the timeline reconstructs a muted
-        // "Retracted" verdict card from it, mirroring how features soft-retain
-        // the verdict log entry).
-        const retracted = existing.reviews.filter(isCallerVerdict);
-
         // Drop the caller's active verdict(s); keep comments and other
-        // reviewers' verdicts.
+        // reviewers' verdicts. Each is a card with its own replies, so each
+        // is recorded.
+        const retracted = existing.reviews.filter(isCallerVerdict);
         const newReviews = existing.reviews.filter((r) => !isCallerVerdict(r));
 
         // Build inside the closure so a CAS retry re-derives the decision from
@@ -1516,22 +1641,25 @@ export class RevisionModel extends BaseClass {
         // decision + original timestamp are encoded so the timeline can render
         // the original verdict card with a "Retracted" badge even though the
         // verdict is no longer in reviews[].
-        const retractedVerdict = retracted[retracted.length - 1];
-        const activityEntry: ActivityLogEntry = {
-          id: uniqid("act_"),
-          user: this.context.auditUser,
-          userId,
-          action: "review-retracted",
-          description: JSON.stringify({
-            decision: retractedVerdict?.decision,
-            verdictDate: retractedVerdict?.dateCreated.toISOString(),
-            ...(retractedVerdict?.comment
-              ? { comment: retractedVerdict.comment }
-              : {}),
-            ...(retractedVerdict?.user ? { user: retractedVerdict.user } : {}),
+        const now = new Date();
+        const activityEntries = retracted.map(
+          (verdict): ActivityLogEntry => ({
+            id: uniqid("act_"),
+            user: this.context.auditUser,
+            userId,
+            action: "review-retracted",
+            description: JSON.stringify({
+              // The card's id, so its replies keep their thread.
+              reviewId: verdict.id,
+              decision: verdict.decision,
+              verdictDate: verdict.dateCreated.toISOString(),
+              ...(verdict.comment ? { comment: verdict.comment } : {}),
+              ...(verdict.anchor ? { anchor: verdict.anchor } : {}),
+              ...(verdict.user ? { user: verdict.user } : {}),
+            }),
+            dateCreated: now,
           }),
-          dateCreated: new Date(),
-        };
+        );
 
         const newStatus = statusFromStandingVerdicts(
           standingVerdicts(newReviews),
@@ -1543,12 +1671,62 @@ export class RevisionModel extends BaseClass {
           status: newStatus,
           activityLog: [
             ...this.cleanActivityLog(existing.activityLog),
-            activityEntry,
+            ...activityEntries,
           ],
         } as UpdateProps<Revision>;
       },
       // `authority` decides, rechecked above on every attempt: a reviewer may
       // withdraw their own verdict without the update backstop's authority.
+      { dangerouslyBypassCanUpdate: true },
+    );
+    if (!updated) throw new Error("Revision not found");
+    return updated;
+  }
+
+  // A reviewer marks their own change request resolved. Their verdict then
+  // follows the shared rule: another change request left open still stands,
+  // otherwise none does, and the status follows.
+  async resolveChangeRequest(
+    id: string,
+    reviewId: string,
+    userId: string,
+    authority: CasAuthority<Revision>,
+    expectedReviewCycle: number,
+  ) {
+    const updated = await this.updateWithCas(
+      id,
+      ["reviews", "status", "target", "reviewCycle"],
+      async (existing) => {
+        await assertCasAuthority(authority, existing);
+        if (reviewCycleOf(existing) !== expectedReviewCycle) {
+          throw new Error(reviewCycleSupersededMessage("resolution"));
+        }
+        if (!isInReviewCycle(existing.status)) {
+          throw new Error(
+            `Can only resolve a change request while the revision is in review (status is "${existing.status}")`,
+          );
+        }
+        const idx = existing.reviews.findIndex((r) => r.id === reviewId);
+        if (idx < 0) throw new Error("Comment not found");
+        const entry = existing.reviews[idx];
+        if (entry.userId !== userId) {
+          throw new Error("You can only resolve your own change request");
+        }
+        if (entry.decision !== "request-changes") {
+          throw new Error("Only a change request can be resolved");
+        }
+        const reviews = [...existing.reviews];
+        reviews[idx] = { ...entry, resolved: true };
+        return {
+          reviews,
+          status: statusFromStandingVerdicts(
+            standingVerdicts(reviews),
+            "pending-review",
+          ),
+        } as UpdateProps<Revision>;
+      },
+      // `authority` decides, rechecked above: as with withdrawing a verdict, a
+      // reviewer may resolve their own change request.
       { dangerouslyBypassCanUpdate: true },
     );
     if (!updated) throw new Error("Revision not found");
@@ -1601,7 +1779,9 @@ export class RevisionModel extends BaseClass {
         this.assertCanWriteCommentOn(existing);
         assertAnchorFor(anchor, existing.target.type);
         const idx = existing.reviews.findIndex((r) => r.id === reviewId);
-        if (idx < 0) throw new Error("Comment not found");
+        if (idx < 0 || existing.reviews[idx].deleted) {
+          throw new Error("Comment not found");
+        }
         const entry = existing.reviews[idx];
         // A reviewer may rewrite the text on their own verdict; the decision
         // itself stays immutable (only `comment` is reassigned below). Matches
@@ -1614,6 +1794,7 @@ export class RevisionModel extends BaseClass {
         // undefined keeps the anchor, null clears it.
         const { anchor: prior, ...rest } = entry;
         const nextAnchor = anchor === undefined ? prior : (anchor ?? undefined);
+        assertReaction(nextAnchor, entry.decision === "comment", comment);
         newReviews[idx] = {
           ...rest,
           comment,
@@ -1627,7 +1808,6 @@ export class RevisionModel extends BaseClass {
     return updated;
   }
 
-  /** Delete a comment the calling user authored. Only "comment" reviews. */
   async deleteComment(
     id: string,
     reviewId: string,
@@ -1636,20 +1816,20 @@ export class RevisionModel extends BaseClass {
   ) {
     const updated = await this.updateWithCas(
       id,
-      ["reviews", "status", "target"],
+      ["reviews", "status", "target", "activityLog"],
       async (existing) => {
         await assertCasAuthority(authority, existing);
         this.assertCanWriteCommentOn(existing);
-        const entry = existing.reviews.find((r) => r.id === reviewId);
-        if (!entry) throw new Error("Comment not found");
-        if (entry.decision !== "comment") {
-          throw new Error("Only comments can be deleted");
-        }
-        if (entry.userId !== userId) {
-          throw new Error("You can only delete your own comment");
-        }
+        const { reviews, activityLog } = deleteRevisionThreadEntry(
+          existing,
+          reviewId,
+          userId,
+        );
         return {
-          reviews: existing.reviews.filter((r) => r.id !== reviewId),
+          reviews,
+          ...(activityLog !== existing.activityLog
+            ? { activityLog: this.cleanActivityLog(activityLog) }
+            : {}),
         } as UpdateProps<Revision>;
       },
       { dangerouslyBypassCanUpdate: true },
@@ -2285,6 +2465,7 @@ export class RevisionModel extends BaseClass {
       // above — the returned doc tells them where it actually landed.
       const updated = await this.getById(id);
       if (!updated) throw new Error("Revision not found");
+      await this.recountReviewBadges(updated);
       return updated;
     }
 
@@ -2362,6 +2543,7 @@ export class RevisionModel extends BaseClass {
 
     const updated = await this.getById(id);
     if (!updated) throw new Error("Revision not found");
+    await this.recountReviewBadges(updated);
     return updated;
   }
 
@@ -2506,7 +2688,7 @@ export class RevisionModel extends BaseClass {
     // Returns whether the park took effect. A no-op means the revision moved on —
     // published, or re-armed — so the caller must not report a failure for it.
   ): Promise<boolean> {
-    const res = await this._dangerousGetCollection().updateOne(
+    const parked = await this._dangerousGetCollection().findOneAndUpdate(
       {
         organization: this.context.org.id,
         id,
@@ -2526,8 +2708,17 @@ export class RevisionModel extends BaseClass {
           armAcknowledgments: 1,
         },
       },
+      {
+        projection: { authorId: 1, contributors: 1, requestedReviewers: 1 },
+      },
     );
-    return res.matchedCount > 0;
+    if (!parked.value) return false;
+    await this.recountReviewBadges({
+      authorId: parked.value.authorId,
+      contributors: parked.value.contributors,
+      requestedReviewers: parked.value.requestedReviewers,
+    });
+    return true;
   }
 
   // Cross-org poller query for the Agenda job: every armed revision whose date

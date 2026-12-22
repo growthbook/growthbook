@@ -62,11 +62,12 @@ describe("normalizeRecipients", () => {
 });
 
 describe("buildRows", () => {
-  it("stores ids only: recipient, type, entity, comment and event", () => {
+  it("stores ids and a priority: recipient, type, entity, comment and event", () => {
     const e = ev("commented", { commentId: "c1", mentioned: [ana] });
     expect(buildRows(e, def("mentions.created"))).toEqual([
       {
         recipient: ana,
+        priority: "important",
         type: "mentions.created",
         entity,
         commentId: "c1",
@@ -103,6 +104,7 @@ describe("foldOps", () => {
           commentId: null,
           eventId: "event-9",
           eventDate,
+          priority: "normal",
         },
       ],
       now,
@@ -117,6 +119,7 @@ describe("foldOps", () => {
       open: true,
     };
     const written = {
+      priority: "normal",
       eventId: "event-9",
       eventDate,
       readBy: [],
@@ -312,6 +315,7 @@ describe("push channel resolution", () => {
   const base = {
     defaults: { "slack-dm": true, email: false, "in-app": true },
     type: "reviews.requested",
+    priority: "important" as const,
     entity,
     orgEnabled: {},
   };
@@ -319,7 +323,11 @@ describe("push channel resolution", () => {
   it("pushes nothing for a muted entity, whatever else is set", () => {
     const settings = {
       typeChannels: [
-        { type: "reviews.requested" as const, channels: ["email" as const] },
+        {
+          type: "reviews.requested" as const,
+          priority: "important" as const,
+          channels: ["email" as const],
+        },
       ],
       muted: [{ type: "feature" as const, id: "feat_x" }],
       teamAsks: [{ teamId: "team_a", channels: ["slack-dm" as const] }],
@@ -340,7 +348,11 @@ describe("push channel resolution", () => {
     const settings = {
       ...none,
       typeChannels: [
-        { type: "reviews.requested" as const, channels: ["email" as const] },
+        {
+          type: "reviews.requested" as const,
+          priority: "important" as const,
+          channels: ["email" as const],
+        },
       ],
       teamAsks: [{ teamId: "team_a", channels: ["slack-dm" as const] }],
     };
@@ -353,6 +365,31 @@ describe("push channel resolution", () => {
     );
   });
 
+  it("pushes a team's news only to who chose both that kind and the team", () => {
+    const news = {
+      ...base,
+      type: "reviews.commented",
+      priority: "normal" as const,
+      defaults: { "slack-dm": false },
+      viaTeamId: "team_a",
+    };
+    const settings = {
+      ...none,
+      teamAsks: [{ teamId: "team_a", channels: ["slack-dm" as const] }],
+    };
+    expect(pushChannelsFor({ ...news, settings })).toEqual([]);
+    const typeChannels = [
+      {
+        type: "reviews.commented" as const,
+        priority: "normal" as const,
+        channels: ["slack-dm" as const, "email" as const],
+      },
+    ];
+    expect(
+      pushChannelsFor({ ...news, settings: { ...settings, typeChannels } }),
+    ).toEqual(["slack-dm"]);
+  });
+
   it("uses the type's channels for a direct ask, then the defaults", () => {
     expect(
       pushChannelsFor({
@@ -360,8 +397,16 @@ describe("push channel resolution", () => {
         settings: {
           ...none,
           typeChannels: [
-            { type: "reviews.requested", channels: ["email"] },
-            { type: "reviews.verdict", channels: [] },
+            {
+              type: "reviews.requested",
+              priority: "important" as const,
+              channels: ["email"],
+            },
+            {
+              type: "reviews.verdict",
+              priority: "important" as const,
+              channels: [],
+            },
           ],
         },
       }),
@@ -372,7 +417,13 @@ describe("push channel resolution", () => {
         type: "reviews.verdict",
         settings: {
           ...none,
-          typeChannels: [{ type: "reviews.verdict", channels: [] }],
+          typeChannels: [
+            {
+              type: "reviews.verdict",
+              priority: "important" as const,
+              channels: [],
+            },
+          ],
         },
       }),
     ).toEqual([]);
@@ -385,6 +436,7 @@ describe("push channel resolution", () => {
       typeChannels: [
         {
           type: "reviews.requested" as const,
+          priority: "important" as const,
           channels: ["slack-dm" as const, "email" as const],
         },
       ],
@@ -427,23 +479,23 @@ describe("planSends", () => {
       rows: [row({ id: "ntf_u", recipient: guy }), teamRow],
       def: def("reviews.requested"),
       settingsByUser: new Map([
-        ["u_sam", optedIn],
+        ["u_bryce", optedIn],
         ["u_priya", optedIn],
       ]),
-      teamOptIns: new Map([["team_a", ["u_sam", "u_priya"]]]),
+      teamOptIns: new Map([["team_a", ["u_bryce", "u_priya"]]]),
       orgEnabled: {},
       actorUserId: "u_priya",
       org: {
         members: [
           { id: "u_guy" },
-          { id: "u_sam", teams: ["team_a"] },
+          { id: "u_bryce", teams: ["team_a"] },
           { id: "u_priya", teams: ["team_a"] },
         ],
       },
     });
     expect(plans).toEqual([
       { rowId: "ntf_u", userId: "u_guy", channel: "slack-dm" },
-      { rowId: "ntf_t", userId: "u_sam", channel: "email" },
+      { rowId: "ntf_t", userId: "u_bryce", channel: "email" },
     ]);
   });
 
@@ -452,11 +504,11 @@ describe("planSends", () => {
       rows: [row({ id: "ntf_u", recipient: guy }), teamRow],
       def: def("reviews.requested"),
       // Their saved team choice outlives their membership.
-      settingsByUser: new Map([["u_sam", optedIn]]),
-      teamOptIns: new Map([["team_a", ["u_sam"]]]),
+      settingsByUser: new Map([["u_bryce", optedIn]]),
+      teamOptIns: new Map([["team_a", ["u_bryce"]]]),
       orgEnabled: {},
       actorUserId: null,
-      org: { members: [{ id: "u_sam", teams: [] }] },
+      org: { members: [{ id: "u_bryce", teams: [] }] },
     });
     expect(plans).toEqual([]);
   });
@@ -494,7 +546,7 @@ describe("rowPushChannels", () => {
       rowPushChannels({ ...base, row: row(), userId: "u_guy", teamIds: [] }),
     ).toEqual(["slack-dm"]);
     expect(
-      rowPushChannels({ ...base, row: row(), userId: "u_sam", teamIds: [] }),
+      rowPushChannels({ ...base, row: row(), userId: "u_bryce", teamIds: [] }),
     ).toEqual([]);
     const teamRow = row({ recipient: platform });
     const viaTeam = {
@@ -505,7 +557,7 @@ describe("rowPushChannels", () => {
         teamAsks: [{ teamId: "team_platform", channels: ["email" as const] }],
       },
       row: teamRow,
-      userId: "u_sam",
+      userId: "u_bryce",
     };
     expect(rowPushChannels({ ...viaTeam, teamIds: ["team_platform"] })).toEqual(
       ["email"],
@@ -540,9 +592,9 @@ describe("rowPushChannels", () => {
 describe("currentTeamIds", () => {
   it("reads a member's teams, and null for someone not in the org", () => {
     const org = {
-      members: [{ id: "u_sam", teams: ["team_a"] }, { id: "u_ana" }],
+      members: [{ id: "u_bryce", teams: ["team_a"] }, { id: "u_ana" }],
     };
-    expect(currentTeamIds(org, "u_sam")).toEqual(["team_a"]);
+    expect(currentTeamIds(org, "u_bryce")).toEqual(["team_a"]);
     expect(currentTeamIds(org, "u_ana")).toEqual([]);
     expect(currentTeamIds(org, "u_gone")).toBe(null);
   });

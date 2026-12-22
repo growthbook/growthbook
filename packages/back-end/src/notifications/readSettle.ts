@@ -6,11 +6,7 @@ import type {
 import type { Context } from "back-end/src/models/BaseModel";
 import { logger } from "back-end/src/util/logger";
 import { refKey } from "back-end/src/notifications/entities";
-import {
-  getDefinition,
-  kindOf,
-  typesOfKind,
-} from "back-end/src/notifications/registry";
+import { getDefinition, kindOf } from "back-end/src/notifications/registry";
 import type {
   Hydrated,
   NotificationDefinition,
@@ -41,8 +37,7 @@ export function rowStateDate(
   return row.stateEventDate ?? row.eventDate ?? row.dateCreated;
 }
 
-// Closed by an event after `date`. A close on read leaves the state date as
-// it was, so it never counts.
+// A close on read leaves the state date as it was, so it never counts.
 export function closedAfter(
   row: Pick<
     NotificationInterface,
@@ -53,21 +48,34 @@ export function closedAfter(
   return !row.open && rowStateDate(row).getTime() > date.getTime();
 }
 
+// News the live draft has moved past. A lookup that failed settles nothing.
+export function isOldNews(
+  row: Pick<NotificationInterface, "type"> & { actorId?: string | null },
+  live: Hydrated | undefined,
+): boolean {
+  const def = getDefinition(row.type);
+  if (!def?.stillNews || !live?.exists || live.failed) return false;
+  return !def.stillNews({ actorId: row.actorId ?? null, live });
+}
+
 export function rowsToLazySettle(
-  rows: NotificationInterface[],
+  rows: (NotificationInterface & { actorId?: string | null })[],
   hydrated: Map<string, Hydrated>,
   membersOf: (teamId: string) => string[],
-): string[] {
+): NotificationInterface[] {
   return rows
-    .filter(
-      (r) => kindOf(r.type) === "action" && r.open && r.resolvedAt === null,
-    )
+    .filter((r) => r.open && r.resolvedAt === null)
     .filter((r) => {
       const entity = hydrated.get(refKey(r.entity));
       if (!entity || entity.failed) return false;
-      if (!entity.exists) return true;
-      if (entity.status !== undefined && TERMINAL_STATUSES.has(entity.status))
-        return true;
+      const def = getDefinition(r.type);
+      const ended =
+        !entity.exists ||
+        (entity.status !== undefined && TERMINAL_STATUSES.has(entity.status));
+      const sinceEnd = !!entity.endedAt && rowStateDate(r) > entity.endedAt;
+      if (ended && !sinceEnd) return !def?.reportsEnd;
+      if (isOldNews(r, entity)) return true;
+      if (kindOf(r.type) !== "action") return false;
       // A team's ask is answered once any member's verdict fulfills it.
       if (
         r.recipient.type === "team" &&
@@ -76,15 +84,8 @@ export function rowsToLazySettle(
       ) {
         return true;
       }
-      return settledSince(
-        getDefinition(r.type),
-        r.recipient,
-        rowStateDate(r),
-        entity,
-        membersOf,
-      );
-    })
-    .map((r) => r.id);
+      return settledSince(def, r.recipient, rowStateDate(r), entity, membersOf);
+    });
 }
 
 // A settle that was missed (REST publish, migration, a failed or late event)
@@ -92,14 +93,14 @@ export function rowsToLazySettle(
 // truth for this response.
 export function settleLazily(
   ctx: Context,
-  rows: NotificationInterface[],
+  rows: Parameters<typeof rowsToLazySettle>[0],
   hydrated: Map<string, Hydrated>,
 ): Set<string> {
-  const ids = rowsToLazySettle(rows, hydrated, teamMembersLookup(ctx.org));
-  if (ids.length) {
+  const settled = rowsToLazySettle(rows, hydrated, teamMembersLookup(ctx.org));
+  if (settled.length) {
     ctx.models.notifications
-      .dangerousSettleByIds(ids, typesOfKind("action"), new Date())
+      .dangerousSettle(settled, new Date())
       .catch((e) => logger.error(e, "notifications: lazy settle failed"));
   }
-  return new Set(ids);
+  return new Set(settled.map((r) => r.id));
 }

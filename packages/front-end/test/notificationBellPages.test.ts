@@ -6,6 +6,7 @@ import {
   bellRows,
   type BellPages,
   nextPageCursor,
+  resolveOlder,
   withFirstPage,
   withOlderPage,
 } from "@/components/Notifications/bellPages";
@@ -16,6 +17,8 @@ const row = (n: number, extra: Partial<NotificationRow> = {}) =>
   ({
     id: `ntf_${String(n).padStart(3, "0")}`,
     kind: "info",
+    type: "feature.updated",
+    target: { type: "feature", id: `feat_${n}` },
     open: false,
     unread: true,
     dateCreated: new Date(
@@ -159,5 +162,22 @@ describe("bell paging", () => {
     expect(withOlderPage(loaded, "c30", page(range(31, 60), "c60"))).toBe(
       loaded,
     );
+  });
+
+  it("resolves loaded rows: one, about one subject, or all of them", () => {
+    const keep = { drop: false };
+    const unread = (pages: BellPages) =>
+      (pages.older?.rows ?? []).filter((n) => n.unread).length;
+    expect(unread(resolveOlder(loaded, { id: row(40).id }, keep))).toBe(29);
+    expect(unread(resolveOlder(loaded, { news: row(40) }, keep))).toBe(29);
+    expect(unread(resolveOlder(loaded, null, keep))).toBe(0);
+  });
+
+  it("drops resolved rows from a list of unresolved ones", () => {
+    const drop = { drop: true };
+    const count = (pages: BellPages) => pages.older?.rows.length ?? 0;
+    expect(count(resolveOlder(loaded, { id: row(40).id }, drop))).toBe(29);
+    expect(count(resolveOlder(loaded, { news: row(40) }, drop))).toBe(29);
+    expect(count(resolveOlder(loaded, null, drop))).toBe(0);
   });
 });

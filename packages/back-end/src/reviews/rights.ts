@@ -19,13 +19,11 @@ import {
 } from "back-end/src/services/features";
 import {
   canAdvanceFeatureDraft,
-  canDiscardFeatureDraft,
   canRecallFeatureReview,
   canReopenFeatureDraft,
 } from "back-end/src/revisions/featureDraftAuthority";
 import {
   canAdvanceRevision,
-  canDiscardRevision,
   isOwnRevision,
   isRevisionAuthor,
   mayBeRevisionAuthor,
@@ -43,7 +41,6 @@ export type ReviewRights = {
   canComment: boolean;
   canRequestReview: boolean;
   canRecall: boolean;
-  canDiscard: boolean;
   canReopen: boolean;
   canEditTitle: boolean;
   canEditDescription: boolean;
@@ -64,8 +61,6 @@ export type VerdictRefusal =
   | "blocked-contributor"
   | "not-in-review";
 
-// Every reason a verdict is refused. Each endpoint reports them in its own
-// order and words.
 export function verdictRefusals(
   verdict: Verdict,
   facts: VerdictFacts,
@@ -201,21 +196,18 @@ export async function featureReviewRights(
   revisions: { live: FeatureRevisionInterface; base: FeatureRevisionInterface },
 ): Promise<ReviewRights> {
   const draft = { context, feature, draft: revision };
-  const [facts, canRequestReview, canRecall, canDiscard, canReopen] =
-    await Promise.all([
-      featureVerdictFacts(context, feature, revision, revisions),
-      canAdvanceFeatureDraft(draft),
-      canRecallFeatureReview(draft),
-      canDiscardFeatureDraft(draft),
-      canReopenFeatureDraft(draft),
-    ]);
+  const [facts, canRequestReview, canRecall, canReopen] = await Promise.all([
+    featureVerdictFacts(context, feature, revision, revisions),
+    canAdvanceFeatureDraft(draft),
+    canRecallFeatureReview(draft),
+    canReopenFeatureDraft(draft),
+  ]);
   const canDraft = context.permissions.canEditFeatureDrafts(feature);
   return {
     ...verdictRights(facts),
     canComment: canCommentOnFeatureReview(context, feature),
     canRequestReview,
     canRecall,
-    canDiscard,
     canReopen,
     canEditTitle: canDraft,
     // The endpoint takes comment authority. Offered, as on the Feature Flag
@@ -230,16 +222,11 @@ export async function genericReviewRights(
 ): Promise<ReviewRights> {
   const snapshot = revision.target.snapshot as Record<string, unknown>;
   const canDraft = canRevisionOwnedAction(context, revision, "draft");
-  const [canRequestReview, canDiscard] = await Promise.all([
-    canAdvanceRevision(context, revision),
-    canDiscardRevision(context, revision),
-  ]);
   return {
     ...verdictRights(genericVerdictFacts(context, revision)),
     canComment: canCommentOnRevision(revision.target.type, context, snapshot),
-    canRequestReview,
+    canRequestReview: await canAdvanceRevision(context, revision),
     canRecall: canRecallRevision(context, revision),
-    canDiscard,
     canReopen: canReopenRevision(context, revision),
     canEditTitle: canDraft,
     canEditDescription: canDraft,

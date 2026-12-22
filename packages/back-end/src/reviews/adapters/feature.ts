@@ -1,33 +1,38 @@
-import { fillRevisionFromFeature, liveRevisionFromFeature } from "shared/util";
+import {
+  environmentsReachedByDraft,
+  fillRevisionFromFeature,
+  liveRevisionFromFeature,
+} from "shared/util";
 import { verdictsFromFeatureReviews } from "shared/enterprise";
-import { eventUserPersonId, reviewAnchorSchema } from "shared/validators";
+import { eventUserIdentity, reviewAnchorSchema } from "shared/validators";
 import type { FeatureInterface } from "shared/types/feature";
 import type { FeatureRevisionInterface } from "shared/types/feature-revision";
 import type { Context } from "back-end/src/models/BaseModel";
+import { getEnvironments } from "back-end/src/util/organization.util";
 import {
   getLiveAndBaseRevisionsForFeature,
   getLiveRevisionForFeature,
 } from "back-end/src/services/features";
-import {
-  assessRevisionApproval,
-  featurePublishEnvironmentIds,
-} from "back-end/src/services/featurePublishGates";
+import { assessRevisionApproval } from "back-end/src/services/featurePublishGates";
 import { holdsFeaturePublishAuthority } from "back-end/src/revisions/featureDraftAuthority";
 import {
   featureChangeSet,
   featureReviewSides,
 } from "back-end/src/reviews/changeSet";
-import {
-  featureDraftEnvironments,
-  liveEnvironments,
-} from "back-end/src/reviews/footprint";
+import { featureDraftEnvironments } from "back-end/src/reviews/footprint";
 import { featureReviewRights } from "back-end/src/reviews/rights";
 import { featurePolicyRules } from "back-end/src/reviews/requestedReviewers";
 import { requiredApproverTeamIds } from "back-end/src/reviews/targets";
 import {
+  isResolvedChangeRequest,
+  logPayload,
+} from "back-end/src/models/featureRevisionLogValue";
+import { isCommentDeletedLogEntry } from "back-end/src/reviews/commentRemoval";
+import {
   reviewSchedule,
   type EngineReview,
   type RawComment,
+  deletedComment,
 } from "back-end/src/reviews/view";
 
 const COMMENT_ACTIONS: Record<string, RawComment["decision"]> = {
@@ -43,52 +48,50 @@ export function featureLogComment(entry: {
   user: FeatureRevisionInterface["createdBy"];
   dateCreated: Date;
   anchor?: unknown;
+  deleted?: boolean;
 }): RawComment | null {
+  if (entry.deleted || isCommentDeletedLogEntry(entry)) {
+    return deletedComment(entry);
+  }
   const decision = COMMENT_ACTIONS[entry.action];
   if (!decision) return null;
-  let text = "";
-  try {
-    const parsed: unknown = JSON.parse(entry.value || "{}");
-    if (
-      parsed &&
-      typeof parsed === "object" &&
-      typeof (parsed as { comment?: unknown }).comment === "string"
-    ) {
-      text = (parsed as { comment: string }).comment;
-    }
-  } catch {
-    text = "";
-  }
+  const payload = logPayload(entry.value);
+  const text = typeof payload.comment === "string" ? payload.comment : "";
   if (decision === "comment" && !text) return null;
   const anchor = reviewAnchorSchema.safeParse(entry.anchor);
   return {
     id: entry.id,
-    authorId: eventUserPersonId(entry.user),
+    authorId: eventUserIdentity(entry.user),
     text,
     dateCreated: entry.dateCreated,
     anchor: anchor.success ? anchor.data : null,
     decision,
+    resolved: isResolvedChangeRequest(entry),
+    deleted: false,
   };
 }
 
-export async function featureEngineReview(
+const isOpen = (revision: FeatureRevisionInterface) =>
+  revision.status !== "published" && revision.status !== "discarded";
+
+async function featureReviewBases(
   context: Context,
   feature: FeatureInterface,
   revision: FeatureRevisionInterface,
-): Promise<EngineReview> {
-  const [{ live, base }, logs] = await Promise.all([
-    // The first revision has nothing before it: it is its own base.
+) {
+  // The first revision has nothing before it: it is its own base.
+  const { live, base } =
     revision.baseVersion > 0
-      ? getLiveAndBaseRevisionsForFeature({ context, feature, revision })
-      : getLiveRevisionForFeature(context, feature).then((live) => ({
-          live,
+      ? await getLiveAndBaseRevisionsForFeature({
+          context,
+          feature,
+          revision,
+          missingBaseIsSelf: !isOpen(revision),
+        })
+      : {
+          live: await getLiveRevisionForFeature(context, feature),
           base: revision,
-        })),
-    context.models.featureRevisionLogs.getAllByFeatureIdAndVersion({
-      featureId: feature.id,
-      version: revision.version,
-    }),
-  ]);
+        };
   const filledLive = { ...live, ...liveRevisionFromFeature(live, feature) };
   const approval = await assessRevisionApproval({
     context,
@@ -98,10 +101,39 @@ export async function featureEngineReview(
     filledLive,
     base,
   });
+  return { live, base, filledLive, approval };
+}
+
+export async function featureApprovalSatisfied(
+  context: Context,
+  feature: FeatureInterface,
+  revision: FeatureRevisionInterface,
+): Promise<boolean> {
+  return (await featureReviewBases(context, feature, revision)).approval
+    .satisfied;
+}
+
+export async function featureEngineReview(
+  context: Context,
+  feature: FeatureInterface,
+  revision: FeatureRevisionInterface,
+): Promise<EngineReview> {
+  const open = isOpen(revision);
+  const [{ live, base, filledLive, approval }, logs] = await Promise.all([
+    featureReviewBases(context, feature, revision),
+    context.models.featureRevisionLogs.getAllByFeatureIdAndVersion({
+      featureId: feature.id,
+      version: revision.version,
+    }),
+  ]);
   const verdictDates = new Map(
     (revision.reviews ?? []).map((r) => [r.userId, r.timestamp]),
   );
-  const environmentIds = featurePublishEnvironmentIds(context.org, feature);
+  const environmentIds = environmentsReachedByDraft(
+    getEnvironments(context.org),
+    feature,
+    revision,
+  ).map((e) => e.id);
   const sides = featureReviewSides(
     revision.status,
     filledLive,
@@ -109,8 +141,6 @@ export async function featureEngineReview(
     revision,
     environmentIds,
   );
-  const open =
-    revision.status !== "published" && revision.status !== "discarded";
   const environments = featureDraftEnvironments(
     feature,
     open ? sides.after : revision,
@@ -147,22 +177,10 @@ export async function featureEngineReview(
     publish: {
       requiresReview: approval.requiresReview,
       satisfied: approval.satisfied,
-      unmet: approval.requiredApproverTeams.unmet,
     },
     divergence:
       revision.status !== "published" &&
       revision.baseVersion !== feature.version,
-    liveNow: {
-      version: feature.version,
-      dateUpdated: feature.dateUpdated,
-      publishedById: live.publishedBy
-        ? eventUserPersonId(live.publishedBy)
-        : null,
-      datePublished: live.datePublished ?? null,
-      defaultValue: feature.defaultValue,
-      environments: liveEnvironments(feature, environmentIds),
-      summary: null,
-    },
     changes,
     // A removed rule is still commented on, on the side it is removed from.
     ruleIds: [
@@ -175,8 +193,6 @@ export async function featureEngineReview(
     dateCreated: revision.dateCreated ?? null,
     schedule: reviewSchedule(revision),
     projectId: feature.project || null,
-    owner: feature.owner || null,
-    environments,
     rights,
     policyTeamIds: requiredApproverTeamIds(
       featurePolicyRules(context, feature, revision, live),

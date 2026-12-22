@@ -83,6 +83,7 @@ export async function startWarehouseImport(
   const record = await imports.createIfNoneRunning({
     savedGroupId: group.id,
     createdBy: context.actorId,
+    datasourceType: datasource.type,
     source: {
       ...source,
       dateStart: dateRange.startDate.toISOString(),
@@ -109,12 +110,7 @@ export async function startWarehouseImport(
     await queueWarehouseImport(context.org.id, record.id);
   } catch (e) {
     // Don't leave the group blocked by an import that will never run.
-    await endImport(
-      context,
-      record,
-      { status: "error", error: e.message },
-      { datasourceType: datasource.type },
-    );
+    await endImport(context, record, { status: "error", error: e.message });
     throw e;
   }
   return record;
@@ -157,7 +153,6 @@ export async function runWarehouseImport(
     return;
   }
 
-  let datasourceType: string | undefined;
   try {
     const { group, population, integration, factTables } =
       await loadImportInputs(
@@ -167,7 +162,6 @@ export async function runWarehouseImport(
         record.source.unit,
         record.source.populationSnapshot,
       );
-    datasourceType = integration.datasource.type;
     // No cache: a cached query's staged file was already handed off and deleted.
     const runner = new SavedGroupWarehouseImportQueryRunner(
       context,
@@ -187,12 +181,7 @@ export async function runWarehouseImport(
     await runner.waitForResults();
   } catch (e) {
     // Does nothing when the runner already failed the import.
-    await endImport(
-      context,
-      record,
-      { status: "error", error: e.message },
-      { datasourceType },
-    );
+    await endImport(context, record, { status: "error", error: e.message });
   }
 }
 

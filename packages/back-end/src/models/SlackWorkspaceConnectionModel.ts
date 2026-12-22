@@ -49,8 +49,9 @@ const BaseClass = MakeModelClass({
   indexesToRemove: [
     "slack_one_org_per_workspace",
     "slack_one_workspace_per_org",
-    // The old org/pKey index, before purpose joined the key.
+    // The org/pKey index before purpose joined the key, in either order.
     "teamId_1_organization_1",
+    "organization_1_teamId_1",
   ],
   defaultValues: { purpose: "assistant" },
 });

@@ -141,6 +141,13 @@ export function rowContext(
   };
 }
 
+// A draft the reader can't see says nothing about how it's going.
+function asReadable(entity: Hydrated): Hydrated {
+  if (entity.canView) return entity;
+  const { name, exists, canView, failed } = entity;
+  return { name, exists, canView, failed };
+}
+
 export type RenderedRow = {
   rendered: Rendered;
   path: string | null;
@@ -156,7 +163,7 @@ export function renderRow(
   event: RevisionEvent | null,
   hydrated: Map<string, Hydrated>,
 ): RenderedRow {
-  const entity = hydrated.get(refKey(row.entity)) ?? MISSING;
+  const entity = asReadable(hydrated.get(refKey(row.entity)) ?? MISSING);
   const actorId = event ? eventActor(event.actor) : null;
   const aRef = actorRef(actorId);
   const actor = aRef ? (hydrated.get(refKey(aRef)) ?? null) : null;

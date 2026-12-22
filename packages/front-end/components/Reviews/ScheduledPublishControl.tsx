@@ -1,21 +1,15 @@
 import { ReactNode, useEffect, useState } from "react";
-import { Box, Flex } from "@radix-ui/themes";
-import { format } from "date-fns";
-import { PiClockFill, PiLock } from "react-icons/pi";
-import { useUser } from "@/services/UserContext";
+import { Box } from "@radix-ui/themes";
 import { useAuth } from "@/services/auth";
-import Button from "@/ui/Button";
-import Text from "@/ui/Text";
 import Checkbox from "@/ui/Checkbox";
 import Callout from "@/ui/Callout";
-import HelperText from "@/ui/HelperText";
-import DatePicker from "@/components/DatePicker";
-import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
-import SelectField from "@/components/Forms/SelectField";
-import NoticeBanner from "@/components/Reviews/NoticeBanner";
+import ScheduledPublishFailure from "@/components/Reviews/ScheduledPublishFailure";
+import AutoPublishFields, {
+  type AutoPublishLockScope,
+  type AutoPublishMode,
+} from "@/components/Reviews/AutoPublishFields";
+import ScheduledPublishSummary from "@/components/Reviews/ScheduledPublishSummary";
 import MarkdownLinks from "@/components/Markdown/MarkdownLinks";
-
-type Mode = "approve" | "date";
 
 function toIso(d: Date | string | null | undefined): string {
   if (!d) return "";
@@ -24,8 +18,7 @@ function toIso(d: Date | string | null | undefined): string {
 }
 
 // Structural shape of the revision-like data this control reads. Satisfied by
-// both the generic Revision and the feature FeatureRevisionInterface, so the
-// same control can drive saved groups now and feature flags later.
+// both the generic Revision and the feature FeatureRevisionInterface.
 export interface ScheduleControlRevision {
   status: string;
   autoPublishOnApproval?: boolean;
@@ -39,19 +32,6 @@ export interface ScheduleControlRevision {
   scheduledPublishGaveUpAt?: Date | string | null;
 }
 
-function getLockTargets(
-  revision: ScheduleControlRevision,
-  entityNoun: string,
-): string {
-  const lockEdits = !!revision.scheduledPublishLockEdits;
-  const lockOthers = !!revision.scheduledPublishLockOthers;
-  if (lockOthers && lockEdits) {
-    return `this draft and other drafts of this ${entityNoun}`;
-  }
-  if (lockOthers) return `other drafts of this ${entityNoun}`;
-  return lockEdits ? "this draft" : "";
-}
-
 export default function ScheduledPublishControl({
   revision,
   pending,
@@ -60,16 +40,16 @@ export default function ScheduledPublishControl({
   toggleAutoPublishPath,
   entityNoun,
   canEdit,
-  canArm = true,
+  canArm,
   canCancel,
-  canDraft,
   canArmDraft,
   canBypassApproval,
   requiresApproval,
   autopublishOnApproval,
   approvalsCoverChange,
-  dateNote,
   onStagedScheduleChange,
+  layout,
+  children,
   mutate,
 }: {
   revision: ScheduleControlRevision;
@@ -90,34 +70,28 @@ export default function ScheduledPublishControl({
   // The viewer has publish authority over this entity.
   canEdit: boolean;
   /** False when new schedules are refused but an existing one may still be cancelled. */
-  canArm?: boolean;
+  canArm: boolean;
   /**
    * Cancelling. The endpoint judges it on coarse live-entity publish authority,
-   * so a change-aware `canEdit` must not hide it. Defaults to `canEdit`.
+   * so a change-aware `canEdit` must not hide it.
    */
-  canCancel?: boolean;
-  // Draft authority, for the "when approved" arm; defaults to permitted for
-  // callers whose canEdit already folds it in.
-  canDraft?: boolean;
-  // Arming a draft, from a caller that knows each save path's rule. Defaults
-  // to `canDraft`.
-  canArmDraft?: boolean;
+  canCancel: boolean;
+  // Arming while it's still a draft, by the rule of the path that saves it.
+  canArmDraft: boolean;
   // The viewer can bypass the approval requirement (admin).
   canBypassApproval: boolean;
   // Approval is required for this revision.
   requiresApproval: boolean;
   // The org has auto-publish-on-approval enabled (gates the "when approved" mode).
   autopublishOnApproval: boolean;
-  // Approved-but-uncovered still waits on a qualifying approval. Defaults true.
-  approvalsCoverChange?: boolean;
-  // Optional extra note rendered under the date controls (e.g. the feature
-  // flow's "linked experiments won't start" warning).
-  dateNote?: ReactNode;
+  // Approved-but-uncovered still waits on a qualifying approval.
+  approvalsCoverChange: boolean;
   /**
    * Reports a dated schedule the user has configured but that could NOT be
    * persisted yet — a review-required draft, whose schedule endpoint refuses
    * to arm until review is requested. The caller sends it with its
-   * request-review call so the intent isn't silently dropped.
+   * request-review call so the intent isn't silently dropped. Without it, such
+   * a draft is offered no date until it's submitted, save by the bypass.
    */
   onStagedScheduleChange?: (
     staged: {
@@ -126,11 +100,14 @@ export default function ScheduledPublishControl({
       lockOthers: boolean;
     } | null,
   ) => void;
+  // How a saved date reads; see ScheduledPublishSummary.
+  layout: "line" | "framed";
+  // Draws the publish controls, given the auto-publish option to put with them:
+  // none once a date is saved, which stands above them instead.
+  children: (option: ReactNode) => ReactNode;
   mutate: () => void | Promise<void>;
 }) {
   const { apiCall } = useAuth();
-  const { hasCommercialFeature } = useUser();
-  const hasScheduledRevisions = hasCommercialFeature("scheduled-revisions");
 
   const status = revision.status;
   const persistedArmed = !!revision.autoPublishOnApproval;
@@ -142,28 +119,32 @@ export default function ScheduledPublishControl({
   // ── Parity with the feature derivations ──
   // Arming on a draft rides request-review, so it needs draft authority too.
   const canArmSchedule =
-    canEdit &&
-    canArm &&
-    (status !== "draft" || (canArmDraft ?? canDraft ?? true));
+    canEdit && canArm && (status !== "draft" || canArmDraft);
   // Only while an approval is still needed; once it can publish, Publish does that.
   const awaitingQualifyingApproval =
-    status !== "approved" || approvalsCoverChange === false;
+    status !== "approved" || !approvalsCoverChange;
   const canArmWhenApproved =
     autopublishOnApproval && canArmSchedule && awaitingQualifyingApproval;
-  const canArmOnDate = canArmSchedule;
   // Disarming an already-armed no-date schedule survives the gates on ARMING
   // (org setting off, locked Config) — the endpoint asks only for publish
   // authority on the way out, and hiding this would strand the armed revision.
   const canDisarmWhenApproved = persistedArmed && canEdit;
-  const canManageAutoPublish =
-    canArmWhenApproved || canArmOnDate || canDisarmWhenApproved;
   // The schedule's admin bypass is only relevant when the revision would
   // otherwise need approval (review required, not yet approved).
   const canBypassScheduleApproval =
     canBypassApproval && requiresApproval && status !== "approved";
+  const dateWaitsOnReview =
+    !onStagedScheduleChange && status === "draft" && requiresApproval;
+  const canArmOnDate =
+    canArmSchedule && (!dateWaitsOnReview || canBypassScheduleApproval);
+  const canManageAutoPublish =
+    canArmWhenApproved || canArmOnDate || canDisarmWhenApproved;
 
   const [armed, setArmed] = useState(persistedArmed);
-  const [mode, setMode] = useState<Mode>(scheduledAtIso ? "date" : "approve");
+  // Null until chosen or armed: then the default follows whether review is needed.
+  const [mode, setMode] = useState<AutoPublishMode | null>(
+    scheduledAtIso ? "date" : persistedArmed ? "approve" : null,
+  );
   const [editing, setEditing] = useState(false);
   const [date, setDate] = useState(scheduledAtIso);
   // Unified lock model (matches the feature flow): one "enabled" checkbox + a
@@ -172,7 +153,7 @@ export default function ScheduledPublishControl({
     !!revision.scheduledPublishLockEdits ||
       !!revision.scheduledPublishLockOthers,
   );
-  const [lockScope, setLockScope] = useState<"draft" | "feature">(
+  const [lockScope, setLockScope] = useState<AutoPublishLockScope>(
     revision.scheduledPublishLockOthers ? "feature" : "draft",
   );
   const lockEdits = lockEnabled;
@@ -191,7 +172,13 @@ export default function ScheduledPublishControl({
   // hand the next revision this one's unsaved edits.
   useEffect(() => {
     setArmed(!!revision.autoPublishOnApproval);
-    setMode(revision.scheduledPublishAt ? "date" : "approve");
+    setMode(
+      revision.scheduledPublishAt
+        ? "date"
+        : revision.autoPublishOnApproval
+          ? "approve"
+          : null,
+    );
     setDate(toIso(revision.scheduledPublishAt));
     setLockEnabled(
       !!revision.scheduledPublishLockEdits ||
@@ -217,8 +204,12 @@ export default function ScheduledPublishControl({
     setError(null);
   }, [schedulePublishPath]);
 
-  // "when approved" collapses to "date" whenever it's unavailable.
-  const effectiveMode: Mode = canArmWhenApproved ? mode : "date";
+  // Each mode collapses to the other whenever it's unavailable.
+  const effectiveMode: AutoPublishMode = canArmWhenApproved
+    ? canArmOnDate || isScheduled
+      ? (mode ?? (requiresApproval ? "approve" : "date"))
+      : "approve"
+    : "date";
 
   // A draft that still requires approval (without an admin bypass) can't have a
   // dated schedule persisted — the backend rejects it ("request review first").
@@ -228,8 +219,6 @@ export default function ScheduledPublishControl({
     status !== "draft" ||
     !requiresApproval ||
     (canBypassScheduleApproval && bypass);
-
-  const lockTargets = getLockTargets(revision, entityNoun);
 
   // ── Persistence ──
   const doDisarm = async () => {
@@ -372,7 +361,7 @@ export default function ScheduledPublishControl({
     );
   };
 
-  const onModeChange = (m: Mode) => {
+  const onModeChange = (m: AutoPublishMode) => {
     setMode(m);
     if (!armed) return;
     if (m === "approve") {
@@ -411,7 +400,7 @@ export default function ScheduledPublishControl({
     persistIfReady(date, value, value && lockScope === "feature", bypass);
   };
 
-  const onLockScopeChange = (scope: "draft" | "feature") => {
+  const onLockScopeChange = (scope: AutoPublishLockScope) => {
     setLockScope(scope);
     // Mirror the publish-mode selector: changing scope while the lock is off
     // only records the preference; it doesn't enable the lock.
@@ -433,92 +422,42 @@ export default function ScheduledPublishControl({
     persistIfReady(date, lockEdits, lockOthers, v, persists);
   };
 
-  // ── Read-only summary: a committed dated schedule (always for admin-armed,
-  // which is cancel-and-re-arm only). Shown to everyone so the schedule is
-  // visible; only managers get Change/Cancel. Uses the shared NoticeBanner so
-  // it reads identically to the feature-flow scheduled-publish card. ──
+  // ── Read-only summary: a saved date (always for admin-armed, which is
+  // cancel-and-re-arm only). ──
   if (isScheduled && (!editing || scheduleArmedByAdmin)) {
     return (
-      <Box mb="3">
-        <NoticeBanner
-          icon={<PiClockFill />}
-          iconColor="violet"
-          title="Scheduled to publish"
-          body={
-            <>
-              {format(new Date(scheduledAtIso), "PPp")}
-              {pending && !lockActive ? " · pending approval" : ""}
-            </>
-          }
-          footer={
-            <>
-              {lockTargets && (
-                <HelperText status="warning" size="sm" icon={<PiLock />} mt="2">
-                  {lockActive ? "Locks " : "Will lock "}
-                  {lockTargets}
-                </HelperText>
-              )}
-              {scheduleArmedByAdmin && (
-                <HelperText status="info" size="sm" mt="2">
-                  Armed by an admin (approval bypassed). Cancel and re-arm to
-                  change it.
-                </HelperText>
-              )}
-              {revision.scheduledPublishLastError && (
-                <HelperText status="error" size="sm" mt="2">
-                  Publish is stuck and keeps retrying:{" "}
-                  {revision.scheduledPublishLastError}
-                </HelperText>
-              )}
-            </>
-          }
-          action={
-            (canCancel ?? canEdit) ? (
-              <Flex gap="2" align="center">
-                {/* Disarming a no-date auto-publish posts to the toggle
-                    endpoint, which requires draft authority; the dated cancel
-                    needs only publish. */}
-                {(isScheduled || (canDraft ?? true)) && (
-                  <Button
-                    variant="ghost"
-                    color="red"
-                    size="sm"
-                    onClick={doDisarm}
-                  >
-                    Cancel schedule
-                  </Button>
-                )}
-                {canManageAutoPublish && !scheduleArmedByAdmin && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setEditing(true)}
-                  >
-                    Change
-                  </Button>
-                )}
-              </Flex>
-            ) : undefined
+      <>
+        <ScheduledPublishSummary
+          layout={layout}
+          revision={revision}
+          lockActive={lockActive}
+          awaitingApproval={pending && !lockActive}
+          entityNoun={entityNoun}
+          armedByAdmin={scheduleArmedByAdmin}
+          onCancel={canCancel ? doDisarm : undefined}
+          onChange={
+            canArmOnDate && !scheduleArmedByAdmin
+              ? () => setEditing(true)
+              : undefined
           }
         />
         {error && (
-          <Callout status="error" size="sm" mt="2">
+          <Callout status="error" size="sm" mb="3">
             <MarkdownLinks text={error} />
           </Callout>
         )}
-      </Box>
+        {children(null)}
+      </>
     );
   }
 
   // The poller gave up on the previous schedule (cleared on cancel/re-arm); the
   // draft is still open. Shown to every viewer — managers can re-arm to retry.
   const gaveUpNotice = revision.scheduledPublishGaveUpAt ? (
-    <HelperText status="error" size="sm" mb="2">
-      Could not publish
-      {revision.scheduledPublishLastError
-        ? `: ${revision.scheduledPublishLastError}`
-        : "."}
-    </HelperText>
+    <ScheduledPublishFailure
+      error={revision.scheduledPublishLastError}
+      mb="3"
+    />
   ) : null;
 
   // A non-manager viewing a revision armed to "publish when approved" (no date)
@@ -526,139 +465,69 @@ export default function ScheduledPublishControl({
   // schedule already rendered its card above. Otherwise only an abandoned
   // schedule's failure notice shows.
   if (!canManageAutoPublish) {
-    if (persistedArmed) {
-      return (
-        <Box mb="5">
-          {gaveUpNotice}
-          <Checkbox
-            label="Automatically publish when approved"
-            weight="regular"
-            disabled
-            value={true}
-            setValue={() => {}}
-          />
-        </Box>
-      );
-    }
-    return gaveUpNotice ? <Box mb="5">{gaveUpNotice}</Box> : null;
+    return (
+      <>
+        {gaveUpNotice}
+        {children(
+          persistedArmed ? (
+            <Checkbox
+              label="Automatically publish when approved"
+              weight="regular"
+              disabled
+              value={true}
+              setValue={() => {}}
+            />
+          ) : null,
+        )}
+      </>
+    );
   }
 
-  // Derive the disabled state and explanation from the same predicate.
-  const lockedNoDateArm =
-    armed &&
-    !isScheduled &&
-    persistedArmed &&
-    !canDisarmWhenApproved &&
-    !canArmWhenApproved;
-
-  return (
-    <Box mb="5">
-      {gaveUpNotice}
-      <Flex align="center" gap="1">
-        <Checkbox
-          label="Automatically publish"
-          weight="regular"
-          // Persisted no-date arms require draft authority to disarm.
-          disabled={saving || lockedNoDateArm}
-          disabledMessage={
-            lockedNoDateArm
-              ? "You need permission to edit drafts to turn off publish-on-approval."
-              : undefined
-          }
-          value={armed}
-          setValue={(val) => onToggleArmed(!!val)}
-        />
-        {canArmWhenApproved ? (
-          <SelectField
-            // Outside the phone zoom, which would offset a fixed menu.
-            portalMenu
-            containerClassName="select-dropdown-underline mb-0"
-            value={effectiveMode}
-            disabled={saving}
-            isSearchable={false}
-            sort={false}
-            containerStyles={{
-              control: (s) => ({ ...s, fontSize: 14 }),
-              singleValue: (s) => ({ ...s, fontSize: 14 }),
-            }}
-            options={[
-              { label: "when approved", value: "approve" },
-              { label: "on a specific date", value: "date" },
-            ]}
-            onChange={(v) => onModeChange(v as Mode)}
-          />
-        ) : (
-          // "When approved" would just publish now, so show it as text.
-          <Text size="md">on a specific date</Text>
-        )}
-      </Flex>
-      {armed && effectiveMode === "date" && (
-        <Box mt="2" ml="4">
-          {hasScheduledRevisions ? (
-            <>
-              <DatePicker
-                date={date || undefined}
-                setDate={(d) => onDateChange(d ? d.toISOString() : "")}
-                precision="datetime"
-                timeZone="local"
-                disableBefore={new Date().toISOString()}
-              />
-              <Flex align="center" gap="1" mt="2">
-                <Checkbox
-                  label="Lock edits to"
-                  weight="regular"
-                  value={lockEnabled}
-                  setValue={(v) => onLockToggle(!!v)}
-                />
-                <SelectField
-                  // Outside the phone zoom, which would offset a fixed menu.
-                  portalMenu
-                  containerClassName="select-dropdown-underline mb-0"
-                  value={lockScope}
-                  disabled={saving}
-                  isSearchable={false}
-                  sort={false}
-                  containerStyles={{
-                    control: (s) => ({ ...s, fontSize: 14 }),
-                    singleValue: (s) => ({ ...s, fontSize: 14 }),
-                  }}
-                  options={[
-                    { label: `this ${entityNoun}`, value: "feature" },
-                    { label: "this draft", value: "draft" },
-                  ]}
-                  onChange={(v) => onLockScopeChange(v as "draft" | "feature")}
-                />
-              </Flex>
-              {canBypassScheduleApproval && (
-                <Box mt="2">
-                  <Checkbox
-                    label={
-                      <span style={{ color: "var(--red-11)" }}>
-                        Admin: allow scheduled publish to bypass checks
-                      </span>
-                    }
-                    weight="regular"
-                    value={bypass}
-                    setValue={(v) => onBypassToggle(!!v)}
-                  />
-                </Box>
-              )}
-              {dateNote}
-            </>
-          ) : (
-            <PremiumTooltip commercialFeature="scheduled-revisions">
-              <Text size="sm" as="div">
-                Upgrade to publish on a specific date.
-              </Text>
-            </PremiumTooltip>
-          )}
-          {error && (
-            <Callout status="error" mt="2">
-              <MarkdownLinks text={error} />
-            </Callout>
-          )}
-        </Box>
+  const option = (
+    <Box>
+      <AutoPublishFields
+        armed={armed}
+        setArmed={onToggleArmed}
+        saving={saving}
+        mode={effectiveMode}
+        setMode={onModeChange}
+        canChooseMode={canArmWhenApproved && canArmOnDate}
+        date={date}
+        setDate={onDateChange}
+        dateStatus={
+          isScheduled && date === scheduledAtIso
+            ? lockActive
+              ? "Scheduled to publish at this time"
+              : "Scheduled to publish at this time once approved"
+            : null
+        }
+        lockEnabled={lockEnabled}
+        setLockEnabled={onLockToggle}
+        lockScope={lockScope}
+        setLockScope={onLockScopeChange}
+        entityNoun={entityNoun}
+        bypass={
+          canBypassScheduleApproval
+            ? {
+                value: bypass,
+                setValue: onBypassToggle,
+                waitsOnReview: dateWaitsOnReview,
+              }
+            : undefined
+        }
+      />
+      {error && (
+        <Callout status="error" mt="2">
+          <MarkdownLinks text={error} />
+        </Callout>
       )}
     </Box>
+  );
+
+  return (
+    <>
+      {gaveUpNotice}
+      {children(option)}
+    </>
   );
 }

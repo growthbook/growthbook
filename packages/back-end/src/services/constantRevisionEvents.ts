@@ -20,7 +20,6 @@ import { createEvent, CreateEventData } from "back-end/src/models/EventModel";
 import { toApiConstantRevision } from "back-end/src/api/constants/toApiConstantRevision";
 import type { RevisionLifecycleAction } from "back-end/src/events/revisionWebhookAdapters";
 import {
-  commentDeletedFields,
   commentEditedFields,
   commentFields,
   latestReviewComment,
@@ -222,7 +221,7 @@ export async function dispatchConstantRevisionEvent(
       case "commentDeleted":
         await emit("revision.commentDeleted", {
           ...payload,
-          ...commentDeletedFields(context, action.comment),
+          ...commentFields(context, action.comment),
         });
         break;
       case "publishScheduleChanged":

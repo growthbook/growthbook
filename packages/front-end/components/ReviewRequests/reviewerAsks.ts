@@ -15,8 +15,8 @@ const REQUESTABLE: Record<ReviewEngine, readonly string[]> = {
 // Asks reach nobody until review is requested. When the approval rules require
 // no review, the publish panel offers Publish only, so the request is offered
 // beside the asks. After changes were requested, the request starts a new round
-// that asks the same reviewers again. Requesting review stands a pending
-// schedule down, so it is not offered while one is armed.
+// that asks the same reviewers again. A pending schedule would then wait on
+// an approval nothing requires, so it is not offered while one is armed.
 export function canSendOptionalReview(view: ReviewRequestView): boolean {
   return (
     REQUESTABLE[view.engine].includes(view.status) &&
@@ -26,6 +26,16 @@ export function canSendOptionalReview(view: ReviewRequestView): boolean {
       view.reviewers.some((r) => r.kind === "ask")) &&
     !view.schedule.autoPublishOnApproval &&
     view.schedule.scheduledPublishAt === null
+  );
+}
+
+// One click from anywhere in the review: required review from a draft, or the
+// optional request beside the asks.
+export function canRequestReviewNow(view: ReviewRequestView): boolean {
+  if (!view.publish.requiresReview) return canSendOptionalReview(view);
+  return (
+    REQUESTABLE[view.engine].includes(view.status) &&
+    view.permissions.canRequestReview
   );
 }
 

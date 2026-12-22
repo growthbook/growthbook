@@ -1,0 +1,33 @@
+// The verdict's icon in the form's title. Outlined: a filled circle reads as
+// a verdict already given.
+.verdict {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: 10px;
+  color: var(--accent-11);
+}
+
+// Round already.
+.comment {
+  flex-shrink: 0;
+  font-size: 18px;
+  color: var(--accent-11);
+}
+
+.tall {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+}
+
+// Takes the room left; with little of it, the sheet scrolls.
+.tallEditor {
+  flex: 1 1 0;
+  min-height: 96px;
+}

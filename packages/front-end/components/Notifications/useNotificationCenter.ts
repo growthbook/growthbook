@@ -1,11 +1,12 @@
-import type { GrowthBook } from "@growthbook/growthbook-react";
 import { useFeatureIsOn } from "@growthbook/growthbook-react";
-import type { AppFeatures } from "shared/types/app-features";
 import { isDevEnvironment } from "@/services/env";
 
-const DEV_OVERRIDE_KEY = "gb-dev-notification-center";
+export const NOTIFICATIONS_PATH = "/account/notifications";
+export const NOTIFICATION_SETTINGS_PATH = `${NOTIFICATIONS_PATH}/settings`;
 
-// Local testing only: localStorage.setItem("gb-dev-notification-center", "true")
+const DEV_OVERRIDE_KEY = "gb-dev-approvals-and-notifications-v3";
+
+// Local testing only: localStorage.setItem("gb-dev-approvals-and-notifications-v3", "true")
 function devOverride(): boolean {
   if (!isDevEnvironment()) return false;
   try {
@@ -15,10 +16,6 @@ function devOverride(): boolean {
   }
 }
 
-export function notificationCenterOn(gb?: GrowthBook<AppFeatures>): boolean {
-  return !!gb?.isOn("notification-center") || devOverride();
-}
-
 export function useNotificationCenter(): boolean {
-  return useFeatureIsOn("notification-center") || devOverride();
+  return useFeatureIsOn("approvals-and-notifications-v3") || devOverride();
 }

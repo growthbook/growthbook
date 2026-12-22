@@ -1,8 +1,4 @@
 import { addMinutes, differenceInHours, differenceInMinutes } from "date-fns";
-import {
-  expandMetricGroups,
-  getLatestPhaseVariations,
-} from "shared/experiments";
 import { MetricGroupInterface } from "shared/types/metric-groups";
 import {
   DecisionCriteriaAction,
@@ -36,6 +32,8 @@ import {
   DEFAULT_SRM_THRESHOLD,
 } from "../../constants";
 import { daysBetween, getValidDate, hoursBetween } from "../../dates";
+import { expandMetricGroups } from "../../experiments/experiments";
+import { getLatestPhaseVariations } from "../../experiments/variations";
 import {
   getClusterIssueHealthData,
   getMultipleExposureHealthData,

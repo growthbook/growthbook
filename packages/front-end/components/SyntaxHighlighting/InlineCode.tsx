@@ -77,9 +77,10 @@ function linkifyNodes(nodes: RNode[], linkify: LinkifyConfig): RNode[] {
   });
 }
 
+// A container can set --highlighted-line for its own tint.
 const HIGHLIGHTED_LINE: CSSProperties = {
   display: "block",
-  backgroundColor: "var(--amber-a3)",
+  backgroundColor: "var(--highlighted-line, var(--amber-a3))",
 };
 
 // Lazy-load syntax highlighting to improve page load time
@@ -185,11 +186,9 @@ export default function InlineCode({
           highlightLineSet
             ? () => {
                 renderedLine += 1;
-                return {
-                  style: highlightLineSet.has(renderedLine)
-                    ? HIGHLIGHTED_LINE
-                    : {},
-                };
+                return highlightLineSet.has(renderedLine)
+                  ? { style: HIGHLIGHTED_LINE, "data-highlighted": "" }
+                  : { style: {} };
               }
             : undefined
         }

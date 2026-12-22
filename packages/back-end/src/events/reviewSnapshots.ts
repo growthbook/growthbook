@@ -1,5 +1,6 @@
 import {
   liveReviewers,
+  standingReviews,
   type ReviewersChange,
   type Revision,
 } from "shared/enterprise";
@@ -161,13 +162,6 @@ export function commentEditedFields(
   };
 }
 
-export function commentDeletedFields(
-  context: Pick<Context, "org" | "teams">,
-  comment: CommentInput,
-) {
-  return { ...commentFields(context, comment), reviewComment: comment.body };
-}
-
 // An edit that leaves the text as it was (e.g. only the anchor moved) emits
 // no commentEdited event.
 export function commentTextChanged(
@@ -189,7 +183,6 @@ export function reviewEntryComment(
     : null;
 }
 
-// A verdict or comment just appended to a generic revision's reviews.
 export function latestReviewComment(
   revision: Pick<Revision, "reviews">,
   text: string | null | undefined,
@@ -218,11 +211,10 @@ export function reviewEventFields(
         action.previousDecision,
       );
     case "commented":
+    case "commentDeleted":
       return commentFields(context, action.comment);
     case "commentEdited":
       return commentEditedFields(context, action.before, action.after);
-    case "commentDeleted":
-      return commentDeletedFields(context, action.comment);
     case "reviewRequested":
     case "published":
     case "discarded":
@@ -250,18 +242,13 @@ export function defaultSnapshotAction(
   }
 }
 
-// The verdict a user had standing on a revision, before they withdraw it.
 export function standingDecision(
   revision: Pick<Revision, "reviews">,
   userId: string | null | undefined,
 ): ReviewDecision | null {
-  const verdict = [...revision.reviews]
-    .reverse()
-    .find(
-      (r) =>
-        r.userId === userId &&
-        (r.decision === "approve" || r.decision === "request-changes"),
-    );
+  const verdict = standingReviews(revision.reviews).find(
+    (r) => r.userId === userId,
+  );
   return verdict?.decision === "approve" ||
     verdict?.decision === "request-changes"
     ? verdict.decision

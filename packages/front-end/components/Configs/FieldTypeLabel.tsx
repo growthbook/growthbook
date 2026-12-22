@@ -15,13 +15,20 @@ import {
 // hides the real shape and validation, so those open the full JSON Schema.
 export default function FieldTypeLabel({
   field,
+  inline = false,
 }: {
   field: SchemaField | null;
+  // In running text, rather than a table row's height.
+  inline?: boolean;
 }) {
   const schemaPreview = fieldSchemaPreview(field);
 
   return (
-    <Flex align="center" gap="1" style={{ minHeight: 32, minWidth: 0 }}>
+    <Flex
+      align="center"
+      gap="1"
+      style={{ minHeight: inline ? undefined : 32, minWidth: 0 }}
+    >
       <code
         style={{
           display: "flex",

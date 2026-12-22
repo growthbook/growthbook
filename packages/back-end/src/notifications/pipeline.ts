@@ -4,7 +4,9 @@ import type {
   ChannelId,
   NotificationEntity,
   NotificationInterface,
+  NotificationPriority,
   NotificationRecipient,
+  NotificationType,
   ReviewerRef,
   UserNotificationSettingsInterface,
 } from "shared/validators";
@@ -17,15 +19,22 @@ import {
 } from "back-end/src/notifications/rowQueries";
 import { getAgendaInstance } from "back-end/src/services/queueing";
 import { logger } from "back-end/src/util/logger";
-import { getFactory, kindOf } from "back-end/src/notifications/registry";
+import { promiseAllChunks } from "back-end/src/util/promise";
+import {
+  getDefinitions,
+  getFactory,
+  kindOf,
+  typesShownAsWork,
+} from "back-end/src/notifications/registry";
 import { countRow, upsertedIndexes } from "back-end/src/notifications/metrics";
 import { loadRowEvents } from "back-end/src/notifications/hydrate";
 import {
   answerSince,
-  liveAsk,
+  askStillOpen,
   newlyMentioned,
+  reasonFor,
 } from "back-end/src/notifications/definitions/reviews.shared";
-import { settledSince } from "back-end/src/notifications/readSettle";
+import { isOldNews, settledSince } from "back-end/src/notifications/readSettle";
 import {
   entityFilter,
   foldFilter,
@@ -64,6 +73,7 @@ export function buildRows(
   return normalizeRecipients(def.recipients(event), event.actorId).map(
     (recipient) => ({
       recipient,
+      priority: def.priority(reasonFor(def.type, event, recipient)),
       type: def.type,
       entity: event.entity,
       commentId: def.perComment ? event.commentId : null,
@@ -178,8 +188,84 @@ export async function applyRules(
   }
 }
 
-// Only asks that still stand: in review, not withdrawn, and for a team not
-// fulfilled by another member.
+// Review requests stay: they follow the draft, which may be the one that unarchives it.
+export async function settleOldNews(
+  ctx: Context,
+  event: RevisionEvent,
+  now: Date = new Date(),
+): Promise<void> {
+  const factory = getFactory(event.entity.type);
+  if (!factory) return;
+  const model = ctx.models.notifications;
+  let live: Hydrated | undefined;
+  try {
+    live = (await factory.loadMany(ctx, [event.entity])).get(
+      refKey(event.entity),
+    );
+  } catch (e) {
+    logger.error(e, "notifications: could not check for old news");
+    return;
+  }
+  if (event.verb === "published" && live?.archived) {
+    await model.dangerousClose(
+      {
+        "entity.type": event.entity.type,
+        "entity.id": event.entity.id,
+        type: { $nin: typesShownAsWork() },
+        eventId: { $ne: event.id },
+      },
+      now,
+      event.date,
+    );
+  }
+  const rows = await model.dangerousFind({
+    type: {
+      $in: getDefinitions()
+        .filter((d) => d.stillNews)
+        .map((d) => d.type),
+    },
+    ...entityFilter(event.entity),
+    open: true,
+  });
+  const events = await loadRowEvents(ctx, rows);
+  await model.dangerousSettle(
+    rows.filter((r) =>
+      isOldNews(
+        { type: r.type, actorId: events.get(r.eventId)?.actorId ?? null },
+        live,
+      ),
+    ),
+    now,
+  );
+}
+
+// An ask answered without a verdict (dismissed, or commented on) has no event
+// of its own; its rows close here, and stillOpen settles any that land later.
+export async function closeAnsweredAsks(
+  ctx: Context,
+  entity: NotificationEntity,
+  recipients: ReviewerRef[],
+  date: Date,
+): Promise<void> {
+  if (!recipients.length) return;
+  // Their review is no longer owed (back-end/src/work).
+  await ctx.models.notificationBadgeStates.dangerousBump(
+    recipients.map(toRecipient),
+  );
+  const type: NotificationType = "reviews.requested";
+  await ctx.models.notifications.dangerousClose(
+    {
+      type,
+      ...entityFilter(entity),
+      recipient: { $in: recipients.map(toRecipient) },
+    },
+    new Date(),
+    date,
+  );
+}
+
+// Only asks that still stand: in review, not withdrawn or answered, and for a
+// team not fulfilled by another member.
 export function reopenRecipients(
   recipients: ReviewerRef[],
   hydrated: Hydrated | undefined,
@@ -191,8 +277,7 @@ export function reopenRecipients(
   const fulfilled = new Set(hydrated.fulfilledTeams ?? []);
   return recipients.filter(
     (r) =>
-      (asks === undefined || !!liveAsk(r, asks)) &&
-      (r.type !== "team" || !fulfilled.has(r.teamId)),
+      askStillOpen(r, asks) && (r.type !== "team" || !fulfilled.has(r.teamId)),
   );
 }
 
@@ -247,10 +332,7 @@ export async function reopen(
   return model.dangerousReopen(rowsToReopen(rows, recipients), now, event.date);
 }
 
-// Drops the asks an event after this one already settled (see stillOpen).
-// That event found no row to close or date: this one is a retry, or ran late.
-// An ask that only a verdict answered is kept, closed at that verdict, when
-// the definition can reopen it. A failed lookup throws, so the event runs again.
+// An ask only a verdict answered is kept closed, so a withdrawal can reopen it.
 export async function openDrafts(
   ctx: Context,
   def: Pick<NotificationDefinition, "stillOpen" | "reopensOn">,
@@ -278,11 +360,7 @@ export async function openDrafts(
   });
 }
 
-// The verdict behind a closed ask can be withdrawn before the withdrawal can
-// find its row: after openDrafts read it and before the write, or before a
-// retry of this event. So after the write every closed row of this event is
-// read again, and an ask that no verdict answers now reopens. Only for asks
-// that can reopen.
+// A verdict can be withdrawn between openDrafts' read and the write, so check again after it.
 export async function reopenUnanswered(
   ctx: Context,
   def: Pick<NotificationDefinition, "type" | "stillOpen" | "reopensOn">,
@@ -299,6 +377,7 @@ export async function reopenUnanswered(
   const readAt = new Date();
   const drafts = closed.map((r) => ({
     recipient: r.recipient,
+    priority: r.priority,
     type: r.type,
     entity: r.entity,
     commentId: r.commentId,
@@ -363,13 +442,7 @@ export function supersededFilter(
 // Drafts in foldOps' op order: op 2i inserts draft i, op 2i+1 folds it.
 const draftOfOp = (opIndex: number) => Math.floor(opIndex / 2);
 
-// Writes or folds the drafts in one bulk write, then returns the rows this
-// event wrote that no later event closed: a row closed on read still stands,
-// so a retried event still routes it. A row this event already wrote is
-// skipped, so a retried event writes nothing twice and only re-routes. An
-// event older than the one that decided a row changes nothing: the fold is
-// guarded on eventDate, and a row closed after a newer event is not opened
-// again by an older one.
+// A row closed on read still stands, so a retried event still routes it.
 export async function persist(
   ctx: Context,
   drafts: RowDraft[],
@@ -472,12 +545,13 @@ export function isMuted(
 }
 
 // In order: a muted entity pushes nothing; an ask through a team uses that
-// team's opt-in; otherwise the user's choice for the type; otherwise the
-// type's defaults. The org's and the user's channel switches filter every step.
+// team's opt-in; otherwise the user's choice for the kind, else the type's
+// defaults, and for a team's news its opt-in too. The org's and the user's channel switches filter every step.
 export function pushChannelsFor({
   settings,
   defaults,
   type,
+  priority,
   entity,
   viaTeamId = null,
   orgEnabled,
@@ -485,28 +559,35 @@ export function pushChannelsFor({
   settings: PushSettings;
   defaults: ChannelSwitches;
   type: string;
+  priority: NotificationPriority;
   entity: NotificationEntity;
   viaTeamId?: string | null;
   orgEnabled: ChannelSwitches;
 }): ChannelId[] {
   if (isMuted(settings.muted, entity)) return [];
-  let chosen: ChannelId[];
+  const forType = settings.typeChannels.find(
+    (t) => t.type === type && t.priority === priority,
+  );
+  let chosen = forType
+    ? forType.channels
+    : (Object.entries(defaults) as [ChannelId, boolean][])
+        .filter(([, on]) => on)
+        .map(([id]) => id);
   if (viaTeamId !== null) {
-    chosen =
+    const forTeam =
       settings.teamAsks.find((t) => t.teamId === viaTeamId)?.channels ?? [];
-  } else {
-    const forType = settings.typeChannels.find((t) => t.type === type);
-    chosen = forType
-      ? forType.channels
-      : (Object.entries(defaults) as [ChannelId, boolean][])
-          .filter(([, on]) => on)
-          .map(([id]) => id);
+    chosen =
+      kindOf(type) === "action"
+        ? forTeam
+        : forTeam.filter((c) => chosen.includes(c));
   }
   const userEnabled = settings.channelsEnabled ?? {};
   return [...new Set(chosen)].filter((c) =>
     switchedOn(c, orgEnabled, userEnabled),
   );
 }
+
+const ENQUEUE_AT_ONCE = 10;
 
 export type SendPlan = { rowId: string; userId: string; channel: ChannelId };
 
@@ -532,7 +613,10 @@ export function rowPushChannels({
   settings,
   orgEnabled,
 }: {
-  row: Pick<NotificationInterface, "recipient" | "type" | "entity">;
+  row: Pick<
+    NotificationInterface,
+    "recipient" | "type" | "priority" | "entity"
+  >;
   userId: string;
   teamIds: string[] | null;
   def: Pick<NotificationDefinition, "defaults">;
@@ -549,6 +633,7 @@ export function rowPushChannels({
     settings: settings ?? NO_SETTINGS,
     defaults: def.defaults,
     type: row.type,
+    priority: row.priority,
     entity: row.entity,
     viaTeamId: recipient.type === "team" ? recipient.teamId : null,
     orgEnabled,
@@ -657,8 +742,9 @@ export async function route(
   });
 
   const agenda = getAgendaInstance();
-  const enqueued = await Promise.allSettled(
-    plans.map(async (plan) => {
+  const failures: unknown[] = [];
+  await promiseAllChunks(
+    plans.map((plan) => async () => {
       try {
         const job = agenda.create<NotificationSendJobData>(
           NOTIFICATION_SEND_JOB,
@@ -688,15 +774,13 @@ export async function route(
           { err: e, ...plan },
           "notifications: failed to enqueue send",
         );
-        throw e;
+        failures.push(e);
       }
     }),
+    ENQUEUE_AT_ONCE,
   );
   // Thrown once every send was tried, so the event is retried; the unique key
   // keeps the sends already queued from going twice.
-  const failed = enqueued.find(
-    (r): r is PromiseRejectedResult => r.status === "rejected",
-  );
-  if (failed) throw failed.reason;
+  if (failures.length) throw failures[0];
   return plans;
 }

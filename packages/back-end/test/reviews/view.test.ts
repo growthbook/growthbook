@@ -1,15 +1,24 @@
+import { omit } from "lodash";
 import type { RevisionFields } from "shared/util";
 import type { Revision } from "shared/enterprise";
 import {
   featureChangeSet,
   featureReviewSides,
   patchChangeSet,
-  withRuleCommentCounts,
 } from "back-end/src/reviews/changeSet";
-import { placeComments, RawComment } from "back-end/src/reviews/view";
+import {
+  placeComments,
+  RawComment,
+  withoutEmptyPlaceholders,
+} from "back-end/src/reviews/view";
 import { featureLogComment } from "back-end/src/reviews/adapters/feature";
-import { genericReviewChangeSet } from "back-end/src/reviews/adapters/generic";
+import {
+  genericReviewChangeSet,
+  revisionComments,
+} from "back-end/src/reviews/adapters/generic";
 import { savedGroupAdapter } from "back-end/src/revisions/adapters/saved-group.adapter";
+import { getAdapter } from "back-end/src/revisions";
+import type { Context } from "back-end/src/models/BaseModel";
 
 const ENVS = ["dev", "production"];
 
@@ -50,6 +59,12 @@ describe("featureChangeSet", () => {
       ["r3", "modified"],
       ["r4", "added"],
     ]);
+    const named = (...ids: string[]) =>
+      ids.map((id) => ({ id, description: "" }));
+    expect(changes.ruleOrder).toEqual({
+      before: named("r1", "r2", "r3"),
+      after: named("r2", "r1", "r3"),
+    });
   });
 
   it("ignores undefined keys, Date vs string and absent-off environments", () => {
@@ -259,14 +274,35 @@ describe("patchChangeSet", () => {
     ]);
   });
 
+  it("shows a reordered list whole, since order can decide what's served", () => {
+    const changes = patchChangeSet({ extends: ["theme", "ab"] }, [
+      { op: "replace", path: "/extends", value: ["ab", "theme"] },
+    ]);
+    expect(changes.lists).toEqual([]);
+    expect(changes.fields).toEqual([
+      { field: "extends", before: ["theme", "ab"], after: ["ab", "theme"] },
+    ]);
+  });
+
+  it("keeps a Saved Group's reordered list as added and removed items", () => {
+    const changes = patchChangeSet({ values: ["a", "b", "c"] }, [
+      { op: "replace", path: "/values", value: ["c", "b", "d"] },
+    ]);
+    expect(changes.fields).toEqual([]);
+    expect(changes.lists).toEqual([
+      { field: "values", added: ["d"], removed: ["a"] },
+    ]);
+  });
+
   it("skips no-op replaces", () => {
     expect(
       patchChangeSet({ x: 1 }, [{ op: "replace", path: "/x", value: 1 }]),
-    ).toEqual({ fields: [], rules: [], lists: [] });
+    ).toEqual({ fields: [], rules: [], lists: [], ruleOrder: null });
   });
 });
 
 describe("genericReviewChangeSet", () => {
+  const context = {} as Context;
   const group = {
     id: "sg_1",
     organization: "org",
@@ -293,8 +329,9 @@ describe("genericReviewChangeSet", () => {
       },
     }) as unknown as Revision;
 
-  it("compares an open revision with live, as publishing lands it", () => {
-    const changes = genericReviewChangeSet(
+  it("compares an open revision with live, as publishing lands it", async () => {
+    const changes = await genericReviewChangeSet(
+      context,
       savedGroupAdapter,
       revision("pending-review"),
       live,
@@ -307,9 +344,10 @@ describe("genericReviewChangeSet", () => {
     ]);
   });
 
-  it("keeps a closed revision on the snapshot it recorded", () => {
+  it("keeps a closed revision on the snapshot it recorded", async () => {
     for (const status of ["merged", "discarded"] as const) {
-      const changes = genericReviewChangeSet(
+      const changes = await genericReviewChangeSet(
+        context,
         savedGroupAdapter,
         revision(status),
         live,
@@ -323,8 +361,9 @@ describe("genericReviewChangeSet", () => {
     }
   });
 
-  it("uses the snapshot when the entity is gone", () => {
-    const changes = genericReviewChangeSet(
+  it("uses the snapshot when the entity is gone", async () => {
+    const changes = await genericReviewChangeSet(
+      context,
       savedGroupAdapter,
       revision("draft"),
       null,
@@ -332,6 +371,52 @@ describe("genericReviewChangeSet", () => {
     expect(changes.fields).toEqual([
       { field: "description", before: "First", after: "Third" },
     ]);
+  });
+});
+
+describe("genericReviewChangeSet for a viewer", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it("shows each side only as this viewer may see it", async () => {
+    const adapter = getAdapter("sdk-connection");
+    jest
+      .spyOn(adapter, "scrubForViewer")
+      .mockImplementation(async (_context, _target, fragment) => ({
+        ...fragment,
+        ...(Array.isArray(fragment.sdkWebhooks) && {
+          sdkWebhooks: fragment.sdkWebhooks.map((row: object) =>
+            omit(row, "headers"),
+          ),
+        }),
+      }));
+    const hook = (endpoint: string) => ({
+      id: "wh_1",
+      endpoint,
+      headers: '{"X-Token":"secret"}',
+    });
+    const changes = await genericReviewChangeSet(
+      {} as Context,
+      adapter,
+      {
+        id: "rev_1",
+        status: "draft",
+        target: {
+          type: "sdk-connection",
+          id: "sdk_1",
+          snapshot: { id: "sdk_1", sdkWebhooks: [hook("https://a.test")] },
+          proposedChanges: [
+            {
+              op: "replace",
+              path: "/sdkWebhooks",
+              value: [hook("https://b.test")],
+            },
+          ],
+        },
+      } as unknown as Revision,
+      null,
+    );
+    expect(JSON.stringify(changes)).toContain("https://b.test");
+    expect(JSON.stringify(changes)).not.toContain("secret");
   });
 });
 
@@ -345,9 +430,11 @@ describe("comment anchors", () => {
       ? { type: "rule" as const, env: "production", ruleId }
       : null,
     decision: "comment",
+    resolved: false,
+    deleted: false,
   });
 
-  it("counts comments per rule and falls back when the rule is gone", () => {
+  it("marks a comment whose rule is gone", () => {
     const placed = placeComments(
       [
         comment("c1", "r1"),
@@ -357,30 +444,12 @@ describe("comment anchors", () => {
       ],
       ["r1", "r2"],
     );
-    expect(placed.comments.map((c) => c.anchorMissing)).toEqual([
+    expect(placed.map((c) => c.anchorMissing)).toEqual([
       false,
       false,
       true,
       false,
     ]);
-    const changes = withRuleCommentCounts(
-      {
-        fields: [],
-        lists: [],
-        rules: [
-          {
-            ruleId: "r1",
-            change: "modified",
-            environments: [],
-            before: null,
-            after: null,
-            commentCount: 0,
-          },
-        ],
-      },
-      placed.counts,
-    );
-    expect(changes.rules[0].commentCount).toBe(2);
   });
 
   it("reads a feature log comment with its anchor", () => {
@@ -400,6 +469,8 @@ describe("comment anchors", () => {
       dateCreated: new Date("2026-10-19T00:00:00Z"),
       anchor: { type: "rule", ruleId: "r1", env: "production" },
       decision: "comment",
+      resolved: false,
+      deleted: false,
     });
     expect(
       featureLogComment({
@@ -410,5 +481,112 @@ describe("comment anchors", () => {
         dateCreated: new Date(),
       }),
     ).toBeNull();
+  });
+});
+
+describe("deleted comment placeholders", () => {
+  const scrubbed = {
+    id: "c1",
+    authorId: null,
+    text: "",
+    dateCreated: new Date("2026-10-19T00:00:00Z"),
+    anchor: null,
+    decision: "comment",
+    resolved: false,
+    deleted: true,
+  };
+
+  it("keeps a placeholder's anchor", () => {
+    const anchor = { type: "rule", ruleId: "r1", env: "production" };
+    expect(
+      featureLogComment({
+        id: "c1",
+        action: "Comment",
+        value: "{}",
+        user: null,
+        dateCreated: new Date("2026-10-19T00:00:00Z"),
+        anchor,
+        deleted: true,
+      }),
+    ).toEqual({ ...scrubbed, anchor });
+    const revision = {
+      reviews: [
+        {
+          id: "c1",
+          userId: "",
+          decision: "comment",
+          dateCreated: new Date("2026-10-19T00:00:00Z"),
+          anchor,
+          deleted: true,
+        },
+      ],
+    } as unknown as Revision;
+    expect(revisionComments(revision)).toEqual([{ ...scrubbed, anchor }]);
+  });
+
+  it("keeps a generic verdict with nothing said", () => {
+    const revision = {
+      reviews: [
+        {
+          id: "v1",
+          userId: "u_guy",
+          decision: "approve",
+          dateCreated: new Date("2026-10-19T00:00:00Z"),
+        },
+      ],
+    } as unknown as Revision;
+    expect(revisionComments(revision)).toEqual([
+      {
+        id: "v1",
+        authorId: "u_guy",
+        text: "",
+        dateCreated: new Date("2026-10-19T00:00:00Z"),
+        anchor: null,
+        decision: "approve",
+        resolved: false,
+        deleted: false,
+      },
+    ]);
+  });
+
+  it("reads a verdict whose card was deleted as a placeholder", () => {
+    expect(
+      featureLogComment({
+        id: "c1",
+        action: "Approved",
+        value: JSON.stringify({ comment: "Ship it", commentDeleted: true }),
+        user: { type: "dashboard", id: "u_guy", name: "Guy", email: "g@x" },
+        dateCreated: new Date("2026-10-19T00:00:00Z"),
+      }),
+    ).toEqual(scrubbed);
+  });
+
+  it("drops a placeholder once nothing replies to it", () => {
+    const at = new Date("2026-10-19T00:00:00Z");
+    const card = (id: string, over: Partial<RawComment> = {}): RawComment => ({
+      id,
+      authorId: "u_guy",
+      text: "Hi",
+      dateCreated: at,
+      anchor: null,
+      decision: "comment",
+      resolved: false,
+      deleted: false,
+      ...over,
+    });
+    const deleted = { authorId: null, text: "", deleted: true };
+    const kept = card("d1", deleted);
+    const reply = card("r1", { anchor: { type: "comment", id: "d1" } });
+    const empty = card("d2", deleted);
+    const chain = card("d3", deleted);
+    const deletedReply = card("d4", {
+      ...deleted,
+      anchor: { type: "comment", id: "d3" },
+    });
+    expect(
+      withoutEmptyPlaceholders([kept, reply, empty, chain, deletedReply]).map(
+        (c) => c.id,
+      ),
+    ).toEqual(["d1", "r1"]);
   });
 });

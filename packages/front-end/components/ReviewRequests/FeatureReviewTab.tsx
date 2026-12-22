@@ -9,10 +9,8 @@ import type {
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useFeatureRevisions } from "@/hooks/useFeatureRevisions";
 import RevertModal from "@/components/Reviews/Feature/RevertModal";
-import ReviewView, {
-  type ReviewMenuAction,
-  type ReviewPanel,
-} from "./ReviewView";
+import { useResolveNotificationsAbout } from "@/components/Notifications/useResolveNotificationsAbout";
+import ReviewView, { type ReviewStateAction } from "./ReviewView";
 import { previousPublishedFeatureVersion, revertChoice } from "./utils";
 
 export default function FeatureReviewTab({
@@ -22,9 +20,7 @@ export default function FeatureReviewTab({
   rampSchedules,
   mutate,
   setVersion,
-  onCompareRevisions,
   stickyTop,
-  panel,
 }: {
   feature: FeatureInterface;
   revision: FeatureRevisionInterface;
@@ -32,12 +28,15 @@ export default function FeatureReviewTab({
   rampSchedules: RampScheduleInterface[];
   mutate: () => void;
   setVersion: (version: number) => void;
-  onCompareRevisions?: () => void;
   stickyTop?: number;
-  panel?: ReviewPanel;
 }) {
   const permissionsUtil = usePermissionsUtil();
   const [revertOpen, setRevertOpen] = useState(false);
+  useResolveNotificationsAbout({
+    type: "feature",
+    id: feature.id,
+    version: revision.version,
+  });
   const isLive = revision.version === feature.version;
   const previousVersion = isLive
     ? previousPublishedFeatureVersion(revisionList, feature.version)
@@ -56,10 +55,7 @@ export default function FeatureReviewTab({
     permissionsUtil.canEditFeatureDrafts(feature) ||
     permissionsUtil.canRevertFeature(feature, NO_ENVIRONMENT_BINDING);
 
-  const menuActions: ReviewMenuAction[] = [
-    ...(onCompareRevisions
-      ? [{ label: "Compare revisions", onSelect: onCompareRevisions }]
-      : []),
+  const stateActions: ReviewStateAction[] = [
     ...(revert && canRevert
       ? [
           {
@@ -77,8 +73,7 @@ export default function FeatureReviewTab({
         engine="feature"
         refKey={`${feature.id}:${revision.version}`}
         stickyTop={stickyTop}
-        panel={panel}
-        menuActions={menuActions}
+        stateActions={stateActions}
         onChange={mutate}
       />
       {revertOpen && revert && (
