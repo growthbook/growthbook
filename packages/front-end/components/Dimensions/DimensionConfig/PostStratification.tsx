@@ -89,7 +89,9 @@ import {
   SeparateQueriesWarning,
 } from "./EditPrecomputeModal";
 import IdentifierTypeBadges from "./IdentifierTypeBadges";
-import PostStratificationValuesModal from "./PostStratificationValuesModal";
+import PostStratificationValuesModal, {
+  getOverLimitText,
+} from "./PostStratificationValuesModal";
 
 const MAX_PREVIEW_VARIATIONS = 20;
 // Below this, the percentage columns get too narrow for their headers.
@@ -515,7 +517,7 @@ function QuerySection({
     identifierTypes.includes(d.userIdType),
   );
   const overBudgetText = (names: string) =>
-    `Over the ${MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()}-cell limit for ${nVariations}-variation experiments, so ${names} won't be used for them.`;
+    getOverLimitText(names, nVariations);
   const valuesPath = (column: string) =>
     `/dimensions/${encodeURIComponent(datasource.id)}/${encodeURIComponent(
       getExperimentDimensionKey(column),
@@ -560,6 +562,7 @@ function QuerySection({
             <IdentifierTypeBadges
               types={identifierTypes}
               max={MAX_SECTION_IDENTIFIER_TYPES}
+              explain
             />
             {list.length > 0 && (
               <Flex align="center" gap="2">

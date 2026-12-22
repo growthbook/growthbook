@@ -52,6 +52,10 @@ type Props = {
   close: () => void;
 };
 
+export function getOverLimitText(names: string, nVariations: number) {
+  return `Over the ${MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()}-cell limit for ${nVariations}-variation experiments, so ${names} won't be used for them.`;
+}
+
 export default function PostStratificationValuesModal(props: Props) {
   const { datasource, query, close } = props;
   const { data, error, mutate } = useApi<GetDimensionValuesResponse>(
@@ -219,6 +223,7 @@ function ValuesModalContent({
           <IdentifierTypeBadges
             types={valuesQuery.identifierTypes}
             max={MAX_SUBHEADER_IDENTIFIER_TYPES}
+            explain
           />
         </Flex>
       }
@@ -350,11 +355,20 @@ function ValuesModalContent({
                     {item.column}
                   </Text>
                   {fits.get(item.dimension) === false && (
-                    <PiWarningFill
-                      color="var(--amber-11)"
-                      role="img"
-                      aria-label={`Over the cell limit for ${nVariations}-variation experiments`}
-                    />
+                    <Tooltip
+                      content={getOverLimitText(item.column, nVariations)}
+                    >
+                      <Flex as="span" flexShrink="0">
+                        <PiWarningFill
+                          color="var(--amber-11)"
+                          role="img"
+                          aria-label={getOverLimitText(
+                            item.column,
+                            nVariations,
+                          )}
+                        />
+                      </Flex>
+                    </Tooltip>
                   )}
                 </Flex>
                 <Text size="sm" color="text-mid">

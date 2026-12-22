@@ -98,6 +98,7 @@ export default function EditValuesModal({
           <IdentifierTypeBadges
             types={query.identifierTypes}
             max={MAX_SUBHEADER_IDENTIFIER_TYPES}
+            explain
           />
         </Flex>
       }
