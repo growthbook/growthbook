@@ -2,8 +2,8 @@ import {
   getWarehouseImportMemberLimit,
   isWarehouseImportSupported,
   checkWarehouseImportPopulation,
-  getDefaultImportDateRange,
-  type DefaultImportDateRange,
+  getImportDateRangeRule,
+  type ImportDateRangeRule,
 } from "shared/saved-group-warehouse-imports";
 import {
   attachPopulationStepSource,
@@ -36,7 +36,7 @@ export type PopulationImportOption = {
   population: ImportPopulation;
   /** The identifier types it can be imported by, in its own order. */
   units: string[];
-  defaultDateRange: DefaultImportDateRange;
+  dateRangeRule: ImportDateRangeRule;
   memberLimit: number;
 };
 
@@ -153,10 +153,7 @@ export function getPopulationImportOptions({
       population: candidate.population,
       units: importable.map(({ unit }) => unit),
       // The same for every unit: it follows from what the step reads.
-      defaultDateRange: getDefaultImportDateRange(
-        importable[0].population,
-        now,
-      ),
+      dateRangeRule: getImportDateRangeRule(importable[0].population, now),
       memberLimit: getWarehouseImportMemberLimit(
         candidate.datasource.properties,
       ),

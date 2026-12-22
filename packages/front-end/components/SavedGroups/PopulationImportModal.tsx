@@ -76,18 +76,19 @@ export default function PopulationImportModal({
 
   const [populationId, setPopulationId] = useState<string | null>(null);
   const [unit, setUnit] = useState<string | null>(null);
-  // Null until chosen, so each Population starts on its own default. A chosen
-  // range is kept when the Population changes.
+  // Null until chosen. Only a Population whose range the user chooses reads it.
   const [chosenDateRange, setChosenDateRange] =
     useState<ExplorationDateRange | null>(null);
   const selected =
     options.find((o) => o.population.id === populationId) ?? options[0];
-  const dateRange: ExplorationDateRange = chosenDateRange ??
-    selected?.defaultDateRange.dateRange ?? { predefined: "last30Days" };
-  const phaseDates =
-    selected?.defaultDateRange.basis === "experimentPhase"
-      ? calculateProductAnalyticsDateRange(selected.defaultDateRange.dateRange)
-      : null;
+  const dateRangeRule = selected?.dateRangeRule ?? {
+    type: "userChosen",
+    defaultDateRange: { predefined: "last30Days" },
+  };
+  const dateRange: ExplorationDateRange =
+    dateRangeRule.type === "experimentPhase"
+      ? dateRangeRule.dateRange
+      : (chosenDateRange ?? dateRangeRule.defaultDateRange);
   const selectedUnit =
     unit !== null && selected?.units.includes(unit) ? unit : selected?.units[0];
   const resolvedDates = calculateProductAnalyticsDateRange(dateRange);
@@ -242,37 +243,23 @@ export default function PopulationImportModal({
               </Flex>
               <Flex direction="column" gap="1">
                 <Text weight="semibold">Date range</Text>
-                <DateRangeCompareDropdown
-                  fullWidth
-                  fieldLabel="Date range"
-                  value={{ dateRange, comparison: null }}
-                  onChange={(next) => setChosenDateRange(next.dateRange)}
-                  disabled={disabled}
-                />
+                {dateRangeRule.type === "userChosen" && (
+                  <DateRangeCompareDropdown
+                    fullWidth
+                    fieldLabel="Date range"
+                    value={{ dateRange, comparison: null }}
+                    onChange={(next) => setChosenDateRange(next.dateRange)}
+                    disabled={disabled}
+                  />
+                )}
                 <Text size="sm" color="text-low">
                   {formatUtcDate(resolvedDates.startDate)} –{" "}
-                  {formatUtcDate(resolvedDates.endDate)} (UTC). Imports up to{" "}
-                  {selected.memberLimit.toLocaleString("en-US")} members.
+                  {formatUtcDate(resolvedDates.endDate)} (UTC)
+                  {dateRangeRule.type === "experimentPhase" &&
+                    ", set by the experiment\u2019s phase"}
+                  . Imports up to {selected.memberLimit.toLocaleString("en-US")}{" "}
+                  members.
                 </Text>
-                {phaseDates &&
-                  (chosenDateRange === null ? (
-                    <Text size="sm" color="text-low">
-                      These are the experiment&apos;s phase dates, which cover
-                      every member of this Population.
-                    </Text>
-                  ) : (
-                    <Callout status="info" size="sm">
-                      This range replaces the experiment&apos;s phase dates (
-                      {formatUtcDate(phaseDates.startDate)} –{" "}
-                      {formatUtcDate(phaseDates.endDate)}). Members first
-                      exposed outside it aren&apos;t imported.{" "}
-                      {!disabled && (
-                        <Link onClick={() => setChosenDateRange(null)}>
-                          Reset to phase dates
-                        </Link>
-                      )}
-                    </Callout>
-                  ))}
               </Flex>
             </Flex>
           )}
