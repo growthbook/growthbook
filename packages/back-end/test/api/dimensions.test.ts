@@ -439,51 +439,117 @@ describe("Data Source dimension settings REST endpoints", () => {
     expect((await precomputeByName())["country"]).toBe(true);
   });
 
-  it("replaces an assignment query's post-stratification list in order", async () => {
-    contextFor("u_admin");
+  const postStratify = (column: string, postStratified: boolean) => ({
+    type: "exposure",
+    column,
+    assignmentQueries: [{ id: "eq_users", postStratified }],
+  });
+  const order = (...columns: string[]) => [
+    { assignmentQueryId: "eq_users", columns },
+  ];
 
-    const res = await api.post(settingsPath, {
-      postStratification: [
-        { assignmentQueryId: "eq_users", columns: ["device", "country"] },
-      ],
+  it("turns post-stratification on and off per assignment query", async () => {
+    contextFor("u_admin");
+    await api.post(settingsPath, {
+      postStratificationOrder: order("device", "country"),
     });
 
-    expect(res.status).toBe(200);
-    expect(res.body.dimensionSettings.postStratification).toEqual([
-      { assignmentQueryId: "eq_users", columns: ["device", "country"] },
-    ]);
+    const off = await api.post(settingsPath, {
+      dimensions: [postStratify("device", false)],
+    });
+    expect(off.status).toBe(200);
+    expect(off.body.dimensionSettings.postStratificationOrder).toEqual(
+      order("country"),
+    );
+    expect(await precomputeByName()).toMatchObject({ device: true });
+
+    const on = await api.post(settingsPath, {
+      dimensions: [postStratify("device", true)],
+    });
+    expect(on.body.dimensionSettings.postStratificationOrder).toEqual(
+      order("country", "device"),
+    );
 
     const reordered = await api.post(settingsPath, {
-      postStratification: [
-        { assignmentQueryId: "eq_users", columns: ["country", "device"] },
-      ],
+      postStratificationOrder: order("device", "country"),
     });
     expect(reordered.status).toBe(200);
     expect(
       (await storedSettings())?.queries?.exposure?.[0]
         .postStratificationDimensions,
-    ).toEqual(["exp:country", "exp:device"]);
-
-    const refused = await api.post(settingsPath, {
-      postStratification: [
-        { assignmentQueryId: "eq_users", columns: ["device", "browser"] },
-      ],
-    });
-    expect(refused.status).toBe(400);
-    expect(refused.body.details.errors).toEqual([
-      {
-        path: "postStratification[0].columns[1]",
-        message: expect.stringContaining("browser has no values"),
-      },
-    ]);
+    ).toEqual(["exp:device", "exp:country"]);
   });
 
-  it("returns post-stratification lists that can be sent back", async () => {
+  it("lets postStratified override what pre-compute does to it", async () => {
     contextFor("u_admin");
     await api.post(settingsPath, {
-      postStratification: [
-        { assignmentQueryId: "eq_users", columns: ["device", "country"] },
+      dimensions: [{ type: "exposure", column: "device", precompute: false }],
+    });
+
+    const res = await api.post(settingsPath, {
+      dimensions: [{ ...postStratify("device", false), precompute: true }],
+    });
+
+    expect(res.status).toBe(200);
+    expect(await precomputeByName()).toMatchObject({ device: true });
+    expect(res.body.dimensionSettings.postStratificationOrder).toEqual(
+      order("country"),
+    );
+  });
+
+  it("refuses post-stratification changes that can't be made", async () => {
+    contextFor("u_admin");
+    const before = await storedSettings();
+
+    const flags = await api.post(settingsPath, {
+      dimensions: [
+        postStratify("browser", true),
+        { ...postStratify("device", true), precompute: false },
+        {
+          type: "exposure",
+          column: "country",
+          assignmentQueries: [{ id: "eq_missing", postStratified: true }],
+        },
       ],
+    });
+    expect(flags.status).toBe(400);
+    expect(flags.body.details.errors).toEqual([
+      {
+        path: "dimensions[0].assignmentQueries[0].postStratified",
+        message: expect.stringContaining("browser has no values"),
+      },
+      {
+        path: "dimensions[1].assignmentQueries[0].postStratified",
+        message: expect.stringContaining("device must be pre-computed"),
+      },
+      {
+        path: "dimensions[2].assignmentQueries[0].postStratified",
+        message: "Unknown assignment query: eq_missing",
+      },
+    ]);
+
+    const orders = await api.post(settingsPath, {
+      dimensions: [postStratify("device", false)],
+      postStratificationOrder: order("device"),
+    });
+    expect(orders.status).toBe(400);
+    expect(orders.body.details.errors).toEqual([
+      {
+        path: "postStratificationOrder[0]",
+        message: expect.stringContaining("Missing: country."),
+      },
+      {
+        path: "postStratificationOrder[0].columns[0]",
+        message: expect.stringContaining("device isn't used"),
+      },
+    ]);
+    expect(await storedSettings()).toEqual(before);
+  });
+
+  it("returns an order that can be sent back", async () => {
+    contextFor("u_admin");
+    await api.post(settingsPath, {
+      postStratificationOrder: order("device", "country"),
     });
     await mongoose.connection.db!.collection("datasources").updateOne(
       { "settings.queries.exposure.id": "eq_users" },
@@ -499,13 +565,11 @@ describe("Data Source dimension settings REST endpoints", () => {
       },
     );
 
-    const { postStratification } = (await api.get(settingsPath)).body
+    const { postStratificationOrder } = (await api.get(settingsPath)).body
       .dimensionSettings;
 
-    expect(postStratification).toEqual([
-      { assignmentQueryId: "eq_users", columns: ["device", "country"] },
-    ]);
-    const res = await api.post(settingsPath, { postStratification });
+    expect(postStratificationOrder).toEqual(order("device", "country"));
+    const res = await api.post(settingsPath, { postStratificationOrder });
     expect(res.status).toBe(200);
   });
 
@@ -1060,12 +1124,7 @@ describe("Data Source dimension settings REST endpoints", () => {
         `${column} goes over the 1,000-cell limit in the Users assignment query`,
       ),
     });
-    const postStratification = [
-      {
-        assignmentQueryId: "eq_users",
-        columns: ["device", "country", "browser"],
-      },
-    ];
+    const postStratificationOrder = order("device", "country", "browser");
 
     const added = await api.post(settingsPath, {
       dimensions: [
@@ -1073,14 +1132,14 @@ describe("Data Source dimension settings REST endpoints", () => {
         withValues("country", 20),
         withValues("browser", 1),
       ],
-      postStratification,
+      postStratificationOrder,
     });
     expect(added.status).toBe(200);
     expect(added.body.warnings).toEqual([
-      overLimit("postStratification[0].columns[2]", "browser"),
+      overLimit("postStratificationOrder[0].columns[2]", "browser"),
     ]);
 
-    const again = await api.post(settingsPath, { postStratification });
+    const again = await api.post(settingsPath, { postStratificationOrder });
     expect(again.body.warnings).toEqual([]);
 
     const fits = await api.post(settingsPath, {
