@@ -580,18 +580,16 @@ export default function PopulationEditor({
                 Definition
               </Heading>
               <Flex direction="column" gap="3">
-                <Flex direction="column" gap="1">
-                  <Text weight="semibold">Source</Text>
-                  <RadioGroup
-                    value={values.sourceType}
-                    setValue={(value) => {
-                      if (isPopulationSourceType(value)) {
-                        changeSourceType(value);
-                      }
-                    }}
-                    options={SOURCE_OPTIONS}
-                  />
-                </Flex>
+                <RadioGroup
+                  label="Source"
+                  value={values.sourceType}
+                  setValue={(value) => {
+                    if (isPopulationSourceType(value)) {
+                      changeSourceType(value);
+                    }
+                  }}
+                  options={SOURCE_OPTIONS}
+                />
                 {isNew && !isExperimentSource && (
                   <Flex direction="column" align="start" gap="1">
                     <Text weight="semibold">Data Source</Text>

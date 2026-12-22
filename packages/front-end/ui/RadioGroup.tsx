@@ -1,6 +1,6 @@
 import { Flex, Text, RadioGroup as RadixRadioGroup } from "@radix-ui/themes";
 import { MarginProps } from "@radix-ui/themes/dist/esm/props/margin.props.js";
-import { forwardRef, Fragment, ReactElement, ReactNode } from "react";
+import { forwardRef, Fragment, ReactElement, ReactNode, useId } from "react";
 import clsx from "clsx";
 import HelperText, { getRadixColor } from "@/ui/HelperText";
 import Tooltip from "@/ui/Tooltip";
@@ -34,6 +34,8 @@ export type Props = {
   descriptionSize?: Size<"sm" | "md" | "lg" | "xl">;
   labelSize?: Size<"sm" | "md" | "lg" | "xl">;
   width?: string | number;
+  /** Shown above the options and read out as the group's name. */
+  label?: string;
 } & MarginProps;
 
 export default forwardRef<HTMLDivElement, Props>(function RadioGroup(
@@ -46,10 +48,12 @@ export default forwardRef<HTMLDivElement, Props>(function RadioGroup(
     descriptionSize = "sm",
     labelSize = "md",
     width,
+    label,
     ...containerProps
   }: Props,
   ref,
 ) {
+  const labelId = useId();
   // Options with a description read as blocks, so they sit further apart.
   const optionGap = gap ?? (options.some((o) => o.description) ? "2" : "1");
 
@@ -66,10 +70,20 @@ export default forwardRef<HTMLDivElement, Props>(function RadioGroup(
       {...containerProps}
       ref={ref}
     >
-      <Flex direction={"column"} style={width != null ? { width } : undefined}>
+      <Flex
+        direction={"column"}
+        gap={label ? "1" : undefined}
+        style={width != null ? { width } : undefined}
+      >
+        {label && (
+          <Text id={labelId} size="2" weight="bold">
+            {label}
+          </Text>
+        )}
         <Text size="2" color={disabled ? "gray" : undefined}>
           <RadixRadioGroup.Root
             value={value}
+            aria-labelledby={label ? labelId : undefined}
             onValueChange={(val) => setValue(val)}
             disabled={disabled}
             color={radioColor}
