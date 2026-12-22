@@ -57,6 +57,7 @@ import PageHead from "@/components/Layout/PageHead";
 import { DetailsPanelLayout, useDetailsPanel } from "@/components/DetailsPanel";
 import StagedEditsBar from "@/components/StagedEdits/StagedEditsBar";
 import LoadingOverlay from "@/components/LoadingOverlay";
+import MoreTooltip from "@/components/MoreTooltip";
 import FunnelStepDragHandle from "@/components/FactTables/FunnelStepDragHandle";
 import { EVENT_FORWARDER_MANAGED_TOOLTIP } from "@/components/Settings/EditDataSource/EventForwarderManaged";
 import Button from "@/ui/Button";
@@ -851,15 +852,12 @@ function QuerySection({
                   {hiddenNotAvailable.length > 0 && (
                     <>
                       , and{" "}
-                      <Tooltip
+                      <MoreTooltip
+                        count={hiddenNotAvailable.length}
                         content={hiddenNotAvailable
                           .map((d) => d.name)
                           .join(", ")}
-                      >
-                        <span tabIndex={0} className={styles.more}>
-                          {hiddenNotAvailable.length} more
-                        </span>
-                      </Tooltip>
+                      />
                     </>
                   )}
                 </span>

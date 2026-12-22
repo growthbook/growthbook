@@ -16,8 +16,8 @@ import { SiDatadog } from "react-icons/si";
 import { FormatOptionLabelMeta } from "react-select";
 import { Flex } from "@radix-ui/themes";
 import { SingleValue } from "@/components/Forms/SelectField";
+import MoreTooltip from "@/components/MoreTooltip";
 import Text from "@/ui/Text";
-import Tooltip from "@/ui/Tooltip";
 import { isCloud } from "@/services/env";
 
 export type {
@@ -288,7 +288,8 @@ export const displayedEvents = (
       {hidden.length > 0 && (
         <>
           {" and "}
-          <Tooltip
+          <MoreTooltip
+            count={hidden.length}
             content={
               <Flex direction="column" gap="1">
                 {hidden.map((event) => (
@@ -298,11 +299,7 @@ export const displayedEvents = (
                 ))}
               </Flex>
             }
-          >
-            <span tabIndex={0} style={{ textDecoration: "underline dotted" }}>
-              {hidden.length} more
-            </span>
-          </Tooltip>
+          />
         </>
       )}
     </>
