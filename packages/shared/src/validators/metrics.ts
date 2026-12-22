@@ -18,6 +18,13 @@ import {
   TAGS_DESCRIPTION,
 } from "./api-field-descriptions";
 
+export const legacyMetricTypeEnum = z.enum([
+  "binomial",
+  "count",
+  "duration",
+  "revenue",
+]);
+
 // Corresponds to schemas/Metric.yaml
 export const apiMetricValidator = namedSchema(
   "Metric",
@@ -36,7 +43,7 @@ export const apiMetricValidator = namedSchema(
       datasourceId: z.string(),
       name: z.string(),
       description: z.string().max(MAX_DESCRIPTION_LENGTH),
-      type: z.enum(["binomial", "count", "duration", "revenue"]),
+      type: legacyMetricTypeEnum,
       tags: z.array(z.string()),
       projects: z.array(z.string()),
       archived: z.boolean(),
@@ -235,11 +242,9 @@ const postMetricBody = z
       .max(MAX_DESCRIPTION_LENGTH)
       .describe(MARKDOWN_DESCRIPTION)
       .optional(),
-    type: z
-      .enum(["binomial", "count", "duration", "revenue"])
-      .describe(
-        "Type of metric. See [Metrics documentation](/app/metrics/legacy)",
-      ),
+    type: legacyMetricTypeEnum.describe(
+      "Type of metric. See [Metrics documentation](/app/metrics/legacy)",
+    ),
     tags: z.array(z.string()).describe(TAGS_DESCRIPTION).optional(),
     projects: z
       .array(z.string())
@@ -470,8 +475,7 @@ const putMetricBody = z
       .max(MAX_DESCRIPTION_LENGTH)
       .describe(MARKDOWN_DESCRIPTION)
       .optional(),
-    type: z
-      .enum(["binomial", "count", "duration", "revenue"])
+    type: legacyMetricTypeEnum
       .describe(
         "Type of metric. See [Metrics documentation](/app/metrics/legacy)",
       )

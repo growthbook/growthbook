@@ -1,10 +1,23 @@
 import { z } from "zod";
+import { legacyMetricTypeEnum } from "./metrics";
+import type {
+  apiMetricTypeEnum,
+  postCappingSettings,
+  postWindowSettings,
+} from "./fact-metrics";
 
 type LegacyInputIssue = { path: string[]; message: string };
 type LegacyInputResult =
   | { ok: true; body: unknown }
   | { ok: false; issues: LegacyInputIssue[] };
 type Body = Record<string, unknown>;
+type WindowSettingsInput = z.input<typeof postWindowSettings>;
+type CappingSettingsInput = z.input<typeof postCappingSettings>;
+// Caller-supplied values pass through unchecked; only the key names are typed.
+type WithUnchecked<T, K extends keyof T> = Omit<T, K> &
+  Partial<Record<K, unknown>>;
+
+const HOURS = "hours" satisfies NonNullable<WindowSettingsInput["windowUnit"]>;
 
 // Anything else left in behavior stays nested, so the strict parse rejects it.
 const BEHAVIOR_KEYS = [
@@ -27,8 +40,12 @@ const BEHAVIOR_KEYS = [
 ] as const;
 
 const LEGACY_METRIC_TYPES: Record<
-  string,
-  { metricType: string; defaultColumn?: string; columnHolds?: string }
+  z.infer<typeof legacyMetricTypeEnum>,
+  {
+    metricType: z.infer<typeof apiMetricTypeEnum>;
+    defaultColumn?: string;
+    columnHolds?: string;
+  }
 > = {
   binomial: { metricType: "proportion" },
   count: { metricType: "mean", defaultColumn: "$$count" },
@@ -82,10 +99,8 @@ function isSet(value: unknown): boolean {
 }
 
 function legacyTypeRow(value: unknown) {
-  return typeof value === "string" &&
-    Object.prototype.hasOwnProperty.call(LEGACY_METRIC_TYPES, value)
-    ? LEGACY_METRIC_TYPES[value]
-    : undefined;
+  const parsed = legacyMetricTypeEnum.safeParse(value);
+  return parsed.success ? LEGACY_METRIC_TYPES[parsed.data] : undefined;
 }
 
 function hasLegacyName(body: Body): boolean {
@@ -260,9 +275,12 @@ function translateWindow(body: Body, fail: Fail, nameOf: NameOf) {
     body.windowSettings = {
       type: "conversion",
       windowValue: window,
-      windowUnit: "hours",
-      ...(delay !== undefined && { delayValue: delay, delayUnit: "hours" }),
-    };
+      windowUnit: HOURS,
+      ...(delay !== undefined && { delayValue: delay, delayUnit: HOURS }),
+    } satisfies WithUnchecked<
+      WindowSettingsInput,
+      "windowValue" | "delayValue"
+    >;
   } else if (range.length !== 2) {
     fail(
       range[0],
@@ -280,13 +298,16 @@ function translateWindow(body: Body, fail: Fail, nameOf: NameOf) {
     body.windowSettings = {
       type: "conversion",
       delayValue: start,
-      delayUnit: "hours",
+      delayUnit: HOURS,
       windowValue:
         typeof start === "number" && typeof end === "number"
           ? end - start
           : end,
-      windowUnit: "hours",
-    };
+      windowUnit: HOURS,
+    } satisfies WithUnchecked<
+      WindowSettingsInput,
+      "windowValue" | "delayValue"
+    >;
   }
 }
 
@@ -322,7 +343,12 @@ function translateCapping(
       );
     } else {
       body.cappingSettings =
-        cap === 0 ? { type: "none" } : { type: "absolute", value: cap };
+        cap === 0
+          ? ({ type: "none" } satisfies CappingSettingsInput)
+          : ({ type: "absolute", value: cap } satisfies WithUnchecked<
+              CappingSettingsInput,
+              "value"
+            >);
     }
   } else if (!isSet(capping) && capValueSent) {
     fail(
@@ -330,7 +356,7 @@ function translateCapping(
       `capping is required when ${nameOf("capValue")} is set. Or use cappingSettings { type, value }.`,
     );
   } else if (!isSet(capping)) {
-    body.cappingSettings = { type: "none" };
+    body.cappingSettings = { type: "none" } satisfies CappingSettingsInput;
   } else if (!capValueSent) {
     if (origins.capping) origins.capValue = ["behavior", "capValue"];
     fail(
@@ -339,7 +365,12 @@ function translateCapping(
     );
   } else {
     body.cappingSettings =
-      capValue === 0 ? { type: "none" } : { type: capping, value: capValue };
+      capValue === 0
+        ? ({ type: "none" } satisfies CappingSettingsInput)
+        : ({ type: capping, value: capValue } satisfies WithUnchecked<
+            CappingSettingsInput,
+            "type" | "value"
+          >);
   }
 }
 
