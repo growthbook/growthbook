@@ -371,8 +371,7 @@ type QueryLogOutcome =
   | { rowsReturned: number; statistics?: QueryStatistics }
   | { error: string; errorCode?: string };
 
-// A `sinceQualified` population's SQL is compiled already, with experiment
-// fields substituted in.
+// Only a `sinceQualified` population's SQL is compiled already.
 function withCompiledPopulationSqlPlaceholders(
   population: PopulationQueryInput | null,
   dialect: SqlDialect,
@@ -4200,8 +4199,7 @@ export default abstract class SqlIntegration
   ): string {
     switch (members.membership) {
       case "sinceQualified":
-        // Its SQL is compiled already, with experiment fields substituted in;
-        // compiling it again would run any template syntax in those values.
+        // Compiling its compiled SQL again would run template syntax in its values.
         return generateSinceQualifiedMembersSQL(
           members.population,
           this.getSqlDialect(),

@@ -78,11 +78,7 @@ export function compileSqlTemplate(
   return compileParsedSqlTemplate(sql, sql, vars, dialect);
 }
 
-/**
- * Compiles like `compileSqlTemplate`, and escapes every value the template
- * writes for a string literal, so a quote in one can't end the literal the
- * template put it in. `{{sqlstring …}}` output is left as it is.
- */
+// A quote in a written value can't end the string literal the template put it in.
 export function compileSqlTemplateEscapingValues(
   sql: string,
   vars: SQLVars,
@@ -100,8 +96,6 @@ export function compileSqlTemplateEscapingValues(
 
 const ESCAPE_WRITTEN_VALUE_HELPER = "gbEscapeWrittenValue";
 
-// Rewrites `{{value}}` and `{{helper value}}` to pass what they would write
-// through the escaping helper. Block helpers still see the values as given.
 class EscapeWrittenValues extends Handlebars.Visitor {
   mutating = true;
 
@@ -145,8 +139,7 @@ class UnknownTemplateVariableError extends Error {
   }
 }
 
-// Called with a helper's result, or with a variable and its name. Strict mode
-// doesn't cover a helper's arguments, so a variable that isn't set throws here.
+// Handlebars strict mode doesn't cover a helper's arguments.
 function escapeWrittenValue(...args: unknown[]): string {
   const options = args[args.length - 1] as Handlebars.HelperOptions;
   const value = args[0];
@@ -270,11 +263,7 @@ function compileParsedSqlTemplate(
   }
 }
 
-/**
- * Placeholders for SQL that is compiled already, so a template around it can
- * be compiled without compiling it again: that would run any template syntax
- * in the values substituted into it. `restore` puts the SQL back.
- */
+// Compiling compiled SQL again would run template syntax in its substituted values.
 export function withCompiledSqlPlaceholders<Part extends string>(
   compiled: Record<Part, string>,
 ): { placeholders: Record<Part, string>; restore: (sql: string) => string } {

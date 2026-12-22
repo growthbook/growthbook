@@ -309,7 +309,6 @@ helpers.sqlstring = strictHelper(function (...args: unknown[]) {
   );
 });
 
-/** `text` as it must be written inside a single-quoted SQL string literal. */
 export function escapeSqlStringLiteral(
   text: string,
   dialect: SqlDialect | undefined,
