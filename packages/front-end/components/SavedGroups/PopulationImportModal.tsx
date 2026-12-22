@@ -258,14 +258,14 @@ export default function PopulationImportModal({
                   (chosenDateRange === null ? (
                     <Text size="sm" color="text-low">
                       These are the experiment&apos;s phase dates, which cover
-                      everyone it exposed.
+                      every member of this Population.
                     </Text>
                   ) : (
                     <Callout status="info" size="sm">
                       This range replaces the experiment&apos;s phase dates (
                       {formatUtcDate(phaseDates.startDate)} –{" "}
-                      {formatUtcDate(phaseDates.endDate)}). Units exposed
-                      outside it aren&apos;t imported.{" "}
+                      {formatUtcDate(phaseDates.endDate)}). Members first
+                      exposed outside it aren&apos;t imported.{" "}
                       {!disabled && (
                         <Link onClick={() => setChosenDateRange(null)}>
                           Reset to phase dates
