@@ -7,7 +7,7 @@ export default function HoldoutTrafficBreakdown({
   phase,
   color,
 }: {
-  phase: ExperimentPhaseStringDates;
+  phase: Pick<ExperimentPhaseStringDates, "coverage" | "variationWeights">;
   color?: TextProps["color"];
 }) {
   const traffic = getHoldoutTrafficBreakdown(phase);

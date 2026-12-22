@@ -6,8 +6,8 @@ import { PiPlus } from "react-icons/pi";
 import { populationEndpoints } from "shared/api-endpoints";
 import {
   getPopulationProjectViolations,
-  getPopulationRuleViolations,
-  getPopulationSourceOptions,
+  getFactTablePopulationRuleViolations,
+  getPopulationDependencyOptions,
   getRowFilterViolation,
 } from "shared/populations";
 import type { ApiPopulation } from "shared/validators";
@@ -80,7 +80,7 @@ export default function PopulationEditor({
     projects,
   );
   const hasFactTables = factTables.length > 0;
-  const sourceOptions = getPopulationSourceOptions({
+  const dependencyOptions = getPopulationDependencyOptions({
     datasources,
     factTables,
     projects,
@@ -92,11 +92,11 @@ export default function PopulationEditor({
       // Same default as a new metric, falling back to any Data Source with a
       // usable fact table.
       getNewExperimentDatasourceDefaults({
-        datasources: sourceOptions.datasources,
+        datasources: dependencyOptions.datasources,
         settings,
         project,
       }).datasource ||
-        sourceOptions.datasources[0]?.id ||
+        dependencyOptions.datasources[0]?.id ||
         "",
     ),
   });
@@ -105,14 +105,14 @@ export default function PopulationEditor({
   const [showThreshold, setShowThreshold] = useState(!!values.aggregateFilter);
 
   const { factTable } = useFullFactTable(values.factTableId || null);
-  const factTablesInDatasource = sourceOptions.factTables.filter(
+  const factTablesInDatasource = dependencyOptions.factTables.filter(
     (ft) => ft.datasource === values.datasource,
   );
   // The definitions list leaves out archived fact tables, and changing
   // Projects can leave the selected sources out.
   const selectedDatasource = getDatasourceById(values.datasource);
   const datasourceOptions = withSelected(
-    sourceOptions.datasources,
+    dependencyOptions.datasources,
     selectedDatasource,
   );
   const selectedFactTable = getFactTableById(values.factTableId);
@@ -127,6 +127,7 @@ export default function PopulationEditor({
     previous: existing,
     datasource: selectedDatasource,
     factTables: selectedFactTable ? [selectedFactTable] : [],
+    experiments: [],
   });
   // Keep saved identifier types the fact table no longer supports, so they
   // show up and can be removed.
@@ -156,21 +157,25 @@ export default function PopulationEditor({
   // The same rules the server enforces on save. They need a fact table and
   // identifier types to check against.
   const problems =
-    missing.factTable || missing.identifierType
+    missing.factTable || missing.identifierType || !selectedDatasource
       ? []
-      : getPopulationRuleViolations({
-          datasource: values.datasource,
-          userIdTypes: values.userIdTypes,
-          // Unfinished filters already block Save through missing.rowFilters
-          // and get their own cue, so the rules only see finished ones.
-          steps: [
-            toStep({
-              ...values,
-              rowFilters: values.rowFilters.filter(isFilterComplete),
-            }),
-          ],
-          factTables: factTable ? [factTable] : [],
-        });
+      : getFactTablePopulationRuleViolations(
+          {
+            userIdTypes: values.userIdTypes,
+            // Unfinished filters already block Save through missing.rowFilters
+            // and get their own cue, so the rules only see finished ones.
+            steps: [
+              toStep({
+                ...values,
+                rowFilters: values.rowFilters.filter(isFilterComplete),
+              }),
+            ],
+          },
+          {
+            datasource: selectedDatasource,
+            factTables: factTable ? [factTable] : [],
+          },
+        );
 
   // The preview runs without a name; saving needs one.
   const canPreview =

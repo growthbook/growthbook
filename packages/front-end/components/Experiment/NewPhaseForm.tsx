@@ -6,7 +6,6 @@ import {
   LinkedFeatureInfo,
 } from "shared/types/experiment";
 import { useForm } from "react-hook-form";
-import { useFeatureIsOn } from "@growthbook/growthbook-react";
 import {
   getNamespaceRanges,
   isMultiRangeNamespaceFormat,
@@ -35,6 +34,7 @@ import DatePicker from "@/components/DatePicker";
 import Callout from "@/ui/Callout";
 import CustomFieldInput from "@/components/CustomFields/CustomFieldInput";
 import { useReconciledCustomFields } from "@/hooks/useReconciledCustomFields";
+import { usePhaseCustomFieldsEnabled } from "@/hooks/usePhaseCustomFieldsEnabled";
 import {
   getLinkedExperimentAttributeScopes,
   useAttributeScopePicker,
@@ -112,7 +112,7 @@ const NewPhaseForm: FC<{
 
   const { apiCall } = useAuth();
 
-  const phaseFieldsEnabled = useFeatureIsOn("phase-custom-fields");
+  const phaseFieldsEnabled = usePhaseCustomFieldsEnabled();
   const { availableFields: customFields, value: customFieldValues } =
     useReconciledCustomFields({
       section: "phase",

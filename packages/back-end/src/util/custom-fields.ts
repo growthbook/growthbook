@@ -1,6 +1,26 @@
 import isEqual from "lodash/isEqual";
 import { CustomField, CustomFieldSection } from "shared/types/custom-fields";
+import type { OrganizationInterface } from "shared/types/organization";
 import type { CustomFieldModel } from "back-end/src/models/CustomFieldModel";
+import { IS_CLOUD } from "back-end/src/util/secrets";
+import {
+  getBackendFeatureValue,
+  getTrustedOrgAttributes,
+} from "back-end/src/services/growthbook";
+
+// The flag only gates cloud; self-hosted instances may not reach our CDN.
+export function arePhaseCustomFieldsEnabled(
+  org: OrganizationInterface,
+): boolean {
+  return (
+    !IS_CLOUD ||
+    getBackendFeatureValue(
+      "phase-custom-fields",
+      false,
+      getTrustedOrgAttributes(org),
+    )
+  );
+}
 
 // Some flows create phases without user input, which a required field would block.
 export function getPhaseSectionError(

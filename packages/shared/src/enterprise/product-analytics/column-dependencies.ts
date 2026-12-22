@@ -12,6 +12,7 @@ import {
   populationExplorationConfigValidator,
 } from "../../validators/product-analytics";
 import type { PopulationInterface } from "../../validators/population";
+import { hasPopulationSourceType } from "../../populations";
 import { sqlReferencesColumn } from "../../sql";
 
 // The exploration config shape persisted by dashboard "exploration" blocks and
@@ -105,6 +106,7 @@ export function populationReferencesColumn(
   );
   return population.steps.some(
     (step) =>
+      hasPopulationSourceType(step, "factTable") &&
       step.source.factTableId === factTable.id &&
       (identifierColumns.includes(columnName) ||
         step.aggregateFilterColumn === columnName ||
@@ -197,20 +199,24 @@ export function explorationConfigReferencesColumn(
   }
 
   if (config.type === "population") {
-    const values = config.dataset.values.filter(
-      (value) => value.source.factTableId === factTableId,
+    const { unit, steps } = config.dataset;
+    const factTableSteps = steps.flatMap((step) =>
+      hasPopulationSourceType(step, "factTable") &&
+      step.source.factTableId === factTableId
+        ? [step]
+        : [],
     );
-    if (!values.length) return false;
+    if (!factTableSteps.length) return false;
 
-    const valueReferences = values.some(
-      (value) =>
-        value.unit === columnName ||
-        value.aggregateFilterColumn === columnName ||
-        value.rowFilters.some((f) =>
+    const stepReferences = factTableSteps.some(
+      (step) =>
+        unit === columnName ||
+        step.aggregateFilterColumn === columnName ||
+        step.rowFilters.some((f) =>
           rowFilterReferencesColumn(f, columnName, identifierQuote, filters),
         ),
     );
-    if (valueReferences) return true;
+    if (stepReferences) return true;
 
     return config.dimensions.some((d) =>
       dimensionReferencesColumn(d, columnName, identifierQuote, filters),

@@ -13,7 +13,7 @@ import {
   experimentExposurePopulationStepValidator,
   populationStepValidator,
   type ExperimentExposurePopulationStep,
-  type PopulationStep,
+  type FactTablePopulationStep,
 } from "./population";
 
 import { componentSchema, namedSchema } from "./openapi-helpers";
@@ -75,39 +75,36 @@ export function isSavedExplorationPopulation(
   return "populationId" in population;
 }
 
-// A population step counted by the exploration's identifier type. Built on the
-// server at run time; never stored on a config.
-export type ResolvedFactTablePopulation = PopulationStep & {
-  unit: string;
+export type FactTableStepForUnit = FactTablePopulationStep & { unit: string };
+
+// A population as one query runs it, counted by the exploration's identifier
+// type. Built on the server for each run; never stored on a config.
+// `membership` says when a unit is a member on a given date and drives the SQL
+// that counts members over time; checks of the source branch on `source.type`.
+export type PerBucketPopulationQueryInput = FactTableStepForUnit & {
+  /** A member in each date bucket where it qualifies. */
+  membership: "perBucket";
 };
-export type ResolvedExperimentExposurePopulation =
-  ExperimentExposurePopulationStep & {
-    unit: string;
-    /** The experiment assignment query, compiled for the phase's dates. */
-    exposuresSql: string;
-    /**
-     * One row per member, read from the exposures. Its columns are
-     * `POPULATION_MEMBER_COLUMNS`.
-     */
-    membersSql: string;
-    /** Everything `membersSql` was built from, for the results cache key. */
-    cacheKey: object;
-    /** The phase members were exposed in. Events after it ends aren't counted. */
-    phase: ExplorationPopulationPhase;
-  };
-export type ResolvedExplorationPopulation =
-  | ResolvedFactTablePopulation
-  | ResolvedExperimentExposurePopulation;
-export function isFactTablePopulation(
-  population: ResolvedExplorationPopulation | null,
-): population is ResolvedFactTablePopulation {
-  return population !== null && population.source.type === "factTable";
-}
-export function isExperimentExposurePopulation(
-  population: ResolvedExplorationPopulation | null,
-): population is ResolvedExperimentExposurePopulation {
-  return population !== null && population.source.type === "experimentExposure";
-}
+export type SinceQualifiedPopulationQueryInput = {
+  /** A member from the date it first qualifies. */
+  membership: "sinceQualified";
+  source: ExperimentExposurePopulationStep["source"];
+  unit: string;
+  /** The experiment assignment query, compiled for the phase's dates. */
+  exposuresSql: string;
+  /**
+   * One row per member, read from the exposures. Its columns are
+   * `POPULATION_MEMBER_COLUMNS`.
+   */
+  membersSql: string;
+  /** Everything `membersSql` was built from, for the results cache key. */
+  cacheKey: object;
+  /** The phase members were exposed in. Events after it ends aren't counted. */
+  phase: ExplorationPopulationPhase;
+};
+export type PopulationQueryInput =
+  | PerBucketPopulationQueryInput
+  | SinceQualifiedPopulationQueryInput;
 
 export const showAsValidator = z.enum([
   "total",
@@ -325,19 +322,12 @@ const journeyDatasetValidator = z
   .strict();
 export type JourneyDataset = z.infer<typeof journeyDatasetValidator>;
 
-// Populations: one single-step population definition per value.
-const populationValueValidator = populationStepValidator.extend({
-  name: z.string(),
-  type: z.literal("population"),
-  unit: z.string().nullable(),
-});
-export type PopulationValue = z.infer<typeof populationValueValidator>;
-
-// Internal only until the Explorer supports populations.
+// One population, previewed as its members.
 const populationDatasetValidator = z
   .object({
     type: z.literal("population"),
-    values: z.array(populationValueValidator),
+    unit: z.string(),
+    steps: z.array(populationStepValidator).min(1).max(MAX_POPULATION_STEPS),
   })
   .strict();
 export type PopulationDataset = z.infer<typeof populationDatasetValidator>;
@@ -375,7 +365,6 @@ const _valueValidator = z.discriminatedUnion("type", [
   factTableValueValidator,
   dataSourceValueValidator,
   sqlValueValidator,
-  populationValueValidator,
 ]);
 export type ProductAnalyticsValue = z.infer<typeof _valueValidator>;
 
@@ -707,6 +696,9 @@ export const productAnalyticsExplorationValidator = z.object({
   status: z.enum(["running", "success", "error"]),
   error: z.string().nullable().optional(),
   queries: z.array(queryPointerValidator),
+  // The experiments the population used when it ran. A saved Population can
+  // change later, so reads check these. Absent on runs before it was recorded.
+  populationExperimentIds: z.array(z.string()).optional(),
 });
 
 export const explorationCacheQuerySchema = z.object({
@@ -790,8 +782,7 @@ export type ValuesDataset =
   | MetricDataset
   | FactTableDataset
   | DataSourceDataset
-  | SqlDataset
-  | PopulationDataset;
+  | SqlDataset;
 
 export function datasetHasValues(
   dataset: ExplorationDataset,
@@ -806,12 +797,12 @@ export function datasetHasValues(
   switch (dataset.type) {
     case "funnel":
     case "journey":
+    case "population":
       return false;
     case "metric":
     case "fact_table":
     case "data_source":
     case "sql":
-    case "population":
       return true;
     default: {
       const exhaustive: never = dataset;
@@ -823,7 +814,7 @@ export function datasetHasValues(
 export function datasetTypeHasValues(
   type: DatasetType,
 ): type is ValuesDataset["type"] {
-  return type !== "funnel" && type !== "journey";
+  return type !== "funnel" && type !== "journey" && type !== "population";
 }
 
 /** Big Numbers drawn as joined tiles. A Tiles style on any other chart type is kept but ignored. */
