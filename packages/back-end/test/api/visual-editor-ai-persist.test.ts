@@ -1,5 +1,6 @@
 import request from "supertest";
 import { VisualChangesetModel } from "back-end/src/models/VisualChangesetModel";
+import { BadRequestError } from "back-end/src/util/errors";
 import { setupApp } from "./api.setup";
 
 // The LLM is mocked; the changeset round-trips through the real model.
@@ -92,7 +93,7 @@ describe("visual editor AI edit — persist", () => {
     ...overrides,
   });
 
-  beforeEach(() => {
+  const useOrg = (org: Record<string, unknown>) =>
     setReqContext({
       org,
       organization: org,
@@ -104,7 +105,13 @@ describe("visual editor AI edit — persist", () => {
         },
       },
       hasPremiumFeature: () => true,
+      throwBadRequestError: (message: string) => {
+        throw new BadRequestError(message);
+      },
     });
+
+  beforeEach(() => {
+    useOrg(org);
     mockGetExperimentById.mockResolvedValue(draftExperiment);
     mockParsePrompt.mockResolvedValue({
       mutations: [
@@ -215,5 +222,77 @@ describe("visual editor AI edit — persist", () => {
 
     expect(mockParsePrompt).toHaveBeenCalledTimes(1);
     expect((await readVisualChange()).domMutations[0].selector).toBe(".promo");
+  });
+
+  describe("with custom JavaScript turned off", () => {
+    beforeEach(() => {
+      useOrg({
+        ...org,
+        settings: { autoExperiments: { visualEditor: true, customJs: false } },
+      });
+    });
+
+    it("saves the rest of an edit that also adds content", async () => {
+      await seedChangeset({ js: "existing();" });
+      mockParsePrompt.mockResolvedValue({
+        mutations: [
+          {
+            selector: "h1",
+            action: "set",
+            attribute: "html",
+            value: "Shorter",
+            parentSelector: null,
+            insertBeforeSelector: null,
+            options: null,
+          },
+        ],
+        css: null,
+        js: "existing(); added();",
+        insert: [
+          {
+            targetSelector: "body",
+            position: "afterbegin",
+            html: "<div>Sale</div>",
+          },
+        ],
+        explanation: "Shortened the headline and added a banner.",
+      });
+
+      const res = await request(app)
+        .post("/api/v1/visual-editor/ai/edit")
+        .send(editBody());
+
+      expect(res.status).toBe(200);
+      expect(res.body.insert).toBeUndefined();
+      expect(res.body.explanation).toContain("custom JavaScript");
+      const saved = await readVisualChange();
+      expect(saved.domMutations).toHaveLength(1);
+      expect(saved.js).toBe("existing();");
+    });
+
+    it("refuses a design insert before calling the model", async () => {
+      await seedChangeset();
+
+      const res = await request(app)
+        .post("/api/v1/visual-editor/ai/figma-to-variant")
+        .send({
+          prompt: "place this",
+          variationId: VARIATION_ID,
+          visualChangesetId: CHANGESET_ID,
+          targetSelector: ".hero",
+          injectionMode: "append",
+          source: {
+            kind: "asset",
+            asset: {
+              url: "https://example.com/a.png",
+              mimeType: "image/png",
+            },
+          },
+        });
+
+      expect(res.status).toBe(400);
+      expect(res.body.message).toContain("custom JavaScript");
+      expect(mockParsePrompt).not.toHaveBeenCalled();
+    });
   });
 });

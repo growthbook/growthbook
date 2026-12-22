@@ -63,6 +63,7 @@ import {
 import { renderPageOutline } from "back-end/src/api/visual-editor-ai/pageStructure";
 import { buildDigestFromEditorUrl } from "back-end/src/api/visual-editor-ai/serverPageDigest";
 import { requireConfirmation } from "back-end/src/services/confirmations";
+import { orgHasAutoExperimentFeature } from "back-end/src/services/autoExperiments";
 
 // A `css` rewrite plus a multi-part edit truncates at parsePrompt's 8000 default.
 const EDIT_MAX_OUTPUT_TOKENS = 16000;
@@ -301,6 +302,15 @@ const SCREENSHOT_GUIDANCE = `Checking your work visually:
 - Judge the screenshot critically: text cut off or overflowing, elements overlapping, poor contrast, an insert in the wrong place, a move that didn't happen, broken alignment. If the draft looks wrong, correct it rather than returning it as-is.
 - For requests about the page's current look ("make this section look more modern", "clean up this layout"), you may call it with no draft first to see what's there.
 - Mention a problem you saw and couldn't fix in \`skipped\`.`;
+
+const CUSTOM_JS_OFF_REASON =
+  "It needs custom JavaScript, which is turned off for this organization. An admin can turn it on in Settings.";
+
+// Inserts are saved as custom JS, so they go too. Overrides the base prompt's advice to use them.
+const CUSTOM_JS_OFF_GUIDANCE = `Custom JavaScript is turned OFF for this organization. This overrides every instruction above:
+- ALWAYS return \`js\` as null and \`insert\` as [], and never pass \`insert\` to \`previewScreenshot\`. Both are saved as custom JavaScript and would be rejected.
+- You can still change existing elements: text, attributes, styles, moves, and global CSS.
+- When part of the request needs new elements or behavior (a banner, a countdown, a click handler), do the rest and list that part in \`skipped\` with this reason: "${CUSTOM_JS_OFF_REASON}" Do not fake it by putting new content in an "html" mutation on a container or in CSS \`content\`.`;
 
 // One bullet per page tool offered, appended to the system prompt.
 const PAGE_TOOL_GUIDANCE: Record<PageTool, string> = {
@@ -841,6 +851,11 @@ export const postAIEdit = createApiRequestHandler(validation)(async (req) => {
     ? `${instructions}\n\nAdditional brand guidelines / context provided by the organization (these MUST be respected unless they conflict with the JSON output schema):\n${visualEditorAIContext}`
     : instructions;
 
+  const customJsAllowed = orgHasAutoExperimentFeature(context.org, "customJs");
+  if (!customJsAllowed) {
+    effectiveInstructions = `${effectiveInstructions}\n\n${CUSTOM_JS_OFF_GUIDANCE}`;
+  }
+
   // No chooser without a preview, so alternatives cost a paid call and are binned.
   if (persist) {
     effectiveInstructions = `${effectiveInstructions}\n\nThis request is saved directly, with no preview and no way for the user to pick between alternatives:\n- NEVER populate \`options\`. Return your single best \`value\`, even if the user asked for a few choices — say in the \`explanation\` that you picked one, and that they can ask again for a different take.\n- Call \`generateImage\` at most once per element you are changing. Never generate variants of the same image to choose from.`;
@@ -954,6 +969,15 @@ export const postAIEdit = createApiRequestHandler(validation)(async (req) => {
       }
     }
 
+    const droppedCustomJs: string[] = [];
+    if (!customJsAllowed) {
+      if (result.insert.length > 0) droppedCustomJs.push("Add new content");
+      if (result.js?.trim() && result.js !== currentChange?.js) {
+        droppedCustomJs.push("Change the custom JavaScript");
+      }
+      result = { ...result, insert: [], js: null };
+    }
+
     let droppedUnsafeHtml = false;
     const droppedMoves: Array<{ selector: string; problem: string }> = [];
     const droppedUnknown: Array<{ selector: string; missing: string[] }> = [];
@@ -1050,7 +1074,10 @@ export const postAIEdit = createApiRequestHandler(validation)(async (req) => {
     let explanation = result.explanation;
     if (droppedUnsafeHtml) {
       explanation +=
-        " (Skipped an unsafe change that would have replaced the entire page. To add content to the page, ask me to insert a banner or section instead.)";
+        " (Skipped an unsafe change that would have replaced the entire page.";
+      explanation += customJsAllowed
+        ? " To add content to the page, ask me to insert a banner or section instead.)"
+        : ")";
     }
     if (
       result.js &&
@@ -1066,6 +1093,10 @@ export const postAIEdit = createApiRequestHandler(validation)(async (req) => {
     }
     explanation = appendSkipped(explanation, [
       ...(result.skipped ?? []),
+      ...droppedCustomJs.map((request) => ({
+        request,
+        reason: CUSTOM_JS_OFF_REASON,
+      })),
       ...droppedMoves.map((d) => ({
         request: `Move \`${d.selector}\``,
         reason: `${d.problem}. Click the element it should go before and ask again.`,
