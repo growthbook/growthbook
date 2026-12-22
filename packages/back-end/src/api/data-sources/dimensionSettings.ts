@@ -211,6 +211,17 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
   }
 
   const updated = { ...datasource, settings: plan.settings };
+  // The request often doesn't list the assignment query a warning is about
+  const getWarningPath = (w: (typeof plan.warnings)[number]) => {
+    const lists = req.body.postStratification ?? [];
+    const list = lists.findIndex(
+      (l) => l.assignmentQueryId === w.exposureQueryId,
+    );
+    const entry = lists[list]?.columns.indexOf(w.column) ?? -1;
+    if (entry !== -1) return `postStratification[${list}].columns[${entry}]`;
+    const i = indexByKey.get(getExperimentDimensionKey(w.column));
+    return i === undefined ? "dimensions" : `dimensions[${i}]`;
+  };
   return {
     dimensionSettings: toDimensionSettingsApiInterface(
       plan.settings,
@@ -218,16 +229,12 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
       await getDimensionValues(req.context, updated, {}),
     ),
     dryRun,
-    // The request often doesn't list the assignment query a warning is about
     warnings: plan.warnings
-      .map((w) => {
-        const i = indexByKey.get(getExperimentDimensionKey(w.column));
-        return {
-          path: i === undefined ? "dimensions" : `dimensions[${i}]`,
-          assignmentQueryId: w.exposureQueryId,
-          message: w.message,
-        };
-      })
+      .map((w) => ({
+        path: getWarningPath(w),
+        assignmentQueryId: w.exposureQueryId,
+        message: w.message,
+      }))
       .sort(compareByRequestPath),
   };
 });

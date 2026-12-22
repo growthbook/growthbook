@@ -1039,6 +1039,63 @@ describe("Data Source dimension settings REST endpoints", () => {
     ]);
   });
 
+  it("warns when a change pushes a post-stratified dimension over the cell limit", async () => {
+    contextFor("u_admin");
+    const withValues = (column: string, count: number) => ({
+      type: "exposure",
+      column,
+      precompute: true,
+      assignmentQueries: [
+        {
+          id: "eq_users",
+          valuesSource: "custom",
+          values: Array.from({ length: count }, (_, i) => `${column}_${i}`),
+        },
+      ],
+    });
+    const overLimit = (path: string, column: string) => ({
+      path,
+      assignmentQueryId: "eq_users",
+      message: expect.stringContaining(
+        `${column} goes over the 1,000-cell limit in the Users assignment query`,
+      ),
+    });
+    const postStratification = [
+      {
+        assignmentQueryId: "eq_users",
+        columns: ["device", "country", "browser"],
+      },
+    ];
+
+    const added = await api.post(settingsPath, {
+      dimensions: [
+        withValues("device", 20),
+        withValues("country", 20),
+        withValues("browser", 1),
+      ],
+      postStratification,
+    });
+    expect(added.status).toBe(200);
+    expect(added.body.warnings).toEqual([
+      overLimit("postStratification[0].columns[2]", "browser"),
+    ]);
+
+    const again = await api.post(settingsPath, { postStratification });
+    expect(again.body.warnings).toEqual([]);
+
+    const fits = await api.post(settingsPath, {
+      dimensions: [withValues("device", 1)],
+    });
+    expect(fits.body.warnings).toEqual([]);
+
+    const moreValues = await api.post(settingsPath, {
+      dimensions: [withValues("browser", 20)],
+    });
+    expect(moreValues.body.warnings).toEqual([
+      overLimit("dimensions[0]", "browser"),
+    ]);
+  });
+
   it("lists every assignment query that can't be refreshed and starts none", async () => {
     contextFor("u_admin");
 

@@ -576,7 +576,7 @@ export const postDataSourceDimensionSettingsValidator = {
               path: z
                 .string()
                 .describe(
-                  "The request entry the warning is about, such as `dimensions[0]`",
+                  "The request entry the warning is about, such as `dimensions[0]` or `postStratification[0].columns[1]`",
                 ),
               assignmentQueryId: z
                 .string()
@@ -588,7 +588,7 @@ export const postDataSourceDimensionSettingsValidator = {
             .strict(),
         )
         .describe(
-          "Effects of this change worth checking, such as an Exposure Dimension that won't be pre-computed or post-stratified on an assignment query because it has no values there. The change is still saved. Empty when there are none",
+          "Effects of this change worth checking, such as an Exposure Dimension that won't be pre-computed or post-stratified on an assignment query because it has no values there or goes over the 1,000-cell limit. The limit is checked for experiments with 2 variations, so experiments with more can still drop a dimension without a warning. The change is still saved. Empty when there are none",
         ),
     })
     .strict(),

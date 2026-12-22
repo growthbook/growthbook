@@ -262,6 +262,46 @@ export function getUsablePostStratificationDimensions(
   );
 }
 
+export function getListedDimensionsWithValues(
+  exposureQuery: ExposureQuery,
+  list: string[],
+): ExperimentDimensionWithSpecifiedSlices[] {
+  return [...new Set(list)].flatMap(
+    (key): ExperimentDimensionWithSpecifiedSlices[] => {
+      const metadata = exposureQuery.dimensionMetadata?.find(
+        (m) => getExperimentDimensionKey(m.dimension) === key,
+      );
+      return metadata?.specifiedSlices?.length
+        ? [
+            {
+              type: "experiment",
+              id: metadata.dimension,
+              specifiedSlices: metadata.specifiedSlices,
+            },
+          ]
+        : [];
+    },
+  );
+}
+
+// Only post-stratified dimensions count against the cell budget. The list is
+// kept in order, so the ones at the end are the first to go.
+export function getOverBudgetColumns(
+  exposureQuery: ExposureQuery,
+): Set<string> {
+  const listed = getListedDimensionsWithValues(
+    exposureQuery,
+    getUsablePostStratificationDimensions(exposureQuery),
+  );
+  const fits = new Set(
+    trimPrecomputedDimensionsToMaxCells(
+      listed,
+      DIMENSION_SETTINGS_BUDGET_VARIATIONS,
+    ).map((d) => d.id),
+  );
+  return new Set(listed.map((d) => d.id).filter((id) => !fits.has(id)));
+}
+
 export function getPrecomputedExposureDimensionKeys(
   settings: Pick<DataSourceSettings, "exposureDimensionSettings">,
 ): string[] {

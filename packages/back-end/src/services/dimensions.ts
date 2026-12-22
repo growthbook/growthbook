@@ -25,7 +25,9 @@ import {
   applyDimensionConfigChanges,
   countDimensionLevels,
   countPrecomputedSqlDimensions,
+  DIMENSION_SETTINGS_BUDGET_VARIATIONS,
   getColumnsWithValues,
+  getOverBudgetColumns,
   getPrecomputedExposureDimensionKeys,
   getUsablePostStratificationDimensions,
   needsPrecompute,
@@ -1971,8 +1973,15 @@ function getDimensionSettingsWarnings(
   applyDerivedExposureDimensionSettings(current);
   const before = withoutValues(current);
   const after = withoutValues(updated);
-  return (updated.queries?.exposure ?? []).flatMap((q) =>
-    (q.dimensions ?? [])
+  const overBudgetBefore = new Map(
+    (current.queries?.exposure ?? []).map((q) => [
+      q.id,
+      getOverBudgetColumns(q),
+    ]),
+  );
+  const cellLimit = `${MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString("en-US")}-cell limit`;
+  return (updated.queries?.exposure ?? []).flatMap((q) => [
+    ...(q.dimensions ?? [])
       .filter((c) => after.has(`${q.id}/${c}`) && !before.has(`${q.id}/${c}`))
       .map((c) => ({
         column: c,
@@ -1981,7 +1990,18 @@ function getDimensionSettingsWarnings(
           ? `${c} has no values in the ${q.name} assignment query, so it runs as a separate warehouse query on every experiment update and won't be used for post-stratification in experiments using that query. Refresh its Top Values or set custom values on that assignment query to make it available for post-stratification and, in some cases, reduce query load.`
           : `${c} has no values in the ${q.name} assignment query, so it won't be pre-computed or used for post-stratification in experiments using that query. Refresh its Top Values or set custom values on that assignment query to pre-compute it and make it available for post-stratification.`,
       })),
-  );
+    ...[...getOverBudgetColumns(q)]
+      .filter((c) => !overBudgetBefore.get(q.id)?.has(c))
+      .map((c) => ({
+        column: c,
+        exposureQueryId: q.id,
+        message: `${c} goes over the ${cellLimit} in the ${q.name} assignment query, even for experiments with ${DIMENSION_SETTINGS_BUDGET_VARIATIONS} variations, so ${
+          incremental
+            ? "it runs as a separate warehouse query on every experiment update and won't be used for post-stratification"
+            : "it won't be pre-computed or used for post-stratification"
+        } in experiments using that query. Post-stratify by fewer dimensions or save fewer values to make room for it.`,
+      })),
+  ]);
 }
 
 export type DimensionSettingsPlan = DimensionChangeChecks & {
