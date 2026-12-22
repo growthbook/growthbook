@@ -275,7 +275,7 @@ function compileParsedSqlTemplate(
  * be compiled without compiling it again: that would run any template syntax
  * in the values substituted into it. `restore` puts the SQL back.
  */
-export function holdCompiledSqlOut<Part extends string>(
+export function withCompiledSqlPlaceholders<Part extends string>(
   compiled: Record<Part, string>,
 ): { placeholders: Record<Part, string>; restore: (sql: string) => string } {
   // Random, so no text in the template around it can name a placeholder.

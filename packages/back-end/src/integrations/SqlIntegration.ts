@@ -154,7 +154,7 @@ import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import {
   assertReadOnlySqlTemplate,
   compileSqlTemplate,
-  holdCompiledSqlOut,
+  withCompiledSqlPlaceholders,
 } from "back-end/src/util/sql";
 import { formatInformationSchema } from "back-end/src/util/informationSchemas";
 import { FactTableMap } from "back-end/src/models/FactTableModel";
@@ -373,7 +373,7 @@ type QueryLogOutcome =
 
 // A `sinceQualified` population's SQL is compiled already, with experiment
 // fields substituted in.
-function holdCompiledPopulationSqlOut(
+function withCompiledPopulationSqlPlaceholders(
   population: PopulationQueryInput | null,
   dialect: SqlDialect,
 ): {
@@ -383,7 +383,7 @@ function holdCompiledPopulationSqlOut(
   if (population?.membership !== "sinceQualified") {
     return { population, restore: (sql) => sql };
   }
-  const { placeholders, restore } = holdCompiledSqlOut({
+  const { placeholders, restore } = withCompiledSqlPlaceholders({
     exposuresSql: population.exposuresSql,
     membersSql: population.membersSql,
   });
@@ -4154,18 +4154,21 @@ export default abstract class SqlIntegration
       dateRange,
     );
 
-    const heldOut = holdCompiledPopulationSqlOut(population, dialect);
+    const withPlaceholders = withCompiledPopulationSqlPlaceholders(
+      population,
+      dialect,
+    );
     const { sql, orderedMetricIds } = generateProductAnalyticsSQL(
       config,
       resolvedFactTableMap,
       metricMap,
       dialect,
       this.datasource,
-      heldOut.population,
+      withPlaceholders.population,
     );
 
     return {
-      sql: heldOut.restore(
+      sql: withPlaceholders.restore(
         compileSqlTemplate(
           sql,
           {
