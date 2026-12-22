@@ -409,13 +409,15 @@ export default function EditPrecomputeModal({
           />
         )}
         {stopsPostStratification.length > 0 && (
-          <Callout status="warning">
+          <Callout status="warning" size="sm">
             Turning off pre-compute for{" "}
             {stopsPostStratification.map((r, i) => (
               <Fragment key={r.dimension}>
                 {i > 0 &&
                   (i === stopsPostStratification.length - 1 ? " and " : ", ")}
-                <Text weight="semibold">{r.name}</Text>
+                <Text size="sm" weight="semibold">
+                  {r.name}
+                </Text>
                 {r.postStratifiedExposureQueryIds.length <
                   r.exposureQueryIds.length &&
                   ` (${r.postStratifiedExposureQueryIds.map(queryName).join(", ")})`}
@@ -427,11 +429,13 @@ export default function EditPrecomputeModal({
           </Callout>
         )}
         {partlyPrecomputed.length > 0 && (
-          <Callout status="warning">
+          <Callout status="warning" size="sm">
             {partlyPrecomputed.map((r, i) => (
               <Fragment key={r.dimension}>
                 {i > 0 && (i === partlyPrecomputed.length - 1 ? " and " : ", ")}
-                <Text weight="semibold">{r.name}</Text>
+                <Text size="sm" weight="semibold">
+                  {r.name}
+                </Text>
               </Fragment>
             ))}{" "}
             will only be pre-computed in assignment queries that have values for{" "}
@@ -475,7 +479,7 @@ export function SeparateQueriesWarning({
   savePrecomputesMore: boolean;
 }) {
   return (
-    <Callout status="warning">
+    <Callout status="warning" size="sm">
       {savePrecomputesMore &&
         "Saving will pre-compute more dimensions as GrowthBook moves to a consolidated dimension update model. "}
       {rows.length === 1
@@ -485,7 +489,9 @@ export function SeparateQueriesWarning({
       {rows.map((row, i) => (
         <Fragment key={row.dimension}>
           {i > 0 && (i === rows.length - 1 ? " and " : ", ")}
-          <Text weight="semibold">{row.name}</Text>
+          <Text size="sm" weight="semibold">
+            {row.name}
+          </Text>
         </Fragment>
       ))}
       .

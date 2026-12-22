@@ -405,6 +405,7 @@ function ValuesModalContent({
           {pendingRun && (
             <Callout
               status="info"
+              size="sm"
               dismissible
               id={`dimension-values-refresh-${pendingRun.id}`}
             >

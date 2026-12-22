@@ -246,6 +246,7 @@ export default function EditValuesModal({
               refreshResult && (
                 <Callout
                   status="info"
+                  size="sm"
                   dismissible
                   id={`dimension-values-refresh-${pendingRun.id}`}
                 >

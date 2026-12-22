@@ -105,18 +105,22 @@ export function ValuesRefreshCallouts({
   return (
     <>
       {refreshing && !hidePaused && (
-        <Callout status="info">
+        <Callout status="info" size="sm">
           Editing is paused while {queryName} refreshes.
         </Callout>
       )}
       {refreshFinished && run?.status === "failed" && (
-        <Callout status="error">
+        <Callout status="error" size="sm">
           Values couldn&apos;t be refreshed: {run.error || "the query failed"}
         </Callout>
       )}
-      {error && <Callout status="error">{error}</Callout>}
+      {error && (
+        <Callout status="error" size="sm">
+          {error}
+        </Callout>
+      )}
       {unsavedRun && !canSaveRun && (
-        <Callout status="info">
+        <Callout status="info" size="sm">
           A refresh found new values in {queryName}, but saving them turns on
           pre-compute, which needs permission to edit this Data Source&apos;s
           settings.
