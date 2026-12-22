@@ -941,11 +941,14 @@ function SaveConfirmation({
           />
         )}
         {removed.length > 0 && (
-          <Callout status="warning">
+          <Callout status="warning" size="sm">
             {removed.map(({ name, removedFrom }) => (
               <Fragment key={name}>
-                <Text weight="semibold">{name}</Text> will no longer be
-                pre-computed in {removedFrom.map(queryName).join(", ")}.{" "}
+                <Text size="sm" weight="semibold">
+                  {name}
+                </Text>{" "}
+                will no longer be pre-computed in{" "}
+                {removedFrom.map(queryName).join(", ")}.{" "}
               </Fragment>
             ))}
             Without incremental refresh, only dimensions used for
@@ -953,13 +956,16 @@ function SaveConfirmation({
           </Callout>
         )}
         {overLimit.length > 0 && (
-          <Callout status="warning">
+          <Callout status="warning" size="sm">
             {overLimit.map(({ name, overLimitIn }, i) => (
               <Fragment key={name}>
                 {i > 0 && " "}
-                <Text weight="semibold">{name}</Text> will no longer be
-                pre-computed in {overLimitIn.map(queryName).join(", ")}, because
-                it no longer fits within the{" "}
+                <Text size="sm" weight="semibold">
+                  {name}
+                </Text>{" "}
+                will no longer be pre-computed in{" "}
+                {overLimitIn.map(queryName).join(", ")}, because it no longer
+                fits within the{" "}
                 {MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()}-cell limit.
               </Fragment>
             ))}
