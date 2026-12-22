@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   ColumnInterface,
   FactTableColumnType,
@@ -80,6 +80,8 @@ export default function EditColumnModal({
   const [lockedLevels, setLockedLevels] = useState(
     column.lockedAutoSlices || [],
   );
+  // Level edits made under the saved type, restored when the user switches back
+  const originalLevels = useRef({ levels, locked: lockedLevels });
   const [mappings, setMappings] = useState(() =>
     Object.entries(column.conditionalInlineFilters ?? {}).map(
       ([value, column]) => ({ value, column }),
@@ -110,25 +112,14 @@ export default function EditColumnModal({
   const showLevels = canAutoSlice && autoSlice && datatype === "string";
   const showMappings = canFilter && filter;
   const canHaveTopValues = eligibility.canHaveTopValues;
-  const retypeNote: { status: "warning" | "info"; text: string } | null =
-    !column.datatype || datatype === column.datatype
-      ? null
-      : column.datatype === "json"
-        ? {
-            status: "warning",
-            text: "Changing the type breaks Fact Metrics and filters that use this column's JSON fields.",
-          }
-        : column.isAutoSliceColumn
-          ? {
-              status: "warning",
-              text: "Changing the type removes this column's Auto Slices from Fact Metrics.",
-            }
-          : datatype !== "json"
-            ? {
-                status: "info",
-                text: "Cast the column in the SQL to match, or queries may fail on strict warehouses like BigQuery.",
-              }
-            : null;
+  const retyped = !!column.datatype && datatype !== column.datatype;
+  const retypeWarning = !retyped
+    ? null
+    : column.datatype === "json"
+      ? "Changing the type breaks Fact Metrics and filters that use this column's JSON fields."
+      : column.isAutoSliceColumn
+        ? "Changing the type removes this column's Auto Slices from Fact Metrics."
+        : null;
   // A new string Auto Slice fills its levels from top values
   const topValuesOff = canHaveTopValues && !topValuesOn;
   const levelsRequired = showLevels && topValuesOff && !levels.length;
@@ -224,27 +215,42 @@ export default function EditColumnModal({
           onChange={(e) => setDescription(e.target.value)}
         />
 
-        <Box>
-          <SelectField
-            label="Data type"
-            value={datatype}
-            onChange={(v) => {
-              const keepLevels = v === column.datatype;
-              setDatatype(v as FactTableColumnType);
-              setLevels(keepLevels ? column.autoSlices || [] : []);
-              setLockedLevels(keepLevels ? column.lockedAutoSlices || [] : []);
-            }}
-            initialOption={column.datatype ? undefined : "Unknown"}
-            sort={false}
-            options={COLUMN_DATATYPE_OPTIONS}
-            containerClassName="mb-0"
-          />
-          {retypeNote && (
-            <HelperText status={retypeNote.status} mt="1">
-              {retypeNote.text}
-            </HelperText>
-          )}
-        </Box>
+        {/* A role's type must stay one its mapping accepts */}
+        {(!role || !column.datatype) && (
+          <Box>
+            <SelectField
+              label="Data type"
+              value={datatype}
+              onChange={(v) => {
+                if (v === datatype) return;
+                if (datatype === column.datatype) {
+                  originalLevels.current = { levels, locked: lockedLevels };
+                }
+                const backToOriginal = v === column.datatype;
+                setDatatype(v as FactTableColumnType);
+                setLevels(backToOriginal ? originalLevels.current.levels : []);
+                setLockedLevels(
+                  backToOriginal ? originalLevels.current.locked : [],
+                );
+              }}
+              initialOption={column.datatype ? undefined : "Unknown"}
+              sort={false}
+              options={COLUMN_DATATYPE_OPTIONS}
+              containerClassName="mb-0"
+            />
+            {retypeWarning && (
+              <HelperText status="warning" mt="1">
+                {retypeWarning}
+              </HelperText>
+            )}
+            {retyped && datatype !== "json" && (
+              <HelperText status="info" mt="1">
+                Cast the column in the SQL to match, or queries may fail on
+                strict warehouses like BigQuery.
+              </HelperText>
+            )}
+          </Box>
+        )}
 
         {role ? (
           <Text as="p" color="text-mid">
