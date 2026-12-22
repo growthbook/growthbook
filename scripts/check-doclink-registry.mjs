@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
  * Fail if any URL in the front-end DocLink registry
- * (`packages/front-end/components/docSections.ts`), or any `/app/...` link in
- * the OpenAPI descriptions (`docs/openapi.yaml`), points at a docs route or
- * heading anchor that does not exist.
+ * (`packages/front-end/components/docSections.ts`), or any root-relative docs
+ * link in the OpenAPI descriptions (`docs/openapi.yaml`), points at a docs
+ * route or heading anchor that does not exist, or has a trailing slash.
  *
  * `mint broken-links` only checks links written in pages under `docs/`, so the
  * links are written out as a temporary page there (one link per line) and
@@ -51,17 +51,24 @@ const openApiText = await readFile(
   "utf8",
 );
 // Folded YAML scalars only break at spaces, so a markdown link stays on one line.
-const openApiLinks = new Set(
-  [...openApiText.matchAll(/\]\((\/app\/[^)\s]*)\)/g)].map((m) => m[1]),
+const openApiDocsLinks = new Set(
+  [...openApiText.matchAll(/\]\((\/[^)\s]*)\)/g)]
+    .map((m) => m[1])
+    // Mintlify generates these pages from the spec itself, so they are not MDX routes.
+    .filter((link) => !/^\/api\/[^/]+\/operation\//.test(link)),
 );
 const targets = [
   ...Object.entries(docSections),
-  ...[...openApiLinks].map((link) => [`openapi.yaml: ${link}`, link]),
+  ...[...openApiDocsLinks].map((link) => [`openapi.yaml: ${link}`, link]),
 ];
 
 const errors = [];
 const links = [];
 for (const [label, docsPath] of targets) {
+  if (/.\/(#|$)/.test(docsPath)) {
+    errors.push(`${label}: "${docsPath}" has a trailing slash`);
+    continue;
+  }
   const destination = redirectDestinations.get(routeOf(docsPath));
   if (destination !== undefined) {
     errors.push(
