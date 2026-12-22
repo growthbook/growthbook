@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useState } from "react";
 import { Flex, VisuallyHidden } from "@radix-ui/themes";
 import {
   applyDimensionConfigChanges,
@@ -19,7 +19,6 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Badge from "@/ui/Badge";
 import Callout from "@/ui/Callout";
-import ConfirmDialog from "@/ui/ConfirmDialog";
 import Frame from "@/ui/Frame";
 import Checkbox from "@/ui/Checkbox";
 import LabelWithHelp from "@/ui/LabelWithHelp";
@@ -32,7 +31,9 @@ import Table, {
   TableHeader,
   TableRow,
 } from "@/ui/Table";
+import DimensionNames from "./DimensionNames";
 import IdentifierTypeBadges from "./IdentifierTypeBadges";
+import useDiscardConfirm from "./useDiscardConfirm";
 import {
   DimensionConfigRow,
   getDimensionConfigRows,
@@ -189,9 +190,6 @@ export default function EditPrecomputeModal({
   const permissionsUtil = usePermissionsUtil();
   const { hasCommercialFeature } = useUser();
   const [draft, setDraft] = useState<Record<string, boolean>>({});
-  const [confirmingClose, setConfirmingClose] = useState(false);
-  // Lets the modal close after a save without asking to discard
-  const saved = useRef(false);
 
   // Post-stratified dimensions are pre-computed even without the flag
   const isLocked = (r: PrecomputeRow) =>
@@ -245,6 +243,12 @@ export default function EditPrecomputeModal({
   const changes = editable.filter(
     (r) => r.dimension in draft && draft[r.dimension] !== r.precompute,
   );
+  const { requestClose, markSaved, discardDialog } = useDiscardConfirm({
+    hasUnsavedChanges: changes.length > 0,
+    content: "Your pre-compute changes haven't been saved.",
+    close,
+  });
+
   const confirmed = editable.filter(
     (r) => gainsOnConfirm.includes(r.dimension) && checked(r),
   );
@@ -298,28 +302,17 @@ export default function EditPrecomputeModal({
       subheader="Pre-computed dimensions run with every experiment update, so their results load instantly."
       trackingEventModalType="edit-dimension-precompute"
       ctaEnabled={dimensionSettings.length > 0}
-      close={() => {
-        if (changes.length > 0 && !saved.current) setConfirmingClose(true);
-        else close();
-      }}
+      close={requestClose}
       submit={async () => {
         await apiCall(`/datasource/${datasource.id}/dimension-config`, {
           method: "PUT",
           body: JSON.stringify({ dimensionSettings }),
         });
         await mutateDefinitions();
-        saved.current = true;
+        markSaved();
       }}
     >
-      {confirmingClose && (
-        <ConfirmDialog
-          title="Discard your changes?"
-          content="Your pre-compute changes haven't been saved."
-          yesText="Discard"
-          onConfirm={close}
-          onCancel={() => setConfirmingClose(false)}
-        />
-      )}
+      {discardDialog}
       <Flex direction="column" gap="4">
         {postStratified.length > 0 && (
           <Frame px="3" py="3" mb="0">
@@ -430,14 +423,10 @@ export default function EditPrecomputeModal({
         )}
         {partlyPrecomputed.length > 0 && (
           <Callout status="warning" size="sm">
-            {partlyPrecomputed.map((r, i) => (
-              <Fragment key={r.dimension}>
-                {i > 0 && (i === partlyPrecomputed.length - 1 ? " and " : ", ")}
-                <Text size="sm" weight="semibold">
-                  {r.name}
-                </Text>
-              </Fragment>
-            ))}{" "}
+            <DimensionNames
+              names={partlyPrecomputed.map((r) => r.name)}
+              size="sm"
+            />{" "}
             will only be pre-computed in assignment queries that have values for{" "}
             {partlyPrecomputed.length === 1 ? "it" : "them"}.{" "}
             {!datasource.properties?.supportsWritingTables
@@ -486,15 +475,7 @@ export function SeparateQueriesWarning({
         ? "Pre-computing the following dimension will run a separate query"
         : "Pre-computing the following dimensions will run separate queries"}{" "}
       on every experiment update, which may add to your warehouse costs:{" "}
-      {rows.map((row, i) => (
-        <Fragment key={row.dimension}>
-          {i > 0 && (i === rows.length - 1 ? " and " : ", ")}
-          <Text size="sm" weight="semibold">
-            {row.name}
-          </Text>
-        </Fragment>
-      ))}
-      .
+      <DimensionNames names={rows.map((r) => r.name)} size="sm" />.
     </Callout>
   );
 }

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import clsx from "clsx";
 import { Flex } from "@radix-ui/themes";
 import { PiWarningFill } from "react-icons/pi";
@@ -18,7 +18,6 @@ import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import Callout from "@/ui/Callout";
-import ConfirmDialog from "@/ui/ConfirmDialog";
 import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
@@ -37,6 +36,7 @@ import {
   refreshTurnsOnPrecompute,
   useValuesRefresh,
 } from "./useValuesRefresh";
+import useDiscardConfirm from "./useDiscardConfirm";
 import ValuesRefreshButton from "./ValuesRefreshButton";
 import IdentifierTypeBadges, {
   MAX_SUBHEADER_IDENTIFIER_TYPES,
@@ -118,9 +118,6 @@ function ValuesModalContent({
   });
   const [drafts, setDrafts] = useState<Record<string, ValuesDraft>>({});
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  const [confirmingClose, setConfirmingClose] = useState(false);
-  // Lets the modal close after a save without asking to discard
-  const saved = useRef(false);
 
   const canSaveRun =
     !refreshTurnsOnPrecompute(
@@ -157,6 +154,13 @@ function ValuesModalContent({
   });
   const edited = items.filter((i) => i.dirty);
   const invalid = edited.filter((i) => i.invalid);
+  const { requestClose, markSaved, discardDialog } = useDiscardConfirm({
+    // An empty custom list can't be saved, so it isn't worth keeping
+    hasUnsavedChanges: edited.some((i) => !i.invalid),
+    content: "Your changes to these values haven't been saved.",
+    close,
+  });
+
   const selected =
     items.find((i) => i.dimension === selectedKey) ?? items[0] ?? null;
 
@@ -182,11 +186,10 @@ function ValuesModalContent({
     ? `${edited.length} ${edited.length === 1 ? "dimension" : "dimensions"} edited`
     : null;
   const hasRefreshedValues = !!pendingRun?.changedDimensions.length;
-  const unsavedText = !hasRefreshedValues
-    ? editedText
-    : editedText
-      ? `${editedText}, values refreshed`
-      : "Values refreshed";
+  const refreshedText = editedText
+    ? `${editedText}, values refreshed`
+    : "Values refreshed";
+  const unsavedText = hasRefreshedValues ? refreshedText : editedText;
   const updated = pendingRun?.runStarted ?? valuesQuery.lastUpdated;
 
   const updates = edited.length
@@ -225,12 +228,7 @@ function ValuesModalContent({
       secondaryAction={
         unsavedText ? <Text color="text-low">{unsavedText}</Text> : undefined
       }
-      close={() => {
-        // An empty custom list can't be saved, so it isn't worth keeping
-        const unsaved = edited.some((i) => !i.invalid);
-        if (unsaved && !saved.current) setConfirmingClose(true);
-        else close();
-      }}
+      close={requestClose}
       submit={async () => {
         if (!updates.length) return;
         await apiCall(`/datasource/${datasource.id}/dimension-values`, {
@@ -248,18 +246,10 @@ function ValuesModalContent({
           }),
         });
         await Promise.all([mutate(), mutateDefinitions()]);
-        saved.current = true;
+        markSaved();
       }}
     >
-      {confirmingClose && (
-        <ConfirmDialog
-          title="Discard your changes?"
-          content="Your changes to these values haven't been saved."
-          yesText="Discard"
-          onConfirm={close}
-          onCancel={() => setConfirmingClose(false)}
-        />
-      )}
+      {discardDialog}
       <Flex className={styles.body}>
         <nav className={styles.nav} aria-label="Post-stratified dimensions">
           <Flex direction="column" gap="1">

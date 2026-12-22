@@ -94,6 +94,7 @@ import {
   getSeparateQueries,
   SeparateQueriesWarning,
 } from "./EditPrecomputeModal";
+import DimensionNames from "./DimensionNames";
 import IdentifierTypeBadges from "./IdentifierTypeBadges";
 import PostStratificationValuesModal, {
   getOverLimitText,
@@ -111,15 +112,6 @@ function getStoredList(query: ExposureQuery): string[] {
   return (query.postStratificationDimensions ?? []).filter((key) =>
     withValues.has(getExperimentDimensionColumn(key)),
   );
-}
-
-function listNames(names: string[], inOrder = false): ReactNode {
-  return names.map((name, i) => (
-    <Fragment key={name}>
-      {i > 0 && (inOrder ? ", then " : i === names.length - 1 ? " and " : ", ")}
-      <Text weight="semibold">{name}</Text>
-    </Fragment>
-  ));
 }
 
 function clampPreviewVariations(input: string): number {
@@ -940,6 +932,14 @@ function SaveConfirmation({
       },
     ];
   });
+  const noLongerPrecomputedIn = (name: string, queryIds: string[]) => (
+    <>
+      <Text size="sm" weight="semibold">
+        {name}
+      </Text>{" "}
+      will no longer be pre-computed in {queryIds.map(queryName).join(", ")}
+    </>
+  );
   const removed = noLongerPrecomputed.filter((d) => d.removedFrom.length > 0);
   const overLimit = noLongerPrecomputed.filter((d) => d.overLimitIn.length > 0);
 
@@ -963,11 +963,7 @@ function SaveConfirmation({
           <Callout status="warning" size="sm">
             {removed.map(({ name, removedFrom }) => (
               <Fragment key={name}>
-                <Text size="sm" weight="semibold">
-                  {name}
-                </Text>{" "}
-                will no longer be pre-computed in{" "}
-                {removedFrom.map(queryName).join(", ")}.{" "}
+                {noLongerPrecomputedIn(name, removedFrom)}.{" "}
               </Fragment>
             ))}
             {canUseIncrementalRefresh &&
@@ -979,12 +975,8 @@ function SaveConfirmation({
             {overLimit.map(({ name, overLimitIn }, i) => (
               <Fragment key={name}>
                 {i > 0 && " "}
-                <Text size="sm" weight="semibold">
-                  {name}
-                </Text>{" "}
-                will no longer be pre-computed in{" "}
-                {overLimitIn.map(queryName).join(", ")} because it&apos;s over
-                the {MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()}-cell
+                {noLongerPrecomputedIn(name, overLimitIn)} because it&apos;s
+                over the {MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()}-cell
                 limit.
               </Fragment>
             ))}
@@ -1000,7 +992,9 @@ function SaveConfirmation({
               <Text weight="semibold">{q.name}</Text>
               <Text>
                 {list.length ? (
-                  <>Post-stratify by {listNames(list, true)}</>
+                  <>
+                    Post-stratify by <DimensionNames names={list} inOrder />
+                  </>
                 ) : (
                   "No post-stratification"
                 )}
@@ -1011,7 +1005,10 @@ function SaveConfirmation({
         {turnedOn.length > 0 && (
           <Text as="p" mb="0">
             Also starts pre-computing{" "}
-            {listNames(turnedOn.map(getExperimentDimensionColumn))}.
+            <DimensionNames
+              names={turnedOn.map(getExperimentDimensionColumn)}
+            />
+            .
           </Text>
         )}
       </Flex>

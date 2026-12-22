@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Flex } from "@radix-ui/themes";
 import { PiClock, PiListBullets } from "react-icons/pi";
 import { ago, datetime } from "shared/dates";
@@ -10,12 +10,12 @@ import EmptyStateMessage from "@/components/EmptyStateMessage";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Link from "@/ui/Link";
 import Callout from "@/ui/Callout";
-import ConfirmDialog from "@/ui/ConfirmDialog";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 import IdentifierTypeBadges, {
   MAX_SUBHEADER_IDENTIFIER_TYPES,
 } from "./IdentifierTypeBadges";
+import useDiscardConfirm from "./useDiscardConfirm";
 import ValuesRefreshButton from "./ValuesRefreshButton";
 import styles from "./EditValuesModal.module.scss";
 import ValuesEditor, {
@@ -53,9 +53,6 @@ export default function EditValuesModal({
   const [draft, setDraft] = useState<ValuesDraft>(null);
   // The empty state only opens the modal; once left, both modes stay shown
   const [leftEmptyState, setLeftEmptyState] = useState(false);
-  const [confirmingClose, setConfirmingClose] = useState(false);
-  // Lets the modal close after a save without asking to discard
-  const saved = useRef(false);
 
   const { refreshing, unsavedRun } = refresh;
   // Without permission to save the refresh, edits save without it
@@ -64,6 +61,13 @@ export default function EditValuesModal({
   const updated = pendingRun?.runStarted ?? query.lastUpdated;
   const { mode, selected, topValues, dirty, invalid, noTopValues } =
     getValuesState(entry, draft, traffic);
+
+  const { requestClose, markSaved, discardDialog } = useDiscardConfirm({
+    // An empty custom list can't be saved, so it isn't worth keeping
+    hasUnsavedChanges: dirty && !invalid,
+    content: "Your changes to these values haven't been saved.",
+    close,
+  });
 
   // Nothing to choose from yet, so the first step is getting values
   const empty = noTopValues && !leftEmptyState;
@@ -91,12 +95,7 @@ export default function EditValuesModal({
       trackingEventModalType="edit-dimension-values"
       cta="Save"
       ctaEnabled={!refreshing && (dirty ? !invalid : !!pendingRun)}
-      close={() => {
-        // An empty custom list can't be saved, so it isn't worth keeping
-        const unsaved = dirty && !invalid;
-        if (unsaved && !saved.current) setConfirmingClose(true);
-        else close();
-      }}
+      close={requestClose}
       submit={
         empty
           ? undefined
@@ -117,19 +116,11 @@ export default function EditValuesModal({
                 }),
               });
               await Promise.all([mutate(), mutateDefinitions()]);
-              saved.current = true;
+              markSaved();
             }
       }
     >
-      {confirmingClose && (
-        <ConfirmDialog
-          title="Discard your changes?"
-          content="Your changes to these values haven't been saved."
-          yesText="Discard"
-          onConfirm={close}
-          onCancel={() => setConfirmingClose(false)}
-        />
-      )}
+      {discardDialog}
       <Flex direction="column" gap="4">
         <ValuesRefreshCallouts
           refresh={refresh}
