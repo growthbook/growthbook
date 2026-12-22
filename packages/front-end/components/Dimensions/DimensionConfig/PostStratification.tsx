@@ -428,7 +428,12 @@ function PostStratificationContent({
                   </Text>
                 </Flex>
                 <Flex align="center" gap="2" flexShrink="0">
-                  <Text as="label" htmlFor={nVariationsId} color="text-mid">
+                  <Text
+                    as="label"
+                    htmlFor={nVariationsId}
+                    color="text-mid"
+                    mb="0"
+                  >
                     Preview for
                   </Text>
                   <Box width="72px">
