@@ -6,7 +6,8 @@ import {
   populationValidator,
 } from "shared/validators";
 import {
-  attachPopulationStepSources,
+  attachPopulationStepSource,
+  findPopulationStepSourcesIn,
   getPopulationFactTableIds,
   getPopulationStepInputs,
   getPopulationProjectViolations,
@@ -150,7 +151,12 @@ const ruleViolations = (
   getPopulationRuleViolations(
     {
       userIdTypes,
-      steps: attachPopulationStepSources(steps, { factTables, experiments }),
+      steps: steps.map((step) =>
+        attachPopulationStepSource(
+          step,
+          findPopulationStepSourcesIn({ factTables, experiments }),
+        ),
+      ),
     },
     datasource,
   );

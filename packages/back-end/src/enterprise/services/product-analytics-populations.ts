@@ -25,6 +25,7 @@ import {
   getPopulationExperimentIds,
   getSinglePopulationStep,
   resolvePopulationStep,
+  type PopulationStepWithSource,
   type ResolvedPopulationStep,
 } from "shared/populations";
 import { DataSourceInterface } from "shared/types/datasource";
@@ -88,14 +89,7 @@ export async function resolveExplorationPopulation(
   const [stepWithSource] = await context.models.populations.loadStepSources([
     step,
   ]);
-  if (
-    stepWithSource.type === "experimentExposure" &&
-    !stepWithSource.experiment
-  ) {
-    throw new NotFoundError(
-      `Experiment ${stepWithSource.step.source.experimentId} not found.`,
-    );
-  }
+  assertExplorationStepSourceFound(stepWithSource);
   const resolved = resolvePopulationStep(stepWithSource, {
     userIdTypes: [unit],
     datasource,
@@ -111,6 +105,22 @@ export async function resolveExplorationPopulation(
     ),
     sources: [step.source],
   };
+}
+
+function assertExplorationStepSourceFound(
+  stepWithSource: PopulationStepWithSource,
+): void {
+  switch (stepWithSource.type) {
+    // A missing Fact Table is reported with the step's other rule violations.
+    case "factTable":
+      return;
+    case "experimentExposure":
+      if (!stepWithSource.experiment) {
+        throw new NotFoundError(
+          `Experiment ${stepWithSource.step.source.experimentId} not found.`,
+        );
+      }
+  }
 }
 
 /** A resolved step as the server loads it, with all its query needs. */

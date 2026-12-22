@@ -4,7 +4,11 @@ import {
   checkWarehouseImportPopulation,
   getDefaultImportDateRange,
 } from "shared/saved-group-warehouse-imports";
-import type { ResolvedPopulationStep } from "shared/populations";
+import {
+  attachPopulationStepSource,
+  type PopulationStepSources,
+  type ResolvedPopulationStep,
+} from "shared/populations";
 import {
   getDataSourceUserIdTypesForAttribute,
   isResourceAvailableTo,
@@ -15,7 +19,6 @@ import type {
   PopulationInterface,
   PopulationStep,
 } from "shared/validators";
-import type { AttachPopulationStepSources } from "@/hooks/usePopulationStepSources";
 
 type ImportPopulation = Pick<
   PopulationInterface,
@@ -88,16 +91,16 @@ export function getPopulationImportCandidates({
 export function getRejectedCandidateSteps({
   candidates,
   attributeKey,
-  attachSources,
+  sources,
 }: {
   candidates: PopulationImportCandidate[];
   attributeKey: string;
-  attachSources: AttachPopulationStepSources;
+  sources: PopulationStepSources;
 }): PopulationStep[] {
   return candidates
     .filter(
       (candidate) =>
-        !getImportableUnits({ candidate, attributeKey, attachSources }).length,
+        !getImportableUnits({ candidate, attributeKey, sources }).length,
     )
     .flatMap(({ population }) => population.steps);
 }
@@ -108,13 +111,15 @@ type ImportableUnit = { unit: string; population: ResolvedPopulationStep };
 function getImportableUnits({
   candidate: { population, datasource },
   attributeKey,
-  attachSources,
+  sources,
 }: {
   candidate: PopulationImportCandidate;
   attributeKey: string;
-  attachSources: AttachPopulationStepSources;
+  sources: PopulationStepSources;
 }): ImportableUnit[] {
-  const steps = attachSources(population.steps);
+  const steps = population.steps.map((step) =>
+    attachPopulationStepSource(step, sources),
+  );
   return population.userIdTypes.flatMap((unit) => {
     const checked = checkWarehouseImportPopulation({
       population: { ...population, steps },
@@ -130,12 +135,12 @@ function getImportableUnits({
 export function getPopulationImportOptions({
   candidates,
   attributeKey,
-  attachSources,
+  sources,
   now,
 }: {
   candidates: PopulationImportCandidate[];
   attributeKey: string;
-  attachSources: AttachPopulationStepSources;
+  sources: PopulationStepSources;
   /** Where a Population whose members are still entering ends its default date range. */
   now: Date;
 }): PopulationImportOption[] {
@@ -144,7 +149,7 @@ export function getPopulationImportOptions({
     const importable = getImportableUnits({
       candidate,
       attributeKey,
-      attachSources,
+      sources,
     });
     if (!importable.length) continue;
     options.push({

@@ -1,11 +1,12 @@
 import {
   ExplorationConfig,
+  FactTablePopulationStep,
   PopulationStep,
   draftExplorationMetricValidator,
   explorationConfigValidator,
   internalExplorationConfigValidator,
 } from "shared/validators";
-import { attachPopulationStepSources } from "shared/populations";
+import { attachPopulationStepSource } from "shared/populations";
 import {
   FactMetricInterface,
   FactTableInterface,
@@ -95,14 +96,17 @@ const makeFactTable = (
   }) as FactTableInterface;
 
 // Every Fact Table a Population names exists, so only the check under test fails.
-const loadPopulationDependencies = async (steps: PopulationStep[]) => ({
-  factTables: steps.flatMap((step) =>
-    step.source.type === "factTable"
-      ? [makeFactTable(step.source.factTableId)]
-      : [],
-  ),
-  experiments: [],
-});
+const populationSources = {
+  loadFactTables: async (steps: FactTablePopulationStep[]) =>
+    steps.map((step) => makeFactTable(step.source.factTableId)),
+  loadStepSources: async (steps: PopulationStep[]) =>
+    steps.map((step) =>
+      attachPopulationStepSource(step, {
+        getFactTable: makeFactTable,
+        getExperiment: () => null,
+      }),
+    ),
+};
 
 describe("runProductAnalyticsExploration funnel validation", () => {
   const create = jest.fn();
@@ -412,12 +416,7 @@ describe("draft metric explorations", () => {
     models: {
       factMetrics: { getByIds },
       populations: {
-        loadDependencies: loadPopulationDependencies,
-        loadStepSources: async (steps: PopulationStep[]) =>
-          attachPopulationStepSources(
-            steps,
-            await loadPopulationDependencies(steps),
-          ),
+        ...populationSources,
         getById: jest.fn(async () => ({
           id: "pop_1",
           datasource: "ds_1",
@@ -582,12 +581,7 @@ describe("metric dataset population validation", () => {
       factMetrics: { getByIds: jest.fn(async () => [metric]) },
       populations: {
         getById: getPopulationById,
-        loadDependencies: loadPopulationDependencies,
-        loadStepSources: async (steps: PopulationStep[]) =>
-          attachPopulationStepSources(
-            steps,
-            await loadPopulationDependencies(steps),
-          ),
+        ...populationSources,
       },
       analyticsExplorations: { findLatestByConfig, create },
     },

@@ -1,11 +1,12 @@
 import { useState } from "react";
+import { splitPopulationStepsByType } from "shared/populations";
 import type { DataSourceInterface } from "shared/types/datasource";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { usePopulations } from "@/hooks/usePopulations";
 import {
-  usePopulationStepSources,
-  usePopulationStepSourcesInFull,
+  useExperimentStepSources,
+  useFactTableStepSources,
 } from "@/hooks/usePopulationStepSources";
 import {
   getRejectedCandidateSteps,
@@ -18,7 +19,7 @@ export function usePopulationImportOptions(
   attributeKey: string,
   groupProjects: string[],
 ) {
-  const { getDatasourceById } = useDefinitions();
+  const { getDatasourceById, getFactTableById } = useDefinitions();
   const permissionsUtil = usePermissionsUtil();
   const { populations, loading, error } = usePopulations();
 
@@ -33,34 +34,40 @@ export function usePopulationImportOptions(
         "population",
       ),
   });
-  const fromDefinitions = usePopulationStepSources(
+  const steps = splitPopulationStepsByType(
     candidates.flatMap((c) => c.population.steps),
   );
-  // Only candidates the definitions reject can gain from sources read in full.
-  const inFull = usePopulationStepSourcesInFull(
-    fromDefinitions.attachSources,
-    getRejectedCandidateSteps({
-      candidates,
-      attributeKey,
-      attachSources: fromDefinitions.attachSources,
-    }),
+  const experiments = useExperimentStepSources(steps.experimentExposure);
+  // Only candidates the definitions reject can gain from a table read in full.
+  const rejectedSteps = getRejectedCandidateSteps({
+    candidates,
+    attributeKey,
+    sources: {
+      getFactTable: getFactTableById,
+      getExperiment: experiments.getExperiment,
+    },
+  });
+  const factTables = useFactTableStepSources(
+    splitPopulationStepsByType(rejectedSteps).factTable,
   );
   // Read once, so a default date range doesn't move while the user looks at it.
   const [now] = useState(() => new Date());
   const options = getPopulationImportOptions({
     candidates,
     attributeKey,
-    attachSources: inFull.attachSources,
+    sources: {
+      getFactTable: factTables.getFactTable,
+      getExperiment: experiments.getExperiment,
+    },
     now,
   });
 
   return {
     options,
     populationCount: populations.length,
-    loading: loading || fromDefinitions.loading || inFull.loading,
+    loading: loading || experiments.status === "loading" || factTables.loading,
     error,
-    /** Set when the Populations that read an experiment are left out of `options`. */
-    experimentsError: fromDefinitions.experimentsError,
-    retryExperiments: fromDefinitions.retryExperiments,
+    /** While `failed`, the Populations that read an experiment are left out of `options`. */
+    experiments: { status: experiments.status, retry: experiments.retry },
   };
 }

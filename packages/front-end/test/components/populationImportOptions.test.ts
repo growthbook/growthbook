@@ -1,9 +1,9 @@
 import {
-  attachPopulationStepSources,
+  findPopulationStepSourcesIn,
+  splitPopulationStepsByType,
   type PopulationRuleExperiment,
   type PopulationRuleFactTable,
 } from "shared/populations";
-import type { PopulationStep } from "shared/validators";
 import type { DataSourceType } from "shared/types/datasource";
 import {
   getRejectedCandidateSteps,
@@ -49,13 +49,10 @@ const experiment: PopulationRuleExperiment = {
   variations: [],
   exposureQueryId: "user_id",
 };
-const sources =
-  (
-    factTables: PopulationRuleFactTable[],
-    experiments: PopulationRuleExperiment[] = [],
-  ) =>
-  (steps: PopulationStep[]) =>
-    attachPopulationStepSources(steps, { factTables, experiments });
+const sources = (
+  factTables: PopulationRuleFactTable[],
+  experiments: PopulationRuleExperiment[] = [],
+) => findPopulationStepSourcesIn({ factTables, experiments });
 const factTable: PopulationRuleFactTable = {
   id: "ft_1",
   datasource: "ds_1",
@@ -90,7 +87,7 @@ describe("a Population's import identifier types", () => {
         },
       ],
       attributeKey: "id",
-      attachSources: sources(factTables),
+      sources: sources(factTables),
       now: new Date(),
     }).flatMap((option) => option.units);
 
@@ -160,7 +157,7 @@ describe("getPopulationImportOptions", () => {
     const options = getPopulationImportOptions({
       candidates,
       attributeKey: "id",
-      attachSources: sources([factTable], [experiment]),
+      sources: sources([factTable], [experiment]),
       now: new Date("2026-04-01T00:00:00.000Z"),
     });
 
@@ -188,7 +185,7 @@ describe("getPopulationImportOptions", () => {
         { datasource: importable, population: named("pop_ok", "ds_1") },
       ],
       attributeKey: "id",
-      attachSources: sources([factTable], [experiment]),
+      sources: sources([factTable], [experiment]),
       now: new Date("2026-04-01T00:00:00.000Z"),
     });
 
@@ -273,11 +270,13 @@ describe("the Fact Tables loaded in full for import candidates", () => {
     knownIds: string[],
   ) =>
     getFactTableIdsToLoadInFull(
-      getRejectedCandidateSteps({
-        candidates,
-        attributeKey: "id",
-        attachSources: sources(knownIds.map(known)),
-      }),
+      splitPopulationStepsByType(
+        getRejectedCandidateSteps({
+          candidates,
+          attributeKey: "id",
+          sources: sources(knownIds.map(known)),
+        }),
+      ).factTable,
       (id) => knownIds.includes(id),
     );
 

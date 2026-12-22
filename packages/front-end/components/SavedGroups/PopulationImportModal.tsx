@@ -63,20 +63,14 @@ export default function PopulationImportModal({
 }) {
   const { apiCall } = useAuth();
   const attributeKey = savedGroup.attributeKey ?? "";
-  const {
-    options,
-    populationCount,
-    loading,
-    error,
-    experimentsError,
-    retryExperiments,
-  } = usePopulationImportOptions(attributeKey, savedGroup.projects ?? []);
+  const { options, populationCount, loading, error, experiments } =
+    usePopulationImportOptions(attributeKey, savedGroup.projects ?? []);
   // An error when it leaves nothing to import, a warning beside what's listed.
   const experimentsFailed = (status: "error" | "warning") =>
-    experimentsError && (
+    experiments.status === "failed" && (
       <Callout status={status}>
         Could not load experiments, so Populations that use one aren&apos;t
-        listed. <Link onClick={retryExperiments}>Try again</Link>
+        listed. <Link onClick={experiments.retry}>Try again</Link>
       </Callout>
     );
 
@@ -180,7 +174,7 @@ export default function PopulationImportModal({
             </Callout>
           ) : loading ? (
             <Text color="text-low">Loading Populations...</Text>
-          ) : !selected && experimentsError ? (
+          ) : !selected && experiments.status === "failed" ? (
             experimentsFailed("error")
           ) : !selected ? (
             <Callout status="info">

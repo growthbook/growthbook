@@ -1,70 +1,36 @@
 import { MAX_FACT_TABLE_IDS } from "shared/constants";
 import {
-  attachPopulationStepSources,
-  getPopulationExperimentIds,
-  getPopulationFactTableIds,
-  type PopulationStepWithSource,
+  getExperimentIds,
+  getFactTableIds,
+  type PopulationRuleExperiment,
+  type PopulationRuleFactTable,
 } from "shared/populations";
-import { isDefined } from "shared/util";
-import type { PopulationStep } from "shared/validators";
+import type {
+  FactTablePopulationStep,
+  SavedExperimentExposurePopulationStep,
+} from "shared/validators";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import useFullFactTables from "@/hooks/useFullFactTables";
 import { useExperiments } from "@/hooks/useExperiments";
 
-/** Pairs steps with what they read, as far as the user can read it. */
-export type AttachPopulationStepSources = (
-  steps: PopulationStep[],
-) => PopulationStepWithSource[];
-
 // Tables missing from the definitions were deleted or can't be read, so
 // fetching them can't help.
 export function getFactTableIdsToLoadInFull(
-  steps: PopulationStep[],
+  steps: FactTablePopulationStep[],
   isInDefinitions: (factTableId: string) => boolean,
 ): string[] {
-  return getPopulationFactTableIds(steps)
+  return getFactTableIds(steps)
     .filter(isInDefinitions)
     .slice(0, MAX_FACT_TABLE_IDS);
 }
 
-/** Pairs steps with what they read, as the definitions have it. */
-export function usePopulationStepSources(steps: PopulationStep[]) {
-  const { getFactTableById } = useDefinitions();
-  // Archived ones too: a Population keeps working after its experiment is
-  // archived.
-  const {
-    experiments,
-    loading,
-    error: experimentsError,
-    mutateExperiments,
-  } = useExperiments(undefined, true, "standard", {
-    enabled: getPopulationExperimentIds(steps).length > 0,
-  });
-  const attachSources: AttachPopulationStepSources = (stepsToAttach) =>
-    attachPopulationStepSources(stepsToAttach, {
-      factTables: getPopulationFactTableIds(stepsToAttach)
-        .map(getFactTableById)
-        .filter(isDefined),
-      experiments,
-    });
-
-  return {
-    attachSources,
-    loading,
-    /** Set when steps that read an experiment can't be checked. */
-    experimentsError: experimentsError ?? null,
-    retryExperiments: () => void mutateExperiments(),
-  };
-}
-
 /**
- * The same pairing, with `stepsToLoadInFull` read in full. The definitions
- * leave out JSON sub-fields' types, so a filter on one looks invalid against
- * them.
+ * Fact Tables as the definitions have them, with those of `stepsToLoadInFull`
+ * read in full. The definitions leave out JSON sub-fields' types, so a filter
+ * on one looks invalid against them.
  */
-export function usePopulationStepSourcesInFull(
-  attachSources: AttachPopulationStepSources,
-  stepsToLoadInFull: PopulationStep[],
+export function useFactTableStepSources(
+  stepsToLoadInFull: FactTablePopulationStep[],
 ) {
   const { getFactTableById } = useDefinitions();
   const fullFactTables = useFullFactTables(
@@ -74,27 +40,51 @@ export function usePopulationStepSourcesInFull(
     ),
   );
   // A failed request, or a table it left out, falls back to the definitions.
-  const withFullColumns = (
-    stepWithSource: PopulationStepWithSource,
-  ): PopulationStepWithSource => {
-    if (stepWithSource.type !== "factTable" || !stepWithSource.factTable) {
-      return stepWithSource;
-    }
-    const { factTable } = stepWithSource;
+  const getFactTable = (id: string): PopulationRuleFactTable | null => {
+    const factTable = getFactTableById(id);
+    if (!factTable) return null;
     return {
-      ...stepWithSource,
-      factTable: {
-        ...factTable,
-        columns:
-          fullFactTables.getById(factTable.id)?.columns ?? factTable.columns,
-      },
+      ...factTable,
+      columns: fullFactTables.getById(id)?.columns ?? factTable.columns,
     };
   };
-  const attachSourcesInFull: AttachPopulationStepSources = (steps) =>
-    attachSources(steps).map(withFullColumns);
+
+  return { getFactTable, loading: !fullFactTables.settled };
+}
+
+/** `notNeeded` when no step reads an experiment, so nothing is requested. */
+export type ExperimentStepSourcesStatus =
+  | "notNeeded"
+  | "loading"
+  | "failed"
+  | "ready";
+
+/**
+ * The experiments steps read. Archived ones too: a Population keeps working
+ * after its experiment is archived.
+ */
+export function useExperimentStepSources(
+  steps: SavedExperimentExposurePopulationStep[],
+) {
+  const needed = getExperimentIds(steps).length > 0;
+  const { experiments, loading, error, mutateExperiments } = useExperiments(
+    undefined,
+    true,
+    "standard",
+    { enabled: needed },
+  );
+  const status: ExperimentStepSourcesStatus = !needed
+    ? "notNeeded"
+    : error
+      ? "failed"
+      : loading
+        ? "loading"
+        : "ready";
 
   return {
-    attachSources: attachSourcesInFull,
-    loading: !fullFactTables.settled,
+    getExperiment: (id: string): PopulationRuleExperiment | null =>
+      experiments.find((experiment) => experiment.id === id) ?? null,
+    status,
+    retry: () => void mutateExperiments(),
   };
 }
