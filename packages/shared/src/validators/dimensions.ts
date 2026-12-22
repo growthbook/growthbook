@@ -32,7 +32,6 @@ export type DimensionValuesSource = z.infer<
   typeof dimensionValuesSourceValidator
 >;
 
-// A source's whole post-stratification list, in order
 export const postStratificationListValidator = z
   .object({
     source: dimensionValuesSourceValidator,

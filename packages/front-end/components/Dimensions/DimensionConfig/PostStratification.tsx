@@ -1,5 +1,5 @@
 import { Fragment, ReactNode, useId, useMemo, useState } from "react";
-import { Box, Flex, Progress } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import {
   DndContext,
   KeyboardSensor,
@@ -20,6 +20,7 @@ import {
   applyDimensionConfigChanges,
   DIMENSION_SETTINGS_BUDGET_VARIATIONS,
   getColumnsWithValues,
+  getExperimentDimensionColumn,
   getExperimentDimensionKey,
   MAX_PRECOMPUTED_DIMENSION_CELLS,
   PostStratificationList,
@@ -75,6 +76,7 @@ import Table, {
   TableHeader,
   TableRow,
 } from "@/ui/Table";
+import { CellUsageBar, CellUsageText } from "./CellUsage";
 import { LAST_DATASOURCE_KEY } from "./useSelectedDatasource";
 import {
   getDimensionConfigRows,
@@ -82,6 +84,7 @@ import {
   getPrecomputeCoverage,
 } from "./dimensionConfigRows";
 import {
+  getDimensionDetailPath,
   getPostStratificationPath,
   usePrecomputeAccess,
 } from "./DimensionsList";
@@ -100,16 +103,11 @@ const MIN_TABLE_WIDTH = 720;
 
 const MAX_SECTION_IDENTIFIER_TYPES = 4;
 
-function columnOf(key: string): string {
-  return key.slice(getExperimentDimensionKey("").length);
-}
-
-// Stored entries without values in the query take no part at run time, and the
-// server won't save them, so the page leaves them out.
+// The server won't save entries without values, and experiments ignore them
 function getStoredList(query: ExposureQuery): string[] {
   const withValues = getColumnsWithValues(query);
   return (query.postStratificationDimensions ?? []).filter((key) =>
-    withValues.has(columnOf(key)),
+    withValues.has(getExperimentDimensionColumn(key)),
   );
 }
 
@@ -122,7 +120,6 @@ function listNames(names: string[], inOrder = false): ReactNode {
   ));
 }
 
-// The field may be cleared mid-edit; the table previews the default meanwhile.
 function clampPreviewVariations(input: string): number {
   const n = parseInt(input);
   if (Number.isNaN(n)) return DIMENSION_SETTINGS_BUDGET_VARIATIONS;
@@ -222,13 +219,14 @@ function PostStratificationContent({
   const turnedOn = [
     ...new Set(changedQueries.flatMap(listOf).filter((d) => !flagged.has(d))),
   ];
-  // Turning pre-compute on adds the dimension to every list where it has
-  // values, so those lists are sent as they are to keep them.
+  // Turning pre-compute on would add the dimension to these lists too
   const postStratification: PostStratificationList[] = queries
     .filter(
       (q) =>
         changedQueries.includes(q) ||
-        turnedOn.some((d) => getColumnsWithValues(q).has(columnOf(d))),
+        turnedOn.some((d) =>
+          getColumnsWithValues(q).has(getExperimentDimensionColumn(d)),
+        ),
     )
     .map((q) => ({ exposureQueryId: q.id, dimensions: listOf(q) }));
   const dimensionSettings = turnedOn.map((dimension) => ({
@@ -269,7 +267,6 @@ function PostStratificationContent({
     }
     return null;
   };
-  // Ticking Use on a dimension that isn't pre-computed turns pre-compute on
   const turnOnReason = precomputeOffForOrg
     ? "Pre-computed dimensions are turned off for your organization, so this can't be pre-computed for post-stratification."
     : !canEditExposureDimensions
@@ -343,36 +340,29 @@ function PostStratificationContent({
             />
           )}
 
-          <Flex
-            direction={{ initial: "column", sm: "row" }}
-            align="start"
-            justify="between"
-            gap="4"
-          >
-            <Flex direction="column" gap="1" flexGrow="1" minWidth="0">
-              <Heading as="h1" size="xl">
-                Post-Stratification
-              </Heading>
-              <Text as="div" color="text-low">
-                Pre-computed dimensions that are also used to build the overall
-                results.
-              </Text>
-              {datasourceOptions.length > 1 && (
-                // Lines the ghost button's icon up with the title.
-                <Box ml="-3">
-                  <DataSourcePicker
-                    value={datasource.id}
-                    options={datasourceOptions}
-                    onChange={(id) => {
-                      setLastDatasource(id);
-                      router.push(getPostStratificationPath(id));
-                    }}
-                    // The unsaved-changes guard asks before leaving.
-                    confirmMessage={null}
-                  />
-                </Box>
-              )}
-            </Flex>
+          <Flex direction="column" gap="1">
+            <Heading as="h1" size="xl">
+              Post-Stratification
+            </Heading>
+            <Text as="div" color="text-low">
+              Pre-computed dimensions that are also used to build the overall
+              results.
+            </Text>
+            {datasourceOptions.length > 1 && (
+              // Lines the ghost button's icon up with the title.
+              <Box ml="-3">
+                <DataSourcePicker
+                  value={datasource.id}
+                  options={datasourceOptions}
+                  onChange={(id) => {
+                    setLastDatasource(id);
+                    router.push(getPostStratificationPath(id));
+                  }}
+                  // The unsaved-changes guard asks before leaving.
+                  confirmMessage={null}
+                />
+              </Box>
+            )}
           </Flex>
 
           {!hasCommercialFeature("post-stratification") ? (
@@ -538,12 +528,6 @@ function QuerySection({
   const notAvailable = sqlDimensions.filter((d) =>
     identifierTypes.includes(d.userIdType),
   );
-  const overBudgetText = (names: string) =>
-    getOverLimitText(names, nVariations);
-  const valuesPath = (column: string) =>
-    `/dimensions/${encodeURIComponent(datasource.id)}/${encodeURIComponent(
-      getExperimentDimensionKey(column),
-    )}?query=${encodeURIComponent(query.id)}`;
 
   return (
     <Flex direction="column" gap="2" asChild>
@@ -595,55 +579,25 @@ function QuerySection({
             {list.length > 0 && (
               <Flex align="center" gap="2">
                 {overBudget.length > 0 && (
-                  <Tooltip
-                    content={overBudgetText(
+                  <OverLimitIcon
+                    text={getOverLimitText(
                       overBudget.map((r) => r.column).join(", "),
+                      nVariations,
                     )}
-                  >
-                    <Flex
-                      tabIndex={0}
-                      role="img"
-                      aria-label={overBudgetText(
-                        overBudget.map((r) => r.column).join(", "),
-                      )}
-                      display="inline-flex"
-                    >
-                      <PiWarningFill color="var(--amber-11)" />
-                    </Flex>
-                  </Tooltip>
+                  />
                 )}
                 <Box width="160px" minWidth="0">
-                  <Progress
-                    size="2"
-                    color={overBudget.length ? "amber" : "gray"}
-                    value={Math.min(
-                      100,
-                      (cells / MAX_PRECOMPUTED_DIMENSION_CELLS) * 100,
-                    )}
-                    aria-label={`Cells used in ${query.name}`}
-                    getValueLabel={() =>
-                      `${cells.toLocaleString()} of ${MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()} cells`
-                    }
+                  <CellUsageBar
+                    cells={cells}
+                    overLimit={overBudget.length > 0}
+                    label={`Cells used in ${query.name}`}
                   />
                 </Box>
                 <Box flexShrink="0" style={{ whiteSpace: "nowrap" }}>
-                  <Text color="text-low">
-                    <span
-                      style={{
-                        color: overBudget.length
-                          ? "var(--amber-11)"
-                          : undefined,
-                      }}
-                    >
-                      <Text
-                        weight="medium"
-                        color={overBudget.length ? undefined : "text-high"}
-                      >
-                        {cells.toLocaleString()}
-                      </Text>
-                    </span>{" "}
-                    / {MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()} cells
-                  </Text>
+                  <CellUsageText
+                    cells={cells}
+                    overLimit={overBudget.length > 0}
+                  />
                 </Box>
               </Flex>
             )}
@@ -654,7 +608,6 @@ function QuerySection({
           variant="list"
           stickyHeader={false}
           roundedCorners
-          // Fixed widths line the columns up across every query's table.
           layout="fixed"
           minTableWidth={MIN_TABLE_WIDTH}
           stickyLastColumn
@@ -732,7 +685,7 @@ function QuerySection({
                           <Text color="text-low">
                             {(i === 0
                               ? nVariations
-                              : rows[i - 1].cells
+                              : rows[i - 1].cumulativeCells
                             ).toLocaleString()}{" "}
                             × {row.values + 1}
                           </Text>
@@ -752,18 +705,11 @@ function QuerySection({
                             }
                           >
                             {!row.fits && (
-                              <Tooltip content={overBudgetText("it")}>
-                                <Flex
-                                  tabIndex={0}
-                                  role="img"
-                                  aria-label={overBudgetText("it")}
-                                  display="inline-flex"
-                                >
-                                  <PiWarningFill color="var(--amber-11)" />
-                                </Flex>
-                              </Tooltip>
+                              <OverLimitIcon
+                                text={getOverLimitText("it", nVariations)}
+                              />
                             )}
-                            {row.cells.toLocaleString()}
+                            {row.cumulativeCells.toLocaleString()}
                           </Flex>
                         </TableCell>
                         <TableCell justify="center">
@@ -820,7 +766,10 @@ function QuerySection({
                         {metadata?.specifiedSlices?.length ?? 0}
                       </Text>
                     ) : (
-                      <Link href={valuesPath(column)} external>
+                      <Link
+                        href={`${getDimensionDetailPath(datasource.id, key)}?query=${encodeURIComponent(query.id)}`}
+                        external
+                      >
                         Add values
                       </Link>
                     )}
@@ -901,6 +850,16 @@ function SortableRow({
   );
 }
 
+function OverLimitIcon({ text }: { text: string }) {
+  return (
+    <Tooltip content={text}>
+      <Flex tabIndex={0} role="img" aria-label={text} display="inline-flex">
+        <PiWarningFill color="var(--amber-11)" />
+      </Flex>
+    </Tooltip>
+  );
+}
+
 function UnavailableDragHandle() {
   return (
     <Flex aria-hidden flexShrink="0" style={{ cursor: "not-allowed" }}>
@@ -939,15 +898,12 @@ function SaveConfirmation({
   const separateAfter = hasIncrementalRefresh
     ? getSeparateQueries({ rows: beforeRows, after, checkedSql: [] })
     : [];
-  // Warn only when the save adds one, but then name every one
   const separateQueries = separateAfter.some(
     (r) => !separateNow.some((n) => n.dimension === r.dimension),
   )
     ? separateAfter
     : [];
-  // Without incremental refresh, a query only pre-computes what it
-  // post-stratifies within the limit
-  const lost = beforeRows.flatMap((before) => {
+  const noLongerPrecomputed = beforeRows.flatMap((before) => {
     const afterRow = afterRows.find((r) => r.dimension === before.dimension);
     if (!afterRow || !before.precompute) return [];
     const kept = getPrecomputeCoverage({
@@ -979,9 +935,9 @@ function SaveConfirmation({
             savePrecomputesMore={!settings.exposureDimensionSettingsConfirmed}
           />
         )}
-        {lost.length > 0 && (
+        {noLongerPrecomputed.length > 0 && (
           <Callout status="warning">
-            {lost.map(({ name, queryIds }, i) => (
+            {noLongerPrecomputed.map(({ name, queryIds }, i) => (
               <Fragment key={name}>
                 {i > 0 && " "}
                 <Text weight="semibold">{name}</Text> will no longer be
@@ -995,7 +951,7 @@ function SaveConfirmation({
           Running experiments use the new order at their next update.
         </Text>
         {changedQueries.map((q) => {
-          const list = listOf(q).map(columnOf);
+          const list = listOf(q).map(getExperimentDimensionColumn);
           return (
             <Flex key={q.id} direction="column" gap="1">
               <Text weight="semibold">{q.name}</Text>
@@ -1011,7 +967,8 @@ function SaveConfirmation({
         })}
         {turnedOn.length > 0 && (
           <Text as="p" mb="0">
-            Also starts pre-computing {listNames(turnedOn.map(columnOf))}.
+            Also starts pre-computing{" "}
+            {listNames(turnedOn.map(getExperimentDimensionColumn))}.
           </Text>
         )}
       </Flex>

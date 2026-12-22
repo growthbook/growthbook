@@ -22,8 +22,13 @@ import ValuesEditor, {
   getValuesState,
   getValuesUpdate,
   ValuesDraft,
+  ValuesRefreshCallouts,
 } from "./ValuesEditor";
-import { useValuesRefresh } from "./useValuesRefresh";
+import {
+  getRefreshResultText,
+  NO_REFRESH_PERMISSION,
+  useValuesRefresh,
+} from "./useValuesRefresh";
 
 export default function EditValuesModal({
   datasourceId,
@@ -48,9 +53,7 @@ export default function EditValuesModal({
   const { apiCall } = useAuth();
   const { mutateDefinitions } = useDefinitions();
   const refresh = useValuesRefresh({ datasourceId, query, mutate });
-  const refreshDisabledReason = canRefresh
-    ? null
-    : "You don’t have permission to run queries on this Data Source.";
+  const refreshDisabledReason = canRefresh ? null : NO_REFRESH_PERMISSION;
   const withRefreshReason = (control: ReactNode) => (
     <Tooltip content={refreshDisabledReason} enabled={!!refreshDisabledReason}>
       <Flex
@@ -69,7 +72,7 @@ export default function EditValuesModal({
   // Lets the modal close after a save without asking to discard
   const saved = useRef(false);
 
-  const { run, refreshing, refreshFinished, unsavedRun } = refresh;
+  const { refreshing, unsavedRun } = refresh;
   // Without permission to save the refresh, edits save without it
   const pendingRun = canSaveRun ? unsavedRun : null;
   const traffic = pendingRun ? entry.pendingTraffic : entry.traffic;
@@ -77,16 +80,14 @@ export default function EditValuesModal({
   const { mode, selected, topValues, dirty, invalid, noTopValues } =
     getValuesState(entry, draft, traffic);
 
-  const changedCount = pendingRun?.changedDimensions.length ?? 0;
   // Nothing to choose from yet, so the first step is getting values
   const empty = noTopValues && !leftEmptyState;
   const refreshResult = !pendingRun
     ? null
     : !entry.values.length
       ? `Found ${topValues.length} ${topValues.length === 1 ? "value" : "values"}. Save to use them.`
-      : changedCount === 0
-        ? `Refresh found no new values in ${query.name}.`
-        : `Refresh found new values for ${changedCount} ${changedCount === 1 ? "dimension" : "dimensions"} in ${query.name}. Save to use them.`;
+      : getRefreshResultText(pendingRun.changedDimensions, query.name);
+
   return (
     <ModalStandard
       open
@@ -145,24 +146,12 @@ export default function EditValuesModal({
         />
       )}
       <Flex direction="column" gap="4">
-        {refreshing && !empty && (
-          <Callout status="info">
-            Editing is paused while {query.name} refreshes.
-          </Callout>
-        )}
-        {refreshFinished && run?.status === "failed" && (
-          <Callout status="error">
-            Values couldn&apos;t be refreshed: {run.error || "the query failed"}
-          </Callout>
-        )}
-        {refresh.error && <Callout status="error">{refresh.error}</Callout>}
-        {unsavedRun && !pendingRun && (
-          <Callout status="info">
-            A refresh found new values in {query.name}, but saving them turns on
-            pre-compute, which needs permission to edit this Data Source&apos;s
-            settings.
-          </Callout>
-        )}
+        <ValuesRefreshCallouts
+          refresh={refresh}
+          queryName={query.name}
+          canSaveRun={canSaveRun}
+          hidePaused={empty}
+        />
         {empty ? (
           <Flex
             direction="column"
@@ -206,7 +195,7 @@ export default function EditValuesModal({
                 <Link
                   onClick={() => {
                     setLeftEmptyState(true);
-                    setDraft({ mode: "custom", selected, added: [] });
+                    setDraft({ mode: "custom", selected, typedIn: [] });
                   }}
                 >
                   Skip and Add Manually
@@ -221,7 +210,7 @@ export default function EditValuesModal({
             draft={draft}
             setDraft={setDraft}
             disabled={refreshing}
-            actions={
+            headingActions={
               <Flex align="center" gap="3">
                 {updated && <UpdatedAgo updated={updated} />}
                 {withRefreshReason(

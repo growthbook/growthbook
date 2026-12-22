@@ -290,9 +290,7 @@ describe("syncExposureDimensionSettingsWithSavedValues", () => {
       postStratificationDimensions: ["exp:fresh", "exp:added"],
     });
   });
-});
 
-describe("syncExposureDimensionSettingsWithSavedValues order", () => {
   it("keeps the stored post-stratification order and adds new values at the end", () => {
     const previous = makeQuery(
       "q",

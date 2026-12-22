@@ -1,13 +1,9 @@
 import { ReactNode, useRef, useState } from "react";
 import clsx from "clsx";
-import { Flex, Progress } from "@radix-ui/themes";
+import { Flex } from "@radix-ui/themes";
 import { PiArrowClockwise, PiWarningFill } from "react-icons/pi";
 import { ago, datetime } from "shared/dates";
-import {
-  getColumnsWithValues,
-  getExperimentDimensionKey,
-  MAX_PRECOMPUTED_DIMENSION_CELLS,
-} from "shared/experiments";
+import { MAX_PRECOMPUTED_DIMENSION_CELLS } from "shared/experiments";
 import {
   DimensionValuesQuery,
   GetDimensionValuesResponse,
@@ -30,13 +26,20 @@ import Link from "@/ui/Link";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
+import { CellUsageBar, CellUsageText } from "./CellUsage";
 import { getPostStratificationBudget } from "./dimensionConfigRows";
 import ValuesEditor, {
   getValuesState,
   getValuesUpdate,
   ValuesDraft,
+  ValuesRefreshCallouts,
 } from "./ValuesEditor";
-import { useValuesRefresh } from "./useValuesRefresh";
+import {
+  getRefreshResultText,
+  NO_REFRESH_PERMISSION,
+  refreshTurnsOnPrecompute,
+  useValuesRefresh,
+} from "./useValuesRefresh";
 import IdentifierTypeBadges, {
   MAX_SUBHEADER_IDENTIFIER_TYPES,
 } from "./IdentifierTypeBadges";
@@ -47,7 +50,6 @@ const MODE_LABELS = { topValues: "Top Values", custom: "Custom List" };
 type Props = {
   datasource: DataSourceInterfaceWithParams;
   query: ExposureQuery;
-  // Post-stratification order, as shown on the page
   list: string[];
   nVariations: number;
   close: () => void;
@@ -62,7 +64,6 @@ export default function PostStratificationValuesModal(props: Props) {
   const { data, error, mutate } = useApi<GetDimensionValuesResponse>(
     `/datasource/${datasource.id}/dimension-values?query=${encodeURIComponent(query.id)}`,
     {
-      // Keeps "Refreshing…" current while a values run is going
       refreshInterval: (latest) =>
         latest?.queries.some((q) => q.latestRun?.status === "running")
           ? 3000
@@ -123,27 +124,15 @@ function ValuesModalContent({
   // Lets the modal close after a save without asking to discard
   const saved = useRef(false);
 
-  const settings = datasource.settings;
-  // Saving a refresh fills every Top Values column it covers, so a column
-  // without values or a setting turns pre-compute on
-  const runTurnsOnPrecompute =
-    !!settings.exposureDimensionSettingsConfirmed &&
-    (query.dimensions ?? []).some(
-      (c) =>
-        valuesQuery.latestRun?.changedDimensions.includes(
-          getExperimentDimensionKey(c),
-        ) &&
-        !getColumnsWithValues(query).has(c) &&
-        !settings.exposureDimensionSettings?.some(
-          (s) => s.dimension === getExperimentDimensionKey(c),
-        ),
-    );
   const canSaveRun =
-    !runTurnsOnPrecompute ||
-    permissionsUtil.canUpdateDataSourceSettings(datasource);
+    !refreshTurnsOnPrecompute(
+      datasource.settings,
+      query,
+      valuesQuery.latestRun,
+    ) || permissionsUtil.canUpdateDataSourceSettings(datasource);
   const canRefresh = permissionsUtil.canRunHealthQueries(datasource);
 
-  const { run, refreshing, refreshFinished, unsavedRun } = refresh;
+  const { refreshing, unsavedRun } = refresh;
   // Without permission to save the refresh, edits save without it
   const pendingRun = canSaveRun ? unsavedRun : null;
 
@@ -173,7 +162,6 @@ function ValuesModalContent({
   const selected =
     items.find((i) => i.dimension === selectedKey) ?? items[0] ?? null;
 
-  // The query as saving would leave it, for the cells it would use
   const savedValues = new Map(
     items.map((i) => [
       i.column,
@@ -193,7 +181,7 @@ function ValuesModalContent({
   const overLimit = after.cells > MAX_PRECOMPUTED_DIMENSION_CELLS;
 
   const refreshReason = !canRefresh
-    ? "You don’t have permission to run queries on this Data Source."
+    ? NO_REFRESH_PERMISSION
     : edited.length
       ? "Save or cancel your changes before refreshing"
       : null;
@@ -205,7 +193,6 @@ function ValuesModalContent({
     </Tooltip>
   );
   const updated = pendingRun?.runStarted ?? valuesQuery.lastUpdated;
-  const changedCount = pendingRun?.changedDimensions.length ?? 0;
 
   const updates = edited.length
     ? edited
@@ -393,32 +380,16 @@ function ValuesModalContent({
           </Flex>
 
           <Flex direction="column" gap="1" className={styles.total}>
-            <Progress
-              size="2"
-              color={overLimit ? "amber" : "gray"}
-              value={Math.min(
-                100,
-                (after.cells / MAX_PRECOMPUTED_DIMENSION_CELLS) * 100,
-              )}
-              aria-label="Cells used"
-              getValueLabel={() =>
-                `${after.cells.toLocaleString()} of ${MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()} cells`
-              }
+            <CellUsageBar
+              cells={after.cells}
+              overLimit={overLimit}
+              label="Cells used"
             />
-            <Text size="sm" color="text-low">
-              <span
-                style={{ color: overLimit ? "var(--amber-11)" : undefined }}
-              >
-                <Text
-                  size="sm"
-                  weight="medium"
-                  color={overLimit ? undefined : "text-high"}
-                >
-                  {after.cells.toLocaleString()}
-                </Text>
-              </span>{" "}
-              / {MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()} cells
-            </Text>
+            <CellUsageText
+              cells={after.cells}
+              overLimit={overLimit}
+              size="sm"
+            />
             <Text size="sm" color="text-low">
               For {nVariations}-variation experiments
             </Text>
@@ -426,34 +397,18 @@ function ValuesModalContent({
         </nav>
 
         <Flex direction="column" gap="4" className={styles.pane}>
-          {refreshing && (
-            <Callout status="info">
-              Editing is paused while {query.name} refreshes.
-            </Callout>
-          )}
-          {refreshFinished && run?.status === "failed" && (
-            <Callout status="error">
-              Values couldn&apos;t be refreshed:{" "}
-              {run.error || "the query failed"}
-            </Callout>
-          )}
-          {refresh.error && <Callout status="error">{refresh.error}</Callout>}
-          {unsavedRun && !pendingRun && (
-            <Callout status="info">
-              A refresh found new values in {query.name}, but saving them turns
-              on pre-compute, which needs permission to edit this Data
-              Source&apos;s settings.
-            </Callout>
-          )}
+          <ValuesRefreshCallouts
+            refresh={refresh}
+            queryName={query.name}
+            canSaveRun={canSaveRun}
+          />
           {pendingRun && (
             <Callout
               status="info"
               dismissible
               id={`dimension-values-refresh-${pendingRun.id}`}
             >
-              {changedCount === 0
-                ? `Refresh found no new values in ${query.name}.`
-                : `Refresh found new values for ${changedCount} ${changedCount === 1 ? "dimension" : "dimensions"} in ${query.name}. Save to use them.`}
+              {getRefreshResultText(pendingRun.changedDimensions, query.name)}
             </Callout>
           )}
           {selected ? (

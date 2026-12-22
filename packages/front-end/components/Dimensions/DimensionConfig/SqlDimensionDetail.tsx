@@ -46,6 +46,7 @@ import Switch from "@/ui/Switch";
 import { TabsTrigger } from "@/ui/Tabs";
 import { getDimensionConfigRows } from "./dimensionConfigRows";
 import {
+  getManagedDimensionReason,
   getSqlDimensionPrecomputeDisabledReason,
   SeparateQueriesWarning,
 } from "./EditPrecomputeModal";
@@ -77,9 +78,7 @@ export default function SqlDimensionDetail({
     homeTab: "overview",
   });
 
-  const managedReason = dimension.managedBy
-    ? `This dimension is managed by ${dimension.managedBy === "config" ? "config.yml" : "the API"}.`
-    : null;
+  const managedReason = getManagedDimensionReason(dimension);
   const editReason =
     managedReason ??
     (permissionsUtil.canUpdateDimension(dimension, {})
@@ -270,14 +269,17 @@ function SqlPrecomputeSetting({
         dimension,
         checked: precompute,
         datasource,
-        canUpdateDimension: permissionsUtil.canUpdateDimension,
+        canUpdateDimension: permissionsUtil.canUpdateDimension(
+          dimension,
+          dimension,
+        ),
         hasPipeline,
         hasPipelineFeature: hasCommercialFeature("pipeline-mode"),
         precomputedOnType:
           countPrecomputedSqlDimensions(
             dimensions.filter((d) => d.datasource === datasource.id),
           ).get(dimension.userIdType) ?? 0,
-        turnsOnAnother: false,
+        turnsOnAnotherOfType: false,
       });
   const rows = getDimensionConfigRows({
     settings: datasource.settings,

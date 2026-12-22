@@ -29,6 +29,12 @@ export function getExperimentDimensionKey(column: string): string {
   return `${EXPERIMENT_DIMENSION_KEY_PREFIX}${column}`;
 }
 
+export function getExperimentDimensionColumn(key: string): string {
+  return key.startsWith(EXPERIMENT_DIMENSION_KEY_PREFIX)
+    ? key.slice(EXPERIMENT_DIMENSION_KEY_PREFIX.length)
+    : key;
+}
+
 // SQL dimension pickers offer the experiment's project's dimensions, plus any
 // already in use so a selection never disappears.
 export function isDimensionOfferedForProject(

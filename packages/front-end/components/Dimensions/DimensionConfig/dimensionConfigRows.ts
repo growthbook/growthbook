@@ -69,12 +69,10 @@ export type PostStratificationBudgetRow = {
   dimension: string;
   column: string;
   values: number;
-  // Cells with this dimension and every one above it
-  cells: number;
+  cumulativeCells: number;
   fits: boolean;
 };
 
-// Listed dimensions without values in the query take no cells and are left out
 export function getPostStratificationBudget(
   exposureQuery: ExposureQuery,
   list: string[],
@@ -88,10 +86,10 @@ export function getPostStratificationBudget(
     dimension: getExperimentDimensionKey(d.id),
     column: d.id,
     values: d.specifiedSlices.length,
-    cells: countDimensionLevels(listed.slice(0, i + 1), nVariations),
+    cumulativeCells: countDimensionLevels(listed.slice(0, i + 1), nVariations),
     fits: fits.has(d.id),
   }));
-  return { rows, cells: rows.at(-1)?.cells ?? nVariations };
+  return { rows, cells: rows.at(-1)?.cumulativeCells ?? nVariations };
 }
 
 // Expects settings as returned by the API, where unconfirmed settings are

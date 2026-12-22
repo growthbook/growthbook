@@ -101,6 +101,14 @@ export function getExposureDimensionPrecomputeDisabledReason({
   return "Turn on incremental refresh for this Data Source to pre-compute dimensions without values.";
 }
 
+export function getManagedDimensionReason({
+  managedBy,
+}: Pick<DimensionInterface, "managedBy">): string | null {
+  return managedBy
+    ? `This dimension is managed by ${managedBy === "config" ? "config.yml" : "the API"}.`
+    : null;
+}
+
 export function getSqlDimensionPrecomputeDisabledReason({
   dimension,
   checked,
@@ -109,27 +117,20 @@ export function getSqlDimensionPrecomputeDisabledReason({
   hasPipeline,
   hasPipelineFeature,
   precomputedOnType,
-  turnsOnAnother,
+  turnsOnAnotherOfType,
 }: {
   dimension: DimensionInterface;
-  // Whether it's pre-computed in the draft
   checked: boolean;
   datasource: DataSourceInterfaceWithParams;
-  canUpdateDimension: (
-    existing: DimensionInterface,
-    updates: DimensionInterface,
-  ) => boolean;
+  canUpdateDimension: boolean;
   hasPipeline: boolean;
   hasPipelineFeature: boolean;
-  // SQL Dimensions on its identifier type pre-computed in the draft
   precomputedOnType: number;
-  // Whether the draft turns on another one on its identifier type
-  turnsOnAnother: boolean;
+  turnsOnAnotherOfType: boolean;
 }): string | null {
-  if (dimension.managedBy) {
-    return `This dimension is managed by ${dimension.managedBy === "config" ? "config.yml" : "the API"}.`;
-  }
-  if (!canUpdateDimension(dimension, dimension)) {
+  const managedReason = getManagedDimensionReason(dimension);
+  if (managedReason) return managedReason;
+  if (!canUpdateDimension) {
     return "You don't have permission to edit this dimension.";
   }
   if (checked) return null;
@@ -143,11 +144,10 @@ export function getSqlDimensionPrecomputeDisabledReason({
     }
     return "Turn on Pipeline Mode for this Data Source to pre-compute SQL Dimensions.";
   }
-  // The server only counts the cap when a save turns a dimension on, so a
-  // saved one can be restored unless an unsaved one took its place.
+  // The server only counts the cap when a save turns a dimension on
   if (
     precomputedOnType >= MAX_PRECOMPUTED_UNIT_DIMENSIONS &&
-    (!dimension.precompute || turnsOnAnother)
+    (!dimension.precompute || turnsOnAnotherOfType)
   ) {
     return `Up to ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} SQL Dimensions on ${dimension.userIdType} can be pre-computed. Clear another one to pre-compute this one.`;
   }
@@ -225,11 +225,14 @@ export default function EditPrecomputeModal({
       dimension,
       checked: checked(row),
       datasource,
-      canUpdateDimension: permissionsUtil.canUpdateDimension,
+      canUpdateDimension: permissionsUtil.canUpdateDimension(
+        dimension,
+        dimension,
+      ),
       hasPipeline,
       hasPipelineFeature: hasCommercialFeature("pipeline-mode"),
       precomputedOnType: sqlCounts.get(dimension.userIdType) ?? 0,
-      turnsOnAnother: rows.some(
+      turnsOnAnotherOfType: rows.some(
         (r) =>
           r.sqlDimension?.userIdType === dimension.userIdType &&
           !r.precompute &&
@@ -439,7 +442,6 @@ export function getSeparateQueries({
   checkedSql,
 }: {
   rows: DimensionConfigRow[];
-  // The settings as the save would leave them
   after: DataSourceSettings;
   checkedSql: DimensionConfigRow[];
 }): DimensionConfigRow[] {

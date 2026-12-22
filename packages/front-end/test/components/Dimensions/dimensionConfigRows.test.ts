@@ -178,13 +178,25 @@ describe("getPostStratificationBudget", () => {
   it("counts cells in list order and marks the rows past the budget", () => {
     expect(getPostStratificationBudget(query, list, 2)).toEqual({
       rows: [
-        { dimension: "exp:a", column: "a", values: 19, cells: 40, fits: true },
-        { dimension: "exp:b", column: "b", values: 19, cells: 800, fits: true },
+        {
+          dimension: "exp:a",
+          column: "a",
+          values: 19,
+          cumulativeCells: 40,
+          fits: true,
+        },
+        {
+          dimension: "exp:b",
+          column: "b",
+          values: 19,
+          cumulativeCells: 800,
+          fits: true,
+        },
         {
           dimension: "exp:c",
           column: "c",
           values: 1,
-          cells: 1600,
+          cumulativeCells: 1600,
           fits: false,
         },
       ],

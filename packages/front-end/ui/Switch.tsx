@@ -38,7 +38,6 @@ type BaseProps = {
   name?: string;
   required?: boolean;
   disabled?: boolean;
-  // Shown on the toggle while it's disabled
   disabledMessage?: string;
 };
 

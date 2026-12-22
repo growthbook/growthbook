@@ -29,6 +29,7 @@ import {
   DEFAULT_DIMENSION_TIMING,
   DimensionConfigChange,
   getDimensionsWithSpecifiedSlices,
+  getExperimentDimensionColumn,
   getExperimentDimensionKey,
   getEffectivePrecomputedSqlDimensionIds,
   getExposureQueryDimensions,
@@ -1090,7 +1091,7 @@ export type DimensionConfigPlan = DimensionChangeChecks & {
   changes: DimensionConfigChange[];
   // Any explicit flag saves settings never saved, so derivation can't undo it
   confirms: boolean;
-  // A reorder alone changes no flag, so it needs its own signal to be written
+  // A reorder changes no flag, so `changes` misses it
   listsChanged: boolean;
   sqlUpdates: { dimension: DimensionInterface; precompute: boolean }[];
   // The Data Source's SQL dimensions the user can read, as they'd be saved
@@ -1286,7 +1287,7 @@ export async function planDimensionConfig(
         if (flagged.has(d)) return;
         problems.push({
           key: d,
-          message: `${d.slice("exp:".length)} must be pre-computed to be used for post-stratification. Turn its pre-compute on in the same request.`,
+          message: `${getExperimentDimensionColumn(d)} must be pre-computed to be used for post-stratification. Turn its pre-compute on in the same request.`,
           list: { index, entry },
         });
       }),
@@ -1308,7 +1309,6 @@ export async function planDimensionConfig(
   };
 }
 
-// Lists with a problem are left out, so the plan only applies valid ones
 function getValidPostStratificationLists(
   saved: ExposureQuery[],
   postStratification: PostStratificationListUpdate[],
@@ -1339,7 +1339,7 @@ function getValidPostStratificationLists(
     const withValues = getColumnsWithValues(query);
     const before = problems.length;
     dimensions.forEach((key, entry) => {
-      const name = key.startsWith("exp:") ? key.slice("exp:".length) : key;
+      const name = getExperimentDimensionColumn(key);
       const list = { index, entry };
       if (!keys.includes(key)) {
         problems.push({
@@ -2166,8 +2166,8 @@ export function toDimensionSettingsApiInterface(
     ],
     postStratification: queries.map((q) => ({
       assignmentQueryId: q.id,
-      columns: (q.postStratificationDimensions ?? []).map((key) =>
-        key.slice("exp:".length),
+      columns: (q.postStratificationDimensions ?? []).map(
+        getExperimentDimensionColumn,
       ),
     })),
   };

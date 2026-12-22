@@ -1,6 +1,42 @@
 import { useState } from "react";
+import {
+  getColumnsWithValues,
+  getExperimentDimensionKey,
+} from "shared/experiments";
+import { DataSourceSettings, ExposureQuery } from "shared/types/datasource";
 import { DimensionValuesQuery } from "shared/validators";
 import { useAuth } from "@/services/auth";
+
+export const NO_REFRESH_PERMISSION =
+  "You don't have permission to run queries on this Data Source.";
+
+// Saving a refresh fills every Top Values column it covers, not just edited ones
+export function refreshTurnsOnPrecompute(
+  settings: DataSourceSettings,
+  query: ExposureQuery,
+  latestRun: DimensionValuesQuery["latestRun"] | undefined,
+): boolean {
+  if (!settings.exposureDimensionSettingsConfirmed) return false;
+  const withValues = getColumnsWithValues(query);
+  return (query.dimensions ?? []).some((column) => {
+    const key = getExperimentDimensionKey(column);
+    return (
+      !!latestRun?.changedDimensions.includes(key) &&
+      !withValues.has(column) &&
+      !settings.exposureDimensionSettings?.some((s) => s.dimension === key)
+    );
+  });
+}
+
+export function getRefreshResultText(
+  changedDimensions: string[],
+  queryName: string,
+): string {
+  const count = changedDimensions.length;
+  return count === 0
+    ? `Refresh found no new values in ${queryName}.`
+    : `Refresh found new values for ${count} ${count === 1 ? "dimension" : "dimensions"} in ${queryName}. Save to use them.`;
+}
 
 export function useValuesRefresh({
   datasourceId,
@@ -19,9 +55,7 @@ export function useValuesRefresh({
   const refreshing =
     run?.status === "running" && (runId === null || run.id === runId);
   const refreshFinished = runId !== null && run?.id === runId && !refreshing;
-  // A finished refresh nobody saved, kept when the modal closes; it saves
-  // along with the values. One that found nothing new only matters to the
-  // modal that started it.
+  // A refresh that found nothing new only matters to the modal that started it
   const unsavedRun =
     run?.status === "succeeded" &&
     !run.saved &&

@@ -5,7 +5,6 @@ import { ago, datetime } from "shared/dates";
 import {
   applyDimensionConfigChanges,
   getColumnsWithValues,
-  getExperimentDimensionKey,
   parseDimensionId,
 } from "shared/experiments";
 import {
@@ -60,6 +59,7 @@ import {
 import EditValuesModal from "./EditValuesModal";
 import IdentifierTypeBadges from "./IdentifierTypeBadges";
 import SqlDimensionDetail from "./SqlDimensionDetail";
+import { refreshTurnsOnPrecompute } from "./useValuesRefresh";
 
 // Values shown per row before the rest collapse into "+N"
 const VISIBLE_VALUES = 7;
@@ -167,8 +167,6 @@ function DimensionDetailContent({
   const queriesWithoutColumn = exposureQueries.filter(
     (q) => !(q.dimensions ?? []).includes(column),
   );
-  // First values turn pre-compute on for a column with no setting yet, which
-  // changes the Data Source's settings
   const turnsOnPrecompute = (query: ExposureQuery) =>
     !!datasource.settings.exposureDimensionSettingsConfirmed &&
     !getColumnsWithValues(query).has(column) &&
@@ -190,21 +188,13 @@ function DimensionDetailContent({
   const editingEntry = editing?.dimensions.find(
     (d) => d.dimension === dimension,
   );
-  // Saving a refresh fills every Top Values column it covers, so a column with
-  // no setting can be turned on even when another column is edited
   const editingQuery = exposureQueries.find((q) => q.id === editingQueryId);
   const runTurnsOnPrecompute =
     !!editingQuery &&
-    !!datasource.settings.exposureDimensionSettingsConfirmed &&
-    (editingQuery.dimensions ?? []).some(
-      (c) =>
-        editing?.latestRun?.changedDimensions.includes(
-          getExperimentDimensionKey(c),
-        ) &&
-        !getColumnsWithValues(editingQuery).has(c) &&
-        !datasource.settings.exposureDimensionSettings?.some(
-          (s) => s.dimension === getExperimentDimensionKey(c),
-        ),
+    refreshTurnsOnPrecompute(
+      datasource.settings,
+      editingQuery,
+      editing?.latestRun,
     );
 
   return (

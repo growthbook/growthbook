@@ -105,7 +105,7 @@ export function getPostStratificationPath(datasourceId: string): string {
   return `/dimensions/${encodeURIComponent(datasourceId)}/post-stratification`;
 }
 
-function getDimensionDetailPath(
+export function getDimensionDetailPath(
   datasourceId: string,
   dimension: string,
 ): string {

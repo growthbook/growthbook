@@ -12,6 +12,7 @@ import {
 } from "shared/validators";
 import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
+import Callout from "@/ui/Callout";
 import Checkbox from "@/ui/Checkbox";
 import Heading from "@/ui/Heading";
 import HelperText from "@/ui/HelperText";
@@ -25,6 +26,7 @@ import Table, {
   TableHeader,
   TableRow,
 } from "@/ui/Table";
+import { useValuesRefresh } from "./useValuesRefresh";
 
 const shareFormatter = new Intl.NumberFormat(undefined, {
   style: "percent",
@@ -35,8 +37,7 @@ const shareFormatter = new Intl.NumberFormat(undefined, {
 export type ValuesDraft = {
   mode: DimensionValuesMode;
   selected: string[];
-  // Values typed in, which can be removed again
-  added: string[];
+  typedIn: string[];
 } | null;
 
 export function getValuesState(
@@ -45,7 +46,6 @@ export function getValuesState(
   traffic: DimensionValuesTraffic | null,
 ) {
   const mode = draft?.mode ?? entry.mode;
-  // Switching to a custom list starts from the current values
   const selected = draft?.selected ?? entry.values;
   const topValues = traffic?.topValues ?? [];
   const valuesToSave =
@@ -62,11 +62,10 @@ export function getValuesState(
   return {
     mode,
     selected,
-    added: draft?.added ?? [],
+    typedIn: draft?.typedIn ?? [],
     topValues,
     valuesToSave,
     dirty,
-    // An empty custom list can't be saved
     invalid: mode === "custom" && selected.length === 0,
     noTopValues:
       mode === "topValues" && !entry.values.length && !topValues.length,
@@ -92,13 +91,48 @@ export function getValuesUpdate({
     : { source, dimension, mode, ...saveRun };
 }
 
+export function ValuesRefreshCallouts({
+  refresh: { run, refreshing, refreshFinished, unsavedRun, error },
+  queryName,
+  canSaveRun,
+  hidePaused = false,
+}: {
+  refresh: ReturnType<typeof useValuesRefresh>;
+  queryName: string;
+  canSaveRun: boolean;
+  hidePaused?: boolean;
+}) {
+  return (
+    <>
+      {refreshing && !hidePaused && (
+        <Callout status="info">
+          Editing is paused while {queryName} refreshes.
+        </Callout>
+      )}
+      {refreshFinished && run?.status === "failed" && (
+        <Callout status="error">
+          Values couldn&apos;t be refreshed: {run.error || "the query failed"}
+        </Callout>
+      )}
+      {error && <Callout status="error">{error}</Callout>}
+      {unsavedRun && !canSaveRun && (
+        <Callout status="info">
+          A refresh found new values in {queryName}, but saving them turns on
+          pre-compute, which needs permission to edit this Data Source&apos;s
+          settings.
+        </Callout>
+      )}
+    </>
+  );
+}
+
 export default function ValuesEditor({
   entry,
   traffic,
   draft,
   setDraft,
   disabled,
-  actions,
+  headingActions,
   notice,
 }: {
   entry: DimensionValuesEntry;
@@ -106,29 +140,26 @@ export default function ValuesEditor({
   draft: ValuesDraft;
   setDraft: (draft: ValuesDraft) => void;
   disabled: boolean;
-  // Beside the Values heading
-  actions?: ReactNode;
-  // Below the Values heading
+  headingActions?: ReactNode;
   notice?: ReactNode;
 }) {
   const [newValue, setNewValue] = useState("");
-  const { mode, selected, added, topValues, valuesToSave, noTopValues } =
+  const { mode, selected, typedIn, topValues, valuesToSave, noTopValues } =
     getValuesState(entry, draft, traffic);
   const setMode = (m: DimensionValuesMode) =>
-    setDraft({ mode: m, selected, added });
-  const setSelected = (next: string[], nextAdded = added) =>
-    setDraft({ mode, selected: next, added: nextAdded });
+    setDraft({ mode: m, selected, typedIn });
+  const setSelected = (next: string[], nextTypedIn = typedIn) =>
+    setDraft({ mode, selected: next, typedIn: nextTypedIn });
 
   const shares = new Map(topValues.map((v) => [v.value, v.share]));
   const customOptions = [
     ...new Set([
       ...topValues.map((v) => v.value),
       ...entry.values,
-      ...added,
+      ...typedIn,
       ...selected,
     ]),
   ];
-  // Everything in traffic that isn't a value
   const inTraffic = valuesToSave.filter((v) => shares.has(v));
   const otherShare = traffic
     ? Math.max(
@@ -151,14 +182,14 @@ export default function ValuesEditor({
 
   const addValue = () => {
     if (!canAdd) return;
-    setSelected([...selected, trimmed], [...added, trimmed]);
+    setSelected([...selected, trimmed], [...typedIn, trimmed]);
     setNewValue("");
   };
 
   const removeValue = (value: string) => {
     setSelected(
       selected.filter((v) => v !== value),
-      added.filter((v) => v !== value),
+      typedIn.filter((v) => v !== value),
     );
   };
 
@@ -196,7 +227,7 @@ export default function ValuesEditor({
               radius="full"
             />
           </Flex>
-          {actions}
+          {headingActions}
         </Flex>
 
         {notice}
@@ -268,15 +299,14 @@ export default function ValuesEditor({
                       </TableCell>
                       {mode === "custom" && (
                         <TableCell>
-                          {added.includes(value) && (
+                          {typedIn.includes(value) && (
                             <Flex align="center" justify="center">
                               <IconButton
                                 type="button"
                                 variant="ghost"
                                 color="gray"
                                 size="1"
-                                // Ghost buttons pull in their padding, which
-                                // throws off the row's centering
+                                // Ghost buttons' negative margin breaks centering
                                 m="0"
                                 aria-label={`Remove ${value}`}
                                 disabled={disabled}
@@ -327,7 +357,6 @@ export default function ValuesEditor({
                           disabled={disabled || atCap}
                           onChange={(e) => setNewValue(e.target.value)}
                           onKeyDown={(e) => {
-                            // Enter adds the value rather than submitting the modal
                             if (e.key !== "Enter") return;
                             e.preventDefault();
                             addValue();

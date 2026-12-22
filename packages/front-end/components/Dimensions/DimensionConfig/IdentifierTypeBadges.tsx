@@ -2,6 +2,8 @@ import { Flex } from "@radix-ui/themes";
 import Badge from "@/ui/Badge";
 import Tooltip from "@/ui/Tooltip";
 
+export const MAX_SUBHEADER_IDENTIFIER_TYPES = 2;
+
 function Badges({ types, explain }: { types: string[]; explain: boolean }) {
   return (
     <Flex as="span" gap="1" wrap="wrap">
@@ -27,7 +29,6 @@ export default function IdentifierTypeBadges({
 }: {
   types: string[];
   max?: number;
-  // Says what the badges are, where no column header does
   explain?: boolean;
 }) {
   if (types.length <= max) return <Badges types={types} explain={explain} />;
@@ -47,5 +48,3 @@ export default function IdentifierTypeBadges({
     </Flex>
   );
 }
-
-export const MAX_SUBHEADER_IDENTIFIER_TYPES = 2;
