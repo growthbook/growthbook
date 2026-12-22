@@ -2293,6 +2293,15 @@ export function rebasedRevisionChanges({
   };
 }
 
+// A missing entry means disabled; a missing map means the state is unknown.
+function recordedEnvEnabled(
+  revision: RevisionFields,
+  env: string,
+): boolean | undefined {
+  if (!revision.environmentsEnabled) return undefined;
+  return revision.environmentsEnabled[env] ?? false;
+}
+
 export function autoMerge(
   live: RevisionFields,
   base: RevisionFields,
@@ -2334,7 +2343,7 @@ export function autoMerge(
     if (revision.environmentsEnabled) {
       for (const env of Object.keys(revision.environmentsEnabled)) {
         const revVal = revision.environmentsEnabled[env];
-        if (revVal !== live.environmentsEnabled?.[env]) {
+        if (revVal !== recordedEnvEnabled(live, env)) {
           result.environmentsEnabled = result.environmentsEnabled || {};
           result.environmentsEnabled[env] = revVal;
         }
@@ -2454,8 +2463,8 @@ export function autoMerge(
   if (revision.environmentsEnabled) {
     for (const env of Object.keys(revision.environmentsEnabled)) {
       const revVal = revision.environmentsEnabled[env];
-      const baseVal = base.environmentsEnabled?.[env];
-      const liveVal = live.environmentsEnabled?.[env];
+      const baseVal = recordedEnvEnabled(base, env);
+      const liveVal = recordedEnvEnabled(live, env);
       if (revVal === baseVal || revVal === liveVal) continue;
 
       if (liveVal !== baseVal && !isEqual(liveVal, revVal)) {
