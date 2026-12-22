@@ -65,21 +65,18 @@ describe("getRuleAttributeScopeProjectIds", () => {
     ).toBeNull();
   });
 
-  it("uses only the draft's Projects when an attribute must be in all of them", () => {
-    const everywhere = { allProjects: true };
-    const scope = (
-      staged: Parameters<typeof getRuleAttributeScopeProjectIds>[1],
-    ) => getRuleAttributeScopeProjectIds(feature, staged, everywhere, "all");
-    expect(scope({ targetingProjects: [] })).toEqual(["prj_b"]);
-    expect(scope({ project: "prj_c" })).toEqual(["prj_c", "prj_a"]);
-    expect(scope({})).toEqual(["prj_b", "prj_a"]);
+  // A draft copies the flag's Projects when created, so it can predate a live one.
+  it("keeps a live Project that an older draft does not list", () => {
     expect(
       getRuleAttributeScopeProjectIds(
-        { ...feature, targetingAllProjects: true },
-        { targetingAllProjects: false },
-        everywhere,
-        "all",
+        { project: "prj_a", targetingProjects: ["prj_b"] },
+        {
+          project: "prj_a",
+          targetingAllProjects: false,
+          targetingProjects: [],
+        },
+        { allProjects: true },
       ),
-    ).toEqual(["prj_b", "prj_a"]);
+    ).toEqual(["prj_a", "prj_b"]);
   });
 });

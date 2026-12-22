@@ -16,7 +16,6 @@ import {
   putFeatureRevisionRuleValidator,
 } from "shared/validators";
 import { RevisionChanges } from "shared/types/feature-revision";
-import { ruleAttributeProjectMatch } from "back-end/src/services/attributes";
 import { updateRuleAtEnvIndex } from "back-end/src/util/revisionRuleOps";
 import {
   addIdsToFlatRules,
@@ -378,7 +377,6 @@ export const putFeatureRevisionRule = createApiRequestHandler(
           feature,
           revision.metadata,
           updatedRule,
-          ruleAttributeProjectMatch(req.context),
         ) ?? undefined,
       );
     }
