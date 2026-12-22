@@ -133,10 +133,7 @@ describe("headerDates", () => {
   const now = new Date("2026-10-27T12:00:00Z");
   const draft = { ...base, status: "draft" as const, phases: [] };
   const futureEnd = { stopAt: "2026-11-30T12:00:00Z" };
-  const started = {
-    label: "Started",
-    value: "Jan 14, 2026 (running 286 days)",
-  };
+  const started = { label: "Started", value: "Jan 14, 2026 (286 days)" };
   it.each([
     ["a draft", draft, [created]],
     [
@@ -179,7 +176,7 @@ describe("headerDates", () => {
       [
         {
           label: "Latest phase started",
-          value: "Jan 14, 2026 (running 286 days)",
+          value: "Jan 14, 2026 (286 days)",
         },
       ],
     ],
@@ -223,7 +220,7 @@ describe("allDates", () => {
   const now = new Date("2026-10-27T12:00:00Z");
   const startedRunning = {
     label: "Started",
-    value: "Jan 14, 2026 (running 286 days)",
+    value: "Jan 14, 2026 (286 days)",
   };
   // Scheduled times read in the viewer's zone.
   const at = (value: string) => expect.stringMatching(new RegExp(`^${value}`));

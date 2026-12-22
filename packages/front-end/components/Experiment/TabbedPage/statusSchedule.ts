@@ -65,7 +65,7 @@ const latestRun = (experiment: DatedExperiment, now: Date): Run | null => {
 };
 
 const startedOn = (value: string | Date, run: Run | null) =>
-  run && !run.ended ? `${day(value)} (running ${run.length})` : day(value);
+  run && !run.ended ? `${day(value)} (${run.length})` : day(value);
 
 const endedOn = (value: string | Date, run: Run | null) =>
   run?.ended ? `${day(value)} (ran ${run.length})` : day(value);
