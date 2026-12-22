@@ -51,15 +51,9 @@
 
 .itemSource {
   grid-column: 2 / 4;
-}
-
-.editedDot {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  background: var(--amber-9);
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
 }
 
 .total {

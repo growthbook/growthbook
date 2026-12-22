@@ -349,13 +349,6 @@ function ValuesModalContent({
                   <Text weight="medium" truncate>
                     {item.column}
                   </Text>
-                  {item.dirty && (
-                    <span
-                      className={styles.editedDot}
-                      role="img"
-                      aria-label="Edited"
-                    />
-                  )}
                   {fits.get(item.dimension) === false && (
                     <PiWarningFill
                       color="var(--amber-11)"
@@ -371,6 +364,11 @@ function ValuesModalContent({
                   <Text size="sm" color="text-low">
                     {MODE_LABELS[item.mode]}
                   </Text>
+                  {item.dirty && (
+                    <Text size="sm" color="text-low" fontStyle="italic">
+                      Edited
+                    </Text>
+                  )}
                 </span>
               </button>
             ))}
