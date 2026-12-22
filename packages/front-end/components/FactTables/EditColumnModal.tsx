@@ -166,7 +166,7 @@ export default function EditColumnModal({
           description,
           name: name.trim() || column.column,
         };
-        if (!column.datatype) data.datatype = datatype;
+        if (datatype !== column.datatype) data.datatype = datatype;
         if (datatype === "number") data.numberFormat = numberFormat;
         if (datatype === "json") data.jsonFields = jsonFields;
         if (canFilter) {
@@ -205,17 +205,20 @@ export default function EditColumnModal({
           onChange={(e) => setDescription(e.target.value)}
         />
 
-        {!column.datatype && (
-          <SelectField
-            label="Data type"
-            value={datatype}
-            onChange={(v) => setDatatype(v as FactTableColumnType)}
-            initialOption="Unknown"
-            sort={false}
-            options={COLUMN_DATATYPE_OPTIONS}
-            containerClassName="mb-0"
-          />
-        )}
+        <SelectField
+          label="Data type"
+          value={datatype}
+          onChange={(v) => setDatatype(v as FactTableColumnType)}
+          initialOption={column.datatype ? undefined : "Unknown"}
+          sort={false}
+          options={COLUMN_DATATYPE_OPTIONS}
+          helpText={
+            column.isAutoSliceColumn && datatype !== column.datatype
+              ? "Changing the type removes this column's Auto Slices from Fact Metrics."
+              : undefined
+          }
+          containerClassName="mb-0"
+        />
 
         {role ? (
           <Text as="p" color="text-mid">

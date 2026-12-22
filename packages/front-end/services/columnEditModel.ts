@@ -98,6 +98,11 @@ export function prepareColumnUpdate(
     datatype,
   });
 
+  // A new type keeps only the settings it supports
+  if (datatype !== column.datatype) {
+    data.alwaysInlineFilter ??= column.alwaysInlineFilter;
+    data.isAutoSliceColumn ??= column.isAutoSliceColumn;
+  }
   if (data.alwaysInlineFilter && !canFilter) data.alwaysInlineFilter = false;
   // Value mappings only apply while filtering
   if (data.alwaysInlineFilter === false) data.conditionalInlineFilters ??= {};

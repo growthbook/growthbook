@@ -102,6 +102,22 @@ describe("prepareColumnUpdate", () => {
     });
   });
 
+  it("turns off filtering and Auto Slice when a retype no longer supports them", () => {
+    const country = column({
+      alwaysInlineFilter: true,
+      isAutoSliceColumn: true,
+    });
+    expect(
+      prepareColumnUpdate(factTable([country]), country, { datatype: "number" })
+        .data,
+    ).toEqual({
+      datatype: "number",
+      alwaysInlineFilter: false,
+      conditionalInlineFilters: {},
+      isAutoSliceColumn: false,
+    });
+  });
+
   it("loads top values only for a new string Auto Slice without levels", () => {
     const country = column({});
     const flag = column({ column: "flag", datatype: "boolean" });
