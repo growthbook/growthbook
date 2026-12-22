@@ -283,7 +283,7 @@ export function buildExperimentExposureStepQueryInput(
     cacheKey: {
       // Bump when the query's result changes shape, so older cached results
       // aren't served.
-      version: 6,
+      version: 1,
       step,
       trackingKey,
       customFields: customFields ?? null,
