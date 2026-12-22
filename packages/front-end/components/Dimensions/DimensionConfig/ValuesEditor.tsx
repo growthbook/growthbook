@@ -117,8 +117,13 @@ export function ValuesRefreshCallouts({
           Editing is paused while {queryName} refreshes.
         </Callout>
       )}
-      {foundNoTraffic && !inEmptyState && (
-        <Callout status="info" size="sm">
+      {run && foundNoTraffic && !inEmptyState && (
+        <Callout
+          status="info"
+          size="sm"
+          dismissible
+          id={`dimension-values-refresh-${run.id}`}
+        >
           No traffic in {queryName} over the last{" "}
           {DIMENSION_VALUES_LOOKBACK_DAYS} days, so nothing was updated.
         </Callout>
