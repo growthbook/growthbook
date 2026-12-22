@@ -3244,8 +3244,12 @@ export async function postFeatureRule(
     "rule",
     undefined,
     async () =>
-      getRuleAttributeScopeProjectIds(feature, staged?.metadata, rule) ??
-      undefined,
+      getRuleAttributeScopeProjectIds(
+        feature,
+        staged?.metadata,
+        rule,
+        ruleAttributeProjectMatch(context),
+      ) ?? undefined,
     ruleAttributeProjectMatch(context),
   );
 
@@ -4453,12 +4457,14 @@ export async function putFeatureRule(
         feature,
         revision.metadata,
         existingRule,
+        ruleAttributeProjectMatch(context),
       ),
     },
     getRuleAttributeScopeProjectIds(
       feature,
       revision.metadata,
       effectiveRule,
+      ruleAttributeProjectMatch(context),
     ) ?? undefined,
     ruleAttributeProjectMatch(context),
   );

@@ -2041,9 +2041,11 @@ export class Permissions {
     return this.checkProjectFilterPermission(customHook, "manageCustomHooks");
   };
 
-  // The context is read from every Project, so a grant for some Projects is not enough.
+  // The context is read from every Project, so a Project role without the permission rules it out.
   public canWriteHookReadingFlagContext = (): boolean => {
-    return this.canCreateCustomHook({ projects: [] });
+    return ["", ...Object.keys(this.userPermissions.projects)].every(
+      (project) => this.hasPermission("manageCustomHooks", project),
+    );
   };
 
   // A hook constrains which future writes are allowed and serves no value to any

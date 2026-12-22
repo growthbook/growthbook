@@ -697,6 +697,13 @@ function HookModalColumns({
               if (bottom !== undefined) resizeResults(bottom - y);
             }}
             onNudge={(pixels) => resizeResults(resultsHeight - pixels)}
+            onPress={() =>
+              resizeResults(
+                resultsHeight > RESULTS_DEFAULT_HEIGHT
+                  ? RESULTS_DEFAULT_HEIGHT
+                  : Infinity,
+              )
+            }
           />
           <Flex
             direction="column"

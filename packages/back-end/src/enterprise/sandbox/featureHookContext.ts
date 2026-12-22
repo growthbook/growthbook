@@ -75,22 +75,36 @@ export function requestFeatureHookContextLoader(
   return loader;
 }
 
+function loadOnce<T extends { id: string }>(
+  load: (ids: string[]) => Promise<T[]>,
+) {
+  const byId = new Map<string, Promise<T | undefined>>();
+  return async (ids: string[]): Promise<T[]> => {
+    const missing = ids.filter((id) => !byId.has(id));
+    if (missing.length) {
+      const loaded = load(missing).then(
+        (docs) => new Map(docs.map((doc) => [doc.id, doc])),
+      );
+      missing.forEach((id) =>
+        byId.set(
+          id,
+          loaded.then((docs) => docs.get(id)),
+        ),
+      );
+    }
+    const docs = await Promise.all(ids.map((id) => byId.get(id)));
+    return docs.flatMap((doc) => doc ?? []);
+  };
+}
+
 // Serves the proposed state and the one before it from the same lookups.
 export function featureHookContextLoader(context: Context) {
-  const cache = new Map<string, FeatureInterface | null>();
-  const loadFeatures = async (ids: string[]) => {
-    const missing = ids.filter((id) => !cache.has(id));
-    if (missing.length) {
-      missing.forEach((id) => cache.set(id, null));
-      (
-        await getAllFeaturesForGraph(context, {
-          ids: missing,
-          includeArchived: true,
-        })
-      ).forEach((f) => cache.set(f.id, f));
-    }
-    return ids.flatMap((id) => cache.get(id) ?? []);
-  };
+  const loadFeatures = loadOnce((ids) =>
+    getAllFeaturesForGraph(context, { ids, includeArchived: true }),
+  );
+  const loadSavedGroups = loadOnce((ids) =>
+    context.models.savedGroups.getAllWithoutValues(ids),
+  );
 
   const prerequisiteClosure = async (state: FeatureHookState) => {
     const found = new Map<string, FeatureInterface>();
@@ -190,7 +204,7 @@ export function featureHookContextLoader(context: Context) {
     if (wants("savedGroups")) {
       const groups = await loadSavedGroupsWithNested(
         [...new Set([state, ...prerequisites].flatMap(targetingOf))],
-        (ids) => context.models.savedGroups.getAllWithoutValues(ids),
+        loadSavedGroups,
       );
       out.savedGroups = groups.map((group) =>
         pick(group, [

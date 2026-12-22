@@ -30,6 +30,7 @@ import {
 } from "../validators/safe-rollout-snapshot";
 import { canonicalizeDimensionId } from "../experiments/dimension-ids";
 import {
+  AttributeProjectMatch,
   featureHasEnvironment,
   getAttributeScopeProjectIds,
   getTargetingProjectIds,
@@ -638,8 +639,19 @@ export function getRuleAttributeScopeProjectIds(
   entity: TargetingScopedEntity,
   staged: StagedTargetingScope | undefined,
   rule: { allProjects?: boolean; projects?: string[] },
+  match: AttributeProjectMatch = "any",
 ): string[] | null {
-  const featureScope = getAttributeScopeProjectIds(entity, staged);
+  // Under "all", a Project the draft drops would add a requirement, not relax one.
+  const featureScope =
+    match === "all"
+      ? getAttributeScopeProjectIds({
+          project: staged?.project ?? entity.project,
+          targetingAllProjects:
+            staged?.targetingAllProjects ?? entity.targetingAllProjects,
+          targetingProjects:
+            staged?.targetingProjects ?? entity.targetingProjects,
+        })
+      : getAttributeScopeProjectIds(entity, staged);
   const ruleScope = ruleProjectScope(rule);
   if (ruleScope === null || ruleScope.length === 0) return featureScope;
   if (featureScope === null) return ruleScope;

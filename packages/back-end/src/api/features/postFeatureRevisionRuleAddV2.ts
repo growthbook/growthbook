@@ -16,6 +16,7 @@ import {
 import { RevisionChanges } from "shared/types/feature-revision";
 import { CreateProps } from "shared/types/base-model";
 import { getLatestPhaseVariations } from "shared/experiments";
+import { ruleAttributeProjectMatch } from "back-end/src/services/attributes";
 import {
   toApiRevisionV2,
   addIdsToFlatRules,
@@ -274,8 +275,12 @@ export const postFeatureRevisionRuleAddV2 = createApiRequestHandler(
     validateRuleAttributes(
       rule,
       req.context,
-      getRuleAttributeScopeProjectIds(feature, revision.metadata, rule) ??
-        undefined,
+      getRuleAttributeScopeProjectIds(
+        feature,
+        revision.metadata,
+        rule,
+        ruleAttributeProjectMatch(req.context),
+      ) ?? undefined,
     );
     await validateRuleReferences(rule, req.context);
 

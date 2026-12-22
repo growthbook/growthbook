@@ -35,6 +35,34 @@ const org = {
       ],
     },
     {
+      id: "u_hooks_except_b",
+      role: "hook_admin",
+      limitAccessByEnvironment: false,
+      environments: [],
+      projectRoles: [
+        {
+          project: "prj_b",
+          role: "noaccess",
+          limitAccessByEnvironment: false,
+          environments: [],
+        },
+      ],
+    },
+    {
+      id: "u_admin",
+      role: "admin",
+      limitAccessByEnvironment: false,
+      environments: [],
+      projectRoles: [
+        {
+          project: "prj_b",
+          role: "noaccess",
+          limitAccessByEnvironment: false,
+          environments: [],
+        },
+      ],
+    },
+    {
       id: "u_hooks_everywhere",
       role: "hook_admin",
       limitAccessByEnvironment: false,
@@ -173,7 +201,17 @@ describe("writing a hook that reads flag context", () => {
     ).toBe(200);
   });
 
+  it("blocks someone whose role in one Project takes the permission away", async () => {
+    actAsMember("u_hooks_except_b", "hook_admin");
+    expect((await create(READS_CONTEXT)).status).toBe(403);
+    expect((await createForProject(READS_CONTEXT)).status).toBe(403);
+    expect((await createForProject(READS_FLAG)).status).toBe(200);
+  });
+
   it("allows it with the Custom Hooks permission for all Projects", async () => {
+    // An Admin's Project roles have no effect.
+    actAsMember("u_admin", "admin");
+    expect((await create(READS_CONTEXT)).status).toBe(200);
     actAsMember("u_hooks_everywhere", "hook_admin");
     expect((await create(READS_CONTEXT)).status).toBe(200);
     expect((await createForProject(READS_CONTEXT)).status).toBe(200);

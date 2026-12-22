@@ -21,6 +21,7 @@ import {
   generateVariationId,
   isProjectListValidForProject,
   getReviewSetting,
+  getAttributeProjectMatch,
   getRuleAttributeScopeProjectIds,
   getTargetingProjectIds,
   getRuleTargetingProjectIds,
@@ -385,17 +386,28 @@ export default function RuleModal({
     Array.isArray(rule?.projects) ? (rule?.projects ?? []) : [],
   );
 
-  // `feature` is the merged view where staged targeting REPLACES current, so
-  // union the published `baseFeature` with the draft's staged metadata, then
-  // narrow to the projects this rule itself targets — the scope the server
-  // validates against.
+  const settings = useOrgSettings();
+  const attributeProjectMatch = getAttributeProjectMatch(settings);
+  // The scope the server validates against: `baseFeature` with the draft's staged
+  // targeting, narrowed to the Projects this rule targets.
   const attributeScopeProjects = useMemo(
     () =>
-      getRuleAttributeScopeProjectIds(baseFeature, draftRevision?.metadata, {
-        allProjects: scopeAllProjects,
-        projects: selectedProjects,
-      }),
-    [baseFeature, draftRevision, scopeAllProjects, selectedProjects],
+      getRuleAttributeScopeProjectIds(
+        baseFeature,
+        draftRevision?.metadata,
+        {
+          allProjects: scopeAllProjects,
+          projects: selectedProjects,
+        },
+        attributeProjectMatch,
+      ),
+    [
+      baseFeature,
+      draftRevision,
+      scopeAllProjects,
+      selectedProjects,
+      attributeProjectMatch,
+    ],
   );
   const { effectiveAttributeProjects, attributeScopeToggle } =
     useLocalAttributeScopePicker(baseFeature.project, attributeScopeProjects);
@@ -571,7 +583,6 @@ export default function RuleModal({
   const [disableBanditConversionWindow, setDisableBanditConversionWindow] =
     useState(false);
 
-  const settings = useOrgSettings();
   const { settings: scopedSettings } = getScopedSettings({ organization });
 
   const defaultDraft = useDefaultDraft(revisionList);
@@ -1671,6 +1682,7 @@ export default function RuleModal({
                 baseFeature,
                 draftRevision?.metadata,
                 rule,
+                attributeProjectMatch,
               ),
             }
           : undefined,

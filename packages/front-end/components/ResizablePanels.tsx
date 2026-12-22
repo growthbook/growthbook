@@ -1,4 +1,4 @@
-import { HTMLAttributes, useState } from "react";
+import { HTMLAttributes, useRef, useState } from "react";
 import clsx from "clsx";
 import { Box } from "@radix-ui/themes";
 import { PiDotsSix } from "react-icons/pi";
@@ -72,6 +72,8 @@ function GripResizeHandle({ direction, pill }: GripProps) {
 }
 
 const NUDGE_PIXELS = 16;
+// A press that moves less than this is a click.
+const DRAG_THRESHOLD = 4;
 
 // GripResizeHandle for a pane sized in pixels, which a PanelGroup can't hold.
 function GripDragHandle({
@@ -79,18 +81,26 @@ function GripDragHandle({
   pill,
   onDrag,
   onNudge,
+  onPress,
   className,
   ...separator
 }: GripProps & {
   // The pointer's viewport position along the drag axis.
   onDrag: (position: number) => void;
   onNudge: (pixels: number) => void;
+  // A click or Enter, for resizing without a drag.
+  onPress: () => void;
   className?: string;
 } & Pick<
     HTMLAttributes<HTMLDivElement>,
     "aria-label" | "aria-valuenow" | "aria-valuemin" | "aria-valuetext"
   >) {
+  const pressedAt = useRef<number | null>(null);
   const [dragging, setDragging] = useState(false);
+  const release = () => {
+    pressedAt.current = null;
+    setDragging(false);
+  };
   const horizontal = direction === "horizontal";
   const back = horizontal ? "ArrowLeft" : "ArrowUp";
   const forward = horizontal ? "ArrowRight" : "ArrowDown";
@@ -109,14 +119,23 @@ function GripDragHandle({
       data-resize-handle-state={dragging ? "drag" : undefined}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);
-        setDragging(true);
+        pressedAt.current = horizontal ? e.clientX : e.clientY;
       }}
       onPointerMove={(e) => {
-        if (dragging) onDrag(horizontal ? e.clientX : e.clientY);
+        if (pressedAt.current === null) return;
+        const position = horizontal ? e.clientX : e.clientY;
+        const moved = Math.abs(position - pressedAt.current);
+        if (!dragging && moved < DRAG_THRESHOLD) return;
+        setDragging(true);
+        onDrag(position);
       }}
-      onPointerUp={() => setDragging(false)}
-      onPointerCancel={() => setDragging(false)}
+      onPointerUp={() => {
+        if (pressedAt.current !== null && !dragging) onPress();
+        release();
+      }}
+      onPointerCancel={release}
       onKeyDown={(e) => {
+        if (e.key === "Enter") onPress();
         if (e.key !== back && e.key !== forward) return;
         e.preventDefault();
         onNudge(e.key === back ? -NUDGE_PIXELS : NUDGE_PIXELS);

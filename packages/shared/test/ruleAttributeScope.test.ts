@@ -64,4 +64,22 @@ describe("getRuleAttributeScopeProjectIds", () => {
       ),
     ).toBeNull();
   });
+
+  it("uses only the draft's Projects when an attribute must be in all of them", () => {
+    const everywhere = { allProjects: true };
+    const scope = (
+      staged: Parameters<typeof getRuleAttributeScopeProjectIds>[1],
+    ) => getRuleAttributeScopeProjectIds(feature, staged, everywhere, "all");
+    expect(scope({ targetingProjects: [] })).toEqual(["prj_b"]);
+    expect(scope({ project: "prj_c" })).toEqual(["prj_c", "prj_a"]);
+    expect(scope({})).toEqual(["prj_b", "prj_a"]);
+    expect(
+      getRuleAttributeScopeProjectIds(
+        { ...feature, targetingAllProjects: true },
+        { targetingAllProjects: false },
+        everywhere,
+        "all",
+      ),
+    ).toEqual(["prj_b", "prj_a"]);
+  });
 });
