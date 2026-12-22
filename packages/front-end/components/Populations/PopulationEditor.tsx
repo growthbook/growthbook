@@ -87,12 +87,17 @@ function getNoExperimentsMessage({
 }): string {
   // A saved Population keeps its Data Source and changes Projects on its own page.
   const experiments = isNew ? "experiments" : "experiments on this Data Source";
-  const requirement = `No ${experiments} can be used in this Population. An experiment needs at least one phase and an assignment query.`;
+  const requirement = isNew
+    ? `No ${experiments} can be used in this Population. An experiment needs a Data Source, an assignment query, and at least one phase.`
+    : `No ${experiments} can be used in this Population. An experiment needs at least one phase and an assignment query.`;
   if (!someAreOutsideProjects) return requirement;
+  // A new Population's Data Source comes from its experiment, so its Projects
+  // limit the experiment's Data Source as well.
+  const limited = isNew ? "they or their Data Source are" : "they are";
   if (hasProjects) {
-    return `${requirement} Experiments outside this Population's Projects aren't listed.`;
+    return `${requirement} Experiments aren't listed when ${limited} outside this Population's Projects.`;
   }
-  return `${requirement} Experiments limited to one Project aren't listed.${
+  return `${requirement} Experiments aren't listed when ${limited} limited to certain Projects.${
     isNew ? " Choose a Project to see its experiments." : ""
   }`;
 }
@@ -198,6 +203,13 @@ export default function PopulationEditor({
       !!experimentDatasource && isInPopulationProjects(experimentDatasource)
     );
   };
+  // Only experiments a change of Projects could bring back: one without a
+  // Data Source never shows.
+  const isExperimentOutsidePopulationProjects = (
+    experiment: (typeof experiments)[number],
+  ) =>
+    (!isNew || !!getDatasourceById(experiment.datasource)) &&
+    !isExperimentInPopulationProjects(experiment);
   const usableExperiments = experiments.filter(
     (e) => e === selectedExperiment || isExperimentInPopulationProjects(e),
   );
@@ -615,8 +627,9 @@ export default function PopulationEditor({
                       noExperimentsMessage={getNoExperimentsMessage({
                         isNew,
                         hasProjects: projects.length > 0,
-                        someAreOutsideProjects:
-                          usableExperiments.length < experiments.length,
+                        someAreOutsideProjects: experiments.some(
+                          isExperimentOutsidePopulationProjects,
+                        ),
                       })}
                       loading={experimentsLoading}
                       error={experimentsFailed}
