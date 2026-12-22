@@ -1039,8 +1039,8 @@ function DataSourceModal({
           !!exposureQueryId &&
           exposureQueryId === value.exposureQueryId ? (
             <HelperText status="info" size="sm">
-              This experiment has no assignment table yet. Confirm to use this
-              one.
+              Confirm to use this table, since the experiment has no assignment
+              table yet.
             </HelperText>
           ) : null}
         </>
